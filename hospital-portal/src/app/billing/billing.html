@@ -190,6 +190,10 @@
     'COMMON.NAME_WORD_PREFIX_HINT' | translate
   }}</small>
 
+  <small class="field-hint" id="billing-name-search-help">{{
+    'COMMON.NAME_WORD_PREFIX_HINT' | translate
+  }}</small>
+
   <!-- Server-side search filters (status + invoice-date range) -->
   @if (activeTab() === 'all') {
     <div class="server-filters">
@@ -272,8 +276,8 @@
             <tr class="data-row">
               <td class="invoice-num">{{ inv.invoiceNumber }}</td>
               <td>
+                <!-- The list names the patient only; the e-mail address stays in the invoice detail. -->
                 <div class="cell-primary">{{ inv.patientFullName || '—' }}</div>
-                <div class="cell-secondary">{{ inv.patientEmail || '' }}</div>
               </td>
               @if (showHospitalColumn()) {
                 <td>{{ inv.hospitalName || '—' }}</td>

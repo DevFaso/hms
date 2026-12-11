@@ -130,6 +130,22 @@
                 <span class="badge" [attr.data-status]="c.claimStatus">
                   {{ statusLabel(c.claimStatus) }}
                 </span>
+                <!-- A rejected claim says why: the payer's reason as recorded with the rejection. -->
+                @if (c.claimStatus === 'REJECTED') {
+                  <small
+                    class="claim-rejection-reason"
+                    [attr.data-testid]="'claim-rejection-reason-' + c.id"
+                  >
+                    @if (c.rejectionReason) {
+                      {{
+                        'PHARMACY_CLAIMS.REJECTION_REASON'
+                          | translate: { reason: c.rejectionReason }
+                      }}
+                    } @else {
+                      {{ 'PHARMACY_CLAIMS.REJECTION_REASON_MISSING' | translate }}
+                    }
+                  </small>
+                }
               </td>
               <td class="actions">
                 @if (c.claimStatus === 'DRAFT') {

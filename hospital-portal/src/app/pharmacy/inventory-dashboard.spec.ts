@@ -1,4 +1,4 @@
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import en from '../../assets/i18n/en.json';
 import fr from '../../assets/i18n/fr.json';
 import es from '../../assets/i18n/es.json';
@@ -116,6 +116,21 @@ describe('InventoryDashboardComponent price column (QA D835)', () => {
     fixture.detectChanges();
     return { fixture, svc };
   }
+
+  it('keeps the selected hospital on inventory links', async () => {
+    const { fixture } = render(25);
+    const router = TestBed.inject(Router);
+    router.resetConfig([{ path: '**', component: InventoryDashboardComponent }]);
+    const hospitalId = '11111111-1111-4111-8111-111111111111';
+    await router.navigateByUrl(`/pharmacy/inventory?hospitalId=${hospitalId}`);
+    fixture.detectChanges();
+    for (const id of ['link-stock-count', 'link-consumption']) {
+      const link = fixture.nativeElement.querySelector(
+        `[data-testid="${id}"]`,
+      ) as HTMLAnchorElement;
+      expect(link.getAttribute('href')).toContain(`hospitalId=${hospitalId}`);
+    }
+  });
 
   it('QA D3407: the pharmacist sees the price but no pencil and no price field (the server refuses them)', () => {
     const { fixture } = render(25, (roles: string[]) => roles.includes('ROLE_PHARMACIST'));

@@ -160,3 +160,11 @@
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+
+.claim-rejection-reason {
+  display: block;
+  margin-top: 0.2rem;
+  color: var(--text-muted, #5b6472);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}

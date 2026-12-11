@@ -62,7 +62,7 @@ public class PatientRecordPdfService {
 
     private static final String AUDIT_ENTITY_TYPE = "PATIENT";
     private static final String NOT_FOUND_KEY = "patient.notFound";
-    private static final String SEPARATOR = " - ";
+    private static final String SEPARATOR = " · ";
 
     private final PatientRepository patientRepository;
     private final PatientHospitalRegistrationRepository registrationRepository;
@@ -465,7 +465,10 @@ public class PatientRecordPdfService {
     static final class Pages implements AutoCloseable {
         private static final float MARGIN = 50f;
         private static final float LINE = 12f;
-        private static final int WRAP_AT = 100;
+        private static final int BODY_SIZE = 9;
+        /** The printable width between the side margins: text wraps there, where the rules end. */
+        private static final float TEXT_WIDTH = PDRectangle.LETTER.getWidth() - 2 * MARGIN;
+        private static final String CONTINUATION = "    ";
         private static final PDFont BODY = PDType1Font.HELVETICA;
         private static final PDFont BOLD = PDType1Font.HELVETICA_BOLD;
 
@@ -491,10 +494,12 @@ public class PatientRecordPdfService {
             ensure(LINE * 3);
             y -= 8;
             line(BOLD, 11, text);
-            cs.moveTo(MARGIN, y + 3);
-            cs.lineTo(PDRectangle.LETTER.getWidth() - MARGIN, y + 3);
+            // The rule sits just under the heading's baseline, clear of the first line below it.
+            cs.setLineWidth(0.5f);
+            cs.moveTo(MARGIN, y + LINE - 3);
+            cs.lineTo(PDRectangle.LETTER.getWidth() - MARGIN, y + LINE - 3);
             cs.stroke();
-            y -= 4;
+            y -= 3;
         }
 
         void field(String label, String value) throws IOException {
@@ -512,7 +517,7 @@ public class PatientRecordPdfService {
             }
             for (T row : rows) {
                 String rendered = render.apply(row);
-                if (rendered != null && !rendered.isBlank()) wrapped("- " + rendered);
+                if (rendered != null && !rendered.isBlank()) wrapped("• " + rendered);
             }
         }
 
@@ -521,11 +526,12 @@ public class PatientRecordPdfService {
         }
 
         void wrapped(String text) throws IOException {
-            String rest = text == null ? "" : text;
+            String rest = text == null ? "" : text.trim();
             boolean first = true;
             while (!rest.isEmpty()) {
-                int cut = rest.length() <= WRAP_AT ? rest.length() : breakPoint(rest);
-                line(BODY, 9, (first ? "" : "    ") + rest.substring(0, cut).trim());
+                String prefix = first ? "" : CONTINUATION;
+                int cut = breakPoint(prefix, rest);
+                line(BODY, BODY_SIZE, prefix + rest.substring(0, cut).trim());
                 rest = rest.substring(cut).trim();
                 first = false;
             }
@@ -549,9 +555,31 @@ public class PatientRecordPdfService {
             doc.close();
         }
 
-        private static int breakPoint(String rest) {
-            int space = rest.lastIndexOf(' ', WRAP_AT);
-            return space > WRAP_AT / 2 ? space : WRAP_AT;
+        /**
+         * How many characters of {@code rest} fit on one line after {@code prefix}, measured in the
+         * body font: the last space that fits, or as many characters as fit when one word is longer
+         * than the line.
+         */
+        private static int breakPoint(String prefix, String rest) throws IOException {
+            if (fits(prefix + rest)) return rest.length();
+            int lastSpace = -1;
+            int fitting = 0;
+            for (int i = 1; i <= rest.length(); i++) {
+                if (!fits(prefix + rest.substring(0, i))) break;
+                fitting = i;
+                // Never start the next line with a separator: break before the word ahead of it.
+                if (i < rest.length() && rest.charAt(i) == ' ' && !startsWithSeparator(rest, i + 1)) lastSpace = i;
+            }
+            if (lastSpace > 0) return lastSpace;
+            return Math.max(1, fitting);
+        }
+
+        private static boolean startsWithSeparator(String rest, int at) {
+            return at < rest.length() && rest.charAt(at) == '·';
+        }
+
+        private static boolean fits(String text) throws IOException {
+            return BODY.getStringWidth(sanitize(BODY, text)) / 1000f * BODY_SIZE <= TEXT_WIDTH;
         }
 
         private void line(PDFont font, int size, String text) throws IOException {

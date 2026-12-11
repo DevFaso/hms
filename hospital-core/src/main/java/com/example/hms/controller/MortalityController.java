@@ -62,8 +62,15 @@ public class MortalityController {
     private static final String RECORDER =
         "T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'DOCTOR','SURGEON','MIDWIFE')";
 
-    /** QA D1488: who may mark a death record entered in error; the service asks for the role at the record's hospital. */
+    /** Who reviews a dispute (lists them, upholds the death); the service asks for the role at the hospital. */
     private static final String CORRECTOR = "hasAnyRole('SUPER_ADMIN','HOSPITAL_ADMIN')";
+
+    /**
+     * Finding MO3 (QA D1488 before it): who may mark a death record entered in error. A clinical act, done in a
+     * clinical role the caller holds on their own: never an administrator or a super-admin on that role alone. The
+     * service narrows it to a physician of the record's hospital or the clinician who certified the death.
+     */
+    private static final String RETRACTOR = RECORDER;
 
     /** Who may read the register and individual records. */
     private static final String READER =
@@ -100,7 +107,7 @@ public class MortalityController {
     }
 
     @PostMapping("/deaths/{recordId}/entered-in-error")
-    @PreAuthorize(CORRECTOR)
+    @PreAuthorize(RETRACTOR)
     @Operation(summary = "Mark a death record entered in error",
                description = "For a death recorded on the wrong patient. The row is kept with who, when and "
                    + "why, it leaves the register and the indicators, the patient is no longer deceased and "

@@ -1162,6 +1162,8 @@ export class EnumLabelService implements OnDestroy {
       TRAINING: 'Training',
       UNPAID: 'Unpaid Leave',
       OTHER: 'Other',
+      // SCH1: what a reader who may not know why a colleague is away gets in place of the type.
+      ABSENCE: 'Absence',
     },
     employmentType: {
       FULL_TIME: 'Full-Time',

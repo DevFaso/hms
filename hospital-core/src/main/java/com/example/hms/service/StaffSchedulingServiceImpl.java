@@ -47,6 +47,7 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -360,7 +361,7 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         StaffLeaveRequest saved = leaveRepository.save(leave);
         log.info("[leave] request created id={} staff={} start={} end={}",
             saved.getId(), staff.getId(), dto.startDate(), dto.endDate());
-        return mapper.toLeaveDto(saved);
+        return mapper.toLeaveDto(saved, leaveReader().knowsWhy(saved));
     }
 
     @Override
@@ -391,7 +392,7 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
 
         StaffLeaveRequest saved = leaveRepository.save(leave);
         log.info("[leave] decision leaveId={} status={}", leaveId, newStatus);
-        return mapper.toLeaveDto(saved);
+        return mapper.toLeaveDto(saved, leaveReader().knowsWhy(saved));
     }
 
     @Override
@@ -423,7 +424,7 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         }
         StaffLeaveRequest saved = leaveRepository.save(leave);
         log.info("[leave] {} leaveId={}", endEarly ? "ended early" : "cancelled", leaveId);
-        return mapper.toLeaveDto(saved);
+        return mapper.toLeaveDto(saved, leaveReader().knowsWhy(saved));
     }
 
     @Override
@@ -453,7 +454,57 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
             leaves = leaveRepository.findByHospital_IdAndStartDateBetweenOrderByStartDateAsc(
                 requireCurrentHospitalId(effectiveLocale), range.start(), range.end());
         }
-        return leaves.stream().map(mapper::toLeaveDto).toList();
+        LeaveReader reader = leaveReader();
+        return leaves.stream().map(leave -> mapper.toLeaveDto(leave, reader.knowsWhy(leave))).toList();
+    }
+
+    /** The caller, as a reader of leave requests: asked once per request, however many leaves are listed. */
+    private LeaveReader leaveReader() {
+        UUID userId = roleValidator.getCurrentUserId();
+        Staff actorStaff = userId == null ? null
+            : staffRepository.findFirstByUserIdOrderByCreatedAtAsc(userId).orElse(null);
+        return new LeaveReader(userId, actorStaff, new java.util.HashMap<>());
+    }
+
+    /**
+     * Finding SCH1 (owner's policy of 2026-12-10): who reads WHY a colleague is away (the leave type,
+     * the reason, the manager's note). The person on leave and whoever filed the request; an administrator of the
+     * leave's hospital (who keeps the personnel file) and the verified super-admin; and the head of the department
+     * who approves or refuses this very request (the callers {@link #ensureLeaveDecisionPermissions} accepts: nobody
+     * decides a request blind). Everyone else with planning access reads « Absence ».
+     */
+    private final class LeaveReader {
+        private final UUID userId;
+        private final Staff staff;
+        private final Map<UUID, Boolean> administers;
+
+        private LeaveReader(UUID userId, Staff staff, Map<UUID, Boolean> administers) {
+            this.userId = userId;
+            this.staff = staff;
+            this.administers = administers;
+        }
+
+        boolean knowsWhy(StaffLeaveRequest leave) {
+            if (userId == null || leave == null) {
+                return false;
+            }
+            Staff onLeave = leave.getStaff();
+            if (onLeave != null && onLeave.getUser() != null && userId.equals(onLeave.getUser().getId())) {
+                return true;
+            }
+            if (leave.getRequestedBy() != null && userId.equals(leave.getRequestedBy().getId())) {
+                return true;
+            }
+            // A verified super-admin, or an administrator of the leave's hospital: the scheduling
+            // administrators, asked once per hospital (a null hospital asks the super-admin question only).
+            UUID hospitalId = leave.getHospital() != null ? leave.getHospital().getId() : null;
+            if (administers.computeIfAbsent(hospitalId, id -> isSchedulingAdministrator(userId, id))) {
+                return true;
+            }
+            return staff != null
+                && (isDepartmentHeadOf(staff, leave.getDepartment())
+                    || (onLeave != null && headsTargetStaffDepartment(staff, onLeave)));
+        }
     }
 
     /**
