@@ -71,6 +71,7 @@ export interface LaborEpisodeResponse {
   outcome: string | null;
   riskNotes: string | null;
   entryCount: number;
+  latestObservationAt?: string | null;
   deliveryRecorded: boolean;
   /** Labour transfer (provisional rule, 2026-11-12): on a closed episode, when, why and where to. */
   transferredAt?: string | null;

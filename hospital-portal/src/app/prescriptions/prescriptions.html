@@ -80,6 +80,9 @@
       </div>
     </div>
   </div>
+  <p class="muted" data-testid="rx-queue-difference">
+    {{ 'PRESCRIPTIONS.QUEUE_DIFFERENCE' | translate }}
+  </p>
   <div class="filter-bar">
     <!-- Gap G10: the tabs are a PARTITION of PrescriptionStatus, not three
          hand-picked values. Every status the backend can send is reachable
@@ -430,6 +433,14 @@
                 >{{ rx.dosage || '—' }}</span
               >
             </div>
+            <div class="detail-field" data-testid="rx-detail-route">
+              <span class="field-label">{{ 'PRESCRIPTIONS.ROUTE' | translate }}</span>
+              <span class="field-value">{{
+                rx.route
+                  ? (rx.route | medicationRoute)
+                  : ('PRESCRIPTIONS.ROUTE_NOT_RECORDED' | translate)
+              }}</span>
+            </div>
             <div class="detail-field">
               <span class="field-label">{{ 'PRESCRIPTIONS.FREQUENCY' | translate }}</span><span
                 class="field-value"
@@ -491,6 +502,16 @@
                 }}</span></span
               >
             </div>
+            @if (rx.status === 'CANCELLED' || rx.status === 'DISCONTINUED') {
+              <div class="detail-field" data-testid="rx-withdrawal-reason">
+                <span class="field-label">{{ 'PRESCRIPTIONS.WITHDRAWAL_REASON' | translate }}</span>
+                {{ ' '
+                }}<span class="field-value">{{
+                  rx.withdrawalReason ||
+                    ('PRESCRIPTIONS.WITHDRAWAL_REASON_NOT_RECORDED' | translate)
+                }}</span>
+              </div>
+            }
             <div class="detail-field">
               <span class="field-label">{{ 'PRESCRIPTIONS.PRESCRIBED_BY' | translate }}</span><span
                 class="field-value"

@@ -28,6 +28,19 @@
         </li>
       }
     </ul>
+    @if (skippedReasons().length) {
+      <div class="filter-hidden" data-testid="pn-skipped-reasons">
+        <strong>{{ 'PATIENT_NOTIFICATIONS.SKIPPED_REASONS' | translate }}</strong>
+        @for (reason of skippedReasons(); track reason.code) {
+          <span
+            >{{ reason.key | translate }}{{ 'COMMON.COLON' | translate }} {{ reason.count }}</span
+          >
+        }
+        <button type="button" class="btn-link" (click)="setStatusFilter('SKIPPED')">
+          {{ 'PATIENT_NOTIFICATIONS.SHOW_SKIPPED' | translate }}
+        </button>
+      </div>
+    }
   }
 
   <div class="filter-bar">
@@ -120,6 +133,16 @@
               <td>
                 @if (errorKey(row.errorCode); as reason) {
                   {{ reason | translate }}
+                  @if (row.errorCode === 'RECIPIENT_UNVERIFIED' && row.patientId) {
+                    <a
+                      [routerLink]="['/patients', row.patientId]"
+                      [queryParams]="{ tab: 'administration' }"
+                      queryParamsHandling="merge"
+                      data-testid="pn-verify-contact"
+                    >
+                      {{ 'PATIENT_NOTIFICATIONS.VERIFY_CONTACT' | translate }}
+                    </a>
+                  }
                   @if (maybeDelivered(row)) {
                     <span
                       class="maybe-delivered"
