@@ -128,6 +128,24 @@ describe('StaffListComponent — one hospital-admin job title (QA D541)', () => 
     component.applyFilter();
     expect(component.filtered().map((s) => s.id)).toEqual(['1', '2']);
   });
+
+  it('filters by role and department and sorts the resulting staff by name', () => {
+    component.staff.set([
+      { id: '1', name: 'Zed', email: '', roleCode: 'NURSE', departmentName: 'Urgences' },
+      { id: '2', name: 'Alice', email: '', roleCode: 'NURSE', departmentName: 'Urgences' },
+      { id: '3', name: 'Other', email: '', roleCode: 'DOCTOR', departmentName: 'Urgences' },
+      { id: '4', name: 'Elsewhere', email: '', roleCode: 'NURSE', departmentName: 'Pédiatrie' },
+    ] as StaffResponse[]);
+    component.roleFilter = 'NURSE';
+    component.deptFilter = 'Urgences';
+    component.applyFilter();
+    expect(component.sortedStaff().map((s) => s.id)).toEqual(['2', '1']);
+    component.sortBy('name');
+    expect(component.sortedStaff().map((s) => s.id)).toEqual(['1', '2']);
+    expect(component.sortAria('name')).toBe('descending');
+    component.onCardSort({ field: 'name', direction: 'asc' });
+    expect(component.sortedStaff().map((s) => s.id)).toEqual(['2', '1']);
+  });
 });
 
 /** QA D818: a new staff member is never placed at an archived hospital. */
@@ -255,6 +273,10 @@ describe('D4021: staff deactivation is visible and reactivation follows the assi
     const fixture = TestBed.createComponent(StaffListComponent);
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('table[data-testid="staff-table"]')).not.toBeNull();
+    expect(root.querySelector('[data-test="staff-deactivate"]')?.textContent).toContain(
+      'STAFF.DEACTIVATE',
+    );
     (root.querySelector('[data-test="staff-deactivate"]') as HTMLButtonElement).click();
     fixture.componentInstance.executeDelete();
     fixture.detectChanges();

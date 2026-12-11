@@ -78,6 +78,15 @@ describe('PatientListComponent directory', () => {
   });
   const make = () => TestBed.createComponent(PatientListComponent);
 
+  it('describes name search with the word-prefix hint', () => {
+    const fixture = make();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const hint = root.querySelector('#patient-name-search-help');
+    expect(hint?.textContent).toContain('COMMON.NAME_WORD_PREFIX_HINT');
+    expect(root.querySelector('[aria-describedby="patient-name-search-help"]')).not.toBeNull();
+  });
+
   it('applies a valid hospital from a directory link before loading', () => {
     const hospitalId = '11111111-1111-4111-8111-111111111111';
     const route = TestBed.inject(ActivatedRoute);

@@ -25,6 +25,7 @@ import { isHospitalIdShape } from '../core/hospital-scope-gate.service';
 import { isFrontDeskOnly } from './patient-chart/chart-access';
 import { NATIONAL_IU_SEARCH_ROLES, normalizedNationalUniqueId } from './national-unique-id';
 import { TranslateModule } from '@ngx-translate/core';
+import { FormControlStyleDirective } from '../shared/forms/form-control-style.directive';
 
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { DashPipe } from '../shared/pipes/dash.pipe';
@@ -52,6 +53,7 @@ type SortDir = 'asc' | 'desc';
     TranslateModule,
     EnumLabelPipe,
     CardSortComponent,
+    FormControlStyleDirective,
   ],
   templateUrl: './patient-list.html',
   changeDetection: ChangeDetectionStrategy.Eager,

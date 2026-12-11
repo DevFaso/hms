@@ -2790,6 +2790,7 @@
   },
   "BILLING": {
     "ADJUSTMENTS": "Discounts, waivers and credit notes",
+    "ADD_ADJUSTMENT": "Add a discount or credit note",
     "ADJUSTMENT_AMOUNT": "Amount (F CFA)",
     "ADJUSTMENT_AMOUNT_HINT": "Leave empty to credit what is left on the line.",
     "ADJUSTMENT_FAILED": "The adjustment could not be saved.",
@@ -2866,6 +2867,7 @@
     "OUTSTANDING": "Outstanding",
     "OUTSTANDING_COUNT": "Outstanding",
     "OVERDUE": "Overdue",
+    "OVERDUE_INCLUDED": "Overdue (included in outstanding)",
     "PAID": "Paid",
     "PATIENT_EMAIL": "Patient Email",
     "PAYMENT_AMOUNT": "Amount",
@@ -16853,7 +16855,7 @@
   },
   "FISCAL_NOTICE": {
     "NOT_CERTIFIED": "Management document - not a certified invoice (FEC). The certified invoice is issued by the establishment’s cash desk.",
-    "MANAGEMENT_DOCUMENT": "Management document"
+    "MANAGEMENT_DOCUMENT": "Management document — tax attachment not recorded: check the certification status with the facility."
   },
   "PHARMACY_MONEY": {
     "HANDOVER": {

@@ -1,4 +1,4 @@
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import {
   HttpErrorResponse,
@@ -84,6 +84,8 @@ describe('BillingComponent', () => {
   beforeEach(async () => {
     billingSpy = jasmine.createSpyObj('BillingService', [
       'searchInvoices',
+      'countDraftInvoices',
+      'countCancelledInvoices',
       'getOverdue',
       'createInvoice',
       'updateInvoice',
@@ -123,6 +125,8 @@ describe('BillingComponent', () => {
       of({ total: 0, paid: 0, outstanding: 0, overdue: 0, totalRevenue: 0, balance: 0 }),
     );
     billingSpy.searchInvoices.and.returnValue(of(mockPage([mockInvoice()])));
+    billingSpy.countDraftInvoices.and.returnValue(of(4));
+    billingSpy.countCancelledInvoices.and.returnValue(of(2));
     billingSpy.getInvoiceItems.and.returnValue(of([]));
     toastSpy = jasmine.createSpyObj('ToastService', ['success', 'error', 'info', 'warning']);
     const permissionSpy = jasmine.createSpyObj('PermissionService', ['hasAnyPermission']);
@@ -171,6 +175,80 @@ describe('BillingComponent', () => {
     expect(fixture.nativeElement.querySelector('.data-row .delete-link')).toBeNull();
   });
 
+  it('shows the server-wide draft count and filters the draft tab on the server', () => {
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('[data-testid="billing-draft-count"]')?.textContent).toContain('4');
+    (root.querySelector('[data-testid="billing-draft-tab"]') as HTMLButtonElement).click();
+    expect(billingSpy.searchInvoices.calls.mostRecent().args[0].statuses).toEqual(['DRAFT']);
+    expect(root.querySelector('[data-testid="billing-cancelled-count"]')?.textContent).toContain(
+      '2',
+    );
+    expect(root.textContent).toContain('BILLING.OVERDUE_INCLUDED');
+    (root.querySelector('[data-testid="billing-cancelled-tab"]') as HTMLButtonElement).click();
+    expect(billingSpy.searchInvoices.calls.mostRecent().args[0].statuses).toEqual(['CANCELLED']);
+  });
+
+  it('does not present a failed draft count as zero', () => {
+    billingSpy.countDraftInvoices.and.returnValue(throwError(() => new Error('offline')));
+    fixture.detectChanges();
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('[data-testid="billing-draft-count"]')
+        ?.textContent,
+    ).toContain('—');
+  });
+
+  it('opens a linked invoice by its id rather than searching by name', () => {
+    const invoice = mockInvoice();
+    billingSpy.getInvoice.and.returnValue(of(invoice));
+    const route = TestBed.inject(ActivatedRoute);
+    spyOnProperty(route.snapshot, 'queryParamMap', 'get').and.returnValue(
+      convertToParamMap({ invoiceId: invoice.id }),
+    );
+    fixture.detectChanges();
+    expect(billingSpy.getInvoice).toHaveBeenCalledWith(invoice.id);
+    expect(component.selectedInvoice()?.id).toBe(invoice.id);
+  });
+
+  it('shows the server-reported insurer and patient shares on the list and detail', () => {
+    const invoice = mockInvoice({
+      totalAmount: 10000,
+      insuranceCoverageAmount: 7500,
+      patientResponsibilityAmount: 2500,
+    });
+    billingSpy.searchInvoices.and.returnValue(of(mockPage([invoice])));
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('[data-testid="invoice-payer-share"]')?.textContent).toContain(
+      component.formatCurrency(7500),
+    );
+    expect(root.querySelector('[data-testid="invoice-patient-share"]')?.textContent).toContain(
+      component.formatCurrency(2500),
+    );
+    component.viewInvoice(invoice);
+    fixture.detectChanges();
+    expect(root.querySelector('[data-testid="invoice-detail-payer-share"]')?.textContent).toContain(
+      component.formatCurrency(7500),
+    );
+    expect(
+      root.querySelector('[data-testid="invoice-detail-patient-share"]')?.textContent,
+    ).toContain(component.formatCurrency(2500));
+  });
+
+  it('distinguishes a missing share from a zero share', () => {
+    const invoice = mockInvoice({
+      insuranceCoverageAmount: undefined,
+      patientResponsibilityAmount: 0,
+    });
+    billingSpy.searchInvoices.and.returnValue(of(mockPage([invoice])));
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('[data-testid="invoice-payer-share"]')?.textContent).toContain('—');
+    expect(root.querySelector('[data-testid="invoice-patient-share"]')?.textContent).toContain(
+      component.formatCurrency(0),
+    );
+  });
+
   it('the list rows name the patient and never print the e-mail address', () => {
     fixture.detectChanges();
     const rows: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('tr.data-row'));
@@ -178,6 +256,13 @@ describe('BillingComponent', () => {
     for (const row of rows) {
       expect(row.textContent).not.toContain('john@example.com');
     }
+  });
+
+  it('labels invoice row actions visibly', () => {
+    fixture.detectChanges();
+    const actions = fixture.nativeElement.querySelector('tr.data-row .action-group') as HTMLElement;
+    expect(actions.textContent).toContain('BILLING.VIEW_DETAILS_TITLE');
+    expect(actions.textContent).toContain('BILLING.DOWNLOAD_PDF');
   });
 
   describe('QA D3980 (r77): a line typed at the till bills an act of the price list', () => {
@@ -1515,6 +1600,12 @@ describe('BillingComponent', () => {
       fixture.detectChanges();
       component.viewInvoice(component.invoices()[0]);
       fixture.detectChanges();
+      (
+        fixture.nativeElement.querySelector(
+          '[data-testid="adjustment-toggle"]',
+        ) as HTMLButtonElement
+      ).click();
+      fixture.detectChanges();
     });
 
     it('refuses an adjustment without a reason', () => {
@@ -1581,6 +1672,20 @@ describe('BillingComponent', () => {
       ).not.toBeNull();
       expect(component.canAdjustInvoice(mockInvoice({ status: 'DRAFT' }))).toBeFalse();
     });
+  });
+
+  it('keeps the adjustment form collapsed until requested', () => {
+    fixture.detectChanges();
+    component.viewInvoice(component.invoices()[0]);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const toggle = root.querySelector<HTMLButtonElement>('[data-testid="adjustment-toggle"]')!;
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(root.querySelector('[data-testid="adjustment-submit"]')).toBeNull();
+    toggle.click();
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(root.querySelector('[data-testid="adjustment-submit"]')).not.toBeNull();
   });
 
   it('an invoice settled by a waiver can be cancelled (QA D974)', () => {

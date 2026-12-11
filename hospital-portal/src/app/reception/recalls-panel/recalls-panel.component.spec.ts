@@ -97,6 +97,18 @@ describe('RecallsPanelComponent', () => {
     expect(component).toBeTruthy();
   });
 
+  it('describes the recall patient search with the word-prefix hint', () => {
+    component.showAddForm.set(true);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('#recall-patient-search-help')?.textContent).toContain(
+      'COMMON.NAME_WORD_PREFIX_HINT',
+    );
+    expect(root.querySelector('#rc-patient')?.getAttribute('aria-describedby')).toBe(
+      'recall-patient-search-help',
+    );
+  });
+
   it('uses the available width for its status filters', () => {
     const container = document.createElement('div');
     container.style.width = '1000px';

@@ -2790,6 +2790,7 @@
   },
   "BILLING": {
     "ADJUSTMENTS": "Remises, exonérations et avoirs",
+    "ADD_ADJUSTMENT": "Ajouter une remise ou un avoir",
     "ADJUSTMENT_AMOUNT": "Montant (F CFA)",
     "ADJUSTMENT_AMOUNT_HINT": "Laissez vide pour créditer tout ce qui reste sur la ligne.",
     "ADJUSTMENT_FAILED": "L’ajustement n’a pas pu être enregistré.",
@@ -2866,6 +2867,7 @@
     "OUTSTANDING": "En suspens",
     "OUTSTANDING_COUNT": "En attente de paiement",
     "OVERDUE": "En retard",
+    "OVERDUE_INCLUDED": "En retard (inclus dans à régler)",
     "PAID": "Payé",
     "PATIENT_EMAIL": "E-mail du patient",
     "PAYMENT_AMOUNT": "Montant",
@@ -16853,7 +16855,7 @@
   },
   "FISCAL_NOTICE": {
     "NOT_CERTIFIED": "Document de gestion — ne vaut pas facture certifiée (FEC). La facture certifiée est délivrée par la caisse de l’établissement.",
-    "MANAGEMENT_DOCUMENT": "Document de gestion"
+    "MANAGEMENT_DOCUMENT": "Document de gestion — rattachement fiscal non renseigné : vérifiez le statut de certification auprès de l’établissement."
   },
   "PHARMACY_MONEY": {
     "HANDOVER": {

@@ -79,6 +79,15 @@
       </div>
     </div>
     <div class="summary-card">
+      <span class="material-symbols-outlined card-icon pending" aria-hidden="true">draft</span>
+      <div class="card-info">
+        <span class="card-value" data-testid="billing-draft-count">{{
+          (statsUnknown() ? null : draftCount()) | dash
+        }}</span>
+        <span class="card-label">{{ 'DRAFT' | enumLabel: 'invoiceStatus' }}</span>
+      </div>
+    </div>
+    <div class="summary-card">
       <span class="material-symbols-outlined card-icon paid">check_circle</span>
       <div class="card-info">
         <span class="card-value">{{ statsUnknown() ? '—' : stats().paid }}</span><span
@@ -101,8 +110,17 @@
       <div class="card-info">
         <span class="card-value">{{ statsUnknown() ? '—' : stats().overdue }}</span><span
           class="card-label"
-          >{{ 'BILLING.OVERDUE' | translate }}</span
+          >{{ 'BILLING.OVERDUE_INCLUDED' | translate }}</span
         >
+      </div>
+    </div>
+    <div class="summary-card">
+      <span class="material-symbols-outlined card-icon" aria-hidden="true">cancel</span>
+      <div class="card-info">
+        <span class="card-value" data-testid="billing-cancelled-count">{{
+          (statsUnknown() ? null : cancelledCount()) | dash
+        }}</span>
+        <span class="card-label">{{ 'CANCELLED' | enumLabel: 'invoiceStatus' }}</span>
       </div>
     </div>
     <div class="summary-card">
@@ -143,6 +161,26 @@
       [title]="'BILLING.TAB_ALL_TITLE' | translate"
     >
       {{ 'COMMON.ALL' | translate }} ({{ statsUnknown() ? '—' : stats().total }})
+    </button>
+    <button
+      class="tab"
+      [class.active]="activeTab() === 'draft'"
+      (click)="setTab('draft')"
+      data-testid="billing-draft-tab"
+    >
+      {{ 'DRAFT' | enumLabel: 'invoiceStatus' }} ({{
+        (statsUnknown() ? null : draftCount()) | dash
+      }})
+    </button>
+    <button
+      class="tab"
+      [class.active]="activeTab() === 'cancelled'"
+      (click)="setTab('cancelled')"
+      data-testid="billing-cancelled-tab"
+    >
+      {{ 'CANCELLED' | enumLabel: 'invoiceStatus' }} ({{
+        (statsUnknown() ? null : cancelledCount()) | dash
+      }})
     </button>
     <button
       class="tab"
@@ -285,7 +323,29 @@
               <td class="date-cell">
                 {{ inv.dueDate ? (inv.dueDate | serverTime | dateTime: 'date') : '—' }}
               </td>
-              <td class="amount">{{ formatCurrency(inv.totalAmount) }}</td>
+              <td class="amount">
+                {{ formatCurrency(inv.totalAmount) }}
+                <div class="invoice-share" data-testid="invoice-payer-share">
+                  {{ 'BILLING.PAYER_SHARES.PAYER_SHARE' | translate
+                  }}{{ 'COMMON.COLON' | translate }}
+                  {{
+                    inv.insuranceCoverageAmount === null ||
+                    inv.insuranceCoverageAmount === undefined
+                      ? '—'
+                      : formatCurrency(inv.insuranceCoverageAmount)
+                  }}
+                </div>
+                <div class="invoice-share" data-testid="invoice-patient-share">
+                  {{ 'BILLING.PAYER_SHARES.PATIENT_SHARE' | translate
+                  }}{{ 'COMMON.COLON' | translate }}
+                  {{
+                    inv.patientResponsibilityAmount === null ||
+                    inv.patientResponsibilityAmount === undefined
+                      ? '—'
+                      : formatCurrency(inv.patientResponsibilityAmount)
+                  }}
+                </div>
+              </td>
               <td class="amount paid-amount">{{ formatCurrency(inv.amountPaid) }}</td>
               <td class="amount balance-amount">
                 {{ formatCurrency(inv.balanceDue) }}
@@ -318,6 +378,7 @@
                     [attr.aria-label]="'BILLING.VIEW_DETAILS_TITLE' | translate"
                   >
                     <span class="material-symbols-outlined" aria-hidden="true">visibility</span>
+                    {{ 'BILLING.VIEW_DETAILS_TITLE' | translate }}
                   </button>
                   <button
                     class="action-link"
@@ -326,6 +387,7 @@
                     [attr.aria-label]="'BILLING.DOWNLOAD_PDF' | translate"
                   >
                     <span class="material-symbols-outlined" aria-hidden="true">picture_as_pdf</span>
+                    {{ 'BILLING.DOWNLOAD_PDF' | translate }}
                   </button>
                   @if (canPayInvoice(inv)) {
                     <button
@@ -335,6 +397,7 @@
                       [attr.aria-label]="'BILLING.RECORD_PAYMENT' | translate"
                     >
                       <span class="material-symbols-outlined" aria-hidden="true">payments</span>
+                      {{ 'BILLING.RECORD_PAYMENT' | translate }}
                     </button>
                   }
                   @if (canEmail && inv.status !== 'DRAFT' && inv.status !== 'CANCELLED') {
@@ -345,6 +408,7 @@
                       [attr.aria-label]="'BILLING.EMAIL_INVOICE' | translate"
                     >
                       <span class="material-symbols-outlined" aria-hidden="true">email</span>
+                      {{ 'BILLING.EMAIL_INVOICE' | translate }}
                     </button>
                   }
                   @if (canEdit) {
@@ -355,6 +419,7 @@
                       [attr.aria-label]="'COMMON.EDIT' | translate"
                     >
                       <span class="material-symbols-outlined" aria-hidden="true">edit</span>
+                      {{ 'COMMON.EDIT' | translate }}
                     </button>
                   }
                   @if (canDelete && inv.status === 'DRAFT') {
@@ -365,6 +430,7 @@
                       [attr.aria-label]="'COMMON.DELETE' | translate"
                     >
                       <span class="material-symbols-outlined" aria-hidden="true">delete</span>
+                      {{ 'COMMON.DELETE' | translate }}
                     </button>
                   }
                 </div>
@@ -485,6 +551,25 @@
                 class="field-value amount-lg"
                 >{{ formatCurrency(inv.totalAmount) }}</span
               >
+            </div>
+            <div class="detail-field">
+              <span class="field-label">{{ 'BILLING.PAYER_SHARES.PAYER_SHARE' | translate }}</span>
+              <span class="field-value" data-testid="invoice-detail-payer-share">{{
+                inv.insuranceCoverageAmount === null || inv.insuranceCoverageAmount === undefined
+                  ? '—'
+                  : formatCurrency(inv.insuranceCoverageAmount)
+              }}</span>
+            </div>
+            <div class="detail-field">
+              <span class="field-label">{{
+                'BILLING.PAYER_SHARES.PATIENT_SHARE' | translate
+              }}</span>
+              <span class="field-value" data-testid="invoice-detail-patient-share">{{
+                inv.patientResponsibilityAmount === null ||
+                inv.patientResponsibilityAmount === undefined
+                  ? '—'
+                  : formatCurrency(inv.patientResponsibilityAmount)
+              }}</span>
             </div>
             <div class="detail-field">
               <span class="field-label">{{ 'BILLING.AMOUNT_PAID' | translate }}</span><span
@@ -1022,78 +1107,92 @@
               </ul>
             }
             @if (canAdjustInvoice(inv)) {
-              <div class="adjustment-form" data-submit-scope>
-                <div class="field">
-                  <label for="adj-type">{{ 'BILLING.ADJUSTMENT_TYPE' | translate }}</label>
-                  <select
-                    id="adj-type"
-                    [ngModel]="adjustmentType()"
-                    (ngModelChange)="adjustmentType.set($event)"
-                  >
-                    @for (t of adjustmentTypes; track t) {
-                      <option [value]="t">{{ 'BILLING.ADJUSTMENT_TYPES.' + t | translate }}</option>
-                    }
-                  </select>
-                </div>
-                @if (adjustmentType() === 'CREDIT_NOTE') {
+              <button
+                type="button"
+                class="btn-secondary"
+                data-testid="adjustment-toggle"
+                [attr.aria-expanded]="showAdjustmentForm()"
+                [attr.aria-controls]="showAdjustmentForm() ? 'invoice-adjustment-form' : null"
+                (click)="showAdjustmentForm.set(!showAdjustmentForm())"
+              >
+                {{ 'BILLING.ADD_ADJUSTMENT' | translate }}
+              </button>
+              @if (showAdjustmentForm()) {
+                <div class="adjustment-form" id="invoice-adjustment-form" data-submit-scope>
                   <div class="field">
-                    <label for="adj-line">{{ 'BILLING.ADJUSTMENT_LINE' | translate }} *</label>
+                    <label for="adj-type">{{ 'BILLING.ADJUSTMENT_TYPE' | translate }}</label>
                     <select
-                      id="adj-line"
-                      required
-                      [ngModel]="adjustmentLineId()"
-                      (ngModelChange)="adjustmentLineId.set($event)"
+                      id="adj-type"
+                      [ngModel]="adjustmentType()"
+                      (ngModelChange)="adjustmentType.set($event)"
                     >
-                      <option value="">—</option>
-                      @for (it of items(); track it.id) {
-                        <option [value]="it.id">
-                          {{ it.itemDescription }} — {{ formatCurrency(it.totalPrice) }}
+                      @for (t of adjustmentTypes; track t) {
+                        <option [value]="t">
+                          {{ 'BILLING.ADJUSTMENT_TYPES.' + t | translate }}
                         </option>
                       }
                     </select>
                   </div>
-                }
-                <div class="field">
-                  <label for="adj-amount"
-                    >{{ 'BILLING.ADJUSTMENT_AMOUNT' | translate
-                    }}{{ adjustmentType() === 'CREDIT_NOTE' ? '' : ' *' }}</label
-                  >
-                  <input
-                    id="adj-amount"
-                    type="number"
-                    min="1"
-                    step="1"
-                    [required]="adjustmentType() !== 'CREDIT_NOTE'"
-                    [ngModel]="adjustmentAmount()"
-                    (ngModelChange)="adjustmentAmount.set($event)"
-                  />
                   @if (adjustmentType() === 'CREDIT_NOTE') {
-                    <p class="field-hint">{{ 'BILLING.ADJUSTMENT_AMOUNT_HINT' | translate }}</p>
+                    <div class="field">
+                      <label for="adj-line">{{ 'BILLING.ADJUSTMENT_LINE' | translate }} *</label>
+                      <select
+                        id="adj-line"
+                        required
+                        [ngModel]="adjustmentLineId()"
+                        (ngModelChange)="adjustmentLineId.set($event)"
+                      >
+                        <option value="">—</option>
+                        @for (it of items(); track it.id) {
+                          <option [value]="it.id">
+                            {{ it.itemDescription }} — {{ formatCurrency(it.totalPrice) }}
+                          </option>
+                        }
+                      </select>
+                    </div>
                   }
+                  <div class="field">
+                    <label for="adj-amount"
+                      >{{ 'BILLING.ADJUSTMENT_AMOUNT' | translate
+                      }}{{ adjustmentType() === 'CREDIT_NOTE' ? '' : ' *' }}</label
+                    >
+                    <input
+                      id="adj-amount"
+                      type="number"
+                      min="1"
+                      step="1"
+                      [required]="adjustmentType() !== 'CREDIT_NOTE'"
+                      [ngModel]="adjustmentAmount()"
+                      (ngModelChange)="adjustmentAmount.set($event)"
+                    />
+                    @if (adjustmentType() === 'CREDIT_NOTE') {
+                      <p class="field-hint">{{ 'BILLING.ADJUSTMENT_AMOUNT_HINT' | translate }}</p>
+                    }
+                  </div>
+                  <div class="field">
+                    <label for="adj-reason">{{ 'BILLING.ADJUSTMENT_REASON' | translate }} *</label>
+                    <textarea
+                      id="adj-reason"
+                      rows="2"
+                      maxlength="500"
+                      required
+                      [ngModel]="adjustmentReason()"
+                      (ngModelChange)="adjustmentReason.set($event)"
+                    ></textarea>
+                  </div>
+                  <button
+                    type="button"
+                    class="btn-secondary"
+                    data-testid="adjustment-submit"
+                    [disabled]="adjustmentSaving()"
+                    appSubmitGuard
+                    submitGuardRequired
+                    (click)="submitAdjustment()"
+                  >
+                    {{ 'BILLING.ADJUSTMENT_SUBMIT' | translate }}
+                  </button>
                 </div>
-                <div class="field">
-                  <label for="adj-reason">{{ 'BILLING.ADJUSTMENT_REASON' | translate }} *</label>
-                  <textarea
-                    id="adj-reason"
-                    rows="2"
-                    maxlength="500"
-                    required
-                    [ngModel]="adjustmentReason()"
-                    (ngModelChange)="adjustmentReason.set($event)"
-                  ></textarea>
-                </div>
-                <button
-                  type="button"
-                  class="btn-secondary"
-                  data-testid="adjustment-submit"
-                  [disabled]="adjustmentSaving()"
-                  appSubmitGuard
-                  submitGuardRequired
-                  (click)="submitAdjustment()"
-                >
-                  {{ 'BILLING.ADJUSTMENT_SUBMIT' | translate }}
-                </button>
-              </div>
+              }
             }
           </div>
 

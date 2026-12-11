@@ -426,375 +426,464 @@
           {{ 'INSURER_CLAIMS.BATCH.NO_LINES' | translate }}
         </p>
       } @else {
-        <ul class="claims-list" data-testid="claim-batch-lines">
-          @for (line of lines(); track line.id) {
-            <li class="claims-card" [attr.data-testid]="'claim-line-' + line.id">
-              <div class="claims-card-head">
-                <strong>
-                  {{ line.patientName || '—' }}
-                  @if (line.patientMrn) {
-                    <span class="muted">({{ line.patientMrn }})</span>
-                  }
-                </strong>
-                <span class="claims-amount">{{ line.claimedAmount | cfa: 'XOF' }}</span>
-              </div>
-              <dl class="claims-meta">
-                <div>
-                  <dt>{{ 'INSURER_CLAIMS.SHARES.ACT' | translate }}</dt>
-                  <dd>
-                    @if (line.actCode) {
-                      <span class="muted">{{ line.actCode }}</span>
+        <div class="claims-table-wrap">
+          <table class="claims-table" data-testid="claim-batch-lines">
+            <thead>
+              <tr>
+                <th scope="col">{{ 'INSURER_CLAIMS.SHARES.ACT' | translate }}</th>
+                <th scope="col">{{ 'INSURER_CLAIMS.BATCH.GROSS' | translate }}</th>
+                <th scope="col">{{ 'INSURER_CLAIMS.BATCH.PATIENT_SHARE' | translate }}</th>
+                <th scope="col">{{ 'INSURER_CLAIMS.BATCHES.CLAIMED' | translate }}</th>
+              </tr>
+            </thead>
+            @for (group of lineGroups(); track group.key) {
+              <tbody>
+                <tr class="claims-group">
+                  <th colspan="4" scope="rowgroup">
+                    {{ group.lines[0].patientName || '—' }}
+                    @if (group.lines[0].patientMrn) {
+                      ({{ group.lines[0].patientMrn }})
                     }
-                    {{ line.actLabel || '—' }}
-                    @if (line.quantity && line.quantity > 1) {
-                      <span class="muted">× {{ line.quantity }}</span>
-                    }
-                  </dd>
-                </div>
-                <div>
-                  <dt>{{ 'R70_MONEY.SHARES.INVOICE' | translate }}</dt>
-                  <dd>
-                    {{ line.invoiceNumber || '—' }}
-                    @if (line.serviceDate) {
-                      · {{ line.serviceDate | dayMonth: undefined : true }}
-                    }
-                  </dd>
-                </div>
-                @if (line.dischargeDate) {
-                  <div>
-                    <dt>{{ 'INSURER_CLAIMS.BATCH.DISCHARGED' | translate }}</dt>
-                    <dd>{{ line.dischargeDate | dayMonth: undefined : true }}</dd>
-                  </div>
-                }
-                <div>
-                  <dt>{{ 'INSURER_CLAIMS.SHARES.POLICY' | translate }}</dt>
-                  <dd>
-                    {{ line.policyNumber || '—' }}
-                    @if (line.subscriberName) {
-                      <span class="muted">· {{ line.subscriberName }}</span>
-                    }
-                  </dd>
-                </div>
-                <div>
-                  <dt>{{ 'INSURER_CLAIMS.BATCH.GROSS' | translate }}</dt>
-                  <dd>{{ line.grossAmount ?? 0 | cfa: 'XOF' }}</dd>
-                </div>
-                <div>
-                  <dt>{{ 'INSURER_CLAIMS.BATCH.PATIENT_SHARE' | translate }}</dt>
-                  <dd>{{ line.patientAmount ?? 0 | cfa: 'XOF' }}</dd>
-                </div>
-                <div>
-                  <dt>{{ 'INSURER_CLAIMS.SHARES.PRE_AUTH' | translate }}</dt>
-                  <dd>
-                    {{
-                      line.preAuthorisationNumber ||
-                        ('INSURER_CLAIMS.SHARES.NO_PRE_AUTH' | translate)
-                    }}
-                  </dd>
-                </div>
-                @if (!isDraft()) {
-                  <div>
-                    <dt>{{ 'INSURER_CLAIMS.BATCHES.PAID' | translate }}</dt>
-                    <dd>{{ line.paidAmount | cfa: 'XOF' }}</dd>
-                  </div>
-                  <div>
-                    <dt>{{ 'INSURER_CLAIMS.BATCHES.OUTSTANDING' | translate }}</dt>
-                    <dd
-                      class="claims-amount"
-                      [attr.data-testid]="'claim-line-outstanding-' + line.id"
-                    >
-                      {{ line.outstandingAmount | cfa: 'XOF' }}
-                    </dd>
-                  </div>
-                  @if (line.rebilledAmount > 0) {
-                    <div>
-                      <dt>{{ 'INSURER_CLAIMS.BATCH.REBILLED' | translate }}</dt>
-                      <dd>{{ line.rebilledAmount | cfa: 'XOF' }}</dd>
-                    </div>
-                  }
-                  @if (line.writtenOffAmount > 0) {
-                    <div>
-                      <dt>{{ 'INSURER_CLAIMS.BATCH.WRITTEN_OFF' | translate }}</dt>
-                      <dd>{{ line.writtenOffAmount | cfa: 'XOF' }}</dd>
-                    </div>
-                  }
-                  @if (line.writeOffPendingAmount > 0) {
-                    <div>
-                      <dt>{{ 'INSURER_CLAIMS.BATCH.WRITE_OFF_PENDING' | translate }}</dt>
-                      <dd>{{ line.writeOffPendingAmount | cfa: 'XOF' }}</dd>
-                    </div>
-                  }
-                }
-              </dl>
-              @for (warning of line.warnings ?? []; track warning) {
-                <p class="claims-warning">{{ warning | keyLabel: 'INSURER_CLAIMS.WARNING.' }}</p>
-              }
-              @if (isDraft() && canBuild) {
-                <div class="claims-form">
-                  <div class="claims-wide">
-                    <label [for]="'claim-documents-' + line.id">{{
-                      'INSURER_CLAIMS.BATCH.DOCUMENTS' | translate
-                    }}</label>
-                    <input
-                      appFormControl
-                      type="text"
-                      maxlength="300"
-                      [id]="'claim-documents-' + line.id"
-                      [name]="'documents-' + line.id"
-                      [ngModel]="documents()[line.id]"
-                      (ngModelChange)="setDocuments(line, $event)"
-                      (blur)="saveDocuments(line)"
-                    />
-                  </div>
-                  <div class="claims-actions">
-                    <button
-                      type="button"
-                      class="btn-secondary btn-sm"
-                      [disabled]="busy()"
-                      [attr.data-testid]="'claim-line-remove-' + line.id"
-                      (click)="removeShare(line)"
-                    >
-                      {{ 'INSURER_CLAIMS.BATCH.REMOVE_SHARE' | translate }}
-                    </button>
-                  </div>
-                </div>
-              } @else if (line.attachedDocuments) {
-                <p class="claims-note">
-                  {{
-                    'INSURER_CLAIMS.BATCH.DOCUMENTS_LINE'
-                      | translate: { list: line.attachedDocuments }
-                  }}
-                </p>
-              }
-              @if (line.refusals?.length) {
-                <ul class="claims-history" [attr.data-testid]="'claim-line-refusals-' + line.id">
-                  @for (refusal of line.refusals; track refusal.id) {
-                    <li>
+                    · {{ 'R70_MONEY.SHARES.INVOICE' | translate }}
+                    {{ group.lines[0].invoiceNumber || '—' }}
+                  </th>
+                </tr>
+                @for (line of group.lines; track line.id) {
+                  <tr>
+                    <td>{{ line.actLabel || '—' }}</td>
+                    <td>
                       {{
-                        'INSURER_CLAIMS.BATCH.REFUSAL_LINE'
-                          | translate
-                            : {
-                                amount: (refusal.amount | cfa: 'XOF'),
-                                reason: refusal.reason,
+                        line.grossAmount === null || line.grossAmount === undefined
+                          ? '—'
+                          : (line.grossAmount | cfa: 'XOF')
+                      }}
+                    </td>
+                    <td>
+                      {{
+                        line.patientAmount === null || line.patientAmount === undefined
+                          ? '—'
+                          : (line.patientAmount | cfa: 'XOF')
+                      }}
+                    </td>
+                    <td>{{ line.claimedAmount | cfa: 'XOF' }}</td>
+                  </tr>
+                  <tr>
+                    <td colspan="4">
+                      <details>
+                        <summary>{{ 'COMMON.DETAILS' | translate }}</summary>
+                        <div class="claims-card" [attr.data-testid]="'claim-line-' + line.id">
+                          <div class="claims-card-head">
+                            <strong>
+                              {{ line.patientName || '—' }}
+                              @if (line.patientMrn) {
+                                <span class="muted">({{ line.patientMrn }})</span>
                               }
-                      }}
-                      <span class="muted">
-                        · {{ refusal.reasonClass | keyLabel: 'INSURER_CLAIMS.REFUSAL_CLASS.' }} ·
-                        {{ refusal.resolution | keyLabel: 'INSURER_CLAIMS.RESOLUTION.' }}
-                        @if (refusal.writeOffStatus) {
-                          ({{
-                            refusal.writeOffStatus | keyLabel: 'INSURER_CLAIMS.WRITE_OFF_STATUS.'
-                          }})
-                        }
-                      </span>
-                      <!-- QA D4851: the payer's decision date, who recorded the refusal and when. -->
-                      <div
-                        class="claims-history-meta"
-                        [attr.data-testid]="'claim-refusal-meta-' + refusal.id"
-                      >
-                        {{
-                          (refusal.decidedOn
-                            ? 'INSURER_CLAIMS.BATCH.REFUSAL_META'
-                            : 'INSURER_CLAIMS.BATCH.REFUSAL_META_NO_DECISION'
-                          )
-                            | translate
-                              : {
-                                  decided: (refusal.decidedOn | dayMonth: undefined : true),
-                                  by: refusal.recordedByName || '—',
-                                  at: (refusal.recordedAt | serverTime | dateTime),
+                            </strong>
+                            <span class="claims-amount">{{ line.claimedAmount | cfa: 'XOF' }}</span>
+                          </div>
+                          <dl class="claims-meta">
+                            <div>
+                              <dt>{{ 'INSURER_CLAIMS.SHARES.ACT' | translate }}</dt>
+                              <dd>
+                                @if (line.actCode) {
+                                  <span class="muted">{{ line.actCode }}</span>
                                 }
-                        }}
-                      </div>
-                    </li>
-                  }
-                </ul>
-              }
-              @if (canAct(line) && acting()?.lineId !== line.id) {
-                <div class="claims-actions">
-                  <button
-                    type="button"
-                    class="btn-secondary btn-sm"
-                    [attr.data-testid]="'claim-line-refuse-' + line.id"
-                    (click)="start(line, 'refuse')"
-                  >
-                    {{ 'INSURER_CLAIMS.BATCH.REFUSE' | translate }}
-                  </button>
-                  <button
-                    type="button"
-                    class="btn-secondary btn-sm"
-                    [attr.data-testid]="'claim-line-write-off-' + line.id"
-                    (click)="start(line, 'writeOff')"
-                  >
-                    {{ 'INSURER_CLAIMS.BATCH.ASK_WRITE_OFF' | translate }}
-                  </button>
-                </div>
-              }
-              @if (acting()?.lineId === line.id) {
-                <form
-                  class="claims-sub claims-form"
-                  data-testid="claim-action-form"
-                  (ngSubmit)="confirmAction(line)"
-                >
-                  <div>
-                    <label for="claim-action-amount"
-                      >{{ 'R70_MONEY.SHARES.AMOUNT' | translate }} *</label
-                    >
-                    <input
-                      appFormControl
-                      type="text"
-                      inputmode="numeric"
-                      id="claim-action-amount"
-                      name="amount"
-                      required
-                      [ngModel]="amount()"
-                      (ngModelChange)="amount.set($event ?? '')"
-                    />
-                  </div>
-                  @if (acting()?.mode === 'refuse') {
-                    <div>
-                      <label for="claim-action-decided-on"
-                        >{{ 'INSURER_CLAIMS.BATCH.DECIDED_ON' | translate }} *</label
-                      >
-                      <input
-                        appFormControl
-                        type="date"
-                        id="claim-action-decided-on"
-                        name="decidedOn"
-                        required
-                        data-testid="claim-action-decided-on"
-                        [attr.min]="b.submittedOn || null"
-                        [attr.max]="today"
-                        [ngModel]="decidedOn()"
-                        (ngModelChange)="decidedOn.set($event ?? '')"
-                      />
-                    </div>
-                    <div>
-                      <label for="claim-action-class"
-                        >{{ 'INSURER_CLAIMS.BATCH.REFUSAL_CLASS' | translate }} *</label
-                      >
-                      <select
-                        appFormControl
-                        id="claim-action-class"
-                        name="reasonClass"
-                        required
-                        [ngModel]="reasonClass()"
-                        (ngModelChange)="setClass($event)"
-                      >
-                        @for (choice of classes; track choice) {
-                          <option [value]="choice">
-                            {{ choice | keyLabel: 'INSURER_CLAIMS.REFUSAL_CLASS.' }}
-                          </option>
-                        }
-                      </select>
-                    </div>
-                    <div>
-                      <label for="claim-action-resolution"
-                        >{{ 'INSURER_CLAIMS.BATCH.RESOLUTION' | translate }} *</label
-                      >
-                      <select
-                        appFormControl
-                        id="claim-action-resolution"
-                        name="resolution"
-                        required
-                        data-testid="claim-action-resolution"
-                        [ngModel]="resolution()"
-                        (ngModelChange)="resolution.set($event)"
-                      >
-                        @for (choice of resolutions(); track choice) {
-                          <option [value]="choice">
-                            {{ choice | keyLabel: 'INSURER_CLAIMS.RESOLUTION.' }}
-                          </option>
-                        }
-                      </select>
-                    </div>
-                  }
-                  @if (needsWriteOff()) {
-                    <div>
-                      <label for="claim-action-code"
-                        >{{ 'INSURER_CLAIMS.BATCH.WRITE_OFF_CODE' | translate }} *</label
-                      >
-                      <select
-                        appFormControl
-                        id="claim-action-code"
-                        name="writeOffReason"
-                        required
-                        [disabled]="
-                          acting()?.mode === 'refuse' && reasonClass() === 'TARIFF_REDUCTION'
-                        "
-                        [ngModel]="writeOffReason()"
-                        (ngModelChange)="writeOffReason.set($event)"
-                      >
-                        @for (choice of writeOffReasons; track choice) {
-                          <option [value]="choice">
-                            {{ choice | keyLabel: 'INSURER_CLAIMS.WRITE_OFF_REASON.' }}
-                          </option>
-                        }
-                      </select>
-                    </div>
-                    <div>
-                      <label for="claim-action-document"
-                        >{{ 'INSURER_CLAIMS.BATCH.SUPPORTING_DOCUMENT' | translate }} *</label
-                      >
-                      <input
-                        appFormControl
-                        type="text"
-                        id="claim-action-document"
-                        name="supportingDocument"
-                        maxlength="200"
-                        required
-                        [ngModel]="supportingDocument()"
-                        (ngModelChange)="supportingDocument.set($event ?? '')"
-                      />
-                    </div>
-                  }
-                  <div class="claims-wide">
-                    <label for="claim-action-reason"
-                      >{{
-                        (acting()?.mode === 'refuse'
-                          ? 'INSURER_CLAIMS.BATCH.PAYER_REASON'
-                          : 'INSURER_CLAIMS.BATCH.WRITE_OFF_REASON_TEXT'
-                        ) | translate
-                      }}
-                      *</label
-                    >
-                    <input
-                      appFormControl
-                      type="text"
-                      id="claim-action-reason"
-                      name="reason"
-                      maxlength="500"
-                      required
-                      [ngModel]="reason()"
-                      (ngModelChange)="reason.set($event ?? '')"
-                    />
-                  </div>
-                  @if (
-                    acting()?.mode === 'refuse' && !isFinance && reasonClass() === 'PATIENT_SIDE'
-                  ) {
-                    <p class="claims-note claims-wide">
-                      {{ 'INSURER_CLAIMS.BATCH.REBILL_FINANCE_ONLY' | translate }}
-                    </p>
-                  }
-                  <div class="claims-actions">
-                    <button
-                      type="submit"
-                      class="btn-primary btn-sm"
-                      data-testid="claim-action-confirm"
-                      [disabled]="busy()"
-                      appSubmitGuard
-                      submitGuardRequired
-                    >
-                      {{ 'COMMON.CONFIRM' | translate }}
-                    </button>
-                    <button type="button" class="btn-secondary btn-sm" (click)="stop()">
-                      {{ 'COMMON.CANCEL' | translate }}
-                    </button>
-                  </div>
-                </form>
-              }
-            </li>
-          }
-        </ul>
+                                {{ line.actLabel || '—' }}
+                                @if (line.quantity && line.quantity > 1) {
+                                  <span class="muted">× {{ line.quantity }}</span>
+                                }
+                              </dd>
+                            </div>
+                            <div>
+                              <dt>{{ 'R70_MONEY.SHARES.INVOICE' | translate }}</dt>
+                              <dd>
+                                {{ line.invoiceNumber || '—' }}
+                                @if (line.serviceDate) {
+                                  · {{ line.serviceDate | dayMonth: undefined : true }}
+                                }
+                              </dd>
+                            </div>
+                            @if (line.dischargeDate) {
+                              <div>
+                                <dt>{{ 'INSURER_CLAIMS.BATCH.DISCHARGED' | translate }}</dt>
+                                <dd>{{ line.dischargeDate | dayMonth: undefined : true }}</dd>
+                              </div>
+                            }
+                            <div>
+                              <dt>{{ 'INSURER_CLAIMS.SHARES.POLICY' | translate }}</dt>
+                              <dd>
+                                {{ line.policyNumber || '—' }}
+                                @if (line.subscriberName) {
+                                  <span class="muted">· {{ line.subscriberName }}</span>
+                                }
+                              </dd>
+                            </div>
+                            <div>
+                              <dt>{{ 'INSURER_CLAIMS.BATCH.GROSS' | translate }}</dt>
+                              <dd>{{ line.grossAmount ?? 0 | cfa: 'XOF' }}</dd>
+                            </div>
+                            <div>
+                              <dt>{{ 'INSURER_CLAIMS.BATCH.PATIENT_SHARE' | translate }}</dt>
+                              <dd>{{ line.patientAmount ?? 0 | cfa: 'XOF' }}</dd>
+                            </div>
+                            <div>
+                              <dt>{{ 'INSURER_CLAIMS.SHARES.PRE_AUTH' | translate }}</dt>
+                              <dd>
+                                {{
+                                  line.preAuthorisationNumber ||
+                                    ('INSURER_CLAIMS.SHARES.NO_PRE_AUTH' | translate)
+                                }}
+                              </dd>
+                            </div>
+                            @if (!isDraft()) {
+                              <div>
+                                <dt>{{ 'INSURER_CLAIMS.BATCHES.PAID' | translate }}</dt>
+                                <dd>{{ line.paidAmount | cfa: 'XOF' }}</dd>
+                              </div>
+                              <div>
+                                <dt>{{ 'INSURER_CLAIMS.BATCHES.OUTSTANDING' | translate }}</dt>
+                                <dd
+                                  class="claims-amount"
+                                  [attr.data-testid]="'claim-line-outstanding-' + line.id"
+                                >
+                                  {{ line.outstandingAmount | cfa: 'XOF' }}
+                                </dd>
+                              </div>
+                              @if (line.rebilledAmount > 0) {
+                                <div>
+                                  <dt>{{ 'INSURER_CLAIMS.BATCH.REBILLED' | translate }}</dt>
+                                  <dd>
+                                    {{ line.rebilledAmount | cfa: 'XOF' }}
+                                    @if (canOpenInvoice && line.invoiceId) {
+                                      <a
+                                        routerLink="/billing"
+                                        [queryParams]="invoiceQuery(line.invoiceId)"
+                                        [attr.data-testid]="'rebilled-invoice-' + line.id"
+                                        >{{ 'BILLING.REFUNDS.OPEN_INVOICE' | translate }}
+                                        {{ line.invoiceNumber || '' }}</a
+                                      >
+                                    }
+                                  </dd>
+                                </div>
+                              }
+                              @if (line.writtenOffAmount > 0) {
+                                <div>
+                                  <dt>{{ 'INSURER_CLAIMS.BATCH.WRITTEN_OFF' | translate }}</dt>
+                                  <dd>{{ line.writtenOffAmount | cfa: 'XOF' }}</dd>
+                                </div>
+                              }
+                              @if (line.writeOffPendingAmount > 0) {
+                                <div>
+                                  <dt>
+                                    {{ 'INSURER_CLAIMS.BATCH.WRITE_OFF_PENDING' | translate }}
+                                  </dt>
+                                  <dd>{{ line.writeOffPendingAmount | cfa: 'XOF' }}</dd>
+                                </div>
+                              }
+                            }
+                          </dl>
+                          @for (warning of line.warnings ?? []; track warning) {
+                            <p class="claims-warning">
+                              {{ warning | keyLabel: 'INSURER_CLAIMS.WARNING.' }}
+                            </p>
+                          }
+                          @if (isDraft() && canBuild) {
+                            <div class="claims-form">
+                              <div class="claims-wide">
+                                <label [for]="'claim-documents-' + line.id">{{
+                                  'INSURER_CLAIMS.BATCH.DOCUMENTS' | translate
+                                }}</label>
+                                <input
+                                  appFormControl
+                                  type="text"
+                                  maxlength="300"
+                                  [id]="'claim-documents-' + line.id"
+                                  [name]="'documents-' + line.id"
+                                  [ngModel]="documents()[line.id]"
+                                  (ngModelChange)="setDocuments(line, $event)"
+                                  (blur)="saveDocuments(line)"
+                                />
+                              </div>
+                              <div class="claims-actions">
+                                <button
+                                  type="button"
+                                  class="btn-secondary btn-sm"
+                                  [disabled]="busy()"
+                                  [attr.data-testid]="'claim-line-remove-' + line.id"
+                                  (click)="removeShare(line)"
+                                >
+                                  {{ 'INSURER_CLAIMS.BATCH.REMOVE_SHARE' | translate }}
+                                </button>
+                              </div>
+                            </div>
+                          } @else if (line.attachedDocuments) {
+                            <p class="claims-note">
+                              {{
+                                'INSURER_CLAIMS.BATCH.DOCUMENTS_LINE'
+                                  | translate: { list: line.attachedDocuments }
+                              }}
+                            </p>
+                          }
+                          @if (line.refusals?.length) {
+                            <ul
+                              class="claims-history"
+                              [attr.data-testid]="'claim-line-refusals-' + line.id"
+                            >
+                              @for (refusal of line.refusals; track refusal.id) {
+                                <li>
+                                  {{
+                                    'INSURER_CLAIMS.BATCH.REFUSAL_LINE'
+                                      | translate
+                                        : {
+                                            amount: (refusal.amount | cfa: 'XOF'),
+                                            reason: refusal.reason,
+                                          }
+                                  }}
+                                  <div class="claims-history-meta">
+                                    {{ 'INSURER_CLAIMS.BATCH.REFUSAL_CLASS' | translate
+                                    }}{{ 'COMMON.COLON' | translate }}
+                                    {{
+                                      refusal.reasonClass
+                                        | keyLabel: 'INSURER_CLAIMS.REFUSAL_CLASS.'
+                                    }}
+                                  </div>
+                                  <div class="claims-history-meta">
+                                    {{ 'INSURER_CLAIMS.BATCH.RESOLUTION' | translate
+                                    }}{{ 'COMMON.COLON' | translate }}
+                                    {{
+                                      refusal.resolution | keyLabel: 'INSURER_CLAIMS.RESOLUTION.'
+                                    }}
+                                    @if (refusal.writeOffStatus) {
+                                      ({{
+                                        refusal.writeOffStatus
+                                          | keyLabel: 'INSURER_CLAIMS.WRITE_OFF_STATUS.'
+                                      }})
+                                    }
+                                  </div>
+                                  <!-- QA D4851: the payer's decision date, who recorded the refusal and when. -->
+                                  <div
+                                    class="claims-history-meta"
+                                    [attr.data-testid]="'claim-refusal-meta-' + refusal.id"
+                                  >
+                                    {{
+                                      (refusal.decidedOn
+                                        ? 'INSURER_CLAIMS.BATCH.REFUSAL_META'
+                                        : 'INSURER_CLAIMS.BATCH.REFUSAL_META_NO_DECISION'
+                                      )
+                                        | translate
+                                          : {
+                                              decided:
+                                                (refusal.decidedOn | dayMonth: undefined : true),
+                                              by: refusal.recordedByName || '—',
+                                              at: (refusal.recordedAt | serverTime | dateTime),
+                                            }
+                                    }}
+                                  </div>
+                                </li>
+                              }
+                            </ul>
+                          }
+                          @if (canAct(line) && acting()?.lineId !== line.id) {
+                            <div class="claims-actions">
+                              <button
+                                type="button"
+                                class="btn-secondary btn-sm"
+                                [attr.data-testid]="'claim-line-refuse-' + line.id"
+                                (click)="start(line, 'refuse')"
+                              >
+                                {{ 'INSURER_CLAIMS.BATCH.REFUSE' | translate }}
+                              </button>
+                              <button
+                                type="button"
+                                class="btn-secondary btn-sm"
+                                [attr.data-testid]="'claim-line-write-off-' + line.id"
+                                (click)="start(line, 'writeOff')"
+                              >
+                                {{ 'INSURER_CLAIMS.BATCH.ASK_WRITE_OFF' | translate }}
+                              </button>
+                            </div>
+                          }
+                          @if (acting()?.lineId === line.id) {
+                            <form
+                              class="claims-sub claims-form"
+                              data-testid="claim-action-form"
+                              (ngSubmit)="confirmAction(line)"
+                            >
+                              <div>
+                                <label for="claim-action-amount"
+                                  >{{ 'R70_MONEY.SHARES.AMOUNT' | translate }} *</label
+                                >
+                                <input
+                                  appFormControl
+                                  type="text"
+                                  inputmode="numeric"
+                                  id="claim-action-amount"
+                                  name="amount"
+                                  required
+                                  [ngModel]="amount()"
+                                  (ngModelChange)="amount.set($event ?? '')"
+                                />
+                              </div>
+                              @if (acting()?.mode === 'refuse') {
+                                <div>
+                                  <label for="claim-action-decided-on"
+                                    >{{ 'INSURER_CLAIMS.BATCH.DECIDED_ON' | translate }} *</label
+                                  >
+                                  <input
+                                    appFormControl
+                                    type="date"
+                                    id="claim-action-decided-on"
+                                    name="decidedOn"
+                                    required
+                                    data-testid="claim-action-decided-on"
+                                    [attr.min]="b.submittedOn || null"
+                                    [attr.max]="today"
+                                    [ngModel]="decidedOn()"
+                                    (ngModelChange)="decidedOn.set($event ?? '')"
+                                  />
+                                </div>
+                                <div>
+                                  <label for="claim-action-class"
+                                    >{{ 'INSURER_CLAIMS.BATCH.REFUSAL_CLASS' | translate }} *</label
+                                  >
+                                  <select
+                                    appFormControl
+                                    id="claim-action-class"
+                                    name="reasonClass"
+                                    required
+                                    [ngModel]="reasonClass()"
+                                    (ngModelChange)="setClass($event)"
+                                  >
+                                    @for (choice of classes; track choice) {
+                                      <option [value]="choice">
+                                        {{ choice | keyLabel: 'INSURER_CLAIMS.REFUSAL_CLASS.' }}
+                                      </option>
+                                    }
+                                  </select>
+                                </div>
+                                <div>
+                                  <label for="claim-action-resolution"
+                                    >{{ 'INSURER_CLAIMS.BATCH.RESOLUTION' | translate }} *</label
+                                  >
+                                  <select
+                                    appFormControl
+                                    id="claim-action-resolution"
+                                    name="resolution"
+                                    required
+                                    data-testid="claim-action-resolution"
+                                    [ngModel]="resolution()"
+                                    (ngModelChange)="resolution.set($event)"
+                                  >
+                                    @for (choice of resolutions(); track choice) {
+                                      <option [value]="choice">
+                                        {{ choice | keyLabel: 'INSURER_CLAIMS.RESOLUTION.' }}
+                                      </option>
+                                    }
+                                  </select>
+                                </div>
+                              }
+                              @if (needsWriteOff()) {
+                                <div>
+                                  <label for="claim-action-code"
+                                    >{{
+                                      'INSURER_CLAIMS.BATCH.WRITE_OFF_CODE' | translate
+                                    }}
+                                    *</label
+                                  >
+                                  <select
+                                    appFormControl
+                                    id="claim-action-code"
+                                    name="writeOffReason"
+                                    required
+                                    [disabled]="
+                                      acting()?.mode === 'refuse' &&
+                                      reasonClass() === 'TARIFF_REDUCTION'
+                                    "
+                                    [ngModel]="writeOffReason()"
+                                    (ngModelChange)="writeOffReason.set($event)"
+                                  >
+                                    @for (choice of writeOffReasons; track choice) {
+                                      <option [value]="choice">
+                                        {{ choice | keyLabel: 'INSURER_CLAIMS.WRITE_OFF_REASON.' }}
+                                      </option>
+                                    }
+                                  </select>
+                                </div>
+                                <div>
+                                  <label for="claim-action-document"
+                                    >{{
+                                      'INSURER_CLAIMS.BATCH.SUPPORTING_DOCUMENT' | translate
+                                    }}
+                                    *</label
+                                  >
+                                  <input
+                                    appFormControl
+                                    type="text"
+                                    id="claim-action-document"
+                                    name="supportingDocument"
+                                    maxlength="200"
+                                    required
+                                    [ngModel]="supportingDocument()"
+                                    (ngModelChange)="supportingDocument.set($event ?? '')"
+                                  />
+                                </div>
+                              }
+                              <div class="claims-wide">
+                                <label for="claim-action-reason"
+                                  >{{
+                                    (acting()?.mode === 'refuse'
+                                      ? 'INSURER_CLAIMS.BATCH.PAYER_REASON'
+                                      : 'INSURER_CLAIMS.BATCH.WRITE_OFF_REASON_TEXT'
+                                    ) | translate
+                                  }}
+                                  *</label
+                                >
+                                <input
+                                  appFormControl
+                                  type="text"
+                                  id="claim-action-reason"
+                                  name="reason"
+                                  maxlength="500"
+                                  required
+                                  [ngModel]="reason()"
+                                  (ngModelChange)="reason.set($event ?? '')"
+                                />
+                              </div>
+                              @if (
+                                acting()?.mode === 'refuse' &&
+                                !isFinance &&
+                                reasonClass() === 'PATIENT_SIDE'
+                              ) {
+                                <p class="claims-note claims-wide">
+                                  {{ 'INSURER_CLAIMS.BATCH.REBILL_FINANCE_ONLY' | translate }}
+                                </p>
+                              }
+                              <div class="claims-actions">
+                                <button
+                                  type="submit"
+                                  class="btn-primary btn-sm"
+                                  data-testid="claim-action-confirm"
+                                  [disabled]="busy()"
+                                  appSubmitGuard
+                                  submitGuardRequired
+                                >
+                                  {{ 'COMMON.CONFIRM' | translate }}
+                                </button>
+                                <button type="button" class="btn-secondary btn-sm" (click)="stop()">
+                                  {{ 'COMMON.CANCEL' | translate }}
+                                </button>
+                              </div>
+                            </form>
+                          }
+                        </div>
+                      </details>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            }
+          </table>
+        </div>
       }
     </section>
 

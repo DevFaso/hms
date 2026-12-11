@@ -12,7 +12,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   BillingService,
@@ -46,6 +46,7 @@ import { InvoicePayerSharesComponent } from './payer-shares/invoice-payer-shares
 import { RefundQueueComponent } from './refunds/refund-queue.component';
 import { formatCfa } from '../shared/i18n/app-locale';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
+import { DashPipe } from '../shared/pipes/dash.pipe';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { DialogA11yDirective } from '../shared/a11y/dialog-a11y.directive';
@@ -85,7 +86,7 @@ import {
   isMobileMoney,
   mobileMoneyOperatorLabelKey,
 } from '../shared/mobile-money-operator';
-type BillingTab = 'all' | 'outstanding' | 'paid' | 'overdue';
+type BillingTab = 'all' | 'draft' | 'cancelled' | 'outstanding' | 'paid' | 'overdue';
 
 /** QA D4223: an address as the server compares it (case and outer spaces ignored). */
 function normalisedEmail(address: string): string {
@@ -138,6 +139,7 @@ export function lineQuantityMessageKey(qty: number | string | null | undefined):
     FormsModule,
     TranslateModule,
     EnumLabelPipe,
+    DashPipe,
     PatientPickerComponent,
     DialogA11yDirective,
     CashSessionComponent,
@@ -155,6 +157,7 @@ export function lineQuantityMessageKey(qty: number | string | null | undefined):
 })
 export class BillingComponent implements OnInit {
   private readonly billingService = inject(BillingService);
+  private readonly route = inject(ActivatedRoute);
   /** QA D3980: the price list a line typed at the till is picked from. */
   private readonly priceListService = inject(PriceListService);
   private readonly toast = inject(ToastService);
@@ -294,6 +297,8 @@ export class BillingComponent implements OnInit {
   private readonly summaryLoading = signal(true);
   private listGeneration = 0;
   private summaryGeneration = 0;
+  readonly draftCount = signal<number | null>(null);
+  readonly cancelledCount = signal<number | null>(null);
   readonly statsUnknown = computed(
     () => this.loading() || this.summaryLoading() || this.loadFailed() || this.summaryFailed(),
   );
@@ -509,6 +514,7 @@ export class BillingComponent implements OnInit {
 
   /* ── Adjustments (detail panel, QA D974) ── */
   adjustments = signal<InvoiceAdjustmentRow[]>([]);
+  showAdjustmentForm = signal(false);
   readonly adjustmentTypes: InvoiceAdjustmentType[] = INVOICE_ADJUSTMENT_TYPES;
   adjustmentType = signal<InvoiceAdjustmentType>('DISCOUNT');
   adjustmentAmount = signal<number | null>(null);
@@ -589,6 +595,7 @@ export class BillingComponent implements OnInit {
   }
 
   private resetAdjustment(): void {
+    this.showAdjustmentForm.set(false);
     this.adjustmentType.set('DISCOUNT');
     this.adjustmentAmount.set(null);
     this.adjustmentReason.set('');
@@ -653,6 +660,8 @@ export class BillingComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadInvoices();
+    const invoiceId = this.route.snapshot.queryParamMap.get('invoiceId');
+    if (invoiceId) this.openInvoiceById(invoiceId);
   }
 
   /**
@@ -955,13 +964,17 @@ export class BillingComponent implements OnInit {
     }
     const tab = this.activeTab();
     const statuses: InvoiceStatus[] | undefined =
-      tab === 'paid'
-        ? ['PAID']
-        : tab === 'outstanding'
-          ? ['SENT', 'PARTIALLY_PAID']
-          : this.filterStatus()
-            ? [this.filterStatus() as InvoiceStatus]
-            : undefined;
+      tab === 'cancelled'
+        ? ['CANCELLED']
+        : tab === 'draft'
+          ? ['DRAFT']
+          : tab === 'paid'
+            ? ['PAID']
+            : tab === 'outstanding'
+              ? ['SENT', 'PARTIALLY_PAID']
+              : this.filterStatus()
+                ? [this.filterStatus() as InvoiceStatus]
+                : undefined;
     // QA D1059: the tiles follow the range of the search actually run (an
     // inverted one is not a range: the tiles then cover every invoice).
     const fromDate = this.filterFromDate() || undefined;
@@ -1011,6 +1024,24 @@ export class BillingComponent implements OnInit {
   private refreshStats(): void {
     const requestId = ++this.summaryGeneration;
     this.summaryLoading.set(true);
+    this.draftCount.set(null);
+    this.cancelledCount.set(null);
+    this.billingService.countDraftInvoices(this.appliedRange).subscribe({
+      next: (count) => {
+        if (requestId === this.summaryGeneration) this.draftCount.set(count);
+      },
+      error: () => {
+        if (requestId === this.summaryGeneration) this.draftCount.set(null);
+      },
+    });
+    this.billingService.countCancelledInvoices(this.appliedRange).subscribe({
+      next: (count) => {
+        if (requestId === this.summaryGeneration) this.cancelledCount.set(count);
+      },
+      error: () => {
+        if (requestId === this.summaryGeneration) this.cancelledCount.set(null);
+      },
+    });
     // QA D1059: the tiles follow the list's date filter (the invoice date, as the search reads it).
     this.billingService.getSummary(this.appliedRange).subscribe({
       next: (summary) => {

@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -8,6 +9,10 @@ import { of, throwError } from 'rxjs';
 import { AnalyticsComponent } from './analytics';
 import { DashboardService, PlatformAnalytics } from '../services/dashboard.service';
 import { resetStoredLangForTests } from '../shared/i18n/app-locale';
+import {
+  DEFAULT_HOSPITAL_TIME_ZONE,
+  HospitalTimeZoneService,
+} from '../shared/hospital-time-zone.service';
 
 /**
  * The eight stat cards carried their English inline (`label: 'Total
@@ -47,6 +52,7 @@ describe('AnalyticsComponent', () => {
   let component: AnalyticsComponent;
   let dashboard: jasmine.SpyObj<DashboardService>;
   let translate: TranslateService;
+  let hospitalTimeZone: ReturnType<typeof signal<string>>;
 
   const textOf = (selector: string) =>
     fixture.debugElement
@@ -54,6 +60,7 @@ describe('AnalyticsComponent', () => {
       .map((el) => el.nativeElement.textContent.trim());
 
   beforeEach(() => {
+    hospitalTimeZone = signal(DEFAULT_HOSPITAL_TIME_ZONE);
     dashboard = jasmine.createSpyObj<DashboardService>('DashboardService', [
       'getAnalytics',
       'getKpiDashboard',
@@ -68,6 +75,7 @@ describe('AnalyticsComponent', () => {
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: DashboardService, useValue: dashboard },
+        { provide: HospitalTimeZoneService, useValue: { timeZone: hospitalTimeZone } },
       ],
     });
     translate = TestBed.inject(TranslateService);
@@ -108,6 +116,23 @@ describe('AnalyticsComponent', () => {
     // The two halves of the regression: raw English, or an unpiped key path.
     expect(labels).not.toContain('Total Patients');
     expect(labels).not.toContain('ANALYTICS.CARD.TOTAL_PATIENTS');
+  });
+
+  it('uses the selected hospital zone for instants but keeps calendar dates unchanged', () => {
+    const previous = localStorage.getItem('lang');
+    try {
+      localStorage.setItem('lang', 'fr');
+      resetStoredLangForTests();
+      hospitalTimeZone.set('America/New_York');
+      expect(component.shortDate('2026-11-25T00:30:00Z')).toBe('24/11');
+      expect(component.shortDate('2026-11-25')).toBe('25/11');
+      hospitalTimeZone.set('Pacific/Auckland');
+      expect(component.shortDate('2026-11-25T23:30:00Z')).toBe('26/11');
+    } finally {
+      if (previous === null) localStorage.removeItem('lang');
+      else localStorage.setItem('lang', previous);
+      resetStoredLangForTests();
+    }
   });
 
   it('every stat card carries an i18n key, never prose', () => {

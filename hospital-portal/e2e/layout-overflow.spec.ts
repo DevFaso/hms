@@ -132,9 +132,13 @@ function invoice(n: number, extra: Record<string, unknown> = {}) {
 
 async function seedBilling(page: Page) {
   const rows = [1, 2, 3, 4, 5, 6].map((n) => invoice(n));
-  await page.route('**/api/billing-invoices/search**', (r) =>
-    r.fulfill({ json: { content: rows, totalElements: 46, totalPages: 8, number: 0, size: 20 } }),
-  );
+  await page.route('**/api/billing-invoices/search**', (r) => {
+    const statuses = r.request().postDataJSON()?.statuses as string[] | undefined;
+    const count = statuses?.includes('DRAFT') ? 2 : statuses?.includes('CANCELLED') ? 34 : 46;
+    return r.fulfill({
+      json: { content: rows, totalElements: count, totalPages: 8, number: 0, size: 20 },
+    });
+  });
   await page.route('**/api/billing-invoices/summary**', (r) =>
     r.fulfill({
       json: {
@@ -235,12 +239,16 @@ test.describe('layout overflow: drawers and modals', () => {
     await open(page, testInfo.project.use.baseURL as string, 'ROLE_HOSPITAL_ADMIN', '/billing');
     await expect(page.locator('.data-row').first()).toBeVisible();
     const found = await auditAtWidths(page, '/billing');
+    await page.setViewportSize({ width: 1440, height: heightFor(1440) });
+    for (const offender of await auditLayout(page)) {
+      found.push({ where: '/billing', width: 1440, offender });
+    }
     // D2231: at a laptop width the invoice list fits without its own sideways scrollbar.
     await page.setViewportSize({ width: 1366, height: 900 });
     const table = page.locator('.data-table');
     const fits = await table.evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
     expect.soft(fits, 'the invoice table scrolls sideways at 1366px').toBe(true);
-    await shoot(page, 'billing', [1366, 1024, 390]);
+    await shoot(page, 'billing', [1440, 768, 390]);
 
     await page.setViewportSize({ width: 1366, height: 900 });
     await page.locator('.view-link').first().click();
@@ -248,8 +256,12 @@ test.describe('layout overflow: drawers and modals', () => {
     await expect(drawer.getByText('OM-R53RF-782086')).toBeVisible();
     await expect(drawer.getByText('Tarif essai demo-r61', { exact: false })).toBeVisible();
     found.push(...(await auditAtWidths(page, '/billing invoice drawer')));
+    await page.setViewportSize({ width: 1440, height: heightFor(1440) });
+    for (const offender of await auditLayout(page)) {
+      found.push({ where: '/billing invoice drawer', width: 1440, offender });
+    }
     await drawer.locator('.payments-section').scrollIntoViewIfNeeded();
-    await shoot(page, 'invoice-drawer', [1366, 1024, 390]);
+    await shoot(page, 'invoice-drawer', [1440, 768, 390]);
     expect(found, formatOffenders(found)).toEqual([]);
   });
 });
@@ -2264,6 +2276,7 @@ const CLAIM_SCREENS: {
     route: `/billing/bordereaux/${CLAIM_BATCH_ID}`,
     ready: '[data-testid="claim-batch-lines"]',
     then: async (page) => {
+      await page.locator('[data-testid="claim-batch-lines"] details summary').first().click();
       await page.locator('[data-testid^="claim-line-refuse-"]').first().click();
       await expect(page.locator('[data-testid="claim-action-form"]')).toBeVisible();
     },
@@ -2640,6 +2653,7 @@ test.describe('r94 low presentation classes', () => {
               id: TEST_ID,
               firstName: 'Évelyne',
               lastName: 'Démonstration',
+              name,
               fullName: name,
               email,
               jobTitle: 'DOCTOR',
@@ -2655,6 +2669,10 @@ test.describe('r94 low presentation classes', () => {
       await page.goto('/staff');
       const contact = page.locator('.staff-email').first();
       await expect(contact).toHaveText(email);
+      await expect(page.locator('.staff-role-cell').first()).toHaveCSS('overflow-wrap', 'normal');
+      if (width >= 600) {
+        await expect(page.locator('.staff-status').first()).toHaveCSS('white-space', 'nowrap');
+      }
       expect(await contact.locator('wbr').count()).toBeGreaterThan(1);
       expect(await contact.evaluate((el) => getComputedStyle(el).whiteSpace)).toBe('normal');
       const brokenParts = await contact.evaluate((el) => {
@@ -2671,6 +2689,9 @@ test.describe('r94 low presentation classes', () => {
       });
       expect(brokenParts).toEqual([]);
       await viewportFits(page);
+      const found = await auditLayout(page);
+      expect(found, JSON.stringify(found, null, 2)).toEqual([]);
+      await shoot(page, 'staff-directory', [width]);
     });
     test(`nursing help stays secondary to section headings at ${width}`, async ({
       page,
@@ -3584,6 +3605,7 @@ test.describe('r94 desk financial explanations and navigation', () => {
       }
       const found = await auditLayout(page);
       expect(found, JSON.stringify(found, null, 2)).toEqual([]);
+      await shoot(page, 'price-list', [width]);
     });
     test(`r94 reception legends, check-in metadata and waitlist spacing @${width}`, async ({
       page,
