@@ -151,6 +151,31 @@ describe('BillingComponent', () => {
     expect(component).toBeTruthy();
   });
 
+  it('shows the server-reported insurer and patient shares on the list and detail', () => {
+    const invoice = mockInvoice({
+      totalAmount: 10000,
+      insuranceCoverageAmount: 7500,
+      patientResponsibilityAmount: 2500,
+    });
+    billingSpy.searchInvoices.and.returnValue(of(mockPage([invoice])));
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('[data-testid="invoice-payer-share"]')?.textContent).toContain(
+      component.formatCurrency(7500),
+    );
+    expect(root.querySelector('[data-testid="invoice-patient-share"]')?.textContent).toContain(
+      component.formatCurrency(2500),
+    );
+    component.viewInvoice(invoice);
+    fixture.detectChanges();
+    expect(root.querySelector('[data-testid="invoice-detail-payer-share"]')?.textContent).toContain(
+      component.formatCurrency(7500),
+    );
+    expect(
+      root.querySelector('[data-testid="invoice-detail-patient-share"]')?.textContent,
+    ).toContain(component.formatCurrency(2500));
+  });
+
   it('the list rows name the patient and never print the e-mail address', () => {
     fixture.detectChanges();
     const rows: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('tr.data-row'));
