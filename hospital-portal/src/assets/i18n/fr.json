@@ -1329,6 +1329,7 @@
     }
   },
   "CHART_REVIEW": {
+    "WITHHELD_EXPLANATION": "Valeur réservée au personnel clinique autorisé.",
     "ARIA_LABEL": "Visualiseur de revue de dossier en onglets",
     "TABS_ARIA": "Sections de la revue de dossier",
     "TAB_LABEL": "Revue de dossier",
