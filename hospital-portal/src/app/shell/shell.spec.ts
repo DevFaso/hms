@@ -1979,6 +1979,13 @@ describe('ShellComponent — route-level hospital scope gate', () => {
         'pharmacy/checkout',
         // QA D6300 (r94): the acting hospital's tax attachment (GET /billing/policy).
         'billing/tax-attachment',
+        // Money and staff lists follow the hospital the super-admin selected: the chip sits above
+        // them and `?hospitalId=` is honoured; their all-hospitals view stays (supportsGlobalHospitalView).
+        'billing',
+        'billing/tarifs',
+        'billing/organismes',
+        'staff',
+        'pharmacy/claims',
       ].sort(),
     );
   });

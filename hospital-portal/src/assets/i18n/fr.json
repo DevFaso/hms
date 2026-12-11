@@ -15818,6 +15818,8 @@
     }
   },
   "PHARMACY_CLAIMS": {
+    "REJECTION_REASON": "Motif : {{reason}}",
+    "REJECTION_REASON_MISSING": "Motif non saisi",
     "TITLE": "Demandes de prise en charge (AMU / Assurance)",
     "STATUS_FILTER": "Statut :",
     "ALL": "Tous",
@@ -17762,6 +17764,7 @@
       "CORRECT_SEND_DATE": "Corriger la date d’envoi",
       "SEND_DATE_NEW": "Date d’envoi exacte",
       "SEND_DATE_REASON": "Motif de la correction",
+      "SEND_DATE_BEFORE_CARE": "Envoyé le {{sent}}, avant les derniers soins réclamés ({{care}}) : l’ancienneté de cette créance est surestimée. Corrigez la date d’envoi.",
       "SEND_DATE_HELP": "Seule la date change : le numéro et les montants restent ceux envoyés. L’ancienneté des créances repart de la nouvelle date, qui ne peut être ni avant la fin de la période ou les soins, ni après la première réponse de l’organisme.",
       "SEND_DATE_CONFIRM": "Corriger la date d’envoi du bordereau {{number}} au {{date}} ?",
       "SEND_DATE_SAVED": "Date d’envoi corrigée.",

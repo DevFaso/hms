@@ -152,6 +152,14 @@ public class StaffServiceImpl implements StaffService {
     @Transactional(readOnly = true)
     public List<StaffResponseDTO> getAllStaff(Locale locale) {
         HospitalContext context = HospitalContextHolder.getContextOrEmpty();
+        // The directory follows the hospital the caller selected: a super-admin who picked one, or a caller
+        // holding several hospitals who named one, reads that hospital's staff and no other's.
+        UUID selectedHospitalId = com.example.hms.security.tenant.ActingScopeResolver.pinnedHospitalIdOf(context);
+        if (selectedHospitalId != null) {
+            return staffRepository.findByHospitalIdInExcludingDeletedUsers(Set.of(selectedHospitalId)).stream()
+                .map(staffMapper::toStaffDTO)
+                .toList();
+        }
         if (context.isSuperAdmin()) {
             return staffRepository.findAllExcludingDeletedUsers().stream()
                 .map(staffMapper::toStaffDTO)
