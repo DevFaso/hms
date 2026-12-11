@@ -1,4 +1,5 @@
 import { formatDate } from '@angular/common';
+import enLabels from '../../assets/i18n/en.json';
 import { emptyPartnerSmsConsent } from '../shared/partner-sms-consent/partner-sms-consent';
 import { PrintLabelService } from '../services/print-label.service';
 import { EncounterResponse, EncounterService } from '../services/encounter.service';
@@ -2573,6 +2574,15 @@ describe('PrescriptionsComponent — prescriber pharmacy visibility (G7/G10/G11)
   }
 
   /* ── G10: no status falls outside every tab ────────────────────── */
+
+  it('explains why signed prescription totals differ from the dispensing queue', async () => {
+    await setup({ list: [makeRx({ status: 'SIGNED' })] });
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('en', enLabels, true);
+    fixture.detectChanges();
+    expect(component.countInTab('inPharmacy')).toBe(1);
+    expect(el('[data-testid="rx-queue-difference"]')?.textContent).toContain('ended stays');
+  });
 
   it('files EVERY PrescriptionStatus under exactly one tab', async () => {
     // The whole enum, not a sample: the defect was that thirteen of seventeen
