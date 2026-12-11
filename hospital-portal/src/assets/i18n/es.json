@@ -11150,6 +11150,8 @@
     "LOAD_FAILED": "El tablero de pacientes no está disponible. Reintente.",
     "STALE_BOARD": "No se pudo actualizar. Se muestra el último tablero cargado y puede estar desactualizado.",
     "DURATION_HM": "{{hours}} h {{minutes}} min",
+    "DURATION_DH": "{{days}}d {{hours}}h",
+    "VISIT_NEEDS_REVIEW": "Needs follow-up: visit open for over 24 hours",
     "DURATION_M": "{{minutes}} min",
     "TITLE": "Tablero de seguimiento de pacientes",
     "PATIENTS_COUNT": "pacientes",
