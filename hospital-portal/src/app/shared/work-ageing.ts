@@ -26,6 +26,12 @@ export const WORK_AGEING = {
   stockCountDays: 7,
 } as const;
 
+export function elapsedWholeMinutes(since: string | null, now = new Date()): number | null {
+  if (!since || Number.isNaN(now.getTime())) return null;
+  const elapsed = now.getTime() - serverInstant(since).getTime();
+  return Number.isFinite(elapsed) && elapsed >= 0 ? Math.floor(elapsed / 60000) : null;
+}
+
 export function stockCountNeedsReview(
   status: string,
   recordedAt: string | null,

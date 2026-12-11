@@ -142,6 +142,17 @@
                 <span class="status-badge" [attr.data-status]="row.status">
                   {{ 'LAB_OUTBOX.STATUS_' + row.status | translate }}
                 </span>
+                @if (
+                  transport()?.enabled === false &&
+                  (row.status === 'PENDING' || row.status === 'ERROR')
+                ) {
+                  <span class="status-badge">{{
+                    'LAB_OUTBOX.WAITING_TRANSPORT_OFF' | translate
+                  }}</span>
+                  @if (pendingAge(row.createdAt); as age) {
+                    <span>{{ 'LAB_OUTBOX.WAIT_AGE' | translate: { age: age } }}</span>
+                  }
+                }
               </td>
               <td class="numeric">{{ row.attempts }}</td>
               <td class="date-cell">

@@ -1,5 +1,6 @@
 import {
   appointmentNeedsReview,
+  elapsedWholeMinutes,
   statResultNeedsReview,
   stockCountNeedsReview,
   visitNeedsReview,
@@ -19,6 +20,15 @@ describe('appointment follow-up', () => {
     expect(appointmentNeedsReview('SCHEDULED', '2026-12-11', now)).toBeFalse();
     expect(appointmentNeedsReview('SCHEDULED', 'not-a-date', now)).toBeFalse();
     expect(appointmentNeedsReview('SCHEDULED', '2026-02-30', now)).toBeFalse();
+  });
+});
+
+describe('queue age', () => {
+  it('computes non-negative minutes from a server timestamp', () => {
+    const now = new Date('2026-12-10T12:00:00Z');
+    expect(elapsedWholeMinutes('2026-12-08T12:00:00', now)).toBe(2880);
+    expect(elapsedWholeMinutes('2026-12-11T12:00:00Z', now)).toBeNull();
+    expect(elapsedWholeMinutes('invalid', now)).toBeNull();
   });
 });
 
