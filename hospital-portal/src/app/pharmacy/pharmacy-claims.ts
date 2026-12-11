@@ -1,3 +1,4 @@
+import { RoleContextService } from '../core/role-context.service';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { map } from 'rxjs';
 import { allRows } from '../shared/all-pages';
@@ -58,6 +59,20 @@ export class PharmacyClaimsComponent implements OnInit {
   private readonly pharmacy = inject(PharmacyService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  private readonly roleContext = inject(RoleContextService);
+  /**
+   * Lane K-W12: a platform administrator reads this page; its writes go through a role held at the
+   * hospital (the server gates them with ClinicalActor.actsWithOwnRole), so they are not offered.
+   */
+  readonly readsOnly =
+    this.roleContext.hasAnyActiveRoleExactly(['ROLE_SUPER_ADMIN']) &&
+    !this.roleContext.hasAnyActiveRoleExactly([
+      'ROLE_PHARMACIST',
+      'ROLE_BILLING_SPECIALIST',
+      'ROLE_CLAIMS_REVIEWER',
+      'ROLE_ACCOUNTANT',
+      'ROLE_HOSPITAL_ADMIN',
+    ]);
 
   readonly loading = signal(false);
   readonly claims = signal<PharmacyClaimResponse[]>([]);

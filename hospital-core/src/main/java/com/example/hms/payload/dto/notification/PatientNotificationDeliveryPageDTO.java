@@ -22,4 +22,6 @@ public class PatientNotificationDeliveryPageDTO {
     private long totalElements;
     /** Every status, zero included: PENDING, RETRYING, SENT, FAILED, SKIPPED. */
     private Map<String, Long> countsByStatus;
+    /** Skipped reasons across all pages, scoped to the hospital. */
+    private Map<String, Long> skippedCountsByReason;
 }

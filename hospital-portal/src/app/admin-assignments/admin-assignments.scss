@@ -521,6 +521,11 @@ td.actions-cell > .cell-box {
   }
 }
 
+.credential-action {
+  align-items: center;
+  gap: 0.35rem;
+}
+
 .pagination {
   display: flex;
   align-items: center;

@@ -479,6 +479,9 @@
                 data-testid="count-status"
                 >{{ count.status | keyLabel: 'STOCK_COUNT.STATUS.' }}</span
               >
+              @if (stockCountNeedsReview(count.status, count.recordedAt)) {
+                <span class="count-status">{{ 'STOCK_COUNT.NEEDS_REVIEW' | translate }}</span>
+              }
             </header>
             <dl class="count-figures">
               <div>

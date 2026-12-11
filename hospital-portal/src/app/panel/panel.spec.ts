@@ -130,6 +130,15 @@ describe('PanelComponent', () => {
     expect(fixture.nativeElement.textContent).not.toContain('PANEL.NO_STAFF_PROFILE');
   });
 
+  it('offers one assignment action when the overview is empty', () => {
+    fixture.detectChanges();
+    const buttons = Array.from(
+      fixture.nativeElement.querySelectorAll('button'),
+    ) as HTMLButtonElement[];
+    expect(buttons.filter((button) => button.textContent?.includes('PANEL.ASSIGN')).length).toBe(1);
+    expect(fixture.nativeElement.querySelector('[data-testid="open-assign"]')).not.toBeNull();
+  });
+
   it('a super-admin acting as such never asks for « my panel », which could only be refused (QA D2127)', () => {
     pickedRoles = ['ROLE_SUPER_ADMIN'];
     fixture.detectChanges();

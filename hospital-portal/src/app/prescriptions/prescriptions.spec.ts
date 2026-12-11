@@ -1,4 +1,5 @@
 import { formatDate } from '@angular/common';
+import enLabels from '../../assets/i18n/en.json';
 import { emptyPartnerSmsConsent } from '../shared/partner-sms-consent/partner-sms-consent';
 import { PrintLabelService } from '../services/print-label.service';
 import { EncounterResponse, EncounterService } from '../services/encounter.service';
@@ -2574,6 +2575,15 @@ describe('PrescriptionsComponent — prescriber pharmacy visibility (G7/G10/G11)
 
   /* ── G10: no status falls outside every tab ────────────────────── */
 
+  it('explains why signed prescription totals differ from the dispensing queue', async () => {
+    await setup({ list: [makeRx({ status: 'SIGNED' })] });
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('en', enLabels, true);
+    fixture.detectChanges();
+    expect(component.countInTab('inPharmacy')).toBe(1);
+    expect(el('[data-testid="rx-queue-difference"]')?.textContent).toContain('ended stays');
+  });
+
   it('files EVERY PrescriptionStatus under exactly one tab', async () => {
     // The whole enum, not a sample: the defect was that thirteen of seventeen
     // statuses matched no filter, and any sample small enough to hand-pick
@@ -2663,6 +2673,27 @@ describe('PrescriptionsComponent — prescriber pharmacy visibility (G7/G10/G11)
 
     expect(el('[data-testid="rx-pharmacy-a"]')!.textContent).toContain('Pharmacie du Marché');
     expect(el('[data-testid="rx-attention-a"]')).not.toBeNull();
+  });
+
+  it('shows the recorded withdrawal reason for a cancelled prescription', async () => {
+    const rx = makeRx({ status: 'CANCELLED', withdrawalReason: 'Treatment changed' });
+    await setup({ list: [rx] });
+    component.viewDetail(rx);
+    fixture.detectChanges();
+    expect(el('[data-testid="rx-withdrawal-reason"]')?.textContent).toContain('Treatment changed');
+  });
+
+  it('shows the recorded administration route in the prescription details', async () => {
+    const rx = makeRx({ route: 'PO' });
+    await setup({ list: [rx] });
+    TestBed.inject(TranslateService).setTranslation(
+      'en',
+      { PRESCRIPTIONS: { ROUTES: { PO: 'By mouth' } } },
+      true,
+    );
+    component.viewDetail(rx);
+    fixture.detectChanges();
+    expect(el('[data-testid="rx-detail-route"]')?.textContent).toContain('By mouth');
   });
 
   it('renders the pharmacy and dispatch columns the response has always carried', async () => {

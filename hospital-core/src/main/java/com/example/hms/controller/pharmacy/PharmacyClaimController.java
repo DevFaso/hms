@@ -59,7 +59,8 @@ public class PharmacyClaimController {
      * same of the caller's assignment at the claim's own hospital ({@code RoleValidator#canRecordPayerDecision}).
      */
     private static final String PAYER_DECISION_ROLES =
-            "hasAnyRole('BILLING_SPECIALIST', 'CLAIMS_REVIEWER', 'ACCOUNTANT', 'HOSPITAL_ADMIN')";
+        "T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, "
+            + "'BILLING_SPECIALIST','CLAIMS_REVIEWER','ACCOUNTANT','HOSPITAL_ADMIN')";
 
     /**
      * Owner's decision of 2026-11-26, as for invoice claims ({@code InsurerClaimSettlementService}): an insurer
@@ -67,13 +68,16 @@ public class PharmacyClaimController {
      * only, never by a till or billing role. The service asks the same of the caller's assignment at the claim's
      * hospital ({@code RoleValidator#canSettleInsurerClaims}).
      */
-    static final String PAYMENT_ROLES = "hasAnyRole('ACCOUNTANT', 'HOSPITAL_ADMIN')";
+    static final String PAYMENT_ROLES =
+        "T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, "
+            + "'ACCOUNTANT','HOSPITAL_ADMIN')";
 
     private final PharmacyClaimService claimService;
     private final PharmacyClaimExportService exportService;
 
     @PostMapping
-    @PreAuthorize(CLAIMS_ROLES)
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'PHARMACIST','BILLING_SPECIALIST',"
+        + "'CLAIMS_REVIEWER','ACCOUNTANT','HOSPITAL_ADMIN')")
     @Operation(summary = "Create pharmacy claim")
     @ApiResponse(responseCode = "201", description = "Claim draft created")
     @com.example.hms.security.tenant.RequestBodyScopeExempt(fields = "patientId",
@@ -85,7 +89,8 @@ public class PharmacyClaimController {
     }
 
     @PostMapping("/{id}/submit")
-    @PreAuthorize(CLAIMS_ROLES)
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'PHARMACIST','BILLING_SPECIALIST',"
+        + "'CLAIMS_REVIEWER','ACCOUNTANT','HOSPITAL_ADMIN')")
     @Operation(summary = "Submit claim to payer")
     public ResponseEntity<ApiResponseWrapper<PharmacyClaimResponseDTO>> submit(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponseWrapper.success(claimService.submitClaim(id)));

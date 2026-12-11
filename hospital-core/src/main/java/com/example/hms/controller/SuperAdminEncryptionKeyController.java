@@ -3,6 +3,7 @@ package com.example.hms.controller;
 import com.example.hms.security.PrincipalUserIds;
 import com.example.hms.security.rotation.EncryptionKeyRingStartupCheck;
 import com.example.hms.security.rotation.IdentifierIndexRebuildService;
+import com.example.hms.security.rotation.IdentifierEncryptionBackfill;
 import com.example.hms.security.rotation.IdentifierIndexReport;
 import com.example.hms.security.rotation.KeyRingReEncryptionService;
 import com.example.hms.security.rotation.KeyUsageReport;
@@ -37,6 +38,7 @@ public class SuperAdminEncryptionKeyController {
     private final EncryptionKeyRingStartupCheck check;
     private final KeyRingReEncryptionService reEncryption;
     private final IdentifierIndexRebuildService indexRebuild;
+    private final IdentifierEncryptionBackfill identifierBackfill;
 
     @GetMapping("/usage")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
@@ -57,6 +59,29 @@ public class SuperAdminEncryptionKeyController {
         HttpStatus status = report.outcome() == ReEncryptionReport.Outcome.ALREADY_RUNNING
             ? HttpStatus.CONFLICT : HttpStatus.OK;
         return ResponseEntity.status(status).body(report);
+    }
+
+    @PostMapping("/backfill-identifiers")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    public ResponseEntity<IdentifierEncryptionBackfill.Report> encryptIdentifiers(
+            @RequestParam(value = "maxRows", defaultValue = "5000") int maxRows, Authentication authentication) {
+        return conversion(false, maxRows, authentication);
+    }
+
+    @PostMapping("/decrypt-identifiers")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    public ResponseEntity<IdentifierEncryptionBackfill.Report> decryptIdentifiers(
+            @RequestParam(value = "maxRows", defaultValue = "5000") int maxRows, Authentication authentication) {
+        return conversion(true, maxRows, authentication);
+    }
+
+    private ResponseEntity<IdentifierEncryptionBackfill.Report> conversion(boolean reverse, int maxRows, Authentication authentication) {
+        var report = identifierBackfill.run(reverse, maxRows, PrincipalUserIds.of(authentication).orElse(null));
+        return ResponseEntity.status(switch (report.outcome()) {
+            case NOT_READY, ALREADY_RUNNING -> HttpStatus.CONFLICT;
+            case FAILED -> HttpStatus.INTERNAL_SERVER_ERROR;
+            default -> HttpStatus.OK;
+        }).body(report);
     }
 
     @PostMapping("/rebuild-identifier-indexes")

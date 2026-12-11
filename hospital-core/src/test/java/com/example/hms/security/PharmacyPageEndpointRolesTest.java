@@ -60,6 +60,13 @@ class PharmacyPageEndpointRolesTest {
             Map.entry("medication-catalog#deleteMedication", "canManage()"),
             // QA D2120: dispensing and stock-out routing are clinical acts a super-admin
             // reads and never makes (ClinicalActor.holdsOwnRole); the page hides them.
+            // Lane K-W12: stock and claim writes go through a role held at the hospital
+            // (ClinicalActor.actsWithOwnRole); a platform administrator reads these pages.
+            Map.entry("inventory-dashboard#createInventoryItem", "@if (!readsOnly) {"),
+            Map.entry("goods-receipt#receiveStock", "@if (!readsOnly) {"),
+            Map.entry("stock-adjustment#receiveStock", "@if (!readsOnly) {"),
+            Map.entry("stock-adjustment#recordTransaction", "@if (!readsOnly) {"),
+            Map.entry("pharmacy-claims#submitClaim", "@if (!readsOnly && c.claimStatus === 'DRAFT')"),
             Map.entry("dispensing#cancelDispense", "@if (canAct && d.status"),
             Map.entry("dispensing#cancelReady", "@if (!canAct)"),
             Map.entry("dispensing#claimQueueRow", "@if (!canAct)"),
@@ -302,7 +309,7 @@ class PharmacyPageEndpointRolesTest {
         assertThat(expression)
                 .as("%s#%s: a role list the guard can read", method.getDeclaringClass().getSimpleName(), method.getName())
                 .matches("^(hasAnyAuthority|hasAuthority|hasAnyRole|hasRole"
-                    + "|T\\(com\\.example\\.hms\\.security\\.ClinicalActor\\)\\.holdsOwnRole)\\(.*\\)$");
+                    + "|T\\(com\\.example\\.hms\\.security\\.ClinicalActor\\)\\.(?:holdsOwnRole|actsWithOwnRole))\\(.*\\)$");
         return ActionPermissionsMirrorTest.rolesOf(expression);
     }
 }

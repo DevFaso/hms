@@ -169,11 +169,6 @@
         <p class="hint error-hint">{{ 'PANEL.OVERVIEW_UNAVAILABLE' | translate }}</p>
       } @else if (overviewRows().length === 0 && !overviewLoading()) {
         <p class="hint">{{ 'PANEL.OVERVIEW_EMPTY' | translate }}</p>
-        @if (canEmpanel()) {
-          <button type="button" class="btn-secondary" (click)="openAssign($event)">
-            {{ 'PANEL.ASSIGN' | translate }}
-          </button>
-        }
       } @else if (overviewRows().length > 0 && visibleOverviewRows().length === 0) {
         <p class="care-no-matches" role="status">{{ 'CARE_DASH.NO_MATCHES' | translate }}</p>
       } @else if (overviewRows().length > 0) {

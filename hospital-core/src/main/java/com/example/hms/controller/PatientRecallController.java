@@ -52,6 +52,7 @@ public class PatientRecallController {
 
     @PostMapping
     @Operation(summary = "Create a recall manually")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'RECEPTIONIST','DOCTOR','NURSE','HOSPITAL_ADMIN')")
     public ResponseEntity<RecallResponseDTO> create(
             @Valid @RequestBody RecallRequestDTO request,
             @AuthenticationPrincipal UserDetails principal) {
@@ -74,12 +75,14 @@ public class PatientRecallController {
 
     @PostMapping("/{id}/close")
     @Operation(summary = "Close a recall — the visit happened or the need lapsed")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'RECEPTIONIST','DOCTOR','NURSE','HOSPITAL_ADMIN')")
     public ResponseEntity<RecallResponseDTO> close(@PathVariable UUID id) {
         return ResponseEntity.ok(recallService.closeRecall(id, resolveHospitalId()));
     }
 
     @PostMapping("/{id}/cancel")
     @Operation(summary = "Cancel a recall created in error or no longer wanted")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'RECEPTIONIST','DOCTOR','NURSE','HOSPITAL_ADMIN')")
     public ResponseEntity<RecallResponseDTO> cancel(
             @PathVariable UUID id,
             // QA D1157: the reason is required by the service; an empty body is refused like a blank one.
@@ -91,6 +94,7 @@ public class PatientRecallController {
 
     @PostMapping("/{id}/link-appointment")
     @Operation(summary = "Mark a recall scheduled by linking the booked appointment")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'RECEPTIONIST','DOCTOR','NURSE','HOSPITAL_ADMIN')")
     public ResponseEntity<RecallResponseDTO> linkAppointment(
             @PathVariable UUID id,
             @RequestParam UUID appointmentId) {

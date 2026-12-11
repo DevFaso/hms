@@ -417,6 +417,32 @@ class PatientNotificationLedgerIT extends BaseIT {
         assertThat(reloaded.getAttempts()).isEqualTo(1);
     }
 
+    @Test
+    @DisplayName("skipped reason counts include all pages of only the selected hospital")
+    void skippedReasonCountsStayWithinHospital() {
+        PatientNotificationDelivery own = row(UUID.randomUUID(), hospital.getId());
+        own.setStatus(NotificationDeliveryStatus.SKIPPED);
+        own.setErrorCode("RECIPIENT_UNVERIFIED");
+        PatientNotificationDelivery foreign = row(UUID.randomUUID(), otherHospital.getId());
+        foreign.setStatus(NotificationDeliveryStatus.SKIPPED);
+        foreign.setErrorCode("RECIPIENT_UNVERIFIED");
+        PatientNotificationDelivery failed = row(UUID.randomUUID(), hospital.getId());
+        failed.setStatus(NotificationDeliveryStatus.FAILED);
+        failed.setErrorCode("RECIPIENT_UNVERIFIED");
+        PatientNotificationDelivery unspecified = row(UUID.randomUUID(), hospital.getId());
+        unspecified.setStatus(NotificationDeliveryStatus.SKIPPED);
+        repository.saveAllAndFlush(List.of(own, foreign, failed, unspecified));
+
+        assertThat(repository.countReasonsForHospital(hospital.getId(), NotificationDeliveryStatus.SKIPPED))
+            .hasSize(2).anySatisfy(count -> {
+                assertThat(count[0]).isEqualTo("RECIPIENT_UNVERIFIED");
+                assertThat(count[1]).isEqualTo(1L);
+            }).anySatisfy(count -> {
+                assertThat(count[0]).isNull();
+                assertThat(count[1]).isEqualTo(1L);
+            });
+    }
+
     private PatientNotificationDelivery row(UUID subject, UUID hospitalId) {
         return PatientNotificationDelivery.builder()
             .hospitalId(hospitalId)

@@ -272,7 +272,7 @@ public class PatientController {
             schema = @Schema(implementation = MessageResponse.class)))
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAnyAuthority('ROLE_RECEPTIONIST','ROLE_NURSE','ROLE_MIDWIFE','ROLE_HOSPITAL_ADMIN','ROLE_SUPER_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'RECEPTIONIST','NURSE','MIDWIFE','HOSPITAL_ADMIN')")
     public ResponseEntity<PatientResponseDTO> createPatientByReceptionist(
         @Valid @RequestBody PatientRequestDTO dto,
         @RequestHeader(name = "Accept-Language", required = false) String lang,
@@ -330,7 +330,7 @@ public class PatientController {
         content = @Content(mediaType = "application/json",
             schema = @Schema(implementation = MessageResponse.class)))
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyAuthority('ROLE_RECEPTIONIST','ROLE_NURSE','ROLE_MIDWIFE','ROLE_DOCTOR','ROLE_HOSPITAL_ADMIN','ROLE_SUPER_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'RECEPTIONIST','NURSE','MIDWIFE','DOCTOR','HOSPITAL_ADMIN')")
     public ResponseEntity<PatientResponseDTO> updatePatient(
         @PathVariable UUID id,
         @Valid @RequestBody PatientRequestDTO dto,
@@ -351,7 +351,7 @@ public class PatientController {
     @Operation(summary = "Restrict or lift the restriction on a patient's chart",
         description = "While restricted, every read of the chart needs a live break-the-glass session with a stated reason.")
     @PostMapping("/{id}/chart-restriction")
-    @PreAuthorize("hasAnyAuthority('ROLE_HOSPITAL_ADMIN','ROLE_SUPER_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN')")
     public ResponseEntity<PatientResponseDTO> setChartRestriction(
         @PathVariable UUID id,
         @Valid @RequestBody ChartRestrictionRequestDTO dto,
@@ -364,7 +364,7 @@ public class PatientController {
 
     @WriteAudited(skip = true, reason = "service emits PATIENT_UPDATE / PATIENT_DELETE")
     @PatchMapping("/{id}")
-    @PreAuthorize("hasAnyAuthority('ROLE_RECEPTIONIST','ROLE_NURSE','ROLE_MIDWIFE','ROLE_DOCTOR','ROLE_HOSPITAL_ADMIN','ROLE_SUPER_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'RECEPTIONIST','NURSE','MIDWIFE','DOCTOR','HOSPITAL_ADMIN')")
     public ResponseEntity<PatientResponseDTO> patchPatient(
         @PathVariable UUID id,
         @Valid @RequestBody PatientProfileUpdateRequestDTO dto,

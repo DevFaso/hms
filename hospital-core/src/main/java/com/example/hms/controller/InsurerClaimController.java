@@ -75,7 +75,9 @@ public class InsurerClaimController {
         + "'ROLE_BILLING_SPECIALIST','ROLE_CLAIMS_REVIEWER')";
     static final String BUILDERS = "hasAnyAuthority('ROLE_HOSPITAL_ADMIN','ROLE_ACCOUNTANT',"
         + "'ROLE_BILLING_SPECIALIST','ROLE_CLAIMS_REVIEWER')";
-    static final String FINANCE = "hasAnyAuthority('ROLE_HOSPITAL_ADMIN','ROLE_ACCOUNTANT')";
+    static final String FINANCE =
+        "T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, "
+            + "'HOSPITAL_ADMIN','ACCOUNTANT')";
 
     private final InsurerClaimBatchService batchService;
     private final InsurerClaimSettlementService settlementService;
@@ -95,7 +97,8 @@ public class InsurerClaimController {
     }
 
     @PostMapping("/batches")
-    @PreAuthorize(BUILDERS)
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','ACCOUNTANT',"
+        + "'BILLING_SPECIALIST','CLAIMS_REVIEWER')")
     @Operation(summary = "Create a draft bordereau for one payer and one period, with the shares it proposes")
     public ResponseEntity<InsurerClaimBatchDTO> createBatch(@Valid @RequestBody InsurerClaimBatchRequestDTO body) {
         return ResponseEntity.ok(batchService.create(body));
@@ -116,7 +119,8 @@ public class InsurerClaimController {
     }
 
     @PutMapping("/batches/{batchId}/shares")
-    @PreAuthorize(BUILDERS)
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','ACCOUNTANT',"
+        + "'BILLING_SPECIALIST','CLAIMS_REVIEWER')")
     @Operation(summary = "Add payer shares to a draft bordereau, or take shares off it")
     public ResponseEntity<InsurerClaimBatchDTO> changeShares(
             @PathVariable UUID batchId, @Valid @RequestBody InsurerClaimBatchSharesRequestDTO body) {
@@ -124,7 +128,8 @@ public class InsurerClaimController {
     }
 
     @PutMapping("/batches/{batchId}/lines/{lineId}/documents")
-    @PreAuthorize(BUILDERS)
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','ACCOUNTANT',"
+        + "'BILLING_SPECIALIST','CLAIMS_REVIEWER')")
     @Operation(summary = "Record the documents sent with one act of a draft bordereau")
     public ResponseEntity<InsurerClaimBatchDTO> setLineDocuments(
             @PathVariable UUID batchId, @PathVariable UUID lineId,
@@ -133,7 +138,8 @@ public class InsurerClaimController {
     }
 
     @PostMapping("/batches/{batchId}/submit")
-    @PreAuthorize(BUILDERS)
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','ACCOUNTANT',"
+        + "'BILLING_SPECIALIST','CLAIMS_REVIEWER')")
     @Operation(summary = "Send a bordereau: it is numbered, its lines are frozen, its shares are claimed")
     public ResponseEntity<InsurerClaimBatchDTO> submit(
             @PathVariable UUID batchId, @Valid @RequestBody(required = false) InsurerClaimBatchSubmitRequestDTO body) {
@@ -141,7 +147,8 @@ public class InsurerClaimController {
     }
 
     @PutMapping("/batches/{batchId}/payer-receipt")
-    @PreAuthorize(BUILDERS)
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','ACCOUNTANT',"
+        + "'BILLING_SPECIALIST','CLAIMS_REVIEWER')")
     @Operation(summary = "Record the day the payer acknowledged the bordereau")
     public ResponseEntity<InsurerClaimBatchDTO> recordPayerReceipt(
             @PathVariable UUID batchId, @Valid @RequestBody InsurerClaimBatchReceiptRequestDTO body) {
@@ -165,7 +172,8 @@ public class InsurerClaimController {
     }
 
     @DeleteMapping("/batches/{batchId}")
-    @PreAuthorize(BUILDERS)
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','ACCOUNTANT',"
+        + "'BILLING_SPECIALIST','CLAIMS_REVIEWER')")
     @Operation(summary = "Delete a draft bordereau that was never sent")
     public ResponseEntity<Void> deleteDraft(@PathVariable UUID batchId) {
         batchService.deleteDraft(batchId);
@@ -243,7 +251,8 @@ public class InsurerClaimController {
     /* ------------------------------------------------- refusals and write-offs */
 
     @PostMapping("/lines/{lineId}/refusals")
-    @PreAuthorize(BUILDERS)
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','ACCOUNTANT',"
+        + "'BILLING_SPECIALIST','CLAIMS_REVIEWER')")
     @Operation(summary = "Record that the payer refused all or part of a line, and what follows")
     public ResponseEntity<InsurerClaimBatchDTO> refuse(
             @PathVariable UUID lineId, @Valid @RequestBody InsurerClaimRefusalRequestDTO body) {
@@ -251,7 +260,8 @@ public class InsurerClaimController {
     }
 
     @PostMapping("/lines/{lineId}/write-offs")
-    @PreAuthorize(BUILDERS)
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','ACCOUNTANT',"
+        + "'BILLING_SPECIALIST','CLAIMS_REVIEWER')")
     @Operation(summary = "Ask for an amount the payer will not pay to be written off; another person decides")
     public ResponseEntity<InsurerClaimWriteOffDTO> requestWriteOff(
             @PathVariable UUID lineId, @Valid @RequestBody InsurerClaimWriteOffRequestDTO body) {
@@ -282,7 +292,8 @@ public class InsurerClaimController {
     }
 
     @PostMapping("/write-offs/{writeOffId}/cancel")
-    @PreAuthorize(BUILDERS)
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','ACCOUNTANT',"
+        + "'BILLING_SPECIALIST','CLAIMS_REVIEWER')")
     @Operation(summary = "Withdraw a write-off request that still waits")
     public ResponseEntity<InsurerClaimWriteOffDTO> cancelWriteOff(@PathVariable UUID writeOffId) {
         return ResponseEntity.ok(settlementService.cancelWriteOff(writeOffId));

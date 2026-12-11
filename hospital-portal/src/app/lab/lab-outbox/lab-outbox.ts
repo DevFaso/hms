@@ -26,6 +26,7 @@ import { ToastService } from '../../core/toast.service';
 import { RoleContextService } from '../../core/role-context.service';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
+import { elapsedWholeMinutes, WORK_AGEING } from '../../shared/work-ageing';
 import { LabValuePipe } from '../../shared/pipes/lab-value.pipe';
 import { LabCorrectionBadgeComponent } from '../shared/lab-correction-badge.component';
 import {
@@ -63,6 +64,20 @@ import {
   styleUrl: './lab-outbox.scss',
 })
 export class LabOutboxComponent implements OnInit {
+  pendingAge(createdAt: string): string | null {
+    const minutes = elapsedWholeMinutes(createdAt);
+    if (minutes === null) return null;
+    if (minutes >= WORK_AGEING.daysDisplayHours * 60) {
+      return this.translate.instant('LAB_OUTBOX.WAIT_DAYS', {
+        days: Math.floor(minutes / 1440),
+        hours: Math.floor((minutes % 1440) / 60),
+      });
+    }
+    return this.translate.instant('LAB_OUTBOX.WAIT_HOURS', {
+      hours: Math.floor(minutes / 60),
+      minutes: minutes % 60,
+    });
+  }
   private readonly outboxService = inject(InstrumentOutboxService);
   private readonly auth = inject(AuthService);
   private readonly toast = inject(ToastService);

@@ -97,6 +97,26 @@ describe('RecallsPanelComponent', () => {
     expect(component).toBeTruthy();
   });
 
+  it('uses the available width for its status filters', () => {
+    const container = document.createElement('div');
+    container.style.width = '1000px';
+    container.appendChild(fixture.nativeElement);
+    document.body.appendChild(container);
+    try {
+      const host = fixture.nativeElement as HTMLElement;
+      const filters = Array.from(host.querySelectorAll<HTMLElement>('.filter-btn'));
+      expect(getComputedStyle(host.querySelector('.filter-group')!).display).toBe('flex');
+      expect(host.querySelector('.filter-group')!.getBoundingClientRect().width).toBeGreaterThan(
+        600,
+      );
+      expect(filters[0].getBoundingClientRect().width).toBeLessThan(400);
+      expect(host.getBoundingClientRect().width).toBe(1000);
+      expect(filters[1].getBoundingClientRect().top).toBe(filters[0].getBoundingClientRect().top);
+    } finally {
+      container.remove();
+    }
+  });
+
   it('defaults to the PENDING filter and loads on init', () => {
     expect(component.statusFilter()).toBe('PENDING');
     expect(mockReceptionService.getRecalls).toHaveBeenCalledWith({ status: 'PENDING' });

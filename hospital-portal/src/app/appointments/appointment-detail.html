@@ -210,7 +210,17 @@
         <div class="detail-fields">
           <div class="field-row">
             <span class="field-label">{{ 'COMMON.NAME' | translate }}</span>
-            <span class="field-value">{{ appt.patientName }}</span>
+            @if (appt.patientId && canOpenPatient()) {
+              <a
+                class="field-value"
+                [routerLink]="['/patients', appt.patientId]"
+                [queryParams]="{ hospitalId: appt.hospitalId }"
+                data-testid="appointment-patient-link"
+                >{{ appt.patientName }}</a
+              >
+            } @else {
+              <span class="field-value">{{ appt.patientName }}</span>
+            }
           </div>
           <div class="field-row">
             <span class="field-label">{{ 'COMMON.EMAIL' | translate }}</span>

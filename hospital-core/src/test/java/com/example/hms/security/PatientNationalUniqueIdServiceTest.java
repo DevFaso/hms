@@ -132,6 +132,22 @@ class PatientNationalUniqueIdServiceTest {
     }
 
     @Test
+    void scopedDuplicatesSurviveAnUnreadableLegacyCandidateAndRecheckScopeBeforeLoading() {
+        Patient visible = new Patient();
+        visible.setId(UUID.randomUUID());
+        visible.setNationalUniqueId(VALUE);
+        UUID noLongerVisible = UUID.randomUUID();
+        UUID unreadable = UUID.randomUUID();
+        when(patients.findLegacyNationalIdCandidatesInScope(any(), eq(true))).thenReturn(List.of(
+            new Object[]{unreadable.toString(), "gcm1:invalid"},
+            new Object[]{visible.getId().toString(), VALUE},
+            new Object[]{noLongerVisible.toString(), VALUE}));
+        when(patients.findNationalIdPatientInScope(visible.getId())).thenReturn(List.of(visible));
+        assertThat(service.check(VALUE, null).accessiblePatientIds()).containsExactly(visible.getId());
+        verify(patients, never()).findNationalIdPatientInScope(unreadable);
+    }
+
+    @Test
     void anAccessibleDuplicateDoesNotRevealWhetherOtherHospitalsAlsoHaveMatches() {
         Patient patient = new Patient(); patient.setId(UUID.randomUUID()); patient.setNationalUniqueId(VALUE);
         when(patients.findByNationalUniqueIdHashInScope(anyString())).thenReturn(List.of(patient));
