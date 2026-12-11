@@ -566,6 +566,13 @@
   .data-table .date-cell {
     white-space: normal;
   }
+  /* The named row actions and the payer/patient shares under Total widened two
+     columns; a tighter cell inset keeps Statut beside them at 1024. */
+  .data-table thead th,
+  .data-table td {
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+  }
   /* A payment reference (« OM-R53RF-782086 ») breaks rather than pushing the
      drawer's Statut column out of its card. */
   .lines-table .ref-cell {
