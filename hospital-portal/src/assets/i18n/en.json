@@ -1864,6 +1864,7 @@
     "RESCHEDULE_FAILED": "Failed to reschedule appointment",
     "RESCHEDULE_NOTES_PLACEHOLDER": "Reason for rescheduling...",
     "RESTORE_TO_SCHEDULED": "Restore to Scheduled",
+    "NEEDS_REVIEW": "Needs follow-up",
     "SCHEDULED": "Scheduled",
     "SCHEDULE_FIRST": "Schedule your first appointment to get started.",
     "SCHEDULE_NEW_SUBTITLE": "Schedule a new patient appointment",
