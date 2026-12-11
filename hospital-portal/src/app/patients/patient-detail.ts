@@ -337,9 +337,7 @@ export class PatientDetailComponent implements OnInit {
 
   recordHospitalQuery(): { hospitalId: string } | null {
     const hospitalId = this.scopedHospitalId();
-    return this.roleContext.isSuperAdmin() && isHospitalIdShape(hospitalId)
-      ? { hospitalId }
-      : null;
+    return this.roleContext.isSuperAdmin() && isHospitalIdShape(hospitalId) ? { hospitalId } : null;
   }
 
   /** Emergency access follows the selected scope, not the account's primary hospital. */
