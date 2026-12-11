@@ -2675,6 +2675,19 @@ describe('PrescriptionsComponent — prescriber pharmacy visibility (G7/G10/G11)
     expect(el('[data-testid="rx-attention-a"]')).not.toBeNull();
   });
 
+  it('shows the recorded administration route in the prescription details', async () => {
+    const rx = makeRx({ route: 'PO' });
+    await setup({ list: [rx] });
+    TestBed.inject(TranslateService).setTranslation(
+      'en',
+      { PRESCRIPTIONS: { ROUTES: { PO: 'By mouth' } } },
+      true,
+    );
+    component.viewDetail(rx);
+    fixture.detectChanges();
+    expect(el('[data-testid="rx-detail-route"]')?.textContent).toContain('By mouth');
+  });
+
   it('renders the pharmacy and dispatch columns the response has always carried', async () => {
     const rx = makeRx({
       status: 'SENT_TO_PARTNER',

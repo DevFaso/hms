@@ -433,6 +433,14 @@
                 >{{ rx.dosage || '—' }}</span
               >
             </div>
+            <div class="detail-field" data-testid="rx-detail-route">
+              <span class="field-label">{{ 'PRESCRIPTIONS.ROUTE' | translate }}</span>
+              <span class="field-value">{{
+                rx.route
+                  ? (rx.route | medicationRoute)
+                  : ('PRESCRIPTIONS.ROUTE_NOT_RECORDED' | translate)
+              }}</span>
+            </div>
             <div class="detail-field">
               <span class="field-label">{{ 'PRESCRIPTIONS.FREQUENCY' | translate }}</span><span
                 class="field-value"
