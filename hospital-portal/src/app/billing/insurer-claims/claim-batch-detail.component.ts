@@ -129,6 +129,20 @@ export class ClaimBatchDetailComponent {
     'ROLE_ACCOUNTANT',
   ]);
 
+  /** Mirrors the billing list's read route; a claims-only reviewer cannot open it. */
+  readonly canOpenInvoice = this.roleContext.hasAnyActiveRole([
+    'ROLE_SUPER_ADMIN',
+    'ROLE_HOSPITAL_ADMIN',
+    'ROLE_ACCOUNTANT',
+    'ROLE_BILLING_SPECIALIST',
+    'ROLE_RECEPTIONIST',
+  ]);
+
+  invoiceQuery(invoiceId: string): { invoiceId: string; hospitalId?: string } {
+    const hospitalId = this.roleContext.effectiveHospitalIdForRequest();
+    return hospitalId ? { invoiceId, hospitalId } : { invoiceId };
+  }
+
   readonly classes: ClaimRefusalClass[] = [
     'PATIENT_SIDE',
     'PROVIDER_FAULT',
@@ -152,6 +166,17 @@ export class ClaimBatchDetailComponent {
     ['SUBMITTED', 'PARTIALLY_SETTLED', 'SETTLED'].includes(this.batch()?.status ?? ''),
   );
   readonly lines = computed<ClaimLine[]>(() => this.batch()?.lines ?? []);
+  readonly lineGroups = computed(() => {
+    const groups = new Map<string, ClaimLine[]>();
+    for (const line of this.lines()) {
+      // An invoice belongs to one patient. Keep missing identifiers separate.
+      const key = line.invoiceId || line.id;
+      const group = groups.get(key) ?? [];
+      group.push(line);
+      groups.set(key, group);
+    }
+    return Array.from(groups, ([key, lines]) => ({ key, lines }));
+  });
 
   /* Draft: the payer's open shares not on any bordereau. */
   readonly available = signal<OpenPayerShare[]>([]);

@@ -193,6 +193,12 @@
   font-size: 1.125rem;
   font-weight: 700;
 }
+.invoice-share {
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-weight: 400;
+  white-space: normal;
+}
 
 .date-cell {
   color: var(--text-secondary) !important;
@@ -395,6 +401,7 @@
 }
 .action-group {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.25rem;
   justify-content: flex-end;
 }
@@ -407,6 +414,7 @@
   color: var(--text-secondary);
   display: inline-flex;
   align-items: center;
+  gap: 0.3rem;
   transition: all 0.15s;
   &:hover {
     background: #f1f5f9;
@@ -557,6 +565,13 @@
 @media (max-width: 1279px) {
   .data-table .date-cell {
     white-space: normal;
+  }
+  /* The row actions carry their names now, which widened the Actions column
+     past the ~714 px a 1024 laptop leaves (Statut went under it). The name
+     says what the button does, so its decorative icon gives way here (the
+     global compact rule above already sets the cell inset). */
+  .data-table .action-link .material-symbols-outlined {
+    display: none;
   }
   /* A payment reference (« OM-R53RF-782086 ») breaks rather than pushing the
      drawer's Statut column out of its card. */
