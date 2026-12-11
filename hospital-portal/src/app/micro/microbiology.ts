@@ -399,9 +399,41 @@ export class MicrobiologyComponent implements OnInit {
       });
   }
 
+  /**
+   * Why the selected report cannot be finalised yet, as a translation key, or null when it can. The
+   * server's own rule (MicroCultureServiceImpl.finalizeCulture), read on the saved report: a growth
+   * outcome is recorded, and a growth names at least one organism. Pending growth is not an outcome.
+   */
+  readonly finalizeBlockedKey = computed(() => {
+    const culture = this.selected();
+    if (!culture || culture.status !== 'PRELIMINARY') return null;
+    if (!culture.growthResult) return 'MICRO.FINALIZE_NEEDS_OUTCOME';
+    if (culture.growthResult === 'GROWTH' && (culture.isolates ?? []).length === 0) {
+      return 'MICRO.FINALIZE_NEEDS_ORGANISM';
+    }
+    return null;
+  });
+
+  /** A report finalised before the rule held it back: final or corrected, and no outcome on it. */
+  finalWithoutOutcome(culture: MicroCultureResponse): boolean {
+    if (culture.status === 'PRELIMINARY') return false;
+    return (
+      !culture.growthResult ||
+      (culture.growthResult === 'GROWTH' && (culture.isolates ?? []).length === 0)
+    );
+  }
+
   finalize(): void {
     const culture = this.selected();
     if (!culture || this.finalizing()) return;
+    const blocked = this.finalizeBlockedKey();
+    if (blocked) {
+      // Said before the request, on the growth field: the server would refuse it for the same reason.
+      const message = this.translate.instant(blocked);
+      refuseFields(this.host.nativeElement, ['edit-growth'], ['edit-growth'], message);
+      this.toast.error(message);
+      return;
+    }
     this.finalizing.set(true);
     this.microService.finalize(culture.id).subscribe({
       next: (updated) => {

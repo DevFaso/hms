@@ -5476,7 +5476,10 @@
     "SHOW_INACTIVE": "Show deactivated instruments",
     "REACTIVATE": "Reactivate",
     "REACTIVATED": "Instrument reactivated.",
-    "REACTIVATE_ERROR": "The reactivation failed."
+    "REACTIVATE_ERROR": "The reactivation failed.",
+    "CALIBRATION_OVERDUE": "Calibration overdue",
+    "CALIBRATION_OVERDUE_BANNER": "The calibration of at least one instrument in service is overdue. Results can still be entered; plan the calibration and record it here.",
+    "CALIBRATION_OVERDUE_DETAIL": "The calibration of this instrument is overdue. Record the calibration done and plan the next one."
   },
   "LAB_OUTBOX": {
     "ORDERING_HOSPITAL": "Ordering hospital",
@@ -12506,7 +12509,11 @@
       "FLAG": "SD flag",
       "DECISION": "Decision",
       "ACCEPTED": "Accepted",
-      "REJECTED": "Rejected"
+      "REJECTED": "Rejected",
+      "RULE": "Westgard rule",
+      "RULE_REJECTS": "{{rule}} (run rejected)",
+      "RULE_WARNING": "{{rule}} (warning)",
+      "RULES_HINT": "Westgard rules: 1-3s, one control beyond 3 SD; 2-2s, two consecutive controls beyond 2 SD on the same side; R-4s, the two levels of one run more than 4 SD apart; 4-1s, four consecutive controls beyond 1 SD on the same side. Each rejects the run. 1-2s, one control beyond 2 SD, is a warning."
     }
   },
   "LAB_APPROVAL": {
@@ -14360,7 +14367,11 @@
     "CANCEL": "Cancel",
     "CLOSE": "Close",
     "REMOVE": "Remove",
-    "SUBTITLE": "View cultures and their results. Open a report to read it; editing depends on your permissions."
+    "SUBTITLE": "View cultures and their results. Open a report to read it; editing depends on your permissions.",
+    "FINALIZE_NEEDS_OUTCOME": "This report cannot be finalized yet: the growth result is still pending. Save \"No growth\", or a growth with at least one identified organism.",
+    "FINALIZE_NEEDS_ORGANISM": "This report cannot be finalized yet: a culture with growth must name at least one organism.",
+    "FINAL_WITHOUT_OUTCOME": "This report was finalized without a complete growth result. Correct it, with a reason, to record its outcome.",
+    "FINAL_WITHOUT_OUTCOME_SHORT": "No growth result"
   },
   "PATIENT_PHOTO": {
     "EDIT": "Edit patient photo",

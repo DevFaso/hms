@@ -565,6 +565,21 @@
   max-width: 100%;
 }
 
+.qc-rule {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.qc-rule-reject {
+  color: var(--danger);
+}
+
+.qc-rules-hint {
+  margin: 0.5rem 0 0;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
 .qc-runs-title {
   font-size: 0.9rem;
   margin: 0 0 0.5rem;

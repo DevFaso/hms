@@ -27,6 +27,24 @@ public interface LabQcEventRepository extends JpaRepository<LabQcEvent, UUID> {
     java.util.Optional<LabQcEvent> findFirstByHospitalIdAndTestDefinition_IdAndQcLevelOrderByRecordedAtDescCreatedAtDesc(
         UUID hospitalId, UUID testDefinitionId, com.example.hms.enums.LabQcEventLevel qcLevel);
 
+    /**
+     * The controls of one test at one level at a hospital recorded up to a moment, newest first: the sequence
+     * the Westgard multirules read (LabQcWestgardRules). The page bounds how far back it reaches.
+     */
+    @Query("""
+        SELECT e FROM LabQcEvent e
+         WHERE e.hospitalId = :hospitalId
+           AND e.testDefinition.id = :testDefinitionId
+           AND e.qcLevel = :qcLevel
+           AND e.recordedAt <= :upTo
+         ORDER BY e.recordedAt DESC, e.createdAt DESC
+        """)
+    List<LabQcEvent> findSequenceUpTo(@Param("hospitalId") UUID hospitalId,
+                                      @Param("testDefinitionId") UUID testDefinitionId,
+                                      @Param("qcLevel") com.example.hms.enums.LabQcEventLevel qcLevel,
+                                      @Param("upTo") java.time.LocalDateTime upTo,
+                                      Pageable pageable);
+
     /** r63: a single event, only at the caller's hospital. */
     java.util.Optional<LabQcEvent> findByIdAndHospitalId(UUID id, UUID hospitalId);
 
