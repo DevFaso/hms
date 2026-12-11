@@ -20,6 +20,7 @@ import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { serverInstant } from '../shared/date-utils';
 import { MeasurePipe } from '../shared/pipes/measure.pipe';
 import { currentLocale } from '../shared/i18n/app-locale';
+import { HospitalTimeZoneService } from '../shared/hospital-time-zone.service';
 
 interface StatCard {
   /** i18n key, not text: the cards are rendered with | translate. */
@@ -40,6 +41,7 @@ interface StatCard {
 })
 export class AnalyticsComponent implements OnInit {
   private readonly dashboardService = inject(DashboardService);
+  private readonly hospitalTimeZone = inject(HospitalTimeZoneService);
 
   loading = signal(true);
   analytics = signal<PlatformAnalytics | null>(null);
@@ -190,7 +192,7 @@ export class AnalyticsComponent implements OnInit {
     return new Intl.DateTimeFormat(currentLocale(), {
       day: 'numeric',
       month: 'numeric',
-      timeZone: 'Africa/Ouagadougou',
+      timeZone: /^\d{4}-\d{2}-\d{2}$/.test(dateStr) ? 'UTC' : this.hospitalTimeZone.timeZone(),
     }).format(d);
   }
 }
