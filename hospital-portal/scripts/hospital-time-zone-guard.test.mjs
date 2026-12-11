@@ -17,15 +17,22 @@ function typescriptFiles(dir) {
 }
 
 const literalZone = /\btimeZone\s*:\s*['"][A-Za-z_+-]+\/[A-Za-z_+/-]+['"]/;
-const ianaLiteral = /['"](?:Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|Europe|Indian|Pacific|Etc)\/[A-Za-z_+\-/]+['"]/;
+const ianaLiteral =
+  /['"](?:Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|Europe|Indian|Pacific|Etc)\/[A-Za-z_+\-/]+['"]/;
 // These files contain options offered in a time-zone picker, not display defaults.
-const pickerCatalogs = new Set(['services/hospital.service.ts', 'organizations/organization-list.ts']);
+const pickerCatalogs = new Set([
+  'services/hospital.service.ts',
+  'organizations/organization-list.ts',
+]);
 
 function forbiddenZoneLines(file, source) {
   return source.split(/\r?\n/).flatMap((line, index) => {
     if (!ianaLiteral.test(line)) return [];
-    if (file === 'shared/hospital-time-zone.service.ts' &&
-        /^export const DEFAULT_HOSPITAL_TIME_ZONE = ['"]Africa\/Ouagadougou['"];?$/.test(line.trim())) return [];
+    if (
+      file === 'shared/hospital-time-zone.service.ts' &&
+      /^export const DEFAULT_HOSPITAL_TIME_ZONE = ['"]Africa\/Ouagadougou['"];?$/.test(line.trim())
+    )
+      return [];
     if (pickerCatalogs.has(file) && /^['"][A-Za-z_+\-/]+['"],?$/.test(line.trim())) return [];
     return [`${file}:${index + 1}`];
   });
@@ -50,9 +57,14 @@ test('date formatters do not hard-code a hospital IANA zone', () => {
 });
 
 test('a zone literal cannot become a hidden default or comparison', () => {
-  assert.deepEqual(forbiddenZoneLines('analytics/analytics.ts', "const zone = 'Europe/Paris';"), ['analytics/analytics.ts:1']);
+  assert.deepEqual(forbiddenZoneLines('analytics/analytics.ts', "const zone = 'Europe/Paris';"), [
+    'analytics/analytics.ts:1',
+  ]);
   assert.deepEqual(forbiddenZoneLines('services/hospital.service.ts', "  'Europe/Paris',"), []);
-  assert.deepEqual(forbiddenZoneLines('services/hospital.service.ts', "const zone = 'Europe/Paris';"), ['services/hospital.service.ts:1']);
+  assert.deepEqual(
+    forbiddenZoneLines('services/hospital.service.ts', "const zone = 'Europe/Paris';"),
+    ['services/hospital.service.ts:1'],
+  );
   const bad = typescriptFiles(app).flatMap((file) =>
     forbiddenZoneLines(relative(app, file).replaceAll('\\', '/'), readFileSync(file, 'utf8')),
   );
