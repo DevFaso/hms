@@ -100,10 +100,10 @@ describe('PatientNotificationsComponent', () => {
     expect(document.activeElement).toBe(region);
   });
 
-  it('lists FAILED sends by default, with every status counted', () => {
+  it('lists all sends by default, with every status counted', () => {
     setup(pageOf([delivery({})]));
 
-    expect(service.search).toHaveBeenCalledWith('FAILED', 0, 25);
+    expect(service.search).toHaveBeenCalledWith('ALL', 0, 25);
     const host = fixture.nativeElement as HTMLElement;
     expect(host.querySelector('[data-testid="pn-row-d-1"]')).not.toBeNull();
     expect(host.querySelector('[data-testid="pn-count-SENT"]')?.textContent).toContain('12');
@@ -248,8 +248,10 @@ describe('PatientNotificationsComponent', () => {
     });
   });
 
-  it('QA D2402: the default filter says how many rows it leaves out, and shows them in one click', () => {
+  it('QA D2402: a status filter says how many rows it leaves out, and shows them in one click', () => {
     setup(pageOf([delivery({})]));
+    component.setStatusFilter('FAILED');
+    fixture.detectChanges();
     const host = fixture.nativeElement as HTMLElement;
     const hint = host.querySelector('[data-testid="pn-hidden-by-filter"]');
 
@@ -258,5 +260,13 @@ describe('PatientNotificationsComponent', () => {
     expect(hint).not.toBeNull();
     (hint?.querySelector('button') as HTMLButtonElement).click();
     expect(service.search).toHaveBeenCalledWith('ALL', 0, 25);
+  });
+
+  it('defaults to all deliveries so skipped unverified recipients are visible', () => {
+    setup(pageOf([delivery({ status: 'SKIPPED', errorCode: 'RECIPIENT_UNVERIFIED' })]));
+    expect(service.search).toHaveBeenCalledOnceWith('ALL', 0, 25);
+    expect(component.errorKey(component.rows()[0].errorCode ?? null)).toBe(
+      'PATIENT_NOTIFICATIONS.ERROR.RECIPIENT_UNVERIFIED',
+    );
   });
 });
