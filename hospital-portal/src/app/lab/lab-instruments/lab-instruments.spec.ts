@@ -119,6 +119,49 @@ describe('LabInstrumentsComponent', () => {
     expect(row.textContent).toContain('LAB_INSTRUMENTS.OVERDUE');
   });
 
+  it('an instrument in service with an overdue calibration is warned about beside its status', () => {
+    fixture.detectChanges();
+    flushInstruments({
+      ...PAGED,
+      content: [
+        mockInstrument({ id: 'due', status: 'ACTIVE', calibrationOverdue: true }),
+        mockInstrument({ id: 'fine', status: 'ACTIVE', calibrationOverdue: false }),
+        mockInstrument({ id: 'retired', status: 'RETIRED', calibrationOverdue: true }),
+      ],
+    });
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    const warnings = host.querySelectorAll('[data-testid="instrument-calibration-overdue"]');
+    expect(warnings.length).toBe(1);
+    expect(host.querySelector('tbody tr')!.textContent).toContain(
+      'LAB_INSTRUMENTS.CALIBRATION_OVERDUE',
+    );
+    expect(host.querySelector('[data-testid="calibration-overdue-banner"]')).not.toBeNull();
+
+    // The detail (the edit form) repeats it for the overdue instrument only.
+    component.openEdit(component.instruments()[0]);
+    expect(component.editingCalibrationOverdue()).toBeTrue();
+    component.cancelForm();
+    component.openEdit(component.instruments()[1]);
+    expect(component.editingCalibrationOverdue()).toBeFalse();
+    component.cancelForm();
+  });
+
+  it('no banner when no instrument in service is overdue for calibration', () => {
+    fixture.detectChanges();
+    flushInstruments({
+      ...PAGED,
+      content: [mockInstrument({ calibrationOverdue: false })],
+    });
+    fixture.detectChanges();
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector(
+        '[data-testid="calibration-overdue-banner"]',
+      ),
+    ).toBeNull();
+  });
+
   it('should show loading state initially', () => {
     fixture.detectChanges();
     expect(component.loading()).toBeTrue();

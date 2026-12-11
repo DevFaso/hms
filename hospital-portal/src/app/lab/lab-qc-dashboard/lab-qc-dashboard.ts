@@ -166,6 +166,11 @@ export class LabQcDashboardComponent implements OnInit {
     return 'WITHIN_2SD';
   });
 
+  /** The Westgard rule as laboratories write it: 1_3S is 1-3s, R_4S is R-4s. */
+  westgardName(rule: string): string {
+    return rule.replace('_', '-').replace(/S$/, 's');
+  }
+
   /** The latest runs of the expanded test, newest first. */
   readonly recentRuns = computed(() =>
     [...this.qcEvents()]

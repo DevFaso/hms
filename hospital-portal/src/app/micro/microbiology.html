@@ -121,6 +121,11 @@
                   >
                     {{ statusLabel(culture.status) }}
                   </span>
+                  @if (finalWithoutOutcome(culture)) {
+                    <span class="cell-secondary" data-testid="row-final-without-outcome">{{
+                      'MICRO.FINAL_WITHOUT_OUTCOME_SHORT' | translate
+                    }}</span>
+                  }
                 </td>
                 <td>
                   <span
@@ -195,6 +200,7 @@
                 data-testid="finalize-culture"
                 (click)="finalize()"
                 [disabled]="finalizing()"
+                [attr.aria-describedby]="finalizeBlockedKey() ? 'finalize-blocked' : null"
               >
                 {{ (finalizing() ? 'MICRO.FINALIZING' : 'MICRO.FINALIZE') | translate }}
               </button>
@@ -211,6 +217,21 @@
           </div>
         </div>
 
+        @if (
+          editing() && canFinalize() && culture.status === 'PRELIMINARY' && finalizeBlockedKey()
+        ) {
+          <!-- A report is finalised with an outcome: no growth, or growth with an identified organism. -->
+          <p class="finalize-blocked" id="finalize-blocked" data-testid="finalize-blocked">
+            <span class="material-symbols-outlined" aria-hidden="true">info</span>
+            {{ ' ' }}<span>{{ finalizeBlockedKey()! | translate }}</span>
+          </p>
+        }
+        @if (finalWithoutOutcome(culture)) {
+          <p class="finalize-blocked" role="status" data-testid="final-without-outcome">
+            <span class="material-symbols-outlined" aria-hidden="true">warning</span>
+            {{ ' ' }}<span>{{ 'MICRO.FINAL_WITHOUT_OUTCOME' | translate }}</span>
+          </p>
+        }
         @if (culture.status === 'CORRECTED' && culture.correctionReason) {
           <div class="correction-banner" data-testid="correction-banner">
             <span class="material-symbols-outlined">history_edu</span>

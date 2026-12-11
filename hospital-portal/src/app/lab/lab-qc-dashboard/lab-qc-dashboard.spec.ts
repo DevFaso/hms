@@ -225,6 +225,40 @@ describe('LabQcDashboardComponent', () => {
     component.toggleChart('def-1');
     expect(mockToastService.error).toHaveBeenCalledWith('LAB_QC.TOAST.CHART_LOAD_FAILED');
   });
+  it('names the Westgard rule a run broke, as laboratories write it', () => {
+    expect(component.westgardName('1_3S')).toBe('1-3s');
+    expect(component.westgardName('2_2S')).toBe('2-2s');
+    expect(component.westgardName('R_4S')).toBe('R-4s');
+    expect(component.westgardName('4_1S')).toBe('4-1s');
+    expect(component.westgardName('1_2S')).toBe('1-2s');
+  });
+
+  it('shows the rule of each recent run: a rejection, a warning, or none', () => {
+    const run = (id: string, westgardRule: LabQcEvent['westgardRule'], passed: boolean) =>
+      ({
+        id,
+        qcLevel: 'LOW_CONTROL',
+        measuredValue: 4.25,
+        recordedAt: `2026-04-0${id}T10:00:00`,
+        passed,
+        westgardRule,
+      }) as LabQcEvent;
+    mockLabService.getQcEventsByDefinition.and.returnValue(
+      of([run('1', '1_2S', true), run('2', '2_2S', false), run('3', null, true)]),
+    );
+    component.toggleChart('def-1');
+    fixture.detectChanges();
+
+    const cells = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('[data-testid="qc-run-rule"]'),
+    ).map((cell) => cell.textContent!.trim());
+    // Newest first.
+    expect(cells).toEqual(['—', 'LAB_QC.RUNS.RULE_REJECTS', 'LAB_QC.RUNS.RULE_WARNING']);
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('[data-testid="qc-rules-hint"]'),
+    ).not.toBeNull();
+  });
+
   // ── r63 D2304: recording QC runs and the director's targets ──
 
   describe('QC entry (r63 D2304)', () => {

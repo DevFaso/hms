@@ -5477,7 +5477,10 @@
     "SHOW_INACTIVE": "Afficher les instruments désactivés",
     "REACTIVATE": "Réactiver",
     "REACTIVATED": "Instrument réactivé.",
-    "REACTIVATE_ERROR": "La réactivation a échoué."
+    "REACTIVATE_ERROR": "La réactivation a échoué.",
+    "CALIBRATION_OVERDUE": "Étalonnage en retard",
+    "CALIBRATION_OVERDUE_BANNER": "L’étalonnage d’au moins un instrument en service est en retard. Les résultats peuvent toujours être saisis ; planifiez l’étalonnage et enregistrez-le ici.",
+    "CALIBRATION_OVERDUE_DETAIL": "L’étalonnage de cet instrument est en retard. Enregistrez l’étalonnage réalisé et planifiez le suivant."
   },
   "LAB_OUTBOX": {
     "ORDERING_HOSPITAL": "Hôpital prescripteur",
@@ -12508,7 +12511,11 @@
       "FLAG": "Indicateur ÉT",
       "DECISION": "Décision",
       "ACCEPTED": "Accepté",
-      "REJECTED": "Rejeté"
+      "REJECTED": "Rejeté",
+      "RULE": "Règle de Westgard",
+      "RULE_REJECTS": "{{rule}} (série rejetée)",
+      "RULE_WARNING": "{{rule}} (avertissement)",
+      "RULES_HINT": "Règles de Westgard : 1-3s, un contrôle au-delà de 3 ÉT ; 2-2s, deux contrôles consécutifs au-delà de 2 ÉT du même côté ; R-4s, les deux niveaux d’une même série distants de plus de 4 ÉT ; 4-1s, quatre contrôles consécutifs au-delà de 1 ÉT du même côté. Chacune rejette la série. 1-2s, un contrôle au-delà de 2 ÉT, est un avertissement."
     }
   },
   "LAB_APPROVAL": {
@@ -14362,7 +14369,11 @@
     "CANCEL": "Annuler",
     "CLOSE": "Fermer",
     "REMOVE": "Retirer",
-    "SUBTITLE": "Consultez les cultures et leurs résultats. Ouvrez un rapport pour le lire ; sa modification dépend de vos droits."
+    "SUBTITLE": "Consultez les cultures et leurs résultats. Ouvrez un rapport pour le lire ; sa modification dépend de vos droits.",
+    "FINALIZE_NEEDS_OUTCOME": "Ce rapport ne peut pas encore être finalisé : le résultat de croissance est toujours en attente. Enregistrez « Pas de croissance », ou une croissance avec au moins un organisme identifié.",
+    "FINALIZE_NEEDS_ORGANISM": "Ce rapport ne peut pas encore être finalisé : une culture positive doit comporter au moins un organisme identifié.",
+    "FINAL_WITHOUT_OUTCOME": "Ce rapport a été finalisé sans résultat de croissance complet. Corrigez-le, avec un motif, pour y inscrire son résultat.",
+    "FINAL_WITHOUT_OUTCOME_SHORT": "Sans résultat de croissance"
   },
   "PATIENT_PHOTO": {
     "EDIT": "Modifier la photo du patient",
