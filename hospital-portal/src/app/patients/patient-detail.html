@@ -1,5 +1,5 @@
 <div class="page-container">
-  <a routerLink="/patients" class="back-link">
+  <a routerLink="/patients" [queryParams]="recordHospitalQuery()" class="back-link">
     <span class="material-symbols-outlined">arrow_back</span>
     {{ 'PATIENTS.BACK_TO_PATIENTS' | translate }}
   </a>

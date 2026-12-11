@@ -240,6 +240,20 @@ describe('PatientDetailComponent', () => {
     expect(vitalServiceSpy.getRecent).toHaveBeenCalledOnceWith('p1');
   });
 
+  it('keeps the selected hospital on the directory and nurse-station return links', () => {
+    const hospitalId = '11111111-1111-4111-8111-111111111111';
+    roleContextSpy.isSuperAdmin.and.returnValue(true);
+    roleContextSpy.effectiveHospitalIdForRequest.and.returnValue(hospitalId);
+    component.ngOnInit();
+    expect(component.recordHospitalQuery()).toEqual({ hospitalId });
+    expect(component.nurseStationQuery('vitals', 'vitals')).toEqual({
+      record: 'vitals',
+      patientId: 'p1',
+      returnTo: `/patients/p1?tab=vitals&hospitalId=${hospitalId}`,
+      hospitalId,
+    });
+  });
+
   it('waits for the default hospital before loading a direct encounters tab', () => {
     const hospitalId = '11111111-1111-4111-8111-111111111111';
     const response = new Subject<any>();

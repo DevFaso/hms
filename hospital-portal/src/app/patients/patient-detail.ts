@@ -325,11 +325,21 @@ export class PatientDetailComponent implements OnInit {
    * it from the query and comes back to this tab after. Only ids travel in the URL.
    */
   nurseStationQuery(action: NurseStationRecordAction, tab: TabKey): Record<string, string> {
+    const scope = this.recordHospitalQuery();
+    const hospitalSuffix = scope ? `&hospitalId=${encodeURIComponent(scope.hospitalId)}` : '';
     return {
       record: action,
       patientId: this.patientId,
-      returnTo: `/patients/${this.patientId}?tab=${tab}`,
+      returnTo: `/patients/${this.patientId}?tab=${tab}${hospitalSuffix}`,
+      ...(scope ?? {}),
     };
+  }
+
+  recordHospitalQuery(): { hospitalId: string } | null {
+    const hospitalId = this.scopedHospitalId();
+    return this.roleContext.isSuperAdmin() && isHospitalIdShape(hospitalId)
+      ? { hospitalId }
+      : null;
   }
 
   /** Emergency access follows the selected scope, not the account's primary hospital. */
