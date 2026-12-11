@@ -381,7 +381,8 @@
                   appt.status | enumLabel: 'appointmentStatus'
                 }}</span>
                 @if (appointmentNeedsReview(appt.status, appt.appointmentDate)) {
-                  <span class="status-badge scheduled">{{
+                  {{ ' '
+                  }}<span class="status-badge scheduled">{{
                     'APPOINTMENTS.NEEDS_REVIEW' | translate
                   }}</span>
                 }

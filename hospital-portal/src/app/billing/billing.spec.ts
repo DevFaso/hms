@@ -151,6 +151,15 @@ describe('BillingComponent', () => {
     expect(component).toBeTruthy();
   });
 
+  it('the list rows name the patient and never print the e-mail address', () => {
+    fixture.detectChanges();
+    const rows: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('tr.data-row'));
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      expect(row.textContent).not.toContain('john@example.com');
+    }
+  });
+
   describe('QA D3980 (r77): a line typed at the till bills an act of the price list', () => {
     const widal = {
       id: 'act-widal',

@@ -47,6 +47,21 @@ describe('DateTimePipe (QA D1340: no seconds in a displayed date-time)', () => {
 });
 
 describe('r94 display date family', () => {
+  it('formats an instant in the supplied hospital IANA zone rather than the browser zone', () => {
+    expect(displayDate('2026-12-01T00:30:00Z', 'fr', 'dateTime', 'Africa/Ouagadougou')).toBe(
+      '1er déc. 2026, 00:30',
+    );
+    expect(displayDate('2026-12-01T00:30:00', 'fr', 'dateTime', 'Africa/Ouagadougou')).toBe(
+      '1er déc. 2026, 00:30',
+    );
+    expect(displayDate('2026-12-01T00:30:00Z', 'fr', 'dateTime', 'America/New_York')).toBe(
+      '30 nov. 2026, 19:30',
+    );
+    expect(displayDate('2026-07-01T00:30:00Z', 'fr', 'dateTime', 'America/New_York')).toBe(
+      '30 juin 2026, 20:30',
+    );
+    expect(displayDate('2026-12-01', 'fr', 'date', 'America/New_York')).toBe('1er déc. 2026');
+  });
   it('uses 1er only for spelled French days, preserving dates and calendar parts', () => {
     const at = new Date(2026, 10, 1, 15, 4);
     expect(displayDate(at, 'fr')).toBe('1er nov. 2026, 15:04');

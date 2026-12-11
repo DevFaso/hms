@@ -1,6 +1,12 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRouteSnapshot, NavigationEnd, NavigationStart, Router } from '@angular/router';
+import {
+  ActivatedRouteSnapshot,
+  CanActivateFn,
+  NavigationEnd,
+  NavigationStart,
+  Router,
+} from '@angular/router';
 import { filter } from 'rxjs';
 import { Location } from '@angular/common';
 
@@ -10,6 +16,16 @@ import { RoleContextService } from './role-context.service';
 export const REQUIRES_HOSPITAL_SCOPE = 'requiresHospitalScope';
 export const SUPPORTS_GLOBAL_HOSPITAL_VIEW = 'supportsGlobalHospitalView';
 export const GLOBAL_HOSPITAL_HISTORY_STATE = 'hmsGlobalHospitalView';
+
+/** Apply an explicit super-admin scope before a page starts loading its data. */
+export const hospitalScopeFromUrlGuard: CanActivateFn = (route) => {
+  const roleContext = inject(RoleContextService);
+  const hospitalId = route.queryParamMap.get('hospitalId');
+  if (roleContext.isSuperAdmin() && isHospitalIdShape(hospitalId)) {
+    roleContext.scopeToHospital(hospitalId);
+  }
+  return true;
+};
 
 /** True when the activated route, or any route above it, carries the flag. */
 export function routeRequiresHospitalScope(root: ActivatedRouteSnapshot): boolean {
@@ -132,10 +148,12 @@ export class HospitalScopeGateService {
       });
       return;
     }
+    if (this.roleContext.isSuperAdmin() && fromUrl) {
+      // A shared link carries the same scope on both gated and global-view pages.
+      this.roleContext.scopeToHospital(fromUrl);
+    }
     if (required && this.roleContext.isSuperAdmin()) {
-      if (fromUrl) {
-        this.roleContext.scopeToHospital(fromUrl);
-      } else if (this.restoreGlobalView) {
+      if (!fromUrl && this.restoreGlobalView) {
         this.roleContext.enableGlobalView();
       }
       // Preserve Angular's navigationId and any caller-owned state. Entries

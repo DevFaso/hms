@@ -194,7 +194,12 @@ export class ChartReviewComponent implements OnChanges, OnDestroy {
 
   /** QA D1924 (r53): the order's drawer on Imagerie, with every version of its report. */
   protected openImagingOrder(orderId: string): void {
-    void this.router?.navigate(['/imaging'], { queryParams: { order: orderId } });
+    const hospitalId = this.roleContext.isSuperAdmin()
+      ? this.roleContext.effectiveHospitalIdForRequest()
+      : null;
+    void this.router?.navigate(['/imaging'], {
+      queryParams: { order: orderId, ...(hospitalId ? { hospitalId } : {}) },
+    });
   }
 
   /** QA D1926 (r53): a laterality marked not applicable is not shown ("Sans objet"). */

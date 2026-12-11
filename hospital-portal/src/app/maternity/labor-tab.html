@@ -77,7 +77,8 @@
                       }}
                     </span>
                     @if (wardLabourNeedsReview(row)) {
-                      <span class="muted">{{ 'LABOR.OBSERVATION_OVERDUE' | translate }}</span>
+                      {{ ' '
+                      }}<span class="muted">{{ 'LABOR.OBSERVATION_OVERDUE' | translate }}</span>
                     }
                   </div>
                   <button

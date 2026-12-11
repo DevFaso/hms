@@ -129,7 +129,8 @@
                   >
                 }
                 @if (statResultNeedsReview(row.orderPriority, row.createdAt)) {
-                  <span class="priority-badge priority-stat">{{
+                  {{ ' '
+                  }}<span class="priority-badge priority-stat">{{
                     'LAB_RELEASE.STAT_WAITING' | translate
                   }}</span>
                 }

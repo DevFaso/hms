@@ -5480,7 +5480,10 @@
     "SHOW_INACTIVE": "Show deactivated instruments",
     "REACTIVATE": "Reactivate",
     "REACTIVATED": "Instrument reactivated.",
-    "REACTIVATE_ERROR": "The reactivation failed."
+    "REACTIVATE_ERROR": "The reactivation failed.",
+    "CALIBRATION_OVERDUE": "Calibration overdue",
+    "CALIBRATION_OVERDUE_BANNER": "The calibration of at least one instrument in service is overdue. Results can still be entered; plan the calibration and record it here.",
+    "CALIBRATION_OVERDUE_DETAIL": "The calibration of this instrument is overdue. Record the calibration done and plan the next one."
   },
   "LAB_OUTBOX": {
     "ORDERING_HOSPITAL": "Ordering hospital",
@@ -8677,7 +8680,8 @@
         "EMERGENCY": "Emergency",
         "TRAINING": "Training",
         "UNPAID": "Unpaid Leave",
-        "OTHER": "Other"
+        "OTHER": "Other",
+        "ABSENCE": "Absence"
       },
       "EMPLOYMENT_TYPE": {
         "FULL_TIME": "Full-Time",
@@ -12012,7 +12016,7 @@
     "ADJUSTMENT_SIGN_HINT": "A negative quantity takes stock off (write-off); a positive one adds it.",
     "WITNESS": "Witness",
     "SELECT_WITNESS_OPTION": "Select the colleague witnessing this movement",
-    "NO_WITNESS_HINT": "No other pharmacist, store manager or administrator is assigned to this hospital.",
+    "NO_WITNESS_HINT": "No other pharmacist, pharmacy verifier, store manager, nurse, midwife or doctor is assigned to this hospital. An administrator cannot witness a controlled drug.",
     "WITNESS_REQUIRED": "A controlled substance moves only in front of a witness: choose one.",
     "WITNESSED_BY": "witness: {{name}}",
     "TYPE": "Type",
@@ -12036,7 +12040,7 @@
     "WITNESS_CONFIRM_CONFIRMED": "Witness confirmed: {{name}} (good until {{time}})",
     "WITNESS_CONFIRM_FAILED": "The witness’s confirmation could not be checked. Try again.",
     "WITNESS_CONFIRM_UNAVAILABLE": "This witness cannot confirm here: their account has neither a local password nor an authenticator app. Choose another witness.",
-    "WITNESS_CONFIRM_FALLBACK_HINT": "The hospital administrator is offered because no other pharmacist, pharmacy verifier or store manager can witness.",
+    "WITNESS_CONFIRM_FALLBACK_HINT": "A nurse, midwife or doctor is offered because no other pharmacist, pharmacy verifier or store manager can witness.",
     "MARK_READY": "Mark ready for collection",
     "READY_FOR_COLLECTION": "Ready for collection",
     "READY_SINCE": "Ready since {{date}}",
@@ -12518,7 +12522,11 @@
       "FLAG": "SD flag",
       "DECISION": "Decision",
       "ACCEPTED": "Accepted",
-      "REJECTED": "Rejected"
+      "REJECTED": "Rejected",
+      "RULE": "Westgard rule",
+      "RULE_REJECTS": "{{rule}} (run rejected)",
+      "RULE_WARNING": "{{rule}} (warning)",
+      "RULES_HINT": "Westgard rules: 1-3s, one control beyond 3 SD; 2-2s, two consecutive controls beyond 2 SD on the same side; R-4s, the two levels of one run more than 4 SD apart; 4-1s, four consecutive controls beyond 1 SD on the same side. Each rejects the run. 1-2s, one control beyond 2 SD, is a warning."
     }
   },
   "LAB_APPROVAL": {
@@ -14372,7 +14380,11 @@
     "CANCEL": "Cancel",
     "CLOSE": "Close",
     "REMOVE": "Remove",
-    "SUBTITLE": "View cultures and their results. Open a report to read it; editing depends on your permissions."
+    "SUBTITLE": "View cultures and their results. Open a report to read it; editing depends on your permissions.",
+    "FINALIZE_NEEDS_OUTCOME": "This report cannot be finalized yet: the growth result is still pending. Save \"No growth\", or a growth with at least one identified organism.",
+    "FINALIZE_NEEDS_ORGANISM": "This report cannot be finalized yet: a culture with growth must name at least one organism.",
+    "FINAL_WITHOUT_OUTCOME": "This report was finalized without a complete growth result. Correct it, with a reason, to record its outcome.",
+    "FINAL_WITHOUT_OUTCOME_SHORT": "No growth result"
   },
   "PATIENT_PHOTO": {
     "EDIT": "Edit patient photo",
@@ -15171,8 +15183,8 @@
     "PERINATAL_TYPE": "Type",
     "PERINATAL_TYPE_HINT": "A stillborn infant was never born alive, so stillbirth and neonatal death are separate categories. Late neonatal deaths are outside the WHO perinatal count.",
     "AUTOPSY": "Autopsy requested",
-    "RECORD_HINT": "Recording a death marks the patient deceased, refuses new care and closes their open admissions, encounters, future appointments and recalls. Only a hospital administrator can correct a death recorded on the wrong patient, by marking it entered in error, and what it closed stays closed.",
-    "RECORD_CONFIRM": "Recording a death closes this patient's open admissions and encounters, cancels their future appointments and recalls, and refuses new care. Only a hospital administrator can correct it, and what it closed stays closed. Continue?",
+    "RECORD_HINT": "Recording a death marks the patient deceased, refuses new care and closes their open admissions, encounters, future appointments and recalls. Only a physician of the hospital, or the clinician who certified the death, can correct a death recorded on the wrong patient, by marking it entered in error, and what it closed stays closed.",
+    "RECORD_CONFIRM": "Recording a death closes this patient's open admissions and encounters, cancels their future appointments and recalls, and refuses new care. Only a physician of the hospital, or the clinician who certified it, can correct it, and what it closed stays closed. Continue?",
     "CLOSURE_TITLE": "Death recorded. The following were closed:",
     "CLOSURE_ADMISSIONS_ONE": "{{count}} admission closed",
     "CLOSURE_ADMISSIONS_OTHER": "{{count}} admissions closed",
@@ -15830,6 +15842,8 @@
     }
   },
   "PHARMACY_CLAIMS": {
+    "REJECTION_REASON": "Reason: {{reason}}",
+    "REJECTION_REASON_MISSING": "Reason not recorded",
     "TITLE": "Reimbursement claims (UHI / Insurance)",
     "STATUS_FILTER": "Status:",
     "ALL": "All",
@@ -17778,6 +17792,7 @@
       "CORRECT_SEND_DATE": "Correct the send date",
       "SEND_DATE_NEW": "Correct send date",
       "SEND_DATE_REASON": "Reason for the correction",
+      "SEND_DATE_BEFORE_CARE": "Sent on {{sent}}, before the last care it claims ({{care}}): the age of this receivable is overstated. Correct the send date.",
       "SEND_DATE_HELP": "Only the date changes: the number and the amounts stay as sent. The ageing of what the payer owes starts again from the new date, which cannot be before the end of the period or the care, nor after the payer's first answer.",
       "SEND_DATE_CONFIRM": "Correct the send date of claim sheet {{number}} to {{date}}?",
       "SEND_DATE_SAVED": "Send date corrected.",

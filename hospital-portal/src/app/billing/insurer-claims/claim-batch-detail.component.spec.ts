@@ -490,6 +490,31 @@ describe('ClaimBatchDetailComponent (QA D3983)', () => {
     expect(host().querySelector('[data-testid="claim-received-on"]')).not.toBeNull();
   });
 
+  it('a bordereau sent before the last care it claims says so; one sent after does not', () => {
+    render(['ROLE_ACCOUNTANT'], { ...sent, submittedOn: '2026-11-01' });
+    expect(fixture.componentInstance.sendDateBeforeCare()).toBe('2026-11-10');
+    expect(
+      host().querySelector('[data-testid="claim-batch-send-date-before-care"]')?.textContent,
+    ).toContain('INSURER_CLAIMS.BATCH.SEND_DATE_BEFORE_CARE');
+
+    TestBed.resetTestingModule();
+    render(['ROLE_ACCOUNTANT'], sent);
+    expect(fixture.componentInstance.sendDateBeforeCare()).toBeNull();
+    expect(host().querySelector('[data-testid="claim-batch-send-date-before-care"]')).toBeNull();
+  });
+
+  it('the earliest send date is the later of the day after the period and the last care', () => {
+    render(['ROLE_ACCOUNTANT'], draft);
+    expect(fixture.componentInstance.earliestSendDate()).toBe('2026-12-01');
+
+    TestBed.resetTestingModule();
+    render(['ROLE_ACCOUNTANT'], {
+      ...draft,
+      lines: [{ ...line, serviceDate: '2026-11-28', dischargeDate: '2026-12-03' }],
+    });
+    expect(fixture.componentInstance.earliestSendDate()).toBe('2026-12-03');
+  });
+
   it('QA D4850: the send-date form pressed empty marks its fields and sends nothing', async () => {
     render(['ROLE_ACCOUNTANT'], sent);
     claims.correctSendDate = jasmine.createSpy('correctSendDate');

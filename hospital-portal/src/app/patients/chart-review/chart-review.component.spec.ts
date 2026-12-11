@@ -5,6 +5,7 @@ import { Observable, Subject, of, throwError } from 'rxjs';
 
 import { ChartReviewComponent } from './chart-review.component';
 import { ChartReview, ChartReviewService } from '../../services/chart-review.service';
+import { RoleContextService } from '../../core/role-context.service';
 import en from '../../../assets/i18n/en.json';
 import es from '../../../assets/i18n/es.json';
 import fr from '../../../assets/i18n/fr.json';
@@ -35,6 +36,20 @@ describe('ChartReviewComponent', () => {
   function rootEl(): HTMLElement | null {
     return fixture.nativeElement.querySelector('[data-testid="chart-review"]');
   }
+
+  it('carries the selected hospital when opening an imaging order', () => {
+    const context = TestBed.inject(RoleContextService);
+    spyOn(context, 'isSuperAdmin').and.returnValue(true);
+    spyOn(context, 'effectiveHospitalIdForRequest').and.returnValue(
+      '11111111-1111-4111-8111-111111111111',
+    );
+    const navigate = jasmine.createSpy('navigate').and.resolveTo(true);
+    Object.defineProperty(fixture.componentInstance, 'router', { value: { navigate } });
+    (fixture.componentInstance as any).openImagingOrder('order-1');
+    expect(navigate).toHaveBeenCalledOnceWith(['/imaging'], {
+      queryParams: { order: 'order-1', hospitalId: '11111111-1111-4111-8111-111111111111' },
+    });
+  });
 
   it('hides the viewer entirely when patientId is missing', () => {
     setPatient(null);

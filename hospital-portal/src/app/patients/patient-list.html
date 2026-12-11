@@ -448,6 +448,7 @@
                 <td>
                   <a
                     [routerLink]="['/patients', patient.id]"
+                    [queryParams]="recordQuery(patient)"
                     class="action-link"
                     [title]="'PATIENTS.VIEW' | translate"
                     [attr.aria-label]="

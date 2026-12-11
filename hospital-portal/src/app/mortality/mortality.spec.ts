@@ -604,3 +604,47 @@ describe('MortalityComponent', () => {
     expect(component.form.patientId).toBe('');
   });
 });
+
+describe('MortalityComponent, finding MO3: who may mark a death entered in error', () => {
+  async function componentWithRoles(held: string[]): Promise<MortalityComponent> {
+    const spy = jasmine.createSpyObj('MortalityService', ['getRegister', 'openDisputes']);
+    spy.openDisputes.and.returnValue(of([]));
+    spy.getRegister.and.returnValue(of(mockRegister()));
+    await TestBed.configureTestingModule({
+      imports: [MortalityComponent, TranslateModule.forRoot()],
+      providers: [
+        provideHttpClient(withXhr()),
+        provideHttpClientTesting(),
+        { provide: MortalityService, useValue: spy },
+        {
+          provide: RoleContextService,
+          useValue: {
+            hasAnyActiveRole: (roles: string[]) => roles.some((role) => held.includes(role)),
+            isSuperAdmin: () => held.includes('ROLE_SUPER_ADMIN'),
+            hasHospitalScope: () => true,
+            activeHospitalId: 'h1',
+            effectiveHospitalIdForRequest: () => null,
+          },
+        },
+      ],
+    }).compileComponents();
+    return TestBed.createComponent(MortalityComponent).componentInstance;
+  }
+
+  it('an administrator reviews disputes but is not offered the retraction', async () => {
+    const admin = await componentWithRoles(['ROLE_HOSPITAL_ADMIN']);
+    expect(admin.canCorrect).toBeTrue();
+    expect(admin.canRetract).toBeFalse();
+  });
+
+  it('a super-admin alone is not offered the retraction either', async () => {
+    const superAdmin = await componentWithRoles(['ROLE_SUPER_ADMIN']);
+    expect(superAdmin.canRetract).toBeFalse();
+  });
+
+  it('a doctor is offered the retraction', async () => {
+    const doctor = await componentWithRoles(['ROLE_DOCTOR']);
+    expect(doctor.canRetract).toBeTrue();
+    expect(doctor.canCorrect).toBeFalse();
+  });
+});

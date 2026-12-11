@@ -146,7 +146,8 @@
                   transport()?.enabled === false &&
                   (row.status === 'PENDING' || row.status === 'ERROR')
                 ) {
-                  <span class="status-badge">{{
+                  {{ ' '
+                  }}<span class="status-badge">{{
                     'LAB_OUTBOX.WAITING_TRANSPORT_OFF' | translate
                   }}</span>
                   @if (pendingAge(row.createdAt); as age) {

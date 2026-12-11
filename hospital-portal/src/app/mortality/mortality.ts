@@ -109,11 +109,17 @@ export class MortalityComponent implements OnInit {
     'ROLE_MIDWIFE',
   ]);
 
-  /** QA D1488: who may mark a record entered in error; the server holds them to their own hospital. */
+  /** Who reviews a dispute (lists them, upholds the death); the server holds them to their own hospital. */
   readonly canCorrect = this.roleContext.hasAnyActiveRole([
     'ROLE_HOSPITAL_ADMIN',
     'ROLE_SUPER_ADMIN',
   ]);
+
+  /**
+   * Finding MO3: who may mark a record entered in error. A clinical act: a physician of the hospital, or
+   * the clinician who certified the death (the server decides which, and refuses an administrator).
+   */
+  readonly canRetract = this.canRecord;
 
   /**
    * The disputes to review are one hospital's: a super-admin in global view has none to read

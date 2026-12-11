@@ -609,4 +609,212 @@ class LabQcEventServiceImplTest {
         verify(qcEventRepository).save(captor.capture());
         assertThat(captor.getValue().getRecordedByDisplay()).isEqualTo("Paul K");
     }
+
+    // ── Westgard multirules ───────────────────────────────────────────────────
+
+    /** A LOW_CONTROL target of 4.00 +/- 0.10 for the test: the walkthrough's analyte. */
+    private LabTestDefinition lowControlTarget() {
+        LabTestDefinition testDef = new LabTestDefinition();
+        testDef.setId(testDefId);
+        when(labTestDefinitionRepository.findById(testDefId)).thenReturn(Optional.of(testDef));
+        when(qcTargetRepository.findByHospitalIdAndTestDefinition_IdAndQcLevel(hospitalId, testDefId,
+            LabQcEventLevel.LOW_CONTROL)).thenReturn(Optional.of(com.example.hms.model.LabQcTarget.builder()
+                .hospitalId(hospitalId).testDefinition(testDef).qcLevel(LabQcEventLevel.LOW_CONTROL)
+                .targetMean(new BigDecimal("4.00")).targetSd(new BigDecimal("0.10")).build()));
+        return testDef;
+    }
+
+    /** An earlier control of the test against the same 4.00 +/- 0.10 target. */
+    private static LabQcEvent earlierControl(LabQcEventLevel level, String measured, LocalDateTime at, String analyzer) {
+        return LabQcEvent.builder().qcLevel(level).measuredValue(new BigDecimal(measured))
+            .expectedValue(new BigDecimal("4.00")).targetMean(new BigDecimal("4.00"))
+            .targetSd(new BigDecimal("0.10")).recordedAt(at).analyzerId(analyzer).passed(true).build();
+    }
+
+    /**
+     * The earlier controls of a level, newest first, as the repository would return them: only this analyzer's
+     * (or the ones with none named), and no more than the page asks.
+     */
+    private void sequence(LabQcEventLevel level, LabQcEvent... newestFirst) {
+        // Lenient: the service reads every level; a test stubs only the level it speaks about.
+        org.mockito.Mockito.lenient().when(qcEventRepository.findSequenceWithoutAnalyzerUpTo(
+                org.mockito.ArgumentMatchers.eq(hospitalId), org.mockito.ArgumentMatchers.eq(testDefId),
+                org.mockito.ArgumentMatchers.eq(level), any(), any()))
+            .thenAnswer(inv -> java.util.Arrays.stream(newestFirst)
+                .filter(event -> event.getAnalyzerId() == null)
+                .limit(inv.getArgument(4, Pageable.class).getPageSize()).toList());
+        org.mockito.Mockito.lenient().when(qcEventRepository.findSequenceOnAnalyzerUpTo(
+                org.mockito.ArgumentMatchers.eq(hospitalId), org.mockito.ArgumentMatchers.eq(testDefId),
+                org.mockito.ArgumentMatchers.eq(level), any(), any(), any()))
+            .thenAnswer(inv -> java.util.Arrays.stream(newestFirst)
+                .filter(event -> inv.getArgument(3).equals(event.getAnalyzerId()))
+                .limit(inv.getArgument(5, Pageable.class).getPageSize()).toList());
+    }
+
+    private LabQcEventRequestDTO lowControl(String measured, Boolean accepted) {
+        return LabQcEventRequestDTO.builder().hospitalId(hospitalId).testDefinitionId(testDefId)
+            .qcLevel("LOW_CONTROL").measuredValue(new BigDecimal(measured)).accepted(accepted).build();
+    }
+
+    @Test
+    void westgard22s_theSecondOfTwoControlsBeyondTwoSdOnTheSameSideIsNeverStoredAsAccepted() {
+        lowControlTarget();
+        // 4.30 (+3.0 SD, a warning on its own) was recorded; 4.25 (+2.5 SD) follows.
+        sequence(LabQcEventLevel.LOW_CONTROL,
+            earlierControl(LabQcEventLevel.LOW_CONTROL, "4.30", LocalDateTime.now().minusDays(1), null));
+
+        assertThatThrownBy(() -> service.recordQcEvent(lowControl("4.25", true), Locale.ENGLISH))
+            .isInstanceOfSatisfying(com.example.hms.exception.FieldBusinessException.class, refused -> {
+                assertThat(refused.getMessageKey()).isEqualTo("lab.qc.westgardNotAccepted");
+                assertThat(refused.getField()).isEqualTo("accepted");
+                assertThat(refused.getMessage()).contains("2-2s");
+            });
+        verify(qcEventRepository, org.mockito.Mockito.never()).save(any());
+    }
+
+    @Test
+    void westgard22s_theRunIsRecordedAsRejectedWithItsRule_andWithNoDecisionItIsRejectedByRule() {
+        lowControlTarget();
+        sequence(LabQcEventLevel.LOW_CONTROL,
+            earlierControl(LabQcEventLevel.LOW_CONTROL, "4.30", LocalDateTime.now().minusDays(1), null));
+        when(qcEventRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        service.recordQcEvent(lowControl("4.25", false), Locale.ENGLISH);
+        // No decision: 4.25 against 4.00 is within the legacy 10 %, which alone would pass it.
+        service.recordQcEvent(lowControl("4.25", null), Locale.ENGLISH);
+
+        ArgumentCaptor<LabQcEvent> captor = ArgumentCaptor.forClass(LabQcEvent.class);
+        verify(qcEventRepository, org.mockito.Mockito.times(2)).save(captor.capture());
+        assertThat(captor.getAllValues()).allSatisfy(run -> {
+            assertThat(run.getWestgardRule()).isEqualTo("2_2S");
+            assertThat(run.getSdFlag()).isEqualTo("OUTSIDE_2SD");
+            assertThat(run.isPassed()).isFalse();
+        });
+    }
+
+    @Test
+    void westgard12s_theFirstControlBeyondTwoSdStaysTheOperatorsDecision_andTheWarningIsRecorded() {
+        lowControlTarget();
+        when(qcEventRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        service.recordQcEvent(lowControl("4.30", true), Locale.ENGLISH);
+
+        ArgumentCaptor<LabQcEvent> captor = ArgumentCaptor.forClass(LabQcEvent.class);
+        verify(qcEventRepository).save(captor.capture());
+        assertThat(captor.getValue().getWestgardRule()).isEqualTo("1_2S");
+        assertThat(captor.getValue().isPassed()).isTrue();
+    }
+
+    @Test
+    void westgard_aControlInsideTheLimitsRecordsNoRule() {
+        lowControlTarget();
+        sequence(LabQcEventLevel.LOW_CONTROL,
+            earlierControl(LabQcEventLevel.LOW_CONTROL, "4.30", LocalDateTime.now().minusDays(1), null));
+        when(qcEventRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        service.recordQcEvent(lowControl("4.05", true), Locale.ENGLISH);
+
+        ArgumentCaptor<LabQcEvent> captor = ArgumentCaptor.forClass(LabQcEvent.class);
+        verify(qcEventRepository).save(captor.capture());
+        assertThat(captor.getValue().getWestgardRule()).isNull();
+        assertThat(captor.getValue().isPassed()).isTrue();
+    }
+
+    @Test
+    void westgard41s_theFourthControlBeyondOneSdOnTheSameSideIsRefused_threeAreNot() {
+        lowControlTarget();
+        LocalDateTime now = LocalDateTime.now();
+        sequence(LabQcEventLevel.LOW_CONTROL,
+            earlierControl(LabQcEventLevel.LOW_CONTROL, "4.12", now.minusDays(1), null),
+            earlierControl(LabQcEventLevel.LOW_CONTROL, "4.15", now.minusDays(2), null),
+            earlierControl(LabQcEventLevel.LOW_CONTROL, "4.11", now.minusDays(3), null));
+
+        assertThatThrownBy(() -> service.recordQcEvent(lowControl("4.13", true), Locale.ENGLISH))
+            .isInstanceOfSatisfying(com.example.hms.exception.FieldBusinessException.class,
+                refused -> assertThat(refused.getMessage()).contains("4-1s"));
+
+        // The oldest of the three exactly on 1 SD (4.10): the sequence holds only three.
+        sequence(LabQcEventLevel.LOW_CONTROL,
+            earlierControl(LabQcEventLevel.LOW_CONTROL, "4.12", now.minusDays(1), null),
+            earlierControl(LabQcEventLevel.LOW_CONTROL, "4.15", now.minusDays(2), null),
+            earlierControl(LabQcEventLevel.LOW_CONTROL, "4.10", now.minusDays(3), null));
+        when(qcEventRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        service.recordQcEvent(lowControl("4.13", true), Locale.ENGLISH);
+        ArgumentCaptor<LabQcEvent> captor = ArgumentCaptor.forClass(LabQcEvent.class);
+        verify(qcEventRepository).save(captor.capture());
+        assertThat(captor.getValue().getWestgardRule()).isNull();
+    }
+
+    @Test
+    void westgardR4s_readsTheOtherLevelOfTheSameRunOnly() {
+        lowControlTarget();
+        LocalDateTime now = LocalDateTime.now();
+        // The high control of this run, ten minutes ago, stood at -2.2 SD; this low control stands at +1.9 SD.
+        sequence(LabQcEventLevel.HIGH_CONTROL,
+            earlierControl(LabQcEventLevel.HIGH_CONTROL, "3.78", now.minusMinutes(10), null));
+
+        assertThatThrownBy(() -> service.recordQcEvent(lowControl("4.19", true), Locale.ENGLISH))
+            .isInstanceOfSatisfying(com.example.hms.exception.FieldBusinessException.class,
+                refused -> assertThat(refused.getMessage()).contains("R-4s"));
+
+        // The same high control recorded yesterday is another run: no range is read between runs.
+        sequence(LabQcEventLevel.HIGH_CONTROL,
+            earlierControl(LabQcEventLevel.HIGH_CONTROL, "3.78", now.minusDays(1), null));
+        when(qcEventRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        service.recordQcEvent(lowControl("4.19", true), Locale.ENGLISH);
+        ArgumentCaptor<LabQcEvent> captor = ArgumentCaptor.forClass(LabQcEvent.class);
+        verify(qcEventRepository).save(captor.capture());
+        assertThat(captor.getValue().getWestgardRule()).isNull();
+    }
+
+    @Test
+    void westgard_theAnalyzerIsFilteredByTheQuery_soOtherAnalyzersControlsNeverHideTheSequence() {
+        lowControlTarget();
+        LocalDateTime now = LocalDateTime.now();
+        // Twenty-five newer controls of another analyzer stand between this analyzer's two controls.
+        LabQcEvent[] history = new LabQcEvent[26];
+        for (int i = 0; i < 25; i++) {
+            history[i] = earlierControl(LabQcEventLevel.LOW_CONTROL, "4.02", now.minusMinutes(i + 1L), "AU-480");
+        }
+        history[25] = earlierControl(LabQcEventLevel.LOW_CONTROL, "4.30", now.minusDays(1), "XN-350");
+        sequence(LabQcEventLevel.LOW_CONTROL, history);
+
+        LabQcEventRequestDTO second = lowControl("4.25", true);
+        second.setAnalyzerId("XN-350");
+        assertThatThrownBy(() -> service.recordQcEvent(second, Locale.ENGLISH))
+            .isInstanceOfSatisfying(com.example.hms.exception.FieldBusinessException.class,
+                refused -> assertThat(refused.getMessage()).contains("2-2s"));
+    }
+
+    @Test
+    void westgard_theTestsTargetsAreLockedBeforeTheEarlierControlsAreRead() {
+        lowControlTarget();
+        when(qcEventRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        service.recordQcEvent(lowControl("4.05", true), Locale.ENGLISH);
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(qcTargetRepository, qcEventRepository);
+        order.verify(qcTargetRepository).lockTargetsOfTest(hospitalId, testDefId);
+        order.verify(qcEventRepository, org.mockito.Mockito.atLeastOnce())
+            .findSequenceWithoutAnalyzerUpTo(any(), any(), any(), any(), any());
+        order.verify(qcEventRepository).save(any());
+    }
+
+    @Test
+    void westgard_theSequenceIsReadPerAnalyzer() {
+        lowControlTarget();
+        // The control beyond 2 SD was run on another analyzer: it is not this analyzer's previous control.
+        sequence(LabQcEventLevel.LOW_CONTROL,
+            earlierControl(LabQcEventLevel.LOW_CONTROL, "4.30", LocalDateTime.now().minusDays(1), "AU-480"));
+        when(qcEventRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        LabQcEventRequestDTO onAnotherAnalyzer = lowControl("4.25", true);
+        onAnotherAnalyzer.setAnalyzerId("XN-350");
+        service.recordQcEvent(onAnotherAnalyzer, Locale.ENGLISH);
+
+        ArgumentCaptor<LabQcEvent> captor = ArgumentCaptor.forClass(LabQcEvent.class);
+        verify(qcEventRepository).save(captor.capture());
+        assertThat(captor.getValue().getWestgardRule()).isEqualTo("1_2S");
+        assertThat(captor.getValue().isPassed()).isTrue();
+    }
 }
