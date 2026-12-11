@@ -186,7 +186,7 @@ export class AnalyticsComponent implements OnInit {
   }
 
   shortDate(dateStr: string): string {
-    const d = serverInstant(/^\d{4}-\d{2}-\d{2}$/.test(dateStr) ? `${dateStr}T00:00:00Z` : dateStr);
+    const d = serverInstant(dateStr);
     return new Intl.DateTimeFormat(currentLocale(), {
       day: 'numeric',
       month: 'numeric',
