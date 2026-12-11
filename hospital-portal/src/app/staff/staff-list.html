@@ -271,7 +271,7 @@
               <td>
                 <a class="card-link" [routerLink]="['/staff', member.id]">{{ member.name }}</a>
               </td>
-              <td>
+              <td class="staff-role-cell">
                 {{ (member.roleName || member.roleCode | roleLabel) || '—' }}<br /><small>{{
                   (member.jobTitle | enumLabel: 'jobTitle') || ''
                 }}</small>

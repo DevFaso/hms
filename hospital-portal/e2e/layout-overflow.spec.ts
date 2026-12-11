@@ -2653,6 +2653,7 @@ test.describe('r94 low presentation classes', () => {
               id: TEST_ID,
               firstName: 'Évelyne',
               lastName: 'Démonstration',
+              name,
               fullName: name,
               email,
               jobTitle: 'DOCTOR',
@@ -2668,6 +2669,10 @@ test.describe('r94 low presentation classes', () => {
       await page.goto('/staff');
       const contact = page.locator('.staff-email').first();
       await expect(contact).toHaveText(email);
+      await expect(page.locator('.staff-role-cell').first()).toHaveCSS('overflow-wrap', 'normal');
+      if (width >= 600) {
+        await expect(page.locator('.staff-status').first()).toHaveCSS('white-space', 'nowrap');
+      }
       expect(await contact.locator('wbr').count()).toBeGreaterThan(1);
       expect(await contact.evaluate((el) => getComputedStyle(el).whiteSpace)).toBe('normal');
       const brokenParts = await contact.evaluate((el) => {
@@ -2684,6 +2689,8 @@ test.describe('r94 low presentation classes', () => {
       });
       expect(brokenParts).toEqual([]);
       await viewportFits(page);
+      const found = await auditLayout(page);
+      expect(found, JSON.stringify(found, null, 2)).toEqual([]);
       await shoot(page, 'staff-directory', [width]);
     });
     test(`nursing help stays secondary to section headings at ${width}`, async ({
