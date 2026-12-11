@@ -269,7 +269,7 @@
     "INFANT_SEX": "Sexe",
     "LATENT_PHASE": "Phase de latence",
     "MINOR_SAFEGUARDING": "Patiente mineure (moins de {{years}} ans à l’admission) : situation de protection à revoir. Règle provisoire.",
-    "WARD_MINOR": "Patiente mineure (moins de {{years}} ans) : protection à revoir",
+    "WARD_MINOR": "Patiente mineure (moins de {{years}} ans à l’admission) : protection à revoir",
     "LATE_ENTRY": "Saisie tardive",
     "LIQUOR": "Liquide amniotique",
     "LIQUOR_ABSENT": "Absent",
