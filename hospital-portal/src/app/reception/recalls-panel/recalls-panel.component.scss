@@ -1,3 +1,9 @@
+:host {
+  display: block;
+  min-width: 0;
+  width: 100%;
+}
+
 .recalls-panel {
   padding: 0;
 }
@@ -13,11 +19,16 @@
 
 .filter-group {
   display: flex;
+  flex-direction: row;
+  flex: 1 1 100%;
+  min-width: 0;
   gap: 6px;
   flex-wrap: wrap;
 }
 
 .filter-btn {
+  flex: 0 0 auto;
+  width: auto;
   padding: 4px 12px;
   border: 1px solid var(--border-color, #e2e8f0);
   border-radius: 16px;
