@@ -54,6 +54,31 @@ describe('ChartReviewComponent', () => {
     ).not.toBeNull();
   });
 
+  it('uses the available width for a single imaging report', () => {
+    chartSpy.getChartReview.and.returnValue(of(populatedChart()));
+    const wrapper = document.createElement('div');
+    wrapper.style.width = '1200px';
+    wrapper.appendChild(fixture.nativeElement);
+    document.body.appendChild(wrapper);
+    try {
+      setPatient('p-1');
+      (
+        fixture.nativeElement.querySelector(
+          '[data-testid="chart-review-tab-imaging"]',
+        ) as HTMLButtonElement
+      ).click();
+      fixture.detectChanges();
+      const panel = fixture.nativeElement.querySelector(
+        '[data-testid="chart-review-panel-imaging"]',
+      ) as HTMLElement;
+      const list = panel.querySelector('.chart-review__cards')!;
+      const card = list.querySelector('.chart-review__card')!;
+      expect(card.getBoundingClientRect().width).toBeCloseTo(list.getBoundingClientRect().width, 0);
+    } finally {
+      wrapper.remove();
+    }
+  });
+
   describe('every row of a tab is reachable (QA D1380)', () => {
     function pagedChart(): ChartReview {
       const c = populatedChart();
