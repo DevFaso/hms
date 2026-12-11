@@ -12,7 +12,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   BillingService,
@@ -154,6 +154,7 @@ export function lineQuantityMessageKey(qty: number | string | null | undefined):
 })
 export class BillingComponent implements OnInit {
   private readonly billingService = inject(BillingService);
+  private readonly route = inject(ActivatedRoute);
   /** QA D3980: the price list a line typed at the till is picked from. */
   private readonly priceListService = inject(PriceListService);
   private readonly toast = inject(ToastService);
@@ -621,6 +622,8 @@ export class BillingComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadInvoices();
+    const invoiceId = this.route.snapshot.queryParamMap.get('invoiceId');
+    if (invoiceId) this.openInvoiceById(invoiceId);
   }
 
   /**

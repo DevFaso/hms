@@ -1,4 +1,4 @@
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import {
   HttpErrorResponse,
@@ -149,6 +149,18 @@ describe('BillingComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('opens a linked invoice by its id rather than searching by name', () => {
+    const invoice = mockInvoice();
+    billingSpy.getInvoice.and.returnValue(of(invoice));
+    const route = TestBed.inject(ActivatedRoute);
+    spyOnProperty(route.snapshot, 'queryParamMap', 'get').and.returnValue(
+      convertToParamMap({ invoiceId: invoice.id }),
+    );
+    fixture.detectChanges();
+    expect(billingSpy.getInvoice).toHaveBeenCalledWith(invoice.id);
+    expect(component.selectedInvoice()?.id).toBe(invoice.id);
   });
 
   it('shows the server-reported insurer and patient shares on the list and detail', () => {

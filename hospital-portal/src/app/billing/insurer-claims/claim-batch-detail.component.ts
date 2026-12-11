@@ -129,6 +129,20 @@ export class ClaimBatchDetailComponent {
     'ROLE_ACCOUNTANT',
   ]);
 
+  /** Mirrors the billing list's read route; a claims-only reviewer cannot open it. */
+  readonly canOpenInvoice = this.roleContext.hasAnyActiveRole([
+    'ROLE_SUPER_ADMIN',
+    'ROLE_HOSPITAL_ADMIN',
+    'ROLE_ACCOUNTANT',
+    'ROLE_BILLING_SPECIALIST',
+    'ROLE_RECEPTIONIST',
+  ]);
+
+  invoiceQuery(invoiceId: string): { invoiceId: string; hospitalId?: string } {
+    const hospitalId = this.roleContext.effectiveHospitalIdForRequest();
+    return hospitalId ? { invoiceId, hospitalId } : { invoiceId };
+  }
+
   readonly classes: ClaimRefusalClass[] = [
     'PATIENT_SIDE',
     'PROVIDER_FAULT',

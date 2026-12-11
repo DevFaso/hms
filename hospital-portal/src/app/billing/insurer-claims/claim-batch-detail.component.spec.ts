@@ -144,6 +144,7 @@ describe('ClaimBatchDetailComponent (QA D3983)', () => {
           provide: RoleContextService,
           useValue: {
             hasAnyActiveRole: (wanted: string[]) => wanted.some((r) => roles.includes(r)),
+            effectiveHospitalIdForRequest: () => 'h1',
           },
         },
         { provide: ToastService, useValue: toast },
@@ -164,6 +165,18 @@ describe('ClaimBatchDetailComponent (QA D3983)', () => {
     expect(wholeFrancs('2800.5')).toBeNull();
     expect(wholeFrancs('0')).toBeNull();
     expect(wholeFrancs('abc')).toBeNull();
+  });
+
+  it('links a rebilled amount to its scoped patient invoice for invoice readers', () => {
+    render(['ROLE_ACCOUNTANT'], { ...sent, lines: [{ ...line, rebilledAmount: 500 }] });
+    const link = host().querySelector<HTMLAnchorElement>('[data-testid="rebilled-invoice-line-1"]');
+    expect(link?.getAttribute('href')).toBe('/billing?invoiceId=inv-1&hospitalId=h1');
+    expect(link?.textContent).toContain('F-0007');
+  });
+
+  it('does not offer the invoice link to a claims-only reviewer', () => {
+    render(['ROLE_CLAIMS_REVIEWER'], { ...sent, lines: [{ ...line, rebilledAmount: 500 }] });
+    expect(host().querySelector('[data-testid="rebilled-invoice-line-1"]')).toBeNull();
   });
 
   it('a draft shows what to check, the shares still free, and is sent only after a confirmation', async () => {

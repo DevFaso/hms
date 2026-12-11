@@ -509,7 +509,18 @@
                   @if (line.rebilledAmount > 0) {
                     <div>
                       <dt>{{ 'INSURER_CLAIMS.BATCH.REBILLED' | translate }}</dt>
-                      <dd>{{ line.rebilledAmount | cfa: 'XOF' }}</dd>
+                      <dd>
+                        {{ line.rebilledAmount | cfa: 'XOF' }}
+                        @if (canOpenInvoice && line.invoiceId) {
+                          <a
+                            routerLink="/billing"
+                            [queryParams]="invoiceQuery(line.invoiceId)"
+                            [attr.data-testid]="'rebilled-invoice-' + line.id"
+                            >{{ 'BILLING.REFUNDS.OPEN_INVOICE' | translate }}
+                            {{ line.invoiceNumber || '' }}</a
+                          >
+                        }
+                      </dd>
                     </div>
                   }
                   @if (line.writtenOffAmount > 0) {
