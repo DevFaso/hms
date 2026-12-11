@@ -66,6 +66,7 @@ describe('PatientListComponent directory', () => {
           // hasAnyActiveRole: the RCPT-CLIN front-desk check (blood type column and filter).
           useValue: {
             isSuperAdmin: superAdmin,
+            effectiveHospitalIdForRequest: () => null,
             hasAnyActiveRole: () => false,
             hasAnyActiveRoleExactly: () => iuAllowed(),
           },
@@ -75,6 +76,29 @@ describe('PatientListComponent directory', () => {
     });
   });
   const make = () => TestBed.createComponent(PatientListComponent);
+
+  it('carries the selected hospital to the patient record, or uses the patient hospital in global view', () => {
+    const fixture = make();
+    const ctx = TestBed.inject(RoleContextService);
+    const selected = '11111111-1111-4111-8111-111111111111';
+    const registered = '22222222-2222-4222-8222-222222222222';
+    const effective = spyOn(ctx, 'effectiveHospitalIdForRequest').and.returnValue(selected);
+    expect(fixture.componentInstance.recordQuery(row({ hospitalId: registered }))).toEqual({
+      hospitalId: selected,
+    });
+    fixture.detectChanges();
+    const link = (fixture.nativeElement as HTMLElement).querySelector<HTMLAnchorElement>(
+      'a[href^="/patients/cdx-1"]',
+    );
+    expect(link?.getAttribute('href')).toContain(`hospitalId=${selected}`);
+    effective.and.returnValue(null);
+    expect(fixture.componentInstance.recordQuery(row({ hospitalId: registered }))).toEqual({
+      hospitalId: registered,
+    });
+    superAdmin.set(false);
+    expect(fixture.componentInstance.recordQuery(row({ hospitalId: registered }))).toBeNull();
+    fixture.destroy();
+  });
 
   it('D2521 finds a listed patient by the exact IU endpoint without losing leading zeros', fakeAsync(() => {
     patients.searchNationalUniqueId.and.returnValue(of([row({ id: 'cdx-2' })]));

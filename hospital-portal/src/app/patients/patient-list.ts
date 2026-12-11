@@ -21,6 +21,7 @@ import { PatientService, PatientResponse } from '../services/patient.service';
 import { HospitalService, HospitalResponse } from '../services/hospital.service';
 import { PermissionService } from '../core/permission.service';
 import { RoleContextService } from '../core/role-context.service';
+import { isHospitalIdShape } from '../core/hospital-scope-gate.service';
 import { isFrontDeskOnly } from './patient-chart/chart-access';
 import { NATIONAL_IU_SEARCH_ROLES, normalizedNationalUniqueId } from './national-unique-id';
 import { TranslateModule } from '@ngx-translate/core';
@@ -63,6 +64,13 @@ export class PatientListComponent implements OnInit, OnDestroy {
   private readonly roleContext = inject(RoleContextService);
   private readonly destroy$ = new Subject<void>();
   private readonly searchInput$ = new Subject<string>();
+
+  /** Preserve an explicit scope, or use the record's hospital for a global super-admin. */
+  recordQuery(patient: PatientResponse): { hospitalId: string } | null {
+    if (!this.roleContext.isSuperAdmin()) return null;
+    const hospitalId = this.roleContext.effectiveHospitalIdForRequest() ?? patient.hospitalId;
+    return isHospitalIdShape(hospitalId) ? { hospitalId } : null;
+  }
 
   patients = signal<PatientResponse[]>([]);
   filtered = signal<PatientResponse[]>([]);

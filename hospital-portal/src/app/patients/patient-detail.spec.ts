@@ -72,7 +72,7 @@ describe('PatientDetailComponent', () => {
     ]);
     roleContextSpy = jasmine.createSpyObj(
       'RoleContextService',
-      ['isSuperAdmin', 'hasAnyActiveRole', 'effectiveHospitalIdForRequest'],
+      ['isSuperAdmin', 'hasAnyActiveRole', 'effectiveHospitalIdForRequest', 'scopeToHospital'],
       {
         activeHospitalId: 'h1',
         activeRole: null,
@@ -177,6 +177,20 @@ describe('PatientDetailComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('applies a super-admin record link hospital before requesting the patient', () => {
+    const hospitalId = '11111111-1111-4111-8111-111111111111';
+    const route = TestBed.inject(ActivatedRoute);
+    Object.assign(route.snapshot, { queryParamMap: { get: () => hospitalId } });
+    roleContextSpy.isSuperAdmin.and.returnValue(true);
+    roleContextSpy.scopeToHospital.and.callFake(() =>
+      roleContextSpy.effectiveHospitalIdForRequest.and.returnValue(hospitalId),
+    );
+    patientServiceSpy.getById.and.returnValue(of(mockPatient));
+    component.ngOnInit();
+    expect(roleContextSpy.scopeToHospital).toHaveBeenCalledOnceWith(hospitalId);
+    expect(patientServiceSpy.getById).toHaveBeenCalledOnceWith('p1', hospitalId);
   });
 
   it('QA D998: a chart that does not open here is explained on the page, not a toast and a bounce to the list', () => {
