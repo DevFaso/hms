@@ -328,7 +328,8 @@
                 <div class="invoice-share" data-testid="invoice-payer-share">
                   {{ 'BILLING.PAYER_SHARES.PAYER_SHARE' | translate }}:
                   {{
-                    inv.insuranceCoverageAmount == null
+                    inv.insuranceCoverageAmount === null ||
+                    inv.insuranceCoverageAmount === undefined
                       ? '—'
                       : formatCurrency(inv.insuranceCoverageAmount)
                   }}
@@ -336,7 +337,8 @@
                 <div class="invoice-share" data-testid="invoice-patient-share">
                   {{ 'BILLING.PAYER_SHARES.PATIENT_SHARE' | translate }}:
                   {{
-                    inv.patientResponsibilityAmount == null
+                    inv.patientResponsibilityAmount === null ||
+                    inv.patientResponsibilityAmount === undefined
                       ? '—'
                       : formatCurrency(inv.patientResponsibilityAmount)
                   }}
@@ -551,7 +553,7 @@
             <div class="detail-field">
               <span class="field-label">{{ 'BILLING.PAYER_SHARES.PAYER_SHARE' | translate }}</span>
               <span class="field-value" data-testid="invoice-detail-payer-share">{{
-                inv.insuranceCoverageAmount == null
+                inv.insuranceCoverageAmount === null || inv.insuranceCoverageAmount === undefined
                   ? '—'
                   : formatCurrency(inv.insuranceCoverageAmount)
               }}</span>
@@ -561,7 +563,8 @@
                 'BILLING.PAYER_SHARES.PATIENT_SHARE' | translate
               }}</span>
               <span class="field-value" data-testid="invoice-detail-patient-share">{{
-                inv.patientResponsibilityAmount == null
+                inv.patientResponsibilityAmount === null ||
+                inv.patientResponsibilityAmount === undefined
                   ? '—'
                   : formatCurrency(inv.patientResponsibilityAmount)
               }}</span>

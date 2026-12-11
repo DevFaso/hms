@@ -451,9 +451,19 @@
                 @for (line of group.lines; track line.id) {
                   <tr>
                     <td>{{ line.actLabel || '—' }}</td>
-                    <td>{{ line.grossAmount == null ? '—' : (line.grossAmount | cfa: 'XOF') }}</td>
                     <td>
-                      {{ line.patientAmount == null ? '—' : (line.patientAmount | cfa: 'XOF') }}
+                      {{
+                        line.grossAmount === null || line.grossAmount === undefined
+                          ? '—'
+                          : (line.grossAmount | cfa: 'XOF')
+                      }}
+                    </td>
+                    <td>
+                      {{
+                        line.patientAmount === null || line.patientAmount === undefined
+                          ? '—'
+                          : (line.patientAmount | cfa: 'XOF')
+                      }}
                     </td>
                     <td>{{ line.claimedAmount | cfa: 'XOF' }}</td>
                   </tr>
