@@ -2786,6 +2786,7 @@
   },
   "BILLING": {
     "ADJUSTMENTS": "Descuentos, exenciones y notas de crédito",
+    "ADD_ADJUSTMENT": "Añadir un descuento o una nota de crédito",
     "ADJUSTMENT_AMOUNT": "Importe (F CFA)",
     "ADJUSTMENT_AMOUNT_HINT": "Déjelo vacío para acreditar todo lo que queda en la línea.",
     "ADJUSTMENT_FAILED": "No se pudo guardar el ajuste.",

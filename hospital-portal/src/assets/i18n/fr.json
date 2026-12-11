@@ -2786,6 +2786,7 @@
   },
   "BILLING": {
     "ADJUSTMENTS": "Remises, exonérations et avoirs",
+    "ADD_ADJUSTMENT": "Ajouter une remise ou un avoir",
     "ADJUSTMENT_AMOUNT": "Montant (F CFA)",
     "ADJUSTMENT_AMOUNT_HINT": "Laissez vide pour créditer tout ce qui reste sur la ligne.",
     "ADJUSTMENT_FAILED": "L’ajustement n’a pas pu être enregistré.",

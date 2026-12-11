@@ -1075,78 +1075,92 @@
               </ul>
             }
             @if (canAdjustInvoice(inv)) {
-              <div class="adjustment-form" data-submit-scope>
-                <div class="field">
-                  <label for="adj-type">{{ 'BILLING.ADJUSTMENT_TYPE' | translate }}</label>
-                  <select
-                    id="adj-type"
-                    [ngModel]="adjustmentType()"
-                    (ngModelChange)="adjustmentType.set($event)"
-                  >
-                    @for (t of adjustmentTypes; track t) {
-                      <option [value]="t">{{ 'BILLING.ADJUSTMENT_TYPES.' + t | translate }}</option>
-                    }
-                  </select>
-                </div>
-                @if (adjustmentType() === 'CREDIT_NOTE') {
+              <button
+                type="button"
+                class="btn-secondary"
+                data-testid="adjustment-toggle"
+                [attr.aria-expanded]="showAdjustmentForm()"
+                [attr.aria-controls]="showAdjustmentForm() ? 'invoice-adjustment-form' : null"
+                (click)="showAdjustmentForm.set(!showAdjustmentForm())"
+              >
+                {{ 'BILLING.ADD_ADJUSTMENT' | translate }}
+              </button>
+              @if (showAdjustmentForm()) {
+                <div class="adjustment-form" id="invoice-adjustment-form" data-submit-scope>
                   <div class="field">
-                    <label for="adj-line">{{ 'BILLING.ADJUSTMENT_LINE' | translate }} *</label>
+                    <label for="adj-type">{{ 'BILLING.ADJUSTMENT_TYPE' | translate }}</label>
                     <select
-                      id="adj-line"
-                      required
-                      [ngModel]="adjustmentLineId()"
-                      (ngModelChange)="adjustmentLineId.set($event)"
+                      id="adj-type"
+                      [ngModel]="adjustmentType()"
+                      (ngModelChange)="adjustmentType.set($event)"
                     >
-                      <option value="">—</option>
-                      @for (it of items(); track it.id) {
-                        <option [value]="it.id">
-                          {{ it.itemDescription }} — {{ formatCurrency(it.totalPrice) }}
+                      @for (t of adjustmentTypes; track t) {
+                        <option [value]="t">
+                          {{ 'BILLING.ADJUSTMENT_TYPES.' + t | translate }}
                         </option>
                       }
                     </select>
                   </div>
-                }
-                <div class="field">
-                  <label for="adj-amount"
-                    >{{ 'BILLING.ADJUSTMENT_AMOUNT' | translate
-                    }}{{ adjustmentType() === 'CREDIT_NOTE' ? '' : ' *' }}</label
-                  >
-                  <input
-                    id="adj-amount"
-                    type="number"
-                    min="1"
-                    step="1"
-                    [required]="adjustmentType() !== 'CREDIT_NOTE'"
-                    [ngModel]="adjustmentAmount()"
-                    (ngModelChange)="adjustmentAmount.set($event)"
-                  />
                   @if (adjustmentType() === 'CREDIT_NOTE') {
-                    <p class="field-hint">{{ 'BILLING.ADJUSTMENT_AMOUNT_HINT' | translate }}</p>
+                    <div class="field">
+                      <label for="adj-line">{{ 'BILLING.ADJUSTMENT_LINE' | translate }} *</label>
+                      <select
+                        id="adj-line"
+                        required
+                        [ngModel]="adjustmentLineId()"
+                        (ngModelChange)="adjustmentLineId.set($event)"
+                      >
+                        <option value="">—</option>
+                        @for (it of items(); track it.id) {
+                          <option [value]="it.id">
+                            {{ it.itemDescription }} — {{ formatCurrency(it.totalPrice) }}
+                          </option>
+                        }
+                      </select>
+                    </div>
                   }
+                  <div class="field">
+                    <label for="adj-amount"
+                      >{{ 'BILLING.ADJUSTMENT_AMOUNT' | translate
+                      }}{{ adjustmentType() === 'CREDIT_NOTE' ? '' : ' *' }}</label
+                    >
+                    <input
+                      id="adj-amount"
+                      type="number"
+                      min="1"
+                      step="1"
+                      [required]="adjustmentType() !== 'CREDIT_NOTE'"
+                      [ngModel]="adjustmentAmount()"
+                      (ngModelChange)="adjustmentAmount.set($event)"
+                    />
+                    @if (adjustmentType() === 'CREDIT_NOTE') {
+                      <p class="field-hint">{{ 'BILLING.ADJUSTMENT_AMOUNT_HINT' | translate }}</p>
+                    }
+                  </div>
+                  <div class="field">
+                    <label for="adj-reason">{{ 'BILLING.ADJUSTMENT_REASON' | translate }} *</label>
+                    <textarea
+                      id="adj-reason"
+                      rows="2"
+                      maxlength="500"
+                      required
+                      [ngModel]="adjustmentReason()"
+                      (ngModelChange)="adjustmentReason.set($event)"
+                    ></textarea>
+                  </div>
+                  <button
+                    type="button"
+                    class="btn-secondary"
+                    data-testid="adjustment-submit"
+                    [disabled]="adjustmentSaving()"
+                    appSubmitGuard
+                    submitGuardRequired
+                    (click)="submitAdjustment()"
+                  >
+                    {{ 'BILLING.ADJUSTMENT_SUBMIT' | translate }}
+                  </button>
                 </div>
-                <div class="field">
-                  <label for="adj-reason">{{ 'BILLING.ADJUSTMENT_REASON' | translate }} *</label>
-                  <textarea
-                    id="adj-reason"
-                    rows="2"
-                    maxlength="500"
-                    required
-                    [ngModel]="adjustmentReason()"
-                    (ngModelChange)="adjustmentReason.set($event)"
-                  ></textarea>
-                </div>
-                <button
-                  type="button"
-                  class="btn-secondary"
-                  data-testid="adjustment-submit"
-                  [disabled]="adjustmentSaving()"
-                  appSubmitGuard
-                  submitGuardRequired
-                  (click)="submitAdjustment()"
-                >
-                  {{ 'BILLING.ADJUSTMENT_SUBMIT' | translate }}
-                </button>
-              </div>
+              }
             }
           </div>
 

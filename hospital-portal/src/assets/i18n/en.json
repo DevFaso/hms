@@ -2786,6 +2786,7 @@
   },
   "BILLING": {
     "ADJUSTMENTS": "Discounts, waivers and credit notes",
+    "ADD_ADJUSTMENT": "Add a discount or credit note",
     "ADJUSTMENT_AMOUNT": "Amount (F CFA)",
     "ADJUSTMENT_AMOUNT_HINT": "Leave empty to credit what is left on the line.",
     "ADJUSTMENT_FAILED": "The adjustment could not be saved.",

@@ -1551,6 +1551,12 @@ describe('BillingComponent', () => {
       fixture.detectChanges();
       component.viewInvoice(component.invoices()[0]);
       fixture.detectChanges();
+      (
+        fixture.nativeElement.querySelector(
+          '[data-testid="adjustment-toggle"]',
+        ) as HTMLButtonElement
+      ).click();
+      fixture.detectChanges();
     });
 
     it('refuses an adjustment without a reason', () => {
@@ -1617,6 +1623,20 @@ describe('BillingComponent', () => {
       ).not.toBeNull();
       expect(component.canAdjustInvoice(mockInvoice({ status: 'DRAFT' }))).toBeFalse();
     });
+  });
+
+  it('keeps the adjustment form collapsed until requested', () => {
+    fixture.detectChanges();
+    component.viewInvoice(component.invoices()[0]);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const toggle = root.querySelector<HTMLButtonElement>('[data-testid="adjustment-toggle"]')!;
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(root.querySelector('[data-testid="adjustment-submit"]')).toBeNull();
+    toggle.click();
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(root.querySelector('[data-testid="adjustment-submit"]')).not.toBeNull();
   });
 
   it('an invoice settled by a waiver can be cancelled (QA D974)', () => {

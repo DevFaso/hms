@@ -479,6 +479,7 @@ export class BillingComponent implements OnInit {
 
   /* ── Adjustments (detail panel, QA D974) ── */
   adjustments = signal<InvoiceAdjustmentRow[]>([]);
+  showAdjustmentForm = signal(false);
   readonly adjustmentTypes: InvoiceAdjustmentType[] = INVOICE_ADJUSTMENT_TYPES;
   adjustmentType = signal<InvoiceAdjustmentType>('DISCOUNT');
   adjustmentAmount = signal<number | null>(null);
@@ -559,6 +560,7 @@ export class BillingComponent implements OnInit {
   }
 
   private resetAdjustment(): void {
+    this.showAdjustmentForm.set(false);
     this.adjustmentType.set('DISCOUNT');
     this.adjustmentAmount.set(null);
     this.adjustmentReason.set('');
