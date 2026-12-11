@@ -277,7 +277,7 @@
 </div>
 
 <!-- ─── Reschedule Modal ─────────────────────────────────────────────────── -->
-@if (showReschedule()) {
+@if (showReschedule() && capabilities.canWrite('appointmentWrite')) {
   <div
     class="modal-backdrop"
     (click)="closeReschedule()"
@@ -428,7 +428,7 @@
 }
 
 <!-- ─── Cancel Confirm Modal ────────────────────────────────────────────── -->
-@if (showCancelConfirm()) {
+@if (showCancelConfirm() && capabilities.canWrite('appointmentWrite')) {
   <div
     class="modal-backdrop"
     (click)="closeCancelConfirm()"
@@ -530,7 +530,7 @@
     </dialog>
   </div>
 }
-@if (checkinItem(); as item) {
+@if (capabilities.canWrite('appointmentWrite') && checkinItem(); as item) {
   <app-checkin-dialog
     [queueItem]="item"
     (dismissed)="checkinItem.set(null)"
