@@ -29,6 +29,7 @@ import { AppointmentService, AppointmentResponse } from '../services/appointment
 import { ToastService } from '../core/toast.service';
 import { PermissionService } from '../core/permission.service';
 import { RoleContextService } from '../core/role-context.service';
+import { isHospitalIdShape } from '../core/hospital-scope-gate.service';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { PatientChartComponent } from './patient-chart/patient-chart.component';
 import {
@@ -290,6 +291,10 @@ export class PatientDetailComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    const hospitalId = this.route.snapshot.queryParamMap?.get('hospitalId');
+    if (this.roleContext.isSuperAdmin() && isHospitalIdShape(hospitalId)) {
+      this.roleContext.scopeToHospital(hospitalId);
+    }
     const id = this.route.snapshot.paramMap.get('id');
     if (!id) {
       this.router.navigate(['/patients']);
