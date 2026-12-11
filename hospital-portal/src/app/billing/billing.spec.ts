@@ -215,6 +215,20 @@ describe('BillingComponent', () => {
     ).toContain(component.formatCurrency(2500));
   });
 
+  it('distinguishes a missing share from a zero share', () => {
+    const invoice = mockInvoice({
+      insuranceCoverageAmount: undefined,
+      patientResponsibilityAmount: 0,
+    });
+    billingSpy.searchInvoices.and.returnValue(of(mockPage([invoice])));
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('[data-testid="invoice-payer-share"]')?.textContent).toContain('—');
+    expect(root.querySelector('[data-testid="invoice-patient-share"]')?.textContent).toContain(
+      component.formatCurrency(0),
+    );
+  });
+
   it('the list rows name the patient and never print the e-mail address', () => {
     fixture.detectChanges();
     const rows: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('tr.data-row'));

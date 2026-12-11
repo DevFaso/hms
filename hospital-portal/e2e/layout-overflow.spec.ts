@@ -132,9 +132,13 @@ function invoice(n: number, extra: Record<string, unknown> = {}) {
 
 async function seedBilling(page: Page) {
   const rows = [1, 2, 3, 4, 5, 6].map((n) => invoice(n));
-  await page.route('**/api/billing-invoices/search**', (r) =>
-    r.fulfill({ json: { content: rows, totalElements: 46, totalPages: 8, number: 0, size: 20 } }),
-  );
+  await page.route('**/api/billing-invoices/search**', (r) => {
+    const statuses = r.request().postDataJSON()?.statuses as string[] | undefined;
+    const count = statuses?.includes('DRAFT') ? 2 : statuses?.includes('CANCELLED') ? 34 : 46;
+    return r.fulfill({
+      json: { content: rows, totalElements: count, totalPages: 8, number: 0, size: 20 },
+    });
+  });
   await page.route('**/api/billing-invoices/summary**', (r) =>
     r.fulfill({
       json: {
