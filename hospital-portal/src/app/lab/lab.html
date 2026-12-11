@@ -607,6 +607,7 @@
                   required
                   data-escape-discards
                   id="lab-patientSearch"
+                  aria-describedby="lab-patient-search-help"
                   [attr.data-submit-blank]="form.patientId ? 'false' : 'true'"
                   class="picker-input"
                   type="text"
@@ -618,6 +619,9 @@
                   (listEscape)="patientDropdownOpen.set(false)"
                   autocomplete="off"
                 />
+                <small class="field-hint" id="lab-patient-search-help">{{
+                  'COMMON.NAME_WORD_PREFIX_HINT' | translate
+                }}</small>
                 @if (patientSearchLoading()) {
                   <div class="picker-spinner"></div>
                 }

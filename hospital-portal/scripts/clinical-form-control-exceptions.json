@@ -1428,11 +1428,6 @@
     "evidence": ["select"],
     "control": "directoryHospital"
   },
-  "src/app/patients/patient-list.html::input::c4759c6df375cbb4962a::0": {
-    "reason": "Existing module-specific control styling supplies padding via .search-bar input, .search-bar input. Preserve this established field layout rather than applying a second visual skin.",
-    "evidence": [".search-bar input", ".search-bar input"],
-    "control": "input"
-  },
   "src/app/patients/patient-list.html::select::7dd339694177eb173e27::0": {
     "reason": "Existing module-specific control styling supplies padding via select. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": ["select"],

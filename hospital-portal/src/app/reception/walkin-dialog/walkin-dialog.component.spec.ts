@@ -47,6 +47,16 @@ describe('WalkInDialogComponent', () => {
     expect(component).toBeTruthy();
   });
 
+  it('describes patient search with the word-prefix hint', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('#walkin-patient-search-help')?.textContent).toContain(
+      'COMMON.NAME_WORD_PREFIX_HINT',
+    );
+    expect(root.querySelector('#patientSearch')?.getAttribute('aria-describedby')).toBe(
+      'walkin-patient-search-help',
+    );
+  });
+
   it('should default encounter type to OUTPATIENT', () => {
     expect(component.encounterType()).toBe('OUTPATIENT');
   });
