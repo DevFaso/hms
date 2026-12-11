@@ -12,10 +12,10 @@
         {{ 'DIRECTIVES.SHOW_INACTIVE' | translate }}
       </label>
       @if (capabilities.canWrite('clinicalWrite')) {
-      <button class="btn-primary" (click)="openCreate()" data-testid="directive-add">
-        <span class="material-symbols-outlined">add</span>
-        {{ 'DIRECTIVES.ADD' | translate }}
-      </button>
+        <button class="btn-primary" (click)="openCreate()" data-testid="directive-add">
+          <span class="material-symbols-outlined">add</span>
+          {{ 'DIRECTIVES.ADD' | translate }}
+        </button>
       }
     </div>
   </div>

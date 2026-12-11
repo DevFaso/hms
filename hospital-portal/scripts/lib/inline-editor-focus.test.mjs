@@ -36,9 +36,11 @@ const appDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'src', 
 
 /**
  * `@if (editingX() === row.id)`, `=== row.key`, `=== 'section'`: a block keyed to
- * one item of a list (a row, a section edited in place).
+ * one item of a list (a row, a section edited in place). A permission check in front
+ * (`@if (canSetPrice() && editingX() === row.id)`) is still the same editor.
  */
-const ROW_EDITOR = /@if\s*\(\s*(editing\w*)\(\)\s*===\s*(?:[\w.]+|'[^']*')\s*\)\s*\{/g;
+const ROW_EDITOR =
+  /@if\s*\(\s*(?:!?[\w.]+\([^()]*\)\s*&&\s*)*(editing\w*)\(\)\s*===\s*(?:[\w.]+|'[^']*')\s*\)\s*\{/g;
 
 const PINS = new Map();
 
@@ -172,6 +174,8 @@ test('QA D1175 guard: the scan sees the inventory shape and accepts the fixed on
   assert.deepEqual(unfocusedRowEditors(fixed), []);
   const display = `@if (editingId() === member.id) { <span>{{ member.role }}</span> }`;
   assert.deepEqual(unfocusedRowEditors(display), []);
+  const gated = broken.replace('@if (editingPriceId()', '@if (canSetPrice() && editingPriceId()');
+  assert.equal(unfocusedRowEditors(gated).length, 1);
 });
 
 // ── QA D1307 (round 28; the D1175 sibling the ROW_EDITOR pattern cannot see) ──

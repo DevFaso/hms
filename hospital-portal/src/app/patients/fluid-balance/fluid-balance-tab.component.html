@@ -52,10 +52,10 @@
         </button>
       </div>
       @if (capabilities.canWrite('clinicalWrite')) {
-      <button type="button" class="btn-primary" data-testid="record-entry" (click)="openModal()">
-        <span class="material-symbols-outlined">add</span>
-        {{ 'FLUID_BALANCE.RECORD_ENTRY' | translate }}
-      </button>
+        <button type="button" class="btn-primary" data-testid="record-entry" (click)="openModal()">
+          <span class="material-symbols-outlined">add</span>
+          {{ 'FLUID_BALANCE.RECORD_ENTRY' | translate }}
+        </button>
       }
     </div>
 
