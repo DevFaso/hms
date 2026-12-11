@@ -898,6 +898,9 @@ describe('UserListComponent — two-step verification reset', () => {
   it('offers the reset on a colleague, never on the signed-in account', () => {
     expect(el('[data-testid="mfa-reset-u9"]')).not.toBeNull();
     expect(el('[data-testid="mfa-reset-me"]')).toBeNull();
+    const reset = el('[data-testid="mfa-reset-u9"]')!;
+    expect(reset.closest('details')?.querySelector('summary')).not.toBeNull();
+    expect(reset.querySelectorAll('span').length).toBeGreaterThan(1);
   });
 
   it('an empty reason is refused on its field, and nothing is sent', () => {

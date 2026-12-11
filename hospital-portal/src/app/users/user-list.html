@@ -253,18 +253,22 @@
                   }
                   @if (!user.deleted && !isSelf(user) && isManageable(user)) {
                     <!-- QA r64 (lost phone): reset the colleague's two-step verification. -->
-                    <button
-                      type="button"
-                      class="action-link mfa-reset"
-                      [title]="'USERS.MFA_RESET.ACTION' | translate"
-                      [attr.aria-label]="'USERS.MFA_RESET.ACTION' | translate"
-                      [attr.data-testid]="'mfa-reset-' + user.id"
-                      (click)="openMfaReset(user)"
-                    >
-                      <span class="material-symbols-outlined" aria-hidden="true"
-                        >phonelink_erase</span
+                    <details class="user-security-actions">
+                      <summary>{{ 'COMMON.ACTIONS' | translate }}</summary>
+                      <button
+                        type="button"
+                        class="action-link mfa-reset"
+                        [title]="'USERS.MFA_RESET.ACTION' | translate"
+                        [attr.aria-label]="'USERS.MFA_RESET.ACTION' | translate"
+                        [attr.data-testid]="'mfa-reset-' + user.id"
+                        (click)="openMfaReset(user)"
                       >
-                    </button>
+                        <span class="material-symbols-outlined" aria-hidden="true"
+                          >phonelink_erase</span
+                        >
+                        <span>{{ 'USERS.MFA_RESET.ACTION' | translate }}</span>
+                      </button>
+                    </details>
                   }
                   @if (canImpersonate(user)) {
                     <button
