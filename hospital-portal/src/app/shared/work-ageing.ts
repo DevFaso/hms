@@ -23,7 +23,18 @@ export const WORK_AGEING = {
   visitHours: 24,
   daysDisplayHours: 48,
   statResultMinutes: 60,
+  stockCountDays: 7,
 } as const;
+
+export function stockCountNeedsReview(
+  status: string,
+  recordedAt: string | null,
+  now = new Date(),
+): boolean {
+  if (status !== 'PENDING' || !recordedAt || Number.isNaN(now.getTime())) return false;
+  const elapsed = now.getTime() - serverInstant(recordedAt).getTime();
+  return Number.isFinite(elapsed) && elapsed > WORK_AGEING.stockCountDays * 24 * 60 * 60 * 1000;
+}
 
 /** Provisional display threshold; the result's release state is unchanged. */
 export function statResultNeedsReview(

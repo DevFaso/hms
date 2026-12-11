@@ -11152,7 +11152,7 @@
     "STALE_BOARD": "Actualisation impossible. Le dernier tableau chargé reste affiché et peut être obsolète.",
     "DURATION_HM": "{{hours}} h {{minutes}} min",
     "DURATION_DH": "{{days}} j {{hours}} h",
-    "VISIT_NEEDS_REVIEW": "À régulariser : visite ouverte depuis plus de 24 h",
+    "VISIT_NEEDS_REVIEW": "À régulariser : visite ouverte depuis plus de 24 h (seuil provisoire)",
     "DURATION_M": "{{minutes}} min",
     "TITLE": "Tableau de suivi des patients",
     "PATIENTS_COUNT": "patients",
@@ -18226,6 +18226,7 @@
     "ACKNOWLEDGED": "acquittée"
   },
   "STOCK_COUNT": {
+    "NEEDS_REVIEW": "À régulariser : comptage en attente depuis plus de 7 jours (seuil provisoire)",
     "TITLE": "Inventaire physique",
     "SUBTITLE": "Comptez le stock d’un magasin, faites confirmer chaque écart par une seconde personne et rapprochez les soldes.",
     "STORE": "Magasin",
