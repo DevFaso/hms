@@ -4,7 +4,7 @@ import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { HttpErrorResponse, provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { PatientDetailComponent } from './patient-detail';
 import { PatientService } from '../services/patient.service';
 import { VitalSignService, VitalSignResponse } from '../services/vital-sign.service';
@@ -72,7 +72,7 @@ describe('PatientDetailComponent', () => {
     ]);
     roleContextSpy = jasmine.createSpyObj(
       'RoleContextService',
-      ['isSuperAdmin', 'hasAnyActiveRole', 'effectiveHospitalIdForRequest'],
+      ['isSuperAdmin', 'hasAnyActiveRole', 'effectiveHospitalIdForRequest', 'scopeToHospital'],
       {
         activeHospitalId: 'h1',
         activeRole: null,
@@ -177,6 +177,105 @@ describe('PatientDetailComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('applies a super-admin record link hospital before requesting the patient', () => {
+    const hospitalId = '11111111-1111-4111-8111-111111111111';
+    const route = TestBed.inject(ActivatedRoute);
+    Object.assign(route.snapshot, { queryParamMap: { get: () => hospitalId } });
+    roleContextSpy.isSuperAdmin.and.returnValue(true);
+    roleContextSpy.scopeToHospital.and.callFake(() =>
+      roleContextSpy.effectiveHospitalIdForRequest.and.returnValue(hospitalId),
+    );
+    patientServiceSpy.getById.and.returnValue(of(mockPatient));
+    component.ngOnInit();
+    expect(roleContextSpy.scopeToHospital).toHaveBeenCalledOnceWith(hospitalId);
+    expect(patientServiceSpy.getById).toHaveBeenCalledOnceWith('p1', hospitalId);
+  });
+
+  it('defaults a direct global-view record to its registering hospital and reloads it scoped', () => {
+    const hospitalId = '11111111-1111-4111-8111-111111111111';
+    roleContextSpy.isSuperAdmin.and.returnValue(true);
+    roleContextSpy.effectiveHospitalIdForRequest.and.returnValue(null);
+    roleContextSpy.scopeToHospital.and.callFake(() =>
+      roleContextSpy.effectiveHospitalIdForRequest.and.returnValue(hospitalId),
+    );
+    patientServiceSpy.getById.and.returnValue(of({ ...mockPatient, hospitalId }));
+    component.ngOnInit();
+    expect(roleContextSpy.scopeToHospital).toHaveBeenCalledOnceWith(hospitalId);
+    expect(patientServiceSpy.getById.calls.allArgs()).toEqual([
+      ['p1', undefined],
+      ['p1', hospitalId],
+    ]);
+  });
+
+  it('does not overwrite a scope choice made while the patient request is pending', () => {
+    const response = new Subject<any>();
+    roleContextSpy.isSuperAdmin.and.returnValue(true);
+    roleContextSpy.effectiveHospitalIdForRequest.and.returnValue(null);
+    patientServiceSpy.getById.and.returnValue(response);
+    component.ngOnInit();
+    Object.defineProperty(roleContextSpy, 'scopeRevision', { value: 1, configurable: true });
+    response.next({ ...mockPatient, hospitalId: '11111111-1111-4111-8111-111111111111' });
+    expect(roleContextSpy.scopeToHospital).not.toHaveBeenCalled();
+  });
+
+  it('loads the requested vitals tab after a delayed default hospital is resolved', () => {
+    const hospitalId = '11111111-1111-4111-8111-111111111111';
+    const response = new Subject<any>();
+    const route = TestBed.inject(ActivatedRoute);
+    Object.assign(route.snapshot, {
+      queryParamMap: { get: (key: string) => (key === 'tab' ? 'vitals' : null) },
+    });
+    roleContextSpy.isSuperAdmin.and.returnValue(true);
+    roleContextSpy.hasAnyActiveRole.and.returnValue(true);
+    roleContextSpy.effectiveHospitalIdForRequest.and.returnValue(null);
+    roleContextSpy.scopeToHospital.and.callFake(() =>
+      roleContextSpy.effectiveHospitalIdForRequest.and.returnValue(hospitalId),
+    );
+    patientServiceSpy.getById.and.returnValues(response, of({ ...mockPatient, hospitalId }));
+    component.ngOnInit();
+    expect(vitalServiceSpy.getRecent).not.toHaveBeenCalled();
+    response.next({ ...mockPatient, hospitalId });
+    expect(vitalServiceSpy.getRecent).toHaveBeenCalledOnceWith('p1');
+  });
+
+  it('keeps the selected hospital on the directory and nurse-station return links', () => {
+    const hospitalId = '11111111-1111-4111-8111-111111111111';
+    roleContextSpy.isSuperAdmin.and.returnValue(true);
+    roleContextSpy.effectiveHospitalIdForRequest.and.returnValue(hospitalId);
+    component.ngOnInit();
+    expect(component.recordHospitalQuery()).toEqual({ hospitalId });
+    expect(component.nurseStationQuery('vitals', 'vitals')).toEqual({
+      record: 'vitals',
+      patientId: 'p1',
+      returnTo: `/patients/p1?tab=vitals&hospitalId=${hospitalId}`,
+      hospitalId,
+    });
+  });
+
+  it('waits for the default hospital before loading a direct encounters tab', () => {
+    const hospitalId = '11111111-1111-4111-8111-111111111111';
+    const response = new Subject<any>();
+    const route = TestBed.inject(ActivatedRoute);
+    Object.assign(route.snapshot, {
+      queryParamMap: { get: (key: string) => (key === 'tab' ? 'encounters' : null) },
+    });
+    roleContextSpy.isSuperAdmin.and.returnValue(true);
+    roleContextSpy.hasAnyActiveRole.and.returnValue(true);
+    roleContextSpy.effectiveHospitalIdForRequest.and.returnValue(null);
+    roleContextSpy.scopeToHospital.and.callFake(() =>
+      roleContextSpy.effectiveHospitalIdForRequest.and.returnValue(hospitalId),
+    );
+    patientServiceSpy.getById.and.returnValues(response, of({ ...mockPatient, hospitalId }));
+    encounterServiceSpy.listForPatient.and.callFake(() => {
+      expect(roleContextSpy.effectiveHospitalIdForRequest()).toBe(hospitalId);
+      return of({ items: [], withheld: false } as any);
+    });
+    component.ngOnInit();
+    expect(encounterServiceSpy.listForPatient).not.toHaveBeenCalled();
+    response.next({ ...mockPatient, hospitalId });
+    expect(encounterServiceSpy.listForPatient).toHaveBeenCalledOnceWith('p1');
   });
 
   it('QA D998: a chart that does not open here is explained on the page, not a toast and a bounce to the list', () => {

@@ -27,11 +27,21 @@
         </select>
       }
       <!-- QA D4183 (r81): the physical count and the consumption report, one click from the stock. -->
-      <a class="btn-secondary" routerLink="/pharmacy/stock-count" data-testid="link-stock-count">
+      <a
+        class="btn-secondary"
+        routerLink="/pharmacy/stock-count"
+        queryParamsHandling="merge"
+        data-testid="link-stock-count"
+      >
         <span class="material-symbols-outlined" aria-hidden="true">fact_check</span>
         {{ 'NAV.STOCK_COUNT' | translate }}
       </a>
-      <a class="btn-secondary" routerLink="/pharmacy/consumption" data-testid="link-consumption">
+      <a
+        class="btn-secondary"
+        routerLink="/pharmacy/consumption"
+        queryParamsHandling="merge"
+        data-testid="link-consumption"
+      >
         <span class="material-symbols-outlined" aria-hidden="true">query_stats</span>
         {{ 'NAV.STOCK_CONSUMPTION' | translate }}
       </a>

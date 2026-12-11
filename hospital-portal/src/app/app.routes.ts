@@ -9,6 +9,7 @@ import { superAdminPathRewriteGuard } from './auth/super-admin-path-rewrite.guar
 import { FacilityTypeGuard, ProviderHomeRedirectGuard } from './auth/facility-type.guard';
 import { AppointmentLinkGuard } from './patient-portal/my-appointments/appointment-link.guard';
 import { unknownAddressGuard } from './errors/unknown-address.guard';
+import { hospitalScopeFromUrlGuard } from './core/hospital-scope-gate.service';
 
 export const routes: Routes = [
   { path: '', redirectTo: 'login', pathMatch: 'full' },
@@ -353,6 +354,8 @@ export const routes: Routes = [
         children: [
           {
             path: '',
+            canActivate: [hospitalScopeFromUrlGuard],
+            data: { requiresHospitalScope: true, supportsGlobalHospitalView: true },
             loadComponent: () =>
               import('./appointments/appointment-list').then((m) => m.AppointmentListComponent),
           },
@@ -496,8 +499,10 @@ export const routes: Routes = [
       // Staff Scheduling
       {
         path: 'scheduling',
-        canActivate: [RoleGuard],
+        canActivate: [RoleGuard, hospitalScopeFromUrlGuard],
         data: {
+          requiresHospitalScope: true,
+          supportsGlobalHospitalView: true,
           roles: [
             'ROLE_DOCTOR',
             'ROLE_NURSE',
@@ -2329,8 +2334,12 @@ export const routes: Routes = [
       // Digital Signatures
       {
         path: 'digital-signatures',
-        canActivate: [RoleGuard],
-        data: { roles: ['ROLE_DOCTOR', 'ROLE_HOSPITAL_ADMIN', 'ROLE_SUPER_ADMIN'] },
+        canActivate: [RoleGuard, hospitalScopeFromUrlGuard],
+        data: {
+          roles: ['ROLE_DOCTOR', 'ROLE_HOSPITAL_ADMIN', 'ROLE_SUPER_ADMIN'],
+          requiresHospitalScope: true,
+          supportsGlobalHospitalView: true,
+        },
         loadComponent: () =>
           import('./digital-signatures/digital-signatures').then(
             (m) => m.DigitalSignaturesComponent,

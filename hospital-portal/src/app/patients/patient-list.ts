@@ -14,13 +14,14 @@ import {
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { Subject, Subscription, debounceTime, takeUntil } from 'rxjs';
 import { PatientService, PatientResponse } from '../services/patient.service';
 import { HospitalService, HospitalResponse } from '../services/hospital.service';
 import { PermissionService } from '../core/permission.service';
 import { RoleContextService } from '../core/role-context.service';
+import { isHospitalIdShape } from '../core/hospital-scope-gate.service';
 import { isFrontDeskOnly } from './patient-chart/chart-access';
 import { NATIONAL_IU_SEARCH_ROLES, normalizedNationalUniqueId } from './national-unique-id';
 import { TranslateModule } from '@ngx-translate/core';
@@ -61,8 +62,18 @@ export class PatientListComponent implements OnInit, OnDestroy {
   private readonly hospitalService = inject(HospitalService);
   private readonly permissions = inject(PermissionService);
   private readonly roleContext = inject(RoleContextService);
+  private readonly route = inject(ActivatedRoute);
   private readonly destroy$ = new Subject<void>();
   private readonly searchInput$ = new Subject<string>();
+
+  /** Preserve an explicit scope, or use the record's hospital for a global super-admin. */
+  recordQuery(patient: PatientResponse): { hospitalId: string } | null {
+    if (!this.roleContext.isSuperAdmin()) return null;
+    const hospitalId = this.roleContext.effectiveHospitalIdForRequest() ?? patient.hospitalId;
+    return isHospitalIdShape(hospitalId) && hospitalId !== '00000000-0000-0000-0000-000000000000'
+      ? { hospitalId }
+      : null;
+  }
 
   patients = signal<PatientResponse[]>([]);
   filtered = signal<PatientResponse[]>([]);
@@ -215,6 +226,10 @@ export class PatientListComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    const hospitalId = this.route.snapshot.queryParamMap.get('hospitalId');
+    if (this.roleContext.isSuperAdmin() && isHospitalIdShape(hospitalId)) {
+      this.roleContext.scopeToHospital(hospitalId);
+    }
     // Debounce the search input
     this.searchInput$.pipe(debounceTime(300), takeUntil(this.destroy$)).subscribe(() => {
       this.currentPage.set(0);

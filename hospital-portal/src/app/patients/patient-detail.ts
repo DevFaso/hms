@@ -29,6 +29,7 @@ import { AppointmentService, AppointmentResponse } from '../services/appointment
 import { ToastService } from '../core/toast.service';
 import { PermissionService } from '../core/permission.service';
 import { RoleContextService } from '../core/role-context.service';
+import { isHospitalIdShape } from '../core/hospital-scope-gate.service';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { PatientChartComponent } from './patient-chart/patient-chart.component';
 import {
@@ -157,6 +158,8 @@ export class PatientDetailComponent implements OnInit {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef, { optional: true });
 
   patient = signal<PatientResponse | null>(null);
+  private refreshTabAfterScope = false;
+  private tabAwaitingPatient = false;
   loading = signal(true);
   activeTab = signal<TabKey>('overview');
 
@@ -290,6 +293,10 @@ export class PatientDetailComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    const hospitalId = this.route.snapshot.queryParamMap?.get('hospitalId');
+    if (this.roleContext.isSuperAdmin() && isHospitalIdShape(hospitalId)) {
+      this.roleContext.scopeToHospital(hospitalId);
+    }
     const id = this.route.snapshot.paramMap.get('id');
     if (!id) {
       this.router.navigate(['/patients']);
@@ -318,11 +325,19 @@ export class PatientDetailComponent implements OnInit {
    * it from the query and comes back to this tab after. Only ids travel in the URL.
    */
   nurseStationQuery(action: NurseStationRecordAction, tab: TabKey): Record<string, string> {
+    const scope = this.recordHospitalQuery();
+    const hospitalSuffix = scope ? `&hospitalId=${encodeURIComponent(scope.hospitalId)}` : '';
     return {
       record: action,
       patientId: this.patientId,
-      returnTo: `/patients/${this.patientId}?tab=${tab}`,
+      returnTo: `/patients/${this.patientId}?tab=${tab}${hospitalSuffix}`,
+      ...(scope ?? {}),
     };
+  }
+
+  recordHospitalQuery(): { hospitalId: string } | null {
+    const hospitalId = this.scopedHospitalId();
+    return this.roleContext.isSuperAdmin() && isHospitalIdShape(hospitalId) ? { hospitalId } : null;
   }
 
   /** Emergency access follows the selected scope, not the account's primary hospital. */
@@ -392,10 +407,39 @@ export class PatientDetailComponent implements OnInit {
     this.restricted.set(false);
     this.unavailable.set(false);
     const hospitalId = this.scopedHospitalId() ?? undefined;
+    const scopeRevision = this.roleContext.scopeRevision;
     this.patientService.getById(id, hospitalId).subscribe({
       next: (p) => {
+        const registeredHospital = p.hospitalId;
+        if (
+          !hospitalId &&
+          this.roleContext.isSuperAdmin() &&
+          this.roleContext.scopeRevision === scopeRevision &&
+          !this.scopedHospitalId() &&
+          isHospitalIdShape(registeredHospital) &&
+          registeredHospital !== '00000000-0000-0000-0000-000000000000'
+        ) {
+          this.roleContext.scopeToHospital(registeredHospital);
+          this.refreshTabAfterScope = true;
+          void this.router.navigate([], {
+            relativeTo: this.route,
+            queryParams: { hospitalId: registeredHospital },
+            queryParamsHandling: 'merge',
+            replaceUrl: true,
+          });
+          this.loadPatient(id);
+          return;
+        }
         this.patient.set(p);
         this.loading.set(false);
+        if (
+          this.tabAwaitingPatient ||
+          (this.refreshTabAfterScope && hospitalId && this.scopedHospitalId() === hospitalId)
+        ) {
+          this.refreshTabAfterScope = false;
+          this.tabAwaitingPatient = false;
+          this.setTab(this.activeTab());
+        }
       },
       error: (err: HttpErrorResponse) => {
         this.loading.set(false);
@@ -835,6 +879,10 @@ export class PatientDetailComponent implements OnInit {
 
   setTab(tab: TabKey): void {
     this.activeTab.set(tab);
+    if (this.roleContext.isSuperAdmin() && this.loading() && !this.scopedHospitalId()) {
+      this.tabAwaitingPatient = true;
+      return;
+    }
     if (
       tab === 'vitals' &&
       this.canViewVitals() &&

@@ -1916,7 +1916,21 @@ describe('ShellComponent — route-level hospital scope gate', () => {
     });
   }
 
-  it('flags exactly the one-facility pages, so a super-admin in global view is asked to pick first', () => {
+  function globalRoutes(rs: Route[], prefix = ''): string[] {
+    return rs.flatMap((r) => {
+      const path = [prefix, r.path].filter(Boolean).join('/');
+      const own = r.data?.['supportsGlobalHospitalView'] === true ? [path] : [];
+      return [...own, ...(r.children ? globalRoutes(r.children, path) : [])];
+    });
+  }
+
+  it('allows the appointment, scheduling and signature overviews in global view', () => {
+    expect(globalRoutes(routes)).toEqual(
+      jasmine.arrayContaining(['appointments', 'scheduling', 'digital-signatures']),
+    );
+  });
+
+  it('flags the pages managed by the hospital scope gate', () => {
     // The mapping behind this list is the "Hospital scope is applied page by
     // page" entry of tasklist.md: pages that read the hospital from the
     // session and send it as a param, path variable or body, or whose backend
@@ -1926,7 +1940,10 @@ describe('ShellComponent — route-level hospital scope gate', () => {
       [
         'admin/integrations/dhis2',
         'admin/order-sets',
+        'appointments',
         'appointments/calendar',
+        'digital-signatures',
+        'scheduling',
         'discharge',
         'emar',
         'lab-instruments',
