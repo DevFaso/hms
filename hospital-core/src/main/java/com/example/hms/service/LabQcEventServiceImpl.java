@@ -141,20 +141,21 @@ public class LabQcEventServiceImpl implements LabQcEventService {
      * The Westgard rule the control being recorded breaks, or null. The sequence is the test's earlier controls
      * of the same level on the same analyzer (two analyzers do not share a bias); the run is the other levels'
      * latest controls on that analyzer recorded within {@code SAME_RUN_WINDOW} before this one.
+     *
+     * <p>The test's targets are locked first and held until the control is inserted: two controls of the same
+     * test recorded at the same moment are read one after the other, so the second sees the first. A control
+     * that reaches here has a target at its level, so there is always a row to hold.
      */
     private String westgardRule(UUID hospitalId, LabTestDefinition testDef, LabQcEventLevel level, String analyzerId,
                                 LocalDateTime recordedAt, Double z) {
         if (z == null || testDef == null) {
             return com.example.hms.service.lab.LabQcWestgardRules.evaluate(z, List.of(), List.of());
         }
-        // Other analyzers' controls are interleaved in the same list; read far enough back to step over them.
-        org.springframework.data.domain.Pageable reach = org.springframework.data.domain.PageRequest.of(0, 20);
+        qcTargetRepository.lockTargetsOfTest(hospitalId, testDef.getId());
         List<Double> earlier = new java.util.ArrayList<>();
-        for (LabQcEvent event : qcEventRepository.findSequenceUpTo(hospitalId, testDef.getId(), level, recordedAt, reach)) {
-            if (java.util.Objects.equals(analyzerId, event.getAnalyzerId())
-                && earlier.size() < com.example.hms.service.lab.LabQcWestgardRules.HISTORY_NEEDED) {
-                earlier.add(LabQcStatistics.zScore(event.getMeasuredValue(), event.getTargetMean(), event.getTargetSd()));
-            }
+        for (LabQcEvent event : sequence(hospitalId, testDef.getId(), level, analyzerId, recordedAt,
+            com.example.hms.service.lab.LabQcWestgardRules.HISTORY_NEEDED)) {
+            earlier.add(LabQcStatistics.zScore(event.getMeasuredValue(), event.getTargetMean(), event.getTargetSd()));
         }
         LocalDateTime runStart = recordedAt.minus(com.example.hms.service.lab.LabQcWestgardRules.SAME_RUN_WINDOW);
         List<Double> sameRun = new java.util.ArrayList<>();
@@ -162,18 +163,25 @@ public class LabQcEventServiceImpl implements LabQcEventService {
             if (other == level) {
                 continue;
             }
-            for (LabQcEvent event : qcEventRepository.findSequenceUpTo(hospitalId, testDef.getId(), other, recordedAt, reach)) {
-                if (java.util.Objects.equals(analyzerId, event.getAnalyzerId())) {
-                    // The newest control of that level on this analyzer: in the run only if recent enough.
-                    if (!event.getRecordedAt().isBefore(runStart)) {
-                        sameRun.add(LabQcStatistics.zScore(event.getMeasuredValue(), event.getTargetMean(),
-                            event.getTargetSd()));
-                    }
-                    break;
+            // The newest control of that level on this analyzer: in the run only if recent enough.
+            for (LabQcEvent event : sequence(hospitalId, testDef.getId(), other, analyzerId, recordedAt, 1)) {
+                if (!event.getRecordedAt().isBefore(runStart)) {
+                    sameRun.add(LabQcStatistics.zScore(event.getMeasuredValue(), event.getTargetMean(),
+                        event.getTargetSd()));
                 }
             }
         }
         return com.example.hms.service.lab.LabQcWestgardRules.evaluate(z, earlier, sameRun);
+    }
+
+    /** The newest controls of a test and level on an analyzer (or with none named) up to a moment. */
+    private List<LabQcEvent> sequence(UUID hospitalId, UUID testDefinitionId, LabQcEventLevel level,
+                                      String analyzerId, LocalDateTime upTo, int howMany) {
+        Pageable newest = org.springframework.data.domain.PageRequest.of(0, howMany);
+        return analyzerId == null
+            ? qcEventRepository.findSequenceWithoutAnalyzerUpTo(hospitalId, testDefinitionId, level, upTo, newest)
+            : qcEventRepository.findSequenceOnAnalyzerUpTo(hospitalId, testDefinitionId, level, analyzerId, upTo,
+                newest);
     }
 
     /** r63: a definition is visible at a hospital when it is that hospital's or global. */

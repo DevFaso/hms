@@ -631,11 +631,24 @@ class LabQcEventServiceImplTest {
             .targetSd(new BigDecimal("0.10")).recordedAt(at).analyzerId(analyzer).passed(true).build();
     }
 
+    /**
+     * The earlier controls of a level, newest first, as the repository would return them: only this analyzer's
+     * (or the ones with none named), and no more than the page asks.
+     */
     private void sequence(LabQcEventLevel level, LabQcEvent... newestFirst) {
         // Lenient: the service reads every level; a test stubs only the level it speaks about.
-        org.mockito.Mockito.lenient().when(qcEventRepository.findSequenceUpTo(org.mockito.ArgumentMatchers.eq(hospitalId),
-            org.mockito.ArgumentMatchers.eq(testDefId), org.mockito.ArgumentMatchers.eq(level), any(), any()))
-            .thenReturn(List.of(newestFirst));
+        org.mockito.Mockito.lenient().when(qcEventRepository.findSequenceWithoutAnalyzerUpTo(
+                org.mockito.ArgumentMatchers.eq(hospitalId), org.mockito.ArgumentMatchers.eq(testDefId),
+                org.mockito.ArgumentMatchers.eq(level), any(), any()))
+            .thenAnswer(inv -> java.util.Arrays.stream(newestFirst)
+                .filter(event -> event.getAnalyzerId() == null)
+                .limit(inv.getArgument(4, Pageable.class).getPageSize()).toList());
+        org.mockito.Mockito.lenient().when(qcEventRepository.findSequenceOnAnalyzerUpTo(
+                org.mockito.ArgumentMatchers.eq(hospitalId), org.mockito.ArgumentMatchers.eq(testDefId),
+                org.mockito.ArgumentMatchers.eq(level), any(), any(), any()))
+            .thenAnswer(inv -> java.util.Arrays.stream(newestFirst)
+                .filter(event -> inv.getArgument(3).equals(event.getAnalyzerId()))
+                .limit(inv.getArgument(5, Pageable.class).getPageSize()).toList());
     }
 
     private LabQcEventRequestDTO lowControl(String measured, Boolean accepted) {
@@ -752,6 +765,39 @@ class LabQcEventServiceImplTest {
         ArgumentCaptor<LabQcEvent> captor = ArgumentCaptor.forClass(LabQcEvent.class);
         verify(qcEventRepository).save(captor.capture());
         assertThat(captor.getValue().getWestgardRule()).isNull();
+    }
+
+    @Test
+    void westgard_theAnalyzerIsFilteredByTheQuery_soOtherAnalyzersControlsNeverHideTheSequence() {
+        lowControlTarget();
+        LocalDateTime now = LocalDateTime.now();
+        // Twenty-five newer controls of another analyzer stand between this analyzer's two controls.
+        LabQcEvent[] history = new LabQcEvent[26];
+        for (int i = 0; i < 25; i++) {
+            history[i] = earlierControl(LabQcEventLevel.LOW_CONTROL, "4.02", now.minusMinutes(i + 1L), "AU-480");
+        }
+        history[25] = earlierControl(LabQcEventLevel.LOW_CONTROL, "4.30", now.minusDays(1), "XN-350");
+        sequence(LabQcEventLevel.LOW_CONTROL, history);
+
+        LabQcEventRequestDTO second = lowControl("4.25", true);
+        second.setAnalyzerId("XN-350");
+        assertThatThrownBy(() -> service.recordQcEvent(second, Locale.ENGLISH))
+            .isInstanceOfSatisfying(com.example.hms.exception.FieldBusinessException.class,
+                refused -> assertThat(refused.getMessage()).contains("2-2s"));
+    }
+
+    @Test
+    void westgard_theTestsTargetsAreLockedBeforeTheEarlierControlsAreRead() {
+        lowControlTarget();
+        when(qcEventRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        service.recordQcEvent(lowControl("4.05", true), Locale.ENGLISH);
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(qcTargetRepository, qcEventRepository);
+        order.verify(qcTargetRepository).lockTargetsOfTest(hospitalId, testDefId);
+        order.verify(qcEventRepository, org.mockito.Mockito.atLeastOnce())
+            .findSequenceWithoutAnalyzerUpTo(any(), any(), any(), any(), any());
+        order.verify(qcEventRepository).save(any());
     }
 
     @Test
