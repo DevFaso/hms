@@ -16826,7 +16826,7 @@
   },
   "FISCAL_NOTICE": {
     "NOT_CERTIFIED": "Management document - not a certified invoice (FEC). The certified invoice is issued by the establishment’s cash desk.",
-    "MANAGEMENT_DOCUMENT": "Management document"
+    "MANAGEMENT_DOCUMENT": "Management document — tax attachment not recorded: check the certification status with the facility."
   },
   "PHARMACY_MONEY": {
     "HANDOVER": {

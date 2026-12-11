@@ -16826,7 +16826,7 @@
   },
   "FISCAL_NOTICE": {
     "NOT_CERTIFIED": "Documento de gestión: no equivale a una factura certificada (FEC). La factura certificada la emite la caja del establecimiento.",
-    "MANAGEMENT_DOCUMENT": "Documento de gestión"
+    "MANAGEMENT_DOCUMENT": "Documento de gestión — adscripción fiscal no registrada: consulte el estado de certificación con el establecimiento."
   },
   "PHARMACY_MONEY": {
     "HANDOVER": {
