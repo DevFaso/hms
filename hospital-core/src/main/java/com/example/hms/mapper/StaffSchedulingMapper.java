@@ -61,7 +61,12 @@ public class StaffSchedulingMapper {
         );
     }
 
-    public StaffLeaveResponseDTO toLeaveDto(StaffLeaveRequest leave) {
+    /**
+     * Finding SCH1: there is no way to map a leave without saying whether this reader may know why. With
+     * {@code showsWhy} false the type is the neutral « Absence » and the reason and the manager's note are left out;
+     * who is away, when, and whether cover is needed stay, since that is what a planning is for.
+     */
+    public StaffLeaveResponseDTO toLeaveDto(StaffLeaveRequest leave, boolean showsWhy) {
         Staff staff = leave.getStaff();
         Department department = leave.getDepartment();
         User requestedBy = leave.getRequestedBy();
@@ -76,15 +81,15 @@ public class StaffSchedulingMapper {
             leave.getHospital() != null ? leave.getHospital().getName() : null,
             department != null ? department.getId() : null,
             department != null ? department.getName() : null,
-            leave.getLeaveType(),
+            leaveTypeFor(leave, showsWhy),
             leave.getStatus(),
             leave.getStartDate(),
             leave.getEndDate(),
             leave.getStartTime(),
             leave.getEndTime(),
             leave.isRequiresCoverage(),
-            leave.getReason(),
-            leave.getManagerNote(),
+            showsWhy ? leave.getReason() : null,
+            showsWhy ? leave.getManagerNote() : null,
             requestedBy != null ? requestedBy.getId() : null,
             requestedBy != null ? resolveDisplayName(requestedBy) : null,
             reviewedBy != null ? reviewedBy.getId() : null,
@@ -93,6 +98,13 @@ public class StaffSchedulingMapper {
             leave.getCreatedAt(),
             leave.getUpdatedAt()
         );
+    }
+
+    private static String leaveTypeFor(StaffLeaveRequest leave, boolean showsWhy) {
+        if (!showsWhy) {
+            return StaffLeaveResponseDTO.NEUTRAL_LEAVE_TYPE;
+        }
+        return leave.getLeaveType() != null ? leave.getLeaveType().name() : null;
     }
 
     private String resolveDisplayName(User user) {

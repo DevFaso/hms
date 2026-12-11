@@ -232,9 +232,10 @@ public class StockTransactionServiceImpl implements StockTransactionService {
             return List.of();
         }
         UUID self = roleValidator.getCurrentUserId();
-        // QA D2679: pharmacy staff first. The administrator is listed only when none of them can witness.
+        // QA D2679, CR5: pharmacy staff first. A nurse, midwife or doctor is listed only when none of them can
+        // witness; the administrator, never.
         Map<UUID, User> pharmacyStaff = new LinkedHashMap<>();
-        Map<UUID, User> administrators = new LinkedHashMap<>();
+        Map<UUID, User> clinicians = new LinkedHashMap<>();
         for (UserRoleHospitalAssignment a : assignmentRepository.findStaffRowsByHospitalId(hospitalId)) {
             User user = a.getUser();
             if (!Boolean.TRUE.equals(a.getActive()) || user == null || !user.isActive() || user.isDeleted()
@@ -244,13 +245,13 @@ public class StockTransactionServiceImpl implements StockTransactionService {
                 continue;
             }
             boolean pharmacyRole = ControlledStockWitness.PHARMACY_WITNESS_ROLE_CODES.contains(upper(a.getRole().getCode()));
-            (pharmacyRole ? pharmacyStaff : administrators).putIfAbsent(user.getId(), user);
+            (pharmacyRole ? pharmacyStaff : clinicians).putIfAbsent(user.getId(), user);
         }
         Map<UUID, StockWitnessCandidateDTO> byUser = new LinkedHashMap<>();
         pharmacyStaff.forEach((id, user) -> byUser.put(id, new StockWitnessCandidateDTO(id, displayName(user),
                 controlledStockWitness.confirmationMethodOf(user), false)));
         if (pharmacyStaff.isEmpty()) {
-            administrators.forEach((id, user) -> byUser.put(id, new StockWitnessCandidateDTO(id, displayName(user),
+            clinicians.forEach((id, user) -> byUser.put(id, new StockWitnessCandidateDTO(id, displayName(user),
                     controlledStockWitness.confirmationMethodOf(user), true)));
         }
         return byUser.values().stream()

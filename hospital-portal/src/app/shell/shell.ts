@@ -131,6 +131,13 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
   private readonly auth = inject(AuthService);
   private readonly permissions = inject(PermissionService);
   private readonly roleContext = inject(RoleContextService);
+  /** Carry the super-admin's explicit facility choice across sidebar navigation. */
+  protected readonly sidebarHospitalQuery = computed(() => {
+    const id = this.roleContext.isSuperAdmin()
+      ? this.roleContext.effectiveHospitalIdForRequest()
+      : null;
+    return id ? { hospitalId: id } : {};
+  });
   /** Route-level hospital scope gate: see HospitalScopeGateService. */
   protected readonly scopeGate = inject(HospitalScopeGateService);
   /** QA r65 D2761: the sidebar's routes, published for the pages that link to other modules. */

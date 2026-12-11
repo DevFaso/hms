@@ -5476,7 +5476,10 @@
     "SHOW_INACTIVE": "Afficher les instruments désactivés",
     "REACTIVATE": "Réactiver",
     "REACTIVATED": "Instrument réactivé.",
-    "REACTIVATE_ERROR": "La réactivation a échoué."
+    "REACTIVATE_ERROR": "La réactivation a échoué.",
+    "CALIBRATION_OVERDUE": "Étalonnage en retard",
+    "CALIBRATION_OVERDUE_BANNER": "L’étalonnage d’au moins un instrument en service est en retard. Les résultats peuvent toujours être saisis ; planifiez l’étalonnage et enregistrez-le ici.",
+    "CALIBRATION_OVERDUE_DETAIL": "L’étalonnage de cet instrument est en retard. Enregistrez l’étalonnage réalisé et planifiez le suivant."
   },
   "LAB_OUTBOX": {
     "ORDERING_HOSPITAL": "Hôpital prescripteur",
@@ -8636,7 +8639,8 @@
         "EMERGENCY": "Urgence",
         "TRAINING": "Formation",
         "UNPAID": "Congé sans solde",
-        "OTHER": "Autre"
+        "OTHER": "Autre",
+        "ABSENCE": "Absence"
       },
       "EMPLOYMENT_TYPE": {
         "FULL_TIME": "Temps plein",
@@ -12000,7 +12004,7 @@
     "ADJUSTMENT_SIGN_HINT": "Une quantité négative retire du stock (mise au rebut) ; une quantité positive en ajoute.",
     "WITNESS": "Témoin",
     "SELECT_WITNESS_OPTION": "Choisissez le collègue témoin de ce mouvement",
-    "NO_WITNESS_HINT": "Aucun autre pharmacien, gestionnaire de magasin ou administrateur n’est affecté à cet hôpital.",
+    "NO_WITNESS_HINT": "Aucun autre pharmacien, vérificateur de pharmacie, gestionnaire de magasin, infirmier, sage-femme ou médecin n’est affecté à cet hôpital. Un administrateur ne peut pas être témoin pour un médicament contrôlé.",
     "WITNESS_REQUIRED": "Un stupéfiant ne se déplace qu’en présence d’un témoin : choisissez-en un.",
     "WITNESSED_BY": "témoin : {{name}}",
     "TYPE": "Type",
@@ -12024,7 +12028,7 @@
     "WITNESS_CONFIRM_CONFIRMED": "Témoin confirmé : {{name}} (valable jusqu’à {{time}})",
     "WITNESS_CONFIRM_FAILED": "La confirmation du témoin n’a pas pu être vérifiée. Réessayez.",
     "WITNESS_CONFIRM_UNAVAILABLE": "Ce témoin ne peut pas confirmer ici : son compte n’a ni mot de passe local ni application d’authentification. Choisissez un autre témoin.",
-    "WITNESS_CONFIRM_FALLBACK_HINT": "L’administrateur de l’hôpital est proposé parce qu’aucun autre pharmacien, vérificateur ou gestionnaire de magasin ne peut être témoin.",
+    "WITNESS_CONFIRM_FALLBACK_HINT": "Un infirmier, une sage-femme ou un médecin est proposé parce qu’aucun autre pharmacien, vérificateur ou gestionnaire de magasin ne peut être témoin.",
     "MARK_READY": "Marquer prête à retirer",
     "READY_FOR_COLLECTION": "Prête à retirer",
     "READY_SINCE": "Prête depuis le {{date}}",
@@ -12506,7 +12510,11 @@
       "FLAG": "Indicateur ÉT",
       "DECISION": "Décision",
       "ACCEPTED": "Accepté",
-      "REJECTED": "Rejeté"
+      "REJECTED": "Rejeté",
+      "RULE": "Règle de Westgard",
+      "RULE_REJECTS": "{{rule}} (série rejetée)",
+      "RULE_WARNING": "{{rule}} (avertissement)",
+      "RULES_HINT": "Règles de Westgard : 1-3s, un contrôle au-delà de 3 ÉT ; 2-2s, deux contrôles consécutifs au-delà de 2 ÉT du même côté ; R-4s, les deux niveaux d’une même série distants de plus de 4 ÉT ; 4-1s, quatre contrôles consécutifs au-delà de 1 ÉT du même côté. Chacune rejette la série. 1-2s, un contrôle au-delà de 2 ÉT, est un avertissement."
     }
   },
   "LAB_APPROVAL": {
@@ -14360,7 +14368,11 @@
     "CANCEL": "Annuler",
     "CLOSE": "Fermer",
     "REMOVE": "Retirer",
-    "SUBTITLE": "Consultez les cultures et leurs résultats. Ouvrez un rapport pour le lire ; sa modification dépend de vos droits."
+    "SUBTITLE": "Consultez les cultures et leurs résultats. Ouvrez un rapport pour le lire ; sa modification dépend de vos droits.",
+    "FINALIZE_NEEDS_OUTCOME": "Ce rapport ne peut pas encore être finalisé : le résultat de croissance est toujours en attente. Enregistrez « Pas de croissance », ou une croissance avec au moins un organisme identifié.",
+    "FINALIZE_NEEDS_ORGANISM": "Ce rapport ne peut pas encore être finalisé : une culture positive doit comporter au moins un organisme identifié.",
+    "FINAL_WITHOUT_OUTCOME": "Ce rapport a été finalisé sans résultat de croissance complet. Corrigez-le, avec un motif, pour y inscrire son résultat.",
+    "FINAL_WITHOUT_OUTCOME_SHORT": "Sans résultat de croissance"
   },
   "PATIENT_PHOTO": {
     "EDIT": "Modifier la photo du patient",
@@ -15159,8 +15171,8 @@
     "PERINATAL_TYPE": "Type",
     "PERINATAL_TYPE_HINT": "Un enfant mort-né n’est jamais né vivant : mortinaissance et décès néonatal sont deux catégories distinctes. Les décès néonatals tardifs sont hors du total périnatal de l’OMS.",
     "AUTOPSY": "Autopsie demandée",
-    "RECORD_HINT": "L’enregistrement d’un décès marque le patient comme décédé, refuse tout nouveau soin et clôt ses hospitalisations et consultations ouvertes, ses rendez-vous à venir et ses rappels. Seul un administrateur de l’établissement peut corriger un décès saisi sur le mauvais patient, en le marquant comme saisi par erreur, et ce qu’il a clôturé reste clôturé.",
-    "RECORD_CONFIRM": "L’enregistrement d’un décès clôture les hospitalisations et consultations ouvertes de ce patient, annule ses rendez-vous et rappels à venir et refuse tout nouveau soin. Seul un administrateur de l’établissement peut le corriger, et ce qu’il a clôturé reste clôturé. Continuer ?",
+    "RECORD_HINT": "L’enregistrement d’un décès marque le patient comme décédé, refuse tout nouveau soin et clôt ses hospitalisations et consultations ouvertes, ses rendez-vous à venir et ses rappels. Seul un médecin de l’établissement, ou le clinicien qui a certifié le décès, peut corriger un décès saisi sur le mauvais patient, en le marquant comme saisi par erreur, et ce qu’il a clôturé reste clôturé.",
+    "RECORD_CONFIRM": "L’enregistrement d’un décès clôture les hospitalisations et consultations ouvertes de ce patient, annule ses rendez-vous et rappels à venir et refuse tout nouveau soin. Seul un médecin de l’établissement, ou le clinicien qui l’a certifié, peut le corriger, et ce qu’il a clôturé reste clôturé. Continuer ?",
     "CLOSURE_TITLE": "Décès enregistré. Éléments clôturés :",
     "CLOSURE_ADMISSIONS_ONE": "{{count}} hospitalisation clôturée",
     "CLOSURE_ADMISSIONS_OTHER": "{{count}} hospitalisations clôturées",
@@ -15818,6 +15830,8 @@
     }
   },
   "PHARMACY_CLAIMS": {
+    "REJECTION_REASON": "Motif : {{reason}}",
+    "REJECTION_REASON_MISSING": "Motif non saisi",
     "TITLE": "Demandes de prise en charge (AMU / Assurance)",
     "STATUS_FILTER": "Statut :",
     "ALL": "Tous",
@@ -17762,6 +17776,7 @@
       "CORRECT_SEND_DATE": "Corriger la date d’envoi",
       "SEND_DATE_NEW": "Date d’envoi exacte",
       "SEND_DATE_REASON": "Motif de la correction",
+      "SEND_DATE_BEFORE_CARE": "Envoyé le {{sent}}, avant les derniers soins réclamés ({{care}}) : l’ancienneté de cette créance est surestimée. Corrigez la date d’envoi.",
       "SEND_DATE_HELP": "Seule la date change : le numéro et les montants restent ceux envoyés. L’ancienneté des créances repart de la nouvelle date, qui ne peut être ni avant la fin de la période ou les soins, ni après la première réponse de l’organisme.",
       "SEND_DATE_CONFIRM": "Corriger la date d’envoi du bordereau {{number}} au {{date}} ?",
       "SEND_DATE_SAVED": "Date d’envoi corrigée.",

@@ -43,3 +43,29 @@ describe('one-hospital pages a super-admin may open (QA D5001)', () => {
     });
   }
 });
+
+/**
+ * Money and staff lists follow the hospital the super-admin selected: the route is flagged so the
+ * shell shows the scope chip above the list and honours `?hospitalId=`. Their API also answers the
+ * all-hospitals view, so that view stays available (`supportsGlobalHospitalView`).
+ */
+const SELECTED_HOSPITAL_LISTS = [
+  '/billing',
+  '/billing/tarifs',
+  '/billing/organismes',
+  '/staff',
+  '/pharmacy/claims',
+];
+
+describe('lists that follow the selected hospital', () => {
+  const table = flatten(routes);
+
+  for (const path of SELECTED_HOSPITAL_LISTS) {
+    it(`${path} shows the scope chip and keeps the all-hospitals view`, () => {
+      const data = table.get(path);
+      expect(data).withContext(`${path} must exist`).toBeDefined();
+      expect(data?.['requiresHospitalScope']).toBeTrue();
+      expect(data?.['supportsGlobalHospitalView']).toBeTrue();
+    });
+  }
+});

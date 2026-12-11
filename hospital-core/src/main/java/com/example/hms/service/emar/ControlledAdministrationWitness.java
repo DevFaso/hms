@@ -34,7 +34,8 @@ public class ControlledAdministrationWitness {
 
 
     /** Who may witness a dose: a second nurse, midwife or doctor of the hospital. */
-    public static final Set<String> WITNESS_ROLE_CODES = Set.of("ROLE_NURSE", "ROLE_MIDWIFE", "ROLE_DOCTOR");
+    public static final Set<String> WITNESS_ROLE_CODES =
+        com.example.hms.security.ControlledDrugWitnessRoles.CLINICIAN_ROLE_CODES;
 
     private final PrescriptionControlledResolver controlledResolver;
     private final UserRoleHospitalAssignmentRepository assignmentRepository;

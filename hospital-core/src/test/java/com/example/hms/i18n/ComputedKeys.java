@@ -151,6 +151,9 @@ final class ComputedKeys {
             "ClinicalRuleSet.java|clinicalRules.rule.approver");
         r.put("com/example/hms/service/clinicalrules/HospitalRuleSignoffService.java|rule.approverKey()",
             ruleSetTexts("approver"));
+        // Finding CRU1: the same text, named in the refusal of a signer account that holds no approver role.
+        r.put("com/example/hms/service/clinicalrules/HospitalRuleSignoffService.java|rule.approverKey() #2",
+            ruleSetTexts("approver"));
         site(r, d, "com/example/hms/cdshooks/CdsCardText.java|\"cds.severity.\" + value.name()",
             "CdsCardText.java|cds.severity.");
         site(r, d, "com/example/hms/cdshooks/CdsCardText.java|\"cds.enum.\" + value.name()",

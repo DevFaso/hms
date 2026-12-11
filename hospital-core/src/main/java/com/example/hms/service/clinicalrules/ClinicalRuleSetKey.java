@@ -52,7 +52,7 @@ public enum ClinicalRuleSetKey {
     SAME_DAY_PRICE_CORRECTION(ClinicalRuleArea.BILLING),
     TRANSFUSION_POSITIVE_ANTIBODY_SCREEN(ClinicalRuleArea.LAB),
     CRITICAL_RESULT_ESCALATION(ClinicalRuleArea.LAB),
-    /** QA D4147 (r81): a control more than 3 SD from its target is rejected, never accepted by the operator. */
+    /** QA D4147 (r81): a control the Westgard rules reject (1-3s, 2-2s, R-4s, 4-1s) is never accepted by the operator. */
     LAB_QC_REJECTION(ClinicalRuleArea.LAB),
     /** QA D3940 (r77): the product dispensed is the prescribed one, or a substitute of the same ingredient and strength. */
     DISPENSED_PRODUCT_SUBSTITUTION(ClinicalRuleArea.PRESCRIBING),

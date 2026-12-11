@@ -65,6 +65,26 @@ describe('PharmacyClaimsComponent', () => {
     expect(text).not.toContain('3f2a9c1b');
   });
 
+  it('a rejected claim shows the reason recorded with the rejection', async () => {
+    const el = await render([
+      claim({ id: 'c-7', claimStatus: 'REJECTED', rejectionReason: 'Droits non ouverts' }),
+    ]);
+    const reason = el.querySelector('[data-testid="claim-rejection-reason-c-7"]');
+    expect(reason?.textContent).toContain('PHARMACY_CLAIMS.REJECTION_REASON');
+    expect(reason?.textContent).not.toContain('REJECTION_REASON_MISSING');
+  });
+
+  it('a rejected claim with no reason on file says so, and other claims show no reason line', async () => {
+    const el = await render([
+      claim({ id: 'c-8', claimStatus: 'REJECTED' }),
+      claim({ id: 'c-9', claimStatus: 'SUBMITTED' }),
+    ]);
+    expect(el.querySelector('[data-testid="claim-rejection-reason-c-8"]')?.textContent).toContain(
+      'PHARMACY_CLAIMS.REJECTION_REASON_MISSING',
+    );
+    expect(el.querySelector('[data-testid="claim-rejection-reason-c-9"]')).toBeNull();
+  });
+
   // QA D1201 (round 22): the reject reason is asked in the shared dialog, not window.prompt.
   it('QA D1201: rejecting a claim asks the reason in the page; blank sends nothing', async () => {
     await render([claim({ claimStatus: 'SUBMITTED' })]);

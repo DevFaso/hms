@@ -7,14 +7,12 @@ import com.example.hms.model.DeathRecord;
 import com.example.hms.model.Hospital;
 import com.example.hms.model.Patient;
 import com.example.hms.payload.dto.mortality.DeathDisputeOutcomeDTO;
-import com.example.hms.payload.dto.mortality.DeathRecordEnteredInErrorDTO;
 import com.example.hms.repository.DeathDisputeRepository;
 import com.example.hms.repository.DeathRecordRepository;
 import com.example.hms.repository.PatientRepository;
 import com.example.hms.security.context.HospitalContext;
 import com.example.hms.security.context.HospitalContextHolder;
 import com.example.hms.service.impl.DeathDisputeServiceImpl;
-import com.example.hms.service.impl.MortalityServiceImpl;
 import com.example.hms.utility.RoleValidator;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -56,7 +54,12 @@ import static org.mockito.Mockito.when;
 @DisplayName("A super-admin with a hospital selected may do what every mortality CORRECTOR endpoint offers there")
 class SuperAdminReviewDeciderGuardTest {
 
-    private static final Set<String> SCENARIOS = Set.of("markEnteredInError", "openDisputes", "upholdDeath");
+    /**
+     * Finding MO3: marking a death entered in error is no longer a CORRECTOR endpoint. It is a clinical act (a
+     * physician of the hospital or the certifying clinician), refused to a super-admin on that role alone:
+     * {@code MortalityServiceImplTest} holds that.
+     */
+    private static final Set<String> SCENARIOS = Set.of("openDisputes", "upholdDeath");
 
     private final UUID hospitalId = UUID.randomUUID();
     private final UUID actorId = UUID.randomUUID();
@@ -158,17 +161,11 @@ class SuperAdminReviewDeciderGuardTest {
 
     private void run(String endpoint) throws ReflectiveOperationException {
         switch (endpoint) {
-            case "markEnteredInError" -> mortalityService().markEnteredInError(record.getId(),
-                DeathRecordEnteredInErrorDTO.builder().reason("Wrong patient").build());
             case "openDisputes" -> assertThat(disputeService().openForReview()).hasSize(1);
             case "upholdDeath" -> disputeService().uphold(dispute.getId(),
                 DeathDisputeOutcomeDTO.builder().reason("Family confirmed").build());
             default -> fail("No scenario for the CORRECTOR endpoint " + endpoint + ": add one to this guard");
         }
-    }
-
-    private MortalityServiceImpl mortalityService() throws ReflectiveOperationException {
-        return (MortalityServiceImpl) construct(MortalityServiceImpl.class.getDeclaredConstructors()[0]);
     }
 
     private DeathDisputeServiceImpl disputeService() throws ReflectiveOperationException {
