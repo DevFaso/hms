@@ -8,6 +8,7 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 
 import {
@@ -102,7 +103,7 @@ const ERROR_KEYS: Record<string, string> = {
 @Component({
   selector: 'app-patient-notifications',
   standalone: true,
-  imports: [DateTimePipe, FormsModule, TranslateModule, ServerTimePipe],
+  imports: [DateTimePipe, FormsModule, TranslateModule, ServerTimePipe, RouterLink],
   templateUrl: './patient-notifications.html',
   styleUrl: './patient-notifications.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

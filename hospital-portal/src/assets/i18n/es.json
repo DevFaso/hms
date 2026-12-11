@@ -16497,6 +16497,7 @@
     "SEARCH_EXACT_TOGGLE": "Buscar solo por identificador nacional único (UI)"
   },
   "PATIENT_NOTIFICATIONS": {
+    "VERIFY_CONTACT": "Verificar los datos de contacto del paciente",
     "TITLE": "Notificaciones a pacientes",
     "SUBTITLE": "SMS y correos enviados a sus pacientes: citas, resultados, farmacia y facturas. Los envíos fallidos pueden reintentarse. «No enviado» porque el paciente desactivó el canal refleja su elección.",
     "FILTER_STATUS": "Estado",

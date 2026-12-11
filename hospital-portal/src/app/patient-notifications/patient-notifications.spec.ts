@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom, of, throwError } from 'rxjs';
 import es from '../../assets/i18n/es.json';
@@ -65,6 +66,7 @@ describe('PatientNotificationsComponent', () => {
     TestBed.configureTestingModule({
       imports: [PatientNotificationsComponent, TranslateModule.forRoot()],
       providers: [
+        provideRouter([]),
         { provide: PatientNotificationDeliveryService, useValue: service },
         { provide: ToastService, useValue: toast },
         { provide: ConfirmService, useValue: confirm },
@@ -268,5 +270,10 @@ describe('PatientNotificationsComponent', () => {
     expect(component.errorKey(component.rows()[0].errorCode ?? null)).toBe(
       'PATIENT_NOTIFICATIONS.ERROR.RECIPIENT_UNVERIFIED',
     );
+    expect(
+      (fixture.nativeElement as HTMLElement)
+        .querySelector('[data-testid="pn-verify-contact"]')
+        ?.getAttribute('href'),
+    ).toContain('/patients/');
   });
 });
