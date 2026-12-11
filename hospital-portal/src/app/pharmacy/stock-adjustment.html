@@ -26,10 +26,12 @@
           }
         </select>
       }
-      <button class="btn-primary" (click)="openForm()">
-        <span class="material-symbols-outlined">swap_vert</span>
-        {{ 'PHARMACY.NEW_TRANSACTION' | translate }}
-      </button>
+      @if (!readsOnly) {
+        <button class="btn-primary" (click)="openForm()">
+          <span class="material-symbols-outlined">swap_vert</span>
+          {{ 'PHARMACY.NEW_TRANSACTION' | translate }}
+        </button>
+      }
     </div>
   </div>
 

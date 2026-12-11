@@ -9,6 +9,7 @@ import { AppointmentService, AppointmentResponse } from '../services/appointment
 import { ReceptionService } from '../reception/reception.service';
 import { ToastService } from '../core/toast.service';
 import { AuthService } from '../auth/auth.service';
+import { PermissionService } from '../core/permission.service';
 
 describe('AppointmentDetailComponent', () => {
   let component: AppointmentDetailComponent;
@@ -89,6 +90,11 @@ describe('AppointmentDetailComponent', () => {
       ],
     }).compileComponents();
 
+    const permissions = TestBed.inject(PermissionService);
+    const existingPermission = permissions.hasPermission.bind(permissions);
+    spyOn(permissions, 'hasPermission').and.callFake((name) =>
+      name === 'View Patient Records' ? true : existingPermission(name),
+    );
     fixture = TestBed.createComponent(AppointmentDetailComponent);
     component = fixture.componentInstance;
     router = TestBed.inject(Router);
@@ -103,6 +109,24 @@ describe('AppointmentDetailComponent', () => {
     expect(mockAppointmentService.getById).toHaveBeenCalledWith('appt-1');
     expect(component.appointment()).toBeTruthy();
     expect(component.appointment()?.id).toBe('appt-1');
+  });
+
+  it('links the appointment patient to their record with the owning hospital', () => {
+    const link = (fixture.nativeElement as HTMLElement).querySelector<HTMLAnchorElement>(
+      '[data-testid="appointment-patient-link"]',
+    );
+    expect(link?.getAttribute('href')).toBe('/patients/p1?hospitalId=h1');
+    expect(link?.textContent).toContain(mockAppointment.patientName);
+  });
+
+  it('keeps the patient name as text when record access is unavailable', () => {
+    const permission = TestBed.inject(PermissionService).hasPermission as jasmine.Spy;
+    permission.and.returnValue(false);
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="appointment-patient-link"]'),
+    ).toBeNull();
+    expect(fixture.nativeElement.textContent).toContain(mockAppointment.patientName);
   });
 
   it('checkIn actually checks the patient in instead of just navigating', () => {

@@ -45,10 +45,12 @@
         <span class="material-symbols-outlined" aria-hidden="true">query_stats</span>
         {{ 'NAV.STOCK_CONSUMPTION' | translate }}
       </a>
-      <button class="btn-primary" (click)="openCreateItem()">
-        <span class="material-symbols-outlined">add</span>
-        {{ 'PHARMACY.ADD_ITEM' | translate }}
-      </button>
+      @if (!readsOnly) {
+        <button class="btn-primary" (click)="openCreateItem()">
+          <span class="material-symbols-outlined">add</span>
+          {{ 'PHARMACY.ADD_ITEM' | translate }}
+        </button>
+      }
     </div>
   </div>
 

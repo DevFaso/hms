@@ -81,6 +81,18 @@ export class InventoryDashboardComponent implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly roleContext = inject(RoleContextService);
   private readonly translate = inject(TranslateService);
+  /**
+   * Lane K-W12: a platform administrator reads this page; its writes go through a role held at the
+   * hospital (the server gates them with ClinicalActor.actsWithOwnRole), so they are not offered.
+   */
+  readonly readsOnly =
+    this.roleContext.hasAnyActiveRoleExactly(['ROLE_SUPER_ADMIN']) &&
+    !this.roleContext.hasAnyActiveRoleExactly([
+      'ROLE_PHARMACIST',
+      'ROLE_INVENTORY_CLERK',
+      'ROLE_STORE_MANAGER',
+      'ROLE_HOSPITAL_ADMIN',
+    ]);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   searchTerm = '';

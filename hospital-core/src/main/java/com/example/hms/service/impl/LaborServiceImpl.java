@@ -873,14 +873,23 @@ public class LaborServiceImpl implements LaborService {
             throw new BusinessException("maternity.labor.hospitalRequiredToList");
         }
         // Not paged: one hospital's active labours are its labour ward.
-        return episodeRepository
-            .findByHospital_IdAndStatusOrderByAdmittedAtDesc(hospitalId, LaborStatus.ACTIVE)
-            .stream()
+        List<LaborEpisode> episodes = episodeRepository
+            .findByHospital_IdAndStatusOrderByAdmittedAtDesc(hospitalId, LaborStatus.ACTIVE);
+        java.util.Map<UUID, LocalDateTime> latest = new java.util.HashMap<>();
+        if (!episodes.isEmpty()) {
+            for (Object[] row : entryRepository.latestObservations(episodes.stream().map(LaborEpisode::getId).toList())) {
+                latest.put((UUID) row[0], (LocalDateTime) row[1]);
+            }
+        }
+        return episodes.stream()
             // QA D4908 (r82): the « Femmes en travail » entry of a minor carries her vigilance mark, as her card does.
-            .map(episode -> withSafeguardingMark(laborMapper.toEpisodeResponse(
-                episode,
-                entryRepository.countByEpisode_Id(episode.getId()),
-                deliveryRecordRepository.existsByEpisode_Id(episode.getId())), episode))
+            .map(episode -> {
+                LaborEpisodeResponseDTO dto = withSafeguardingMark(laborMapper.toEpisodeResponse(
+                    episode, entryRepository.countByEpisode_Id(episode.getId()),
+                    deliveryRecordRepository.existsByEpisode_Id(episode.getId())), episode);
+                dto.setLatestObservationAt(latest.get(episode.getId()));
+                return dto;
+            })
             .toList();
     }
 

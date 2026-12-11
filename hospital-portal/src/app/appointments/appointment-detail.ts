@@ -16,7 +16,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
   AppointmentService,
   AppointmentResponse,
@@ -80,6 +80,7 @@ import type { ReceptionQueueItem } from '../reception/reception.service';
     ServerTimePipe,
     CommonModule,
     FormsModule,
+    RouterLink,
     TranslateModule,
     EnumLabelPipe,
   ],
@@ -96,6 +97,9 @@ export class AppointmentDetailComponent implements OnInit {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly permissions = inject(PermissionService);
   private readonly auth = inject(AuthService);
+  canOpenPatient(): boolean {
+    return this.permissions.hasPermission('View Patient Records');
+  }
   private readonly staffService = inject(StaffService);
   private readonly slots = inject(SlotInventoryService);
 

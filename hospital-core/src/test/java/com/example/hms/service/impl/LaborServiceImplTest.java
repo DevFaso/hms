@@ -3127,12 +3127,16 @@ class LaborServiceImplTest {
         when(episodeRepository.findByHospital_IdAndStatusOrderByAdmittedAtDesc(hospitalId, LaborStatus.ACTIVE))
             .thenReturn(List.of(episode));
         when(entryRepository.countByEpisode_Id(episodeId)).thenReturn(3L);
+        var latestObservation = java.time.LocalDateTime.of(2026, 12, 10, 8, 0);
+        when(entryRepository.latestObservations(List.of(episodeId)))
+            .thenReturn(List.<Object[]>of(new Object[] {episodeId, latestObservation}));
 
         List<LaborEpisodeResponseDTO> rows = service.getActiveEpisodesAt(hospitalId);
 
         assertThat(rows).singleElement().satisfies(row -> {
             assertThat(row.getPatientId()).isEqualTo(patientId);
             assertThat(row.getEntryCount()).isEqualTo(3L);
+            assertThat(row.getLatestObservationAt()).isEqualTo(latestObservation);
         });
     }
 

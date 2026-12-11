@@ -37,7 +37,7 @@ class ActionPermissionsMirrorTest {
     private static final Pattern SIMPLE_EXPRESSION = Pattern.compile(
         "^(hasAnyAuthority|hasAuthority|hasAnyRole|hasRole"
             // User decision 2026-11-14: a clinical act through a role the caller holds on their own.
-            + "|T\\(com\\.example\\.hms\\.security\\.ClinicalActor\\)\\.holdsOwnRole)"
+            + "|T\\(com\\.example\\.hms\\.security\\.ClinicalActor\\)\\.(?:holdsOwnRole|actsWithOwnRole))"
             + "\\(\\s*(authentication\\s*,\\s*)?'[A-Z_]+'(\\s*,\\s*'[A-Z_]+')*\\s*\\)"
             // QA D2120 review: a governance act the super-admin keeps beside the clinical gate.
             + "( or hasRole\\('SUPER_ADMIN'\\))?$");
@@ -118,7 +118,8 @@ class ActionPermissionsMirrorTest {
 
     static Set<String> rolesOf(String expression) {
         boolean roleForm = expression.startsWith("hasRole") || expression.startsWith("hasAnyRole")
-            || expression.startsWith("T(com.example.hms.security.ClinicalActor).holdsOwnRole");
+            || expression.startsWith("T(com.example.hms.security.ClinicalActor).holdsOwnRole")
+            || expression.startsWith("T(com.example.hms.security.ClinicalActor).actsWithOwnRole");
         Set<String> roles = new TreeSet<>();
         Matcher q = QUOTED.matcher(expression);
         while (q.find()) {

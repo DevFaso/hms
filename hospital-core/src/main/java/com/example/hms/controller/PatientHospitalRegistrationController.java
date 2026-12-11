@@ -49,7 +49,7 @@ public class PatientHospitalRegistrationController {
     // also link an existing one; super-admin follows the house unscoped convention.
     // The service pins non-super-admin writes to the caller's active hospital.
     @WriteAudited(skip = true, reason = "service emits its own registration audit row on create")
-    @PreAuthorize("hasAnyAuthority('ROLE_RECEPTIONIST','ROLE_HOSPITAL_ADMIN','ROLE_NURSE','ROLE_MIDWIFE', T(com.example.hms.config.SecurityConstants).ROLE_SUPER_ADMIN)")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'RECEPTIONIST','HOSPITAL_ADMIN','NURSE','MIDWIFE')")
     @Operation(
         summary = "Assign patient to a hospital (staff only)",
         description = "Receptionist/admin assigns an existing patient to their hospital. " +
@@ -138,7 +138,7 @@ public class PatientHospitalRegistrationController {
 
     // ---------- Update ----------
     @PutMapping(value = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
-    @PreAuthorize("hasAnyAuthority('ROLE_RECEPTIONIST','ROLE_HOSPITAL_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'RECEPTIONIST','HOSPITAL_ADMIN')")
     @Operation(
         summary = "Update patient-hospital registration (staff only)",
         description = "Update registration details (e.g., active status, metadata)."
@@ -153,7 +153,7 @@ public class PatientHospitalRegistrationController {
 
     // ---------- Delete ----------
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAnyAuthority('ROLE_RECEPTIONIST','ROLE_HOSPITAL_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'RECEPTIONIST','HOSPITAL_ADMIN')")
     @Operation(
         summary = "Remove patient from a hospital (staff only)",
         description = "Deregisters a patient from a hospital (removes their assignment)."

@@ -296,6 +296,34 @@ fieldset.field {
   display: flex;
   gap: 4px;
 }
+.user-security-actions {
+  // The opened action is a small menu under « Actions », anchored to its right edge: a labelled
+  // credential action must not widen the row past the table (layout e2e D2320/D2321 at 1024px).
+  position: relative;
+  summary {
+    cursor: pointer;
+    color: var(--primary);
+    white-space: nowrap;
+  }
+  .mfa-reset {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    z-index: 5;
+    width: max-content;
+    max-width: 12rem;
+    height: auto;
+    gap: 0.4rem;
+    padding: 0.4rem 0.6rem;
+    justify-content: flex-start;
+    text-align: start;
+    white-space: normal;
+    line-height: 1.25;
+    background: var(--surface, #fff);
+    border: 1px solid var(--border-color, #e2e8f0);
+    box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
+  }
+}
 .action-link {
   display: inline-flex;
   align-items: center;

@@ -280,10 +280,10 @@ describe('AdmissionsComponent', () => {
       expect(component['formAdmissionTypes']().length).toBeGreaterThan(1);
     });
 
-    it('a super-admin moves beds only (PUT, discharge, cancel and admit refuse her)', () => {
+    it('a super-admin alone moves no bed and acts on no admission (K-W12)', () => {
       activeRoles = ['ROLE_SUPER_ADMIN'];
       const g = gates();
-      expect(g.assignBed && g.unassignBed).toBeTrue();
+      expect(g.assignBed || g.unassignBed).toBeFalse();
       expect(g.edit || g.cancel || g.discharge || g.admit || g.orderSets).toBeFalse();
     });
   });
