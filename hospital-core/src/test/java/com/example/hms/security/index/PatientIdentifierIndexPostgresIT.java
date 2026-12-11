@@ -3,7 +3,6 @@ package com.example.hms.security.index;
 import com.example.hms.security.IdentifierEncryptionSwitch;
 import com.example.hms.security.EncryptedStringConverter;
 import com.example.hms.security.rotation.IdentifierEncryptionBackfill;
-import org.mockito.Mockito;
 import com.example.hms.fhir.mapper.PatientFhirMapper;
 import com.example.hms.model.LabOrder;
 import com.example.hms.model.LabSpecimen;
@@ -57,6 +56,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * The patient identifier indexes on real PostgreSQL built by Liquibase (V530): the write path, the
@@ -149,10 +149,10 @@ class PatientIdentifierIndexPostgresIT {
 
     private IdentifierEncryptionBackfill runnerFor(List<EncryptedColumn> targets) {
         var testRegistry = mock(EncryptedColumnRegistry.class);
-        Mockito.when(testRegistry.identifiers()).thenReturn(targets);
+        when(testRegistry.identifiers()).thenReturn(targets);
         var indexes = mock(IdentifierIndexUsageScanner.class);
         var ready = new IdentifierIndexUsage("clinical.patients", 1, 1, 0, 0, 0, List.of(), null, 0, 0);
-        Mockito.when(indexes.scan(BlindIndex.activeKeyId()))
+        when(indexes.scan(BlindIndex.activeKeyId()))
             .thenReturn(new IdentifierIndexUsageScanner.Result(List.of(ready), Set.of()));
         return new IdentifierEncryptionBackfill(testRegistry, jdbc, indexes, mock(AuditEventLogService.class), transactionManager);
     }

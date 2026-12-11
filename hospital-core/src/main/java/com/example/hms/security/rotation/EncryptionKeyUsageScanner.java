@@ -73,11 +73,8 @@ public class EncryptionKeyUsageScanner {
         for (EncryptedColumn column : registry.identifiers()) {
             if (column.shape() == EncryptedColumn.Shape.SEALED_JSON && !postgres) continue;
             var target = new IdentifierStorageColumn(column, true);
-            String sql = "SELECT COUNT(*) AS total, COUNT(CASE WHEN " + target.predicate()
-                + " THEN 1 END) AS encrypted, COUNT(CASE WHEN " + new IdentifierStorageColumn(column, false).predicate()
-                + " THEN 1 END) AS plaintext FROM " + column.table();
             try {
-                result.add(jdbcTemplate.queryForObject(sql, (rs, n) -> new KeyUsageReport.IdentifierStorage(
+                result.add(jdbcTemplate.queryForObject(target.storageCounts(), (rs, n) -> new KeyUsageReport.IdentifierStorage(
                     column.label(), rs.getLong("total"), rs.getLong("encrypted"), rs.getLong("plaintext"), indexed.get(column.label()))));
             } catch (RuntimeException ex) {
                 field.notScanned.add(column.label());

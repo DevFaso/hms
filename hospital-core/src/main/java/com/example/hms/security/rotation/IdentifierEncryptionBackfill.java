@@ -92,7 +92,7 @@ public class IdentifierEncryptionBackfill {
                 if (progress.examined >= limit || Thread.currentThread().isInterrupted()) break;
             }
             boolean remaining = columns.stream().anyMatch(target -> Boolean.TRUE.equals(jdbc.queryForObject(
-                "SELECT EXISTS (SELECT 1 FROM " + target.column().table() + " WHERE " + target.predicate() + ")", Boolean.class)));
+                target.anyRemaining(), Boolean.class)));
             return progress.report(remaining ? Outcome.INCOMPLETE : Outcome.COMPLETE);
         } catch (DataAccessException failure) {
             // Driver diagnostics may contain a stored value. Preserve only counts from committed batches.
@@ -146,11 +146,7 @@ public class IdentifierEncryptionBackfill {
     private record Batch(int converted, int changed, int unreadable, int conflicts) { }
 
     private List<Cell> read(IdentifierStorageColumn target, Object after, int limit) {
-        EncryptedColumn c = target.column();
-        String sql = "SELECT " + c.idColumn() + ", CAST(" + c.column() + " AS text), " + target.payload()
-            + " FROM " + c.table() + " WHERE " + target.predicate()
-            + (after == null ? "" : " AND " + c.idColumn() + " > ?") + " ORDER BY " + c.idColumn() + " LIMIT ?";
-        return jdbc.query(sql, (rs, index) -> new Cell(rs.getObject(1), rs.getString(2), rs.getString(3)),
+        return jdbc.query(target.page(after != null), (rs, index) -> new Cell(rs.getObject(1), rs.getString(2), rs.getString(3)),
             after == null ? new Object[]{limit} : new Object[]{after, limit});
     }
 

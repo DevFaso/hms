@@ -94,8 +94,8 @@ public class EmpiPublicAliasLookupImpl implements EmpiPublicAliasLookup {
                 .setParameter("type", type.name()).setMaxResults(PAGE);
             if (after != null) query.setParameter("after", after);
             List<?> rows = query.getResultList();
-            for (Object record : rows) {
-                Object[] row = (Object[]) record;
+            for (Object candidate : rows) {
+                Object[] row = (Object[]) candidate;
                 UUID key = UUID.fromString((String) row[identities ? 1 : 0]);
                 if (found.containsKey(key) || !EmpiAliasIndex.same(CONVERTER.readSearchCandidate((String) row[2]), value)) continue;
                 var matches = entities.createQuery(SELECT + " AND a.id = :id", EmpiIdentityAlias.class)
