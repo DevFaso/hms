@@ -35,6 +35,7 @@ interface Booted {
   search: (query: string) => string[];
   /** What the shell published for the pages that link to other modules. */
   published: NavAccessService;
+  scopedLinks: (hospitalId: string) => string[];
 }
 
 /**
@@ -113,10 +114,23 @@ describe('Sidebar entries (QA r65 D2760 / D2777 class guards)', () => {
         return found;
       },
       published: TestBed.inject(NavAccessService),
+      scopedLinks: (hospitalId) => {
+        roleContext.scopeToHospital(hospitalId);
+        fixture.detectChanges();
+        return Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLAnchorElement>('a.nav-item'))
+          .map((link) => link.getAttribute('href') ?? '');
+      },
     };
   }
 
   afterEach(() => TestBed.resetTestingModule());
+
+  it('carries the selected hospital on every super-admin sidebar link', () => {
+    const hospitalId = '11111111-1111-4111-8111-111111111111';
+    const links = bootAs('ROLE_SUPER_ADMIN').scopedLinks(hospitalId);
+    expect(links.length).toBeGreaterThan(0);
+    for (const link of links) expect(link).toContain(`hospitalId=${hospitalId}`);
+  });
 
   /** The route-table entry a sidebar route opens, by walking the real routes. */
   function routeFor(path: string, table: Route[] = appRoutes): Route | undefined {

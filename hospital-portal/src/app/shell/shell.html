@@ -127,6 +127,7 @@
                 dragOverIndex() === entry.flatIndex && dragIndex() !== entry.flatIndex
               "
               [routerLink]="entry.item.route"
+              [queryParams]="sidebarHospitalQuery()"
               routerLinkActive="active"
               [routerLinkActiveOptions]="{ exact: entry.item.route === '/dashboard' }"
               draggable="true"
