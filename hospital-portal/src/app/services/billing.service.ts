@@ -545,25 +545,28 @@ export class BillingService {
 
   /** The count spans all pages and uses the same invoice-date scope as the summary. */
   countDraftInvoices(range?: { fromDate?: string; toDate?: string }): Observable<number> {
-    return this.countInvoicesWithStatus('DRAFT', range);
+    return this.countInvoicesWithStatus('DRAFT', range).pipe(
+      map((total) => this.validInvoiceCount(total)),
+    );
   }
 
   countCancelledInvoices(range?: { fromDate?: string; toDate?: string }): Observable<number> {
-    return this.countInvoicesWithStatus('CANCELLED', range);
+    return this.countInvoicesWithStatus('CANCELLED', range).pipe(
+      map((total) => this.validInvoiceCount(total)),
+    );
   }
 
   private countInvoicesWithStatus(
     status: 'DRAFT' | 'CANCELLED',
     range?: { fromDate?: string; toDate?: string },
   ): Observable<number> {
-    return this.searchInvoices({ statuses: [status], ...range }, 0, 1).pipe(
-      map((page) => {
-        if (!Number.isFinite(page?.totalElements) || page.totalElements < 0) {
-          throw new Error('Missing invoice count');
-        }
-        return page.totalElements;
-      }),
-    );
+    const query = this.searchInvoices({ statuses: [status], ...range }, 0, 1);
+    return query.pipe(map((page) => page.totalElements));
+  }
+
+  private validInvoiceCount(total: number): number {
+    if (!Number.isFinite(total) || total < 0) throw new Error('Missing invoice count');
+    return total;
   }
 
   /** QA D1059: the KPIs over the invoices dated in the list's date filter (either bound optional). */
