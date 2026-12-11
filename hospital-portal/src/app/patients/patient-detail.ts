@@ -397,8 +397,28 @@ export class PatientDetailComponent implements OnInit {
     this.restricted.set(false);
     this.unavailable.set(false);
     const hospitalId = this.scopedHospitalId() ?? undefined;
+    const scopeRevision = this.roleContext.scopeRevision;
     this.patientService.getById(id, hospitalId).subscribe({
       next: (p) => {
+        const registeredHospital = p.hospitalId;
+        if (
+          !hospitalId &&
+          this.roleContext.isSuperAdmin() &&
+          this.roleContext.scopeRevision === scopeRevision &&
+          !this.scopedHospitalId() &&
+          isHospitalIdShape(registeredHospital) &&
+          registeredHospital !== '00000000-0000-0000-0000-000000000000'
+        ) {
+          this.roleContext.scopeToHospital(registeredHospital);
+          void this.router.navigate([], {
+            relativeTo: this.route,
+            queryParams: { hospitalId: registeredHospital },
+            queryParamsHandling: 'merge',
+            replaceUrl: true,
+          });
+          this.loadPatient(id);
+          return;
+        }
         this.patient.set(p);
         this.loading.set(false);
       },

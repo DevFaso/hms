@@ -4,7 +4,7 @@ import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { HttpErrorResponse, provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { PatientDetailComponent } from './patient-detail';
 import { PatientService } from '../services/patient.service';
 import { VitalSignService, VitalSignResponse } from '../services/vital-sign.service';
@@ -191,6 +191,33 @@ describe('PatientDetailComponent', () => {
     component.ngOnInit();
     expect(roleContextSpy.scopeToHospital).toHaveBeenCalledOnceWith(hospitalId);
     expect(patientServiceSpy.getById).toHaveBeenCalledOnceWith('p1', hospitalId);
+  });
+
+  it('defaults a direct global-view record to its registering hospital and reloads it scoped', () => {
+    const hospitalId = '11111111-1111-4111-8111-111111111111';
+    roleContextSpy.isSuperAdmin.and.returnValue(true);
+    roleContextSpy.effectiveHospitalIdForRequest.and.returnValue(null);
+    roleContextSpy.scopeToHospital.and.callFake(() =>
+      roleContextSpy.effectiveHospitalIdForRequest.and.returnValue(hospitalId),
+    );
+    patientServiceSpy.getById.and.returnValue(of({ ...mockPatient, hospitalId }));
+    component.ngOnInit();
+    expect(roleContextSpy.scopeToHospital).toHaveBeenCalledOnceWith(hospitalId);
+    expect(patientServiceSpy.getById.calls.allArgs()).toEqual([
+      ['p1', undefined],
+      ['p1', hospitalId],
+    ]);
+  });
+
+  it('does not overwrite a scope choice made while the patient request is pending', () => {
+    const response = new Subject<any>();
+    roleContextSpy.isSuperAdmin.and.returnValue(true);
+    roleContextSpy.effectiveHospitalIdForRequest.and.returnValue(null);
+    patientServiceSpy.getById.and.returnValue(response);
+    component.ngOnInit();
+    Object.defineProperty(roleContextSpy, 'scopeRevision', { value: 1, configurable: true });
+    response.next({ ...mockPatient, hospitalId: '11111111-1111-4111-8111-111111111111' });
+    expect(roleContextSpy.scopeToHospital).not.toHaveBeenCalled();
   });
 
   it('QA D998: a chart that does not open here is explained on the page, not a toast and a bounce to the list', () => {
