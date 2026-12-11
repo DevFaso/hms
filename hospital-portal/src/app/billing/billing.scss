@@ -566,12 +566,12 @@
   .data-table .date-cell {
     white-space: normal;
   }
-  /* The named row actions and the payer/patient shares under Total widened two
-     columns; a tighter cell inset keeps Statut beside them at 1024. */
-  .data-table thead th,
-  .data-table td {
-    padding-left: 0.5rem;
-    padding-right: 0.5rem;
+  /* The row actions carry their names now, which widened the Actions column
+     past the ~714 px a 1024 laptop leaves (Statut went under it). The name
+     says what the button does, so its decorative icon gives way here (the
+     global compact rule above already sets the cell inset). */
+  .data-table .action-link .material-symbols-outlined {
+    display: none;
   }
   /* A payment reference (« OM-R53RF-782086 ») breaks rather than pushing the
      drawer's Statut column out of its card. */
