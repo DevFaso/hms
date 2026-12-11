@@ -24,7 +24,20 @@ export const WORK_AGEING = {
   daysDisplayHours: 48,
   statResultMinutes: 60,
   stockCountDays: 7,
+  labourObservationHours: 4,
 } as const;
+
+/** Only report a missing observation when the available history is complete. */
+export function labourNeedsReview(
+  admittedAt: string,
+  observations: readonly string[],
+  now = new Date(),
+): boolean {
+  if (Number.isNaN(now.getTime())) return false;
+  const times = [admittedAt, ...observations].map((value) => serverInstant(value).getTime());
+  if (times.some((time) => !Number.isFinite(time))) return false;
+  return now.getTime() - Math.max(...times) > WORK_AGEING.labourObservationHours * 60 * 60 * 1000;
+}
 
 export function elapsedWholeMinutes(since: string | null, now = new Date()): number | null {
   if (!since || Number.isNaN(now.getTime())) return null;

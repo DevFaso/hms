@@ -46,6 +46,7 @@ import { InlineSubFormDirective } from '../shared/a11y/inline-sub-form.directive
 import { InlineDiscardAskComponent } from '../shared/a11y/inline-discard-ask.component';
 import { bloodPressureReversed } from '../shared/vital-sign-limits';
 import { PartographChartComponent } from './partograph-chart.component';
+import { labourNeedsReview } from '../shared/work-ageing';
 
 /**
  * Labor & Delivery tab (P1 #6): start a labor episode, chart WHO partograph
@@ -233,6 +234,23 @@ const DELIVERY_IDS = [
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class LaborTabComponent {
+  wardLabourNeedsReview(episode: LaborEpisodeResponse): boolean {
+    return episode.entryCount === 0 && labourNeedsReview(episode.admittedAt, []);
+  }
+
+  activeLabourNeedsReview(episode: LaborEpisodeResponse): boolean {
+    const entries = this.entries();
+    if (episode.entryCount === 0) return labourNeedsReview(episode.admittedAt, []);
+    if (
+      entries.length !== episode.entryCount ||
+      entries.some((entry) => entry.episodeId !== episode.id)
+    )
+      return false;
+    return labourNeedsReview(
+      episode.admittedAt,
+      entries.map((entry) => entry.observationTime),
+    );
+  }
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly laborService = inject(LaborService);
   private readonly toast = inject(ToastService);

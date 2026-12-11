@@ -223,6 +223,7 @@
     "TITLE": "Accès refusé"
   },
   "LABOR": {
+    "OBSERVATION_OVERDUE": "Aucune observation au partogramme depuis plus de 4 h (seuil provisoire).",
     "PARTOGRAPH_SCROLL_HINT": "Faites défiler horizontalement pour voir toutes les observations, y compris les notes.",
     "ACTION_LINE": "Ligne d’action",
     "ACTIVE_EPISODE": "Travail en cours",
