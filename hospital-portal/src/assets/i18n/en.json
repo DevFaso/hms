@@ -3423,6 +3423,7 @@
     "DAYS": "{{days}} d {{hours}} h"
   },
   "COMMON": {
+    "NAME_WORD_PREFIX_HINT": "To search by name, enter the beginning of any word in the name.",
     "VALUE_WITHHELD": "Withheld",
     "ACTION": "Action",
     "ACTIONS": "Actions",

@@ -105,7 +105,7 @@
     ],
     "control": "apptStaffSearch"
   },
-  "src/app/appointments/appointment-list.html::input::e97c8baf99520c3dd7a5::0": {
+  "src/app/appointments/appointment-list.html::input::b4f706990fa4de50f990::0": {
     "reason": "Existing module-specific control styling supplies padding via .search-bar input, .search-bar input. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".search-bar input", ".search-bar input"],
     "control": "input"
