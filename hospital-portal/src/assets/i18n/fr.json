@@ -2863,6 +2863,7 @@
     "OUTSTANDING": "En suspens",
     "OUTSTANDING_COUNT": "En attente de paiement",
     "OVERDUE": "En retard",
+    "OVERDUE_INCLUDED": "En retard (inclus dans à régler)",
     "PAID": "Payé",
     "PATIENT_EMAIL": "E-mail du patient",
     "PAYMENT_AMOUNT": "Montant",

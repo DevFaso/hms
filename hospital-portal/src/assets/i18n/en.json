@@ -2863,6 +2863,7 @@
     "OUTSTANDING": "Outstanding",
     "OUTSTANDING_COUNT": "Outstanding",
     "OVERDUE": "Overdue",
+    "OVERDUE_INCLUDED": "Overdue (included in outstanding)",
     "PAID": "Paid",
     "PATIENT_EMAIL": "Patient Email",
     "PAYMENT_AMOUNT": "Amount",

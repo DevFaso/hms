@@ -545,7 +545,18 @@ export class BillingService {
 
   /** The count spans all pages and uses the same invoice-date scope as the summary. */
   countDraftInvoices(range?: { fromDate?: string; toDate?: string }): Observable<number> {
-    return this.searchInvoices({ statuses: ['DRAFT'], ...range }, 0, 1).pipe(
+    return this.countInvoicesWithStatus('DRAFT', range);
+  }
+
+  countCancelledInvoices(range?: { fromDate?: string; toDate?: string }): Observable<number> {
+    return this.countInvoicesWithStatus('CANCELLED', range);
+  }
+
+  private countInvoicesWithStatus(
+    status: 'DRAFT' | 'CANCELLED',
+    range?: { fromDate?: string; toDate?: string },
+  ): Observable<number> {
+    return this.searchInvoices({ statuses: [status], ...range }, 0, 1).pipe(
       map((page) => {
         if (!Number.isFinite(page?.totalElements) || page.totalElements < 0) {
           throw new Error('Missing invoice count');

@@ -84,7 +84,7 @@ import {
   isMobileMoney,
   mobileMoneyOperatorLabelKey,
 } from '../shared/mobile-money-operator';
-type BillingTab = 'all' | 'draft' | 'outstanding' | 'paid' | 'overdue';
+type BillingTab = 'all' | 'draft' | 'cancelled' | 'outstanding' | 'paid' | 'overdue';
 
 /** QA D4223: an address as the server compares it (case and outer spaces ignored). */
 function normalisedEmail(address: string): string {
@@ -264,6 +264,7 @@ export class BillingComponent implements OnInit {
   private listGeneration = 0;
   private summaryGeneration = 0;
   readonly draftCount = signal<number | null>(null);
+  readonly cancelledCount = signal<number | null>(null);
   readonly statsUnknown = computed(
     () => this.loading() || this.summaryLoading() || this.loadFailed() || this.summaryFailed(),
   );
@@ -927,15 +928,17 @@ export class BillingComponent implements OnInit {
     }
     const tab = this.activeTab();
     const statuses: InvoiceStatus[] | undefined =
-      tab === 'draft'
-        ? ['DRAFT']
-        : tab === 'paid'
-          ? ['PAID']
-          : tab === 'outstanding'
-            ? ['SENT', 'PARTIALLY_PAID']
-            : this.filterStatus()
-              ? [this.filterStatus() as InvoiceStatus]
-              : undefined;
+      tab === 'cancelled'
+        ? ['CANCELLED']
+        : tab === 'draft'
+          ? ['DRAFT']
+          : tab === 'paid'
+            ? ['PAID']
+            : tab === 'outstanding'
+              ? ['SENT', 'PARTIALLY_PAID']
+              : this.filterStatus()
+                ? [this.filterStatus() as InvoiceStatus]
+                : undefined;
     // QA D1059: the tiles follow the range of the search actually run (an
     // inverted one is not a range: the tiles then cover every invoice).
     const fromDate = this.filterFromDate() || undefined;
@@ -986,12 +989,21 @@ export class BillingComponent implements OnInit {
     const requestId = ++this.summaryGeneration;
     this.summaryLoading.set(true);
     this.draftCount.set(null);
+    this.cancelledCount.set(null);
     this.billingService.countDraftInvoices(this.appliedRange).subscribe({
       next: (count) => {
         if (requestId === this.summaryGeneration) this.draftCount.set(count);
       },
       error: () => {
         if (requestId === this.summaryGeneration) this.draftCount.set(null);
+      },
+    });
+    this.billingService.countCancelledInvoices(this.appliedRange).subscribe({
+      next: (count) => {
+        if (requestId === this.summaryGeneration) this.cancelledCount.set(count);
+      },
+      error: () => {
+        if (requestId === this.summaryGeneration) this.cancelledCount.set(null);
       },
     });
     // QA D1059: the tiles follow the list's date filter (the invoice date, as the search reads it).

@@ -84,6 +84,7 @@ describe('BillingComponent', () => {
     billingSpy = jasmine.createSpyObj('BillingService', [
       'searchInvoices',
       'countDraftInvoices',
+      'countCancelledInvoices',
       'getOverdue',
       'createInvoice',
       'updateInvoice',
@@ -124,6 +125,7 @@ describe('BillingComponent', () => {
     );
     billingSpy.searchInvoices.and.returnValue(of(mockPage([mockInvoice()])));
     billingSpy.countDraftInvoices.and.returnValue(of(4));
+    billingSpy.countCancelledInvoices.and.returnValue(of(2));
     billingSpy.getInvoiceItems.and.returnValue(of([]));
     toastSpy = jasmine.createSpyObj('ToastService', ['success', 'error', 'info', 'warning']);
     const permissionSpy = jasmine.createSpyObj('PermissionService', ['hasAnyPermission']);
@@ -159,6 +161,12 @@ describe('BillingComponent', () => {
     expect(root.querySelector('[data-testid="billing-draft-count"]')?.textContent).toContain('4');
     (root.querySelector('[data-testid="billing-draft-tab"]') as HTMLButtonElement).click();
     expect(billingSpy.searchInvoices.calls.mostRecent().args[0].statuses).toEqual(['DRAFT']);
+    expect(root.querySelector('[data-testid="billing-cancelled-count"]')?.textContent).toContain(
+      '2',
+    );
+    expect(root.textContent).toContain('BILLING.OVERDUE_INCLUDED');
+    (root.querySelector('[data-testid="billing-cancelled-tab"]') as HTMLButtonElement).click();
+    expect(billingSpy.searchInvoices.calls.mostRecent().args[0].statuses).toEqual(['CANCELLED']);
   });
 
   it('does not present a failed draft count as zero', () => {

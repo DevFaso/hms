@@ -110,8 +110,17 @@
       <div class="card-info">
         <span class="card-value">{{ statsUnknown() ? '—' : stats().overdue }}</span><span
           class="card-label"
-          >{{ 'BILLING.OVERDUE' | translate }}</span
+          >{{ 'BILLING.OVERDUE_INCLUDED' | translate }}</span
         >
+      </div>
+    </div>
+    <div class="summary-card">
+      <span class="material-symbols-outlined card-icon" aria-hidden="true">cancel</span>
+      <div class="card-info">
+        <span class="card-value" data-testid="billing-cancelled-count">{{
+          statsUnknown() ? '—' : (cancelledCount() ?? '—')
+        }}</span>
+        <span class="card-label">{{ 'CANCELLED' | enumLabel: 'invoiceStatus' }}</span>
       </div>
     </div>
     <div class="summary-card">
@@ -161,6 +170,16 @@
     >
       {{ 'DRAFT' | enumLabel: 'invoiceStatus' }} ({{
         statsUnknown() ? '—' : (draftCount() ?? '—')
+      }})
+    </button>
+    <button
+      class="tab"
+      [class.active]="activeTab() === 'cancelled'"
+      (click)="setTab('cancelled')"
+      data-testid="billing-cancelled-tab"
+    >
+      {{ 'CANCELLED' | enumLabel: 'invoiceStatus' }} ({{
+        statsUnknown() ? '—' : (cancelledCount() ?? '—')
       }})
     </button>
     <button

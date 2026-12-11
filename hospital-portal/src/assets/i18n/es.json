@@ -2863,6 +2863,7 @@
     "OUTSTANDING": "Pendiente",
     "OUTSTANDING_COUNT": "Pendientes de pago",
     "OVERDUE": "Vencida",
+    "OVERDUE_INCLUDED": "Vencidas (incluidas en pendientes)",
     "PAID": "Pagada",
     "PATIENT_EMAIL": "Correo del paciente",
     "PAYMENT_AMOUNT": "Importe",
