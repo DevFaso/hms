@@ -27,6 +27,43 @@ public interface LabQcEventRepository extends JpaRepository<LabQcEvent, UUID> {
     java.util.Optional<LabQcEvent> findFirstByHospitalIdAndTestDefinition_IdAndQcLevelOrderByRecordedAtDescCreatedAtDesc(
         UUID hospitalId, UUID testDefinitionId, com.example.hms.enums.LabQcEventLevel qcLevel);
 
+    /**
+     * The controls of one test at one level on one analyzer at a hospital recorded up to a moment, newest first:
+     * the sequence the Westgard multirules read (LabQcWestgardRules). The analyzer is filtered here, before the
+     * page cuts the list, so another analyzer's controls never push this one's out of reach.
+     */
+    @Query("""
+        SELECT e FROM LabQcEvent e
+         WHERE e.hospitalId = :hospitalId
+           AND e.testDefinition.id = :testDefinitionId
+           AND e.qcLevel = :qcLevel
+           AND e.analyzerId = :analyzerId
+           AND e.recordedAt <= :upTo
+         ORDER BY e.recordedAt DESC, e.createdAt DESC
+        """)
+    List<LabQcEvent> findSequenceOnAnalyzerUpTo(@Param("hospitalId") UUID hospitalId,
+                                                @Param("testDefinitionId") UUID testDefinitionId,
+                                                @Param("qcLevel") com.example.hms.enums.LabQcEventLevel qcLevel,
+                                                @Param("analyzerId") String analyzerId,
+                                                @Param("upTo") java.time.LocalDateTime upTo,
+                                                Pageable pageable);
+
+    /** The same sequence for the controls recorded with no analyzer named: they form their own sequence. */
+    @Query("""
+        SELECT e FROM LabQcEvent e
+         WHERE e.hospitalId = :hospitalId
+           AND e.testDefinition.id = :testDefinitionId
+           AND e.qcLevel = :qcLevel
+           AND e.analyzerId IS NULL
+           AND e.recordedAt <= :upTo
+         ORDER BY e.recordedAt DESC, e.createdAt DESC
+        """)
+    List<LabQcEvent> findSequenceWithoutAnalyzerUpTo(@Param("hospitalId") UUID hospitalId,
+                                                     @Param("testDefinitionId") UUID testDefinitionId,
+                                                     @Param("qcLevel") com.example.hms.enums.LabQcEventLevel qcLevel,
+                                                     @Param("upTo") java.time.LocalDateTime upTo,
+                                                     Pageable pageable);
+
     /** r63: a single event, only at the caller's hospital. */
     java.util.Optional<LabQcEvent> findByIdAndHospitalId(UUID id, UUID hospitalId);
 

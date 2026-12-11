@@ -5476,7 +5476,10 @@
     "SHOW_INACTIVE": "Mostrar los instrumentos desactivados",
     "REACTIVATE": "Reactivar",
     "REACTIVATED": "Instrumento reactivado.",
-    "REACTIVATE_ERROR": "La reactivación falló."
+    "REACTIVATE_ERROR": "La reactivación falló.",
+    "CALIBRATION_OVERDUE": "Calibración atrasada",
+    "CALIBRATION_OVERDUE_BANNER": "La calibración de al menos un instrumento en servicio está atrasada. Los resultados pueden seguir registrándose; planifique la calibración y regístrela aquí.",
+    "CALIBRATION_OVERDUE_DETAIL": "La calibración de este instrumento está atrasada. Registre la calibración realizada y planifique la siguiente."
   },
   "LAB_OUTBOX": {
     "ORDERING_HOSPITAL": "Hospital solicitante",
@@ -12507,7 +12510,11 @@
       "FLAG": "SD flag",
       "DECISION": "Decision",
       "ACCEPTED": "Accepted",
-      "REJECTED": "Rejected"
+      "REJECTED": "Rejected",
+      "RULE": "Regla de Westgard",
+      "RULE_REJECTS": "{{rule}} (serie rechazada)",
+      "RULE_WARNING": "{{rule}} (advertencia)",
+      "RULES_HINT": "Reglas de Westgard: 1-3s, un control más allá de 3 DE; 2-2s, dos controles consecutivos más allá de 2 DE del mismo lado; R-4s, los dos niveles de una misma serie separados por más de 4 DE; 4-1s, cuatro controles consecutivos más allá de 1 DE del mismo lado. Cada una rechaza la serie. 1-2s, un control más allá de 2 DE, es una advertencia."
     }
   },
   "LAB_APPROVAL": {
@@ -14361,7 +14368,11 @@
     "CANCEL": "Cancelar",
     "CLOSE": "Cerrar",
     "REMOVE": "Quitar",
-    "SUBTITLE": "Consulte los cultivos y sus resultados. Abra un informe para leerlo. La edición depende de sus permisos."
+    "SUBTITLE": "Consulte los cultivos y sus resultados. Abra un informe para leerlo. La edición depende de sus permisos.",
+    "FINALIZE_NEEDS_OUTCOME": "Este informe aún no puede finalizarse: el resultado de crecimiento sigue pendiente. Guarde «Sin crecimiento», o un crecimiento con al menos un organismo identificado.",
+    "FINALIZE_NEEDS_ORGANISM": "Este informe aún no puede finalizarse: un cultivo con crecimiento debe indicar al menos un organismo.",
+    "FINAL_WITHOUT_OUTCOME": "Este informe se finalizó sin un resultado de crecimiento completo. Corríjalo, con un motivo, para registrar su resultado.",
+    "FINAL_WITHOUT_OUTCOME_SHORT": "Sin resultado de crecimiento"
   },
   "PATIENT_PHOTO": {
     "EDIT": "Editar la foto del paciente",

@@ -27,4 +27,25 @@ class LabInstrumentMapperStatusTest {
         assertThat(messages.getMessage("lab.instrument.invalidStatus", null, Locale.FRENCH)).contains("statut");
         assertThat(messages.getMessage("lab.instrument.invalidStatus", null, Locale.ENGLISH)).contains("status");
     }
+
+    /** The overdue flags are computed from the next dates, whatever the status says: an ACTIVE instrument too. */
+    @Test
+    void calibrationOverdueIsComputedFromTheNextCalibrationDate() {
+        var mapper = new LabInstrumentMapper();
+        var today = java.time.LocalDate.now();
+        var instrument = new LabInstrument();
+        instrument.setStatus(com.example.hms.enums.InstrumentStatus.ACTIVE);
+
+        instrument.setNextCalibrationDate(today.minusDays(1));
+        assertThat(mapper.toDto(instrument).isCalibrationOverdue()).isTrue();
+        assertThat(mapper.toDto(instrument).getStatus()).isEqualTo("ACTIVE");
+        // Due today: the calibration is owed today, the flag is already up.
+        instrument.setNextCalibrationDate(today);
+        assertThat(mapper.toDto(instrument).isCalibrationOverdue()).isTrue();
+        instrument.setNextCalibrationDate(today.plusDays(1));
+        assertThat(mapper.toDto(instrument).isCalibrationOverdue()).isFalse();
+        // No date planned: nothing is known to be overdue.
+        instrument.setNextCalibrationDate(null);
+        assertThat(mapper.toDto(instrument).isCalibrationOverdue()).isFalse();
+    }
 }
