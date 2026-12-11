@@ -296,6 +296,18 @@ fieldset.field {
   display: flex;
   gap: 4px;
 }
+.user-security-actions {
+  summary {
+    cursor: pointer;
+    color: var(--primary);
+  }
+  .mfa-reset {
+    width: auto;
+    height: auto;
+    gap: 0.4rem;
+    padding: 0.4rem;
+  }
+}
 .action-link {
   display: inline-flex;
   align-items: center;
