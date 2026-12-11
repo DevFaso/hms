@@ -57,7 +57,7 @@ public class EligibilityController {
     @ApiResponse(responseCode = "201", description = "Eligibility check persisted")
     @ApiResponse(responseCode = "400", description = "Validation failure or unknown scheme")
     @ApiResponse(responseCode = "404", description = "Patient, hospital or PatientInsurance not found")
-    @PreAuthorize(CLINICAL_ROLES)
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','DOCTOR','NURSE','MIDWIFE','RECEPTIONIST')")
     public ResponseEntity<EligibilityResponseDTO> checkCoverage(
             @Valid @RequestBody EligibilityCheckRequestDTO request) {
         request.setCheckType(EligibilityCheckType.COVERAGE);
@@ -70,7 +70,7 @@ public class EligibilityController {
                description = "Identical wire format to /check but the EligibilityProvider treats the call as a "
                            + "prior-auth submission. serviceCode is required.")
     @ApiResponse(responseCode = "201", description = "Prior-auth check persisted")
-    @PreAuthorize(CLINICAL_ROLES)
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','DOCTOR','NURSE','MIDWIFE','RECEPTIONIST')")
     public ResponseEntity<EligibilityResponseDTO> requestPriorAuth(
             @Valid @RequestBody EligibilityCheckRequestDTO request) {
         request.setCheckType(EligibilityCheckType.PRIOR_AUTH);

@@ -47,9 +47,12 @@ class PatientRegistrarAlignmentTest {
             PostMapping post = m.getAnnotation(PostMapping.class);
             return post != null && post.value().length == 0 && post.path().length == 0;
         });
-        assertThat(authorities(create.getAnnotation(PreAuthorize.class).value()))
-            .containsExactlyInAnyOrderElementsOf(Arrays.asList(
-                SecurityConstants.authorities(SecurityConstants.USER_REGISTRAR_AUTHORITIES)));
+        // Lane K-W12: the registrars but the platform administrator, who registers nobody on their own; the
+        // gate (ClinicalActor.actsWithOwnRole) names the roles bare.
+        assertThat(authorities(create.getAnnotation(PreAuthorize.class).value()).stream().map(role -> "ROLE_" + role))
+            .containsExactlyInAnyOrderElementsOf(Arrays.stream(
+                SecurityConstants.authorities(SecurityConstants.USER_REGISTRAR_AUTHORITIES))
+                .filter(role -> !SecurityConstants.ROLE_SUPER_ADMIN.equals(role)).toList());
     }
 
     @Test

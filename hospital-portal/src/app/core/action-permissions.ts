@@ -34,7 +34,7 @@ export const ACTION_PERMISSIONS = {
     endpoint: 'RoiRecordExportController#download',
     // QA D4270: the hospital administrator too, for the requests they approved (roi.ts). Not reception: the copy
     // is the whole chart, and the desk reads no clinical content (owner rule 2026-11-06).
-    roles: ['ROLE_DOCTOR', 'ROLE_NURSE', 'ROLE_MIDWIFE', 'ROLE_HOSPITAL_ADMIN', 'ROLE_SUPER_ADMIN'],
+    roles: ['ROLE_DOCTOR', 'ROLE_NURSE', 'ROLE_MIDWIFE', 'ROLE_HOSPITAL_ADMIN'],
   },
   // QA D3220: « Demander du sang » on the labour card, the post-partum watch and the prescription dialog.
   transfusionRequestCreate: {
@@ -191,11 +191,11 @@ export const ACTION_PERMISSIONS = {
   admissionAssignBed: {
     endpoint: 'AdmissionController#assignBed',
     // Policy rule 2 (provisional): a midwife assigns maternity-ward beds and cots (shared/midwife-beds).
-    roles: ['ROLE_DOCTOR', 'ROLE_NURSE', 'ROLE_MIDWIFE', 'ROLE_SUPER_ADMIN'],
+    roles: ['ROLE_DOCTOR', 'ROLE_NURSE', 'ROLE_MIDWIFE'],
   },
   admissionUnassignBed: {
     endpoint: 'AdmissionController#unassignBed',
-    roles: ['ROLE_DOCTOR', 'ROLE_NURSE', 'ROLE_MIDWIFE', 'ROLE_SUPER_ADMIN'],
+    roles: ['ROLE_DOCTOR', 'ROLE_NURSE', 'ROLE_MIDWIFE'],
   },
   admissionDischarge: {
     endpoint: 'AdmissionController#dischargePatient',
@@ -360,42 +360,24 @@ export const ACTION_PERMISSIONS = {
   // QA D965: sending the reorder alerts is the store's act, not the pharmacist's.
   inventoryReorderTrigger: {
     endpoint: 'pharmacy.InventoryController#triggerReorderAlerts',
-    roles: ['ROLE_STORE_MANAGER', 'ROLE_HOSPITAL_ADMIN', 'ROLE_SUPER_ADMIN'],
+    roles: ['ROLE_STORE_MANAGER', 'ROLE_HOSPITAL_ADMIN'],
   },
   // QA D4183 (r81): the physical stock count; the accountant reads the page and is offered none of these.
   stockCountRecord: {
     endpoint: 'pharmacy.StockCountController#record',
-    roles: [
-      'ROLE_PHARMACIST',
-      'ROLE_INVENTORY_CLERK',
-      'ROLE_STORE_MANAGER',
-      'ROLE_HOSPITAL_ADMIN',
-      'ROLE_SUPER_ADMIN',
-    ],
+    roles: ['ROLE_PHARMACIST', 'ROLE_INVENTORY_CLERK', 'ROLE_STORE_MANAGER', 'ROLE_HOSPITAL_ADMIN'],
   },
   stockCountConfirm: {
     endpoint: 'pharmacy.StockCountController#confirm',
-    roles: [
-      'ROLE_PHARMACIST',
-      'ROLE_INVENTORY_CLERK',
-      'ROLE_STORE_MANAGER',
-      'ROLE_HOSPITAL_ADMIN',
-      'ROLE_SUPER_ADMIN',
-    ],
+    roles: ['ROLE_PHARMACIST', 'ROLE_INVENTORY_CLERK', 'ROLE_STORE_MANAGER', 'ROLE_HOSPITAL_ADMIN'],
   },
   stockCountClose: {
     endpoint: 'pharmacy.StockCountController#close',
-    roles: [
-      'ROLE_PHARMACIST',
-      'ROLE_INVENTORY_CLERK',
-      'ROLE_STORE_MANAGER',
-      'ROLE_HOSPITAL_ADMIN',
-      'ROLE_SUPER_ADMIN',
-    ],
+    roles: ['ROLE_PHARMACIST', 'ROLE_INVENTORY_CLERK', 'ROLE_STORE_MANAGER', 'ROLE_HOSPITAL_ADMIN'],
   },
   stockBalanceReconcile: {
     endpoint: 'pharmacy.StockCountController#reconcileBalance',
-    roles: ['ROLE_PHARMACIST', 'ROLE_STORE_MANAGER', 'ROLE_HOSPITAL_ADMIN', 'ROLE_SUPER_ADMIN'],
+    roles: ['ROLE_PHARMACIST', 'ROLE_STORE_MANAGER', 'ROLE_HOSPITAL_ADMIN'],
   },
   /** Labour transfer (provisional rule, 2026-11-12): the service also requires the role AT the hospital. */
   laborTransfer: {
@@ -525,7 +507,7 @@ export const ACTION_PERMISSIONS = {
   // QA D2730: a visit's sensitive category - the clinicians who write the record, and the admins.
   encounterSensitivityTag: {
     endpoint: 'SensitivityTaggingController#tagEncounter',
-    roles: ['ROLE_DOCTOR', 'ROLE_NURSE', 'ROLE_MIDWIFE', 'ROLE_HOSPITAL_ADMIN', 'ROLE_SUPER_ADMIN'],
+    roles: ['ROLE_DOCTOR', 'ROLE_NURSE', 'ROLE_MIDWIFE', 'ROLE_HOSPITAL_ADMIN'],
   },
   // QA D2730: a problem-list entry's sensitive category - the clinicians who read the list.
   problemSensitivityTag: {
@@ -559,16 +541,11 @@ export const ACTION_PERMISSIONS = {
   },
   billingAdjustmentAdd: {
     endpoint: 'BillingInvoiceController#addAdjustment',
-    roles: ['ROLE_SUPER_ADMIN', 'ROLE_HOSPITAL_ADMIN', 'ROLE_BILLING_SPECIALIST'],
+    roles: ['ROLE_HOSPITAL_ADMIN', 'ROLE_BILLING_SPECIALIST'],
   },
   billingPaymentReverse: {
     endpoint: 'BillingInvoiceController#reversePayment',
-    roles: [
-      'ROLE_SUPER_ADMIN',
-      'ROLE_HOSPITAL_ADMIN',
-      'ROLE_BILLING_SPECIALIST',
-      'ROLE_ACCOUNTANT',
-    ],
+    roles: ['ROLE_HOSPITAL_ADMIN', 'ROLE_BILLING_SPECIALIST', 'ROLE_ACCOUNTANT'],
   },
   // QA D6207 (r94): « Caisses du jour » and the count of tills left open on the dashboard.
   cashSessionsSupervise: {

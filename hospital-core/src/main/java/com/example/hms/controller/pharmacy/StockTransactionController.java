@@ -52,7 +52,7 @@ public class StockTransactionController {
     }
 
     @PostMapping("/quarantine/destructions")
-    @PreAuthorize("hasAnyRole('PHARMACIST', 'STORE_MANAGER', 'HOSPITAL_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'PHARMACIST','STORE_MANAGER','HOSPITAL_ADMIN')")
     @Operation(summary = "Destroy quarantined stock",
             description = "QA D3415: a DESTRUCTION of quarantined units, witnessed for a controlled drug")
     @ApiResponse(responseCode = "201", description = "Destruction recorded")
@@ -63,7 +63,8 @@ public class StockTransactionController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('PHARMACIST', 'INVENTORY_CLERK', 'STORE_MANAGER', 'HOSPITAL_ADMIN', 'SUPER_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'PHARMACIST','INVENTORY_CLERK','STORE_MANAGER',"
+        + "'HOSPITAL_ADMIN')")
     @Operation(summary = "Record stock transaction", description = "Record a stock adjustment, transfer, or return")
     @ApiResponse(responseCode = "201", description = "Transaction recorded")
     @ApiResponse(responseCode = "400", description = "Invalid request or insufficient stock")
@@ -89,7 +90,8 @@ public class StockTransactionController {
      * destruction, an adjustment); the witness's eligibility and factor are the service's checks.
      */
     @PostMapping("/witness-confirmations")
-    @PreAuthorize("hasAnyRole('PHARMACIST', 'PHARMACY_VERIFIER', 'INVENTORY_CLERK', 'STORE_MANAGER', 'HOSPITAL_ADMIN', 'SUPER_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'PHARMACIST','PHARMACY_VERIFIER',"
+        + "'INVENTORY_CLERK','STORE_MANAGER','HOSPITAL_ADMIN')")
     @Operation(summary = "Confirm the witness of a controlled-drug movement",
             description = "The witness's own password, or the code of their authenticator when they have one. "
                     + "The confirmation stands for the caller's controlled movements at the active hospital for "

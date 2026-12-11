@@ -694,6 +694,9 @@ class MeControllerTest {
             MeController.HospitalMinimalDTO body = requireBody(response);
             assertEquals(testHospitalId, body.id());
             assertEquals(HOSPITAL_NAME_TEST, body.name());
+            // Lane K-W12: what this caller may write here travels with the hospital.
+            assertEquals(new com.example.hms.security.ActingCapabilities(false, true, false, false, false, true, true),
+                body.capabilities());
         } finally {
             HospitalContextHolder.clear();
         }

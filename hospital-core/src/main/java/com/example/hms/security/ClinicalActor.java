@@ -60,6 +60,10 @@ public final class ClinicalActor {
     public static final String REFUSAL_ATTRIBUTE = ClinicalActor.class.getName() + ".refused";
     public static final String REFUSED_ROLE = "ROLE";
     public static final String REFUSED_IMPERSONATION = "IMPERSONATION";
+    /** Lane K-W12: {@link #actsWithOwnRole} refused a platform administrator (a desk, money, stock or records act). */
+    public static final String REFUSED_OWN_ROLE = "OWN_ROLE";
+    /** Lane K-W12: {@link #actsWithOwnRole} refused a support session. */
+    public static final String REFUSED_IMPERSONATION_ACT = "IMPERSONATION_ACT";
 
     /**
      * Writes the audit row of a clinical act refused during a support session; set once at start-up
@@ -95,6 +99,30 @@ public final class ClinicalActor {
         }
         if (authorities(authentication).contains(SecurityConstants.ROLE_SUPER_ADMIN)) {
             markRefused(REFUSED_ROLE);
+        }
+        return false;
+    }
+
+    /**
+     * Lane K-W12, the 2026-11-14 decision carried past the clinical record: a payment, a stock movement, a
+     * record-release decision, an appointment or a registration change is made through a role the caller holds
+     * where the request acts, never through the platform administrator's inherited ones. The same answer as
+     * {@link #holdsOwnRole}; only the sentence of the refusal differs, since these acts are not clinical.
+     */
+    public static boolean actsWithOwnRole(Authentication authentication, String... roles) {
+        if (ImpersonationContextHolder.isImpersonating()) {
+            markRefused(REFUSED_IMPERSONATION_ACT);
+            Consumer<String> audit = IMPERSONATION_AUDIT.get();
+            if (audit != null) {
+                audit.accept(String.join(",", roles));
+            }
+            return false;
+        }
+        if (holdsOwnRoleQuietly(authentication, roles)) {
+            return true;
+        }
+        if (authorities(authentication).contains(SecurityConstants.ROLE_SUPER_ADMIN)) {
+            markRefused(REFUSED_OWN_ROLE);
         }
         return false;
     }

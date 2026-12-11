@@ -142,7 +142,8 @@ public class TransfusionController {
     // ── Units ───────────────────────────────────────────────────────────
 
     @PostMapping("/units")
-    @PreAuthorize(LABORATORY)
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'LAB_SCIENTIST','LAB_TECHNICIAN','LAB_MANAGER',"
+        + "'LAB_DIRECTOR')")
     @Operation(summary = "Receive a blood unit into the facility",
                description = "Unit numbers are unique per hospital and an already-expired unit is refused.")
     public ResponseEntity<BloodUnitResponseDTO> receiveUnit(@Valid @RequestBody BloodUnitRequestDTO request) {
@@ -172,7 +173,8 @@ public class TransfusionController {
     }
 
     @PostMapping("/units/{unitId}/discard")
-    @PreAuthorize(LABORATORY)
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'LAB_SCIENTIST','LAB_TECHNICIAN','LAB_MANAGER',"
+        + "'LAB_DIRECTOR')")
     @Operation(summary = "Discard a unit", description = "A reason is required.")
     public ResponseEntity<BloodUnitResponseDTO> discardUnit(
         @PathVariable UUID unitId,

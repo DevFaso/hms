@@ -43,7 +43,7 @@ public class PharmacyPaymentController {
     private final PharmacyPaymentService pharmacyPaymentService;
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('PHARMACIST', 'BILLING_SPECIALIST', 'HOSPITAL_ADMIN', 'SUPER_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'PHARMACIST','BILLING_SPECIALIST','HOSPITAL_ADMIN')")
     @Operation(summary = "Record pharmacy payment",
             description = "Create a payment (cash, mobile-money, or insurance) against a dispense")
     @ApiResponse(responseCode = "201", description = "Payment recorded")

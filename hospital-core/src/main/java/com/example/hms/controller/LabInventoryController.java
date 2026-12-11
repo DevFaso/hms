@@ -74,7 +74,7 @@ public class LabInventoryController {
 
     @Operation(summary = "Create a new inventory item")
     @PostMapping("/hospital/{hospitalId}")
-    @PreAuthorize("hasAnyAuthority('ROLE_LAB_DIRECTOR','ROLE_LAB_MANAGER','ROLE_HOSPITAL_ADMIN','ROLE_SUPER_ADMIN')")
+    @PreAuthorize(LOT_WRITERS)
     public ResponseEntity<LabInventoryItemResponseDTO> create(
             @PathVariable UUID hospitalId,
             @Valid @RequestBody LabInventoryItemRequestDTO dto,
@@ -86,7 +86,7 @@ public class LabInventoryController {
 
     @Operation(summary = "Update an inventory item")
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyAuthority('ROLE_LAB_DIRECTOR','ROLE_LAB_MANAGER','ROLE_HOSPITAL_ADMIN','ROLE_SUPER_ADMIN')")
+    @PreAuthorize(LOT_WRITERS)
     public ResponseEntity<LabInventoryItemResponseDTO> update(
             @PathVariable UUID id,
             @Valid @RequestBody LabInventoryItemRequestDTO dto,
@@ -97,7 +97,7 @@ public class LabInventoryController {
 
     @Operation(summary = "Deactivate an inventory item")
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAnyAuthority('ROLE_LAB_DIRECTOR','ROLE_LAB_MANAGER','ROLE_HOSPITAL_ADMIN','ROLE_SUPER_ADMIN')")
+    @PreAuthorize(LOT_WRITERS)
     public ResponseEntity<Void> deactivate(
             @PathVariable UUID id,
             @RequestHeader(name = "Accept-Language", required = false) String lang) {
@@ -137,7 +137,8 @@ public class LabInventoryController {
 
     /** The roles that write the inventory (create, update, deactivate). */
     private static final String LOT_WRITERS =
-        "hasAnyAuthority('ROLE_LAB_DIRECTOR','ROLE_LAB_MANAGER','ROLE_HOSPITAL_ADMIN','ROLE_SUPER_ADMIN')";
+        "T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, "
+            + "'LAB_DIRECTOR','LAB_MANAGER','HOSPITAL_ADMIN')";
 
     @Operation(summary = "Get low-stock items for a hospital")
     @GetMapping("/hospital/{hospitalId}/low-stock")

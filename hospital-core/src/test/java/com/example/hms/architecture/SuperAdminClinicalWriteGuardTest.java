@@ -81,11 +81,6 @@ class SuperAdminClinicalWriteGuardTest {
     private static final Map<String, String> NOT_A_CLINICAL_ACT = Map.ofEntries(
         Map.entry("AdmissionController#createOrderSet", "order-set catalogue configuration"),
         Map.entry("AdmissionController#deactivateOrderSet", "order-set catalogue configuration"),
-        Map.entry("AdmissionController#assignBed", "bed logistics, not a clinical record"),
-        Map.entry("AdmissionController#unassignBed", "bed logistics, not a clinical record"),
-        Map.entry("AppointmentController", "scheduling (front desk), not a clinical record"),
-        Map.entry("PrenatalSchedulingController", "scheduling reminders and reschedules"),
-        Map.entry("PatientRecallController", "recall outreach scheduling"),
         Map.entry("StaffSchedulingController", "staff shifts and leave (HR)"),
         Map.entry("BreakGlassController", "access governance: declares or revokes emergency access, writes no record"),
         Map.entry("ChatController", "the caller's own messages"),
@@ -106,33 +101,15 @@ class SuperAdminClinicalWriteGuardTest {
         Map.entry("PatientEducationController#createResource", "education content library"),
         Map.entry("PatientEducationController#updateResource", "education content library"),
         Map.entry("Hl7InboundController", "integration adapter intake"),
-        Map.entry("InventoryController", "pharmacy stock"),
-        Map.entry("StockCountController", "physical stock count and inventory adjustment, no clinical act"),
-        Map.entry("StockTransactionController", "pharmacy stock"),
-        Map.entry("TransfusionController#receiveUnit", "blood-bank stock receipt"),
-        Map.entry("TransfusionController#discardUnit", "blood-bank stock disposal"),
-        Map.entry("PharmacyPaymentController", "pharmacy payment"),
-        Map.entry("PharmacyClaimController", "insurance claim"),
-        Map.entry("EligibilityController", "insurance coverage and prior authorisation"),
-        Map.entry("PatientController#createPatientByReceptionist", "patient registration (demographics)"),
-        Map.entry("PatientController#updatePatient", "patient demographics"),
-        Map.entry("PatientController#patchPatient", "patient demographics"),
-        Map.entry("PatientHospitalRegistrationController", "patient registration"),
-        Map.entry("PatientGuarantorController", "guarantor (billing) details"),
-        Map.entry("PatientInsuranceController", "insurance details"),
-        Map.entry("PatientPhotoController", "identification photo"),
         Map.entry("PhoneVerificationController", "contact verification"),
-        Map.entry("PatientRoiController", "release of information (records office)"),
-        Map.entry("RoiWorklistController", "release of information (records office)"),
-        Map.entry("PatientPanelController", "care-team (panel) administration"),
-        Map.entry("ReceptionController#updateEncounterStatus", "front-desk flow status"),
         Map.entry("ProviderAdminController", "staff administration"),
         Map.entry("UserController", "user administration"),
         Map.entry("SuperAdminImpersonationController", "ends the super-admin's own impersonation"),
-        // QA D2120 review, owner decision: governance and data-fix acts the super-admin keeps.
+        // QA D2120 review, owner decision: governance and data-fix acts the super-admin keeps. Lane K-W12 (EN2):
+        // the privacy tag on an encounter left this list; the scheduling, stock, payment, registration and
+        // release lines too (SuperAdminOwnRoleWriteGuardTest keeps them closed).
         Map.entry("LabResultController#deleteLabResult", "data fix: removes a result entered in error"),
-        Map.entry("DigitalSignatureController#revokeSignature", "governance: revokes a signature, records nothing clinical"),
-        Map.entry("SensitivityTaggingController#tagEncounter", "governance: privacy tag on an encounter"));
+        Map.entry("DigitalSignatureController#revokeSignature", "governance: revokes a signature, records nothing clinical"));
 
     @AfterEach
     void clear() {
