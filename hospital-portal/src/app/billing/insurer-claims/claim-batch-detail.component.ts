@@ -166,6 +166,17 @@ export class ClaimBatchDetailComponent {
     ['SUBMITTED', 'PARTIALLY_SETTLED', 'SETTLED'].includes(this.batch()?.status ?? ''),
   );
   readonly lines = computed<ClaimLine[]>(() => this.batch()?.lines ?? []);
+  readonly lineGroups = computed(() => {
+    const groups = new Map<string, ClaimLine[]>();
+    for (const line of this.lines()) {
+      // An invoice belongs to one patient. Keep missing identifiers separate.
+      const key = line.invoiceId || line.id;
+      const group = groups.get(key) ?? [];
+      group.push(line);
+      groups.set(key, group);
+    }
+    return Array.from(groups, ([key, lines]) => ({ key, lines }));
+  });
 
   /* Draft: the payer's open shares not on any bordereau. */
   readonly available = signal<OpenPayerShare[]>([]);

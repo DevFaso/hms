@@ -395,6 +395,7 @@
 }
 .action-group {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.25rem;
   justify-content: flex-end;
 }
@@ -407,6 +408,7 @@
   color: var(--text-secondary);
   display: inline-flex;
   align-items: center;
+  gap: 0.3rem;
   transition: all 0.15s;
   &:hover {
     background: #f1f5f9;

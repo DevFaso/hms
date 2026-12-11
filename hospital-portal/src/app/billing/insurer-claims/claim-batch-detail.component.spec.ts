@@ -167,6 +167,32 @@ describe('ClaimBatchDetailComponent (QA D3983)', () => {
     expect(wholeFrancs('abc')).toBeNull();
   });
 
+  it('groups claim lines by patient invoice in a table', () => {
+    render(['ACCOUNTANT'], {
+      ...sent,
+      lines: [
+        line,
+        { ...line, id: 'line-2' },
+        {
+          ...line,
+          id: 'line-3',
+          invoiceId: 'inv-2',
+          invoiceNumber: 'F-0008',
+          patientName: 'Mariam',
+        },
+      ],
+    });
+    const table = host().querySelector('[data-testid="claim-batch-lines"]')!;
+    expect(table.tagName).toBe('TABLE');
+    const groups = table.querySelectorAll('tbody');
+    expect(groups.length).toBe(2);
+    expect(groups[0].textContent).toContain('Awa Sawadogo');
+    expect(groups[0].textContent).toContain('F-0007');
+    expect(groups[0].querySelectorAll('[data-testid^="claim-line-line-"]').length).toBe(2);
+    expect(groups[1].textContent).toContain('Mariam');
+    expect(groups[1].textContent).toContain('F-0008');
+  });
+
   it('links a rebilled amount to its scoped patient invoice for invoice readers', () => {
     render(['ROLE_ACCOUNTANT'], { ...sent, lines: [{ ...line, rebilledAmount: 500 }] });
     const link = host().querySelector<HTMLAnchorElement>('[data-testid="rebilled-invoice-line-1"]');

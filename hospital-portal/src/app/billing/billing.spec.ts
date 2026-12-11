@@ -224,6 +224,13 @@ describe('BillingComponent', () => {
     }
   });
 
+  it('labels invoice row actions visibly', () => {
+    fixture.detectChanges();
+    const actions = fixture.nativeElement.querySelector('tr.data-row .action-group') as HTMLElement;
+    expect(actions.textContent).toContain('BILLING.VIEW_DETAILS_TITLE');
+    expect(actions.textContent).toContain('BILLING.DOWNLOAD_PDF');
+  });
+
   describe('QA D3980 (r77): a line typed at the till bills an act of the price list', () => {
     const widal = {
       id: 'act-widal',
