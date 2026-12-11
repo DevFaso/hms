@@ -4,6 +4,7 @@ import { Observable, of } from 'rxjs';
 import { PharmacyCheckoutComponent } from './pharmacy-checkout';
 import { PharmacyService } from '../services/pharmacy.service';
 import { AuthService } from '../auth/auth.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { ToastService } from '../core/toast.service';
 
 type DispenseResult =
@@ -54,6 +55,7 @@ describe('PharmacyCheckoutComponent (QA D264)', () => {
     TestBed.configureTestingModule({
       imports: [PharmacyCheckoutComponent, TranslateModule.forRoot()],
       providers: [
+        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
         { provide: PharmacyService, useValue: svc },
         { provide: AuthService, useValue: { getHospitalId: () => 'h-1', getUserId: () => 'u-1' } },
         {
@@ -68,6 +70,15 @@ describe('PharmacyCheckoutComponent (QA D264)', () => {
     c.pickDispense('d-1');
     return c;
   }
+
+  it('refuses payment when the hospital denies money writes', () => {
+    const c = create(3600, false);
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+    fixture.detectChanges();
+    c.submit();
+    expect(svc.createPayment).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.querySelector('#amount')).toBeNull();
+  });
 
   it('PR 11 (QA D2430): every press for one dispense carries the same key', () => {
     const c = create(3600, false);

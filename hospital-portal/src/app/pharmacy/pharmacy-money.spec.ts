@@ -174,6 +174,7 @@ describe('Stock return refund prompt (QA D2676)', () => {
     TestBed.configureTestingModule({
       imports: [StockAdjustmentComponent, TranslateModule.forRoot()],
       providers: [
+        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
         { provide: PharmacyService, useValue: svc },
         { provide: PharmacyMoneyService, useValue: m },
         { provide: ToastService, useValue: toast() },

@@ -138,7 +138,7 @@
   }
 
   <!-- Payment form -->
-  @if (dispense() && !isPaid() && !receipt()) {
+  @if (dispense() && !isPaid() && !receipt() && capabilities.canWrite('moneyWrite')) {
     <section class="card no-print">
       <h3>{{ 'PHARMACY_CHECKOUT.STEP_PAYMENT' | translate }}</h3>
       @if (isTopUp()) {

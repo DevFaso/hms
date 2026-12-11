@@ -322,7 +322,7 @@
       }
     </div>
 
-    @if (confirming(); as count) {
+    @if (canCount() && confirming(); as count) {
       <form
         class="form-card form-card-accent confirm-form"
         data-testid="count-confirm-form"
@@ -588,7 +588,7 @@
   @if (tab() === 'balance') {
     <p class="workspace-note">{{ 'STOCK_COUNT.BALANCE.EXPLAIN' | translate }}</p>
 
-    @if (reconciling(); as item) {
+    @if (canReconcile() && reconciling(); as item) {
       <form
         class="form-card form-card-accent balance-form"
         data-testid="balance-form"
@@ -814,7 +814,7 @@
   }
 
   <!-- QA D4191: a count is closed with its reason (the shared reason dialog: required, focus in and back). -->
-  @if (closing(); as count) {
+  @if (canCount() && closing(); as count) {
     <app-reason-dialog
       titleKey="STOCK_COUNT.CLOSE.TITLE"
       labelKey="STOCK_COUNT.CLOSE.REASON"
