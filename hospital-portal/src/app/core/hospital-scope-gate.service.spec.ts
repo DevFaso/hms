@@ -216,6 +216,14 @@ describe('HospitalScopeGateService', () => {
       await settle(router);
       expect(router.url).toBe(`/open?hospitalId=${HOSPITAL_B}`);
     });
+
+    it('applies an explicit hospital on an ungated page for a super-admin', async () => {
+      asSuperAdminInGlobalView();
+      await router.navigateByUrl(`/open?hospitalId=${HOSPITAL_B}`);
+      await settle(router);
+      expect(roleContext.effectiveHospitalIdForRequest()).toBe(HOSPITAL_B);
+      expect(gate.required()).toBeFalse();
+    });
   });
 
   it('keeps the current pick when the URL carries no hospital, so one pick serves every gated page', async () => {

@@ -132,10 +132,12 @@ export class HospitalScopeGateService {
       });
       return;
     }
+    if (this.roleContext.isSuperAdmin() && fromUrl) {
+      // A shared link carries the same scope on both gated and global-view pages.
+      this.roleContext.scopeToHospital(fromUrl);
+    }
     if (required && this.roleContext.isSuperAdmin()) {
-      if (fromUrl) {
-        this.roleContext.scopeToHospital(fromUrl);
-      } else if (this.restoreGlobalView) {
+      if (!fromUrl && this.restoreGlobalView) {
         this.roleContext.enableGlobalView();
       }
       // Preserve Angular's navigationId and any caller-owned state. Entries
