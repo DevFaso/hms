@@ -55,6 +55,7 @@ export const PROPER_NOUNS = new Set([
   'Doppler',
   'Morse',
   'Apgar',
+  'Westgard',
   'Web',
   'Internet',
   // abbreviations and units

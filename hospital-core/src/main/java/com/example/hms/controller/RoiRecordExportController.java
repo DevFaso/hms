@@ -34,8 +34,10 @@ public class RoiRecordExportController {
      * held at the hospital the request belongs to (service). Reception reads no clinical content (owner rule
      * 2026-11-06): the desk hands over a copy a clinician or the approving administrator produced.
      */
-    static final String COPY_ROLES = "hasAnyAuthority('ROLE_DOCTOR','ROLE_NURSE','ROLE_MIDWIFE',"
-        + "'ROLE_HOSPITAL_ADMIN','ROLE_SUPER_ADMIN')";
+    // Lane K-W12 (ROI3): the approved copy leaves the hospital through a role held there, never through the
+    // platform administrator's inherited ones (they keep the worklist read).
+    static final String COPY_ROLES = "T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, "
+        + "'DOCTOR','NURSE','MIDWIFE','HOSPITAL_ADMIN')";
 
     private final RoiRequestService requests;
     private final PatientRecordPdfService pdf;

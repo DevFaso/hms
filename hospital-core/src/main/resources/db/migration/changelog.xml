@@ -4488,4 +4488,17 @@
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 
+    <changeSet id="V537-empi-legacy-candidate-indexes" author="hms-team">
+        <sqlFile path="V537__empi_legacy_candidate_indexes.sql" relativeToChangelogFile="true"/>
+    </changeSet>
+
+    <!-- V618: the Westgard rule a quality-control run broke (lab.qc_events.westgard_rule, nullable). The service
+         now reads a control with the ones before it (2-2s, R-4s, 4-1s) and records the rule. Additive; past runs
+         only get the rule their own SD flag states, no stored decision is changed. V619 is reserved for the
+         same branch and unused. -->
+    <changeSet id="V618-qc-event-westgard-rule" author="hms-team" runOnChange="false">
+        <sqlFile path="V618__qc_event_westgard_rule.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
 </databaseChangeLog>

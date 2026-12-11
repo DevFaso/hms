@@ -242,6 +242,8 @@
     "src/app/prescriptions/prescriptions.html::rx.frequency",
     "src/app/prescriptions/prescriptions.html::rx.overrideReason",
     "src/app/prescriptions/prescriptions.html::rx.pediatricDoseReviewReason",
+    "src/app/prescriptions/prescriptions.html::rx.route",
+    "src/app/prescriptions/prescriptions.html::rx.withdrawalReason",
     "src/app/prescriptions/prescriptions.html::verifyTarget()?.frequency",
     "src/app/prescriptions/prescriptions.html::verifyTarget()?.overrideReason",
     "src/app/procedure-orders/procedure-orders.html::o.anesthesiaType",
@@ -313,6 +315,8 @@
     "src/app/billing/payer-shares/payer-shares-list.component.html::row.rejectionReason"
   ],
   "reasons": {
+    "src/app/prescriptions/prescriptions.html::rx.route": "The detail row only tests rx.route for presence; the value itself is rendered through | medicationRoute (MedicationRoutePipe), the route's translated label. Not a raw render.",
+    "src/app/prescriptions/prescriptions.html::rx.withdrawalReason": "Prescription.withdrawalReason is the encrypted free-text reason (max 1000) the prescriber typed when withdrawing a signed order (QA D660), returned by PrescriptionMapper; clinical narrative, not an enum token.",
     "src/app/super-admin/data-residency/data-residency.html::change.reason": "QA r82 D4709: OrganizationRegionChangeDTO.reason is the reason the super-admin typed in data-residency.html textarea#org-region-reason (OrganizationRegionUpdateRequestDTO.reason, 1000 characters), read back from the ORGANIZATION_REGION_UPDATED audit description by OrganizationRegionServiceImpl.getRegionHistory. Free text, not an enum token.",
     "src/app/lab/lab-results/lab-results.html::r.correctionReason": "LabResultRequestDTO.correctionReason is a size-bounded String (500 characters) typed in lab-results.html textarea#lr-correctionReason when a released result is corrected; LabResultServiceImpl.requireCorrectionReason trims and stores it on lab.lab_results.correction_reason (V467) and LabResultMapper returns it. It is the scientist's free text, not an enum token, and must remain as typed.",
     "src/app/pharmacy/dispensing.html::pay.freeOfChargeReason": "QA D4181: DispensePaymentStatusDTO.freeOfChargeReason is InventoryItem.freeOfChargeReason, the free text (max 500) the store manager or administrator typed in the inventory reason dialog (InventoryItemRequestDTO.freeOfChargeReason, InventoryServiceImpl.freeOfChargeChangeOf); not an enum.",

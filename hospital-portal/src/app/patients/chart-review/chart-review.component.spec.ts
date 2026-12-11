@@ -69,6 +69,31 @@ describe('ChartReviewComponent', () => {
     ).not.toBeNull();
   });
 
+  it('uses the available width for a single imaging report', () => {
+    chartSpy.getChartReview.and.returnValue(of(populatedChart()));
+    const wrapper = document.createElement('div');
+    wrapper.style.width = '1200px';
+    wrapper.appendChild(fixture.nativeElement);
+    document.body.appendChild(wrapper);
+    try {
+      setPatient('p-1');
+      (
+        fixture.nativeElement.querySelector(
+          '[data-testid="chart-review-tab-imaging"]',
+        ) as HTMLButtonElement
+      ).click();
+      fixture.detectChanges();
+      const panel = fixture.nativeElement.querySelector(
+        '[data-testid="chart-review-panel-imaging"]',
+      ) as HTMLElement;
+      const list = panel.querySelector('.chart-review__cards')!;
+      const card = list.querySelector('.chart-review__card')!;
+      expect(card.getBoundingClientRect().width).toBeCloseTo(list.getBoundingClientRect().width, 0);
+    } finally {
+      wrapper.remove();
+    }
+  });
+
   describe('every row of a tab is reachable (QA D1380)', () => {
     function pagedChart(): ChartReview {
       const c = populatedChart();
@@ -141,6 +166,26 @@ describe('ChartReviewComponent', () => {
     chartSpy.getChartReview.and.returnValue(of(emptyChart()));
     setPatient('p-2', 'h-77');
     expect(chartSpy.getChartReview).toHaveBeenCalledOnceWith('p-2', 'h-77', undefined);
+  });
+
+  it('explains an administratively withheld result without displaying its value', () => {
+    const chart = populatedChart();
+    chart.results[0].valueWithheld = true;
+    chart.results[0].resultValue = 'SHOULD_NOT_DISPLAY';
+    chartSpy.getChartReview.and.returnValue(of(chart));
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('fr', fr);
+    translate.use('fr');
+    setPatient('p-3');
+    (
+      fixture.nativeElement.querySelector(
+        '[data-testid="chart-review-tab-results"]',
+      ) as HTMLButtonElement
+    ).click();
+    fixture.detectChanges();
+    const cell = fixture.nativeElement.querySelector('[data-testid="chart-result-withheld"]');
+    expect(cell.textContent).toContain('personnel clinique autorisé');
+    expect(fixture.nativeElement.textContent).not.toContain('SHOULD_NOT_DISPLAY');
   });
 
   it('switches panels when a different tab is clicked', () => {

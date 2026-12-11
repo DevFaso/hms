@@ -26,6 +26,7 @@ import { ToastService } from '../../core/toast.service';
 import { shortOrderCode } from '../../shared/lab/order-code';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
+import { statResultNeedsReview } from '../../shared/work-ageing';
 import { EnumLabelPipe } from '../../shared/pipes/enum-label.pipe';
 import { labSeverityFlag, labReleaseNeedsReview } from '../shared/lab-severity';
 import { LabValuePipe } from '../shared/lab-value.pipe';
@@ -80,6 +81,7 @@ import { refuseFields } from '../../shared/forms/invalid-fields';
   styleUrl: './lab-release-worklist.scss',
 })
 export class LabReleaseWorklistComponent implements OnInit {
+  readonly statResultNeedsReview = statResultNeedsReview;
   /** QA D227: a readable order code, not the raw id. */
   readonly shortOrderCode = shortOrderCode;
   private readonly labService = inject(LabService);

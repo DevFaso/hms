@@ -8,6 +8,7 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 
 import {
@@ -75,6 +76,7 @@ const CHANNEL_KEYS: Record<string, string> = {
 
 /** The fixed codes of PatientNotificationErrorCode (hospital-core). */
 const ERROR_KEYS: Record<string, string> = {
+  UNSPECIFIED: 'PATIENT_NOTIFICATIONS.UNSPECIFIED_REASON',
   PROVIDER_REJECTED: 'PATIENT_NOTIFICATIONS.ERROR.PROVIDER_REJECTED',
   PROVIDER_AUTH_FAILED: 'PATIENT_NOTIFICATIONS.ERROR.PROVIDER_AUTH_FAILED',
   PROVIDER_UNREACHABLE: 'PATIENT_NOTIFICATIONS.ERROR.PROVIDER_UNREACHABLE',
@@ -102,7 +104,7 @@ const ERROR_KEYS: Record<string, string> = {
 @Component({
   selector: 'app-patient-notifications',
   standalone: true,
-  imports: [DateTimePipe, FormsModule, TranslateModule, ServerTimePipe],
+  imports: [DateTimePipe, FormsModule, TranslateModule, ServerTimePipe, RouterLink],
   templateUrl: './patient-notifications.html',
   styleUrl: './patient-notifications.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -120,12 +122,22 @@ export class PatientNotificationsComponent implements OnInit {
   loading = signal(true);
   error = signal<string | null>(null);
   page = signal<PatientNotificationDeliveryPage | null>(null);
-  statusFilter = signal<DeliveryStatusFilter>('FAILED');
+  statusFilter = signal<DeliveryStatusFilter>('ALL');
   pageIndex = signal(0);
   /** Send being requeued, so the button cannot double-fire. */
   retryingId = signal<string | null>(null);
 
   rows = computed(() => this.page()?.content ?? []);
+  skippedReasons = computed(() =>
+    Object.entries(this.page()?.skippedCountsByReason ?? {})
+      .filter(([, count]) => count > 0)
+      .map(([code, count]) => ({
+        code,
+        count,
+        key: ERROR_KEYS[code] ?? 'PATIENT_NOTIFICATIONS.ERROR.SEND_FAILED',
+      }))
+      .sort((a, b) => b.count - a.count),
+  );
   totalPages = computed(() => {
     const p = this.page();
     return p ? Math.max(1, Math.ceil(p.totalElements / p.size)) : 1;

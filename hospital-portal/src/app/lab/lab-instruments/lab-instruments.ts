@@ -129,6 +129,35 @@ export class LabInstrumentsComponent implements OnInit {
       });
   }
 
+  /**
+   * The server computes calibrationOverdue from the next calibration date. It is a warning, never a
+   * block: the instrument stays usable. It is shown on an instrument still in service; a retired or
+   * out-of-service one is not waiting for a calibration.
+   */
+  calibrationWarning(instrument: LabInstrumentResponse): boolean {
+    return (
+      instrument.calibrationOverdue === true &&
+      instrument.active !== false &&
+      instrument.status !== 'RETIRED' &&
+      instrument.status !== 'OUT_OF_SERVICE'
+    );
+  }
+
+  anyCalibrationWarning(): boolean {
+    return this.instruments().some((instrument) => this.calibrationWarning(instrument));
+  }
+
+  /** The instrument open in the form is overdue for calibration, as last loaded. */
+  editingCalibrationOverdue(): boolean {
+    const id = this.editingId();
+    return (
+      id !== null &&
+      this.instruments().some(
+        (instrument) => instrument.id === id && this.calibrationWarning(instrument),
+      )
+    );
+  }
+
   openCreate(): void {
     this.form = this.emptyForm();
     this.editingId.set(null);

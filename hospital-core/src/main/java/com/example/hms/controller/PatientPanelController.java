@@ -50,6 +50,7 @@ public class PatientPanelController {
     @Operation(summary = "Empanel the patient to a provider or CHW",
         description = "An existing ACTIVE owner of the same role is superseded (ENDED, dated "
             + "today) in the same transaction — reassignment is normal, history accumulates.")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'NURSE','MIDWIFE','DOCTOR')")
     public ResponseEntity<PanelAssignmentResponseDTO> assign(
         @PathVariable UUID patientId,
         @Valid @RequestBody PanelAssignmentRequestDTO request) {
@@ -67,6 +68,7 @@ public class PatientPanelController {
     @Operation(summary = "End an empanelment without a successor",
         description = "Needs a reason — moved away, deceased, opted out. Reassignment does not "
             + "use this: assigning the new owner supersedes automatically.")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'NURSE','MIDWIFE','DOCTOR')")
     public ResponseEntity<PanelAssignmentResponseDTO> end(
         @PathVariable UUID patientId,
         @PathVariable UUID assignmentId,

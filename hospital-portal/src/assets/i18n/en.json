@@ -223,6 +223,7 @@
     "TITLE": "Access denied"
   },
   "LABOR": {
+    "OBSERVATION_OVERDUE": "No partograph observation for over 4 hours (provisional threshold).",
     "PARTOGRAPH_SCROLL_HINT": "Scroll horizontally to see all observations, including notes.",
     "ACTION_LINE": "Action line",
     "ACTIVE_EPISODE": "Active labor",
@@ -269,7 +270,7 @@
     "INFANT_SEX": "Sex",
     "LATENT_PHASE": "Latent phase",
     "MINOR_SAFEGUARDING": "Minor patient (under {{years}} at admission): safeguarding to be reviewed. Provisional rule.",
-    "WARD_MINOR": "Minor patient (under {{years}}): safeguarding to be reviewed",
+    "WARD_MINOR": "Minor patient (under {{years}} at admission): safeguarding to be reviewed",
     "LATE_ENTRY": "Late entry",
     "LIQUOR": "Liquor",
     "LIQUOR_ABSENT": "Absent",
@@ -1329,6 +1330,7 @@
     }
   },
   "CHART_REVIEW": {
+    "WITHHELD_EXPLANATION": "Value available to authorized clinical staff.",
     "ARIA_LABEL": "Chart review tabbed viewer",
     "TABS_ARIA": "Chart review sections",
     "TAB_LABEL": "Chart Review",
@@ -1864,6 +1866,7 @@
     "RESCHEDULE_FAILED": "Failed to reschedule appointment",
     "RESCHEDULE_NOTES_PLACEHOLDER": "Reason for rescheduling...",
     "RESTORE_TO_SCHEDULED": "Restore to Scheduled",
+    "NEEDS_REVIEW": "Needs follow-up",
     "SCHEDULED": "Scheduled",
     "SCHEDULE_FIRST": "Schedule your first appointment to get started.",
     "SCHEDULE_NEW_SUBTITLE": "Schedule a new patient appointment",
@@ -2369,6 +2372,7 @@
       "PRE_AUTHORISATION_ON_LINE": "Pre-authorisation number recorded on line {{line}} of invoice {{invoice}}",
       "PRE_AUTHORISATION_COPIED": "Pre-authorisation number copied from order {{order}} to {{count}} invoice line(s)",
       "PACS_SETTINGS_CHANGED": "PACS connection settings changed",
+      "IDENTIFIER_STORAGE_CONVERSION": "Identifier storage conversion",
       "ENCRYPTION_KEYS_RE_ENCRYPTED": "Stored values re-encrypted under the active encryption key: {{count}} moved",
       "IDENTIFIER_INDEXES_REBUILT": "Identifier indexes rebuilt under the active index key: {{count}} rows indexed",
       "IMAGING_STUDY_VIEWED": "Imaging study opened in the viewer ({{count}} images)",
@@ -5374,6 +5378,7 @@
     "TITLE": "Release Worklist",
     "SUBTITLE": "Results waiting for the laboratory to release them",
     "AWAITING_COUNT": "{{count}} awaiting release",
+    "STAT_WAITING": "STAT waiting over one hour (provisional threshold)",
     "TABLE_CAPTION": "Results awaiting release, oldest result date first",
     "COL_PATIENT": "Patient",
     "COL_TEST": "Test",
@@ -5478,7 +5483,10 @@
     "SHOW_INACTIVE": "Show deactivated instruments",
     "REACTIVATE": "Reactivate",
     "REACTIVATED": "Instrument reactivated.",
-    "REACTIVATE_ERROR": "The reactivation failed."
+    "REACTIVATE_ERROR": "The reactivation failed.",
+    "CALIBRATION_OVERDUE": "Calibration overdue",
+    "CALIBRATION_OVERDUE_BANNER": "The calibration of at least one instrument in service is overdue. Results can still be entered; plan the calibration and record it here.",
+    "CALIBRATION_OVERDUE_DETAIL": "The calibration of this instrument is overdue. Record the calibration done and plan the next one."
   },
   "LAB_OUTBOX": {
     "ORDERING_HOSPITAL": "Ordering hospital",
@@ -5528,6 +5536,9 @@
     "SUMMARY_QUEUED": "Queued",
     "SUMMARY_WAITING": "Why it is waiting",
     "WAITING_TRANSPORT_OFF": "Outbound transport is disabled on the server.",
+    "WAIT_AGE": "Waiting for {{age}}",
+    "WAIT_HOURS": "{{hours}}h {{minutes}}m",
+    "WAIT_DAYS": "{{days}}d {{hours}}h",
     "WAITING_LAST_ERROR": "Last error: {{error}}",
     "WAITING_NEXT_ATTEMPT": "Waiting for the next send attempt.",
     "UNPARSEABLE": "This message could not be read; the raw text is shown below.",
@@ -9300,6 +9311,8 @@
     }
   },
   "PRESCRIPTIONS": {
+    "QUEUE_DIFFERENCE": "This total groups signed and routed prescriptions. The dispensing queue uses different criteria: it includes some items needing attention and excludes some orders from ended stays.",
+    "WITHDRAWAL_REASON_NOT_RECORDED": "No reason recorded",
     "FREQUENCY_UNREADABLE": "This wording cannot be scheduled: nurses will be asked a reason at each dose after the first. Better: pick a schedule from the list, or tick “As needed (PRN)”. Otherwise confirm it.",
     "FREQUENCY_CONFIRM": "I confirm this wording: nurses will give a reason at each dose after the first. A schedule from the list, or “As needed (PRN)”, would spare them that",
     "FREQUENCY_UNREAD_NOTE": "Not read as a schedule: nurses give a reason at each dose after the first.",
@@ -9469,7 +9482,7 @@
     "TAB": {
       "ATTENTION": "Needs attention",
       "DRAFT": "Drafts",
-      "IN_PHARMACY": "At the pharmacy",
+      "IN_PHARMACY": "Signed / being dispensed",
       "DISPENSED": "Dispensed",
       "CLOSED": "Closed"
     },
@@ -10613,6 +10626,7 @@
     "RESIZE_SIDEBAR_HINT": "Drag or use arrow keys to resize. Double-click to reset."
   },
   "SIGNATURES": {
+    "SOURCE_EXPLANATION": "This register counts signatures recorded in this module. Prescription and result signatures may be recorded in their own records.",
     "ALGORITHM": "Algorithm",
     "ALL_REPORT_TYPES": "All Report Types",
     "ALL_STATUSES": "All Statuses",
@@ -11152,6 +11166,8 @@
     "LOAD_FAILED": "The patient board is unavailable. Please retry.",
     "STALE_BOARD": "Refresh failed. The last successful board remains visible; it may be out of date.",
     "DURATION_HM": "{{hours}}h {{minutes}}m",
+    "DURATION_DH": "{{days}}d {{hours}}h",
+    "VISIT_NEEDS_REVIEW": "Needs follow-up: visit open for over 24 hours (provisional threshold)",
     "DURATION_M": "{{minutes}}m",
     "TITLE": "Patient Tracker Board",
     "PATIENTS_COUNT": "patients",
@@ -12509,7 +12525,11 @@
       "FLAG": "SD flag",
       "DECISION": "Decision",
       "ACCEPTED": "Accepted",
-      "REJECTED": "Rejected"
+      "REJECTED": "Rejected",
+      "RULE": "Westgard rule",
+      "RULE_REJECTS": "{{rule}} (run rejected)",
+      "RULE_WARNING": "{{rule}} (warning)",
+      "RULES_HINT": "Westgard rules: 1-3s, one control beyond 3 SD; 2-2s, two consecutive controls beyond 2 SD on the same side; R-4s, the two levels of one run more than 4 SD apart; 4-1s, four consecutive controls beyond 1 SD on the same side. Each rejects the run. 1-2s, one control beyond 2 SD, is a warning."
     }
   },
   "LAB_APPROVAL": {
@@ -14363,7 +14383,11 @@
     "CANCEL": "Cancel",
     "CLOSE": "Close",
     "REMOVE": "Remove",
-    "SUBTITLE": "View cultures and their results. Open a report to read it; editing depends on your permissions."
+    "SUBTITLE": "View cultures and their results. Open a report to read it; editing depends on your permissions.",
+    "FINALIZE_NEEDS_OUTCOME": "This report cannot be finalized yet: the growth result is still pending. Save \"No growth\", or a growth with at least one identified organism.",
+    "FINALIZE_NEEDS_ORGANISM": "This report cannot be finalized yet: a culture with growth must name at least one organism.",
+    "FINAL_WITHOUT_OUTCOME": "This report was finalized without a complete growth result. Correct it, with a reason, to record its outcome.",
+    "FINAL_WITHOUT_OUTCOME_SHORT": "No growth result"
   },
   "PATIENT_PHOTO": {
     "EDIT": "Edit patient photo",
@@ -16494,6 +16518,10 @@
     "SEARCH_EXACT_TOGGLE": "Search by national unique identifier (UI) only"
   },
   "PATIENT_NOTIFICATIONS": {
+    "UNSPECIFIED_REASON": "No reason recorded",
+    "SKIPPED_REASONS": "Reasons notifications were not sent",
+    "SHOW_SKIPPED": "Show unsent notifications",
+    "VERIFY_CONTACT": "Verify the patient's contact details",
     "TITLE": "Patient notifications",
     "SUBTITLE": "SMS and e-mails sent to your patients: appointments, results, pharmacy and invoices. A failed send can be retried. « Not sent » with the reason “The patient turned this channel off” is a patient’s choice.",
     "FILTER_STATUS": "Status",
@@ -17453,7 +17481,7 @@
       "CHOOSE_ORGANISATION": "Choose an organization",
       "CURRENT": "Current plan:",
       "CURRENT_DETAIL": "{{seats}} seats, billed {{period}}, since {{since}}",
-      "NO_PLAN": "This organization has no current plan.",
+      "NO_PLAN": "No active plan — full access to all modules.",
       "PLAN": "Plan",
       "CHOOSE_PLAN": "Choose a plan",
       "SEATS": "User seats",
@@ -18228,6 +18256,7 @@
     "ACKNOWLEDGED": "acknowledged"
   },
   "STOCK_COUNT": {
+    "NEEDS_REVIEW": "Needs follow-up: count pending for over 7 days (provisional threshold)",
     "TITLE": "Physical stock count",
     "SUBTITLE": "Count the stock of a store, have a second person confirm each variance, and reconcile the balances.",
     "STORE": "Store",

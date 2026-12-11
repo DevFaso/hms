@@ -148,7 +148,7 @@
                 }
               </td>
               <td class="actions">
-                @if (c.claimStatus === 'DRAFT') {
+                @if (!readsOnly && c.claimStatus === 'DRAFT') {
                   <button (click)="submit(c)">{{ 'PHARMACY_CLAIMS.SUBMIT' | translate }}</button>
                 }
                 <!-- QA D2925 (r66): the payer's answer is recorded by billing, the claims reviewers,
