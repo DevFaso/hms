@@ -51,6 +51,9 @@ describe('r94 display date family', () => {
     expect(displayDate('2026-12-01T00:30:00Z', 'fr', 'dateTime', 'Africa/Ouagadougou')).toBe(
       '1er déc. 2026, 00:30',
     );
+    expect(displayDate('2026-12-01T00:30:00', 'fr', 'dateTime', 'Africa/Ouagadougou')).toBe(
+      '1er déc. 2026, 00:30',
+    );
     expect(displayDate('2026-12-01T00:30:00Z', 'fr', 'dateTime', 'America/New_York')).toBe(
       '30 nov. 2026, 19:30',
     );

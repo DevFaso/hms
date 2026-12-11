@@ -46,6 +46,10 @@ export function displayDate(
   if (value === null || value === undefined || value === '') return '';
   try {
     const resolvedTimezone = angularTimezone(value, timezone);
+    const formattedValue =
+      timezone?.includes('/') && typeof value === 'string' && value.includes('T')
+        ? serverInstant(value)
+        : value;
     const pattern =
       style === 'dateTime'
         ? 'mediumDate'
@@ -53,7 +57,7 @@ export function displayDate(
           ? 'shortDate'
           : DISPLAY_FORMATS[style];
     if (!pattern) return '';
-    let day = formatDate(value, pattern, locale, resolvedTimezone);
+    let day = formatDate(formattedValue, pattern, locale, resolvedTimezone);
     // An ordinal belongs to a spelled date, never a numeric table date or calendar day cell.
     if (
       /^fr(?:-|$)/i.test(locale) &&
@@ -62,7 +66,7 @@ export function displayDate(
       day = day.replace(/\b1(?= )/, '1er');
     }
     return style === 'dateTime'
-      ? `${day}, ${formatDate(value, 'shortTime', locale, resolvedTimezone)}`
+      ? `${day}, ${formatDate(formattedValue, 'shortTime', locale, resolvedTimezone)}`
       : day;
   } catch {
     return '';
