@@ -13,6 +13,7 @@ import { AppointmentService } from '../services/appointment.service';
 import { ToastService } from '../core/toast.service';
 import { PermissionService } from '../core/permission.service';
 import { RoleContextService } from '../core/role-context.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { BpaService } from '../services/bpa.service';
 import { CdsAcknowledgementService } from '../services/cds-acknowledgement.service';
 import { StoryboardService } from '../services/storyboard.service';
@@ -161,6 +162,11 @@ describe('PatientDetailComponent', () => {
         { provide: ToastService, useValue: toastSpy },
         { provide: PermissionService, useValue: permissionSpy },
         { provide: RoleContextService, useValue: roleContextSpy },
+        // The hospital's write capabilities are open; these specs test the per-role rules.
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         { provide: BpaService, useValue: bpaServiceSpy },
         { provide: CdsAcknowledgementService, useValue: cdsAckSpy },
         { provide: StoryboardService, useValue: storyboardServiceSpy },

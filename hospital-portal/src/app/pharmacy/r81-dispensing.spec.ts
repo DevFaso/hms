@@ -3,6 +3,7 @@ import { TranslateModule } from '@ngx-translate/core';
 import { of } from 'rxjs';
 
 import { PharmacyCheckoutComponent } from './pharmacy-checkout';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { PharmacyPaymentResponse, PharmacyService } from '../services/pharmacy.service';
 import { AuthService } from '../auth/auth.service';
 import { ToastService } from '../core/toast.service';
@@ -107,6 +108,10 @@ describe('r81 dispensing lane', () => {
       TestBed.configureTestingModule({
         imports: [PharmacyCheckoutComponent, TranslateModule.forRoot()],
         providers: [
+          {
+            provide: ActingCapabilitiesService,
+            useValue: { canWrite: () => true, refresh: () => undefined },
+          },
           { provide: PharmacyService, useValue: svc },
           {
             provide: AuthService,

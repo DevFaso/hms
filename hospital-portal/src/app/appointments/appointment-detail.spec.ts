@@ -5,6 +5,7 @@ import { provideRouter, ActivatedRoute, Router } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { AppointmentDetailComponent } from './appointment-detail';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { AppointmentService, AppointmentResponse } from '../services/appointment.service';
 import { ReceptionService } from '../reception/reception.service';
 import { ToastService } from '../core/toast.service';
@@ -76,6 +77,10 @@ describe('AppointmentDetailComponent', () => {
     await TestBed.configureTestingModule({
       imports: [AppointmentDetailComponent, TranslateModule.forRoot()],
       providers: [
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         provideRouter([]),
@@ -103,6 +108,19 @@ describe('AppointmentDetailComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('hides appointment mutations when the hospital denies writes', () => {
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+    fixture.detectChanges();
+    expect(component.canCancel).toBeFalse();
+    expect(component.canReschedule).toBeFalse();
+    expect(component.canUpdateStatus).toBeFalse();
+    expect(component.canCheckIn).toBeFalse();
+    component.openReschedule();
+    component.openCancelConfirm();
+    expect(component.showReschedule()).toBeFalse();
+    expect(component.showCancelConfirm()).toBeFalse();
   });
 
   it('should load appointment on init', () => {

@@ -46,6 +46,7 @@ import { frequencyWritten, unTickedFrequencyVerdict } from '../shared/as-needed-
 import { serverFieldErrors } from '../shared/forms/server-field-errors';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { expandRoleEquivalents, roleSatisfies } from '../core/role-equivalence';
 import { HospitalScopeUrlService } from '../core/hospital-scope-url.service';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
@@ -277,6 +278,7 @@ export class PrescriptionsComponent implements OnInit {
   readonly patientEncounters = signal<EncounterResponse[]>([]);
   private readonly toast = inject(ToastService);
   private readonly roleContext = inject(RoleContextService);
+  protected readonly capabilities = inject(ActingCapabilitiesService);
   private readonly route = inject(ActivatedRoute);
   private readonly communityPharmacyService = inject(CommunityPharmacyService);
   private readonly pharmacyService = inject(PharmacyService);
@@ -293,19 +295,34 @@ export class PrescriptionsComponent implements OnInit {
    * prescribing roles (a surgeon or physician holds ROLE_DOCTOR by expansion);
    * DELETE is the super-admin's hard delete.
    */
-  protected readonly canWrite = computed(() =>
-    this.roleContext.hasAnyActiveRole(actionRoles('prescriptionUpdate')),
+  protected readonly canWrite = computed(
+    () =>
+      this.capabilities.canWrite('clinicalWrite') &&
+      this.roleContext.hasAnyActiveRole(actionRoles('prescriptionUpdate')),
   );
   /** QA D611/D677: POST /sign and /cosign admit the doctor only. */
-  protected readonly canSignRole = computed(() =>
-    this.roleContext.hasAnyActiveRole(actionRoles('prescriptionSign')),
+  protected readonly canSignRole = computed(
+    () =>
+      this.capabilities.canWrite('clinicalWrite') &&
+      this.roleContext.hasAnyActiveRole(actionRoles('prescriptionSign')),
   );
-  protected readonly canCosignRole = computed(() =>
-    this.roleContext.hasAnyActiveRole(actionRoles('prescriptionCosign')),
+  protected readonly canCosignRole = computed(
+    () =>
+      this.capabilities.canWrite('clinicalWrite') &&
+      this.roleContext.hasAnyActiveRole(actionRoles('prescriptionCosign')),
   );
   /** QA D677: a refused row action, shown translated inside the page. */
   readonly actionError = signal('');
-  protected readonly canHardDelete = computed(() => this.roleContext.isSuperAdmin());
+  /**
+   * The hard delete of a proposal nobody signed is the platform administrator's
+   * own action (DELETE /prescriptions/{id} admits only ROLE_SUPER_ADMIN), not a
+   * clinical write: it does not depend on clinicalWrite (#1613 review).
+   */
+  protected canHardDelete(p: PrescriptionResponse): boolean {
+    return (
+      this.roleContext.isSuperAdmin() && (p.status === 'DRAFT' || p.status === 'PENDING_SIGNATURE')
+    );
+  }
 
   /** Cross-tenant signals — drive the chip + Hospital column toggle. */
   protected readonly isSuperAdmin = this.roleContext.isSuperAdmin;
@@ -624,6 +641,7 @@ export class PrescriptionsComponent implements OnInit {
    * read-only, every field; a signed one only to whoever may withdraw it.
    */
   canEditRow(p: PrescriptionResponse): boolean {
+    if (!this.capabilities.canWrite('clinicalWrite')) return false;
     if (isWithdrawnStatus(p.status)) return false;
     // QA D678: a dispensed order is history; every PUT there answers 400.
     if (PrescriptionsComponent.DISPENSED_STATUSES.includes(p.status)) return false;
@@ -1265,6 +1283,7 @@ export class PrescriptionsComponent implements OnInit {
   }
 
   confirmDelete(p: PrescriptionResponse): void {
+    if (!this.canHardDelete(p)) return;
     this.deletingRx.set(p);
     this.showDeleteConfirm.set(true);
   }
@@ -1273,8 +1292,10 @@ export class PrescriptionsComponent implements OnInit {
     this.deletingRx.set(null);
   }
   executeDelete(): void {
+    const target = this.deletingRx();
+    if (!target || !this.canHardDelete(target)) return;
     this.deleting.set(true);
-    this.prescriptionService.delete(this.deletingRx()!.id).subscribe({
+    this.prescriptionService.delete(target.id).subscribe({
       next: () => {
         this.toast.success(this.translate.instant('PRESCRIPTIONS.TOAST.DELETED'));
         this.cancelDelete();
@@ -1314,6 +1335,7 @@ export class PrescriptionsComponent implements OnInit {
    * TRANSMISSION_FAILED is the retry: the last SMS never reached a pharmacy.
    */
   canDispatchSms(p: PrescriptionResponse): boolean {
+    if (!this.capabilities.canWrite('clinicalWrite')) return false;
     return (
       p.status === 'SIGNED' ||
       p.status === 'TRANSMITTED' ||
@@ -1387,6 +1409,7 @@ export class PrescriptionsComponent implements OnInit {
    */
   canPharmacistVerify(p: PrescriptionResponse): boolean {
     return (
+      this.capabilities.canWrite('clinicalWrite') &&
       !!p.requiresPharmacistVerification &&
       !p.pharmacistVerifiedAt &&
       (p.status === 'SIGNED' || p.status === 'TRANSMITTED') &&
@@ -1414,6 +1437,7 @@ export class PrescriptionsComponent implements OnInit {
    * never to its own prescriber (the server refuses that too, with a reason).
    */
   canRecordDoseReview(p: PrescriptionResponse): boolean {
+    if (!this.capabilities.canWrite('clinicalWrite')) return false;
     if (!this.awaitsDoseReview(p)) return false;
     const own = this.ownPrescriberStaffId();
     if (own && p.staffId === own) return false;
@@ -1855,6 +1879,8 @@ export class PrescriptionsComponent implements OnInit {
   }
 
   load(): void {
+    // Opening the page, Refresh and Retry also re-ask for the write capabilities after a failed load.
+    this.capabilities.refresh();
     this.loadCounts();
     this.loadRows();
   }
@@ -2725,6 +2751,7 @@ export class PrescriptionsComponent implements OnInit {
   }
 
   openDispatchModal(p: PrescriptionResponse): void {
+    if (!this.canDispatchSms(p)) return;
     this.dispatchTarget.set(p);
     this.dispatchPharmacyId = '';
     this.dispatchNote = '';
@@ -2749,6 +2776,7 @@ export class PrescriptionsComponent implements OnInit {
     const target = this.dispatchTarget();
     if (
       !target ||
+      !this.canDispatchSms(target) ||
       !this.dispatchPharmacyId ||
       !this.dispatchConsentComplete() ||
       this.dispatching()

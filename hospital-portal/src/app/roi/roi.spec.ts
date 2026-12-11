@@ -11,6 +11,7 @@ import { RoiPage, RoiRequest, RoiService } from '../services/roi.service';
 import { PatientService } from '../services/patient.service';
 import { HospitalService } from '../services/hospital.service';
 import { RoleContextService } from '../core/role-context.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { ToastService } from '../core/toast.service';
 
 function request(overrides: Partial<RoiRequest> = {}): RoiRequest {
@@ -87,6 +88,10 @@ describe('RoiComponent', () => {
     await TestBed.configureTestingModule({
       imports: [RoiComponent, TranslateModule.forRoot()],
       providers: [
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideRouter([]),
         { provide: RoiService, useValue: roiService },
         {
@@ -115,6 +120,20 @@ describe('RoiComponent', () => {
 
     fixture = TestBed.createComponent(RoiComponent);
     component = fixture.componentInstance;
+  });
+
+  it('keeps the request queue read-only without a hospital capability', () => {
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-testid="open-intake"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-testid="fulfil-btn"]')).toBeNull();
+    component.openIntake();
+    component.openDecision(request(), 'deny');
+    expect(component.showIntake()).toBeFalse();
+    expect(component.deciding()).toBeNull();
+    expect(
+      component.canExportRow(request({ status: 'FULFILLED', scopeDescription: 'FULL_RECORD' })),
+    ).toBeFalse();
   });
 
   it('QA D4270: the clinicians produce any approved copy of the hospital; reception does not', () => {

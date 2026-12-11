@@ -14,6 +14,7 @@ import { AppointmentService } from '../services/appointment.service';
 import { ToastService } from '../core/toast.service';
 import { PermissionService } from '../core/permission.service';
 import { RoleContextService } from '../core/role-context.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { BpaService } from '../services/bpa.service';
 import { CdsAcknowledgementService } from '../services/cds-acknowledgement.service';
 import { StoryboardService } from '../services/storyboard.service';
@@ -135,6 +136,11 @@ describe('Patient record tabs: the create action for each role that may create (
         },
         { provide: PermissionService, useValue: permissionSpy },
         { provide: RoleContextService, useValue: roleContext },
+        // The hospital's write capabilities are open; these specs test the per-role rules.
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         { provide: BpaService, useValue: bpaSpy },
         { provide: CdsAcknowledgementService, useValue: cdsAckSpy },
         { provide: StoryboardService, useValue: storyboardSpy },

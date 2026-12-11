@@ -9,6 +9,7 @@ import { InventoryDashboardComponent } from './inventory-dashboard';
 import { InventoryItemResponse, PharmacyService } from '../services/pharmacy.service';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 
 describe('InventoryDashboardComponent savePrice (QA D264)', () => {
   it('does not send the stale quantityOnHand, so a stock movement cannot block the price', () => {
@@ -18,6 +19,10 @@ describe('InventoryDashboardComponent savePrice (QA D264)', () => {
     TestBed.configureTestingModule({
       imports: [InventoryDashboardComponent, TranslateModule.forRoot()],
       providers: [
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideRouter([]),
         { provide: PharmacyService, useValue: svc },
         { provide: ToastService, useValue: toast },
@@ -103,6 +108,10 @@ describe('InventoryDashboardComponent price column (QA D835)', () => {
     TestBed.configureTestingModule({
       imports: [InventoryDashboardComponent, TranslateModule.forRoot()],
       providers: [
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideRouter([]),
         { provide: PharmacyService, useValue: svc },
         {
@@ -138,6 +147,25 @@ describe('InventoryDashboardComponent price column (QA D835)', () => {
     expect(host.querySelector('[data-testid="price-inv-1"]')?.textContent).toContain('25');
     expect(host.querySelector('[data-testid="price-edit-inv-1"]')).toBeNull();
     expect(fixture.componentInstance.canSetPrice()).toBeFalse();
+  });
+
+  it('re-asks for the write capabilities when the stock list is retried', () => {
+    const { fixture } = render(25);
+    const refresh = spyOn(TestBed.inject(ActingCapabilitiesService), 'refresh');
+    fixture.componentInstance.loadStockLevels();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides stock-changing controls when the selected hospital denies stock writes', () => {
+    const { fixture } = render(25);
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-testid="pack-size-inv-1"]')).toBeNull();
+    expect(host.querySelector('[data-testid="price-edit-inv-1"]')).toBeNull();
+    expect(fixture.componentInstance.canTriggerAlerts()).toBeFalse();
+    fixture.componentInstance.openCreateItem();
+    expect(fixture.componentInstance.showCreateModal()).toBeFalse();
   });
 
   it('shows the selling price as text in the row, not only inside an input', () => {
@@ -259,6 +287,10 @@ describe('InventoryDashboardComponent reorder trigger (QA D965)', () => {
     TestBed.configureTestingModule({
       imports: [InventoryDashboardComponent, TranslateModule.forRoot()],
       providers: [
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideRouter([]),
         { provide: PharmacyService, useValue: svc },
         {
@@ -302,6 +334,10 @@ describe('Inventory workspace scoped reads', () => {
     TestBed.configureTestingModule({
       imports: [InventoryDashboardComponent, TranslateModule.forRoot()],
       providers: [
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideRouter([]),
         { provide: PharmacyService, useValue: svc },
         { provide: RoleContextService, useValue: { hasAnyActiveRoleExactly: () => true } },
@@ -373,6 +409,10 @@ describe('InventoryDashboard expiry day wording', () => {
       TestBed.configureTestingModule({
         imports: [InventoryDashboardComponent, TranslateModule.forRoot()],
         providers: [
+          {
+            provide: ActingCapabilitiesService,
+            useValue: { canWrite: () => true, refresh: () => undefined },
+          },
           provideRouter([]),
           { provide: PharmacyService, useValue: {} },
           { provide: ToastService, useValue: {} },
@@ -415,6 +455,10 @@ describe('InventoryDashboardComponent expiry report (QA D4184)', () => {
     TestBed.configureTestingModule({
       imports: [InventoryDashboardComponent, TranslateModule.forRoot()],
       providers: [
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideRouter([]),
         { provide: PharmacyService, useValue: svc },
         { provide: ToastService, useValue: jasmine.createSpyObj('ToastService', ['error']) },

@@ -25,6 +25,7 @@ import { blankFields, refuseFields } from '../../shared/forms/invalid-fields';
 import { refusalReason, refusedFieldReasons } from '../../shared/refusal-reason';
 import { missingRequiredMessage } from '../../shared/required-fields';
 import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive';
+import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
 import { PatientChartChanges } from '../../interceptors/patient-chart-change.interceptor';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { ModalDialogDirective } from '../../shared/a11y/modal-dialog.directive';
@@ -98,6 +99,7 @@ const DIRECTIVE_LABEL_KEYS: Readonly<Record<string, string>> = {
   styleUrl: './advance-directives-tab.component.scss',
 })
 export class AdvanceDirectivesTabComponent implements OnInit {
+  readonly capabilities = inject(ActingCapabilitiesService);
   @Input({ required: true }) patientId = '';
 
   private readonly directiveService = inject(AdvanceDirectiveService);
@@ -165,12 +167,14 @@ export class AdvanceDirectivesTabComponent implements OnInit {
   }
 
   openCreate(): void {
+    if (!this.capabilities.canWrite('clinicalWrite')) return;
     this.form = this.emptyForm();
     this.editingId.set(null);
     this.modalOpen.set(true);
   }
 
   openEdit(directive: AdvanceDirectiveResponse): void {
+    if (!this.capabilities.canWrite('clinicalWrite')) return;
     this.form = {
       directiveType: directive.directiveType,
       status: directive.status,
@@ -198,6 +202,7 @@ export class AdvanceDirectivesTabComponent implements OnInit {
   }
 
   submit(): void {
+    if (!this.capabilities.canWrite('clinicalWrite')) return;
     const required = ['directive-type', 'directive-status', 'directive-effective'];
     if (this.needsPhysician()) required.push('directive-physician');
     const missing = blankFields(
@@ -279,6 +284,7 @@ export class AdvanceDirectivesTabComponent implements OnInit {
   }
 
   confirmRevoke(directive: AdvanceDirectiveResponse): void {
+    if (!this.capabilities.canWrite('clinicalWrite')) return;
     this.revokeTarget.set(directive);
   }
 
@@ -292,6 +298,7 @@ export class AdvanceDirectivesTabComponent implements OnInit {
    * confirmation sent `{}`. The shared reason dialog asks for it.
    */
   executeRevoke(reason: string): void {
+    if (!this.capabilities.canWrite('clinicalWrite')) return;
     const target = this.revokeTarget();
     const why = reason.trim();
     if (!target || this.revoking() || !why) {

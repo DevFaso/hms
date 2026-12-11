@@ -23,6 +23,7 @@ import {
 import { ToastService } from '../core/toast.service';
 import { PermissionService } from '../core/permission.service';
 import { RoleContextService } from '../core/role-context.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { PriceListService } from '../services/price-list.service';
 import frenchCatalog from '../../assets/i18n/fr.json';
@@ -137,6 +138,10 @@ describe('BillingComponent', () => {
     await TestBed.configureTestingModule({
       imports: [BillingComponent, TranslateModule.forRoot()],
       providers: [
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         provideRouter([]),
@@ -153,6 +158,21 @@ describe('BillingComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('keeps invoices readable while hiding money actions without the hospital capability', () => {
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('tr.data-row')).not.toBeNull();
+    expect(component.canCreate).toBeFalse();
+    expect(component.canEdit).toBeFalse();
+    expect(component.canDelete).toBeFalse();
+    expect(component.canEmail).toBeFalse();
+    expect(component.canAdjust).toBeFalse();
+    expect(component.canRecordStaffPayment).toBeFalse();
+    expect(component.canReversePayment).toBeFalse();
+    expect(fixture.nativeElement.querySelector('.data-row .edit-link')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.data-row .delete-link')).toBeNull();
   });
 
   it('shows the server-wide draft count and filters the draft tab on the server', () => {
@@ -2296,6 +2316,10 @@ describe('BillingComponent', () => {
       await TestBed.configureTestingModule({
         imports: [BillingComponent, TranslateModule.forRoot()],
         providers: [
+          {
+            provide: ActingCapabilitiesService,
+            useValue: { canWrite: () => true, refresh: () => undefined },
+          },
           provideHttpClient(withXhr()),
           provideHttpClientTesting(),
           provideRouter([]),
@@ -2320,6 +2344,10 @@ describe('BillingComponent', () => {
       await TestBed.configureTestingModule({
         imports: [BillingComponent, TranslateModule.forRoot()],
         providers: [
+          {
+            provide: ActingCapabilitiesService,
+            useValue: { canWrite: () => true, refresh: () => undefined },
+          },
           provideHttpClient(withXhr()),
           provideHttpClientTesting(),
           provideRouter([]),
@@ -2355,6 +2383,10 @@ describe('BillingComponent', () => {
       await TestBed.configureTestingModule({
         imports: [BillingComponent, TranslateModule.forRoot()],
         providers: [
+          {
+            provide: ActingCapabilitiesService,
+            useValue: { canWrite: () => true, refresh: () => undefined },
+          },
           provideHttpClient(withXhr()),
           provideHttpClientTesting(),
           provideRouter([]),
@@ -2661,6 +2693,10 @@ describe('BillingComponent as a billing specialist (QA D181)', () => {
     await TestBed.configureTestingModule({
       imports: [BillingComponent, TranslateModule.forRoot()],
       providers: [
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         provideRouter([]),

@@ -17,6 +17,7 @@ import { PatientResponse, PatientService } from '../services/patient.service';
 import { DepartmentLookupService } from '../services/department-lookup.service';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { HospitalScopeUrlService } from '../core/hospital-scope-url.service';
 import { AuthService } from '../auth/auth.service';
 import { BedResponse, BedService } from '../services/bed.service';
@@ -48,6 +49,7 @@ describe('AdmissionsComponent', () => {
   let superAdmin: ReturnType<typeof signal<boolean>>;
   let queryTab: string | null;
   let activeRoles: string[];
+  let clinicalWrite: ReturnType<typeof signal<boolean>>;
   /** The request scope (X-Hospital-Id): the chip's hospital for a super-admin. */
   let requestScope: string | null;
 
@@ -69,6 +71,7 @@ describe('AdmissionsComponent', () => {
     );
 
   beforeEach(() => {
+    clinicalWrite = signal(true);
     queryTab = null;
     superAdmin = signal(false);
     activeRoles = ['ROLE_DOCTOR'];
@@ -128,6 +131,10 @@ describe('AdmissionsComponent', () => {
 
     TestBed.configureTestingModule({
       providers: [
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => clinicalWrite(), refresh: () => undefined },
+        },
         { provide: AdmissionService, useValue: admissionService },
         { provide: DischargeService, useValue: dischargeService },
         { provide: PrescriptionService, useValue: prescriptionService },
@@ -194,6 +201,11 @@ describe('AdmissionsComponent', () => {
     it('a doctor keeps every admission action', () => {
       activeRoles = ['ROLE_DOCTOR'];
       expect(Object.values(gates()).every(Boolean)).toBeTrue();
+    });
+
+    it('hides admission and bed actions when the hospital denies clinical writes', () => {
+      clinicalWrite.set(false);
+      expect(Object.values(gates()).every((value) => !value)).toBeTrue();
     });
 
     it('a midwife is offered New admission for labour and for her newborn, and the maternity beds (policy 2, policy rule 2)', () => {
@@ -934,6 +946,10 @@ describe('AdmissionsComponent row actions (rendered, D527)', () => {
     TestBed.configureTestingModule({
       imports: [AdmissionsComponent, TranslateModule.forRoot()],
       providers: [
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         { provide: AdmissionService, useValue: admissions },
         { provide: DischargeService, useValue: { summaryForEncounter: () => of(null) } },
         { provide: HospitalService, useValue: hospitals },

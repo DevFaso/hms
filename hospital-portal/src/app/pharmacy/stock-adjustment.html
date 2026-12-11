@@ -26,7 +26,7 @@
           }
         </select>
       }
-      @if (!readsOnly) {
+      @if (!readsOnly()) {
         <button class="btn-primary" (click)="openForm()">
           <span class="material-symbols-outlined">swap_vert</span>
           {{ 'PHARMACY.NEW_TRANSACTION' | translate }}
@@ -37,7 +37,7 @@
 
   <!-- QA D2676 (r65): a patient return of a paid sale or fill offers its refund; another hospital
        admin or accountant approves it on the reconciliation page before it is paid out. -->
-  @if (refundPrompt()) {
+  @if (refundPrompt() && capabilities.canWrite('moneyWrite')) {
     <form
       class="form-card form-card-accent"
       data-testid="refund-prompt"
@@ -96,7 +96,7 @@
   }
 
   <!-- Record Transaction Form -->
-  @if (showForm()) {
+  @if (showForm() && !readsOnly()) {
     <div class="form-card form-card-accent">
       <h3>
         <span class="material-symbols-outlined">swap_vert</span>
@@ -609,19 +609,21 @@
               }}</small>
             </span>
             <span class="quarantine-qty">{{ line.heldQuantity | countUnit: line.unit }}</span>
-            <button
-              type="button"
-              class="btn-secondary"
-              [attr.data-testid]="'destroy-' + line.inventoryItemId"
-              (click)="openDestroy(line)"
-            >
-              {{ 'PHARMACY.QUARANTINE.DESTROY' | translate }}
-            </button>
+            @if (!readsOnly()) {
+              <button
+                type="button"
+                class="btn-secondary"
+                [attr.data-testid]="'destroy-' + line.inventoryItemId"
+                (click)="openDestroy(line)"
+              >
+                {{ 'PHARMACY.QUARANTINE.DESTROY' | translate }}
+              </button>
+            }
           </li>
         }
       </ul>
     }
-    @if (destroying(); as line) {
+    @if (!readsOnly() && destroying(); as line) {
       <form class="form-card destroy-form" data-testid="destroy-form" (ngSubmit)="confirmDestroy()">
         <h4>
           {{

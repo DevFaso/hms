@@ -5374,6 +5374,7 @@
     "RELEASED_LIST": "Résultats validés"
   },
   "LAB_RELEASE": {
+    "READ_ONLY_CAPABILITY": "Validation indisponible avec votre accès actuel ou dans cet établissement.",
     "FLAG_ABNORMAL": "Anormal",
     "TITLE": "File de validation",
     "SUBTITLE": "Résultats en attente de validation par le laboratoire",

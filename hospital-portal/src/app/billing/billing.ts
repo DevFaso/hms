@@ -37,6 +37,7 @@ import { PatientResponse } from '../services/patient.service';
 import { ToastService } from '../core/toast.service';
 import { PermissionService } from '../core/permission.service';
 import { RoleContextService } from '../core/role-context.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { actionRoles } from '../core/action-permissions';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { CashSessionComponent } from './cash-session/cash-session.component';
@@ -162,6 +163,7 @@ export class BillingComponent implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly permissions = inject(PermissionService);
   private readonly roleContext = inject(RoleContextService);
+  readonly capabilities = inject(ActingCapabilitiesService);
   private readonly translate = inject(TranslateService);
   /** QA D1229: the in-app confirmation, never the browser's. */
   private readonly confirmService = inject(ConfirmService);
@@ -185,15 +187,34 @@ export class BillingComponent implements OnInit {
   /** QA D1059: the date range of the last search run, which the KPI tiles follow. */
   private appliedRange: { fromDate?: string; toDate?: string } = {};
 
-  readonly canCreate = this.permissions.hasAnyPermission('Create Invoice', 'Manage Billing');
-  readonly canEdit = this.permissions.hasAnyPermission('Create Invoice', 'Manage Billing');
+  get canCreate(): boolean {
+    return (
+      this.capabilities.canWrite('moneyWrite') &&
+      this.permissions.hasAnyPermission('Create Invoice', 'Manage Billing')
+    );
+  }
+  get canEdit(): boolean {
+    return (
+      this.capabilities.canWrite('moneyWrite') &&
+      this.permissions.hasAnyPermission('Create Invoice', 'Manage Billing')
+    );
+  }
   /** QA D181: the server deletes only for SUPER_ADMIN and HOSPITAL_ADMIN, so a
    *  billing specialist holding "Manage Billing" no longer sees a button that 403s. */
-  readonly canDelete =
-    this.permissions.hasAnyPermission('Delete Invoice', 'Manage Billing') &&
-    // rbac-inline-ok: the delete endpoint's own roles (QA D181), checked on top of a permission
-    this.roleContext.hasAnyActiveRole(['ROLE_SUPER_ADMIN', 'ROLE_HOSPITAL_ADMIN']);
-  readonly canEmail = this.permissions.hasAnyPermission('Email Invoice', 'Manage Billing');
+  get canDelete(): boolean {
+    return (
+      this.capabilities.canWrite('moneyWrite') &&
+      this.permissions.hasAnyPermission('Delete Invoice', 'Manage Billing') &&
+      // rbac-inline-ok: the delete endpoint's own roles (QA D181), checked on top of a permission
+      this.roleContext.hasAnyActiveRole(['ROLE_SUPER_ADMIN', 'ROLE_HOSPITAL_ADMIN'])
+    );
+  }
+  get canEmail(): boolean {
+    return (
+      this.capabilities.canWrite('moneyWrite') &&
+      this.permissions.hasAnyPermission('Email Invoice', 'Manage Billing')
+    );
+  }
   readonly canViewReports = this.permissions.hasAnyPermission(
     'View Billing Reports',
     'Manage Billing',
@@ -213,9 +234,12 @@ export class BillingComponent implements OnInit {
    * QA D6200 (r94): « Encaisser » posts to recordStaffPayment, which refuses the super-admin; the
    * button follows that endpoint's roles exactly.
    */
-  readonly canRecordStaffPayment = this.roleContext.hasAnyActiveRole(
-    actionRoles('billingPaymentRecord'),
-  );
+  get canRecordStaffPayment(): boolean {
+    return (
+      this.capabilities.canWrite('moneyWrite') &&
+      this.roleContext.hasAnyActiveRole(actionRoles('billingPaymentRecord'))
+    );
+  }
   /**
    * QA D6200 (r94): the « En retard » tab reads GET /billing-invoices/overdue, which the front desk
    * may not call: the tab is offered only to the roles that endpoint admits.
@@ -236,11 +260,19 @@ export class BillingComponent implements OnInit {
     'ROLE_CLAIMS_REVIEWER',
   ]);
   /** QA D974: the server lets these roles discount, waive or credit an issued invoice. */
-  readonly canAdjust = this.roleContext.hasAnyActiveRole(actionRoles('billingAdjustmentAdd'));
+  get canAdjust(): boolean {
+    return (
+      this.capabilities.canWrite('moneyWrite') &&
+      this.roleContext.hasAnyActiveRole(actionRoles('billingAdjustmentAdd'))
+    );
+  }
   /** QA D142: the server reverses a payment for these roles only. */
-  readonly canReversePayment = this.roleContext.hasAnyActiveRole(
-    actionRoles('billingPaymentReverse'),
-  );
+  get canReversePayment(): boolean {
+    return (
+      this.capabilities.canWrite('moneyWrite') &&
+      this.roleContext.hasAnyActiveRole(actionRoles('billingPaymentReverse'))
+    );
+  }
 
   invoices = signal<BillingInvoiceResponse[]>([]);
   filtered = signal<BillingInvoiceResponse[]>([]);
@@ -906,6 +938,8 @@ export class BillingComponent implements OnInit {
   }
 
   loadInvoices(page = 0): void {
+    // Opening the page, Refresh and Retry also re-ask for the write capabilities after a failed load.
+    this.capabilities.refresh();
     const requestId = ++this.listGeneration;
     ++this.summaryGeneration;
     this.summaryLoading.set(true);

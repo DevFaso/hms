@@ -5374,6 +5374,7 @@
     "RELEASED_LIST": "Validated results"
   },
   "LAB_RELEASE": {
+    "READ_ONLY_CAPABILITY": "Release is unavailable with your current access or at this hospital.",
     "FLAG_ABNORMAL": "Abnormal",
     "TITLE": "Release Worklist",
     "SUBTITLE": "Results waiting for the laboratory to release them",

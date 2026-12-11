@@ -19,6 +19,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { actionRoles } from '../core/action-permissions';
 import {
   PharmacyService,
@@ -80,19 +81,13 @@ export class InventoryDashboardComponent implements OnInit {
   private readonly money = inject(PharmacyMoneyService);
   private readonly toast = inject(ToastService);
   private readonly roleContext = inject(RoleContextService);
+  readonly capabilities = inject(ActingCapabilitiesService);
   private readonly translate = inject(TranslateService);
   /**
    * Lane K-W12: a platform administrator reads this page; its writes go through a role held at the
    * hospital (the server gates them with ClinicalActor.actsWithOwnRole), so they are not offered.
    */
-  readonly readsOnly =
-    this.roleContext.hasAnyActiveRoleExactly(['ROLE_SUPER_ADMIN']) &&
-    !this.roleContext.hasAnyActiveRoleExactly([
-      'ROLE_PHARMACIST',
-      'ROLE_INVENTORY_CLERK',
-      'ROLE_STORE_MANAGER',
-      'ROLE_HOSPITAL_ADMIN',
-    ]);
+  readonly readsOnly = () => !this.capabilities.canWrite('stockWrite');
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   searchTerm = '';
@@ -125,7 +120,10 @@ export class InventoryDashboardComponent implements OnInit {
    * clerk were offered it and got a 403 and the 403 page.
    */
   canTriggerAlerts(): boolean {
-    return this.roleContext.hasAnyActiveRoleExactly(actionRoles('inventoryReorderTrigger'));
+    return (
+      this.capabilities.canWrite('stockWrite') &&
+      this.roleContext.hasAnyActiveRoleExactly(actionRoles('inventoryReorderTrigger'))
+    );
   }
 
   /**
@@ -134,7 +132,10 @@ export class InventoryDashboardComponent implements OnInit {
    * pencil, and the first item creation failed on the server's refusal.
    */
   canSetPrice(): boolean {
-    return this.roleContext.hasAnyActiveRoleExactly(['ROLE_STORE_MANAGER', 'ROLE_HOSPITAL_ADMIN']);
+    return (
+      this.capabilities.canWrite('stockWrite') &&
+      this.roleContext.hasAnyActiveRoleExactly(['ROLE_STORE_MANAGER', 'ROLE_HOSPITAL_ADMIN'])
+    );
   }
 
   // Pharmacy selection
@@ -187,6 +188,8 @@ export class InventoryDashboardComponent implements OnInit {
   }
 
   loadPharmacies(): void {
+    // Opening the page, Refresh and Retry also re-ask for the write capabilities after a failed load.
+    this.capabilities.refresh();
     this.pharmacyFailed.set(false);
     // Keep the upstream complete pharmacy selector (QA D1347).
     allRows((page, size) => this.svc.listStores(page, size)).subscribe({
@@ -228,6 +231,8 @@ export class InventoryDashboardComponent implements OnInit {
   }
 
   loadStockLevels(): void {
+    // Opening the page, Refresh and Retry also re-ask for the write capabilities after a failed load.
+    this.capabilities.refresh();
     const scope = this.scopeVersion;
     const version = ++this.stockVersion;
     this.stockFailed.set(false);
@@ -251,6 +256,8 @@ export class InventoryDashboardComponent implements OnInit {
   }
 
   loadReorderAlerts(): void {
+    // Opening the page, Refresh and Retry also re-ask for the write capabilities after a failed load.
+    this.capabilities.refresh();
     const scope = this.scopeVersion;
     const version = ++this.alertsVersion;
     this.alertsFailed.set(false);
@@ -270,6 +277,8 @@ export class InventoryDashboardComponent implements OnInit {
   }
 
   loadExpiringLots(): void {
+    // Opening the page, Refresh and Retry also re-ask for the write capabilities after a failed load.
+    this.capabilities.refresh();
     const scope = this.scopeVersion;
     const version = ++this.expiryVersion;
     this.expiryFailed.set(false);
@@ -292,6 +301,7 @@ export class InventoryDashboardComponent implements OnInit {
   readonly triggeringAlerts = signal(false);
 
   triggerReorderAlerts(): void {
+    if (!this.canTriggerAlerts()) return;
     if (this.triggeringAlerts()) return;
     this.triggeringAlerts.set(true);
     this.svc.triggerReorderAlerts().subscribe({
@@ -324,6 +334,7 @@ export class InventoryDashboardComponent implements OnInit {
 
   // Create inventory item
   openCreateItem(): void {
+    if (this.readsOnly()) return;
     this.createForm = this.emptyForm();
     this.createForm.pharmacyId = this.selectedPharmacyId;
     this.loadMedications();
@@ -342,6 +353,7 @@ export class InventoryDashboardComponent implements OnInit {
   }
 
   submitCreateForm(): void {
+    if (this.readsOnly()) return;
     const root = this.host.nativeElement;
     if (!this.createForm.pharmacyId || !this.createForm.medicationCatalogItemId) {
       // QA D1306 (round 28): the blank medication is marked, not only a toast.
@@ -380,6 +392,7 @@ export class InventoryDashboardComponent implements OnInit {
 
   /** QA D2674: opens the pack-size form, the pack's name prefilled with the item's current unit. */
   openPackSize(item: InventoryItemResponse): void {
+    if (this.readsOnly()) return;
     this.packItem.set(item);
     this.packUnitsPerPack = null;
     this.packUnit = item.unit && item.unit !== 'UNIT' ? item.unit : '';
@@ -404,6 +417,7 @@ export class InventoryDashboardComponent implements OnInit {
    * prescription. Once set, the stock is counted in tablets (10 to a plaquette) and shown in both.
    */
   savePackSize(): void {
+    if (this.readsOnly()) return;
     const item = this.packItem();
     if (!item) return;
     const n = Number(this.packUnitsPerPack);
@@ -453,6 +467,7 @@ export class InventoryDashboardComponent implements OnInit {
   /** QA D264: the checkout charges quantity x this price, so the pharmacy sets it here. */
 
   savePrice(item: InventoryItemResponse, raw: string, reason = ''): void {
+    if (!this.canSetPrice()) return;
     const price = Number(raw);
     const priceId = `price-input-${item.id}`;
     // Review of #1380 (F1): 0 is never a selling price; free is documented with a reason.
@@ -512,6 +527,7 @@ export class InventoryDashboardComponent implements OnInit {
    * here, by the people who set prices, and kept in the price history.
    */
   saveFreeOfCharge(item: InventoryItemResponse, reason: string): void {
+    if (!this.canSetPrice()) return;
     const free = !item.freeOfCharge;
     this.freeOfChargeBusy.set(true);
     this.svc

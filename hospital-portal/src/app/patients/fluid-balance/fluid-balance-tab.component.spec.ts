@@ -8,6 +8,7 @@ import {
   IntakeOutputSummary,
 } from '../../services/fluid-balance.service';
 import { ToastService } from '../../core/toast.service';
+import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
 
 describe('FluidBalanceTabComponent', () => {
   let fixture: ComponentFixture<FluidBalanceTabComponent>;
@@ -47,6 +48,7 @@ describe('FluidBalanceTabComponent', () => {
     await TestBed.configureTestingModule({
       imports: [FluidBalanceTabComponent, TranslateModule.forRoot()],
       providers: [
+        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
         { provide: FluidBalanceService, useValue: fluidServiceSpy },
         { provide: ToastService, useValue: toastSpy },
       ],
@@ -203,6 +205,15 @@ describe('FluidBalanceTabComponent', () => {
   it('shows the empty state when the window has no entries', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('[data-testid="fluid-empty"]')).toBeTruthy();
+  });
+
+  it('refuses entry when clinical write capability is absent', () => {
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+    fixture.detectChanges();
+    component.openModal();
+    component.submit();
+    expect(component.showModal()).toBeFalse();
+    expect(fluidServiceSpy.record).not.toHaveBeenCalled();
   });
 
   it('surfaces a load failure with a retry', () => {

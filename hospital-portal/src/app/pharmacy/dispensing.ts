@@ -64,6 +64,7 @@ import { PatientIdLineComponent } from '../shared/patient-id-line/patient-id-lin
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { CdsCardListComponent } from '../shared/cds-card/cds-card.component';
 import { RoleContextService } from '../core/role-context.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { CfaPipe } from '../shared/pipes/cfa.pipe';
 import { KeyLabelPipe } from '../shared/pipes/key-label.pipe';
 import { PluralKeyPipe, pluralKey } from '../shared/i18n/plural-key';
@@ -218,17 +219,23 @@ export class DispensingComponent implements OnInit, OnDestroy {
   /** QA D2675: the hand-over reads how the fill is settled before it leaves the counter. */
   private readonly money = inject(PharmacyMoneyService);
   private readonly roleContext = inject(RoleContextService);
+  private readonly capabilities = inject(ActingCapabilitiesService);
   /**
    * QA D2120: dispensing, claiming, handing over, cancelling and routing are clinical acts
    * (DispenseController and StockOutRoutingController gate them with ClinicalActor.holdsOwnRole
    * on PHARMACIST, PHARMACY_VERIFIER, HOSPITAL_ADMIN). A super-admin reads this page and never
    * acts on it, so the action controls are hidden from anyone without one of those roles.
    */
-  readonly canAct = this.roleContext.hasAnyActiveRole([
-    'ROLE_PHARMACIST',
-    'ROLE_PHARMACY_VERIFIER',
-    'ROLE_HOSPITAL_ADMIN',
-  ]);
+  get canAct(): boolean {
+    return (
+      this.capabilities.canWrite('dispensingWrite') &&
+      this.roleContext.hasAnyActiveRole([
+        'ROLE_PHARMACIST',
+        'ROLE_PHARMACY_VERIFIER',
+        'ROLE_HOSPITAL_ADMIN',
+      ])
+    );
+  }
   /** QA D966: opens a fetched PDF for printing. */
   private readonly printService = inject(PrintLabelService);
   private readonly auth = inject(AuthService);
@@ -429,6 +436,8 @@ export class DispensingComponent implements OnInit, OnDestroy {
   pollQueue(): void {
     if (!this.queueClaimEnabled() || this.pollPaused() || !this.selectedPharmacyId) return;
     if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+    // The poll is also the dispenser's retry: actions return once the capabilities load.
+    this.capabilities.refresh();
     this.loadWorkQueue(true);
   }
 
@@ -439,6 +448,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
    * original POST is a no-op rather than a double dispense.
    */
   async replayQueue(): Promise<void> {
+    if (!this.canAct) return;
     if (this.syncing()) return;
     this.syncing.set(true);
     try {
@@ -495,6 +505,8 @@ export class DispensingComponent implements OnInit, OnDestroy {
   }
 
   private loadPharmacies(): void {
+    // Opening the page, Refresh and Retry also re-ask for the write capabilities after a failed load.
+    this.capabilities.refresh();
     // QA D1347: every pharmacy (all pages), not the first 100.
     allRows((page, size) => this.svc.listStores(page, size)).subscribe({
       next: (list) => {
@@ -602,6 +614,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
 
   /** "Claim": say this pharmacist is preparing the row. */
   claimRow(rx: WorkQueuePrescription): void {
+    if (!this.canAct) return;
     this.svc.claimQueueRow(rx.id).subscribe({
       next: () => {
         this.toast.success(this.translate.instant('PHARMACY.QUEUE_CLAIM.CLAIMED'));
@@ -613,6 +626,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
 
   /** "Release": let go of one's own claim. */
   releaseRow(rx: WorkQueuePrescription): void {
+    if (!this.canAct) return;
     this.svc.releaseQueueRow(rx.id).subscribe({
       next: () => {
         if (this.formClaimedRowId() === rx.id) this.formClaimedRowId.set(null);
@@ -625,6 +639,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
 
   /** "Take over" on a colleague's row: ask first, naming the holder. */
   requestTakeOver(rx: WorkQueuePrescription): void {
+    if (!this.canAct) return;
     this.claimAction.set({ rx, purpose: 'takeOver' });
   }
 
@@ -634,6 +649,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
 
   /** The confirm said Take over: take the claim, then do what was asked. */
   confirmTakeOver(): void {
+    if (!this.canAct) return;
     const action = this.claimAction();
     if (!action) return;
     this.claimSaving.set(true);
@@ -966,6 +982,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
    * when they discover an out-of-stock condition while dispensing.
    */
   routeFromQueue(rx: WorkQueuePrescription): void {
+    if (!this.canAct) return;
     if (!rx?.id) return;
     // G13: routing a row a colleague is preparing takes it over; ask first.
     if (this.queueClaimEnabled() && this.colleagueClaim(rx)) {
@@ -982,6 +999,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
    * the form anyway, since the claim is advisory.
    */
   selectPrescription(rx: WorkQueuePrescription): void {
+    if (!this.canAct) return;
     if (!this.queueClaimEnabled()) {
       this.openForm(rx);
       return;
@@ -1248,6 +1266,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
   }
 
   submitDispense(): void {
+    if (!this.canAct) return;
     if (this.missingWitness()) return;
     const deferral = this.oneStepDeferralChoice();
     if (deferral === null) return;
@@ -1366,6 +1385,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
    * form as a dispense; the wristband is checked at hand-over, not here.
    */
   submitReady(): void {
+    if (!this.canAct) return;
     if (this.missingWitness()) return;
     this.saving.set(true);
     // A prepared fill is paid (or leaves on a deferral) at hand-over, never here.
@@ -1392,6 +1412,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
   }
 
   openHandOver(rx: WorkQueuePrescription): void {
+    if (!this.canAct) return;
     this.closeForm();
     this.handOverScan = '';
     this.handOverDeferralAsked.set(false);
@@ -1421,6 +1442,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
   readonly handOverDeferralAsked = signal(false);
 
   openCancelReady(rx: WorkQueuePrescription): void {
+    if (!this.canAct) return;
     this.closeForm();
     this.cancelReason = null;
     this.cancelCondition = null;
@@ -1434,6 +1456,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
 
   /** G15 AC-4: the patient is at the counter; the optional scan is checked server-side. */
   confirmHandOver(): void {
+    if (!this.canAct) return;
     const dispenseId = this.readyAction()?.rx.readyForCollection?.dispenseId;
     if (!dispenseId) return;
     const scan = this.handOverScan.trim();
@@ -1473,6 +1496,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
 
   /** G15 AC-7: the stock goes back and the patient is told it is no longer ready. */
   confirmCancelReady(): void {
+    if (!this.canAct) return;
     const dispenseId = this.readyAction()?.rx.readyForCollection?.dispenseId;
     if (!dispenseId) return;
     const ids = ['cancelReadyReason', 'cancelReadyCondition', 'cancelReadyWitness'];
@@ -1539,6 +1563,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
    * QA D654: a controlled fill also asks for the witness.
    */
   cancelDispense(id: string): void {
+    if (!this.canAct) return;
     const fill = this.recentDispenses().find((d) => d.id === id);
     this.cancelWitnessId = undefined;
     this.dispenseCancelReason = '';
@@ -1554,6 +1579,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
 
   /** QA D654 / D1069: the cancel, once the reason (and for a controlled fill, the witness) is given. */
   confirmWitnessedCancel(): void {
+    if (!this.canAct) return;
     const id = this.cancelWitnessFor();
     if (!id) return;
     const reason = this.dispenseCancelReason.trim();

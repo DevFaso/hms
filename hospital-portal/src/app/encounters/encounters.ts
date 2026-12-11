@@ -43,6 +43,7 @@ import { NursingNotesPanelComponent } from './nursing-notes-panel/nursing-notes-
 import { NursingNoteService } from '../services/nursing-note.service';
 import { MedicalCertificateDialogComponent } from './medical-certificate-dialog/medical-certificate-dialog.component';
 import { RoleContextService } from '../core/role-context.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { HospitalScopeUrlService } from '../core/hospital-scope-url.service';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { EncounterNoteFormComponent } from './encounter-note-form/encounter-note-form.component';
@@ -116,6 +117,7 @@ export class EncountersComponent implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly auth = inject(AuthService);
   private readonly roleContext = inject(RoleContextService);
+  protected readonly capabilities = inject(ActingCapabilitiesService);
   private readonly route = inject(ActivatedRoute);
   private readonly scopeUrl = inject(HospitalScopeUrlService);
   private readonly translate = inject(TranslateService);
@@ -302,8 +304,11 @@ export class EncountersComponent implements OnInit {
    * medicines and diagnoses are withheld from a family proxy and stay behind
    * break-the-glass between hospitals. Null until the read answers.
    */
-  readonly canTagSensitivity = computed(() =>
-    this.roleContext.hasAnyActiveRole(actionRoles('encounterSensitivityTag')),
+  readonly canTagSensitivity = computed(
+    () =>
+      (this.capabilities.canWrite('clinicalWrite') ||
+        this.capabilities.canWrite('patientRecordWrite')) &&
+      this.roleContext.hasAnyActiveRole(actionRoles('encounterSensitivityTag')),
   );
   encounterSensitivity = signal<SensitivityTag | null>(null);
   sensitivitySaving = signal(false);
@@ -792,6 +797,8 @@ export class EncountersComponent implements OnInit {
   }
 
   loadEncounters(): void {
+    // Opening the page, Refresh and Retry also re-ask for the write capabilities after a failed load.
+    this.capabilities.refresh();
     const request = ++this.listRequest;
     this.loading.set(true);
     this.loadError.set(false);
@@ -935,7 +942,7 @@ export class EncountersComponent implements OnInit {
   /** Per-section EncounterNote save (item 5). */
   saveStructuredNote(payload: EncounterNoteRequest): void {
     const enc = this.selectedEncounter();
-    if (!enc) return;
+    if (!enc || !this.capabilities.canWrite('clinicalWrite')) return;
     this.savingNote.set(true);
     this.encounterService.addNote(enc.id, payload).subscribe({
       next: (note) => {
@@ -976,6 +983,7 @@ export class EncountersComponent implements OnInit {
       'LEFT_WITHOUT_BEING_SEEN',
     ];
     return (
+      this.capabilities.canWrite('clinicalWrite') &&
       this.auth.hasAnyRole(actionRoles('encounterMedicalCertificate')) &&
       !!enc.status &&
       !unseen.includes(enc.status)
@@ -1010,7 +1018,8 @@ export class EncountersComponent implements OnInit {
   signNote(): void {
     const enc = this.selectedEncounter();
     const current = this.noteState();
-    if (!enc || !current?.id || this.signingNote()) return;
+    if (!enc || !current?.id || this.signingNote() || !this.capabilities.canWrite('clinicalWrite'))
+      return;
     this.signingNote.set(true);
     // #965 review: the entry on screen, by id — without it the server picked
     // the caller's own unsigned entry, a text that was not displayed.
@@ -1033,7 +1042,7 @@ export class EncountersComponent implements OnInit {
   /** QA D831: signs one earlier entry of the stay, by its id (the server checks the author). */
   signNoteEntry(entry: EncounterNoteResponse): void {
     const enc = this.selectedEncounter();
-    if (!enc || this.signingEntryId()) return;
+    if (!enc || this.signingEntryId() || !this.capabilities.canWrite('clinicalWrite')) return;
     this.signingEntryId.set(entry.id);
     this.encounterService.signNote(enc.id, entry.id).subscribe({
       next: (signed) => {
@@ -1054,7 +1063,7 @@ export class EncountersComponent implements OnInit {
   /** #965 review: co-signs one earlier entry of the stay, by its id (the server checks who may). */
   cosignNoteEntry(entry: EncounterNoteResponse): void {
     const enc = this.selectedEncounter();
-    if (!enc || this.cosigningEntryId()) return;
+    if (!enc || this.cosigningEntryId() || !this.capabilities.canWrite('clinicalWrite')) return;
     this.cosigningEntryId.set(entry.id);
     this.encounterService.cosignNote(enc.id, entry.id).subscribe({
       next: (cosigned) => {
@@ -1096,7 +1105,13 @@ export class EncountersComponent implements OnInit {
   cosignNote(): void {
     const enc = this.selectedEncounter();
     const current = this.noteState();
-    if (!enc || !current?.id || this.cosigningNote()) return;
+    if (
+      !enc ||
+      !current?.id ||
+      this.cosigningNote() ||
+      !this.capabilities.canWrite('clinicalWrite')
+    )
+      return;
     this.cosigningNote.set(true);
     this.encounterService.cosignNote(enc.id, current.id).subscribe({
       next: (note) => {
@@ -1142,6 +1157,7 @@ export class EncountersComponent implements OnInit {
 
   /** Opens the addendum form for one entry: an earlier entry of the stay, or the current one. */
   openAddendumForm(entryId: string | null | undefined): void {
+    if (!this.capabilities.canWrite('clinicalWrite')) return;
     this.addendumTargetId.set(entryId ?? null);
     this.addendumContent = '';
     this.addendumAttest.set(false);
@@ -1199,7 +1215,8 @@ export class EncountersComponent implements OnInit {
 
   addAddendum(): void {
     const enc = this.selectedEncounter();
-    if (!enc || !this.addendumContent.trim()) return;
+    if (!enc || !this.addendumContent.trim() || !this.capabilities.canWrite('clinicalWrite'))
+      return;
     // QA D831: the entry the form was opened for; the current entry when none was named.
     const noteId = this.addendumTargetId() ?? this.noteState()?.id ?? undefined;
     this.addendumSaving.set(true);

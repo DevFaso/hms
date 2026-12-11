@@ -1239,7 +1239,11 @@
                         }
                       </td>
                       <td>
-                        @if (p.status === 'PENDING' && canRecordPayment) {
+                        @if (
+                          p.status === 'PENDING' &&
+                          canRecordPayment &&
+                          capabilities.canWrite('moneyWrite')
+                        ) {
                           <button
                             type="button"
                             class="btn-secondary btn-sm"
@@ -1304,7 +1308,7 @@
 </div>
 
 <!-- ═══ CREATE / EDIT INVOICE MODAL ═══ -->
-@if (showModal()) {
+@if (showModal() && capabilities.canWrite('moneyWrite')) {
   <div class="modal-backdrop" tabindex="-1" (click)="closeModal()" (keydown.escape)="closeModal()">
     <div
       class="modal modal-lg"
@@ -1534,7 +1538,7 @@
 }
 
 <!-- ═══ DELETE CONFIRM ═══ -->
-@if (showDeleteConfirm()) {
+@if (showDeleteConfirm() && capabilities.canWrite('moneyWrite')) {
   <div
     class="modal-backdrop"
     tabindex="-1"
@@ -1578,7 +1582,7 @@
 }
 
 <!-- ═══ EMAIL INVOICE MODAL ═══ -->
-@if (showEmailModal() && emailInv(); as inv) {
+@if (capabilities.canWrite('moneyWrite') && showEmailModal() && emailInv(); as inv) {
   <div class="modal-backdrop" tabindex="-1" (click)="closeEmail()" (keydown.escape)="closeEmail()">
     <div
       class="modal"
@@ -1761,7 +1765,7 @@
 }
 
 <!-- ═══ RECORD PAYMENT MODAL ═══ -->
-@if (showPaymentModal() && paymentInv(); as inv) {
+@if (capabilities.canWrite('moneyWrite') && showPaymentModal() && paymentInv(); as inv) {
   <div
     class="modal-backdrop"
     tabindex="-1"
@@ -1891,7 +1895,7 @@
 }
 
 <!-- ═══ REVERSE AN ADJUSTMENT (QA D1105) ═══ -->
-@if (reversingAdjustment(); as a) {
+@if (capabilities.canWrite('moneyWrite') && reversingAdjustment(); as a) {
   <div
     class="modal-backdrop"
     tabindex="-1"
@@ -1955,7 +1959,7 @@
 }
 
 <!-- ═══ REVERSE / REJECT PAYMENT MODAL (QA D140, D142) ═══ -->
-@if (reversingPayment(); as p) {
+@if (capabilities.canWrite('moneyWrite') && reversingPayment(); as p) {
   <div
     class="modal-backdrop"
     tabindex="-1"

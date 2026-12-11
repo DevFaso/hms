@@ -25,6 +25,7 @@ import { PatientService, PatientResponse } from '../services/patient.service';
 import { ToastService } from '../core/toast.service';
 import { AuthService } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { HospitalScopeUrlService } from '../core/hospital-scope-url.service';
 import { expandRoleEquivalents } from '../core/role-equivalence';
 
@@ -157,6 +158,10 @@ describe('EncountersComponent', () => {
     await TestBed.configureTestingModule({
       imports: [EncountersComponent, TranslateModule.forRoot()],
       providers: [
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: EncounterService, useValue: encounterSpy },
@@ -176,6 +181,25 @@ describe('EncountersComponent', () => {
   });
 
   // QA D912 (#967 review): the row carries no MRN, but its contact details do;
+  it('re-asks for the write capabilities when the list loads or is refreshed', () => {
+    const refresh = spyOn(TestBed.inject(ActingCapabilitiesService), 'refresh');
+    component.loadEncounters();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides encounter note and sensitivity writes when the hospital capability is absent', () => {
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+    const fixture = TestBed.createComponent(EncountersComponent);
+    fixture.componentInstance.selectedEncounter.set(mockEncounter());
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-testid="encounter-sensitivity"]')).toBeNull();
+    expect(host.querySelector('[data-testid="addendum-current-entry"]')).toBeNull();
+    expect(host.querySelector('[title="ENCOUNTERS.ADD_NOTE"]')).toBeNull();
+    fixture.componentInstance.openAddendumForm(null);
+    expect(fixture.componentInstance.showAddendumForm()).toBeFalse();
+  });
+
   // the reopened chip passed an empty email and showed nothing under the name.
   it('r94: every consultation status contributes exactly once to the overview', () => {
     component.encounters.set(

@@ -29,6 +29,7 @@ import {
 import { PatientResponse } from '../services/patient.service';
 import { PatientPickerComponent } from '../shared/patient-picker/patient-picker.component';
 import { RoleContextService } from '../core/role-context.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { AuthService } from '../auth/auth.service';
 import { ToastService } from '../core/toast.service';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
@@ -75,6 +76,7 @@ type DecisionKind = 'fulfil' | 'deny' | 'cancel';
 export class RoiComponent implements OnInit, OnDestroy {
   private readonly roiService = inject(RoiService);
   private readonly roleCtx = inject(RoleContextService);
+  readonly capabilities = inject(ActingCapabilitiesService);
   private readonly auth = inject(AuthService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
@@ -135,6 +137,8 @@ export class RoiComponent implements OnInit, OnDestroy {
   readonly canExport = computed(
     () =>
       !!this.roleCtx.effectiveHospitalIdForRequest() &&
+      (this.capabilities.canWrite('recordReleaseDecide') ||
+        this.capabilities.canWrite('clinicalWrite')) &&
       this.roleCtx.hasAnyActiveRole(actionRoles('roiRecordPdfExport')),
   );
 
@@ -149,8 +153,10 @@ export class RoiComponent implements OnInit, OnDestroy {
 
   readonly pickerHospitalId = computed(() => this.roleCtx.effectiveHospitalIdForRequest());
   /** Mirrors RoiWorklistController.DECISION_ROLES exactly. */
-  readonly canDecide = computed(() =>
-    this.roleCtx.hasAnyActiveRole(['ROLE_DOCTOR', 'ROLE_HOSPITAL_ADMIN', 'ROLE_SUPER_ADMIN']),
+  readonly canDecide = computed(
+    () =>
+      this.capabilities.canWrite('recordReleaseDecide') &&
+      this.roleCtx.hasAnyActiveRole(['ROLE_DOCTOR', 'ROLE_HOSPITAL_ADMIN', 'ROLE_SUPER_ADMIN']),
   );
 
   readonly truncated = computed(() => this.total() > this.rows().length);
@@ -229,6 +235,7 @@ export class RoiComponent implements OnInit, OnDestroy {
   /* ── intake ── */
 
   openIntake(event?: Event): void {
+    if (!this.capabilities.canWrite('patientRecordWrite')) return;
     this.dialogOpener = (event?.currentTarget as HTMLElement) ?? null;
     this.showIntake.set(true);
     this.selectedPatient.set(null);
@@ -261,6 +268,7 @@ export class RoiComponent implements OnInit, OnDestroy {
   }
 
   submitIntake(): void {
+    if (!this.capabilities.canWrite('patientRecordWrite')) return;
     const patient = this.selectedPatient();
     if (!patient || !this.intakeValid() || this.saving()) return;
     this.saving.set(true);
@@ -293,6 +301,8 @@ export class RoiComponent implements OnInit, OnDestroy {
   /* ── decisions ── */
 
   openDecision(row: RoiRequest, kind: DecisionKind, event?: Event): void {
+    if (kind === 'cancel' ? !this.capabilities.canWrite('patientRecordWrite') : !this.canDecide())
+      return;
     this.dialogOpener = (event?.currentTarget as HTMLElement) ?? null;
     this.deciding.set({ row, kind });
     this.decisionNote.set('');
@@ -313,7 +323,15 @@ export class RoiComponent implements OnInit, OnDestroy {
 
   submitDecision(): void {
     const d = this.deciding();
-    if (!d || !this.decisionValid() || this.saving()) return;
+    if (
+      !d ||
+      (d.kind === 'cancel'
+        ? !this.capabilities.canWrite('patientRecordWrite')
+        : !this.canDecide()) ||
+      !this.decisionValid() ||
+      this.saving()
+    )
+      return;
     this.saving.set(true);
     const note = this.decisionNote().trim() || undefined;
     const call =

@@ -1,5 +1,6 @@
 import { formatLabNumber } from '../shared/lab-value.pipe';
 import { formatDate } from '@angular/common';
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -8,6 +9,7 @@ import { TranslateModule } from '@ngx-translate/core';
 import { LabReleaseWorklistComponent } from './lab-release-worklist';
 import { LabResultResponse } from '../../services/lab.service';
 import { RoleContextService } from '../../core/role-context.service';
+import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
 import { ToastService } from '../../core/toast.service';
 import { AuthService } from '../../auth/auth.service';
 import { expectEmptySubmitRefusal } from '../../testing/form-refusal-behaviour';
@@ -27,6 +29,8 @@ describe('LabReleaseWorklistComponent', () => {
   let httpMock: HttpTestingController;
   let toast: jasmine.SpyObj<ToastService>;
   let scope: RoleContextStub;
+  let canWrite: jasmine.Spy;
+  let refreshCapabilities: jasmine.Spy;
 
   function result(overrides: Partial<LabResultResponse> = {}): LabResultResponse {
     return {
@@ -62,6 +66,8 @@ describe('LabReleaseWorklistComponent', () => {
 
   function setup(roles: string[], superAdmin = false, userId: string | null = null): void {
     scope = roleContextStub({ superAdmin, hospitalId: 'h-1', roles });
+    canWrite = jasmine.createSpy('canWrite').and.returnValue(true);
+    refreshCapabilities = jasmine.createSpy('refresh');
     toast = jasmine.createSpyObj<ToastService>('ToastService', [
       'success',
       'error',
@@ -75,6 +81,10 @@ describe('LabReleaseWorklistComponent', () => {
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: RoleContextService, useValue: scope },
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite, refresh: refreshCapabilities },
+        },
         { provide: ToastService, useValue: toast },
         { provide: AuthService, useValue: { getUserId: () => userId } },
       ],
@@ -125,6 +135,43 @@ describe('LabReleaseWorklistComponent', () => {
     expect(row?.textContent).toContain(formatLabNumber('9.1') + ' g/dL');
     expect(row?.textContent).toContain('g/dL');
     expect(host().querySelector('[data-testid="release-action-result-1"]')).not.toBeNull();
+  });
+
+  it('keeps the queue readable and hides release when the server refuses clinical writes', () => {
+    setup(['ROLE_SUPER_ADMIN'], true);
+    canWrite.and.returnValue(false);
+    fixture.detectChanges();
+    flushWorklist([result()]);
+    expect(host().querySelector('[data-testid="release-read-only"]')).not.toBeNull();
+    expect(host().querySelector('[data-testid="release-action-result-1"]')).toBeNull();
+    component.askRelease(result());
+    expect(component.releaseTarget()).toBeNull();
+  });
+
+  it('re-asks for the write capabilities when the page opens and on Refresh', () => {
+    setup(['ROLE_LAB_SCIENTIST']);
+    fixture.detectChanges();
+    flushWorklist([result()]);
+    expect(refreshCapabilities).toHaveBeenCalledTimes(1);
+    component.refresh();
+    expect(refreshCapabilities).toHaveBeenCalledTimes(2);
+    flushWorklist([result()]);
+  });
+
+  it('closes the release dialog and refuses submission when access changes', () => {
+    setup(['ROLE_LAB_SCIENTIST']);
+    const allowed = signal(true);
+    canWrite.and.callFake(() => allowed());
+    fixture.detectChanges();
+    flushWorklist([result()]);
+    component.askRelease(result());
+    fixture.detectChanges();
+    expect(host().querySelector('[data-testid="release-confirm-modal"]')).not.toBeNull();
+    allowed.set(false);
+    fixture.detectChanges();
+    expect(host().querySelector('[data-testid="release-confirm-modal"]')).toBeNull();
+    component.confirmRelease();
+    httpMock.expectNone('/lab-results/result-1/release');
   });
 
   /**
