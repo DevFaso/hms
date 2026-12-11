@@ -68,4 +68,70 @@ export async function signInAs(page: Page, role: string, baseURL: string): Promi
       },
     }),
   );
+  // Synthetic capabilities for this one-role fixture. The production portal
+  // reads these flags from the server; tests must model that response too.
+  const clinical = [
+    'ROLE_DOCTOR',
+    'ROLE_NURSE',
+    'ROLE_MIDWIFE',
+    'ROLE_SURGEON',
+    'ROLE_RADIOLOGIST',
+    'ROLE_ANESTHESIOLOGIST',
+    'ROLE_PHYSIOTHERAPIST',
+    'ROLE_IMAGING_TECHNICIAN',
+    'ROLE_LAB_SCIENTIST',
+    'ROLE_LAB_TECHNICIAN',
+    'ROLE_LAB_MANAGER',
+    'ROLE_LAB_DIRECTOR',
+    'ROLE_PHARMACIST',
+    'ROLE_PHARMACY_VERIFIER',
+  ].includes(role);
+  await page.route('**/api/me/hospital', (route) =>
+    route.fulfill({
+      json: {
+        id: route.request().headers()['x-hospital-id'] || TEST_ID,
+        name: 'Centre Hospitalier Wend-Panga',
+        capabilities: {
+          clinicalWrite: clinical,
+          moneyWrite: [
+            'ROLE_HOSPITAL_ADMIN',
+            'ROLE_BILLING_SPECIALIST',
+            'ROLE_ACCOUNTANT',
+            'ROLE_CLAIMS_REVIEWER',
+            'ROLE_RECEPTIONIST',
+            'ROLE_PHARMACIST',
+          ].includes(role),
+          dispensingWrite: [
+            'ROLE_HOSPITAL_ADMIN',
+            'ROLE_PHARMACIST',
+            'ROLE_PHARMACY_VERIFIER',
+          ].includes(role),
+          stockWrite: [
+            'ROLE_HOSPITAL_ADMIN',
+            'ROLE_PHARMACIST',
+            'ROLE_PHARMACY_VERIFIER',
+            'ROLE_INVENTORY_CLERK',
+            'ROLE_STORE_MANAGER',
+          ].includes(role),
+          recordReleaseDecide: ['ROLE_DOCTOR', 'ROLE_HOSPITAL_ADMIN'].includes(role),
+          appointmentWrite: [
+            'ROLE_HOSPITAL_ADMIN',
+            'ROLE_STAFF',
+            'ROLE_RECEPTIONIST',
+            'ROLE_DOCTOR',
+            'ROLE_NURSE',
+            'ROLE_MIDWIFE',
+          ].includes(role),
+          patientRecordWrite: [
+            'ROLE_HOSPITAL_ADMIN',
+            'ROLE_RECEPTIONIST',
+            'ROLE_DOCTOR',
+            'ROLE_NURSE',
+            'ROLE_MIDWIFE',
+            'ROLE_BILLING_SPECIALIST',
+          ].includes(role),
+        },
+      },
+    }),
+  );
 }

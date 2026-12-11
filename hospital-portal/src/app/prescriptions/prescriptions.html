@@ -333,15 +333,17 @@
                     <!-- Gap G5 — the prescriber's half of the pharmacist's
                        clarification. Renders only for a doctor on a
                        PENDING_CLARIFICATION row; the component decides. -->
-                    <app-prescription-clarification
-                      mode="PRESCRIBER"
-                      [prescriptionId]="p.id"
-                      [status]="p.status"
-                      [medicationLabel]="p.medicationDisplayName || p.medicationName"
-                      [question]="p.clarificationReason ?? null"
-                      [askedAt]="p.clarificationRequestedAt ?? null"
-                      (changed)="load()"
-                    />
+                    @if (capabilities.canWrite('clinicalWrite')) {
+                      <app-prescription-clarification
+                        mode="PRESCRIBER"
+                        [prescriptionId]="p.id"
+                        [status]="p.status"
+                        [medicationLabel]="p.medicationDisplayName || p.medicationName"
+                        [question]="p.clarificationReason ?? null"
+                        [askedAt]="p.clarificationRequestedAt ?? null"
+                        (changed)="load()"
+                      />
+                    }
                     @if (canDispatchSms(p)) {
                       <button
                         class="action-link"
@@ -353,7 +355,7 @@
                         <span class="material-symbols-outlined">sms</span>
                       </button>
                     }
-                    @if (canHardDelete()) {
+                    @if (canHardDelete(p)) {
                       <button
                         class="action-link delete-link"
                         (click)="confirmDelete(p)"
@@ -1532,7 +1534,7 @@
 }
 
 <!-- ═══ DELETE CONFIRM ═══ -->
-@if (showDeleteConfirm()) {
+@if (showDeleteConfirm() && capabilities.canWrite('clinicalWrite')) {
   <div
     class="modal-backdrop"
     tabindex="-1"
@@ -1577,7 +1579,7 @@
   </div>
 }
 
-@if (showDispatchModal()) {
+@if (showDispatchModal() && capabilities.canWrite('clinicalWrite')) {
   <div
     class="modal-backdrop"
     tabindex="-1"

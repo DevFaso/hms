@@ -42,6 +42,7 @@ import { StaffResponse, StaffService } from '../services/staff.service';
 import { PatientResponse, PatientService } from '../services/patient.service';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { HospitalScopeUrlService } from '../core/hospital-scope-url.service';
 import { isSubmitBlocked } from '../shared/forms/submit-guard.testing';
 
@@ -119,6 +120,7 @@ describe('PrescriptionsComponent — SMS dispatch modal', () => {
     await TestBed.configureTestingModule({
       imports: [PrescriptionsComponent, TranslateModule.forRoot()],
       providers: [
+        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
         // The scope chip pulls in HospitalService, which needs HttpClient.
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -454,6 +456,33 @@ describe('PrescriptionsComponent — SMS dispatch modal', () => {
     ).toBeFalse();
   });
 
+  it('does not dispatch when clinical capability is denied, even from an open dialog', () => {
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+    const target = { id: 'rx-1', status: 'SIGNED' } as PrescriptionResponse;
+    expect(component.canDispatchSms(target)).toBeFalse();
+    component.dispatchTarget.set(target);
+    component.dispatchPharmacyId = 'ph-1';
+    component.dispatchConsent.set({
+      ...emptyPartnerSmsConsent(),
+      freeChoiceStatementRead: true,
+      smsRiskStatementRead: true,
+      patientAgreed: true,
+    });
+    component.submitDispatch();
+    expect(prescriptionService.dispatchSms).not.toHaveBeenCalled();
+  });
+
+  it('offers deletion only for unsigned proposals to an authorised super-admin', () => {
+    const scope = TestBed.inject(RoleContextService);
+    spyOn(scope, 'isSuperAdmin').and.returnValue(true);
+    expect(component['canHardDelete']({ status: 'DRAFT' } as PrescriptionResponse)).toBeTrue();
+    for (const status of ['SIGNED', 'DISPENSED', 'CANCELLED', 'TRANSMISSION_FAILED']) {
+      expect(component['canHardDelete']({ status } as PrescriptionResponse)).toBeFalse();
+    }
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+    expect(component['canHardDelete']({ status: 'DRAFT' } as PrescriptionResponse)).toBeFalse();
+  });
+
   it('does not fire a second dispatch while one is in flight', () => {
     component.dispatchTarget.set({ id: 'rx-1', status: 'SIGNED' } as PrescriptionResponse);
     component.dispatchPharmacyId = 'ph-1';
@@ -524,6 +553,7 @@ describe('PrescriptionsComponent — signing', () => {
     await TestBed.configureTestingModule({
       imports: [PrescriptionsComponent, TranslateModule.forRoot()],
       providers: [
+        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: PrescriptionService, useValue: prescriptionService },
@@ -2011,6 +2041,7 @@ describe('PrescriptionsComponent — pharmacist verification', () => {
     await TestBed.configureTestingModule({
       imports: [PrescriptionsComponent, TranslateModule.forRoot()],
       providers: [
+        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: PrescriptionService, useValue: prescriptionService },
@@ -2498,6 +2529,7 @@ describe('PrescriptionsComponent — prescriber pharmacy visibility (G7/G10/G11)
     await TestBed.configureTestingModule({
       imports: [PrescriptionsComponent, TranslateModule.forRoot()],
       providers: [
+        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: PrescriptionService, useValue: prescriptionService },
@@ -4212,6 +4244,7 @@ describe('PrescriptionsComponent — answering a pharmacist clarification', () =
     await TestBed.configureTestingModule({
       imports: [PrescriptionsComponent, TranslateModule.forRoot()],
       providers: [
+        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: PrescriptionService, useValue: prescriptionService },
@@ -4351,6 +4384,7 @@ describe('PrescriptionsComponent — row actions per role and status (QA D611/D6
     await TestBed.configureTestingModule({
       imports: [PrescriptionsComponent, TranslateModule.forRoot()],
       providers: [
+        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: PrescriptionService, useValue: prescriptionService },
