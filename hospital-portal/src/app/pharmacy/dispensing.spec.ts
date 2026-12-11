@@ -12,6 +12,7 @@ import { OfflineDispenseQueueService } from './offline-dispense-queue.service';
 import { By } from '@angular/platform-browser';
 import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
 import { RoleContextService } from '../core/role-context.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { HttpTestingController } from '@angular/common/http/testing';
 import { BillingDeferralService } from '../services/billing-deferral.service';
 import { PrescriptionClarificationComponent } from '../shared/prescription-clarification/prescription-clarification.component';
@@ -194,6 +195,7 @@ describe('DispensingComponent', () => {
     await TestBed.configureTestingModule({
       imports: [DispensingComponent, TranslateModule.forRoot()],
       providers: [
+        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: PharmacyService, useValue: pharmacySvc },
@@ -213,6 +215,16 @@ describe('DispensingComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('closes the dispense form and refuses submission when the hospital denies dispensing', () => {
+    component.showForm.set(true);
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+    fixture.detectChanges();
+    expect(component.canAct).toBeFalse();
+    expect(fixture.nativeElement.querySelector('[data-testid="dispense-form"]')).toBeNull();
+    component.submitDispense();
+    expect(pharmacySvc.createDispense).not.toHaveBeenCalled();
   });
 
   it('shows a hint instead of a blank selector when no pharmacy exists (QA D59)', () => {
@@ -1691,6 +1703,7 @@ describe('DispensingComponent — refill context on the work queue', () => {
     await TestBed.configureTestingModule({
       imports: [DispensingComponent, TranslateModule.forRoot()],
       providers: [
+        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: PharmacyService, useValue: pharmacySvc },
@@ -1857,6 +1870,7 @@ describe('DispensingComponent — clarification control on the work queue', () =
     await TestBed.configureTestingModule({
       imports: [DispensingComponent, TranslateModule.forRoot()],
       providers: [
+        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: PharmacyService, useValue: pharmacySvc },
@@ -2117,6 +2131,7 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
     await TestBed.configureTestingModule({
       imports: [DispensingComponent, TranslateModule.forRoot()],
       providers: [
+        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: PharmacyService, useValue: pharmacySvc },

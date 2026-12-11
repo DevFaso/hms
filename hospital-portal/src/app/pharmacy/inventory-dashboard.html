@@ -45,7 +45,7 @@
         <span class="material-symbols-outlined" aria-hidden="true">query_stats</span>
         {{ 'NAV.STOCK_CONSUMPTION' | translate }}
       </a>
-      @if (!readsOnly) {
+      @if (!readsOnly()) {
         <button class="btn-primary" (click)="openCreateItem()">
           <span class="material-symbols-outlined">add</span>
           {{ 'PHARMACY.ADD_ITEM' | translate }}
@@ -159,141 +159,143 @@
       </div>
     } @else if (inventoryItems().length > 0) {
       @if (packItem(); as pItem) {
-        <!-- QA D2674 (r65): the pack size, set once; the stock is then counted in units. -->
-        <form
-          class="form-card form-card-accent pack-size-form"
-          data-testid="pack-size-form"
-          appInlineSubForm
-          #packForm="inlineSubForm"
-          (dismissed)="packItem.set(null)"
-          (ngSubmit)="savePackSize()"
-        >
-          <h3>
-            {{ 'PHARMACY_MONEY.PACK.TITLE' | translate: { name: pItem.medicationName ?? '' } }}
-          </h3>
-          <p class="workspace-note">{{ 'PHARMACY_MONEY.PACK.EXPLAIN' | translate }}</p>
-          <div class="pack-size-fields">
-            <div class="field">
-              <label for="packUnit">{{ 'PHARMACY_MONEY.PACK.PACK_UNIT' | translate }}</label>
-              <input
-                id="packUnit"
-                name="packUnit"
-                type="text"
-                maxlength="60"
-                [(ngModel)]="packUnit"
-              />
+        @if (!readsOnly()) {
+          <!-- QA D2674 (r65): the pack size, set once; the stock is then counted in units. -->
+          <form
+            class="form-card form-card-accent pack-size-form"
+            data-testid="pack-size-form"
+            appInlineSubForm
+            #packForm="inlineSubForm"
+            (dismissed)="packItem.set(null)"
+            (ngSubmit)="savePackSize()"
+          >
+            <h3>
+              {{ 'PHARMACY_MONEY.PACK.TITLE' | translate: { name: pItem.medicationName ?? '' } }}
+            </h3>
+            <p class="workspace-note">{{ 'PHARMACY_MONEY.PACK.EXPLAIN' | translate }}</p>
+            <div class="pack-size-fields">
+              <div class="field">
+                <label for="packUnit">{{ 'PHARMACY_MONEY.PACK.PACK_UNIT' | translate }}</label>
+                <input
+                  id="packUnit"
+                  name="packUnit"
+                  type="text"
+                  maxlength="60"
+                  [(ngModel)]="packUnit"
+                />
+              </div>
+              <div class="field">
+                <label for="packUnitsPerPack"
+                  >{{ 'PHARMACY_MONEY.PACK.UNITS_PER_PACK' | translate }} *</label
+                >
+                <input
+                  id="packUnitsPerPack"
+                  name="packUnitsPerPack"
+                  type="number"
+                  min="2"
+                  max="10000"
+                  step="1"
+                  required
+                  appFocusOnRender
+                  [(ngModel)]="packUnitsPerPack"
+                />
+              </div>
+              <div class="field">
+                <label for="packTargetUnit">{{ 'PHARMACY_MONEY.PACK.UNIT' | translate }} *</label>
+                <input
+                  id="packTargetUnit"
+                  name="packTargetUnit"
+                  type="text"
+                  maxlength="60"
+                  required
+                  [placeholder]="'PHARMACY_MONEY.PACK.UNIT_PLACEHOLDER' | translate"
+                  [(ngModel)]="packTargetUnit"
+                />
+              </div>
+              <!-- QA D3400 (r70): said, never guessed; the preview shows what will be multiplied. -->
+              <fieldset class="field pack-size-counted-in" data-server-field="alreadyInUnits">
+                <legend>{{ 'PHARMACY_MONEY.PACK.COUNTED_IN' | translate }} *</legend>
+                <label class="radio-option">
+                  <input
+                    id="packCountedInUnits"
+                    type="radio"
+                    name="packCountedIn"
+                    value="UNITS"
+                    [(ngModel)]="packCountedIn"
+                  />
+                  {{
+                    'PHARMACY_MONEY.PACK.COUNTED_IN_UNITS'
+                      | translate
+                        : {
+                            unit:
+                              packTargetUnit.trim() ||
+                              ('PHARMACY_MONEY.PACK.UNIT_PLACEHOLDER' | translate),
+                          }
+                  }}
+                </label>
+                <label class="radio-option">
+                  <input
+                    id="packCountedInPacks"
+                    type="radio"
+                    name="packCountedIn"
+                    value="PACKS"
+                    [(ngModel)]="packCountedIn"
+                  />
+                  {{
+                    'PHARMACY_MONEY.PACK.COUNTED_IN_PACKS'
+                      | translate
+                        : {
+                            packUnit: packUnit.trim() || pItem.unit || '',
+                            n: packUnitsPerPack ?? '…',
+                          }
+                  }}
+                </label>
+                @if (packCountedIn) {
+                  {{ ' '
+                  }}<small class="field-hint" data-testid="pack-size-preview">{{
+                    'PHARMACY_MONEY.PACK.PREVIEW'
+                      | translate
+                        : {
+                            qty: (packPreview(pItem).qty | countUnit: packTargetUnit.trim()),
+                            threshold: packPreview(pItem).threshold,
+                            order: packPreview(pItem).order,
+                          }
+                  }}</small>
+                }
+              </fieldset>
+              <div class="field pack-size-reason">
+                <label for="packReason">{{ 'PHARMACY_MONEY.PACK.REASON' | translate }} *</label>
+                <input
+                  id="packReason"
+                  name="packReason"
+                  type="text"
+                  maxlength="300"
+                  required
+                  [(ngModel)]="packReason"
+                />
+              </div>
             </div>
-            <div class="field">
-              <label for="packUnitsPerPack"
-                >{{ 'PHARMACY_MONEY.PACK.UNITS_PER_PACK' | translate }} *</label
+            <div class="form-actions">
+              <app-inline-discard-ask [form]="packForm" />
+              <button type="button" class="btn-secondary" (click)="packItem.set(null)">
+                {{ 'COMMON.CANCEL' | translate }}
+              </button>
+              <button
+                type="submit"
+                class="btn-primary"
+                [disabled]="packSaving()"
+                data-testid="pack-size-save"
               >
-              <input
-                id="packUnitsPerPack"
-                name="packUnitsPerPack"
-                type="number"
-                min="2"
-                max="10000"
-                step="1"
-                required
-                appFocusOnRender
-                [(ngModel)]="packUnitsPerPack"
-              />
-            </div>
-            <div class="field">
-              <label for="packTargetUnit">{{ 'PHARMACY_MONEY.PACK.UNIT' | translate }} *</label>
-              <input
-                id="packTargetUnit"
-                name="packTargetUnit"
-                type="text"
-                maxlength="60"
-                required
-                [placeholder]="'PHARMACY_MONEY.PACK.UNIT_PLACEHOLDER' | translate"
-                [(ngModel)]="packTargetUnit"
-              />
-            </div>
-            <!-- QA D3400 (r70): said, never guessed; the preview shows what will be multiplied. -->
-            <fieldset class="field pack-size-counted-in" data-server-field="alreadyInUnits">
-              <legend>{{ 'PHARMACY_MONEY.PACK.COUNTED_IN' | translate }} *</legend>
-              <label class="radio-option">
-                <input
-                  id="packCountedInUnits"
-                  type="radio"
-                  name="packCountedIn"
-                  value="UNITS"
-                  [(ngModel)]="packCountedIn"
-                />
                 {{
-                  'PHARMACY_MONEY.PACK.COUNTED_IN_UNITS'
-                    | translate
-                      : {
-                          unit:
-                            packTargetUnit.trim() ||
-                            ('PHARMACY_MONEY.PACK.UNIT_PLACEHOLDER' | translate),
-                        }
+                  (packCountedIn === 'UNITS'
+                    ? 'PHARMACY_MONEY.PACK.DECLARE'
+                    : 'PHARMACY_MONEY.PACK.SAVE'
+                  ) | translate
                 }}
-              </label>
-              <label class="radio-option">
-                <input
-                  id="packCountedInPacks"
-                  type="radio"
-                  name="packCountedIn"
-                  value="PACKS"
-                  [(ngModel)]="packCountedIn"
-                />
-                {{
-                  'PHARMACY_MONEY.PACK.COUNTED_IN_PACKS'
-                    | translate
-                      : {
-                          packUnit: packUnit.trim() || pItem.unit || '',
-                          n: packUnitsPerPack ?? '…',
-                        }
-                }}
-              </label>
-              @if (packCountedIn) {
-                {{ ' '
-                }}<small class="field-hint" data-testid="pack-size-preview">{{
-                  'PHARMACY_MONEY.PACK.PREVIEW'
-                    | translate
-                      : {
-                          qty: (packPreview(pItem).qty | countUnit: packTargetUnit.trim()),
-                          threshold: packPreview(pItem).threshold,
-                          order: packPreview(pItem).order,
-                        }
-                }}</small>
-              }
-            </fieldset>
-            <div class="field pack-size-reason">
-              <label for="packReason">{{ 'PHARMACY_MONEY.PACK.REASON' | translate }} *</label>
-              <input
-                id="packReason"
-                name="packReason"
-                type="text"
-                maxlength="300"
-                required
-                [(ngModel)]="packReason"
-              />
+              </button>
             </div>
-          </div>
-          <div class="form-actions">
-            <app-inline-discard-ask [form]="packForm" />
-            <button type="button" class="btn-secondary" (click)="packItem.set(null)">
-              {{ 'COMMON.CANCEL' | translate }}
-            </button>
-            <button
-              type="submit"
-              class="btn-primary"
-              [disabled]="packSaving()"
-              data-testid="pack-size-save"
-            >
-              {{
-                (packCountedIn === 'UNITS'
-                  ? 'PHARMACY_MONEY.PACK.DECLARE'
-                  : 'PHARMACY_MONEY.PACK.SAVE'
-                ) | translate
-              }}
-            </button>
-          </div>
-        </form>
+          </form>
+        }
       }
       @if (visibleStock().length === 0) {
         <p class="workspace-note" role="status">{{ 'PHARMACY_DASH.NO_MATCHES' | translate }}</p>
@@ -348,7 +350,7 @@
                               n: (item.unitsPerPack | countUnit: item.unit),
                             }
                     }}</small>
-                  } @else if (!item.controlled) {
+                  } @else if (!item.controlled && !readsOnly()) {
                     <button
                       type="button"
                       class="btn-secondary btn-sm"
@@ -364,7 +366,7 @@
                      part of the row's text, so the column read as empty); the
                      pencil opens the box that changes it. -->
                 <td class="price-cell">
-                  @if (editingPriceId() === item.id) {
+                  @if (canSetPrice() && editingPriceId() === item.id) {
                     <!-- QA D1191 (round 22): Escape SAVED the typed price (the input's
                          (change) fired as Escape destroyed it). The price is saved only on
                          Enter or the Save button; Escape cancels, asking first over a typed
@@ -686,7 +688,7 @@
   }
 
   <!-- Create Inventory Item Modal -->
-  @if (showCreateModal()) {
+  @if (showCreateModal() && !readsOnly()) {
     <div
       class="modal-backdrop"
       (click)="closeCreateModal()"
@@ -805,23 +807,27 @@
 <!-- QA D4181 (r81): declaring an item free of charge, or withdrawing it, asks its reason (kept in the
      price history). Store manager or hospital administrator; the server refuses anybody else. -->
 @if (freeOfChargeFor(); as item) {
-  <app-reason-dialog
-    data-testid="free-of-charge-dialog"
-    [titleKey]="
-      item.freeOfCharge ? 'R81_DISPENSING.FREE.WITHDRAW_TITLE' : 'R81_DISPENSING.FREE.DECLARE_TITLE'
-    "
-    [messageKey]="
-      item.freeOfCharge ? 'R81_DISPENSING.FREE.WITHDRAW_HINT' : 'R81_DISPENSING.FREE.DECLARE_HINT'
-    "
-    [confirmKey]="
-      item.freeOfCharge ? 'R81_DISPENSING.FREE.WITHDRAW' : 'R81_DISPENSING.FREE.DECLARE'
-    "
-    [busy]="freeOfChargeBusy()"
-    (confirmed)="saveFreeOfCharge(item, $event)"
-    (cancelled)="freeOfChargeFor.set(null)"
-  >
-    <p>
-      <strong>{{ item.medicationName }}</strong>
-    </p>
-  </app-reason-dialog>
+  @if (canSetPrice()) {
+    <app-reason-dialog
+      data-testid="free-of-charge-dialog"
+      [titleKey]="
+        item.freeOfCharge
+          ? 'R81_DISPENSING.FREE.WITHDRAW_TITLE'
+          : 'R81_DISPENSING.FREE.DECLARE_TITLE'
+      "
+      [messageKey]="
+        item.freeOfCharge ? 'R81_DISPENSING.FREE.WITHDRAW_HINT' : 'R81_DISPENSING.FREE.DECLARE_HINT'
+      "
+      [confirmKey]="
+        item.freeOfCharge ? 'R81_DISPENSING.FREE.WITHDRAW' : 'R81_DISPENSING.FREE.DECLARE'
+      "
+      [busy]="freeOfChargeBusy()"
+      (confirmed)="saveFreeOfCharge(item, $event)"
+      (cancelled)="freeOfChargeFor.set(null)"
+    >
+      <p>
+        <strong>{{ item.medicationName }}</strong>
+      </p>
+    </app-reason-dialog>
+  }
 }

@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { TranslateModule } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { InventoryDashboardComponent } from './inventory-dashboard';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { StockAdjustmentComponent } from './stock-adjustment';
 import { PharmacyReconciliationComponent } from './pharmacy-reconciliation';
 import { PharmacyService } from '../services/pharmacy.service';
@@ -74,6 +75,7 @@ describe('Inventory pack size (QA D2674)', () => {
     TestBed.configureTestingModule({
       imports: [InventoryDashboardComponent, TranslateModule.forRoot()],
       providers: [
+        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
         provideRouter([]),
         { provide: PharmacyService, useValue: svc },
         { provide: PharmacyMoneyService, useValue: m },
