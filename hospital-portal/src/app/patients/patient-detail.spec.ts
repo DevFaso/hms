@@ -220,6 +220,50 @@ describe('PatientDetailComponent', () => {
     expect(roleContextSpy.scopeToHospital).not.toHaveBeenCalled();
   });
 
+  it('loads the requested vitals tab after a delayed default hospital is resolved', () => {
+    const hospitalId = '11111111-1111-4111-8111-111111111111';
+    const response = new Subject<any>();
+    const route = TestBed.inject(ActivatedRoute);
+    Object.assign(route.snapshot, {
+      queryParamMap: { get: (key: string) => (key === 'tab' ? 'vitals' : null) },
+    });
+    roleContextSpy.isSuperAdmin.and.returnValue(true);
+    roleContextSpy.hasAnyActiveRole.and.returnValue(true);
+    roleContextSpy.effectiveHospitalIdForRequest.and.returnValue(null);
+    roleContextSpy.scopeToHospital.and.callFake(() =>
+      roleContextSpy.effectiveHospitalIdForRequest.and.returnValue(hospitalId),
+    );
+    patientServiceSpy.getById.and.returnValues(response, of({ ...mockPatient, hospitalId }));
+    component.ngOnInit();
+    expect(vitalServiceSpy.getRecent).not.toHaveBeenCalled();
+    response.next({ ...mockPatient, hospitalId });
+    expect(vitalServiceSpy.getRecent).toHaveBeenCalledOnceWith('p1');
+  });
+
+  it('waits for the default hospital before loading a direct encounters tab', () => {
+    const hospitalId = '11111111-1111-4111-8111-111111111111';
+    const response = new Subject<any>();
+    const route = TestBed.inject(ActivatedRoute);
+    Object.assign(route.snapshot, {
+      queryParamMap: { get: (key: string) => (key === 'tab' ? 'encounters' : null) },
+    });
+    roleContextSpy.isSuperAdmin.and.returnValue(true);
+    roleContextSpy.hasAnyActiveRole.and.returnValue(true);
+    roleContextSpy.effectiveHospitalIdForRequest.and.returnValue(null);
+    roleContextSpy.scopeToHospital.and.callFake(() =>
+      roleContextSpy.effectiveHospitalIdForRequest.and.returnValue(hospitalId),
+    );
+    patientServiceSpy.getById.and.returnValues(response, of({ ...mockPatient, hospitalId }));
+    encounterServiceSpy.listForPatient.and.callFake(() => {
+      expect(roleContextSpy.effectiveHospitalIdForRequest()).toBe(hospitalId);
+      return of({ items: [], withheld: false } as any);
+    });
+    component.ngOnInit();
+    expect(encounterServiceSpy.listForPatient).not.toHaveBeenCalled();
+    response.next({ ...mockPatient, hospitalId });
+    expect(encounterServiceSpy.listForPatient).toHaveBeenCalledOnceWith('p1');
+  });
+
   it('QA D998: a chart that does not open here is explained on the page, not a toast and a bounce to the list', () => {
     patientServiceSpy.getById.and.returnValue(
       throwError(() => new HttpErrorResponse({ status: 404, statusText: 'Not Found' })),

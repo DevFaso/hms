@@ -158,6 +158,8 @@ export class PatientDetailComponent implements OnInit {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef, { optional: true });
 
   patient = signal<PatientResponse | null>(null);
+  private refreshTabAfterScope = false;
+  private tabAwaitingPatient = false;
   loading = signal(true);
   activeTab = signal<TabKey>('overview');
 
@@ -410,6 +412,7 @@ export class PatientDetailComponent implements OnInit {
           registeredHospital !== '00000000-0000-0000-0000-000000000000'
         ) {
           this.roleContext.scopeToHospital(registeredHospital);
+          this.refreshTabAfterScope = true;
           void this.router.navigate([], {
             relativeTo: this.route,
             queryParams: { hospitalId: registeredHospital },
@@ -421,6 +424,14 @@ export class PatientDetailComponent implements OnInit {
         }
         this.patient.set(p);
         this.loading.set(false);
+        if (
+          this.tabAwaitingPatient ||
+          (this.refreshTabAfterScope && hospitalId && this.scopedHospitalId() === hospitalId)
+        ) {
+          this.refreshTabAfterScope = false;
+          this.tabAwaitingPatient = false;
+          this.setTab(this.activeTab());
+        }
       },
       error: (err: HttpErrorResponse) => {
         this.loading.set(false);
@@ -860,6 +871,10 @@ export class PatientDetailComponent implements OnInit {
 
   setTab(tab: TabKey): void {
     this.activeTab.set(tab);
+    if (this.roleContext.isSuperAdmin() && this.loading() && !this.scopedHospitalId()) {
+      this.tabAwaitingPatient = true;
+      return;
+    }
     if (
       tab === 'vitals' &&
       this.canViewVitals() &&
