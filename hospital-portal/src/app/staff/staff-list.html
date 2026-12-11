@@ -142,6 +142,22 @@
         </select>
       </div>
 
+      <div class="filter-group">
+        <label class="filter-label" for="staffRole">{{ 'STAFF.ROLE' | translate }}</label>
+        <select
+          id="staffRole"
+          class="filter-select"
+          [(ngModel)]="roleFilter"
+          (ngModelChange)="applyFilter()"
+          data-testid="staff-role-filter"
+        >
+          <option value="">{{ 'COMMON.ALL' | translate }}</option>
+          @for (role of uniqueRoles(); track role) {
+            <option [value]="role">{{ role | roleLabel }}</option>
+          }
+        </select>
+      </div>
+
       @if (activeFilterCount > 0) {
         <button class="clear-filters-btn" (click)="clearFilters()">
           <span class="material-symbols-outlined">filter_alt_off</span>
@@ -206,97 +222,139 @@
   }
 
   @if (!loading() && filtered().length > 0) {
-    <div class="staff-grid">
-      @for (member of filtered(); track member.id) {
-        <div class="staff-card">
-          <div class="staff-avatar">
-            {{ getInitials(member.name) }}
-          </div>
-          <div class="staff-info">
-            <h4>
-              <a class="card-link" [routerLink]="['/staff', member.id]">{{ member.name }}</a>
-            </h4>
-            @if (member.hospitalName) {
-              <p class="staff-dept">
-                <span class="material-symbols-outlined dept-icon">local_hospital</span>
-                {{ member.hospitalName }}
-              </p>
+    <div class="staff-table-wrap">
+      <table class="staff-table" data-testid="staff-table">
+        <thead>
+          <tr>
+            <th scope="col" [attr.aria-sort]="sortAria('name')">
+              <button type="button" class="sort-button" (click)="sortBy('name')">
+                {{ 'STAFF.FULL_NAME' | translate }}
+                @if (sortField() === 'name') {
+                  <span aria-hidden="true">{{ sortDirection() === 'asc' ? '↑' : '↓' }}</span>
+                }
+              </button>
+            </th>
+            <th scope="col" [attr.aria-sort]="sortAria('role')">
+              <button type="button" class="sort-button" (click)="sortBy('role')">
+                {{ 'STAFF.ROLE' | translate }}
+                @if (sortField() === 'role') {
+                  <span aria-hidden="true">{{ sortDirection() === 'asc' ? '↑' : '↓' }}</span>
+                }
+              </button>
+            </th>
+            <th scope="col" [attr.aria-sort]="sortAria('department')">
+              <button type="button" class="sort-button" (click)="sortBy('department')">
+                {{ 'STAFF.DEPARTMENT' | translate }}
+                @if (sortField() === 'department') {
+                  <span aria-hidden="true">{{ sortDirection() === 'asc' ? '↑' : '↓' }}</span>
+                }
+              </button>
+            </th>
+            <th scope="col" [attr.aria-sort]="sortAria('hospital')">
+              <button type="button" class="sort-button" (click)="sortBy('hospital')">
+                {{ 'ENCOUNTERS.HOSPITAL' | translate }}
+                @if (sortField() === 'hospital') {
+                  <span aria-hidden="true">{{ sortDirection() === 'asc' ? '↑' : '↓' }}</span>
+                }
+              </button>
+            </th>
+            <th scope="col">{{ 'COMMON.EMAIL' | translate }}</th>
+            <th scope="col">{{ 'COMMON.STATUS' | translate }}</th>
+            @if (canManageStaff) {
+              <th scope="col">{{ 'COMMON.ACTIONS' | translate }}</th>
             }
-            <p class="staff-role">
-              {{ (member.jobTitle | enumLabel: 'jobTitle') || ('STAFF.TITLE' | translate) }}
-            </p>
-            @if (member.departmentName) {
-              <p class="staff-dept">
-                <span class="material-symbols-outlined dept-icon">domain</span>
-                @if (member.departmentId && canOpenDepartments()) {
+          </tr>
+        </thead>
+        <tbody>
+          @for (member of sortedStaff(); track member.id) {
+            <tr>
+              <td>
+                <a class="card-link" [routerLink]="['/staff', member.id]">{{ member.name }}</a>
+              </td>
+              <td>
+                {{ (member.roleName || member.roleCode | roleLabel) || '—' }}<br /><small>{{
+                  (member.jobTitle | enumLabel: 'jobTitle') || ''
+                }}</small>
+              </td>
+              <td>
+                @if (member.departmentId && member.departmentName && canOpenDepartments()) {
                   <a class="card-link" [routerLink]="['/departments', member.departmentId]">{{
                     member.departmentName
                   }}</a>
                 } @else {
-                  {{ member.departmentName }}
+                  {{ member.departmentName || '—' }}
                 }
-              </p>
-            }
-          </div>
-          <p class="staff-email"><app-email-address [value]="member.email" /></p>
-          <div class="staff-actions-col">
-            <span
-              class="staff-status"
-              [class.active]="member.active"
-              [class.inactive]="!member.active"
-            >
-              <span class="status-dot" [class.active]="member.active" aria-hidden="true"></span>
-              {{ (member.active ? 'COMMON.ACTIVE' : 'COMMON.INACTIVE') | translate }}
-            </span>
-            @if (canManageStaff) {
-              <div class="action-group">
-                <button
-                  class="action-link"
-                  [title]="'COMMON.EDIT' | translate"
-                  [attr.aria-label]="'COMMON.EDIT' | translate"
-                  (click)="openEdit(member)"
+              </td>
+              <td>{{ member.hospitalName || '—' }}</td>
+              <td><app-email-address [value]="member.email" /></td>
+              <td>
+                <span
+                  class="staff-status"
+                  [class.active]="member.active"
+                  [class.inactive]="!member.active"
                 >
-                  <span class="material-symbols-outlined">edit</span>
-                </button>
-                @if (!isOwnCard(member)) {
-                  @if (member.active) {
+                  <span class="status-dot" [class.active]="member.active" aria-hidden="true"></span>
+                  {{ (member.active ? 'COMMON.ACTIVE' : 'COMMON.INACTIVE') | translate }}
+                </span>
+              </td>
+              @if (canManageStaff) {
+                <td>
+                  <div class="action-group">
                     <button
-                      class="action-link danger"
-                      data-test="staff-deactivate"
-                      [title]="'STAFF.DEACTIVATE' | translate"
-                      [attr.aria-label]="'STAFF.DEACTIVATE' | translate"
-                      (click)="confirmDelete(member)"
+                      class="action-link"
+                      [title]="'COMMON.EDIT' | translate"
+                      [attr.aria-label]="'COMMON.EDIT' | translate"
+                      (click)="openEdit(member)"
                     >
-                      <span class="material-symbols-outlined">person_off</span>
+                      <span class="material-symbols-outlined">edit</span>
+                      <span>{{ 'COMMON.EDIT' | translate }}</span>
                     </button>
-                  } @else if (reactivationHref(member); as href) {
-                    <a
-                      class="action-link"
-                      [href]="href"
-                      data-test="staff-reactivate"
-                      [title]="'STAFF.REACTIVATE' | translate"
-                      [attr.aria-label]="'STAFF.REACTIVATE' | translate"
-                    >
-                      <span class="material-symbols-outlined" aria-hidden="true">person_add</span>
-                    </a>
-                  } @else {
-                    <a
-                      class="action-link"
-                      href="/admin-assignments"
-                      [title]="'STAFF.REQUIRES_ASSIGNMENT' | translate"
-                      [attr.aria-label]="'STAFF.REQUIRES_ASSIGNMENT' | translate"
-                    >
-                      <span class="material-symbols-outlined" aria-hidden="true"
-                        >assignment_ind</span
-                      >
-                    </a>
-                  }
-                }
-              </div>
-            }
-          </div>
-        </div>
-      }
+                    @if (!isOwnCard(member)) {
+                      @if (member.active) {
+                        <button
+                          class="action-link danger"
+                          data-test="staff-deactivate"
+                          [title]="'STAFF.DEACTIVATE' | translate"
+                          [attr.aria-label]="'STAFF.DEACTIVATE' | translate"
+                          (click)="confirmDelete(member)"
+                        >
+                          <span class="material-symbols-outlined">person_off</span>
+                          <span>{{ 'STAFF.DEACTIVATE' | translate }}</span>
+                        </button>
+                      } @else if (reactivationHref(member); as href) {
+                        <a
+                          class="action-link"
+                          [href]="href"
+                          data-test="staff-reactivate"
+                          [title]="'STAFF.REACTIVATE' | translate"
+                          [attr.aria-label]="'STAFF.REACTIVATE' | translate"
+                        >
+                          <span class="material-symbols-outlined" aria-hidden="true"
+                            >person_add</span
+                          >
+                          <span>{{ 'STAFF.REACTIVATE' | translate }}</span>
+                        </a>
+                      } @else {
+                        <a
+                          class="action-link"
+                          href="/admin-assignments"
+                          [title]="'STAFF.REQUIRES_ASSIGNMENT' | translate"
+                          [attr.aria-label]="'STAFF.REQUIRES_ASSIGNMENT' | translate"
+                        >
+                          <span class="material-symbols-outlined" aria-hidden="true"
+                            >assignment_ind</span
+                          >
+                          <span>{{ 'STAFF.REQUIRES_ASSIGNMENT' | translate }}</span>
+                        </a>
+                      }
+                    }
+                  </div>
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
     </div>
   }
 

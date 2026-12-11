@@ -28,6 +28,7 @@ import { AuthService } from '../auth/auth.service';
 import { PluralPipe } from '../shared/i18n/plural';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
+import { RoleLabelPipe } from '../shared/pipes/role-label.pipe';
 import { localDateString } from '../shared/date-utils';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
@@ -68,6 +69,7 @@ function canonicalJobTitle(title: string | null | undefined): string {
     TranslateModule,
     PluralPipe,
     EnumLabelPipe,
+    RoleLabelPipe,
     ModalDialogDirective,
   ],
   templateUrl: './staff-list.html',
@@ -103,6 +105,52 @@ export class StaffListComponent implements OnInit {
   deptFilter = '';
   employmentTypeFilter = '';
   jobTitleFilter = '';
+  roleFilter = '';
+  readonly sortField = signal<'name' | 'role' | 'department' | 'hospital'>('name');
+  readonly sortDirection = signal<'asc' | 'desc'>('asc');
+  readonly sortedStaff = computed(() => {
+    const field = this.sortField();
+    const value = (s: StaffResponse) =>
+      field === 'role'
+        ? s.roleName || s.roleCode || ''
+        : field === 'department'
+          ? s.departmentName || ''
+          : field === 'hospital'
+            ? s.hospitalName || ''
+            : s.name || '';
+    const direction = this.sortDirection() === 'asc' ? 1 : -1;
+    return [...this.filtered()].sort(
+      (a, b) => direction * value(a).localeCompare(value(b), undefined, { sensitivity: 'base' }),
+    );
+  });
+  readonly uniqueRoles = computed(() =>
+    [
+      ...new Set(
+        this.staff()
+          .map((s) => s.roleCode || s.roleName)
+          .filter((v): v is string => !!v),
+      ),
+    ].sort(),
+  );
+
+  sortBy(field: 'name' | 'role' | 'department' | 'hospital'): void {
+    if (this.sortField() === field)
+      this.sortDirection.update((value) => (value === 'asc' ? 'desc' : 'asc'));
+    else {
+      this.sortField.set(field);
+      this.sortDirection.set('asc');
+    }
+  }
+
+  sortAria(
+    field: 'name' | 'role' | 'department' | 'hospital',
+  ): 'ascending' | 'descending' | 'none' {
+    return this.sortField() !== field
+      ? 'none'
+      : this.sortDirection() === 'asc'
+        ? 'ascending'
+        : 'descending';
+  }
   /** QA D4319: a list that spans hospitals is narrowed to one, and to active or deactivated staff. */
   hospitalFilter = '';
   statusFilter: '' | 'ACTIVE' | 'INACTIVE' = '';
@@ -342,6 +390,8 @@ export class StaffListComponent implements OnInit {
       const wanted = canonicalJobTitle(this.jobTitleFilter);
       result = result.filter((s) => canonicalJobTitle(s.jobTitle) === wanted);
     }
+    if (this.roleFilter)
+      result = result.filter((s) => (s.roleCode || s.roleName) === this.roleFilter);
     if (term) {
       result = result.filter(
         (s) =>
@@ -360,13 +410,21 @@ export class StaffListComponent implements OnInit {
     this.deptFilter = '';
     this.employmentTypeFilter = '';
     this.jobTitleFilter = '';
+    this.roleFilter = '';
     this.hospitalFilter = '';
     this.statusFilter = '';
     this.applyFilter();
   }
 
   get activeFilterCount(): number {
-    return [this.deptFilter, this.employmentTypeFilter, this.jobTitleFilter].filter(Boolean).length;
+    return [
+      this.deptFilter,
+      this.employmentTypeFilter,
+      this.jobTitleFilter,
+      this.roleFilter,
+      this.hospitalFilter,
+      this.statusFilter,
+    ].filter(Boolean).length;
   }
 
   uniqueDepartments = computed(() =>
