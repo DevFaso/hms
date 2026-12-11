@@ -57,18 +57,20 @@
             : ('PHARMACY.OFFLINE_PENDING_MANY' | translate)
         }}
       </span>
-      <button
-        type="button"
-        class="btn-sm btn-primary"
-        [disabled]="syncing()"
-        (click)="replayQueue()"
-        data-testid="offline-sync-now"
-      >
-        @if (syncing()) {
-          <span class="spinner" aria-hidden="true"></span>
-        }
-        {{ 'PHARMACY.OFFLINE_SYNC_NOW' | translate }}
-      </button>
+      @if (canAct) {
+        <button
+          type="button"
+          class="btn-sm btn-primary"
+          [disabled]="syncing()"
+          (click)="replayQueue()"
+          data-testid="offline-sync-now"
+        >
+          @if (syncing()) {
+            <span class="spinner" aria-hidden="true"></span>
+          }
+          {{ 'PHARMACY.OFFLINE_SYNC_NOW' | translate }}
+        </button>
+      }
     </output>
   }
 
@@ -77,7 +79,7 @@
        "Dispenser", above the queue — it takes the keyboard (its first field),
        keeps Escape to itself (asking first over typed text) and gives focus
        back to the row's button when it closes. -->
-  @if (showForm()) {
+  @if (showForm() && canAct) {
     <div
       class="form-card form-card-accent"
       data-testid="dispense-form"
@@ -526,7 +528,7 @@
   @if (allergyHold(); as hold) {
     <app-allergy-hold-dialog [refusal]="hold" (closed)="allergyHold.set(null)" />
   }
-  @if (readyAction(); as action) {
+  @if (canAct && readyAction(); as action) {
     <!-- QA D1307 class (round 28): opened from a queue row, the form takes the
          keyboard (its first field), keeps Escape to itself and gives focus back
          to the row's button when it closes. -->
@@ -841,7 +843,7 @@
 
   <!-- G13: take a colleague's work-queue claim over (from Take over,
        Dispense or Route on a row someone else is preparing) -->
-  @if (claimAction(); as action) {
+  @if (canAct && claimAction(); as action) {
     <div
       class="form-card form-card-accent"
       role="alertdialog"
@@ -1323,7 +1325,7 @@
          table and kept the focus, so a keyboard or screen-reader user never
          reached the reason. The form takes the keyboard (the reason field),
          keeps Escape to itself, and gives focus back to the row on close. -->
-    @if (cancelWitnessFor()) {
+    @if (canAct && cancelWitnessFor()) {
       <div
         class="form-row"
         data-testid="cancel-witness"
