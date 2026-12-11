@@ -86,6 +86,10 @@ public class PatientNotificationDeliveryAdminService {
         for (Object[] row : repository.countByStatusForHospital(hospitalId)) {
             counts.put(((NotificationDeliveryStatus) row[0]).name(), (Long) row[1]);
         }
+        Map<String, Long> skippedReasons = new LinkedHashMap<>();
+        for (Object[] row : repository.countReasonsForHospital(hospitalId, NotificationDeliveryStatus.SKIPPED)) {
+            skippedReasons.put(row[0] == null ? "UNSPECIFIED" : (String) row[0], (Long) row[1]);
+        }
 
         // QA r73 D3700: a refusal recorded at another hospital is shown without its recorder's name or id.
         ConsentRecorderLabels.Labels labels = recorderLabels.forStaffViewer(rows.getContent().stream()
@@ -99,6 +103,7 @@ public class PatientNotificationDeliveryAdminService {
             .size(rows.getSize())
             .totalElements(rows.getTotalElements())
             .countsByStatus(counts)
+            .skippedCountsByReason(skippedReasons)
             .build();
     }
 

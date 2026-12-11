@@ -28,6 +28,17 @@
         </li>
       }
     </ul>
+    @if (skippedReasons().length) {
+      <div class="filter-hidden" data-testid="pn-skipped-reasons">
+        <strong>{{ 'PATIENT_NOTIFICATIONS.SKIPPED_REASONS' | translate }}</strong>
+        @for (reason of skippedReasons(); track reason.code) {
+          <span>{{ reason.key | translate }} : {{ reason.count }}</span>
+        }
+        <button type="button" class="btn-link" (click)="setStatusFilter('SKIPPED')">
+          {{ 'PATIENT_NOTIFICATIONS.SHOW_SKIPPED' | translate }}
+        </button>
+      </div>
+    }
   }
 
   <div class="filter-bar">

@@ -276,4 +276,17 @@ describe('PatientNotificationsComponent', () => {
         ?.getAttribute('href'),
     ).toContain('/patients/');
   });
+
+  it('shows hospital-wide skipped-reason counts supplied by the server and filters to skipped', () => {
+    const page = pageOf([delivery({})]);
+    page.skippedCountsByReason = { RECIPIENT_UNVERIFIED: 440 };
+    setup(page);
+    const summary = (fixture.nativeElement as HTMLElement).querySelector(
+      '[data-testid="pn-skipped-reasons"]',
+    );
+    expect(summary?.textContent).toContain('440');
+    expect(summary?.textContent).toContain('PATIENT_NOTIFICATIONS.ERROR.RECIPIENT_UNVERIFIED');
+    (summary?.querySelector('button') as HTMLButtonElement).click();
+    expect(service.search).toHaveBeenCalledWith('SKIPPED', 0, 25);
+  });
 });

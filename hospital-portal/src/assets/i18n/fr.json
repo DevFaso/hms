@@ -16489,6 +16489,9 @@
     "SEARCH_EXACT_TOGGLE": "Chercher seulement par identifiant national"
   },
   "PATIENT_NOTIFICATIONS": {
+    "UNSPECIFIED_REASON": "Motif non renseigné",
+    "SKIPPED_REASONS": "Motifs des notifications non envoyées",
+    "SHOW_SKIPPED": "Afficher les notifications non envoyées",
     "VERIFY_CONTACT": "Vérifier les coordonnées du patient",
     "TITLE": "Notifications aux patients",
     "SUBTITLE": "SMS et e-mails envoyés à vos patients : rendez-vous, résultats, pharmacie et factures. Un envoi en échec peut être relancé. « Non envoyé » avec le motif « Le patient a désactivé ce canal » est un choix du patient.",
