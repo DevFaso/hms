@@ -688,7 +688,7 @@
   }
 
   <!-- Create Inventory Item Modal -->
-  @if (showCreateModal() && !readsOnly()) {
+  @if (!readsOnly() && showCreateModal()) {
     <div
       class="modal-backdrop"
       (click)="closeCreateModal()"
