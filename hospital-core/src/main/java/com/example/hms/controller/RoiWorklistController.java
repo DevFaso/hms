@@ -41,7 +41,8 @@ import java.util.UUID;
 public class RoiWorklistController {
 
     private static final String DECISION_ROLES =
-        "hasAnyAuthority('ROLE_DOCTOR','ROLE_HOSPITAL_ADMIN','ROLE_SUPER_ADMIN')";
+        "T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, "
+            + "'DOCTOR','HOSPITAL_ADMIN')";
 
     private final RoiRequestService roiService;
 
@@ -81,6 +82,7 @@ public class RoiWorklistController {
     @PutMapping("/{requestId}/cancel")
     @Operation(summary = "Cancel a pending request",
         description = "For requests withdrawn by the requester or logged in error.")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'RECEPTIONIST','NURSE','MIDWIFE','DOCTOR','HOSPITAL_ADMIN')")
     public ResponseEntity<RoiRequestResponseDTO> cancel(
         @PathVariable UUID requestId,
         @Valid @RequestBody RoiDecisionDTO decision) {

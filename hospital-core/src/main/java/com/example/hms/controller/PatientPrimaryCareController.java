@@ -45,7 +45,7 @@ public class PatientPrimaryCareController {
 
     @Operation(summary = "Assign a PCP to a patient")
     @PostMapping("/patients/{patientId}/primary-care")
-    @PreAuthorize("hasAuthority('ROLE_HOSPITAL_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN')")
     public ResponseEntity<PatientPrimaryCareResponseDTO> assign(
         @PathVariable UUID patientId,
         @Valid @RequestBody PatientPrimaryCareRequestDTO request) {
@@ -68,7 +68,7 @@ public class PatientPrimaryCareController {
 
     @Operation(summary = "Update a PCP link")
     @PutMapping("/primary-care/{pcpId}")
-    @PreAuthorize("hasAuthority('ROLE_HOSPITAL_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN')")
     public ResponseEntity<PatientPrimaryCareResponseDTO> update(
         @PathVariable UUID pcpId,
         @Valid @RequestBody PatientPrimaryCareRequestDTO request) {
@@ -77,7 +77,7 @@ public class PatientPrimaryCareController {
 
     @Operation(summary = "End a PCP link (set endDate, mark not current)")
     @PatchMapping("/primary-care/{pcpId}/end")
-    @PreAuthorize("hasAuthority('ROLE_HOSPITAL_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN')")
     public ResponseEntity<PatientPrimaryCareResponseDTO> end(
         @PathVariable UUID pcpId,
         @RequestParam(required = false) LocalDate endDate) {
@@ -86,7 +86,7 @@ public class PatientPrimaryCareController {
 
     @Operation(summary = "Delete a PCP link")
     @DeleteMapping("/primary-care/{pcpId}")
-    @PreAuthorize("hasAuthority('ROLE_HOSPITAL_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN')")
     public ResponseEntity<Void> delete(@PathVariable UUID pcpId) {
         service.deletePrimaryCare(pcpId);
         return ResponseEntity.noContent().build();

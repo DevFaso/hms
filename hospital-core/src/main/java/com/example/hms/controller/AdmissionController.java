@@ -100,7 +100,7 @@ public class AdmissionController {
     @PostMapping("/{admissionId}/assign-bed")
     // Policy rule 2 (2026-11-20, provisional): a midwife assigns the beds and cots of maternity
     // wards (and a NICU cot for a newborn, with a physician's task); MidwifeNewbornCare refuses the rest.
-    @PreAuthorize("hasAnyAuthority('ROLE_DOCTOR', 'ROLE_NURSE', 'ROLE_MIDWIFE', 'ROLE_SUPER_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'DOCTOR','NURSE','MIDWIFE')")
     @Operation(summary = "Assign a bed", description = "Assign a structured bed to an admission; releases any previously held bed. "
         + "A midwife assigns maternity-ward beds and cots only.")
     public ResponseEntity<AdmissionResponseDTO> assignBed(
@@ -111,7 +111,7 @@ public class AdmissionController {
     }
 
     @DeleteMapping("/{admissionId}/bed")
-    @PreAuthorize("hasAnyAuthority('ROLE_DOCTOR', 'ROLE_NURSE', 'ROLE_MIDWIFE', 'ROLE_SUPER_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'DOCTOR','NURSE','MIDWIFE')")
     @com.example.hms.security.audit.WriteAudited(skip = true,
         reason = "AdmissionServiceImpl.unassignBed audits the release with its reason (ADMISSION_BED_RELEASED, QA D1100)")
     @Operation(summary = "Unassign the bed",
