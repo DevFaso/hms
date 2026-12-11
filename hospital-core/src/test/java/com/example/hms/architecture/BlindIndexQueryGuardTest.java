@@ -2,6 +2,7 @@ package com.example.hms.architecture;
 
 import com.example.hms.model.Patient;
 import com.example.hms.repository.PatientRepository;
+import com.example.hms.security.EncryptedIdentifierConverter;
 import com.example.hms.testsupport.SourceScan;
 import jakarta.persistence.Entity;
 import org.junit.jupiter.api.DisplayName;
@@ -64,21 +65,29 @@ class BlindIndexQueryGuardTest {
     private static final Path MAIN = Paths.get("src/main/java/com/example/hms");
     private static final Path MIGRATIONS = Paths.get("src/main/resources/db/migration");
 
-    /** The patient attributes that are indexed, and their columns. */
+    /**
+     * The patient attributes stored through {@code EncryptedIdentifierConverter}, and their columns: the
+     * name, phone and e-mail attributes (indexed) and the place attributes (encrypted, never looked up).
+     * Exactly the attributes {@code Patient} maps through that converter
+     * ({@link #theScanCoversEveryEncryptedPatientAttribute}).
+     */
     private static final Map<String, String> IDENTIFIERS = Map.of(
         "firstName", "first_name",
         "middleName", "middle_name",
         "lastName", "last_name",
         "email", "email",
         "phoneNumberPrimary", "phone_number_primary",
-        "phoneNumberSecondary", "phone_number_secondary");
+        "phoneNumberSecondary", "phone_number_secondary",
+        "city", "city",
+        "state", "state",
+        "zipCode", "zip_code");
 
     private static final String ATTRIBUTE = "(" + String.join("|", IDENTIFIERS.keySet()) + ")";
     private static final String COLUMN = "(" + String.join("|", IDENTIFIERS.values()) + ")";
 
     /** The same attributes as a derived query names them; {@code EmailBidx} is the index, not the value. */
     private static final String DERIVED_ATTRIBUTE =
-        "(FirstName|MiddleName|LastName|Email(?!Bidx)|PhoneNumberPrimary|PhoneNumberSecondary)";
+        "(FirstName|MiddleName|LastName|Email(?!Bidx)|PhoneNumberPrimary|PhoneNumberSecondary|City|State|ZipCode)";
 
     /**
      * The column comparisons {@code PatientRepository} keeps for a deployment with no index key. Each is
@@ -116,6 +125,8 @@ class BlindIndexQueryGuardTest {
         "BillingInvoiceRepository", Set.of(
             "plainFindAllWithFilters",
             "plainFindByPatientEmail"),
+        "PatientHospitalRegistrationRepository", Set.of(
+            "plainFindActiveByHospitalIdAndIdentifier"),
         "PrescriptionRepository", Set.of(
             "plainSearchAtHospital",
             "plainSearchAtHospitalInStatuses",
@@ -124,13 +135,6 @@ class BlindIndexQueryGuardTest {
             "plainSearchWorkQueue",
             "plainSearchWorkQueueClaimedBy",
             "plainSearchWorkQueueUnclaimed"));
-
-    /**
-     * Queries of other repositories that still compare a patient's name, phone number or e-mail
-     * address through an association, each with the change that moves it to the indexes. Exact: a
-     * query fixed is removed from here, and a new one is not added.
-     */
-    private static final Map<String, String> PENDING_QUERIES = pendingQueries();
 
     /**
      * Criteria paths and sorts on one of those attribute names, by file and count. The names are shared
@@ -155,21 +159,14 @@ class BlindIndexQueryGuardTest {
         "security/rotation/IdentifierIndexRebuildService.java",
             "the rebuild run, compare-and-swap on the values the entries were made from");
 
-    private static Map<String, String> pendingQueries() {
-        Map<String, String> pending = new TreeMap<>();
-        String recordNumber = "the record-number index (registrations)";
-        pending.put("PatientHospitalRegistrationRepository#findActiveByHospitalIdAndIdentifier", recordNumber);
-        pending.put("PatientHospitalRegistrationRepository#findPatientsRegisteredInMultipleHospitals", recordNumber);
-        return pending;
-    }
-
     private static Map<String, Integer> pendingCriteria() {
         Map<String, Integer> pending = new TreeMap<>();
         // The account's name and e-mail address, for the rows its index has not reached: every account
         // search goes through this one class, which finds an indexed row through its entries and tokens.
         pending.put("specification/UserIdentifierPredicates.java", 3);
-        // The department's own phone number (not an account's).
-        pending.put("service/DepartmentServiceImpl.java", 2);
+        // The department's own phone number (not an account's), and the hospital's city and state in the
+        // department filters (the names are shared with the patient's encrypted place attributes).
+        pending.put("service/DepartmentServiceImpl.java", 5);
         // The chat picker's sort by name while names are stored readable; in Java once they are encrypted.
         pending.put("service/UserServiceImpl.java", 1);
         return pending;
@@ -261,7 +258,7 @@ class BlindIndexQueryGuardTest {
     // ── Every other repository ────────────────────────────────────────────
 
     @Test
-    @DisplayName("no other repository query compares a patient's name, phone or e-mail, outside the pending list")
+    @DisplayName("no other repository query compares an encrypted patient attribute, outside the plain fallbacks")
     void noOtherRepositoryQueryComparesAPatientIdentifier() throws Exception {
         Map<String, String> found = new TreeMap<>();
         int repositories = 0;
@@ -276,7 +273,7 @@ class BlindIndexQueryGuardTest {
                 }
             }
         }
-        Set<String> listed = new TreeSet<>(PENDING_QUERIES.keySet());
+        Set<String> listed = new TreeSet<>();
         CROSS_ENTITY_PLAIN_FALLBACKS.forEach((repository, fallbacks) ->
             fallbacks.forEach(fallback -> listed.add(repository + "#" + fallback)));
         assertThat(repositories).as("repositories read").isGreaterThan(150);
@@ -284,8 +281,8 @@ class BlindIndexQueryGuardTest {
             .as("repository queries that compare, fold, join or order by a patient's name, phone number or"
                 + " e-mail address through an association. Match the patient through the …Bidx columns"
                 + " or the name search tokens (PatientSearchTerms), or look the patient up through"
-                + " PatientRepository and filter by patient id; a query fixed is removed from"
-                + " PENDING_QUERIES, a fallback that is gone from CROSS_ENTITY_PLAIN_FALLBACKS")
+                + " PatientRepository and filter by patient id; read a name to display as attributes and"
+                + " join it in Java. A fallback that is gone is removed from CROSS_ENTITY_PLAIN_FALLBACKS")
             .containsExactlyInAnyOrderElementsOf(listed);
     }
 
@@ -371,6 +368,62 @@ class BlindIndexQueryGuardTest {
             }
             assertThat(paths).as("plain Criteria paths read in " + file).isEqualTo(PLAIN_CRITERIA.get(file));
         }
+    }
+
+    // ── Statements built in Java (EntityManager, JdbcTemplate) ─────────────
+
+    /**
+     * Files whose statements, built in Java, read an encrypted patient column after {@code FROM} on
+     * purpose, with the reason. Exact: an entry that no longer matches fails, so the list only shrinks.
+     */
+    private static final Map<String, String> JAVA_STATEMENT_READERS = Map.of();
+
+    private static final Pattern TEXT_BLOCK = Pattern.compile("(?s)\"\"\"(.*?)\"\"\"");
+    private static final Pattern STRING_LITERAL = Pattern.compile("\"((?:[^\"\\\\\\n]|\\\\.)*)\"");
+
+    /** The SELECT statements a source spells in its literals, concatenations joined. */
+    static List<String> selectStatements(String source) {
+        List<String> statements = new ArrayList<>();
+        String joined = source.replaceAll("\"\\s*\\+\\s*\"", "");
+        Matcher block = TEXT_BLOCK.matcher(joined);
+        StringBuilder rest = new StringBuilder();
+        int last = 0;
+        while (block.find()) {
+            statements.add(flat(block.group(1)));
+            rest.append(joined, last, block.start());
+            last = block.end();
+        }
+        rest.append(joined.substring(last));
+        Matcher literal = STRING_LITERAL.matcher(rest);
+        while (literal.find()) {
+            statements.add(flat(literal.group(1)));
+        }
+        return statements.stream()
+            .filter(statement -> Pattern.compile("(?i)\\bSELECT\\b.*\\bFROM\\b").matcher(statement).find())
+            .toList();
+    }
+
+    @Test
+    @DisplayName("no statement built in Java compares, folds or orders an encrypted patient column")
+    void noJavaBuiltStatementComparesAnEncryptedPatientAttribute() throws IOException {
+        Map<String, String> found = new TreeMap<>();
+        Set<String> names = patientAssociationNames();
+        for (Path file : javaFiles(MAIN)) {
+            String key = MAIN.relativize(file).toString().replace('\\', '/');
+            if (key.startsWith("repository/") && read(file).contains("org.springframework.data.jpa.repository.Query")) {
+                continue; // the repository queries are read through their annotations, above
+            }
+            for (String statement : selectStatements(SourceScan.stripComments(read(file)))) {
+                if (comparesInJpql(statement, names) || comparesInSql(statement)) {
+                    found.put(key, "");
+                }
+            }
+        }
+        assertThat(found.keySet())
+            .as("statements built in Java (createQuery, JdbcTemplate) that compare, fold, join or order by an"
+                + " encrypted patient column. Match through the …Bidx columns or the name search tokens and"
+                + " order in Java")
+            .containsExactlyInAnyOrderElementsOf(JAVA_STATEMENT_READERS.keySet());
     }
 
     // ── Writes that would bypass the dual write ───────────────────────────
@@ -492,6 +545,10 @@ class BlindIndexQueryGuardTest {
         assertThat(comparesInJpql("SELECT p.firstName, p.lastName FROM Patient p WHERE p.id = :id", names)).isFalse();
         assertThat(comparesInJpql("SELECT p FROM Patient p WHERE p.emailBidx IN :entries", names)).isFalse();
         assertThat(comparesInJpql("SELECT u FROM User u WHERE u.email = :e", names)).isFalse();
+        assertThat(comparesInJpql("SELECT p FROM Patient p WHERE LOWER(p.city) LIKE :c", names)).isTrue();
+        assertThat(comparesInJpql("SELECT new x.Row(CONCAT(TRIM(p.firstName), ' ', p.lastName)) FROM Patient p",
+            names)).isTrue();
+        assertThat(comparesInJpql("SELECT new x.Row(p.id, p.firstName, p.lastName) FROM Patient p", names)).isFalse();
         assertThat(comparesInSql("SELECT * FROM clinical.patients p WHERE lower(p.email) = ?")).isTrue();
         assertThat(comparesInSql("SELECT p.first_name FROM clinical.patients p WHERE p.id = ?")).isFalse();
         assertThat(writesAnIdentifier("UPDATE Patient p SET p.lastName = :n WHERE p.id = :id", true)).isTrue();
@@ -500,12 +557,34 @@ class BlindIndexQueryGuardTest {
         assertThat(Pattern.compile(DERIVED_ATTRIBUTE).matcher("EmailBidxIn").find()).isFalse();
         assertThat(Pattern.compile(DERIVED_ATTRIBUTE).matcher("EmailIgnoreCase").find()).isTrue();
         String criteria = "import jakarta.persistence.criteria.Root; ";
+        assertThat(selectStatements("String q = \"SELECT p FROM Patient p \" + \"WHERE LOWER(p.email) = :e\";"))
+            .containsExactly("SELECT p FROM Patient p WHERE LOWER(p.email) = :e");
+        assertThat(selectStatements("String q = \"\"\"\n SELECT id FROM clinical.patients\n ORDER BY last_name\"\"\";"))
+            .singleElement().satisfies(statement -> assertThat(comparesInSql(statement)).isTrue());
+        assertThat(selectStatements("log.info(\"selected from\")")).isEmpty();
         assertThat(criteriaPathsAndSorts(criteria + "root.get(\"lastName\")")).isEqualTo(1);
         assertThat(criteriaPathsAndSorts(criteria + "static final String EMAIL = \"email\"; x.get(EMAIL); y.get(EMAIL)"))
             .isEqualTo(2);
         assertThat(criteriaPathsAndSorts("Sort.by(Sort.Order.asc(\"patient.lastName\"))")).isEqualTo(1);
         assertThat(criteriaPathsAndSorts(criteria + "root.get(\"createdAt\")")).isZero();
         assertThat(criteriaPathsAndSorts("body.get(\"email\")")).as("a map, not a Criteria path").isZero();
+    }
+
+    @Test
+    @DisplayName("the scan covers every patient attribute stored through the identifier converter")
+    void theScanCoversEveryEncryptedPatientAttribute() {
+        Map<String, String> encrypted = new TreeMap<>();
+        for (Field field : Patient.class.getDeclaredFields()) {
+            jakarta.persistence.Convert convert = field.getAnnotation(jakarta.persistence.Convert.class);
+            if (convert != null && EncryptedIdentifierConverter.class.isAssignableFrom(convert.converter())) {
+                jakarta.persistence.Column column = field.getAnnotation(jakarta.persistence.Column.class);
+                encrypted.put(field.getName(), column == null || column.name().isEmpty() ? field.getName() : column.name());
+            }
+        }
+        assertThat(encrypted)
+            .as("Patient attributes stored through EncryptedIdentifierConverter: a new one is added to IDENTIFIERS"
+                + " (and DERIVED_ATTRIBUTE), so no query compares it")
+            .containsExactlyInAnyOrderEntriesOf(IDENTIFIERS);
     }
 
     // ── The scan ──────────────────────────────────────────────────────────
