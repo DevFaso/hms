@@ -10616,6 +10616,7 @@
     "RESIZE_SIDEBAR_HINT": "Arrastre o use las flechas para cambiar el ancho. Haga doble clic para restablecerlo."
   },
   "SIGNATURES": {
+    "SOURCE_EXPLANATION": "Este registro cuenta las firmas registradas en este módulo. Las firmas de recetas y resultados pueden constar en sus propios registros.",
     "ALGORITHM": "Algoritmo",
     "ALL_REPORT_TYPES": "Todos los tipos de informe",
     "ALL_STATUSES": "Todos los estados",

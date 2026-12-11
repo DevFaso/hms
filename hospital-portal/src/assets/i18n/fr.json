@@ -10616,6 +10616,7 @@
     "RESIZE_SIDEBAR_HINT": "Glissez ou utilisez les flèches pour redimensionner. Double-cliquez pour rétablir la largeur."
   },
   "SIGNATURES": {
+    "SOURCE_EXPLANATION": "Ce registre compte les signatures enregistrées dans ce module. Les signatures des ordonnances et des résultats peuvent être enregistrées dans leurs propres dossiers.",
     "ALGORITHM": "Algorithme",
     "ALL_REPORT_TYPES": "Tous les types de rapport",
     "ALL_STATUSES": "Tous les statuts",
