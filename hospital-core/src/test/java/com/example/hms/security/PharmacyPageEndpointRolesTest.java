@@ -62,10 +62,10 @@ class PharmacyPageEndpointRolesTest {
             // reads and never makes (ClinicalActor.holdsOwnRole); the page hides them.
             // Lane K-W12: stock and claim writes go through a role held at the hospital
             // (ClinicalActor.actsWithOwnRole); a platform administrator reads these pages.
-            Map.entry("inventory-dashboard#createInventoryItem", "@if (!readsOnly) {"),
-            Map.entry("goods-receipt#receiveStock", "@if (!readsOnly) {"),
-            Map.entry("stock-adjustment#receiveStock", "@if (!readsOnly) {"),
-            Map.entry("stock-adjustment#recordTransaction", "@if (!readsOnly) {"),
+            Map.entry("inventory-dashboard#createInventoryItem", "@if (!readsOnly()) {"),
+            Map.entry("goods-receipt#receiveStock", "@if (!readsOnly()) {"),
+            Map.entry("stock-adjustment#receiveStock", "@if (!readsOnly()) {"),
+            Map.entry("stock-adjustment#recordTransaction", "@if (!readsOnly()) {"),
             Map.entry("pharmacy-claims#submitClaim", "@if (!readsOnly && c.claimStatus === 'DRAFT')"),
             Map.entry("dispensing#cancelDispense", "@if (canAct && d.status"),
             Map.entry("dispensing#cancelReady", "@if (!canAct)"),
