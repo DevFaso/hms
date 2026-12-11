@@ -17448,7 +17448,7 @@
       "CHOOSE_ORGANISATION": "Elegir una organización",
       "CURRENT": "Plan en curso:",
       "CURRENT_DETAIL": "{{seats}} licencias, facturación {{period}}, desde el {{since}}",
-      "NO_PLAN": "Esta organización no tiene ningún plan en curso.",
+      "NO_PLAN": "Sin plan activo — acceso completo a todos los módulos.",
       "PLAN": "Plan",
       "CHOOSE_PLAN": "Elegir un plan",
       "SEATS": "Licencias de usuario",

@@ -17448,7 +17448,7 @@
       "CHOOSE_ORGANISATION": "Choose an organization",
       "CURRENT": "Current plan:",
       "CURRENT_DETAIL": "{{seats}} seats, billed {{period}}, since {{since}}",
-      "NO_PLAN": "This organization has no current plan.",
+      "NO_PLAN": "No active plan — full access to all modules.",
       "PLAN": "Plan",
       "CHOOSE_PLAN": "Choose a plan",
       "SEATS": "User seats",
