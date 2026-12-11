@@ -19,7 +19,10 @@ describe('InventoryDashboardComponent savePrice (QA D264)', () => {
     TestBed.configureTestingModule({
       imports: [InventoryDashboardComponent, TranslateModule.forRoot()],
       providers: [
-        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideRouter([]),
         { provide: PharmacyService, useValue: svc },
         { provide: ToastService, useValue: toast },
@@ -105,7 +108,10 @@ describe('InventoryDashboardComponent price column (QA D835)', () => {
     TestBed.configureTestingModule({
       imports: [InventoryDashboardComponent, TranslateModule.forRoot()],
       providers: [
-        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideRouter([]),
         { provide: PharmacyService, useValue: svc },
         {
@@ -141,6 +147,13 @@ describe('InventoryDashboardComponent price column (QA D835)', () => {
     expect(host.querySelector('[data-testid="price-inv-1"]')?.textContent).toContain('25');
     expect(host.querySelector('[data-testid="price-edit-inv-1"]')).toBeNull();
     expect(fixture.componentInstance.canSetPrice()).toBeFalse();
+  });
+
+  it('re-asks for the write capabilities when the stock list is retried', () => {
+    const { fixture } = render(25);
+    const refresh = spyOn(TestBed.inject(ActingCapabilitiesService), 'refresh');
+    fixture.componentInstance.loadStockLevels();
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 
   it('hides stock-changing controls when the selected hospital denies stock writes', () => {
@@ -274,7 +287,10 @@ describe('InventoryDashboardComponent reorder trigger (QA D965)', () => {
     TestBed.configureTestingModule({
       imports: [InventoryDashboardComponent, TranslateModule.forRoot()],
       providers: [
-        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideRouter([]),
         { provide: PharmacyService, useValue: svc },
         {
@@ -318,7 +334,10 @@ describe('Inventory workspace scoped reads', () => {
     TestBed.configureTestingModule({
       imports: [InventoryDashboardComponent, TranslateModule.forRoot()],
       providers: [
-        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideRouter([]),
         { provide: PharmacyService, useValue: svc },
         { provide: RoleContextService, useValue: { hasAnyActiveRoleExactly: () => true } },
@@ -390,7 +409,10 @@ describe('InventoryDashboard expiry day wording', () => {
       TestBed.configureTestingModule({
         imports: [InventoryDashboardComponent, TranslateModule.forRoot()],
         providers: [
-          { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
+          {
+            provide: ActingCapabilitiesService,
+            useValue: { canWrite: () => true, refresh: () => undefined },
+          },
           provideRouter([]),
           { provide: PharmacyService, useValue: {} },
           { provide: ToastService, useValue: {} },
@@ -433,7 +455,10 @@ describe('InventoryDashboardComponent expiry report (QA D4184)', () => {
     TestBed.configureTestingModule({
       imports: [InventoryDashboardComponent, TranslateModule.forRoot()],
       providers: [
-        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideRouter([]),
         { provide: PharmacyService, useValue: svc },
         { provide: ToastService, useValue: jasmine.createSpyObj('ToastService', ['error']) },

@@ -195,7 +195,10 @@ describe('DispensingComponent', () => {
     await TestBed.configureTestingModule({
       imports: [DispensingComponent, TranslateModule.forRoot()],
       providers: [
-        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: PharmacyService, useValue: pharmacySvc },
@@ -215,6 +218,12 @@ describe('DispensingComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('re-asks for the write capabilities when the pharmacies load', () => {
+    const refresh = spyOn(TestBed.inject(ActingCapabilitiesService), 'refresh');
+    component['loadPharmacies']();
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 
   it('closes the dispense form and refuses submission when the hospital denies dispensing', () => {
@@ -1703,7 +1712,10 @@ describe('DispensingComponent — refill context on the work queue', () => {
     await TestBed.configureTestingModule({
       imports: [DispensingComponent, TranslateModule.forRoot()],
       providers: [
-        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: PharmacyService, useValue: pharmacySvc },
@@ -1870,7 +1882,10 @@ describe('DispensingComponent — clarification control on the work queue', () =
     await TestBed.configureTestingModule({
       imports: [DispensingComponent, TranslateModule.forRoot()],
       providers: [
-        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: PharmacyService, useValue: pharmacySvc },
@@ -2131,7 +2146,10 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
     await TestBed.configureTestingModule({
       imports: [DispensingComponent, TranslateModule.forRoot()],
       providers: [
-        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: PharmacyService, useValue: pharmacySvc },

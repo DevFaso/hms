@@ -75,7 +75,10 @@ describe('Inventory pack size (QA D2674)', () => {
     TestBed.configureTestingModule({
       imports: [InventoryDashboardComponent, TranslateModule.forRoot()],
       providers: [
-        { provide: ActingCapabilitiesService, useValue: { canWrite: () => true } },
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideRouter([]),
         { provide: PharmacyService, useValue: svc },
         { provide: PharmacyMoneyService, useValue: m },
