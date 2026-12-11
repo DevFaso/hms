@@ -1,6 +1,16 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
-import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { catchError, distinctUntilChanged, map, of, startWith, switchMap } from 'rxjs';
+import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router } from '@angular/router';
+import {
+  catchError,
+  distinctUntilChanged,
+  filter,
+  fromEvent,
+  map,
+  of,
+  startWith,
+  switchMap,
+} from 'rxjs';
 import { ActingCapabilities, HospitalService } from '../services/hospital.service';
 import { RoleContextService } from './role-context.service';
 
@@ -52,6 +62,22 @@ export class ActingCapabilitiesService {
     ),
     { initialValue: null },
   );
+
+  constructor() {
+    // Every page gated on these flags recovers without its own retry: moving to another page or
+    // the browser coming back online asks again after a failed load.
+    inject(Router, { optional: true })
+      ?.events?.pipe(
+        filter((event) => event instanceof NavigationEnd),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => this.refresh());
+    if (typeof globalThis.addEventListener === 'function') {
+      fromEvent(globalThis, 'online')
+        .pipe(takeUntilDestroyed())
+        .subscribe(() => this.refresh());
+    }
+  }
 
   /**
    * Ask the server again when the last answer for the current scope never came (offline, server
