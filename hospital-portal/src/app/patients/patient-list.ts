@@ -14,7 +14,7 @@ import {
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { Subject, Subscription, debounceTime, takeUntil } from 'rxjs';
 import { PatientService, PatientResponse } from '../services/patient.service';
@@ -62,6 +62,7 @@ export class PatientListComponent implements OnInit, OnDestroy {
   private readonly hospitalService = inject(HospitalService);
   private readonly permissions = inject(PermissionService);
   private readonly roleContext = inject(RoleContextService);
+  private readonly route = inject(ActivatedRoute);
   private readonly destroy$ = new Subject<void>();
   private readonly searchInput$ = new Subject<string>();
 
@@ -223,6 +224,10 @@ export class PatientListComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    const hospitalId = this.route.snapshot.queryParamMap.get('hospitalId');
+    if (this.roleContext.isSuperAdmin() && isHospitalIdShape(hospitalId)) {
+      this.roleContext.scopeToHospital(hospitalId);
+    }
     // Debounce the search input
     this.searchInput$.pipe(debounceTime(300), takeUntil(this.destroy$)).subscribe(() => {
       this.currentPage.set(0);
