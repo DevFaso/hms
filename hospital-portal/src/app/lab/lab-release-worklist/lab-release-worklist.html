@@ -31,6 +31,12 @@
     </div>
   </header>
 
+  @if (!capabilities.canWrite('clinicalWrite')) {
+    <p class="no-action" data-testid="release-read-only">
+      {{ 'LAB_RELEASE.READ_ONLY_CAPABILITY' | translate }}
+    </p>
+  }
+
   <!-- What happened after the last release: the row is gone from the list
        below, which on its own is indistinguishable from nothing having
        happened at all. -->
@@ -239,208 +245,212 @@
        open on a failure and names the refusal, and the row stays in the list.
        Modal nested INSIDE the backdrop — the #442 lesson. -->
   @if (releaseTarget(); as target) {
-    <div
-      class="form-overlay"
-      (click)="cancelRelease()"
-      (keydown.escape)="cancelRelease()"
-      tabindex="-1"
-      data-testid="release-confirm-modal"
-    >
+    @if (canReleaseResult(target)) {
       <div
-        class="form-card"
-        role="dialog"
-        aria-modal="true"
-        appModalDialog
-        (escaped)="cancelRelease()"
-        (keydown.escape)="$event.stopPropagation()"
-        [attr.aria-label]="'LAB_RELEASE.CONFIRM_TITLE' | translate"
-        (click)="$event.stopPropagation()"
+        class="form-overlay"
+        (click)="cancelRelease()"
+        (keydown.escape)="cancelRelease()"
         tabindex="-1"
+        data-testid="release-confirm-modal"
       >
-        <h2>{{ 'LAB_RELEASE.CONFIRM_TITLE' | translate }}</h2>
-        <p>
-          {{
-            'LAB_RELEASE.CONFIRM_BODY'
-              | translate
-                : {
-                    test: target.labTestName,
-                    value: (target.resultValue | labValue: target.resultUnit),
-                    patient: target.patientFullName,
-                  }
-          }}
-        </p>
-        @if (target.components?.length) {
-          <!-- r63 (NFS panels): every component value is released together -->
-          <app-lab-panel-values
-            [components]="target.components"
-            [corrected]="!!target.supersedesResultId"
-          />
-        }
-        @if (isCritical(target)) {
-          <!-- r63 D2305: a critical result is released with the laboratory's call recorded -->
-          <div
-            class="critical-release"
-            role="group"
-            data-testid="release-critical-block"
-            [attr.aria-label]="'LAB_RELEASE.CRITICAL_TITLE' | translate"
-          >
-            <p class="critical-release-title">
-              <span class="material-symbols-outlined" aria-hidden="true">priority_high</span>
-              {{ 'LAB_RELEASE.CRITICAL_TITLE' | translate }}
-            </p>
-            <!-- r65 D2614: who the patient is, checked aloud during the call -->
-            <p class="critical-release-identity" data-testid="release-critical-identity">
-              <strong>{{ target.patientFullName }}</strong>
-              @if (hasPatientIdentity(target)) {
-                ·
-                <ng-container
-                  *ngTemplateOutlet="identity; context: { $implicit: target }"
-                ></ng-container>
+        <div
+          class="form-card"
+          role="dialog"
+          aria-modal="true"
+          appModalDialog
+          (escaped)="cancelRelease()"
+          (keydown.escape)="$event.stopPropagation()"
+          [attr.aria-label]="'LAB_RELEASE.CONFIRM_TITLE' | translate"
+          (click)="$event.stopPropagation()"
+          tabindex="-1"
+        >
+          <h2>{{ 'LAB_RELEASE.CONFIRM_TITLE' | translate }}</h2>
+          <p>
+            {{
+              'LAB_RELEASE.CONFIRM_BODY'
+                | translate
+                  : {
+                      test: target.labTestName,
+                      value: (target.resultValue | labValue: target.resultUnit),
+                      patient: target.patientFullName,
+                    }
+            }}
+          </p>
+          @if (target.components?.length) {
+            <!-- r63 (NFS panels): every component value is released together -->
+            <app-lab-panel-values
+              [components]="target.components"
+              [corrected]="!!target.supersedesResultId"
+            />
+          }
+          @if (isCritical(target)) {
+            <!-- r63 D2305: a critical result is released with the laboratory's call recorded -->
+            <div
+              class="critical-release"
+              role="group"
+              data-testid="release-critical-block"
+              [attr.aria-label]="'LAB_RELEASE.CRITICAL_TITLE' | translate"
+            >
+              <p class="critical-release-title">
+                <span class="material-symbols-outlined" aria-hidden="true">priority_high</span>
+                {{ 'LAB_RELEASE.CRITICAL_TITLE' | translate }}
+              </p>
+              <!-- r65 D2614: who the patient is, checked aloud during the call -->
+              <p class="critical-release-identity" data-testid="release-critical-identity">
+                <strong>{{ target.patientFullName }}</strong>
+                @if (hasPatientIdentity(target)) {
+                  ·
+                  <ng-container
+                    *ngTemplateOutlet="identity; context: { $implicit: target }"
+                  ></ng-container>
+                }
+                @if (target.orderedByName) {
+                  <br />
+                  <span data-testid="release-critical-orderer">{{
+                    'LAB_RELEASE.ORDERED_BY' | translate: { name: target.orderedByName }
+                  }}</span>
+                }
+              </p>
+              <p class="critical-release-hint">{{ 'LAB_RELEASE.CRITICAL_HINT' | translate }}</p>
+              <div class="critical-release-fields">
+                <label class="release-field">
+                  <span>{{ 'LAB_RELEASE.CRITICAL_TO' | translate }} *</span>
+                  <input
+                    type="text"
+                    maxlength="255"
+                    required
+                    id="release-critical-to"
+                    data-testid="release-critical-to"
+                    [value]="criticalTo()"
+                    (input)="criticalTo.set(inputValue($event))"
+                    [placeholder]="'LAB_RELEASE.CRITICAL_TO_PLACEHOLDER' | translate"
+                  />
+                </label>
+                <label class="release-field">
+                  <span>{{ 'LAB_RELEASE.CRITICAL_AT' | translate }} *</span>
+                  <input
+                    type="datetime-local"
+                    required
+                    id="release-critical-at"
+                    data-testid="release-critical-at"
+                    [value]="criticalAt"
+                    (input)="criticalAt = inputValue($event)"
+                  />
+                </label>
+                <label class="release-field">
+                  <span>{{ 'LAB_RELEASE.CRITICAL_READ_BACK' | translate }} *</span>
+                  <input
+                    type="text"
+                    maxlength="255"
+                    required
+                    id="release-critical-read-back"
+                    data-testid="release-critical-read-back"
+                    [value]="criticalReadBack()"
+                    (input)="criticalReadBack.set(inputValue($event))"
+                    [placeholder]="'LAB_RELEASE.CRITICAL_READ_BACK_PLACEHOLDER' | translate"
+                  />
+                </label>
+              </div>
+            </div>
+          }
+          @if (qcOverrideRequired(target)) {
+            <!-- r63 D2304: the test's latest QC run was rejected; a release needs a documented reason.
+               r65 D2613: shown when the dialog opens, naming the run, not after a refused release. -->
+            <div class="qc-override" role="group" data-testid="release-qc-override">
+              @if (target.qcHold; as hold) {
+                <p class="qc-hold-banner" role="note" data-testid="release-qc-hold-banner">
+                  <span class="material-symbols-outlined" aria-hidden="true">block</span>
+                  {{
+                    'LAB_RELEASE.QC_HOLD_BANNER'
+                      | translate
+                        : {
+                            test: target.labTestName,
+                            level: qcLevelKey(hold) | translate,
+                            at: hold.recordedAt ? (hold.recordedAt | serverTime | dateTime) : '—',
+                            by: hold.recordedBy || '—',
+                          }
+                  }}
+                </p>
+              } @else if (qcOverrideNotice(); as notice) {
+                <p class="modal-error" role="alert">{{ notice }}</p>
               }
-              @if (target.orderedByName) {
-                <br />
-                <span data-testid="release-critical-orderer">{{
-                  'LAB_RELEASE.ORDERED_BY' | translate: { name: target.orderedByName }
-                }}</span>
-              }
-            </p>
-            <p class="critical-release-hint">{{ 'LAB_RELEASE.CRITICAL_HINT' | translate }}</p>
-            <div class="critical-release-fields">
               <label class="release-field">
-                <span>{{ 'LAB_RELEASE.CRITICAL_TO' | translate }} *</span>
-                <input
-                  type="text"
-                  maxlength="255"
+                <span>{{ 'LAB_RELEASE.QC_OVERRIDE_REASON' | translate }} *</span>
+                <small>{{ 'CLINICAL_OVERRIDE.MIN_REASON_HINT' | translate }}</small>
+                <textarea
+                  rows="3"
+                  maxlength="2048"
                   required
-                  id="release-critical-to"
-                  data-testid="release-critical-to"
-                  [value]="criticalTo()"
-                  (input)="criticalTo.set(inputValue($event))"
-                  [placeholder]="'LAB_RELEASE.CRITICAL_TO_PLACEHOLDER' | translate"
-                />
-              </label>
-              <label class="release-field">
-                <span>{{ 'LAB_RELEASE.CRITICAL_AT' | translate }} *</span>
-                <input
-                  type="datetime-local"
-                  required
-                  id="release-critical-at"
-                  data-testid="release-critical-at"
-                  [value]="criticalAt"
-                  (input)="criticalAt = inputValue($event)"
-                />
-              </label>
-              <label class="release-field">
-                <span>{{ 'LAB_RELEASE.CRITICAL_READ_BACK' | translate }} *</span>
-                <input
-                  type="text"
-                  maxlength="255"
-                  required
-                  id="release-critical-read-back"
-                  data-testid="release-critical-read-back"
-                  [value]="criticalReadBack()"
-                  (input)="criticalReadBack.set(inputValue($event))"
-                  [placeholder]="'LAB_RELEASE.CRITICAL_READ_BACK_PLACEHOLDER' | translate"
-                />
+                  id="release-qc-override-reason"
+                  data-testid="release-qc-override-reason"
+                  [value]="qcOverrideReason()"
+                  (input)="qcOverrideReason.set(inputValue($event))"
+                ></textarea>
               </label>
             </div>
-          </div>
-        }
-        @if (qcOverrideRequired(target)) {
-          <!-- r63 D2304: the test's latest QC run was rejected; a release needs a documented reason.
-               r65 D2613: shown when the dialog opens, naming the run, not after a refused release. -->
-          <div class="qc-override" role="group" data-testid="release-qc-override">
-            @if (target.qcHold; as hold) {
-              <p class="qc-hold-banner" role="note" data-testid="release-qc-hold-banner">
-                <span class="material-symbols-outlined" aria-hidden="true">block</span>
-                {{
-                  'LAB_RELEASE.QC_HOLD_BANNER'
-                    | translate
-                      : {
-                          test: target.labTestName,
-                          level: qcLevelKey(hold) | translate,
-                          at: hold.recordedAt ? (hold.recordedAt | serverTime | dateTime) : '—',
-                          by: hold.recordedBy || '—',
-                        }
-                }}
-              </p>
-            } @else if (qcOverrideNotice(); as notice) {
-              <p class="modal-error" role="alert">{{ notice }}</p>
-            }
-            <label class="release-field">
-              <span>{{ 'LAB_RELEASE.QC_OVERRIDE_REASON' | translate }} *</span>
-              <small>{{ 'CLINICAL_OVERRIDE.MIN_REASON_HINT' | translate }}</small>
-              <textarea
-                rows="3"
-                maxlength="2048"
-                required
-                id="release-qc-override-reason"
-                data-testid="release-qc-override-reason"
-                [value]="qcOverrideReason()"
-                (input)="qcOverrideReason.set(inputValue($event))"
-              ></textarea>
-            </label>
-          </div>
-        }
-        @if (target.supersedesResultId) {
-          <!-- QA D1016: validating a correction replaces a value already validated -->
-          <p class="self-release-note" role="note" data-testid="release-correction-note">
-            {{ 'LAB_RELEASE.CONFIRM_CORRECTION' | translate }}
-          </p>
-        }
-        <p class="confirm-note">{{ 'LAB_RELEASE.CONFIRM_NOTE' | translate }}</p>
-        @if (target.unitMismatch) {
-          <!-- QA D1092: no range can grade this value; releasing it is a reviewed decision -->
-          <p class="self-release-note" role="note" data-testid="release-ungraded-note">
-            {{ 'LAB_RELEASE.UNGRADED_NOTE' | translate: { unit: target.resultUnit || '—' } }}
-          </p>
-        }
-        @if (target.gradeUnknown) {
-          <!-- QA D1394: the same reviewed release for a comparator that settles no grade -->
-          <p class="self-release-note" role="note" data-testid="release-grade-unknown-note">
-            {{
-              'LAB_RELEASE.GRADE_UNKNOWN_NOTE'
-                | translate: { value: target.resultValue | labValue: target.resultUnit }
-            }}
-          </p>
-        }
-        @if (isSelfRelease(target)) {
-          <p class="self-release-note" role="note" data-testid="self-release-note">
-            {{ 'LAB_RELEASE.SELF_RELEASE_NOTE' | translate }}
-          </p>
-        }
+          }
+          @if (target.supersedesResultId) {
+            <!-- QA D1016: validating a correction replaces a value already validated -->
+            <p class="self-release-note" role="note" data-testid="release-correction-note">
+              {{ 'LAB_RELEASE.CONFIRM_CORRECTION' | translate }}
+            </p>
+          }
+          <p class="confirm-note">{{ 'LAB_RELEASE.CONFIRM_NOTE' | translate }}</p>
+          @if (target.unitMismatch) {
+            <!-- QA D1092: no range can grade this value; releasing it is a reviewed decision -->
+            <p class="self-release-note" role="note" data-testid="release-ungraded-note">
+              {{ 'LAB_RELEASE.UNGRADED_NOTE' | translate: { unit: target.resultUnit || '—' } }}
+            </p>
+          }
+          @if (target.gradeUnknown) {
+            <!-- QA D1394: the same reviewed release for a comparator that settles no grade -->
+            <p class="self-release-note" role="note" data-testid="release-grade-unknown-note">
+              {{
+                'LAB_RELEASE.GRADE_UNKNOWN_NOTE'
+                  | translate: { value: target.resultValue | labValue: target.resultUnit }
+              }}
+            </p>
+          }
+          @if (isSelfRelease(target)) {
+            <p class="self-release-note" role="note" data-testid="self-release-note">
+              {{ 'LAB_RELEASE.SELF_RELEASE_NOTE' | translate }}
+            </p>
+          }
 
-        @if (releaseError(); as message) {
-          <p class="modal-error" role="alert" data-testid="release-confirm-error">{{ message }}</p>
-        }
+          @if (releaseError(); as message) {
+            <p class="modal-error" role="alert" data-testid="release-confirm-error">
+              {{ message }}
+            </p>
+          }
 
-        <div class="modal-actions">
-          <button
-            class="btn-secondary"
-            (click)="cancelRelease()"
-            [disabled]="releasingId() !== null"
-          >
-            {{ 'COMMON.CANCEL' | translate }}
-          </button>
-          <button
-            class="btn-primary"
-            (click)="confirmRelease()"
-            [disabled]="releasingId() !== null"
-            [appSubmitGuard]="criticalCommunicationMissing(target) || qcOverrideMissing()"
-            submitGuardRequired
-            data-testid="release-confirm-submit"
-          >
-            @if (releasingId()) {
-              <span class="material-symbols-outlined spin">progress_activity</span>
-            }
-            {{
-              (isSelfRelease(target) ? 'LAB_RELEASE.SELF_RELEASE_CONFIRM' : 'LAB_RELEASE.RELEASE')
-                | translate
-            }}
-          </button>
+          <div class="modal-actions">
+            <button
+              class="btn-secondary"
+              (click)="cancelRelease()"
+              [disabled]="releasingId() !== null"
+            >
+              {{ 'COMMON.CANCEL' | translate }}
+            </button>
+            <button
+              class="btn-primary"
+              (click)="confirmRelease()"
+              [disabled]="releasingId() !== null"
+              [appSubmitGuard]="criticalCommunicationMissing(target) || qcOverrideMissing()"
+              submitGuardRequired
+              data-testid="release-confirm-submit"
+            >
+              @if (releasingId()) {
+                <span class="material-symbols-outlined spin">progress_activity</span>
+              }
+              {{
+                (isSelfRelease(target) ? 'LAB_RELEASE.SELF_RELEASE_CONFIRM' : 'LAB_RELEASE.RELEASE')
+                  | translate
+              }}
+            </button>
+          </div>
         </div>
       </div>
-    </div>
+    }
   }
 </div>
 

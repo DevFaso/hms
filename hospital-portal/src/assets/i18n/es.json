@@ -5372,6 +5372,7 @@
     "RELEASED_LIST": "Resultados validados"
   },
   "LAB_RELEASE": {
+    "READ_ONLY_CAPABILITY": "La validación no está disponible con su acceso actual o en este hospital.",
     "FLAG_ABNORMAL": "Anormal",
     "TITLE": "Lista de validación",
     "SUBTITLE": "Resultados pendientes de validación por el laboratorio",
