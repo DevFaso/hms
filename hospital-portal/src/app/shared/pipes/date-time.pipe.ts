@@ -1,5 +1,6 @@
 import { formatDate } from '@angular/common';
 import { LOCALE_ID, Pipe, PipeTransform, inject } from '@angular/core';
+import { serverInstant } from '../date-utils';
 
 const DISPLAY_FORMATS = {
   date: 'mediumDate',
@@ -20,7 +21,9 @@ function angularTimezone(value: Date | string | number, timezone?: string): stri
   if (!timezone || !timezone.includes('/')) return timezone;
   // A calendar date is not an instant and must not move to the previous day.
   if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
-  const date = new Date(value);
+  const date =
+    value instanceof Date ? value : typeof value === 'string' ? serverInstant(value) : new Date(0);
+  if (typeof value === 'number') date.setTime(value);
   const offset = new Intl.DateTimeFormat('en-US', {
     timeZone: timezone,
     timeZoneName: 'longOffset',
