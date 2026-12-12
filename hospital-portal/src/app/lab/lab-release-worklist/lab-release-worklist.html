@@ -279,8 +279,10 @@
           </p>
           @if (target.expectedResult) {
             <p role="note" data-testid="release-expected-result">
-              {{ 'LAB_TEST_CONFIG.EXPECTED_RESULT' | translate }}{{ 'COMMON.COLON' | translate }}
-              {{ target.expectedResult }}
+              {{
+                'LAB_TEST_CONFIG.EXPECTED_RESULT_SHORT'
+                  | translate: { value: target.expectedResult }
+              }}
             </p>
           }
           @if (target.components?.length) {
