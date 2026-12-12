@@ -46,7 +46,7 @@ import {
 } from '../services/order-set.service';
 import { HospitalScopeChipComponent } from '../shared/hospital-scope-chip/hospital-scope-chip.component';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
-import { fromServerDateTime, serverInstant, toLocalInputValue } from '../shared/date-utils';
+import { fromServerDateTime, serverInstant } from '../shared/date-utils';
 import { BedService, BedResponse } from '../services/bed.service';
 import { DischargeService, DischargeSummary } from '../services/discharge.service';
 import { PrescriptionService, PrescriptionResponse } from '../services/prescription.service';
@@ -611,9 +611,9 @@ export class AdmissionsComponent implements OnInit {
 
   private admissionTimeEdited = false;
 
-  private selectedHospitalTimeZone(): string {
+  private selectedHospitalTimeZone(hospitalId = this.form.hospitalId): string {
     return usableHospitalTimeZone(
-      this.hospitals().find((h) => h.id === this.form.hospitalId)?.effectiveTimeZone,
+      this.hospitals().find((h) => h.id === hospitalId)?.effectiveTimeZone,
     );
   }
 
@@ -858,8 +858,13 @@ export class AdmissionsComponent implements OnInit {
       roomBed: a.roomBed,
       admissionType: a.admissionType ?? 'ELECTIVE',
       acuityLevel: a.acuityLevel ?? 'MODERATE',
-      // QA D622: the API's UTC wall clock, shown in the user's zone (a date alone left the input blank).
-      admissionDateTime: a.admissionDateTime ? toLocalInputValue(a.admissionDateTime) : '',
+      // The stored UTC instant is displayed in the admission hospital's zone.
+      admissionDateTime: a.admissionDateTime
+        ? hospitalDateTimeInput(
+            serverInstant(a.admissionDateTime),
+            this.selectedHospitalTimeZone(a.hospitalId),
+          )
+        : '',
       chiefComplaint: a.chiefComplaint ?? '',
       admissionNotes: a.admissionNotes,
     };
@@ -912,7 +917,7 @@ export class AdmissionsComponent implements OnInit {
             next: () => this.finishAdmissionSave('ADMISSIONS.CREATED'),
             error: (err: HttpErrorResponse) =>
               this.finishAdmissionSave(
-                err.status >= 400 && err.status < 500
+                err.status >= 400 && err.status < 500 && err.status !== 408
                   ? 'ADMISSIONS.CREATED_WITHOUT_BED'
                   : 'ADMISSIONS.CREATED_BED_UNCONFIRMED',
                 true,
