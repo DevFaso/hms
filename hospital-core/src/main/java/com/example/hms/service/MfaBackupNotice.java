@@ -29,7 +29,7 @@ public class MfaBackupNotice {
             Object[] args = {NotificationLocalizer.date(usedAt.atZone(ZoneOffset.UTC).toLocalDate()),
                 CLOCK.format(usedAt), remaining};
             try {
-                notifications.createNotification(key, args, user.getUsername(), "SECURITY");
+                notifications.createNotification(key, args, user.getUsername(), "MFA_BACKUP_USED");
             } catch (RuntimeException ex) {
                 log.warn("Could not record backup-code notice for account {}: {}", user.getId(), ex.getClass().getSimpleName());
             }

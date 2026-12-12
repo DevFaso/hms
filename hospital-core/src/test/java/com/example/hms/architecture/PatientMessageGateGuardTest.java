@@ -64,6 +64,7 @@ class PatientMessageGateGuardTest {
         entry("IkoddiSmsServiceImpl.java", TRANSPORT),
         // Exempt security and account flows (listed in the D2201 PR body).
         entry("AuthNotificationFacade.java", SECURITY),
+        entry("MfaBackupNotice.java", SECURITY + " (backup-code use alert; no clinical content)"),
         entry("PasswordResetServiceImpl.java", SECURITY),
         entry("UsernameReminderServiceImpl.java", SECURITY),
         entry("OwnEmailChangeService.java", SECURITY),

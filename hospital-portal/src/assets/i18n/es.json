@@ -8535,6 +8535,7 @@
         "SCHEDULED": "Programada"
       },
       "NOTIFICATION_TYPE": {
+        "MFA_BACKUP_USED": "Código de respaldo MFA usado",
         "ADMIN_MESSAGE": "Mensaje de la administración",
         "ANNOUNCEMENT": "Anuncio",
         "APPOINTMENT_REMINDER": "Recordatorio de cita",

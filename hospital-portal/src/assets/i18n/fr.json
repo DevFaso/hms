@@ -8501,6 +8501,7 @@
         "SCHEDULED": "Planifié"
       },
       "NOTIFICATION_TYPE": {
+        "MFA_BACKUP_USED": "Code de secours utilisé",
         "ADMIN_MESSAGE": "Message de l’administration",
         "ANNOUNCEMENT": "Annonce",
         "APPOINTMENT_REMINDER": "Rappel de rendez-vous",

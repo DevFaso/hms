@@ -42,7 +42,7 @@ class MfaBackupNoticeTest {
         new MfaBackupNotice(codes, notifications, email).notifyUsed(user);
 
         var args = ArgumentCaptor.forClass(Object[].class);
-        verify(notifications).createNotification(eq("mfa.backup.notice.app.low"), args.capture(), eq("fictional-user"), eq("SECURITY"));
+        verify(notifications).createNotification(eq("mfa.backup.notice.app.low"), args.capture(), eq("fictional-user"), eq("MFA_BACKUP_USED"));
         org.assertj.core.api.Assertions.assertThat(args.getValue()).hasSize(3);
         org.assertj.core.api.Assertions.assertThat(args.getValue()[0]).isInstanceOf(java.util.Map.class);
         org.assertj.core.api.Assertions.assertThat(args.getValue()[1].toString()).endsWith("UTC");
