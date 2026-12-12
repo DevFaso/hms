@@ -2850,6 +2850,7 @@
     "HOSPITAL_NAME": "Hospital Name",
     "HOSPITAL_NAME_PLACEHOLDER": "Hospital name",
     "INVOICE": "Invoice",
+    "ISSUE_DRAFT": "Issue invoice",
     "INVOICE_DATE": "Invoice Date",
     "INVOICE_NUM": "Invoice Number",
     "LOADING": "Loading invoices...",

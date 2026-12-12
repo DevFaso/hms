@@ -2850,6 +2850,7 @@
     "HOSPITAL_NAME": "Nombre del hospital",
     "HOSPITAL_NAME_PLACEHOLDER": "Nombre del hospital",
     "INVOICE": "Factura",
+    "ISSUE_DRAFT": "Emitir factura",
     "INVOICE_DATE": "Fecha de factura",
     "INVOICE_NUM": "Número de factura",
     "LOADING": "Cargando facturas...",

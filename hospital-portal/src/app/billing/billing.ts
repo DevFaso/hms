@@ -785,6 +785,14 @@ export class BillingComponent implements OnInit {
     this.showModal.set(true);
   }
 
+  /** Prepare the existing edit flow for issue; the user still confirms the save. */
+  openIssue(inv: BillingInvoiceResponse): void {
+    if (!this.canEdit || inv.status !== 'DRAFT') return;
+    this.closeDetail();
+    this.openEdit(inv);
+    this.form.status = 'SENT';
+  }
+
   onPatientPicked(p: PatientResponse | null): void {
     this.formPatient.set(p);
     this.form.patientId = p?.id ?? '';
