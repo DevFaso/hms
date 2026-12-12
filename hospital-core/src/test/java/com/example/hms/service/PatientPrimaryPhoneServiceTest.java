@@ -83,6 +83,23 @@ class PatientPrimaryPhoneServiceTest {
     }
 
     @Test
+    @DisplayName("a desk edit takes the account's other records that carried the same number with it")
+    void theAccountsOtherRecordsFollow() {
+        Patient elsewhere = new Patient();
+        elsewhere.setId(UUID.randomUUID());
+        elsewhere.setUser(account);
+        elsewhere.setPhoneNumberPrimary(OLD);
+        when(users.existsByPhoneNumberInAndIdNot(anyCollection(), eq(account.getId()))).thenReturn(false);
+        when(patients.findAllOfAccount(account.getId())).thenReturn(List.of(patient, elsewhere));
+
+        assertThat(service.writeByStaff(patient, NEW)).isEqualTo(AccountSync.SYNCED);
+
+        assertThat(elsewhere.getPhoneNumberPrimary()).isEqualTo(NEW);
+        verify(patients).save(elsewhere);
+        verify(patients, never()).save(patient);
+    }
+
+    @Test
     @DisplayName("a number another account holds: the record is saved, the account keeps its own, the desk is told")
     void numberOnAnotherAccountLeavesTheAccountAlone() {
         when(users.existsByPhoneNumberInAndIdNot(anyCollection(), eq(account.getId()))).thenReturn(true);

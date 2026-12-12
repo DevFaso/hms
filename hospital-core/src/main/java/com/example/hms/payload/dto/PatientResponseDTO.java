@@ -27,7 +27,10 @@ public class PatientResponseDTO {
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     private Boolean accountPhoneSynced;
 
-    /** PHONE_ON_ANOTHER_ACCOUNT, STAFF_ACCOUNT or NOT_A_SIGN_IN_NUMBER when {@link #accountPhoneSynced} is false. */
+    /**
+     * PHONE_ON_ANOTHER_ACCOUNT, STAFF_ACCOUNT, ACCOUNT_HAS_ITS_OWN_NUMBER or NOT_A_SIGN_IN_NUMBER when
+     * {@link #accountPhoneSynced} is false.
+     */
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     private String accountPhoneSyncIssue;
 

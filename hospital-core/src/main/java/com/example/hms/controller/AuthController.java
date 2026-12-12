@@ -1841,7 +1841,10 @@ public class AuthController {
 
     private static ResponseEntity<Object> badSetup(String key) {
         String message = MessageUtil.resolve(key);
-        if (key.startsWith("account.setup.password.") || key.startsWith("auth.password.")) {
+        // Not the wrong CURRENT password: that one is about the other field.
+        boolean aboutTheNewPassword = !"account.setup.password.current".equals(key)
+            && (key.startsWith("account.setup.password.") || key.startsWith("auth.password."));
+        if (aboutTheNewPassword) {
             // A refusal of the new password names its field, as the reset and the profile change do,
             // so the form shows it under the field beside the stated rules.
             Map<String, Object> body = new java.util.LinkedHashMap<>();

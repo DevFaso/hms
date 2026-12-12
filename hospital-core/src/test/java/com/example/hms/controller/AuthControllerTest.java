@@ -866,7 +866,23 @@ class AuthControllerTest {
 
         completeSetup("{\"newUsername\":\"awa.traore\",\"currentPassword\":\"wrong\",\"newPassword\":\"New#Pass2026\"}")
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("The current password is incorrect."));
+                .andExpect(jsonPath("$.message").value("The current password is incorrect."))
+                // About the current password: never marked on the new-password field.
+                .andExpect(jsonPath("$.field").doesNotExist());
+
+        verify(userService, never()).completeAccountSetup(any(), any(), any());
+    }
+
+    @Test
+    void completeSetup_aRecentlyUsedPasswordIsRefusedOnTheNewPasswordField() throws Exception {
+        forcedInvitee(true, true);
+        currentPasswordAccepted();
+        when(passwordHistoryService.refusesAsReused(any(), eq("Old#Pass2025"))).thenReturn(true);
+
+        completeSetup("{\"newUsername\":\"awa.traore\",\"currentPassword\":\"Temp#Pass1\",\"newPassword\":\"Old#Pass2025\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.field").value("newPassword"))
+                .andExpect(jsonPath("$.fieldErrors.newPassword").isNotEmpty());
 
         verify(userService, never()).completeAccountSetup(any(), any(), any());
     }

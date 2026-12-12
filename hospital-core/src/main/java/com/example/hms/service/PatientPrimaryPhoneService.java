@@ -134,6 +134,8 @@ public class PatientPrimaryPhoneService {
         // converter and the blind-index listener write the encrypted column and its unique entry.
         account.setPhoneNumber(e164);
         users.save(account);
+        // The account's other records (another hospital's) that carried the same number follow it too.
+        followAccount(account, accountPrevious);
         recordAccountPhoneMoved(account.getId(), patient.getId(), previousWasInUse ? accountPrevious : null);
         return AccountSync.SYNCED;
     }

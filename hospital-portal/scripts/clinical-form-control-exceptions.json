@@ -1818,7 +1818,7 @@
     "evidence": [".care-toolbar select"],
     "control": "select"
   },
-  "src/app/reset-password/reset-password.html::input::63ae385c079c93799632::0": {
+  "src/app/reset-password/reset-password.html::input::12293f050d702cd08562::0": {
     "reason": "Existing module-specific control styling supplies padding via .rp-input-wrapper input. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".rp-input-wrapper input"],
     "control": "newPassword"

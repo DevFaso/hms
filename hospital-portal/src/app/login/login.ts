@@ -191,7 +191,7 @@ export class Login implements OnInit, AfterViewInit {
    */
   ngAfterViewInit(): void {
     if (!this.isBrowser) return;
-    if (this.bootstrapMode || this.roleSelectionMode) return;
+    if (this.bootstrapMode || this.roleSelectionMode || this.forgotPasswordMode) return;
     // queueMicrotask defers one tick past Angular's first change-
     // detection cycle so the @ViewChild is populated.
     queueMicrotask(() => this.usernameInput?.nativeElement.focus({ preventScroll: true }));
