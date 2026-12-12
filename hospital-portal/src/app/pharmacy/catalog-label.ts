@@ -129,8 +129,12 @@ export function medicationCatalogLabel(
   const compactName = compact(name);
   const compactStrength = compact(strength);
   let strengthIndex = compactStrength ? compactName.indexOf(compactStrength) : -1;
-  // A numeric fragment after a decimal separator or fraction slash is not a whole strength.
-  while (strengthIndex > 0 && /[\d.,/]/.test(compactName[strengthIndex - 1])) {
+  // A fragment of a decimal, fraction or concentration is not a whole strength.
+  while (
+    strengthIndex >= 0 &&
+    ((strengthIndex > 0 && /[\d.,/]/.test(compactName[strengthIndex - 1])) ||
+      /[\d.,/]/.test(compactName[strengthIndex + compactStrength.length] ?? ''))
+  ) {
     strengthIndex = compactName.indexOf(compactStrength, strengthIndex + 1);
   }
   const hasStrength = strengthIndex >= 0;

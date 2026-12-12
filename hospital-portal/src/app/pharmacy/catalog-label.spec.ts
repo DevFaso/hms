@@ -46,6 +46,23 @@ describe('medication display labels', () => {
     ).toBe('Drug 0.5 mg 5 mg');
   });
 
+  it('does not hide a strength that is only part of a concentration', () => {
+    expect(
+      medicationCatalogLabel(translate, {
+        nameFr: 'Drug 5 mg/mL',
+        strength: '5',
+        strengthUnit: 'mg',
+      }),
+    ).toBe('Drug 5 mg/mL 5 mg');
+    expect(
+      medicationCatalogLabel(translate, {
+        nameFr: 'Drug 5 mg/mL 5 mg',
+        strength: '5',
+        strengthUnit: 'mg',
+      }),
+    ).toBe('Drug 5 mg/mL 5 mg');
+  });
+
   it('keeps distinct numeric strengths at whole-token boundaries', () => {
     expect(medicationDisplayLabel('Drug 1500 mg tablet 500 mg tablet')).toBe(
       'Drug 1500 mg tablet 500 mg tablet',
