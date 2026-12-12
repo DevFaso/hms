@@ -67,7 +67,7 @@ class PasswordChecksCountInLoginBucketGuardTest {
         Map.entry("UserCredentialLifecycleServiceImpl#verifyRecoveryContact", 1),
         // Compares a NEW password with the account's previous hashes (reuse
         // check) after the current one was already verified.
-        Map.entry("PasswordHistoryService#isPasswordReused", 1),
+        Map.entry("PasswordHistoryService#amongTheLast", 1),
         // Compares a NEW password with the account's current hash (the reuse
         // rule) for a caller who already proved the account is theirs: the
         // current password, or a live single-use reset link.

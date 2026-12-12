@@ -692,7 +692,7 @@ class PasswordResetServiceImplTest {
             .expiration(NOW.plusHours(1))
             .build();
         when(tokenRepository.findByTokenHash(hashOf(rawToken))).thenReturn(Optional.of(resetToken));
-        org.mockito.Mockito.doThrow(new com.example.hms.exception.FieldBusinessException(
+        doThrow(new com.example.hms.exception.FieldBusinessException(
                 "newPassword", PasswordHistoryService.REUSED_KEY))
             .when(passwordHistoryService).choose("newPassword", user, "newPassword");
 

@@ -81,6 +81,8 @@ public class UserServiceImpl implements UserService {
     private static final String FIELD_EMAIL = "email";
     private static final String FIELD_PHONE_NUMBER = "phoneNumber";
     private static final String FIELD_USERNAME = "username";
+    private static final String FIELD_PASSWORD = "password";
+    private static final String FIELD_NEW_PASSWORD = "newPassword";
 
 
     /** QA D790: the chat picker's page, wide enough for a hospital's staff and bounded. */
@@ -197,7 +199,7 @@ public class UserServiceImpl implements UserService {
     public UserResponseDTO createUser(UserRequestDTO dto) {
         long existingUsers = userRepository.count();
 
-        String encodedPwd = passwordHistoryService.encodeFirst("password", dto.getPassword(),
+        String encodedPwd = passwordHistoryService.encodeFirst(FIELD_PASSWORD, dto.getPassword(),
                 new com.example.hms.security.PasswordPolicy.Identity(
                     dto.getUsername(), dto.getFirstName(), dto.getLastName(), dto.getEmail(), dto.getPhoneNumber()));
         User user = userMapper.toEntity(dto, encodedPwd);
@@ -280,7 +282,7 @@ public class UserServiceImpl implements UserService {
         User user = new User();
         user.setUsername(request.getUsername());
         user.setEmail(request.getEmail().toLowerCase(Locale.ROOT));
-        com.example.hms.security.PasswordPolicy.require("password", request.getPassword(), new com.example.hms.security.PasswordPolicy.Identity(
+        com.example.hms.security.PasswordPolicy.require(FIELD_PASSWORD, request.getPassword(), new com.example.hms.security.PasswordPolicy.Identity(
                 request.getUsername(), request.getFirstName(), request.getLastName(), request.getEmail(),
                 request.getPhoneNumber()));
         LocalDateTime passwordSetAt = LocalDateTime.now();
@@ -1028,7 +1030,7 @@ public class UserServiceImpl implements UserService {
             rawPassword = generateTempPassword();
             request.setForcePasswordChange(true);
         } else {
-            com.example.hms.security.PasswordPolicy.require("password", rawPassword, new com.example.hms.security.PasswordPolicy.Identity(
+            com.example.hms.security.PasswordPolicy.require(FIELD_PASSWORD, rawPassword, new com.example.hms.security.PasswordPolicy.Identity(
                     u.getUsername(), request.getFirstName(), request.getLastName(), email, phone));
         }
         // Back onto the request so createUserWithRolesAndHospital can hand a
@@ -1183,7 +1185,7 @@ public class UserServiceImpl implements UserService {
         if (rawPassword == null || rawPassword.isBlank()) {
             rawPassword = generateTempPassword();
         } else {
-            com.example.hms.security.PasswordPolicy.require("password", rawPassword, user);
+            com.example.hms.security.PasswordPolicy.require(FIELD_PASSWORD, rawPassword, user);
         }
         request.setPassword(rawPassword);
         LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
@@ -2244,7 +2246,7 @@ public class UserServiceImpl implements UserService {
         // and it differs from the current hash.
         if (hasText(dto.getPassword())
                 && !passwordEncoder.matches(dto.getPassword(), user.getPasswordHash())) {
-            com.example.hms.security.PasswordPolicy.require("password", dto.getPassword(), user);
+            com.example.hms.security.PasswordPolicy.require(FIELD_PASSWORD, dto.getPassword(), user);
             String encoded = passwordEncoder.encode(dto.getPassword());
             LocalDateTime passwordSetAt = LocalDateTime.now();
             // Only an administrator reaches here (a self-edit cannot carry a
@@ -2318,7 +2320,7 @@ public class UserServiceImpl implements UserService {
             throw new com.example.hms.exception.FieldBusinessException("active", MessageUtil.resolve("user.update.self.active"));
         }
         if (hasText(dto.getPassword())) {
-            throw new com.example.hms.exception.FieldBusinessException("password", MessageUtil.resolve("user.update.self.password"));
+            throw new com.example.hms.exception.FieldBusinessException(FIELD_PASSWORD, MessageUtil.resolve("user.update.self.password"));
         }
         if (hasText(dto.getUsername()) && !dto.getUsername().equals(user.getUsername())) {
             throw new com.example.hms.exception.FieldBusinessException(FIELD_USERNAME, MessageUtil.resolve("user.update.self.username"));
@@ -2693,9 +2695,9 @@ public class UserServiceImpl implements UserService {
     public void changeOwnPassword(UUID userId, String newPassword) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException(USER_NOT_FOUND_KEY, userId));
-        com.example.hms.security.PasswordPolicy.require("newPassword", newPassword, user);
+        com.example.hms.security.PasswordPolicy.require(FIELD_NEW_PASSWORD, newPassword, user);
         // Refuses the current password and the last five, sets the hash and remembers it.
-        passwordHistoryService.choose("newPassword", user, newPassword);
+        passwordHistoryService.choose(FIELD_NEW_PASSWORD, user, newPassword);
         userRepository.purgeMobileDevices(user.getId());
         user.setPasswordChangedAt(LocalDateTime.now());
         user.setForcePasswordChange(false);
@@ -2740,9 +2742,9 @@ public class UserServiceImpl implements UserService {
         }
         if (newPassword != null) {
             // Against the username the holder is taking, not the one being replaced.
-            com.example.hms.security.PasswordPolicy.require("newPassword", newPassword, com.example.hms.security.PasswordPolicy.Identity.of(user));
+            com.example.hms.security.PasswordPolicy.require(FIELD_NEW_PASSWORD, newPassword, com.example.hms.security.PasswordPolicy.Identity.of(user));
             // Refuses the temporary password itself and the last five, sets the hash and remembers it.
-            passwordHistoryService.choose("newPassword", user, newPassword);
+            passwordHistoryService.choose(FIELD_NEW_PASSWORD, user, newPassword);
             userRepository.purgeMobileDevices(user.getId());
             user.setPasswordChangedAt(LocalDateTime.now());
             user.setForcePasswordChange(false);

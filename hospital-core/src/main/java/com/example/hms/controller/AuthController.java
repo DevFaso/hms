@@ -85,6 +85,7 @@ import java.util.UUID;
 public class AuthController {
 
     private static final String EMAIL_VERIFICATION_FAILED = "auth.api.emailVerificationFailed";
+    private static final String FIELD_NEW_PASSWORD = "newPassword";
     private static final String BEARER_PREFIX = "Bearer ";
     // QA D911 (re-test 3): the profile shows these as they are; bundle keys.
     private static final String NOT_AUTHENTICATED = "auth.session.notAuthenticated";
@@ -1649,10 +1650,10 @@ public class AuthController {
         }
 
         // Length, common passwords and the account's own name (PasswordPolicy), named so the form marks the field.
-        com.example.hms.security.PasswordPolicy.require("newPassword", request.newPassword(), user);
+        com.example.hms.security.PasswordPolicy.require(FIELD_NEW_PASSWORD, request.newPassword(), user);
         if (request.newPassword().equals(request.currentPassword())) {
             // QA round 29 sweep: named, so the form marks the field.
-            throw new com.example.hms.exception.FieldBusinessException("newPassword", "auth.password.sameAsCurrent");
+            throw new com.example.hms.exception.FieldBusinessException(FIELD_NEW_PASSWORD, "auth.password.sameAsCurrent");
         }
 
         // Refuses the last 5 passwords on the field (T-20; audited), updates the password, clears the
@@ -1849,8 +1850,8 @@ public class AuthController {
             // so the form shows it under the field beside the stated rules.
             Map<String, Object> body = new java.util.LinkedHashMap<>();
             body.put("message", message);
-            body.put("field", "newPassword");
-            body.put("fieldErrors", Map.of("newPassword", message));
+            body.put("field", FIELD_NEW_PASSWORD);
+            body.put("fieldErrors", Map.of(FIELD_NEW_PASSWORD, message));
             return ResponseEntity.badRequest().body(body);
         }
         return ResponseEntity.badRequest().body(new MessageResponse(message));

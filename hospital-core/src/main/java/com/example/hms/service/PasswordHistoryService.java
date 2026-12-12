@@ -58,7 +58,7 @@ public class PasswordHistoryService {
         rememberOutgoing(user);
         String encoded = passwordEncoder.encode(rawPassword);
         user.setPasswordHash(encoded);
-        recordPassword(user.getId(), encoded);
+        remember(user.getId(), encoded);
     }
 
     /**
@@ -84,7 +84,7 @@ public class PasswordHistoryService {
      * {@value #MAX_HISTORY}; a refusal is audited (ids only, never the password).
      */
     public boolean refusesAsReused(User user, String rawPassword) {
-        if (!isCurrent(user, rawPassword) && !isPasswordReused(user.getId(), rawPassword)) {
+        if (!isCurrent(user, rawPassword) && !amongTheLast(user.getId(), rawPassword)) {
             return false;
         }
         auditEventLogService.logEvent(AuditEventRequestDTO.builder()
@@ -110,7 +110,7 @@ public class PasswordHistoryService {
     /** Remembers a new account's first password, once the account is saved and has its id. */
     @Transactional
     public void rememberFirst(UUID userId, String encodedPassword) {
-        recordPassword(userId, encodedPassword);
+        remember(userId, encodedPassword);
     }
 
     /**
@@ -129,6 +129,11 @@ public class PasswordHistoryService {
      */
     @Transactional(readOnly = true)
     public boolean isPasswordReused(UUID userId, String rawPassword) {
+        return amongTheLast(userId, rawPassword);
+    }
+
+    /** The comparison itself, in whatever transaction the caller holds. */
+    private boolean amongTheLast(UUID userId, String rawPassword) {
         List<PasswordHistory> history = repository.findByUserIdOrderByCreatedAtDesc(userId);
         return history.stream()
                 .limit(MAX_HISTORY)
@@ -140,6 +145,11 @@ public class PasswordHistoryService {
      */
     @Transactional
     public void recordPassword(UUID userId, String encodedPassword) {
+        remember(userId, encodedPassword);
+    }
+
+    /** The row and the pruning, in the caller's transaction. */
+    private void remember(UUID userId, String encodedPassword) {
         repository.save(PasswordHistory.builder()
                 .userId(userId)
                 .passwordHash(encodedPassword)
