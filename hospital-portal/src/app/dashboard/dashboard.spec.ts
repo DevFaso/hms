@@ -80,6 +80,7 @@ const DASHBOARD_ROUTES = [
  * assert that quick-action routes and workflow tiles are correct.
  */
 describe('Dashboard navigation & RBAC', () => {
+  let currentFixture: ComponentFixture<DashboardComponent>;
   // canAccessRoute resolves against the router config, and since 2026-08-23 an
   // unresolvable route counts as inaccessible (a tile pointing nowhere is a
   // dead click). Specs therefore run against the REAL route table by default —
@@ -130,6 +131,7 @@ describe('Dashboard navigation & RBAC', () => {
     });
 
     const fixture = TestBed.createComponent(DashboardComponent);
+    currentFixture = fixture;
     const c = fixture.componentInstance;
 
     // Set role flags to match the provided roles
@@ -683,14 +685,41 @@ describe('Dashboard navigation & RBAC', () => {
     load();
     first.next([{ id: 'old', status: 'ORDERED' }]);
     expect(c.imagingTechnicianOrders()).toEqual([]);
-    second.next([{ id: 'new', status: 'IN_PROGRESS' }, { id: 'done', status: 'COMPLETED' }]);
+    second.next([
+      { id: 'new', status: 'IN_PROGRESS' },
+      { id: 'done', status: 'COMPLETED' },
+    ]);
     expect(c.imagingTechnicianOrders().map((o) => o.id)).toEqual(['new']);
     expect(c.imagingTechnicianLoading()).toBeFalse();
   });
 
+  it('renders the imaging worklist after the dashboard finishes loading', () => {
+    const c = createComponent(['ROLE_IMAGING_TECHNICIAN'], ['View Dashboard', 'View Imaging']);
+    currentFixture.detectChanges();
+    c.loading.set(false);
+    c.imagingTechnicianLoading.set(false);
+    c.imagingTechnicianOrders.set([
+      {
+        id: 'study-1',
+        status: 'ORDERED',
+        patientDisplayName: 'Synthetic patient',
+        studyType: 'Chest X-ray',
+      } as never,
+    ]);
+    currentFixture.detectChanges();
+    const worklist = (currentFixture.nativeElement as HTMLElement).querySelector(
+      '[data-testid="imaging-technician-worklist"]',
+    );
+    expect(worklist).not.toBeNull();
+    expect(worklist?.textContent).toContain('Synthetic patient');
+    expect(worklist?.textContent).toContain('Chest X-ray');
+  });
+
   it('shows a load error instead of an empty technician queue after failure', () => {
     const c = createComponent(['ROLE_IMAGING_TECHNICIAN'], ['View Dashboard', 'View Imaging']);
-    spyOn(TestBed.inject(ImagingService), 'getAllOrders').and.returnValue(throwError(() => new Error('offline')));
+    spyOn(TestBed.inject(ImagingService), 'getAllOrders').and.returnValue(
+      throwError(() => new Error('offline')),
+    );
     (c as any).loadImagingTechnicianOrders();
     expect(c.imagingTechnicianError()).toBeTrue();
     expect(c.imagingTechnicianOrders()).toEqual([]);

@@ -224,32 +224,6 @@
       }
     </div>
     <div class="fallback-grid">
-      @if (isImagingTechnician()) {
-        <section class="card" data-testid="imaging-technician-worklist">
-          <div class="card-head">
-            <h2 class="card-title">{{ 'DASHBOARD.IMAGING_WORKLIST' | translate }}</h2>
-            <a class="card-link" [routerLink]="linkFor('/imaging')">{{ 'DASHBOARD.OPEN_IMAGING' | translate }}</a>
-          </div>
-          @if (imagingTechnicianLoading()) {
-            <p>{{ 'DASHBOARD.IMAGING_TECH_LOADING' | translate }}</p>
-          } @else if (imagingTechnicianError()) {
-            <p role="alert">{{ 'DASHBOARD.IMAGING_TECH_ERROR' | translate }}</p>
-            <button type="button" (click)="refreshDashboard()">{{ 'COMMON.RETRY' | translate }}</button>
-          } @else if (imagingTechnicianOrders().length === 0) {
-            <p>{{ 'DASHBOARD.IMAGING_TECH_EMPTY' | translate }}</p>
-          } @else {
-            <div class="schedule-list">
-              @for (order of imagingTechnicianOrders(); track order.id) {
-                <a class="sched-row" [routerLink]="linkFor('/imaging')">
-                  <span class="sched-info"><span class="sched-name">{{ order.patientDisplayName }}</span>
-                    <span class="sched-reason">{{ order.studyType }}</span></span>
-                </a>
-              }
-            </div>
-          }
-        </section>
-      }
-
       @for (i of [1, 2]; track i) {
         <div class="card" style="height: 320px">
           <div class="card-head">
@@ -3517,6 +3491,37 @@
        ══════════════════════════════════════════ -->
   @if (!loading() && activeView() === 'fallback') {
     <div class="fallback-grid">
+      @if (isImagingTechnician()) {
+        <section class="card" data-testid="imaging-technician-worklist">
+          <div class="card-head">
+            <h2 class="card-title">{{ 'DASHBOARD.IMAGING_WORKLIST' | translate }}</h2>
+            <a class="card-link" [routerLink]="linkFor('/imaging')">{{
+              'DASHBOARD.OPEN_IMAGING' | translate
+            }}</a>
+          </div>
+          @if (imagingTechnicianLoading()) {
+            <p>{{ 'DASHBOARD.IMAGING_TECH_LOADING' | translate }}</p>
+          } @else if (imagingTechnicianError()) {
+            <p role="alert">{{ 'DASHBOARD.IMAGING_TECH_ERROR' | translate }}</p>
+            <button type="button" (click)="refreshDashboard()">
+              {{ 'COMMON.RETRY' | translate }}
+            </button>
+          } @else if (imagingTechnicianOrders().length === 0) {
+            <p>{{ 'DASHBOARD.IMAGING_TECH_EMPTY' | translate }}</p>
+          } @else {
+            <div class="schedule-list">
+              @for (order of imagingTechnicianOrders(); track order.id) {
+                <a class="sched-row" [routerLink]="linkFor('/imaging')">
+                  <span class="sched-info"
+                    ><span class="sched-name">{{ order.patientDisplayName }}</span>
+                    <span class="sched-reason">{{ order.studyType }}</span></span
+                  >
+                </a>
+              }
+            </div>
+          }
+        </section>
+      }
       @if (quickActions().length > 0) {
         <section class="card">
           <div class="card-head">
