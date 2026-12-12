@@ -67,6 +67,11 @@ class SelfPayStandingTest {
         assertThat(SelfPayStanding.stands(declaredAt, List.of())).isTrue();
         assertThat(SelfPayStanding.stands(null, List.of())).isFalse();
         assertThat(SelfPayStanding.stands(declaredAt, List.of(earlier, later))).isFalse();
+        // A renewal edits the old row: its later write replaces the declaration too.
+        PatientInsurance renewed = coverage(DAY.minusYears(3), DAY.minusDays(1), true);
+        renewed.setCreatedAt(declaredAt.minusYears(2));
+        renewed.setUpdatedAt(declaredAt.plusMonths(1));
+        assertThat(SelfPayStanding.stands(declaredAt, List.of(renewed))).isFalse();
         assertThat(SelfPayStanding.issueOf(List.of(earlier, later),
             SelfPayStanding.stands(declaredAt, List.of(earlier, later)), DAY)).isEqualTo(SelfPayStanding.EXPIRED_INSURANCE);
     }

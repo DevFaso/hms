@@ -428,7 +428,8 @@ public class ReceptionServiceImpl implements ReceptionService {
             // A coverage in force is billed: « nobody else pays » cannot be recorded next to it.
             throw new com.example.hms.exception.FieldBusinessException("patientId", "reception.selfPay.coverageInForce");
         }
-        if (registration.getSelfPayDeclaredAt() == null) {
+        // A declaration a later coverage replaced no longer stands: declaring again writes a new one.
+        if (!SelfPayStanding.stands(registration.getSelfPayDeclaredAt(), insurances)) {
             registration.setSelfPayDeclaredAt(LocalDateTime.now());
             registration.setSelfPayDeclaredBy(userRepo.findByUsername(actorUsername).map(u -> u.getId()).orElse(null));
             registrationRepo.save(registration);

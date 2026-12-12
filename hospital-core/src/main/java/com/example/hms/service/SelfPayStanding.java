@@ -31,15 +31,20 @@ public final class SelfPayStanding {
     }
 
     /**
-     * Whether a declaration made at {@code declaredAt} still stands: a coverage recorded after it replaced it, so
-     * the day that coverage lapses the patient is an expired insurance again, not silently self-pay.
+     * Whether a declaration made at {@code declaredAt} still stands: a coverage recorded or renewed (any later
+     * write of its row) after it replaced it, so the day that coverage lapses the patient is an expired insurance
+     * again, not silently self-pay. The desk declares again if that is still the case.
      */
     public static boolean stands(LocalDateTime declaredAt, List<PatientInsurance> insurances) {
         if (declaredAt == null) {
             return false;
         }
         return insurances == null || insurances.stream()
-                .noneMatch(i -> i.getCreatedAt() != null && i.getCreatedAt().isAfter(declaredAt));
+                .noneMatch(i -> writtenAfter(i.getCreatedAt(), declaredAt) || writtenAfter(i.getUpdatedAt(), declaredAt));
+    }
+
+    private static boolean writtenAfter(LocalDateTime written, LocalDateTime declaredAt) {
+        return written != null && written.isAfter(declaredAt);
     }
 
     public static boolean hasCoverageInForce(List<PatientInsurance> insurances, LocalDate day) {

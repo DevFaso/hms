@@ -1142,6 +1142,29 @@ class ReceptionServiceImplTest {
         }
 
         @Test
+        @DisplayName("QA R97-01: a declaration a later coverage replaced is written anew when the desk declares again")
+        void aReplacedDeclarationIsDeclaredAgain() {
+            LocalDateTime first = LocalDateTime.now().minusMonths(11);
+            com.example.hms.model.PatientHospitalRegistration registration =
+                    new com.example.hms.model.PatientHospitalRegistration();
+            registration.setSelfPayDeclaredAt(first);
+            PatientInsurance lapsed = new PatientInsurance();
+            lapsed.setEffectiveDate(LocalDate.now().minusMonths(9));
+            lapsed.setExpirationDate(LocalDate.now().minusDays(1));
+            lapsed.setCreatedAt(first.plusMonths(2));
+            when(insuranceRepo.findByPatient_IdAndAssignment_Hospital_Id(patientId, hospitalId))
+                    .thenReturn(List.of(lapsed));
+            when(registrationRepo.findByPatientIdAndHospitalId(patientId, hospitalId))
+                    .thenReturn(Optional.of(registration));
+
+            service.declareSelfPay(patientId, hospitalId, "desk1");
+
+            assertThat(registration.getSelfPayDeclaredAt()).isAfter(first.plusMonths(2));
+            verify(registrationRepo).save(registration);
+            verify(auditEventLogService).logEvent(any());
+        }
+
+        @Test
         @DisplayName("reports EXPIRED_INSURANCE when all insurances expired")
         void reportsExpiredInsurance() {
             Appointment appt = makeAppointment(AppointmentStatus.SCHEDULED);
