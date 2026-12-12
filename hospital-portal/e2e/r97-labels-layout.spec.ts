@@ -11,6 +11,45 @@ const pageOf = (content: object[]) => ({
   number: 0,
 });
 
+test('clinician title and name stay readable at the supported widths', async ({
+  page,
+  baseURL,
+}, info) => {
+  await page.route('**/api/**', (route) => route.fulfill({ json: {} }));
+  await signInAs(page, 'ROLE_DOCTOR', baseURL!);
+  await page.route('**/api/auth/session/bootstrap', (route) =>
+    route.fulfill({
+      json: {
+        id: TEST_ID,
+        userId: TEST_ID,
+        username: 'layout-guard',
+        firstName: '  cdx  ',
+        lastName: ' Test  Clinicien ',
+        roles: ['ROLE_DOCTOR'],
+        active: true,
+        authSource: 'internal',
+        primaryHospitalId: TEST_ID,
+        permittedHospitalIds: [TEST_ID],
+        staffId: TEST_ID,
+      },
+    }),
+  );
+  await installLocalIconFonts(page);
+  await page.goto('/dashboard');
+  const heading = page.locator('.hero-name');
+  await expect(heading).toHaveText('Dr cdx Test Clinicien');
+  for (const width of [390, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.evaluate(() => {
+      const backdrop = document.querySelector<HTMLElement>('.sidebar-backdrop');
+      if (backdrop && getComputedStyle(backdrop).display !== 'none') backdrop.click();
+    });
+    await expect(heading).toBeVisible();
+    expect(await heading.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await page.screenshot({ path: info.outputPath(`dashboard-title-${width}.png`) });
+  }
+});
+
 test('lab release status and reference remain separated at the supported widths', async ({
   page,
   baseURL,

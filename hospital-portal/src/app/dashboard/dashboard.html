@@ -16,12 +16,7 @@
           <span class="material-symbols-outlined">badge</span>{{ roleLabel() }}
         </span>
         <span class="greeting-tag">{{ greeting() }}</span>
-        <h1 class="hero-name">
-          @if (userTitle()) {
-            {{ userTitle() }}&nbsp;
-          }
-          {{ userName() }}
-        </h1>
+        <h1 class="hero-name">{{ userTitle() ? userTitle() + ' ' : '' }}{{ userName() }}</h1>
         <p class="hero-sub">
           <span class="material-symbols-outlined">calendar_today</span>
           {{ todayLabel() }}

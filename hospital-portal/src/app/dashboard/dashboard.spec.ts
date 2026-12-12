@@ -153,6 +153,28 @@ describe('Dashboard navigation & RBAC', () => {
 
   afterEach(() => TestBed.resetTestingModule());
 
+  it('renders a single space in the clinician name and title', () => {
+    const component = createComponent(['ROLE_DOCTOR'], []);
+    const auth = TestBed.inject(AuthService) as jasmine.SpyObj<AuthService>;
+    auth.getUserProfile.and.returnValue({
+      username: 'synthetic',
+      firstName: '  Test  ',
+      lastName: ' Médecin  TNM ',
+    } as never);
+    component['initProfile']();
+    expect(component.userName()).toBe('Test Médecin TNM');
+
+    const fixture = TestBed.createComponent(DashboardComponent);
+    fixture.detectChanges();
+    fixture.componentInstance.userTitle.set('Dr');
+    fixture.componentInstance.userName.set(component.userName());
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.hero-name').textContent.trim()).toBe(
+      'Dr Test Médecin TNM',
+    );
+    fixture.destroy();
+  });
+
   // ── Quick Action route validity ─────────────────────────────
 
   // These flat-component routes have NO child routes. Quick actions must

@@ -17,7 +17,7 @@ export interface PersonNameParts {
 export function personName(p: PersonNameParts | null | undefined): string {
   if (!p) return '';
   return [p.firstName, p.middleName, p.lastName]
-    .map((part) => (part ?? '').trim())
+    .map((part) => (part ?? '').trim().replace(/\s+/g, ' '))
     .filter((part) => part !== '')
     .join(' ');
 }
