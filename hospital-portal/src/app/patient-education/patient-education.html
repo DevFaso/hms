@@ -162,7 +162,7 @@
         </p>
         @if (searchTerm() || categoryFilter() || typeFilter()) {
           <button type="button" class="btn-secondary" (click)="resetResourceFilters()">
-            {{ 'COMMON.CLEAR' | translate }}
+            {{ 'COMMON.CLEAR_FILTERS' | translate }}
           </button>
         } @else if (canManageResources && hasScope()) {
           <button type="button" class="btn-primary" (click)="openCreateResource()">

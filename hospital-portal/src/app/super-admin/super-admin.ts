@@ -33,6 +33,8 @@ import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { PluralPipe } from '../shared/i18n/plural';
 import { formatLabNumber } from '../lab/shared/lab-value.pipe';
+import { firstNonEmptyTab } from '../shared/first-non-empty-tab';
+import { TimeZoneNoteComponent } from '../shared/time-zone-note/time-zone-note.component';
 
 interface ControlTowerStat {
   key: string;
@@ -95,6 +97,7 @@ import { DateTimePipe } from '../shared/pipes/date-time.pipe';
     RouterLink,
     TranslateModule,
     EnumLabelPipe,
+    TimeZoneNoteComponent,
   ],
   templateUrl: './super-admin.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -167,6 +170,8 @@ export class SuperAdminComponent implements OnInit {
 
   private readonly recent = signal<Record<ActivityKey, SuperAdminRecentItem[]>>(this.emptyActivity);
   readonly selectedActivityTab = signal<ActivityKey>('consultations');
+  /** Set once the reader picks a tab; until then the card opens on the first tab that has rows. */
+  private activityTabChosen = false;
 
   readonly stats = computed<ControlTowerStat[]>(() => {
     const s = this.summary();
@@ -580,10 +585,20 @@ export class SuperAdminComponent implements OnInit {
           // tab today (that's a separate frontend follow-up — the tab
           // map currently has 8 keys, encounters is on the cards row).
         });
+        if (!this.activityTabChosen) {
+          const rows = this.recent();
+          this.selectedActivityTab.set(
+            firstNonEmptyTab(
+              this.activityTabs.map((tab) => tab.key),
+              (key) => rows[key].length,
+            ),
+          );
+        }
       });
   }
 
   selectActivityTab(key: ActivityKey): void {
+    this.activityTabChosen = true;
     this.selectedActivityTab.set(key);
   }
 

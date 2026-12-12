@@ -1151,6 +1151,20 @@ export class BillingComponent implements OnInit {
     this.payments.set([]);
   }
 
+  /**
+   * r96 (BL1): whether an insurer is part of the invoice: a payer share on it, an amount the payers
+   * owe, or (on a draft) a coverage that would pay part of it. The list and the detail show the
+   * insurer / patient split only then; an uninsured patient's invoice read « Part assureur :
+   * 0 F CFA » on every row.
+   */
+  hasInsurerShare(inv: BillingInvoiceResponse): boolean {
+    return (
+      (inv.insuranceCoverageAmount ?? 0) > 0 ||
+      (inv.estimatedInsuranceCoverageAmount ?? 0) > 0 ||
+      (inv.payerShares?.length ?? 0) > 0
+    );
+  }
+
   /* ── Invoice lines ── */
 
   /**

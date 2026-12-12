@@ -33,6 +33,7 @@ import { PatientPickerComponent } from '../shared/patient-picker/patient-picker.
 import { PatientResponse, PatientService } from '../services/patient.service';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import {
   labelledRefusalReason,
   refusalReason,
@@ -260,6 +261,11 @@ export class LaborTabComponent {
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly roleContext = inject(RoleContextService);
+  /**
+   * r96: a platform administrator holding no role at the hospital reads the labour record; the
+   * partograph, the delivery and the transfer are written by a role held there (the server decides).
+   */
+  protected readonly capabilities = inject(ActingCapabilitiesService);
   private readonly hospitalService = inject(HospitalService);
   private readonly patientService = inject(PatientService);
 
@@ -276,10 +282,13 @@ export class LaborTabComponent {
   readonly openingWardPatientId = signal<string | null>(null);
 
   constructor() {
+    // Opening the tab also re-asks for the write capabilities after a failed load.
+    this.capabilities.refresh();
     this.loadWard();
   }
 
   loadWard(): void {
+    this.capabilities.refresh();
     if (!this.roleContext.hasHospitalScope()) {
       this.wardState.set('idle');
       return;
@@ -357,12 +366,14 @@ export class LaborTabComponent {
     () =>
       !!this.activeEpisode() &&
       !this.activeEpisodeForeign() &&
+      this.capabilities.canWrite('clinicalWrite') &&
       this.roleContext.hasAnyActiveRole(actionRoles('laborTransfer')),
   );
   /** "Arrivée sans transmission": the active labour is another hospital's, shown read only here. */
   readonly canRecordArrival = computed(
     () =>
       this.activeEpisodeForeign() &&
+      this.capabilities.canWrite('clinicalWrite') &&
       this.roleContext.hasAnyActiveRole(actionRoles('laborArrivalWithoutHandover')),
   );
   /** The episode the active one continues (a transfer or an arrival), when this hospital may read it. */
@@ -501,6 +512,7 @@ export class LaborTabComponent {
   /* ── Start episode ─────────────────────────────────────── */
 
   openStartForm(): void {
+    if (!this.capabilities.canWrite('clinicalWrite')) return;
     this.startForm = {};
     this.startFormOpen.set(true);
   }
@@ -510,6 +522,7 @@ export class LaborTabComponent {
   }
 
   submitStart(): void {
+    if (!this.capabilities.canWrite('clinicalWrite')) return;
     const patient = this.patient();
     // QA D295: an episode needs its onset time; the button is disabled without it.
     if (!patient || !this.startForm.laborOnsetAt) return;
@@ -571,7 +584,14 @@ export class LaborTabComponent {
 
   /* ── Partograph entries ────────────────────────────────── */
 
+  /** "Nouvelle entrée": the partograph entry form. */
+  openEntryForm(): void {
+    if (!this.capabilities.canWrite('clinicalWrite')) return;
+    this.entryFormOpen.set(true);
+  }
+
   submitEntry(): void {
+    if (!this.capabilities.canWrite('clinicalWrite')) return;
     const patient = this.patient();
     const episode = this.activeEpisode();
     if (!patient || !episode) return;
@@ -714,6 +734,7 @@ export class LaborTabComponent {
   /* ── Delivery ──────────────────────────────────────────── */
 
   openDeliveryForm(): void {
+    if (!this.capabilities.canWrite('clinicalWrite')) return;
     this.deliveryForm = { numberOfInfants: 1 };
     this.babyOutcomes = ['LIVE'];
     this.deliveryFormOpen.set(true);
@@ -753,6 +774,7 @@ export class LaborTabComponent {
   }
 
   submitDelivery(): void {
+    if (!this.capabilities.canWrite('clinicalWrite')) return;
     const patient = this.patient();
     const episode = this.activeEpisode();
     if (!patient || !episode) return;
@@ -889,6 +911,7 @@ export class LaborTabComponent {
   /* ── Labour transfer dialogs ───────────────────────────── */
 
   openTransfer(): void {
+    if (!this.capabilities.canWrite('clinicalWrite')) return;
     this.transferForm = {};
     this.transferOpen.set(true);
     if (this.destinations().length === 0) {
@@ -907,6 +930,7 @@ export class LaborTabComponent {
   }
 
   submitTransfer(): void {
+    if (!this.capabilities.canWrite('clinicalWrite')) return;
     const patient = this.patient();
     const episode = this.activeEpisode();
     if (!patient || !episode || !this.canTransfer()) return;
@@ -947,6 +971,7 @@ export class LaborTabComponent {
   }
 
   openArrival(): void {
+    if (!this.capabilities.canWrite('clinicalWrite')) return;
     this.arrivalReason = '';
     this.arrivalOpen.set(true);
   }
@@ -956,6 +981,7 @@ export class LaborTabComponent {
   }
 
   submitArrival(): void {
+    if (!this.capabilities.canWrite('clinicalWrite')) return;
     const patient = this.patient();
     const episode = this.activeEpisode();
     if (!patient || !episode || !this.canRecordArrival()) return;

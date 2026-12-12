@@ -44,6 +44,9 @@ import java.util.UUID;
 public class PatientPortalActivationController {
 
     private static final String DESK = "hasAnyAuthority('ROLE_RECEPTIONIST','ROLE_HOSPITAL_ADMIN')";
+    /** r96 (lane K-W12 carried to the desk): a desk write goes through a role the caller holds where the request acts. */
+    private static final String DESK_WRITE =
+        "T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'RECEPTIONIST','HOSPITAL_ADMIN')";
 
     private final UserRoleHospitalAssignmentService assignmentService;
     private final ControllerAuthUtils authUtils;
@@ -53,7 +56,7 @@ public class PatientPortalActivationController {
         description = "For handing the code over in person. Only a pending, unexpired invitation at the acting "
             + "hospital; audited without the code.",
         security = @SecurityRequirement(name = "bearerAuth"))
-    @PreAuthorize(DESK)
+    @PreAuthorize(DESK_WRITE)
     @PostMapping("/code")
     public ResponseEntity<AssignmentActivationCodeDTO> revealCode(@PathVariable UUID patientId, Authentication auth) {
         authUtils.requireAuth(auth);
@@ -83,7 +86,7 @@ public class PatientPortalActivationController {
     @Operation(summary = "Re-send a patient's portal activation (e-mail and SMS)",
         description = "An expired code is replaced first. Returns the per-channel delivery report.",
         security = @SecurityRequirement(name = "bearerAuth"))
-    @PreAuthorize(DESK)
+    @PreAuthorize(DESK_WRITE)
     @PostMapping("/resend")
     public ResponseEntity<List<NotificationDeliveryStatusDTO>> resend(@PathVariable UUID patientId,
                                                                       Authentication auth) {

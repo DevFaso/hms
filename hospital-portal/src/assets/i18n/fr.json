@@ -2867,7 +2867,7 @@
     "OUTSTANDING": "En suspens",
     "OUTSTANDING_COUNT": "En attente de paiement",
     "OVERDUE": "En retard",
-    "OVERDUE_INCLUDED": "En retard (inclus dans à régler)",
+    "OVERDUE_INCLUDED": "En retard (inclus dans « {{tab}} »)",
     "PAID": "Payé",
     "PATIENT_EMAIL": "E-mail du patient",
     "PAYMENT_AMOUNT": "Montant",
@@ -3108,6 +3108,7 @@
         "CONCURRENT_ERROR": "Un autre utilisateur vient de créer ce code (ou ce lien) dans la grille : rien n’a été appliqué. Relancez la vérification."
       },
       "LINK_RETIRED": "Ce test n’a plus de version active : ce prix ne s’applique plus. Liez-le au test actuel.",
+      "LINK_AWAITING_VALIDATION": "Examen en cours de validation : ce prix s’appliquera dès son activation.",
       "UNIT_PRICE_COLUMN": "Prix unitaire"
     },
     "REFUNDS": {
@@ -3428,7 +3429,12 @@
     "HOURS": "{{hours}} h {{minutes}} min",
     "DAYS": "{{days}} j {{hours}} h"
   },
+  "TIME_ZONE_NOTE": {
+    "PLATFORM": "Heures affichées en heure de la plateforme ({{zone}})",
+    "HOSPITAL": "Heures de l’établissement ({{zone}})"
+  },
   "COMMON": {
+    "ACTIONS_NEED_HOSPITAL_ROLE": "Lecture seule. Ces actions nécessitent un rôle qui les autorise, détenu dans cet établissement.",
     "NAME_WORD_PREFIX_HINT": "Pour rechercher un nom, saisissez le début d’un mot du nom.",
     "VALUE_WITHHELD": "Non affiché",
     "ACTION": "Action",
@@ -3448,6 +3454,7 @@
     "CLEAR": "Effacer",
     "CLEAR_ALL": "Tout effacer",
     "CLEAR_ALL_FILTERS": "Effacer tous les filtres",
+    "CLEAR_FILTERS": "Effacer les filtres",
     "CLEAR_SEARCH": "Effacer la recherche",
     "CLOSE": "Fermer",
     "CLOSE_DETAIL_PANEL": "Fermer le panneau de détails",
@@ -6845,6 +6852,13 @@
     "STANDARD_ACCESS": "Les contrôles d’accès habituels s’appliquent à ce dossier.",
     "MANAGE_ACCESS": "Gérer les accès",
     "CLINICAL_ESSENTIALS": "L’essentiel clinique",
+    "ACTIVE_MEDICATIONS": "Médicaments en cours",
+    "ACTIVE_MEDICATIONS_LOADING": "Chargement des médicaments en cours…",
+    "ACTIVE_MEDICATIONS_FAILED": "Les médicaments en cours n’ont pas pu être chargés.",
+    "ACTIVE_MEDICATIONS_EMPTY": "Aucun médicament en cours.",
+    "ACTIVE_MEDICATIONS_START": "Début :",
+    "ACTIVE_MEDICATIONS_PARTIAL": "Seules les ordonnances les plus récentes ont été examinées. Ouvrez la revue de dossier pour la liste complète.",
+    "MEDICATION_DOSE": "dose : {{dose}}",
     "CLINICAL_SUMMARY_HELP": "Les alertes cliniques restent visibles ci-dessus. Ouvrez le dossier détaillé pour consulter les soins documentés.",
     "RECORD_ACTIONS": "Plus d’actions",
     "NEWS_NOT_VALIDATED_OBSTETRIC": "non validé en grossesse / post-partum — voir les alertes maternité",
@@ -14225,6 +14239,7 @@
   },
   "FLUID_BALANCE": {
     "TAB": "E/S",
+    "TAB_FULL": "Entrées / sorties",
     "TAB_TITLE": "Entrées et sorties liquidiennes avec totaux et bilan par fenêtre",
     "LOADING": "Chargement du bilan hydrique…",
     "LOAD_FAILED": "Échec du chargement du bilan hydrique",

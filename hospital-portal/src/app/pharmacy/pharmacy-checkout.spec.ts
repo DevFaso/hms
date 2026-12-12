@@ -78,9 +78,24 @@ describe('PharmacyCheckoutComponent (QA D264)', () => {
     const c = create(3600, false);
     spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
     fixture.detectChanges();
+    // The page's own start clears the selection: pick the fill again, as the reader does.
+    c.pickDispense('d-1');
+    fixture.detectChanges();
     c.submit();
     expect(svc.createPayment).not.toHaveBeenCalled();
+    expect(c.dispense()).not.toBeNull();
     expect(fixture.nativeElement.querySelector('#amount')).toBeNull();
+    // r96 (R96-N7): one sentence says why the payment is not offered.
+    expect(fixture.nativeElement.querySelector('[data-testid="read-only-notice"]')).not.toBeNull();
+  });
+
+  it('r96: a cashier with the money capability sees the payment form and no read-only sentence', () => {
+    const c = create(3600, false);
+    fixture.detectChanges();
+    c.pickDispense('d-1');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('#amount')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-testid="read-only-notice"]')).toBeNull();
   });
 
   it('PR 11 (QA D2430): every press for one dispense carries the same key', () => {

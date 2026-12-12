@@ -820,6 +820,14 @@
   min-width: 0;
   box-sizing: border-box;
 }
+// r96 (R96-N3): under 768 px the filter bar is a column, where a 22rem flex-basis is a HEIGHT
+// (an empty box 352 px high around the search field). Keep this after the rule above
+// (scripts/lib/narrow-flex-override.test.mjs).
+@media (max-width: 768px) {
+  .search-box {
+    flex: 0 0 auto;
+  }
+}
 
 .image-availability {
   display: block;

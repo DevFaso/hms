@@ -24,6 +24,7 @@ import { AuthService } from '../auth/auth.service';
 import { RoleContextStub, roleContextStub } from '../testing/role-context.stub';
 import { answerReasonDialog, reasonDialog } from '../shared/reason-dialog/reason-dialog.testing';
 import { mouseClick } from '../testing/mouse-click';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 
 function occupant(overrides: Partial<BedOccupant> = {}): BedOccupant {
   return {
@@ -173,6 +174,11 @@ describe('BedBoardComponent', () => {
     await TestBed.configureTestingModule({
       imports: [BedBoardComponent, TranslateModule.forRoot()],
       providers: [
+        // The hospital's write capabilities are open; these specs test the page's own rules.
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         provideRouter([]),
@@ -658,6 +664,36 @@ describe('BedBoardComponent', () => {
       expect(el.querySelector('[data-testid="submit-guard-reason"]')).not.toBeNull();
     });
   }
+
+  it('r96: without the clinical capability the board is read; no precaution, no transfer', () => {
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+    boardSpy.getBoard.and.returnValue(of(labourBoard()));
+    const fixture = TestBed.createComponent(BedBoardComponent);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelectorAll('.occupant-name').length).toBeGreaterThan(0);
+    expect(el.querySelectorAll('.bed-actions button').length).toBe(0);
+
+    const cmp = fixture.componentInstance;
+    cmp.openPrecautions(occupant());
+    cmp.openTransfer(occupant());
+    expect(cmp.showPrecautionModal()).toBeFalse();
+    expect(cmp.showTransferModal()).toBeFalse();
+    cmp.precautionTarget.set(occupant());
+    cmp.precautionForm.reason = 'Isolement contact';
+    cmp.submitPrecaution();
+    expect(isolationSpy.getActiveForPatient).not.toHaveBeenCalled();
+    expect(isolationSpy.startPrecaution).not.toHaveBeenCalled();
+    expect(transferSpy.requestTransfer).not.toHaveBeenCalled();
+  });
+
+  it('r96: with the clinical capability a nurse keeps both actions', () => {
+    boardSpy.getBoard.and.returnValue(of(labourBoard()));
+    const fixture = TestBed.createComponent(BedBoardComponent);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelectorAll('.bed-actions button').length).toBeGreaterThan(1);
+  });
 
   it('loads the patient precautions when the modal opens', () => {
     component.openPrecautions(occupant());

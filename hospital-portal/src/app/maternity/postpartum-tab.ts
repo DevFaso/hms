@@ -217,6 +217,7 @@ const DEFAULT_SCREENING_INSTRUMENT = 'EPDS';
 export const GLUCOSE_UNITS: readonly GlucoseUnit[] = ['MG_DL', 'MMOL_L'];
 
 import { PatientSafetyHeaderComponent } from '../shared/patient-safety-header/patient-safety-header.component';
+import { inHospitalZone } from '../shared/hospital-clock';
 @Component({
   selector: 'app-postpartum-tab',
   standalone: true,
@@ -553,7 +554,7 @@ export class PostpartumTabComponent {
    */
   deliveryLabel(d: DeliveryRecordResponse): string {
     const when = d.birthDateTime
-      ? serverInstant(d.birthDateTime).toLocaleDateString(currentLocale())
+      ? serverInstant(d.birthDateTime).toLocaleDateString(currentLocale(), inHospitalZone())
       : '';
     const mode = d.deliveryMode ? this.translate.instant('LABOR.MODE_' + d.deliveryMode) : '';
     return [when, mode].filter((part) => part !== '').join(' — ');

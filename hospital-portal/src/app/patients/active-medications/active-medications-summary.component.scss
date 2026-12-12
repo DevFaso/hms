@@ -1,0 +1,49 @@
+.active-medications {
+  margin: 16px 0;
+
+  h4 {
+    margin: 0 0 8px;
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+}
+
+.active-medications__state {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+
+.active-medications__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+
+.active-medications__item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+
+  &:last-child {
+    border-bottom: 0;
+  }
+}
+
+.active-medications__name {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.active-medications__detail {
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+}

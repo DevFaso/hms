@@ -28,9 +28,8 @@
     </div>
   }
   @if (needsLocalHospital() && !localHospital()) {
-    <p class="nursing-notes__state" role="status">
-      {{ 'NURSING_NOTES.CHOOSE_HOSPITAL' | translate }}
-    </p>
+    <!-- QA PR12: nothing more here. The block above asks for the hospital once; a second
+         « choose a hospital » line under its button read as the same prompt twice. -->
   } @else if (loading()) {
     <p class="nursing-notes__state">{{ 'NURSING_NOTES.LOADING' | translate }}</p>
   } @else if (failed()) {

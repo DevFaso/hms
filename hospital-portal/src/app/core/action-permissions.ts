@@ -49,13 +49,11 @@ export const ACTION_PERMISSIONS = {
     endpoint: 'LabOrderController#updateLabOrder',
     roles: ['ROLE_DOCTOR', 'ROLE_NURSE'],
   },
-  labOrderDelete: {
-    endpoint: 'LabOrderController#deleteLabOrder',
-    roles: ['ROLE_SUPER_ADMIN'],
-  },
+  // Owner decision 2026-12-11: a role held at the hospital, never the platform administrator alone. The
+  // delete (a platform administrator who also holds one of these roles) is gated in the lab page itself.
   labOrderVoid: {
     endpoint: 'LabOrderController#voidLabOrder',
-    roles: ['ROLE_LAB_MANAGER', 'ROLE_LAB_DIRECTOR', 'ROLE_SUPER_ADMIN'],
+    roles: ['ROLE_LAB_MANAGER', 'ROLE_LAB_DIRECTOR'],
   },
   labResultDelete: {
     endpoint: 'LabResultController#deleteLabResult',

@@ -110,7 +110,9 @@
       <div class="card-info">
         <span class="card-value">{{ statsUnknown() ? '—' : stats().overdue }}</span><span
           class="card-label"
-          >{{ 'BILLING.OVERDUE_INCLUDED' | translate }}</span
+          >{{
+            'BILLING.OVERDUE_INCLUDED' | translate: { tab: 'BILLING.OUTSTANDING_COUNT' | translate }
+          }}</span
         >
       </div>
     </div>
@@ -263,8 +265,13 @@
       <button type="button" class="btn-secondary" (click)="applyServerFilters()">
         {{ 'COMMON.APPLY' | translate }}
       </button>
-      <button type="button" class="btn-link" (click)="clearServerFilters()">
-        {{ 'COMMON.CLEAR' | translate }}
+      <button
+        type="button"
+        class="btn-secondary"
+        data-testid="billing-clear-filters"
+        (click)="clearServerFilters()"
+      >
+        {{ 'COMMON.CLEAR_FILTERS' | translate }}
       </button>
     </div>
   }
@@ -325,26 +332,25 @@
               </td>
               <td class="amount">
                 {{ formatCurrency(inv.totalAmount) }}
-                <div class="invoice-share" data-testid="invoice-payer-share">
-                  {{ 'BILLING.PAYER_SHARES.PAYER_SHARE' | translate
-                  }}{{ 'COMMON.COLON' | translate }}
-                  {{
-                    inv.insuranceCoverageAmount === null ||
-                    inv.insuranceCoverageAmount === undefined
-                      ? '—'
-                      : formatCurrency(inv.insuranceCoverageAmount)
-                  }}
-                </div>
-                <div class="invoice-share" data-testid="invoice-patient-share">
-                  {{ 'BILLING.PAYER_SHARES.PATIENT_SHARE' | translate
-                  }}{{ 'COMMON.COLON' | translate }}
-                  {{
-                    inv.patientResponsibilityAmount === null ||
-                    inv.patientResponsibilityAmount === undefined
-                      ? '—'
-                      : formatCurrency(inv.patientResponsibilityAmount)
-                  }}
-                </div>
+                <!-- r96 (BL1): the insurer / patient split only when an insurer pays part of
+                     the invoice; an uninsured patient's row shows the total alone. -->
+                @if (hasInsurerShare(inv)) {
+                  <div class="invoice-share" data-testid="invoice-payer-share">
+                    {{ 'BILLING.PAYER_SHARES.PAYER_SHARE' | translate
+                    }}{{ 'COMMON.COLON' | translate }}
+                    {{ formatCurrency(inv.insuranceCoverageAmount) }}
+                  </div>
+                  <div class="invoice-share" data-testid="invoice-patient-share">
+                    {{ 'BILLING.PAYER_SHARES.PATIENT_SHARE' | translate
+                    }}{{ 'COMMON.COLON' | translate }}
+                    {{
+                      inv.patientResponsibilityAmount === null ||
+                      inv.patientResponsibilityAmount === undefined
+                        ? '—'
+                        : formatCurrency(inv.patientResponsibilityAmount)
+                    }}
+                  </div>
+                }
               </td>
               <td class="amount paid-amount">{{ formatCurrency(inv.amountPaid) }}</td>
               <td class="amount balance-amount">
@@ -357,9 +363,16 @@
                 }
               </td>
               <td>
-                <span class="status-badge" [class]="getStatusClass(inv.status)">{{
-                  (inv.status | enumLabel: 'invoiceStatus') || '—'
-                }}</span>
+                <span
+                  class="status-badge"
+                  [class]="getStatusClass(inv.status)"
+                  data-testid="invoice-status-badge"
+                  >{{
+                    inv.status === 'SENT'
+                      ? ('BILLING.OUTSTANDING_COUNT' | translate)
+                      : (inv.status | enumLabel: 'invoiceStatus') || '—'
+                  }}</span
+                >
                 @if (inv.creditedToInvoiceNumber) {
                   <!-- QA D428: a folded copay names the invoice it was credited to -->
                   {{ ' '
@@ -496,6 +509,12 @@
           </button>
         </div>
         <div class="panel-body">
+          <!-- r96 (R96-N7): the payment and adjustment actions are hidden; say why, once. -->
+          @if (!capabilities.canWrite('moneyWrite')) {
+            <p class="field-hint" role="note" data-testid="read-only-notice">
+              {{ 'COMMON.ACTIONS_NEED_HOSPITAL_ROLE' | translate }}
+            </p>
+          }
           <app-fiscal-notice [attachment]="inv.taxAttachment" />
           <div class="detail-grid">
             <div class="detail-field">
@@ -537,7 +556,9 @@
             <div class="detail-field">
               <span class="field-label">{{ 'COMMON.STATUS' | translate }}</span>{{ ' '
               }}<span class="status-badge" [class]="getStatusClass(inv.status)">{{
-                (inv.status | enumLabel: 'invoiceStatus') || '—'
+                inv.status === 'SENT'
+                  ? ('BILLING.OUTSTANDING_COUNT' | translate)
+                  : (inv.status | enumLabel: 'invoiceStatus') || '—'
               }}</span>
               @if (inv.creditedToInvoiceNumber) {
                 {{ ' '
@@ -552,25 +573,28 @@
                 >{{ formatCurrency(inv.totalAmount) }}</span
               >
             </div>
-            <div class="detail-field">
-              <span class="field-label">{{ 'BILLING.PAYER_SHARES.PAYER_SHARE' | translate }}</span>
-              <span class="field-value" data-testid="invoice-detail-payer-share">{{
-                inv.insuranceCoverageAmount === null || inv.insuranceCoverageAmount === undefined
-                  ? '—'
-                  : formatCurrency(inv.insuranceCoverageAmount)
-              }}</span>
-            </div>
-            <div class="detail-field">
-              <span class="field-label">{{
-                'BILLING.PAYER_SHARES.PATIENT_SHARE' | translate
-              }}</span>
-              <span class="field-value" data-testid="invoice-detail-patient-share">{{
-                inv.patientResponsibilityAmount === null ||
-                inv.patientResponsibilityAmount === undefined
-                  ? '—'
-                  : formatCurrency(inv.patientResponsibilityAmount)
-              }}</span>
-            </div>
+            <!-- r96 (BL1): no « Part assureur : 0 F CFA » on an uninsured patient's invoice. -->
+            @if (hasInsurerShare(inv)) {
+              <div class="detail-field">
+                <span class="field-label">{{
+                  'BILLING.PAYER_SHARES.PAYER_SHARE' | translate
+                }}</span>
+                <span class="field-value" data-testid="invoice-detail-payer-share">{{
+                  formatCurrency(inv.insuranceCoverageAmount)
+                }}</span>
+              </div>
+              <div class="detail-field">
+                <span class="field-label">{{
+                  'BILLING.PAYER_SHARES.PATIENT_SHARE' | translate
+                }}</span>
+                <span class="field-value" data-testid="invoice-detail-patient-share">{{
+                  inv.patientResponsibilityAmount === null ||
+                  inv.patientResponsibilityAmount === undefined
+                    ? '—'
+                    : formatCurrency(inv.patientResponsibilityAmount)
+                }}</span>
+              </div>
+            }
             <div class="detail-field">
               <span class="field-label">{{ 'BILLING.AMOUNT_PAID' | translate }}</span><span
                 class="field-value amount-lg paid-amount"

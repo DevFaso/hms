@@ -60,7 +60,7 @@ public class PhoneVerificationController {
     @Operation(summary = "Send a verification code to the patient's phone",
         security = @SecurityRequirement(name = "bearerAuth"))
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
-    @PreAuthorize("hasAnyAuthority('ROLE_RECEPTIONIST','ROLE_HOSPITAL_ADMIN','ROLE_NURSE','ROLE_MIDWIFE','ROLE_SUPER_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'RECEPTIONIST','HOSPITAL_ADMIN','NURSE','MIDWIFE')")
     public ResponseEntity<ChallengeResponse> requestVerification(
         @Valid @RequestBody RequestVerificationBody body, Authentication auth) {
         UUID userId = requireUserId(auth);
@@ -73,7 +73,7 @@ public class PhoneVerificationController {
     @Operation(summary = "Confirm the code the patient read back",
         security = @SecurityRequirement(name = "bearerAuth"))
     @PostMapping(value = "/confirm", consumes = MediaType.APPLICATION_JSON_VALUE)
-    @PreAuthorize("hasAnyAuthority('ROLE_RECEPTIONIST','ROLE_HOSPITAL_ADMIN','ROLE_NURSE','ROLE_MIDWIFE','ROLE_SUPER_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'RECEPTIONIST','HOSPITAL_ADMIN','NURSE','MIDWIFE')")
     public ResponseEntity<ChallengeResponse> confirm(@Valid @RequestBody ConfirmBody body, Authentication auth) {
         UUID userId = requireUserId(auth);
         PhoneVerificationService.ChallengeView view =

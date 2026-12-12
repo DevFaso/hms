@@ -16,6 +16,7 @@ import { PatientService } from '../services/patient.service';
 import { HospitalService } from '../services/hospital.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 
 function assignment(overrides: Partial<PanelAssignment> = {}): PanelAssignment {
   return {
@@ -87,6 +88,11 @@ describe('PanelComponent', () => {
     await TestBed.configureTestingModule({
       imports: [PanelComponent, TranslateModule.forRoot()],
       providers: [
+        // The hospital's write capabilities are open; these specs test the page's own rules.
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideRouter([]),
         { provide: PanelService, useValue: panelService },
         { provide: StaffService, useValue: { list: () => of(staffList) } },
@@ -128,6 +134,21 @@ describe('PanelComponent', () => {
     expect(fixture.nativeElement.querySelector('#panel-overview-heading')).not.toBeNull();
     expect(component.activeAssignments()).toBe(3);
     expect(fixture.nativeElement.textContent).not.toContain('PANEL.NO_STAFF_PROFILE');
+  });
+
+  it('r96: without the patient-record capability the panels are read; no assignment, no ending', () => {
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-testid="open-assign"]')).toBeNull();
+    expect(component.canEmpanel()).toBeFalse();
+    component.openAssign();
+    expect(component.showAssign()).toBeFalse();
+    component.openEnd(assignment());
+    expect(component.ending()).toBeNull();
+    component.submitAssign();
+    component.submitEnd();
+    expect(panelService.assign).not.toHaveBeenCalled();
+    expect(panelService.end).not.toHaveBeenCalled();
   });
 
   it('offers one assignment action when the overview is empty', () => {

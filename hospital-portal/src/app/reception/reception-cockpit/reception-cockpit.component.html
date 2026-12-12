@@ -23,12 +23,22 @@
         <span class="material-symbols-outlined">refresh</span>
         {{ 'COMMON.REFRESH' | translate }}
       </button>
-      <button class="btn-primary" (click)="showWalkIn.set(true)">
-        <span class="material-symbols-outlined">person_add</span>
-        {{ 'RECEPTION.WALKIN' | translate }}
-      </button>
+      <!-- r96: a platform administrator holding no role at the hospital reads the desk. -->
+      @if (capabilities.canWrite('appointmentWrite')) {
+        <button class="btn-primary" (click)="openWalkIn()">
+          <span class="material-symbols-outlined">person_add</span>
+          {{ 'RECEPTION.WALKIN' | translate }}
+        </button>
+      }
     </div>
   </div>
+
+  <!-- r96 (R96-N7): the desk actions are hidden; say why, once. -->
+  @if (!capabilities.canWrite('appointmentWrite')) {
+    <p class="field-hint" role="note" data-testid="read-only-notice">
+      {{ 'COMMON.ACTIONS_NEED_HOSPITAL_ROLE' | translate }}
+    </p>
+  }
 
   @if (summaryFailed()) {
     <div class="dashboard-error" role="status">
@@ -407,6 +417,7 @@
           </div>
         } @else {
           <app-flow-board
+            [readOnly]="!capabilities.canWrite('appointmentWrite')"
             [board]="flowBoard()"
             (patientClicked)="openSnapshot($event)"
             (statusChanged)="onFlowBoardStatusChanged($event)"
@@ -438,12 +449,12 @@
 }
 
 <!-- Walk-In Dialog -->
-@if (showWalkIn()) {
+@if (showWalkIn() && capabilities.canWrite('appointmentWrite')) {
   <app-walkin-dialog (dismissed)="showWalkIn.set(false)" (created)="onWalkInCreated()" />
 }
 
 <!-- Check-In Dialog -->
-@if (checkinQueueItem(); as ci) {
+@if (capabilities.canWrite('appointmentWrite') && checkinQueueItem(); as ci) {
   <app-checkin-dialog
     [queueItem]="ci"
     (dismissed)="checkinQueueItem.set(null)"
@@ -451,7 +462,7 @@
   />
 }
 
-@if (closeUnseenTarget(); as target) {
+@if (capabilities.canWrite('appointmentWrite') && closeUnseenTarget(); as target) {
   <app-close-unseen-dialog
     [encounterId]="target.encounterId"
     [patientName]="target.patientName"

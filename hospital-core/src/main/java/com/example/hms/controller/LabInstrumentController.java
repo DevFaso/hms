@@ -49,7 +49,7 @@ public class LabInstrumentController {
 
     @Operation(summary = "Reactivate a deactivated instrument")
     @PostMapping("/{id}/reactivate")
-    @PreAuthorize("hasAnyAuthority('ROLE_LAB_DIRECTOR','ROLE_LAB_MANAGER','ROLE_HOSPITAL_ADMIN','ROLE_SUPER_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'LAB_DIRECTOR','LAB_MANAGER','HOSPITAL_ADMIN')")
     public ResponseEntity<LabInstrumentResponseDTO> reactivate(
             @PathVariable UUID id,
             @RequestHeader(name = "Accept-Language", required = false) String lang) {
@@ -69,7 +69,7 @@ public class LabInstrumentController {
 
     @Operation(summary = "Register a new instrument")
     @PostMapping("/hospital/{hospitalId}")
-    @PreAuthorize("hasAnyAuthority('ROLE_LAB_DIRECTOR','ROLE_LAB_MANAGER','ROLE_HOSPITAL_ADMIN','ROLE_SUPER_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'LAB_DIRECTOR','LAB_MANAGER','HOSPITAL_ADMIN')")
     public ResponseEntity<LabInstrumentResponseDTO> create(
             @PathVariable UUID hospitalId,
             @Valid @RequestBody LabInstrumentRequestDTO dto,
@@ -81,7 +81,7 @@ public class LabInstrumentController {
 
     @Operation(summary = "Update an instrument")
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyAuthority('ROLE_LAB_DIRECTOR','ROLE_LAB_MANAGER','ROLE_HOSPITAL_ADMIN','ROLE_SUPER_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'LAB_DIRECTOR','LAB_MANAGER','HOSPITAL_ADMIN')")
     public ResponseEntity<LabInstrumentResponseDTO> update(
             @PathVariable UUID id,
             @Valid @RequestBody LabInstrumentRequestDTO dto,
@@ -92,7 +92,7 @@ public class LabInstrumentController {
 
     @Operation(summary = "Deactivate an instrument")
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAnyAuthority('ROLE_LAB_DIRECTOR','ROLE_LAB_MANAGER','ROLE_HOSPITAL_ADMIN','ROLE_SUPER_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'LAB_DIRECTOR','LAB_MANAGER','HOSPITAL_ADMIN')")
     public ResponseEntity<Void> deactivate(
             @PathVariable UUID id,
             @RequestHeader(name = "Accept-Language", required = false) String lang) {

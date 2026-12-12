@@ -235,18 +235,84 @@ describe('BillingComponent', () => {
     ).toContain(component.formatCurrency(2500));
   });
 
-  it('distinguishes a missing share from a zero share', () => {
+  // r96 (BL1): every row of an uninsured patient read « Part assureur : 0 F CFA ».
+  for (const insuranceCoverageAmount of [0, undefined]) {
+    it(`shows the total alone when no insurer is part of the invoice (insurer share ${insuranceCoverageAmount})`, () => {
+      const invoice = mockInvoice({
+        totalAmount: 10000,
+        insuranceCoverageAmount,
+        patientResponsibilityAmount: 10000,
+      });
+      billingSpy.searchInvoices.and.returnValue(of(mockPage([invoice])));
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+      const total = root.querySelector('tr.data-row td.amount') as HTMLElement;
+      expect(total.textContent?.trim()).toBe(component.formatCurrency(10000));
+      expect(root.querySelector('[data-testid="invoice-payer-share"]')).toBeNull();
+      expect(root.querySelector('[data-testid="invoice-patient-share"]')).toBeNull();
+      component.viewInvoice(invoice);
+      fixture.detectChanges();
+      expect(root.querySelector('[data-testid="invoice-detail-payer-share"]')).toBeNull();
+      expect(root.querySelector('[data-testid="invoice-detail-patient-share"]')).toBeNull();
+    });
+  }
+
+  it('keeps the split when a payer is on the invoice, even with nothing owed by it', () => {
+    // A rejected share: the insurer owes 0, and the reader must still see that one was asked.
     const invoice = mockInvoice({
-      insuranceCoverageAmount: undefined,
-      patientResponsibilityAmount: 0,
+      insuranceCoverageAmount: 0,
+      patientResponsibilityAmount: undefined,
+      payerShares: [{ id: 's1', status: 'REJECTED' }] as BillingInvoiceResponse['payerShares'],
     });
     billingSpy.searchInvoices.and.returnValue(of(mockPage([invoice])));
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
-    expect(root.querySelector('[data-testid="invoice-payer-share"]')?.textContent).toContain('—');
-    expect(root.querySelector('[data-testid="invoice-patient-share"]')?.textContent).toContain(
+    expect(root.querySelector('[data-testid="invoice-payer-share"]')?.textContent).toContain(
       component.formatCurrency(0),
     );
+    // A missing share is not a zero share.
+    expect(root.querySelector('[data-testid="invoice-patient-share"]')?.textContent).toContain('—');
+  });
+
+  // r96: an invoice in the « En attente de paiement » tab carried a badge « Émise », a word no
+  // tab uses. The badge of an issued invoice reads as its tab does.
+  it('labels an issued invoice with the wording of its tab', () => {
+    billingSpy.searchInvoices.and.returnValue(
+      of(mockPage([mockInvoice({ id: 'i-sent', status: 'SENT' })])),
+    );
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const tab = Array.from(root.querySelectorAll('.tabs .tab')).find((t) =>
+      t.textContent?.includes('BILLING.OUTSTANDING_COUNT'),
+    );
+    expect(tab).withContext('the tab').toBeDefined();
+    expect(root.querySelector('[data-testid="invoice-status-badge"]')?.textContent?.trim()).toBe(
+      'BILLING.OUTSTANDING_COUNT',
+    );
+  });
+
+  it('keeps the status word on a badge that a tab already names', () => {
+    billingSpy.searchInvoices.and.returnValue(
+      of(mockPage([mockInvoice({ id: 'i-paid', status: 'PAID' })])),
+    );
+    fixture.detectChanges();
+    const badge = (fixture.nativeElement as HTMLElement).querySelector(
+      '[data-testid="invoice-status-badge"]',
+    );
+    expect(badge?.textContent?.trim()).not.toBe('BILLING.OUTSTANDING_COUNT');
+    expect(badge?.textContent?.trim()).not.toBe('');
+  });
+
+  // r96: « Effacer » was a link here and a button « Effacer les filtres » on /admissions.
+  it('clears the filters with the shared button, not a link', () => {
+    fixture.detectChanges();
+    const clear = (fixture.nativeElement as HTMLElement).querySelector(
+      '[data-testid="billing-clear-filters"]',
+    ) as HTMLButtonElement;
+    expect(clear.tagName).toBe('BUTTON');
+    expect(clear.classList).toContain('btn-secondary');
+    expect(clear.classList).not.toContain('btn-link');
+    expect(clear.textContent?.trim()).toBe('COMMON.CLEAR_FILTERS');
   });
 
   it('the list rows name the patient and never print the e-mail address', () => {

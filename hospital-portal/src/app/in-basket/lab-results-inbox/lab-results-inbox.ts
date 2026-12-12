@@ -29,6 +29,7 @@ import { FormsModule } from '@angular/forms';
 import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive';
 import { refusalReason, refusedFieldReasons } from '../../shared/refusal-reason';
 import { refuseFields } from '../../shared/forms/invalid-fields';
+import { inHospitalZone } from '../../shared/hospital-clock';
 
 /** QA D731: the server sends resultedAt as a zone-less UTC wall time. */
 const SERVER_TIME = new ServerTimePipe();
@@ -440,12 +441,15 @@ export class LabResultsInboxComponent {
     // D4161: the year and a two-digit hour are always shown, as every other
     // lane screen does (the dateTime pipe); a critical result from two years
     // ago must not read like one released this morning.
-    return parsed.toLocaleString(currentLocale(), {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
+    return parsed.toLocaleString(
+      currentLocale(),
+      inHospitalZone({
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+    );
   }
 }

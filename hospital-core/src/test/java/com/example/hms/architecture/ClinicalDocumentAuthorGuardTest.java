@@ -110,6 +110,40 @@ class ClinicalDocumentAuthorGuardTest {
     private static final Pattern CLINICAL_ROLE = Pattern.compile(
         "DOCTOR|PHYSICIAN|SURGEON|NURSE|MIDWIFE|RADIOLOGIST|LAB_|PHARMACIST|ANESTH");
 
+    /**
+     * Owner decision 2026-12-11: a delete that asks for the platform administrator AND a role they hold at the
+     * hospital is still the administrator's alone: the role named inside the own-role check only narrows it.
+     * Recognised by its exact shape, the whole rule; any other rule naming a clinical role admits it.
+     */
+    private static final Pattern ADMIN_NARROWED_BY_OWN_ROLE = Pattern.compile(
+        "@PreAuthorize\\(\"hasRole\\('SUPER_ADMIN'\\) and "
+            + "T\\(com\\.example\\.hms\\.security\\.ClinicalActor\\)\\.(?:actsWithOwnRole|holdsOwnRole)"
+            + "\\(authentication(?:\\s*,\\s*'[A-Z_]+')+\\s*\\)\"\\)");
+
+    static boolean admitsAClinicalRoleOnItsOwn(String rule) {
+        if (ADMIN_NARROWED_BY_OWN_ROLE.matcher(rule.trim()).matches()) {
+            return false;
+        }
+        return CLINICAL_ROLE.matcher(rule).find();
+    }
+
+    @Test
+    void theAdminOnlyReadingKnowsANarrowedGateFromAnOpenOne() {
+        String own = "T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'LAB_MANAGER','LAB_DIRECTOR')";
+        // The administrator, narrowed by a role they hold: admin-only.
+        assertThat(admitsAClinicalRoleOnItsOwn("    @PreAuthorize(\"hasRole('SUPER_ADMIN') and " + own + "\")")).isFalse();
+        assertThat(admitsAClinicalRoleOnItsOwn("@PreAuthorize(\"hasRole('SUPER_ADMIN')\")")).isFalse();
+        // A clinical role admitted on its own, in every other shape: not admin-only.
+        assertThat(admitsAClinicalRoleOnItsOwn("@PreAuthorize(\"" + own + "\")")).isTrue();
+        assertThat(admitsAClinicalRoleOnItsOwn("@PreAuthorize(\"hasRole('SUPER_ADMIN') or " + own + "\")")).isTrue();
+        assertThat(admitsAClinicalRoleOnItsOwn("@PreAuthorize(\"hasRole('SUPER_ADMIN') and " + own
+            + " or hasRole('DOCTOR')\")")).isTrue();
+        assertThat(admitsAClinicalRoleOnItsOwn("@PreAuthorize(\"hasRole('SUPER_ADMIN') and hasAnyRole('LAB_MANAGER')"
+            + " or hasRole('NURSE')\")")).isTrue();
+        assertThat(admitsAClinicalRoleOnItsOwn("@PreAuthorize(\"hasAnyRole('SUPER_ADMIN','LAB_MANAGER')\")")).isTrue();
+        assertThat(admitsAClinicalRoleOnItsOwn("@PreAuthorize(\"hasRole('LAB_MANAGER') and " + own + "\")")).isTrue();
+    }
+
     @Test
     void adminOnlyDeletesStayAdminOnly() throws IOException {
         for (Map.Entry<String, String> entry : ADMIN_ONLY.entrySet()) {
@@ -119,7 +153,7 @@ class ClinicalDocumentAuthorGuardTest {
             assertThat(call).as(entry.getKey() + " is called from " + entry.getValue()).isPositive();
             int annotation = src.lastIndexOf("@PreAuthorize(", call);
             String rule = src.substring(annotation, src.indexOf('\n', annotation));
-            assertThat(CLINICAL_ROLE.matcher(rule).find())
+            assertThat(admitsAClinicalRoleOnItsOwn(rule))
                 .as(entry.getKey() + " admits a clinical role (" + rule.trim() + "): add an author check")
                 .isFalse();
         }

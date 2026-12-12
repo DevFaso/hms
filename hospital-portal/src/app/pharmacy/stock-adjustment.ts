@@ -151,6 +151,7 @@ const TYPED_REFUSAL_FIELD: Readonly<Record<string, string>> = {
 
 import { WitnessConfirmComponent } from './witness-confirm/witness-confirm.component';
 import { CatalogFormPipe } from './catalog-label';
+import { inHospitalZone } from '../shared/hospital-clock';
 @Component({
   selector: 'app-stock-adjustment',
   standalone: true,
@@ -1138,10 +1139,10 @@ export class StockAdjustmentComponent implements OnInit {
     if (!fill) return this.translate.instant('PHARMACY.LEDGER_REASON_RETURN', { ref });
     const [, lot, stamp] = fill;
     // The server's times are zone-less UTC wall times (QA D731): read as UTC
-    // by serverInstant, shown in the reader's zone, as | serverTime does.
+    // by serverInstant, shown in the hospital's zone (r96), as the dateTime pipe does.
     // QA D4195 (r82): the pharmacy screens' one format, "28 oct. 2026, 23:58" (the dateTime pipe's).
     const at = serverInstant(stamp.replace(' ', 'T'));
-    const date = `${new Intl.DateTimeFormat(currentLocale(), { dateStyle: 'medium' }).format(at)}, ${new Intl.DateTimeFormat(currentLocale(), { timeStyle: 'short' }).format(at)}`;
+    const date = `${new Intl.DateTimeFormat(currentLocale(), inHospitalZone({ dateStyle: 'medium' })).format(at)}, ${new Intl.DateTimeFormat(currentLocale(), inHospitalZone({ timeStyle: 'short' })).format(at)}`;
     return lot
       ? this.translate.instant('PHARMACY.LEDGER_REASON_RETURN_FILL', { lot, date })
       : this.translate.instant('PHARMACY.LEDGER_REASON_RETURN_FILL_DATE', { date });

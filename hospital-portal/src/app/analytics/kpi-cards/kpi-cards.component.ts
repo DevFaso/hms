@@ -4,6 +4,9 @@ import {
   inject,
   signal,
   computed,
+  effect,
+  input,
+  untracked,
   ChangeDetectionStrategy,
 } from '@angular/core';
 
@@ -118,7 +121,29 @@ export class KpiCardsComponent implements OnInit {
     ];
   });
 
+  /**
+   * The hospital the page is scoped to ('' on the platform view). The request itself is scoped by
+   * the session; this input only tells the cards that the scope changed, so they fetch again.
+   */
+  readonly scope = input('');
+  private loadedScope: string | null = null;
+  private request = 0;
+
+  constructor() {
+    effect(() => {
+      const scope = this.scope();
+      if (this.loadedScope === null || this.loadedScope === scope) return;
+      untracked(() => this.load());
+    });
+  }
+
   ngOnInit(): void {
+    this.load();
+  }
+
+  private load(): void {
+    this.loadedScope = this.scope();
+    this.loading.set(true);
     const today = new Date();
     const start = new Date(today);
     start.setDate(start.getDate() - (KpiCardsComponent.DEFAULT_WINDOW_DAYS - 1));
@@ -126,12 +151,16 @@ export class KpiCardsComponent implements OnInit {
     const from = this.toIsoDate(start);
     const to = this.toIsoDate(today);
 
+    // An answer for a hospital the reader has since left is dropped.
+    const request = ++this.request;
     this.dashboardService.getKpiDashboard(from, to, true).subscribe({
       next: (d) => {
+        if (request !== this.request) return;
         this.dashboard.set(d ?? null);
         this.loading.set(false);
       },
       error: () => {
+        if (request !== this.request) return;
         this.dashboard.set(null);
         this.loading.set(false);
       },

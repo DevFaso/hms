@@ -29,9 +29,11 @@ import { AppointmentService, AppointmentResponse } from '../services/appointment
 import { ToastService } from '../core/toast.service';
 import { PermissionService } from '../core/permission.service';
 import { RoleContextService } from '../core/role-context.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { isHospitalIdShape } from '../core/hospital-scope-gate.service';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { PatientChartComponent } from './patient-chart/patient-chart.component';
+import { ActiveMedicationsSummaryComponent } from './active-medications/active-medications-summary.component';
 import {
   APPOINTMENT_VIEW_ROLES,
   CHART_REVIEW_VIEW_ROLES,
@@ -117,6 +119,7 @@ type TabKey = PatientRecordTab;
     RouterLink,
     TranslateModule,
     PatientChartComponent,
+    ActiveMedicationsSummaryComponent,
     AdvanceDirectivesTabComponent,
     GrowthChartTabComponent,
     FluidBalanceTabComponent,
@@ -153,6 +156,11 @@ export class PatientDetailComponent implements OnInit {
   /** QA D4950: the header's blood line shows for a group or for a flag from another hospital. */
   protected readonly hasBloodGroupContent = hasBloodGroupContent;
   private readonly roleContext = inject(RoleContextService);
+  /**
+   * r96: a platform administrator holding no role at the hospital reads the record; its identity,
+   * photo and access restriction are changed by a role held there (the server decides).
+   */
+  protected readonly capabilities = inject(ActingCapabilitiesService);
   private readonly printService = inject(PrintLabelService);
   // Optional: a few specs build the component outside a view (no ElementRef there).
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef, { optional: true });
@@ -172,7 +180,14 @@ export class PatientDetailComponent implements OnInit {
   ];
 
   readonly navigationTabs = computed(() => {
-    const tabs: { key: TabKey; section: SectionKey; label: string; visible: boolean }[] = [
+    // `fullLabel`: the words behind a tab whose label is an abbreviation (tooltip and accessible name).
+    const tabs: {
+      key: TabKey;
+      section: SectionKey;
+      label: string;
+      visible: boolean;
+      fullLabel?: string;
+    }[] = [
       { key: 'overview', section: 'overview', label: 'PATIENTS.SUMMARY', visible: true },
       { key: 'medical', section: 'clinical', label: 'PATIENTS.MEDICAL', visible: true },
       { key: 'chart', section: 'clinical', label: 'CHART.TAB', visible: this.canViewChart() },
@@ -193,6 +208,7 @@ export class PatientDetailComponent implements OnInit {
         key: 'fluid-balance',
         section: 'clinical',
         label: 'FLUID_BALANCE.TAB',
+        fullLabel: 'FLUID_BALANCE.TAB_FULL',
         visible: this.canViewFluidBalance(),
       },
       { key: 'micro', section: 'clinical', label: 'MICRO.TAB', visible: this.canViewMicro() },
@@ -293,6 +309,8 @@ export class PatientDetailComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    // Opening the record also re-asks for the write capabilities after a failed load.
+    this.capabilities.refresh();
     const hospitalId = this.route.snapshot.queryParamMap?.get('hospitalId');
     if (this.roleContext.isSuperAdmin() && isHospitalIdShape(hospitalId)) {
       this.roleContext.scopeToHospital(hospitalId);
@@ -380,6 +398,22 @@ export class PatientDetailComponent implements OnInit {
     return this.roleContext.effectiveHospitalIdForRequest() ?? null;
   }
 
+  /**
+   * QA PR12: the hospital the record's embedded panels read with. The selected scope when there
+   * is one; otherwise, for a platform super-admin, the hospital the patient is registered at,
+   * which the record already knows. A panel given this never asks for a hospital the record has
+   * (`scripts/lib/record-hospital-context.test.mjs` holds every such panel to it).
+   */
+  recordHospitalId(): string | null {
+    const scoped = this.scopedHospitalId();
+    if (scoped) return scoped;
+    if (!this.roleContext.isSuperAdmin()) return null;
+    const registered = this.patient()?.hospitalId;
+    return isHospitalIdShape(registered) && registered !== '00000000-0000-0000-0000-000000000000'
+      ? registered
+      : null;
+  }
+
   /** E8 #54 — the chart is restricted and the caller holds no live session: the page shows the declaration prompt. */
   readonly restricted = signal(false);
   /**
@@ -458,10 +492,22 @@ export class PatientDetailComponent implements OnInit {
     return this.roleContext.hasAnyActiveRole(['ROLE_HOSPITAL_ADMIN', 'ROLE_SUPER_ADMIN']);
   }
 
+  /** r96: the restriction is read by the administrators; applying or lifting it needs a role held at the hospital. */
+  canChangeRestriction(): boolean {
+    return this.capabilities.canWrite('patientRecordWrite') && this.canManageRestriction();
+  }
+
+  /** r96: "Modifier" and the history entry open the identity form only for a role held at the hospital. */
+  openDemographicsEdit(): void {
+    if (!this.capabilities.canWrite('patientRecordWrite')) return;
+    this.editingDemographics.set(true);
+  }
+
   readonly restrictionReason = signal('');
   readonly restrictionSubmitting = signal(false);
 
   setChartRestriction(restricted: boolean): void {
+    if (!this.canChangeRestriction()) return;
     const p = this.patient();
     if (!p || this.restrictionSubmitting()) return;
     const reason = this.restrictionReason().trim();
@@ -716,6 +762,7 @@ export class PatientDetailComponent implements OnInit {
 
   /** QA D926: mirrors PATCH /patients/{id}'s @PreAuthorize list. */
   canEditDemographics(): boolean {
+    if (!this.capabilities.canWrite('patientRecordWrite')) return false;
     return this.roleContext.hasAnyActiveRole([
       'ROLE_HOSPITAL_ADMIN',
       'ROLE_RECEPTIONIST',
@@ -735,6 +782,7 @@ export class PatientDetailComponent implements OnInit {
 
   /** Mirrors PatientPhotoController.WRITE_ROLES exactly (P3 #21). */
   canEditPhoto(): boolean {
+    if (!this.capabilities.canWrite('patientRecordWrite')) return false;
     return this.roleContext.hasAnyActiveRole([
       'ROLE_HOSPITAL_ADMIN',
       'ROLE_RECEPTIONIST',

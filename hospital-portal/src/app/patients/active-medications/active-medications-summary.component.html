@@ -1,0 +1,47 @@
+@if (canRead) {
+  <section
+    class="active-medications"
+    data-testid="active-medications"
+    aria-labelledby="active-medications-title"
+  >
+    <h4 id="active-medications-title">{{ 'PATIENTS.ACTIVE_MEDICATIONS' | translate }}</h4>
+    @if (state() === 'loading') {
+      <p class="active-medications__state" role="status">
+        {{ 'PATIENTS.ACTIVE_MEDICATIONS_LOADING' | translate }}
+      </p>
+    } @else if (state() === 'failed') {
+      <div class="active-medications__state" role="alert">
+        <p>{{ 'PATIENTS.ACTIVE_MEDICATIONS_FAILED' | translate }}</p>
+        <button type="button" class="btn-secondary" (click)="load()">
+          {{ 'COMMON.RETRY' | translate }}
+        </button>
+      </div>
+    } @else if (medications().length === 0) {
+      <p class="active-medications__state" data-testid="active-medications-empty">
+        {{ 'PATIENTS.ACTIVE_MEDICATIONS_EMPTY' | translate }}
+      </p>
+    } @else {
+      <ul class="active-medications__list">
+        @for (m of medications(); track m.id) {
+          <li class="active-medications__item" data-testid="active-medication">
+            <span class="active-medications__name">{{ m | medicationLine }}</span>
+            @if (m.frequency) {
+              <span class="active-medications__detail">{{ m.frequency | frequencyLabel }}</span>
+            }
+            @if (m.createdAt) {
+              <span class="active-medications__detail">
+                {{ 'PATIENTS.ACTIVE_MEDICATIONS_START' | translate }}
+                {{ m.createdAt | serverTime | dateTime: 'date' }}
+              </span>
+            }
+          </li>
+        }
+      </ul>
+    }
+    @if (state() === 'ready' && partial()) {
+      <p class="active-medications__state" role="note" data-testid="active-medications-partial">
+        {{ 'PATIENTS.ACTIVE_MEDICATIONS_PARTIAL' | translate }}
+      </p>
+    }
+  </section>
+}

@@ -40,7 +40,7 @@
             <div
               class="patient-card"
               cdkDrag
-              [cdkDragDisabled]="!item.encounterId"
+              [cdkDragDisabled]="readOnly || !item.encounterId"
               role="button"
               tabindex="0"
               (click)="patientClicked.emit(item.patientId)"

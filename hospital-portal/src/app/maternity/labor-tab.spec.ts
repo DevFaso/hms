@@ -24,6 +24,7 @@ import { HospitalService } from '../services/hospital.service';
 import { PatientStoryboard, StoryboardService } from '../services/storyboard.service';
 import fr from '../../assets/i18n/fr.json';
 import es from '../../assets/i18n/es.json';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 
 function episode(id: string, status: LaborEpisodeResponse['status']): LaborEpisodeResponse {
   return {
@@ -112,6 +113,11 @@ describe('LaborTabComponent', () => {
     await TestBed.configureTestingModule({
       imports: [LaborTabComponent, TranslateModule.forRoot()],
       providers: [
+        // The hospital's write capabilities are open; these specs test the page's own rules.
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         { provide: LaborService, useValue: laborSpy },
         { provide: ToastService, useValue: toastSpy },
         { provide: PatientService, useValue: patientSpy },
@@ -119,6 +125,58 @@ describe('LaborTabComponent', () => {
     }).compileComponents();
 
     component = TestBed.createComponent(LaborTabComponent).componentInstance;
+  });
+
+  it('r96: without the clinical capability the labour record is read only', () => {
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+    laborSpy.episodes.and.returnValue(of([episode('e1', 'ACTIVE')]));
+    const fixture = TestBed.createComponent(LaborTabComponent);
+    const cmp = fixture.componentInstance;
+    cmp.onPatientChange({ id: 'p1' } as PatientResponse);
+    fixture.detectChanges();
+    const buttons = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('button'),
+    ).map((b) => b.textContent ?? '');
+    expect(cmp.activeEpisode()).toBeTruthy();
+    expect(buttons.some((t) => t.includes('LABOR.NEW_ENTRY'))).toBeFalse();
+    expect(buttons.some((t) => t.includes('LABOR.RECORD_DELIVERY'))).toBeFalse();
+
+    cmp.openStartForm();
+    cmp.openEntryForm();
+    cmp.openDeliveryForm();
+    cmp.openTransfer();
+    cmp.openArrival();
+    expect(cmp.startFormOpen()).toBeFalse();
+    expect(cmp.entryFormOpen()).toBeFalse();
+    expect(cmp.deliveryFormOpen()).toBeFalse();
+    expect(cmp.transferOpen()).toBeFalse();
+    expect(cmp.arrivalOpen()).toBeFalse();
+    expect(cmp.canTransfer()).toBeFalse();
+
+    cmp.startForm.laborOnsetAt = '2026-11-24T08:00';
+    cmp.submitStart();
+    cmp.submitEntry();
+    cmp.submitDelivery();
+    expect(laborSpy.startEpisode).not.toHaveBeenCalled();
+    expect(laborSpy.addEntry).not.toHaveBeenCalled();
+    expect(laborSpy.recordDelivery).not.toHaveBeenCalled();
+  });
+
+  it('r96: with the clinical capability the entry and the delivery are offered and open', () => {
+    laborSpy.episodes.and.returnValue(of([episode('e1', 'ACTIVE')]));
+    const fixture = TestBed.createComponent(LaborTabComponent);
+    const cmp = fixture.componentInstance;
+    cmp.onPatientChange({ id: 'p1' } as PatientResponse);
+    fixture.detectChanges();
+    const buttons = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('button'),
+    ).map((b) => b.textContent ?? '');
+    expect(buttons.some((t) => t.includes('LABOR.NEW_ENTRY'))).toBeTrue();
+    expect(buttons.some((t) => t.includes('LABOR.RECORD_DELIVERY'))).toBeTrue();
+    cmp.openEntryForm();
+    cmp.openDeliveryForm();
+    expect(cmp.entryFormOpen()).toBeTrue();
+    expect(cmp.deliveryFormOpen()).toBeTrue();
   });
 
   it('should create', () => {
@@ -908,6 +966,11 @@ describe('LaborTabComponent recent-delivery override (rendered, QA D1339 / D1340
     await TestBed.configureTestingModule({
       imports: [LaborTabComponent, TranslateModule.forRoot()],
       providers: [
+        // The hospital's write capabilities are open; these specs test the page's own rules.
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         { provide: LaborService, useValue: laborSpy },
         {
           provide: ToastService,
@@ -1107,6 +1170,11 @@ describe('LaborTabComponent labour transfer (provisional rule, 2026-11-12)', () 
     await TestBed.configureTestingModule({
       imports: [LaborTabComponent, TranslateModule.forRoot()],
       providers: [
+        // The hospital's write capabilities are open; these specs test the page's own rules.
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         { provide: LaborService, useValue: laborSpy },
         { provide: HospitalService, useValue: hospitalSpy },
         {
@@ -1360,6 +1428,11 @@ describe('LaborTabComponent newborns (QA D1592)', () => {
     await TestBed.configureTestingModule({
       imports: [LaborTabComponent, TranslateModule.forRoot()],
       providers: [
+        // The hospital's write capabilities are open; these specs test the page's own rules.
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideRouter([]),
         { provide: LaborService, useValue: laborSpy },
         { provide: ToastService, useValue: toastSpy },

@@ -6,6 +6,24 @@
 
 const pad = (n: number): string => String(n).padStart(2, '0');
 
+/**
+ * `Date` objects known to be instants: the ones `serverInstant` / `fromServerDateTime` read from a
+ * server time, and "now" stamps (`hospitalNow`, shared/hospital-clock.ts). Any other `Date` may be a wall time a component
+ * built from local parts (an appointment at 09:30, a calendar cell), which must not move.
+ */
+const INSTANTS = new WeakSet<Date>();
+
+/** Mark a `Date` as an instant, to be displayed in the hospital's zone. Returns it. */
+export function markInstant(date: Date): Date {
+  INSTANTS.add(date);
+  return date;
+}
+
+/** Whether `markInstant` was called on this `Date`. */
+export function isMarkedInstant(date: Date): boolean {
+  return INSTANTS.has(date);
+}
+
 /** yyyy-MM-dd in the user's local timezone (for <input type="date">). */
 export function localDateString(d: Date = new Date()): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -61,7 +79,7 @@ export function fromServerDateTime(serverValue: string | null | undefined): Date
   }
   const zoned = /(Z|[+-]\d{2}:\d{2})$/.test(serverValue) ? serverValue : serverValue + 'Z';
   const instant = new Date(zoned);
-  return Number.isNaN(instant.getTime()) ? null : instant;
+  return Number.isNaN(instant.getTime()) ? null : markInstant(instant);
 }
 
 /** A zone-less date AND time, as the API sends its UTC `LocalDateTime`s. */
@@ -76,7 +94,10 @@ const NAIVE_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/;
  * and an unreadable one gives an Invalid Date, as `new Date` would.
  */
 export function serverInstant(serverValue: string): Date {
-  return new Date(NAIVE_DATE_TIME.test(serverValue) ? `${serverValue}Z` : serverValue);
+  const instant = new Date(NAIVE_DATE_TIME.test(serverValue) ? `${serverValue}Z` : serverValue);
+  // r96 (PR1/T3): a server time with a clock is an instant, displayed in the hospital's zone; a
+  // bare date read here is not marked and keeps its day.
+  return serverValue.includes('T') ? markInstant(instant) : instant;
 }
 
 /** A bare calendar date, as the API sends a `LocalDate` and `<input type="date">` gives one. */

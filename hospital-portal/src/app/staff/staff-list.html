@@ -161,7 +161,7 @@
       @if (activeFilterCount > 0) {
         <button class="clear-filters-btn" (click)="clearFilters()">
           <span class="material-symbols-outlined">filter_alt_off</span>
-          {{ 'COMMON.CLEAR_ALL' | translate }}
+          {{ 'COMMON.CLEAR_FILTERS' | translate }}
         </button>
       }
     </div>
@@ -278,9 +278,13 @@
                 <a class="card-link" [routerLink]="['/staff', member.id]">{{ member.name }}</a>
               </td>
               <td class="staff-role-cell">
-                {{ (member.roleName || member.roleCode | roleLabel) || '—' }}<br /><small>{{
-                  (member.jobTitle | enumLabel: 'jobTitle') || ''
-                }}</small>
+                <!-- The job title is a second line only when it says something the role does not. -->
+                @let roleText = (member.roleName || member.roleCode | roleLabel) || '—';
+                @let titleText = (member.jobTitle | enumLabel: 'jobTitle') || '';
+                {{ roleText }}
+                @if (addsToRole(roleText, titleText)) {
+                  <br /><small data-test="staff-job-title">{{ titleText }}</small>
+                }
               </td>
               <td>
                 @if (member.departmentId && member.departmentName && canOpenDepartments()) {

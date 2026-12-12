@@ -8,6 +8,7 @@ import { ReceptionService } from '../reception.service';
 import { ToastService } from '../../core/toast.service';
 import { of } from 'rxjs';
 import { amountStillDue, pendingDeclared } from '../../shared/payment-prefill';
+import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
 
 describe('PaymentPendingPanelComponent', () => {
   let component: PaymentPendingPanelComponent;
@@ -33,6 +34,11 @@ describe('PaymentPendingPanelComponent', () => {
     await TestBed.configureTestingModule({
       imports: [PaymentPendingPanelComponent, TranslateModule.forRoot()],
       providers: [
+        // The hospital's write capabilities are open; these specs test the page's own rules.
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: ReceptionService, useValue: mockReceptionService },
@@ -89,6 +95,29 @@ describe('PaymentPendingPanelComponent', () => {
     fixture.detectChanges();
     const el = fixture.nativeElement.querySelector('.empty-state');
     expect(el).toBeTruthy();
+  });
+
+  it('r96: without the money capability what is owed is read; no payment is taken', () => {
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+    const closed = TestBed.createComponent(PaymentPendingPanelComponent);
+    const item = { patientId: 'p1', patientName: 'Test', appointmentId: 'a1' } as any;
+    closed.componentInstance.items = [item];
+    closed.detectChanges();
+    const el = closed.nativeElement as HTMLElement;
+    expect(el.querySelectorAll('tbody tr').length).toBe(1);
+    expect(el.querySelector('.btn-collect')).toBeNull();
+
+    const record = spyOn(mockReceptionService, 'recordPayment').and.returnValue(of({}));
+    closed.componentInstance.openPayDialog(item);
+    expect(closed.componentInstance.payingItem()).toBeNull();
+    closed.componentInstance.submitPayment();
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it('r96: with the money capability the collect action is offered', () => {
+    component.items = [{ patientId: 'p1', patientName: 'Test', appointmentId: 'a1' } as any];
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('.btn-collect')).not.toBeNull();
   });
 
   it('should open pay dialog with item', () => {

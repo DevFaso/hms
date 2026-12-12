@@ -269,7 +269,7 @@
 </div>
 
 <!-- ── Empanelment modal (registries dialog pattern) ─────────────────── -->
-@if (showAssign()) {
+@if (showAssign() && canEmpanel()) {
   <div class="modal-backdrop" (click)="closeAssign()" aria-hidden="true"></div>
   <div
     appModalDialog
@@ -370,7 +370,7 @@
 }
 
 <!-- ── End modal (registries dialog pattern) ─────────────────────────── -->
-@if (ending(); as row) {
+@if (canEmpanel() && ending(); as row) {
   <div class="modal-backdrop" (click)="closeEnd()" aria-hidden="true"></div>
   <div
     appModalDialog

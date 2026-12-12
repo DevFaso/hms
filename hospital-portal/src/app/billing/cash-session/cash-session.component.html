@@ -275,7 +275,7 @@
               <tbody>
                 @for (m of s.movements; track m.id + m.kind) {
                   <tr [class.money-out]="m.direction === 'OUT'">
-                    <td>{{ m.at | serverTime | date: 'shortTime' }}</td>
+                    <td>{{ m.at | serverTime | dateTime: 'time' }}</td>
                     <td>{{ m.kind | keyLabel: 'BILLING.CASH_SESSION.KINDS.' }}</td>
                     <td>{{ m.document || '—' }}</td>
                     <td>{{ m.patientName || '—' }}</td>

@@ -10,7 +10,8 @@
         <span class="material-symbols-outlined" aria-hidden="true">refresh</span>
         {{ 'PATIENTS.REFRESH' | translate }}
       </button>
-      @if (canCreate) {
+      <!-- r96: a platform administrator holding no role at the hospital reads the directory. -->
+      @if (canCreate && capabilities.canWrite('patientRecordWrite')) {
         <a routerLink="/patients/new" class="btn-primary">
           <span class="material-symbols-outlined" aria-hidden="true">person_add</span>
           {{ 'PATIENTS.REGISTER' | translate }}
@@ -116,7 +117,7 @@
       </button>
     </div>
 
-    <small class="field-hint" id="patient-name-search-help">{{
+    <small class="field-hint search-hint" id="patient-name-search-help">{{
       'COMMON.NAME_WORD_PREFIX_HINT' | translate
     }}</small>
 
@@ -192,7 +193,7 @@
         @if (activeFilterCount > 0) {
           <button class="clear-filters-btn" (click)="clearFilters()">
             <span class="material-symbols-outlined">filter_alt_off</span>
-            {{ 'COMMON.CLEAR_ALL' | translate }}
+            {{ 'COMMON.CLEAR_FILTERS' | translate }}
           </button>
         }
       </div>

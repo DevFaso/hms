@@ -1127,8 +1127,55 @@ describe('AdmissionsComponent row actions (rendered, D527)', () => {
 
   it('shows the admission date in the user zone (D622)', () => {
     const el = render(['ROLE_DOCTOR'], 'ACTIVE', '2026-10-23T02:30:00');
-    const expected = formatDate(new Date(Date.UTC(2026, 9, 23, 2, 30)), 'mediumDate', 'en-US');
+    const expected = formatDate(
+      new Date(Date.UTC(2026, 9, 23, 2, 30)),
+      'mediumDate',
+      'en-US',
+      '+0000',
+    );
     const cells = Array.from(el.querySelectorAll('td')).map((td) => td.textContent?.trim());
     expect(cells).toContain(expected);
+  });
+
+  /**
+   * r96: a reader with no action on any row (a platform super-admin, a role that only consults
+   * the register) saw an « Actions » header over empty cells, and an empty « Actions » line on
+   * every card at phone width.
+   */
+  it('r96: shows no Actions column when no row of the page has an action', () => {
+    const el = render(['ROLE_RECEPTIONIST']);
+    expect(el.querySelector('th.col-actions')).withContext('the header').toBeNull();
+    expect(el.querySelector('.action-group')).toBeNull();
+    expect(el.querySelector('[data-testid="admission-no-action"]')).toBeNull();
+    const headers = el.querySelectorAll('thead th').length;
+    expect(el.querySelectorAll('tbody tr.data-row td').length)
+      .withContext('one cell per header')
+      .toBe(headers);
+  });
+
+  it('r96: keeps the Actions column for a role that acts on the row', () => {
+    const el = render(['ROLE_DOCTOR']);
+    expect(el.querySelector('th.col-actions')).not.toBeNull();
+    expect(el.querySelector('.action-group .action-link')).not.toBeNull();
+    expect(el.querySelector('[data-testid="admission-no-action"]')).toBeNull();
+  });
+
+  it('r96: a row with no action among rows that have some shows a dash', () => {
+    const fixture = mount(['ROLE_DOCTOR']);
+    const open = { id: 'a1', hospitalId: 'h1', patientId: 'p1', status: 'ACTIVE' };
+    const closed = { id: 'a2', hospitalId: 'h1', patientId: 'p2', status: 'DISCHARGED' };
+    fixture.componentInstance.admissions.set([open, closed] as AdmissionResponse[]);
+    fixture.componentInstance.applyFilter();
+    fixture.detectChanges();
+    const rows = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr.data-row'),
+    );
+    expect(rows.length).toBe(2);
+    const withDash = rows.filter((row) => row.querySelector('[data-testid="admission-no-action"]'));
+    expect(withDash.length).toBe(1);
+    expect(withDash[0].querySelector('.action-group')).toBeNull();
+    expect(withDash[0].querySelector('[data-testid="admission-no-action"]')!.textContent).toBe('—');
+    const withActions = rows.filter((row) => row.querySelector('.action-group .action-link'));
+    expect(withActions.length).toBe(1);
   });
 });

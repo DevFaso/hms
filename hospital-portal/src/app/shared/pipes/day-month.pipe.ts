@@ -2,6 +2,7 @@ import { Pipe, PipeTransform } from '@angular/core';
 
 import { currentLocale } from '../i18n/app-locale';
 import { serverDateOrInstant } from '../date-utils';
+import { inHospitalZone } from '../hospital-clock';
 
 /**
  * QA D1140: a day and a month with no year, in the reader's order — "31 oct."
@@ -25,10 +26,15 @@ export class DayMonthPipe implements PipeTransform {
     // (serverDateOrInstant), like every other date on screen.
     const date = value instanceof Date ? value : serverDateOrInstant(value);
     if (Number.isNaN(date.getTime())) return '';
-    return new Intl.DateTimeFormat(locale, {
+    const options: Intl.DateTimeFormatOptions = {
       day: 'numeric',
       month: 'short',
       ...(withYear ? { year: 'numeric' as const } : {}),
-    }).format(date);
+    };
+    // r96 (PR1/T3): the day of a server time is the hospital's day, not the reader's.
+    const instant = typeof value === 'string' && value.includes('T');
+    return new Intl.DateTimeFormat(locale, instant ? inHospitalZone(options) : options).format(
+      date,
+    );
   }
 }

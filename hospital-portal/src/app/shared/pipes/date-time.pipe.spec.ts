@@ -4,6 +4,8 @@ import localeFr from '@angular/common/locales/fr';
 import { LOCALE_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
+import { serverInstant } from '../date-utils';
+import { DEFAULT_HOSPITAL_TIME_ZONE, displayTimeZone, markInstant } from '../hospital-clock';
 import { DateTimePipe, displayDate } from './date-time.pipe';
 
 registerLocaleData(localeFr);
@@ -43,6 +45,45 @@ describe('DateTimePipe (QA D1340: no seconds in a displayed date-time)', () => {
     expect(pipeFor('fr').transform('2026-11-02', 'date')).toBe('2 nov. 2026');
     expect(pipeFor('en-US').transform('2026-11-02', 'date')).toBe('Nov 2, 2026');
     expect(pipeFor('es').transform('2026-11-02', 'date')).toBe('2 nov 2026');
+  });
+});
+
+describe('r96 (PR1/T3): times follow the hospital, not the browser', () => {
+  afterEach(() => displayTimeZone.set(DEFAULT_HOSPITAL_TIME_ZONE));
+
+  it('reads an instant in the hospital zone when the template names none', () => {
+    displayTimeZone.set('Asia/Tokyo');
+    expect(displayDate('2026-12-01T00:30:00Z', 'fr')).toBe('1er déc. 2026, 09:30');
+    expect(displayDate('2026-12-01T00:30:00+00:00', 'fr', 'time')).toBe('09:30');
+    expect(displayDate(markInstant(new Date(Date.UTC(2026, 11, 1, 0, 30))), 'fr')).toBe(
+      '1er déc. 2026, 09:30',
+    );
+    expect(displayDate(serverInstant('2026-12-01T00:30:00'), 'fr')).toBe('1er déc. 2026, 09:30');
+    expect(displayDate(Date.UTC(2026, 11, 1, 20, 0), 'fr', 'date')).toBe('2 déc. 2026');
+  });
+
+  it('keeps the wall time of a zone-less value and the day of a bare date', () => {
+    displayTimeZone.set('Asia/Tokyo');
+    expect(displayDate('2026-12-01T00:30:00', 'fr')).toBe('1er déc. 2026, 00:30');
+    expect(displayDate('2026-12-01', 'fr', 'date')).toBe('1er déc. 2026');
+    // A Date a component built from local parts (an appointment at 09:30) is a wall time too.
+    expect(displayDate(new Date(2026, 11, 1, 9, 30), 'fr')).toBe('1er déc. 2026, 09:30');
+  });
+
+  it('the pipe answers again when the hospital zone changes', () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [{ provide: LOCALE_ID, useValue: 'fr' }] });
+    const pipe = TestBed.runInInjectionContext(() => new DateTimePipe());
+    expect(pipe.transform('2026-12-01T00:30:00Z')).toBe('1er déc. 2026, 00:30');
+    displayTimeZone.set('Asia/Tokyo');
+    expect(pipe.transform('2026-12-01T00:30:00Z')).toBe('1er déc. 2026, 09:30');
+  });
+
+  it('an explicit zone still wins', () => {
+    displayTimeZone.set('Asia/Tokyo');
+    expect(displayDate('2026-12-01T00:30:00Z', 'fr', 'dateTime', 'Africa/Ouagadougou')).toBe(
+      '1er déc. 2026, 00:30',
+    );
   });
 });
 

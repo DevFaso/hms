@@ -1147,8 +1147,17 @@ textarea {
 ) {
   max-width: 100%;
   overflow-x: auto;
+  /* r96 (R96-N4): `overflow-x: auto` alone turns overflow-y into `auto` too, so a bar whose tabs
+     overlap its bottom border by 2 px (/billing: 35 px of content in 33 px) grew a vertical
+     scrollbar. A bar that scrolls sideways never scrolls up and down.
+     Guarded by scripts/lib/scroll-row-overflow.test.mjs. */
+  overflow-y: hidden;
   overscroll-behavior-inline: contain;
   scrollbar-width: thin;
+}
+/* A vertical tablist keeps its own up-and-down scrolling. */
+:where([role='tablist'][aria-orientation='vertical']) {
+  overflow-y: auto;
 }
 :where(
     [role='tablist'],

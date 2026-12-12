@@ -137,6 +137,13 @@
     </section>
   }
 
+  <!-- r96 (R96-N7): the payment is hidden; say why, once. -->
+  @if (dispense() && !isPaid() && !receipt() && !capabilities.canWrite('moneyWrite')) {
+    <p class="field-hint" role="note" data-testid="read-only-notice">
+      {{ 'COMMON.ACTIONS_NEED_HOSPITAL_ROLE' | translate }}
+    </p>
+  }
+
   <!-- Payment form -->
   @if (dispense() && !isPaid() && !receipt() && capabilities.canWrite('moneyWrite')) {
     <section class="card no-print">
