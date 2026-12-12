@@ -39,6 +39,7 @@ const destinationsFile = join(
  * that has a page to open does NOT belong here.
  */
 const NO_DESTINATION = {
+  MFA_BACKUP_USED: 'security alert contains the action and contact instructions',
   ADMIN_MESSAGE: 'a free-text message from an administrator; the text is the whole notice',
   ANNOUNCEMENT: 'a hospital announcement; the text is the whole notice',
   CONSULTATION_UPDATE: 'staff only (consultant and requester); the staff bell expands the message',
