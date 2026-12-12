@@ -2,7 +2,8 @@ import { TestBed } from '@angular/core/testing';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 import { ActiveMedicationsSummaryComponent } from './active-medications-summary.component';
-import { durationDays, isActiveMedication } from './active-medications';
+import { durationDays, hospitalDay, isActiveMedication } from './active-medications';
+import { DEFAULT_HOSPITAL_TIME_ZONE, displayTimeZone } from '../../shared/hospital-clock';
 import {
   ChartReview,
   ChartReviewMedication,
@@ -74,6 +75,41 @@ describe('active medications (QA R96-N5)', () => {
       expect(isActiveMedication(med({ duration: null, createdAt: '2026-01-01T08:00:00' }), NOW))
         .withContext('no duration')
         .toBeTrue();
+    });
+
+    describe("judges the treatment on the hospital's calendar, not the reader's (#1615 review)", () => {
+      afterEach(() => displayTimeZone.set(DEFAULT_HOSPITAL_TIME_ZONE));
+
+      it('keeps the final day of a treatment whatever zone the browser is in', () => {
+        displayTimeZone.set('Africa/Ouagadougou');
+        // Prescribed Dec 6 at 00:30 in Ouagadougou for 5 days: Dec 11 is still a treatment day,
+        // also late on Dec 11 in Ouagadougou, when a New York browser is still on Dec 11 too.
+        const prescribed = med({ createdAt: '2026-12-06T00:30:00Z' });
+        expect(isActiveMedication(prescribed, new Date('2026-12-11T23:30:00Z'))).toBeTrue();
+        expect(isActiveMedication(prescribed, new Date('2026-12-12T00:30:00Z'))).toBeFalse();
+      });
+
+      it("reads both days in the hospital's zone", () => {
+        // 02:00 UTC on Dec 6 is Dec 6 in Ouagadougou but Dec 5 in New York.
+        const oneDay = med({ createdAt: '2026-12-06T02:00:00Z', duration: '1 jour' });
+        const now = new Date('2026-12-07T12:00:00Z');
+        displayTimeZone.set('Africa/Ouagadougou');
+        expect(isActiveMedication(oneDay, now))
+          .withContext('Ouagadougou: Dec 6 + 1 day')
+          .toBeTrue();
+        displayTimeZone.set('America/New_York');
+        expect(isActiveMedication(oneDay, now)).withContext('New York: Dec 5 + 1 day').toBeFalse();
+      });
+
+      it('counts whole calendar days', () => {
+        expect(hospitalDay(new Date('2026-12-06T00:30:00Z'), 'Africa/Ouagadougou')).toBe(
+          hospitalDay(new Date('2026-12-06T23:59:00Z'), 'Africa/Ouagadougou'),
+        );
+        expect(
+          hospitalDay(new Date('2026-12-07T00:00:00Z'), 'Africa/Ouagadougou') -
+            hospitalDay(new Date('2026-12-06T00:00:00Z'), 'Africa/Ouagadougou'),
+        ).toBe(1);
+      });
     });
   });
 

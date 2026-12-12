@@ -1,5 +1,6 @@
 import { ChartReviewMedication } from '../../services/chart-review.service';
 import { serverInstant } from '../../shared/date-utils';
+import { displayTimeZone } from '../../shared/hospital-clock';
 
 /**
  * Statuses of a prescription that is not in force: a proposal not yet signed, or one withdrawn or
@@ -15,6 +16,22 @@ const NOT_IN_FORCE: ReadonlySet<string> = new Set([
 ]);
 
 const DAY_MS = 86_400_000;
+
+/**
+ * The calendar day an instant falls on in the hospital's zone, as a count of days (UTC midnights
+ * of that day, so adding a duration is plain day arithmetic with no daylight-saving drift). The
+ * reader's own zone plays no part: a prescription is judged on the hospital's calendar (#1615 review).
+ */
+export function hospitalDay(instant: Date, timeZone: string = displayTimeZone()): number {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(instant);
+  const part = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+  return Date.UTC(part('year'), part('month') - 1, part('day')) / DAY_MS;
+}
 
 /** A duration the prescriber wrote as a count and a unit (« 5 jours », "2 weeks", « 1 mes »). */
 const DURATION = /^(\d{1,4})\s*([a-zñíéû]+)\.?$/i;
@@ -50,7 +67,5 @@ export function isActiveMedication(
   if (days === null || !medication.createdAt) return true;
   const start = serverInstant(medication.createdAt);
   if (Number.isNaN(start.getTime())) return true;
-  const startDay = new Date(start.getFullYear(), start.getMonth(), start.getDate()).getTime();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  return startDay + days * DAY_MS >= today;
+  return hospitalDay(start) + days >= hospitalDay(now);
 }
