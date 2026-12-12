@@ -674,6 +674,41 @@ test('imaging exam and staged/existing image captions use shared controls withou
     page.getByTestId('imaging-images-caption-edit'),
     [390, 1024, 1440],
   );
+
+  // A completed ultrasound remains editable until its report is signed, but
+  // does not expose a radiation dose field. All responses remain synthetic.
+  Object.assign(order, {
+    status: 'COMPLETED',
+    modality: 'ULTRASOUND',
+    examTechnicalNote: 'Synthetic technique',
+  });
+  await page.goto('/imaging');
+  await page.getByRole('button', { name: fr.IMAGING.VIEW_DETAILS, exact: true }).click();
+  await expect(page.getByTestId('imaging-exam-dose')).toHaveCount(0);
+  await capture(
+    page,
+    info,
+    'imaging-completed-ultrasound',
+    page.getByTestId('imaging-exam-note'),
+    [390, 1024, 1440],
+  );
+  await page.getByTestId('imaging-drawer-author').click();
+  await expect(page.locator('#rep-technique')).toHaveValue('Synthetic technique');
+  for (const width of [390, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 1000 });
+    const technique = page.locator('#rep-technique');
+    await expect(technique).toBeVisible();
+    const bounds = await technique.boundingBox();
+    expect(bounds).not.toBeNull();
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width + 1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(
+      true,
+    );
+    await technique.scrollIntoViewIfNeeded();
+    const path = info.outputPath(`imaging-report-technique-${width}.png`);
+    await page.screenshot({ path, fullPage: true });
+    await info.attach(`imaging-report-technique-${width}`, { path, contentType: 'image/png' });
+  }
 });
 
 test('nurse consciousness and controlled-dose witness controls remain unsaved', async ({
