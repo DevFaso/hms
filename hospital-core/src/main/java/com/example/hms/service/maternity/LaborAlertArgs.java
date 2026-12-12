@@ -24,6 +24,7 @@ public final class LaborAlertArgs {
     public static final int FHR_BRADYCARDIA_BPM = 110;
     public static final int FHR_TACHYCARDIA_BPM = 160;
     public static final int ACTIVE_PHASE_DILATION_CM = 4;
+    public static final int FULL_DILATION_CM = 10;
     private static final double MINUTES_PER_HOUR = 60.0;
     /** Shown for a pressure of the pair that was not measured. */
     private static final String NOT_MEASURED = "—";
@@ -36,10 +37,15 @@ public final class LaborAlertArgs {
      * this dilation {@code dilation - 4} hours after the anchor, so the lag is the time elapsed past that
      * point. QA R97-33: it is measured in time and never capped at full dilation; capping the expected
      * dilation at 10 cm kept a labour stalled at 7 to 9 cm under the action line however long it lasted.
+     *
+     * <p>At full dilation the cervix has nothing left to gain: the first stage is over and the alert line no
+     * longer judges it, so the clock of the second stage never raises a slow-dilation alert (the lag is then
+     * never positive, as before).
      */
     public static double lagHours(LocalDateTime anchor, LocalDateTime observationTime, int dilation) {
         double hours = ElapsedTime.minutesBetween(anchor, observationTime) / MINUTES_PER_HOUR;
-        return hours - (dilation - ACTIVE_PHASE_DILATION_CM);
+        double lag = hours - (Math.min(dilation, FULL_DILATION_CM) - ACTIVE_PHASE_DILATION_CM);
+        return dilation >= FULL_DILATION_CM ? Math.min(0.0, lag) : lag;
     }
 
     /** A systolic or a diastolic alone is a real reading: the other one reads as a dash, never "null". */

@@ -1174,7 +1174,8 @@ export class StockAdjustmentComponent implements OnInit {
     const q = Number(tx.quantity);
     const magnitude = Math.abs(q);
     if (tx.transactionType === 'ADJUSTMENT') return (q < 0 ? '-' : '+') + magnitude;
-    if (tx.transactionType === 'RECEIPT' || tx.transactionType === 'RETURN') return '+' + magnitude;
+    // QA R97-35: a conversion adds to the count (the ledger's sign), also when its terms cannot be read.
+    if (['RECEIPT', 'RETURN', 'CONVERSION'].includes(tx.transactionType)) return '+' + magnitude;
     return '-' + magnitude;
   }
 

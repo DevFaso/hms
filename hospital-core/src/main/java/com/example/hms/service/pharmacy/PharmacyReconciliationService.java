@@ -750,7 +750,11 @@ public class PharmacyReconciliationService {
         // asked), as the checkout's top-up reads it.
         BigDecimal covered = (insuredFillReturns != null ? insuredFillReturns.heldFrom(fill)
                 : nz(paymentRepository.sumPostedForDispense(fill.getId())))
-                .add(FillClaimCover.coveredFor(claimRepository, fill.getId(), handedOverBy));
+                // QA R97-15: the counter's own figure (DispenseServiceImpl.FillSettlement): the share the plan's rule
+                // puts on the insurer is a receivable, so the fill it released is not « handed over unpaid ».
+                .add(FillClaimCover.coveredFor(claimRepository, fill.getId(), handedOverBy)
+                        .max(fillCoverShare != null ? fillCoverShare.planReceivable(fill, hospitalId, charge)
+                                : BigDecimal.ZERO));
         BigDecimal due = charge.subtract(covered).max(BigDecimal.ZERO);
         if (due.signum() <= 0) {
             return;

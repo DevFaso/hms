@@ -339,6 +339,40 @@ class PharmacyReconciliationServiceTest {
     }
 
     @Test
+    @DisplayName("QA R97-15: a fill released on the plan's share is no unpaid hand-over; the day reads the counter's figure")
+    void aFillReleasedOnThePlanShareIsNotUnpaid() {
+        // 200 at 250 = 50 000 F: the plan's rule puts 37 500 on the insurer, the patient paid her 12 500.
+        Dispense insured = fill("200", false, true);
+        when(paymentRepository.sumPostedForDispense(insured.getId())).thenReturn(new BigDecimal("12500"));
+        FillCoverShare share = mock(FillCoverShare.class);
+        when(share.planReceivable(org.mockito.ArgumentMatchers.eq(insured), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any())).thenReturn(new BigDecimal("37500"));
+        service.setFillCoverShare(share);
+
+        PharmacyReconciliationDTO day = service.daily(pharmacy.getId(), DAY);
+
+        assertThat(day.getDifferences()).extracting(PharmacyReconciliationDTO.Difference::getType)
+                .doesNotContain("UNPAID_HANDED_OVER");
+        assertThat(day.getMoney().getUnpaidTotal()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    @DisplayName("QA R97-15: the plan's share never covers the patient's: what she left unpaid is still a difference")
+    void thePlanShareLeavesThePatientShareUnpaid() {
+        Dispense insured = fill("200", false, true);
+        FillCoverShare share = mock(FillCoverShare.class);
+        when(share.planReceivable(org.mockito.ArgumentMatchers.eq(insured), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any())).thenReturn(new BigDecimal("37500"));
+        service.setFillCoverShare(share);
+
+        PharmacyReconciliationDTO day = service.daily(pharmacy.getId(), DAY);
+
+        assertThat(day.getDifferences()).extracting(PharmacyReconciliationDTO.Difference::getType)
+                .containsExactly("UNPAID_HANDED_OVER");
+        assertThat(day.getMoney().getUnpaidTotal()).isEqualByComparingTo("12500");
+    }
+
+    @Test
     @DisplayName("QA D2675: an unpaid hand-over is a difference; one « à facturer » is listed apart, not a difference")
     void unpaidAndDeferredHandOvers() {
         fill("200", false, true);

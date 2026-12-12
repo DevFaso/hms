@@ -48,7 +48,10 @@ public class DeferredFillBalance {
             // asked), as the checkout's top-up reads it.
             BigDecimal held = insuredFillReturns != null ? insuredFillReturns.heldFrom(fill)
                     : Objects.requireNonNullElse(paymentRepository.sumPostedForDispense(fill.getId()), BigDecimal.ZERO);
-            BigDecimal covered = held.add(FillClaimCover.coveredFor(claimRepository, fill.getId(), handedOverBy));
+            // QA R97-15: as the counter counted it when the fill left: the plan's share is a receivable.
+            BigDecimal covered = held.add(FillClaimCover.coveredFor(claimRepository, fill.getId(), handedOverBy)
+                    .max(fillCoverShare != null
+                            ? fillCoverShare.planReceivable(fill, deferral.getHospitalId(), charge) : BigDecimal.ZERO));
             due = due.add(charge.subtract(covered).max(BigDecimal.ZERO));
         }
         return due;
@@ -56,6 +59,14 @@ public class DeferredFillBalance {
 
     /** QA D5041 (r83): the returns of a fill. Optional: a hand-built test instance may omit it. */
     private InsuredFillReturns insuredFillReturns;
+
+    /** QA R97-15: the plan's share of a fill. Optional: a hand-built test instance may omit it. */
+    private FillCoverShare fillCoverShare;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setFillCoverShare(FillCoverShare fillCoverShare) {
+        this.fillCoverShare = fillCoverShare;
+    }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setInsuredFillReturns(InsuredFillReturns insuredFillReturns) {

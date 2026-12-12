@@ -113,6 +113,32 @@ describe('EncounterTriageSummaryComponent (QA r97 R97-05)', () => {
     expect(el(fixture, 'encounter-vitals-more')).not.toBeNull();
   });
 
+  it('bounds a visit closed with no checkout by its last write, and reads nothing without either', () => {
+    render(
+      {
+        ...triaged,
+        status: 'LEFT_WITHOUT_BEING_SEEN',
+        checkoutTimestamp: null,
+        updatedAt: '2026-12-12T09:30:00',
+      } as EncounterResponse,
+      ['ROLE_DOCTOR'],
+    );
+    expect(vitals.list.calls.mostRecent().args[1]?.to).toBe('2026-12-12T09:30:00');
+    vitals.list.calls.reset();
+    TestBed.resetTestingModule();
+    const fixture = render(
+      {
+        ...triaged,
+        status: 'CANCELLED',
+        checkoutTimestamp: null,
+        updatedAt: '',
+      } as EncounterResponse,
+      ['ROLE_DOCTOR'],
+    );
+    expect(vitals.list).not.toHaveBeenCalled();
+    expect(el(fixture, 'encounter-vitals-none')).not.toBeNull();
+  });
+
   it('says the vital signs could not be read instead of showing none', () => {
     vitals.list.and.returnValue(throwError(() => new Error('down')));
     const fixture = render(triaged, ['ROLE_DOCTOR']);

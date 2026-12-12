@@ -81,4 +81,15 @@ class PackConversionMovementTest {
         assertThat(typed.getTransactionType()).isEqualTo("ADJUSTMENT");
         assertThat(typed.getConversionPacks()).isNull();
     }
+
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("a hand-typed reason written like a conversion is recognised, so the server can refuse it")
+    void aHandTypedConversionReasonIsRecognised() {
+        org.assertj.core.api.Assertions.assertThat(PackConversionMovement.claimsConversion(
+            PackConversionMovement.reasonOf("plaquette", 10, "comprimé", "x"))).isTrue();
+        org.assertj.core.api.Assertions.assertThat(PackConversionMovement.claimsConversion(
+            "  Conversion: 1 boîte = 10 comprimé | x")).isTrue();
+        org.assertj.core.api.Assertions.assertThat(PackConversionMovement.claimsConversion("Inventaire annuel")).isFalse();
+        org.assertj.core.api.Assertions.assertThat(PackConversionMovement.claimsConversion(null)).isFalse();
+    }
 }

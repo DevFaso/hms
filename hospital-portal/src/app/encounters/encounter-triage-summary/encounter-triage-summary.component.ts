@@ -126,7 +126,8 @@ export class EncounterTriageSummaryComponent {
     this.pending?.unsubscribe();
     this.vitals.set([]);
     const from = EncounterTriageSummaryComponent.startOf(e);
-    if (!reads || !e.patientId || !from) {
+    const to = EncounterTriageSummaryComponent.endOf(e);
+    if (!reads || !e.patientId || !from || to === null) {
       this.state.set('ready');
       return;
     }
@@ -134,7 +135,7 @@ export class EncounterTriageSummaryComponent {
     this.pending = this.vitalService
       .list(e.patientId, {
         from,
-        to: e.checkoutTimestamp ?? undefined,
+        to,
         size: EncounterTriageSummaryComponent.PAGE,
       })
       .subscribe({
@@ -154,6 +155,17 @@ export class EncounterTriageSummaryComponent {
   private static startOf(e: EncounterResponse): string | null {
     const candidates = [e.arrivalTimestamp, e.encounterDate].filter((v): v is string => !!v);
     return candidates.length ? candidates.sort((a, b) => a.localeCompare(b))[0] : null;
+  }
+
+  /**
+   * Where the visit's window ends: its checkout; nothing yet for an open visit (`undefined`). A visit closed
+   * with no checkout (left without being seen, cancelled) ends when it was last written; with neither, there is
+   * no window to read (`null`), or a later visit's vital signs would be shown as this one's.
+   */
+  private static endOf(e: EncounterResponse): string | undefined | null {
+    if (e.checkoutTimestamp) return e.checkoutTimestamp;
+    if (!isClosedEncounterStatus(e.status)) return undefined;
+    return e.updatedAt || null;
   }
 
   protected present(value: number | null | undefined): boolean {

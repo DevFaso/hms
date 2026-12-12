@@ -4,6 +4,7 @@ import com.example.hms.model.PatientInsurance;
 import com.example.hms.service.billing.CoverageOrder;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -27,6 +28,18 @@ public final class SelfPayStanding {
     /** True when the patient pays for their own care: declared, and no coverage in force on {@code day}. */
     public static boolean selfPay(List<PatientInsurance> insurances, boolean declared, LocalDate day) {
         return declared && !hasCoverageInForce(insurances, day);
+    }
+
+    /**
+     * Whether a declaration made at {@code declaredAt} still stands: a coverage recorded after it replaced it, so
+     * the day that coverage lapses the patient is an expired insurance again, not silently self-pay.
+     */
+    public static boolean stands(LocalDateTime declaredAt, List<PatientInsurance> insurances) {
+        if (declaredAt == null) {
+            return false;
+        }
+        return insurances == null || insurances.stream()
+                .noneMatch(i -> i.getCreatedAt() != null && i.getCreatedAt().isAfter(declaredAt));
     }
 
     public static boolean hasCoverageInForce(List<PatientInsurance> insurances, LocalDate day) {

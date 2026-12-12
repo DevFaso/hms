@@ -67,6 +67,11 @@ public final class PackConversionMovement {
         return Optional.of(new Terms(terms.group(1).trim(), perPack, terms.group(3).trim()));
     }
 
+    /** True when a reason is written the way a pack conversion writes its own: no hand-typed movement may carry it. */
+    public static boolean claimsConversion(String reason) {
+        return reason != null && REASON.matcher(reason.stripLeading()).find();
+    }
+
     public static boolean isConversion(StockTransaction row) {
         return termsOf(row).isPresent();
     }

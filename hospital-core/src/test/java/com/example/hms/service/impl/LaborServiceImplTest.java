@@ -623,7 +623,6 @@ class LaborServiceImplTest {
         "8, 8, labor-action-line, URGENT",
         "9, 9, labor-action-line, URGENT",
         "8, 12, labor-action-line, URGENT",
-        "10, 11, labor-action-line, URGENT",
         "8, 7, labor-alert-line, CAUTION",
         "9, 8, labor-alert-line, CAUTION",
     })

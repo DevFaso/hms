@@ -68,6 +68,14 @@ class PackConversionGuardTest {
     }
 
     @Test
+    @DisplayName("a movement typed by hand never carries a conversion's reason, or it would read as one")
+    void aHandTypedMovementNeverCarriesAConversionReason() throws IOException {
+        assertThat(SourceScan.methodBody(code("service/pharmacy/StockTransactionServiceImpl.java"),
+                "requireMovementIsAccountable"))
+            .isNotNull().contains("PackConversionMovement.claimsConversion(dto.getReason())");
+    }
+
+    @Test
     @DisplayName("a CONVERSION keeps the ledger's balance and is refused on the manual movement form")
     void aConversionKeepsTheBalanceAndIsNeverTyped() throws IOException {
         assertThat(ControlledDrugRegisterServiceSigning.signed(StockTransactionType.CONVERSION, new BigDecimal("900")))

@@ -340,6 +340,9 @@ describe('StockAdjustmentComponent (D82 / D108)', () => {
       reason: 'Stock reçu en plaquettes',
     });
     expect(c.getTypeClass('CONVERSION')).toBe('tx-neutral');
+    expect(c.signedQuantity({ transactionType: 'CONVERSION', quantity: 900 } as never)).toBe(
+      '+900',
+    );
     expect(c.transactionTypes).toContain('CONVERSION');
     // An adjustment somebody typed keeps its sign and its quantity.
     expect(c.quantityLabel({ transactionType: 'ADJUSTMENT', quantity: 900 } as never)).toContain(

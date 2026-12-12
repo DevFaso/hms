@@ -468,6 +468,12 @@ public class StockTransactionServiceImpl implements StockTransactionService {
     private void requireMovementIsAccountable(StockTransactionRequestDTO dto, InventoryItem item, StockLot lot) {
         StockTransactionType type = dto.getTransactionType();
         refuseWorkflowMovements(type);
+        // QA R97-35: the reason a pack conversion writes is the workflow's own; a movement typed by hand never
+        // carries it, or an adjustment would read as a conversion and leave the adjusted column.
+        if (PackConversionMovement.claimsConversion(dto.getReason())) {
+            throw new com.example.hms.exception.FieldBusinessException("reason",
+                    MessageUtil.resolve("stockTransaction.conversion.viaWorkflow"));
+        }
         // QA D615: a receipt here created no lot row, so an expired lot, a
         // lot number re-used with another expiry and an item total above its
         // lots all went through. Goods are received through the lot receipt

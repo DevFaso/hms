@@ -307,7 +307,7 @@ public class ReceptionServiceImpl implements ReceptionService {
         PatientHospitalRegistration selfPayRow = hospitalId == null ? null
                 : registrationRepo.findByPatientIdAndHospitalId(patientId, hospitalId).orElse(null);
         boolean selfPay = SelfPayStanding.selfPay(insurances,
-                selfPayRow != null && selfPayRow.getSelfPayDeclaredAt() != null, today);
+                selfPayRow != null && SelfPayStanding.stands(selfPayRow.getSelfPayDeclaredAt(), insurances), today);
 
         FrontDeskPatientSnapshotDTO.InsuranceSummary insuranceSummary = FrontDeskPatientSnapshotDTO.InsuranceSummary.builder()
                 .selfPay(selfPay)
@@ -398,18 +398,19 @@ public class ReceptionServiceImpl implements ReceptionService {
                     List<PatientInsurance> insurances = insuranceRepo
                             .findByPatient_IdAndAssignment_Hospital_Id(item.getPatientId(), hospitalId);
                     return buildInsuranceIssueItem(item, SelfPayStanding.issueOf(insurances,
-                            selfPayDeclared(item.getPatientId(), hospitalId), today), insurances);
+                            selfPayDeclared(item.getPatientId(), hospitalId, insurances), today), insurances);
                 })
                 .toList();
     }
 
     /** QA R97-01: the registration's self-pay declaration; false for a patient not registered here. */
-    private boolean selfPayDeclared(UUID patientId, UUID hospitalId) {
+    private boolean selfPayDeclared(UUID patientId, UUID hospitalId, List<PatientInsurance> insurances) {
         if (patientId == null || hospitalId == null) {
             return false;
         }
         return registrationRepo.findByPatientIdAndHospitalId(patientId, hospitalId)
-                .map(registration -> registration.getSelfPayDeclaredAt() != null).orElse(false);
+                .map(registration -> SelfPayStanding.stands(registration.getSelfPayDeclaredAt(), insurances))
+                .orElse(false);
     }
 
     /**
@@ -781,7 +782,7 @@ public class ReceptionServiceImpl implements ReceptionService {
         // QA R97-01: one reading (SelfPayStanding), the worklist's own; a self-pay patient is no problem. The
         // declaration is read only when it can matter: no coverage in force.
         boolean declared = !SelfPayStanding.hasCoverageInForce(insurances, today)
-                && selfPayDeclared(patientId, hospitalId);
+                && selfPayDeclared(patientId, hospitalId, insurances);
         return SelfPayStanding.issueOf(insurances, declared, today) != null;
     }
 

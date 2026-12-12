@@ -53,4 +53,21 @@ class SelfPayStandingTest {
         assertThat(SelfPayStanding.issueOf(two, false, DAY)).isEqualTo(SelfPayStanding.NO_PRIMARY);
         assertThat(SelfPayStanding.issueOf(two, true, DAY)).isEqualTo(SelfPayStanding.NO_PRIMARY);
     }
+
+    @Test
+    @DisplayName("a coverage recorded after the declaration replaces it: when it lapses the patient is an expired insurance")
+    void aCoverageRecordedAfterTheDeclarationReplacesIt() {
+        java.time.LocalDateTime declaredAt = DAY.minusMonths(11).atTime(9, 0);
+        PatientInsurance later = coverage(DAY.minusMonths(9), DAY.minusDays(1), true);
+        later.setCreatedAt(declaredAt.plusMonths(2));
+        PatientInsurance earlier = coverage(DAY.minusYears(3), DAY.minusYears(2), true);
+        earlier.setCreatedAt(declaredAt.minusYears(2));
+
+        assertThat(SelfPayStanding.stands(declaredAt, List.of(earlier))).isTrue();
+        assertThat(SelfPayStanding.stands(declaredAt, List.of())).isTrue();
+        assertThat(SelfPayStanding.stands(null, List.of())).isFalse();
+        assertThat(SelfPayStanding.stands(declaredAt, List.of(earlier, later))).isFalse();
+        assertThat(SelfPayStanding.issueOf(List.of(earlier, later),
+            SelfPayStanding.stands(declaredAt, List.of(earlier, later)), DAY)).isEqualTo(SelfPayStanding.EXPIRED_INSURANCE);
+    }
 }
