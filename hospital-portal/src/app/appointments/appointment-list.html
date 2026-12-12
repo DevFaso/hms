@@ -335,7 +335,11 @@
               <span class="material-symbols-outlined sort-icon">{{ sortIcon('date') }}</span>
             </th>
             <th scope="col">{{ 'APPOINTMENTS.REASON' | translate }}</th>
-            <th scope="col">{{ 'ENCOUNTERS.HOSPITAL' | translate }}</th>
+            @if (showHospitalColumn()) {
+              <th scope="col" data-testid="appointments-hospital-heading">
+                {{ 'ENCOUNTERS.HOSPITAL' | translate }}
+              </th>
+            }
             <th
               class="sortable-th"
               (click)="sort('status')"
@@ -375,7 +379,9 @@
                 >
               </td>
               <td class="reason-cell" [title]="appt.reason">{{ appt.reason }}</td>
-              <td>{{ appt.hospitalName }}</td>
+              @if (showHospitalColumn()) {
+                <td data-testid="appointments-hospital-cell">{{ appt.hospitalName }}</td>
+              }
               <td>
                 <span [class]="getStatusClass(appt.status)">{{
                   appt.status | enumLabel: 'appointmentStatus'

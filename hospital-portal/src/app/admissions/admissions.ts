@@ -1,5 +1,6 @@
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { PersonNamePipe } from '../shared/pipes/person-name.pipe';
+import { PluralKeyPipe } from '../shared/pipes/plural-key.pipe';
 import { textMatches, rankPeopleByName } from '../shared/person-search';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
@@ -101,6 +102,7 @@ const OPEN_STATUSES: ReadonlySet<string> = new Set([
     ModalDialogDirective,
     BackdropCloseDirective,
     PersonNamePipe,
+    PluralKeyPipe,
     PatientSublinePipe,
     CommonModule,
     FormsModule,
