@@ -4626,6 +4626,7 @@
     "CAPTION_PLACEHOLDER": "e.g. Frontal view, right upper lobe",
     "TYPES_HINT": "JPEG, PNG, WebP or PDF, 10 MB at most per file.",
     "UPLOADING": "Uploading {{name}}",
+    "UPLOADED": "Image uploaded.",
     "ERROR_TYPE": "This file type is not accepted: JPEG, PNG, WebP or PDF only.",
     "ERROR_EMPTY": "This file is empty.",
     "ERROR_SIZE": "This file is larger than {{max}}.",

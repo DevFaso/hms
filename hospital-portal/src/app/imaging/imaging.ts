@@ -1899,7 +1899,7 @@ export class ImagingComponent implements OnInit {
       bodyRegion: order.bodyRegion ?? '',
       accessionNumber: '',
       studyInstanceUid: '',
-      technique: '',
+      technique: existingSigned ? '' : (order.examTechnicalNote ?? ''),
       comparisonStudies: '',
       findings: '',
       impression: '',

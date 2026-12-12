@@ -119,6 +119,7 @@ describe('ImagingImagesComponent (V316)', () => {
     events.next({ type: HttpEventType.UploadProgress, loaded: 5, total: 10 });
     expect(component.uploads()[0].progress).toBe(50);
     events.next(new HttpResponse({ body: image('n') }));
+    expect(TestBed.inject(ToastService).success).toHaveBeenCalledWith('IMAGING_IMAGES.UPLOADED');
     expect(component.uploads().length).toBe(0);
     expect(service.list).toHaveBeenCalledTimes(2);
   });

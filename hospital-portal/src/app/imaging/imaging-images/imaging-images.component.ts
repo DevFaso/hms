@@ -284,6 +284,7 @@ export class ImagingImagesComponent implements OnChanges, OnDestroy {
             this.setUpload(key, { progress: Math.round((100 * event.loaded) / event.total) });
           } else if (event.type === HttpEventType.Response) {
             this.uploads.update((list) => list.filter((u) => u.key !== key));
+            this.toast.success(this.translate.instant('IMAGING_IMAGES.UPLOADED'));
             this.load();
           }
         },

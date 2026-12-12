@@ -325,7 +325,10 @@ describe('ImagingComponent', () => {
   /* ── Authoring (Tier 2 item 26) ── */
 
   it('openAuthorReport seeds the form from the order and defaults to PRELIMINARY', () => {
-    component.openAuthorReport(mockOrder({ studyType: 'CT Head', bodyRegion: 'Head' }));
+    component.openAuthorReport(
+      mockOrder({ studyType: 'CT Head', bodyRegion: 'Head', examTechnicalNote: 'Technique note' }),
+    );
+    expect(component.reportForm.technique).toBe('Technique note');
     expect(component.showReportModal()).toBeTrue();
     expect(component.reportEditId()).toBeNull();
     expect(component.reportForm.reportTitle).toBe('CT Head');
