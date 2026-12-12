@@ -276,7 +276,8 @@
             <li [attr.data-kind]="f.kind">
               <span data-testid="recon-deferred-quantity"
                 >{{ f.medicationName | dash }} × {{ f.quantity }}</span
-              >{{ ' ' }}
+              >
+              <span>&middot;</span>
               <span class="recon-amount">{{ f.due | cfa: 'XOF' }}</span>
               <!-- Review of #1244: who the fill was for, so finance can bill it. -->
               @if (f.patientName) {

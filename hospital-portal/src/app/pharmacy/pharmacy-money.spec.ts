@@ -12,7 +12,6 @@ import { PharmacyMoneyService, PharmacyReconciliation } from '../services/pharma
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { expectEmptySubmitRefusal } from '../testing/form-refusal-behaviour';
-import { expectReadableSeparator } from '../testing/readable-separators';
 
 /** QA r65 D2673–D2676: the pharmacy money and stock screens. */
 
@@ -403,10 +402,12 @@ describe('Pharmacy reconciliation page (QA D2673)', () => {
     const host = fixture.nativeElement as HTMLElement;
     const deferredRows = host.querySelectorAll('[data-testid="recon-deferred"] li');
     for (const row of Array.from(deferredRows)) {
-      expectReadableSeparator(
-        row.querySelector('[data-testid="recon-deferred-quantity"]'),
-        row.querySelector('.recon-amount'),
-      );
+      const quantity = row.querySelector('[data-testid="recon-deferred-quantity"]')!;
+      const amount = row.querySelector('.recon-amount')!;
+      const between = document.createRange();
+      between.setStartAfter(quantity);
+      between.setEndBefore(amount);
+      expect(between.toString()).toContain('\u00b7');
     }
     const kinds = Array.from(host.querySelectorAll('[data-testid="recon-deferral-kind"]')).map(
       (e) => e.textContent?.trim(),

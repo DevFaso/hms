@@ -26,6 +26,23 @@ describe('medication display labels', () => {
     ).toContain('500 mg Comprim\u00e9');
   });
 
+  it('keeps distinct numeric strengths at whole-token boundaries', () => {
+    expect(medicationDisplayLabel('Drug 1500 mg tablet 500 mg tablet')).toBe(
+      'Drug 1500 mg tablet 500 mg tablet',
+    );
+    expect(medicationDisplayLabel('Drug 0.5 mg tablet 5 mg tablet')).toBe(
+      'Drug 0.5 mg tablet 5 mg tablet',
+    );
+  });
+
+  it('deduplicates matching suffixes across forms and spaces', () => {
+    expect(medicationDisplayLabel('Drug 25 µg suppositoire 25µg SUPPOSITOIRE')).toBe(
+      'Drug 25 µg suppositoire',
+    );
+    expect(medicationDisplayLabel('Drug 2 % crème 2 % CRÈME')).toBe('Drug 2 % crème');
+    expect(medicationDisplayLabel('Drug 1 mg collyre 1 mg COLLYRE')).toBe('Drug 1 mg collyre');
+  });
+
   it('preserves distinct strengths and removes only identical repeated suffixes', () => {
     expect(
       medicationDisplayLabel('Parac\u00e9tamol 500 mg comprim\u00e9 500 mg Comprim\u00e9'),

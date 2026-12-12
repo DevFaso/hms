@@ -98,9 +98,24 @@ export class CatalogFormPipe implements PipeTransform {
 /** Remove a repeated strength/form suffix from a previously saved display label. */
 export function medicationDisplayLabel(value: string | null | undefined): string {
   const text = (value ?? '').trim();
-  const repeated =
-    /((?:\d+(?:[.,/]\d+)*\s*(?:mg|mcg|g|ml|ui|iu))\s+(?:comprim\u00e9|comprime|g\u00e9lule|gelule|capsule|tablet|ampoule|injection|sirop|syrup))\s+\1$/iu;
-  return text.replace(repeated, '$1');
+  // Only compare whole whitespace-delimited numeric tokens. Starting inside
+  // 1500 or 0.5 could hide a genuinely different prescribed strength.
+  const starts = Array.from(
+    text.matchAll(/(?:^|\s)(?=\d)/gu),
+    (match) => match.index + match[0].length,
+  );
+  const normal = (part: string) => part.toLocaleLowerCase().replace(/\s+/gu, '');
+  for (let left = 0; left < starts.length; left++) {
+    for (let right = left + 1; right < starts.length; right++) {
+      const first = text.slice(starts[left], starts[right]).trim();
+      const second = text.slice(starts[right]).trim();
+      // A strength and a form contain a number and a word; keep all other text.
+      if (/\p{L}/u.test(first) && normal(first) === normal(second)) {
+        return text.slice(0, starts[right]).trimEnd();
+      }
+    }
+  }
+  return text;
 }
 
 /** Build one unambiguous catalogue option without repeating details already in its name. */
