@@ -47,7 +47,7 @@ public class StaffSchedulingController {
     @ApiResponse(responseCode = "200", description = "Shift scheduled",
         content = @Content(schema = @Schema(implementation = StaffShiftResponseDTO.class)))
     @PostMapping("/shifts")
-    @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN','ROLE_DOCTOR','ROLE_NURSE','ROLE_MIDWIFE')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','DOCTOR','NURSE','MIDWIFE')")
     public ResponseEntity<StaffShiftResponseDTO> scheduleShift(
         @Valid @RequestBody StaffShiftRequestDTO request,
         @RequestHeader(name = "Accept-Language", required = false) String lang
@@ -58,7 +58,7 @@ public class StaffSchedulingController {
 
     @Operation(summary = "Update an existing shift")
     @PutMapping("/shifts/{shiftId}")
-    @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN','ROLE_DOCTOR','ROLE_NURSE','ROLE_MIDWIFE')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','DOCTOR','NURSE','MIDWIFE')")
     public ResponseEntity<StaffShiftResponseDTO> updateShift(
         @PathVariable UUID shiftId,
         @Valid @RequestBody StaffShiftRequestDTO request,
@@ -70,7 +70,7 @@ public class StaffSchedulingController {
 
     @Operation(summary = "Update the status of a shift (publish/cancel/complete)")
     @PatchMapping("/shifts/{shiftId}/status")
-    @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN','ROLE_DOCTOR','ROLE_NURSE','ROLE_MIDWIFE')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','DOCTOR','NURSE','MIDWIFE')")
     public ResponseEntity<StaffShiftResponseDTO> updateShiftStatus(
         @PathVariable UUID shiftId,
         @Valid @RequestBody StaffShiftStatusUpdateDTO request,
@@ -106,7 +106,7 @@ public class StaffSchedulingController {
 
     @Operation(summary = "Submit a leave request")
     @PostMapping("/leaves")
-    @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN','ROLE_DOCTOR','ROLE_NURSE','ROLE_MIDWIFE','ROLE_STAFF','ROLE_RECEPTIONIST','ROLE_PHARMACIST','ROLE_RADIOLOGIST','ROLE_LAB_SCIENTIST')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','DOCTOR','NURSE','MIDWIFE','STAFF','RECEPTIONIST','PHARMACIST','RADIOLOGIST','LAB_SCIENTIST')")
     public ResponseEntity<StaffLeaveResponseDTO> requestLeave(
         @Valid @RequestBody StaffLeaveRequestDTO request,
         @RequestHeader(name = "Accept-Language", required = false) String lang
@@ -117,7 +117,7 @@ public class StaffSchedulingController {
 
     @Operation(summary = "Approve or reject a leave request")
     @PatchMapping("/leaves/{leaveId}/decision")
-    @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN','ROLE_DOCTOR','ROLE_NURSE','ROLE_MIDWIFE')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','DOCTOR','NURSE','MIDWIFE')")
     public ResponseEntity<StaffLeaveResponseDTO> decideLeave(
         @PathVariable UUID leaveId,
         @Valid @RequestBody StaffLeaveDecisionDTO request,
@@ -136,7 +136,7 @@ public class StaffSchedulingController {
     @ApiResponse(responseCode = "200", description = "Bulk operation completed (may include partial skips)",
         content = @Content(schema = @Schema(implementation = BulkShiftResultDTO.class)))
     @PostMapping("/shifts/bulk")
-    @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN','ROLE_DOCTOR','ROLE_NURSE','ROLE_MIDWIFE')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','DOCTOR','NURSE','MIDWIFE')")
     public ResponseEntity<BulkShiftResultDTO> bulkScheduleShifts(
         @Valid @RequestBody BulkShiftRequestDTO request,
         @RequestHeader(name = "Accept-Language", required = false) String lang
@@ -147,7 +147,7 @@ public class StaffSchedulingController {
 
     @Operation(summary = "Cancel a pending leave, or withdraw an approved one (one under way ends yesterday)")
     @PatchMapping("/leaves/{leaveId}/cancel")
-    @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN','ROLE_DOCTOR','ROLE_NURSE','ROLE_MIDWIFE','ROLE_RECEPTIONIST','ROLE_STAFF','ROLE_PHARMACIST','ROLE_RADIOLOGIST','ROLE_LAB_SCIENTIST')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','DOCTOR','NURSE','MIDWIFE','RECEPTIONIST','STAFF','PHARMACIST','RADIOLOGIST','LAB_SCIENTIST')")
     public ResponseEntity<StaffLeaveResponseDTO> cancelLeave(
         @PathVariable UUID leaveId,
         @RequestHeader(name = "Accept-Language", required = false) String lang

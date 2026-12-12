@@ -33,7 +33,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/patients/existing-account")
 public class ExistingAccountPatientController {
 
-    static final String DESK_ROLES = "hasAnyAuthority('ROLE_HOSPITAL_ADMIN','ROLE_RECEPTIONIST')";
+    static final String DESK_ROLES =
+        "T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','RECEPTIONIST')";
 
     private final ExistingAccountPatientRegistrationService registrationService;
     private final ControllerAuthUtils authUtils;

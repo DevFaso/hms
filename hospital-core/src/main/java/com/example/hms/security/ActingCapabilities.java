@@ -21,10 +21,11 @@ import org.springframework.security.core.Authentication;
  * @param appointmentWrite     booking, rescheduling, status, check-in, waitlist, recalls
  * @param patientRecordWrite   registration, demographics, photo, insurance and coverage checks, guarantors,
  *                             chart restriction
+ * @param labQualityWrite      r96: quality-control runs and the analyser register
  */
 public record ActingCapabilities(boolean clinicalWrite, boolean moneyWrite, boolean dispensingWrite,
                                  boolean stockWrite, boolean recordReleaseDecide, boolean appointmentWrite,
-                                 boolean patientRecordWrite) {
+                                 boolean patientRecordWrite, boolean labQualityWrite) {
 
     private static final String HOSPITAL_ADMIN = "HOSPITAL_ADMIN";
     private static final String RECEPTIONIST = "RECEPTIONIST";
@@ -43,6 +44,8 @@ public record ActingCapabilities(boolean clinicalWrite, boolean moneyWrite, bool
     static final String[] RECORD_RELEASE = {DOCTOR, HOSPITAL_ADMIN};
     static final String[] APPOINTMENT = {HOSPITAL_ADMIN, "STAFF", RECEPTIONIST, DOCTOR, NURSE, MIDWIFE};
     static final String[] PATIENT_RECORD = {HOSPITAL_ADMIN, RECEPTIONIST, DOCTOR, NURSE, MIDWIFE, "BILLING_SPECIALIST"};
+    static final String[] LAB_QUALITY = {"LAB_TECHNICIAN", "LAB_SCIENTIST", "LAB_MANAGER", "LAB_DIRECTOR",
+        "QUALITY_MANAGER", HOSPITAL_ADMIN};
 
     /** The capabilities of this caller where the current request acts. */
     public static ActingCapabilities of(Authentication authentication) {
@@ -53,6 +56,7 @@ public record ActingCapabilities(boolean clinicalWrite, boolean moneyWrite, bool
             ClinicalActor.holdsOwnRoleQuietly(authentication, STOCK),
             ClinicalActor.holdsOwnRoleQuietly(authentication, RECORD_RELEASE),
             ClinicalActor.holdsOwnRoleQuietly(authentication, APPOINTMENT),
-            ClinicalActor.holdsOwnRoleQuietly(authentication, PATIENT_RECORD));
+            ClinicalActor.holdsOwnRoleQuietly(authentication, PATIENT_RECORD),
+            ClinicalActor.holdsOwnRoleQuietly(authentication, LAB_QUALITY));
     }
 }

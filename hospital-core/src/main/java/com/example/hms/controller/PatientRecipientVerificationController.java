@@ -34,13 +34,14 @@ public class PatientRecipientVerificationController {
         authorize(patientId, hospitalId, auth); return service.getStatus(patientId);
     }
     @PostMapping("/{channel}/request")
-    @PreAuthorize("hasAnyAuthority('ROLE_RECEPTIONIST','ROLE_HOSPITAL_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'RECEPTIONIST','HOSPITAL_ADMIN')")
     public PatientRecipientChallengeService.View request(@PathVariable UUID patientId, @PathVariable NotificationChannel channel,
         @RequestParam(required = false) UUID hospitalId, Authentication auth) {
         UUID actor = authorize(patientId, hospitalId, auth);
         return service.request(patientId, channel, actor, LocaleContextHolder.getLocale());
     }
     @PostMapping("/{channel}/confirm")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'RECEPTIONIST','HOSPITAL_ADMIN')")
     public PatientRecipientChallengeService.View confirm(@PathVariable UUID patientId, @PathVariable NotificationChannel channel,
         @RequestParam(required = false) UUID hospitalId, @Valid @RequestBody Confirmation body, Authentication auth) {
         return service.confirm(patientId, channel, authorize(patientId, hospitalId, auth), body.code());
