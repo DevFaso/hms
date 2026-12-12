@@ -159,6 +159,18 @@ describe('LabReleaseWorklistComponent', () => {
     flushWorklist([result()]);
   });
 
+  it('shows a qualitative test expected result in the release confirmation', () => {
+    setup(['ROLE_LAB_SCIENTIST']);
+    fixture.detectChanges();
+    const target = { ...result(), expectedResult: 'Negative' };
+    flushWorklist([target]);
+    component.askRelease(target);
+    fixture.detectChanges();
+    expect(host().querySelector('[data-testid="release-expected-result"]')?.textContent).toContain(
+      'Negative',
+    );
+  });
+
   it('closes the release dialog and refuses submission when access changes', () => {
     setup(['ROLE_LAB_SCIENTIST']);
     const allowed = signal(true);
