@@ -165,7 +165,7 @@ describe('BreakGlassBannerComponent', () => {
     expect(bgSpy.declare).not.toHaveBeenCalled();
   });
 
-  it('r96: the declaration asks for a clinical or a patient-record capability, either one', () => {
+  it('r96: the declaration asks for the patient-record capability, the one the server roles turn on', () => {
     init(['ROLE_HOSPITAL_ADMIN']);
     const asked: string[] = [];
     spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.callFake((group) => {
@@ -175,7 +175,17 @@ describe('BreakGlassBannerComponent', () => {
     bgSpy.findMyLiveSession.and.returnValue(of(null));
     setInputs('p1');
     expect(fixture.nativeElement.querySelector('.bg-banner')).not.toBeNull();
-    expect(asked).toEqual(jasmine.arrayContaining(['clinicalWrite', 'patientRecordWrite']));
+    expect(asked).toEqual(['patientRecordWrite']);
+  });
+
+  it('r96: a clinical capability alone does not offer the declaration', () => {
+    init(['ROLE_SUPER_ADMIN']);
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.callFake(
+      (group) => group === 'clinicalWrite',
+    );
+    bgSpy.findMyLiveSession.and.returnValue(of(null));
+    setInputs('p1');
+    expect(fixture.nativeElement.querySelector('.bg-banner')).toBeNull();
   });
 
   it('shows the prompt button when clinician has no active session', () => {

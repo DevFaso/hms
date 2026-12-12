@@ -168,11 +168,12 @@ public class LabOrderController {
 
     /**
      * Delete a lab order.
-     * The super-admin only: the organisation's administrator (ROLE_ADMIN)
+     * Owner decision 2026-12-11: a platform administrator who also holds the lab manager's or the lab director's
+     * role where the request acts, never the platform role alone. The organisation's administrator (ROLE_ADMIN)
      * neither reads nor writes clinical data (platform admin rules 2026-11-20).
      */
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @PreAuthorize("hasRole('SUPER_ADMIN') and T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'LAB_MANAGER','LAB_DIRECTOR')")
     @Operation(summary = "Delete Lab Order", description = "Deletes a lab order")
     @ApiResponse(responseCode = "200", description = "Lab order deleted successfully")
     @ApiResponse(responseCode = "404", description = "Lab order not found")
@@ -224,10 +225,11 @@ public class LabOrderController {
      * test), from any state including COMPLETED, with a stated reason. Never a
      * delete: the order and its results are kept, the results stop loading,
      * and the order reads ENTERED_IN_ERROR. The service admits the ordering
-     * hospital's lab manager or lab director, or a super-admin, as for a cancel.
+     * hospital's lab manager or lab director. Owner decision 2026-12-11: through a
+     * role held where the request acts, never the platform administrator's role alone.
      */
     @PostMapping("/{id}/void")
-    @PreAuthorize("hasAnyRole('LAB_MANAGER', 'LAB_DIRECTOR', 'SUPER_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'LAB_MANAGER','LAB_DIRECTOR')")
     @Operation(summary = "Void Lab Order (entered in error)",
                description = "Marks the lab order and every result on it as entered in error, with a required "
                    + "reason. The rows are kept; the results no longer appear in any clinical view.")

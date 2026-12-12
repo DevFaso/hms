@@ -100,10 +100,9 @@ export class BreakGlassBannerComponent implements OnChanges, OnDestroy {
    * whether the banner appears at all).
    */
   protected readonly canDeclare = computed(() => {
-    if (
-      !this.capabilities.canWrite('clinicalWrite') &&
-      !this.capabilities.canWrite('patientRecordWrite')
-    ) {
+    // Owner decision 2026-12-11: the server asks for the hospital administrator's, a doctor's, a nurse's or a
+    // midwife's role held at the hospital. Each of them turns this flag on; a surgeon alone is refused there.
+    if (!this.capabilities.canWrite('patientRecordWrite')) {
       return false;
     }
     const roles = this.auth.getRoles?.() ?? [];

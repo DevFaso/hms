@@ -23,6 +23,7 @@ import { HospitalService, HospitalResponse } from '../services/hospital.service'
 import { PatientService, PatientResponse } from '../services/patient.service';
 import { ProfileService } from '../services/profile.service';
 import { ToastService } from '../core/toast.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { RoleContextService } from '../core/role-context.service';
 import { AuthService } from '../auth/auth.service';
 import { PrintLabelService } from '../services/print-label.service';
@@ -80,13 +81,21 @@ describe('LabComponent — performing laboratory', () => {
 
   let patientService: jasmine.SpyObj<PatientService>;
 
+  /** Whether the caller holds a lab role at the hospital (the server's labQualityWrite flag). */
+  let labQualityHere = true;
+  beforeEach(() => (labQualityHere = true));
+
   async function setup(
     roles: string[],
     orders: LabOrderResponse[],
     hospitalId = HOSPITAL_A,
     query: Record<string, string> = {},
   ) {
-    scope = roleContextStub({ superAdmin: false, hospitalId, roles });
+    scope = roleContextStub({
+      superAdmin: roles.includes('ROLE_SUPER_ADMIN'),
+      hospitalId,
+      roles,
+    });
 
     labService = jasmine.createSpyObj<LabService>('LabService', [
       'listOrders',
@@ -122,6 +131,7 @@ describe('LabComponent — performing laboratory', () => {
       'list',
       'getMyHospitalAsResponse',
     ]);
+    hospitalService.list.and.returnValue(of([]));
     hospitalService.getMyHospitalAsResponse.and.returnValue(
       of({ id: hospitalId, name: 'Ordering Hospital A' } as unknown as HospitalResponse),
     );
@@ -163,6 +173,11 @@ describe('LabComponent — performing laboratory', () => {
         { provide: PrintLabelService, useValue: printService },
         { provide: AuthService, useValue: auth },
         { provide: RoleContextService, useValue: scope },
+        // The hospital's write capabilities follow the roles held there; `labQualityHere` turns them off.
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => labQualityHere, refresh: () => undefined },
+        },
         {
           provide: ActivatedRoute,
           useValue: { snapshot: { queryParamMap: convertToParamMap(query) } },
@@ -1003,10 +1018,29 @@ describe('LabComponent — performing laboratory', () => {
     expect(fixture.nativeElement.querySelector('.delete-link')).toBeNull();
   });
 
-  it('keeps Delete for the super-admin, whom DELETE /lab-orders/{id} admits', async () => {
-    await setup(['ROLE_SUPER_ADMIN'], [order({})]);
+  /** The trash only: the cancel button shares its class. */
+  const trash = () =>
+    fixture.nativeElement.querySelector('.delete-link:not([data-testid^="lab-cancel-"])');
 
-    expect(fixture.nativeElement.querySelector('.delete-link')).not.toBeNull();
+  it('keeps Delete for a super-admin who is also the lab manager at the hospital', async () => {
+    await setup(['ROLE_SUPER_ADMIN', 'ROLE_LAB_MANAGER'], [order({})]);
+
+    expect(trash()).not.toBeNull();
+  });
+
+  it('r96: a super-admin alone is not offered Delete, nor a lab manager, nor a role held elsewhere', async () => {
+    await setup(['ROLE_SUPER_ADMIN'], [order({})]);
+    expect(trash()).toBeNull();
+
+    TestBed.resetTestingModule();
+    await setup(['ROLE_LAB_MANAGER'], [order({})]);
+    expect(trash()).toBeNull();
+
+    // The lab role is in the token but not held at this hospital: the server refuses there.
+    TestBed.resetTestingModule();
+    labQualityHere = false;
+    await setup(['ROLE_SUPER_ADMIN', 'ROLE_LAB_DIRECTOR'], [order({})]);
+    expect(trash()).toBeNull();
   });
 
   describe('a save answered after its dialog was closed and another opened (Rex P2 on #1150)', () => {
@@ -1339,12 +1373,12 @@ describe('LabComponent — performing laboratory', () => {
       }
     });
 
-    it('a lab manager and a super-admin are offered it too', async () => {
+    it('a lab manager is offered it too; a super-admin alone is not (r96)', async () => {
       await setup(['ROLE_LAB_MANAGER'], [order({ id: 'o-1', status: 'COMPLETED' })]);
       expect(voidButton('o-1')).not.toBeNull();
       TestBed.resetTestingModule();
       await setup(['ROLE_SUPER_ADMIN'], [order({ id: 'o-1', status: 'COMPLETED' })]);
-      expect(voidButton('o-1')).not.toBeNull();
+      expect(voidButton('o-1')).toBeNull();
     });
 
     it('the ordering clinician and the bench are not, as the endpoint refuses them', async () => {
@@ -1414,23 +1448,22 @@ describe('LabComponent — performing laboratory', () => {
     expect(fixture.nativeElement.querySelector('.delete-link')).toBeNull();
   });
 
-  it('QA D601/D616: the super-admin is offered delete on an ORDERED order but never on a COMPLETED one', async () => {
-    await setup(['ROLE_SUPER_ADMIN'], [order({ id: 'o-done', status: 'COMPLETED' })]);
-    expect(fixture.nativeElement.querySelector('.delete-link'))
-      .withContext('an order with results is part of the chart')
-      .toBeNull();
+  it('QA D601/D616: delete is offered on an ORDERED order but never on a COMPLETED one', async () => {
+    const admin = ['ROLE_SUPER_ADMIN', 'ROLE_LAB_MANAGER'];
+    await setup(admin, [order({ id: 'o-done', status: 'COMPLETED' })]);
+    expect(trash()).withContext('an order with results is part of the chart').toBeNull();
 
     TestBed.resetTestingModule();
-    await setup(['ROLE_SUPER_ADMIN'], [order({ id: 'o-ordered', status: 'ORDERED' })]);
-    expect(fixture.nativeElement.querySelector('.delete-link')).not.toBeNull();
+    await setup(admin, [order({ id: 'o-ordered', status: 'ORDERED' })]);
+    expect(trash()).not.toBeNull();
   });
 
   it('QA D820: a voided order offers neither Edit nor Delete, which the server refuses', async () => {
     // Voided before any result: the results-stage check alone let the trash through (409).
-    // A doctor who is also a super-admin has both the edit (labOrderUpdate) and the delete
-    // (labOrderDelete) role; a super-admin alone no longer edits an order (QA D2120).
+    // A doctor and lab manager who is also a super-admin has both the edit (labOrderUpdate) and
+    // the delete; a super-admin alone no longer edits an order (QA D2120) nor deletes one (r96).
     await setup(
-      ['ROLE_DOCTOR', 'ROLE_SUPER_ADMIN'],
+      ['ROLE_DOCTOR', 'ROLE_LAB_MANAGER', 'ROLE_SUPER_ADMIN'],
       [order({ id: 'o-void', status: 'ENTERED_IN_ERROR' })],
     );
     expect(fixture.nativeElement.querySelectorAll('tbody tr').length)
@@ -1439,18 +1472,16 @@ describe('LabComponent — performing laboratory', () => {
     expect(fixture.nativeElement.querySelector('.edit-link'))
       .withContext('edit answers 400 lab.order.enteredInError')
       .toBeNull();
-    expect(fixture.nativeElement.querySelector('.delete-link'))
-      .withContext('delete answers 409 lab.order.deleteClosed')
-      .toBeNull();
+    expect(trash()).withContext('delete answers 409 lab.order.deleteClosed').toBeNull();
 
     // The same caller on an open order is still offered both.
     TestBed.resetTestingModule();
     await setup(
-      ['ROLE_DOCTOR', 'ROLE_SUPER_ADMIN'],
+      ['ROLE_DOCTOR', 'ROLE_LAB_MANAGER', 'ROLE_SUPER_ADMIN'],
       [order({ id: 'o-ordered', status: 'ORDERED' })],
     );
     expect(fixture.nativeElement.querySelector('.edit-link')).not.toBeNull();
-    expect(fixture.nativeElement.querySelector('.delete-link')).not.toBeNull();
+    expect(trash()).not.toBeNull();
   });
 
   it('QA D2120: a super-admin alone is not offered the edit of a lab order', async () => {

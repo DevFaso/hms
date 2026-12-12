@@ -14,6 +14,7 @@ import {
 } from '../services/mortality.service';
 import { PatientResponse } from '../services/patient.service';
 import { ToastService } from '../core/toast.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { expectEmptySubmitRefusal } from '../testing/form-refusal-behaviour';
@@ -606,7 +607,10 @@ describe('MortalityComponent', () => {
 });
 
 describe('MortalityComponent, finding MO3: who may mark a death entered in error', () => {
-  async function componentWithRoles(held: string[]): Promise<MortalityComponent> {
+  async function componentWithRoles(
+    held: string[],
+    capabilities: string[] = [],
+  ): Promise<MortalityComponent> {
     const spy = jasmine.createSpyObj('MortalityService', ['getRegister', 'openDisputes']);
     spy.openDisputes.and.returnValue(of([]));
     spy.getRegister.and.returnValue(of(mockRegister()));
@@ -626,6 +630,13 @@ describe('MortalityComponent, finding MO3: who may mark a death entered in error
             effectiveHospitalIdForRequest: () => null,
           },
         },
+        {
+          provide: ActingCapabilitiesService,
+          useValue: {
+            canWrite: (group: string) => capabilities.includes(group),
+            refresh: () => undefined,
+          },
+        },
       ],
     }).compileComponents();
     return TestBed.createComponent(MortalityComponent).componentInstance;
@@ -640,6 +651,21 @@ describe('MortalityComponent, finding MO3: who may mark a death entered in error
   it('a super-admin alone is not offered the retraction either', async () => {
     const superAdmin = await componentWithRoles(['ROLE_SUPER_ADMIN']);
     expect(superAdmin.canRetract).toBeFalse();
+  });
+
+  it('r96: upholding a death needs the administrator role held at the hospital', async () => {
+    const atTheHospital = ['recordReleaseDecide', 'moneyWrite'];
+    const admin = await componentWithRoles(['ROLE_HOSPITAL_ADMIN'], atTheHospital);
+    expect(admin.canUphold()).toBeTrue();
+
+    TestBed.resetTestingModule();
+    const superAdmin = await componentWithRoles(['ROLE_SUPER_ADMIN']);
+    expect(superAdmin.canCorrect).withContext('still reads the disputes').toBeTrue();
+    expect(superAdmin.canUphold()).toBeFalse();
+
+    TestBed.resetTestingModule();
+    const doctorToo = await componentWithRoles(['ROLE_SUPER_ADMIN'], ['recordReleaseDecide']);
+    expect(doctorToo.canUphold()).toBeFalse();
   });
 
   it('a doctor is offered the retraction', async () => {

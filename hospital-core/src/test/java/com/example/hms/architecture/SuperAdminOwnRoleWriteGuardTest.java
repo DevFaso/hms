@@ -257,8 +257,6 @@ class SuperAdminOwnRoleWriteGuardTest {
         Map.entry("PatientNotificationDeliveryController#retry", JOB),
         // Data fixes and governance the owner left with the administrator.
         Map.entry("EncounterController#delete", DATA_FIX),
-        Map.entry("LabOrderController#deleteLabOrder", DATA_FIX),
-        Map.entry("LabOrderController#voidLabOrder", "data fix: voids an order entered in error (mirrored in the portal action map)"),
         Map.entry("LabResultController#deleteLabResult", DATA_FIX),
         Map.entry("MaternalHistoryController#deleteMaternalHistory", DATA_FIX),
         Map.entry("MedicalHistoryController#deleteFamilyHistory", DATA_FIX),
@@ -269,11 +267,10 @@ class SuperAdminOwnRoleWriteGuardTest {
         Map.entry("PrescriptionController#delete", "hard delete of an unsigned proposal (owner decision, K-W12)"),
         Map.entry("TreatmentController#deleteTreatment", "removes a line of the treatment catalogue"),
         Map.entry("DigitalSignatureController#revokeSignature", "governance: revokes a signature, records nothing clinical"),
-        Map.entry("BreakGlassController", "access governance: declares, reviews or revokes emergency access, writes no record"),
+        Map.entry("BreakGlassController#revoke", "access governance: ends an emergency access, writes no record"),
+        Map.entry("BreakGlassController#review", "access governance: reviews an emergency access, writes no record"),
         Map.entry("RecordAccessController", "the sharing opt-out: the patient's choice, set or lifted by the two"
             + " administrator roles (#654); whether the platform administrator keeps it is the owner's call"),
-        Map.entry("MortalityController#upholdDeath", "the service asks for the reviewing role at the hospital"),
-        Map.entry("SuperAdminLabOrderController", "the platform's own order tool; whether it stays is the owner's call (r96 PR body)"),
         // The caller's own.
         Map.entry("ChatController", OWN),
         Map.entry("FileUploadController#deleteProfileImage", OWN),
@@ -417,6 +414,10 @@ class SuperAdminOwnRoleWriteGuardTest {
         gates.put("download the approved copy", gate(RoiRecordExportController.class, "download"));
         gates.put("receive a blood unit", gate(com.example.hms.controller.TransfusionController.class, "receiveUnit"));
         gates.put("discard a blood unit", gate(com.example.hms.controller.TransfusionController.class, "discardUnit"));
+        // Owner decision 2026-12-11: emergency access, the upheld death and the voided lab order.
+        gates.put("declare emergency access", gate(com.example.hms.controller.BreakGlassController.class, "declare"));
+        gates.put("uphold a death", gate(com.example.hms.controller.MortalityController.class, "upholdDeath"));
+        gates.put("void a lab order", gate(com.example.hms.controller.LabOrderController.class, "voidLabOrder"));
         gates.forEach((act, gate) -> {
             assertThat(admits(gate, superAdminToken(), Set.of("ROLE_SUPER_ADMIN")))
                 .as(act + ": the platform administrator alone").isFalse();
@@ -431,6 +432,20 @@ class SuperAdminOwnRoleWriteGuardTest {
         Set<String> assigned = Set.of("ROLE_SUPER_ADMIN", "ROLE_RECEPTIONIST");
         assertThat(admits(gates.get("update demographics"), superAdminToken(), assigned)).isTrue();
         assertThat(admits(gates.get("assign a bed"), superAdminToken(), assigned)).isFalse();
+        // The two acts that stay the platform administrator's, with a lab or an ordering role held at the hospital.
+        String delete = gate(com.example.hms.controller.LabOrderController.class, "deleteLabOrder");
+        String order = gate(com.example.hms.controller.SuperAdminLabOrderController.class, "createLabOrder");
+        for (String gate : List.of(delete, order)) {
+            assertThat(admits(gate, superAdminToken(), Set.of("ROLE_SUPER_ADMIN"))).as(gate).isFalse();
+            assertThat(admits(gate, superAdminToken(), assigned)).as(gate).isFalse();
+        }
+        Set<String> managerToken = new LinkedHashSet<>(superAdminToken());
+        managerToken.add("ROLE_LAB_MANAGER");
+        Set<String> manager = Set.of("ROLE_SUPER_ADMIN", "ROLE_LAB_MANAGER");
+        assertThat(admits(delete, managerToken, manager)).isTrue();
+        assertThat(admits(gates.get("void a lab order"), managerToken, manager)).isTrue();
+        assertThat(admits(delete, Set.of("ROLE_LAB_MANAGER"), Set.of("ROLE_LAB_MANAGER"))).isFalse();
+        assertThat(admits(order, superAdminToken(), Set.of("ROLE_SUPER_ADMIN", "ROLE_DOCTOR"))).isTrue();
     }
 
     /** The refusal says why, with the sentence of a non-clinical act; a support session is refused and audited. */

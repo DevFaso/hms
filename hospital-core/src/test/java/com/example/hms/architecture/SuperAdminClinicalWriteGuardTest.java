@@ -81,7 +81,7 @@ class SuperAdminClinicalWriteGuardTest {
     private static final Map<String, String> NOT_A_CLINICAL_ACT = Map.ofEntries(
         Map.entry("AdmissionController#createOrderSet", "order-set catalogue configuration"),
         Map.entry("AdmissionController#deactivateOrderSet", "order-set catalogue configuration"),
-        Map.entry("BreakGlassController", "access governance: declares or revokes emergency access, writes no record"),
+        Map.entry("BreakGlassController", "access governance: revokes or reviews emergency access, writes no record"),
         Map.entry("ChatController", "the caller's own messages"),
         Map.entry("NotificationController", "the caller's own notifications"),
         Map.entry("InBasketController", "the caller's own in-basket read and acknowledge marks"),
