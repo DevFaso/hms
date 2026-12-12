@@ -218,8 +218,7 @@ class HospitalBillingPolicyServiceTest {
         when(admissionRepository.findById(stay.getId())).thenReturn(Optional.of(stay));
         when(encounterTreatmentRepository.findByEncounter_Id(visit.getId())).thenReturn(List.of());
         ConsultationChargeSource source = new ConsultationChargeSource(encounterTreatmentRepository,
-                admissionRepository);
-        source.setBillingPolicy(service);
+                new ConsultationFeeDecision(admissionRepository, null, null, service, null, null));
         return source.charges(new VisitChargeSource.Visit(visit, LocalDateTime.now(),
                 new VisitPriceList(List.of()), null));
     }

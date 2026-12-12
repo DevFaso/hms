@@ -2214,6 +2214,7 @@
       "ENCOUNTER_CANCELLED_WITH_ADMISSION": "Encuentro cerrado: la hospitalización {{admission}} fue cancelada (estaba {{previous}})",
       "ENCOUNTER_DISCHARGE_COMPLETED": "Consulta cerrada en el alta del ingreso {{admission}} (estaba {{previous}})",
       "ENCOUNTER_ADMISSION_COMPLETED": "Consulta cerrada al ingreso {{admission}} (estaba {{previous}})",
+      "CONSULTATION_FEE_NOT_REPEATED": "Consulta no facturada de nuevo en el ingreso {{admission}}: ya facturada en la visita {{visit}}",
       "CHECKED_IN": "Paciente registrado para la cita {{appointment}}; consulta {{encounter}} abierta como llegada. {{identity}} {{insurance}}",
       "REFERRAL_TRANSITION": "Derivación – {{step}}: {{from}} → {{to}}",
       "REFERRAL_CREATED": "Derivación – {{step}} → {{to}}",

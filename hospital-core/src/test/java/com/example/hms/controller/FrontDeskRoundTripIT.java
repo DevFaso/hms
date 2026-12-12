@@ -164,7 +164,12 @@ class FrontDeskRoundTripIT extends BaseIT {
         org.springframework.jdbc.core.JdbcTemplate jdbc =
             applicationContext.getBean(org.springframework.jdbc.core.JdbcTemplate.class);
         jdbc.update("DELETE FROM clinical.encounter_history");
+        // QA R97-31: the walk-in then admission round trip bills two visits and opens a stay.
+        jdbc.update("DELETE FROM billing.invoice_items");
+        jdbc.update("DELETE FROM billing.billing_invoices");
+        applicationContext.getBean(com.example.hms.repository.DischargeSummaryRepository.class).deleteAll();
         encounterRepository.deleteAll();
+        jdbc.update("DELETE FROM public.admissions");
         appointmentRepository.deleteAll();
         // D926 corrects the address, which files an address-history row.
         applicationContext.getBean(com.example.hms.repository.PatientAddressHistoryRepository.class).deleteAll();
@@ -1080,6 +1085,81 @@ class FrontDeskRoundTripIT extends BaseIT {
             .andExpect(status().isOk());
 
         assertThat(assignmentRepository.findById(nurseRow.getId()).orElseThrow().getStartDate()).isEqualTo(start);
+    }
+
+    @Test
+    @DisplayName("QA R97-31: a walk-in admitted the same day is one episode, billed one consultation")
+    void aWalkInAdmittedTheSameDayPaysOneConsultation() throws Exception {
+        org.springframework.jdbc.core.JdbcTemplate jdbc =
+            applicationContext.getBean(org.springframework.jdbc.core.JdbcTemplate.class);
+        // The billing desk owns the lines of a visit whose clinician has no assignment of their own.
+        assignmentRepository.save(assignment(userRepository.save(user("bill")), role("ROLE_BILLING_SPECIALIST")));
+        User doctorUser = doctor.getUser();
+
+        // 1. The desk registers the walk-in: POST /encounters, the reception's call.
+        String walkInJson = mockMvc.perform(post(API + "/encounters").contextPath(API)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"patientId":"%s","hospitalId":"%s","staffId":"%s","departmentId":"%s","encounterType":"CONSULTATION",
+                     "status":"ARRIVED","chiefComplaint":"Douleur abdominale"}
+                    """.formatted(aicha.getId(), hospital.getId(), doctor.getId(), department.getId()))
+                .with(asReceptionist()))
+            .andExpect(status().is2xxSuccessful())
+            .andReturn().getResponse().getContentAsString();
+        UUID walkInId = UUID.fromString(com.jayway.jsonpath.JsonPath.read(walkInJson, "$.id"));
+
+        // 2. The doctor admits the patient as an emergency while the walk-in is still open: POST /admissions.
+        String admissionJson = mockMvc.perform(post(API + "/admissions").contextPath(API)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"patientId":"%s","hospitalId":"%s","admittingProviderId":"%s","departmentId":"%s",
+                     "admissionType":"EMERGENCY","acuityLevel":"LEVEL_3_MAJOR","admissionDateTime":"%s",
+                     "chiefComplaint":"Douleur abdominale"}
+                    """.formatted(aicha.getId(), hospital.getId(), doctor.getId(), department.getId(),
+                        LocalDateTime.now().withNano(0)))
+                .with(as(doctorUser, ROLE_DOCTOR)))
+            .andExpect(status().is2xxSuccessful())
+            // The admission ended the walk-in and records it as the visit it came from: one episode.
+            .andExpect(jsonPath("$.originatingEncounterId").value(walkInId.toString()))
+            .andReturn().getResponse().getContentAsString();
+        UUID admissionId = UUID.fromString(com.jayway.jsonpath.JsonPath.read(admissionJson, "$.id"));
+        UUID stayVisitId = UUID.fromString(com.jayway.jsonpath.JsonPath.read(admissionJson, "$.encounterId"));
+        assertThat(encounterRepository.findById(walkInId).orElseThrow().getStatus())
+            .isEqualTo(com.example.hms.enums.EncounterStatus.COMPLETED);
+        assertThat(stayVisitId).isNotEqualTo(walkInId);
+
+        // The walk-in was billed its consultation when the admission closed it.
+        assertThat(consultationLinesOf(jdbc, walkInId)).as("the walk-in's consultation").isEqualTo(1);
+
+        // This H2 database cannot read back the empty JSON lists a new admission stores (PostgreSQL jsonb can):
+        // they are cleared so the discharge can load the stay. Nothing the rule reads.
+        jdbc.update("UPDATE public.admissions SET secondary_diagnoses = NULL, custom_orders = NULL, "
+            + "consulting_physicians = NULL, follow_up_appointments = NULL, metadata = NULL WHERE id = ?", admissionId);
+
+        // 3. The doctor discharges the stay: POST /admissions/{id}/discharge bills the stay's own visit.
+        mockMvc.perform(post(API + "/admissions/{id}/discharge", admissionId).contextPath(API)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"dischargeDisposition":"HOME","dischargeSummary":"Sortie sans complication",
+                     "dischargeDiagnosis":"Colique","dischargingProviderId":"%s"}
+                    """.formatted(doctor.getId()))
+                .with(as(doctorUser, ROLE_DOCTOR)))
+            .andExpect(status().is2xxSuccessful());
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM billing.billing_invoices WHERE encounter_id = ?",
+            Integer.class, stayVisitId)).as("the stay has its own invoice").isEqualTo(1);
+        assertThat(consultationLinesOf(jdbc, stayVisitId)).as("no second consultation on the stay").isZero();
+        assertThat(consultationLinesOf(jdbc, walkInId)).as("the one consultation of the episode").isEqualTo(1);
+        // The fee left off is audited, ids only.
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM support.audit_event_logs WHERE event_description = ?",
+            Integer.class, "Consultation fee not repeated on admission " + admissionId
+                + ": already billed on visit " + walkInId)).isEqualTo(1);
+    }
+
+    private static Integer consultationLinesOf(org.springframework.jdbc.core.JdbcTemplate jdbc, UUID visitId) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM billing.invoice_items i JOIN billing.billing_invoices b "
+            + "ON b.id = i.billing_invoice_id WHERE b.encounter_id = ? AND i.coverage_category = 'CONSULTATION'",
+            Integer.class, visitId);
     }
 
     @Test

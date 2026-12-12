@@ -2214,6 +2214,7 @@
       "ENCOUNTER_CANCELLED_WITH_ADMISSION": "Encounter closed: admission {{admission}} was cancelled (was {{previous}})",
       "ENCOUNTER_DISCHARGE_COMPLETED": "Encounter closed at the discharge of admission {{admission}} (was {{previous}})",
       "ENCOUNTER_ADMISSION_COMPLETED": "Encounter closed when admission {{admission}} began (was {{previous}})",
+      "CONSULTATION_FEE_NOT_REPEATED": "Consultation fee not repeated on admission {{admission}}: already billed on visit {{visit}}",
       "CHECKED_IN": "Patient checked in for appointment {{appointment}}; encounter {{encounter}} opened as arrived. {{identity}} {{insurance}}",
       "REFERRAL_TRANSITION": "Referral {{step}}: {{from}} → {{to}}",
       "REFERRAL_CREATED": "Referral {{step}} → {{to}}",

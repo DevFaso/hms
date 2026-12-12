@@ -295,6 +295,16 @@ public class Admission {
     @Column(name = "external_message_control_id", length = 255)
     private String externalMessageControlId;
 
+    /**
+     * QA R97-31 (V675, owner decision 2026-12-12): the visit this admission came from, i.e. the open walk-in,
+     * consultation or emergency visit the admission ended. The stay keeps its own encounter; this is the link that
+     * makes the two one episode (one consultation fee, {@code service.billing.ConsultationFeeDecision}). Null for a
+     * direct admission and for every row from before the column. Always a visit of this admission's own patient
+     * and hospital.
+     */
+    @Column(name = "originating_encounter_id")
+    private UUID originatingEncounterId;
+
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;

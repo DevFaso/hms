@@ -4519,4 +4519,12 @@
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 
+    <!-- V675: the visit an admission came from (QA r97, R97-31): public.admissions.originating_encounter_id,
+         nullable. Set when the admission ends the open visit that led to it, so the stay and that visit read as
+         one episode. Additive, no backfill. V676–V679 are reserved here and unused. -->
+    <changeSet id="V675-admission-originating-encounter" author="hms-team" runOnChange="false">
+        <sqlFile path="V675__admission_originating_encounter.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
 </databaseChangeLog>
