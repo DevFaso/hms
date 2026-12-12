@@ -17,7 +17,6 @@ import com.example.hms.utility.UserDisplayUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,7 +38,7 @@ public class PasswordResetServiceImpl implements PasswordResetService {
     private final UserRepository userRepository;
     private final PasswordResetTokenRepository tokenRepository;
     private final EmailService emailService;
-    private final PasswordEncoder passwordEncoder;
+    private final PasswordHistoryService passwordHistoryService;
     private final LoginAttemptService loginAttemptService;
     private final AuditEventLogService auditEventLogService;
     private final SmsService smsService;
@@ -328,8 +327,9 @@ public class PasswordResetServiceImpl implements PasswordResetService {
         // Only a holder of a live link learns the policy; their link stays unspent.
         User user = resetToken.getUser();
         com.example.hms.security.PasswordPolicy.require("newPassword", newPassword, user);
+        // Not the current password, not one of the last five: refused on the field, the link unspent.
+        passwordHistoryService.choose("newPassword", user, newPassword);
         userRepository.purgeMobileDevices(user.getId());
-        user.setPasswordHash(passwordEncoder.encode(newPassword));
         user.setForcePasswordChange(false);
         com.example.hms.utility.TemporaryPasswords.retire(user);
         user.setPasswordChangedAt(LocalDateTime.now());

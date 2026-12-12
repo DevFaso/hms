@@ -3,7 +3,7 @@ import { SpyLocation } from '@angular/common/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 
 import { ResetPasswordComponent } from './reset-password';
@@ -186,5 +186,120 @@ describe('ResetPasswordComponent — a refused link is never shown as a reset (Q
     expect(text(fixture)).toContain('RESET.INVALID_MSG');
     httpMock.expectNone('/auth/password/confirm');
     expect(text(fixture)).toContain('RESET.INVALID_TITLE');
+  });
+
+  describe('a link that arrived incomplete or was refused', () => {
+    function hint(fixture: ComponentFixture<ResetPasswordComponent>): HTMLElement | null {
+      return (fixture.nativeElement as HTMLElement).querySelector('[data-testid="link-hint"]');
+    }
+
+    function newLinkButton(
+      fixture: ComponentFixture<ResetPasswordComponent>,
+    ): HTMLButtonElement | null {
+      return (fixture.nativeElement as HTMLElement).querySelector(
+        '[data-testid="link-hint-new-link"]',
+      );
+    }
+
+    it('with no token: says how a texted link is opened, and offers a new one', () => {
+      const fixture = open({});
+      const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+
+      expect(hint(fixture)?.textContent).toContain('ACCOUNT_LINK.OPENED_ELSEWHERE_HINT');
+      newLinkButton(fixture)!.click();
+
+      expect(navigate).toHaveBeenCalledOnceWith(['/login'], {
+        queryParams: { forgot: 'password' },
+      });
+    });
+
+    it('refused by the server: the same hint and action sit with the banner', () => {
+      const fixture = open({ token: 'altered' });
+      const c = fixture.componentInstance;
+      expect(hint(fixture)).toBeNull();
+      c.newPassword = 'Valid-Pass-2026';
+      c.confirmPassword = 'Valid-Pass-2026';
+      c.submit();
+      httpMock
+        .expectOne('/auth/password/confirm')
+        .flush({ message: 'Lien invalide.' }, { status: 400, statusText: 'Bad Request' });
+      fixture.detectChanges();
+      const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+
+      expect(
+        (fixture.nativeElement as HTMLElement).querySelector('.rp-error-banner'),
+      ).not.toBeNull();
+      expect(hint(fixture)?.textContent).toContain('ACCOUNT_LINK.OPENED_ELSEWHERE_HINT');
+      newLinkButton(fixture)!.click();
+      expect(navigate).toHaveBeenCalledOnceWith(['/login'], {
+        queryParams: { forgot: 'password' },
+      });
+    });
+
+    it('an outcome that is unknown (no answer) is not blamed on the link', () => {
+      const fixture = open({ token: 'live' });
+      const c = fixture.componentInstance;
+      c.newPassword = 'Valid-Pass-2026';
+      c.confirmPassword = 'Valid-Pass-2026';
+      c.submit();
+      httpMock
+        .expectOne('/auth/password/confirm')
+        .flush(null, { status: 503, statusText: 'Unavailable' });
+      fixture.detectChanges();
+
+      expect(hint(fixture)).toBeNull();
+    });
+  });
+
+  describe('the password rules', () => {
+    it('are stated under the new password, by the shared component, and tick as it is typed', () => {
+      const fixture = open({ token: 'live' });
+      const host = fixture.nativeElement as HTMLElement;
+      const rules = host.querySelector('app-password-rules #resetPasswordRules');
+
+      expect(rules).not.toBeNull();
+      expect(host.querySelector('#newPassword')?.getAttribute('aria-describedby')).toContain(
+        'resetPasswordRules',
+      );
+      expect(rules?.textContent).toContain('PASSWORD_RULES.NOT_RECENT');
+      expect(rules?.querySelector('[data-rule="length"]')?.classList).not.toContain('pw-rule-met');
+
+      fixture.componentInstance.newPassword = 'Valid-Pass-2026';
+      fixture.detectChanges();
+      expect(rules?.querySelector('[data-rule="length"]')?.classList).toContain('pw-rule-met');
+    });
+
+    it('a recently used password is refused under the field: the link is not blamed and stays usable', () => {
+      const reused = 'Choisissez un mot de passe que vous n’avez pas utilisé récemment.';
+      const fixture = open({ token: 'live' });
+      const c = fixture.componentInstance;
+      c.newPassword = 'Valid-Pass-2026';
+      c.confirmPassword = 'Valid-Pass-2026';
+      c.submit();
+      httpMock
+        .expectOne('/auth/password/confirm')
+        .flush(
+          { message: reused, field: 'newPassword', fieldErrors: { newPassword: reused } },
+          { status: 400, statusText: 'Bad Request' },
+        );
+      fixture.detectChanges();
+      const host = fixture.nativeElement as HTMLElement;
+
+      expect(host.querySelector('#newPassword')?.getAttribute('aria-invalid')).toBe('true');
+      expect(host.querySelector('#newPassword-invalid-msg')?.textContent).toBe(reused);
+      expect(host.querySelector('.rp-error-banner')).toBeNull();
+      expect(host.querySelector('[data-testid="link-hint"]')).toBeNull();
+      expect(c.linkRefused).toBeFalse();
+      expect(text(fixture)).not.toContain('RESET.ERR_LINK_INVALID');
+
+      // The same link, another password.
+      c.newPassword = 'Another-Pass-2026';
+      c.confirmPassword = 'Another-Pass-2026';
+      c.submit();
+      const retry = httpMock.expectOne('/auth/password/confirm');
+      expect(retry.request.body).toEqual({ token: 'live', newPassword: 'Another-Pass-2026' });
+      retry.flush(null, { status: 204, statusText: 'No Content' });
+      expect(c.success).toBe('RESET.SUCCESS_MSG');
+    });
   });
 });

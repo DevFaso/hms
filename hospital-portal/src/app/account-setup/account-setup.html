@@ -97,6 +97,7 @@
                   [(ngModel)]="newPassword"
                   [placeholder]="'SETUP.NEW_PLACEHOLDER' | translate"
                   autocomplete="new-password"
+                  aria-describedby="setupPasswordRules"
                   [disabled]="loading"
                 />
                 <button
@@ -110,7 +111,7 @@
                   }}</span>
                 </button>
               </div>
-              <span class="form-hint">{{ 'SETUP.MIN_LENGTH' | translate }}</span>
+              <app-password-rules [password]="newPassword" rulesId="setupPasswordRules" />
             </div>
 
             <div class="form-group">

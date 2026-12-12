@@ -6567,6 +6567,19 @@
     "HOSPITAL_SELECTED": "Hospital seleccionado",
     "ACTOR_HELP": "La decisión se registra con su cuenta autenticada. Seleccionar un hospital no cambia su identidad de actuación."
   },
+  "ACCOUNT_LINK": {
+    "OPENED_ELSEWHERE_HINT": "Si recibió este enlace por SMS, ábralo directamente en su teléfono tocando el enlace del mensaje: copiado o abierto desde un ordenador sincronizado, puede llegar incompleto. Si no, solicite un nuevo enlace.",
+    "REQUEST_NEW_LINK": "Solicitar un nuevo enlace"
+  },
+  "PASSWORD_RULES": {
+    "TITLE": "Su contraseña debe:",
+    "MIN_LENGTH": "tener al menos {{min}} caracteres",
+    "NOT_COMMON": "no ser una contraseña muy común",
+    "NOT_IDENTITY": "no basarse en su nombre, su usuario, su correo electrónico o su número de teléfono",
+    "NOT_RECENT": "no ser una de sus 5 últimas contraseñas",
+    "MET": "regla cumplida",
+    "NOT_MET": "regla aún no cumplida"
+  },
   "PATIENTS": {
     "DECEASED": "Fallecido",
     "DECEASED_ON": "Fallecido el {{date}}",
@@ -6639,6 +6652,7 @@
     "ACCOUNT_PHONE_KEPT_TAKEN": "El expediente se ha guardado, pero otra cuenta ya utiliza este número: la cuenta de acceso de este paciente conserva su número anterior, y los códigos de activación y los enlaces de restablecimiento siguen enviándose allí.",
     "ACCOUNT_PHONE_KEPT_STAFF": "El expediente se ha guardado. Este paciente accede con una cuenta del personal: su teléfono lo cambia un administrador, en la propia cuenta.",
     "ACCOUNT_PHONE_KEPT": "El expediente se ha guardado, pero este número no puede usarse para acceder: la cuenta de acceso del paciente conserva su número anterior.",
+    "ACCOUNT_PHONE_KEPT_OWN": "El expediente se ha guardado. La cuenta de acceso del paciente tiene su propio número de teléfono, distinto del expediente, y lo conserva: un administrador puede cambiarlo en la propia cuenta.",
     "EMAIL": "Correo",
     "EMAIL_OPTIONAL_HINT": "La mayoría de los pacientes se registran solo con un número de teléfono",
     "EMERGENCY_CONTACT": "Contacto de emergencia",

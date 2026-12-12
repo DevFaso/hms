@@ -2212,7 +2212,7 @@ off develop, drafted until `/code-review` + `/security-review`, never stacked.
   SMS ends with its link, but the apps should drop it too (CI is the only Swift compiler; own PR).
   (2) D-SMS-1: records whose phone was corrected at the desk BEFORE this fix still have an account that
   carries the old number. The desk cannot align them (the account follows the record only when it
-  carried the record's previous number, or none): an administrator edits the account's phone. No bulk
+  carried the record's previous number): an administrator edits the account's phone. No bulk
   repair was written: which of the two numbers is right is a call to make record by record. Also open:
   a record that follows its account's phone (administrator edit) gets no "Patient demographics updated"
   audit row of its own, only the account's; and the notice to the previous number is sent on the request

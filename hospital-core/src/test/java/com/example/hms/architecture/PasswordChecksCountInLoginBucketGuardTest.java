@@ -68,6 +68,10 @@ class PasswordChecksCountInLoginBucketGuardTest {
         // Compares a NEW password with the account's previous hashes (reuse
         // check) after the current one was already verified.
         Map.entry("PasswordHistoryService#isPasswordReused", 1),
+        // Compares a NEW password with the account's current hash (the reuse
+        // rule) for a caller who already proved the account is theirs: the
+        // current password, or a live single-use reset link.
+        Map.entry("PasswordHistoryService#isCurrent", 1),
         // An administrator setting a password: compares the new password with
         // the current hash only to skip a no-op write. Not a guess; the caller
         // is an administrator of the account.

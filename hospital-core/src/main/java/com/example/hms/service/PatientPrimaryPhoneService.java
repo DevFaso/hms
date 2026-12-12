@@ -11,7 +11,6 @@ import com.example.hms.utility.PhoneNumbers;
 import com.example.hms.utility.RoleValidator;
 import com.example.hms.utility.TransactionCallbacks;
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -62,7 +61,8 @@ public class PatientPrimaryPhoneService {
         STAFF_ACCOUNT(false),
         /**
          * The account signs in with a number the record never carried (the holder's own, proved by a code,
-         * beside a parent's contact number on the record): a desk edit of the record does not replace it.
+         * beside a parent's contact number on the record), or was given none on purpose (a dependant): a
+         * desk edit of the record does not replace it, an administrator changes it on the account.
          */
         ACCOUNT_HAS_ITS_OWN_NUMBER(false),
         /** The number cannot be written in international form, so it cannot be a sign-in phone. */
@@ -95,7 +95,8 @@ public class PatientPrimaryPhoneService {
     public AccountSync writeByStaff(Patient patient, String phone) {
         String previous = patient.getPhoneNumberPrimary();
         patient.setPhoneNumberPrimary(phone);
-        if (phone == null || phone.isBlank() || Objects.equals(previous, phone)) {
+        // The same number in another stored form (an older record kept as national digits) is not a change.
+        if (phone == null || phone.isBlank() || sameNumber(previous, phone)) {
             return AccountSync.NOT_ATTEMPTED;
         }
         User account = patient.getUser();
@@ -109,17 +110,17 @@ public class PatientPrimaryPhoneService {
             return AccountSync.NOT_A_SIGN_IN_NUMBER;
         }
         String accountPrevious = account.getPhoneNumber();
-        if (e164.equals(accountPrevious)) {
+        if (sameNumber(e164, accountPrevious)) {
             return AccountSync.SYNCED;
         }
         if (accountLinkGuard.isStaffAccount(account)) {
             return AccountSync.STAFF_ACCOUNT;
         }
-        // The mirror of followAccount: the account follows the record when it carried the record's
-        // previous number, or none. A sign-in number the holder set apart from the record stays theirs.
-        boolean accountHadNone = accountPrevious == null || accountPrevious.isBlank();
-        if (!accountHadNone && (previous == null
-                || !PhoneNumbers.accountLookupForms(accountPrevious).contains(previous))) {
+        // The account follows the record only when it carried the record's previous number. A sign-in
+        // number the holder set apart from the record stays theirs, and an account given none on purpose
+        // (a dependant registered under a guardian's number) is not handed the record's contact number:
+        // an administrator changes those on the account.
+        if (!sameNumber(accountPrevious, previous)) {
             return AccountSync.ACCOUNT_HAS_ITS_OWN_NUMBER;
         }
         if (users.existsByPhoneNumberInAndIdNot(PhoneNumbers.accountLookupForms(e164), account.getId())) {
@@ -127,8 +128,8 @@ public class PatientPrimaryPhoneService {
         }
         // Read before the setter drops the proof. A number that was never in use by its holder (an
         // account not yet activated, a number never proved) is not told: it may be a stranger's, mistyped.
-        boolean previousWasInUse = !accountHadNone
-            && (account.isActive() || accountPrevious.equals(account.getLoginVerifiedPhone()));
+        boolean previousWasInUse = account.isActive()
+            || accountPrevious.equals(account.getLoginVerifiedPhone());
         // Through the entity: the setter drops the sign-in-by-phone proof of the old number, and the
         // converter and the blind-index listener write the encrypted column and its unique entry.
         account.setPhoneNumber(e164);
@@ -162,12 +163,10 @@ public class PatientPrimaryPhoneService {
         if (records.isEmpty()) {
             return;
         }
-        Set<String> previousForms = previousAccountPhone == null || previousAccountPhone.isBlank()
-            ? Set.of() : PhoneNumbers.accountLookupForms(previousAccountPhone);
         for (Patient patient : records) {
             String recorded = patient.getPhoneNumberPrimary();
             boolean carriedTheAccountNumber = recorded == null || recorded.isBlank()
-                || previousForms.contains(recorded);
+                || sameNumber(recorded, previousAccountPhone);
             if (carriedTheAccountNumber && !current.equals(recorded)) {
                 patient.setPhoneNumberPrimary(current);
                 patients.save(patient);
@@ -206,6 +205,21 @@ public class PatientPrimaryPhoneService {
                     ex.getClass().getSimpleName());
             }
         });
+    }
+
+    /**
+     * Whether two stored phones are one number: equal, or equal in one of the forms a number was stored
+     * in over time (international, its digits, the national digits). Never true for a missing one.
+     */
+    static boolean sameNumber(String one, String other) {
+        if (one == null || other == null || one.isBlank() || other.isBlank()) {
+            return false;
+        }
+        if (one.equals(other)) {
+            return true;
+        }
+        Set<String> forms = PhoneNumbers.accountLookupForms(one);
+        return PhoneNumbers.accountLookupForms(other).stream().anyMatch(forms::contains);
     }
 
     private UUID currentActor() {

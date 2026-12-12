@@ -103,6 +103,22 @@ class UserServiceImplTest {
 
     @BeforeEach
     void setUp() {
+        // The shared helper, as it behaves for an acceptable password: hashes it and sets it on the account.
+        org.mockito.Mockito.lenient().doAnswer(invocation -> {
+            User holder = invocation.getArgument(1);
+            holder.setPasswordHash(passwordEncoder.encode(invocation.getArgument(2)));
+            return null;
+        }).when(passwordHistoryService).choose(any(), any(), any());
+        org.mockito.Mockito.lenient().doAnswer(invocation -> {
+            User fresh = invocation.getArgument(0);
+            fresh.setPasswordHash(passwordEncoder.encode(invocation.getArgument(1)));
+            return null;
+        }).when(passwordHistoryService).startWith(any(), any());
+        lenient().when(passwordHistoryService.encodeFirst(any(), any(), any())).thenAnswer(invocation -> {
+            com.example.hms.security.PasswordPolicy.require(invocation.getArgument(0),
+                invocation.getArgument(1), (com.example.hms.security.PasswordPolicy.Identity) invocation.getArgument(2));
+            return passwordEncoder.encode(invocation.getArgument(1));
+        });
         // findClinicalById answers as the database does: the stubbed row, when it is a hospital.
         lenient().when(hospitalRepository.findClinicalById(any()))
             .thenAnswer(invocation -> hospitalRepository.findById(invocation.getArgument(0))
@@ -1048,16 +1064,15 @@ class UserServiceImplTest {
             user.setForcePasswordChange(true);
             when(userRepository.findById(userId)).thenReturn(Optional.of(user));
             when(userRepository.existsUsernameOnOtherAccount("awa.traore", userId)).thenReturn(false);
-            when(passwordEncoder.encode("New#Pass2026")).thenReturn("enc");
 
             userService.completeAccountSetup(userId, "awa.traore", "New#Pass2026");
 
             assertThat(user.getUsername()).isEqualTo("awa.traore");
-            assertThat(user.getPasswordHash()).isEqualTo("enc");
             assertThat(user.isForceUsernameChange()).isFalse();
             assertThat(user.isForcePasswordChange()).isFalse();
             verify(userRepository).save(user);
-            verify(passwordHistoryService).recordPassword(userId, "enc");
+            // The one writer of a chosen password: refuses a reused one, sets the hash, remembers it.
+            verify(passwordHistoryService).choose("newPassword", user, "New#Pass2026");
             org.mockito.ArgumentCaptor<AuditEventRequestDTO> audit = org.mockito.ArgumentCaptor.forClass(AuditEventRequestDTO.class);
             verify(auditEventLogService).logEvent(audit.capture());
             assertThat(audit.getValue().getEventType()).isEqualTo(AuditEventType.PASSWORD_CHANGED);
@@ -1127,7 +1142,7 @@ class UserServiceImplTest {
 
             assertThat(user.getUsername()).isEqualTo("awa.traore");
             assertThat(user.isForceUsernameChange()).isFalse();
-            verify(passwordHistoryService, never()).recordPassword(any(), any());
+            verify(passwordHistoryService, never()).choose(any(), any(), any());
         }
     }
 

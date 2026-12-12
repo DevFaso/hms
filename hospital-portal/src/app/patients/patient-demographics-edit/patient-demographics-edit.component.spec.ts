@@ -100,6 +100,7 @@ describe('PatientDemographicsEditComponent (QA D926)', () => {
     const cases: [PatientResponse['accountPhoneSyncIssue'], string][] = [
       ['PHONE_ON_ANOTHER_ACCOUNT', 'PATIENTS.ACCOUNT_PHONE_KEPT_TAKEN'],
       ['STAFF_ACCOUNT', 'PATIENTS.ACCOUNT_PHONE_KEPT_STAFF'],
+      ['ACCOUNT_HAS_ITS_OWN_NUMBER', 'PATIENTS.ACCOUNT_PHONE_KEPT_OWN'],
       ['NOT_A_SIGN_IN_NUMBER', 'PATIENTS.ACCOUNT_PHONE_KEPT'],
       [null, 'PATIENTS.ACCOUNT_PHONE_KEPT'],
     ];

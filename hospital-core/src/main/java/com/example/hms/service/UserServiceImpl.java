@@ -197,9 +197,9 @@ public class UserServiceImpl implements UserService {
     public UserResponseDTO createUser(UserRequestDTO dto) {
         long existingUsers = userRepository.count();
 
-        com.example.hms.security.PasswordPolicy.require("password", dto.getPassword(), new com.example.hms.security.PasswordPolicy.Identity(
-                dto.getUsername(), dto.getFirstName(), dto.getLastName(), dto.getEmail(), dto.getPhoneNumber()));
-        String encodedPwd = passwordEncoder.encode(dto.getPassword());
+        String encodedPwd = passwordHistoryService.encodeFirst("password", dto.getPassword(),
+                new com.example.hms.security.PasswordPolicy.Identity(
+                    dto.getUsername(), dto.getFirstName(), dto.getLastName(), dto.getEmail(), dto.getPhoneNumber()));
         User user = userMapper.toEntity(dto, encodedPwd);
         final com.example.hms.utility.ActivationTokens.Issued activation =
             com.example.hms.utility.ActivationTokens.issue();
@@ -210,6 +210,8 @@ public class UserServiceImpl implements UserService {
         // saveAndFlush forces the INSERT to hit the DB before any follow-up
         // writes — see createNewUser() for the full rationale.
         User saved = userRepository.saveAndFlush(user);
+        // The holder's own choice: it counts among the passwords they may not take again.
+        passwordHistoryService.rememberFirst(saved.getId(), encodedPwd);
 
         if (existingUsers == 0) {
             Role superAdmin = getRoleByCode(ROLE_SUPER_ADMIN);
@@ -281,9 +283,7 @@ public class UserServiceImpl implements UserService {
         com.example.hms.security.PasswordPolicy.require("password", request.getPassword(), new com.example.hms.security.PasswordPolicy.Identity(
                 request.getUsername(), request.getFirstName(), request.getLastName(), request.getEmail(),
                 request.getPhoneNumber()));
-        String encodedPassword = passwordEncoder.encode(request.getPassword());
         LocalDateTime passwordSetAt = LocalDateTime.now();
-        user.setPasswordHash(encodedPassword);
         user.setFirstName(request.getFirstName());
         user.setLastName(request.getLastName());
         user.setPhoneNumber(normalizePhone(request.getPhoneNumber(), null));
@@ -292,7 +292,9 @@ public class UserServiceImpl implements UserService {
         user.setPasswordChangedAt(passwordSetAt);
         user.setPasswordRotationWarningAt(null);
         user.setPasswordRotationForcedAt(null);
+        passwordHistoryService.startWith(user, request.getPassword());
         user = userRepository.save(user);
+        passwordHistoryService.rememberFirst(user.getId(), user.getPasswordHash());
 
         Role superAdmin = getRoleByCode(ROLE_SUPER_ADMIN);
         addUserRoleIfAbsent(user.getId(), superAdmin.getId());
@@ -2692,18 +2694,15 @@ public class UserServiceImpl implements UserService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException(USER_NOT_FOUND_KEY, userId));
         com.example.hms.security.PasswordPolicy.require("newPassword", newPassword, user);
-        String encodedPassword = passwordEncoder.encode(newPassword);
+        // Refuses the current password and the last five, sets the hash and remembers it.
+        passwordHistoryService.choose("newPassword", user, newPassword);
         userRepository.purgeMobileDevices(user.getId());
-        user.setPasswordHash(encodedPassword);
         user.setPasswordChangedAt(LocalDateTime.now());
         user.setForcePasswordChange(false);
         com.example.hms.utility.TemporaryPasswords.retire(user);
         user.setPasswordRotationWarningAt(null);
         user.setPasswordRotationForcedAt(null);
         userRepository.save(user);
-
-        // Record in password history for reuse prevention
-        passwordHistoryService.recordPassword(userId, encodedPassword);
 
         log.info("🔑 [CHANGE-PWD] Password updated and forcePasswordChange cleared for user={}", userId);
     }
@@ -2739,13 +2738,12 @@ public class UserServiceImpl implements UserService {
             user.setUsername(newUsername);
             user.setForceUsernameChange(false);
         }
-        String encodedPassword = null;
         if (newPassword != null) {
             // Against the username the holder is taking, not the one being replaced.
             com.example.hms.security.PasswordPolicy.require("newPassword", newPassword, com.example.hms.security.PasswordPolicy.Identity.of(user));
-            encodedPassword = passwordEncoder.encode(newPassword);
+            // Refuses the temporary password itself and the last five, sets the hash and remembers it.
+            passwordHistoryService.choose("newPassword", user, newPassword);
             userRepository.purgeMobileDevices(user.getId());
-            user.setPasswordHash(encodedPassword);
             user.setPasswordChangedAt(LocalDateTime.now());
             user.setForcePasswordChange(false);
             com.example.hms.utility.TemporaryPasswords.retire(user);
@@ -2753,9 +2751,6 @@ public class UserServiceImpl implements UserService {
             user.setPasswordRotationForcedAt(null);
         }
         userRepository.save(user);
-        if (encodedPassword != null) {
-            passwordHistoryService.recordPassword(userId, encodedPassword);
-        }
         // Ids only: never the username typed, never the password.
         final boolean passwordChanged = newPassword != null;
         TransactionCallbacks.afterCommit(() -> auditEventLogService.logEvent(AuditEventRequestDTO.builder()

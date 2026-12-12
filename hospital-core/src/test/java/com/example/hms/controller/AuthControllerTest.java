@@ -875,7 +875,7 @@ class AuthControllerTest {
     void completeSetup_refusesBadValuesBeforeChangingAnything() throws Exception {
         forcedInvitee(true, true);
         currentPasswordAccepted();
-        when(passwordHistoryService.isPasswordReused(any(), eq("Old#Pass2025"))).thenReturn(true);
+        when(passwordHistoryService.refusesAsReused(any(), eq("Old#Pass2025"))).thenReturn(true);
 
         for (String json : java.util.List.of(
                 "{\"newUsername\":\"awa.traore\",\"currentPassword\":\"Temp#Pass1\",\"newPassword\":\"short\"}",

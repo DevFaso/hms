@@ -127,6 +127,37 @@ describe('AccountSetupComponent', () => {
     expect(el.querySelectorAll('button[type="submit"]').length).toBe(1);
     expect(el.querySelector('#newUsername')).not.toBeNull();
     expect(el.querySelector('#newPassword')).not.toBeNull();
+    // The same statement of the rules as the profile and reset forms.
+    expect(el.querySelector('app-password-rules #setupPasswordRules')?.textContent).toContain(
+      'PASSWORD_RULES.NOT_RECENT',
+    );
+  });
+
+  it('a new password the server refuses (used recently) is marked on its field', () => {
+    const reused = 'Choisissez un mot de passe que vous n’avez pas utilisé récemment.';
+    profiles.completeSetup.and.returnValue(
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 400,
+            error: { message: reused, field: 'newPassword', fieldErrors: { newPassword: reused } },
+          }),
+      ),
+    );
+    const fixture = create(profile({ forcePasswordChange: true }));
+    const c = fixture.componentInstance;
+    fill(c, {
+      currentPassword: 'Temp-Pass-1!',
+      newPassword: 'Brand-New-2!',
+      confirmPassword: 'Brand-New-2!',
+    });
+
+    c.submit();
+
+    const field = (fixture.nativeElement as HTMLElement).querySelector('#newPassword');
+    expect(c.error).toBe(reused);
+    expect(field?.getAttribute('aria-invalid')).toBe('true');
+    expect(c.done).toBeFalse();
   });
 
   it('QA D256: a phone-only account is told the password came by SMS, not by e-mail', () => {

@@ -6567,6 +6567,19 @@
     "HOSPITAL_SELECTED": "Selected hospital",
     "ACTOR_HELP": "The decision is recorded under your authenticated account. Selecting a hospital does not change your acting identity."
   },
+  "ACCOUNT_LINK": {
+    "OPENED_ELSEWHERE_HINT": "If you received this link by text message, open it on your phone by tapping the link in the message: copied, or opened from a computer synced with your phone, it can arrive incomplete. Otherwise, request a new link.",
+    "REQUEST_NEW_LINK": "Request a new link"
+  },
+  "PASSWORD_RULES": {
+    "TITLE": "Your password must:",
+    "MIN_LENGTH": "have at least {{min}} characters",
+    "NOT_COMMON": "not be a very common password",
+    "NOT_IDENTITY": "not be built on your name, username, e-mail address or phone number",
+    "NOT_RECENT": "not be one of your last 5 passwords",
+    "MET": "rule met",
+    "NOT_MET": "rule not met yet"
+  },
   "PATIENTS": {
     "DECEASED": "Deceased",
     "DECEASED_ON": "Deceased on {{date}}",
@@ -6639,6 +6652,7 @@
     "ACCOUNT_PHONE_KEPT_TAKEN": "The record is saved, but another account already uses this number: this patient's sign-in account keeps its previous number, and activation codes and reset links still go there.",
     "ACCOUNT_PHONE_KEPT_STAFF": "The record is saved. This patient signs in with a staff account: its phone is changed by an administrator, on the account itself.",
     "ACCOUNT_PHONE_KEPT": "The record is saved, but this number cannot be used to sign in: the patient's sign-in account keeps its previous number.",
+    "ACCOUNT_PHONE_KEPT_OWN": "The record is saved. The patient's sign-in account has its own phone number, separate from the record's, and keeps it: an administrator can change it on the account itself.",
     "EMAIL": "Email",
     "EMAIL_OPTIONAL_HINT": "Most patients register with a phone number only",
     "EMERGENCY_CONTACT": "Emergency Contact",

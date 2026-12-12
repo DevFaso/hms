@@ -176,6 +176,10 @@ export class Login implements OnInit, AfterViewInit {
     if (reason === SESSION_LIFETIME_REASON) {
       this.error = this.translate.instant('LOGIN.SESSION_LIFETIME_REACHED');
     }
+    // An account-link page sends its reader here for a new reset link.
+    if (this.route.snapshot.queryParamMap.get('forgot') === 'password') {
+      this.openForgotPassword();
+    }
     this.checkBootstrapStatus();
   }
 

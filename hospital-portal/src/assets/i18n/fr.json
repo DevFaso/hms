@@ -6567,6 +6567,19 @@
     "HOSPITAL_SELECTED": "Hôpital sélectionné",
     "ACTOR_HELP": "La décision est enregistrée sous votre compte authentifié. Le choix d’un hôpital ne change pas votre identité d’intervention."
   },
+  "ACCOUNT_LINK": {
+    "OPENED_ELSEWHERE_HINT": "Si vous avez reçu ce lien par SMS, ouvrez-le directement sur votre téléphone en touchant le lien dans le message : copié ou ouvert depuis un ordinateur synchronisé, il peut arriver incomplet. Sinon, demandez un nouveau lien.",
+    "REQUEST_NEW_LINK": "Demander un nouveau lien"
+  },
+  "PASSWORD_RULES": {
+    "TITLE": "Votre mot de passe doit :",
+    "MIN_LENGTH": "contenir au moins {{min}} caractères",
+    "NOT_COMMON": "ne pas être un mot de passe très courant",
+    "NOT_IDENTITY": "ne pas reprendre votre nom, votre identifiant, votre adresse e-mail ou votre numéro de téléphone",
+    "NOT_RECENT": "ne pas être un de vos 5 derniers mots de passe",
+    "MET": "règle respectée",
+    "NOT_MET": "règle pas encore respectée"
+  },
   "PATIENTS": {
     "DECEASED": "Décédé",
     "DECEASED_ON": "Décédé le {{date}}",
@@ -6639,6 +6652,7 @@
     "ACCOUNT_PHONE_KEPT_TAKEN": "Le dossier est enregistré, mais ce numéro est déjà utilisé par un autre compte : le compte de connexion de ce patient garde son ancien numéro, et les codes d’activation et les liens de réinitialisation continuent d’y être envoyés.",
     "ACCOUNT_PHONE_KEPT_STAFF": "Le dossier est enregistré. Ce patient se connecte avec un compte du personnel : son téléphone est modifié par un administrateur, sur le compte lui-même.",
     "ACCOUNT_PHONE_KEPT": "Le dossier est enregistré, mais ce numéro ne peut pas servir à la connexion : le compte de connexion du patient garde son ancien numéro.",
+    "ACCOUNT_PHONE_KEPT_OWN": "Le dossier est enregistré. Le compte de connexion du patient a son propre numéro de téléphone, distinct de celui du dossier, et le garde : un administrateur peut le modifier sur le compte lui-même.",
     "EMAIL": "E-mail",
     "EMAIL_OPTIONAL_HINT": "La plupart des patients s’inscrivent uniquement avec un numéro de téléphone",
     "EMERGENCY_CONTACT": "Contact d’urgence",

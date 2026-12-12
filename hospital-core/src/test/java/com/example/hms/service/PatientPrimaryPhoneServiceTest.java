@@ -184,15 +184,49 @@ class PatientPrimaryPhoneServiceTest {
     }
 
     @Test
-    @DisplayName("an account with no phone yet (a dependant) takes the number, and nobody is notified")
-    void accountWithoutPhoneTakesIt() {
+    @DisplayName("an account given no phone on purpose (a dependant) is not handed the record's contact number")
+    void accountWithoutPhoneKeepsNone() {
         account.setPhoneNumber(null);
+
+        assertThat(service.writeByStaff(patient, NEW)).isEqualTo(AccountSync.ACCOUNT_HAS_ITS_OWN_NUMBER);
+
+        assertThat(patient.getPhoneNumberPrimary()).isEqualTo(NEW);
+        assertThat(account.getPhoneNumber()).isNull();
+        verify(users, never()).save(any());
+        verifyNoInteractions(phoneVerification);
+    }
+
+    @Test
+    @DisplayName("an older record kept as national digits: the account that carries that number still follows")
+    void olderStoredFormsAreTheSameNumber() {
+        patient.setPhoneNumberPrimary(OLD.substring(4));
         when(users.existsByPhoneNumberInAndIdNot(anyCollection(), eq(account.getId()))).thenReturn(false);
 
         assertThat(service.writeByStaff(patient, NEW)).isEqualTo(AccountSync.SYNCED);
-
         assertThat(account.getPhoneNumber()).isEqualTo(NEW);
-        verifyNoInteractions(phoneVerification);
+    }
+
+    @Test
+    @DisplayName("the same number resent in its international form is not a change: nothing is announced")
+    void sameNumberInAnotherFormIsNotAChange() {
+        patient.setPhoneNumberPrimary(OLD.substring(4));
+
+        assertThat(service.writeByStaff(patient, OLD)).isEqualTo(AccountSync.NOT_ATTEMPTED);
+
+        assertThat(patient.getPhoneNumberPrimary()).isEqualTo(OLD);
+        verifyNoInteractions(users, phoneVerification, auditEventLogService);
+    }
+
+    @Test
+    @DisplayName("the account's phone changed: a record that carried it as national digits follows too")
+    void recordInAnOlderFormFollowsTheAccount() {
+        patient.setPhoneNumberPrimary(OLD.substring(4));
+        when(patients.findAllOfAccount(account.getId())).thenReturn(List.of(patient));
+        account.setPhoneNumber(NEW);
+
+        service.followAccount(account, OLD);
+
+        assertThat(patient.getPhoneNumberPrimary()).isEqualTo(NEW);
     }
 
     @Test

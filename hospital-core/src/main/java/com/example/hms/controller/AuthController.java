@@ -1655,20 +1655,8 @@ public class AuthController {
             throw new com.example.hms.exception.FieldBusinessException("newPassword", "auth.password.sameAsCurrent");
         }
 
-        // Password history check (T-20) — reject reuse of last 5 passwords
-        if (passwordHistoryService.isPasswordReused(user.getId(), request.newPassword())) {
-            auditEventLogService.logEvent(AuditEventRequestDTO.builder()
-                    .eventType(AuditEventType.PASSWORD_HISTORY_VIOLATION)
-                    .eventDescription("Password change rejected — matches a recent password")
-                    .userName(username)
-                    .userId(user.getId())
-                    .status(AuditStatus.FAILURE)
-                    .build());
-            // QA round 29 sweep: named, so the form marks the field.
-            throw new com.example.hms.exception.FieldBusinessException("newPassword", "auth.password.reused");
-        }
-
-        // Update password, clear force-change flag, and record in history
+        // Refuses the last 5 passwords on the field (T-20; audited), updates the password, clears the
+        // force-change flag and records the new one: PasswordHistoryService.choose, for every own-password path.
         userService.changeOwnPassword(user.getId(), request.newPassword());
 
         log.info("🔑 [CHANGE-PWD] Password changed for userId={}; forcePasswordChange cleared.", user.getId());
@@ -1737,7 +1725,6 @@ public class AuthController {
      */
     private String setupPasswordProblem(com.example.hms.model.User user, String newUsername,
                                         CompleteSetupRequest request) {
-        UUID userId = user.getId();
         String newPassword = request.newPassword();
         if (newPassword == null || newPassword.isBlank()) {
             return "account.setup.password.required";
@@ -1756,13 +1743,7 @@ public class AuthController {
         if (newPassword.equals(request.currentPassword())) {
             return "account.setup.password.same";
         }
-        if (passwordHistoryService.isPasswordReused(userId, newPassword)) {
-            auditEventLogService.logEvent(AuditEventRequestDTO.builder()
-                    .eventType(AuditEventType.PASSWORD_HISTORY_VIOLATION)
-                    .eventDescription("Password change rejected — matches a recent password")
-                    .userId(userId)
-                    .status(AuditStatus.FAILURE)
-                    .build());
+        if (passwordHistoryService.refusesAsReused(user, newPassword)) {
             return "account.setup.password.reused";
         }
         return null;
@@ -1859,7 +1840,17 @@ public class AuthController {
     }
 
     private static ResponseEntity<Object> badSetup(String key) {
-        return ResponseEntity.badRequest().body(new MessageResponse(MessageUtil.resolve(key)));
+        String message = MessageUtil.resolve(key);
+        if (key.startsWith("account.setup.password.") || key.startsWith("auth.password.")) {
+            // A refusal of the new password names its field, as the reset and the profile change do,
+            // so the form shows it under the field beside the stated rules.
+            Map<String, Object> body = new java.util.LinkedHashMap<>();
+            body.put("message", message);
+            body.put("field", "newPassword");
+            body.put("fieldErrors", Map.of("newPassword", message));
+            return ResponseEntity.badRequest().body(body);
+        }
+        return ResponseEntity.badRequest().body(new MessageResponse(message));
     }
 
     /** Request body for {@code POST /auth/me/complete-setup}. */

@@ -19,6 +19,7 @@ import { ProfileService } from '../services/profile.service';
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { BrandMarkComponent } from '../shared/brand-mark/brand-mark.component';
 import { refuseFields } from '../shared/forms/invalid-fields';
+import { PasswordRulesComponent } from '../shared/password-rules/password-rules.component';
 
 /** How long the "account set up" message stays before the sign-out. */
 export const SETUP_SIGN_OUT_DELAY_MS = 2500;
@@ -35,7 +36,13 @@ const USERNAME_PATTERN = /^[a-zA-Z0-9._-]+$/;
 @Component({
   selector: 'app-account-setup',
   standalone: true,
-  imports: [SubmitGuardDirective, FormsModule, TranslateModule, BrandMarkComponent],
+  imports: [
+    SubmitGuardDirective,
+    FormsModule,
+    TranslateModule,
+    BrandMarkComponent,
+    PasswordRulesComponent,
+  ],
   templateUrl: './account-setup.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./account-setup.scss'],
@@ -200,7 +207,12 @@ export class AccountSetupComponent implements OnInit {
 
   private showError(err: unknown): void {
     const http = err instanceof HttpErrorResponse ? err : null;
-    const body = (http?.error ?? null) as { code?: unknown; message?: unknown } | null;
+    const body = (http?.error ?? null) as {
+      code?: unknown;
+      message?: unknown;
+      field?: unknown;
+      fieldErrors?: Record<string, unknown> | null;
+    } | null;
     if (http?.status === 403 && body?.code === 'hospital_scope_refused') {
       this.roleNotConfirmed = true;
       this.error = this.translate.instant('SETUP.ROLE_NOT_CONFIRMED');
@@ -210,6 +222,17 @@ export class AccountSetupComponent implements OnInit {
     // 423 of an account locked after too many wrong passwords (D2001).
     if ((http?.status === 400 || http?.status === 423) && typeof body?.message === 'string') {
       this.error = body.message;
+      // A refusal of the new password itself (too common, built on the account's name, used
+      // recently) is also marked on the field it is about.
+      const onPassword = body.fieldErrors?.['newPassword'];
+      if (http.status === 400 && (body.field === 'newPassword' || typeof onPassword === 'string')) {
+        refuseFields(
+          this.host.nativeElement,
+          ['newPassword'],
+          ['newPassword'],
+          typeof onPassword === 'string' && onPassword ? onPassword : body.message,
+        );
+      }
       return;
     }
     this.error = this.translate.instant('SETUP.ERR_GENERIC');

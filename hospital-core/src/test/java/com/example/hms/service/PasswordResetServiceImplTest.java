@@ -39,6 +39,7 @@ class PasswordResetServiceImplTest {
     @Mock private PasswordResetTokenRepository tokenRepository;
     @Mock private EmailService emailService;
     @Mock private PasswordEncoder passwordEncoder;
+    @Mock private PasswordHistoryService passwordHistoryService;
     @Mock private com.example.hms.security.LoginAttemptService loginAttemptService;
     @Mock private AuditEventLogService auditEventLogService;
     @Mock private SmsService smsService;
@@ -56,6 +57,12 @@ class PasswordResetServiceImplTest {
 
     @BeforeEach
     void setUp() {
+        // The shared helper, as it behaves for an acceptable password: hashes it and sets it on the account.
+        org.mockito.Mockito.lenient().doAnswer(invocation -> {
+            User holder = invocation.getArgument(1);
+            holder.setPasswordHash(passwordEncoder.encode(invocation.getArgument(2)));
+            return null;
+        }).when(passwordHistoryService).choose(any(), any(), any());
         userId = UUID.randomUUID();
         user = new User();
         user.setId(userId);
@@ -674,6 +681,40 @@ class PasswordResetServiceImplTest {
             .isInstanceOf(com.example.hms.exception.BusinessException.class)
             .extracting("messageKey").isEqualTo(PasswordResetServiceImpl.TOKEN_INVALID);
         verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void confirmReset_aRecentlyUsedPassword_isRefusedOnTheFieldAndTheLinkStaysUnspent() {
+        String rawToken = "abcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890";
+        PasswordResetToken resetToken = PasswordResetToken.builder()
+            .user(user)
+            .tokenHash(hashOf(rawToken))
+            .expiration(NOW.plusHours(1))
+            .build();
+        when(tokenRepository.findByTokenHash(hashOf(rawToken))).thenReturn(Optional.of(resetToken));
+        org.mockito.Mockito.doThrow(new com.example.hms.exception.FieldBusinessException(
+                "newPassword", PasswordHistoryService.REUSED_KEY))
+            .when(passwordHistoryService).choose("newPassword", user, "newPassword");
+
+        assertThatThrownBy(() -> service.confirmReset(rawToken, "newPassword"))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .extracting("field", "messageKey").containsExactly("newPassword", "auth.password.reused");
+
+        // The holder may try another password with the same link.
+        assertThat(resetToken.getConsumedAt()).isNull();
+        verify(userRepository, never()).save(any());
+        verify(userRepository, never()).purgeMobileDevices(any());
+        verify(tokenRepository, never()).save(any());
+    }
+
+    @Test
+    void confirmReset_anUnknownLinkNeverReachesTheHistoryCheck() {
+        when(tokenRepository.findByTokenHash(any())).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.confirmReset("unknown", "newPassword"))
+            .extracting("messageKey").isEqualTo(PasswordResetServiceImpl.TOKEN_INVALID);
+
+        org.mockito.Mockito.verifyNoInteractions(passwordHistoryService);
     }
 
     @Test
