@@ -54,6 +54,13 @@
     </div>
   </div>
 
+  <!-- r96 (R96-N7): the stock actions are hidden; say why, once. -->
+  @if (readsOnly()) {
+    <p class="field-hint" role="note" data-testid="read-only-notice">
+      {{ 'COMMON.ACTIONS_NEED_HOSPITAL_ROLE' | translate }}
+    </p>
+  }
+
   @if (pharmacyFailed()) {
     <div class="workspace-error" role="alert">
       <span class="material-symbols-outlined" aria-hidden="true">cloud_off</span>

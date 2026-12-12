@@ -21,6 +21,7 @@ import { PatientService, PatientResponse } from '../services/patient.service';
 import { HospitalService, HospitalResponse } from '../services/hospital.service';
 import { PermissionService } from '../core/permission.service';
 import { RoleContextService } from '../core/role-context.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { isHospitalIdShape } from '../core/hospital-scope-gate.service';
 import { isFrontDeskOnly } from './patient-chart/chart-access';
 import { NATIONAL_IU_SEARCH_ROLES, normalizedNationalUniqueId } from './national-unique-id';
@@ -64,6 +65,8 @@ export class PatientListComponent implements OnInit, OnDestroy {
   private readonly hospitalService = inject(HospitalService);
   private readonly permissions = inject(PermissionService);
   private readonly roleContext = inject(RoleContextService);
+  /** r96: registering a patient needs a role held at the hospital (the server decides). */
+  protected readonly capabilities = inject(ActingCapabilitiesService);
   private readonly route = inject(ActivatedRoute);
   private readonly destroy$ = new Subject<void>();
   private readonly searchInput$ = new Subject<string>();
@@ -294,6 +297,8 @@ export class PatientListComponent implements OnInit, OnDestroy {
   }
 
   loadPatients(): void {
+    // Opening the page and Refresh also re-ask for the write capabilities after a failed load.
+    this.capabilities.refresh();
     const request = ++this.listRequest;
     this.listSubscription?.unsubscribe();
     this.loading.set(true);

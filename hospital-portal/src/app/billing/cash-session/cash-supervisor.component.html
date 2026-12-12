@@ -315,7 +315,7 @@
               <td>
                 {{ line.removedByName || '—' }}
                 @if (line.removedAt) {
-                  <span class="field-hint">{{ line.removedAt | serverTime | date: 'short' }}</span>
+                  <span class="field-hint">{{ line.removedAt | serverTime | dateTime }}</span>
                 }
               </td>
             </tr>

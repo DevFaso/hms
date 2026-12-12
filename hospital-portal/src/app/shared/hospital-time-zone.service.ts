@@ -4,7 +4,9 @@ import { catchError, distinctUntilChanged, map, of, startWith, switchMap } from 
 import { RoleContextService } from '../core/role-context.service';
 import { HospitalService } from '../services/hospital.service';
 
-export const DEFAULT_HOSPITAL_TIME_ZONE = 'Africa/Ouagadougou';
+import { DEFAULT_HOSPITAL_TIME_ZONE } from './hospital-clock';
+
+export { DEFAULT_HOSPITAL_TIME_ZONE } from './hospital-clock';
 
 /** A bad or absent setting must not prevent a dashboard from rendering. */
 export function usableHospitalTimeZone(value: string | null | undefined): string {

@@ -312,7 +312,7 @@
                               | translate
                                 : {
                                     lot: lot.lotNumber,
-                                    date: (lot.expiryDate | serverTime | date: 'mediumDate'),
+                                    date: (lot.expiryDate | serverTime | dateTime: 'date'),
                                     qty: (lot.remainingQuantity | countUnit: line.item.unit),
                                   }
                           }}
@@ -395,7 +395,7 @@
                       | translate
                         : {
                             lot: earlier.lotNumber,
-                            date: (earlier.expiryDate | serverTime | date: 'mediumDate'),
+                            date: (earlier.expiryDate | serverTime | dateTime: 'date'),
                             left: (earlier.remainingQuantity | countUnit: line.item.unit),
                           }
                   }}</small>
@@ -580,7 +580,7 @@
             <tbody>
               @for (s of todaySales(); track s.id) {
                 <tr>
-                  <td>{{ s.saleDate | serverTime | date: 'shortTime' }}</td>
+                  <td>{{ s.saleDate | serverTime | dateTime: 'time' }}</td>
                   <!-- QA D4186 (r81): the day list names each receipt and reopens it. -->
                   <td class="receipt-id" data-testid="today-receipt-number">
                     {{ s.receiptNumber || '—' }}

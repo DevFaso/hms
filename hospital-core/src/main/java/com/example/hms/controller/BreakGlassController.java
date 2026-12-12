@@ -56,7 +56,8 @@ public class BreakGlassController {
     @ApiResponse(responseCode = "401", description = "Unauthenticated")
     @ApiResponse(responseCode = "403", description = "Caller lacks a privileged role at the hospital")
     @ApiResponse(responseCode = "404", description = "Patient or hospital not found")
-    @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN','ROLE_DOCTOR','ROLE_NURSE','ROLE_MIDWIFE')")
+    // Owner decision 2026-12-11: declared through a role held where the request acts, never the platform role alone.
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','DOCTOR','NURSE','MIDWIFE')")
     @com.example.hms.security.tenant.RequestBodyScopeExempt(fields = "patientId",
         reason = "an emergency access declaration reaches a patient the acting hospital does not hold; the service bounds it to patients the caller's search finds, and audits it")
     public ResponseEntity<BreakGlassSessionResponseDTO> declare(

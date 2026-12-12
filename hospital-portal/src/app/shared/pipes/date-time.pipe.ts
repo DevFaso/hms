@@ -1,6 +1,7 @@
 import { formatDate } from '@angular/common';
 import { LOCALE_ID, Pipe, PipeTransform, inject } from '@angular/core';
 import { serverInstant } from '../date-utils';
+import { displayTimeZone, readsInHospitalZone } from '../hospital-clock';
 
 const DISPLAY_FORMATS = {
   date: 'mediumDate',
@@ -36,7 +37,12 @@ function angularTimezone(value: Date | string | number, timezone?: string): stri
   return `${match[1]}${match[2]}${match[3]}`;
 }
 
-/** Display only: native date inputs and API dates keep their ISO values. No seconds. */
+/**
+ * Display only: native date inputs and API dates keep their ISO values. No seconds.
+ *
+ * r96 (PR1/T3): with no `timezone`, an instant is read in the hospital's zone (`displayTimeZone`),
+ * never the browser's. See `readsInHospitalZone` for what counts as an instant.
+ */
 export function displayDate(
   value: Date | string | number | null | undefined,
   locale: string,
@@ -44,6 +50,9 @@ export function displayDate(
   timezone?: string,
 ): string {
   if (value === null || value === undefined || value === '') return '';
+  if (!timezone && readsInHospitalZone(value)) {
+    timezone = displayTimeZone();
+  }
   try {
     const resolvedTimezone = angularTimezone(value, timezone);
     const formattedValue =
@@ -73,15 +82,33 @@ export function displayDate(
   }
 }
 
-@Pipe({ name: 'dateTime', standalone: true })
+/**
+ * Impure, because the hospital zone is a signal that changes after the first render (the selected
+ * hospital loads, the super-admin picks another one); the last answer is kept, so a change
+ * detection pass costs a comparison, not a format.
+ */
+@Pipe({ name: 'dateTime', standalone: true, pure: false })
 export class DateTimePipe implements PipeTransform {
   private readonly locale = inject(LOCALE_ID);
+  private lastKey: readonly unknown[] = [];
+  private last = '';
+
   transform(
     value: Date | string | number | null | undefined,
     style: DisplayDateStyle = 'dateTime',
     timezone?: string,
     locale?: string,
   ): string {
-    return displayDate(value, locale || this.locale, style, timezone);
+    const key = [
+      value instanceof Date ? value.getTime() : value,
+      style,
+      timezone ?? displayTimeZone(),
+      locale,
+    ];
+    if (key.length !== this.lastKey.length || key.some((part, i) => part !== this.lastKey[i])) {
+      this.lastKey = key;
+      this.last = displayDate(value, locale || this.locale, style, timezone);
+    }
+    return this.last;
   }
 }

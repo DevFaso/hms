@@ -157,7 +157,7 @@
         </select></label
       >
       <button type="button" class="reset-button" (click)="resetFilters()">
-        {{ 'ADMISSIONS.CLEAR_FILTERS' | translate }}
+        {{ 'COMMON.CLEAR_FILTERS' | translate }}
       </button>
     </div>
     @if (!loading() && loadError()) {
@@ -185,7 +185,7 @@
         }
         <p>{{ 'ADMISSIONS.EMPTY_MESSAGE' | translate }}</p>
         <button type="button" class="reset-button" (click)="resetFilters()">
-          {{ 'ADMISSIONS.CLEAR_FILTERS' | translate }}
+          {{ 'COMMON.CLEAR_FILTERS' | translate }}
         </button>
       </div>
     }
@@ -209,9 +209,11 @@
               <th scope="col">{{ 'ADMISSIONS.CHIEF_COMPLAINT' | translate }}</th>
               <th scope="col">{{ 'ADMISSIONS.ADMITTED' | translate }}</th>
               <th scope="col">{{ 'COMMON.STATUS' | translate }}</th>
-              <th scope="col" class="actions-col col-actions">
-                {{ 'COMMON.ACTIONS' | translate }}
-              </th>
+              @if (showActionsColumn()) {
+                <th scope="col" class="actions-col col-actions">
+                  {{ 'COMMON.ACTIONS' | translate }}
+                </th>
+              }
             </tr>
           </thead>
           <tbody>
@@ -267,78 +269,86 @@
                     a.status | enumLabel: 'admissionStatus'
                   }}</span>
                 </td>
-                <td>
-                  <div class="action-group">
-                    @if (a.status === 'ACTIVE') {
-                      @if (canDischarge()) {
-                        <button
-                          [attr.aria-label]="'ADMISSIONS.DISCHARGE' | translate"
-                          class="action-link discharge-link"
-                          (click)="confirmDischarge(a)"
-                          [attr.title]="'ADMISSIONS.DISCHARGE' | translate"
-                        >
-                          <span class="material-symbols-outlined" aria-hidden="true"
-                            >exit_to_app</span
+                <!-- r96: no « Actions » column when no row of the page has an action; a row
+                     with none in a page that has some shows a dash, never an empty cell. -->
+                @if (showActionsColumn()) {
+                  <td>
+                    @if (!hasRowActions(a)) {
+                      <span class="no-action" data-testid="admission-no-action">—</span>
+                    } @else {
+                      <div class="action-group">
+                        @if (a.status === 'ACTIVE') {
+                          @if (canDischarge()) {
+                            <button
+                              [attr.aria-label]="'ADMISSIONS.DISCHARGE' | translate"
+                              class="action-link discharge-link"
+                              (click)="confirmDischarge(a)"
+                              [attr.title]="'ADMISSIONS.DISCHARGE' | translate"
+                            >
+                              <span class="material-symbols-outlined" aria-hidden="true"
+                                >exit_to_app</span
+                              >
+                            </button>
+                          }
+                          @if (canApplyOrderSets()) {
+                            <button
+                              [attr.aria-label]="'ORDER_SETS.OPEN_PICKER' | translate"
+                              class="action-link"
+                              (click)="openOrderSetPicker(a)"
+                              [attr.title]="'ORDER_SETS.OPEN_PICKER' | translate"
+                              data-testid="open-order-set-picker"
+                            >
+                              <span class="material-symbols-outlined" aria-hidden="true"
+                                >playlist_add_check</span
+                              >
+                            </button>
+                          }
+                          @if (canAssignBedFor(a)) {
+                            <button
+                              [attr.aria-label]="'ADMISSIONS.ASSIGN_BED' | translate"
+                              class="action-link"
+                              (click)="openBedAssign(a)"
+                              [attr.title]="'ADMISSIONS.ASSIGN_BED' | translate"
+                              data-testid="open-bed-assign"
+                            >
+                              <span class="material-symbols-outlined" aria-hidden="true">bed</span>
+                            </button>
+                          }
+                          @if (canUnassignBedFor(a)) {
+                            <button
+                              [attr.aria-label]="'ADMISSIONS.UNASSIGN_BED' | translate"
+                              class="action-link"
+                              (click)="openUnassignBed(a)"
+                              [attr.title]="'ADMISSIONS.UNASSIGN_BED' | translate"
+                            >
+                              <span class="material-symbols-outlined" aria-hidden="true"
+                                >remove_circle_outline</span
+                              >
+                            </button>
+                          }
+                        }
+                        @if (canEditAdmission() && isEditable(a)) {
+                          <button
+                            [attr.aria-label]="'COMMON.EDIT' | translate"
+                            class="action-link edit-link"
+                            (click)="openEdit(a)"
                           >
-                        </button>
-                      }
-                      @if (canApplyOrderSets()) {
-                        <button
-                          [attr.aria-label]="'ORDER_SETS.OPEN_PICKER' | translate"
-                          class="action-link"
-                          (click)="openOrderSetPicker(a)"
-                          [attr.title]="'ORDER_SETS.OPEN_PICKER' | translate"
-                          data-testid="open-order-set-picker"
-                        >
-                          <span class="material-symbols-outlined" aria-hidden="true"
-                            >playlist_add_check</span
+                            <span class="material-symbols-outlined" aria-hidden="true">edit</span>
+                          </button>
+                        }
+                        @if (canCancelAdmission() && isCancellable(a)) {
+                          <button
+                            [attr.aria-label]="'ADMISSIONS.CANCEL_ACTION' | translate"
+                            class="action-link delete-link"
+                            (click)="confirmDelete(a)"
                           >
-                        </button>
-                      }
-                      @if (canAssignBedFor(a)) {
-                        <button
-                          [attr.aria-label]="'ADMISSIONS.ASSIGN_BED' | translate"
-                          class="action-link"
-                          (click)="openBedAssign(a)"
-                          [attr.title]="'ADMISSIONS.ASSIGN_BED' | translate"
-                          data-testid="open-bed-assign"
-                        >
-                          <span class="material-symbols-outlined" aria-hidden="true">bed</span>
-                        </button>
-                      }
-                      @if (canUnassignBedFor(a)) {
-                        <button
-                          [attr.aria-label]="'ADMISSIONS.UNASSIGN_BED' | translate"
-                          class="action-link"
-                          (click)="openUnassignBed(a)"
-                          [attr.title]="'ADMISSIONS.UNASSIGN_BED' | translate"
-                        >
-                          <span class="material-symbols-outlined" aria-hidden="true"
-                            >remove_circle_outline</span
-                          >
-                        </button>
-                      }
+                            <span class="material-symbols-outlined" aria-hidden="true">cancel</span>
+                          </button>
+                        }
+                      </div>
                     }
-                    @if (canEditAdmission() && isEditable(a)) {
-                      <button
-                        [attr.aria-label]="'COMMON.EDIT' | translate"
-                        class="action-link edit-link"
-                        (click)="openEdit(a)"
-                      >
-                        <span class="material-symbols-outlined" aria-hidden="true">edit</span>
-                      </button>
-                    }
-                    @if (canCancelAdmission() && isCancellable(a)) {
-                      <button
-                        [attr.aria-label]="'ADMISSIONS.CANCEL_ACTION' | translate"
-                        class="action-link delete-link"
-                        (click)="confirmDelete(a)"
-                      >
-                        <span class="material-symbols-outlined" aria-hidden="true">cancel</span>
-                      </button>
-                    }
-                  </div>
-                </td>
+                  </td>
+                }
               </tr>
             }
           </tbody>

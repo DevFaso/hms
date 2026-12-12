@@ -202,7 +202,7 @@
                 <span class="ward-type">{{ t.toWardName }}</span>
               </div>
               <div class="transfer-reason">{{ t.reason }}</div>
-              @if (canTransfer) {
+              @if (canTransfer && capabilities.canWrite('clinicalWrite')) {
                 <div class="transfer-actions">
                   <button class="btn-primary small" (click)="completeTransfer(t)">
                     {{ 'BED_BOARD.TRANSFER_COMPLETE' | translate }}
@@ -429,12 +429,13 @@
                           }
 
                           <div class="bed-actions">
-                            @if (canManagePrecautions) {
+                            <!-- r96: a platform administrator holding no role at the hospital reads the board. -->
+                            @if (canManagePrecautions && capabilities.canWrite('clinicalWrite')) {
                               <button class="btn-link" (click)="openPrecautions(o)">
                                 {{ 'BED_BOARD.MANAGE_PRECAUTIONS' | translate }}
                               </button>
                             }
-                            @if (canTransfer) {
+                            @if (canTransfer && capabilities.canWrite('clinicalWrite')) {
                               <button class="btn-link" (click)="openTransfer(o)">
                                 {{ 'BED_BOARD.TRANSFER' | translate }}
                               </button>
@@ -466,7 +467,7 @@
 </div>
 
 <!-- Precautions for one occupant. -->
-@if (showPrecautionModal()) {
+@if (showPrecautionModal() && capabilities.canWrite('clinicalWrite')) {
   <div
     class="modal-backdrop"
     tabindex="-1"
@@ -584,7 +585,7 @@
 }
 
 <!-- Order a move. The destination picker is the board itself. -->
-@if (showTransferModal()) {
+@if (showTransferModal() && capabilities.canWrite('clinicalWrite')) {
   <div
     class="modal-backdrop"
     tabindex="-1"
@@ -737,7 +738,7 @@
      QA D1209 (round 23): the lift reason opens OVER the still-open Précautions dialog;
      shared/a11y/overlay-stack.ts paints it on top (bed-board.nested-dialog.spec.ts clicks it).
      QA D1219: the transfer-cancel confirm reads "Annuler le transfert", next to "Retour". -->
-@if (discontinuing(); as p) {
+@if (capabilities.canWrite('clinicalWrite') && discontinuing(); as p) {
   <app-reason-dialog
     titleKey="BED_BOARD.DISCONTINUE_PROMPT"
     confirmKey="BED_BOARD.DISCONTINUE"
@@ -747,7 +748,7 @@
   />
 }
 <!-- QA D3308: carrying out the move of a woman in labour to a bed outside maternity asks first. -->
-@if (completingLaborTransfer(); as order) {
+@if (capabilities.canWrite('clinicalWrite') && completingLaborTransfer(); as order) {
   <app-confirm-dialog
     titleKey="BED_BOARD.LABOR_COMPLETE_TITLE"
     messageKey="BED_BOARD.LABOR_COMPLETE_MESSAGE"
@@ -758,7 +759,7 @@
     (cancelled)="completingLaborTransfer.set(null)"
   />
 }
-@if (cancellingTransfer(); as order) {
+@if (capabilities.canWrite('clinicalWrite') && cancellingTransfer(); as order) {
   <app-reason-dialog
     titleKey="BED_BOARD.TRANSFER_CANCEL_PROMPT"
     confirmKey="BED_BOARD.TRANSFER_CANCEL_CONFIRM"

@@ -334,43 +334,10 @@
   border: 1px solid #e2e8f0;
   border-radius: 10px;
   padding: 0.75rem;
-  overflow-x: auto;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 
-.lj-chart {
-  width: 100%;
-  max-width: 600px;
-  height: auto;
-}
-
-.lj-axis-label {
-  font-family: 'Inter', system-ui, sans-serif;
-}
-
-.lj-point {
-  transition: r 0.15s;
-  cursor: crosshair;
-
-  &:hover {
-    r: 6;
-  }
-}
-
-.lj-point-ok {
-  fill: #22c55e;
-  stroke: #166534;
-}
-
-.lj-point-warn {
-  fill: #f59e0b;
-  stroke: #92400e;
-}
-
-.lj-point-fail {
-  fill: #ef4444;
-  stroke: #991b1b;
-}
+/* r96 (QC3): the chart itself (plot, axes, legend) is app-levey-jennings-chart, full width. */
 
 /* ── Responsive ─────────────────────────────────────── */
 @media (max-width: 768px) {

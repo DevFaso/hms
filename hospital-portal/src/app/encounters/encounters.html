@@ -821,14 +821,16 @@
                 {{ 'MEDICAL_CERTIFICATE.OPEN' | translate }}
               </button>
             }
-            <button
-              class="btn-secondary"
-              [title]="'ENCOUNTERS.ELIGIBILITY_CHECK_HINT' | translate"
-              (click)="openEligibilityDialog()"
-            >
-              <span class="material-symbols-outlined" aria-hidden="true">verified_user</span>
-              {{ 'ENCOUNTERS.ELIGIBILITY_CHECK' | translate }}
-            </button>
+            @if (capabilities.canWrite('patientRecordWrite')) {
+              <button
+                class="btn-secondary"
+                [title]="'ENCOUNTERS.ELIGIBILITY_CHECK_HINT' | translate"
+                (click)="openEligibilityDialog()"
+              >
+                <span class="material-symbols-outlined" aria-hidden="true">verified_user</span>
+                {{ 'ENCOUNTERS.ELIGIBILITY_CHECK' | translate }}
+              </button>
+            }
           </div>
 
           @if (capabilities.canWrite('clinicalWrite') && showNoteForm()) {
@@ -867,7 +869,7 @@
   }
 
   <app-eligibility-check-dialog
-    [open]="showEligibilityDialog()"
+    [open]="showEligibilityDialog() && capabilities.canWrite('patientRecordWrite')"
     [patientId]="selectedEncounter()?.patientId ?? null"
     [hospitalId]="selectedEncounter()?.hospitalId ?? null"
     (closed)="closeEligibilityDialog()"

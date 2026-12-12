@@ -51,6 +51,11 @@ type ColKey = keyof FlowBoard;
 })
 export class FlowBoardComponent implements OnChanges {
   @Input() board: FlowBoard | null = null;
+  /**
+   * r96: the board is read only for a caller who may not move a visit (the host page decides, from
+   * the hospital's write capabilities): no drag, no keyboard move, no close action.
+   */
+  @Input() readOnly = false;
   @Output() patientClicked = new EventEmitter<string>();
   @Output() statusChanged = new EventEmitter<FlowBoardStatusChange>();
   @Output() closeUnseenRequested = new EventEmitter<FlowBoardCloseUnseen>();
@@ -98,7 +103,7 @@ export class FlowBoardComponent implements OnChanges {
   }
 
   drop(event: CdkDragDrop<ReceptionQueueItem[]>, targetKey: ColKey): void {
-    if (event.previousContainer === event.container) return;
+    if (this.readOnly || event.previousContainer === event.container) return;
     this.applyMove(
       event.previousContainer.data,
       event.container.data,
@@ -110,7 +115,7 @@ export class FlowBoardComponent implements OnChanges {
 
   /** Whether the card is a visit nobody has seen, which the desk may close as left unseen. */
   canCloseUnseen(item: ReceptionQueueItem): boolean {
-    return !!item.encounterId && NEVER_SEEN_STATUSES.has(item.status);
+    return !this.readOnly && !!item.encounterId && NEVER_SEEN_STATUSES.has(item.status);
   }
 
   /**
@@ -134,6 +139,7 @@ export class FlowBoardComponent implements OnChanges {
    */
   moveCard(item: ReceptionQueueItem, fromKey: ColKey, step: 1 | -1, event?: Event): void {
     event?.preventDefault();
+    if (this.readOnly) return;
     const at = this.columns.findIndex((c) => c.key === fromKey);
     const target = this.columns[at + step];
     if (!target) return;

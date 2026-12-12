@@ -142,6 +142,11 @@
                   'BILLING.PRICE_LIST.LINK_RETIRED' | translate
                 }}</span>
               }
+              @if (item.linkAwaitingValidation && (!item.linkType || item.linkKey === item.code)) {
+                <span class="link-pending" role="note" data-testid="price-link-awaiting">{{
+                  'BILLING.PRICE_LIST.LINK_AWAITING_VALIDATION' | translate
+                }}</span>
+              }
             </td>
             <td>
               {{ item.label }}
@@ -709,6 +714,12 @@
   @if (item.linkRetired) {
     <span class="link-retired" role="note" data-testid="price-link-retired">
       {{ 'BILLING.PRICE_LIST.LINK_RETIRED' | translate }}
+    </span>
+  }
+  <!-- r96: a test still in validation was never live: its price applies by itself on activation. -->
+  @if (item.linkAwaitingValidation) {
+    <span class="link-pending" role="note" data-testid="price-link-awaiting">
+      {{ 'BILLING.PRICE_LIST.LINK_AWAITING_VALIDATION' | translate }}
     </span>
   }
 </ng-template>

@@ -7,7 +7,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { CommonModule, DatePipe } from '@angular/common';
+import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
@@ -18,6 +18,7 @@ import {
 } from '../../services/patient-portal.service';
 import { ToastService } from '../../core/toast.service';
 import { EnumLabelPipe } from '../../shared/pipes/enum-label.pipe';
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { localDateString, toServerDateTime } from '../../shared/date-utils';
 import { ConfirmDialogComponent } from '../../shared/confirm-dialog/confirm-dialog.component';
@@ -45,7 +46,7 @@ const GUARDIAN_RELATIONSHIPS: ReadonlySet<string> = new Set(['PARENT', 'LEGAL_GU
     SubmitGuardDirective,
     ServerTimePipe,
     CommonModule,
-    DatePipe,
+    DateTimePipe,
     FormsModule,
     RouterLink,
     EnumLabelPipe,

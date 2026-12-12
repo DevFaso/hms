@@ -9,6 +9,7 @@ import { HospitalService, HospitalResponse } from '../services/hospital.service'
 import { PermissionService } from '../core/permission.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 
 /**
  * QA D2521 (r65): on /patients, the 12-digit IU saved at registration found nobody (« 0 »): the
@@ -38,6 +39,11 @@ describe('PatientListComponent: a search by IU (QA D2521)', () => {
     TestBed.configureTestingModule({
       imports: [PatientListComponent, TranslateModule.forRoot()],
       providers: [
+        // The hospital's write capabilities are open; these specs test the page's own rules.
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideRouter([]),
         { provide: PatientService, useValue: patients },
         { provide: HospitalService, useValue: hospitals },

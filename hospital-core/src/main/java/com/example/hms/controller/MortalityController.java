@@ -62,8 +62,12 @@ public class MortalityController {
     private static final String RECORDER =
         "T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'DOCTOR','SURGEON','MIDWIFE')";
 
-    /** Who reviews a dispute (lists them, upholds the death); the service asks for the role at the hospital. */
+    /** Who lists the disputes to review; the service asks for the role at the hospital. */
     private static final String CORRECTOR = "hasAnyRole('SUPER_ADMIN','HOSPITAL_ADMIN')";
+
+    /** Owner decision 2026-12-11: upholding a death is the hospital administrator's, in a role held at the hospital. */
+    private static final String UPHOLDER =
+        "T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN')";
 
     /**
      * Finding MO3 (QA D1488 before it): who may mark a death record entered in error. A clinical act, done in a
@@ -140,7 +144,7 @@ public class MortalityController {
     }
 
     @PostMapping("/disputes/{disputeId}/uphold")
-    @PreAuthorize(CORRECTOR)
+    @PreAuthorize(UPHOLDER)
     @Operation(summary = "Death upheld: the block on care is back at the disputing hospital",
                description = "The other outcome is marking the death record entered in error. A reason is required.")
     public ResponseEntity<DeathDisputeResponseDTO> upholdDeath(

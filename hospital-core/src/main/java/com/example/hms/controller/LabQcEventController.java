@@ -39,7 +39,7 @@ public class LabQcEventController {
     private final LabQcEventService labQcEventService;
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('LAB_TECHNICIAN', 'LAB_SCIENTIST', 'LAB_MANAGER', 'LAB_DIRECTOR', 'QUALITY_MANAGER', 'HOSPITAL_ADMIN', 'SUPER_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'LAB_TECHNICIAN','LAB_SCIENTIST','LAB_MANAGER','LAB_DIRECTOR','QUALITY_MANAGER','HOSPITAL_ADMIN')")
     @Operation(summary = "Record QC Event", description = "Records a QC run (test, instrument, control level, value, lot). r63: the operator accepts or rejects it "
         + "(accepted); without a decision pass/fail falls back to a ±10% tolerance. With a director's target the run is "
         + "flagged against ±2/±3 SD and the expected value defaults to the target mean.")

@@ -28,6 +28,8 @@ export interface ActingCapabilities {
   recordReleaseDecide: boolean;
   appointmentWrite: boolean;
   patientRecordWrite: boolean;
+  /** r96: quality-control runs and the analyser register (absent from an older server). */
+  labQualityWrite?: boolean;
 }
 
 /** QA r65 D2501: the currencies a hospital may bill in today (the CFA francs; the server decides). */

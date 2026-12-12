@@ -1136,6 +1136,40 @@ describe('EncountersComponent', () => {
     expect(component.canMarkReadyForDischarge(doctorsVisit)).toBeTrue();
   });
 
+  it('r96: without a write capability the visit is read; its steps and the coverage check are not offered', () => {
+    (TestBed.inject(AuthService) as jasmine.SpyObj<AuthService>).getUserId.and.returnValue('u-doc');
+    const inProgress = mockEncounter({ status: 'IN_PROGRESS', staffUserId: 'u-doc' });
+    expect(component.canCompleteExamination(inProgress)).toBeTrue();
+
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+    expect(component.canCompleteExamination(inProgress)).toBeFalse();
+    expect(component.canCheckOut(mockEncounter({ status: 'READY_FOR_DISCHARGE' }))).toBeFalse();
+    expect(
+      component.canMarkReadyForDischarge(mockEncounter({ status: 'AWAITING_RESULTS' })),
+    ).toBeFalse();
+
+    component.completeExamination(inProgress);
+    component.startEncounter(inProgress);
+    component.markReadyForDischarge(inProgress);
+    component.openCheckout(inProgress);
+    component.openEligibilityDialog();
+    expect(encounterSpy.completeExamination).not.toHaveBeenCalled();
+    expect(encounterSpy.startEncounter).not.toHaveBeenCalled();
+    expect(encounterSpy.markReadyForDischarge).not.toHaveBeenCalled();
+    expect(component.checkoutEncounter()).toBeNull();
+    expect(component.showEligibilityDialog()).toBeFalse();
+  });
+
+  it('r96: the desk keeps the step after results on its appointment capability', () => {
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.callFake(
+      (group) => group === 'appointmentWrite',
+    );
+    expect(
+      component.canMarkReadyForDischarge(mockEncounter({ status: 'AWAITING_RESULTS' })),
+    ).toBeTrue();
+    expect(component.canCheckOut(mockEncounter({ status: 'READY_FOR_DISCHARGE' }))).toBeFalse();
+  });
+
   it('completeExamination updates the selected encounter and reloads', () => {
     component.ngOnInit();
     const updated = mockEncounter({ status: 'READY_FOR_DISCHARGE' });

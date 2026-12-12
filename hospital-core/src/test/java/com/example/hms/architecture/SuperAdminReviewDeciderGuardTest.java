@@ -6,7 +6,6 @@ import com.example.hms.model.DeathDispute;
 import com.example.hms.model.DeathRecord;
 import com.example.hms.model.Hospital;
 import com.example.hms.model.Patient;
-import com.example.hms.payload.dto.mortality.DeathDisputeOutcomeDTO;
 import com.example.hms.repository.DeathDisputeRepository;
 import com.example.hms.repository.DeathRecordRepository;
 import com.example.hms.repository.PatientRepository;
@@ -59,7 +58,9 @@ class SuperAdminReviewDeciderGuardTest {
      * physician of the hospital or the certifying clinician), refused to a super-admin on that role alone:
      * {@code MortalityServiceImplTest} holds that.
      */
-    private static final Set<String> SCENARIOS = Set.of("openDisputes", "upholdDeath");
+    // Owner decision 2026-12-11: upholding a death left the CORRECTOR rule too; it asks for the administrator's
+    // role held at the hospital (SuperAdminOwnRoleWriteGuardTest holds that).
+    private static final Set<String> SCENARIOS = Set.of("openDisputes");
 
     private final UUID hospitalId = UUID.randomUUID();
     private final UUID actorId = UUID.randomUUID();
@@ -162,8 +163,6 @@ class SuperAdminReviewDeciderGuardTest {
     private void run(String endpoint) throws ReflectiveOperationException {
         switch (endpoint) {
             case "openDisputes" -> assertThat(disputeService().openForReview()).hasSize(1);
-            case "upholdDeath" -> disputeService().uphold(dispute.getId(),
-                DeathDisputeOutcomeDTO.builder().reason("Family confirmed").build());
             default -> fail("No scenario for the CORRECTOR endpoint " + endpoint + ": add one to this guard");
         }
     }

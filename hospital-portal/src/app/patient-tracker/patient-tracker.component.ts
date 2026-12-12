@@ -1,6 +1,7 @@
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { visitNeedsReview, WORK_AGEING } from '../shared/work-ageing';
 import { RoleContextService } from '../core/role-context.service';
+import { TimeZoneNoteComponent } from '../shared/time-zone-note/time-zone-note.component';
 import {
   Component,
   DestroyRef,
@@ -73,6 +74,7 @@ import { isNeverSeenVisit, mayEndExamination, mayStartVisit } from '../core/enco
 import { refusalReason } from '../shared/refusal-reason';
 
 import { isFrontDeskOnly } from '../patients/patient-chart/chart-access';
+import { hospitalNow } from '../shared/hospital-clock';
 @Component({
   selector: 'app-patient-tracker',
   standalone: true,
@@ -87,6 +89,7 @@ import { isFrontDeskOnly } from '../patients/patient-chart/chart-access';
     TriageFormComponent,
     EnumLabelPipe,
     CloseUnseenDialogComponent,
+    TimeZoneNoteComponent,
   ],
   templateUrl: './patient-tracker.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -298,7 +301,7 @@ export class PatientTrackerComponent implements OnInit, OnDestroy {
           if (request !== this.boardRequest) return;
           this.board.set(data);
           this.loadFailed.set(false);
-          this.lastRefreshed.set(new Date());
+          this.lastRefreshed.set(hospitalNow());
           this.loading.set(false);
         },
         error: () => {

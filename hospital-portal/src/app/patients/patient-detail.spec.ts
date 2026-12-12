@@ -489,6 +489,45 @@ describe('PatientDetailComponent', () => {
     (fixture.nativeElement as HTMLElement).remove();
   });
 
+  it('r96: without the patient-record capability the record is read; no edit, photo or restriction', () => {
+    // Every per-role rule says yes: only the hospital's answer withholds the writes.
+    roleContextSpy.hasAnyActiveRole.and.returnValue(true);
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+    const send = jasmine.createSpy('setChartRestriction');
+    (patientServiceSpy as unknown as Record<string, unknown>)['setChartRestriction'] = send;
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(component.canEditDemographics()).toBeFalse();
+    expect(component.canEditPhoto()).toBeFalse();
+    expect(component.canChangeRestriction()).toBeFalse();
+    // The administrator still reads that a restriction exists.
+    expect(component.canManageRestriction()).toBeTrue();
+    expect(el.querySelector('[data-testid="edit-demographics"]')).toBeNull();
+    expect(el.querySelector('[data-testid="edit-medical-history"]')).toBeNull();
+    expect(el.querySelector('.bg-banner')).toBeNull();
+
+    component.setSection('administration');
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="restriction-card"]')).toBeNull();
+    component.openDemographicsEdit();
+    expect(component.editingDemographics()).toBeFalse();
+    component.restrictionReason.set('Motif suffisant');
+    component.setChartRestriction(true);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('r96: with the patient-record capability the edit opens', () => {
+    roleContextSpy.hasAnyActiveRole.and.returnValue(true);
+    fixture.detectChanges();
+    expect(component.canEditDemographics()).toBeTrue();
+    expect(component.canEditPhoto()).toBeTrue();
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('[data-testid="edit-demographics"]'),
+    ).not.toBeNull();
+    component.openDemographicsEdit();
+    expect(component.editingDemographics()).toBeTrue();
+  });
+
   it('keeps restriction controls hidden for a non-manager in summary and Administration', () => {
     fixture.detectChanges();
     expect(component.canManageRestriction()).toBeFalse();
@@ -619,6 +658,10 @@ describe('PatientDetailComponent', () => {
 
   it('QA D927: the chart shows the nursing care notes to the roles that may read them', () => {
     roleContextSpy.hasAnyActiveRole.and.callFake((roles: string[]) => roles.includes('ROLE_NURSE'));
+    // QA r96: the panel sits under consultations that exist.
+    encounterServiceSpy.listForPatient.and.returnValue(
+      of({ items: [{ id: 'e1', encounterDate: '2026-12-01T09:00:00' } as any], withheld: false }),
+    );
     fixture.detectChanges();
     component.setTab('encounters');
     fixture.detectChanges();
@@ -630,6 +673,9 @@ describe('PatientDetailComponent', () => {
   it('QA D927: a radiologist (encounters yes, GET /nurse/notes no) gets no nursing notes panel', () => {
     roleContextSpy.hasAnyActiveRole.and.callFake((roles: string[]) =>
       roles.includes('ROLE_RADIOLOGIST'),
+    );
+    encounterServiceSpy.listForPatient.and.returnValue(
+      of({ items: [{ id: 'e1', encounterDate: '2026-12-01T09:00:00' } as any], withheld: false }),
     );
     fixture.detectChanges();
     component.setTab('encounters');

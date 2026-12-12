@@ -142,7 +142,12 @@
   flex-wrap: wrap;
 }
 
+// Edit and Deactivate are buttons, Reactivate is a link (it navigates): one look for all three.
 .action-link {
+  font: inherit;
+  font-size: 0.8125rem;
+  line-height: 1.2;
+  text-decoration: none;
   width: auto;
   min-height: 30px;
   padding: 0.35rem 0.5rem;

@@ -116,7 +116,7 @@ describe('EmarComponent (P1 #8 — five-rights barcode-scan loop)', () => {
 
     const text =
       root().querySelector(`[data-testid="emar-task-${sampleTask.id}"]`)?.textContent ?? '';
-    expect(text).toContain(formatDate(local, 'shortTime', 'en-US'));
+    expect(text).toContain(formatDate(local, 'shortTime', 'en-US', '+0000'));
   });
 
   it('QA D949: an overdue dose of another day shows its date, not the time alone', () => {
@@ -126,7 +126,7 @@ describe('EmarComponent (P1 #8 — five-rights barcode-scan loop)', () => {
     fixture.detectChanges();
     const text =
       root().querySelector(`[data-testid="emar-task-${sampleTask.id}"]`)?.textContent ?? '';
-    expect(text).toContain(displayDate(new Date(Date.UTC(2026, 3, 30, 8)), 'en-US'));
+    expect(text).toContain(displayDate('2026-04-30T08:00:00Z', 'en-US'));
   });
 
   describe('QA D799: the beta-lactam cross-reactivity advisory reaches the nurse', () => {

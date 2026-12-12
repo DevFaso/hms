@@ -8,6 +8,9 @@
         <p class="subtitle">{{ 'ANALYTICS.SUBTITLE' | translate }}</p>
       </div>
     </div>
+    <!-- The operational indicators are per hospital: the selector they ask for sits right above
+         them. The chip renders nothing for an account that cannot switch hospital. -->
+    <app-hospital-scope-chip [preserveScope]="true" data-testid="analytics-scope" />
   </div>
 
   <!-- Loading -->
@@ -25,8 +28,8 @@
   }
 
   @if (!loading() && analytics()) {
-    <!-- Operational KPIs (row 32) -->
-    <app-kpi-cards></app-kpi-cards>
+    <!-- Operational KPIs (row 32): fetched again when the hospital in scope changes. -->
+    <app-kpi-cards [scope]="scopeKey()"></app-kpi-cards>
 
     <!-- Stat Cards -->
     <div class="stat-grid">
@@ -80,7 +83,10 @@
             @for (item of appointmentsByStatus(); track item.label) {
               <div class="status-row">
                 <div class="status-info">
-                  <span class="status-dot" [style.background]="statusColor(item.label)"></span>
+                  <span
+                    class="status-dot"
+                    [style.background]="statusColor('appointment', item.label)"
+                  ></span>
                   <span class="status-label">{{
                     item.label | enumLabel: 'appointmentStatus'
                   }}</span>
@@ -89,7 +95,7 @@
                   <div
                     class="status-bar"
                     [style.width.%]="item.pct"
-                    [style.background]="statusColor(item.label)"
+                    [style.background]="statusColor('appointment', item.label)"
                   ></div>
                 </div>
                 <span class="status-count"
@@ -112,14 +118,17 @@
             @for (item of encountersByStatus(); track item.label) {
               <div class="status-row">
                 <div class="status-info">
-                  <span class="status-dot" [style.background]="statusColor(item.label)"></span>
+                  <span
+                    class="status-dot"
+                    [style.background]="statusColor('encounter', item.label)"
+                  ></span>
                   <span class="status-label">{{ item.label | enumLabel: 'encounterStatus' }}</span>
                 </div>
                 <div class="status-bar-container">
                   <div
                     class="status-bar"
                     [style.width.%]="item.pct"
-                    [style.background]="statusColor(item.label)"
+                    [style.background]="statusColor('encounter', item.label)"
                   ></div>
                 </div>
                 <span class="status-count"
@@ -142,14 +151,17 @@
             @for (item of invoicesByStatus(); track item.label) {
               <div class="status-row">
                 <div class="status-info">
-                  <span class="status-dot" [style.background]="statusColor(item.label)"></span>
+                  <span
+                    class="status-dot"
+                    [style.background]="statusColor('invoice', item.label)"
+                  ></span>
                   <span class="status-label">{{ item.label | enumLabel: 'invoiceStatus' }}</span>
                 </div>
                 <div class="status-bar-container">
                   <div
                     class="status-bar"
                     [style.width.%]="item.pct"
-                    [style.background]="statusColor(item.label)"
+                    [style.background]="statusColor('invoice', item.label)"
                   ></div>
                 </div>
                 <span class="status-count"

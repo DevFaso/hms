@@ -18,6 +18,7 @@
           {{ lastRefreshed() | serverTime | dateTime: 'time' }}</span
         >
       }
+      <app-time-zone-note />
       <button type="button" class="btn-refresh" (click)="refresh()" [disabled]="loading()">
         <span class="material-symbols-outlined" aria-hidden="true">refresh</span>
         {{ 'TRACKER.REFRESH' | translate }}

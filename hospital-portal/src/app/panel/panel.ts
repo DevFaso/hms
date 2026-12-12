@@ -25,6 +25,7 @@ import { StaffResponse, StaffService } from '../services/staff.service';
 import { PatientResponse } from '../services/patient.service';
 import { PatientPickerComponent } from '../shared/patient-picker/patient-picker.component';
 import { RoleContextService } from '../core/role-context.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { ToastService } from '../core/toast.service';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
@@ -98,6 +99,7 @@ export class PanelComponent implements OnInit {
   private readonly panelService = inject(PanelService);
   private readonly staffService = inject(StaffService);
   private readonly roleCtx = inject(RoleContextService);
+  protected readonly capabilities = inject(ActingCapabilitiesService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
 
@@ -131,6 +133,8 @@ export class PanelComponent implements OnInit {
     this.overviewRows().reduce((sum, row) => sum + row.activeCount, 0),
   );
   refresh(): void {
+    // Refresh also re-asks for the write capabilities after a failed load.
+    this.capabilities.refresh();
     this.loadMyPanel();
     if (this.isAdmin()) this.loadOverview();
     const selected = this.drilldownProvider();
@@ -168,7 +172,12 @@ export class PanelComponent implements OnInit {
     this.roleCtx.hasAnyActiveRole(['ROLE_HOSPITAL_ADMIN', 'ROLE_SUPER_ADMIN']),
   );
   /** QA D1612: assign and end are offered only to the roles the server lets write them. */
-  readonly canEmpanel = computed(() => this.roleCtx.hasAnyActiveRole([...PANEL_WRITE_ROLES]));
+  readonly canEmpanel = computed(
+    () =>
+      // r96: a platform administrator holding no role at the hospital reads the panels.
+      this.capabilities.canWrite('patientRecordWrite') &&
+      this.roleCtx.hasAnyActiveRole([...PANEL_WRITE_ROLES]),
+  );
 
   /** The staff select filtered client-side; see the ceiling note in openAssign. */
   readonly filteredStaff = computed(() => {
@@ -183,6 +192,7 @@ export class PanelComponent implements OnInit {
   readonly drilldownTruncated = computed(() => this.drilldownTotal() > this.drilldownRows().length);
 
   ngOnInit(): void {
+    this.capabilities.refresh();
     // The route gate builds this page only with a hospital pinned, and
     // rebuilds it on a scope change, so every load starts from empty state.
     // QA D2127: a super-admin acting as such has no staff row at the scoped
@@ -270,6 +280,7 @@ export class PanelComponent implements OnInit {
   }
 
   submitAssign(): void {
+    if (!this.canEmpanel()) return;
     const patient = this.selectedPatient();
     const staffId = this.formStaffId();
     if (!patient || !staffId || this.saving()) return;
@@ -326,6 +337,7 @@ export class PanelComponent implements OnInit {
   }
 
   submitEnd(): void {
+    if (!this.canEmpanel()) return;
     const assignment = this.ending();
     const reason = this.endReason().trim();
     if (!assignment || !reason || this.saving()) return;

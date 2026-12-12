@@ -443,38 +443,11 @@
   width: 100%;
   border: 1px solid #e5e7eb;
   border-radius: 6px;
-  overflow: hidden;
+  padding: 0.75rem;
   background: #fff;
 }
 
-.lj-chart {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
-.lj-point {
-  fill-opacity: 0.9;
-
-  &-ok {
-    fill: #22c55e;
-    stroke: #15803d;
-  }
-
-  &-warn {
-    fill: #f59e0b;
-    stroke: #d97706;
-  }
-
-  &-fail {
-    fill: #ef4444;
-    stroke: #dc2626;
-  }
-}
-
-.lj-axis-label {
-  font-family: ui-monospace, 'Cascadia Code', monospace;
-}
+// r96 (QC3): the chart itself (plot, axes, legend) is app-levey-jennings-chart.
 
 // ── Detail slide-out panel ─────────────────────────────────────────────────
 .detail-overlay {

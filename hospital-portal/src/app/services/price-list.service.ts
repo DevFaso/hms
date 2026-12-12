@@ -75,6 +75,8 @@ export interface PriceListItem {
   linkLabel?: string | null;
   /** QA D2700: a lab-test link whose test has no active version left: it prices nothing until relinked. */
   linkRetired?: boolean;
+  /** r96: the linked lab test has not been activated yet: the price applies by itself once it is. */
+  linkAwaitingValidation?: boolean;
   active: boolean;
   currentPrice?: PriceListPrice | null;
   nextPrice?: PriceListPrice | null;

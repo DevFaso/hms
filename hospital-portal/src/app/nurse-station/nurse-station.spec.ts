@@ -563,7 +563,7 @@ describe('NurseStationComponent — two-tier polling', () => {
     // New York for an arrival stamped 2026-10-24T15:33:17 (UTC, no zone).
     // On a workstation outside UTC this fails without `serverTime`; the
     // zone-independent check is scripts/lib/server-time.test.mjs.
-    it('shows the triage card arrival time in the reader zone (D777/D784)', () => {
+    it('shows the triage card arrival time on the hospital clock (D777/D784, r96)', () => {
       const salif = {
         id: 'e9',
         patientName: 'Salif K',
@@ -583,7 +583,7 @@ describe('NurseStationComponent — two-tier polling', () => {
         '[data-testid="awaiting-triage"] .workboard-card-meta',
       );
       expect(card?.textContent?.replace(/\s+/g, ' ')).toContain(
-        formatDate('2026-10-24T15:33:17Z', 'shortTime', 'en-US').replace(/\s+/g, ' '),
+        formatDate('2026-10-24T15:33:17Z', 'shortTime', 'en-US', '+0000').replace(/\s+/g, ' '),
       );
     });
 
@@ -1920,7 +1920,7 @@ describe('NurseStationComponent — two-tier polling', () => {
 
   // QA D622: the admission time is stored as UTC wall clock; the pending
   // admissions row must show that instant in the user's zone.
-  it('shows the admission time in the user zone (D622)', () => {
+  it('shows the admission time on the hospital clock (D622, r96)', () => {
     nurseServiceSpy.getPendingAdmissions.and.returnValue(
       of([
         {
@@ -1934,7 +1934,8 @@ describe('NurseStationComponent — two-tier polling', () => {
     fixture.detectChanges();
     component.activeSection.set('admissions');
     fixture.detectChanges();
-    const expected = displayDate(new Date(Date.UTC(2026, 9, 23, 2, 30)), 'en-US');
+    // r96 (PR1/T3): the hospital's clock (UTC+0 by default), whatever the reader's zone.
+    const expected = displayDate('2026-10-23T02:30:00Z', 'en-US');
     const cells = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('td')).map(
       (td) => td.textContent?.trim(),
     );

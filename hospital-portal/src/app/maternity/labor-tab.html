@@ -9,7 +9,9 @@
       (selectedChange)="onPatientChange($event)"
     />
   </div>
-  @if (patient() && !activeEpisode() && !episodesLoading()) {
+  @if (
+    patient() && !activeEpisode() && !episodesLoading() && capabilities.canWrite('clinicalWrite')
+  ) {
     <button class="btn-primary" (click)="openStartForm()">
       <span class="material-symbols-outlined" aria-hidden="true">add</span>
       {{ 'LABOR.START_EPISODE' | translate }}
@@ -132,7 +134,7 @@
   }
 
   <!-- ══ Start episode form ══ -->
-  @if (startFormOpen()) {
+  @if (startFormOpen() && capabilities.canWrite('clinicalWrite')) {
     <div
       class="view-section action-form"
       data-submit-scope
@@ -246,9 +248,10 @@
         <!-- QA D811: the heading already says the labour is in progress; a
              second "in labour" badge repeated the status. -->
         <h3 class="section-heading">{{ 'LABOR.ACTIVE_EPISODE' | translate }}</h3>
-        @if (!activeEpisodeForeign()) {
+        <!-- r96: a platform administrator holding no role at the hospital reads the labour record. -->
+        @if (!activeEpisodeForeign() && capabilities.canWrite('clinicalWrite')) {
           <div>
-            <button class="btn-secondary" (click)="entryFormOpen.set(true)">
+            <button class="btn-secondary" (click)="openEntryForm()">
               <span class="material-symbols-outlined" aria-hidden="true">add</span>
               {{ 'LABOR.NEW_ENTRY' | translate }}
             </button>
@@ -606,7 +609,7 @@
 }
 
 <!-- ══ Partograph entry modal ══ -->
-@if (entryFormOpen()) {
+@if (entryFormOpen() && capabilities.canWrite('clinicalWrite')) {
   <div
     class="modal-backdrop"
     tabindex="-1"
@@ -807,7 +810,7 @@
 }
 
 <!-- ══ Transfer modal (provisional rule, 2026-11-12) ══ -->
-@if (transferOpen()) {
+@if (transferOpen() && capabilities.canWrite('clinicalWrite')) {
   <div
     class="modal-backdrop"
     tabindex="-1"
@@ -889,7 +892,7 @@
 }
 
 <!-- ══ Arrival without handover modal (provisional rule, 2026-11-12) ══ -->
-@if (arrivalOpen()) {
+@if (arrivalOpen() && capabilities.canWrite('clinicalWrite')) {
   <div
     class="modal-backdrop"
     tabindex="-1"
@@ -962,7 +965,7 @@
 }
 
 <!-- ══ Delivery modal ══ -->
-@if (deliveryFormOpen()) {
+@if (deliveryFormOpen() && capabilities.canWrite('clinicalWrite')) {
   <div
     class="modal-backdrop"
     tabindex="-1"

@@ -198,7 +198,7 @@ describe('PrescriptionsComponent — SMS dispatch modal', () => {
     ).toContain('2026');
     expect(
       fixture.nativeElement.querySelector('[data-testid="rx-created-date"]').textContent,
-    ).toContain(formatDate(new Date('2026-11-02T10:15:00Z'), 'shortTime', 'en-US'));
+    ).toContain(formatDate(new Date('2026-11-02T10:15:00Z'), 'shortTime', 'en-US', '+0000'));
   });
 
   it('falls back to the row phone on a reopened prescription chip (QA D912)', () => {
@@ -3937,6 +3937,28 @@ describe('PrescriptionsComponent — prescriber pharmacy visibility (G7/G10/G11)
 
     expect(el('[data-testid="rx-draft-count"]')!.textContent!.trim()).toBe('2');
     expect(el('[data-testid="rx-tab-draft"]')!.textContent).toContain('2');
+  });
+
+  // r96: at 1440–1568 px five counters shared a row and « Total » sat alone on a second one.
+  it('lays the six counters on one row on a desktop, and in even rows below', async () => {
+    await setup({ list: [makeRx({ id: 'a', status: 'DRAFT' })] });
+    const grid = el('.summary-cards')!;
+    const perRow = (width: number): number[] => {
+      grid.style.width = `${width}px`;
+      const rows = new Map<number, number>();
+      for (const card of Array.from(grid.querySelectorAll<HTMLElement>('.summary-card'))) {
+        const top = Math.round(card.getBoundingClientRect().top);
+        rows.set(top, (rows.get(top) ?? 0) + 1);
+      }
+      return [...rows.values()];
+    };
+    // The width the grid has on a 1440-px and a 1568-px screen, beside the side menu.
+    expect(perRow(1130)).toEqual([6]);
+    expect(perRow(1280)).toEqual([6]);
+    expect(perRow(1024)).toEqual([6]);
+    expect(perRow(900)).toEqual([3, 3]);
+    expect(perRow(600)).toEqual([3, 3]);
+    expect(perRow(358)).toEqual([2, 2, 2]);
   });
 
   it('colours the badge by the tab, so the two can never disagree', async () => {

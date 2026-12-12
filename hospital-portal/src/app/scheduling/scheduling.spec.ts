@@ -20,6 +20,7 @@ import {
 import { StaffService, StaffResponse } from '../services/staff.service';
 import { ToastService } from '../core/toast.service';
 import { PermissionService } from '../core/permission.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 
 function mockShift(overrides: Partial<StaffShiftResponse> = {}): StaffShiftResponse {
   return {
@@ -89,6 +90,11 @@ describe('SchedulingComponent', () => {
     await TestBed.configureTestingModule({
       imports: [SchedulingComponent, TranslateModule.forRoot()],
       providers: [
+        // The hospital's write capabilities are open; these specs test the page's own rules.
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: StaffSchedulingService, useValue: schedulingSpy },
@@ -151,6 +157,34 @@ describe('SchedulingComponent', () => {
     expect(component.bulkModalOpen()).toBeFalse();
     component.openBulkModal();
     expect(component.singleShiftMode()).toBeFalse();
+  });
+
+  it('r96: without the appointment capability the schedule is read; no shift is added or planned in bulk', () => {
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    // The server said this account manages schedules; the hospital says it holds no role there.
+    expect(component.canManageSchedules()).toBeTrue();
+    expect(component.canPlan()).toBeFalse();
+    expect(el.querySelector('.page-actions')).toBeNull();
+    const labels = Array.from(el.querySelectorAll('button')).map((b) => b.textContent ?? '');
+    expect(labels.some((t) => t.includes('SCHEDULING.ADD_SHIFT'))).toBeFalse();
+    expect(labels.some((t) => t.includes('SCHEDULING.BULK_SCHEDULE'))).toBeFalse();
+
+    component.openShiftModal('2026-11-16');
+    component.openBulkModal();
+    expect(component.bulkModalOpen()).toBeFalse();
+    component.submitShift();
+    component.submitBulk();
+    expect(schedulingSpy.createShift).not.toHaveBeenCalled();
+    expect(schedulingSpy.bulkScheduleShifts).not.toHaveBeenCalled();
+  });
+
+  it('r96: with the appointment capability the shift actions are offered', () => {
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(component.canPlan()).toBeTrue();
+    expect(el.querySelectorAll('.page-actions button').length).toBe(2);
   });
 
   it('refuses single-shift opening and submission when scheduling capability is absent', () => {

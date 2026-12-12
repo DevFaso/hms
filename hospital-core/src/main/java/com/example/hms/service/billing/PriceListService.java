@@ -706,7 +706,8 @@ public class PriceListService {
     }
 
     /** What the lab-test and service links name, read in two queries at most. */
-    private record LinkLabels(Map<UUID, String> labTests, Map<UUID, String> treatments, Set<UUID> retiredLabTests) {
+    private record LinkLabels(Map<UUID, String> labTests, Map<UUID, String> treatments, Set<UUID> retiredLabTests,
+                              Set<UUID> awaitingLabTests) {
     }
 
     private LinkLabels linkLabels(Collection<PriceListItem> items) {
@@ -724,13 +725,18 @@ public class PriceListService {
                 .forEach(t -> treatments.putIfAbsent(t.getId(), Objects.toString(t.getName(), "")));
         }
         // QA D2700: a lab link whose test has no active version left prices nothing: the list flags it.
+        // r96 (D-M2): a test that never was active is awaiting validation, not retired; its price links itself.
         Set<UUID> retired = new HashSet<>();
+        Set<UUID> awaiting = new HashSet<>();
         for (UUID labId : labIds) {
-            if (!LabTestLineage.hasActiveVersion(labId, labTestDefinitionRepository)) {
+            LabTestLineage.LinkState state = LabTestLineage.linkState(labId, labTestDefinitionRepository);
+            if (state == LabTestLineage.LinkState.RETIRED) {
                 retired.add(labId);
+            } else if (state == LabTestLineage.LinkState.AWAITING_VALIDATION) {
+                awaiting.add(labId);
             }
         }
-        return new LinkLabels(labTests, treatments, retired);
+        return new LinkLabels(labTests, treatments, retired, awaiting);
     }
 
     private static Set<UUID> idsOf(Collection<PriceListItem> items, PriceListLinkType type) {
@@ -786,6 +792,8 @@ public class PriceListService {
             .linkLabel(linkLabelOf(item, linkLabels))
             .linkRetired(item.getLinkType() == PriceListLinkType.LAB_TEST_DEFINITION
                 && parse(item.getLinkKey()).map(id -> linkLabels.retiredLabTests().contains(id)).orElse(true))
+            .linkAwaitingValidation(item.getLinkType() == PriceListLinkType.LAB_TEST_DEFINITION
+                && parse(item.getLinkKey()).map(id -> linkLabels.awaitingLabTests().contains(id)).orElse(false))
             .active(item.isActive())
             .deactivatedAt(item.getDeactivatedAt())
             .deactivatedByName(names.of(item.getDeactivatedBy()))

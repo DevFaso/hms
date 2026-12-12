@@ -12,6 +12,7 @@ import {
   DestroyRef,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subject } from 'rxjs';
@@ -142,6 +143,7 @@ export class LabComponent implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly roleContext = inject(RoleContextService);
   private readonly auth = inject(AuthService);
+  private readonly capabilities = inject(ActingCapabilitiesService);
   private readonly profileService = inject(ProfileService);
   private readonly printService = inject(PrintLabelService);
   private readonly translate = inject(TranslateService);
@@ -156,13 +158,20 @@ export class LabComponent implements OnInit {
   readonly canEditOrder = computed(() =>
     this.roleContext.hasAnyActiveRole(actionRoles('labOrderUpdate')),
   );
-  /** QA D527: DELETE /lab-orders/{id} is an admin's only; a lab technician was offered it. */
-  readonly canDeleteOrder = computed(() =>
-    this.roleContext.hasAnyActiveRole(actionRoles('labOrderDelete')),
+  /**
+   * QA D527: DELETE /lab-orders/{id} is an admin's only; a lab technician was offered it. Owner decision
+   * 2026-12-11: a platform administrator who also holds the lab manager's or director's role at this hospital,
+   * never the platform role alone.
+   */
+  readonly canDeleteOrder = computed(
+    () =>
+      this.roleContext.isSuperAdmin() &&
+      this.auth.hasAnyRole(actionRoles('labOrderVoid')) &&
+      this.capabilities.canWrite('labQualityWrite'),
   );
   /**
    * QA D820: a COMPLETED order had no way out but an admin DELETE. The lab
-   * manager or director (or a super-admin) voids it as entered in error.
+   * manager or director voids it as entered in error (a role held at the hospital).
    */
   readonly canVoidOrder = computed(() =>
     this.roleContext.hasAnyActiveRole(actionRoles('labOrderVoid')),

@@ -27,6 +27,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { PluralPipe } from '../shared/i18n/plural';
 import { AuthService, LoginUserProfile } from '../auth/auth.service';
 import { PermissionService } from '../core/permission.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { RoleContextService } from '../core/role-context.service';
 import { roleSatisfies } from '../core/role-equivalence';
 import { UrgentRegisterAccessService } from '../urgent-alerts/urgent-register-access.service';
@@ -131,6 +132,11 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
   private readonly auth = inject(AuthService);
   private readonly permissions = inject(PermissionService);
   private readonly roleContext = inject(RoleContextService);
+  /**
+   * r96 (PR1/T3): started with the shell, so the hospital's time zone (and the write groups) of
+   * GET /me/hospital are known on every page, not only on the pages that gate an action.
+   */
+  private readonly actingCapabilities = inject(ActingCapabilitiesService);
   /** Carry the super-admin's explicit facility choice across sidebar navigation. */
   protected readonly sidebarHospitalQuery = computed(() => {
     const id = this.roleContext.isSuperAdmin()

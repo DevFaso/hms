@@ -1,21 +1,38 @@
 @use '../shared/styles/pharmacy-workspace' as pharmacy;
 @use '../shared/styles/page-common';
 
+// r96: six counters. The pharmacy workspace fixed five columns, so « Total » sat alone on a
+// second row at 1440–1568 px. The grid now has 6, 3 or 2 columns and nothing else, by its OWN
+// width (the side menu takes a variable share of the screen): one row from 64rem, two rows of
+// three from 30rem, three rows of two below. Each `min()` term is negative, so ignored by
+// `max()`, until the grid is narrower than its threshold.
 .summary-cards {
+  --kpi-gap: 14px;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 1rem;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(
+      max(
+        calc(100% / 6 - var(--kpi-gap)),
+        min(calc((64rem - 100%) * 999), calc(100% / 3 - var(--kpi-gap))),
+        min(calc((30rem - 100%) * 999), calc(100% / 2 - var(--kpi-gap)))
+      ),
+      1fr
+    )
+  );
+  gap: var(--kpi-gap);
   margin-bottom: 1.5rem;
 }
 
 .summary-card {
   display: flex;
   align-items: center;
-  gap: 1rem;
+  gap: 0.75rem;
+  min-width: 0;
   background: #fff;
   border: 1px solid #e5e7eb;
   border-radius: 12px;
-  padding: 1.25rem;
+  padding: 1rem;
 }
 
 .card-icon {
@@ -438,9 +455,6 @@
 }
 
 @media (max-width: 768px) {
-  .summary-cards {
-    grid-template-columns: repeat(2, 1fr);
-  }
   .filter-bar {
     flex-direction: column;
     align-items: stretch;
@@ -622,4 +636,17 @@ td:has(> .action-group) {
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
+}
+// r96 (R96-N3): under 768 px the filter bar is a column, where a 22rem flex-basis is a HEIGHT
+// (an empty box 352 px high around the search field). Keep this after the rule above
+// (scripts/lib/narrow-flex-override.test.mjs).
+@media (max-width: 768px) {
+  .search-box {
+    flex: 0 0 auto;
+  }
+}
+
+// r96: room for the label beside the icon when the six counters share one row.
+.pharmacy-workspace .summary-card {
+  padding: 16px;
 }

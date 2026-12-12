@@ -218,13 +218,22 @@ fieldset.field {
   }
 }
 
+// The list scrolls inside the dialog. Its height is a whole number of rows (plus the gaps between
+// them and the padding), and scrolling settles on a row's top edge: a fixed 160px cut the fourth
+// row in half, and a scrolled list cut the first one.
 .role-checkbox-group {
+  --role-row: 2rem;
+  --role-gap: 8px;
+  --role-pad: 8px;
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  max-height: 160px;
+  align-content: flex-start;
+  gap: var(--role-gap);
+  max-height: calc(var(--role-pad) * 2 + var(--role-row) * 5 + var(--role-gap) * 4);
   overflow-y: auto;
-  padding: 8px;
+  scroll-snap-type: y proximity;
+  scroll-padding-block: var(--role-pad);
+  padding: var(--role-pad);
   border: 1px solid #e5e7eb;
   border-radius: 8px;
   background: #fafbfc;
@@ -236,6 +245,9 @@ fieldset.field {
 }
 
 .role-checkbox {
+  box-sizing: border-box;
+  min-height: var(--role-row);
+  scroll-snap-align: start;
   flex-wrap: wrap;
   display: flex;
   align-items: center;
@@ -325,6 +337,8 @@ fieldset.field {
   }
 }
 .action-link {
+  // Some of these are links (reactivation navigates): no browser underline next to the buttons.
+  text-decoration: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;

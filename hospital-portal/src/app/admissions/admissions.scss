@@ -816,14 +816,6 @@ select:focus-visible {
   min-width: 32px;
   min-height: 32px;
 }
-@media (max-width: 768px) {
-  .search-box {
-    flex: initial;
-    box-sizing: border-box;
-    width: 100%;
-  }
-}
-
 /* QA D2553: the take-home orders shown in the discharge dialog. */
 .field-label {
   font-size: 0.82rem;
@@ -883,6 +875,16 @@ td:has(> .action-group) {
   min-width: 0;
   box-sizing: border-box;
 }
+// r96 (R96-N3): at phone width the filter bar is a column, where a 22rem flex-basis is a HEIGHT:
+// the search field was an empty box 352 px high. This override must stay after the rule above
+// (scripts/lib/narrow-flex-override.test.mjs).
+@media (max-width: 768px) {
+  .search-box {
+    flex: 0 0 auto;
+    box-sizing: border-box;
+    width: 100%;
+  }
+}
 
 .filter-options label {
   flex: 1 1 15rem;
@@ -897,4 +899,9 @@ td:has(> .action-group) {
 .filter-options select {
   min-width: min(100%, 14rem);
   max-width: 100%;
+}
+
+/* r96: a row with no action in a page that has some. */
+.no-action {
+  color: var(--color-text-muted, var(--text-secondary));
 }

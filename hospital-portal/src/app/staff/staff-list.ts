@@ -157,6 +157,12 @@ export class StaffListComponent implements OnInit {
     }
   }
 
+  /** Whether a job title is worth its own line under the role: not blank and not the same words. */
+  addsToRole(role: string, title: string): boolean {
+    const words = (text: string) => text.trim().toLocaleLowerCase();
+    return words(title) !== '' && words(title) !== words(role);
+  }
+
   sortAria(
     field: 'name' | 'role' | 'department' | 'hospital',
   ): 'ascending' | 'descending' | 'none' {

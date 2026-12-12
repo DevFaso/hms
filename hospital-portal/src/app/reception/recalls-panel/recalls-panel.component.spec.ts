@@ -12,6 +12,7 @@ import { ToastService } from '../../core/toast.service';
 import { of, throwError } from 'rxjs';
 import { provideRouter } from '@angular/router';
 import { localDateString } from '../../shared/date-utils';
+import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
 
 /** A due date the form accepts: a past one is refused since QA D1215. */
 const FUTURE_DUE = localDateString(new Date(Date.now() + 30 * 86_400_000));
@@ -77,6 +78,11 @@ describe('RecallsPanelComponent', () => {
     await TestBed.configureTestingModule({
       imports: [RecallsPanelComponent, TranslateModule.forRoot()],
       providers: [
+        // The hospital's write capabilities are open; these specs test the page's own rules.
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         provideRouter([]),
@@ -91,6 +97,36 @@ describe('RecallsPanelComponent', () => {
     fixture = TestBed.createComponent(RecallsPanelComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
+  });
+
+  it('r96: without the appointment capability the recalls are read; nothing is added, closed or cancelled', () => {
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+    const closed = TestBed.createComponent(RecallsPanelComponent);
+    closed.detectChanges();
+    const el = closed.nativeElement as HTMLElement;
+    const labels = Array.from(el.querySelectorAll('button')).map((b) => b.textContent ?? '');
+    expect(labels.some((t) => t.includes('RECEPTION.ADD_RECALL'))).toBeFalse();
+    expect(el.querySelectorAll('.row-actions button, .row-actions a').length).toBe(0);
+
+    const cmp = closed.componentInstance;
+    cmp.openAddForm();
+    expect(cmp.showAddForm()).toBeFalse();
+    cmp.closeRecall(recall());
+    cmp.askCancelRecall(recall());
+    cmp.cancelRecall(recall(), 'doublon');
+    cmp.submitAdd();
+    expect(cmp.cancelling()).toBeNull();
+    expect(mockReceptionService.closeRecall).not.toHaveBeenCalled();
+    expect(mockReceptionService.cancelRecall).not.toHaveBeenCalled();
+  });
+
+  it('r96: with the appointment capability the recalls keep their add action', () => {
+    const labels = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('button'),
+    ).map((b) => b.textContent ?? '');
+    expect(labels.some((t) => t.includes('RECEPTION.ADD_RECALL'))).toBeTrue();
+    component.openAddForm();
+    expect(component.showAddForm()).toBeTrue();
   });
 
   it('should create', () => {

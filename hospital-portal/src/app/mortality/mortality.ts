@@ -8,6 +8,7 @@ import {
   signal,
   ChangeDetectionStrategy,
 } from '@angular/core';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
@@ -78,6 +79,7 @@ export class MortalityComponent implements OnInit {
   private readonly mortality = inject(MortalityService);
   private readonly toast = inject(ToastService);
   private readonly roleContext = inject(RoleContextService);
+  private readonly capabilities = inject(ActingCapabilitiesService);
   private readonly translate = inject(TranslateService);
   /** QA D1229: the in-app confirmation, never the browser's. */
   private readonly confirmService = inject(ConfirmService);
@@ -109,11 +111,23 @@ export class MortalityComponent implements OnInit {
     'ROLE_MIDWIFE',
   ]);
 
-  /** Who reviews a dispute (lists them, upholds the death); the server holds them to their own hospital. */
+  /** Who reads the disputes to review; the server holds them to their own hospital. */
   readonly canCorrect = this.roleContext.hasAnyActiveRole([
     'ROLE_HOSPITAL_ADMIN',
     'ROLE_SUPER_ADMIN',
   ]);
+
+  /**
+   * Owner decision 2026-12-11: upholding a death is the hospital administrator's, in a role held at the
+   * hospital; a platform administrator alone reads the disputes. No flag names that one role: the two asked
+   * here are both on only for it (or for a physician who also holds a money role).
+   */
+  readonly canUphold = computed(
+    () =>
+      this.canCorrect &&
+      this.capabilities.canWrite('recordReleaseDecide') &&
+      this.capabilities.canWrite('moneyWrite'),
+  );
 
   /**
    * Finding MO3: who may mark a record entered in error. A clinical act: a physician of the hospital, or

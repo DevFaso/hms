@@ -37,6 +37,7 @@ import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { refusalReason } from '../shared/refusal-reason';
 
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
+import { inHospitalZone } from '../shared/hospital-clock';
 @Component({
   selector: 'app-digital-signatures',
   standalone: true,
@@ -285,7 +286,7 @@ export class DigitalSignaturesComponent implements OnInit {
       parts.push(r.patientName);
     }
     if (r.createdAt) {
-      parts.push(serverInstant(r.createdAt).toLocaleDateString(currentLocale()));
+      parts.push(serverInstant(r.createdAt).toLocaleDateString(currentLocale(), inHospitalZone()));
     }
     return parts.join(' · ');
   }
@@ -497,13 +498,16 @@ export class DigitalSignaturesComponent implements OnInit {
 
   formatDate(dt: string | undefined): string {
     if (!dt) return '—';
-    return serverInstant(dt).toLocaleDateString(currentLocale(), {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
+    return serverInstant(dt).toLocaleDateString(
+      currentLocale(),
+      inHospitalZone({
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+    );
   }
 
   formatReportType(type: string): string {

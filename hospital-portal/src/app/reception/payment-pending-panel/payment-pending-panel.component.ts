@@ -24,6 +24,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { ReceptionQueueItem, ReceptionService } from '../reception.service';
 import { ToastService } from '../../core/toast.service';
+import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
 import { DialogFocusDirective } from '../../shared/a11y/dialog-focus.directive';
 import { DESK_PAYMENT_METHODS, deskMethodNeedsReference } from '../desk-payment-methods';
 import { BillingService, PaymentRow } from '../../services/billing.service';
@@ -105,6 +106,8 @@ export class PaymentPendingPanelComponent {
   private readonly receptionService = inject(ReceptionService);
   private readonly http = inject(HttpClient);
   private readonly toast = inject(ToastService);
+  /** r96: a platform administrator holding no role at the hospital reads what is owed; a payment is taken by a role held there. */
+  protected readonly capabilities = inject(ActingCapabilitiesService);
   private readonly translate = inject(TranslateService);
   private readonly billing = inject(BillingService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -138,6 +141,7 @@ export class PaymentPendingPanelComponent {
   pending = signal(0);
 
   openPayDialog(item: ReceptionQueueItem): void {
+    if (!this.capabilities.canWrite('moneyWrite')) return;
     this.payKey = newPaymentRequestKey();
     this.payingItem.set(item);
     this.payAmount.set(null);
@@ -219,6 +223,7 @@ export class PaymentPendingPanelComponent {
   }
 
   submitPayment(): void {
+    if (!this.capabilities.canWrite('moneyWrite')) return;
     const invoiceId = this.selectedInvoiceId();
     const amount = this.payAmount();
     const method = this.payMethod();

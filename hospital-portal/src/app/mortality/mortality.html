@@ -449,13 +449,15 @@
               <td>{{ 'COMMON.REASON_VALUE' | translate: { reason: x.reason } }}</td>
               <td>
                 <div class="action-group">
-                  <button
-                    class="btn-secondary btn-sm"
-                    data-testid="dispute-uphold"
-                    (click)="openUphold(x)"
-                  >
-                    {{ 'MORTALITY.UPHOLD' | translate }}
-                  </button>
+                  @if (canUphold()) {
+                    <button
+                      class="btn-secondary btn-sm"
+                      data-testid="dispute-uphold"
+                      (click)="openUphold(x)"
+                    >
+                      {{ 'MORTALITY.UPHOLD' | translate }}
+                    </button>
+                  }
                   @if (x.deathRecordId && canRetract) {
                     <button
                       class="btn-secondary btn-sm"

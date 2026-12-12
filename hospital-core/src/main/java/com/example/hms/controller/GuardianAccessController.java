@@ -45,6 +45,9 @@ import java.util.UUID;
 public class GuardianAccessController {
 
     static final String DESK_ROLES = "hasAnyAuthority('ROLE_HOSPITAL_ADMIN','ROLE_RECEPTIONIST')";
+    /** r96 (lane K-W12 carried to the desk): a desk write goes through a role the caller holds where the request acts. */
+    static final String DESK_WRITE =
+        "T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','RECEPTIONIST')";
     private static final String HOSPITAL_ADMIN = "ROLE_HOSPITAL_ADMIN";
 
     private final GuardianAccessService guardianAccessService;
@@ -64,7 +67,7 @@ public class GuardianAccessController {
             + "relationship recorded. Every account that cannot receive access answers alike, and no code is sent.")
     @WriteAudited(skip = true, reason = "the verification service audits the dispatch; nothing else is written")
     @PostMapping("/holder-code")
-    @PreAuthorize(DESK_ROLES)
+    @PreAuthorize(DESK_WRITE)
     public ResponseEntity<GuardianHolderCodeResponseDTO> sendHolderCode(@PathVariable UUID patientId,
                                                                         @Valid @RequestBody GuardianHolderCodeRequestDTO body,
                                                                         Authentication auth) {
@@ -78,7 +81,7 @@ public class GuardianAccessController {
             + "parent's or guardian's. Restricted categories stay hidden from the parent; the access ends at 18.")
     @WriteAudited(skip = true, reason = "service emits GUARDIAN_ACCESS_GRANTED after commit, ids and codes only")
     @PostMapping("/grants")
-    @PreAuthorize(DESK_ROLES)
+    @PreAuthorize(DESK_WRITE)
     public ResponseEntity<GuardianAccessOverviewDTO> grant(@PathVariable UUID patientId,
                                                            @Valid @RequestBody GuardianAccessGrantRequestDTO body,
                                                            Authentication auth) {
@@ -90,7 +93,7 @@ public class GuardianAccessController {
         description = "The in-person check failed: nothing is granted, the refusal is audited with a reason code.")
     @WriteAudited(skip = true, reason = "service emits GUARDIAN_ACCESS_REFUSED, ids and codes only")
     @PostMapping("/refusals")
-    @PreAuthorize(DESK_ROLES)
+    @PreAuthorize(DESK_WRITE)
     public ResponseEntity<Void> refuse(@PathVariable UUID patientId,
                                        @Valid @RequestBody GuardianAccessRefusalRequestDTO body,
                                        Authentication auth) {
@@ -103,7 +106,7 @@ public class GuardianAccessController {
             + "reason given.")
     @WriteAudited(skip = true, reason = "service emits GUARDIAN_ACCESS_REVOKED after commit, ids only")
     @PostMapping("/grants/{grantId}/revoke")
-    @PreAuthorize(DESK_ROLES)
+    @PreAuthorize(DESK_WRITE)
     public ResponseEntity<GuardianAccessOverviewDTO> revoke(@PathVariable UUID patientId,
                                                             @PathVariable UUID grantId,
                                                             @Valid @RequestBody GuardianAccessRevokeRequestDTO body,
@@ -118,7 +121,7 @@ public class GuardianAccessController {
             + "administrator only.")
     @WriteAudited(skip = true, reason = "the opt-out service emits CONSENT_UPDATE after commit")
     @PostMapping("/sharing/reopen")
-    @PreAuthorize(DESK_ROLES)
+    @PreAuthorize(DESK_WRITE)
     public ResponseEntity<GuardianAccessOverviewDTO> reopenSharing(@PathVariable UUID patientId,
                                                                    @Valid @RequestBody GuardianSharingReopenRequestDTO body,
                                                                    Authentication auth) {

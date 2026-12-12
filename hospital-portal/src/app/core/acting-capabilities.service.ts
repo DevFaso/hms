@@ -12,6 +12,8 @@ import {
   switchMap,
 } from 'rxjs';
 import { ActingCapabilities, HospitalService } from '../services/hospital.service';
+import { DEFAULT_HOSPITAL_TIME_ZONE, displayTimeZone } from '../shared/hospital-clock';
+import { usableHospitalTimeZone } from '../shared/hospital-time-zone.service';
 import { RoleContextService } from './role-context.service';
 
 /** Write groups are server decisions for the current hospital, not inferred role lists. */
@@ -44,13 +46,18 @@ export class ActingCapabilitiesService {
       ),
       switchMap(({ scope }) => {
         this.lastLoadFailed = false;
+        // r96 (PR1/T3): the platform view, and a hospital not answered yet, show the platform zone.
+        displayTimeZone.set(DEFAULT_HOSPITAL_TIME_ZONE);
         return scope.hospitalId && scope.resolved
           ? this.hospitals.getMyHospital().pipe(
-              map((hospital) =>
-                hospital.id === scope.hospitalId && hospital.capabilities
+              map((hospital) => {
+                if (hospital.id !== scope.hospitalId) return null;
+                // The same answer carries the hospital's zone: every displayed time follows it.
+                displayTimeZone.set(usableHospitalTimeZone(hospital.timeZone));
+                return hospital.capabilities
                   ? { scope, capabilities: hospital.capabilities }
-                  : null,
-              ),
+                  : null;
+              }),
               catchError(() => {
                 this.lastLoadFailed = true;
                 return of(null);

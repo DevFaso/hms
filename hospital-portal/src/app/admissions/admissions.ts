@@ -181,6 +181,30 @@ export class AdmissionsComponent implements OnInit {
     return !!a.bedId && this.canUnassignBed() && this.bedIsHersToFree(a);
   }
 
+  /**
+   * r96: whether the row offers this user at least one action (the same tests as its buttons).
+   * A reader with none (a platform super-admin, a role that only consults the register) had an
+   * empty « Actions » column, and an empty « Actions » line on every card at phone width.
+   */
+  protected hasRowActions(a: AdmissionResponse): boolean {
+    const onActiveStay =
+      a.status === 'ACTIVE' &&
+      (this.canDischarge() ||
+        this.canApplyOrderSets() ||
+        this.canAssignBedFor(a) ||
+        this.canUnassignBedFor(a));
+    return (
+      onActiveStay ||
+      (this.canEditAdmission() && this.isEditable(a)) ||
+      (this.canCancelAdmission() && this.isCancellable(a))
+    );
+  }
+
+  /** r96: the « Actions » column is shown only when a row of the page has an action. */
+  protected readonly showActionsColumn = computed(() =>
+    this.pagedAdmissions().some((a) => this.hasRowActions(a)),
+  );
+
   private bedIsHersToFree(a: AdmissionResponse): boolean {
     if (!this.midwifeBedsOnly() || !a.bedId) return true;
     return (

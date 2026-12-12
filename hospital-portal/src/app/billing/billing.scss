@@ -93,7 +93,10 @@
   display: flex;
   gap: 0.25rem;
   margin-bottom: 1rem;
-  border-bottom: 2px solid #e5e7eb;
+  // r96 (R96-N4): the bar's rule is drawn inside its box, and each tab's underline over it. With
+  // a border and tabs pulled 2 px down over it, the bar held 35 px of content in 33 px: a
+  // vertical scrollbar, and the active underline cut off (a tab bar scrolls sideways, so it clips).
+  box-shadow: inset 0 -2px 0 #e5e7eb;
 }
 
 .tab {
@@ -105,7 +108,6 @@
   color: var(--text-secondary);
   cursor: pointer;
   border-bottom: 2px solid transparent;
-  margin-bottom: -2px;
   transition: all 0.2s;
 
   &:hover {

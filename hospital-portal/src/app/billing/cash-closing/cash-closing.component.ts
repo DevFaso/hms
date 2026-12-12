@@ -6,6 +6,7 @@ import { TranslateModule } from '@ngx-translate/core';
 
 import { BillingService, CashClosing } from '../../services/billing.service';
 import { CfaPipe } from '../../shared/pipes/cfa.pipe';
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { KeyLabelPipe } from '../../shared/pipes/key-label.pipe';
 import { isMobileMoney, mobileMoneyOperatorLabelKey } from '../../shared/mobile-money-operator';
@@ -27,7 +28,15 @@ function today(): string {
 @Component({
   selector: 'app-cash-closing',
   standalone: true,
-  imports: [KeyLabelPipe, CommonModule, FormsModule, TranslateModule, CfaPipe, ServerTimePipe],
+  imports: [
+    KeyLabelPipe,
+    CommonModule,
+    FormsModule,
+    TranslateModule,
+    CfaPipe,
+    ServerTimePipe,
+    DateTimePipe,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="cash-closing" data-testid="cash-closing" aria-labelledby="cash-closing-title">
@@ -57,7 +66,10 @@ function today(): string {
           {{
             'BILLING.CASH_CLOSING.SUBTITLE'
               | translate
-                : { cashier: c.cashierName || '—', date: (c.date | serverTime | date: 'longDate') }
+                : {
+                    cashier: c.cashierName || '—',
+                    date: (c.date | serverTime | dateTime: 'longDate'),
+                  }
           }}
         </p>
         @if (c.entries.length === 0) {
@@ -172,7 +184,7 @@ function today(): string {
                     [class.reversed]="isReversed(e.status)"
                     [class.money-out]="isOut(e.direction)"
                   >
-                    <td>{{ e.receivedAt | serverTime | date: 'shortTime' }}</td>
+                    <td>{{ e.receivedAt | serverTime | dateTime: 'time' }}</td>
                     <td>{{ e.document || '—' }}</td>
                     <td>{{ e.patientName || '—' }}</td>
                     <td>

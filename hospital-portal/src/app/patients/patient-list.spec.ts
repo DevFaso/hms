@@ -9,6 +9,7 @@ import { HospitalService, HospitalResponse } from '../services/hospital.service'
 import { PermissionService } from '../core/permission.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 
 describe('PatientListComponent directory', () => {
   let patients: jasmine.SpyObj<PatientService>;
@@ -57,6 +58,11 @@ describe('PatientListComponent directory', () => {
     TestBed.configureTestingModule({
       imports: [PatientListComponent, TranslateModule.forRoot()],
       providers: [
+        // The hospital's write capabilities are open; these specs test the page's own rules.
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideRouter([]),
         { provide: PatientService, useValue: patients },
         { provide: HospitalService, useValue: hospitals },
@@ -177,6 +183,23 @@ describe('PatientListComponent directory', () => {
     expect(fixture.componentInstance.filtered()).toEqual([]);
     fixture.destroy();
   }));
+
+  it('r96: without the patient-record capability the directory is read; no registration link', () => {
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+    const fixture = make();
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelectorAll('tbody tr').length).toBe(2);
+    expect(el.querySelector('.page-actions a')).toBeNull();
+    expect(el.querySelector('a[href="/patients/new"]')).toBeNull();
+  });
+
+  it('r96: the name-search help sits in the card padding, under the search field', () => {
+    const fixture = make();
+    fixture.detectChanges();
+    const hint = (fixture.nativeElement as HTMLElement).querySelector('#patient-name-search-help');
+    expect(hint?.classList.contains('search-hint')).toBeTrue();
+  });
 
   it('renders four registration metrics, grouped contacts and the existing chart destination', () => {
     const fixture = make();

@@ -8,6 +8,7 @@ import { HospitalScopeChipComponent } from '../../shared/hospital-scope-chip/hos
 import { HospitalScopeHintComponent } from '../../shared/hospital-scope-chip/hospital-scope-hint.component';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { LabValuePipe } from '../../lab/shared/lab-value.pipe';
+import { inHospitalZone } from '../../shared/hospital-clock';
 
 /** QA D731 sibling: resultedAt is a zone-less UTC wall time. */
 const SERVER_TIME = new ServerTimePipe();
@@ -135,6 +136,9 @@ export class DoctorResultsPanelComponent {
     const locale = LOCALE_MAP[lang] ?? 'en-US';
     // 12-hour clock for English; 24-hour for French/Spanish per regional convention.
     const hour12 = lang === 'en';
-    return d.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit', hour12 });
+    return d.toLocaleTimeString(
+      locale,
+      inHospitalZone({ hour: 'numeric', minute: '2-digit', hour12 }),
+    );
   }
 }

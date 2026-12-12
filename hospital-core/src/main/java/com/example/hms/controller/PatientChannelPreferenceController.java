@@ -39,6 +39,9 @@ import java.util.UUID;
 public class PatientChannelPreferenceController {
 
     private static final String ROLES = "hasAnyAuthority('ROLE_HOSPITAL_ADMIN','ROLE_RECEPTIONIST')";
+    /** r96 (lane K-W12 carried to the desk): a desk write goes through a role the caller holds where the request acts. */
+    private static final String WRITE_ROLES =
+        "T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','RECEPTIONIST')";
 
     private final PatientChannelPreferenceService service;
     private final ControllerAuthUtils authUtils;
@@ -58,7 +61,7 @@ public class PatientChannelPreferenceController {
     }
 
     @PutMapping
-    @PreAuthorize(ROLES)
+    @PreAuthorize(WRITE_ROLES)
     @WriteAudited(skip = true, reason = "service emits PATIENT_CHANNEL_PREFERENCES_UPDATED with the changes")
     @Operation(summary = "Record the patient's SMS and e-mail choices (audited)",
         security = @SecurityRequirement(name = "bearerAuth"))

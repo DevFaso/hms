@@ -3,6 +3,7 @@ import {
   ElementRef,
   inject,
   OnInit,
+  computed,
   signal,
   ChangeDetectionStrategy,
 } from '@angular/core';
@@ -23,6 +24,7 @@ import {
 import { StaffService, StaffResponse } from '../services/staff.service';
 import { ToastService } from '../core/toast.service';
 import { PermissionService } from '../core/permission.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { RoleLabelPipe } from '../shared/pipes/role-label.pipe';
@@ -72,6 +74,7 @@ export class SchedulingComponent implements OnInit {
   private readonly staffService = inject(StaffService);
   private readonly toast = inject(ToastService);
   private readonly permissions = inject(PermissionService);
+  protected readonly capabilities = inject(ActingCapabilitiesService);
   private readonly translate = inject(TranslateService);
 
   /** True for admin/clinician roles that can manage shifts, leaves & bulk scheduling. */
@@ -87,6 +90,13 @@ export class SchedulingComponent implements OnInit {
    * POST is refused.
    */
   readonly canManageSchedules = signal(false);
+  /**
+   * r96: shifts are planned by a role held at the hospital; a platform administrator holding none
+   * there reads the schedule (the server decides). Leave requests keep their own per-role rule.
+   */
+  readonly canPlan = computed(
+    () => this.capabilities.canWrite('appointmentWrite') && this.canManageSchedules(),
+  );
 
   activeView = signal<'shifts' | 'leaves'>('shifts');
 
@@ -210,7 +220,7 @@ export class SchedulingComponent implements OnInit {
   openShiftModal(
     date = this.weekOffset() === 0 ? this.toISODate(new Date()) : this.getWeekRange().start,
   ): void {
-    if (!this.canManageSchedules() || this.bulkSubmitting()) return;
+    if (!this.canPlan() || this.bulkSubmitting()) return;
     this.openBulkModal();
     this.singleShiftMode.set(true);
     this.bulk.startDate = date;
@@ -222,7 +232,7 @@ export class SchedulingComponent implements OnInit {
   }
 
   openBulkModal(): void {
-    if (!this.canManageSchedules()) return;
+    if (!this.canPlan()) return;
     this.singleShiftMode.set(false);
     this.bulkResult.set(null);
     this.clearStaff();
@@ -283,7 +293,7 @@ export class SchedulingComponent implements OnInit {
   }
 
   submitShift(): void {
-    if (!this.canManageSchedules() || this.bulkSubmitting()) return;
+    if (!this.canPlan() || this.bulkSubmitting()) return;
     if (!this.bulk.staffId || !this.bulk.hospitalId) {
       refuseFields(
         this.host.nativeElement,
@@ -352,7 +362,7 @@ export class SchedulingComponent implements OnInit {
   }
 
   submitBulk(): void {
-    if (!this.canManageSchedules() || this.bulkSubmitting()) return;
+    if (!this.canPlan() || this.bulkSubmitting()) return;
     if (!this.bulk.staffId || !this.bulk.hospitalId) {
       refuseFields(
         this.host.nativeElement,
@@ -429,6 +439,8 @@ export class SchedulingComponent implements OnInit {
   // ── End Bulk Modal ────────────────────────────────────────────────────────
 
   ngOnInit(): void {
+    // Opening the page also re-asks for the write capabilities after a failed load.
+    this.capabilities.refresh();
     this.initStaffSearch();
     this.loadShifts();
     if (this.isSchedulingAdmin) {

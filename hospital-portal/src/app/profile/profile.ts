@@ -50,6 +50,7 @@ import { PhonePipe } from '../shared/pipes/phone.pipe';
 import { DashPipe } from '../shared/pipes/dash.pipe';
 import { FocusOnRenderDirective } from '../shared/a11y/focus-on-render.directive';
 import { PhoneFieldDirective } from '../shared/forms/phone-field.directive';
+import { inHospitalZone } from '../shared/hospital-clock';
 type ProfileTab = 'overview' | 'edit' | 'security' | 'activity';
 
 /** QA D1306 (round 28): the fields each profile refusal marks. */
@@ -272,23 +273,29 @@ export class ProfileComponent implements OnInit {
   memberSince(): string {
     const u = this.user();
     if (!u?.createdAt) return '';
-    return serverInstant(u.createdAt).toLocaleDateString(this.dateLocale(), {
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-    });
+    return serverInstant(u.createdAt).toLocaleDateString(
+      this.dateLocale(),
+      inHospitalZone({
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+      }),
+    );
   }
 
   lastLogin(): string {
     const u = this.user();
     if (!u?.lastLoginAt) return this.translate.instant('PROFILE.NEVER');
-    return serverInstant(u.lastLoginAt).toLocaleString(this.dateLocale(), {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
+    return serverInstant(u.lastLoginAt).toLocaleString(
+      this.dateLocale(),
+      inHospitalZone({
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+    );
   }
 
   securityScore = computed(() => {
@@ -1460,11 +1467,14 @@ export class ProfileComponent implements OnInit {
     if (diffDays < 7) {
       return this.translate.instant('PROFILE.TIME_DAYS_AGO', { count: diffDays });
     }
-    return date.toLocaleDateString(this.dateLocale(), {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-    });
+    return date.toLocaleDateString(
+      this.dateLocale(),
+      inHospitalZone({
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      }),
+    );
   }
 
   /**

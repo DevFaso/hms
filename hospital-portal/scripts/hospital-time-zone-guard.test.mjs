@@ -29,7 +29,7 @@ function forbiddenZoneLines(file, source) {
   return source.split(/\r?\n/).flatMap((line, index) => {
     if (!ianaLiteral.test(line)) return [];
     if (
-      file === 'shared/hospital-time-zone.service.ts' &&
+      file === 'shared/hospital-clock.ts' &&
       /^export const DEFAULT_HOSPITAL_TIME_ZONE = ['"]Africa\/Ouagadougou['"];?$/.test(line.trim())
     )
       return [];

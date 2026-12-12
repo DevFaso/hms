@@ -166,6 +166,14 @@ tr.inactive {
   color: var(--danger-text, #b42318);
 }
 
+/* r96: a link that is only waiting for the test to be activated is information, not a warning. */
+.link-pending {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
 @media (max-width: 600px) {
   .price-list-filters .field:has(#pl-filter-search) {
     flex: 1 1 100%;

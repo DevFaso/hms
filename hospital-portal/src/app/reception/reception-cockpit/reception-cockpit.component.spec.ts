@@ -11,6 +11,7 @@ import {
 } from '../reception.service';
 import { ToastService } from '../../core/toast.service';
 import { of } from 'rxjs';
+import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
 
 describe('ReceptionCockpitComponent', () => {
   let component: ReceptionCockpitComponent;
@@ -46,6 +47,11 @@ describe('ReceptionCockpitComponent', () => {
     await TestBed.configureTestingModule({
       imports: [ReceptionCockpitComponent, TranslateModule.forRoot()],
       providers: [
+        // The hospital's write capabilities are open; these specs test the page's own rules.
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: ReceptionService, useValue: mockReceptionService },
@@ -56,6 +62,38 @@ describe('ReceptionCockpitComponent', () => {
     fixture = TestBed.createComponent(ReceptionCockpitComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
+  });
+
+  it('r96: without the appointment capability the desk is read; no walk-in, check-in or move', () => {
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+    const closed = TestBed.createComponent(ReceptionCockpitComponent);
+    closed.detectChanges();
+    const el = closed.nativeElement as HTMLElement;
+    const labels = Array.from(el.querySelectorAll('button')).map((b) => b.textContent ?? '');
+    expect(labels.some((t) => t.includes('RECEPTION.WALKIN'))).toBeFalse();
+    expect(el.querySelector('[data-testid="read-only-notice"]')).not.toBeNull();
+
+    const cmp = closed.componentInstance;
+    const item = { appointmentId: 'a1', status: 'SCHEDULED' } as never;
+    expect(cmp.canCheckIn(item)).toBeFalse();
+    cmp.openWalkIn();
+    cmp.openCheckIn(item);
+    expect(cmp.showWalkIn()).toBeFalse();
+    expect(cmp.checkinQueueItem()).toBeNull();
+    const update = spyOn(mockReceptionService, 'updateEncounterStatus').and.callThrough();
+    cmp.onFlowBoardStatusChanged({ encounterId: 'e1', newStatus: 'ARRIVED' } as never);
+    cmp.onCloseUnseenRequested({ encounterId: 'e1' } as never);
+    expect(update).not.toHaveBeenCalled();
+    expect(cmp.closeUnseenTarget()).toBeNull();
+  });
+
+  it('r96: with the appointment capability the walk-in is offered and opens, without the notice', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    const labels = Array.from(el.querySelectorAll('button')).map((b) => b.textContent ?? '');
+    expect(labels.some((t) => t.includes('RECEPTION.WALKIN'))).toBeTrue();
+    expect(el.querySelector('[data-testid="read-only-notice"]')).toBeNull();
+    component.openWalkIn();
+    expect(component.showWalkIn()).toBeTrue();
   });
 
   it('should create', () => {
