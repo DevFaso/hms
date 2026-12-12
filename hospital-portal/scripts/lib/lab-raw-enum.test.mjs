@@ -43,6 +43,8 @@ const LAB_FREE_TEXT = {
     'r63 D2304: the reason the releaser typed to release despite a rejected QC run',
   'src/app/lab/lab-results/lab-results.html::r.correctionReason':
     'QA D4143: the reason the scientist typed when correcting a released result',
+  'src/app/lab/lab-results/lab-results.html::<option>choice':
+    'a qualitative choice entered and approved on the test definition (R97-20)',
   'src/app/lab/lab-results/lab-results.html::r.expectedResult':
     'the expected answer typed on the test definition (QA D834)',
   'src/app/lab/lab-release-worklist/lab-release-worklist.html::target.expectedResult':

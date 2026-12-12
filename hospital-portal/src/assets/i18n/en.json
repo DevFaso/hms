@@ -5112,6 +5112,8 @@
     "STAFF_COUNT_OTHER": "{{count}} staff members"
   },
   "LAB_TEST_CONFIG": {
+    "QUALITATIVE_CHOICES": "Qualitative result choices",
+    "QUALITATIVE_CHOICES_HINT": "One choice per line. Changes are reviewed with the test definition.",
     "PLATFORM_DEFINITION": "Shared by every hospital",
     "APPROVAL_NEXT_STEP": "Continue in the lab approval queue",
     "COMPONENT_RANGES": "{{components}} components · {{ranges}} ranges",
@@ -5257,6 +5259,7 @@
     "RANGE_COUNT_OTHER": "{{count}} ranges"
   },
   "LAB_RESULTS": {
+    "SELECT_QUALITATIVE_RESULT": "Select a result",
     "SAVE_CORRECTION": "Save correction",
     "QUOTED_READ_BACK_VALUE": "“{{value}}”",
     "ALL_AGES": "All ages",

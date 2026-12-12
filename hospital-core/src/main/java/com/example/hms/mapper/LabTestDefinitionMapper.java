@@ -38,6 +38,7 @@ public class LabTestDefinitionMapper {
             .loincDisplay(dto.getLoincDisplay())
             .preparationInstructions(dto.getPreparationInstructions())
             .expectedResult(dto.getExpectedResult())
+            .qualitativeChoices(dto.getQualitativeChoices())
             .sensitivityCategory(dto.getSensitivityCategory())
             .turnaroundTimeMinutes(dto.getTurnaroundTime())
             // QA D535: a new definition is a DRAFT, and a DRAFT is not active;
@@ -69,6 +70,7 @@ public class LabTestDefinitionMapper {
                 .sampleType(entity.getSampleType())
                 .preparationInstructions(entity.getPreparationInstructions())
                 .expectedResult(entity.getExpectedResult())
+                .qualitativeChoices(entity.getQualitativeChoices())
                 .sensitivityCategory(entity.getSensitivityCategory())
                 .turnaroundTime(entity.getTurnaroundTimeMinutes())
                 // QA D535: "active" means orderable - a DRAFT (or any status
@@ -105,6 +107,9 @@ public class LabTestDefinitionMapper {
         entity.setLoincDisplay(dto.getLoincDisplay());
         entity.setPreparationInstructions(dto.getPreparationInstructions());
         entity.setExpectedResult(dto.getExpectedResult());
+        if (dto.getQualitativeChoices() != null) {
+            entity.setQualitativeChoices(dto.getQualitativeChoices());
+        }
         if (dto.getSensitivityCategory() != null) {
             entity.setSensitivityCategory(dto.getSensitivityCategory());
         }

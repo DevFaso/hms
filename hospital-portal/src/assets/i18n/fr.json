@@ -5112,6 +5112,8 @@
     "STAFF_COUNT_OTHER": "{{count}} membres du personnel"
   },
   "LAB_TEST_CONFIG": {
+    "QUALITATIVE_CHOICES": "Choix du r\u00e9sultat qualitatif",
+    "QUALITATIVE_CHOICES_HINT": "Un choix par ligne. Les modifications sont examin\u00e9es avec la d\u00e9finition du test.",
     "PLATFORM_DEFINITION": "Commune à tous les établissements",
     "APPROVAL_NEXT_STEP": "Continuer dans la file d’approbation labo",
     "COMPONENT_RANGES": "{{components}} composants · {{ranges}} plages",
@@ -5257,6 +5259,7 @@
     "RANGE_COUNT_OTHER": "{{count}} plages"
   },
   "LAB_RESULTS": {
+    "SELECT_QUALITATIVE_RESULT": "Choisir un r\u00e9sultat",
     "SAVE_CORRECTION": "Enregistrer la correction",
     "QUOTED_READ_BACK_VALUE": "« {{value}} »",
     "ALL_AGES": "Tous âges",

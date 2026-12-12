@@ -604,6 +604,9 @@ export class LabResultsComponent implements OnInit {
   }
 
   onOrderChange(orderId: string): void {
+    // A result entered for the previous order must never be carried to another test.
+    this.form.resultValue = '';
+    this.panelValues = {};
     const order = this.orders().find((o) => o.id === orderId);
     if (order) {
       this.form.patientId = order.patientId ?? '';
@@ -623,6 +626,18 @@ export class LabResultsComponent implements OnInit {
   /** The order the form is entering a result for. */
   private selectedOrder(): LabOrderResponse | undefined {
     return this.orders().find((o) => o.id === this.form.labOrderId);
+  }
+
+  qualitativeChoices(): string[] {
+    const choices = this.selectedOrder()?.labTestQualitativeChoices ?? '';
+    return [
+      ...new Set(
+        choices
+          .split(/\r?\n/u)
+          .map((value) => value.trim())
+          .filter(Boolean),
+      ),
+    ];
   }
 
   /** r63 (NFS panels): the selected test's components; empty for a single-value test. */
