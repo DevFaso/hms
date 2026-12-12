@@ -848,6 +848,36 @@ describe('Dashboard navigation & RBAC', () => {
     ]);
   });
 
+  it('keeps check-in and urgent authorization exceptions without offering blocked routine starts', () => {
+    const c = createComponent(['ROLE_IMAGING_TECHNICIAN'], ['View Dashboard', 'View Imaging']);
+    const base = {
+      status: 'ORDERED',
+      technicianMayPerform: true,
+      checkedInAt: '2026-12-12',
+      requiresAuthorization: true,
+      authorizationNumber: '  ',
+      priority: 'ROUTINE',
+    };
+    spyOn(TestBed.inject(ImagingService), 'getAllOrders').and.returnValue(
+      of([
+        { ...base, id: 'routine-blocked' },
+        { ...base, id: 'checkin', checkedInAt: null },
+        { ...base, id: 'urgent', priority: 'URGENT' },
+        { ...base, id: 'stat', priority: 'STAT' },
+        { ...base, id: 'authorized', authorizationNumber: 'PA-1' },
+        { ...base, id: 'in-progress', status: 'IN_PROGRESS' },
+      ] as any[]),
+    );
+    (c as any).loadImagingTechnicianOrders();
+    expect(c.imagingTechnicianOrders().map((o) => o.id)).toEqual([
+      'checkin',
+      'urgent',
+      'stat',
+      'authorized',
+      'in-progress',
+    ]);
+  });
+
   it('renders the imaging worklist after the dashboard finishes loading', () => {
     const c = createComponent(['ROLE_IMAGING_TECHNICIAN'], ['View Dashboard', 'View Imaging']);
     currentFixture.detectChanges();

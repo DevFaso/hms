@@ -3214,8 +3214,17 @@ export class DashboardComponent implements OnInit, OnDestroy {
             const canCheckIn =
               !order.checkedInAt &&
               (actionable.has(order.status) || order.status === 'PENDING_AUTHORIZATION');
+            const awaitsAuthorization =
+              (order.status === 'ORDERED' || order.status === 'SCHEDULED') &&
+              !!order.requiresAuthorization &&
+              !(order.authorizationNumber ?? '').trim() &&
+              order.priority !== 'URGENT' &&
+              order.priority !== 'STAT';
             return (
-              canCheckIn || (actionable.has(order.status) && order.technicianMayPerform !== false)
+              canCheckIn ||
+              (actionable.has(order.status) &&
+                order.technicianMayPerform !== false &&
+                !awaitsAuthorization)
             );
           }),
         );
