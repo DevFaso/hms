@@ -714,6 +714,22 @@ describe('AdmissionsComponent', () => {
       expect(component.staffMembers().map((s) => s.id)).toEqual(['docB']);
     });
 
+    it('refreshes an open edit time when staff hospital metadata arrives later', () => {
+      departmentLookup.getActiveDepartments.and.returnValue(of([]));
+      const hospital = new Subject<HospitalResponse>();
+      hospitalService.getMyHospitalAsResponse.and.returnValue(hospital);
+      component.ngOnInit();
+      component.openEdit(adm({ admissionDateTime: '2026-10-18T10:00:00' }));
+      expect(component.form.admissionDateTime).toBe('2026-10-18T10:00');
+      hospital.next({
+        id: 'h1',
+        name: 'Hospital',
+        effectiveTimeZone: 'America/New_York',
+      } as HospitalResponse);
+      expect(component.form.admissionDateTime).toBe('2026-10-18T06:00');
+      expect(component.form.hospitalId).toBe('h1');
+    });
+
     it('edits an existing admission', () => {
       departmentLookup.getActiveDepartments.and.returnValue(of([]));
       component.hospitals.set([

@@ -610,6 +610,19 @@ export class AdmissionsComponent implements OnInit {
   }
 
   private admissionTimeEdited = false;
+  private editingAdmissionInstant: string | null = null;
+
+  private refreshAdmissionTimeAfterHospitalLoad(): void {
+    if (!this.showModal()) return;
+    if (this.editing() && this.editingAdmissionInstant) {
+      this.form.admissionDateTime = hospitalDateTimeInput(
+        serverInstant(this.editingAdmissionInstant),
+        this.selectedHospitalTimeZone(),
+      );
+    } else if (!this.editing()) {
+      this.defaultAdmissionTime();
+    }
+  }
 
   private selectedHospitalTimeZone(hospitalId = this.form.hospitalId): string {
     return usableHospitalTimeZone(
@@ -645,14 +658,17 @@ export class AdmissionsComponent implements OnInit {
   /** ── TENANT ISOLATION: only SUPER_ADMIN may choose from all hospitals ── */
   private loadAssignedHospitals(): void {
     if (this.roleContext.isSuperAdmin()) {
-      this.hospitalService.list().subscribe((h) => this.hospitals.set(h ?? []));
+      this.hospitalService.list().subscribe((h) => {
+        this.hospitals.set(h ?? []);
+        this.refreshAdmissionTimeAfterHospitalLoad();
+      });
     } else {
       this.hospitalService.getMyHospitalAsResponse().subscribe({
         next: (h) => {
           this.hospitals.set([h]);
-          this.form.hospitalId = h.id;
+          if (!this.editing()) this.form.hospitalId = h.id;
+          this.refreshAdmissionTimeAfterHospitalLoad();
           if (this.showModal() && !this.editing()) {
-            this.defaultAdmissionTime();
             this.loadNewAdmissionBeds();
           }
           // The modal may already be open when the hospital arrives (D153).
@@ -784,6 +800,7 @@ export class AdmissionsComponent implements OnInit {
   openCreate(): void {
     if (this.saving()) return;
     this.admissionTimeEdited = false;
+    this.editingAdmissionInstant = null;
     this.form = this.emptyForm();
     if (this.midwifeAdmitsLabourOnly()) {
       this.form.admissionType = 'LABOR_DELIVERY';
@@ -847,6 +864,7 @@ export class AdmissionsComponent implements OnInit {
 
   openEdit(a: AdmissionResponse): void {
     if (this.saving()) return;
+    this.editingAdmissionInstant = a.admissionDateTime ?? null;
     // QA D1428: the room of a stay that holds a bed is that bed; it moves by assignment or transfer.
     this.editingHoldsBed.set(!!a.bedId);
     this.editingHadDepartment.set(!!a.departmentId);
