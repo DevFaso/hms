@@ -42,6 +42,7 @@ import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 
 import { currentLocale } from '../shared/i18n/app-locale';
 import { RoleLabelPipe } from '../shared/pipes/role-label.pipe';
+import { PasswordRulesComponent } from '../shared/password-rules/password-rules.component';
 import { serverInstant } from '../shared/date-utils';
 import { PatientPortalService } from '../services/patient-portal.service';
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
@@ -77,6 +78,7 @@ const PASSWORD_FIELD_IDS = ['pwdNew', 'pwdConfirm'];
     TranslateModule,
     EnumLabelPipe,
     RoleLabelPipe,
+    PasswordRulesComponent,
   ],
   templateUrl: './profile.html',
   changeDetection: ChangeDetectionStrategy.Eager,

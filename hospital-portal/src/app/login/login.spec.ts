@@ -701,7 +701,7 @@ describe('Login — bootstrap phone field (QA D906)', () => {
 });
 
 describe('Login — the lock-screen lockout notice (D2001)', () => {
-  function createWith(reason: string | null): Login {
+  function createWith(reason: string | null, forgot: string | null = null): Login {
     TestBed.configureTestingModule({
       imports: [Login, TranslateModule.forRoot()],
       providers: [
@@ -720,7 +720,12 @@ describe('Login — the lock-screen lockout notice (D2001)', () => {
         {
           provide: ActivatedRoute,
           useValue: {
-            snapshot: { queryParamMap: convertToParamMap(reason === null ? {} : { reason }) },
+            snapshot: {
+              queryParamMap: convertToParamMap({
+                ...(reason === null ? {} : { reason }),
+                ...(forgot === null ? {} : { forgot }),
+              }),
+            },
           },
         },
       ],
@@ -745,5 +750,13 @@ describe('Login — the lock-screen lockout notice (D2001)', () => {
 
   it('ignores any other reason value', () => {
     expect(createWith('expired').error).toBe('');
+  });
+
+  it('opens the forgot-password dialog for a reader sent here for a new reset link', () => {
+    expect(createWith(null, 'password').forgotPasswordMode).toBeTrue();
+    TestBed.resetTestingModule();
+    expect(createWith(null).forgotPasswordMode).toBeFalse();
+    TestBed.resetTestingModule();
+    expect(createWith(null, 'username').forgotPasswordMode).toBeFalse();
   });
 });

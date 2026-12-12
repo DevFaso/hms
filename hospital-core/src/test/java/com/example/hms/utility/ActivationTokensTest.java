@@ -18,7 +18,7 @@ class ActivationTokensTest {
         Set<String> seen = new HashSet<>();
         for (int i = 0; i < 50; i++) {
             ActivationTokens.Issued issued = ActivationTokens.issue();
-            assertThat(issued.raw()).matches("[A-Za-z0-9_-]{43}");
+            assertThat(issued.raw()).matches("[A-Za-z0-9]{43}");
             assertThat(issued.stored()).matches("[0-9a-f]{64}").isNotEqualTo(issued.raw());
             assertThat(ActivationTokens.matches(issued.stored(), issued.raw())).isTrue();
             assertThat(ActivationTokens.storedForms(issued.raw())).containsExactly(issued.stored());

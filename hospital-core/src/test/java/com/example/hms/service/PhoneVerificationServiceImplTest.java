@@ -65,7 +65,7 @@ class PhoneVerificationServiceImplTest {
         messages.addMessage("sms.phoneVerification.code", Locale.FRENCH,
             "e-Keneya : votre code de vérification est {0}. Il expire dans {1} minutes.");
         service = new PhoneVerificationServiceImpl(challengeRepository, ikoddiGateway, auditService, messages,
-            "226", 300, FIXED);
+            "226", DEFAULT_TTL_SECONDS, FIXED);
         org.mockito.Mockito.lenient().when(ikoddiGateway.sendSms(anyList(), anyString(), anyString()))
             .thenReturn(new IkoddiGateway.SmsDispatch(true, null));
         staffUserId = UUID.randomUUID();
@@ -261,13 +261,13 @@ class PhoneVerificationServiceImplTest {
         String code = codeIn(sent.body());
 
         assertThat(stale.isConsumed()).as("one active challenge per number and purpose").isTrue();
-        assertThat(sent.body()).contains("expire dans 5 minutes");
+        assertThat(sent.body()).contains("expire dans 15 minutes");
         assertThat(sent.saved().getVerificationKey())
             .startsWith(PhoneVerificationServiceImpl.LOCAL_CODE_PREFIX)
             .doesNotContain(code)
             .matches("local-sha256:[0-9a-f]{32}:[0-9a-f]{64}");
         assertThat(sent.saved().getRequestedByUserId()).isEqualTo(staffUserId);
-        assertThat(sent.saved().getExpiresAt()).isEqualTo(NOW.plusSeconds(300));
+        assertThat(sent.saved().getExpiresAt()).isEqualTo(NOW.plusSeconds(DEFAULT_TTL_SECONDS));
         verify(ikoddiGateway, never()).sendOtp(anyString(), any());
     }
 
@@ -687,7 +687,7 @@ class PhoneVerificationServiceImplTest {
 
         var view = service.requestRegistrationVerification("+22670707070", staffUserId, hospitalId);
 
-        assertThat(view.expiresAt()).isEqualTo(NOW.plusSeconds(300));
+        assertThat(view.expiresAt()).isEqualTo(NOW.plusSeconds(DEFAULT_TTL_SECONDS));
     }
 
     @Test
@@ -699,5 +699,19 @@ class PhoneVerificationServiceImplTest {
         assertThat(service.normalizePhone("22670707070")).isEqualTo("+22670707070");
         assertThatThrownBy(() -> service.normalizePhone("707"))
             .isInstanceOf(BusinessException.class);
+    }
+
+    /** 2026-12-12: a code typed from a real phone needs more than five minutes; the default is fifteen. */
+    private static final long DEFAULT_TTL_SECONDS = 900;
+
+    @Test
+    @DisplayName("the default code lifetime is 15 minutes, in the properties file and in the code's own fallback")
+    void defaultLifetimeIsFifteenMinutes() throws java.io.IOException {
+        String properties = java.nio.file.Files.readString(
+            java.nio.file.Path.of("src/main/resources/application.properties"));
+        assertThat(properties).contains("app.ikoddi.otp-ttl-seconds=${IKODDI_OTP_TTL_SECONDS:" + DEFAULT_TTL_SECONDS + "}");
+        String source = java.nio.file.Files.readString(java.nio.file.Path.of(
+            "src/main/java/com/example/hms/service/PhoneVerificationServiceImpl.java"));
+        assertThat(source).contains("${app.ikoddi.otp-ttl-seconds:" + DEFAULT_TTL_SECONDS + "}");
     }
 }

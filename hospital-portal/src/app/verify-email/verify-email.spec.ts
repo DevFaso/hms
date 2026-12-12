@@ -95,6 +95,11 @@ describe('VerifyEmailComponent — the e-mail activation link lands somewhere', 
     );
     expect(input).toBeTruthy();
     expect(fixture.componentInstance.resendEmail).toBe('a@b.c');
+    // How a texted link is opened; the page's own form sends the new one.
+    expect(text(fixture)).toContain('ACCOUNT_LINK.OPENED_ELSEWHERE_HINT');
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('[data-testid="link-hint-new-link"]'),
+    ).toBeNull();
   });
 
   it('a link with no token asks nothing of the backend and explains what is missing', () => {
@@ -102,6 +107,7 @@ describe('VerifyEmailComponent — the e-mail activation link lands somewhere', 
     httpMock.expectNone((r) => r.url === '/auth/verify-email');
     expect(fixture.componentInstance.state()).toBe('missing');
     expect(text(fixture)).toContain('VERIFY.MISSING_TITLE');
+    expect(text(fixture)).toContain('ACCOUNT_LINK.OPENED_ELSEWHERE_HINT');
   });
 
   it('resend posts the address and answers the same way whether or not it exists', () => {

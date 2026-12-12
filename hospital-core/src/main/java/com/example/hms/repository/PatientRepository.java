@@ -434,6 +434,13 @@ public interface PatientRepository extends JpaRepository<Patient, UUID>, Patient
     List<UUID> findIdsByUserId(@Param("userId") UUID userId);
 
     /**
+     * The records of one account, not narrowed to the caller's hospitals: for a change decided on the
+     * account itself (its phone), which each of its records must see ({@code PatientPrimaryPhoneService}).
+     */
+    @Query("SELECT p FROM Patient p WHERE p.user.id = :userId ORDER BY p.id")
+    List<Patient> findAllOfAccount(@Param("userId") UUID userId);
+
+    /**
      * QA D4803 (r82): whether a patient row of this account was born after {@code bornAfter} (so is younger than the
      * age that date marks). Ids and dates only: the guardian check never decrypts a name.
      */

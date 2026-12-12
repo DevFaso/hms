@@ -310,7 +310,63 @@ public class GlobalExceptionHandler {
         String detail = ex.getMostSpecificCause().getMessage();
         log.error("Data integrity violation at path {}: {}",
             logPath(request), detail, ex);
+        String taken = takenAccountIdentifier(detail);
+        if (taken != null) {
+            // D-SMS-2: the phone or the e-mail of an account, already on another one. Said on its
+            // field, in words the desk can act on; never whose account holds it.
+            String reason = ACCOUNT_EMAIL_FIELD.equals(taken)
+                ? localized("user.update.email.taken", "This email address is already in use.")
+                : localized("user.update.phone.taken", "This phone number is already used by another account.");
+            Map<String, Object> body = errorBody(HttpStatus.BAD_REQUEST, reason, request);
+            Map<String, String> fieldErrors = new LinkedHashMap<>();
+            fieldErrors.put(taken, reason);
+            body.put(FIELD_FIELD, taken);
+            body.put(FIELD_ERRORS, fieldErrors);
+            return new ResponseEntity<>(body, HttpStatus.BAD_REQUEST);
+        }
         return buildErrorResponse(HttpStatus.BAD_REQUEST, describeIntegrityViolation(detail), request);
+    }
+
+    /** The unique indexes of an account's sign-in phone and e-mail (V532, and V1_1 for the e-mail), by the field each one guards. */
+    private static final Map<String, String> ACCOUNT_IDENTIFIER_INDEXES = accountIdentifierIndexes();
+
+    private static final String ACCOUNT_PHONE_FIELD = "phoneNumber";
+    private static final String ACCOUNT_EMAIL_FIELD = "email";
+
+    private static Map<String, String> accountIdentifierIndexes() {
+        Map<String, String> indexes = new LinkedHashMap<>();
+        indexes.put("uq_user_phone_e164_bidx", ACCOUNT_PHONE_FIELD);
+        indexes.put("uq_user_email_bidx", ACCOUNT_EMAIL_FIELD);
+        indexes.put("uq_user_email", ACCOUNT_EMAIL_FIELD);
+        return indexes;
+    }
+
+    /**
+     * D-SMS-2: the field ({@code phoneNumber} or {@code email}) when the violated constraint is the unique
+     * index of an account's phone or e-mail, else null. The last line of defence behind the checks the
+     * services make first (a concurrent write, a writer that forgot the check): the answer is the same field
+     * error either way. Matched on the index name alone, so nothing of the row is read.
+     */
+    static String takenAccountIdentifier(String detail) {
+        String lower = detail == null ? "" : detail.toLowerCase(java.util.Locale.ROOT);
+        for (Map.Entry<String, String> index : ACCOUNT_IDENTIFIER_INDEXES.entrySet()) {
+            int at = lower.indexOf(index.getKey());
+            // The whole name: uq_user_email must not answer for uq_user_email_bidx's neighbours.
+            while (at >= 0) {
+                int end = at + index.getKey().length();
+                boolean wholeName = (at == 0 || !isNamePart(lower.charAt(at - 1)))
+                    && (end == lower.length() || !isNamePart(lower.charAt(end)));
+                if (wholeName) {
+                    return index.getValue();
+                }
+                at = lower.indexOf(index.getKey(), end);
+            }
+        }
+        return null;
+    }
+
+    private static boolean isNamePart(char c) {
+        return c == '_' || Character.isLetterOrDigit(c);
     }
 
     /**

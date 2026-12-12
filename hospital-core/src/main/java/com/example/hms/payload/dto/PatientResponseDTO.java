@@ -18,6 +18,23 @@ import java.util.UUID;
 @AllArgsConstructor
 @Builder
 public class PatientResponseDTO {
+
+    /**
+     * D-SMS-1: set only on the answer to a staff edit that changed the primary phone. True when the linked
+     * sign-in account now carries the number; false when the record was saved and the account kept its own
+     * ({@link #accountPhoneSyncIssue} says why, never which account).
+     */
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private Boolean accountPhoneSynced;
+
+    /**
+     * PHONE_ON_ANOTHER_ACCOUNT, STAFF_ACCOUNT, ACCOUNT_ACTIVE_VERIFY_REQUIRED, ACCOUNT_HAS_ITS_OWN_NUMBER or
+     * NOT_A_SIGN_IN_NUMBER when
+     * {@link #accountPhoneSynced} is false.
+     */
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private String accountPhoneSyncIssue;
+
     public static final UUID ZERO = UUID.fromString("00000000-0000-0000-0000-000000000000");
 
     private UUID id;

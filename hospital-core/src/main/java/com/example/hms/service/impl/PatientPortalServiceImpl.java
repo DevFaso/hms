@@ -397,7 +397,9 @@ public class PatientPortalServiceImpl implements PatientPortalService {
                                 com.example.hms.utility.PhoneNumbers.accountLookupForms(primary), patient.getUser().getId())))) {
                 throw new com.example.hms.exception.FieldBusinessException("phoneNumberPrimary", "patient.profile.phone.taken");
             }
-            patient.setPhoneNumberPrimary(primary);
+            // D-SMS-1: the record only. The sign-in phone moves through OwnAccountPhoneService, which
+            // proves the new number with a code first and then writes this same value here.
+            com.example.hms.service.PatientPrimaryPhoneService.writeRecordOnly(patient, primary);
         }
         if (dto.getPhoneNumberSecondary() != null) {
             patient.setPhoneNumberSecondary(selfServicePhone(patient, dto.getPhoneNumberSecondary(), "phoneNumberSecondary"));
@@ -2914,7 +2916,8 @@ public class PatientPortalServiceImpl implements PatientPortalService {
         boolean changed = false;
 
         if (dto.getPhoneNumber() != null && !dto.getPhoneNumber().isBlank()) {
-            patient.setPhoneNumberPrimary(dto.getPhoneNumber());
+            // D-SMS-1: the record only, as on the profile (no proof of the number here).
+            com.example.hms.service.PatientPrimaryPhoneService.writeRecordOnly(patient, dto.getPhoneNumber());
             changed = true;
         }
         if (dto.getEmail() != null && !dto.getEmail().isBlank()) {

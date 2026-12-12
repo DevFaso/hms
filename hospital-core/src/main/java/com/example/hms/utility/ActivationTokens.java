@@ -3,14 +3,12 @@ package com.example.hms.utility;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.security.SecureRandom;
-import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.regex.Pattern;
 
 /**
- * The token of an e-mailed activation link. The link carries the token alone (no address), so the token is the
+ * The token of an activation link. The link carries the token alone (no address), so the token is the
  * whole proof: 256 random bits, and only its SHA-256 is stored, as for a password-reset token. It stays single
  * use (cleared at activation) and short-lived (the expiry stamped beside it).
  *
@@ -19,7 +17,6 @@ import java.util.regex.Pattern;
  */
 public final class ActivationTokens {
 
-    private static final SecureRandom RANDOM = new SecureRandom();
     private static final Pattern LEGACY = Pattern.compile(
         "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
 
@@ -35,9 +32,8 @@ public final class ActivationTokens {
     }
 
     public static Issued issue() {
-        byte[] bytes = new byte[32];
-        RANDOM.nextBytes(bytes);
-        String raw = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        // D-SMS-5: digits and letters only (LinkTokens), whichever channel carries the link.
+        String raw = LinkTokens.random();
         return new Issued(raw, sha256Hex(raw));
     }
 

@@ -186,6 +186,31 @@ class AccountLifecycleSecurityIT extends BaseIT {
     }
 
     @Test
+    void aResetRefusesTheCurrentAndThePreviousPasswordOnTheFieldAndLeavesTheLinkUsable() throws Exception {
+        User user = account(false);
+        String raw = requestLink(user, false, ResetRoute.CURRENT);
+
+        // The current password again: refused on its field, in words, and the link is not spent.
+        confirm(raw, PASSWORD).andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.field").value("newPassword"))
+            .andExpect(jsonPath("$.fieldErrors.newPassword").isNotEmpty());
+        assertThat(resets.findByTokenHash(hash(raw)).orElseThrow().getConsumedAt()).isNull();
+        login(user, PASSWORD);
+
+        // Another password with the SAME link is accepted.
+        confirm(raw, REPLACEMENT).andExpect(status().isNoContent());
+        login(user, REPLACEMENT);
+
+        // The password that was just replaced does not come back at the next reset.
+        org.mockito.Mockito.clearInvocations(email);
+        String second = requestLink(user, false, ResetRoute.CURRENT);
+        confirm(second, PASSWORD).andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.field").value("newPassword"));
+        assertThat(resets.findByTokenHash(hash(second)).orElseThrow().getConsumedAt()).isNull();
+        assertThat(encoder.matches(REPLACEMENT, users.findById(user.getId()).orElseThrow().getPasswordHash())).isTrue();
+    }
+
+    @Test
     void expiredAndUnknownResetLinksDoNotChangeCredentialsOrConsumeAnIssuedLink() throws Exception {
         User user = account(false);
         String raw = requestLink(user, false);

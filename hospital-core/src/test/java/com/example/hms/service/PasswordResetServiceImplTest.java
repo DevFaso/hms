@@ -39,6 +39,7 @@ class PasswordResetServiceImplTest {
     @Mock private PasswordResetTokenRepository tokenRepository;
     @Mock private EmailService emailService;
     @Mock private PasswordEncoder passwordEncoder;
+    @Mock private PasswordHistoryService passwordHistoryService;
     @Mock private com.example.hms.security.LoginAttemptService loginAttemptService;
     @Mock private AuditEventLogService auditEventLogService;
     @Mock private SmsService smsService;
@@ -56,6 +57,12 @@ class PasswordResetServiceImplTest {
 
     @BeforeEach
     void setUp() {
+        // The shared helper, as it behaves for an acceptable password: hashes it and sets it on the account.
+        org.mockito.Mockito.lenient().doAnswer(invocation -> {
+            User holder = invocation.getArgument(1);
+            holder.setPasswordHash(passwordEncoder.encode(invocation.getArgument(2)));
+            return null;
+        }).when(passwordHistoryService).choose(any(), any(), any());
         userId = UUID.randomUUID();
         user = new User();
         user.setId(userId);
@@ -435,6 +442,52 @@ class PasswordResetServiceImplTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("D-SMS-5: a reset token is letters and digits only, whichever channel carries the link")
+    void dSms5_aResetTokenIsLettersAndDigitsOnly() {
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (int i = 0; i < 500; i++) {
+            String token = PasswordResetServiceImpl.generateRawToken();
+            assertThat(token).matches("[A-Za-z0-9]{43}");
+            seen.add(token);
+        }
+        assertThat(seen).hasSize(500);
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("D-SMS-5: the link the SMS carries ends with the token, and the token's hash is what is stored")
+    void dSms5_theTextedLinkCarriesTheStoredToken() {
+        phoneOnly();
+        when(userRepository.findByPhoneNumber("+22670202020")).thenReturn(Optional.of(user));
+        smsTransport(true);
+        smsBody();
+
+        service.requestResetByPhone("70 20 20 20", Locale.FRENCH, "127.0.0.1");
+
+        ArgumentCaptor<Object[]> arguments = ArgumentCaptor.forClass(Object[].class);
+        verify(messageSource).getMessage(eq("sms.passwordReset.link"), arguments.capture(), any(Locale.class));
+        String link = (String) arguments.getValue()[0];
+        assertThat(link).matches(".*/reset-password#token=[A-Za-z0-9]{43}");
+        ArgumentCaptor<PasswordResetToken> stored = ArgumentCaptor.forClass(PasswordResetToken.class);
+        verify(tokenRepository).save(stored.capture());
+        assertThat(stored.getValue().getTokenHash()).isEqualTo(hashOf(link.substring(link.indexOf('=') + 1)));
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("D-SMS-5: a link issued before, with - and _ in its token, still works until it expires")
+    void dSms5_anOlderTokenStillConfirms() {
+        String rawToken = "q3-Zx_9aB-cD_eF0gH1iJ2kL3mN4oP5qR6sT7uV8wX9";
+        PasswordResetToken resetToken = PasswordResetToken.builder()
+            .user(user).tokenHash(hashOf(rawToken)).expiration(NOW.plusHours(1)).build();
+        when(tokenRepository.findByTokenHash(hashOf(rawToken))).thenReturn(Optional.of(resetToken));
+        when(passwordEncoder.encode("newPassword")).thenReturn("encodedPwd");
+
+        service.confirmReset(rawToken, "newPassword");
+
+        assertThat(user.getPasswordHash()).isEqualTo("encodedPwd");
+        assertThat(resetToken.getConsumedAt()).isNotNull();
+    }
+
+    @Test
     void confirmReset_success() {
         String rawToken = "abcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890";
         PasswordResetToken resetToken = PasswordResetToken.builder()
@@ -628,6 +681,40 @@ class PasswordResetServiceImplTest {
             .isInstanceOf(com.example.hms.exception.BusinessException.class)
             .extracting("messageKey").isEqualTo(PasswordResetServiceImpl.TOKEN_INVALID);
         verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void confirmReset_aRecentlyUsedPassword_isRefusedOnTheFieldAndTheLinkStaysUnspent() {
+        String rawToken = "abcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890";
+        PasswordResetToken resetToken = PasswordResetToken.builder()
+            .user(user)
+            .tokenHash(hashOf(rawToken))
+            .expiration(NOW.plusHours(1))
+            .build();
+        when(tokenRepository.findByTokenHash(hashOf(rawToken))).thenReturn(Optional.of(resetToken));
+        doThrow(new com.example.hms.exception.FieldBusinessException(
+                "newPassword", PasswordHistoryService.REUSED_KEY))
+            .when(passwordHistoryService).choose("newPassword", user, "newPassword");
+
+        assertThatThrownBy(() -> service.confirmReset(rawToken, "newPassword"))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .extracting("field", "messageKey").containsExactly("newPassword", "auth.password.reused");
+
+        // The holder may try another password with the same link.
+        assertThat(resetToken.getConsumedAt()).isNull();
+        verify(userRepository, never()).save(any());
+        verify(userRepository, never()).purgeMobileDevices(any());
+        verify(tokenRepository, never()).save(any());
+    }
+
+    @Test
+    void confirmReset_anUnknownLinkNeverReachesTheHistoryCheck() {
+        when(tokenRepository.findByTokenHash(any())).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.confirmReset("unknown", "newPassword"))
+            .extracting("messageKey").isEqualTo(PasswordResetServiceImpl.TOKEN_INVALID);
+
+        org.mockito.Mockito.verifyNoInteractions(passwordHistoryService);
     }
 
     @Test

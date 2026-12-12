@@ -27,13 +27,104 @@ class PasswordHistoryServiceTest {
     @Mock
     private PasswordEncoder passwordEncoder;
 
+    @Mock
+    private AuditEventLogService auditEventLogService;
+
     private PasswordHistoryService service;
 
     private final UUID userId = UUID.randomUUID();
 
     @BeforeEach
     void setUp() {
-        service = new PasswordHistoryService(repository, passwordEncoder);
+        service = new PasswordHistoryService(repository, passwordEncoder, auditEventLogService);
+    }
+
+    private com.example.hms.model.User holder(String currentHash) {
+        com.example.hms.model.User user = new com.example.hms.model.User();
+        user.setId(userId);
+        user.setPasswordHash(currentHash);
+        return user;
+    }
+
+    @Test
+    void choose_refusesTheCurrentPasswordOnTheField_auditsAndWritesNothing() {
+        com.example.hms.model.User user = holder("current-hash");
+        when(passwordEncoder.matches("Same#Pass2026", "current-hash")).thenReturn(true);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.choose("newPassword", user, "Same#Pass2026"))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .extracting("field", "messageKey").containsExactly("newPassword", "auth.password.reused");
+
+        assertThat(user.getPasswordHash()).isEqualTo("current-hash");
+        verify(repository, never()).save(any());
+        ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> audit =
+            ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
+        verify(auditEventLogService).logEvent(audit.capture());
+        assertThat(audit.getValue().getEventType())
+            .isEqualTo(com.example.hms.enums.AuditEventType.PASSWORD_HISTORY_VIOLATION);
+        assertThat(audit.getValue().getUserId()).isEqualTo(userId);
+        assertThat(String.valueOf(audit.getValue())).doesNotContain("Same#Pass2026");
+    }
+
+    @Test
+    void choose_refusesOneOfTheLastFive() {
+        com.example.hms.model.User user = holder("current-hash");
+        when(repository.findByUserIdOrderByCreatedAtDesc(userId)).thenReturn(List.of(
+            PasswordHistory.builder().userId(userId).passwordHash("older-hash").build()));
+        when(passwordEncoder.matches("Older#Pass2025", "current-hash")).thenReturn(false);
+        when(passwordEncoder.matches("Older#Pass2025", "older-hash")).thenReturn(true);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.choose("newPassword", user, "Older#Pass2025"))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class);
+
+        assertThat(user.getPasswordHash()).isEqualTo("current-hash");
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void choose_setsTheHashAndRemembersItAndThePasswordItReplaces() {
+        com.example.hms.model.User user = holder("current-hash");
+        when(repository.findByUserIdOrderByCreatedAtDesc(userId)).thenReturn(List.of());
+        when(passwordEncoder.encode("Fresh#Pass2026")).thenReturn("fresh-hash");
+
+        service.choose("newPassword", user, "Fresh#Pass2026");
+
+        assertThat(user.getPasswordHash()).isEqualTo("fresh-hash");
+        ArgumentCaptor<PasswordHistory> rows = ArgumentCaptor.forClass(PasswordHistory.class);
+        verify(repository, times(2)).save(rows.capture());
+        // The outgoing password first (it was the holder's own and not yet remembered), then the new one.
+        assertThat(rows.getAllValues()).extracting(PasswordHistory::getPasswordHash)
+            .containsExactly("current-hash", "fresh-hash");
+        verifyNoInteractions(auditEventLogService);
+    }
+
+    @Test
+    void choose_neverRemembersATemporaryPassword() {
+        com.example.hms.model.User user = holder("temporary-hash");
+        user.setForcePasswordChange(true);
+        when(repository.findByUserIdOrderByCreatedAtDesc(userId)).thenReturn(List.of());
+        when(passwordEncoder.encode("Fresh#Pass2026")).thenReturn("fresh-hash");
+
+        service.choose("newPassword", user, "Fresh#Pass2026");
+
+        ArgumentCaptor<PasswordHistory> rows = ArgumentCaptor.forClass(PasswordHistory.class);
+        verify(repository).save(rows.capture());
+        assertThat(rows.getValue().getPasswordHash()).isEqualTo("fresh-hash");
+    }
+
+    @Test
+    void aNewAccountsFirstPasswordIsHashedAndRemembered() {
+        com.example.hms.model.User fresh = new com.example.hms.model.User();
+        when(passwordEncoder.encode("First#Pass2026")).thenReturn("first-hash");
+        when(repository.findByUserIdOrderByCreatedAtDesc(userId)).thenReturn(List.of());
+
+        service.startWith(fresh, "First#Pass2026");
+        service.rememberFirst(userId, fresh.getPasswordHash());
+
+        assertThat(fresh.getPasswordHash()).isEqualTo("first-hash");
+        ArgumentCaptor<PasswordHistory> row = ArgumentCaptor.forClass(PasswordHistory.class);
+        verify(repository).save(row.capture());
+        assertThat(row.getValue().getPasswordHash()).isEqualTo("first-hash");
     }
 
     @Test

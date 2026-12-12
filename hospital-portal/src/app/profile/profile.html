@@ -667,9 +667,11 @@
                       autocomplete="new-password"
                       minlength="8"
                       class="form-control"
+                      aria-describedby="profilePasswordRules"
                       [ngModel]="pwdNew()"
                       (ngModelChange)="pwdNew.set($event)"
                     />
+                    <app-password-rules [password]="pwdNew()" rulesId="profilePasswordRules" />
                   </div>
                   <div class="form-group">
                     <label for="pwdConfirm">{{ 'PROFILE.CONFIRM_PASSWORD' | translate }} *</label>
