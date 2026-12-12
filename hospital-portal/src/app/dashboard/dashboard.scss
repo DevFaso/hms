@@ -3503,6 +3503,6 @@ $shadow-md:
   }
 }
 
-[data-testid="dashboard-stock-tiles"] .nurse-workflow-tiles {
+[data-testid='dashboard-stock-tiles'] .nurse-workflow-tiles {
   grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
 }
