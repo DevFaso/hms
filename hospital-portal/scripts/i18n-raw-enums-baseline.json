@@ -10,6 +10,7 @@
     "Nursing workboard department/clinician options are Department.name and Staff.fullName free text, traced through NurseTaskServiceImpl.toWorkboardCard; neither is an enum.",
     "QA r82 D5154: entry.refusalReason is MedicationCatalogVersion.decisionReason of a refused proposal, free text the refusing approver typed (as version.decisionReason); not an enum.",
     "Tracker department options are Department.name free text, traced through PatientTrackerMapper.departmentName; not an enum.",
+    "Dashboard imaging order studyType is clinician-editable free text, as in the existing imaging studyType pins.",
     "Result evolution unit options are LabResult.resultUnit / LabResultTrendPointDTO.resultUnit: free-text measurement-unit String fields, not enum codes. Preserve the exact recorded unit for series separation.",
     "Visit summary sections (2026-11-12): allergy reaction, prescription frequency and the family-history relationship are free text a clinician typed, as on the chart pages pinned above."
   ],
@@ -83,6 +84,7 @@
     "src/app/imaging/imaging-images/imaging-images.component.html::w.withdrawalReason",
     "src/app/imaging/imaging.html::d.studyType",
     "src/app/imaging/imaging.html::h.statusReason",
+    "src/app/dashboard/dashboard.html::order.studyType",
     "src/app/imaging/imaging.html::o.studyType",
     "src/app/imaging/imaging.html::ord.contrastType",
     "src/app/imaging/imaging.html::ord.studyType",
