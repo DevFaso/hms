@@ -1587,6 +1587,7 @@
     "TOAST_RELEASE_FAILED": "Le renouvellement n’a pas pu être libéré."
   },
   "ADMISSIONS": {
+    "INVALID_HOSPITAL_TIME": "Cette date et cette heure sont invalides dans le fuseau horaire de l’hôpital. Choisissez une autre heure.",
     "ROOM_BED_HELD_HINT": "La chambre suit le lit occupé par ce séjour. Pour déplacer le patient, attribuez un autre lit ou demandez un transfert.",
     "SET_AT_ADMISSION_HINT": "Le patient, l’établissement, le clinicien admettant, le type et l’heure d’admission constituent l’enregistrement de l’admission : ils ne se modifient plus une fois le patient admis.",
     "ACUITY": "Gravité",

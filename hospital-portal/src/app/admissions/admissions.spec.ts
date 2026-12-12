@@ -562,7 +562,23 @@ describe('AdmissionsComponent', () => {
       admissionService.create.and.returnValue(of(adm()));
       component.submitForm();
       const sent = admissionService.create.calls.mostRecent().args[0];
-      expect(sent.admissionDateTime).toBe(new Date('2026-10-23T07:48').toISOString().slice(0, 19));
+      expect(sent.admissionDateTime).toBe('2026-10-23T07:48:00');
+    });
+
+    it('defaults and submits the admission time in the selected hospital zone', () => {
+      departmentLookup.getActiveDepartments.and.returnValue(of([]));
+      component.ngOnInit();
+      component.hospitals.set([
+        { id: 'h1', effectiveTimeZone: 'America/New_York' } as HospitalResponse,
+      ]);
+      component.openCreate();
+      expect(component.form.admissionDateTime).toBeTruthy();
+      component.form.admissionDateTime = '2026-12-12T09:15';
+      admissionService.create.and.returnValue(of(adm()));
+      component.submitForm();
+      expect(admissionService.create.calls.mostRecent().args[0].admissionDateTime).toBe(
+        '2026-12-12T14:15:00',
+      );
     });
 
     // QA D918: the physicians were loaded once for the home hospital, so a stay

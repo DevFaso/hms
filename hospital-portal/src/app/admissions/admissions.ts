@@ -1,3 +1,5 @@
+import { hospitalDateTimeInput, hospitalDateTimeToServer } from '../shared/hospital-wall-time';
+import { usableHospitalTimeZone } from '../shared/hospital-time-zone.service';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { PersonNamePipe } from '../shared/pipes/person-name.pipe';
 import { PluralKeyPipe } from '../shared/pipes/plural-key.pipe';
@@ -44,12 +46,7 @@ import {
 } from '../services/order-set.service';
 import { HospitalScopeChipComponent } from '../shared/hospital-scope-chip/hospital-scope-chip.component';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
-import {
-  fromServerDateTime,
-  serverInstant,
-  toLocalInputValue,
-  toServerDateTime,
-} from '../shared/date-utils';
+import { fromServerDateTime, serverInstant, toLocalInputValue } from '../shared/date-utils';
 import { BedService, BedResponse } from '../services/bed.service';
 import { DischargeService, DischargeSummary } from '../services/discharge.service';
 import { PrescriptionService, PrescriptionResponse } from '../services/prescription.service';
@@ -574,6 +571,27 @@ export class AdmissionsComponent implements OnInit {
     this.initPatientSearch();
   }
 
+  private admissionTimeEdited = false;
+
+  private selectedHospitalTimeZone(): string {
+    return usableHospitalTimeZone(
+      this.hospitals().find((h) => h.id === this.form.hospitalId)?.effectiveTimeZone,
+    );
+  }
+
+  private defaultAdmissionTime(): void {
+    if (this.form.hospitalId && !this.admissionTimeEdited) {
+      this.form.admissionDateTime = hospitalDateTimeInput(
+        new Date(),
+        this.selectedHospitalTimeZone(),
+      );
+    }
+  }
+
+  markAdmissionTimeEdited(): void {
+    this.admissionTimeEdited = true;
+  }
+
   emptyForm(): AdmissionRequest {
     return {
       patientId: '',
@@ -595,6 +613,7 @@ export class AdmissionsComponent implements OnInit {
         next: (h) => {
           this.hospitals.set([h]);
           this.form.hospitalId = h.id;
+          if (this.showModal() && !this.editing()) this.defaultAdmissionTime();
           // The modal may already be open when the hospital arrives (D153).
           if (this.showModal() && !this.editing()) this.loadDepartmentsFor(h.id);
         },
@@ -671,6 +690,7 @@ export class AdmissionsComponent implements OnInit {
   // ── Department derivation ──
   onHospitalChange(hospitalId: string): void {
     this.form.hospitalId = hospitalId;
+    this.defaultAdmissionTime();
     this.form.departmentId = undefined;
     // QA D918: a physician of the previous hospital is refused at this one.
     this.form.admittingProviderId = '';
@@ -718,6 +738,7 @@ export class AdmissionsComponent implements OnInit {
   }
 
   openCreate(): void {
+    this.admissionTimeEdited = false;
     this.form = this.emptyForm();
     if (this.midwifeAdmitsLabourOnly()) {
       this.form.admissionType = 'LABOR_DELIVERY';
@@ -736,6 +757,7 @@ export class AdmissionsComponent implements OnInit {
     // QA D153: a single-hospital user never picks a hospital, so the
     // (change) that loads the departments never fired and the list stayed
     // empty. Load them for whatever hospital the form already carries.
+    this.defaultAdmissionTime();
     this.loadDepartmentsFor(this.form.hospitalId);
     this.loadStaffFor(this.form.hospitalId);
     this.showModal.set(true);
@@ -814,14 +836,20 @@ export class AdmissionsComponent implements OnInit {
   }
 
   submitForm(): void {
+    let admissionDateTime = this.form.admissionDateTime;
+    try {
+      if (!this.editing() && admissionDateTime) {
+        admissionDateTime = hospitalDateTimeToServer(
+          admissionDateTime,
+          this.selectedHospitalTimeZone(),
+        );
+      }
+    } catch {
+      this.toast.error(this.translate.instant('ADMISSIONS.INVALID_HOSPITAL_TIME'));
+      return;
+    }
     this.saving.set(true);
-    // QA D622: datetime-local is the user's wall clock; the API stores the UTC one.
-    const payload: AdmissionRequest = {
-      ...this.form,
-      admissionDateTime: this.form.admissionDateTime
-        ? toServerDateTime(this.form.admissionDateTime)
-        : this.form.admissionDateTime,
-    };
+    const payload: AdmissionRequest = { ...this.form, admissionDateTime };
     const op = this.editing()
       ? this.admissionService.update(this.editingId()!, this.updatePayload())
       : this.admissionService.create(payload);
