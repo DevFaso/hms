@@ -959,4 +959,51 @@ class InvoiceCoverageServiceTest {
         assertThat(typedWidal.getPayerShareAmount()).isEqualByComparingTo("0");
         assertThat(pickedNfs.getPayerShareAmount()).isEqualByComparingTo("3000");
     }
+
+    @Test
+    @DisplayName("QA R97-14: a pharmacy fill is quoted under the medicine category, so the plan's rule for it applies")
+    void r97_14_aPharmacyFillTakesThePlanRuleForMedicines() {
+        UUID patientId = invoice.getPatient().getId();
+        LocalDate day = LocalDate.of(2026, 12, 12);
+        // MUT-TEST-A 75 %: « Autre (médicaments, consommables, frais) » excluded.
+        PayerPlanTerms mut = PayerPlanTerms.builder().hospitalId(HOSPITAL_A).planId(plan.getId())
+            .defaultCoveragePercent(75).effectiveFrom(LocalDate.of(2026, 1, 1)).build();
+        PayerPlanRule otherExcluded = PayerPlanRule.builder().hospitalId(HOSPITAL_A).planId(plan.getId())
+            .category(PriceListCategory.OTHER_SERVICE).excluded(true).effectiveFrom(LocalDate.of(2026, 1, 1))
+            .build();
+        when(terms.findByPlanIdAndHospitalIdOrderByEffectiveFromAscCreatedAtAsc(plan.getId(), HOSPITAL_A))
+            .thenReturn(List.of(mut));
+        when(rules.findByPlanIdAndHospitalIdOrderByEffectiveFromAscCreatedAtAsc(plan.getId(), HOSPITAL_A))
+            .thenReturn(List.of(otherExcluded));
+
+        // 450 F of paracetamol: 337 F were billed to the mutuelle at its default rate.
+        InvoiceCoverageService.CoverageQuote excluded = service.quoteForPrescription(patientId, HOSPITAL_A, day,
+            new BigDecimal("450"), UUID.randomUUID()).orElseThrow();
+        assertThat(excluded.payerShare()).isEqualByComparingTo("0");
+        assertThat(excluded.patientShare()).isEqualByComparingTo("450");
+        assertThat(service.quoteForRecordedPrescription(patientId, HOSPITAL_A, day, new BigDecimal("450"),
+            UUID.randomUUID()).orElseThrow().payerShare()).isEqualByComparingTo("0");
+
+        // A rate on the category is the rate of the fill; with no rule for medicines the default rate stays.
+        PayerPlanRule otherAtForty = PayerPlanRule.builder().hospitalId(HOSPITAL_A).planId(plan.getId())
+            .category(PriceListCategory.OTHER_SERVICE).coveragePercent(40).effectiveFrom(LocalDate.of(2026, 1, 1))
+            .build();
+        when(rules.findByPlanIdAndHospitalIdOrderByEffectiveFromAscCreatedAtAsc(plan.getId(), HOSPITAL_A))
+            .thenReturn(List.of(otherAtForty));
+        assertThat(service.quoteForPrescription(patientId, HOSPITAL_A, day, new BigDecimal("450"),
+            UUID.randomUUID()).orElseThrow().payerShare()).isEqualByComparingTo("180");
+        when(rules.findByPlanIdAndHospitalIdOrderByEffectiveFromAscCreatedAtAsc(plan.getId(), HOSPITAL_A))
+            .thenReturn(List.of());
+        assertThat(service.quoteForPrescription(patientId, HOSPITAL_A, day, new BigDecimal("450"),
+            UUID.randomUUID()).orElseThrow().payerShare()).isEqualByComparingTo("337");
+    }
+
+    @Test
+    @DisplayName("QA R97-14: a quote with no category fails closed, as an invoice line with none does")
+    void r97_14_aQuoteWithNoCategoryIsNeverCovered() {
+        UUID patientId = invoice.getPatient().getId();
+
+        assertThat(service.quote(patientId, HOSPITAL_A, LocalDate.of(2026, 11, 22), new BigDecimal("2000"), null,
+            null)).hasValueSatisfying(quote -> assertThat(quote.payerShare()).isEqualByComparingTo("0"));
+    }
 }

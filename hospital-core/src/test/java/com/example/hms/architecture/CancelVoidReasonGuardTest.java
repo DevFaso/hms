@@ -657,6 +657,8 @@ class CancelVoidReasonGuardTest {
             "KNOWN GAP (D1241 class, standing debt): platform-operator delete (SUPER_ADMIN only); clinicians discontinue with a reason");
         DELETE_PROOFS.put("DELETE /primary-care/{pcpId}",
             "KNOWN GAP (D1241 class, standing debt): admin removes a primary-care link with no reason");
+        DELETE_PROOFS.put("DELETE /reception/patients/{patientId}/self-pay",
+            "NOT A CLINICAL RECORD: the desk withdraws a self-pay declaration; the act itself is audited");
         DELETE_PROOFS.put("DELETE /registrations/{id}",
             "KNOWN GAP (D1241 class, standing debt): the desk deregisters a patient with no reason");
         DELETE_PROOFS.put("DELETE /roles/{id}",

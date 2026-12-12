@@ -168,6 +168,42 @@
           </span>
         </div>
 
+        <!-- QA R97-01: a patient with no insurance by choice is recorded as paying for their own
+             care: no insurance problem, shown here, and withdrawn the same way. -->
+        @if (s.insurance.selfPay) {
+          <div class="snap-field" data-testid="snapshot-self-pay">
+            <span class="field-label">{{ 'R97.SELF_PAY.LABEL' | translate }}</span>
+            <span class="field-val">
+              <span class="badge-yes">{{ 'R97.SELF_PAY.CHIP' | translate }}</span>
+              @if (s.insurance.selfPayDeclaredAt) {
+                · {{ s.insurance.selfPayDeclaredAt | serverTime | dateTime: 'date' }}
+              }
+            </span>
+          </div>
+          <button
+            type="button"
+            class="btn-secondary-sm"
+            data-testid="snapshot-self-pay-withdraw"
+            [disabled]="selfPaySaving()"
+            (click)="setSelfPay(false)"
+          >
+            {{ 'R97.SELF_PAY.WITHDRAW' | translate }}
+          </button>
+        } @else if (!s.insurance.hasActiveCoverage) {
+          <p class="snap-hint" data-testid="snapshot-self-pay-hint">
+            {{ 'R97.SELF_PAY.HINT' | translate }}
+          </p>
+          <button
+            type="button"
+            class="btn-secondary-sm"
+            data-testid="snapshot-self-pay-declare"
+            [disabled]="selfPaySaving()"
+            (click)="setSelfPay(true)"
+          >
+            {{ 'R97.SELF_PAY.DECLARE' | translate }}
+          </button>
+        }
+
         <!-- MVP 11: Eligibility attestation badge + button -->
         @if (s.insurance.verifiedAt) {
           <div class="snap-field">

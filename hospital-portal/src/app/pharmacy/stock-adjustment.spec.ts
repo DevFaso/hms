@@ -1,3 +1,4 @@
+import { countUnit } from '../shared/pipes/count-unit.pipe';
 import { AuthService } from '../auth/auth.service';
 import { TestBed } from '@angular/core/testing';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
@@ -311,6 +312,39 @@ describe('StockAdjustmentComponent (D82 / D108)', () => {
     expect(c.signedQuantity({ transactionType: 'ADJUSTMENT', quantity: -1 } as never)).toBe('-1');
     expect(c.signedQuantity({ transactionType: 'ADJUSTMENT', quantity: 4 } as never)).toBe('+4');
     expect(c.signedQuantity({ transactionType: 'DISPENSE', quantity: 2 } as never)).toBe('-2');
+  });
+
+  it('QA R97-35: a pack conversion reads as a conversion of packs to units, never an adjustment of +900', () => {
+    const c = create();
+    const translate = TestBed.inject(TranslateService);
+    const instant = spyOn(translate, 'instant').and.callThrough();
+    const conversion = {
+      transactionType: 'CONVERSION',
+      quantity: 900,
+      unit: 'comprimé',
+      reason: 'Stock reçu en plaquettes',
+      conversionPacks: 100,
+      conversionPackUnit: 'plaquette',
+      conversionPerPack: 10,
+      conversionUnit: 'comprimé',
+    } as never;
+
+    expect(c.quantityLabel(conversion)).toBe('R97.STOCK.CONVERSION_QUANTITY');
+    const quantity = instant.calls.mostRecent().args[1] as { packs: string; units: string };
+    expect(quantity.packs).toContain('100');
+    expect(quantity.units).toContain('1000');
+    expect(c.reasonLabel(conversion)).toBe('R97.STOCK.CONVERSION_REASON');
+    expect(instant.calls.mostRecent().args[1]).toEqual({
+      pack: countUnit(1, 'plaquette'),
+      content: countUnit(10, 'comprimé'),
+      reason: 'Stock reçu en plaquettes',
+    });
+    expect(c.getTypeClass('CONVERSION')).toBe('tx-neutral');
+    expect(c.transactionTypes).toContain('CONVERSION');
+    // An adjustment somebody typed keeps its sign and its quantity.
+    expect(c.quantityLabel({ transactionType: 'ADJUSTMENT', quantity: 900 } as never)).toContain(
+      '+900',
+    );
   });
 
   it('QA D227: shows ledger reasons translated, with no raw code or prescription id', () => {

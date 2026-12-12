@@ -39,6 +39,8 @@ import { refusalReason } from '../../shared/refusal-reason';
 export class PatientSnapshotDrawerComponent implements OnChanges {
   @Input() patientId: string | null = null;
   @Output() panelClosed = new EventEmitter<void>();
+  /** QA R97-01: the self-pay declaration changed; the desk's insurance-problem lists are stale. */
+  @Output() selfPayChanged = new EventEmitter<void>();
 
   private readonly receptionService = inject(ReceptionService);
   private readonly toast = inject(ToastService);
@@ -71,6 +73,36 @@ export class PatientSnapshotDrawerComponent implements OnChanges {
       error: () => {
         this.error.set(this.translate.instant('RECEPTION.LOAD_SNAPSHOT_FAILED'));
         this.loading.set(false);
+      },
+    });
+  }
+
+  /** QA R97-01: a declaration is being saved. */
+  selfPaySaving = signal(false);
+
+  /**
+   * QA R97-01: « Sans assurance (paie lui-même) ». Declared, the patient leaves the insurance-problem
+   * worklist; withdrawn, they are listed again. The server audits both.
+   */
+  setSelfPay(declared: boolean): void {
+    const patientId = this.patientId;
+    if (!patientId || this.selfPaySaving()) return;
+    this.selfPaySaving.set(true);
+    const call = declared
+      ? this.receptionService.declareSelfPay(patientId)
+      : this.receptionService.withdrawSelfPay(patientId);
+    call.subscribe({
+      next: () => {
+        this.selfPaySaving.set(false);
+        this.toast.success(
+          this.translate.instant(declared ? 'R97.SELF_PAY.DECLARED' : 'R97.SELF_PAY.WITHDRAWN'),
+        );
+        this.selfPayChanged.emit();
+        this.loadSnapshot(patientId);
+      },
+      error: (err: unknown) => {
+        this.selfPaySaving.set(false);
+        this.toast.error(refusalReason(err) ?? this.translate.instant('R97.SELF_PAY.FAILED'));
       },
     });
   }

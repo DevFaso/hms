@@ -204,6 +204,68 @@ class PharmacyReconciliationServiceTest {
         return d;
     }
 
+    /** A movement of the day on the paracetamol lot, written at {@code at}. */
+    private StockTransaction movement(StockTransactionType type, String quantity, String reason, LocalDateTime at) {
+        StockTransaction row = StockTransaction.builder().inventoryItem(paracetamol).stockLot(lot)
+                .transactionType(type).quantity(new BigDecimal(quantity)).reason(reason).build();
+        row.setCreatedAt(at);
+        movements.add(row);
+        return row;
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest(name = "a conversion written as {0}")
+    @org.junit.jupiter.params.provider.EnumSource(value = StockTransactionType.class,
+            names = {"CONVERSION", "ADJUSTMENT"})
+    @DisplayName("QA R97-35: 100 packs of 10 received then converted read 1 000 tablets received and nothing adjusted")
+    void aPackConversionIsNeitherAReceiptShortfallNorAnAdjustment(StockTransactionType writtenAs) {
+        // 100 blister packs received at 08:00, converted to 1 000 tablets at 09:00, 18 tablets dispensed at 10:00.
+        movement(StockTransactionType.RECEIPT, "100", null, DAY.atTime(8, 0));
+        movement(writtenAs, "900", PackConversionMovement.reasonOf("plaquette", 10, "comprimé", "Stock en plaquettes"),
+                DAY.atTime(9, 0));
+        Dispense fill = fill("18", true, true);
+        fill.setCreatedAt(DAY.atTime(10, 0));
+
+        PharmacyReconciliationDTO day = service.daily(pharmacy.getId(), DAY);
+
+        assertThat(day.getStock()).singleElement().satisfies(line -> {
+            assertThat(line.getReceived()).as("received, in the unit the line reports").isEqualByComparingTo("1000");
+            assertThat(line.getAdjusted()).as("a conversion adjusts nothing").isEqualByComparingTo("0");
+            assertThat(line.getDispensedMoved()).isEqualByComparingTo("18");
+            assertThat(line.getDispensedRecorded()).isEqualByComparingTo("18");
+            assertThat(line.getConvertedFromUnit()).isEqualTo("plaquette");
+            assertThat(line.getConvertedPerPack()).isEqualTo(10);
+            assertThat(line.isDifference()).isFalse();
+        });
+    }
+
+    @Test
+    @DisplayName("QA R97-35: a fill made in packs before the conversion still matches its movement, both restated")
+    void aFillMadeBeforeTheConversionIsRestatedWithItsMovement() {
+        Dispense early = fill("2", true, true);
+        early.setCreatedAt(DAY.atTime(8, 30));
+        movements.get(movements.size() - 1).setCreatedAt(DAY.atTime(8, 30));
+        movement(StockTransactionType.CONVERSION, "882",
+                PackConversionMovement.reasonOf("plaquette", 10, "comprimé", "Stock en plaquettes"), DAY.atTime(9, 0));
+
+        PharmacyReconciliationDTO day = service.daily(pharmacy.getId(), DAY);
+
+        assertThat(day.getDifferences()).isEmpty();
+        assertThat(day.getStock()).singleElement().satisfies(line -> {
+            assertThat(line.getDispensedMoved()).isEqualByComparingTo("20");
+            assertThat(line.getDispensedRecorded()).isEqualByComparingTo("20");
+            assertThat(line.getAdjusted()).isEqualByComparingTo("0");
+        });
+    }
+
+    @Test
+    @DisplayName("QA R97-35: an adjustment somebody typed stays an adjustment")
+    void aTypedAdjustmentStaysAnAdjustment() {
+        movement(StockTransactionType.ADJUSTMENT, "900", "COUNT_CORRECTION", DAY.atTime(9, 0));
+
+        assertThat(service.daily(pharmacy.getId(), DAY).getStock()).singleElement()
+                .satisfies(line -> assertThat(line.getAdjusted()).isEqualByComparingTo("900"));
+    }
+
     private void refund(String amount, String quantity) {
         PharmacyRefund r = PharmacyRefund.builder().amount(new BigDecimal(amount))
                 .status(PharmacyRefundStatus.PAID).paidAt(DAY.atTime(16, 0)).build();

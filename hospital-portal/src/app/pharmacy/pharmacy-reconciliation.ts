@@ -9,6 +9,7 @@ import {
   signal,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { CountUnitPipe } from '../shared/pipes/count-unit.pipe';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { ToastService } from '../core/toast.service';
@@ -57,6 +58,7 @@ function localIsoDate(d: Date): string {
     KeyLabelPipe,
     SubmitGuardDirective,
     PluralKeyPipe,
+    CountUnitPipe,
   ],
   templateUrl: './pharmacy-reconciliation.html',
   changeDetection: ChangeDetectionStrategy.OnPush,

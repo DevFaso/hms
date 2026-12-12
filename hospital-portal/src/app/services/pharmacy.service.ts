@@ -535,6 +535,14 @@ export interface StockTransactionResponse {
   form?: string | null;
   unit?: string | null;
   counterpartPharmacyName?: string | null;
+  /**
+   * QA R97-35: on a pack conversion (type CONVERSION), what it converted: `conversionPacks` of
+   * `conversionPackUnit`, each holding `conversionPerPack` of `conversionUnit`.
+   */
+  conversionPackUnit?: string | null;
+  conversionPerPack?: number | null;
+  conversionUnit?: string | null;
+  conversionPacks?: number | null;
   // FU-2: first-class RECEIPT fields
   lotNumber?: string;
   supplier?: string;

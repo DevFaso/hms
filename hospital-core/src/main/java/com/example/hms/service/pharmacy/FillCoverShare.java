@@ -73,7 +73,8 @@ public class FillCoverShare {
 
     /**
      * The insurer share of {@code charge} for the patient at {@code hospitalId} today, by the coverage rule an invoice
-     * uses (no pharmacy category: the plan's default rate, its ceilings); empty when no coverage with a plan applies.
+     * uses (QA R97-14: under the medicine's category, so the plan's rule for medicines applies, then its ceilings);
+     * empty when no coverage with a plan applies.
      */
     public Optional<BigDecimal> planShare(UUID patientId, UUID hospitalId, BigDecimal charge, UUID prescriptionId) {
         return planShareOn(patientId, hospitalId, charge, prescriptionId, LocalDate.now(clock));
@@ -174,6 +175,34 @@ public class FillCoverShare {
                 .map(DispenseBillingDeferral::getCreditLimit)
                 .filter(Objects::nonNull)
                 .findFirst();
+    }
+
+    /**
+     * QA R97-15: what the patient's own plan pays of a fill still at the counter, of {@code charge}. Once the patient
+     * has paid the rest, this is a receivable the hospital claims from the insurer, not money the patient owes: the
+     * fill leaves without a deferral. It is read from the coverage on file and the plan's rules alone (the desk
+     * records the first, the price roles the second), through the invoice's rule: never from a claim, so a claim
+     * the dispenser drafted, or an amount typed for a coverage with no plan, takes nothing off the fill (review of
+     * #1244). Zero when no plan applies, when the plan excludes the medicine, or once the insurer has refused the
+     * claim for this fill and none replaces it.
+     */
+    public BigDecimal planReceivable(Dispense fill, UUID hospitalId, BigDecimal charge) {
+        if (fill == null || fill.getId() == null || hospitalId == null || charge == null || charge.signum() <= 0) {
+            return BigDecimal.ZERO;
+        }
+        boolean refused = claimRepository.existsByDispenseIdAndClaimStatus(fill.getId(), PharmacyClaimStatus.REJECTED)
+                && !claimRepository.existsByDispenseIdAndClaimStatusNot(fill.getId(), PharmacyClaimStatus.REJECTED);
+        if (refused) {
+            return BigDecimal.ZERO;
+        }
+        UUID patientId = fill.getPatient() != null ? fill.getPatient().getId() : null;
+        UUID prescriptionId = fill.getPrescription() != null ? fill.getPrescription().getId() : null;
+        // Review of #1418 (F4): a fill already handed over keeps the share of its hand-over day.
+        boolean handedOver = fill.getStatus() == DispenseStatus.COMPLETED || fill.getStatus() == DispenseStatus.PARTIAL;
+        Optional<BigDecimal> share = handedOver
+                ? recordedPlanShareOn(patientId, hospitalId, charge, prescriptionId, serviceDay(fill))
+                : planShareOn(patientId, hospitalId, charge, prescriptionId, serviceDay(fill));
+        return share.map(charge::min).orElse(BigDecimal.ZERO).max(BigDecimal.ZERO);
     }
 
     /**

@@ -122,6 +122,43 @@ class FillCoverShareTest {
         assertThat(share.planShare(patientId, null, BigDecimal.ONE, prescriptionId)).isEmpty();
     }
 
+    @Test
+    @DisplayName("QA R97-15: the plan's share of a fill at the counter is read from the plan, never from a claim")
+    void thePlanReceivableIsThePlanRuleAlone() {
+        UUID patientId = fill.getPatient().getId();
+        BigDecimal charge = new BigDecimal("1560");
+        when(coverage.quoteForPrescription(patientId, hospitalId, LocalDate.of(2026, 11, 22), charge, prescriptionId))
+            .thenReturn(Optional.of(new InvoiceCoverageService.CoverageQuote(UUID.randomUUID(), "Mutuelle Test A",
+                "Formule", "P-1", null, null, 75, charge, new BigDecimal("1170"), new BigDecimal("390"))));
+        // A draft the dispenser typed for the whole charge takes nothing more off the fill.
+        when(claims.sumLiveForDispense(fill.getId())).thenReturn(charge);
+
+        assertThat(share.planReceivable(fill, hospitalId, charge)).isEqualByComparingTo("1170");
+        assertThat(share.planReceivable(fill, null, charge)).isEqualByComparingTo("0");
+        assertThat(share.planReceivable(fill, hospitalId, BigDecimal.ZERO)).isEqualByComparingTo("0");
+
+        // The plan excludes medicines (QA R97-14), or no plan applies: nothing is receivable.
+        when(coverage.quoteForPrescription(patientId, hospitalId, LocalDate.of(2026, 11, 22), charge, prescriptionId))
+            .thenReturn(Optional.of(new InvoiceCoverageService.CoverageQuote(UUID.randomUUID(), "Mutuelle Test A",
+                "Formule", "P-1", null, null, 75, charge, BigDecimal.ZERO, charge)));
+        assertThat(share.planReceivable(fill, hospitalId, charge)).isEqualByComparingTo("0");
+        when(coverage.quoteForPrescription(patientId, hospitalId, LocalDate.of(2026, 11, 22), charge, prescriptionId))
+            .thenReturn(Optional.empty());
+        assertThat(share.planReceivable(fill, hospitalId, charge)).isEqualByComparingTo("0");
+    }
+
+    @Test
+    @DisplayName("QA R97-15: once the insurer refused the claim and none replaces it, nothing is receivable")
+    void aRefusedClaimLeavesNothingReceivable() {
+        when(claims.existsByDispenseIdAndClaimStatus(fill.getId(),
+            com.example.hms.enums.PharmacyClaimStatus.REJECTED)).thenReturn(true);
+        when(claims.existsByDispenseIdAndClaimStatusNot(fill.getId(),
+            com.example.hms.enums.PharmacyClaimStatus.REJECTED)).thenReturn(false);
+
+        assertThat(share.planReceivable(fill, hospitalId, new BigDecimal("1560"))).isEqualByComparingTo("0");
+        org.mockito.Mockito.verifyNoInteractions(coverage);
+    }
+
     /** The plan pays 75 % of whatever this fill costs. */
     private void planPaysThreeQuarters() {
         org.mockito.stubbing.Answer<Optional<InvoiceCoverageService.CoverageQuote>> threeQuarters = call -> {

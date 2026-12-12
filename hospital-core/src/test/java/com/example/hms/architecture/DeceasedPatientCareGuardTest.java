@@ -202,6 +202,7 @@ class DeceasedPatientCareGuardTest {
         ProgramEnrollment#updateStatus | how an enrolment is closed, DECEASED included
         Reception#declineWaitlistOffer,closeWaitlistEntry,updateEncounterStatus | closes; a closed visit refuses the desk's status write
         Reception#attestEligibility | billing and payments
+        Reception#declareSelfPay,withdrawSelfPay | who pays: an administrative record on the registration, no care
         RefillApproval#reject,pause | refuses a refill
         RefillApproval#pharmacistReview,pharmacistRefuse | the pharmacy flags or refuses a refill request: nothing is released
         SafeguardingReview#record | r53: documents the review a past labour admission opened; never new care

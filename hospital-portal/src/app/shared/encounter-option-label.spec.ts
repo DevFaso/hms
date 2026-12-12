@@ -1,4 +1,4 @@
-import { encounterOptionLabel } from './encounter-option-label';
+import { encounterOptionLabel, takeRequestedEncounter } from './encounter-option-label';
 
 describe('encounterOptionLabel (QA D1309)', () => {
   it('tells four same-day visits apart by their time', () => {
@@ -23,5 +23,22 @@ describe('encounterOptionLabel (QA D1309)', () => {
     expect(first).toContain('cdx-Clinician One');
     expect(second).toContain('cdx-Clinician Two');
     expect(first).not.toBe(second);
+  });
+});
+
+describe('takeRequestedEncounter (QA r97 R97-05)', () => {
+  const open = [{ id: 'e1' }, { id: 'e2' }];
+
+  it('chooses the visit the link names when the patient has it open', () => {
+    expect(takeRequestedEncounter('e2', open)).toBe('e2');
+  });
+
+  it('chooses nothing for a visit that is closed or another patient’s', () => {
+    expect(takeRequestedEncounter('e9', open)).toBeUndefined();
+  });
+
+  it('chooses nothing when no visit was asked for', () => {
+    expect(takeRequestedEncounter(null, open)).toBeUndefined();
+    expect(takeRequestedEncounter('', open)).toBeUndefined();
   });
 });

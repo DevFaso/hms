@@ -39,7 +39,9 @@ import { PatientService, PatientResponse } from '../services/patient.service';
 import { DepartmentLookupService, DepartmentOption } from '../services/department-lookup.service';
 import { ToastService } from '../core/toast.service';
 import { AuthService } from '../auth/auth.service';
+import { VitalSignService } from '../services/vital-sign.service';
 import { NursingNotesPanelComponent } from './nursing-notes-panel/nursing-notes-panel.component';
+import { EncounterTriageSummaryComponent } from './encounter-triage-summary/encounter-triage-summary.component';
 import { NursingNoteService } from '../services/nursing-note.service';
 import { MedicalCertificateDialogComponent } from './medical-certificate-dialog/medical-certificate-dialog.component';
 import { RoleContextService } from '../core/role-context.service';
@@ -102,6 +104,7 @@ import { PatientSafetyHeaderComponent } from '../shared/patient-safety-header/pa
     EnumLabelPipe,
     CheckoutDialogComponent,
     NursingNotesPanelComponent,
+    EncounterTriageSummaryComponent,
     MedicalCertificateDialogComponent,
   ],
   templateUrl: './encounters.html',
@@ -992,6 +995,14 @@ export class EncountersComponent implements OnInit {
       !!enc.status &&
       !unseen.includes(enc.status)
     );
+  }
+
+  /**
+   * QA r97 (R97-05): the triage and the vital signs are clinical content; the desk reads none of it (owner rule
+   * 2026-11-06), so the panel is offered to the roles that read vital signs.
+   */
+  get canSeeTriage(): boolean {
+    return this.roleContext.hasAnyActiveRole([...VitalSignService.READER_ROLES]);
   }
 
   /** QA D927: only the roles `GET /nurse/notes` admits load the panel (a refused read would leave the page). */

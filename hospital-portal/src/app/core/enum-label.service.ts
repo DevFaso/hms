@@ -579,6 +579,7 @@ export class EnumLabelService implements OnDestroy {
       ADJUSTMENT: 'Adjustment',
       TRANSFER: 'Transfer',
       RETURN: 'Return',
+      CONVERSION: 'Pack conversion',
     },
     pharmacyType: {
       HOSPITAL_DISPENSARY: 'Hospital dispensary',

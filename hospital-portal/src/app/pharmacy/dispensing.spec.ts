@@ -1333,6 +1333,50 @@ describe('DispensingComponent', () => {
     expect(el.querySelector('[data-testid="hand-over-due"]')).not.toBeNull();
   });
 
+  it('QA R97-15: an insured fill whose patient share is paid offers no deferral and creates the claim', () => {
+    const el = readPaymentStatus({
+      paid: 250,
+      claimed: 0,
+      due: 0,
+      status: 'COVERED',
+      insurerShare: 750,
+      patientShare: 250,
+      patientDue: 0,
+      insurerClaimMissing: true,
+      patientId: 'p-1',
+      hospitalId: 'h-1',
+    });
+    expect(el.querySelector('[data-testid="deferral-choice"]')).toBeNull();
+    expect(el.querySelector('[data-testid="hand-over-insurer-to-claim"]')).not.toBeNull();
+    const create = el.querySelector<HTMLButtonElement>('[data-testid="hand-over-create-claim"]')!;
+    pharmacySvc.createClaim = jasmine
+      .createSpy('createClaim')
+      .and.returnValue(of({ data: { id: 'c-1' } } as never));
+    create.click();
+    expect(pharmacySvc.createClaim).toHaveBeenCalledOnceWith({
+      dispenseId: 'd-ready',
+      patientId: 'p-1',
+      hospitalId: 'h-1',
+    });
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="hand-over-create-claim"]')).toBeNull();
+    expect(el.querySelector('[data-testid="hand-over-claim-created"]')).not.toBeNull();
+  });
+
+  it('QA R97-15: a fill whose claim already exists offers no second one', () => {
+    const el = readPaymentStatus({
+      paid: 250,
+      claimed: 0,
+      due: 0,
+      status: 'COVERED',
+      insurerShare: 750,
+      patientShare: 250,
+      patientDue: 0,
+      insurerClaimMissing: false,
+    });
+    expect(el.querySelector('[data-testid="hand-over-create-claim"]')).toBeNull();
+  });
+
   it('QA D2930: a paid fill keeps its status line, and offers no basis to choose', () => {
     const el = readPaymentStatus({ paid: 1000, claimed: 0, due: 0, status: 'PAID' });
     expect(el.querySelector('[data-testid="hand-over-payment-status"]')!.textContent).toContain(

@@ -87,6 +87,13 @@ public class PharmacyReconciliationDTO {
         private BigDecimal adjusted;
         private BigDecimal transferred;
         private boolean difference;
+        /**
+         * QA R97-35: set when the stock was converted to a smaller unit during the day: the pack it was counted in
+         * before, and how many units each pack holds. Every figure of the line is in {@link #unit}, the movements
+         * made before the conversion included; the conversion itself is no adjustment.
+         */
+        private String convertedFromUnit;
+        private Integer convertedPerPack;
     }
 
     /** A line that does not reconcile. */

@@ -445,7 +445,11 @@
 
 <!-- Patient Snapshot Drawer -->
 @if (snapPatientId()) {
-  <app-patient-snapshot-drawer [patientId]="snapPatientId()" (panelClosed)="closeSnapshot()" />
+  <app-patient-snapshot-drawer
+    [patientId]="snapPatientId()"
+    (panelClosed)="closeSnapshot()"
+    (selfPayChanged)="loadAll()"
+  />
 }
 
 <!-- Walk-In Dialog -->

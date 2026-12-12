@@ -84,7 +84,9 @@ type TxType =
   | 'QUARANTINE'
   | 'DESTRUCTION'
   // QA D2681 (r82): a nurse's draw from a ward store.
-  | 'WARD_DRAW';
+  | 'WARD_DRAW'
+  // QA R97-35: a pack conversion (no stock moves; never typed on this form).
+  | 'CONVERSION';
 
 const ADJUSTMENT_REASON_CODES = [
   'DAMAGE',
@@ -217,6 +219,7 @@ export class StockAdjustmentComponent implements OnInit {
     'QUARANTINE',
     'DESTRUCTION',
     'WARD_DRAW',
+    'CONVERSION',
   ];
   /**
    * D82: the types this form may record. A dispense leaves stock through the
@@ -444,6 +447,17 @@ export class StockAdjustmentComponent implements OnInit {
 
   /** « −20 comprimés »: the signed quantity with its unit, the unit in the plural when counted so. */
   quantityLabel(tx: StockTransactionResponse): string {
+    // QA R97-35: a pack conversion moves nothing; it reads "100 plaquettes → 1 000 comprimés", never
+    // an adjustment of +900.
+    if (tx.transactionType === 'CONVERSION' && tx.conversionPacks != null && tx.conversionPerPack) {
+      return this.translate.instant('R97.STOCK.CONVERSION_QUANTITY', {
+        packs: countUnit(tx.conversionPacks, tx.conversionPackUnit ?? null),
+        units: countUnit(
+          Number(tx.conversionPacks) * tx.conversionPerPack,
+          tx.conversionUnit ?? null,
+        ),
+      });
+    }
     const signed = this.signedQuantity(tx);
     return `${signed[0]}${countUnit(signed.slice(1), this.unitOf(tx))}`;
   }
@@ -1065,6 +1079,14 @@ export class StockAdjustmentComponent implements OnInit {
    */
   reasonLabel(tx: StockTransactionResponse): string {
     const reason = (tx.reason ?? '').trim();
+    // QA R97-35: a conversion says what it converted, then the reason the person gave.
+    if (tx.transactionType === 'CONVERSION' && tx.conversionPerPack) {
+      return this.translate.instant('R97.STOCK.CONVERSION_REASON', {
+        pack: countUnit(1, tx.conversionPackUnit ?? null),
+        content: countUnit(tx.conversionPerPack, tx.conversionUnit ?? null),
+        reason: reason || '—',
+      });
+    }
     if (!reason) return '—';
     const t = (key: string, params?: Record<string, string>) =>
       this.translate.instant(`PHARMACY.${key}`, params);
@@ -1159,7 +1181,7 @@ export class StockAdjustmentComponent implements OnInit {
   getTypeClass(type: string): string {
     if (['RECEIPT', 'RETURN'].includes(type)) return 'tx-in';
     if (['QUARANTINE', 'DESTRUCTION'].includes(type)) return 'tx-quarantine';
-    if (['ADJUSTMENT'].includes(type)) return 'tx-neutral';
+    if (['ADJUSTMENT', 'CONVERSION'].includes(type)) return 'tx-neutral';
     return 'tx-out';
   }
 

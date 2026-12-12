@@ -436,6 +436,11 @@ public class StockTransactionServiceImpl implements StockTransactionService {
             throw new com.example.hms.exception.FieldBusinessException("transactionType",
                     MessageUtil.resolve("stockTransaction.quarantine.viaWorkflow"));
         }
+        // QA R97-35: a pack conversion is written by the pack-size conversion alone.
+        if (type == StockTransactionType.CONVERSION) {
+            throw new com.example.hms.exception.FieldBusinessException("transactionType",
+                    MessageUtil.resolve("stockTransaction.conversion.viaWorkflow"));
+        }
         // QA D2670 (r65): a SALE leaves stock through the counter sale, which writes it with the sale's id.
         if (type == StockTransactionType.DISPENSE || type == StockTransactionType.SALE
                 || type == StockTransactionType.WARD_DRAW) {
@@ -829,6 +834,8 @@ public class StockTransactionServiceImpl implements StockTransactionService {
             // Never through this path (requireMovementIsAccountable refuses them).
             case QUARANTINE, DESTRUCTION -> throw new com.example.hms.exception.FieldBusinessException(
                     "transactionType", "stockTransaction.quarantine.viaWorkflow");
+            case CONVERSION -> throw new com.example.hms.exception.FieldBusinessException(
+                    "transactionType", "stockTransaction.conversion.viaWorkflow");
             // QA D143: a negative adjustment (a write-off) goes through the
             // guarded decrement, so it can never drive a lot or the item
             // below zero; a positive one adds.
@@ -885,7 +892,7 @@ public class StockTransactionServiceImpl implements StockTransactionService {
             case ADJUSTMENT -> AuditEventType.STOCK_ADJUSTMENT;
             case TRANSFER -> AuditEventType.STOCK_TRANSFER;
             case RETURN -> AuditEventType.STOCK_RETURN;
-            case DISPENSE, SALE, QUARANTINE, DESTRUCTION, WARD_DRAW -> AuditEventType.STOCK_ADJUSTMENT;
+            case DISPENSE, SALE, QUARANTINE, DESTRUCTION, WARD_DRAW, CONVERSION -> AuditEventType.STOCK_ADJUSTMENT;
         };
     }
 

@@ -8821,7 +8821,8 @@
         "SALE": "Counter sale",
         "QUARANTINE": "Cuarentena",
         "WARD_DRAW": "Retirada de la unidad",
-        "DESTRUCTION": "Destrucción"
+        "DESTRUCTION": "Destrucción",
+        "CONVERSION": "Conversión de envase"
       },
       "INVOICE_ITEM_CATEGORY": {
         "SERVICE": "Servicio",
@@ -16879,7 +16880,7 @@
       "CHARGE": "Amount",
       "PAID": "Paid",
       "CLAIMED": "Covered (insurance)",
-      "DUE": "Still due",
+      "DUE": "Pendiente de pago por el paciente",
       "STATUS": {
         "NO_CHARGE": "Dispensación gratuita: nada que cobrar.",
         "PAID": "Paid.",
@@ -18513,8 +18514,8 @@
   },
   "R82_PHARMACY": {
     "HANDOVER": {
-      "SHARES": "Parte de la aseguradora: {{insurer}}. Parte del paciente: {{patient}} (pendiente de cobro: {{patientDue}}).",
-      "INSURER_TO_CLAIM": "La parte de la aseguradora aún no se ha reclamado: cree y envíe la solicitud de reembolso. El paciente solo paga su parte."
+      "SHARES": "Parte de la aseguradora: {{insurer}} (a cargo de la aseguradora, no del paciente). Parte del paciente: {{patient}}.",
+      "INSURER_TO_CLAIM": "La parte de la aseguradora aún no se ha reclamado. El medicamento puede entregarse cuando el paciente haya pagado su parte; cree la solicitud de cobertura a continuación, se envía a la aseguradora desde «Reclamaciones de farmacia»."
     },
     "CHECKOUT": {
       "PATIENT_SHARE_OPTION": "parte del paciente {{patient}} (de {{charge}})",
@@ -18589,5 +18590,41 @@
     "COLUMNS_CAPTION": "Columnas donde se encontró algo",
     "COLUMN": "Columna",
     "FAILED": "Fallidas"
+  },
+  "R97": {
+    "HANDOVER": {
+      "CREATE_CLAIM": "Crear la solicitud de cobertura",
+      "CLAIM_CREATED": "Solicitud de cobertura creada para la parte de la aseguradora. Envíela desde «Reclamaciones de farmacia».",
+      "CLAIM_FAILED": "No se pudo crear la solicitud de cobertura."
+    },
+    "STOCK": {
+      "CONVERSION_QUANTITY": "{{packs}} → {{units}}",
+      "CONVERSION_REASON": "{{pack}} = {{content}}. Existencias sin cambios, contadas en otra unidad. Motivo: {{reason}}",
+      "RECON_CONVERTED": "Convertido hoy: {{pack}} = {{content}}. Todas las cifras están en «{{unit}}»."
+    },
+    "SELF_PAY": {
+      "LABEL": "Quién paga",
+      "CHIP": "Sin seguro (paga por sí mismo)",
+      "HINT": "Si el paciente no tiene seguro y paga él mismo su atención, regístrelo: dejará de contarse entre los problemas de seguro.",
+      "DECLARE": "Registrar: sin seguro (paga por sí mismo)",
+      "WITHDRAW": "Retirar el registro «sin seguro»",
+      "DECLARED": "Registrado: el paciente no tiene seguro y paga él mismo su atención.",
+      "WITHDRAWN": "Registro «sin seguro» retirado.",
+      "FAILED": "No se pudo guardar el registro.",
+      "CHECKIN": "Sin seguro (paga por sí mismo): el paciente paga toda la factura."
+    },
+    "ENCOUNTER": {
+      "TRIAGE_TITLE": "Triaje y signos vitales",
+      "TRIAGED_AT": "Hora del triaje",
+      "NOT_TRIAGED": "Esta consulta aún no ha pasado por triaje.",
+      "VITALS_TITLE": "Signos vitales de esta consulta",
+      "NO_VITALS": "No se registraron signos vitales durante esta consulta.",
+      "RECORDED_BY": "registrado por {{name}}",
+      "RECORDER_UNKNOWN": "autor no registrado",
+      "MORE_VITALS": "Mediciones anteriores en el expediente del paciente: {{count}}.",
+      "PRESCRIBE": "Recetar para esta consulta",
+      "ORDER_LAB": "Solicitar análisis para esta consulta",
+      "ORDER_IMAGING": "Solicitar imagen para esta consulta"
+    }
   }
 }

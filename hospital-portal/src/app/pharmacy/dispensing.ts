@@ -1411,11 +1411,47 @@ export class DispensingComponent implements OnInit, OnDestroy {
     });
   }
 
+  /** QA R97-15: the claim for the insurer's share was created from this dialog. */
+  readonly handOverClaimCreated = signal(false);
+  readonly handOverClaimSaving = signal(false);
+
+  /**
+   * QA R97-15: the message asked for a « demande de prise en charge » no button created. The claim is
+   * a draft for the insurer's share (the server takes the amount from the plan's rules); it is sent
+   * from the claims page.
+   */
+  createHandOverClaim(): void {
+    const pay = this.handOverPayment();
+    if (!this.canAct || !pay?.patientId || !pay.hospitalId || this.handOverClaimSaving()) return;
+    this.handOverClaimSaving.set(true);
+    this.svc
+      .createClaim({
+        dispenseId: pay.dispenseId,
+        patientId: pay.patientId,
+        hospitalId: pay.hospitalId,
+      })
+      .subscribe({
+        next: () => {
+          this.handOverClaimSaving.set(false);
+          this.handOverClaimCreated.set(true);
+          this.toast.success(this.translate.instant('R97.HANDOVER.CLAIM_CREATED'));
+        },
+        error: (err) => {
+          this.handOverClaimSaving.set(false);
+          this.toast.error(
+            refusalReason(err) ?? this.translate.instant('R97.HANDOVER.CLAIM_FAILED'),
+          );
+        },
+      });
+  }
+
   openHandOver(rx: WorkQueuePrescription): void {
     if (!this.canAct) return;
     this.closeForm();
     this.handOverScan = '';
     this.handOverDeferralAsked.set(false);
+    this.handOverClaimCreated.set(false);
+    this.handOverClaimSaving.set(false);
     this.handOverPayment.set(null);
     this.handOverPaymentFailed.set(false);
     this.readyAction.set({ kind: 'handOver', rx });

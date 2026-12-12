@@ -46,6 +46,11 @@ export interface DispensePaymentStatus {
   patientShare?: number | null;
   /** QA D4753: the patient's share less what was paid. */
   patientDue?: number | null;
+  /** QA R97-15: the insurer owes its share and no claim asks for it yet; the counter can create it. */
+  insurerClaimMissing?: boolean;
+  /** QA R97-15: what a claim created from the counter names. */
+  patientId?: string | null;
+  hospitalId?: string | null;
 }
 
 /** QA D2674: set once, the stock is counted in `unit`, `unitsPerPack` to a pack. */
@@ -142,6 +147,9 @@ export interface PharmacyReconciliation {
     adjusted: number;
     transferred: number;
     difference: boolean;
+    /** QA R97-35: the stock was converted from this pack to its units during the day. */
+    convertedFromUnit?: string | null;
+    convertedPerPack?: number | null;
   }[];
   differences: {
     type: ReconciliationDifferenceType;

@@ -1488,8 +1488,9 @@ public class LaborServiceImpl implements LaborService {
     /**
      * WHO alert line: from the active-phase anchor, expected dilation
      * advances 1 cm/h starting at 4 cm. The action line sits 4 h to its
-     * right; since progress is 1 cm/h, being N cm behind the alert line
-     * equals being N hours behind it.
+     * right. The lag is the time elapsed since the alert line passed the
+     * recorded dilation (QA R97-33: in hours, with no ceiling at 10 cm, so
+     * an arrest at 7 to 9 cm crosses the action line like any other).
      */
     private void evaluateLaborProgress(LaborEpisode episode, LaborPartographEntry entry) {
         LocalDateTime anchor = episode.getActivePhaseStartAt();

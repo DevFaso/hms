@@ -616,6 +616,49 @@ class LaborServiceImplTest {
         verify(notificationService, never()).created(anyString(), anyString(), org.mockito.ArgumentMatchers.any());
     }
 
+    /** QA R97-33: an arrest at 7, 8 or 9 cm crosses the action line; the expected dilation was capped at 10 cm. */
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0} cm, {1} h into the active phase: {2}")
+    @org.junit.jupiter.params.provider.CsvSource({
+        "7, 7, labor-action-line, URGENT",
+        "8, 8, labor-action-line, URGENT",
+        "9, 9, labor-action-line, URGENT",
+        "8, 12, labor-action-line, URGENT",
+        "10, 11, labor-action-line, URGENT",
+        "8, 7, labor-alert-line, CAUTION",
+        "9, 8, labor-alert-line, CAUTION",
+    })
+    void aStallLateInTheActivePhaseIsJudgedInHoursBehindTheAlertLine_R97_33(
+            int dilation, int hoursIntoActivePhase, String code, String severity) {
+        episode.setActivePhaseStartAt(LocalDateTime.now().minusHours(hoursIntoActivePhase));
+        PartographEntryRequestDTO request = entryRequest();
+        request.setCervicalDilationCm(dilation);
+
+        PartographEntryResponseDTO response = service.addEntry(patientId, episodeId, recorderUserId, request);
+
+        assertThat(response.getAlerts())
+            .filteredOn(alert -> "LABOR_PROGRESS".equals(alert.getType()))
+            .singleElement()
+            .satisfies(alert -> {
+                assertThat(alert.getCode()).isEqualTo(code);
+                assertThat(alert.getSeverity()).isEqualTo(severity);
+            });
+    }
+
+    @Test
+    void theStoredSentenceCarriesTheLagInHours_R97_33() {
+        // 8 cm seven hours into the active phase: the alert line passed 8 cm at four hours, so 3 h behind.
+        episode.setActivePhaseStartAt(LocalDateTime.now().minusHours(7));
+        PartographEntryRequestDTO request = entryRequest();
+        request.setCervicalDilationCm(8);
+
+        PartographEntryResponseDTO response = service.addEntry(patientId, episodeId, recorderUserId, request);
+
+        assertThat(response.getAlerts())
+            .filteredOn(alert -> "labor-alert-line".equals(alert.getCode()))
+            .singleElement()
+            .satisfies(alert -> assertThat(alert.getMessage()).contains("3 h de retard"));
+    }
+
     @Test
     void crossingActionLineRaisesUrgentAndNotifies() {
         // Anchored 6 h ago at 4 cm → expected 10 cm; observed 5 cm = 5 h behind (≥ 4 h)

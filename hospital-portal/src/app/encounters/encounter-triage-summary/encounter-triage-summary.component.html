@@ -1,0 +1,142 @@
+<section class="encounter-triage" data-testid="encounter-triage">
+  <h3>{{ 'R97.ENCOUNTER.TRIAGE_TITLE' | translate }}</h3>
+  @if (triaged()) {
+    <dl class="encounter-triage__facts">
+      <div>
+        <dt>{{ 'TRIAGE.ESI_SCORE' | translate }}</dt>
+        <dd data-testid="encounter-triage-esi">
+          @if (encounter().esiScore; as esi) {
+            {{ 'TRIAGE.ESI_OPTION_' + esi | translate }}
+          } @else {
+            —
+          }
+        </dd>
+      </div>
+      <div>
+        <dt>{{ 'TRIAGE.CHIEF_COMPLAINT' | translate }}</dt>
+        <dd data-testid="encounter-triage-complaint">{{ encounter().chiefComplaint || '—' }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'R97.ENCOUNTER.TRIAGED_AT' | translate }}</dt>
+        <dd data-testid="encounter-triage-time">
+          {{
+            encounter().triageTimestamp
+              ? (encounter().triageTimestamp! | serverTime | dateTime)
+              : '—'
+          }}
+        </dd>
+      </div>
+    </dl>
+  } @else {
+    <p class="encounter-triage__state" data-testid="encounter-triage-none">
+      {{ 'R97.ENCOUNTER.NOT_TRIAGED' | translate }}
+    </p>
+    @if (encounter().chiefComplaint) {
+      <p class="encounter-triage__complaint" data-testid="encounter-triage-complaint">
+        <strong>{{ 'TRIAGE.CHIEF_COMPLAINT' | translate }}{{ 'COMMON.COLON' | translate }}</strong>
+        {{ encounter().chiefComplaint }}
+      </p>
+    }
+  }
+
+  @if (readsVitals()) {
+    <h4>{{ 'R97.ENCOUNTER.VITALS_TITLE' | translate }}</h4>
+    @switch (state()) {
+      @case ('loading') {
+        <p class="encounter-triage__state" role="status">
+          {{ 'PATIENTS.LOADING_VITALS' | translate }}
+        </p>
+      }
+      @case ('error') {
+        <p class="encounter-triage__state encounter-triage__state--error" role="alert">
+          {{ 'PATIENTS.VITALS_LOAD_FAILED' | translate }}
+        </p>
+      }
+      @default {
+        @if (shown().length === 0) {
+          <p class="encounter-triage__state" data-testid="encounter-vitals-none">
+            {{ 'R97.ENCOUNTER.NO_VITALS' | translate }}
+          </p>
+        } @else {
+          <ul class="encounter-triage__vitals" data-testid="encounter-vitals">
+            @for (v of shown(); track v.id) {
+              <li>
+                <p class="encounter-triage__meta">
+                  <strong>{{ v.recordedAt | serverTime | dateTime }}</strong>
+                  ·
+                  {{
+                    'R97.ENCOUNTER.RECORDED_BY'
+                      | translate
+                        : {
+                            name:
+                              v.recordedByName || ('R97.ENCOUNTER.RECORDER_UNKNOWN' | translate),
+                          }
+                  }}
+                </p>
+                <dl class="encounter-triage__values">
+                  @if (present(v.temperatureCelsius)) {
+                    <div>
+                      <dt>{{ 'PATIENTS.TEMPERATURE' | translate }}</dt>
+                      <dd>{{ v.temperatureCelsius | measure: '°C' }}</dd>
+                    </div>
+                  }
+                  @if (present(v.heartRateBpm)) {
+                    <div>
+                      <dt>{{ 'PATIENTS.HEART_RATE' | translate }}</dt>
+                      <dd>{{ v.heartRateBpm | measure: ('NURSE.BPM' | translate) : 0 }}</dd>
+                    </div>
+                  }
+                  @if (present(v.respiratoryRateBpm)) {
+                    <div>
+                      <dt>{{ 'PATIENTS.RESP_RATE' | translate }}</dt>
+                      <dd>{{ v.respiratoryRateBpm | measure: ('NURSE.BPM' | translate) : 0 }}</dd>
+                    </div>
+                  }
+                  @if (present(v.systolicBpMmHg) || present(v.diastolicBpMmHg)) {
+                    <div>
+                      <dt>{{ 'PATIENTS.BLOOD_PRESSURE' | translate }}</dt>
+                      <dd>{{ v.systolicBpMmHg ?? '—' }}/{{ v.diastolicBpMmHg ?? '—' }} mmHg</dd>
+                    </div>
+                  }
+                  @if (present(v.spo2Percent)) {
+                    <div>
+                      <dt>{{ 'PATIENTS.SPO2' | translate }}</dt>
+                      <dd>{{ v.spo2Percent | measure: '%' }}</dd>
+                    </div>
+                  }
+                  @if (present(v.weightKg)) {
+                    <div>
+                      <dt>{{ 'PATIENTS.WEIGHT' | translate }}</dt>
+                      <dd>{{ v.weightKg | measure: 'kg' }}</dd>
+                    </div>
+                  }
+                </dl>
+              </li>
+            }
+          </ul>
+          @if (hidden() > 0) {
+            <p class="encounter-triage__state" data-testid="encounter-vitals-more">
+              {{ 'R97.ENCOUNTER.MORE_VITALS' | translate: { count: hidden() } }}
+            </p>
+          }
+        }
+      }
+    }
+  }
+
+  @if (orderLinks().length > 0) {
+    <div class="encounter-triage__actions" data-testid="encounter-order-links">
+      @for (link of orderLinks(); track link.path) {
+        <a
+          class="btn-secondary"
+          [attr.data-testid]="link.testId"
+          [routerLink]="link.path"
+          [queryParams]="orderQuery()"
+        >
+          <span class="material-symbols-outlined" aria-hidden="true">{{ link.icon }}</span>
+          {{ link.labelKey | translate }}
+        </a>
+      }
+    </div>
+  }
+</section>

@@ -11,7 +11,9 @@ import {
   ImagingReportResponse,
 } from '../services/imaging.service';
 import { HospitalService, HospitalResponse } from '../services/hospital.service';
-import { PatientService } from '../services/patient.service';
+import { PatientResponse, PatientService } from '../services/patient.service';
+import { EncounterResponse, EncounterService } from '../services/encounter.service';
+import { convertToParamMap } from '@angular/router';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { AuthService } from '../auth/auth.service';
@@ -81,8 +83,9 @@ describe('ImagingComponent', () => {
     authSpy = jasmine.createSpyObj('AuthService', ['getHospitalId', 'getUserProfile']);
     authSpy.getHospitalId.and.returnValue('h1');
     authSpy.getUserProfile.and.returnValue({ staffId: 'st1' } as never);
-    const patientSpy = jasmine.createSpyObj('PatientService', ['list']);
+    const patientSpy = jasmine.createSpyObj('PatientService', ['list', 'getById']);
     patientSpy.list.and.returnValue(of([]));
+    patientSpy.getById.and.returnValue(of({ id: 'p1' } as PatientResponse));
     const roleCtx = {
       isSuperAdmin: () => false,
       activeHospitalId: 'h1',
@@ -108,6 +111,38 @@ describe('ImagingComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  describe('QA r97 R97-05: /imaging?new=1&patientId=…&encounterId=…', () => {
+    const openFrom = (query: Record<string, string>) => {
+      (component as unknown as { route: unknown }).route = {
+        snapshot: { queryParamMap: convertToParamMap(query) },
+      };
+      component.ngOnInit();
+    };
+    const visits = [
+      { id: 'enc-latest', status: 'IN_PROGRESS', encounterDate: '2026-12-12T10:00:00' },
+      { id: 'enc-asked', status: 'TRIAGE', encounterDate: '2026-12-12T08:00:00' },
+    ] as EncounterResponse[];
+
+    it('opens the order form on that patient and that visit', () => {
+      spyOn(EncounterService.prototype, 'list').and.returnValue(of(visits));
+      openFrom({ new: '1', patientId: 'p1', encounterId: 'enc-asked', hospitalId: 'h1' });
+      expect(component.showModal()).toBeTrue();
+      expect(component.form.patientId).toBe('p1');
+      expect(component.form.encounterId).toBe('enc-asked');
+    });
+
+    it('keeps the latest open visit when the one asked for is not open', () => {
+      spyOn(EncounterService.prototype, 'list').and.returnValue(of(visits));
+      openFrom({ new: '1', patientId: 'p1', encounterId: 'enc-closed', hospitalId: 'h1' });
+      expect(component.form.encounterId).toBe('enc-latest');
+    });
+
+    it('opens nothing without ?new=1', () => {
+      openFrom({ patientId: 'p1', encounterId: 'enc-asked' });
+      expect(component.showModal()).toBeFalse();
+    });
   });
 
   it('loads orders and locks the hospital for non-super-admins on init', () => {

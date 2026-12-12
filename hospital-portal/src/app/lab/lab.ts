@@ -42,7 +42,7 @@ import { AuthService } from '../auth/auth.service';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { PrintLabelService } from '../services/print-label.service';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
-import { encounterOptionLabel } from '../shared/encounter-option-label';
+import { encounterOptionLabel, takeRequestedEncounter } from '../shared/encounter-option-label';
 import { shortOrderCode } from '../shared/lab/order-code';
 import { actionRoles } from '../core/action-permissions';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
@@ -551,6 +551,8 @@ export class LabComponent implements OnInit {
     this.openCreate();
     const patientId = params.get('patientId');
     if (!patientId) return;
+    // QA r97 (R97-05): the visit's detail opens the form on its own visit.
+    this.requestedEncounterId = params.get('encounterId');
     this.patientService.getById(patientId, this.patientSearchHospitalId()).subscribe({
       next: (patient) => {
         if (patient?.id === patientId) this.selectPatient(patient);
@@ -726,6 +728,9 @@ export class LabComponent implements OnInit {
     this.loadPatientEncounters(p.id);
   }
 
+  /** QA r97 (R97-05): the visit `?encounterId=` asked for, until the patient's visits are read. */
+  private requestedEncounterId: string | null = null;
+
   /** QA D177: the encounters the order may be linked to, newest first. */
   private loadPatientEncounters(patientId: string): void {
     this.patientEncounters.set([]);
@@ -742,6 +747,12 @@ export class LabComponent implements OnInit {
             .filter((e) => !isClosedEncounterStatus(e.status))
             .sort((a, b) => (b.encounterDate ?? '').localeCompare(a.encounterDate ?? '')),
         );
+        const requested = takeRequestedEncounter(
+          this.requestedEncounterId,
+          this.patientEncounters(),
+        );
+        this.requestedEncounterId = null;
+        if (requested) this.form.encounterId = requested;
       },
       error: () => this.patientEncounters.set([]),
     });

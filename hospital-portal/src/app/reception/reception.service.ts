@@ -87,6 +87,12 @@ export interface InsuranceSummary {
   consultationLabel?: string | null;
   suggestedPayerShare?: number | null;
   suggestedCopay?: number | null;
+  /**
+   * QA R97-01: the patient declared they have no insurance and pay for their own care here, and no
+   * coverage is in force. Never an insurance problem.
+   */
+  selfPay?: boolean;
+  selfPayDeclaredAt?: string | null;
 }
 
 export interface BillingSummary {
@@ -443,6 +449,17 @@ export class ReceptionService {
     return this.http.post<void>(`${this.base}/insurance/${insuranceId}/attest-eligibility`, {
       eligibilityNotes,
     });
+  }
+
+  // ── QA R97-01: self-pay declaration ────────────────────────────────────────
+
+  /** The patient has no insurance and pays for their own care at this hospital. */
+  declareSelfPay(patientId: string): Observable<void> {
+    return this.http.put<void>(`${this.base}/patients/${patientId}/self-pay`, {});
+  }
+
+  withdrawSelfPay(patientId: string): Observable<void> {
+    return this.http.delete<void>(`${this.base}/patients/${patientId}/self-pay`);
   }
 
   // ── MVP 11: Flow board encounter status update ─────────────────────────────

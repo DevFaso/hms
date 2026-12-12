@@ -4501,4 +4501,13 @@
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 
+    <!-- V650: self-pay declaration on a patient's registration at a hospital (QA r97, R97-01):
+         clinical.patient_hospital_registrations.self_pay_declared_at / self_pay_declared_by, both nullable.
+         A patient who pays for their own care is no longer an "insurance problem" at the desk. Additive, no
+         backfill. V620–V649 belong to another branch's range; V651–V654 are reserved here and unused. -->
+    <changeSet id="V650-patient-registration-self-pay" author="hms-team" runOnChange="false">
+        <sqlFile path="V650__patient_registration_self_pay.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
 </databaseChangeLog>

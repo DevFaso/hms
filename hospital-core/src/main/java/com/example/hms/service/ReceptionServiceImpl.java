@@ -303,7 +303,15 @@ public class ReceptionServiceImpl implements ReceptionService {
         CheckInCoverage checkIn = checkInCoverage(patientId, hospitalId, today,
                 checkedInAppointment(appointmentId, patientId, hospitalId));
 
+        // QA R97-01: the self-pay declaration, read by the rule the worklist uses.
+        PatientHospitalRegistration selfPayRow = hospitalId == null ? null
+                : registrationRepo.findByPatientIdAndHospitalId(patientId, hospitalId).orElse(null);
+        boolean selfPay = SelfPayStanding.selfPay(insurances,
+                selfPayRow != null && selfPayRow.getSelfPayDeclaredAt() != null, today);
+
         FrontDeskPatientSnapshotDTO.InsuranceSummary insuranceSummary = FrontDeskPatientSnapshotDTO.InsuranceSummary.builder()
+                .selfPay(selfPay)
+                .selfPayDeclaredAt(selfPay ? selfPayRow.getSelfPayDeclaredAt() : null)
                 .insuranceId(primary != null ? primary.getId() : null)
                 .hasActiveCoverage(hasActive)
                 .primaryPayer(primary != null ? primary.getProviderName() : null)
@@ -350,8 +358,9 @@ public class ReceptionServiceImpl implements ReceptionService {
         boolean incompleteDemographics = patient.getPhoneNumberPrimary() == null || patient.getAddress() == null;
         FrontDeskPatientSnapshotDTO.AlertFlags alerts = FrontDeskPatientSnapshotDTO.AlertFlags.builder()
                 .incompleteDemographics(incompleteDemographics)
-                .missingInsurance(insurances.isEmpty())
-                .expiredInsurance(!insurances.isEmpty() && !hasActive)
+                // QA R97-01: a patient who declared they pay for their own care is not flagged.
+                .missingInsurance(insurances.isEmpty() && !selfPay)
+                .expiredInsurance(!insurances.isEmpty() && !hasActive && !selfPay)
                 .noPrimaryInsurance(!insurances.isEmpty() && !hasPrimary)
                 .outstandingBalance(!openInvoices.isEmpty() || pharmacyDue.count() > 0)
                 .pharmacyCreditDue(pharmacyDue.count() > 0)
@@ -388,21 +397,74 @@ public class ReceptionServiceImpl implements ReceptionService {
                 .map(item -> {
                     List<PatientInsurance> insurances = insuranceRepo
                             .findByPatient_IdAndAssignment_Hospital_Id(item.getPatientId(), hospitalId);
-                    return buildInsuranceIssueItem(item, detectInsuranceIssue(insurances, today), insurances);
+                    return buildInsuranceIssueItem(item, SelfPayStanding.issueOf(insurances,
+                            selfPayDeclared(item.getPatientId(), hospitalId), today), insurances);
                 })
                 .toList();
     }
 
-    private String detectInsuranceIssue(List<PatientInsurance> insurances, LocalDate today) {
-        if (insurances.isEmpty()) {
-            return "MISSING_INSURANCE";
+    /** QA R97-01: the registration's self-pay declaration; false for a patient not registered here. */
+    private boolean selfPayDeclared(UUID patientId, UUID hospitalId) {
+        if (patientId == null || hospitalId == null) {
+            return false;
         }
-        boolean hasActive = insurances.stream()
-                .anyMatch(i -> CoverageOrder.inForceOn(i, today));
-        if (!hasActive) return "EXPIRED_INSURANCE";
-        // QA D3250: only several coverages in force with none primary leave the desk unable to tell which applies.
-        if (CoverageOrder.ambiguous(insurances, today)) return "NO_PRIMARY";
-        return null;
+        return registrationRepo.findByPatientIdAndHospitalId(patientId, hospitalId)
+                .map(registration -> registration.getSelfPayDeclaredAt() != null).orElse(false);
+    }
+
+    /**
+     * QA R97-01: the patient declares at the desk that they have no insurance and pay for their own care here.
+     * They leave the insurance-problem worklist until a coverage is recorded; the declaration is withdrawn the
+     * same way it was made, and both are on the audit trail.
+     */
+    @Override
+    @Transactional
+    public void declareSelfPay(UUID patientId, UUID hospitalId, String actorUsername) {
+        PatientHospitalRegistration registration = selfPayRegistration(patientId, hospitalId);
+        List<PatientInsurance> insurances = insuranceRepo.findByPatient_IdAndAssignment_Hospital_Id(patientId,
+                hospitalId);
+        if (SelfPayStanding.hasCoverageInForce(insurances, LocalDate.now())) {
+            // A coverage in force is billed: « nobody else pays » cannot be recorded next to it.
+            throw new com.example.hms.exception.FieldBusinessException("patientId", "reception.selfPay.coverageInForce");
+        }
+        if (registration.getSelfPayDeclaredAt() == null) {
+            registration.setSelfPayDeclaredAt(LocalDateTime.now());
+            registration.setSelfPayDeclaredBy(userRepo.findByUsername(actorUsername).map(u -> u.getId()).orElse(null));
+            registrationRepo.save(registration);
+            auditSelfPay(patientId, actorUsername, "Self-pay declared at the front desk: the patient has no insurance "
+                    + "and pays for their own care at this hospital.");
+        }
+    }
+
+    @Override
+    @Transactional
+    public void withdrawSelfPay(UUID patientId, UUID hospitalId, String actorUsername) {
+        PatientHospitalRegistration registration = selfPayRegistration(patientId, hospitalId);
+        if (registration.getSelfPayDeclaredAt() != null) {
+            registration.setSelfPayDeclaredAt(null);
+            registration.setSelfPayDeclaredBy(null);
+            registrationRepo.save(registration);
+            auditSelfPay(patientId, actorUsername, "Self-pay declaration withdrawn at the front desk.");
+        }
+    }
+
+    private PatientHospitalRegistration selfPayRegistration(UUID patientId, UUID hospitalId) {
+        if (hospitalId == null) {
+            throw new com.example.hms.exception.FieldBusinessException("hospitalId", "reception.selfPay.hospitalRequired");
+        }
+        return registrationRepo.findByPatientIdAndHospitalId(patientId, hospitalId)
+                .orElseThrow(() -> new ResourceNotFoundException("patient.notfound", patientId));
+    }
+
+    private void auditSelfPay(UUID patientId, String actorUsername, String description) {
+        auditEventLogService.logEvent(AuditEventRequestDTO.builder()
+                .userName(actorUsername)
+                .eventType(AuditEventType.PATIENT_UPDATE)
+                .eventDescription(description)
+                .resourceId(patientId.toString())
+                .entityType("PATIENT")
+                .status(AuditStatus.SUCCESS)
+                .build());
     }
 
     private InsuranceIssueDTO buildInsuranceIssueItem(ReceptionQueueItemDTO item, String issueType,
@@ -715,12 +777,12 @@ public class ReceptionServiceImpl implements ReceptionService {
     private boolean detectInsuranceIssue(UUID patientId, UUID hospitalId) {
         List<PatientInsurance> insurances = insuranceRepo
                 .findByPatient_IdAndAssignment_Hospital_Id(patientId, hospitalId);
-        if (insurances.isEmpty()) return true;
         LocalDate today = LocalDate.now();
-        boolean hasActive = insurances.stream()
-                .anyMatch(i -> CoverageOrder.inForceOn(i, today));
-        // QA D3250: the same rule as the invoice and the snapshot (CoverageOrder).
-        return !hasActive || CoverageOrder.ambiguous(insurances, today);
+        // QA R97-01: one reading (SelfPayStanding), the worklist's own; a self-pay patient is no problem. The
+        // declaration is read only when it can matter: no coverage in force.
+        boolean declared = !SelfPayStanding.hasCoverageInForce(insurances, today)
+                && selfPayDeclared(patientId, hospitalId);
+        return SelfPayStanding.issueOf(insurances, declared, today) != null;
     }
 
     private boolean detectOutstandingBalance(UUID patientId, UUID hospitalId) {

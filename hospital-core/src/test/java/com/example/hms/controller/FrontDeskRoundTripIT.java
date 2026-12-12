@@ -1005,6 +1005,43 @@ class FrontDeskRoundTripIT extends BaseIT {
             .isEqualTo(com.example.hms.enums.EncounterStatus.WAITING_FOR_PHYSICIAN);
     }
 
+    @Test
+    @DisplayName("PUT then DELETE /reception/patients/{id}/self-pay round trip: the declaration is stored, read back, and withdrawn")
+    void aSelfPayDeclarationPersistsAndIsWithdrawn() throws Exception {
+        mockMvc.perform(get(API + "/reception/patients/{id}/snapshot", aicha.getId()).contextPath(API)
+                .with(asReceptionist()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.insurance.selfPay").value(false))
+            .andExpect(jsonPath("$.alerts.missingInsurance").value(true));
+
+        mockMvc.perform(put(API + "/reception/patients/{id}/self-pay", aicha.getId()).contextPath(API)
+                .with(asReceptionist()))
+            .andExpect(status().isNoContent());
+
+        PatientHospitalRegistration declared = registrationRepository
+            .findByPatientIdAndHospitalId(aicha.getId(), hospital.getId()).orElseThrow();
+        assertThat(declared.getSelfPayDeclaredAt()).isNotNull();
+        assertThat(declared.getSelfPayDeclaredBy()).isEqualTo(receptionist.getId());
+        mockMvc.perform(get(API + "/reception/patients/{id}/snapshot", aicha.getId()).contextPath(API)
+                .with(asReceptionist()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.insurance.selfPay").value(true))
+            .andExpect(jsonPath("$.alerts.missingInsurance").value(false));
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .delete(API + "/reception/patients/{id}/self-pay", aicha.getId()).contextPath(API)
+                .with(asReceptionist()))
+            .andExpect(status().isNoContent());
+
+        assertThat(registrationRepository.findByPatientIdAndHospitalId(aicha.getId(), hospital.getId())
+            .orElseThrow().getSelfPayDeclaredAt()).isNull();
+        mockMvc.perform(get(API + "/reception/patients/{id}/snapshot", aicha.getId()).contextPath(API)
+                .with(asReceptionist()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.insurance.selfPay").value(false))
+            .andExpect(jsonPath("$.alerts.missingInsurance").value(true));
+    }
+
     // ------------------------------------------------------------------ helpers
 
     /** QA D1429: these visits are at times no slot is published for, so the desk says why. */

@@ -30,7 +30,9 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -281,6 +283,30 @@ public class ReceptionController {
         UUID hospitalId = resolveHospitalId();
         String actor = principal != null ? principal.getUsername() : SYSTEM_ACTOR;
         receptionService.attestEligibility(insuranceId, hospitalId, actor, request);
+        return ResponseEntity.noContent().build();
+    }
+
+    // ── QA R97-01: self-pay declaration ───────────────────────────────────────
+
+    @WriteAudited(skip = true, reason = "service emits its own self-pay declaration row")
+    @PutMapping("/patients/{patientId}/self-pay")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','RECEPTIONIST')")
+    @Operation(summary = "Record that the patient has no insurance and pays for their own care at this hospital")
+    public ResponseEntity<Void> declareSelfPay(@PathVariable UUID patientId,
+                                               @AuthenticationPrincipal UserDetails principal) {
+        receptionService.declareSelfPay(patientId, resolveHospitalId(),
+                principal != null ? principal.getUsername() : SYSTEM_ACTOR);
+        return ResponseEntity.noContent().build();
+    }
+
+    @WriteAudited(skip = true, reason = "service emits its own self-pay declaration row")
+    @DeleteMapping("/patients/{patientId}/self-pay")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','RECEPTIONIST')")
+    @Operation(summary = "Withdraw the patient's self-pay declaration at this hospital")
+    public ResponseEntity<Void> withdrawSelfPay(@PathVariable UUID patientId,
+                                                @AuthenticationPrincipal UserDetails principal) {
+        receptionService.withdrawSelfPay(patientId, resolveHospitalId(),
+                principal != null ? principal.getUsername() : SYSTEM_ACTOR);
         return ResponseEntity.noContent().build();
     }
 

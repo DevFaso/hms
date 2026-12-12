@@ -60,12 +60,15 @@ class DeferredBillingGuardTest {
      */
     private static final java.util.Map<String, String> COVER_SOURCES = java.util.Map.of(
         "paymentRepository.sumPostedForDispense(", "money the checkout took and posted",
-        "FillClaimCover.coveredFor(", "a claim a money desk, other than the dispenser, stands behind");
+        "FillClaimCover.coveredFor(", "a claim a money desk, other than the dispenser, stands behind",
+        // QA R97-15: the insurer's share is a receivable once the patient paid theirs. Behind it: the desk that
+        // recorded the coverage and the price roles that wrote the plan's rules; never a claim, never the dispenser.
+        "fillCoverShare.planReceivable(", "the share the plan of the patient's recorded coverage pays by its rules");
 
     /** A call that reads money or a claim for a fill: a repository read, or the claim-cover rule. */
     private static final Pattern COVER_READ = Pattern.compile(
         "\\b(?:\\w+Repository\\.(?:sum|find|count|exists)\\w*ForDispense\\(|\\w+Repository\\.findByDispense\\w*\\("
-            + "|FillClaimCover\\.coveredFor\\()");
+            + "|FillClaimCover\\.coveredFor\\(|fillCoverShare\\.planReceivable\\()");
     private static final Pattern COMPLETES_A_PREPARED_FILL = Pattern.compile("\\.completePreparedFill\\(");
 
     /** The roles of the pharmacy: whoever holds only these never approves, grants or reviews. */
@@ -227,7 +230,8 @@ class DeferredBillingGuardTest {
                 + SourceScan.MANDATE)
             .containsExactlyInAnyOrderElementsOf(COVER_SOURCES.keySet());
         assertThat(service).as("what is owed is the charge less the named cover, nothing else")
-            .contains("record FillSettlement(BigDecimal charge, BigDecimal paid, BigDecimal claimed)");
+            .contains("record FillSettlement(BigDecimal charge, BigDecimal paid, BigDecimal claimed, BigDecimal planShare)")
+            .contains("charge.subtract(paid).subtract(claimed.max(planShare)).max(BigDecimal.ZERO)");
 
         // The bare sum of claims "sent" is gone, and nobody but the claim-cover rule reads a fill's claims by state.
         List<String> rawSum = new ArrayList<>();

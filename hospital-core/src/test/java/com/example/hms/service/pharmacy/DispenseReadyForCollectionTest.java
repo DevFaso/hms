@@ -896,7 +896,9 @@ class DispenseReadyForCollectionTest {
             when(cover.insurerShare(any(), eq(hospitalId))).thenReturn(new BigDecimal("6750"));
             service.setFillCoverShare(cover);
 
-            // The hand-over still waits for the insurer's share to be claimed (or a cover): nothing is waived.
+            when(cover.planReceivable(any(), eq(hospitalId), any())).thenReturn(new BigDecimal("6750"));
+
+            // The hand-over waits for the patient's share, and for that alone (QA R97-15).
             assertThatThrownBy(() -> service.handOver(dispenseId, null))
                     .extracting("messageKey").isEqualTo("pharmacy.handOver.unpaid");
             var status = service.getPaymentStatus(dispenseId);
@@ -904,7 +906,54 @@ class DispenseReadyForCollectionTest {
             assertThat(status.getInsurerShare()).isEqualByComparingTo("6750");
             assertThat(status.getPatientShare()).isEqualByComparingTo("2250");
             assertThat(status.getPatientDue()).isEqualByComparingTo("2250");
-            assertThat(status.getDue()).isEqualByComparingTo("9000");
+            assertThat(status.getDue()).as("one figure: what is still due is the patient's share left to collect")
+                    .isEqualByComparingTo(status.getPatientDue());
+            assertThat(status.getStatus()).isEqualTo("UNPAID");
+        }
+
+        @Test
+        @DisplayName("QA R97-15: an insured patient who paid her share takes her medicine; the insurer's share is a "
+                + "receivable, not a deferral")
+        void anInsuredPatientWhoPaidHerShareIsHandedHerMedicine() {
+            Dispense d = pricedPreparedFill();
+            stubLocked(d);
+            stubHandOverWrites(d);
+            // 1 000 F: the plan pays 750 by its rules, she paid her 250 at the checkout. No claim, no deferral.
+            when(paymentRepository.sumPostedForDispense(dispenseId)).thenReturn(new BigDecimal("250"));
+            noClaimCovers();
+            FillCoverShare cover = mock(FillCoverShare.class);
+            when(cover.planReceivable(any(), eq(hospitalId), any())).thenReturn(new BigDecimal("750"));
+            when(cover.insurerShare(any(), eq(hospitalId))).thenReturn(new BigDecimal("750"));
+            service.setFillCoverShare(cover);
+
+            var status = service.getPaymentStatus(dispenseId);
+            assertThat(status.getDue()).isEqualByComparingTo("0");
+            assertThat(status.getPatientDue()).isEqualByComparingTo("0");
+            assertThat(status.getStatus()).isEqualTo("COVERED");
+            assertThat(status.isInsurerClaimMissing()).as("the counter offers to create the claim").isTrue();
+            assertThat(status.getHospitalId()).isEqualTo(hospitalId);
+
+            assertThat(service.handOver(dispenseId, null).getStatus()).isEqualTo("COMPLETED");
+            assertThat(d.getBillingDeferredReason()).isNull();
+        }
+
+        @Test
+        @DisplayName("QA R97-15: the insurer's share never pays the patient's: one franc short of her share, the fill waits")
+        void thePlanShareNeverCoversThePatientShare() {
+            Dispense d = pricedPreparedFill();
+            stubLocked(d);
+            when(roleValidator.getCurrentUserId()).thenReturn(userId);
+            when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+            when(paymentRepository.sumPostedForDispense(dispenseId)).thenReturn(new BigDecimal("249"));
+            noClaimCovers();
+            FillCoverShare cover = mock(FillCoverShare.class);
+            when(cover.planReceivable(any(), eq(hospitalId), any())).thenReturn(new BigDecimal("750"));
+            service.setFillCoverShare(cover);
+
+            assertThatThrownBy(() -> service.handOver(dispenseId, null))
+                    .extracting("messageKey").isEqualTo("pharmacy.handOver.unpaid");
+            verify(dispenseRepository, never()).completePreparedFill(any(), any(), any(), any(), any(), any());
+            assertThat(service.getPaymentStatus(dispenseId).getDue()).isEqualByComparingTo("1");
         }
 
         @Test
