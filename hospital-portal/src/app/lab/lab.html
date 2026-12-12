@@ -1087,34 +1087,38 @@
                       }
                     </td>
                     <td>
-                      @if (canReceive(s)) {
+                      <div class="specimen-actions">
+                        @if (canReceive(s)) {
+                          <button
+                            class="btn-secondary btn-sm"
+                            (click)="receiveSpecimen(s)"
+                            [disabled]="receivingSpecimenId() === s.id"
+                          >
+                            {{ 'LAB.RECEIVE' | translate }}
+                          </button>
+                          {{ ' ' }}
+                        }
+                        @if (canReject(s)) {
+                          <button
+                            class="btn-secondary btn-sm"
+                            [attr.data-testid]="'reject-specimen-' + s.id"
+                            (click)="openReject(s)"
+                          >
+                            {{ 'LAB.REJECT_SPECIMEN.ACTION' | translate }}
+                          </button>
+                          {{ ' ' }}
+                        }
                         <button
                           class="btn-secondary btn-sm"
-                          (click)="receiveSpecimen(s)"
-                          [disabled]="receivingSpecimenId() === s.id"
+                          data-testid="print-specimen-label"
+                          (click)="printSpecimenLabel(s)"
+                          [disabled]="printingSpecimenId() === s.id"
+                          [title]="'LAB.PRINT_LABEL_TITLE' | translate"
                         >
-                          {{ 'LAB.RECEIVE' | translate }}
+                          <span class="material-symbols-outlined">print</span>
+                          {{ 'LAB.PRINT_LABEL' | translate }}
                         </button>
-                      }
-                      @if (canReject(s)) {
-                        <button
-                          class="btn-secondary btn-sm"
-                          [attr.data-testid]="'reject-specimen-' + s.id"
-                          (click)="openReject(s)"
-                        >
-                          {{ 'LAB.REJECT_SPECIMEN.ACTION' | translate }}
-                        </button>
-                      }
-                      <button
-                        class="btn-secondary btn-sm"
-                        data-testid="print-specimen-label"
-                        (click)="printSpecimenLabel(s)"
-                        [disabled]="printingSpecimenId() === s.id"
-                        [title]="'LAB.PRINT_LABEL_TITLE' | translate"
-                      >
-                        <span class="material-symbols-outlined">print</span>
-                        {{ 'LAB.PRINT_LABEL' | translate }}
-                      </button>
+                      </div>
                     </td>
                   </tr>
                 }

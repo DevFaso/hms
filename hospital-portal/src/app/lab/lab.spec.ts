@@ -29,6 +29,7 @@ import { AuthService } from '../auth/auth.service';
 import { PrintLabelService } from '../services/print-label.service';
 import { RoleContextStub, roleContextStub } from '../testing/role-context.stub';
 import { isSubmitBlocked } from '../shared/forms/submit-guard.testing';
+import { expectReadableSeparator } from '../testing/readable-separators';
 import { installFocusRescue, uninstallFocusRescue } from '../shared/a11y/focus-rescue';
 
 /**
@@ -558,6 +559,17 @@ describe('LabComponent — performing laboratory', () => {
       status: 'RECEIVED',
       notes: null,
     } as LabSpecimen;
+
+    it('separates receive and reject actions on a collected specimen', async () => {
+      await setup(['ROLE_LAB_TECHNICIAN'], [order({ status: 'COLLECTED' })]);
+      labService.listSpecimens.and.returnValue(of([{ ...received, status: 'COLLECTED' }]));
+      component.openSpecimens(order({ status: 'COLLECTED' }));
+      fixture.detectChanges();
+      const actions = fixture.nativeElement.querySelector('.specimen-actions') as HTMLElement;
+      const buttons = actions.querySelectorAll('button');
+      expect(buttons.length).toBeGreaterThanOrEqual(2);
+      expectReadableSeparator(buttons.item(0), buttons.item(1));
+    });
 
     it('the bench rejects a received specimen with a reason; the list reloads', async () => {
       await setup(['ROLE_LAB_TECHNICIAN'], [order({ status: 'RECEIVED' })]);

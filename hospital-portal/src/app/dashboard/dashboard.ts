@@ -6,7 +6,7 @@ import { PortalWriteDirective } from '../patient-portal/portal-write.directive';
 import { ElapsedPipe } from '../shared/pipes/elapsed.pipe';
 import { LabValuePipe, LabRangePipe } from '../shared/pipes/lab-value.pipe';
 import { DayMonthPipe } from '../shared/pipes/day-month.pipe';
-import { PersonNamePipe } from '../shared/pipes/person-name.pipe';
+import { PersonNamePipe, personName } from '../shared/pipes/person-name.pipe';
 import { currentMedications } from '../patient-portal/current-medications';
 import {
   ChangeDetectionStrategy,
@@ -2670,9 +2670,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   private initProfile(): void {
     const profile = this.auth.getUserProfile();
-    const first = profile?.firstName ?? '';
-    const last = profile?.lastName ?? '';
-    this.userName.set(first || last ? `${first} ${last}`.trim() : (profile?.username ?? 'User'));
+    this.userName.set(personName(profile) || profile?.username?.trim() || 'User');
 
     // Set role flags
     this.isSuperAdmin.set(this.auth.hasAnyRole(['ROLE_SUPER_ADMIN']));

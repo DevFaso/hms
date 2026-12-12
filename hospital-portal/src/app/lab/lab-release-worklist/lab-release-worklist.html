@@ -141,7 +141,8 @@
                   }}</span>
                 }
                 @if (row.labOrderCode) {
-                  <span class="order-code mono" [title]="row.labOrderCode">{{
+                  {{ ' '
+                  }}<span class="order-code mono" [title]="row.labOrderCode">{{
                     shortOrderCode(row.labOrderCode)
                   }}</span>
                 }

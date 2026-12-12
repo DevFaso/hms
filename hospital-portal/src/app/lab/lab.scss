@@ -487,6 +487,8 @@
   .data-table {
     max-width: 100%;
     overflow-x: auto;
+    // A scroll container otherwise shrinks to zero in the modal's flex column on phones.
+    flex-shrink: 0;
   }
   td:last-child {
     min-width: 10rem;
@@ -642,6 +644,12 @@
 }
 
 /* ── Specimen tracking additions ────────────────────────────── */
+
+.specimen-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
 
 .specimen-form-title {
   margin: 16px 0 8px;
