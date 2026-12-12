@@ -7,6 +7,9 @@ import java.util.Locale;
 @SuppressWarnings("java:S107") // Email API methods require many template parameters by nature
 public interface EmailService {
 
+    /** A sign-in used a recovery code; the code itself is never passed to mail. */
+    void sendMfaBackupUsedNoticeEmail(String to, java.time.Instant usedAt, int remaining, Locale locale);
+
     /**
      * Language of a mail whose recipient has no recorded language.
      *

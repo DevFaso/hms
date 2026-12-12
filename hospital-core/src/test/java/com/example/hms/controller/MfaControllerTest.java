@@ -63,6 +63,9 @@ class MfaControllerTest {
     private MfaService mfaService;
 
     @MockitoBean
+    private com.example.hms.service.MfaBackupNotice backupNotice;
+
+    @MockitoBean
     private com.example.hms.service.MfaResetService mfaResetService;
 
     @MockitoBean
@@ -527,6 +530,7 @@ class MfaControllerTest {
                         .content("{\"mfaToken\":\"mfa-tok-123\",\"code\":\"BACKUP01\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessToken").value("access-jwt"));
+        verify(backupNotice).notifyUsed(any(User.class));
     }
 
     // ── The challenge token is single-use ──
@@ -633,6 +637,7 @@ class MfaControllerTest {
 
         verify(mfaService, never()).spendBackupCode(any());
         verify(mfaService, never()).claimTotpStep(any(), anyLong());
+        verifyNoInteractions(backupNotice);
     }
 
     @Test

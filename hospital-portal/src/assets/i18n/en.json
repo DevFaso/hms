@@ -8537,6 +8537,7 @@
         "SCHEDULED": "Scheduled"
       },
       "NOTIFICATION_TYPE": {
+        "MFA_BACKUP_USED": "MFA Backup Code Used",
         "ADMIN_MESSAGE": "Message from the administration",
         "ANNOUNCEMENT": "Announcement",
         "APPOINTMENT_REMINDER": "Appointment Reminder",
