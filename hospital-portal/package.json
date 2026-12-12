@@ -115,7 +115,7 @@
     "@angular/compiler-cli": "22.3.2",
     "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^10.0.1",
-    "@fontsource-variable/material-symbols-outlined": "5.3.9",
+    "@fontsource-variable/material-symbols-outlined": "5.3.12",
     "@playwright/test": "^1.65.2",
     "@types/express": "^5.0.6",
     "@types/jasmine": "6.0.0",
@@ -124,7 +124,7 @@
     "angular-eslint": "^22.8.0",
     "axe-core": "4.14.1",
     "eslint": "^10.16.0",
-    "eslint-config-prettier": "10.1.9",
+    "eslint-config-prettier": "10.2.0",
     "istanbul-lib-instrument": "^6.0.3",
     "jasmine-core": "5.9.0",
     "jspdf": "^4.2.1",
@@ -134,10 +134,10 @@
     "karma-jasmine": "5.1.0",
     "karma-jasmine-html-reporter": "^2.3.0",
     "postcss": "8.5.34",
-    "prettier": "^3.10.1",
+    "prettier": "^3.10.2",
     "puppeteer": "^26.0.0",
-    "sass": "^1.108.2",
+    "sass": "^1.109.0",
     "typescript": "6.0.3",
-    "typescript-eslint": "^8.74.0"
+    "typescript-eslint": "^8.75.0"
   }
 }
