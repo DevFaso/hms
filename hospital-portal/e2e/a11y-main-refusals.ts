@@ -97,6 +97,8 @@ for (const flow of ['sign-in', 'first-account', 'password-recovery', 'activation
       await tabTo(page, page.getByRole('link', { name: fr.LOGIN.FORGOT_PASSWORD, exact: true }));
       await page.keyboard.press('Enter');
     } else if (flow === 'activation-recovery') {
+      await tabTo(page, page.getByTestId('login-help-toggle'));
+      await page.keyboard.press('Enter');
       await tabTo(page, page.getByTestId('resend-activation-link'));
       await page.keyboard.press('Enter');
     }

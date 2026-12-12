@@ -12,6 +12,7 @@ import {
   PLATFORM_ID,
   ViewChild,
   ChangeDetectionStrategy,
+  signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
@@ -30,6 +31,9 @@ import { RoleLabelPipe } from '../shared/pipes/role-label.pipe';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { refuseFields } from '../shared/forms/invalid-fields';
+import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
+import { SUPPORTED_LANGS, storedLang, switchLanguage } from '../shared/i18n/app-locale';
+import { environment } from '../../environments/environment';
 import { clearIdleLock, readRememberedUsername, rememberUsername } from '../core/browser-storage';
 
 const SUPER_ADMIN_ROLE = 'ROLE_SUPER_ADMIN';
@@ -75,6 +79,15 @@ export class Login implements OnInit, AfterViewInit {
   showPassword = false;
   showBootstrapPassword = false;
   currentYear = new Date().getFullYear();
+
+  /** The « Besoin d'aide » section: forgotten username, resend activation, activation code. */
+  readonly helpOpen = signal(false);
+  /** FR | EN switch in the top-right corner. */
+  readonly switchableLangs = SUPPORTED_LANGS.filter((l) => l !== 'es');
+  readonly currentLang = signal<string>(storedLang());
+  /** Store badges render only when the environment configures a URL. */
+  readonly appStoreUrl: string = environment.appStoreUrl;
+  readonly playStoreUrl: string = environment.playStoreUrl;
 
   /** Multi-role selection state */
   roleSelectionMode = false;
@@ -131,6 +144,7 @@ export class Login implements OnInit, AfterViewInit {
   private readonly hostEl = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly sessionScope = inject(SessionScopeService);
   private readonly translate = inject(TranslateService);
+  private readonly confirmService = inject(ConfirmService);
   private readonly platformId = inject(PLATFORM_ID);
   private readonly isBrowser = isPlatformBrowser(this.platformId);
 
@@ -177,8 +191,15 @@ export class Login implements OnInit, AfterViewInit {
       this.error = this.translate.instant('LOGIN.SESSION_LIFETIME_REACHED');
     }
     // An account-link page sends its reader here for a new reset link.
-    if (this.route.snapshot.queryParamMap.get('forgot') === 'password') {
+    const forgot = this.route.snapshot.queryParamMap.get('forgot');
+    if (forgot === 'password') {
       this.openForgotPassword();
+    } else if (forgot === 'username') {
+      this.helpOpen.set(true);
+      this.openForgotUsername();
+    } else if (forgot === 'activation') {
+      this.helpOpen.set(true);
+      this.openResendActivation();
     }
     this.checkBootstrapStatus();
   }
@@ -195,6 +216,16 @@ export class Login implements OnInit, AfterViewInit {
     // queueMicrotask defers one tick past Angular's first change-
     // detection cycle so the @ViewChild is populated.
     queueMicrotask(() => this.usernameInput?.nativeElement.focus({ preventScroll: true }));
+  }
+
+  toggleHelp(): void {
+    this.helpOpen.update((open) => !open);
+  }
+
+  async switchLang(lang: string): Promise<void> {
+    if (await switchLanguage(lang, this.translate, this.confirmService)) {
+      this.currentLang.set(storedLang());
+    }
   }
 
   /** Check if the system needs initial setup (no users exist) */

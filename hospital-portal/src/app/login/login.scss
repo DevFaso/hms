@@ -1,10 +1,195 @@
 .login-page {
   display: flex;
-  justify-content: center;
-  align-items: center;
   min-height: 100vh;
-  background: linear-gradient(135deg, #0f172a 0%, #1e3a5f 50%, #0f172a 100%);
-  padding: 1rem;
+  background: #f3f6f9;
+}
+
+// ---------- Brand panel (desktop only) ----------
+.brand-panel {
+  position: relative;
+  overflow: hidden;
+  flex: 1.1;
+  display: flex;
+  flex-direction: column;
+  padding: 3.5rem 4rem;
+  color: #e8eef7;
+  background: linear-gradient(150deg, #0f1d36, #1c3a63);
+
+  .brand-ring {
+    position: absolute;
+    right: -160px;
+    bottom: -160px;
+    width: 520px;
+    height: 520px;
+    border-radius: 50%;
+    border: 60px solid rgba(227, 154, 43, 0.1);
+    pointer-events: none;
+  }
+
+  .brand-logo {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .brand-word {
+    font-size: 1.9rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1;
+    color: #5fd0b6;
+  }
+
+  .brand-accent {
+    color: #e39a2b;
+  }
+
+  .brand-headline {
+    font-size: 2.5rem;
+    font-weight: 700;
+    line-height: 1.2;
+    margin: 4.5rem 0 1.1rem;
+    max-width: 520px;
+    color: #ffffff;
+  }
+
+  .brand-lead {
+    font-size: 1.125rem;
+    color: #b9c6da;
+    max-width: 480px;
+    margin: 0 0 2.25rem;
+  }
+
+  .brand-benefits {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: 1rem;
+
+    li {
+      display: flex;
+      gap: 0.875rem;
+      align-items: flex-start;
+      font-size: 1rem;
+    }
+
+    small {
+      display: block;
+      margin-top: 2px;
+      font-size: 0.875rem;
+      color: #9fb0c8;
+    }
+  }
+
+  .benefit-dot {
+    flex: none;
+    width: 30px;
+    height: 30px;
+    display: grid;
+    place-items: center;
+    border-radius: 8px;
+    font-weight: 700;
+    color: #5fd0b6;
+    background: rgba(95, 208, 182, 0.16);
+  }
+
+  .store-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 2.5rem;
+  }
+
+  .store-link {
+    padding: 0.5rem 0.875rem;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 10px;
+    font-size: 0.875rem;
+    color: #ffffff;
+    text-decoration: none;
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.08);
+    }
+  }
+
+  .brand-company {
+    margin: auto 0 0;
+    padding-top: 2.5rem;
+    font-size: 0.8125rem;
+    color: #9fb0c8;
+  }
+}
+
+// ---------- Sign-in side ----------
+.login-side {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 5rem 2.5rem 2.5rem;
+}
+
+.lang-switch {
+  position: absolute;
+  top: 1.75rem;
+  right: 2.25rem;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+
+  .lang-sep {
+    color: #8a93a3;
+  }
+
+  .lang-option {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 0.5rem;
+    border: 0;
+    background: none;
+    font: inherit;
+    cursor: pointer;
+    color: #4b5563;
+
+    &.active {
+      color: var(--primary);
+    }
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+}
+
+.help-section {
+  margin-top: 1rem;
+  text-align: center;
+
+  .help-toggle {
+    min-height: 44px;
+    padding: 0 0.5rem;
+    border: 0;
+    background: none;
+    font-size: 0.875rem;
+    color: var(--primary);
+    cursor: pointer;
+
+    &:hover {
+      color: var(--primary-dark);
+      text-decoration: underline;
+    }
+  }
+
+  .forgot-links {
+    text-align: left;
+  }
 }
 
 .login-card {
@@ -12,8 +197,8 @@
   border-radius: 16px;
   padding: 2.5rem;
   width: 100%;
-  max-width: 480px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+  max-width: 440px;
+  box-shadow: 0 10px 40px rgba(16, 32, 60, 0.12);
 }
 
 .login-header {
@@ -223,6 +408,7 @@
 }
 
 .forgot-link {
+  white-space: nowrap;
   font-size: 0.8125rem;
   color: var(--primary);
   text-decoration: none;
@@ -309,11 +495,30 @@
 }
 
 // ---------- Responsive ----------
+@media (max-width: 860px) {
+  .brand-panel {
+    display: none;
+  }
+
+  .login-side {
+    padding: 4rem 1rem 1.5rem;
+  }
+
+  .lang-switch {
+    top: 0.5rem;
+    right: 0.75rem;
+  }
+}
+
 @media (max-width: 480px) {
-  .login-page {
-    padding: 0.5rem;
-    align-items: flex-start;
-    padding-top: 2rem;
+  .login-side {
+    padding: 4rem 0.75rem 1.5rem;
+    justify-content: flex-start;
+  }
+
+  .lang-switch {
+    right: 0.75rem;
+    top: 0.5rem;
   }
 
   .login-card {
@@ -344,12 +549,6 @@
   .form-row {
     flex-direction: column;
     gap: 1rem;
-  }
-
-  .form-options {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.75rem;
   }
 
   .forgot-links {
