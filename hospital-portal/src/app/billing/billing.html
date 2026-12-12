@@ -515,6 +515,16 @@
               {{ 'COMMON.ACTIONS_NEED_HOSPITAL_ROLE' | translate }}
             </p>
           }
+          @if (canEdit && inv.status === 'DRAFT') {
+            <button
+              type="button"
+              class="btn-primary"
+              data-testid="issue-draft-invoice"
+              (click)="openIssue(inv)"
+            >
+              {{ 'BILLING.ISSUE_DRAFT' | translate }}
+            </button>
+          }
           <app-fiscal-notice [attachment]="inv.taxAttachment" />
           <div class="detail-grid">
             <div class="detail-field">

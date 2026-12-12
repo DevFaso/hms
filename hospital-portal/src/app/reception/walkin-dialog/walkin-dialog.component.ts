@@ -92,7 +92,53 @@ export class WalkInDialogComponent implements OnInit {
      time. Pre-filled from the chosen provider, but EDITABLE: an emergency
      walk-in seen by a midwife belongs in the emergency queue, not in
      maternity, and this field is what decides which queue they land in. */
-  departments = signal<{ id: string; name: string }[]>([]);
+  private readonly allDepartments = signal<{ id: string; name: string }[]>([]);
+  readonly showAllDepartments = signal(false);
+  /** Match appointment scheduling where provider information is available. */
+  readonly clinicalDepartmentIds = computed(() => {
+    const hospitalId = this.roleCtx.effectiveHospitalIdForRequest();
+    return new Set(
+      this.allStaff()
+        .filter((staff) => !hospitalId || staff.hospitalId === hospitalId)
+        .map((staff) => staff.departmentId)
+        .filter(Boolean),
+    );
+  });
+  readonly departments = computed(() => {
+    const ids = this.clinicalDepartmentIds();
+    const selectedId = this.departmentId();
+    const all = this.allDepartments();
+    const visible =
+      !ids.size || this.showAllDepartments()
+        ? [...all]
+        : all.filter((department) => ids.has(department.id) || department.id === selectedId);
+    if (selectedId && !visible.some((department) => department.id === selectedId)) {
+      visible.push({
+        id: selectedId,
+        name:
+          this.selectedStaff()?.departmentId === selectedId
+            ? this.selectedStaff()?.departmentName ||
+              this.translate.instant('RECEPTION.WALKIN_SELECTED_SERVICE')
+            : this.translate.instant('RECEPTION.WALKIN_SELECTED_SERVICE'),
+      });
+    }
+    return visible;
+  });
+  readonly departmentsFallback = computed(
+    () => !this.clinicalDepartmentIds().size && this.allDepartments().length > 0,
+  );
+  readonly selectedOutsideClinical = computed(() => {
+    const ids = this.clinicalDepartmentIds();
+    return ids.size > 0 && !!this.departmentId() && !ids.has(this.departmentId());
+  });
+  readonly canShowAllDepartments = computed(
+    () =>
+      this.clinicalDepartmentIds().size > 0 &&
+      !this.showAllDepartments() &&
+      this.allDepartments().some(
+        (department) => !this.departments().some((visible) => visible.id === department.id),
+      ),
+  );
   departmentId = signal('');
 
   /* ── Form ───────────────────────────────── */
@@ -114,12 +160,13 @@ export class WalkInDialogComponent implements OnInit {
     const hospitalId = this.roleCtx.effectiveHospitalIdForRequest() ?? undefined;
     this.staffService.list(hospitalId).subscribe({
       next: (list) => this.allStaff.set((list ?? []).filter(isClinicalProvider)),
+      error: () => this.allStaff.set([]),
     });
 
     // GET /departments admits RECEPTIONIST (verified against the controller).
     this.http.get<{ id: string; name: string }[]>('/departments').subscribe({
-      next: (list) => this.departments.set(list ?? []),
-      error: () => this.departments.set([]),
+      next: (list) => this.allDepartments.set(list ?? []),
+      error: () => this.allDepartments.set([]),
     });
 
     this.patientSearch$
