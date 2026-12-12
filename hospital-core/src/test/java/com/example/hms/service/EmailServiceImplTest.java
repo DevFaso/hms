@@ -125,6 +125,33 @@ class EmailServiceImplTest {
     // Transport — queued mail vs the synchronous send (V173)
     // =========================================================================
 
+    @Test
+    void backupCodeNoticeUsesBrandedTemplateAndLowCountGuidance() {
+        stubMailSender();
+        emailService.sendMfaBackupUsedNoticeEmail("fictional@example.test",
+            java.time.Instant.parse("2026-12-12T14:10:00Z"), 1, Locale.FRENCH);
+        assertThat(renderedHtml()).contains("mfa.backup.notice.body.low[12 décembre 2026|14:10 UTC|1]")
+            .contains("mfa.backup.notice.unexpected")
+            .contains("email.common.unexpected.title");
+    }
+
+    @Test
+    void backupCodeNoticeWithMoreThanTwoCodesDoesNotSayToReplenish() {
+        stubMailSender();
+        emailService.sendMfaBackupUsedNoticeEmail("fictional@example.test",
+            java.time.Instant.parse("2026-12-12T14:10:00Z"), 3, Locale.ENGLISH);
+        assertThat(renderedHtml()).contains("mfa.backup.notice.body[December 12, 2026|14:10 UTC|3]")
+            .doesNotContain("mfa.backup.notice.body.low");
+    }
+
+    @Test
+    void backupCodeNoticeAtTwoCodesIncludesReplenishmentGuidance() {
+        stubMailSender();
+        emailService.sendMfaBackupUsedNoticeEmail("fictional@example.test",
+            java.time.Instant.parse("2026-12-12T14:10:00Z"), 2, Locale.FRENCH);
+        assertThat(renderedHtml()).contains("mfa.backup.notice.body.low[12 décembre 2026|14:10 UTC|2]");
+    }
+
     @Nested
     @DisplayName("transport")
     class Transport {
