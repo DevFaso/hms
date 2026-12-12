@@ -1706,8 +1706,8 @@
     <section class="stat-strip">
       <a
         class="stat-card"
-        [class.stat-card-zero]="patientsTodayCount() === 0"
-        [class.stat-card-active]="patientsTodayCount() > 0"
+        [class.stat-card-zero]="!nurseQueueUnavailable() && patientsTodayCount() === 0"
+        [class.stat-card-active]="!nurseQueueUnavailable() && patientsTodayCount() > 0"
         routerLink="/appointments"
       >
         <div class="stat-icon-wrap">
@@ -1715,7 +1715,7 @@
         </div>
         <div class="stat-body">
           <span class="stat-value">{{
-            walkInsLoading() || walkInsError() ? '—' : patientsTodayCount()
+            nurseQueueUnavailable() ? '—' : patientsTodayCount()
           }}</span><span class="stat-label">{{
             'DASHBOARD.APPOINTMENTS_AND_TRIAGE' | translate
           }}</span>
@@ -1824,7 +1824,7 @@
               <span class="material-symbols-outlined card-title-icon">calendar_clock</span>
               <h2 class="card-title">{{ 'DASHBOARD.PATIENT_SCHEDULE' | translate }}</h2>
               <span class="count-badge">{{
-                walkInsLoading() || walkInsError() ? '—' : patientsTodayCount()
+                nurseQueueUnavailable() ? '—' : patientsTodayCount()
               }}</span>
             </div>
             <a
@@ -1834,6 +1834,14 @@
               >{{ 'COMMON.VIEW_ALL' | translate }}</a
             >
           </div>
+          @if (appointmentsError()) {
+            <p role="alert">
+              {{ 'DASHBOARD.APPOINTMENTS_ERROR' | translate }}
+              <button type="button" (click)="refreshDashboard()">
+                {{ 'COMMON.RETRY' | translate }}
+              </button>
+            </p>
+          }
           @if (walkInsError()) {
             <p role="alert">
               {{ 'DASHBOARD.WALK_INS_ERROR' | translate }}
@@ -1846,7 +1854,9 @@
             scheduleSlots().length === 0 &&
             walkIns().length === 0 &&
             !walkInsLoading() &&
-            !walkInsError()
+            !walkInsError() &&
+            !appointmentsLoading() &&
+            !appointmentsError()
           ) {
             <div class="empty-schedule">
               <span class="material-symbols-outlined empty-icon">event_available</span>

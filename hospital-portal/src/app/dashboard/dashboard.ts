@@ -594,6 +594,16 @@ export class DashboardComponent implements OnInit, OnDestroy {
   readonly walkInsError = signal(false);
   readonly walkInsLoading = signal(false);
   private walkInsRequest = 0;
+  private appointmentRequest = 0;
+  readonly appointmentsError = signal(false);
+  readonly appointmentsLoading = signal(false);
+  readonly nurseQueueUnavailable = computed(
+    () =>
+      this.walkInsLoading() ||
+      this.walkInsError() ||
+      this.appointmentsLoading() ||
+      this.appointmentsError(),
+  );
   readonly patientsTodayCount = computed(
     () => this.todayAppointments().length + this.walkIns().length,
   );
@@ -2463,6 +2473,9 @@ export class DashboardComponent implements OnInit, OnDestroy {
     // Invalidate any read in flight: a response issued under the old scope
     // must not write its rows in after the switch.
     this.walkInsRequest++;
+    this.appointmentRequest++;
+    this.appointmentsError.set(false);
+    this.appointmentsLoading.set(false);
     this.walkIns.set([]);
     this.walkInsError.set(false);
     this.walkInsLoading.set(false);
@@ -2945,19 +2958,44 @@ export class DashboardComponent implements OnInit, OnDestroy {
     ) {
       pending++;
       const today = localDateString();
+      const request = ++this.appointmentRequest;
+      const hospitalId = this.roleContext.effectiveHospitalIdForRequest();
+      this.appointmentsError.set(false);
+      this.appointmentsLoading.set(true);
       this.appointmentService.list({ fromDate: today, toDate: today }).subscribe({
         next: (appts) => {
+          if (
+            request !== this.appointmentRequest ||
+            hospitalId !== this.roleContext.effectiveHospitalIdForRequest()
+          ) {
+            done();
+            return;
+          }
+          this.appointmentsLoading.set(false);
           const sorted = [...appts].sort((a, b) => a.startTime.localeCompare(b.startTime));
           this.todayAppointments.set(sorted);
           this.scheduleLoading.set(false);
           done();
         },
         error: () => {
+          if (
+            request !== this.appointmentRequest ||
+            hospitalId !== this.roleContext.effectiveHospitalIdForRequest()
+          ) {
+            done();
+            return;
+          }
+          this.todayAppointments.set([]);
+          this.appointmentsError.set(true);
+          this.appointmentsLoading.set(false);
           this.scheduleLoading.set(false);
           done();
         },
       });
     } else {
+      this.appointmentRequest++;
+      this.appointmentsLoading.set(false);
+      this.appointmentsError.set(this.isNurse());
       this.scheduleLoading.set(false);
     }
 

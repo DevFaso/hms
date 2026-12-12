@@ -3841,6 +3841,7 @@
     "PATIENT_FLOW_OUTPATIENT": "Outpatient",
     "PATIENT_LOOKUP": "Patient Lookup",
     "WALK_INS": "Walk-ins awaiting triage",
+    "APPOINTMENTS_ERROR": "Unable to load appointments.",
     "WALK_INS_ERROR": "Unable to load walk-in patients.",
     "PATIENT_SCHEDULE": "Patient Schedule",
     "PAYMENT_METHODS_30D": "Payment Methods (30d)",

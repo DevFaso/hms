@@ -10,6 +10,7 @@ import { AuthService } from '../auth/auth.service';
 import { PermissionService } from '../core/permission.service';
 import { ToastService } from '../core/toast.service';
 import { EncounterService } from '../services/encounter.service';
+import { AppointmentService } from '../services/appointment.service';
 import { LabService } from '../services/lab.service';
 import { ImagingService } from '../services/imaging.service';
 import { signal } from '@angular/core';
@@ -732,6 +733,57 @@ describe('Dashboard navigation & RBAC', () => {
     currentFixture.detectChanges();
     const badge = currentFixture.nativeElement.querySelector('.count-badge');
     expect(badge?.textContent.trim()).toBe('—');
+  });
+
+  it('shows an unavailable combined count when appointments fail but walk-ins load', () => {
+    const c = createComponent(['ROLE_NURSE'], ['View Dashboard', 'View Appointments']);
+    const ctx = TestBed.inject(RoleContextService);
+    ctx.setRoles(['ROLE_NURSE']);
+    ctx.activeHospitalId = 'hospital-a';
+    spyOn(TestBed.inject(AppointmentService), 'list').and.returnValue(
+      throwError(() => new Error('offline')),
+    );
+    spyOn(TestBed.inject(EncounterService), 'list').and.returnValue(
+      of([{ id: 'walk-in', hospitalId: 'hospital-a' } as never]),
+    );
+    (c as any).loadDashboardData();
+    expect(c.walkIns().length).toBe(1);
+    expect(c.appointmentsError()).toBeTrue();
+    currentFixture.detectChanges();
+    c.loading.set(false);
+    currentFixture.detectChanges();
+    expect(currentFixture.nativeElement.querySelector('.count-badge')?.textContent.trim()).toBe(
+      '\u2014',
+    );
+    expect(currentFixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(
+      'DASHBOARD.APPOINTMENTS_ERROR',
+    );
+  });
+
+  it('ignores appointment successes and errors from a previous hospital', () => {
+    const c = createComponent(['ROLE_NURSE'], ['View Dashboard', 'View Appointments']);
+    const ctx = TestBed.inject(RoleContextService);
+    ctx.setRoles(['ROLE_NURSE']);
+    ctx.activeHospitalId = 'hospital-a';
+    const oldSuccess = new Subject<any[]>();
+    const oldError = new Subject<any[]>();
+    const current = new Subject<any[]>();
+    spyOn(TestBed.inject(AppointmentService), 'list').and.returnValues(
+      oldSuccess,
+      oldError,
+      current,
+    );
+    spyOn(TestBed.inject(EncounterService), 'list').and.returnValue(of([]));
+    (c as any).loadDashboardData();
+    (c as any).loadDashboardData();
+    ctx.activeHospitalId = 'hospital-b';
+    (c as any).loadDashboardData();
+    current.next([{ id: 'current', startTime: '09:00' }]);
+    oldSuccess.next([{ id: 'old', startTime: '08:00' }]);
+    oldError.error(new Error('offline'));
+    expect(c.todayAppointments().map((a) => a.id)).toEqual(['current']);
+    expect(c.appointmentsError()).toBeFalse();
+    expect(c.appointmentsLoading()).toBeFalse();
   });
 
   it('loads the technician worklist, filters completed studies and ignores stale responses', () => {
