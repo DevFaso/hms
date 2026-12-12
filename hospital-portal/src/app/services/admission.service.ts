@@ -1,3 +1,4 @@
+import { targetHospitalRequestOptions } from '../core/request-scope';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
@@ -157,8 +158,12 @@ export class AdmissionService {
     });
   }
 
-  assignBed(id: string, bedId: string): Observable<AdmissionResponse> {
-    return this.http.post<AdmissionResponse>(`${this.baseUrl}/${id}/assign-bed`, { bedId });
+  assignBed(id: string, bedId: string, hospitalId?: string): Observable<AdmissionResponse> {
+    return this.http.post<AdmissionResponse>(
+      `${this.baseUrl}/${id}/assign-bed`,
+      { bedId },
+      hospitalId ? targetHospitalRequestOptions(hospitalId) : {},
+    );
   }
 
   /** QA D1100: freeing an inpatient's bed states why (required, audited by the server). */

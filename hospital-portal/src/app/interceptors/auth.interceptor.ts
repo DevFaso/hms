@@ -6,7 +6,7 @@ import { EMPTY, Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { AuthService } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
-import { ALL_HOSPITALS_REQUEST } from '../core/request-scope';
+import { ALL_HOSPITALS_REQUEST, TARGET_HOSPITAL_REQUEST } from '../core/request-scope';
 
 function handleExpiredToken(
   auth: AuthService,
@@ -107,7 +107,11 @@ export const apiPrefixInterceptor: HttpInterceptorFn = (req, next) => {
     );
     // « Tous les hôpitaux » (PR #1163): a super-admin's explicit all-hospitals read.
     const allHospitals = modified.context.get(ALL_HOSPITALS_REQUEST) && roleCtx.isSuperAdmin();
-    if (hid && !establishesScope && !allHospitals) {
+    const explicitTarget =
+      roleCtx.isSuperAdmin() &&
+      modified.context.get(TARGET_HOSPITAL_REQUEST) &&
+      !!modified.headers.get('X-Hospital-Id');
+    if (hid && !establishesScope && !allHospitals && !explicitTarget) {
       headers['X-Hospital-Id'] = hid;
     }
     if (Object.keys(headers).length) {

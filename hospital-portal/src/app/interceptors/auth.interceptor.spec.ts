@@ -6,7 +6,7 @@ import { Router } from '@angular/router';
 import { apiPrefixInterceptor } from './auth.interceptor';
 import { AuthService } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
-import { allHospitalsRequestOptions } from '../core/request-scope';
+import { allHospitalsRequestOptions, targetHospitalRequestOptions } from '../core/request-scope';
 
 describe('apiPrefixInterceptor', () => {
   let http: HttpClient;
@@ -90,6 +90,25 @@ describe('apiPrefixInterceptor', () => {
     const staff = httpMock.expectOne('/api/imaging/orders');
     expect(staff.request.headers.get('X-Hospital-Id')).toBe('h1');
     staff.flush([]);
+  });
+
+  it('honors a targeted hospital only for super-admin and only on that request', () => {
+    auth.getToken.and.returnValue('t1');
+    auth.isExpired.and.returnValue(false);
+    superAdmin = true;
+    http.post('/admissions/a/assign-bed', {}, targetHospitalRequestOptions('h2')).subscribe();
+    const targeted = httpMock.expectOne('/api/admissions/a/assign-bed');
+    expect(targeted.request.headers.get('X-Hospital-Id')).toBe('h2');
+    targeted.flush({});
+    http.get('/beds/available').subscribe();
+    const next = httpMock.expectOne('/api/beds/available');
+    expect(next.request.headers.get('X-Hospital-Id')).toBe('h1');
+    next.flush([]);
+    superAdmin = false;
+    http.post('/admissions/a/assign-bed', {}, targetHospitalRequestOptions('h2')).subscribe();
+    const staff = httpMock.expectOne('/api/admissions/a/assign-bed');
+    expect(staff.request.headers.get('X-Hospital-Id')).toBe('h1');
+    staff.flush({});
   });
 
   it('leaves absolute URLs untouched', () => {
