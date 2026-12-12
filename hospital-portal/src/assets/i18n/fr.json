@@ -4627,6 +4627,7 @@
     "CAPTION_PLACEHOLDER": "ex. Vue de face, lobe supérieur droit",
     "TYPES_HINT": "JPEG, PNG, WebP ou PDF, 10 Mo au plus par fichier.",
     "UPLOADING": "Envoi de {{name}}",
+    "UPLOADED": "Image envoyée.",
     "ERROR_TYPE": "Ce type de fichier n’est pas accepté : JPEG, PNG, WebP ou PDF uniquement.",
     "ERROR_EMPTY": "Ce fichier est vide.",
     "ERROR_SIZE": "Ce fichier dépasse {{max}}.",

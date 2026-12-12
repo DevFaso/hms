@@ -226,20 +226,22 @@ const RECORD_OPEN: readonly ImagingOrderStatus[] = ['IN_PROGRESS', 'COMPLETED'];
                 />
               </div>
             }
-            <div class="exam-record__field">
-              <label [for]="doseId">{{ 'IMAGING_EXAM.DOSE' | translate }} (mGy)</label>
-              <input
-                appFormControl
-                type="number"
-                [id]="doseId"
-                name="radiationDoseMgy"
-                min="0"
-                step="0.001"
-                inputmode="decimal"
-                data-testid="imaging-exam-dose"
-                [(ngModel)]="radiationDoseMgy"
-              />
-            </div>
+            @if (hasIonisingDose()) {
+              <div class="exam-record__field">
+                <label [for]="doseId">{{ 'IMAGING_EXAM.DOSE' | translate }} (mGy)</label>
+                <input
+                  appFormControl
+                  type="number"
+                  [id]="doseId"
+                  name="radiationDoseMgy"
+                  min="0"
+                  step="0.001"
+                  inputmode="decimal"
+                  data-testid="imaging-exam-dose"
+                  [(ngModel)]="radiationDoseMgy"
+                />
+              </div>
+            }
             <button
               type="submit"
               class="btn-primary"
@@ -383,6 +385,18 @@ export class ImagingExamRecordComponent implements OnChanges {
   readonly canRecord = computed(
     () => this.runsExams && !this.physiciansOnly() && RECORD_OPEN.includes(this.order().status),
   );
+  readonly hasIonisingDose = computed(() =>
+    [
+      'XRAY',
+      'CT',
+      'MAMMOGRAPHY',
+      'FLUOROSCOPY',
+      'PET',
+      'NUCLEAR_MEDICINE',
+      'INTERVENTIONAL_RADIOLOGY',
+      'DEXA',
+    ].includes(this.order().modality),
+  );
   /** The server lets a technician call off an exam only once it is in progress. */
   readonly canDiscontinue = computed(
     () => this.technician && !this.physiciansOnly() && this.order().status === 'IN_PROGRESS',
@@ -426,7 +440,9 @@ export class ImagingExamRecordComponent implements OnChanges {
     return (
       !this.technicalNote.trim() &&
       !this.contrastAdministered &&
-      (this.radiationDoseMgy === null || this.radiationDoseMgy === undefined)
+      (!this.hasIonisingDose() ||
+        this.radiationDoseMgy === null ||
+        this.radiationDoseMgy === undefined)
     );
   }
 
@@ -436,12 +452,14 @@ export class ImagingExamRecordComponent implements OnChanges {
   }
 
   save(): void {
-    if (this.saving() || this.nothingEntered()) return;
+    if (!this.canRecord() || this.saving() || this.nothingEntered()) return;
     const body: ImagingExamRecordRequest = {
       technicalNote: this.technicalNote.trim() || null,
       contrastAdministered: this.contrastAdministered,
       contrastDetails: this.contrastAdministered ? this.contrastDetails.trim() || null : null,
-      radiationDoseMgy: this.radiationDoseMgy ?? null,
+      radiationDoseMgy: this.hasIonisingDose()
+        ? (this.radiationDoseMgy ?? null)
+        : (this.order().examRadiationDoseMgy ?? null),
     };
     this.write(this.imaging.recordExam(this.order().id, body), 'IMAGING_EXAM.SAVED');
   }

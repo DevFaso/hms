@@ -20,7 +20,7 @@ describe('ImagingExamRecordComponent (policy rule 3)', () => {
   let emitted: ImagingOrderResponse[];
 
   const order = (over: Partial<ImagingOrderResponse> = {}): ImagingOrderResponse =>
-    ({ id: 'o1', status: 'IN_PROGRESS', ...over }) as ImagingOrderResponse;
+    ({ id: 'o1', status: 'IN_PROGRESS', modality: 'XRAY', ...over }) as ImagingOrderResponse;
 
   function render(o: ImagingOrderResponse): ComponentFixture<ImagingExamRecordComponent> {
     TestBed.configureTestingModule({
@@ -90,6 +90,39 @@ describe('ImagingExamRecordComponent (policy rule 3)', () => {
       radiationDoseMgy: 0.15,
     });
     expect(emitted).toEqual([updated]);
+  });
+
+  it('allows a completed exam to be updated until its report is signed', () => {
+    imaging.recordExam.and.returnValue(
+      of(order({ status: 'COMPLETED', examTechnicalNote: 'Changed' })),
+    );
+    const fixture = render(order({ status: 'COMPLETED', examTechnicalNote: 'Recorded' }));
+    expect(el(fixture, 'imaging-exam-note')).not.toBeNull();
+    fixture.componentInstance.technicalNote = 'Changed';
+    fixture.componentInstance.save();
+    expect(imaging.recordExam).toHaveBeenCalledWith(
+      'o1',
+      jasmine.objectContaining({ technicalNote: 'Changed' }),
+    );
+  });
+
+  it('makes an exam read-only once the report is available and refuses a late save', () => {
+    const fixture = render(order({ status: 'RESULTS_AVAILABLE', examTechnicalNote: 'Recorded' }));
+    expect(el(fixture, 'imaging-exam-note')).toBeNull();
+    expect(el(fixture, 'imaging-exam-note-read')?.textContent).toContain('Recorded');
+    fixture.componentInstance.technicalNote = 'Changed';
+    fixture.componentInstance.save();
+    expect(imaging.recordExam).not.toHaveBeenCalled();
+  });
+
+  it('shows a dose field for ionising modalities but not ultrasound or MRI', () => {
+    for (const modality of ['XRAY', 'CT', 'ULTRASOUND', 'MRI'] as const) {
+      const fixture = render(order({ modality }));
+      expect(!!el(fixture, 'imaging-exam-dose'))
+        .withContext(modality)
+        .toBe(modality === 'XRAY' || modality === 'CT');
+      TestBed.resetTestingModule();
+    }
   });
 
   it('drops the contrast details when no contrast was given', () => {
