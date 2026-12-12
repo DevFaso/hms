@@ -5387,7 +5387,7 @@
     "SUBTITLE": "Résultats en attente de validation par le laboratoire",
     "AWAITING_COUNT": "{{count}} en attente de validation",
     "STAT_WAITING": "STAT en attente depuis plus d’une heure (seuil provisoire)",
-    "TABLE_CAPTION": "Résultats en attente de validation, résultats critiques en premier sur cette page",
+    "TABLE_CAPTION": "Résultats en attente de validation, sur chaque page : critiques d’abord, puis par priorité (immédiate, urgente, routine) et par date de résultat croissante",
     "COL_PATIENT": "Patient",
     "COL_TEST": "Analyse",
     "COL_VALUE": "Valeur",

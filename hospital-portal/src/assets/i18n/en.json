@@ -5387,7 +5387,7 @@
     "SUBTITLE": "Results waiting for the laboratory to release them",
     "AWAITING_COUNT": "{{count}} awaiting release",
     "STAT_WAITING": "STAT waiting over one hour (provisional threshold)",
-    "TABLE_CAPTION": "Results awaiting release, critical results first on this page",
+    "TABLE_CAPTION": "Results awaiting release, on each page: critical first, then by priority (STAT, urgent, routine) and oldest result date first",
     "COL_PATIENT": "Patient",
     "COL_TEST": "Test",
     "COL_VALUE": "Value",

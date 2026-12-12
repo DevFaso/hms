@@ -16,6 +16,7 @@ import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { HttpTestingController } from '@angular/common/http/testing';
 import { BillingDeferralService } from '../services/billing-deferral.service';
 import { PrescriptionClarificationComponent } from '../shared/prescription-clarification/prescription-clarification.component';
+import { expectReadableSeparator } from '../testing/readable-separators';
 
 describe('DispensingComponent', () => {
   let component: DispensingComponent;
@@ -1180,7 +1181,7 @@ describe('DispensingComponent', () => {
   it('separates the prepared status from its ready-since note', () => {
     showQueue([preparedRow]);
     const badge = byTestId('rx-ready-rx-ready')!;
-    expect(badge.nextSibling?.textContent).toMatch(/\s/);
+    expectReadableSeparator(badge, badge.parentElement?.querySelector('.refill-note') ?? null);
   });
 
   it('hands over with the optional wristband scan', () => {

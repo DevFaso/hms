@@ -13,6 +13,7 @@ import { ActingCapabilitiesService } from '../../core/acting-capabilities.servic
 import { ToastService } from '../../core/toast.service';
 import { AuthService } from '../../auth/auth.service';
 import { expectEmptySubmitRefusal } from '../../testing/form-refusal-behaviour';
+import { expectReadableSeparator } from '../../testing/readable-separators';
 import { RoleContextStub, roleContextStub } from '../../testing/role-context.stub';
 
 /**
@@ -561,7 +562,8 @@ describe('LabReleaseWorklistComponent', () => {
 
     expect(host().querySelector('[data-testid="release-priority-result-1"]')).not.toBeNull();
     const code = host().querySelector('.order-code')!;
-    expect(code.parentElement?.textContent).toMatch(/\sLAB-001/);
+    const badges = code.parentElement!.querySelectorAll('.priority-badge');
+    expectReadableSeparator(badges.item(badges.length - 1), code);
     expect(code.textContent).toContain('LAB-001');
   });
 
