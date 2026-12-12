@@ -782,6 +782,7 @@ export class AdmissionsComponent implements OnInit {
   }
 
   openCreate(): void {
+    if (this.saving()) return;
     this.admissionTimeEdited = false;
     this.form = this.emptyForm();
     if (this.midwifeAdmitsLabourOnly()) {
@@ -845,6 +846,7 @@ export class AdmissionsComponent implements OnInit {
   }
 
   openEdit(a: AdmissionResponse): void {
+    if (this.saving()) return;
     // QA D1428: the room of a stay that holds a bed is that bed; it moves by assignment or transfer.
     this.editingHoldsBed.set(!!a.bedId);
     this.editingHadDepartment.set(!!a.departmentId);
@@ -877,14 +879,18 @@ export class AdmissionsComponent implements OnInit {
   }
 
   closeModal(): void {
+    if (this.saving()) return;
     this.newAdmissionBedsRequest++;
     this.showModal.set(false);
   }
 
   submitForm(): void {
+    if (this.saving()) return;
+    const editing = this.editing();
+    const bedId = editing ? '' : this.newAdmissionBedId();
     let admissionDateTime = this.form.admissionDateTime;
     try {
-      if (!this.editing() && admissionDateTime) {
+      if (!editing && admissionDateTime) {
         admissionDateTime = hospitalDateTimeToServer(
           admissionDateTime,
           this.selectedHospitalTimeZone(),
@@ -896,13 +902,12 @@ export class AdmissionsComponent implements OnInit {
     }
     this.saving.set(true);
     const payload: AdmissionRequest = { ...this.form, admissionDateTime };
-    const op = this.editing()
+    const op = editing
       ? this.admissionService.update(this.editingId()!, this.updatePayload())
       : this.admissionService.create(payload);
     op.subscribe({
       next: (saved) => {
-        const bedId = this.newAdmissionBedId();
-        if (!this.editing() && bedId) {
+        if (!editing && bedId) {
           this.admissionService.assignBed(saved.id, bedId, payload.hospitalId).subscribe({
             next: () => this.finishAdmissionSave('ADMISSIONS.CREATED'),
             error: (err: HttpErrorResponse) =>
@@ -914,7 +919,7 @@ export class AdmissionsComponent implements OnInit {
               ),
           });
         } else {
-          this.finishAdmissionSave(this.editing() ? 'ADMISSIONS.UPDATED' : 'ADMISSIONS.CREATED');
+          this.finishAdmissionSave(editing ? 'ADMISSIONS.UPDATED' : 'ADMISSIONS.CREATED');
         }
       },
       // The server says why (a nurse as admitting provider, QA D176) in the
@@ -929,8 +934,8 @@ export class AdmissionsComponent implements OnInit {
   private finishAdmissionSave(message: string, failed = false): void {
     if (failed) this.toast.error(this.translate.instant(message));
     else this.toast.success(this.translate.instant(message));
-    this.closeModal();
     this.saving.set(false);
+    this.closeModal();
     this.load();
   }
 

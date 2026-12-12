@@ -553,12 +553,13 @@
         <button
           [attr.aria-label]="'COMMON.CLOSE' | translate"
           class="modal-close"
+          [disabled]="saving()"
           (click)="closeModal()"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
       </div>
-      <div class="modal-body">
+      <div class="modal-body" [attr.inert]="saving() ? '' : null">
         @if (editing()) {
           <!-- QA D1672: what the update cannot change is read-only, and says why. -->
           <p class="no-beds-hint" id="adm-set-at-admission">
@@ -807,7 +808,7 @@
         </div>
       </div>
       <div class="modal-actions">
-        <button class="btn-secondary" (click)="closeModal()">
+        <button class="btn-secondary" [disabled]="saving()" (click)="closeModal()">
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button

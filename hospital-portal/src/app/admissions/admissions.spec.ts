@@ -599,6 +599,34 @@ describe('AdmissionsComponent', () => {
       expect(toast.success).toHaveBeenCalledWith('ADMISSIONS.CREATED');
     });
 
+    it('keeps the submitted bed and hospital while a delayed create and assignment are pending', () => {
+      departmentLookup.getActiveDepartments.and.returnValue(of([]));
+      component.ngOnInit();
+      component.openCreate();
+      component.newAdmissionBedId.set('bed-1');
+      const create = new Subject<AdmissionResponse>();
+      const assignment = new Subject<AdmissionResponse>();
+      admissionService.create.and.returnValue(create);
+      admissionService.assignBed.and.returnValue(assignment);
+      component.submitForm();
+      component.submitForm();
+      component.closeModal();
+      component.openCreate();
+      expect(admissionService.create).toHaveBeenCalledTimes(1);
+      expect(component.showModal()).toBeTrue();
+      component.newAdmissionBedId.set('bed-2');
+      component.form.hospitalId = 'h2';
+      create.next(adm({ id: 'new-admission' }));
+      expect(admissionService.assignBed).toHaveBeenCalledOnceWith('new-admission', 'bed-1', 'h1');
+      component.closeModal();
+      component.openEdit(adm());
+      expect(component.showModal()).toBeTrue();
+      expect(component.editing()).toBeFalse();
+      assignment.next(adm());
+      expect(component.showModal()).toBeFalse();
+      expect(component.saving()).toBeFalse();
+    });
+
     it('reports the saved admission without a bed when assignment fails', () => {
       departmentLookup.getActiveDepartments.and.returnValue(of([]));
       component.ngOnInit();
