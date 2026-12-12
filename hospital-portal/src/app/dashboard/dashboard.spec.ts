@@ -731,7 +731,7 @@ describe('Dashboard navigation & RBAC', () => {
     c.walkInsError.set(true);
     currentFixture.detectChanges();
     const badge = currentFixture.nativeElement.querySelector('.count-badge');
-    expect(badge?.textContent.trim()).toBe('?');
+    expect(badge?.textContent.trim()).toBe('—');
   });
 
   it('loads the technician worklist, filters completed studies and ignores stale responses', () => {
