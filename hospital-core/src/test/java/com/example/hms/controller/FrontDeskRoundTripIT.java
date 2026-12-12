@@ -596,12 +596,14 @@ class FrontDeskRoundTripIT extends BaseIT {
     }
 
     @Test
-    @DisplayName("D-SMS-1: a phone corrected at the desk reaches the sign-in account, where the activation code and the reset link go")
+    @DisplayName("D-SMS-1: a phone corrected at the desk reaches the account that waits for its activation, where the activation code goes")
     void aCorrectedPhoneReachesTheSignInAccount() throws Exception {
         UUID accountId = aicha.getUser().getId();
-        // As a registration leaves them: the account signs in with the record's number.
+        // As a registration leaves them: the account signs in with the record's number and waits for
+        // its activation.
         User registered = userRepository.findById(accountId).orElseThrow();
         registered.setPhoneNumber("+22670161099");
+        registered.setActive(false);
         userRepository.saveAndFlush(registered);
         String before = "+22670161099";
 
@@ -632,12 +634,36 @@ class FrontDeskRoundTripIT extends BaseIT {
     }
 
     @Test
+    @DisplayName("D-SMS-1: an activated account keeps its sign-in phone when the desk corrects the record, and the desk is told")
+    void anActivatedAccountKeepsItsSignInPhone() throws Exception {
+        UUID accountId = aicha.getUser().getId();
+        User activated = userRepository.findById(accountId).orElseThrow();
+        activated.setPhoneNumber("+22670161099");
+        activated.setActive(true);
+        userRepository.saveAndFlush(activated);
+
+        mockMvc.perform(patch(API + "/patients/{id}", aicha.getId()).contextPath(API)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"phoneNumberPrimary\":\"70 16 10 97\"}")
+                .with(asReceptionist()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.accountPhoneSynced").value(false))
+            .andExpect(jsonPath("$.accountPhoneSyncIssue").value("ACCOUNT_ACTIVE_VERIFY_REQUIRED"));
+
+        assertThat(patientRepository.findById(aicha.getId()).orElseThrow().getPhoneNumberPrimary())
+            .isEqualTo("+22670161097");
+        assertThat(userRepository.findById(accountId).orElseThrow().getPhoneNumber()).isEqualTo("+22670161099");
+    }
+
+    @Test
     @DisplayName("D-SMS-1: a number another account holds is saved on the record, the account keeps its own, and the desk is told")
     void aNumberOnAnotherAccountStaysOnTheRecordOnly() throws Exception {
         UUID accountId = aicha.getUser().getId();
-        // As a registration leaves them: the account signs in with the record's number.
+        // As a registration leaves them: the account signs in with the record's number and waits for
+        // its activation.
         User registered = userRepository.findById(accountId).orElseThrow();
         registered.setPhoneNumber("+22670161099");
+        registered.setActive(false);
         userRepository.saveAndFlush(registered);
         String before = "+22670161099";
         // The mother's number: her own account signs in with it, her child's record may carry it.

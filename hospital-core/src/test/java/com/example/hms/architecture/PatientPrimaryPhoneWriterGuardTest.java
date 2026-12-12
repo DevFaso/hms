@@ -92,6 +92,16 @@ class PatientPrimaryPhoneWriterGuardTest {
         assertThat(update).doesNotContain("PhoneNumberPrimary(dto");
         // The other direction: an account's phone edited by an administrator or its verified holder.
         assertThat(sources.get("UserServiceImpl.java")).contains("primaryPhone.followAccount(user, previous)");
+        // A desk edit moves a sign-in phone in one place, and only past the activation check: an activated
+        // account's phone changes through its holder's own confirmation or an administrator.
+        String service = sources.get("PatientPrimaryPhoneService.java");
+        int check = service.indexOf("if (!awaitingActivation(account))");
+        int write = service.indexOf("account.setPhoneNumber(");
+        assertThat(check).as("writeByStaff refuses an activated account before it writes").isPositive();
+        assertThat(write).isGreaterThan(check);
+        assertThat(service.indexOf("account.setPhoneNumber(", write + 1))
+            .as("one write of the account's phone in the service").isNegative();
+        assertThat(service.substring(check, write)).contains("return AccountSync.ACCOUNT_ACTIVE_VERIFY_REQUIRED;");
     }
 
     private static Set<String> callersOf(String call) throws IOException {

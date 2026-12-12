@@ -6652,6 +6652,7 @@
     "ACCOUNT_PHONE_KEPT_TAKEN": "Le dossier est enregistré, mais ce numéro est déjà utilisé par un autre compte : le compte de connexion de ce patient garde son ancien numéro, et les codes d’activation et les liens de réinitialisation continuent d’y être envoyés.",
     "ACCOUNT_PHONE_KEPT_STAFF": "Le dossier est enregistré. Ce patient se connecte avec un compte du personnel : son téléphone est modifié par un administrateur, sur le compte lui-même.",
     "ACCOUNT_PHONE_KEPT": "Le dossier est enregistré, mais ce numéro ne peut pas servir à la connexion : le compte de connexion du patient garde son ancien numéro.",
+    "ACCOUNT_PHONE_KEPT_ACTIVE": "Le dossier est enregistré. Le compte de connexion du patient est déjà activé et garde son numéro : le patient confirme le nouveau numéro dans ses propres paramètres (avec un code), ou un administrateur met à jour le compte.",
     "ACCOUNT_PHONE_KEPT_OWN": "Le dossier est enregistré. Le compte de connexion du patient ne suit pas le numéro du dossier (il a le sien, ou n’en a pas) et reste inchangé : un administrateur peut le modifier sur le compte lui-même.",
     "EMAIL": "E-mail",
     "EMAIL_OPTIONAL_HINT": "La plupart des patients s’inscrivent uniquement avec un numéro de téléphone",

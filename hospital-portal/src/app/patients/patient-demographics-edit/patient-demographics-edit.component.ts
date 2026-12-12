@@ -339,6 +339,9 @@ function accountPhoneKeptKey(issue: PatientResponse['accountPhoneSyncIssue']): s
   if (issue === 'ACCOUNT_HAS_ITS_OWN_NUMBER') {
     return 'PATIENTS.ACCOUNT_PHONE_KEPT_OWN';
   }
+  if (issue === 'ACCOUNT_ACTIVE_VERIFY_REQUIRED') {
+    return 'PATIENTS.ACCOUNT_PHONE_KEPT_ACTIVE';
+  }
   return issue === 'STAFF_ACCOUNT'
     ? 'PATIENTS.ACCOUNT_PHONE_KEPT_STAFF'
     : 'PATIENTS.ACCOUNT_PHONE_KEPT';

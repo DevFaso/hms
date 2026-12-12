@@ -53,6 +53,8 @@ class PatientPrimaryPhoneServiceTest {
         account = new User();
         account.setId(UUID.randomUUID());
         account.setPhoneNumber(OLD);
+        // Registered, its activation still pending: the one state in which a desk edit moves the account.
+        account.setActive(false);
         patient = new Patient();
         patient.setId(UUID.randomUUID());
         patient.setUser(account);
@@ -62,7 +64,7 @@ class PatientPrimaryPhoneServiceTest {
     @Test
     @DisplayName("a desk edit moves the account's sign-in phone with the record's, audits it and tells the old number")
     void staffEditMovesTheAccount() {
-        account.setActive(true);
+        account.setLoginVerifiedPhone(OLD);
         when(accountLinkGuard.isStaffAccount(account)).thenReturn(false);
         when(users.existsByPhoneNumberInAndIdNot(anyCollection(), eq(account.getId()))).thenReturn(false);
 
@@ -161,6 +163,36 @@ class PatientPrimaryPhoneServiceTest {
     }
 
     @Test
+    @DisplayName("an activated account keeps its sign-in phone: the record is saved and the desk is told")
+    void anActivatedAccountIsNeverMovedFromTheRecord() {
+        account.setActive(true);
+
+        AccountSync outcome = service.writeByStaff(patient, NEW);
+
+        assertThat(outcome).isEqualTo(AccountSync.ACCOUNT_ACTIVE_VERIFY_REQUIRED);
+        assertThat(outcome.consistent()).isFalse();
+        assertThat(patient.getPhoneNumberPrimary()).isEqualTo(NEW);
+        assertThat(account.getPhoneNumber()).isEqualTo(OLD);
+        verify(users, never()).save(any());
+        verifyNoInteractions(phoneVerification, auditEventLogService);
+    }
+
+    @Test
+    @DisplayName("an account that was in use and then switched off, or has signed in, counts as activated")
+    void anAccountOnceInUseIsNotAwaitingActivation() {
+        account.setDeactivatedByAdminAt(java.time.LocalDateTime.now());
+        assertThat(service.writeByStaff(patient, NEW)).isEqualTo(AccountSync.ACCOUNT_ACTIVE_VERIFY_REQUIRED);
+
+        account.setDeactivatedByAdminAt(null);
+        account.setLastLoginAt(java.time.LocalDateTime.now());
+        patient.setPhoneNumberPrimary(OLD);
+        assertThat(service.writeByStaff(patient, NEW)).isEqualTo(AccountSync.ACCOUNT_ACTIVE_VERIFY_REQUIRED);
+
+        assertThat(account.getPhoneNumber()).isEqualTo(OLD);
+        verify(users, never()).save(any());
+    }
+
+    @Test
     @DisplayName("an account that signs in with a number the record never carried keeps it, and the desk is told")
     void accountWithItsOwnNumberKeepsIt() {
         account.setPhoneNumber("+22670000009");
@@ -176,9 +208,8 @@ class PatientPrimaryPhoneServiceTest {
     }
 
     @Test
-    @DisplayName("a previous number never in use (account not activated, number never proved) is not texted")
+    @DisplayName("a previous number its holder never proved is not texted")
     void previousNumberNeverInUseIsNotTold() {
-        account.setActive(false);
         when(users.existsByPhoneNumberInAndIdNot(anyCollection(), eq(account.getId()))).thenReturn(false);
 
         assertThat(service.writeByStaff(patient, NEW)).isEqualTo(AccountSync.SYNCED);
@@ -191,7 +222,7 @@ class PatientPrimaryPhoneServiceTest {
     @Test
     @DisplayName("a failed notice or audit never undoes the write")
     void sideEffectsNeverFailTheWrite() {
-        account.setActive(true);
+        account.setLoginVerifiedPhone(OLD);
         when(users.existsByPhoneNumberInAndIdNot(anyCollection(), eq(account.getId()))).thenReturn(false);
         doThrow(new IllegalStateException("down")).when(phoneVerification).notifyPreviousNumber(OLD);
         doThrow(new IllegalStateException("down")).when(auditEventLogService).logEvent(any());

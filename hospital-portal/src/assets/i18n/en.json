@@ -6652,6 +6652,7 @@
     "ACCOUNT_PHONE_KEPT_TAKEN": "The record is saved, but another account already uses this number: this patient's sign-in account keeps its previous number, and activation codes and reset links still go there.",
     "ACCOUNT_PHONE_KEPT_STAFF": "The record is saved. This patient signs in with a staff account: its phone is changed by an administrator, on the account itself.",
     "ACCOUNT_PHONE_KEPT": "The record is saved, but this number cannot be used to sign in: the patient's sign-in account keeps its previous number.",
+    "ACCOUNT_PHONE_KEPT_ACTIVE": "The record is saved. The patient's sign-in account is already activated and keeps its phone number: the patient confirms the new number in their own settings (with a code), or an administrator updates the account.",
     "ACCOUNT_PHONE_KEPT_OWN": "The record is saved. The patient's sign-in account does not follow the record's phone number (it has its own, or none) and stays as it is: an administrator can change it on the account itself.",
     "EMAIL": "Email",
     "EMAIL_OPTIONAL_HINT": "Most patients register with a phone number only",

@@ -6652,6 +6652,7 @@
     "ACCOUNT_PHONE_KEPT_TAKEN": "El expediente se ha guardado, pero otra cuenta ya utiliza este número: la cuenta de acceso de este paciente conserva su número anterior, y los códigos de activación y los enlaces de restablecimiento siguen enviándose allí.",
     "ACCOUNT_PHONE_KEPT_STAFF": "El expediente se ha guardado. Este paciente accede con una cuenta del personal: su teléfono lo cambia un administrador, en la propia cuenta.",
     "ACCOUNT_PHONE_KEPT": "El expediente se ha guardado, pero este número no puede usarse para acceder: la cuenta de acceso del paciente conserva su número anterior.",
+    "ACCOUNT_PHONE_KEPT_ACTIVE": "El expediente se ha guardado. La cuenta de acceso del paciente ya está activada y conserva su número: el paciente confirma el nuevo número en sus propios ajustes (con un código), o un administrador actualiza la cuenta.",
     "ACCOUNT_PHONE_KEPT_OWN": "El expediente se ha guardado. La cuenta de acceso del paciente no sigue el número del expediente (tiene el suyo, o ninguno) y queda como está: un administrador puede cambiarlo en la propia cuenta.",
     "EMAIL": "Correo",
     "EMAIL_OPTIONAL_HINT": "La mayoría de los pacientes se registran solo con un número de teléfono",

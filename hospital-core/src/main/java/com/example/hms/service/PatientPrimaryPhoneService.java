@@ -28,8 +28,10 @@ import org.springframework.stereotype.Service;
  * point says which of the two numbers it moves:
  *
  * <ul>
- *   <li>{@link #writeByStaff} — a desk or clinician edit of the record. The account follows in the same
- *       transaction, unless it cannot: a number is not unique across records (a child carries the mother's)
+ *   <li>{@link #writeByStaff} — a desk or clinician edit of the record. An account still waiting for its
+ *       activation follows in the same transaction (its activation message must reach the corrected number);
+ *       an activated account never does ({@link AccountSync#ACCOUNT_ACTIVE_VERIFY_REQUIRED}: its holder
+ *       confirms a new number with a code, or an administrator changes it). It also does not follow when it cannot: a number is not unique across records (a child carries the mother's)
  *       but is unique across accounts, so when another account holds it the record is still saved, the account
  *       keeps its number and the caller is told ({@link AccountSync#PHONE_ON_ANOTHER_ACCOUNT}). The account of a
  *       member of staff who is also a patient is never moved from the patient record: its phone is an
@@ -65,6 +67,11 @@ public class PatientPrimaryPhoneService {
          * desk edit of the record does not replace it, an administrator changes it on the account.
          */
         ACCOUNT_HAS_ITS_OWN_NUMBER(false),
+        /**
+         * The account is already activated: its sign-in phone changes only when its holder confirms the
+         * new number with a code (their own settings), or an administrator changes it on the account.
+         */
+        ACCOUNT_ACTIVE_VERIFY_REQUIRED(false),
         /** The number cannot be written in international form, so it cannot be a sign-in phone. */
         NOT_A_SIGN_IN_NUMBER(false);
 
@@ -116,6 +123,11 @@ public class PatientPrimaryPhoneService {
         if (accountLinkGuard.isStaffAccount(account)) {
             return AccountSync.STAFF_ACCOUNT;
         }
+        // Only an account still waiting for its activation follows a desk edit: that is the number its
+        // activation message must reach. Once activated, the holder confirms a new number themselves.
+        if (!awaitingActivation(account)) {
+            return AccountSync.ACCOUNT_ACTIVE_VERIFY_REQUIRED;
+        }
         // The account follows the record only when it carried the record's previous number. A sign-in
         // number the holder set apart from the record stays theirs, and an account given none on purpose
         // (a dependant registered under a guardian's number) is not handed the record's contact number:
@@ -126,10 +138,9 @@ public class PatientPrimaryPhoneService {
         if (users.existsByPhoneNumberInAndIdNot(PhoneNumbers.accountLookupForms(e164), account.getId())) {
             return AccountSync.PHONE_ON_ANOTHER_ACCOUNT;
         }
-        // Read before the setter drops the proof. A number that was never in use by its holder (an
-        // account not yet activated, a number never proved) is not told: it may be a stranger's, mistyped.
-        boolean previousWasInUse = account.isActive()
-            || accountPrevious.equals(account.getLoginVerifiedPhone());
+        // Read before the setter drops the proof. A number its holder never proved is not told: on an
+        // account not yet activated it may be a stranger's, mistyped at registration.
+        boolean previousWasInUse = accountPrevious.equals(account.getLoginVerifiedPhone());
         // Through the entity: the setter drops the sign-in-by-phone proof of the old number, and the
         // converter and the blind-index listener write the encrypted column and its unique entry.
         account.setPhoneNumber(e164);
@@ -222,6 +233,15 @@ public class PatientPrimaryPhoneService {
         }
         Set<String> forms = PhoneNumbers.accountLookupForms(one);
         return PhoneNumbers.accountLookupForms(other).stream().anyMatch(forms::contains);
+    }
+
+    /**
+     * Whether the account has never been in its holder's hands: not active, never signed in, and not one
+     * an administrator switched off after it was in use.
+     */
+    static boolean awaitingActivation(User account) {
+        return !account.isActive() && account.getLastLoginAt() == null
+            && account.getDeactivatedByAdminAt() == null;
     }
 
     private UUID currentActor() {
