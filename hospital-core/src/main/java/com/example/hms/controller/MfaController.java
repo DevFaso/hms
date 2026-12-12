@@ -83,6 +83,7 @@ public class MfaController {
     private final org.springframework.beans.factory.ObjectProvider<com.example.hms.controller.support.AuthControllerProperties> authProps;
     /** Ends a super admin's tracked impersonation on a new sign-in; a provider so a slice need not build it. */
     private final org.springframework.beans.factory.ObjectProvider<com.example.hms.service.SupportImpersonationService> supportImpersonation;
+    private final org.springframework.beans.factory.ObjectProvider<com.example.hms.service.MfaBackupNotice> backupNotice;
 
     /**
      * Why {@link #honouredPick} refused, told apart: a challenge that no longer
@@ -431,6 +432,10 @@ public class MfaController {
                 .build());
 
         auditEventLogService.logEvent(com.example.hms.security.audit.SignInAuditRows.signedIn(user, true));
+
+        if (usedBackup) {
+            backupNotice.ifAvailable(notice -> notice.notifyUsed(user));
+        }
 
         log.info("[MFA] Login MFA verified for user='{}' usedBackup={}", username, usedBackup);
 
