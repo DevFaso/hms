@@ -1335,6 +1335,9 @@
                   <option [value]="s.value">{{ s.labelKey | translate }}</option>
                 }
               </select>
+              @if (isWithdrawing()) {
+                <small role="note">{{ 'PRESCRIPTIONS.WITHDRAW_ONLY_NOTICE' | translate }}</small>
+              }
             </div>
             <div class="field">
               <label for="rx-cosign" class="checkbox-label">
@@ -1435,7 +1438,7 @@
           }
         </fieldset>
 
-        @if (cdsAdvisories().length > 0) {
+        @if (cdsAdvisories().length > 0 && !isWithdrawing()) {
           <div class="field cds-advisories" data-testid="cds-advisories">
             <h4 class="cds-advisories__heading">{{ 'CDS.SECTION_LABEL' | translate }}</h4>
             <app-cds-card-list [cards]="cdsAdvisories()" />
@@ -1513,9 +1516,11 @@
             (click)="submitForm()"
             [disabled]="saving()"
             [appSubmitGuard]="
-              !form.medicationName ||
-              (form.forceOverride && !form.overrideReason?.trim()) ||
-              signedWithdrawalIncomplete()
+              isWithdrawing()
+                ? signedWithdrawalIncomplete()
+                : !form.medicationName ||
+                  (form.forceOverride && !form.overrideReason?.trim()) ||
+                  signedWithdrawalIncomplete()
             "
             [submitGuardFields]="['rx-medName', 'cds-override-reason', 'rx-withdrawalReason']"
           >

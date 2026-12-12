@@ -861,6 +861,37 @@ describe('PrescriptionsComponent — signing', () => {
     if (sent) expect(sent.refillsAllowed).toBeUndefined();
   });
 
+  it('withdraws the original prescription without sending edited clinical content', () => {
+    const original = {
+      ...rx('original', 'DRAFT'),
+      patientId: 'p1',
+      medicationName: 'Original medicine',
+    };
+    prescriptionService.update.and.returnValue(
+      of({ ...original, status: 'CANCELLED' } as PrescriptionResponse),
+    );
+    component.openEdit(original as PrescriptionResponse);
+    component.form.medicationName = 'Changed medicine';
+    component.form.dosage = 'Changed dosage';
+    component.form.status = 'CANCELLED';
+    component.form.withdrawalReason = 'Treatment stopped';
+    component.cdsAdvisories.set([{ summary: 'Previous advisory', indicator: 'warning' }] as any);
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain(
+      'PRESCRIPTIONS.WITHDRAW_ONLY_NOTICE',
+    );
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('[data-testid="cds-advisories"]'),
+    ).toBeNull();
+    component.submitForm();
+    expect(prescriptionService.update).toHaveBeenCalledWith('original', {
+      patientId: 'p1',
+      medicationName: 'Original medicine',
+      status: 'CANCELLED',
+      withdrawalReason: 'Treatment stopped',
+    });
+  });
+
   it('QA D660: a refused edit of a signed prescription is reported inside the open modal', () => {
     prescriptionService.update.and.returnValue(
       throwError(() => ({ status: 403, error: { message: 'Access denied' } })),

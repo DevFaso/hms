@@ -9360,6 +9360,7 @@
     }
   },
   "PRESCRIPTIONS": {
+    "WITHDRAW_ONLY_NOTICE": "La retirada guarda solo el estado y el motivo; no se guardan los dem\u00e1s cambios.",
     "QUEUE_DIFFERENCE": "Este total agrupa las recetas firmadas y derivadas. La cola de dispensación usa otros criterios: incluye algunas solicitudes que requieren atención y excluye algunas órdenes de estancias finalizadas.",
     "WITHDRAWAL_REASON_NOT_RECORDED": "Motivo no registrado",
     "FREQUENCY_UNREADABLE": "Esta redacción no se puede programar: se pedirá a enfermería un motivo en cada dosis después de la primera. Mejor elija un horario de la lista o marque «Si es necesario (PRN)». Si no, confírmela.",

@@ -45,6 +45,8 @@ const LAB_FREE_TEXT = {
     'QA D4143: the reason the scientist typed when correcting a released result',
   'src/app/lab/lab-results/lab-results.html::r.expectedResult':
     'the expected answer typed on the test definition (QA D834)',
+  'src/app/lab/lab-release-worklist/lab-release-worklist.html::target.expectedResult':
+    'the expected answer typed on the test definition (QA D834), shown in release confirmation',
   'src/app/lab/lab-test-config/lab-test-config.html::def.category':
     'LabTestDefinition.category is a label typed by the lab',
   'src/app/lab/lab-test-config/lab-test-config.html::def.expectedResult':

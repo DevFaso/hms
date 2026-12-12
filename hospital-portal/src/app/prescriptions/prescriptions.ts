@@ -427,6 +427,7 @@ export class PrescriptionsComponent implements OnInit {
   editing = signal(false);
   saving = signal(false);
   editingId = signal<string | null>(null);
+  private withdrawalSource: { patientId: string; medicationName: string } | null = null;
   form: PrescriptionRequest = this.emptyForm();
   /**
    * QA D1345 (round 30): a create that the server accepted with advisories
@@ -927,6 +928,7 @@ export class PrescriptionsComponent implements OnInit {
     this.form.staffId = this.ownPrescriberStaffId();
     this.editing.set(false);
     this.editingId.set(null);
+    this.withdrawalSource = null;
     this.editingWithdrawn.set(false);
     this.editingSigned.set(false);
     this.editingClarification.set(false);
@@ -982,6 +984,10 @@ export class PrescriptionsComponent implements OnInit {
     if (p.patientId) this.loadPatientEncounters(p.patientId);
     this.editing.set(true);
     this.editingId.set(p.id);
+    this.withdrawalSource = {
+      patientId: p.patientId ?? '',
+      medicationName: p.medicationName ?? '',
+    };
     this.editingWithdrawn.set(isWithdrawnStatus(p.status));
     const signed = p.status === 'SIGNED';
     this.editingSigned.set(signed);
@@ -1009,6 +1015,36 @@ export class PrescriptionsComponent implements OnInit {
     return (
       this.editingSigned() || (this.editingClarification() && isWithdrawnStatus(this.form.status))
     );
+  }
+
+  isWithdrawing(): boolean {
+    return this.editing() && isWithdrawnStatus(this.form.status);
+  }
+
+  private saveWithdrawal(): void {
+    if (this.saving() || !this.withdrawalSource || !this.editingId()) return;
+    const body: PrescriptionRequest = {
+      patientId: this.withdrawalSource.patientId,
+      medicationName: this.withdrawalSource.medicationName,
+      status: this.form.status,
+      withdrawalReason: this.form.withdrawalReason,
+    };
+    this.saving.set(true);
+    this.prescriptionService.update(this.editingId()!, body).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.toast.success(this.translate.instant('PRESCRIPTIONS.TOAST.UPDATED'));
+        this.load();
+        this.closeModal();
+      },
+      error: (err: unknown) => {
+        this.saving.set(false);
+        const reason =
+          this.extractErrorMessage(err) || this.refusalText(err, 'PRESCRIPTIONS.TOAST.SAVE_FAILED');
+        this.formError.set(reason);
+        this.toast.error(reason);
+      },
+    });
   }
 
   /** QA D660: what the Save button waits for on a signed prescription. */
@@ -1151,6 +1187,10 @@ export class PrescriptionsComponent implements OnInit {
     // QA D1345: a created order is never posted again from the same dialog.
     if (this.createdWithAdvisories()) return;
     this.formError.set('');
+    if (this.isWithdrawing() && this.withdrawalSource) {
+      this.saveWithdrawal();
+      return;
+    }
     if (this.frequencyMissing()) {
       const message = this.translate.instant('PRESCRIPTIONS.FREQUENCY_REQUIRED');
       refuseFields(this.host.nativeElement, RX_FREQUENCY_IDS, RX_FREQUENCY_IDS, message);
