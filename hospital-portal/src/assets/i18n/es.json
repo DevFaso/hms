@@ -18522,7 +18522,7 @@
   "R82_PHARMACY": {
     "HANDOVER": {
       "SHARES": "Parte de la aseguradora: {{insurer}} (a cargo de la aseguradora, no del paciente). Parte del paciente: {{patient}}.",
-      "INSURER_TO_CLAIM": "La parte de la aseguradora aún no se ha reclamado. El medicamento puede entregarse cuando el paciente haya pagado su parte; cree la solicitud de cobertura a continuación, se envía a la aseguradora desde «Reclamaciones de farmacia»."
+      "INSURER_TO_CLAIM": "La parte de la aseguradora aún no se ha reclamado. El medicamento puede entregarse cuando el paciente haya pagado su parte; la solicitud de cobertura se crea como borrador en la entrega (o ahora, a continuación) y luego se envía a la aseguradora desde «Reclamaciones de farmacia»."
     },
     "CHECKOUT": {
       "PATIENT_SHARE_OPTION": "parte del paciente {{patient}} (de {{charge}})",

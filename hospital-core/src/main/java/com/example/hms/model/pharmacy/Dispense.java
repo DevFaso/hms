@@ -274,6 +274,22 @@ public class Dispense extends BaseEntity {
     private java.math.BigDecimal billingDeferredAmount;
 
     /**
+     * QA R97-15 (V651): the share the patient's plan pays of this fill, as the counter counted it when the fill
+     * left; null when it left on no plan share. A stored fact: the day's reconciliation reads it, whatever happens
+     * to the coverage or to the claim afterwards. Written once, by {@code HandOverInsurerReceivable}.
+     */
+    @Column(name = "insurer_share_at_handover", precision = 12, scale = 2)
+    private java.math.BigDecimal insurerShareAtHandOver;
+
+    /** The insurer's share this fill left on, of {@code charge} at most; zero when it left on none. */
+    public java.math.BigDecimal insurerShareLeftOn(java.math.BigDecimal charge) {
+        if (insurerShareAtHandOver == null || charge == null) {
+            return java.math.BigDecimal.ZERO;
+        }
+        return insurerShareAtHandOver.min(charge).max(java.math.BigDecimal.ZERO);
+    }
+
+    /**
      * Whether this fill left with money still due on a recorded basis: a deferral row (V345) or, before it, the
      * reason a pharmacist gave. An inpatient item carries a deferral and no reason.
      */

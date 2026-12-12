@@ -18522,7 +18522,7 @@
   "R82_PHARMACY": {
     "HANDOVER": {
       "SHARES": "Insurer’s share: {{insurer}} (owed by the insurer, not by the patient). Patient’s share: {{patient}}.",
-      "INSURER_TO_CLAIM": "The insurer’s share is not claimed yet. The medicine can be handed over once the patient has paid their share; create the claim below, it is sent to the insurer from “Pharmacy Claims”."
+      "INSURER_TO_CLAIM": "The insurer’s share is not claimed yet. The medicine can be handed over once the patient has paid their share; the claim is created as a draft at hand-over (or now, below), then sent to the insurer from “Pharmacy Claims”."
     },
     "CHECKOUT": {
       "PATIENT_SHARE_OPTION": "patient’s share {{patient}} (of {{charge}})",

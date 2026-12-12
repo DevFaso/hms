@@ -751,10 +751,11 @@ public class PharmacyReconciliationService {
         BigDecimal covered = (insuredFillReturns != null ? insuredFillReturns.heldFrom(fill)
                 : nz(paymentRepository.sumPostedForDispense(fill.getId())))
                 // QA R97-15: the counter's own figure (DispenseServiceImpl.FillSettlement): the share the plan's rule
-                // puts on the insurer is a receivable, so the fill it released is not « handed over unpaid ».
+                // puts on the insurer is a receivable, so the fill it released is not « handed over unpaid ». The
+                // figure recorded on the fill when it left (V651), never the plan read again today: a claim the
+                // insurer refuses later does not turn a closed day's fill into an unpaid hand-over.
                 .add(FillClaimCover.coveredFor(claimRepository, fill.getId(), handedOverBy)
-                        .max(fillCoverShare != null ? fillCoverShare.planReceivable(fill, hospitalId, charge)
-                                : BigDecimal.ZERO));
+                        .max(fill.insurerShareLeftOn(charge)));
         BigDecimal due = charge.subtract(covered).max(BigDecimal.ZERO);
         if (due.signum() <= 0) {
             return;

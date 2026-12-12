@@ -18522,7 +18522,7 @@
   "R82_PHARMACY": {
     "HANDOVER": {
       "SHARES": "Part de l’assureur : {{insurer}} (créance sur l’assureur, non due par le patient). Part du patient : {{patient}}.",
-      "INSURER_TO_CLAIM": "La part de l’assureur n’est pas encore réclamée. Le médicament peut être remis dès que le patient a payé sa part ; créez la demande de prise en charge ci-dessous, elle sera envoyée à l’assureur depuis « Demandes de prise en charge »."
+      "INSURER_TO_CLAIM": "La part de l’assureur n’est pas encore réclamée. Le médicament peut être remis dès que le patient a payé sa part ; la demande de prise en charge est créée en brouillon à la remise (ou dès maintenant, ci-dessous), puis envoyée à l’assureur depuis « Demandes de prise en charge »."
     },
     "CHECKOUT": {
       "PATIENT_SHARE_OPTION": "part du patient {{patient}} (sur {{charge}})",

@@ -654,6 +654,12 @@ public class DispenseServiceImpl implements DispenseService {
             throw new ConflictException(MessageUtil.resolve(READY_NOT_PENDING));
         }
         appendNotes(dispense, request);
+        // QA R97-15: the plan's share this fill leaves on is recorded on it, and its claim is drafted, now: the
+        // annual ceiling and the day's reconciliation read stored figures, not a button somebody may never press.
+        if (handOverInsurerReceivable != null) {
+            handOverInsurerReceivable.record(dispense, settlement.charge(), settlement.paid(), settlement.planShare(),
+                    handedOverBy.getId());
+        }
         if (deferral != null) {
             billingDeferrals.stamp(dispense, deferral, handedOverBy.getId(), now, settlement.due());
             billingDeferrals.executed(deferral, dispense, prescription);
@@ -934,6 +940,14 @@ public class DispenseServiceImpl implements DispenseService {
     @Autowired(required = false)
     public void setFillCoverShare(FillCoverShare fillCoverShare) {
         this.fillCoverShare = fillCoverShare;
+    }
+
+    /** QA R97-15: the insurer's receivable of a fill that leaves on the plan's share. A unit test may omit it. */
+    private HandOverInsurerReceivable handOverInsurerReceivable;
+
+    @Autowired(required = false)
+    public void setHandOverInsurerReceivable(HandOverInsurerReceivable handOverInsurerReceivable) {
+        this.handOverInsurerReceivable = handOverInsurerReceivable;
     }
 
     @Override
