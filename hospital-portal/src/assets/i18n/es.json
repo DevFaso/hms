@@ -5387,7 +5387,7 @@
     "SUBTITLE": "Resultados pendientes de validación por el laboratorio",
     "AWAITING_COUNT": "{{count}} pendientes de validación",
     "STAT_WAITING": "Resultado STAT pendiente desde hace más de una hora (umbral provisional)",
-    "TABLE_CAPTION": "Resultados pendientes de validación, por fecha de resultado ascendente",
+    "TABLE_CAPTION": "Resultados pendientes de validación, resultados críticos primero en esta página",
     "COL_PATIENT": "Paciente",
     "COL_TEST": "Prueba",
     "COL_VALUE": "Valor",

@@ -560,6 +560,9 @@ describe('LabReleaseWorklistComponent', () => {
     fixture.detectChanges();
 
     expect(host().querySelector('[data-testid="release-priority-result-1"]')).not.toBeNull();
+    const code = host().querySelector('.order-code')!;
+    expect(code.parentElement?.textContent).toMatch(/\sLAB-001/);
+    expect(code.textContent).toContain('LAB-001');
   });
 
   it('flags a critical result on the queue', () => {

@@ -1177,6 +1177,12 @@ describe('DispensingComponent', () => {
     expect(byTestId('ready-substitution')).toBeNull();
   });
 
+  it('separates the prepared status from its ready-since note', () => {
+    showQueue([preparedRow]);
+    const badge = byTestId('rx-ready-rx-ready')!;
+    expect(badge.nextSibling?.textContent).toMatch(/\s/);
+  });
+
   it('hands over with the optional wristband scan', () => {
     pharmacySvc.handOver.and.returnValue(
       of({ data: { id: 'd-ready', status: 'COMPLETED' } } as any),

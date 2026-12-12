@@ -643,6 +643,12 @@
 
 /* ── Specimen tracking additions ────────────────────────────── */
 
+.specimen-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
 .specimen-form-title {
   margin: 16px 0 8px;
   font-size: 0.95rem;

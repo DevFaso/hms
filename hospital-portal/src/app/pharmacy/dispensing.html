@@ -1074,7 +1074,8 @@
                     >
                     <!-- QA D6103 (r94): the « waiting N days » note already says since when. -->
                     @if (rx.attentionReason !== 'READY_UNCOLLECTED') {
-                      <span class="refill-note">{{
+                      {{ ' '
+                      }}<span class="refill-note">{{
                         'PHARMACY.READY_SINCE'
                           | translate: { date: (ready.readyAt | serverTime | dateTime) }
                       }}</span>

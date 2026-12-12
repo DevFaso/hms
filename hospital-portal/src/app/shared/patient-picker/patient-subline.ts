@@ -1,4 +1,5 @@
 import { Pipe, PipeTransform } from '@angular/core';
+import { formatPhone } from '../pipes/phone.pipe';
 
 /** The fields the line under a patient's name is built from. */
 export interface PatientSublineSource {
@@ -17,7 +18,7 @@ export interface PatientSublineSource {
  */
 export function patientSubline(p: PatientSublineSource | null | undefined): string {
   if (!p) return '';
-  return p.mrn?.trim() || p.email?.trim() || p.phoneNumberPrimary?.trim() || '';
+  return p.mrn?.trim() || p.email?.trim() || formatPhone(p.phoneNumberPrimary?.trim()) || '';
 }
 
 /**
