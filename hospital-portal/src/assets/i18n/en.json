@@ -2448,7 +2448,9 @@
       "INVENTORY_ITEM_DEACTIVATED_REASON": "Stock item deactivated with {{quantity}} on hand. Reason: {{reason}}",
       "INVENTORY_ITEM_DEACTIVATED": "Stock item deactivated with {{quantity}} on hand",
       "INSURER_CLAIM_EVENT": "{{what}}: {{id}}",
-      "PHARMACY_CLAIM_CREDIT_CLEARED": "Pharmacy claim credit settled with the payer: {{amount}} {{currency}}"
+      "PHARMACY_CLAIM_CREDIT_CLEARED": "Pharmacy claim credit settled with the payer: {{amount}} {{currency}}",
+      "SELF_PAY_DECLARED": "Self-pay declared at the front desk: the patient has no insurance and pays for their own care at this hospital",
+      "SELF_PAY_WITHDRAWN": "Self-pay declaration withdrawn at the front desk"
     },
     "SCOPE_REFUSAL": {
       "NOT_PERMITTED": "no active role at this hospital",

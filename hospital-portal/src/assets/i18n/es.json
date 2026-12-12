@@ -2448,7 +2448,9 @@
       "INVENTORY_ITEM_DEACTIVATED_REASON": "Stock item deactivated with {{quantity}} on hand. Reason: {{reason}}",
       "INVENTORY_ITEM_DEACTIVATED": "Stock item deactivated with {{quantity}} on hand",
       "INSURER_CLAIM_EVENT": "{{what}}: {{id}}",
-      "PHARMACY_CLAIM_CREDIT_CLEARED": "Abono de reclamación de farmacia saldado con el asegurador: {{amount}} {{currency}}"
+      "PHARMACY_CLAIM_CREDIT_CLEARED": "Abono de reclamación de farmacia saldado con el asegurador: {{amount}} {{currency}}",
+      "SELF_PAY_DECLARED": "Paciente declarado sin seguro en recepción: paga por sí mismo su atención en este hospital",
+      "SELF_PAY_WITHDRAWN": "Declaración «sin seguro» retirada en recepción"
     },
     "SCOPE_REFUSAL": {
       "NOT_PERMITTED": "ningún rol activo en este hospital",

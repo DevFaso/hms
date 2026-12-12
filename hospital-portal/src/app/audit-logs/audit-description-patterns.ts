@@ -2477,4 +2477,15 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     re: /^Partner pharmacy SMS consent recorded$/,
     params: [],
   },
+  // QA r97 (R97-01): the desk recorded, or withdrew, that the patient pays for their own care.
+  {
+    key: 'AUDIT.DESC.SELF_PAY_DECLARED',
+    re: /^Self-pay declared at the front desk: the patient has no insurance and pays for their own care at this hospital\.$/,
+    params: [],
+  },
+  {
+    key: 'AUDIT.DESC.SELF_PAY_WITHDRAWN',
+    re: /^Self-pay declaration withdrawn at the front desk\.$/,
+    params: [],
+  },
 ];
