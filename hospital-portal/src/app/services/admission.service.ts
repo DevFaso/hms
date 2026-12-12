@@ -132,7 +132,11 @@ export class AdmissionService {
   private readonly baseUrl = '/admissions';
 
   create(req: AdmissionRequest): Observable<AdmissionResponse> {
-    return this.http.post<AdmissionResponse>(this.baseUrl, req);
+    return this.http.post<AdmissionResponse>(
+      this.baseUrl,
+      req,
+      req.hospitalId ? targetHospitalRequestOptions(req.hospitalId) : {},
+    );
   }
 
   getById(id: string): Observable<AdmissionResponse> {

@@ -2,6 +2,8 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { BedService } from './bed.service';
+import { AdmissionService, AdmissionRequest } from './admission.service';
+import { TARGET_HOSPITAL_REQUEST } from '../core/request-scope';
 
 describe('BedService', () => {
   let service: BedService;
@@ -54,6 +56,25 @@ describe('BedService', () => {
     const read = httpMock.expectOne('/wards');
     expect(read.request.headers.has('X-Hospital-Id')).toBeFalse();
     read.flush([]);
+  });
+
+  it('targets admission creation, available beds and assignment to the same hospital', () => {
+    const admissions = TestBed.inject(AdmissionService);
+    admissions.create({ hospitalId: 'h2' } as AdmissionRequest).subscribe();
+    const created = httpMock.expectOne('/admissions');
+    expect(created.request.headers.get('X-Hospital-Id')).toBe('h2');
+    expect(created.request.context.get(TARGET_HOSPITAL_REQUEST)).toBeTrue();
+    created.flush({});
+    service.getAvailableBeds('p1', 'h2').subscribe();
+    const beds = httpMock.expectOne('/beds/available?patientId=p1');
+    expect(beds.request.headers.get('X-Hospital-Id')).toBe('h2');
+    expect(beds.request.context.get(TARGET_HOSPITAL_REQUEST)).toBeTrue();
+    beds.flush([]);
+    admissions.assignBed('a1', 'b1', 'h2').subscribe();
+    const assigned = httpMock.expectOne('/admissions/a1/assign-bed');
+    expect(assigned.request.headers.get('X-Hospital-Id')).toBe('h2');
+    expect(assigned.request.context.get(TARGET_HOSPITAL_REQUEST)).toBeTrue();
+    assigned.flush({});
   });
 
   it('GETs wards without the inactive flag by default', () => {
