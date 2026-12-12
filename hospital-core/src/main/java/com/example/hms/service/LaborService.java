@@ -15,6 +15,13 @@ public interface LaborService {
 
     LaborEpisodeResponseDTO startEpisode(UUID patientId, UUID recorderUserId, LaborEpisodeRequestDTO request);
 
+    /**
+     * QA R97-38: a labour admission was opened for a woman whose active episode at that hospital names no
+     * stay yet: the episode now names this admission. Nothing is linked when she has no active episode
+     * there, and a link already written is never replaced.
+     */
+    void linkActiveEpisodeToStay(UUID patientId, UUID hospitalId, UUID admissionId);
+
     List<LaborEpisodeResponseDTO> getEpisodes(UUID patientId, UUID hospitalId, int limit);
 
     /** QA D3868: every active labour episode at one hospital, newest admission first. */

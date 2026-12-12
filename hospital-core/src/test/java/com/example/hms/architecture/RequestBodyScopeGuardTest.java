@@ -194,6 +194,8 @@ class RequestBodyScopeGuardTest {
             + " unless a verified super-admin"),
         entry("NurseHandoffCreateRequestDTO#recipientUserId", "NurseTaskServiceImpl: an active holder of a hand-off"
             + " role at the acting hospital"),
+        entry("AdministrationWitnessConfirmationRequestDTO#witnessUserId", "ControlledAdministrationWitness: an active"
+            + " holder of a witness role at the caller's hospital, never the caller"),
         entry("NurseMedicationAdministrationRequestDTO#witnessUserId", "ControlledAdministrationWitness: an active"
             + " holder of a witness role at the prescription's hospital"),
         entry("ObgynReferralAcknowledgeRequestDTO#obgynUserId", "r81: ObgynReferralServiceImpl accepts only an active"

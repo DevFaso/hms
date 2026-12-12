@@ -28,6 +28,23 @@ public class NurseMedicationAdministrationRequestDTO {
     private java.util.UUID witnessUserId;
 
     /**
+     * QA R97-28: for a GIVEN dose of a controlled drug, the quantity drawn for it, in the unit the pharmacy
+     * handed over (ampoules, tablets). Optional; required when {@link #wasteQuantity} is stated. Ignored
+     * for any other dose.
+     */
+    @jakarta.validation.constraints.Positive
+    @jakarta.validation.constraints.Digits(integer = 10, fraction = 2)
+    private java.math.BigDecimal quantityDrawn;
+
+    /**
+     * QA R97-28: the part of {@link #quantityDrawn} that was discarded, in the same unit; less than the
+     * quantity drawn. Recorded with the confirmed witness and shown on the controlled-drug register.
+     */
+    @jakarta.validation.constraints.PositiveOrZero
+    @jakarta.validation.constraints.Digits(integer = 10, fraction = 2)
+    private java.math.BigDecimal wasteQuantity;
+
+    /**
      * QA D1210 (round 23): why a scheduled dose is given before the minimum
      * interval since the last GIVEN dose of the same order has passed
      * ({@code MarDoseInterval}). Required only then; kept on the MAR row as its

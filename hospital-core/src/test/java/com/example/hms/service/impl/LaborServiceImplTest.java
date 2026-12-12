@@ -850,19 +850,51 @@ class LaborServiceImplTest {
         assertThat(response.getNewborns()).containsExactly(baby);
     }
 
+    /** QA R97-38: a labour admission names itself on her active episode that has no stay, under the patient lock. */
+    @Test
+    void aLabourAdmissionIsLinkedToHerActiveEpisodeOnceAndNeverReplaced() {
+        UUID hospital = UUID.randomUUID();
+        UUID stay = UUID.randomUUID();
+        LaborEpisode active = new LaborEpisode();
+        when(episodeRepository.findFirstByPatient_IdAndHospital_IdAndStatusOrderByAdmittedAtDesc(
+            patientId, hospital, LaborStatus.ACTIVE)).thenReturn(java.util.Optional.of(active));
+
+        service.linkActiveEpisodeToStay(patientId, hospital, stay);
+
+        assertThat(active.getAdmissionId()).isEqualTo(stay);
+        verify(patientRepository).lockByIdUnscoped(patientId);
+
+        service.linkActiveEpisodeToStay(patientId, hospital, UUID.randomUUID());
+        assertThat(active.getAdmissionId()).isEqualTo(stay);
+    }
+
+    /** QA R97-38: the charge is posted with the stay the episode names. */
+    @Test
+    void recordDeliveryPostsTheChargeWithTheEpisodesStay() {
+        UUID stay = UUID.randomUUID();
+        episode.setAdmissionId(stay);
+
+        service.recordDelivery(patientId, episodeId, recorderUserId, deliveryRequest());
+
+        verify(deliveryChargeService).chargeDelivery(org.mockito.ArgumentMatchers.any(),
+            org.mockito.ArgumentMatchers.eq(recorderUserId), org.mockito.ArgumentMatchers.eq(stay));
+    }
+
     /** QA D516: recording a birth posts its charge, filed by the recorder. */
     @Test
     void recordDeliveryPostsTheDeliveryCharge() {
         service.recordDelivery(patientId, episodeId, recorderUserId, deliveryRequest());
 
         verify(deliveryChargeService).chargeDelivery(
-            org.mockito.ArgumentMatchers.argThat(d -> d.getPatient() == patient), org.mockito.ArgumentMatchers.eq(recorderUserId));
+            org.mockito.ArgumentMatchers.argThat(d -> d.getPatient() == patient), org.mockito.ArgumentMatchers.eq(recorderUserId),
+            org.mockito.ArgumentMatchers.isNull());
     }
 
     /** QA D516: a charge that cannot be posted never undoes the clinical record. */
     @Test
     void recordDeliveryKeepsTheBirthWhenTheChargeFails() {
-        when(deliveryChargeService.chargeDelivery(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+        when(deliveryChargeService.chargeDelivery(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any()))
             .thenThrow(new IllegalStateException("boom"));
 
         service.recordDelivery(patientId, episodeId, recorderUserId, deliveryRequest());
@@ -877,7 +909,8 @@ class LaborServiceImplTest {
      */
     @Test
     void recordDeliveryPostsTheChargeOnlyAfterCommitAndSurvivesItsFailure() {
-        when(deliveryChargeService.chargeDelivery(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+        when(deliveryChargeService.chargeDelivery(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any()))
             .thenThrow(new org.springframework.dao.DataIntegrityViolationException("invoice save failed"));
         org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
         try {
@@ -890,7 +923,8 @@ class LaborServiceImplTest {
                     .forEach(org.springframework.transaction.support.TransactionSynchronization::afterCommit))
                 .doesNotThrowAnyException();
             verify(deliveryChargeService).chargeDelivery(
-                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(recorderUserId));
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(recorderUserId),
+                org.mockito.ArgumentMatchers.isNull());
             assertThat(episode.getStatus()).isEqualTo(LaborStatus.DELIVERED);
         } finally {
             org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();

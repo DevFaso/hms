@@ -252,7 +252,7 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
      */
     private void creditCheckInCopays(BillingInvoice target, BigDecimal reserved) {
         if (target.getEncounter() == null || target.getEncounter().getId() == null
-                || target.isCheckInCopay() || !COPAY_CREDITABLE.contains(target.getStatus())) {
+                || target.isBesideTheVisitInvoice() || !COPAY_CREDITABLE.contains(target.getStatus())) {
             return;
         }
         List<BillingInvoice> copays = invoiceRepository
@@ -319,7 +319,7 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
             creditCheckInCopays(target);
             return;
         }
-        if (target.getEncounter() == null || target.getEncounter().getId() == null || target.isCheckInCopay()) {
+        if (target.getEncounter() == null || target.getEncounter().getId() == null || target.isBesideTheVisitInvoice()) {
             return;
         }
         List<BillingInvoice> copays = invoiceRepository
@@ -472,7 +472,7 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
             return;
         }
         invoiceRepository.findByEncounter_IdAndStatusNot(encounter.getId(), InvoiceStatus.CANCELLED).stream()
-            .filter(existing -> !existing.isCheckInCopay())
+            .filter(existing -> !existing.isBesideTheVisitInvoice())
             .findFirst()
             .ifPresent(existing -> {
                 throw new com.example.hms.exception.ConflictException(com.example.hms.utility.MessageUtil.resolve("billing.invoice.encounterAlreadyInvoiced",

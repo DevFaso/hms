@@ -484,4 +484,22 @@ class ControlledDrugRegisterServiceTest {
         u.setLastName(last);
         return u;
     }
+
+    /** QA R97-28: the discarded remainder of a dose is a register line that moves no stock and reads balanced. */
+    @Test
+    void aDiscardedRemainderMovesNoStockAndReadsGivenPlusDiscardedEqualsDrawn() {
+        assertThat(ControlledDrugRegisterService.signed(
+            com.example.hms.enums.StockTransactionType.ADMINISTRATION_WASTE, new java.math.BigDecimal("0.50")))
+            .isEqualByComparingTo("0");
+        String reason = "Administration waste for prescription " + java.util.UUID.randomUUID() + ": drawn 1.00, given 0.50";
+        assertThat(ControlledDrugRegisterService.reasonText(Locale.FRENCH, reason))
+            .isEqualTo("Reste jeté à l’administration : 0.5 (prélevé 1, administré 0.5)");
+        com.example.hms.model.pharmacy.StockTransaction row = new com.example.hms.model.pharmacy.StockTransaction();
+        row.setTransactionType(com.example.hms.enums.StockTransactionType.ADMINISTRATION_WASTE);
+        row.setReason(reason);
+        assertThat(ControlledDrugRegisterService.systemPrescriptionIdOf(row)).isNotNull();
+        // A person's words on another movement never put a patient on the register.
+        row.setTransactionType(com.example.hms.enums.StockTransactionType.ADJUSTMENT);
+        assertThat(ControlledDrugRegisterService.systemPrescriptionIdOf(row)).isNull();
+    }
 }

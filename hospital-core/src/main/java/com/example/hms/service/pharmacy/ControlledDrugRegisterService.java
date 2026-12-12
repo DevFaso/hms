@@ -362,7 +362,8 @@ public class ControlledDrugRegisterService {
             // QA D3415 (r70): quarantined units leave the saleable stock; their destruction moves only the quarantine.
             // QA D2681 (r82): a ward draw leaves the store too (never of a controlled drug, but the sign holds).
             case DISPENSE, TRANSFER, SALE, QUARANTINE, WARD_DRAW -> q.negate();
-            case DESTRUCTION -> BigDecimal.ZERO;
+            // QA R97-28: a discarded remainder of a dose moves no stock; the units left when they were handed over.
+            case DESTRUCTION, ADMINISTRATION_WASTE -> BigDecimal.ZERO;
         };
     }
 
@@ -421,7 +422,10 @@ public class ControlledDrugRegisterService {
         if (tx == null || tx.getTransactionType() == null) {
             return null;
         }
+        // QA R97-28: the discarded remainder of a dose names its prescription the same way, written by the dose.
         boolean systemWritten = tx.getTransactionType() == StockTransactionType.DISPENSE
+            || (tx.getTransactionType() == StockTransactionType.ADMINISTRATION_WASTE && tx.getReason() != null
+                && tx.getReason().startsWith("Administration waste for prescription"))
             || (tx.getTransactionType() == StockTransactionType.RETURN && tx.getReferenceId() == null
                 && tx.getReason() != null && tx.getReason().startsWith("Dispense cancelled"));
         return systemWritten ? prescriptionIdIn(tx.getReason()) : null;
@@ -500,6 +504,15 @@ public class ControlledDrugRegisterService {
         String r = reason.trim();
         if (r.startsWith("Dispense for prescription")) {
             return label(locale, "pharmacy.register.reason.dispense");
+        }
+        // QA R97-28: what was drawn and what was given, so the line reads given + discarded = drawn.
+        java.util.Optional<com.example.hms.service.emar.ControlledAdministrationWaste.Terms> waste =
+            com.example.hms.service.emar.ControlledAdministrationWaste.termsOf(r);
+        if (waste.isPresent()) {
+            BigDecimal drawn = waste.get().drawn();
+            BigDecimal given = waste.get().given();
+            return label(locale, "pharmacy.register.reason.administrationWaste",
+                plain(drawn.subtract(given)), plain(drawn), plain(given));
         }
         String quarantineReason = quarantineReasonText(locale, r);
         if (quarantineReason != null) {

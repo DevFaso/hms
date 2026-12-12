@@ -6258,7 +6258,12 @@
       "HINT": "Estupefaciente: un segundo enfermero, matrona o médico del centro es testigo de la administración.",
       "NONE": "Ningún otro profesional activo del centro puede ser testigo.",
       "LOAD_FAILED": "No se pudo cargar la lista de testigos.",
-      "REQUIRED": "Elija al testigo de esta administración de estupefaciente."
+      "REQUIRED": "Elija al testigo de esta administración de estupefaciente.",
+      "CONFIRM_HINT": "El testigo lo introduce él mismo, aquí. Sin su confirmación, la dosis no se registra.",
+      "CONFIRM_REQUIRED": "El testigo debe confirmar: introduce su propia contraseña o el código de su aplicación de autenticación bajo su nombre.",
+      "DRAWN_LABEL": "Cantidad extraída (ampollas, comprimidos…)",
+      "WASTE_LABEL": "Cantidad desechada",
+      "WASTE_HINT": "Opcional. En la unidad entregada por la farmacia: para media ampolla administrada, indique 1 extraída y 0,5 desechada. Lo desechado se registra con el testigo y figura en el registro de estupefacientes."
     },
     "PAIN_SCORE": "Dolor (0-10)",
     "MAR_REASON_LABEL": "Motivo",
@@ -8855,7 +8860,8 @@
         "QUARANTINE": "Cuarentena",
         "WARD_DRAW": "Retirada de la unidad",
         "DESTRUCTION": "Destrucción",
-        "CONVERSION": "Conversión de envase"
+        "CONVERSION": "Conversión de envase",
+        "ADMINISTRATION_WASTE": "Desechado en la administración"
       },
       "INVOICE_ITEM_CATEGORY": {
         "SERVICE": "Servicio",
@@ -12015,6 +12021,7 @@
     "LEDGER_REASON_RECEIPT_LOT": "Recepción: lote {{lot}}",
     "LEDGER_REASON_RECEIPT": "Recepción",
     "LEDGER_REASON_DISPENSE": "Dispensación de una receta",
+    "LEDGER_REASON_ADMINISTRATION_WASTE": "Desechado en la administración (extraído {{drawn}}, administrado {{given}})",
     "LEDGER_REASON_DISPENSE_CANCELLED": "Dispensación anulada: unidades recuperadas",
     "LEDGER_REASON_PREPARED_CANCELLED": "Preparación anulada: stock repuesto",
     "LEDGER_REASON_RETURN": "Devolución, ref. {{ref}}",
@@ -16169,6 +16176,7 @@
     "UNIT": "Indique la unidad (comprimidos, ml…).",
     "VERIFY_FIELDS": "Complete primero el paciente, el medicamento, la dosis y la vía.",
     "VERIFY_FIRST": "Verifique primero los cinco correctos.",
+    "WITNESS_CONFIRM": "El testigo debe confirmar él mismo (su contraseña o el código de su aplicación de autenticación).",
     "WITNESS": "Elija el testigo (un segundo profesional de este establecimiento)."
   },
   "INLINE_FORM": {

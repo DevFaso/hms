@@ -1682,11 +1682,20 @@ describe('NurseStationComponent — two-tier polling', () => {
       expect(toastSpy.error).toHaveBeenCalledWith('NURSE.WITNESS.REQUIRED');
 
       component.witnessUserId.set('u-witness');
+      // QA R97-28: picked is not witnessed; the dose waits for the witness's own confirmation.
+      component.confirmHoldRefuse();
+      expect(nurseServiceSpy.administerMedication).not.toHaveBeenCalled();
+      expect(toastSpy.error).toHaveBeenCalledWith('NURSE.WITNESS.CONFIRM_REQUIRED');
+
+      component.witnessConfirmed.set(true);
+      component.doseWaste.set({ quantityDrawn: 1, wasteQuantity: 0.5 });
       component.confirmHoldRefuse();
       expect(nurseServiceSpy.administerMedication).toHaveBeenCalledWith('rx-mor', {
         status: 'GIVEN',
         overrideReason: 'Pas de scanner au chevet',
         witnessUserId: 'u-witness',
+        quantityDrawn: 1,
+        wasteQuantity: 0.5,
       });
     });
 
@@ -1724,6 +1733,7 @@ describe('NurseStationComponent — two-tier polling', () => {
       component.administerMedication('rx-mor');
       component.reasonText.set('Pas de scanner au chevet');
       component.witnessUserId.set('u-witness');
+      component.witnessConfirmed.set(true);
       component.confirmHoldRefuse();
 
       expect(component.reasonPrompt()).withContext('the Give prompt stays open').not.toBeNull();
@@ -1767,6 +1777,7 @@ describe('NurseStationComponent — two-tier polling', () => {
       component.administerMedication('rx-mor');
       component.reasonText.set('Pas de scanner au chevet');
       component.witnessUserId.set('u-witness');
+      component.witnessConfirmed.set(true);
       component.confirmHoldRefuse();
       expect(component.earlyDose()).not.toBeNull();
       component.confirmEarlyDose('ok');

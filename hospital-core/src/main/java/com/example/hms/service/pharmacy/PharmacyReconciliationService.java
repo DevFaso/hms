@@ -603,6 +603,9 @@ public class PharmacyReconciliationService {
             case CONVERSION -> {
                 // Counted above; a conversion row is never an adjustment.
             }
+            case ADMINISTRATION_WASTE -> {
+                // QA R97-28: discarded at the bedside, after the units left the pharmacy: no stock moves here.
+            }
         }
     }
 

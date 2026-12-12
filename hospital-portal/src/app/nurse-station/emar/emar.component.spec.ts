@@ -435,11 +435,49 @@ describe('EmarComponent (P1 #8 — five-rights barcode-scan loop)', () => {
     expect(nurseSpy.administerMedication).not.toHaveBeenCalled();
 
     component['witnessUserId'].set('u-witness');
+    // QA R97-28: picked is not witnessed; the dose waits for the witness's own confirmation.
+    expect(component['canAdminister']()).toBeFalse();
+    expect(component['administerBlockReason']()).toContain('SUBMIT_GUARD.WITNESS_CONFIRM');
+    component['administer']('GIVEN');
+    expect(nurseSpy.administerMedication).not.toHaveBeenCalled();
+
+    component['witnessConfirmed'].set(true);
     expect(component['canAdminister']()).toBeTrue();
     component['administer']('GIVEN');
     expect(nurseSpy.administerMedication).toHaveBeenCalledOnceWith(morphine.id, {
       status: 'GIVEN',
       witnessUserId: 'u-witness',
+    });
+  });
+
+  it('QA R97-28: the quantity drawn and the quantity discarded go with a controlled dose', () => {
+    const morphine: NurseMedicationTask = {
+      ...sampleTask,
+      id: 'task-mor',
+      controlledSubstance: true,
+    };
+    nurseSpy.getMedicationMAR.and.returnValue(of([morphine]));
+    nurseSpy.administerMedication.and.returnValue(of(morphine));
+    fixture.detectChanges();
+    component['selectTask'](morphine);
+    fixture.detectChanges();
+    component['verification'].set({
+      marId: morphine.id,
+      outcomes: { PATIENT: true, DRUG: true, DOSE: true, ROUTE: true, TIME: true },
+      failedChecks: [],
+      failureReasons: {},
+      allPassed: true,
+      verifiedAt: '2026-04-30T08:01:00',
+    });
+    component['witnessUserId'].set('u-witness');
+    component['witnessConfirmed'].set(true);
+    component['doseWaste'].set({ quantityDrawn: 1, wasteQuantity: 0.5 });
+    component['administer']('GIVEN');
+    expect(nurseSpy.administerMedication).toHaveBeenCalledOnceWith(morphine.id, {
+      status: 'GIVEN',
+      witnessUserId: 'u-witness',
+      quantityDrawn: 1,
+      wasteQuantity: 0.5,
     });
   });
 
@@ -693,6 +731,7 @@ describe('EmarComponent (P1 #8 — five-rights barcode-scan loop)', () => {
       verifiedAt: '2026-04-30T08:01:00',
     });
     component['witnessUserId'].set('u-witness');
+    component['witnessConfirmed'].set(true);
     fixture.detectChanges();
     // The panel's button sits below the test window's fold; the dialog it opens is a fixed overlay.
     root().querySelector<HTMLButtonElement>('[data-testid="emar-administer-given"]')!.click();

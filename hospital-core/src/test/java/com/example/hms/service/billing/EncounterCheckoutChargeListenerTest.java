@@ -189,6 +189,18 @@ class EncounterCheckoutChargeListenerTest {
         assertThat(listener.chargeVisit(event())).isEmpty();
     }
 
+    /** QA R97-38: the birth charge sits on the stay's visit beside the visit invoice, which checkout still opens. */
+    @Test
+    void aBirthChargeOnTheVisitDoesNotStopTheVisitInvoice_R97_38() {
+        BillingInvoice birthCharge = new BillingInvoice();
+        birthCharge.setDeliveryCharge(Boolean.TRUE);
+        when(invoices.findByEncounter_IdAndStatusNot(encounter.getId(), InvoiceStatus.CANCELLED))
+            .thenReturn(List.of(birthCharge));
+        when(treatments.findByHospital_Id(hospitalId)).thenReturn(List.of());
+
+        assertThat(listener.chargeVisit(event())).isPresent();
+    }
+
     @Test
     void aFailedChargeNeverEscapesTheListener_D972() {
         when(treatments.findByHospital_Id(hospitalId)).thenThrow(new IllegalStateException("db down"));

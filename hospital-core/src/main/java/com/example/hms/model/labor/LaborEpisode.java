@@ -95,6 +95,14 @@ public class LaborEpisode extends BaseEntity {
         foreignKey = @ForeignKey(name = "fk_labor_episode_user"))
     private User documentedBy;
 
+    /**
+     * QA R97-38 (V653): the labour admission this episode belongs to, set when the episode is opened during
+     * that stay or when the woman is admitted in labour ({@code LabourStayLink}). A bare identifier, like
+     * {@code Encounter.admissionId}. Null when no stay was known then; never filled in afterwards.
+     */
+    @Column(name = "admission_id")
+    private java.util.UUID admissionId;
+
     @Column(name = "labor_onset_at")
     private LocalDateTime laborOnsetAt;
 

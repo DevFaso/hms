@@ -4,6 +4,7 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  Injector,
   computed,
   inject,
   input,
@@ -11,6 +12,7 @@ import {
   signal,
 } from '@angular/core';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { Observable, map } from 'rxjs';
 
 import {
   PharmacyService,
@@ -70,8 +72,20 @@ export class WitnessConfirmComponent {
   readonly fieldId = input.required<string>();
   /** Told when the witness has confirmed (the form may then record the movement). */
   readonly confirmed = output<WitnessConfirmation>();
+  /** QA R97-28: told when a confirmation on screen has run out, so the form asks for it again. */
+  readonly expired = output<void>();
+  /**
+   * QA R97-28: the call that confirms, when the witness is not the pharmacy's (the bedside witness of a
+   * controlled dose). Left out, the pharmacy's own confirmation is called.
+   */
+  readonly confirmWith = input<
+    ((witnessId: string, secret: string) => Observable<WitnessConfirmation | null>) | null
+  >(null);
+  /** At the bedside the sentence under the field says « the dose »; at the pharmacy « the movement ». */
+  readonly bedside = input(false);
 
-  private readonly svc = inject(PharmacyService);
+  /** Resolved only when the pharmacy's confirmation is the one called. */
+  private readonly injector = inject(Injector);
   private readonly translate = inject(TranslateService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   /** Ends the confirmation on screen when the server's does: `Date.now()` alone is read only once. */
@@ -113,11 +127,17 @@ export class WitnessConfirmComponent {
     if (!this.secret().trim()) return;
     refuseFields(this.host.nativeElement, [], ids, '');
     this.confirming.set(true);
-    this.svc.confirmWitness(witnessId, this.secret()).subscribe({
-      next: (res) => {
+    const call =
+      this.confirmWith() ??
+      ((id: string, secret: string) =>
+        this.injector
+          .get(PharmacyService)
+          .confirmWitness(id, secret)
+          .pipe(map((res) => res?.data ?? null)));
+    call(witnessId, this.secret()).subscribe({
+      next: (confirmation) => {
         this.confirming.set(false);
         this.secret.set('');
-        const confirmation = res?.data ?? null;
         this.lastConfirmation.set(confirmation);
         this.expireAt(confirmation);
         if (confirmation) this.confirmed.emit(confirmation);
@@ -142,7 +162,10 @@ export class WitnessConfirmComponent {
     if (!(left > 0)) return;
     this.expiryTimer = setTimeout(() => {
       this.expiryTimer = null;
-      if (this.lastConfirmation() === confirmation) this.lastConfirmation.set(null);
+      if (this.lastConfirmation() === confirmation) {
+        this.lastConfirmation.set(null);
+        this.expired.emit();
+      }
     }, left);
   }
 
@@ -159,7 +182,11 @@ export class WitnessConfirmComponent {
    */
   private showServerRefusal(err: unknown): void {
     const fieldId = this.fieldId();
-    const named = refusedFieldReasons(err, { secret: fieldId, witnessedBy: fieldId });
+    const named = refusedFieldReasons(err, {
+      secret: fieldId,
+      witnessedBy: fieldId,
+      witnessUserId: fieldId,
+    });
     const reason =
       named[0]?.[1] ??
       refusalReason(err) ??

@@ -4519,4 +4519,31 @@
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 
+    <!-- V652: what was drawn and discarded for a controlled dose (QA r97, R97-28):
+         clinical.medication_administration_records.quantity_drawn / waste_quantity, both nullable. The dose is
+         the difference; the discarded part is also a ledger row the controlled-drug register shows.
+         Additive, no backfill. -->
+    <changeSet id="V652-mar-controlled-dose-draw-and-waste" author="hms-team" runOnChange="false">
+        <sqlFile path="V652__mar_controlled_dose_draw_and_waste.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V653: the hospital stay a labour episode belongs to (QA r97, R97-38):
+         clinical.labor_episodes.admission_id, nullable, a bare identifier. Set when the episode is opened or the
+         woman is admitted in labour; the birth charge reads the stay's visit through it. Never backfilled.
+         -->
+    <changeSet id="V653-labor-episode-admission-link" author="hms-team" runOnChange="false">
+        <sqlFile path="V653__labor_episode_admission_link.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V654: the birth charge is marked on its invoice (QA r97, R97-38):
+         billing.billing_invoices.delivery_charge, nullable. The birth charge now sits on the labour stay's
+         visit, beside the visit invoice opened at checkout, and is never taken for it. Additive, no
+         backfill. -->
+    <changeSet id="V654-billing-invoice-delivery-charge-mark" author="hms-team" runOnChange="false">
+        <sqlFile path="V654__billing_invoice_delivery_charge_mark.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
 </databaseChangeLog>
