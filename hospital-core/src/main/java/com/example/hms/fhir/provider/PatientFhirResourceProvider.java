@@ -264,10 +264,14 @@ public class PatientFhirResourceProvider implements IResourceProvider {
             );
         }
         org.hl7.fhir.r4.model.Patient resolved = writeService.conditionalCreate(conditionalUrl, resource);
-        return new MethodOutcome()
+        // HAPI 9 suppresses the resource for a CREATE outcome marked created=false,
+        // even for Prefer: return=representation. Preserve this endpoint's existing
+        // 200-with-resource contract without claiming that a new patient was created.
+        MethodOutcome outcome = new MethodOutcome()
             .setId(new IdType("Patient", resolved.getIdElement().getIdPart()))
-            .setResource(resolved)
-            .setCreated(false);
+            .setResource(resolved);
+        outcome.setResponseStatusCode(200);
+        return outcome;
     }
 
     /**
