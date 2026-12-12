@@ -4486,8 +4486,15 @@ describe('PrescriptionsComponent — row actions per role and status (QA D611/D6
   const PENDING_ID = 'pending-row';
   const DISPENSED_ID = 'f98f8393-bfb5-4d4c-854e-a75c6384bd31';
 
-  async function render(role: string, scope: string | null = 'h-1', patientId?: string) {
-    const queryParamMap = new BehaviorSubject(convertToParamMap(patientId ? { patientId } : {}));
+  async function render(
+    role: string,
+    scope: string | null = 'h-1',
+    patientId?: string,
+    query: Record<string, string> = {},
+  ) {
+    const queryParamMap = new BehaviorSubject(
+      convertToParamMap({ ...(patientId ? { patientId } : {}), ...query }),
+    );
     const prescriptionService = jasmine.createSpyObj<PrescriptionService>('PrescriptionService', [
       'list',
       'page',
@@ -4595,6 +4602,27 @@ describe('PrescriptionsComponent — row actions per role and status (QA D611/D6
     expect(el.querySelector('[data-testid="rx-dispatch-sms-foreign-rx"]')).toBeNull();
     expect(el.querySelector('[data-testid="rx-pharmacist-verify-foreign-rx"]')).toBeNull();
     expect(el.querySelector('.view-link')).not.toBeNull();
+  });
+
+  it('QA r97 R97-05: ?new=1&encounterId=… links the prescription to the visit the link names', async () => {
+    spyOn(EncounterService.prototype, 'list').and.returnValue(
+      of([
+        { id: 'enc-latest', status: 'IN_PROGRESS', encounterDate: '2026-12-12T10:00:00' },
+        { id: 'enc-asked', status: 'TRIAGE', encounterDate: '2026-12-12T08:00:00' },
+      ] as EncounterResponse[]),
+    );
+    const { fixture } = await render('ROLE_DOCTOR', 'h-1', 'p-1', {
+      new: '1',
+      encounterId: 'enc-asked',
+    });
+    const page = fixture.componentInstance;
+    expect(page.showModal()).toBeTrue();
+    page.selectPatient({ id: 'p-1' } as PatientResponse);
+    expect(page.form.encounterId).toBe('enc-asked');
+    // The link's visit is chosen once: another patient picked afterwards keeps the form's own choice.
+    page.form.encounterId = undefined;
+    page.selectPatient({ id: 'p-1' } as PatientResponse);
+    expect(page.form.encounterId).toBeUndefined();
   });
 
   it('updates patient context on reused-route navigation and restores the tenant list when removed', async () => {

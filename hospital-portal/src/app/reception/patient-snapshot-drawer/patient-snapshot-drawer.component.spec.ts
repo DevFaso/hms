@@ -44,10 +44,72 @@ describe('PatientSnapshotDrawerComponent', () => {
   const mockReceptionService: {
     getPatientSnapshot: () => Observable<unknown>;
     attestEligibility: () => Observable<unknown>;
+    declareSelfPay: jasmine.Spy;
+    withdrawSelfPay: jasmine.Spy;
   } = {
     getPatientSnapshot: () => of(mockSnapshot),
     attestEligibility: () => of({}),
+    declareSelfPay: jasmine.createSpy('declareSelfPay').and.returnValue(of(undefined)),
+    withdrawSelfPay: jasmine.createSpy('withdrawSelfPay').and.returnValue(of(undefined)),
   };
+
+  function open(snapshot: unknown): HTMLElement {
+    mockReceptionService.getPatientSnapshot = () => of(snapshot);
+    component.patientId = 'p1';
+    component.ngOnChanges({
+      patientId: {
+        currentValue: 'p1',
+        previousValue: null,
+        firstChange: true,
+        isFirstChange: () => true,
+      },
+    });
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it('QA R97-01: an uninsured patient can be declared self-pay, and the desk lists are told', () => {
+    const el = open({
+      ...mockSnapshot,
+      alerts: { ...mockSnapshot.alerts, missingInsurance: true },
+      insurance: { hasActiveCoverage: false, expired: false, selfPay: false },
+    });
+    const changed = jasmine.createSpy('selfPayChanged');
+    component.selfPayChanged.subscribe(changed);
+    expect(el.querySelector('[data-testid="snapshot-self-pay"]')).toBeNull();
+
+    el.querySelector<HTMLButtonElement>('[data-testid="snapshot-self-pay-declare"]')!.click();
+
+    expect(mockReceptionService.declareSelfPay).toHaveBeenCalledWith('p1');
+    expect(changed).toHaveBeenCalled();
+    mockReceptionService.getPatientSnapshot = () => of(mockSnapshot);
+  });
+
+  it('QA R97-01: a self-pay patient is shown as such, with no insurance alert, and it can be withdrawn', () => {
+    const el = open({
+      ...mockSnapshot,
+      insurance: {
+        hasActiveCoverage: false,
+        expired: false,
+        selfPay: true,
+        selfPayDeclaredAt: '2026-12-12T09:00:00',
+      },
+    });
+    expect(el.querySelector('[data-testid="snapshot-self-pay"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="snapshot-self-pay-declare"]')).toBeNull();
+    expect(el.querySelector('.alert-chips')).toBeNull();
+
+    el.querySelector<HTMLButtonElement>('[data-testid="snapshot-self-pay-withdraw"]')!.click();
+
+    expect(mockReceptionService.withdrawSelfPay).toHaveBeenCalledWith('p1');
+    mockReceptionService.getPatientSnapshot = () => of(mockSnapshot);
+  });
+
+  it('QA R97-01: a patient with a coverage in force is offered no self-pay declaration', () => {
+    const el = open(mockSnapshot);
+    expect(el.querySelector('[data-testid="snapshot-self-pay-declare"]')).toBeNull();
+    expect(el.querySelector('[data-testid="snapshot-self-pay"]')).toBeNull();
+  });
 
   const mockToastService = {
     success: jasmine.createSpy('success'),

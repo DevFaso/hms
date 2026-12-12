@@ -896,7 +896,9 @@ class DispenseReadyForCollectionTest {
             when(cover.insurerShare(any(), eq(hospitalId))).thenReturn(new BigDecimal("6750"));
             service.setFillCoverShare(cover);
 
-            // The hand-over still waits for the insurer's share to be claimed (or a cover): nothing is waived.
+            when(cover.planReceivable(any(), eq(hospitalId), any())).thenReturn(new BigDecimal("6750"));
+
+            // The hand-over waits for the patient's share, and for that alone (QA R97-15).
             assertThatThrownBy(() -> service.handOver(dispenseId, null))
                     .extracting("messageKey").isEqualTo("pharmacy.handOver.unpaid");
             var status = service.getPaymentStatus(dispenseId);
@@ -904,7 +906,116 @@ class DispenseReadyForCollectionTest {
             assertThat(status.getInsurerShare()).isEqualByComparingTo("6750");
             assertThat(status.getPatientShare()).isEqualByComparingTo("2250");
             assertThat(status.getPatientDue()).isEqualByComparingTo("2250");
-            assertThat(status.getDue()).isEqualByComparingTo("9000");
+            assertThat(status.getDue()).as("one figure: what is still due is the patient's share left to collect")
+                    .isEqualByComparingTo(status.getPatientDue());
+            assertThat(status.getStatus()).isEqualTo("UNPAID");
+        }
+
+        @Test
+        @DisplayName("QA R97-15: an insured patient who paid her share takes her medicine; the insurer's share is a "
+                + "receivable, not a deferral")
+        void anInsuredPatientWhoPaidHerShareIsHandedHerMedicine() {
+            Dispense d = pricedPreparedFill();
+            stubLocked(d);
+            stubHandOverWrites(d);
+            // 1 000 F: the plan pays 750 by its rules, she paid her 250 at the checkout. No claim, no deferral.
+            when(paymentRepository.sumPostedForDispense(dispenseId)).thenReturn(new BigDecimal("250"));
+            noClaimCovers();
+            FillCoverShare cover = mock(FillCoverShare.class);
+            when(cover.planReceivable(any(), eq(hospitalId), any())).thenReturn(new BigDecimal("750"));
+            when(cover.insurerShare(any(), eq(hospitalId))).thenReturn(new BigDecimal("750"));
+            service.setFillCoverShare(cover);
+
+            var status = service.getPaymentStatus(dispenseId);
+            assertThat(status.getDue()).isEqualByComparingTo("0");
+            assertThat(status.getPatientDue()).isEqualByComparingTo("0");
+            assertThat(status.getStatus()).isEqualTo("COVERED");
+            assertThat(status.isInsurerClaimMissing()).as("the counter offers to create the claim").isTrue();
+            assertThat(status.getHospitalId()).isEqualTo(hospitalId);
+
+            assertThat(service.handOver(dispenseId, null).getStatus()).isEqualTo("COMPLETED");
+            assertThat(d.getBillingDeferredReason()).isNull();
+        }
+
+        /** The plan pays 750 of the 1 000 F fill; the hand-over records it and drafts its claim. */
+        private Dispense fillLeavingOnThePlanShare(String paid) {
+            Dispense d = pricedPreparedFill();
+            stubLocked(d);
+            stubHandOverWrites(d);
+            when(paymentRepository.sumPostedForDispense(dispenseId)).thenReturn(new BigDecimal(paid));
+            noClaimCovers();
+            FillCoverShare cover = mock(FillCoverShare.class);
+            org.mockito.Mockito.lenient().when(cover.planReceivable(any(), eq(hospitalId), any()))
+                    .thenReturn(new BigDecimal("1000").subtract(new BigDecimal(paid)).min(new BigDecimal("750")));
+            service.setFillCoverShare(cover);
+            service.setHandOverInsurerReceivable(new HandOverInsurerReceivable(claimRepository, support));
+            return d;
+        }
+
+        @Test
+        @DisplayName("QA R97-15: the fill that leaves on the plan's share has its claim drafted and its share recorded "
+                + "at hand-over, not by a button")
+        void theInsurerClaimIsDraftedAtHandOver() {
+            Dispense d = fillLeavingOnThePlanShare("250");
+            when(claimRepository.existsByDispenseIdAndClaimStatusNot(dispenseId,
+                    com.example.hms.enums.PharmacyClaimStatus.REJECTED)).thenReturn(false);
+            when(claimRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+            assertThat(service.handOver(dispenseId, null).getStatus()).isEqualTo("COMPLETED");
+
+            org.mockito.ArgumentCaptor<com.example.hms.model.pharmacy.PharmacyClaim> drafted =
+                    org.mockito.ArgumentCaptor.forClass(com.example.hms.model.pharmacy.PharmacyClaim.class);
+            verify(claimRepository).save(drafted.capture());
+            assertThat(drafted.getValue().getClaimStatus())
+                    .as("a draft: a money desk sends it").isEqualTo(com.example.hms.enums.PharmacyClaimStatus.DRAFT);
+            assertThat(drafted.getValue().getAmount()).isEqualByComparingTo("750");
+            assertThat(drafted.getValue().getDispense()).isSameAs(d);
+            assertThat(drafted.getValue().getSubmittedAt()).isNull();
+            assertThat(d.getInsurerShareAtHandOver()).isEqualByComparingTo("750");
+        }
+
+        @Test
+        @DisplayName("QA R97-15: one claim per fill: a fill that already has a live claim gets no second one at hand-over")
+        void aFillWithALiveClaimGetsNoSecondOne() {
+            Dispense d = fillLeavingOnThePlanShare("250");
+            // The counter's button was pressed before the hand-over: the draft exists.
+            when(claimRepository.existsByDispenseIdAndClaimStatusNot(dispenseId,
+                    com.example.hms.enums.PharmacyClaimStatus.REJECTED)).thenReturn(true);
+
+            assertThat(service.handOver(dispenseId, null).getStatus()).isEqualTo("COMPLETED");
+
+            verify(claimRepository, never()).save(any());
+            assertThat(d.getInsurerShareAtHandOver()).isEqualByComparingTo("750");
+        }
+
+        @Test
+        @DisplayName("QA R97-15: a fill that leaves on no plan share drafts nothing and records no share")
+        void aFillWithNoPlanShareDraftsNothing() {
+            Dispense d = fillLeavingOnThePlanShare("1000");
+
+            assertThat(service.handOver(dispenseId, null).getStatus()).isEqualTo("COMPLETED");
+
+            verify(claimRepository, never()).save(any());
+            assertThat(d.getInsurerShareAtHandOver()).isNull();
+        }
+
+        @Test
+        @DisplayName("QA R97-15: the insurer's share never pays the patient's: one franc short of her share, the fill waits")
+        void thePlanShareNeverCoversThePatientShare() {
+            Dispense d = pricedPreparedFill();
+            stubLocked(d);
+            when(roleValidator.getCurrentUserId()).thenReturn(userId);
+            when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+            when(paymentRepository.sumPostedForDispense(dispenseId)).thenReturn(new BigDecimal("249"));
+            noClaimCovers();
+            FillCoverShare cover = mock(FillCoverShare.class);
+            when(cover.planReceivable(any(), eq(hospitalId), any())).thenReturn(new BigDecimal("750"));
+            service.setFillCoverShare(cover);
+
+            assertThatThrownBy(() -> service.handOver(dispenseId, null))
+                    .extracting("messageKey").isEqualTo("pharmacy.handOver.unpaid");
+            verify(dispenseRepository, never()).completePreparedFill(any(), any(), any(), any(), any(), any());
+            assertThat(service.getPaymentStatus(dispenseId).getDue()).isEqualByComparingTo("1");
         }
 
         @Test

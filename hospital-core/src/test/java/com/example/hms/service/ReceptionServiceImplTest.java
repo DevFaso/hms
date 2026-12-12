@@ -1090,6 +1090,81 @@ class ReceptionServiceImplTest {
         }
 
         @Test
+        @DisplayName("QA R97-01: a patient who declared they pay for their own care leaves the worklist and the queue flag")
+        void aSelfPayPatientIsNoInsuranceProblem() {
+            Appointment appt = makeAppointment(AppointmentStatus.SCHEDULED);
+            when(appointmentRepo.findByHospital_IdAndAppointmentDate(hospitalId, today))
+                    .thenReturn(List.of(appt));
+            when(insuranceRepo.findByPatient_IdAndAssignment_Hospital_Id(patientId, hospitalId))
+                    .thenReturn(Collections.emptyList());
+            com.example.hms.model.PatientHospitalRegistration registration =
+                    new com.example.hms.model.PatientHospitalRegistration();
+            when(registrationRepo.findByPatientIdAndHospitalId(patientId, hospitalId))
+                    .thenReturn(Optional.of(registration));
+
+            // Not declared: counted, as before.
+            assertThat(service.getInsuranceIssues(today, hospitalId)).hasSize(1);
+
+            service.declareSelfPay(patientId, hospitalId, "desk1");
+
+            assertThat(registration.getSelfPayDeclaredAt()).isNotNull();
+            assertThat(service.getInsuranceIssues(today, hospitalId)).isEmpty();
+            assertThat(service.getQueue(today, hospitalId, "ALL", null, null))
+                    .isNotEmpty().allSatisfy(row -> assertThat(row.isHasInsuranceIssue()).isFalse());
+            org.mockito.ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> audit =
+                    org.mockito.ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
+            verify(auditEventLogService).logEvent(audit.capture());
+            assertThat(audit.getValue().getEntityType()).isEqualTo("PATIENT");
+            assertThat(audit.getValue().getResourceId()).isEqualTo(patientId.toString());
+            assertThat(audit.getValue().getUserName()).isEqualTo("desk1");
+
+            // Reversible: withdrawn, the patient is listed again, and the withdrawal is audited too.
+            service.withdrawSelfPay(patientId, hospitalId, "desk1");
+
+            assertThat(registration.getSelfPayDeclaredAt()).isNull();
+            assertThat(service.getInsuranceIssues(today, hospitalId)).hasSize(1);
+            verify(auditEventLogService, org.mockito.Mockito.times(2)).logEvent(any());
+        }
+
+        @Test
+        @DisplayName("QA R97-01: self-pay is refused next to a coverage in force, which is billed")
+        void selfPayIsRefusedNextToACoverageInForce() {
+            PatientInsurance inForce = new PatientInsurance();
+            inForce.setEffectiveDate(LocalDate.now().minusDays(10));
+            when(insuranceRepo.findByPatient_IdAndAssignment_Hospital_Id(patientId, hospitalId))
+                    .thenReturn(List.of(inForce));
+            when(registrationRepo.findByPatientIdAndHospitalId(patientId, hospitalId))
+                    .thenReturn(Optional.of(new com.example.hms.model.PatientHospitalRegistration()));
+
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.declareSelfPay(patientId, hospitalId, "desk1"))
+                    .extracting("messageKey").isEqualTo("reception.selfPay.coverageInForce");
+            verify(auditEventLogService, never()).logEvent(any());
+        }
+
+        @Test
+        @DisplayName("QA R97-01: a declaration a later coverage replaced is written anew when the desk declares again")
+        void aReplacedDeclarationIsDeclaredAgain() {
+            LocalDateTime first = LocalDateTime.now().minusMonths(11);
+            com.example.hms.model.PatientHospitalRegistration registration =
+                    new com.example.hms.model.PatientHospitalRegistration();
+            registration.setSelfPayDeclaredAt(first);
+            PatientInsurance lapsed = new PatientInsurance();
+            lapsed.setEffectiveDate(LocalDate.now().minusMonths(9));
+            lapsed.setExpirationDate(LocalDate.now().minusDays(1));
+            lapsed.setCreatedAt(first.plusMonths(2));
+            when(insuranceRepo.findByPatient_IdAndAssignment_Hospital_Id(patientId, hospitalId))
+                    .thenReturn(List.of(lapsed));
+            when(registrationRepo.findByPatientIdAndHospitalId(patientId, hospitalId))
+                    .thenReturn(Optional.of(registration));
+
+            service.declareSelfPay(patientId, hospitalId, "desk1");
+
+            assertThat(registration.getSelfPayDeclaredAt()).isAfter(first.plusMonths(2));
+            verify(registrationRepo).save(registration);
+            verify(auditEventLogService).logEvent(any());
+        }
+
+        @Test
         @DisplayName("reports EXPIRED_INSURANCE when all insurances expired")
         void reportsExpiredInsurance() {
             Appointment appt = makeAppointment(AppointmentStatus.SCHEDULED);

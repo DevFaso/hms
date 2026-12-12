@@ -2448,7 +2448,9 @@
       "INVENTORY_ITEM_DEACTIVATED_REASON": "Article de stock désactivé avec {{quantity}} en stock. Motif : {{reason}}",
       "INVENTORY_ITEM_DEACTIVATED": "Article de stock désactivé avec {{quantity}} en stock",
       "INSURER_CLAIM_EVENT": "{{what}} : {{id}}",
-      "PHARMACY_CLAIM_CREDIT_CLEARED": "Avoir de demande pharmacie réglé avec l’assureur : {{amount}} {{currency}}"
+      "PHARMACY_CLAIM_CREDIT_CLEARED": "Avoir de demande pharmacie réglé avec l’assureur : {{amount}} {{currency}}",
+      "SELF_PAY_DECLARED": "Patient déclaré sans assurance à l’accueil : il paie lui-même ses soins dans cet hôpital",
+      "SELF_PAY_WITHDRAWN": "Déclaration « sans assurance » retirée à l’accueil"
     },
     "SCOPE_REFUSAL": {
       "NOT_PERMITTED": "aucun rôle actif dans cet hôpital",
@@ -8818,7 +8820,8 @@
         "SALE": "Vente au comptoir",
         "QUARANTINE": "Quarantaine",
         "WARD_DRAW": "Prélèvement de l’unité",
-        "DESTRUCTION": "Destruction (quarantaine)"
+        "DESTRUCTION": "Destruction (quarantaine)",
+        "CONVERSION": "Conversion de conditionnement"
       },
       "INVOICE_ITEM_CATEGORY": {
         "SERVICE": "Prestation",
@@ -16914,7 +16917,7 @@
       "CHARGE": "Montant",
       "PAID": "Payé",
       "CLAIMED": "Pris en charge (assurance)",
-      "DUE": "Reste à payer",
+      "DUE": "Reste à payer par le patient",
       "STATUS": {
         "NO_CHARGE": "Délivrance gratuite : rien à encaisser.",
         "PAID": "Payée.",
@@ -18548,8 +18551,8 @@
   },
   "R82_PHARMACY": {
     "HANDOVER": {
-      "SHARES": "Part de l’assureur : {{insurer}}. Part du patient : {{patient}} (reste à encaisser : {{patientDue}}).",
-      "INSURER_TO_CLAIM": "La part de l’assureur n’est pas encore réclamée : créez et envoyez la demande de prise en charge. Le patient ne paie que sa part."
+      "SHARES": "Part de l’assureur : {{insurer}} (créance sur l’assureur, non due par le patient). Part du patient : {{patient}}.",
+      "INSURER_TO_CLAIM": "La part de l’assureur n’est pas encore réclamée. Le médicament peut être remis dès que le patient a payé sa part ; la demande de prise en charge est créée en brouillon à la remise (ou dès maintenant, ci-dessous), puis envoyée à l’assureur depuis « Demandes de prise en charge »."
     },
     "CHECKOUT": {
       "PATIENT_SHARE_OPTION": "part du patient {{patient}} (sur {{charge}})",
@@ -18624,5 +18627,41 @@
     "COLUMNS_CAPTION": "Colonnes où quelque chose a été trouvé",
     "COLUMN": "Colonne",
     "FAILED": "En échec"
+  },
+  "R97": {
+    "HANDOVER": {
+      "CREATE_CLAIM": "Créer la demande de prise en charge",
+      "CLAIM_CREATED": "Demande de prise en charge créée pour la part de l’assureur. Envoyez-la depuis « Demandes de prise en charge ».",
+      "CLAIM_FAILED": "La demande de prise en charge n’a pas pu être créée."
+    },
+    "STOCK": {
+      "CONVERSION_QUANTITY": "{{packs}} → {{units}}",
+      "CONVERSION_REASON": "{{pack}} = {{content}}. Stock inchangé, compté dans une autre unité. Motif : {{reason}}",
+      "RECON_CONVERTED": "Converti ce jour : {{pack}} = {{content}}. Tous les chiffres sont en « {{unit}} »."
+    },
+    "SELF_PAY": {
+      "LABEL": "Prise en charge",
+      "CHIP": "Sans assurance (paie lui-même)",
+      "HINT": "Si le patient n’a pas d’assurance et paie lui-même ses soins, déclarez-le : il ne sera plus compté parmi les problèmes d’assurance.",
+      "DECLARE": "Déclarer sans assurance (paie lui-même)",
+      "WITHDRAW": "Retirer la déclaration « sans assurance »",
+      "DECLARED": "Patient déclaré sans assurance : il paie lui-même ses soins.",
+      "WITHDRAWN": "Déclaration « sans assurance » retirée.",
+      "FAILED": "La déclaration n’a pas pu être enregistrée.",
+      "CHECKIN": "Sans assurance (paie lui-même) : le patient paie toute la facture."
+    },
+    "ENCOUNTER": {
+      "TRIAGE_TITLE": "Triage et signes vitaux",
+      "TRIAGED_AT": "Heure du triage",
+      "NOT_TRIAGED": "Cette consultation n’a pas encore été triée.",
+      "VITALS_TITLE": "Signes vitaux de cette consultation",
+      "NO_VITALS": "Aucun signe vital enregistré pendant cette consultation.",
+      "RECORDED_BY": "saisi par {{name}}",
+      "RECORDER_UNKNOWN": "auteur non enregistré",
+      "MORE_VITALS": "Mesures plus anciennes à lire sur le dossier du patient : {{count}}.",
+      "PRESCRIBE": "Prescrire pour cette consultation",
+      "ORDER_LAB": "Demander des analyses pour cette consultation",
+      "ORDER_IMAGING": "Demander une imagerie pour cette consultation"
+    }
   }
 }

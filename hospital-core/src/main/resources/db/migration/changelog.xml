@@ -4501,4 +4501,22 @@
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 
+    <!-- V650: self-pay declaration on a patient's registration at a hospital (QA r97, R97-01):
+         clinical.patient_hospital_registrations.self_pay_declared_at / self_pay_declared_by, both nullable.
+         A patient who pays for their own care is no longer an "insurance problem" at the desk. Additive, no
+         backfill. V620–V649 belong to another branch's range. -->
+    <changeSet id="V650-patient-registration-self-pay" author="hms-team" runOnChange="false">
+        <sqlFile path="V650__patient_registration_self_pay.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V651: the insurer's share a fill left the counter on (QA r97, R97-15):
+         clinical.dispenses.insurer_share_at_handover, nullable. Recorded at hand-over, with the draft claim for
+         it, so a closed day's reconciliation reads a stored figure. Additive, no backfill. V652–V654 are
+         reserved here and unused. -->
+    <changeSet id="V651-dispense-insurer-share-at-handover" author="hms-team" runOnChange="false">
+        <sqlFile path="V651__dispense_insurer_share_at_handover.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
 </databaseChangeLog>

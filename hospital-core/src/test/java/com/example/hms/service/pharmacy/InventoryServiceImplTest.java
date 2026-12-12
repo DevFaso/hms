@@ -1438,6 +1438,14 @@ class InventoryServiceImplTest {
         when(inventoryItemRepository.lockById(inventoryItemId)).thenReturn(Optional.of(inventoryItem));
         when(stockLotRepository.findAllByInventoryItemIdOrderByExpiryDateAsc(inventoryItemId)).thenReturn(java.util.List.of(lot));
         when(inventoryItemRepository.save(any(InventoryItem.class))).thenAnswer(inv -> inv.getArgument(0));
+        // QA R97-35: a movement is stamped with its item's unit when it is written.
+        java.util.concurrent.atomic.AtomicReference<String> unitWhenWritten = new java.util.concurrent.atomic.AtomicReference<>();
+        when(stockTransactionRepository.save(any(com.example.hms.model.pharmacy.StockTransaction.class)))
+                .thenAnswer(inv -> {
+                    com.example.hms.model.pharmacy.StockTransaction row = inv.getArgument(0);
+                    unitWhenWritten.set(row.getInventoryItem().getUnit());
+                    return row;
+                });
 
         service.setPackSize(inventoryItemId, com.example.hms.payload.dto.pharmacy.PackSizeRequestDTO.builder()
                 .unitsPerPack(10).unit("comprimé").reason("Stock reçu en plaquettes").build());
@@ -1450,6 +1458,12 @@ class InventoryServiceImplTest {
                 org.mockito.ArgumentCaptor.forClass(com.example.hms.model.pharmacy.StockTransaction.class);
         verify(stockTransactionRepository).save(tx.capture());
         assertThat(tx.getValue().getQuantity()).isEqualByComparingTo("360");
+        // QA R97-35: a conversion is its own movement, in the unit converted to; never an adjustment.
+        assertThat(tx.getValue().getTransactionType())
+                .isEqualTo(com.example.hms.enums.StockTransactionType.CONVERSION);
+        assertThat(unitWhenWritten.get()).isEqualTo("comprimé");
+        assertThat(com.example.hms.service.pharmacy.PackConversionMovement.termsOf(tx.getValue()))
+                .contains(new com.example.hms.service.pharmacy.PackConversionMovement.Terms("plaquette", 10, "comprimé"));
         assertThat(inventoryItem.getUnitsPerPack()).isEqualTo(10);
         assertThat(inventoryItem.getPackUnit()).isEqualTo("plaquette");
         assertThat(inventoryItem.getUnit()).isEqualTo("comprimé");

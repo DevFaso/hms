@@ -357,7 +357,8 @@ public class ControlledDrugRegisterService {
             return BigDecimal.ZERO;
         }
         return switch (type) {
-            case RECEIPT, RETURN, ADJUSTMENT -> q;
+            // QA R97-35: a conversion adds to the count what the smaller unit adds (never on a controlled item).
+            case RECEIPT, RETURN, ADJUSTMENT, CONVERSION -> q;
             // QA D3415 (r70): quarantined units leave the saleable stock; their destruction moves only the quarantine.
             // QA D2681 (r82): a ward draw leaves the store too (never of a controlled drug, but the sign holds).
             case DISPENSE, TRANSFER, SALE, QUARANTINE, WARD_DRAW -> q.negate();

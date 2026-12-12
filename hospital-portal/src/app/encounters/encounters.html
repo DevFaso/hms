@@ -429,6 +429,13 @@
             </div>
           </div>
 
+          <!-- QA r97 (R97-05): the visit's triage, its vital signs, and the orders opened on it. -->
+          @if (canSeeTriage) {
+            <div class="detail-section">
+              <app-encounter-triage-summary [encounter]="enc" />
+            </div>
+          }
+
           <div class="detail-section transition-actions">
             @if (canStartEncounter(enc)) {
               <button

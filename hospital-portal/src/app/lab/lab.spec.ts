@@ -253,6 +253,35 @@ describe('LabComponent — performing laboratory', () => {
     expect(component.form.patientId).toBe('pat-awa');
   });
 
+  it('QA r97 R97-05: …&encounterId=… links the order to the visit the link names', async () => {
+    spyOn(EncounterService.prototype, 'list').and.returnValue(
+      of([
+        { id: 'enc-latest', status: 'IN_PROGRESS', encounterDate: '2026-12-12T10:00:00' },
+        { id: 'enc-asked', status: 'TRIAGE', encounterDate: '2026-12-12T08:00:00' },
+      ] as EncounterResponse[]),
+    );
+    await setup(['ROLE_DOCTOR'], [], HOSPITAL_A, {
+      new: '1',
+      patientId: 'pat-awa',
+      encounterId: 'enc-asked',
+    });
+    expect(component.form.encounterId).toBe('enc-asked');
+  });
+
+  it('QA r97 R97-05: a visit the patient does not have open is not chosen', async () => {
+    spyOn(EncounterService.prototype, 'list').and.returnValue(
+      of([
+        { id: 'enc-open', status: 'IN_PROGRESS', encounterDate: '2026-12-12T10:00:00' },
+      ] as EncounterResponse[]),
+    );
+    await setup(['ROLE_DOCTOR'], [], HOSPITAL_A, {
+      new: '1',
+      patientId: 'pat-awa',
+      encounterId: 'enc-closed',
+    });
+    expect(component.form.encounterId).toBe('');
+  });
+
   it('describes the lab patient picker with the word-prefix hint', async () => {
     await setup(['ROLE_DOCTOR'], []);
     component.showModal.set(true);

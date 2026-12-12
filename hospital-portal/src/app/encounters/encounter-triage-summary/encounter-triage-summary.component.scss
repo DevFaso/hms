@@ -1,0 +1,72 @@
+.encounter-triage {
+  h3,
+  h4 {
+    margin: 0 0 8px;
+  }
+
+  h4 {
+    margin-top: 12px;
+    font-size: 0.95rem;
+  }
+
+  dl {
+    margin: 0;
+  }
+
+  dt {
+    font-size: 0.8rem;
+    color: var(--text-secondary, #555);
+  }
+
+  dd {
+    margin: 0;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  &__facts,
+  &__values {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 8px 16px;
+  }
+
+  &__state,
+  &__complaint {
+    margin: 0 0 4px;
+    font-size: 0.9rem;
+    color: var(--text-secondary, #555);
+  }
+
+  &__state--error {
+    color: var(--danger, #b42318);
+  }
+
+  &__vitals {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    li {
+      padding: 8px 0;
+      border-bottom: 1px solid var(--border-color, #e2e8f0);
+
+      &:last-child {
+        border-bottom: none;
+      }
+    }
+  }
+
+  &__meta {
+    margin: 0 0 4px;
+    font-size: 0.85rem;
+    color: var(--text-secondary, #555);
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+  }
+}

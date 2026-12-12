@@ -48,7 +48,10 @@ public class DeferredFillBalance {
             // asked), as the checkout's top-up reads it.
             BigDecimal held = insuredFillReturns != null ? insuredFillReturns.heldFrom(fill)
                     : Objects.requireNonNullElse(paymentRepository.sumPostedForDispense(fill.getId()), BigDecimal.ZERO);
-            BigDecimal covered = held.add(FillClaimCover.coveredFor(claimRepository, fill.getId(), handedOverBy));
+            // QA R97-15: as the counter counted it when the fill left: the plan's share is a receivable, read
+            // from the figure recorded on the fill at hand-over (V651).
+            BigDecimal covered = held.add(FillClaimCover.coveredFor(claimRepository, fill.getId(), handedOverBy)
+                    .max(fill.insurerShareLeftOn(charge)));
             due = due.add(charge.subtract(covered).max(BigDecimal.ZERO));
         }
         return due;

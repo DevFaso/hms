@@ -2450,7 +2450,9 @@
       "INVENTORY_ITEM_DEACTIVATED_REASON": "Stock item deactivated with {{quantity}} on hand. Reason: {{reason}}",
       "INVENTORY_ITEM_DEACTIVATED": "Stock item deactivated with {{quantity}} on hand",
       "INSURER_CLAIM_EVENT": "{{what}}: {{id}}",
-      "PHARMACY_CLAIM_CREDIT_CLEARED": "Pharmacy claim credit settled with the payer: {{amount}} {{currency}}"
+      "PHARMACY_CLAIM_CREDIT_CLEARED": "Pharmacy claim credit settled with the payer: {{amount}} {{currency}}",
+      "SELF_PAY_DECLARED": "Self-pay declared at the front desk: the patient has no insurance and pays for their own care at this hospital",
+      "SELF_PAY_WITHDRAWN": "Self-pay declaration withdrawn at the front desk"
     },
     "SCOPE_REFUSAL": {
       "NOT_PERMITTED": "no active role at this hospital",
@@ -8852,7 +8854,8 @@
         "SALE": "Counter sale",
         "QUARANTINE": "Quarantine",
         "WARD_DRAW": "Ward draw",
-        "DESTRUCTION": "Destruction"
+        "DESTRUCTION": "Destruction",
+        "CONVERSION": "Pack conversion"
       },
       "INVOICE_ITEM_CATEGORY": {
         "SERVICE": "Service",
@@ -16914,7 +16917,7 @@
       "CHARGE": "Amount",
       "PAID": "Paid",
       "CLAIMED": "Covered (insurance)",
-      "DUE": "Still due",
+      "DUE": "Still due from the patient",
       "STATUS": {
         "NO_CHARGE": "Free of charge: nothing to collect.",
         "PAID": "Paid.",
@@ -18548,8 +18551,8 @@
   },
   "R82_PHARMACY": {
     "HANDOVER": {
-      "SHARES": "Insurer’s share: {{insurer}}. Patient’s share: {{patient}} (still to collect: {{patientDue}}).",
-      "INSURER_TO_CLAIM": "The insurer’s share is not claimed yet: create and send the claim. The patient pays only their share."
+      "SHARES": "Insurer’s share: {{insurer}} (owed by the insurer, not by the patient). Patient’s share: {{patient}}.",
+      "INSURER_TO_CLAIM": "The insurer’s share is not claimed yet. The medicine can be handed over once the patient has paid their share; the claim is created as a draft at hand-over (or now, below), then sent to the insurer from “Pharmacy Claims”."
     },
     "CHECKOUT": {
       "PATIENT_SHARE_OPTION": "patient’s share {{patient}} (of {{charge}})",
@@ -18624,5 +18627,41 @@
     "COLUMNS_CAPTION": "Columns where something was found",
     "COLUMN": "Column",
     "FAILED": "Failed"
+  },
+  "R97": {
+    "HANDOVER": {
+      "CREATE_CLAIM": "Create the claim",
+      "CLAIM_CREATED": "Claim created for the insurer’s share. Send it from “Pharmacy Claims”.",
+      "CLAIM_FAILED": "The claim could not be created."
+    },
+    "STOCK": {
+      "CONVERSION_QUANTITY": "{{packs}} → {{units}}",
+      "CONVERSION_REASON": "{{pack}} = {{content}}. Stock unchanged, counted in another unit. Reason: {{reason}}",
+      "RECON_CONVERTED": "Converted today: {{pack}} = {{content}}. Every figure is in “{{unit}}”."
+    },
+    "SELF_PAY": {
+      "LABEL": "Who pays",
+      "CHIP": "No insurance (pays for own care)",
+      "HINT": "If the patient has no insurance and pays for their own care, record it: they will no longer be counted among the insurance problems.",
+      "DECLARE": "Record: no insurance (pays for own care)",
+      "WITHDRAW": "Withdraw the “no insurance” record",
+      "DECLARED": "Recorded: the patient has no insurance and pays for their own care.",
+      "WITHDRAWN": "“No insurance” record withdrawn.",
+      "FAILED": "The record could not be saved.",
+      "CHECKIN": "No insurance (pays for own care): the patient pays the whole invoice."
+    },
+    "ENCOUNTER": {
+      "TRIAGE_TITLE": "Triage and vital signs",
+      "TRIAGED_AT": "Triage time",
+      "NOT_TRIAGED": "This visit has not been triaged yet.",
+      "VITALS_TITLE": "Vital signs of this visit",
+      "NO_VITALS": "No vital signs recorded during this visit.",
+      "RECORDED_BY": "recorded by {{name}}",
+      "RECORDER_UNKNOWN": "recorder not on record",
+      "MORE_VITALS": "Earlier readings to read on the patient’s chart: {{count}}.",
+      "PRESCRIBE": "Prescribe for this visit",
+      "ORDER_LAB": "Order lab tests for this visit",
+      "ORDER_IMAGING": "Order imaging for this visit"
+    }
   }
 }

@@ -32,6 +32,12 @@ public class FrontDeskPatientSnapshotDTO {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class InsuranceSummary {
+        /**
+         * QA R97-01: the patient declared they have no insurance and pay for their own care here, and no coverage
+         * is in force. Never an insurance problem; the desk can withdraw it.
+         */
+        private boolean selfPay;
+        private java.time.LocalDateTime selfPayDeclaredAt;
         private UUID insuranceId;   // MVP 11: needed for eligibility attestation
         private boolean hasActiveCoverage;
         private String primaryPayer;

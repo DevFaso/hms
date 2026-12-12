@@ -60,12 +60,15 @@ class DeferredBillingGuardTest {
      */
     private static final java.util.Map<String, String> COVER_SOURCES = java.util.Map.of(
         "paymentRepository.sumPostedForDispense(", "money the checkout took and posted",
-        "FillClaimCover.coveredFor(", "a claim a money desk, other than the dispenser, stands behind");
+        "FillClaimCover.coveredFor(", "a claim a money desk, other than the dispenser, stands behind",
+        // QA R97-15: the insurer's share is a receivable once the patient paid theirs. Behind it: the desk that
+        // recorded the coverage and the price roles that wrote the plan's rules; never a claim, never the dispenser.
+        "fillCoverShare.planReceivable(", "the share the plan of the patient's recorded coverage pays by its rules");
 
     /** A call that reads money or a claim for a fill: a repository read, or the claim-cover rule. */
     private static final Pattern COVER_READ = Pattern.compile(
         "\\b(?:\\w+Repository\\.(?:sum|find|count|exists)\\w*ForDispense\\(|\\w+Repository\\.findByDispense\\w*\\("
-            + "|FillClaimCover\\.coveredFor\\()");
+            + "|FillClaimCover\\.coveredFor\\(|fillCoverShare\\.planReceivable\\()");
     private static final Pattern COMPLETES_A_PREPARED_FILL = Pattern.compile("\\.completePreparedFill\\(");
 
     /** The roles of the pharmacy: whoever holds only these never approves, grants or reviews. */
@@ -227,7 +230,8 @@ class DeferredBillingGuardTest {
                 + SourceScan.MANDATE)
             .containsExactlyInAnyOrderElementsOf(COVER_SOURCES.keySet());
         assertThat(service).as("what is owed is the charge less the named cover, nothing else")
-            .contains("record FillSettlement(BigDecimal charge, BigDecimal paid, BigDecimal claimed)");
+            .contains("record FillSettlement(BigDecimal charge, BigDecimal paid, BigDecimal claimed, BigDecimal planShare)")
+            .contains("charge.subtract(paid).subtract(claimed.max(planShare)).max(BigDecimal.ZERO)");
 
         // The bare sum of claims "sent" is gone, and nobody but the claim-cover rule reads a fill's claims by state.
         List<String> rawSum = new ArrayList<>();
@@ -249,7 +253,46 @@ class DeferredBillingGuardTest {
                 "service/pharmacy/DeferredFillBalance.java")) {
             String code = SourceScan.stripComments(Files.readString(MAIN.resolve(sameQuestion), StandardCharsets.UTF_8));
             assertThat(code).as(sameQuestion).contains("FillClaimCover.coveredFor(").doesNotContain("sumLiveForDispense(");
+            // QA R97-15: a day already closed reads the plan's share recorded on the fill at hand-over (V651). The
+            // plan read again today is nil once the insurer refuses the claim, or after the coverage is edited: the
+            // closed day's fill would turn into an unpaid hand-over after the fact.
+            assertThat(code).as(sameQuestion + " reads the plan's share live: read the figure recorded on the fill "
+                    + "at hand-over (Dispense.insurerShareLeftOn)" + SourceScan.MANDATE)
+                .contains(".insurerShareLeftOn(").doesNotContain("planReceivable(");
         }
+    }
+
+    @Test
+    @DisplayName("QA R97-15: the plan's share a fill leaves on is recorded, and its claim drafted, by the hand-over alone")
+    void thePlanShareIsRecordedAndClaimedAtHandOver() throws IOException {
+        List<String> writers = new ArrayList<>();
+        for (Path file : javaFiles()) {
+            String code = SourceScan.stripComments(Files.readString(file, StandardCharsets.UTF_8));
+            if (code.contains(".setInsurerShareAtHandOver(")) {
+                writers.add(file.getFileName().toString());
+            }
+        }
+        assertThat(writers).as("the share a fill left on is written once, when it leaves: a later write would "
+                + "rewrite closed days" + SourceScan.MANDATE).containsExactly("HandOverInsurerReceivable.java");
+
+        String receivable = SourceScan.stripComments(Files.readString(
+            MAIN.resolve("service/pharmacy/HandOverInsurerReceivable.java"), StandardCharsets.UTF_8));
+        assertThat(receivable).as("the claim is a draft, one per fill: a money desk sends it")
+            .contains("existsByDispenseIdAndClaimStatusNot(", ".claimStatus(PharmacyClaimStatus.DRAFT)")
+            .doesNotContain("SUBMITTED)", "setVouchedBy(", "setSubmittedAt(");
+
+        // The hand-over calls it after its conditional update succeeded (never on a replay), with the counter's figures.
+        String service = SourceScan.stripComments(Files.readString(
+            MAIN.resolve("service/pharmacy/DispenseServiceImpl.java"), StandardCharsets.UTF_8));
+        int completes = service.indexOf(".completePreparedFill(");
+        int replay = service.indexOf("isHandOverReplay(dispense)", completes);
+        int records = service.indexOf("handOverInsurerReceivable.record(dispense, settlement.charge(), "
+            + "settlement.paid(), settlement.planShare(),");
+        assertThat(completes).isNotNegative();
+        assertThat(replay).isGreaterThan(completes);
+        assertThat(records).as("the hand-over records the plan's share and drafts its claim" + SourceScan.MANDATE)
+            .isGreaterThan(replay);
+        assertThat(count(service, "handOverInsurerReceivable.record(")).isEqualTo(1);
     }
 
     @Test

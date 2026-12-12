@@ -161,8 +161,12 @@
             </div>
           </dl>
         } @else {
+          <!-- QA R97-01: a declared self-pay patient is said to pay for their own care. -->
           <p class="hint" data-testid="checkin-coverage-none">
-            {{ 'R70_MONEY.CHECKIN.NO_COVERAGE' | translate }}
+            {{
+              (coverage()?.selfPay ? 'R97.SELF_PAY.CHECKIN' : 'R70_MONEY.CHECKIN.NO_COVERAGE')
+                | translate
+            }}
           </p>
         }
         @if (coverage()?.suggestedCopay !== null && coverage()?.suggestedCopay !== undefined) {

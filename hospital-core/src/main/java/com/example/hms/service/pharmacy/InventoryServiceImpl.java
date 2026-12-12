@@ -395,8 +395,9 @@ public class InventoryServiceImpl implements InventoryService {
     }
 
     /**
-     * QA D2674: one ADJUSTMENT per lot (or for the item, when it has no lots) for what the conversion added, so the
-     * ledger (and the controlled register's running balance) still equals the stock.
+     * QA D2674: one row per lot (or for the item, when it has no lots) for what the conversion added, so the
+     * ledger (and the controlled register's running balance) still equals the stock. QA R97-35: a CONVERSION row,
+     * not an ADJUSTMENT nobody made; written once the item counts units, so the row is stamped with the new unit.
      */
     private void recordConversion(InventoryItem item, java.util.List<StockLot> lots, BigDecimal onHandBefore,
                                   BigDecimal factor, String reason) {
@@ -405,12 +406,12 @@ public class InventoryServiceImpl implements InventoryService {
         for (StockLot lot : lots) {
             BigDecimal before = lot.getRemainingQuantity() != null ? lot.getRemainingQuantity() : BigDecimal.ZERO;
             if (before.signum() > 0) {
-                recordStockTransaction(item, lot, StockTransactionType.ADJUSTMENT, before.multiply(gain), ledgerReason, null);
+                recordStockTransaction(item, lot, StockTransactionType.CONVERSION, before.multiply(gain), ledgerReason, null);
             }
             refreshIfManaged(lot);
         }
         if (lots.isEmpty() && onHandBefore.signum() > 0) {
-            recordStockTransaction(item, null, StockTransactionType.ADJUSTMENT, onHandBefore.multiply(gain), ledgerReason, null);
+            recordStockTransaction(item, null, StockTransactionType.CONVERSION, onHandBefore.multiply(gain), ledgerReason, null);
         }
     }
 
@@ -545,12 +546,13 @@ public class InventoryServiceImpl implements InventoryService {
         BigDecimal onHandBefore = item.getQuantityOnHand() != null ? item.getQuantityOnHand() : BigDecimal.ZERO;
         stockLotRepository.scaleQuantitiesOfItem(item.getId(), factor, now);
         inventoryItemRepository.scaleOnHand(item.getId(), factor, now);
-        String conversionReason = "Conversion: 1 " + packUnit + " = " + perPack + " " + unit + " | " + reason;
-        recordConversion(item, lots, onHandBefore, factor, conversionReason);
+        String conversionReason = PackConversionMovement.reasonOf(packUnit, perPack, unit, reason);
         refreshIfManaged(item);
         item.setUnitsPerPack(perPack);
         item.setPackUnit(packUnit);
         item.setUnit(unit);
+        // QA R97-35: after the unit is set: a movement is stamped with its item's unit when it is written.
+        recordConversion(item, lots, onHandBefore, factor, conversionReason);
         // Review of #1239: what was recorded before this moment counts packs; a refund converts.
         item.setPackSizeSetAt(now);
         BigDecimal priceBefore = item.getUnitPrice();

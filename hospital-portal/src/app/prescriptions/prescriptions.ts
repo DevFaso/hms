@@ -39,7 +39,7 @@ import {
   EncounterResponse,
   isClosedEncounterStatus,
 } from '../services/encounter.service';
-import { encounterOptionLabel } from '../shared/encounter-option-label';
+import { encounterOptionLabel, takeRequestedEncounter } from '../shared/encounter-option-label';
 import { allPages, allRows } from '../shared/all-pages';
 import { RangePagerComponent } from '../shared/range-pager/range-pager.component';
 import { frequencyWritten, unTickedFrequencyVerdict } from '../shared/as-needed-frequency';
@@ -506,6 +506,8 @@ export class PrescriptionsComponent implements OnInit {
     if (params.get('new') === '1') {
       const patientId = params.get('patientId');
       this.openCreate();
+      // QA r97 (R97-05): the visit's detail opens the form on its own visit.
+      this.requestedEncounterId = params.get('encounterId');
       if (patientId) {
         this.form.patientId = patientId;
         this.patientService.list(this.patientSearchHospitalId(), '').subscribe((list) => {
@@ -833,6 +835,9 @@ export class PrescriptionsComponent implements OnInit {
     this.patientEncounters.set([]);
   }
 
+  /** QA r97 (R97-05): the visit `?encounterId=` asked for, until the patient's visits are read. */
+  private requestedEncounterId: string | null = null;
+
   /** QA D177: the encounters a prescription may be linked to, newest first. */
   private encounterRequestId = 0;
 
@@ -856,6 +861,10 @@ export class PrescriptionsComponent implements OnInit {
             .filter((e) => !isClosedEncounterStatus(e.status))
             .sort((a, b) => (b.encounterDate ?? '').localeCompare(a.encounterDate ?? ''));
         this.patientEncounters.set(open);
+        // QA r97 (R97-05): the visit the link named is chosen first, once, when the patient has it open.
+        const requested = takeRequestedEncounter(this.requestedEncounterId, open);
+        this.requestedEncounterId = null;
+        if (requested) this.form.encounterId = requested;
         // Do not guess between concurrent visits or overwrite an explicit selection.
         if (!this.editing() && !this.form.encounterId && open.length === 1) {
           this.form.encounterId = open[0].id;

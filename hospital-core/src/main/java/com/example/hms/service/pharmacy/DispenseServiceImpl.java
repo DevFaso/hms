@@ -654,6 +654,12 @@ public class DispenseServiceImpl implements DispenseService {
             throw new ConflictException(MessageUtil.resolve(READY_NOT_PENDING));
         }
         appendNotes(dispense, request);
+        // QA R97-15: the plan's share this fill leaves on is recorded on it, and its claim is drafted, now: the
+        // annual ceiling and the day's reconciliation read stored figures, not a button somebody may never press.
+        if (handOverInsurerReceivable != null) {
+            handOverInsurerReceivable.record(dispense, settlement.charge(), settlement.paid(), settlement.planShare(),
+                    handedOverBy.getId());
+        }
         if (deferral != null) {
             billingDeferrals.stamp(dispense, deferral, handedOverBy.getId(), now, settlement.due());
             billingDeferrals.executed(deferral, dispense, prescription);
@@ -806,18 +812,24 @@ public class DispenseServiceImpl implements DispenseService {
         return new ResourceNotFoundException(DISPENSE_NOT_FOUND);
     }
 
-    /** What the patient owes for a fill, and how much is paid or claimed (QA D2675). */
-    record FillSettlement(BigDecimal charge, BigDecimal paid, BigDecimal claimed) {
+    /**
+     * What the patient owes for a fill, and how much is paid or claimed (QA D2675). QA R97-15: {@code planShare} is
+     * what the patient's plan pays of it; the insurer owes that, so the patient owes the charge less the larger of
+     * the plan's share and the claims a money desk stands behind (one insurer, never both counted).
+     */
+    record FillSettlement(BigDecimal charge, BigDecimal paid, BigDecimal claimed, BigDecimal planShare) {
         BigDecimal due() {
-            return charge.subtract(paid).subtract(claimed).max(BigDecimal.ZERO);
+            return charge.subtract(paid).subtract(claimed.max(planShare)).max(BigDecimal.ZERO);
         }
     }
 
     /**
-     * What is owed on a fill for {@code handingOver}. Two things, and only two, take money off the charge at the
-     * counter ({@code DeferredBillingGuardTest}): a payment posted, and a claim somebody of the money desks other
+     * What is owed on a fill for {@code handingOver}. Three things, and only three, take money off the charge at the
+     * counter ({@code DeferredBillingGuardTest}): a payment posted, a claim somebody of the money desks other
      * than {@code handingOver} stands behind ({@link FillClaimCover}; review of #1244: a claim the pharmacist sent
-     * alone covered the whole fill).
+     * alone covered the whole fill), and the share the patient's plan pays by its rules
+     * ({@link FillCoverShare#planReceivable}, QA R97-15: an insured patient who had paid her share could not take
+     * her medicine without a two-person deferral).
      */
     private FillSettlement settlementOf(Dispense dispense, UUID handingOver) {
         BigDecimal charge = netChargeOf(dispense).orElse(BigDecimal.ZERO);
@@ -829,7 +841,12 @@ public class DispenseServiceImpl implements DispenseService {
         BigDecimal claimed = charge.signum() > 0
                 ? FillClaimCover.coveredFor(claimRepository, dispense.getId(), handingOver)
                 : BigDecimal.ZERO;
-        return new FillSettlement(charge, paid, claimed);
+        UUID hospitalId = dispense.getPharmacy() != null && dispense.getPharmacy().getHospital() != null
+                ? dispense.getPharmacy().getHospital().getId() : null;
+        BigDecimal planShare = fillCoverShare == null ? BigDecimal.ZERO
+                : java.util.Objects.requireNonNullElse(fillCoverShare.planReceivable(dispense, hospitalId, charge),
+                        BigDecimal.ZERO);
+        return new FillSettlement(charge, paid, claimed, planShare);
     }
 
     /**
@@ -925,6 +942,14 @@ public class DispenseServiceImpl implements DispenseService {
         this.fillCoverShare = fillCoverShare;
     }
 
+    /** QA R97-15: the insurer's receivable of a fill that leaves on the plan's share. A unit test may omit it. */
+    private HandOverInsurerReceivable handOverInsurerReceivable;
+
+    @Autowired(required = false)
+    public void setHandOverInsurerReceivable(HandOverInsurerReceivable handOverInsurerReceivable) {
+        this.handOverInsurerReceivable = handOverInsurerReceivable;
+    }
+
     @Override
     @Transactional(readOnly = true)
     public com.example.hms.payload.dto.pharmacy.DispensePaymentStatusDTO getPaymentStatus(UUID dispenseId) {
@@ -961,6 +986,11 @@ public class DispenseServiceImpl implements DispenseService {
                 .insurerShare(insurer)
                 .patientShare(patientShare)
                 .patientDue(patientShare.subtract(settlement.paid()).max(BigDecimal.ZERO))
+                .insurerClaimMissing(insurer.signum() > 0 && claimRepository != null
+                        && !claimRepository.existsByDispenseIdAndClaimStatusNot(dispense.getId(),
+                                com.example.hms.enums.PharmacyClaimStatus.REJECTED))
+                .patientId(dispense.getPatient() != null ? dispense.getPatient().getId() : null)
+                .hospitalId(hospitalId)
                 .quantity(dispense.getQuantityDispensed())
                 .unit(dispense.getUnit())
                 .charge(settlement.charge())

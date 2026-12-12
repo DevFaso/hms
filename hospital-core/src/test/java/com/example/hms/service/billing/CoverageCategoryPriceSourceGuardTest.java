@@ -118,9 +118,10 @@ class CoverageCategoryPriceSourceGuardTest {
     @Test
     void everyBillableOrderOnAnInvoiceDeclaresItsCategory() {
         for (BillableOrderType type : BillableOrderType.values()) {
-            if (type.route() == BillableOrderType.Route.PHARMACY_CHECKOUT || type == BillableOrderType.CONSULTATION) {
-                // A medicine is never an invoice line; the visit's services are a mix, and the default consultation
-                // line names CONSULTATION itself (ConsultationChargeSource).
+            if (type == BillableOrderType.CONSULTATION) {
+                // The visit's services are a mix, and the default consultation line names CONSULTATION itself
+                // (ConsultationChargeSource). A medicine is never an invoice line, and still declares the category
+                // its pharmacy quote is asked under (QA R97-14).
                 assertThat(type.coverageCategory()).as(type.name()).isNull();
             } else {
                 assertThat(type.coverageCategory()).as(type.name()).isNotNull();

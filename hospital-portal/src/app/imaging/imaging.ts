@@ -41,7 +41,7 @@ import {
   EncounterResponse,
   isClosedEncounterStatus,
 } from '../services/encounter.service';
-import { encounterOptionLabel } from '../shared/encounter-option-label';
+import { encounterOptionLabel, takeRequestedEncounter } from '../shared/encounter-option-label';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { AuthService } from '../auth/auth.service';
@@ -844,6 +844,36 @@ export class ImagingComponent implements OnInit {
     this.load();
     this.loadAssignedHospitals();
     this.openOrderFromLink();
+    this.openCreateFromLink();
+  }
+
+  /** QA r97 (R97-05): the visit `?encounterId=` asked for, until the patient's visits are read. */
+  private requestedEncounterId: string | null = null;
+
+  /**
+   * QA r97 (R97-05): `/imaging?new=1&patientId=…&encounterId=…&hospitalId=…` opens the order form on that
+   * patient and that visit, as the lab and the prescription screens do. The visit's detail links here.
+   */
+  private openCreateFromLink(): void {
+    const params = this.route?.snapshot?.queryParamMap;
+    if (params?.get('new') !== '1' || !this.canCreateOrder()) return;
+    this.openCreate();
+    const patientId = params.get('patientId');
+    if (!patientId) return;
+    const session = this.dialogSession;
+    const hospitalId = params.get('hospitalId');
+    if (hospitalId && !this.form.hospitalId) this.form.hospitalId = hospitalId;
+    this.requestedEncounterId = params.get('encounterId');
+    this.patientService.getById(patientId, this.form.hospitalId || undefined).subscribe({
+      next: (patient) => {
+        if (session === this.dialogSession && patient?.id === patientId) {
+          this.onPatientPicked(patient);
+        }
+      },
+      error: () => {
+        /* the form stays open; the clinician searches for the patient */
+      },
+    });
   }
 
   /** QA D1924 (r53): the chart's link to a study lands on the order's drawer and its reports. */
@@ -983,7 +1013,9 @@ export class ImagingComponent implements OnInit {
           .filter((e) => !isClosedEncounterStatus(e.status))
           .sort((a, b) => (b.encounterDate ?? '').localeCompare(a.encounterDate ?? ''));
         this.orderVisits.set(open);
-        this.form.encounterId = open[0]?.id;
+        const requested = takeRequestedEncounter(this.requestedEncounterId, open);
+        this.requestedEncounterId = null;
+        this.form.encounterId = requested ?? open[0]?.id;
       },
       error: () => {
         if (request === this.orderVisitsRequest) this.orderVisits.set([]);

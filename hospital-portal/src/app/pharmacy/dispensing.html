@@ -654,13 +654,32 @@
                         }
                 }}
               </p>
-              @if ((pay.claimed ?? 0) < (pay.insurerShare ?? 0)) {
+              <!-- QA R97-15: the insurer's share is a receivable, not a debt of the patient: the fill
+                   leaves once the patient's share is paid, and the claim is created from here. -->
+              @if (pay.insurerClaimMissing && !handOverClaimCreated()) {
                 <p
-                  class="handover-payment-status handover-unpaid"
+                  class="handover-payment-status"
                   role="status"
                   data-testid="hand-over-insurer-to-claim"
                 >
                   {{ 'R82_PHARMACY.HANDOVER.INSURER_TO_CLAIM' | translate }}
+                </p>
+                <button
+                  type="button"
+                  class="btn-secondary"
+                  data-testid="hand-over-create-claim"
+                  [disabled]="handOverClaimSaving()"
+                  (click)="createHandOverClaim()"
+                >
+                  {{ 'R97.HANDOVER.CREATE_CLAIM' | translate }}
+                </button>
+              } @else if (handOverClaimCreated()) {
+                <p
+                  class="handover-payment-status"
+                  role="status"
+                  data-testid="hand-over-claim-created"
+                >
+                  {{ 'R97.HANDOVER.CLAIM_CREATED' | translate }}
                 </p>
               }
             }

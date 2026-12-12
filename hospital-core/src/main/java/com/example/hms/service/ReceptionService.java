@@ -77,6 +77,12 @@ public interface ReceptionService {
     void attestEligibility(UUID insuranceId, UUID hospitalId, String actorUsername,
                            EligibilityAttestationRequestDTO request);
 
+    /** QA R97-01: the patient has no insurance and pays for their own care at this hospital. */
+    void declareSelfPay(UUID patientId, UUID hospitalId, String actorUsername);
+
+    /** QA R97-01: the self-pay declaration is withdrawn (a coverage is to be recorded, or it was a mistake). */
+    void withdrawSelfPay(UUID patientId, UUID hospitalId, String actorUsername);
+
     // ── MVP 11: Flow board ────────────────────────────────────────────────────
     void updateEncounterStatus(UUID encounterId, EncounterStatus status, UUID hospitalId, String callerUsername);
 

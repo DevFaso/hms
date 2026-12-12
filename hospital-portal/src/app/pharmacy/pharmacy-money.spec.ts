@@ -250,6 +250,9 @@ describe('Pharmacy reconciliation page (QA D2673)', () => {
         adjusted: 0,
         transferred: 0,
         difference: true,
+        // QA R97-35: converted during the day; said on the line, never as an adjustment.
+        convertedFromUnit: 'plaquette',
+        convertedPerPack: 10,
       },
     ],
     differences: [
@@ -319,6 +322,7 @@ describe('Pharmacy reconciliation page (QA D2673)', () => {
     expect(host.querySelector('[data-testid="recon-verdict"]')?.classList).toContain('recon-ko');
     expect(host.querySelectorAll('[data-testid="recon-differences"] tbody tr').length).toBe(1);
     expect(host.querySelector('[data-testid="recon-stock"] tr.row-ko')).not.toBeNull();
+    expect(host.querySelector('[data-testid="recon-converted"]')).not.toBeNull();
     expect(host.querySelector('[data-testid="refund-approve-rf-1"]')).not.toBeNull();
     // Above the threshold: the reader who is not an administrator sees why there is no button.
     expect(host.querySelector('[data-testid="refund-approve-rf-2"]')).toBeNull();
