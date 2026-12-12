@@ -1686,6 +1686,7 @@
     "OLDEST_FIRST": "Ingresos más antiguos",
     "CLEAR_FILTERS": "Borrar filtros",
     "RESULT_COUNT": "{{count}} ingresos coincidentes",
+    "RESULT_COUNT_ONE": "{{count}} ingreso coincidente",
     "RESULT_RANGE": "{{start}}–{{end}} de {{total}} ingresos",
     "ROWS_PER_PAGE": "Filas por página",
     "PAGE_OF": "Página {{page}} de {{total}}",

@@ -980,6 +980,14 @@ describe('AdmissionsComponent row actions (rendered, D527)', () => {
 
   const newButton = (el: HTMLElement) => el.querySelector('.page-actions .btn-primary');
 
+  it('uses the singular admission count for one result', () => {
+    const fixture = mount(['ROLE_DOCTOR']);
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('.list-heading [role="status"]')
+        ?.textContent,
+    ).toContain('ADMISSIONS.RESULT_COUNT_ONE');
+  });
+
   /**
    * QA D1381 (round 32): the delete dialog asks for the reason, refuses a
    * blank one on the field, and sends nothing. QA D1388: the patient's name is

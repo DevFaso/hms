@@ -84,6 +84,19 @@ describe('AppointmentListComponent — QA D1322 (round 29): the search asks the 
     }
   });
 
+  it('shows the hospital column only when the view covers more than one hospital', () => {
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-testid="appointments-hospital-heading"]')).toBeNull();
+    component.hospitals.set([{ id: 'h1' }, { id: 'h2' }] as never);
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="appointments-hospital-heading"]')).not.toBeNull();
+    expect(host.querySelectorAll('[data-testid="appointments-hospital-cell"]').length).toBe(2);
+    component.hospitals.set([{ id: 'h1' }] as never);
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="appointments-hospital-heading"]')).toBeNull();
+    expect(host.querySelector('[data-testid="appointments-hospital-cell"]')).toBeNull();
+  });
+
   it('keeps appointments visible but hides booking when the hospital denies writes', () => {
     spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
     fixture.detectChanges();

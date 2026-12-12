@@ -1686,6 +1686,7 @@
     "OLDEST_FIRST": "Oldest admissions first",
     "CLEAR_FILTERS": "Clear filters",
     "RESULT_COUNT": "{{count}} matching admissions",
+    "RESULT_COUNT_ONE": "{{count}} matching admission",
     "RESULT_RANGE": "{{start}}–{{end}} of {{total}} admissions",
     "ROWS_PER_PAGE": "Rows per page",
     "PAGE_OF": "Page {{page}} of {{total}}",

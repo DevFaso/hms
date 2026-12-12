@@ -72,7 +72,11 @@
       <div>
         <h2>{{ 'ADMISSIONS.PATIENT_LIST' | translate }}</h2>
         <p role="status">
-          {{ 'ADMISSIONS.RESULT_COUNT' | translate: { count: filtered().length } }}
+          {{
+            filtered().length
+              | pluralKey: 'ADMISSIONS.RESULT_COUNT'
+              | translate: { count: filtered().length }
+          }}
         </p>
       </div>
     </div>
