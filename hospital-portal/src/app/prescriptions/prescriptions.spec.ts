@@ -251,6 +251,44 @@ describe('PrescriptionsComponent — SMS dispatch modal', () => {
     component.selectPatient({ id: 'p-1', firstName: 'A', lastName: 'B' } as PatientResponse);
 
     expect(component.patientEncounters().map((e) => e.id)).toEqual(['e-open']);
+    expect(component.form.encounterId).toBe('e-open');
+  });
+
+  it('does not choose between multiple open encounters', () => {
+    const encounters = TestBed.inject(EncounterService);
+    spyOn(encounters, 'list').and.returnValue(
+      of([
+        { id: 'e-1', status: 'IN_PROGRESS' },
+        { id: 'e-2', status: 'IN_PROGRESS' },
+      ] as EncounterResponse[]),
+    );
+    component.openCreate();
+    component.selectPatient({ id: 'p-1', firstName: 'A', lastName: 'B' } as PatientResponse);
+    expect(component.form.encounterId).toBeUndefined();
+  });
+
+  it('does not keep the previous patient’s encounter when a different patient is chosen', () => {
+    const encounters = TestBed.inject(EncounterService);
+    spyOn(encounters, 'list').and.returnValue(of([]));
+    component.openCreate();
+    component.form.patientId = 'p-old';
+    component.form.encounterId = 'e-old';
+    component.selectPatient({ id: 'p-new', firstName: 'A', lastName: 'B' } as PatientResponse);
+    expect(component.form.encounterId).toBeUndefined();
+  });
+
+  it('ignores an older encounter response for the same patient', () => {
+    const first = new Subject<EncounterResponse[]>();
+    const second = new Subject<EncounterResponse[]>();
+    spyOn(TestBed.inject(EncounterService), 'list').and.returnValues(first, second);
+    const patient = { id: 'p-1', firstName: 'A', lastName: 'B' } as PatientResponse;
+    component.openCreate();
+    component.selectPatient(patient);
+    component.selectPatient(patient);
+    second.next([{ id: 'current', status: 'IN_PROGRESS' }] as EncounterResponse[]);
+    first.next([{ id: 'old', status: 'IN_PROGRESS' }] as EncounterResponse[]);
+    expect(component.form.encounterId).toBe('current');
+    expect(component.patientEncounters().map((e) => e.id)).toEqual(['current']);
   });
 
   // QA D3867 (r77): after picking a patient with a severe penicillin allergy and a recorded weight, the dialog
@@ -3151,6 +3189,19 @@ describe('PrescriptionsComponent — prescriber pharmacy visibility (G7/G10/G11)
     component.onScopeChange('h-2');
 
     expect(component.staffMembers().map((s) => s.id)).toEqual(['st-me']);
+  });
+
+  it('selects the signed-in prescriber when the staff response arrives after the form opens', async () => {
+    await setup({ roles: ['ROLE_DOCTOR'] });
+    const auth = TestBed.inject(AuthService);
+    spyOn(auth, 'getUserProfile').and.returnValue({ id: 'u-me' } as LoginUserProfile);
+    const late = new Subject<StaffResponse[]>();
+    staffServiceSpy.list.and.returnValue(late);
+    component.openCreate();
+    component.onScopeChange('h-2');
+    expect(component.form.staffId).toBe('');
+    late.next([{ id: 'st-me', userId: 'u-me', roleCode: 'ROLE_DOCTOR' }] as StaffResponse[]);
+    expect(component.form.staffId).toBe('st-me');
   });
 
   it('re-asks for the staff list on a scope change', async () => {
