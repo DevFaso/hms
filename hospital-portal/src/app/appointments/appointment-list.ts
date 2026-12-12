@@ -4,6 +4,7 @@ import { appointmentNeedsReview } from '../shared/work-ageing';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import {
   Component,
+  computed,
   inject,
   OnDestroy,
   OnInit,
@@ -116,6 +117,13 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
   currentPage = signal(0);
 
   hospitals = signal<HospitalResponse[]>([]);
+
+  /** The hospital list may fail independently of the appointment search. */
+  readonly showHospitalColumn = computed(() => {
+    if (this.hospitals().length > 1) return true;
+    const rows = [...this.appointments(), ...(this.serverMatches() ?? [])];
+    return new Set(rows.map((row) => row.hospitalId || row.hospitalName).filter(Boolean)).size > 1;
+  });
 
   get activeFilterCount(): number {
     return [this.statusFilter, this.dateFrom, this.dateTo, this.hospitalFilter].filter(Boolean)

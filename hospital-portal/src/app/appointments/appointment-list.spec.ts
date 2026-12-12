@@ -97,6 +97,36 @@ describe('AppointmentListComponent — QA D1322 (round 29): the search asks the 
     expect(host.querySelector('[data-testid="appointments-hospital-cell"]')).toBeNull();
   });
 
+  it('keeps hospital names visible when rows span hospitals but the hospital lookup fails', () => {
+    component.hospitals.set([]);
+    component.appointments.set([
+      appt('a1', 'Patient A'),
+      { ...appt('a2', 'Patient B'), hospitalId: 'h2', hospitalName: 'Clinic B' },
+    ]);
+    component.applyFilter();
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-testid="appointments-hospital-heading"]')).not.toBeNull();
+    expect(host.querySelectorAll('[data-testid="appointments-hospital-cell"]').length).toBe(2);
+  });
+
+  it('shows the hospital column when a server search finds a row at another hospital', fakeAsync(() => {
+    component.hospitals.set([]);
+    list.and.returnValue(
+      of([{ ...appt('a3', 'Other'), hospitalId: 'h2', hospitalName: 'Clinic B' }]),
+    );
+    component.onSearchChange('Other');
+    tick(300);
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="appointments-hospital-heading"]'),
+    ).not.toBeNull();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="appointments-hospital-cell"]')
+        ?.textContent,
+    ).toContain('Clinic B');
+  }));
+
   it('keeps appointments visible but hides booking when the hospital denies writes', () => {
     spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
     fixture.detectChanges();

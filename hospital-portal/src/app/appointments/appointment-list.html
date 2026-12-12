@@ -335,7 +335,7 @@
               <span class="material-symbols-outlined sort-icon">{{ sortIcon('date') }}</span>
             </th>
             <th scope="col">{{ 'APPOINTMENTS.REASON' | translate }}</th>
-            @if (hospitals().length > 1) {
+            @if (showHospitalColumn()) {
               <th scope="col" data-testid="appointments-hospital-heading">
                 {{ 'ENCOUNTERS.HOSPITAL' | translate }}
               </th>
@@ -379,7 +379,7 @@
                 >
               </td>
               <td class="reason-cell" [title]="appt.reason">{{ appt.reason }}</td>
-              @if (hospitals().length > 1) {
+              @if (showHospitalColumn()) {
                 <td data-testid="appointments-hospital-cell">{{ appt.hospitalName }}</td>
               }
               <td>
