@@ -53,6 +53,7 @@
           class="lang-option"
           [class.active]="currentLang() === lang"
           [attr.aria-pressed]="currentLang() === lang"
+          [attr.aria-current]="currentLang() === lang ? 'true' : null"
           [attr.lang]="lang"
           [attr.data-testid]="'login-lang-' + lang"
           (click)="switchLang(lang)"

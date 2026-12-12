@@ -852,6 +852,13 @@ describe('Login — split-screen page', () => {
     expect(el.querySelector('.brand-ring')?.getAttribute('aria-hidden')).toBe('true');
   });
 
+  it('marks the active language with aria-current', () => {
+    const el = render();
+    const active = el.querySelectorAll('.lang-option[aria-current="true"]');
+    expect(active.length).toBe(1);
+    expect(active[0].classList).toContain('active');
+  });
+
   it('the language switch goes through the language service', async () => {
     const el = render();
     const useSpy = spyOn(translate, 'use').and.callThrough();
