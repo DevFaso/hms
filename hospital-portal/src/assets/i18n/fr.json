@@ -3834,6 +3834,7 @@
     "OVERDUE_INVOICES": "Factures en retard",
     "PASSED": "Réussi",
     "PATIENTS_TODAY": "Patients aujourd’hui",
+    "APPOINTMENTS_AND_TRIAGE": "Rendez-vous du jour et patients en attente de triage",
     "PATIENT_FLOW": "Flux des patients",
     "PATIENT_FLOW_EMERGENCY": "Urgences",
     "PATIENT_FLOW_INPATIENT": "Hospitalisé",

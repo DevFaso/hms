@@ -711,6 +711,8 @@ describe('Dashboard navigation & RBAC', () => {
     expect(c.walkIns().map((e) => e.id)).toEqual(['walk-in']);
     expect(c.patientsTodayCount()).toBe(2);
     expect(list.calls.mostRecent().args[0]?.hospitalId).toBe('hospital-a');
+    // Waiting patients are not dropped at midnight or by the browser's time zone.
+    expect(list.calls.mostRecent().args[0]?.fromDate).toBeUndefined();
   });
 
   it('shows a queue error instead of silently reporting no walk-ins', () => {
@@ -724,6 +726,12 @@ describe('Dashboard navigation & RBAC', () => {
     c.loadWalkIns();
     expect(c.walkInsError()).toBeTrue();
     expect(c.walkInsLoading()).toBeFalse();
+    currentFixture.detectChanges();
+    c.loading.set(false);
+    c.walkInsError.set(true);
+    currentFixture.detectChanges();
+    const badge = currentFixture.nativeElement.querySelector('.count-badge');
+    expect(badge?.textContent.trim()).toBe('?');
   });
 
   it('loads the technician worklist, filters completed studies and ignores stale responses', () => {

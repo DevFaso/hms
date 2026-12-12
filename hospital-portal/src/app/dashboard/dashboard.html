@@ -1716,7 +1716,9 @@
         <div class="stat-body">
           <span class="stat-value">{{
             walkInsLoading() || walkInsError() ? '?' : patientsTodayCount()
-          }}</span><span class="stat-label">{{ 'DASHBOARD.PATIENTS_TODAY' | translate }}</span>
+          }}</span><span class="stat-label">{{
+            'DASHBOARD.APPOINTMENTS_AND_TRIAGE' | translate
+          }}</span>
         </div>
       </a>
       <a
@@ -1821,7 +1823,9 @@
             <div class="card-title-group">
               <span class="material-symbols-outlined card-title-icon">calendar_clock</span>
               <h2 class="card-title">{{ 'DASHBOARD.PATIENT_SCHEDULE' | translate }}</h2>
-              <span class="count-badge">{{ patientsTodayCount() }}</span>
+              <span class="count-badge">{{
+                walkInsLoading() || walkInsError() ? '?' : patientsTodayCount()
+              }}</span>
             </div>
             <a
               [routerLink]="linkFor('/appointments')"

@@ -94,7 +94,7 @@ import { LabService } from '../services/lab.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ToastService } from '../core/toast.service';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
-import { localDateString, toServerDateTime } from '../shared/date-utils';
+import { localDateString } from '../shared/date-utils';
 import { EnumLabelService } from '../core/enum-label.service';
 import { RoleContextService } from '../core/role-context.service';
 import { NavAccessService } from '../core/nav-access.service';
@@ -3116,7 +3116,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     });
   }
 
-  /** Nurse station queue: only today's outpatient walk-ins, never appointment-backed visits. */
+  /** Nurse station queue: outpatient walk-ins awaiting triage, including overnight arrivals. */
   loadWalkIns(): void {
     const request = ++this.walkInsRequest;
     const hospitalId = this.roleContext.effectiveHospitalIdForRequest();
@@ -3132,10 +3132,9 @@ export class DashboardComponent implements OnInit, OnDestroy {
       return;
     }
     this.walkInsLoading.set(true);
-    const fromDate = toServerDateTime(`${localDateString()}T00:00`);
     forkJoin([
-      this.encounterService.list({ hospitalId, fromDate, status: 'ARRIVED' }),
-      this.encounterService.list({ hospitalId, fromDate, status: 'TRIAGE' }),
+      this.encounterService.list({ hospitalId, status: 'ARRIVED' }),
+      this.encounterService.list({ hospitalId, status: 'TRIAGE' }),
     ]).subscribe({
       next: ([arrived, triage]) => {
         if (request !== this.walkInsRequest) return;
