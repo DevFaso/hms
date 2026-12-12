@@ -3839,6 +3839,8 @@
     "PATIENT_FLOW_INPATIENT": "Hospitalisé",
     "PATIENT_FLOW_OUTPATIENT": "Ambulatoire",
     "PATIENT_LOOKUP": "Recherche de patient",
+    "WALK_INS": "Sans rendez-vous ? trier",
+    "WALK_INS_ERROR": "Impossible de charger les patients sans rendez-vous.",
     "PATIENT_SCHEDULE": "Planning patient",
     "PAYMENT_METHODS_30D": "Modes de paiement (30j)",
     "PENDING": "En attente",

@@ -675,6 +675,57 @@ describe('Dashboard navigation & RBAC', () => {
     expect(c.roleLabel()).toContain('ACCOUNTANT');
   });
 
+  it('adds only distinct outpatient walk-ins to the nurse count and ignores an old response', () => {
+    const c = createComponent(['ROLE_NURSE'], ['View Dashboard', 'View Appointments']);
+    const ctx = TestBed.inject(RoleContextService);
+    ctx.setRoles(['ROLE_NURSE']);
+    ctx.activeHospitalId = 'hospital-a';
+    const firstA = new Subject<any[]>();
+    const firstB = new Subject<any[]>();
+    const secondA = new Subject<any[]>();
+    const secondB = new Subject<any[]>();
+    const list = spyOn(TestBed.inject(EncounterService), 'list').and.returnValues(
+      firstA,
+      firstB,
+      secondA,
+      secondB,
+    );
+    c.todayAppointments.set([{ id: 'appt-1' } as never]);
+    c.loadWalkIns();
+    c.loadWalkIns();
+    firstA.next([{ id: 'old', hospitalId: 'hospital-a' }]);
+    firstA.complete();
+    firstB.next([]);
+    firstB.complete();
+    expect(c.walkIns()).toEqual([]);
+    const walkIn = { id: 'walk-in', hospitalId: 'hospital-a', encounterType: 'CONSULTATION' };
+    secondA.next([
+      walkIn,
+      { id: 'appt-visit', hospitalId: 'hospital-a', appointmentId: 'appt-1' },
+      { id: 'inpatient', hospitalId: 'hospital-a', encounterType: 'INPATIENT' },
+      { id: 'other', hospitalId: 'hospital-b' },
+    ]);
+    secondA.complete();
+    secondB.next([walkIn]);
+    secondB.complete();
+    expect(c.walkIns().map((e) => e.id)).toEqual(['walk-in']);
+    expect(c.patientsTodayCount()).toBe(2);
+    expect(list.calls.mostRecent().args[0]?.hospitalId).toBe('hospital-a');
+  });
+
+  it('shows a queue error instead of silently reporting no walk-ins', () => {
+    const c = createComponent(['ROLE_NURSE'], ['View Dashboard']);
+    const ctx = TestBed.inject(RoleContextService);
+    ctx.setRoles(['ROLE_NURSE']);
+    ctx.activeHospitalId = 'hospital-a';
+    spyOn(TestBed.inject(EncounterService), 'list').and.returnValue(
+      throwError(() => new Error('offline')),
+    );
+    c.loadWalkIns();
+    expect(c.walkInsError()).toBeTrue();
+    expect(c.walkInsLoading()).toBeFalse();
+  });
+
   it('loads the technician worklist, filters completed studies and ignores stale responses', () => {
     const c = createComponent(['ROLE_IMAGING_TECHNICIAN'], ['View Dashboard', 'View Imaging']);
     const first = new Subject<any[]>();

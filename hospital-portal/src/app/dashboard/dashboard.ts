@@ -74,7 +74,7 @@ import {
 } from '../services/patient-portal.service';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { LabCorrectionBadgeComponent } from '../lab/shared/lab-correction-badge.component';
-import { Subscription } from 'rxjs';
+import { forkJoin, Subscription } from 'rxjs';
 import { debounceTime } from 'rxjs/operators';
 import { PatientTrackerWsService } from '../services/patient-tracker-ws.service';
 import { DoctorWorklistComponent } from './doctor-worklist/doctor-worklist';
@@ -84,7 +84,7 @@ import { PatientSnapshotDrawerComponent } from './patient-snapshot-drawer/patien
 import { InBasketPanelComponent } from './in-basket-panel/in-basket-panel';
 import { UrgentAlertsBannerComponent } from '../shared/urgent-alerts/urgent-alerts-banner.component';
 import { UrgentAlertsService } from '../services/urgent-alerts.service';
-import { EncounterService } from '../services/encounter.service';
+import { EncounterService, EncounterResponse } from '../services/encounter.service';
 import { InventoryItemResponse, PharmacyService } from '../services/pharmacy.service';
 import { countUnit } from '../shared/pipes/count-unit.pipe';
 import { PluralKeyPipe } from '../shared/i18n/plural-key';
@@ -94,7 +94,7 @@ import { LabService } from '../services/lab.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ToastService } from '../core/toast.service';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
-import { localDateString } from '../shared/date-utils';
+import { localDateString, toServerDateTime } from '../shared/date-utils';
 import { EnumLabelService } from '../core/enum-label.service';
 import { RoleContextService } from '../core/role-context.service';
 import { NavAccessService } from '../core/nav-access.service';
@@ -589,6 +589,14 @@ export class DashboardComponent implements OnInit, OnDestroy {
   // ────────────────────────────────────────────────────────────
   // COMPUTED — DERIVED STATE
   // ────────────────────────────────────────────────────────────
+
+  readonly walkIns = signal<EncounterResponse[]>([]);
+  readonly walkInsError = signal(false);
+  readonly walkInsLoading = signal(false);
+  private walkInsRequest = 0;
+  readonly patientsTodayCount = computed(
+    () => this.todayAppointments().length + this.walkIns().length,
+  );
 
   scheduleSlots = computed<ScheduleSlot[]>(() => {
     const now = new Date();
@@ -2454,6 +2462,10 @@ export class DashboardComponent implements OnInit, OnDestroy {
   private onHospitalScopeChanged(): void {
     // Invalidate any read in flight: a response issued under the old scope
     // must not write its rows in after the switch.
+    this.walkInsRequest++;
+    this.walkIns.set([]);
+    this.walkInsError.set(false);
+    this.walkInsLoading.set(false);
     this.imagingTechnicianRequest++;
     this.imagingTechnicianOrders.set([]);
     this.imagingTechnicianError.set(false);
@@ -2594,6 +2606,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
    */
   private refreshFlowPanels(): void {
     if (!this.isClinician()) return;
+    if (this.isNurse()) this.loadWalkIns();
     this.dashboardService.getClinicalDashboard().subscribe({
       next: (d) => {
         this.kpis.set(d.kpis ?? []);
@@ -2714,6 +2727,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   private loadDashboardData(): void {
     this.loading.set(true);
     this.scheduleLoading.set(true);
+    if (this.isNurse()) this.loadWalkIns();
 
     let pending = 0;
     const done = () => {
@@ -3099,6 +3113,53 @@ export class DashboardComponent implements OnInit, OnDestroy {
       // the backend 403'd every click until the endpoint admitted them
       // (2026-08-23 role audit, B4). Surface any failure instead.
       error: () => this.toast.error(this.t('DASHBOARD.ALERT_ACK_FAILED')),
+    });
+  }
+
+  /** Nurse station queue: only today's outpatient walk-ins, never appointment-backed visits. */
+  loadWalkIns(): void {
+    const request = ++this.walkInsRequest;
+    const hospitalId = this.roleContext.effectiveHospitalIdForRequest();
+    this.walkIns.set([]);
+    this.walkInsError.set(false);
+    if (!this.roleContext.hasAnyActiveRole(['ROLE_NURSE'])) {
+      this.walkInsLoading.set(false);
+      return;
+    }
+    if (!hospitalId) {
+      this.walkInsLoading.set(false);
+      this.walkInsError.set(true);
+      return;
+    }
+    this.walkInsLoading.set(true);
+    const fromDate = toServerDateTime(`${localDateString()}T00:00`);
+    forkJoin([
+      this.encounterService.list({ hospitalId, fromDate, status: 'ARRIVED' }),
+      this.encounterService.list({ hospitalId, fromDate, status: 'TRIAGE' }),
+    ]).subscribe({
+      next: ([arrived, triage]) => {
+        if (request !== this.walkInsRequest) return;
+        const seen = new Set<string>();
+        this.walkIns.set(
+          [...arrived, ...triage].filter((e) => {
+            if (
+              e.hospitalId !== hospitalId ||
+              e.encounterType === 'INPATIENT' ||
+              e.appointmentId ||
+              seen.has(e.id)
+            )
+              return false;
+            seen.add(e.id);
+            return true;
+          }),
+        );
+        this.walkInsLoading.set(false);
+      },
+      error: () => {
+        if (request !== this.walkInsRequest) return;
+        this.walkInsLoading.set(false);
+        this.walkInsError.set(true);
+      },
     });
   }
 

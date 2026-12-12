@@ -3839,6 +3839,8 @@
     "PATIENT_FLOW_INPATIENT": "Hospitalizado",
     "PATIENT_FLOW_OUTPATIENT": "Ambulatorio",
     "PATIENT_LOOKUP": "Búsqueda de pacientes",
+    "WALK_INS": "Pacientes sin cita pendientes de triaje",
+    "WALK_INS_ERROR": "No se pudieron cargar los pacientes sin cita.",
     "PATIENT_SCHEDULE": "Agenda de pacientes",
     "PAYMENT_METHODS_30D": "Métodos de pago (30 d)",
     "PENDING": "Pendiente",

@@ -1706,18 +1706,17 @@
     <section class="stat-strip">
       <a
         class="stat-card"
-        [class.stat-card-zero]="todayAppointments().length === 0"
-        [class.stat-card-active]="todayAppointments().length > 0"
+        [class.stat-card-zero]="patientsTodayCount() === 0"
+        [class.stat-card-active]="patientsTodayCount() > 0"
         routerLink="/appointments"
       >
         <div class="stat-icon-wrap">
           <span class="material-symbols-outlined stat-icon">calendar_today</span>
         </div>
         <div class="stat-body">
-          <span class="stat-value">{{ todayAppointments().length }}</span><span
-            class="stat-label"
-            >{{ 'DASHBOARD.PATIENTS_TODAY' | translate }}</span
-          >
+          <span class="stat-value">{{
+            walkInsLoading() || walkInsError() ? '?' : patientsTodayCount()
+          }}</span><span class="stat-label">{{ 'DASHBOARD.PATIENTS_TODAY' | translate }}</span>
         </div>
       </a>
       <a
@@ -1822,7 +1821,7 @@
             <div class="card-title-group">
               <span class="material-symbols-outlined card-title-icon">calendar_clock</span>
               <h2 class="card-title">{{ 'DASHBOARD.PATIENT_SCHEDULE' | translate }}</h2>
-              <span class="count-badge">{{ todayAppointments().length }}</span>
+              <span class="count-badge">{{ patientsTodayCount() }}</span>
             </div>
             <a
               [routerLink]="linkFor('/appointments')"
@@ -1831,12 +1830,25 @@
               >{{ 'COMMON.VIEW_ALL' | translate }}</a
             >
           </div>
-          @if (scheduleSlots().length === 0) {
+          @if (walkInsError()) {
+            <p role="alert">
+              {{ 'DASHBOARD.WALK_INS_ERROR' | translate }}
+              <button type="button" (click)="loadWalkIns()">
+                {{ 'COMMON.RETRY' | translate }}
+              </button>
+            </p>
+          }
+          @if (
+            scheduleSlots().length === 0 &&
+            walkIns().length === 0 &&
+            !walkInsLoading() &&
+            !walkInsError()
+          ) {
             <div class="empty-schedule">
               <span class="material-symbols-outlined empty-icon">event_available</span>
               <p>{{ 'DASHBOARD.NO_PATIENTS_SCHEDULED' | translate }}</p>
             </div>
-          } @else {
+          } @else if (scheduleSlots().length > 0) {
             <div class="schedule-list">
               @for (slot of scheduleSlots(); track slot.id) {
                 <a
@@ -1884,6 +1896,24 @@
           }
         </section>
 
+        @if (walkIns().length > 0) {
+          <section class="card" data-testid="nurse-walk-ins">
+            <div class="card-head">
+              <h2 class="card-title">{{ 'DASHBOARD.WALK_INS' | translate }}</h2>
+            </div>
+            <div class="schedule-list">
+              @for (visit of walkIns(); track visit.id) {
+                <a routerLink="/nurse-station" class="sched-row">
+                  <div class="sched-info">
+                    <span class="sched-name">{{ visit.patientName }}</span>
+                    <span class="sched-reason">{{ visit.chiefComplaint }}</span>
+                  </div>
+                  <span [class]="getTriageClass(visit.status)">{{ visit.status | enumLabel }}</span>
+                </a>
+              }
+            </div>
+          </section>
+        }
         @if (roomedPatients().length > 0) {
           <section class="card">
             <div class="card-head">
