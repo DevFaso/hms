@@ -109,6 +109,11 @@ describe('apiPrefixInterceptor', () => {
     const staff = httpMock.expectOne('/api/admissions/a/assign-bed');
     expect(staff.request.headers.get('X-Hospital-Id')).toBe('h1');
     staff.flush({});
+    effectiveHospitalId = null;
+    http.post('/admissions/a/assign-bed', {}, targetHospitalRequestOptions('h2')).subscribe();
+    const unscopedStaff = httpMock.expectOne('/api/admissions/a/assign-bed');
+    expect(unscopedStaff.request.headers.has('X-Hospital-Id')).toBeFalse();
+    unscopedStaff.flush({});
   });
 
   it('leaves absolute URLs untouched', () => {

@@ -107,6 +107,10 @@ export const apiPrefixInterceptor: HttpInterceptorFn = (req, next) => {
     );
     // « Tous les hôpitaux » (PR #1163): a super-admin's explicit all-hospitals read.
     const allHospitals = modified.context.get(ALL_HOSPITALS_REQUEST) && roleCtx.isSuperAdmin();
+    // A staff session without an active hospital must not retain a caller-supplied target.
+    if (modified.context.get(TARGET_HOSPITAL_REQUEST) && !roleCtx.isSuperAdmin() && !hid) {
+      modified = modified.clone({ headers: modified.headers.delete('X-Hospital-Id') });
+    }
     const explicitTarget =
       roleCtx.isSuperAdmin() &&
       modified.context.get(TARGET_HOSPITAL_REQUEST) &&
