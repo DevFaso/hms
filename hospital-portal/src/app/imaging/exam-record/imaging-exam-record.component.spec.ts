@@ -92,8 +92,17 @@ describe('ImagingExamRecordComponent (policy rule 3)', () => {
     expect(emitted).toEqual([updated]);
   });
 
-  it('makes a completed exam read-only and refuses a late save', () => {
+  it('allows a completed exam to be updated until its report is signed', () => {
+    imaging.recordExam.and.returnValue(of(order({ status: 'COMPLETED', examTechnicalNote: 'Changed' })));
     const fixture = render(order({ status: 'COMPLETED', examTechnicalNote: 'Recorded' }));
+    expect(el(fixture, 'imaging-exam-note')).not.toBeNull();
+    fixture.componentInstance.technicalNote = 'Changed';
+    fixture.componentInstance.save();
+    expect(imaging.recordExam).toHaveBeenCalledWith('o1', jasmine.objectContaining({ technicalNote: 'Changed' }));
+  });
+
+  it('makes an exam read-only once the report is available and refuses a late save', () => {
+    const fixture = render(order({ status: 'RESULTS_AVAILABLE', examTechnicalNote: 'Recorded' }));
     expect(el(fixture, 'imaging-exam-note')).toBeNull();
     expect(el(fixture, 'imaging-exam-note-read')?.textContent).toContain('Recorded');
     fixture.componentInstance.technicalNote = 'Changed';

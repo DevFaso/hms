@@ -41,7 +41,7 @@ const CHECK_IN_OPEN: readonly ImagingOrderStatus[] = [
   'IN_PROGRESS',
 ];
 /** A study whose record can still be written: started, and not yet read. */
-const RECORD_OPEN: readonly ImagingOrderStatus[] = ['IN_PROGRESS'];
+const RECORD_OPEN: readonly ImagingOrderStatus[] = ['IN_PROGRESS', 'COMPLETED'];
 
 /**
  * Policy rule 3 (owner 2026-11-20, PROVISIONAL until the clinic's radiologist or medical director
