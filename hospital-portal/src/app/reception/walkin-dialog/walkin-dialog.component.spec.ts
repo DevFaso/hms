@@ -191,6 +191,20 @@ describe('WalkInDialogComponent', () => {
     expect(component.departments()).toEqual([]);
   });
 
+  it('offers only departments represented by clinical providers', () => {
+    component.allStaff.set([
+      { id: 's1', name: 'Clinician', departmentId: 'clinical', hospitalId: 'h1' } as never,
+    ]);
+    TestBed.inject(HttpTestingController)
+      .expectOne('/departments')
+      .flush([
+        { id: 'clinical', name: 'Clinical service' },
+        { id: 'admin', name: 'Administration' },
+        { id: 'pharmacy', name: 'Pharmacy' },
+      ]);
+    expect(component.departments()).toEqual([{ id: 'clinical', name: 'Clinical service' }]);
+  });
+
   it('QA D944: the "Motif principal" travels as the chief complaint', () => {
     const httpMock = TestBed.inject(HttpTestingController);
     httpMock.match('/departments').forEach((r) => r.flush([]));

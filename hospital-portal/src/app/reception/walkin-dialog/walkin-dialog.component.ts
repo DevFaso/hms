@@ -92,7 +92,18 @@ export class WalkInDialogComponent implements OnInit {
      time. Pre-filled from the chosen provider, but EDITABLE: an emergency
      walk-in seen by a midwife belongs in the emergency queue, not in
      maternity, and this field is what decides which queue they land in. */
-  departments = signal<{ id: string; name: string }[]>([]);
+  private readonly allDepartments = signal<{ id: string; name: string }[]>([]);
+  /** Match appointment scheduling: offer departments with clinical providers in this scope. */
+  readonly departments = computed(() => {
+    const hospitalId = this.roleCtx.effectiveHospitalIdForRequest();
+    const ids = new Set(
+      this.allStaff()
+        .filter((staff) => staff.hospitalId === hospitalId)
+        .map((staff) => staff.departmentId)
+        .filter(Boolean),
+    );
+    return this.allDepartments().filter((department) => ids.has(department.id));
+  });
   departmentId = signal('');
 
   /* ── Form ───────────────────────────────── */
@@ -118,8 +129,8 @@ export class WalkInDialogComponent implements OnInit {
 
     // GET /departments admits RECEPTIONIST (verified against the controller).
     this.http.get<{ id: string; name: string }[]>('/departments').subscribe({
-      next: (list) => this.departments.set(list ?? []),
-      error: () => this.departments.set([]),
+      next: (list) => this.allDepartments.set(list ?? []),
+      error: () => this.allDepartments.set([]),
     });
 
     this.patientSearch$
