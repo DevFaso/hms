@@ -291,6 +291,18 @@ describe('PrescriptionsComponent — SMS dispatch modal', () => {
     expect(component.patientEncounters().map((e) => e.id)).toEqual(['current']);
   });
 
+  it('ignores encounters that arrive after the patient is cleared', () => {
+    const late = new Subject<EncounterResponse[]>();
+    spyOn(TestBed.inject(EncounterService), 'list').and.returnValue(late);
+    component.openCreate();
+    component.selectPatient({ id: 'p-1', firstName: 'A', lastName: 'B' } as PatientResponse);
+    component.clearPatient();
+    late.next([{ id: 'late', status: 'IN_PROGRESS' }] as EncounterResponse[]);
+    expect(component.selectedPatient()).toBeNull();
+    expect(component.form.encounterId).toBeUndefined();
+    expect(component.patientEncounters()).toEqual([]);
+  });
+
   // QA D3867 (r77): after picking a patient with a severe penicillin allergy and a recorded weight, the dialog
   // showed neither before « Créer »; the doctor learned of the allergy only from the refusal after submitting.
   it('shows the allergies with their severity and the dated latest weight once a patient is picked (QA D3867)', () => {
@@ -3215,6 +3227,25 @@ describe('PrescriptionsComponent — prescriber pharmacy visibility (G7/G10/G11)
     component.onScopeChange('h-2');
 
     expect(staffServiceSpy.list.calls.count()).toBe(before + 1);
+  });
+
+  it('re-requests staff after a scope change and drops the prior scope response', async () => {
+    await setup({ roles: ['ROLE_DOCTOR'] });
+    spyOn(TestBed.inject(AuthService), 'getUserProfile').and.returnValue({
+      id: 'u-me',
+    } as LoginUserProfile);
+    const oldStaff = new Subject<StaffResponse[]>();
+    const newStaff = new Subject<StaffResponse[]>();
+    staffServiceSpy.list.and.returnValues(oldStaff, newStaff);
+    component.onScopeChange('h-1');
+    const scope = TestBed.inject(RoleContextService).effectiveHospitalIdForRequest as unknown as {
+      set(value: string): void;
+    };
+    scope.set('h-2');
+    component.onScopeChange('h-2');
+    newStaff.next([{ id: 'new', userId: 'u-me', roleCode: 'ROLE_DOCTOR' }] as StaffResponse[]);
+    oldStaff.next([{ id: 'old', userId: 'u-me', roleCode: 'ROLE_DOCTOR' }] as StaffResponse[]);
+    expect(component.staffMembers().map((staff) => staff.id)).toEqual(['new']);
   });
 
   it('asks for the staff list as a physician, who IS a doctor', async () => {
