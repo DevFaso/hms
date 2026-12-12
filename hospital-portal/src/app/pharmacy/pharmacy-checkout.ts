@@ -1,3 +1,4 @@
+import { MedicationLabelPipe } from './catalog-label';
 import { FiscalNoticeComponent } from '../shared/fiscal-notice/fiscal-notice.component';
 import { CountUnitPipe } from '../shared/pipes/count-unit.pipe';
 import { map } from 'rxjs';
@@ -99,6 +100,7 @@ import { PhonePipe } from '../shared/pipes/phone.pipe';
   selector: 'app-pharmacy-checkout',
   standalone: true,
   imports: [
+    MedicationLabelPipe,
     ServerTimePipe,
     CommonModule,
     FormsModule,

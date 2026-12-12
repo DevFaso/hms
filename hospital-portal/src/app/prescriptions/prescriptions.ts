@@ -1,3 +1,4 @@
+import { medicationCatalogLabel } from '../pharmacy/catalog-label';
 import { PharmacyEyebrowComponent } from '../shared/pharmacy-eyebrow/pharmacy-eyebrow.component';
 import { PersonNamePipe } from '../shared/pipes/person-name.pipe';
 import { textMatches, rankPeopleByName } from '../shared/person-search';
@@ -766,9 +767,7 @@ export class PrescriptionsComponent implements OnInit {
    * them perhaps controlled) read apart in the list.
    */
   catalogLabel(item: MedicationCatalogItemResponse): string {
-    const strength = [item.strength, item.strengthUnit].filter((v) => !!v).join(' ');
-    const form = item.form ? this.translate.instant(`PHARMACY.FORM_OPTION.${item.form}`) : '';
-    return [item.nameFr, strength, form].filter((v) => !!v).join(' ');
+    return medicationCatalogLabel(this.translate, item);
   }
 
   /** The picked catalogue item, when the field holds one option's text exactly. */

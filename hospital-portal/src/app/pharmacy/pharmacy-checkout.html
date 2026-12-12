@@ -81,7 +81,8 @@
               @if (d.patientMrn) {
                 ({{ d.patientMrn }})
               }
-              · {{ d.medicationName }} · {{ d.quantityDispensed | countUnit: d.unit }} ·
+              · {{ d.medicationName | medicationLabel }} ·
+              {{ d.quantityDispensed | countUnit: d.unit }} ·
               @if (topUpDue(d); as due) {
                 <!-- Review of #1408: a paid fill whose patient owes more is a top-up of that amount. -->
                 {{ 'R82_PHARMACY.CHECKOUT.TOP_UP_OPTION' | translate: { due: (due | cfa: 'XOF') } }}
@@ -114,7 +115,7 @@
         <div class="dispense-summary">
           <dl>
             <dt>{{ 'PHARMACY_CHECKOUT.MEDICATION' | translate }}</dt>
-            <dd>{{ d.medicationName }}</dd>
+            <dd>{{ d.medicationName | medicationLabel }}</dd>
             <dt>{{ 'PHARMACY_CHECKOUT.QTY_DISPENSED' | translate }}</dt>
             <dd>{{ d.quantityDispensed | countUnit: d.unit }}</dd>
             <dt>{{ 'PHARMACY_CHECKOUT.PATIENT' | translate }}</dt>
@@ -292,7 +293,7 @@
       <div class="receipt-body">
         <dl>
           <dt>{{ 'PHARMACY_CHECKOUT.MEDICATION' | translate }}</dt>
-          <dd>{{ r.receipt?.medicationName || dispense()?.medicationName }}</dd>
+          <dd>{{ r.receipt?.medicationName || dispense()?.medicationName | medicationLabel }}</dd>
           <!-- QA D2310: how many, at what price each, and what the line comes to. -->
           @if (receiptQuantity(r); as qty) {
             <dt>{{ 'PHARMACY_CHECKOUT.RECEIPT.QUANTITY' | translate }}</dt>

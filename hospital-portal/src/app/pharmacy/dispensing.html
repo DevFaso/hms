@@ -1023,7 +1023,7 @@
                   />
                 </td>
                 <td>
-                  {{ rx.medicationName }}
+                  {{ rx.medicationName | medicationLabel }}
                   @if (rx.heldForReview) {
                     <span class="review-hold-flag" data-testid="queue-review-hold">{{
                       'ORDER_REVIEW.HELD_FLAG' | translate
@@ -1451,7 +1451,7 @@
                   {{ d.patientName || '—' }}
                   <app-patient-id-line [mrn]="d.patientMrn" [dateOfBirth]="d.patientDateOfBirth" />
                 </td>
-                <td>{{ d.medicationName }}</td>
+                <td>{{ d.medicationName | medicationLabel }}</td>
                 <td>{{ d.quantityDispensed | countUnit: d.unit }}</td>
                 <td>
                   <span class="badge" [ngClass]="getStatusClass(d.status)">{{

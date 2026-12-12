@@ -94,3 +94,37 @@ export class CatalogFormPipe implements PipeTransform {
     return catalogFormLabel(this.translate, form);
   }
 }
+
+/** Remove a repeated strength/form suffix from a previously saved display label. */
+export function medicationDisplayLabel(value: string | null | undefined): string {
+  const text = (value ?? '').trim();
+  const repeated =
+    /((?:\d+(?:[.,/]\d+)*\s*(?:mg|mcg|g|ml|ui|iu))\s+(?:comprim\u00e9|comprime|g\u00e9lule|gelule|capsule|tablet|ampoule|injection|sirop|syrup))\s+\1$/iu;
+  return text.replace(repeated, '$1');
+}
+
+/** Build one unambiguous catalogue option without repeating details already in its name. */
+export function medicationCatalogLabel(
+  translate: TranslateService,
+  item: { nameFr: string; strength?: string; strengthUnit?: string; form?: string },
+): string {
+  const name = medicationDisplayLabel(item.nameFr);
+  const strength = [item.strength, item.strengthUnit].filter(Boolean).join(' ');
+  const compact = (value: string) => value.toLocaleLowerCase().replace(/\s+/g, '');
+  const compactName = compact(name);
+  const compactStrength = compact(strength);
+  const strengthIndex = compactStrength ? compactName.indexOf(compactStrength) : -1;
+  const hasStrength =
+    strengthIndex >= 0 && (strengthIndex === 0 || !/\d/.test(compactName[strengthIndex - 1]));
+  const form = item.form ? catalogFormLabel(translate, item.form) : '';
+  const hasForm = !!form && compact(name).endsWith(compact(form));
+  return [name, hasStrength ? '' : strength, hasForm ? '' : form].filter(Boolean).join(' ');
+}
+
+/** Display historic prescription labels using the same conservative duplicate handling. */
+@Pipe({ name: 'medicationLabel', standalone: true })
+export class MedicationLabelPipe implements PipeTransform {
+  transform(value: string | null | undefined): string {
+    return medicationDisplayLabel(value);
+  }
+}
