@@ -148,6 +148,9 @@ export class DoctorPatientFlowComponent implements OnInit, OnDestroy {
     if (item.encounterType === 'EMERGENCY') {
       return this.translate.instant('DASHBOARD.PATIENT_FLOW_EMERGENCY');
     }
+    if (item.encounterType === 'CONSULTATION') {
+      return this.translate.instant('PORTAL.ENUM.ENCOUNTER_TYPE.CONSULTATION');
+    }
     return this.translate.instant('DASHBOARD.PATIENT_FLOW_OUTPATIENT');
   }
 

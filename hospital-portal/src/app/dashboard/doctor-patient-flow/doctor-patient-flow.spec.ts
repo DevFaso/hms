@@ -33,6 +33,12 @@ describe('DoctorPatientFlowComponent — card source label (QA D994)', () => {
     );
   });
 
+  it('labels a consultation as a consultation', () => {
+    expect(component.getSourceLabel(card({ encounterType: 'CONSULTATION' }))).toBe(
+      'PORTAL.ENUM.ENCOUNTER_TYPE.CONSULTATION',
+    );
+  });
+
   it('labels admissions and inpatient visits Inpatient, the rest Outpatient', () => {
     expect(component.getSourceLabel(card({ flowSource: 'ADMISSION' }))).toBe(
       'DASHBOARD.PATIENT_FLOW_INPATIENT',
