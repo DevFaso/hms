@@ -23,7 +23,9 @@ function walk(dir, out = []) {
   return out;
 }
 
-const withoutComments = (template) => template.replace(/<!--[\s\S]*?-->/g, '');
+// Comments are blanked in place (line numbers kept), as the other template scanners do.
+const withoutComments = (template) =>
+  template.replace(/<!--[\s\S]*?-->/g, (comment) => comment.replace(/[^\n]/g, ' '));
 
 /** What a record template gets wrong about a medication line. */
 export function medicationLineProblems(template) {

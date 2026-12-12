@@ -1,5 +1,6 @@
 package com.example.hms.service.billing;
 
+import com.example.hms.enums.LabTestDefinitionApprovalStatus;
 import com.example.hms.model.LabTestDefinition;
 import com.example.hms.repository.LabTestDefinitionRepository;
 
@@ -47,6 +48,56 @@ public final class LabTestLineage {
     public static UUID rootId(LabTestDefinition definition, LabTestDefinitionRepository repository) {
         List<UUID> ids = ancestry(definition, repository);
         return ids.isEmpty() ? null : ids.get(ids.size() - 1);
+    }
+
+    /** What a price-list link to a lineage is worth today. */
+    public enum LinkState {
+        /** A version is active: the price applies. */
+        ACTIVE,
+        /** r96 (D-M2): no version was ever activated; the price applies on activation, nothing to relink. */
+        AWAITING_VALIDATION,
+        /** A version was active once and none is now, or the link names nothing: the price applies to nothing. */
+        RETIRED
+    }
+
+    /**
+     * r96 (D-M2): the state of the lineage starting at {@code rootId}. A test still in validation was reported as
+     * "no active version any more", which sent the accountant to relink a price that links itself on activation.
+     */
+    public static LinkState linkState(UUID rootId, LabTestDefinitionRepository repository) {
+        if (rootId == null || repository == null) {
+            return LinkState.RETIRED;
+        }
+        Deque<UUID> queue = new ArrayDeque<>();
+        Set<UUID> seen = new HashSet<>();
+        queue.add(rootId);
+        boolean found = false;
+        boolean wasLive = false;
+        while (!queue.isEmpty() && seen.size() < MAX_DEPTH) {
+            UUID id = queue.poll();
+            if (!seen.add(id)) {
+                continue;
+            }
+            Optional<LabTestDefinition> definition = repository.findById(id);
+            if (definition.isPresent()) {
+                found = true;
+                if (definition.get().isActive()) {
+                    return LinkState.ACTIVE; // the same answer as hasActiveVersion
+                }
+                wasLive |= !neverActivated(definition.get().getApprovalStatus());
+            }
+            List<LabTestDefinition> next = repository.findBySupersedesDefinitionId(id);
+            if (next != null) {
+                next.forEach(d -> queue.add(d.getId()));
+            }
+        }
+        return found && !wasLive ? LinkState.AWAITING_VALIDATION : LinkState.RETIRED;
+    }
+
+    /** A version that has not reached ACTIVE yet (an absent status is a legacy row, live since before the workflow). */
+    private static boolean neverActivated(LabTestDefinitionApprovalStatus status) {
+        return status != null && status != LabTestDefinitionApprovalStatus.ACTIVE
+            && status != LabTestDefinitionApprovalStatus.RETIRED;
     }
 
     /**

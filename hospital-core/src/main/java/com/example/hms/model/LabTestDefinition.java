@@ -262,8 +262,22 @@ public class LabTestDefinition extends BaseEntity {
         return expectedResult != null && !expectedResult.isBlank();
     }
 
+    /**
+     * r96 (D-M1): the result types that carry no range and no expected answer by nature: a culture (organism and
+     * antibiogram) and a blood grouping (the group the blood bank records). A new such type is added here, and
+     * LabTestDefinitionGradingBasisTest asks every boolean result-type flag of this class.
+     */
+    public boolean isGradedByItsOwnWorkflow() {
+        return culture || bloodGrouping;
+    }
+
     /** QA D213 / D834: something a result can be graded against, a reference range or an expected answer. */
     public boolean hasGradingBasis() {
+        // r96 (D-M1): a result recorded through its own workflow is graded there, never against a range or an
+        // expected answer. A fake expected answer would flag every other blood group as abnormal.
+        if (isGradedByItsOwnWorkflow()) {
+            return true;
+        }
         // r63: a panel grades each value against its component's ranges, so
         // every component must have at least one.
         if (isPanel()) {

@@ -3108,6 +3108,7 @@
         "CONCURRENT_ERROR": "Someone else has just created this code (or link) in the price list: nothing was applied. Check the file again."
       },
       "LINK_RETIRED": "This test has no active version any more: this price no longer applies. Link it to the current test.",
+      "LINK_AWAITING_VALIDATION": "Test awaiting validation: this price will apply as soon as it is activated.",
       "UNIT_PRICE_COLUMN": "Unit price"
     },
     "REFUNDS": {

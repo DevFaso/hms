@@ -175,6 +175,16 @@ describe('PriceListComponent (billing-money plan PR 2)', () => {
     expect(host.querySelector('[data-testid="price-link-retired"]')).not.toBeNull();
   });
 
+  it('r96: a price linked to a test awaiting validation says so, and does not ask to relink', () => {
+    const host = setup(['ROLE_BILLING_SPECIALIST'], false, [
+      { ...CS_GEN, linkAwaitingValidation: true },
+    ]);
+    const note = host.querySelector('[data-testid="price-link-awaiting"]');
+    expect(note?.textContent).toContain(fr.BILLING.PRICE_LIST.LINK_AWAITING_VALIDATION);
+    expect(host.querySelector('[data-testid="price-link-retired"]')).toBeNull();
+    expect(host.textContent).not.toContain(fr.BILLING.PRICE_LIST.LINK_RETIRED);
+  });
+
   it('shows the list in French with the price in force, the planned one and the label as typed', () => {
     const host = setup(['ROLE_BILLING_SPECIALIST']);
     expect(host.textContent).toContain('Grille tarifaire');

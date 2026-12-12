@@ -3108,6 +3108,7 @@
         "CONCURRENT_ERROR": "Un autre utilisateur vient de créer ce code (ou ce lien) dans la grille : rien n’a été appliqué. Relancez la vérification."
       },
       "LINK_RETIRED": "Ce test n’a plus de version active : ce prix ne s’applique plus. Liez-le au test actuel.",
+      "LINK_AWAITING_VALIDATION": "Examen en cours de validation : ce prix s’appliquera dès son activation.",
       "UNIT_PRICE_COLUMN": "Prix unitaire"
     },
     "REFUNDS": {
