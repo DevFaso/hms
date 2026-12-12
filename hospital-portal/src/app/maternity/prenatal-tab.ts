@@ -26,6 +26,7 @@ import {
 import { PatientResponse } from '../services/patient.service';
 import { AuthService } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { isFrontDeskOnly } from '../patients/patient-chart/chart-access';
 import { ToastService } from '../core/toast.service';
 import { refusalReason } from '../shared/refusal-reason';
@@ -80,6 +81,11 @@ export class PrenatalTabComponent implements OnInit {
   private readonly prenatalService = inject(PrenatalService);
   private readonly auth = inject(AuthService);
   private readonly roleContext = inject(RoleContextService);
+  /**
+   * r96: a platform administrator holding no role at the hospital reads the visit plan (the
+   * calculation creates nothing); moving a visit and sending a reminder need a role held there.
+   */
+  protected readonly capabilities = inject(ActingCapabilitiesService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -112,7 +118,8 @@ export class PrenatalTabComponent implements OnInit {
   readonly bookLinks = computed<(Record<string, string> | null)[]>(() => {
     const s = this.schedule();
     const patient = this.patient();
-    if (!s || !patient) return [];
+    // r96: booking the visit needs a role held at the hospital.
+    if (!s || !patient || !this.capabilities.canWrite('appointmentWrite')) return [];
     return s.recommendations.map((r) => (r.scheduled ? null : this.bookParams(patient.id, r)));
   });
 
@@ -135,6 +142,8 @@ export class PrenatalTabComponent implements OnInit {
   reminderBusy = signal(false);
 
   ngOnInit(): void {
+    // Opening the tab also re-asks for the write capabilities after a failed load.
+    this.capabilities.refresh();
     this.hospitalId = this.roleContext.effectiveHospitalIdForRequest();
   }
 
@@ -210,14 +219,19 @@ export class PrenatalTabComponent implements OnInit {
    * they were filled. An action is offered only where the server accepts it.
    */
   canReschedule(a: PrenatalAppointmentSummary): boolean {
-    return RESCHEDULABLE.has(a.status ?? '');
+    return this.capabilities.canWrite('appointmentWrite') && RESCHEDULABLE.has(a.status ?? '');
   }
 
   canRemind(a: PrenatalAppointmentSummary): boolean {
-    return REMINDABLE.has(a.status ?? '') && (a.appointmentDate ?? '') >= localDateString();
+    return (
+      this.capabilities.canWrite('appointmentWrite') &&
+      REMINDABLE.has(a.status ?? '') &&
+      (a.appointmentDate ?? '') >= localDateString()
+    );
   }
 
   openReschedule(appointment: PrenatalAppointmentSummary): void {
+    if (!this.capabilities.canWrite('appointmentWrite')) return;
     this.rescheduleTarget.set(appointment);
     this.rescheduleDate = '';
     this.rescheduleTime = appointment.startTime?.substring(0, 5) ?? '';
@@ -233,6 +247,7 @@ export class PrenatalTabComponent implements OnInit {
   }
 
   submitReschedule(): void {
+    if (!this.capabilities.canWrite('appointmentWrite')) return;
     const target = this.rescheduleTarget();
     if (!target || !this.rescheduleDate || !this.rescheduleTime) {
       const message = this.translate.instant('PRENATAL.RESCHEDULE_REQUIRED');
@@ -298,6 +313,7 @@ export class PrenatalTabComponent implements OnInit {
   /* ── Reminder ── */
 
   openReminder(appointment: PrenatalAppointmentSummary): void {
+    if (!this.capabilities.canWrite('appointmentWrite')) return;
     this.reminderTarget.set(appointment);
     this.reminderDaysBefore = 1;
     this.reminderMessage = '';
@@ -310,6 +326,7 @@ export class PrenatalTabComponent implements OnInit {
   }
 
   submitReminder(): void {
+    if (!this.capabilities.canWrite('appointmentWrite')) return;
     const target = this.reminderTarget();
     if (!target) return;
     this.reminderBusy.set(true);

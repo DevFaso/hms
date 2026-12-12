@@ -12,6 +12,7 @@ import {
   FlowBoard,
 } from '../reception.service';
 import { ToastService } from '../../core/toast.service';
+import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
 
 describe('Reception dashboard', () => {
   let service: jasmine.SpyObj<ReceptionService>;
@@ -64,6 +65,11 @@ describe('Reception dashboard', () => {
     TestBed.configureTestingModule({
       imports: [ReceptionCockpitComponent, TranslateModule.forRoot()],
       providers: [
+        // The hospital's write capabilities are open; these specs test the page's own rules.
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: ReceptionService, useValue: service },

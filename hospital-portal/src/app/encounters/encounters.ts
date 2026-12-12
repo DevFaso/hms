@@ -140,8 +140,11 @@ export class EncountersComponent implements OnInit {
   protected readonly canCreateEncounter = computed(() =>
     this.roleContext.hasAnyActiveRole(actionRoles('encounterCreate')),
   );
-  protected readonly canEditEncounter = computed(() =>
-    this.roleContext.hasAnyActiveRole(actionRoles('encounterUpdate')),
+  protected readonly canEditEncounter = computed(
+    () =>
+      // r96: correcting a visit is a clinician's act, by a role held at the hospital.
+      this.capabilities.canWrite('clinicalWrite') &&
+      this.roleContext.hasAnyActiveRole(actionRoles('encounterUpdate')),
   );
   protected readonly canDeleteEncounter = computed(() =>
     this.roleContext.hasAnyActiveRole(actionRoles('encounterDelete')),
@@ -671,6 +674,7 @@ export class EncountersComponent implements OnInit {
   }
 
   openEdit(enc: EncounterResponse): void {
+    if (!this.capabilities.canWrite('clinicalWrite')) return;
     this.editing.set(true);
     this.editingId = enc.id;
     this.editingOriginalDate = enc.encounterDate ?? '';
@@ -1133,7 +1137,12 @@ export class EncountersComponent implements OnInit {
     this.showNoteForm.set(false);
   }
 
+  /**
+   * r96: a coverage check and a pre-authorisation request are sent to the payer and recorded on the
+   * patient's file; a platform administrator holding no role at the hospital is not offered them.
+   */
   openEligibilityDialog(): void {
+    if (!this.capabilities.canWrite('patientRecordWrite')) return;
     this.showEligibilityDialog.set(true);
   }
 
@@ -1264,6 +1273,7 @@ export class EncountersComponent implements OnInit {
   canStartEncounter(enc: EncounterResponse): boolean {
     if (
       enc.status !== 'WAITING_FOR_PHYSICIAN' ||
+      !this.capabilities.canWrite('clinicalWrite') ||
       !this.auth.hasAnyRole(actionRoles('encounterStart'))
     ) {
       return false;
@@ -1296,12 +1306,14 @@ export class EncountersComponent implements OnInit {
 
   /** D96: a visit ready for discharge can be checked out from here too. */
   canCheckOut(enc: EncounterResponse): boolean {
-    return enc.status === 'READY_FOR_DISCHARGE';
+    // r96: a platform administrator holding no role at the hospital reads the visit; its steps are a clinician's.
+    return this.capabilities.canWrite('clinicalWrite') && enc.status === 'READY_FOR_DISCHARGE';
   }
 
   readonly checkoutEncounter = signal<EncounterResponse | null>(null);
 
   startEncounter(enc: EncounterResponse): void {
+    if (!this.capabilities.canWrite('clinicalWrite')) return;
     this.transitioning.set(true);
     this.encounterService.startEncounter(enc.id).subscribe({
       next: (updated) => {
@@ -1320,6 +1332,7 @@ export class EncountersComponent implements OnInit {
   }
 
   openCheckout(enc: EncounterResponse): void {
+    if (!this.capabilities.canWrite('clinicalWrite')) return;
     this.checkoutEncounter.set(enc);
   }
 
@@ -1341,7 +1354,9 @@ export class EncountersComponent implements OnInit {
   canCompleteExamination(enc: EncounterResponse): boolean {
     // QA D1099: the examining clinician ends the examination (the server refuses anyone else).
     return (
-      enc.status === 'IN_PROGRESS' && mayEndExamination(this.visitActor(), this.assignedUserOf(enc))
+      this.capabilities.canWrite('clinicalWrite') &&
+      enc.status === 'IN_PROGRESS' &&
+      mayEndExamination(this.visitActor(), this.assignedUserOf(enc))
     );
   }
 
@@ -1350,6 +1365,8 @@ export class EncountersComponent implements OnInit {
    * for the doctor, nurse or midwife only; the desk keeps AWAITING_RESULTS.
    */
   canMarkReadyForDischarge(enc: EncounterResponse): boolean {
+    // r96: offered to a role held at the hospital (the desk keeps its step after results).
+    if (!this.mayMoveVisitOn()) return false;
     if (enc.status === 'AWAITING_RESULTS') {
       return true;
     }
@@ -1361,7 +1378,15 @@ export class EncountersComponent implements OnInit {
     );
   }
 
+  /** r96: the visit moves on by a role held at the hospital: a clinician's, or the desk's for its own step. */
+  private mayMoveVisitOn(): boolean {
+    return (
+      this.capabilities.canWrite('clinicalWrite') || this.capabilities.canWrite('appointmentWrite')
+    );
+  }
+
   completeExamination(enc: EncounterResponse): void {
+    if (!this.capabilities.canWrite('clinicalWrite')) return;
     this.transitioning.set(true);
     this.encounterService.completeExamination(enc.id).subscribe({
       next: (updated) => {
@@ -1380,6 +1405,7 @@ export class EncountersComponent implements OnInit {
   }
 
   markReadyForDischarge(enc: EncounterResponse): void {
+    if (!this.mayMoveVisitOn()) return;
     this.transitioning.set(true);
     this.encounterService.markReadyForDischarge(enc.id).subscribe({
       next: (updated) => {

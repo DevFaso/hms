@@ -2867,7 +2867,7 @@
     "OUTSTANDING": "Pendiente",
     "OUTSTANDING_COUNT": "Pendientes de pago",
     "OVERDUE": "Vencida",
-    "OVERDUE_INCLUDED": "Vencidas (incluidas en pendientes)",
+    "OVERDUE_INCLUDED": "Vencidas (incluidas en «{{tab}}»)",
     "PAID": "Pagada",
     "PATIENT_EMAIL": "Correo del paciente",
     "PAYMENT_AMOUNT": "Importe",
@@ -3428,7 +3428,12 @@
     "HOURS": "{{hours}} h {{minutes}} min",
     "DAYS": "{{days}} d {{hours}} h"
   },
+  "TIME_ZONE_NOTE": {
+    "PLATFORM": "Horas mostradas en la hora de la plataforma ({{zone}})",
+    "HOSPITAL": "Horas del establecimiento ({{zone}})"
+  },
   "COMMON": {
+    "ACTIONS_NEED_HOSPITAL_ROLE": "Solo lectura. Estas acciones requieren un rol que las autorice, asignado en este hospital.",
     "NAME_WORD_PREFIX_HINT": "Para buscar por nombre, escriba el comienzo de cualquiera de sus palabras.",
     "VALUE_WITHHELD": "No mostrado",
     "ACTION": "Acción",
@@ -3448,6 +3453,7 @@
     "CLEAR": "Borrar",
     "CLEAR_ALL": "Borrar todo",
     "CLEAR_ALL_FILTERS": "Borrar todos los filtros",
+    "CLEAR_FILTERS": "Borrar filtros",
     "CLEAR_SEARCH": "Borrar búsqueda",
     "CLOSE": "Cerrar",
     "CLOSE_DETAIL_PANEL": "Cerrar panel de detalles",
@@ -6845,6 +6851,13 @@
     "STANDARD_ACCESS": "Se aplican los controles de acceso habituales a este expediente.",
     "MANAGE_ACCESS": "Gestionar accesos",
     "CLINICAL_ESSENTIALS": "Resumen clínico",
+    "ACTIVE_MEDICATIONS": "Medicamentos en curso",
+    "ACTIVE_MEDICATIONS_LOADING": "Cargando los medicamentos en curso…",
+    "ACTIVE_MEDICATIONS_FAILED": "No se pudieron cargar los medicamentos en curso.",
+    "ACTIVE_MEDICATIONS_EMPTY": "Ningún medicamento en curso.",
+    "ACTIVE_MEDICATIONS_START": "Inicio:",
+    "ACTIVE_MEDICATIONS_PARTIAL": "Solo se revisaron las recetas más recientes. Abra la revisión del expediente para ver la lista completa.",
+    "MEDICATION_DOSE": "dosis: {{dose}}",
     "CLINICAL_SUMMARY_HELP": "Las alertas clínicas permanecen visibles arriba. Abra el expediente detallado para revisar la atención documentada.",
     "RECORD_ACTIONS": "Más acciones",
     "NEWS_NOT_VALIDATED_OBSTETRIC": "no validado en el embarazo / posparto: vea las alertas de maternidad",
@@ -14225,6 +14238,7 @@
   },
   "FLUID_BALANCE": {
     "TAB": "I/E",
+    "TAB_FULL": "Ingresos / egresos",
     "TAB_TITLE": "Ingresos y egresos de líquidos con totales y balance por ventana",
     "LOADING": "Cargando el balance hídrico…",
     "LOAD_FAILED": "No se pudo cargar el balance hídrico",

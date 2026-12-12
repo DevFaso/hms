@@ -712,7 +712,7 @@ describe('ChartReviewComponent', () => {
         ?.textContent ?? ''
     ).replace(/\s+/g, ' ');
     expect(text).toContain(
-      formatDate('2026-10-24T15:41:00Z', 'shortTime', 'en-US').replace(/\s+/g, ' '),
+      formatDate('2026-10-24T15:41:00Z', 'shortTime', 'en-US', '+0000').replace(/\s+/g, ' '),
     );
   });
 });

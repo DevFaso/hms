@@ -207,7 +207,7 @@
 }
 
 <!-- ══ Reschedule modal ══ -->
-@if (showRescheduleModal()) {
+@if (showRescheduleModal() && capabilities.canWrite('appointmentWrite')) {
   <div
     class="modal-backdrop"
     tabindex="-1"
@@ -300,7 +300,7 @@
 }
 
 <!-- ══ Reminder modal ══ -->
-@if (showReminderModal()) {
+@if (showReminderModal() && capabilities.canWrite('appointmentWrite')) {
   <div
     class="modal-backdrop"
     tabindex="-1"

@@ -124,7 +124,7 @@
             type="button"
             class="btn-secondary wristband-btn"
             data-testid="edit-demographics"
-            (click)="editingDemographics.set(true)"
+            (click)="openDemographicsEdit()"
           >
             <span class="material-symbols-outlined" aria-hidden="true">edit</span>
             {{ 'PATIENTS.EDIT_BUTTON' | translate }}
@@ -231,6 +231,12 @@
               [class.active]="activeTab() === tab.key"
               [attr.aria-current]="activeTab() === tab.key ? 'page' : null"
               [attr.data-testid]="tab.key + '-tab-button'"
+              [attr.title]="tab.fullLabel ? (tab.fullLabel | translate) : null"
+              [attr.aria-label]="
+                tab.fullLabel
+                  ? (tab.label | translate) + ' (' + (tab.fullLabel | translate) + ')'
+                  : null
+              "
               (click)="setTab(tab.key)"
             >
               {{ tab.label | translate }}
@@ -307,7 +313,8 @@
       <app-guardian-access [patientId]="p.id" />
     }
 
-    @if (activeTab() === 'administration' && canManageRestriction()) {
+    <!-- r96: a platform administrator holding no role at the hospital reads the restriction (the chip). -->
+    @if (activeTab() === 'administration' && canChangeRestriction()) {
       <section class="restriction-card" data-testid="restriction-card" data-submit-scope>
         <h3>{{ 'PATIENTS.CHART_RESTRICTION_TITLE' | translate }}</h3>
         @if (p.chartRestricted) {
@@ -381,7 +388,16 @@
         reported no hospital in scope. `shell.html` passes it for the same
         reason.
       -->
-      <app-hospital-scope-chip [disableUrlSync]="true" [preserveScope]="true" />
+      <!--
+        QA PR12: `hospitalRequired` — a record is read at one hospital. The chip switches to
+        another hospital but offers no « all hospitals » and no clear: clearing it here left
+        every other tab of the record without a hospital.
+      -->
+      <app-hospital-scope-chip
+        [disableUrlSync]="true"
+        [preserveScope]="true"
+        [hospitalRequired]="true"
+      />
       <app-documents-tab
         [patientId]="patient()!.id"
         [hospitalScope]="documentsScope()"
@@ -440,6 +456,12 @@
                   }}</span>
                 </div>
               </div>
+              <!-- QA R96-N5: the medications the patient is on now (the component hides itself
+                   from roles that do not read the chart review, the front desk included). -->
+              <app-active-medications-summary
+                [patientId]="p.id"
+                [hospitalId]="recordHospitalId()"
+              />
               <div class="quick-links">
                 <button type="button" class="btn-outline" (click)="setTab('medical')">
                   {{ 'PATIENTS.MEDICAL_DETAILS' | translate }}
@@ -647,7 +669,7 @@
                   | translate
               }}
             </p>
-            @if (canManageRestriction()) {
+            @if (canChangeRestriction()) {
               <button type="button" class="btn-outline" (click)="setSection('administration')">
                 {{ 'PATIENTS.MANAGE_ACCESS' | translate }}
               </button>
@@ -712,12 +734,12 @@
               {{ p.medicalHistorySummary || ('PATIENTS.NOT_DOCUMENTED' | translate) }}
             </p>
             <!-- QA r70 D3223: the personal history had no entry; a clinician records it here. -->
-            @if (writesClinicalFields()) {
+            @if (writesClinicalFields() && capabilities.canWrite('patientRecordWrite')) {
               <button
                 type="button"
                 class="btn-outline"
                 data-testid="edit-medical-history"
-                (click)="editingDemographics.set(true)"
+                (click)="openDemographicsEdit()"
               >
                 {{
                   (p.medicalHistorySummary
@@ -751,7 +773,7 @@
       }
       <app-nursing-notes-panel
         [patientId]="p.id"
-        [hospitalId]="scopedHospitalId()"
+        [hospitalId]="recordHospitalId()"
         emptyKey="NURSING_NOTES.EMPTY_PATIENT"
       />
     }
@@ -1058,15 +1080,22 @@
       }
       <!-- QA D927: the nursing care notes, readable from the chart by the next
            shift and the doctor (the encounter detail's panel, reused). -->
-      @if (canReadNursingNotes()) {
-        <app-nursing-notes-panel [patientId]="patientId" [hospitalId]="scopedHospitalId()" />
+      <!-- QA r96: only under consultations that exist. With none, the « no consultation »
+           message stands alone; the care notes stay readable on their own tab. The panel lists
+           the patient's notes across visits, so its empty text speaks of the patient. -->
+      @if (canReadNursingNotes() && !encountersLoading() && encounters().length > 0) {
+        <app-nursing-notes-panel
+          [patientId]="patientId"
+          [hospitalId]="recordHospitalId()"
+          emptyKey="NURSING_NOTES.EMPTY_PATIENT"
+        />
       }
     }
 
     <!-- ═══ Appointments Tab ═══ -->
     @if (activeTab() === 'appointments') {
       @if (isFrontDeskOnly()) {
-        <app-front-desk-visit-history [patientId]="patientId" [hospitalId]="scopedHospitalId()" />
+        <app-front-desk-visit-history [patientId]="patientId" [hospitalId]="recordHospitalId()" />
         <p class="section-hint" data-testid="appointment-history-scope">
           {{ 'PATIENTS.APPOINTMENT_HISTORY_SCOPE' | translate }}
         </p>
@@ -1118,7 +1147,10 @@
       }
     }
   }
-  @if (editingDemographics() && patient(); as current) {
+  @if (
+    capabilities.canWrite('patientRecordWrite') && editingDemographics() && patient();
+    as current
+  ) {
     <app-patient-demographics-edit
       [patient]="current"
       (dismissed)="editingDemographics.set(false)"

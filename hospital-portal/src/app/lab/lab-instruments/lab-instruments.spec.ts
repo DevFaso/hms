@@ -10,6 +10,7 @@ import { LabInstrumentResponse } from '../../services/lab-instrument.service';
 import { PagedResponse } from '../../services/staff.service';
 import { ToastService } from '../../core/toast.service';
 import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
+import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
 
 function mockInstrument(overrides: Partial<LabInstrumentResponse> = {}): LabInstrumentResponse {
   return {
@@ -62,6 +63,11 @@ describe('LabInstrumentsComponent', () => {
     TestBed.configureTestingModule({
       imports: [LabInstrumentsComponent, TranslateModule.forRoot()],
       providers: [
+        // The hospital's write capabilities are open; these specs test the page's own rules.
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         provideRouter([]),
@@ -201,6 +207,41 @@ describe('LabInstrumentsComponent', () => {
     fixture.detectChanges();
     const req = httpMock.expectOne((r) => r.url.includes('/lab/instruments/hospital/h-1'));
     req.flush(PAGED);
+  });
+
+  it('r96: without the lab-quality capability the register is read; nothing is added, edited or deactivated', () => {
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+    fixture.detectChanges();
+    flushInstruments();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelectorAll('tbody tr').length).toBeGreaterThan(0);
+    expect(el.querySelector('.actions-col')).toBeNull();
+    expect(el.querySelector('.header-right .btn-primary')).toBeNull();
+    expect(el.querySelector('[data-testid="read-only-notice"]')).not.toBeNull();
+    // The reading filter stays.
+    expect(el.querySelector('[data-test="instruments-show-inactive"]')).not.toBeNull();
+
+    expect(component.canManage()).toBeTrue();
+    expect(component.canChange()).toBeFalse();
+    component.openCreate();
+    expect(component.showForm()).toBeFalse();
+    component.openEdit(PAGED.content[0]);
+    expect(component.showForm()).toBeFalse();
+    component.save();
+    component.reactivate(PAGED.content[0]);
+    void component.deactivate(PAGED.content[0]);
+    // httpMock.verify() (afterEach) proves no write was sent.
+  });
+
+  it('r96: with the lab-quality capability a lab director keeps add and the row actions', () => {
+    fixture.detectChanges();
+    flushInstruments();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.header-right .btn-primary')).not.toBeNull();
+    expect(el.querySelector('.actions-col')).not.toBeNull();
+    expect(el.querySelector('[data-testid="read-only-notice"]')).toBeNull();
   });
 
   it('should open create form', () => {

@@ -111,6 +111,7 @@ import { ClockTimePipe } from '../shared/pipes/clock-time.pipe';
 import { MeasurePipe } from '../shared/pipes/measure.pipe';
 import { patientSearchState } from '../shared/patient-search-handoff';
 import { countLabOrdersIn, isOpenLabOrderState } from '../lab/shared/lab-order-state';
+import { inHospitalZone } from '../shared/hospital-clock';
 // ── Local interfaces ────────────────────────────────────────────────────────
 
 interface QuickAction {
@@ -2638,12 +2639,15 @@ export class DashboardComponent implements OnInit, OnDestroy {
   /** Locale-aware version of the long-form date shown beneath the hero greeting. */
   private formatTodayLabel(lang: string | undefined): string {
     const localeTag = this.toBrowserLocaleTag(lang);
-    return new Date().toLocaleDateString(localeTag, {
-      weekday: 'long',
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-    });
+    return new Date().toLocaleDateString(
+      localeTag,
+      inHospitalZone({
+        weekday: 'long',
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+      }),
+    );
   }
 
   /** Maps the i18n key (`fr`, `en`, `es`) to a BCP-47 locale tag for the browser APIs. */
@@ -3454,10 +3458,13 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   private formatTime(d: Date): string {
-    return d.toLocaleTimeString(this.toBrowserLocaleTag(this.translate.currentLang), {
-      hour: 'numeric',
-      minute: '2-digit',
-    });
+    return d.toLocaleTimeString(
+      this.toBrowserLocaleTag(this.translate.currentLang),
+      inHospitalZone({
+        hour: 'numeric',
+        minute: '2-digit',
+      }),
+    );
   }
 
   getIntegrationStatusClass(status: string): string {

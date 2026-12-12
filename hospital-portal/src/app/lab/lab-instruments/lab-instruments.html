@@ -24,6 +24,9 @@
           />
           {{ 'LAB_INSTRUMENTS.SHOW_INACTIVE' | translate }}
         </label>
+      }
+      <!-- r96: a platform administrator holding no role at the hospital reads the register. -->
+      @if (canChange()) {
         <button class="btn-primary" (click)="openCreate()" [disabled]="loading()">
           <span class="material-symbols-outlined">add</span>
           {{ 'LAB_INSTRUMENTS.ADD' | translate }}
@@ -40,8 +43,15 @@
     </div>
   </header>
 
+  <!-- r96 (R96-N7): the register is read only here; say why, once. -->
+  @if (canManage() && !canChange()) {
+    <p class="field-hint" role="note" data-testid="read-only-notice">
+      {{ 'COMMON.ACTIONS_NEED_HOSPITAL_ROLE' | translate }}
+    </p>
+  }
+
   <!-- Form modal -->
-  @if (showForm()) {
+  @if (showForm() && canChange()) {
     <div class="form-overlay" (click)="cancelForm()" (keydown.escape)="cancelForm()" tabindex="-1">
       <div
         class="form-card"
@@ -233,7 +243,7 @@
             <th>{{ 'LAB_INSTRUMENTS.STATUS' | translate }}</th>
             <th>{{ 'LAB_INSTRUMENTS.CALIBRATION' | translate }}</th>
             <th>{{ 'LAB_INSTRUMENTS.MAINTENANCE' | translate }}</th>
-            @if (canManage()) {
+            @if (canChange()) {
               <th class="actions-col">{{ 'LAB_INSTRUMENTS.ACTIONS' | translate }}</th>
             }
           </tr>
@@ -286,7 +296,7 @@
                   <span class="overdue-badge">{{ 'LAB_INSTRUMENTS.OVERDUE' | translate }}</span>
                 }
               </td>
-              @if (canManage()) {
+              @if (canChange()) {
                 <td class="actions-col">
                   @if (instr.active === false) {
                     <button

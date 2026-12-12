@@ -17,7 +17,7 @@
         }
       </p>
     </div>
-    @if (isSchedulingAdmin && canManageSchedules()) {
+    @if (isSchedulingAdmin && canPlan()) {
       <div class="page-actions">
         <button class="btn-primary" (click)="openShiftModal()">
           <span class="material-symbols-outlined">add</span>
@@ -132,7 +132,7 @@
           <span>{{ 'SCHEDULING.LOADING_SHIFTS' | translate }}</span>
         </div>
       } @else {
-        @if (shifts().length === 0 && isSchedulingAdmin && canManageSchedules()) {
+        @if (shifts().length === 0 && isSchedulingAdmin && canPlan()) {
           <div class="week-empty-hint">
             <span class="material-symbols-outlined" aria-hidden="true">event_available</span>
             <div>
@@ -190,7 +190,7 @@
                 } @empty {
                   <div class="no-shift">{{ 'SCHEDULING.NO_SHIFTS_PLANNED' | translate }}</div>
                 }
-                @if (isSchedulingAdmin && canManageSchedules()) {
+                @if (isSchedulingAdmin && canPlan()) {
                   <button
                     class="add-day-shift"
                     (click)="openShiftModal(day.date)"
@@ -325,7 +325,7 @@
 </div>
 
 <!-- ═══ BULK SCHEDULE MODAL ═══ -->
-@if (bulkModalOpen() && isSchedulingAdmin && canManageSchedules()) {
+@if (bulkModalOpen() && isSchedulingAdmin && canPlan()) {
   <dialog
     appModalDialog
     (escaped)="closeBulkModal()"

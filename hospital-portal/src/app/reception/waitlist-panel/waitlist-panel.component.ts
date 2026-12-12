@@ -33,6 +33,7 @@ import { ReferralService, DepartmentMinimal } from '../../services/referral.serv
 import { StaffService, isClinicalProvider, StaffResponse } from '../../services/staff.service';
 import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
+import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
 import { debounceTime, Subject, switchMap, catchError, of, Observable, forkJoin, map } from 'rxjs';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { localDateString, serverInstant } from '../../shared/date-utils';
@@ -90,6 +91,8 @@ export class WaitlistPanelComponent implements OnInit {
   private readonly staffService = inject(StaffService);
   private readonly roleCtx = inject(RoleContextService);
   private readonly toast = inject(ToastService);
+  /** r96: a platform administrator holding no role at the hospital reads the waiting list. */
+  protected readonly capabilities = inject(ActingCapabilitiesService);
   private readonly translate = inject(TranslateService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
@@ -291,6 +294,7 @@ export class WaitlistPanelComponent implements OnInit {
   }
 
   openAddForm(): void {
+    if (!this.capabilities.canWrite('appointmentWrite')) return;
     this.selectedPatient.set(null);
     this.patientQuery.set('');
     this.selectedDeptId.set('');
@@ -305,6 +309,7 @@ export class WaitlistPanelComponent implements OnInit {
   }
 
   submitAdd(): void {
+    if (!this.capabilities.canWrite('appointmentWrite')) return;
     if (!this.selectedPatient() || !this.selectedDeptId()) {
       // QA D1072: the missing field is marked and focused.
       refuseFields(
@@ -363,6 +368,7 @@ export class WaitlistPanelComponent implements OnInit {
   }
 
   openOfferModal(entry: WaitlistEntryResponse): void {
+    if (!this.capabilities.canWrite('appointmentWrite')) return;
     this.offerEntry.set(entry);
     this.offerSlots.set([]);
     this.selectedSlotId.set('');
@@ -393,6 +399,7 @@ export class WaitlistPanelComponent implements OnInit {
   }
 
   submitOffer(): void {
+    if (!this.capabilities.canWrite('appointmentWrite')) return;
     const entry = this.offerEntry();
     const slotId = this.selectedSlotId();
     if (!entry || !slotId || this.offering()) {
@@ -421,6 +428,7 @@ export class WaitlistPanelComponent implements OnInit {
   }
 
   acceptOffer(entry: WaitlistEntryResponse): void {
+    if (!this.capabilities.canWrite('appointmentWrite')) return;
     if (this.actingOnEntryId()) return;
     this.actingOnEntryId.set(entry.id);
     this.receptionService.acceptWaitlistOffer(entry.id).subscribe({
@@ -439,6 +447,7 @@ export class WaitlistPanelComponent implements OnInit {
   }
 
   declineOffer(entry: WaitlistEntryResponse): void {
+    if (!this.capabilities.canWrite('appointmentWrite')) return;
     if (this.actingOnEntryId()) return;
     this.actingOnEntryId.set(entry.id);
     this.receptionService.declineWaitlistOffer(entry.id).subscribe({
@@ -465,10 +474,12 @@ export class WaitlistPanelComponent implements OnInit {
   readonly closeBusy = signal(false);
 
   askCloseEntry(entry: WaitlistEntryResponse): void {
+    if (!this.capabilities.canWrite('appointmentWrite')) return;
     this.closing.set(entry);
   }
 
   closeEntry(id: string, reason: string): void {
+    if (!this.capabilities.canWrite('appointmentWrite')) return;
     if (this.closeBusy()) return;
     this.closeBusy.set(true);
     this.receptionService.closeWaitlistEntry(id, reason).subscribe({

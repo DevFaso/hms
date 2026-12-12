@@ -21,6 +21,9 @@ import { serverInstant } from '../shared/date-utils';
 import { MeasurePipe } from '../shared/pipes/measure.pipe';
 import { currentLocale } from '../shared/i18n/app-locale';
 import { HospitalTimeZoneService } from '../shared/hospital-time-zone.service';
+import { RoleContextService } from '../core/role-context.service';
+import { HospitalScopeChipComponent } from '../shared/hospital-scope-chip/hospital-scope-chip.component';
+import { statusColor } from './status-colors';
 
 interface StatCard {
   /** i18n key, not text: the cards are rendered with | translate. */
@@ -34,7 +37,14 @@ interface StatCard {
 @Component({
   selector: 'app-analytics',
   standalone: true,
-  imports: [MeasurePipe, CommonModule, TranslateModule, KpiCardsComponent, EnumLabelPipe],
+  imports: [
+    MeasurePipe,
+    CommonModule,
+    TranslateModule,
+    KpiCardsComponent,
+    EnumLabelPipe,
+    HospitalScopeChipComponent,
+  ],
   templateUrl: './analytics.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './analytics.scss',
@@ -42,6 +52,7 @@ interface StatCard {
 export class AnalyticsComponent implements OnInit {
   private readonly dashboardService = inject(DashboardService);
   private readonly hospitalTimeZone = inject(HospitalTimeZoneService);
+  private readonly roleContext = inject(RoleContextService);
 
   loading = signal(true);
   analytics = signal<PlatformAnalytics | null>(null);
@@ -162,26 +173,14 @@ export class AnalyticsComponent implements OnInit {
     });
   }
 
-  statusColor(status: string): string {
-    const colors: Record<string, string> = {
-      SCHEDULED: '#23b79c',
-      CONFIRMED: '#6366f1',
-      COMPLETED: '#10b981',
-      CANCELLED: '#ef4444',
-      NO_SHOW: '#f59e0b',
-      IN_PROGRESS: '#06b6d4',
-      ARRIVED: '#8b5cf6',
-      PENDING: '#94a3b8',
-      DRAFT: '#94a3b8',
-      SENT: '#23b79c',
-      PAID: '#10b981',
-      PARTIALLY_PAID: '#f59e0b',
-      OVERDUE: '#ef4444',
-      ACTIVE: '#10b981',
-      DISCHARGED: '#64748b',
-    };
-    return colors[status] || '#94a3b8';
-  }
+  /** One colour per status within a legend: see status-colors.ts. */
+  readonly statusColor = statusColor;
+
+  /**
+   * The hospital the indicators are computed for. The three operational cards exist per hospital
+   * only, so they are fetched again when the super-admin picks another one above.
+   */
+  readonly scopeKey = computed(() => this.roleContext.effectiveHospitalIdForRequest() ?? '');
 
   barHeight(count: number): string {
     return `${Math.max(4, (count / this.maxTrend()) * 100)}%`;

@@ -290,3 +290,58 @@ describe('D4021: staff deactivation is visible and reactivation follows the assi
     expect(staff.update).not.toHaveBeenCalled();
   });
 });
+
+describe('r96: the staff directory prints the role once', () => {
+  function roleCells(members: Partial<StaffResponse>[]): HTMLElement[] {
+    const staff = jasmine.createSpyObj<StaffService>('StaffService', ['list']);
+    staff.list.and.returnValue(of(members as StaffResponse[]));
+    TestBed.configureTestingModule({
+      imports: [StaffListComponent, TranslateModule.forRoot()],
+      providers: [
+        provideRouter([]),
+        { provide: StaffService, useValue: staff },
+        { provide: HospitalService, useValue: { getMyHospitalAsResponse: () => of(null) } },
+        { provide: UserService, useValue: { list: () => of({ content: [] }) } },
+        { provide: ToastService, useValue: jasmine.createSpyObj('ToastService', ['success']) },
+        { provide: RoleContextService, useValue: { isSuperAdmin: () => false } },
+        { provide: AuthService, useValue: authStub },
+        { provide: PermissionService, useValue: { hasPermission: () => true } },
+      ],
+    });
+    const fixture = TestBed.createComponent(StaffListComponent);
+    fixture.detectChanges();
+    return Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.staff-role-cell'));
+  }
+
+  it('drops the job-title line when it repeats the role, keeps it when it adds something', () => {
+    const cells = roleCells([
+      { id: 's1', name: 'A', roleCode: 'ROLE_NURSE', jobTitle: 'NURSE', active: true },
+      {
+        id: 's2',
+        name: 'B',
+        roleCode: 'ROLE_STORE_MANAGER',
+        jobTitle: 'ADMINISTRATIVE_STAFF',
+        active: true,
+      },
+    ]);
+    expect(cells.length).toBe(2);
+    const lines = (cell: HTMLElement) =>
+      (cell.innerText ?? '')
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean);
+    // The role and the job title of the first member read the same: one line.
+    expect(lines(cells[0]).length).toBe(1);
+    expect(cells[0].querySelector('[data-test="staff-job-title"]')).toBeNull();
+    // The second member's job title says something else: it keeps its line.
+    expect(lines(cells[1]).length).toBe(2);
+    expect(lines(cells[1])[0]).not.toBe(lines(cells[1])[1]);
+  });
+
+  it('compares the words, not their case or spacing', () => {
+    const c = StaffListComponent.prototype.addsToRole;
+    expect(c('Infirmier(ère)', ' infirmier(ère) ')).toBeFalse();
+    expect(c('Gestionnaire de stock', 'Personnel administratif')).toBeTrue();
+    expect(c('Infirmier(ère)', '')).toBeFalse();
+  });
+});

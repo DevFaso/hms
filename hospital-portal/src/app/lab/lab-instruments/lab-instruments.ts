@@ -18,6 +18,7 @@ import {
   LabInstrumentRequest,
 } from '../../services/lab-instrument.service';
 import { AuthService } from '../../auth/auth.service';
+import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
 import { ToastService } from '../../core/toast.service';
 import { labelledRefusalReason, refusalReason } from '../../shared/refusal-reason';
 import { ModalDialogDirective } from '../../shared/a11y/modal-dialog.directive';
@@ -69,6 +70,7 @@ const INSTRUMENT_DATE_FIELDS = [
 export class LabInstrumentsComponent implements OnInit {
   private readonly instrumentService = inject(LabInstrumentService);
   private readonly auth = inject(AuthService);
+  protected readonly capabilities = inject(ActingCapabilitiesService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   /** QA D1229: the in-app confirmation, never the browser's. */
@@ -92,6 +94,12 @@ export class LabInstrumentsComponent implements OnInit {
     );
   });
 
+  /**
+   * r96: the register is read by the administrators and the laboratory; adding, editing,
+   * deactivating or reactivating an analyser needs a role held at the hospital (the server decides).
+   */
+  canChange = computed(() => this.capabilities.canWrite('labQualityWrite') && this.canManage());
+
   showForm = signal(false);
   editingId = signal<string | null>(null);
   saving = signal(false);
@@ -103,6 +111,8 @@ export class LabInstrumentsComponent implements OnInit {
   }
 
   loadInstruments(): void {
+    // Opening the page and Refresh also re-ask for the write capabilities after a failed load.
+    this.capabilities.refresh();
     const hospitalId = this.auth.getHospitalId();
     if (!hospitalId) {
       this.error.set(this.translate.instant('LAB_INSTRUMENTS.NO_HOSPITAL'));
@@ -159,12 +169,14 @@ export class LabInstrumentsComponent implements OnInit {
   }
 
   openCreate(): void {
+    if (!this.canChange()) return;
     this.form = this.emptyForm();
     this.editingId.set(null);
     this.showForm.set(true);
   }
 
   openEdit(instrument: LabInstrumentResponse): void {
+    if (!this.canChange()) return;
     this.form = {
       name: instrument.name,
       manufacturer: instrument.manufacturer,
@@ -202,6 +214,7 @@ export class LabInstrumentsComponent implements OnInit {
   }
 
   save(): void {
+    if (!this.canChange()) return;
     const hospitalId = this.auth.getHospitalId();
     if (!hospitalId) return;
     this.saving.set(true);
@@ -241,6 +254,7 @@ export class LabInstrumentsComponent implements OnInit {
 
   /** QA D4314: a deactivated instrument comes back. */
   reactivate(instrument: LabInstrumentResponse): void {
+    if (!this.canChange()) return;
     this.instrumentService.reactivateInstrument(instrument.id).subscribe({
       next: () => {
         this.toast.success(this.translate.instant('LAB_INSTRUMENTS.REACTIVATED'));
@@ -254,6 +268,7 @@ export class LabInstrumentsComponent implements OnInit {
   }
 
   async deactivate(instrument: LabInstrumentResponse): Promise<void> {
+    if (!this.canChange()) return;
     if (!(await this.confirmService.ask({ titleKey: 'LAB_INSTRUMENTS.CONFIRM_DEACTIVATE' })))
       return;
 

@@ -12,6 +12,7 @@ import {
 } from '../../services/lab.service';
 import { ToastService } from '../../core/toast.service';
 import { RoleContextService } from '../../core/role-context.service';
+import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
 import { of, throwError } from 'rxjs';
 import { expectEmptySubmitRefusal } from '../../testing/form-refusal-behaviour';
 
@@ -89,6 +90,11 @@ describe('LabQcDashboardComponent', () => {
         { provide: LabService, useValue: mockLabService },
         { provide: ToastService, useValue: mockToastService },
         { provide: RoleContextService, useValue: mockRoleContext },
+        // The hospital's write capabilities are open; these specs test the page's own rules.
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
       ],
     }).compileComponents();
 
@@ -321,6 +327,22 @@ describe('LabQcDashboardComponent', () => {
       expect(
         techFixture.nativeElement.querySelector('[data-testid="qc-record-open"]'),
       ).not.toBeNull();
+    });
+
+    it('r96: without the lab-quality capability the dashboard is read; no run is recorded', () => {
+      spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+      activeRoles = ['ROLE_SUPER_ADMIN'];
+      const closed = TestBed.createComponent(LabQcDashboardComponent);
+      closed.detectChanges();
+      const reader = closed.componentInstance;
+      expect(reader.canRecord()).toBeFalse();
+      expect(closed.nativeElement.querySelector('[data-testid="qc-record-open"]')).toBeNull();
+      reader.openRecordForm();
+      closed.detectChanges();
+      expect(reader.showRecordForm()).toBeFalse();
+      expect(closed.nativeElement.querySelector('[data-testid="qc-record-form"]')).toBeNull();
+      reader.recordRun();
+      expect(lab.recordQcEvent).not.toHaveBeenCalled();
     });
 
     it('records a rejected run with its lot, sending the target mean as the expected value', () => {

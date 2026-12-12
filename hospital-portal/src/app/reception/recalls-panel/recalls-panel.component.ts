@@ -30,6 +30,7 @@ import { PatientService, PatientResponse } from '../../services/patient.service'
 import { ReferralService, DepartmentMinimal } from '../../services/referral.service';
 import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
+import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
 import { debounceTime, Subject, switchMap, catchError, of } from 'rxjs';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { localDateString } from '../../shared/date-utils';
@@ -79,6 +80,8 @@ export class RecallsPanelComponent implements OnInit {
   private readonly referralService = inject(ReferralService);
   private readonly roleCtx = inject(RoleContextService);
   private readonly toast = inject(ToastService);
+  /** r96: a platform administrator holding no role at the hospital reads the recalls. */
+  protected readonly capabilities = inject(ActingCapabilitiesService);
   private readonly translate = inject(TranslateService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
@@ -169,6 +172,7 @@ export class RecallsPanelComponent implements OnInit {
   }
 
   openAddForm(): void {
+    if (!this.capabilities.canWrite('appointmentWrite')) return;
     this.today.set(localDateString());
     this.selectedPatient.set(null);
     this.patientQuery.set('');
@@ -181,6 +185,7 @@ export class RecallsPanelComponent implements OnInit {
   }
 
   submitAdd(): void {
+    if (!this.capabilities.canWrite('appointmentWrite')) return;
     if (!this.selectedPatient() || !this.dueDate() || !this.reason().trim()) {
       // QA D1072: the missing field is marked and focused.
       refuseFields(
@@ -240,6 +245,7 @@ export class RecallsPanelComponent implements OnInit {
   }
 
   closeRecall(recall: RecallResponse): void {
+    if (!this.capabilities.canWrite('appointmentWrite')) return;
     if (this.actingOnId()) return;
     this.actingOnId.set(recall.id);
     this.receptionService.closeRecall(recall.id).subscribe({
@@ -264,11 +270,13 @@ export class RecallsPanelComponent implements OnInit {
   readonly cancelling = signal<RecallResponse | null>(null);
 
   askCancelRecall(recall: RecallResponse): void {
+    if (!this.capabilities.canWrite('appointmentWrite')) return;
     if (this.actingOnId()) return;
     this.cancelling.set(recall);
   }
 
   cancelRecall(recall: RecallResponse, reason: string): void {
+    if (!this.capabilities.canWrite('appointmentWrite')) return;
     if (this.actingOnId()) return;
     this.actingOnId.set(recall.id);
     this.receptionService.cancelRecall(recall.id, reason).subscribe({

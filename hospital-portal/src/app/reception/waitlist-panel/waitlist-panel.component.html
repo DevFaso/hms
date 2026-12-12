@@ -12,10 +12,12 @@
         </button>
       }
     </div>
-    <button class="btn-primary" (click)="openAddForm()">
-      <span class="material-symbols-outlined">playlist_add</span>
-      {{ 'RECEPTION.ADD_TO_WAITLIST' | translate }}
-    </button>
+    @if (capabilities.canWrite('appointmentWrite')) {
+      <button class="btn-primary" (click)="openAddForm()">
+        <span class="material-symbols-outlined">playlist_add</span>
+        {{ 'RECEPTION.ADD_TO_WAITLIST' | translate }}
+      </button>
+    }
   </div>
 
   <!-- List -->
@@ -99,31 +101,36 @@
                 }
               </td>
               <td class="actions-cell">
-                @if (entry.status === 'WAITING') {
-                  <button class="btn-sm btn-primary" (click)="openOfferModal(entry)">
-                    {{ 'RECEPTION.OFFER_SLOT' | translate }}
-                  </button>
-                  <button class="btn-sm btn-secondary" (click)="askCloseEntry(entry)">
-                    {{ 'COMMON.CLOSE' | translate }}
-                  </button>
-                } @else if (entry.status === 'OFFERED') {
-                  <button
-                    class="btn-sm btn-primary"
-                    [disabled]="actingOnEntryId() === entry.id"
-                    (click)="acceptOffer(entry)"
-                  >
-                    {{ 'RECEPTION.ACCEPT_OFFER' | translate }}
-                  </button>
-                  <button
-                    class="btn-sm btn-secondary"
-                    [disabled]="actingOnEntryId() === entry.id"
-                    (click)="declineOffer(entry)"
-                  >
-                    {{ 'RECEPTION.DECLINE_OFFER' | translate }}
-                  </button>
-                  <button class="btn-sm btn-secondary" (click)="askCloseEntry(entry)">
-                    {{ 'COMMON.CLOSE' | translate }}
-                  </button>
+                <!-- r96: a platform administrator holding no role at the hospital reads the list. -->
+                @if (capabilities.canWrite('appointmentWrite')) {
+                  @if (entry.status === 'WAITING') {
+                    <button class="btn-sm btn-primary" (click)="openOfferModal(entry)">
+                      {{ 'RECEPTION.OFFER_SLOT' | translate }}
+                    </button>
+                    <button class="btn-sm btn-secondary" (click)="askCloseEntry(entry)">
+                      {{ 'COMMON.CLOSE' | translate }}
+                    </button>
+                  } @else if (entry.status === 'OFFERED') {
+                    <button
+                      class="btn-sm btn-primary"
+                      [disabled]="actingOnEntryId() === entry.id"
+                      (click)="acceptOffer(entry)"
+                    >
+                      {{ 'RECEPTION.ACCEPT_OFFER' | translate }}
+                    </button>
+                    <button
+                      class="btn-sm btn-secondary"
+                      [disabled]="actingOnEntryId() === entry.id"
+                      (click)="declineOffer(entry)"
+                    >
+                      {{ 'RECEPTION.DECLINE_OFFER' | translate }}
+                    </button>
+                    <button class="btn-sm btn-secondary" (click)="askCloseEntry(entry)">
+                      {{ 'COMMON.CLOSE' | translate }}
+                    </button>
+                  }
+                } @else {
+                  —
                 }
               </td>
             </tr>
@@ -135,7 +142,7 @@
 </div>
 
 <!-- Add to Waitlist Modal -->
-@if (showAddForm()) {
+@if (showAddForm() && capabilities.canWrite('appointmentWrite')) {
   <div
     [attr.aria-label]="'COMMON.CLOSE' | translate"
     class="modal-backdrop"
@@ -337,7 +344,7 @@
 }
 
 <!-- Offer-a-slot Modal (P3 #22) -->
-@if (offerEntry(); as entry) {
+@if (capabilities.canWrite('appointmentWrite') && offerEntry(); as entry) {
   <div
     class="modal-backdrop"
     (click)="offerEntry.set(null)"
@@ -440,7 +447,7 @@
 }
 
 <!-- QA D1157: a waitlist entry is closed with a reason, after a confirmation. -->
-@if (closing(); as entry) {
+@if (capabilities.canWrite('appointmentWrite') && closing(); as entry) {
   <app-reason-dialog
     titleKey="RECEPTION.CLOSE_ENTRY_TITLE"
     labelKey="RECEPTION.CLOSE_ENTRY_REASON"

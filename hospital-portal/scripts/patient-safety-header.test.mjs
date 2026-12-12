@@ -117,7 +117,7 @@ const MOTHER_RECORDS = {
   'labour and delivery card': {
     path: CLINICAL_SCREENS['labour and delivery card'],
     states: [
-      '@if (startFormOpen())',
+      "@if (startFormOpen() && capabilities.canWrite('clinicalWrite'))",
       '@if (activeEpisode(); as episode)',
       '@if (closedByTransfer(); as episode)',
       "@if (episode.status === 'DELIVERED' && delivery(); as record)",

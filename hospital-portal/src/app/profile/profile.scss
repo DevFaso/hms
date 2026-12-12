@@ -356,6 +356,7 @@ $shadow-lg: 0 10px 25px rgba(0, 0, 0, 0.12);
   border-radius: 0 0 $radius $radius;
   margin-bottom: 20px;
   overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .tab-btn {

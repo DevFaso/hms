@@ -14,6 +14,7 @@ import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
 import { roleContextStub } from '../testing/role-context.stub';
 import { isSubmitBlocked } from '../shared/forms/submit-guard.testing';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 
 /**
  * The prenatal schedule generator. Asserted through the rendered DOM in French
@@ -77,6 +78,11 @@ describe('PrenatalTabComponent', () => {
     TestBed.configureTestingModule({
       imports: [PrenatalTabComponent, TranslateModule.forRoot()],
       providers: [
+        // The hospital's write capabilities are open; these specs test the page's own rules.
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         provideRouter([]),
@@ -346,6 +352,36 @@ describe('PrenatalTabComponent', () => {
     expect(component.bookLinks()[0]?.['date']).toBe(expected);
   });
 
+  it('r96: without the appointment capability the plan is read; no visit is moved, reminded or booked', () => {
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+    generateFor(schedule());
+    // The calculation creates nothing: a reader still gets the plan.
+    expect(service.schedule).toHaveBeenCalled();
+    expect(host().querySelectorAll('.actions-cell button').length).toBe(0);
+    expect(host().querySelectorAll('.actions-cell a').length).toBe(0);
+
+    const visit = schedule().existingAppointments[0];
+    expect(component.canReschedule(visit)).toBeFalse();
+    component.openReschedule(visit);
+    component.openReminder(visit);
+    expect(component.showRescheduleModal()).toBeFalse();
+    expect(component.showReminderModal()).toBeFalse();
+    component.rescheduleTarget.set(visit);
+    component.rescheduleDate = '2999-01-01';
+    component.rescheduleTime = '09:00';
+    component.submitReschedule();
+    component.reminderTarget.set(visit);
+    component.submitReminder();
+    expect(service.reschedule).not.toHaveBeenCalled();
+    expect(service.sendReminder).not.toHaveBeenCalled();
+  });
+
+  it('r96: with the appointment capability the visit actions and the booking link are offered', () => {
+    generateFor(schedule());
+    expect(host().querySelectorAll('.actions-cell button').length).toBeGreaterThan(0);
+    expect(host().querySelectorAll('.actions-cell a').length).toBe(1);
+  });
+
   it('QA D1273: a visit is offered only the actions the server accepts, for every status', () => {
     const future = '2999-01-01';
     const past = '2000-01-01';
@@ -418,6 +454,11 @@ describe('PrenatalTabComponent: the front desk (RCPT-CLIN)', () => {
     TestBed.configureTestingModule({
       imports: [PrenatalTabComponent, TranslateModule.forRoot()],
       providers: [
+        // The hospital's write capabilities are open; these specs test the page's own rules.
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         provideRouter([]),

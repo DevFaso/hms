@@ -133,6 +133,7 @@ import { AllergyReviewStateComponent } from '../shared/allergy-acknowledgement/a
 import type { AllergyReviewState } from '../shared/allergy-acknowledgement/allergy-acknowledgement';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { PatientSafetyHeaderComponent } from '../shared/patient-safety-header/patient-safety-header.component';
+import { hospitalNow } from '../shared/hospital-clock';
 type FilterMode = 'me' | 'unit' | 'all';
 type SectionType =
   | 'vitals'
@@ -547,7 +548,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
           this.nursingTasks.set(results.nursingTasks ?? []);
           this.inboxItems.set(results.inboxItems ?? []);
           this.inboxUnreadCount.set((results.inboxItems ?? []).filter((i) => !i.read).length);
-          if (!vitalsFailed && !medicationsFailed) this.lastRefreshed.set(new Date());
+          if (!vitalsFailed && !medicationsFailed) this.lastRefreshed.set(hospitalNow());
         }),
       ),
     ).pipe(map(() => void 0));
@@ -637,7 +638,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
         this.workboard.set(results.workboard ?? []);
         if (results.flowBoard) this.flowBoard.set(results.flowBoard);
         this.pendingAdmissions.set(results.pendingAdmissions ?? []);
-        this.lastRefreshed.set(new Date());
+        this.lastRefreshed.set(hospitalNow());
       }),
       map(() => void 0),
     );

@@ -69,8 +69,9 @@ describe('DischargeComponent — encounter picker label', () => {
     expect(req.request.params.get('reason')).toBe('Etat clinique changé');
   });
 
-  it('labels an encounter with the reader day of its stored time', () => {
-    const stored = new Date(2026, 9, 24, 21, 0).toISOString().slice(0, 19);
+  it('labels an encounter with the hospital day of its stored time', () => {
+    // r96 (PR1/T3): the stored UTC time, shown on the hospital's clock (UTC+0 by default).
+    const stored = '2026-10-24T21:00:00';
     const label = component.encounterLabel({
       id: 'e1',
       encounterDate: stored,
@@ -80,19 +81,7 @@ describe('DischargeComponent — encounter picker label', () => {
     // Changed in round 28 (QA D1309): the day in the reader's locale, then the
     // time; the type and status moved to the template as enum labels (they
     // were raw codes: "2026-10-24 — OUTPATIENT (COMPLETED)").
-    expect(label).toBe(
-      `${new Date(2026, 9, 24).toLocaleDateString(currentLocale())} · ${new Date(
-        2026,
-        9,
-        24,
-        21,
-        0,
-      ).toLocaleTimeString(currentLocale(), {
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false,
-      })}`,
-    );
+    expect(label).toBe(`${new Date(2026, 9, 24).toLocaleDateString(currentLocale())} · 21:00`);
   });
 
   it('labels an encounter with no date without a stray date', () => {

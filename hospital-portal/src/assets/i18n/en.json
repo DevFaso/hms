@@ -2867,7 +2867,7 @@
     "OUTSTANDING": "Outstanding",
     "OUTSTANDING_COUNT": "Outstanding",
     "OVERDUE": "Overdue",
-    "OVERDUE_INCLUDED": "Overdue (included in outstanding)",
+    "OVERDUE_INCLUDED": "Overdue (included in “{{tab}}”)",
     "PAID": "Paid",
     "PATIENT_EMAIL": "Patient Email",
     "PAYMENT_AMOUNT": "Amount",
@@ -3428,7 +3428,12 @@
     "HOURS": "{{hours}} h {{minutes}} min",
     "DAYS": "{{days}} d {{hours}} h"
   },
+  "TIME_ZONE_NOTE": {
+    "PLATFORM": "Times shown in platform time ({{zone}})",
+    "HOSPITAL": "Times shown in the hospital’s time ({{zone}})"
+  },
   "COMMON": {
+    "ACTIONS_NEED_HOSPITAL_ROLE": "Read only. These actions need a role that allows them, held at this hospital.",
     "NAME_WORD_PREFIX_HINT": "To search by name, enter the beginning of any word in the name.",
     "VALUE_WITHHELD": "Withheld",
     "ACTION": "Action",
@@ -3448,6 +3453,7 @@
     "CLEAR": "Clear",
     "CLEAR_ALL": "Clear All",
     "CLEAR_ALL_FILTERS": "Clear all filters",
+    "CLEAR_FILTERS": "Clear filters",
     "CLEAR_SEARCH": "Clear search",
     "CLOSE": "Close",
     "CLOSE_DETAIL_PANEL": "Close detail panel",
@@ -6845,6 +6851,13 @@
     "STANDARD_ACCESS": "Standard access controls apply to this record.",
     "MANAGE_ACCESS": "Manage access",
     "CLINICAL_ESSENTIALS": "Clinical essentials",
+    "ACTIVE_MEDICATIONS": "Current medications",
+    "ACTIVE_MEDICATIONS_LOADING": "Loading current medications…",
+    "ACTIVE_MEDICATIONS_FAILED": "The current medications could not be loaded.",
+    "ACTIVE_MEDICATIONS_EMPTY": "No current medication.",
+    "ACTIVE_MEDICATIONS_START": "Start:",
+    "ACTIVE_MEDICATIONS_PARTIAL": "Only the most recent prescriptions were checked. Open the chart review for the full list.",
+    "MEDICATION_DOSE": "dose: {{dose}}",
     "CLINICAL_SUMMARY_HELP": "Clinical alerts remain visible above. Open the detailed record to review documented care.",
     "RECORD_ACTIONS": "More actions",
     "NEWS_NOT_VALIDATED_OBSTETRIC": "not validated in pregnancy / postpartum — see the maternity alerts",
@@ -14225,6 +14238,7 @@
   },
   "FLUID_BALANCE": {
     "TAB": "I&O",
+    "TAB_FULL": "Intake / output",
     "TAB_TITLE": "Fluid intake and output with window totals and balance",
     "LOADING": "Loading fluid balance…",
     "LOAD_FAILED": "Failed to load fluid balance",

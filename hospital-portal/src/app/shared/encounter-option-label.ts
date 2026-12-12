@@ -1,5 +1,6 @@
 import { serverInstant } from './date-utils';
 import { currentLocale } from './i18n/app-locale';
+import { inHospitalZone } from './hospital-clock';
 
 /** The fields of a visit an encounter picker reads. */
 export interface EncounterOptionSource {
@@ -31,9 +32,12 @@ export function encounterOptionLabel(
 ): string {
   const when = e.encounterDate ? serverInstant(e.encounterDate) : null;
   const valid = when !== null && !Number.isNaN(when.getTime());
-  const day = valid ? when.toLocaleDateString(locale) : '';
+  const day = valid ? when.toLocaleDateString(locale, inHospitalZone()) : '';
   const time = valid
-    ? when.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hour12: false })
+    ? when.toLocaleTimeString(
+        locale,
+        inHospitalZone({ hour: '2-digit', minute: '2-digit', hour12: false }),
+      )
     : '';
   return [day, time, e.departmentName, e.staffName].filter((part) => !!part).join(' · ');
 }

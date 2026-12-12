@@ -19,16 +19,23 @@ import {
   ChartReview,
   ChartReviewEncounter,
   ChartReviewImaging,
+  ChartReviewMedication,
   ChartReviewNote,
   ChartReviewSection,
   ChartReviewService,
   ChartReviewImagingReport,
+  ChartReviewTimelineEvent,
 } from '../../services/chart-review.service';
 import { RangePagerComponent } from '../../shared/range-pager/range-pager.component';
 import { EnumLabelService } from '../../core/enum-label.service';
 import { EnumLabelPipe } from '../../shared/pipes/enum-label.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { MedicationRoutePipe } from '../../shared/pipes/medication-route.pipe';
+import {
+  MedicationLinePipe,
+  MedicationLineSource,
+  medicationFromTitle,
+} from '../../shared/pipes/medication-line.pipe';
 import { LabValuePipe } from '../../lab/shared/lab-value.pipe';
 import { CredentialsLabelPipe } from '../../shared/pipes/credentials-label.pipe';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
@@ -91,6 +98,7 @@ const FIRST_PAGES: Record<ChartReviewTab, number> = {
     TranslateModule,
     EnumLabelPipe,
     MedicationRoutePipe,
+    MedicationLinePipe,
     LabValuePipe,
     CredentialsLabelPipe,
     RangePagerComponent,
@@ -173,6 +181,21 @@ export class ChartReviewComponent implements OnChanges, OnDestroy {
     for (const i of this.chart()?.imaging ?? []) byId.set(i.id, i);
     return byId;
   });
+
+  /** QA R96-N6: the medications on hand, so a chronology row is written from its own entry. */
+  protected readonly medicationsById = computed(() => {
+    const byId = new Map<string, ChartReviewMedication>();
+    for (const m of this.chart()?.medications ?? []) byId.set(m.id, m);
+    return byId;
+  });
+
+  /**
+   * QA R96-N6: what a chronology medication row is written from: its entry when the page on
+   * hand holds it, otherwise the product and dose read back from the server's joined title.
+   */
+  protected timelineMedication(event: ChartReviewTimelineEvent): MedicationLineSource {
+    return this.medicationsById().get(event.id) ?? medicationFromTitle(event.title);
+  }
 
   private readonly chartReviewService = inject(ChartReviewService);
   private readonly translate = inject(TranslateService);

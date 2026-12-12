@@ -92,7 +92,7 @@
               <tbody>
                 @for (a of appointments(); track a.id) {
                   <tr>
-                    <td>{{ a.date | serverTime | date: 'mediumDate' }}</td>
+                    <td>{{ a.date | serverTime | dateTime: 'date' }}</td>
                     <td>{{ a.startTime | clockTime }}</td>
                     <td>{{ a.providerName || '—' }}</td>
                     <td>{{ a.department || '—' }}</td>
@@ -215,7 +215,7 @@
                       }
                     </td>
                     <td>{{ l.referenceRange | labRange }}</td>
-                    <td>{{ l.collectedDate | serverTime | date: 'mediumDate' }}</td>
+                    <td>{{ l.collectedDate | serverTime | dateTime: 'date' }}</td>
                   </tr>
                 }
               </tbody>
@@ -274,7 +274,7 @@
                 @for (inv of invoices(); track inv.id) {
                   <tr>
                     <td>{{ inv.invoiceNumber }}</td>
-                    <td>{{ inv.date | serverTime | date: 'mediumDate' }}</td>
+                    <td>{{ inv.date | serverTime | dateTime: 'date' }}</td>
                     <!-- QA D1413: every invoice names the hospital that issued it -->
                     <td>{{ inv.facility || '—' }}</td>
                     <td>{{ inv.amount | cfa }}</td>

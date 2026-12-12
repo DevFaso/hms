@@ -7,6 +7,7 @@ import { BreakGlassService, BreakGlassSession } from '../../services/break-glass
 import { ToastService } from '../../core/toast.service';
 import { AuthService } from '../../auth/auth.service';
 import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
+import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
 
 const liveSession: BreakGlassSession = {
   id: 's1',
@@ -43,6 +44,11 @@ describe('BreakGlassBannerComponent', () => {
     TestBed.configureTestingModule({
       imports: [BreakGlassBannerComponent, TranslateModule.forRoot()],
       providers: [
+        // The hospital's write capabilities are open; these specs test the page's own rules.
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         { provide: BreakGlassService, useValue: bgSpy },
         { provide: AuthService, useValue: authSpy },
         {
@@ -145,6 +151,31 @@ describe('BreakGlassBannerComponent', () => {
     expect(bgSpy.declare).toHaveBeenCalledOnceWith(
       jasmine.objectContaining({ reason: '12345 67890' }),
     );
+  });
+
+  it('r96: with a declaring role but no write capability at the hospital, nothing is offered', () => {
+    init(['ROLE_SUPER_ADMIN']);
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+    bgSpy.findMyLiveSession.and.returnValue(of(null));
+    setInputs('p1');
+    expect(fixture.nativeElement.querySelector('.bg-banner')).toBeNull();
+    expect(fixture.componentInstance.openDeclare()).toBeFalse();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.bg-modal')).toBeNull();
+    expect(bgSpy.declare).not.toHaveBeenCalled();
+  });
+
+  it('r96: the declaration asks for a clinical or a patient-record capability, either one', () => {
+    init(['ROLE_HOSPITAL_ADMIN']);
+    const asked: string[] = [];
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.callFake((group) => {
+      asked.push(group);
+      return group === 'patientRecordWrite';
+    });
+    bgSpy.findMyLiveSession.and.returnValue(of(null));
+    setInputs('p1');
+    expect(fixture.nativeElement.querySelector('.bg-banner')).not.toBeNull();
+    expect(asked).toEqual(jasmine.arrayContaining(['clinicalWrite', 'patientRecordWrite']));
   });
 
   it('shows the prompt button when clinician has no active session', () => {

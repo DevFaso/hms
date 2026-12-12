@@ -24,6 +24,7 @@ import {
 } from '../../services/break-glass.service';
 import { ToastService } from '../../core/toast.service';
 import { AuthService } from '../../auth/auth.service';
+import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { ModalDialogDirective } from '../../shared/a11y/modal-dialog.directive';
 
@@ -60,6 +61,11 @@ export class BreakGlassBannerComponent implements OnChanges, OnDestroy {
   private readonly service = inject(BreakGlassService);
   private readonly toast = inject(ToastService);
   private readonly auth = inject(AuthService);
+  /**
+   * r96: emergency access is declared by a role held at the hospital (a clinician or its
+   * administrator); a platform administrator holding none there is not offered it.
+   */
+  private readonly capabilities = inject(ActingCapabilitiesService);
   private readonly translate = inject(TranslateService);
   private readonly confirm = inject(ConfirmService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -94,6 +100,12 @@ export class BreakGlassBannerComponent implements OnChanges, OnDestroy {
    * whether the banner appears at all).
    */
   protected readonly canDeclare = computed(() => {
+    if (
+      !this.capabilities.canWrite('clinicalWrite') &&
+      !this.capabilities.canWrite('patientRecordWrite')
+    ) {
+      return false;
+    }
     const roles = this.auth.getRoles?.() ?? [];
     return roles.some((r) => BreakGlassBannerComponent.DECLARE_ROLES.has(r));
   });
@@ -158,6 +170,7 @@ export class BreakGlassBannerComponent implements OnChanges, OnDestroy {
   }
 
   protected openModal(): void {
+    if (!this.canDeclare()) return;
     this.reason.set('');
     this.ttlMinutes.set(240);
     this.modalOpen.set(true);
@@ -182,6 +195,7 @@ export class BreakGlassBannerComponent implements OnChanges, OnDestroy {
   }
 
   protected submit(): void {
+    if (!this.canDeclare()) return;
     const patientId = this.patientId();
     const hospitalId = this.hospitalId();
     const reason = this.reason().trim();

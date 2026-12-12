@@ -1,6 +1,6 @@
 import { LabValuePipe, LabRangePipe } from '../../../shared/pipes/lab-value.pipe';
 import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
-import { CommonModule, DatePipe } from '@angular/common';
+import { CommonModule } from '@angular/common';
 import { CfaPipe } from '../../../shared/pipes/cfa.pipe';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
@@ -14,6 +14,7 @@ import {
   ProxyResponse,
 } from '../../../services/patient-portal.service';
 import { EnumLabelPipe } from '../../../shared/pipes/enum-label.pipe';
+import { DateTimePipe } from '../../../shared/pipes/date-time.pipe';
 import { ServerTimePipe } from '../../../shared/pipes/server-time.pipe';
 import { refusalReason } from '../../../shared/refusal-reason';
 import { LabResultPager } from '../../lab-result-pager';
@@ -62,7 +63,7 @@ function normalizeScopes(csv: string | null | undefined): Set<string> {
     ClockTimePipe,
     ServerTimePipe,
     CommonModule,
-    DatePipe,
+    DateTimePipe,
     RouterLink,
     EnumLabelPipe,
     TranslateModule,
