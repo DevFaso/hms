@@ -389,6 +389,7 @@ export class PrescriptionsComponent implements OnInit {
       this.staffMembers.set([]);
       return;
     }
+    const hospitalId = this.roleContext.effectiveHospitalIdForRequest();
     this.staffService
       .list()
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -397,10 +398,14 @@ export class PrescriptionsComponent implements OnInit {
         // refuses an order written under a colleague's name, nurse or not
         // (QA D84, D176). Offering the whole team only led to that refusal.
         next: (s) => {
+          if (this.roleContext.effectiveHospitalIdForRequest() !== hospitalId) return;
           const me = this.auth.getUserProfile()?.id;
-          this.staffMembers.set(
-            (s ?? []).filter((m) => isClinicalProvider(m) && !!me && m.userId === me),
-          );
+          const own = (s ?? []).filter((m) => isClinicalProvider(m) && !!me && m.userId === me);
+          this.staffMembers.set(own);
+          // The form may already be open when the staff request returns.
+          if (this.showModal() && !this.editing() && !this.form.staffId && own.length === 1) {
+            this.form.staffId = own[0].id;
+          }
         },
         // Said out loud rather than rendered as an empty dropdown: a
         // prescriber who cannot find their own name would otherwise assume
@@ -813,6 +818,7 @@ export class PrescriptionsComponent implements OnInit {
   }
 
   selectPatient(p: PatientResponse): void {
+    if (this.form.patientId !== p.id) this.form.encounterId = undefined;
     this.selectedPatient.set(p);
     this.form.patientId = p.id;
     this.patientDropdownOpen.set(false);
@@ -821,6 +827,7 @@ export class PrescriptionsComponent implements OnInit {
   }
 
   clearPatient(): void {
+    this.encounterRequestId++;
     this.selectedPatient.set(null);
     this.form.patientId = '';
     this.patientQuery.set('');
@@ -832,28 +839,46 @@ export class PrescriptionsComponent implements OnInit {
   private requestedEncounterId: string | null = null;
 
   /** QA D177: the encounters a prescription may be linked to, newest first. */
+  private encounterRequestId = 0;
+
   private loadPatientEncounters(patientId: string): void {
+    const requestId = ++this.encounterRequestId;
     this.patientEncounters.set([]);
-    const hospitalId = this.roleContext.activeHospitalId ?? undefined;
+    const hospitalId = this.roleContext.effectiveHospitalIdForRequest() ?? undefined;
     this.encounterService.list({ patientId, hospitalId }).subscribe({
       next: (list) => {
-        if (this.form.patientId !== patientId) return;
-        this.patientEncounters.set(
+        if (
+          this.encounterRequestId !== requestId ||
+          this.form.patientId !== patientId ||
+          (this.roleContext.effectiveHospitalIdForRequest() ?? undefined) !== hospitalId
+        )
+          return;
+        const open =
           // QA D739 (r10 re-test 3): a completed or cancelled encounter
           // cannot take a new order (the server refuses it), so it is not
           // offered. An edit keeps its own encounter as "linked encounter".
           list
             .filter((e) => !isClosedEncounterStatus(e.status))
-            .sort((a, b) => (b.encounterDate ?? '').localeCompare(a.encounterDate ?? '')),
-        );
-        const requested = takeRequestedEncounter(
-          this.requestedEncounterId,
-          this.patientEncounters(),
-        );
+            .sort((a, b) => (b.encounterDate ?? '').localeCompare(a.encounterDate ?? ''));
+        this.patientEncounters.set(open);
+        // QA r97 (R97-05): the visit the link named is chosen first, once, when the patient has it open.
+        const requested = takeRequestedEncounter(this.requestedEncounterId, open);
         this.requestedEncounterId = null;
         if (requested) this.form.encounterId = requested;
+        // Do not guess between concurrent visits or overwrite an explicit selection.
+        if (!this.editing() && !this.form.encounterId && open.length === 1) {
+          this.form.encounterId = open[0].id;
+        }
       },
-      error: () => this.patientEncounters.set([]),
+      error: () => {
+        if (
+          this.encounterRequestId === requestId &&
+          this.form.patientId === patientId &&
+          (this.roleContext.effectiveHospitalIdForRequest() ?? undefined) === hospitalId
+        ) {
+          this.patientEncounters.set([]);
+        }
+      },
     });
   }
 
@@ -890,6 +915,7 @@ export class PrescriptionsComponent implements OnInit {
   }
 
   openCreate(): void {
+    this.encounterRequestId++;
     this.resetWordingAnswer();
     this.frequencyBeforeEdit = undefined;
     this.frequencyStored = '';

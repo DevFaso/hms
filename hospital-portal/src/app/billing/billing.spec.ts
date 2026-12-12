@@ -189,6 +189,29 @@ describe('BillingComponent', () => {
     expect(billingSpy.searchInvoices.calls.mostRecent().args[0].statuses).toEqual(['CANCELLED']);
   });
 
+  it('opens the existing issue flow for a draft without issuing before confirmation', () => {
+    const invoice = mockInvoice({ status: 'DRAFT' });
+    component.selectedInvoice.set(invoice);
+    fixture.detectChanges();
+    (fixture.nativeElement as HTMLElement)
+      .querySelector<HTMLButtonElement>('[data-testid="issue-draft-invoice"]')!
+      .click();
+    expect(component.showModal()).toBeTrue();
+    expect(component.form.status).toBe('SENT');
+    expect(component.editingId()).toBe(invoice.id);
+    expect(billingSpy.updateInvoice).not.toHaveBeenCalled();
+  });
+
+  it('refuses the draft issue shortcut without permission or for an issued invoice', () => {
+    const permission = spyOnProperty(component, 'canEdit', 'get').and.returnValue(false);
+    component.openIssue(mockInvoice({ status: 'DRAFT' }));
+    expect(component.showModal()).toBeFalse();
+    permission.and.returnValue(true);
+    component.openIssue(mockInvoice({ status: 'SENT' }));
+    expect(component.showModal()).toBeFalse();
+    expect(billingSpy.updateInvoice).not.toHaveBeenCalled();
+  });
+
   it('does not present a failed draft count as zero', () => {
     billingSpy.countDraftInvoices.and.returnValue(throwError(() => new Error('offline')));
     fixture.detectChanges();

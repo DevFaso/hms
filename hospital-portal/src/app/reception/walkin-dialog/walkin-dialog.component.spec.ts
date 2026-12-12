@@ -8,7 +8,7 @@ import { PatientService } from '../../services/patient.service';
 import { StaffService } from '../../services/staff.service';
 import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
 describe('WalkInDialogComponent', () => {
   let component: WalkInDialogComponent;
@@ -17,7 +17,7 @@ describe('WalkInDialogComponent', () => {
   const mockPatientService = { list: (_hospitalId?: string, _q?: string) => of([]) };
   const mockStaffService = { list: () => of([]) };
   /** The request scope (X-Hospital-Id): the chip's hospital for a super-admin. */
-  let requestScope = 'h1';
+  let requestScope: string | null = 'h1';
   const mockRoleCtx = { activeHospitalId: 'h1', effectiveHospitalIdForRequest: () => requestScope };
   const mockToastService = {
     success: jasmine.createSpy('success'),
@@ -189,6 +189,116 @@ describe('WalkInDialogComponent', () => {
       .forEach((r) => r.flush('nope', { status: 500, statusText: 'Server Error' }));
 
     expect(component.departments()).toEqual([]);
+  });
+
+  it('offers only departments represented by clinical providers', () => {
+    component.allStaff.set([
+      { id: 's1', name: 'Clinician', departmentId: 'clinical', hospitalId: 'h1' } as never,
+    ]);
+    TestBed.inject(HttpTestingController)
+      .expectOne('/departments')
+      .flush([
+        { id: 'clinical', name: 'Clinical service' },
+        { id: 'admin', name: 'Administration' },
+        { id: 'pharmacy', name: 'Pharmacy' },
+      ]);
+    expect(component.departments()).toEqual([{ id: 'clinical', name: 'Clinical service' }]);
+  });
+
+  it('offers the full list with a notice when the staff lookup fails', () => {
+    spyOn(mockStaffService, 'list').and.returnValue(throwError(() => new Error('unavailable')));
+    component.ngOnInit();
+    TestBed.inject(HttpTestingController)
+      .match('/departments')
+      .forEach((req) =>
+        req.flush([
+          { id: 'emergency', name: 'Emergency' },
+          { id: 'admin', name: 'Administration' },
+        ]),
+      );
+    fixture.detectChanges();
+    expect(component.departments().map((department) => department.id)).toEqual([
+      'emergency',
+      'admin',
+    ]);
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="walkin-all-departments-hint"]'),
+    ).not.toBeNull();
+  });
+
+  it('does not discard providers when there is no selected hospital', () => {
+    requestScope = null;
+    component.allStaff.set([
+      { id: 's1', name: 'Clinician', departmentId: 'clinical', hospitalId: 'h1' } as never,
+    ]);
+    TestBed.inject(HttpTestingController)
+      .expectOne('/departments')
+      .flush([
+        { id: 'clinical', name: 'Clinical service' },
+        { id: 'admin', name: 'Administration' },
+      ]);
+    expect(component.departments()).toEqual([{ id: 'clinical', name: 'Clinical service' }]);
+  });
+
+  it('retains the selected department and makes an unstaffed emergency service reachable', () => {
+    component.allStaff.set([
+      { id: 's1', name: 'Clinician', departmentId: 'clinical', hospitalId: 'h1' } as never,
+    ]);
+    TestBed.inject(HttpTestingController)
+      .expectOne('/departments')
+      .flush([
+        { id: 'clinical', name: 'Clinical service' },
+        { id: 'chosen', name: 'Previously selected' },
+        { id: 'emergency', name: 'Emergency' },
+      ]);
+    component.departmentId.set('chosen');
+    fixture.detectChanges();
+    expect(component.departments().map((department) => department.id)).toEqual([
+      'clinical',
+      'chosen',
+    ]);
+    fixture.nativeElement.querySelector('[data-testid="walkin-show-all-departments"]').click();
+    fixture.detectChanges();
+    expect(component.departments().map((department) => department.id)).toEqual([
+      'clinical',
+      'chosen',
+      'emergency',
+    ]);
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="walkin-all-departments-hint"]'),
+    ).not.toBeNull();
+  });
+
+  it('retains the provider’s prefilled department while the department list is unavailable', () => {
+    component.selectStaff({
+      id: 's1',
+      name: 'Clinician',
+      departmentId: 'clinical',
+      departmentName: 'Clinical service',
+    } as never);
+    expect(component.departments()).toEqual([{ id: 'clinical', name: 'Clinical service' }]);
+    expect(component.departmentId()).toBe('clinical');
+  });
+
+  it('keeps a fallback selection visible when the staff lookup completes later', () => {
+    TestBed.inject(HttpTestingController)
+      .expectOne('/departments')
+      .flush([
+        { id: 'clinical', name: 'Clinical service' },
+        { id: 'emergency', name: 'Emergency' },
+      ]);
+    component.departmentId.set('emergency');
+    component.allStaff.set([
+      { id: 's1', name: 'Clinician', departmentId: 'clinical', hospitalId: 'h1' } as never,
+    ]);
+    fixture.detectChanges();
+    expect(component.departments().map((department) => department.id)).toEqual([
+      'clinical',
+      'emergency',
+    ]);
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="walkin-all-departments-hint"]'),
+    ).not.toBeNull();
   });
 
   it('QA D944: the "Motif principal" travels as the chief complaint', () => {
