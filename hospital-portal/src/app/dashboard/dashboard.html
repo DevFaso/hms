@@ -2497,7 +2497,7 @@
        ⑦ QUALITY MANAGER DASHBOARD
        ══════════════════════════════════════════ -->
   @if (!loading() && activeView() === 'quality-manager') {
-    <section class="stat-strip">
+    <section class="stat-strip quality-stats" data-testid="quality-stat-strip">
       @for (card of qualityManagerStatCards(); track card.key) {
         <a class="stat-card" [routerLink]="card.route ?? null">
           <div class="stat-icon-wrap" [style.background]="card.bgColor">
