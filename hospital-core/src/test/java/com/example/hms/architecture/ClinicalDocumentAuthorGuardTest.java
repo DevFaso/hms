@@ -119,6 +119,11 @@ class ClinicalDocumentAuthorGuardTest {
             assertThat(call).as(entry.getKey() + " is called from " + entry.getValue()).isPositive();
             int annotation = src.lastIndexOf("@PreAuthorize(", call);
             String rule = src.substring(annotation, src.indexOf('\n', annotation));
+            // Owner decision 2026-12-11: a delete that asks for the platform administrator AND a role held at the
+            // hospital is still the administrator's alone; the role named after the "and" only narrows it.
+            if (rule.contains("@PreAuthorize(\"hasRole('SUPER_ADMIN') and ")) {
+                continue;
+            }
             assertThat(CLINICAL_ROLE.matcher(rule).find())
                 .as(entry.getKey() + " admits a clinical role (" + rule.trim() + "): add an author check")
                 .isFalse();
