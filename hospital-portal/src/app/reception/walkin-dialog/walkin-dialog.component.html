@@ -171,6 +171,25 @@
           <option [value]="d.id">{{ d.name }}</option>
         }
       </select>
+      @if (departmentsFallback() || showAllDepartments()) {
+        <p class="field-hint" data-testid="walkin-all-departments-hint">
+          {{ 'RECEPTION.WALKIN_ALL_SERVICES_HINT' | translate }}
+        </p>
+      } @else if (selectedOutsideClinical()) {
+        <p class="field-hint" data-testid="walkin-all-departments-hint">
+          {{ 'RECEPTION.WALKIN_SELECTED_SERVICE_HINT' | translate }}
+        </p>
+      }
+      @if (canShowAllDepartments()) {
+        <button
+          type="button"
+          class="btn-secondary btn-sm"
+          data-testid="walkin-show-all-departments"
+          (click)="showAllDepartments.set(true)"
+        >
+          {{ 'RECEPTION.WALKIN_SHOW_ALL_SERVICES' | translate }}
+        </button>
+      }
     </div>
 
     <!-- Encounter Type -->
