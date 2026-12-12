@@ -245,6 +245,7 @@ public class PatientServiceImpl implements PatientService {
     private final PatientAddressHistoryRecorder addressHistoryRecorder;
     private final PhoneVerificationService phoneVerificationService;
     private final PatientMapper patientMapper;
+    private final PatientPrimaryPhoneService primaryPhone;
     private final MessageSource messageSource;
     private final UserRepository userRepository;
     private final PatientHospitalRegistrationRepository registrationRepository;
@@ -483,6 +484,7 @@ public class PatientServiceImpl implements PatientService {
         String storedConditions = patient.getChronicConditions();
         String storedBloodType = patient.getBloodType();
         String storedAllergies = patient.getAllergies();
+        // The mapper leaves the primary phone alone: it is written below, with the account (D-SMS-1).
         patientMapper.updatePatientFromDto(dto, patient, user);
         if (!writesClinicalFields()) {
             patient.setMedicalHistorySummary(storedHistory);
@@ -492,8 +494,12 @@ public class PatientServiceImpl implements PatientService {
             patient.setAllergies(storedAllergies);
         }
         UUID phoneHospitalId = dto.getHospitalId() != null ? dto.getHospitalId() : patient.getHospitalId();
-        normalizePhones(patient, phoneHospitalId == null ? null
-            : hospitalRepository.findById(phoneHospitalId).orElse(null));
+        Hospital phoneHospital = phoneHospitalId == null ? null
+            : hospitalRepository.findById(phoneHospitalId).orElse(null);
+        String phoneCountry = phoneHospital == null ? null : phoneHospital.getCountry();
+        normalizeOtherPhones(patient, phoneCountry);
+        PatientPrimaryPhoneService.AccountSync accountSync = primaryPhone.writeByStaff(patient,
+            normalizePhone(dto.getPhoneNumberPrimary(), phoneCountry, FIELD_PHONE_PRIMARY));
         addressHistoryRecorder.recordIfMoved(patient, before);
         Patient updatedPatient = patientRepository.save(patient);
         completeNationalUniqueId(updatedPatient, identityChange, phoneHospitalId);
@@ -501,7 +507,7 @@ public class PatientServiceImpl implements PatientService {
         // opts out of the generic write audit on the strength of this row).
         auditPatientUpdate(updatedPatient, phoneHospitalId, "Patient demographics replaced");
 
-        return chartDto(updatedPatient, dto.getHospitalId());
+        return withAccountPhoneSync(chartDto(updatedPatient, dto.getHospitalId()), accountSync);
     }
 
     @Override
@@ -525,7 +531,7 @@ public class PatientServiceImpl implements PatientService {
             request.isAllowNationalUniqueIdDuplicate(), request.getNationalUniqueIdDuplicateReason());
 
         patchIdentity(patient, request);
-        patchContacts(patient, request, country);
+        PatientPrimaryPhoneService.AccountSync accountSync = patchContacts(patient, request, country);
         patchAddress(patient, request, before);
         patchCareFields(patient, request, country);
 
@@ -548,7 +554,8 @@ public class PatientServiceImpl implements PatientService {
 
         // The caller's hospital's view (its MRN, its sharing opt-out), not the
         // patient's first hospital: the chart merges this answer.
-        return chartDto(patient, hospitalId != null ? hospitalId : patient.getHospitalId());
+        return withAccountPhoneSync(chartDto(patient, hospitalId != null ? hospitalId : patient.getHospitalId()),
+            accountSync);
     }
 
     /** QA D926: the identity the desk corrects. A required field sent blank is refused rather than cleared. */
@@ -580,7 +587,9 @@ public class PatientServiceImpl implements PatientService {
     }
 
     /** Phones (stored by the facility rule, QA D942) and the e-mail (unique to one record, D113). */
-    private void patchContacts(Patient patient, PatientProfileUpdateRequestDTO request, String country) {
+    private PatientPrimaryPhoneService.AccountSync patchContacts(Patient patient,
+                                                                 PatientProfileUpdateRequestDTO request, String country) {
+        PatientPrimaryPhoneService.AccountSync accountSync = PatientPrimaryPhoneService.AccountSync.NOT_ATTEMPTED;
         if (request.getPhoneNumberPrimary() != null) {
             String phone = normalizePhone(request.getPhoneNumberPrimary(), country, FIELD_PHONE_PRIMARY);
             if (phone == null) {
@@ -588,7 +597,8 @@ public class PatientServiceImpl implements PatientService {
             }
             // A number is not unique to one record: a child is registered with
             // the mother's phone (the database has no unique constraint on it).
-            patient.setPhoneNumberPrimary(phone);
+            // D-SMS-1: the linked sign-in account follows, or the desk is told why it did not.
+            accountSync = primaryPhone.writeByStaff(patient, phone);
         }
         if (request.getPhoneNumberSecondary() != null) {
             patient.setPhoneNumberSecondary(normalizePhone(request.getPhoneNumberSecondary(), country, FIELD_PHONE_SECONDARY));
@@ -603,6 +613,17 @@ public class PatientServiceImpl implements PatientService {
             }
             patient.setEmail(email);
         }
+        return accountSync;
+    }
+
+    /** D-SMS-1: says on the answer whether the sign-in account took the number the desk just wrote. */
+    private static PatientResponseDTO withAccountPhoneSync(PatientResponseDTO answer,
+                                                           PatientPrimaryPhoneService.AccountSync accountSync) {
+        if (answer != null && accountSync != PatientPrimaryPhoneService.AccountSync.NOT_ATTEMPTED) {
+            answer.setAccountPhoneSynced(accountSync.consistent());
+            answer.setAccountPhoneSyncIssue(accountSync.consistent() ? null : accountSync.name());
+        }
+        return answer;
     }
 
     /** The address parts; any one sent rebuilds the mailing address and records a move. */
@@ -766,7 +787,14 @@ public class PatientServiceImpl implements PatientService {
     /** Stores every number of a new or edited record in its canonical form (QA D942). */
     private static void normalizePhones(Patient patient, Hospital hospital) {
         String country = hospital == null ? null : hospital.getCountry();
-        patient.setPhoneNumberPrimary(normalizePhone(patient.getPhoneNumberPrimary(), country, FIELD_PHONE_PRIMARY));
+        // Only records being created come here: the account is created beside them by the registration.
+        PatientPrimaryPhoneService.onNewRecord(patient,
+            normalizePhone(patient.getPhoneNumberPrimary(), country, FIELD_PHONE_PRIMARY));
+        normalizeOtherPhones(patient, country);
+    }
+
+    /** The secondary and the emergency-contact numbers, which no sign-in account carries. */
+    private static void normalizeOtherPhones(Patient patient, String country) {
         patient.setPhoneNumberSecondary(normalizePhone(patient.getPhoneNumberSecondary(), country, FIELD_PHONE_SECONDARY));
         patient.setEmergencyContactPhone(
             normalizePhone(patient.getEmergencyContactPhone(), country, FIELD_EMERGENCY_PHONE));

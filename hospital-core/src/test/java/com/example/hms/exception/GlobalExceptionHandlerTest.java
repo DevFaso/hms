@@ -844,6 +844,44 @@ class GlobalExceptionHandlerTest {
                 .isEqualTo("Cet enregistrement existe déjà.");
         }
 
+        @org.junit.jupiter.params.ParameterizedTest(name = "{0} -> {1}")
+        @org.junit.jupiter.params.provider.CsvSource({
+            "uq_user_phone_e164_bidx, phoneNumber, Ce numéro est déjà utilisé par un autre compte.",
+            "users_phone_number_key, phoneNumber, Ce numéro est déjà utilisé par un autre compte.",
+            "uq_user_email_bidx, email, Cette adresse e-mail est déjà utilisée.",
+            "uq_user_email, email, Cette adresse e-mail est déjà utilisée."})
+        @DisplayName("D-SMS-2: an account's phone or e-mail already on another account is a field error, in words")
+        void takenAccountIdentifierIsAFieldError(String index, String field, String message) {
+            var ex = new org.springframework.dao.DataIntegrityViolationException("x", new RuntimeException(
+                "ERROR: duplicate key value violates unique constraint \"" + index + "\"\n"
+                    + "  Detail: Key (phone_e164_bidx)=(k1.AbCdEf) already exists."));
+
+            ResponseEntity<Object> response = handler.handleDataIntegrityViolation(ex, request);
+
+            assertThat(response.getStatusCode().value()).isEqualTo(400);
+            assertThat(messageOf(response)).isEqualTo(message);
+            assertThat(response.getBody()).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+                .containsEntry("field", field)
+                .containsEntry("fieldErrors", Map.of(field, message));
+            // Nothing of the row, the index or the other account reaches the caller.
+            assertThat(String.valueOf(response.getBody())).doesNotContain("bidx", "AbCdEf", "uq_user", "users_");
+        }
+
+        @Test
+        @DisplayName("D-SMS-2: only the whole index name counts; any other unique index keeps the general answer")
+        void otherUniqueIndexesKeepTheGeneralAnswer() {
+            for (String other : java.util.List.of("uq_user_email_bidx_v2", "xuq_user_email", "uq_patient_phone",
+                    "uq_user_username")) {
+                assertThat(GlobalExceptionHandler.takenAccountIdentifier(
+                    "duplicate key value violates unique constraint \"" + other + "\"")).as(other).isNull();
+                var ex = new org.springframework.dao.DataIntegrityViolationException("x",
+                    new RuntimeException("duplicate key value violates unique constraint \"" + other + "\""));
+                assertThat(messageOf(handler.handleDataIntegrityViolation(ex, request)))
+                    .isEqualTo("Cet enregistrement existe déjà.");
+            }
+            assertThat(GlobalExceptionHandler.takenAccountIdentifier(null)).isNull();
+        }
+
         @Test
         @DisplayName("access denied is answered in French")
         void accessDeniedInFrench() {

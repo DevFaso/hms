@@ -71,6 +71,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 class UserServiceImplTest {
 
     @Mock private UserRepository userRepository;
+    @Mock private PatientPrimaryPhoneService primaryPhone;
     @Mock private RoleRepository roleRepository;
     @Mock private UserRoleRepository userRoleRepository;
     @Mock private UserMapper userMapper;
@@ -1461,6 +1462,37 @@ class UserServiceImplTest {
                     .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
                     .extracting("field").isEqualTo(field);
             verify(userRepository, never()).save(any(User.class));
+        }
+
+        @Test
+        @DisplayName("D-SMS-2: a phone another account holds is refused on its field, and nothing is saved")
+        void aPhoneOnAnotherAccountIsRefusedOnItsField() {
+            org.mockito.Mockito.lenient().when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+            when(userRepository.existsByPhoneNumberInAndIdNot(
+                    org.mockito.ArgumentMatchers.argThat(forms -> forms != null && forms.contains("+22670202020")),
+                    org.mockito.ArgumentMatchers.eq(userId))).thenReturn(true);
+            UpdateUserRequestDTO dto = new UpdateUserRequestDTO();
+            dto.setPhoneNumber("70 20 20 20");
+
+            assertThatThrownBy(() -> userService.updateUser(userId, dto))
+                    .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                    .extracting("field").isEqualTo("phoneNumber");
+            assertThat(user.getPhoneNumber()).isEqualTo("+1-555-0100");
+            verify(userRepository, never()).save(any(User.class));
+            verify(primaryPhone, never()).followAccount(any(), any());
+        }
+
+        @Test
+        @DisplayName("D-SMS-1: a changed account phone takes the linked patient record with it")
+        void aChangedPhoneMovesTheLinkedPatientRecord() {
+            stubHappyPath();
+            UpdateUserRequestDTO dto = new UpdateUserRequestDTO();
+            dto.setPhoneNumber("70 20 20 20");
+
+            userService.updateUser(userId, dto);
+
+            assertThat(user.getPhoneNumber()).isEqualTo("+22670202020");
+            verify(primaryPhone).followAccount(user, "+1-555-0100");
         }
 
         @ParameterizedTest(name = "phone \"{0}\" -> {1}")

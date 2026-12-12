@@ -191,7 +191,6 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
     );
     private static final DateTimeFormatter DATE_FORMAT_DD_MM_YYYY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final DateTimeFormatter DATE_FORMAT_MM_DD_YYYY = DateTimeFormatter.ofPattern("MM/dd/yyyy");
-    private static final DateTimeFormatter TS = DateTimeFormatter.ofPattern("yyyyMMddHHmm");
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final List<DateTimeFormatter> SUPPORTED_DATE_FORMATS = List.of(
         DateTimeFormatter.ISO_LOCAL_DATE,
@@ -2834,24 +2833,11 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
     }
 
     private String generateAssignCode(User user, Hospital hospital) {
-        String hospitalCode = (hospital != null && hospital.getCode() != null && !hospital.getCode().isBlank())
-            ? hospital.getCode().toUpperCase()
-            : GLOBAL_SCOPE;
-
-        String f = (user.getFirstName() != null && !user.getFirstName().isBlank())
-            ? user.getFirstName().trim().substring(0, 1).toUpperCase()
-            : "X";
-        String l = (user.getLastName() != null && !user.getLastName().isBlank())
-            ? user.getLastName().trim().substring(0, 1).toUpperCase()
-            : "X";
-        String initials = f + l;
-
-        // add timestamp + small random to reduce collision probability
-        String timestamp = TS.format(java.time.LocalDateTime.now());
-        String rand = UUID.randomUUID().toString().replace("-", "").substring(0, 4).toUpperCase();
-
-        // Example: HSP1-TN-20250818XXXX-ABCD
-        return hospitalCode + "-" + initials + "-" + timestamp + "-" + rand;
+        // The minute and a small random part reduce the collision probability. D-SMS-5: digits and
+        // capitals only (AssignmentCodes), because the activation SMS carries this reference in its link.
+        String rand = UUID.randomUUID().toString().replace("-", "").substring(0, 4);
+        return com.example.hms.utility.AssignmentCodes.generate(hospital != null ? hospital.getCode() : null,
+            GLOBAL_SCOPE, user.getFirstName(), user.getLastName(), java.time.LocalDateTime.now(), rand);
     }
 
     private String generateConfirmationCode() {

@@ -317,6 +317,7 @@ public class PatientMapper {
         if (dto == null) return null;
         Patient patient = new Patient();
         mapCommonFields(dto, patient);
+        com.example.hms.service.PatientPrimaryPhoneService.onNewRecord(patient, dto.getPhoneNumberPrimary());
         patient.setUser(user);
         return patient;
     }
@@ -341,7 +342,8 @@ public class PatientMapper {
         patient.setZipCode(dto.getZipCode());
         patient.setCountry(dto.getCountry());
         patient.setEthnicity(dto.getEthnicity());
-        patient.setPhoneNumberPrimary(dto.getPhoneNumberPrimary());
+        // Not the primary phone: a new record takes it in toPatient, an existing one through
+        // PatientPrimaryPhoneService, which moves the linked sign-in account with it (D-SMS-1).
         patient.setPhoneNumberSecondary(dto.getPhoneNumberSecondary());
         patient.setEmail(dto.getEmail());
         patient.setEmergencyContactName(dto.getEmergencyContactName());

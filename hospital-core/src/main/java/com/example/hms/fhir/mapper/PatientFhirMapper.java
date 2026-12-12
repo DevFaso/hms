@@ -292,7 +292,8 @@ public class PatientFhirMapper {
         String home = firstTelecom(src, ContactPoint.ContactPointSystem.PHONE, ContactPoint.ContactPointUse.HOME);
         String email = firstTelecom(src, ContactPoint.ContactPointSystem.EMAIL, null);
         // QA D1211 (round 23): a FHIR client writes the same phone rule as the desk.
-        if (mobile != null) out.setPhoneNumberPrimary(requirePhone(mobile));
+        // D-SMS-1: the record only. A FHIR client never moves a sign-in phone.
+        if (mobile != null) com.example.hms.service.PatientPrimaryPhoneService.writeRecordOnly(out, requirePhone(mobile));
         if (home != null) out.setPhoneNumberSecondary(requirePhone(home));
         if (email != null) out.setEmail(email);
     }

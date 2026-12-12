@@ -79,6 +79,7 @@ import java.util.stream.Collectors;
 public class UserServiceImpl implements UserService {
     /** Request properties a refusal names (QA D1352 class, round 30). */
     private static final String FIELD_EMAIL = "email";
+    private static final String FIELD_PHONE_NUMBER = "phoneNumber";
     private static final String FIELD_USERNAME = "username";
 
 
@@ -112,6 +113,7 @@ public class UserServiceImpl implements UserService {
     private final PasswordHistoryService passwordHistoryService;
     private final StaffRepository staffRepository;
     private final PatientRepository patientRepository;
+    private final PatientPrimaryPhoneService primaryPhone;
     private final PatientHospitalRegistrationRepository patientHospitalRegistrationRepository;
     private final UserAccountAccess accountAccess;
     /** Role/facility compatibility (provider plan §3.2), checked before anything is saved. */
@@ -932,7 +934,7 @@ public class UserServiceImpl implements UserService {
                 raw, com.example.hms.utility.PhoneNumbers.callingCodeForCountry(country));
         if (e164 == null) {
             // QA D1299: the refused number is named, so the form marks it.
-            throw new com.example.hms.exception.FieldBusinessException("phoneNumber", "adminSignup.phoneNumber.invalid");
+            throw new com.example.hms.exception.FieldBusinessException(FIELD_PHONE_NUMBER, "adminSignup.phoneNumber.invalid");
         }
         return e164;
     }
@@ -2132,6 +2134,24 @@ public class UserServiceImpl implements UserService {
         }
     }
 
+    /**
+     * D-SMS-2: a number another account holds is refused on its field, in words (it used to reach the unique
+     * index and come back as a generic data-constraint 400), never saying whose it is. D-SMS-1: the patient
+     * record linked to this account follows when it carried the previous number.
+     */
+    private void applyPhone(User user, String phone) {
+        String previous = user.getPhoneNumber();
+        if (phone == null || phone.equals(previous)) {
+            return;
+        }
+        if (userRepository.existsByPhoneNumberInAndIdNot(
+                com.example.hms.utility.PhoneNumbers.accountLookupForms(phone), user.getId())) {
+            throw new com.example.hms.exception.FieldBusinessException(FIELD_PHONE_NUMBER, "user.update.phone.taken");
+        }
+        user.setPhoneNumber(phone);
+        primaryPhone.followAccount(user, previous);
+    }
+
     private static void requireNotBlankWhenSent(String value, String field, String messageKey) {
         if (value != null && value.isBlank()) {
             throw new com.example.hms.exception.FieldBusinessException(field, messageKey);
@@ -2181,7 +2201,7 @@ public class UserServiceImpl implements UserService {
         // Normalised only when it changed: the edit dialog sends the stored
         // phone back, and a legacy value toE164 refuses must not block an edit.
         if (hasText(dto.getPhoneNumber()) && !dto.getPhoneNumber().trim().equals(user.getPhoneNumber())) {
-            user.setPhoneNumber(normalizePhone(dto.getPhoneNumber(), activeHospitalFromContext()));
+            applyPhone(user, normalizePhone(dto.getPhoneNumber(), activeHospitalFromContext()));
         }
         if (dto.getActive() != null) {
             // QA D902: switching off an account that holds the last live

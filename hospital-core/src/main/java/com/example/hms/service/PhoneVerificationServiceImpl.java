@@ -79,7 +79,7 @@ public class PhoneVerificationServiceImpl implements PhoneVerificationService {
         AuditEventLogService auditService,
         MessageSource messageSource,
         @Value("${app.ikoddi.country-number-code:226}") String defaultCountryNumberCode,
-        @Value("${app.ikoddi.otp-ttl-seconds:300}") long otpTtlSeconds,
+        @Value("${app.ikoddi.otp-ttl-seconds:900}") long otpTtlSeconds,
         Clock clock
     ) {
         this.challengeRepository = challengeRepository;

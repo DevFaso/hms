@@ -26,7 +26,6 @@ import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.util.Base64;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
@@ -59,7 +58,7 @@ public class PasswordResetServiceImpl implements PasswordResetService {
     @Value("${app.frontend.base-url}")
     private String frontendBaseUrl;
 
-    private static final int TOKEN_BYTES = 32; // 256-bit entropy
+    private static final int TOKEN_BYTES = com.example.hms.utility.LinkTokens.TOKEN_BYTES; // 256-bit entropy
     /** QA D2051: one message for an unknown, expired or already used reset link. */
     public static final String TOKEN_INVALID = "passwordReset.token.invalid";
     /** QA D787: a phone number as typed: digits, an optional leading +, spaces, dots, dashes, brackets. */
@@ -277,7 +276,7 @@ public class PasswordResetServiceImpl implements PasswordResetService {
         // Enforce "one active token per user"
         tokenRepository.deleteByUser_IdAndConsumedAtIsNull(user.getId());
 
-        // Generate raw token (Base64url, no padding) and store only its SHA-256 hash
+        // Generate raw token (digits and letters only, LinkTokens) and store only its SHA-256 hash
         String rawToken = generateRawToken();
         String tokenHash = sha256Hex(rawToken);
 
@@ -428,14 +427,15 @@ public class PasswordResetServiceImpl implements PasswordResetService {
             .build());
     }
 
-    private static String generateRawToken() {
+    static String generateRawToken() {
         byte[] bytes = new byte[TOKEN_BYTES];
         try {
             SecureRandom.getInstanceStrong().nextBytes(bytes);
         } catch (java.security.NoSuchAlgorithmException | RuntimeException e) {
             FALLBACK_RANDOM.nextBytes(bytes);
         }
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        // D-SMS-5: digits and letters only, so the link survives an SMS as it does an e-mail.
+        return com.example.hms.utility.LinkTokens.encode(bytes);
     }
 
     private static String sha256Hex(String raw) {

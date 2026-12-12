@@ -1,0 +1,200 @@
+package com.example.hms.service;
+
+import com.example.hms.enums.AuditEventType;
+import com.example.hms.enums.AuditStatus;
+import com.example.hms.model.Patient;
+import com.example.hms.model.User;
+import com.example.hms.payload.dto.AuditEventRequestDTO;
+import com.example.hms.repository.PatientRepository;
+import com.example.hms.repository.UserRepository;
+import com.example.hms.utility.PhoneNumbers;
+import com.example.hms.utility.RoleValidator;
+import com.example.hms.utility.TransactionCallbacks;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+
+/**
+ * The one place a patient's primary phone is written (D-SMS-1, 2026-12-12).
+ *
+ * <p>A patient has two phone numbers that mean the same thing to the person: the primary phone of the record
+ * (clinical notices, the desk) and the phone of the linked sign-in account (activation codes, password-reset
+ * links, sign-in by phone). They were written by separate code, so a number corrected at the desk never reached
+ * the account and the activation SMS kept going to the old one. Every writer goes through this class
+ * ({@code PatientPrimaryPhoneWriterGuardTest} fails on a direct {@code setPhoneNumberPrimary}), and each entry
+ * point says which of the two numbers it moves:
+ *
+ * <ul>
+ *   <li>{@link #writeByStaff} — a desk or clinician edit of the record. The account follows in the same
+ *       transaction, unless it cannot: a number is not unique across records (a child carries the mother's)
+ *       but is unique across accounts, so when another account holds it the record is still saved, the account
+ *       keeps its number and the caller is told ({@link AccountSync#PHONE_ON_ANOTHER_ACCOUNT}). The account of a
+ *       member of staff who is also a patient is never moved from the patient record: its phone is an
+ *       administrator's to change, on the account.</li>
+ *   <li>{@link #writeRecordOnly} — a write with no proof that the caller holds the number and no staff
+ *       behind it (the patient's own profile and pre-check-in, a FHIR client). The record changes; the sign-in
+ *       phone moves only through the verified flow ({@code OwnAccountPhoneService}: a code sent to the new
+ *       number), which then writes the record with the same value.</li>
+ *   <li>{@link #onNewRecord} — a record being created; its account is created beside it by the registration.</li>
+ *   <li>{@link #followAccount} — the other direction: an administrator (or the holder, after the verified
+ *       flow) changed the account's phone. The record follows when it carried the account's previous number
+ *       or none; a record that deliberately carried another number (a parent's) keeps it.</li>
+ * </ul>
+ */
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class PatientPrimaryPhoneService {
+
+    /** What happened to the linked account's phone when staff wrote the record's. */
+    public enum AccountSync {
+        /** Nothing to do: the number did not change, was cleared, or the record has no live account. */
+        NOT_ATTEMPTED(true),
+        /** The account now carries the number (or already did). */
+        SYNCED(true),
+        /** Another account holds the number: the record is saved, the account keeps its own. */
+        PHONE_ON_ANOTHER_ACCOUNT(false),
+        /** The linked account belongs to a member of staff: its phone is changed on the account. */
+        STAFF_ACCOUNT(false),
+        /** The number cannot be written in international form, so it cannot be a sign-in phone. */
+        NOT_A_SIGN_IN_NUMBER(false);
+
+        private final boolean consistent;
+
+        AccountSync(boolean consistent) {
+            this.consistent = consistent;
+        }
+
+        /** False when the record and the account now carry different numbers and the desk must be told. */
+        public boolean consistent() {
+            return consistent;
+        }
+    }
+
+    private final UserRepository users;
+    private final PatientRepository patients;
+    private final PatientAccountLinkGuard accountLinkGuard;
+    private final PhoneVerificationService phoneVerification;
+    private final AuditEventLogService auditEventLogService;
+    private final RoleValidator roleValidator;
+
+    /**
+     * A staff edit: {@code phone}, already in the record's stored form ({@code PhoneNumbers.normalizeFacilityPhone}:
+     * international whenever the number can be placed), becomes the record's primary phone and, when it changed,
+     * the linked account's sign-in phone. Runs in the caller's transaction.
+     */
+    public AccountSync writeByStaff(Patient patient, String phone) {
+        String previous = patient.getPhoneNumberPrimary();
+        patient.setPhoneNumberPrimary(phone);
+        if (phone == null || phone.isBlank() || Objects.equals(previous, phone)) {
+            return AccountSync.NOT_ATTEMPTED;
+        }
+        User account = patient.getUser();
+        if (account == null || account.getId() == null || account.isDeleted()) {
+            return AccountSync.NOT_ATTEMPTED;
+        }
+        // A national number kept as its digits (a country the facility rule cannot place) is never given
+        // a calling code here: guessing one would sign the account in with a stranger's number.
+        String e164 = phone.startsWith("+") ? PhoneNumbers.toE164(phone, PhoneNumbers.DEFAULT_CALLING_CODE) : null;
+        if (e164 == null) {
+            return AccountSync.NOT_A_SIGN_IN_NUMBER;
+        }
+        String accountPrevious = account.getPhoneNumber();
+        if (e164.equals(accountPrevious)) {
+            return AccountSync.SYNCED;
+        }
+        if (accountLinkGuard.isStaffAccount(account)) {
+            return AccountSync.STAFF_ACCOUNT;
+        }
+        if (users.existsByPhoneNumberInAndIdNot(PhoneNumbers.accountLookupForms(e164), account.getId())) {
+            return AccountSync.PHONE_ON_ANOTHER_ACCOUNT;
+        }
+        // Through the entity: the setter drops the sign-in-by-phone proof of the old number, and the
+        // converter and the blind-index listener write the encrypted column and its unique entry.
+        account.setPhoneNumber(e164);
+        users.save(account);
+        recordAccountPhoneMoved(account.getId(), patient.getId(), accountPrevious);
+        return AccountSync.SYNCED;
+    }
+
+    /** A write that moves the record alone (see the class comment for who). */
+    public static void writeRecordOnly(Patient patient, String phone) {
+        patient.setPhoneNumberPrimary(phone);
+    }
+
+    /** The primary phone of a record that is being created. */
+    public static void onNewRecord(Patient patient, String phone) {
+        patient.setPhoneNumberPrimary(phone);
+    }
+
+    /**
+     * The account's phone was changed (already set on {@code account}); its patient record follows when it
+     * carried {@code previousAccountPhone} or no number at all. Runs in the caller's transaction.
+     */
+    public void followAccount(User account, String previousAccountPhone) {
+        String current = account.getPhoneNumber();
+        if (account.getId() == null || current == null || current.isBlank()) {
+            return;
+        }
+        List<UUID> recordIds = patients.findIdsByUserId(account.getId());
+        if (recordIds.isEmpty()) {
+            return;
+        }
+        Set<String> previousForms = previousAccountPhone == null || previousAccountPhone.isBlank()
+            ? Set.of() : PhoneNumbers.accountLookupForms(previousAccountPhone);
+        for (Patient patient : patients.findAllById(recordIds)) {
+            String recorded = patient.getPhoneNumberPrimary();
+            boolean carriedTheAccountNumber = recorded == null || recorded.isBlank()
+                || previousForms.contains(recorded);
+            if (carriedTheAccountNumber && !current.equals(recorded)) {
+                patient.setPhoneNumberPrimary(current);
+                patients.save(patient);
+            }
+        }
+    }
+
+    /**
+     * A sign-in phone moved by someone other than its holder is recorded and, once committed, said to the
+     * previous number (the notice the holder's own change already sends). Ids only: never a number.
+     */
+    private void recordAccountPhoneMoved(UUID accountId, UUID patientId, String previousPhone) {
+        UUID actorId = currentActor();
+        TransactionCallbacks.afterCommit(() -> {
+            try {
+                auditEventLogService.logEvent(AuditEventRequestDTO.builder()
+                    .userId(actorId)
+                    .eventType(AuditEventType.USER_UPDATE)
+                    .eventDescription("Sign-in phone updated from the patient record")
+                    .subjectUserId(accountId)
+                    .resourceId(accountId.toString())
+                    .entityType("USER")
+                    .status(AuditStatus.SUCCESS)
+                    .build());
+            } catch (RuntimeException ex) {
+                log.warn("Sign-in phone change of account {} (patient {}) not audited: {}", accountId, patientId,
+                    ex.getClass().getSimpleName());
+            }
+            if (previousPhone == null || previousPhone.isBlank()) {
+                return;
+            }
+            try {
+                phoneVerification.notifyPreviousNumber(previousPhone);
+            } catch (RuntimeException ex) {
+                log.warn("Previous number of account {} not told of the phone change: {}", accountId,
+                    ex.getClass().getSimpleName());
+            }
+        });
+    }
+
+    private UUID currentActor() {
+        try {
+            return roleValidator.getCurrentUserId();
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+}

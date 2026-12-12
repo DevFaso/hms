@@ -596,6 +596,68 @@ class FrontDeskRoundTripIT extends BaseIT {
     }
 
     @Test
+    @DisplayName("D-SMS-1: a phone corrected at the desk reaches the sign-in account, where the activation code and the reset link go")
+    void aCorrectedPhoneReachesTheSignInAccount() throws Exception {
+        UUID accountId = aicha.getUser().getId();
+        String before = userRepository.findById(accountId).orElseThrow().getPhoneNumber();
+
+        mockMvc.perform(patch(API + "/patients/{id}", aicha.getId()).contextPath(API)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"phoneNumberPrimary\":\"70 16 10 97\"}")
+                .with(asReceptionist()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.accountPhoneSynced").value(true))
+            .andExpect(jsonPath("$.accountPhoneSyncIssue").doesNotExist());
+
+        assertThat(before).isNotEqualTo("+22670161097");
+        assertThat(patientRepository.findById(aicha.getId()).orElseThrow().getPhoneNumberPrimary())
+            .isEqualTo("+22670161097");
+        User account = userRepository.findById(accountId).orElseThrow();
+        assertThat(account.getPhoneNumber()).isEqualTo("+22670161097");
+        // Found by the number, as the reset-by-SMS and the sign-in look it up (the unique entry followed).
+        assertThat(userRepository.findByPhoneNumber("+22670161097")).map(User::getId).contains(accountId);
+        assertThat(userRepository.findByPhoneNumber(before)).isEmpty();
+
+        // An edit that leaves the phone alone says nothing about the account.
+        mockMvc.perform(patch(API + "/patients/{id}", aicha.getId()).contextPath(API)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"city\":\"Koudougou\",\"phoneNumberPrimary\":\"70 16 10 97\"}")
+                .with(asReceptionist()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.accountPhoneSynced").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("D-SMS-1: a number another account holds is saved on the record, the account keeps its own, and the desk is told")
+    void aNumberOnAnotherAccountStaysOnTheRecordOnly() throws Exception {
+        UUID accountId = aicha.getUser().getId();
+        String before = userRepository.findById(accountId).orElseThrow().getPhoneNumber();
+        // The mother's number: her own account signs in with it, her child's record may carry it.
+        Patient mother = patient("Mariam", "Kaboré", LocalDate.of(1965, 3, 2), "70161050");
+        String mothersNumber = "+22670161050";
+        User mothersAccount = userRepository.findById(mother.getUser().getId()).orElseThrow();
+        mothersAccount.setPhoneNumber(mothersNumber);
+        userRepository.save(mothersAccount);
+
+        String answer = mockMvc.perform(patch(API + "/patients/{id}", aicha.getId()).contextPath(API)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"phoneNumberPrimary\":\"" + mothersNumber + "\"}")
+                .with(asReceptionist()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.accountPhoneSynced").value(false))
+            .andExpect(jsonPath("$.accountPhoneSyncIssue").value("PHONE_ON_ANOTHER_ACCOUNT"))
+            .andReturn().getResponse().getContentAsString();
+
+        assertThat(patientRepository.findById(aicha.getId()).orElseThrow().getPhoneNumberPrimary())
+            .isEqualTo(mothersNumber);
+        assertThat(userRepository.findById(accountId).orElseThrow().getPhoneNumber()).isEqualTo(before);
+        assertThat(userRepository.findById(mother.getUser().getId()).orElseThrow().getPhoneNumber())
+            .isEqualTo(mothersNumber);
+        // Never whose account holds it.
+        assertThat(answer).doesNotContain(mother.getUser().getId().toString(), "Mariam");
+    }
+
+    @Test
     @DisplayName("D926 review: an address-only correction is audited too, naming the field")
     void anAddressOnlyCorrectionIsAudited() throws Exception {
         mockMvc.perform(patch(API + "/patients/{id}", aicha.getId()).contextPath(API)

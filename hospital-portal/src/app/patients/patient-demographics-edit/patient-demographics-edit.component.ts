@@ -298,7 +298,20 @@ export class PatientDemographicsEditComponent implements OnInit {
     this.patientService.patchDemographics(this.patient.id, body).subscribe({
       next: (updated) => {
         this.saving.set(false);
-        this.toast.success(this.translate.instant('PATIENTS.EDIT_SAVED'));
+        this.toast.success(
+          this.translate.instant(
+            updated?.accountPhoneSynced === true
+              ? 'PATIENTS.EDIT_SAVED_ACCOUNT_PHONE'
+              : 'PATIENTS.EDIT_SAVED',
+          ),
+        );
+        // D-SMS-1: the record took the number and the sign-in account did not. The desk is told,
+        // because activation codes and reset links follow the account.
+        if (updated?.accountPhoneSynced === false) {
+          this.toast.warning(
+            this.translate.instant(accountPhoneKeptKey(updated.accountPhoneSyncIssue)),
+          );
+        }
         this.saved.emit(updated);
       },
       error: (err) => {
@@ -316,4 +329,14 @@ export class PatientDemographicsEditComponent implements OnInit {
       },
     });
   }
+}
+
+/** D-SMS-1: why the sign-in account kept its number, in the desk's words. */
+function accountPhoneKeptKey(issue: PatientResponse['accountPhoneSyncIssue']): string {
+  if (issue === 'PHONE_ON_ANOTHER_ACCOUNT') {
+    return 'PATIENTS.ACCOUNT_PHONE_KEPT_TAKEN';
+  }
+  return issue === 'STAFF_ACCOUNT'
+    ? 'PATIENTS.ACCOUNT_PHONE_KEPT_STAFF'
+    : 'PATIENTS.ACCOUNT_PHONE_KEPT';
 }

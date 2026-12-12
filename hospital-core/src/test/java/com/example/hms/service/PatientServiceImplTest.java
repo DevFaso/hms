@@ -225,11 +225,21 @@ class PatientServiceImplTest {
     private Patient patient;
     private Hospital hospital;
 
+    /** The accounts PatientPrimaryPhoneService asks about a number (D-SMS-1). */
+    private UserRepository accountPhoneHolders;
+
     @BeforeEach
     void setUp() {
         // QA D763: the one MRN generator, real, over the mocked repository.
         org.springframework.test.util.ReflectionTestUtils.setField(patientService, "mrnGenerator",
             new PatientMrnGenerator(registrationRepository));
+        // D-SMS-1: the one writer of the primary phone, real, over its own mocks.
+        accountPhoneHolders = org.mockito.Mockito.mock(UserRepository.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(patientService, "primaryPhone",
+            new PatientPrimaryPhoneService(accountPhoneHolders, patientRepository, accountLinkGuard,
+                org.mockito.Mockito.mock(PhoneVerificationService.class),
+                org.mockito.Mockito.mock(AuditEventLogService.class),
+                org.mockito.Mockito.mock(com.example.hms.utility.RoleValidator.class)));
         patientId = UUID.randomUUID();
         hospitalId = UUID.randomUUID();
 

@@ -435,6 +435,52 @@ class PasswordResetServiceImplTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("D-SMS-5: a reset token is letters and digits only, whichever channel carries the link")
+    void dSms5_aResetTokenIsLettersAndDigitsOnly() {
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (int i = 0; i < 500; i++) {
+            String token = PasswordResetServiceImpl.generateRawToken();
+            assertThat(token).matches("[A-Za-z0-9]{43}");
+            seen.add(token);
+        }
+        assertThat(seen).hasSize(500);
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("D-SMS-5: the link the SMS carries ends with the token, and the token's hash is what is stored")
+    void dSms5_theTextedLinkCarriesTheStoredToken() {
+        phoneOnly();
+        when(userRepository.findByPhoneNumber("+22670202020")).thenReturn(Optional.of(user));
+        smsTransport(true);
+        smsBody();
+
+        service.requestResetByPhone("70 20 20 20", Locale.FRENCH, "127.0.0.1");
+
+        ArgumentCaptor<Object[]> arguments = ArgumentCaptor.forClass(Object[].class);
+        verify(messageSource).getMessage(eq("sms.passwordReset.link"), arguments.capture(), any(Locale.class));
+        String link = (String) arguments.getValue()[0];
+        assertThat(link).matches(".*/reset-password#token=[A-Za-z0-9]{43}");
+        ArgumentCaptor<PasswordResetToken> stored = ArgumentCaptor.forClass(PasswordResetToken.class);
+        verify(tokenRepository).save(stored.capture());
+        assertThat(stored.getValue().getTokenHash()).isEqualTo(hashOf(link.substring(link.indexOf('=') + 1)));
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("D-SMS-5: a link issued before, with - and _ in its token, still works until it expires")
+    void dSms5_anOlderTokenStillConfirms() {
+        String rawToken = "q3-Zx_9aB-cD_eF0gH1iJ2kL3mN4oP5qR6sT7uV8wX9";
+        PasswordResetToken resetToken = PasswordResetToken.builder()
+            .user(user).tokenHash(hashOf(rawToken)).expiration(NOW.plusHours(1)).build();
+        when(tokenRepository.findByTokenHash(hashOf(rawToken))).thenReturn(Optional.of(resetToken));
+        when(passwordEncoder.encode("newPassword")).thenReturn("encodedPwd");
+
+        service.confirmReset(rawToken, "newPassword");
+
+        assertThat(user.getPasswordHash()).isEqualTo("encodedPwd");
+        assertThat(resetToken.getConsumedAt()).isNotNull();
+    }
+
+    @Test
     void confirmReset_success() {
         String rawToken = "abcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890";
         PasswordResetToken resetToken = PasswordResetToken.builder()

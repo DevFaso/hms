@@ -346,6 +346,11 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     re: /^Password reset completed$/,
   },
   {
+    // D-SMS-1: the desk corrected a patient's phone and the linked account took it.
+    key: 'AUDIT.DESC.SIGN_IN_PHONE_FROM_PATIENT_RECORD',
+    re: /^Sign-in phone updated from the patient record$/,
+  },
+  {
     key: 'AUDIT.DESC.PASSWORD_RESET_LINK_SMS',
     re: /^Password reset link issued by SMS$/,
   },
