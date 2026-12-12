@@ -76,7 +76,11 @@ export interface PatientResponse {
    */
   accountPhoneSynced?: boolean | null;
   accountPhoneSyncIssue?:
-    'PHONE_ON_ANOTHER_ACCOUNT' | 'STAFF_ACCOUNT' | 'NOT_A_SIGN_IN_NUMBER' | null;
+    | 'PHONE_ON_ANOTHER_ACCOUNT'
+    | 'STAFF_ACCOUNT'
+    | 'ACCOUNT_HAS_ITS_OWN_NUMBER'
+    | 'NOT_A_SIGN_IN_NUMBER'
+    | null;
   nationalUniqueIdMasked?: string | null;
   id: string;
   /** QA D504 — the patient's sharing opt-out held back other hospitals' allergies. */

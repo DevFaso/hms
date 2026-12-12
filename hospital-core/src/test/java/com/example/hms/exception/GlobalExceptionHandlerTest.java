@@ -847,7 +847,6 @@ class GlobalExceptionHandlerTest {
         @org.junit.jupiter.params.ParameterizedTest(name = "{0} -> {1}")
         @org.junit.jupiter.params.provider.CsvSource({
             "uq_user_phone_e164_bidx, phoneNumber, Ce numéro est déjà utilisé par un autre compte.",
-            "users_phone_number_key, phoneNumber, Ce numéro est déjà utilisé par un autre compte.",
             "uq_user_email_bidx, email, Cette adresse e-mail est déjà utilisée.",
             "uq_user_email, email, Cette adresse e-mail est déjà utilisée."})
         @DisplayName("D-SMS-2: an account's phone or e-mail already on another account is a field error, in words")

@@ -62,6 +62,7 @@ class PatientPrimaryPhoneServiceTest {
     @Test
     @DisplayName("a desk edit moves the account's sign-in phone with the record's, audits it and tells the old number")
     void staffEditMovesTheAccount() {
+        account.setActive(true);
         when(accountLinkGuard.isStaffAccount(account)).thenReturn(false);
         when(users.existsByPhoneNumberInAndIdNot(anyCollection(), eq(account.getId()))).thenReturn(false);
 
@@ -143,8 +144,37 @@ class PatientPrimaryPhoneServiceTest {
     }
 
     @Test
+    @DisplayName("an account that signs in with a number the record never carried keeps it, and the desk is told")
+    void accountWithItsOwnNumberKeepsIt() {
+        account.setPhoneNumber("+22670000009");
+
+        AccountSync outcome = service.writeByStaff(patient, NEW);
+
+        assertThat(outcome).isEqualTo(AccountSync.ACCOUNT_HAS_ITS_OWN_NUMBER);
+        assertThat(outcome.consistent()).isFalse();
+        assertThat(patient.getPhoneNumberPrimary()).isEqualTo(NEW);
+        assertThat(account.getPhoneNumber()).isEqualTo("+22670000009");
+        verify(users, never()).save(any());
+        verifyNoInteractions(phoneVerification, auditEventLogService);
+    }
+
+    @Test
+    @DisplayName("a previous number never in use (account not activated, number never proved) is not texted")
+    void previousNumberNeverInUseIsNotTold() {
+        account.setActive(false);
+        when(users.existsByPhoneNumberInAndIdNot(anyCollection(), eq(account.getId()))).thenReturn(false);
+
+        assertThat(service.writeByStaff(patient, NEW)).isEqualTo(AccountSync.SYNCED);
+
+        assertThat(account.getPhoneNumber()).isEqualTo(NEW);
+        verify(auditEventLogService).logEvent(any());
+        verifyNoInteractions(phoneVerification);
+    }
+
+    @Test
     @DisplayName("a failed notice or audit never undoes the write")
     void sideEffectsNeverFailTheWrite() {
+        account.setActive(true);
         when(users.existsByPhoneNumberInAndIdNot(anyCollection(), eq(account.getId()))).thenReturn(false);
         doThrow(new IllegalStateException("down")).when(phoneVerification).notifyPreviousNumber(OLD);
         doThrow(new IllegalStateException("down")).when(auditEventLogService).logEvent(any());
@@ -170,8 +200,7 @@ class PatientPrimaryPhoneServiceTest {
     void recordFollowsTheAccount() {
         Patient blank = new Patient();
         blank.setId(UUID.randomUUID());
-        when(patients.findIdsByUserId(account.getId())).thenReturn(List.of(patient.getId(), blank.getId()));
-        when(patients.findAllById(List.of(patient.getId(), blank.getId()))).thenReturn(List.of(patient, blank));
+        when(patients.findAllOfAccount(account.getId())).thenReturn(List.of(patient, blank));
         account.setPhoneNumber(NEW);
 
         service.followAccount(account, OLD);
@@ -186,8 +215,7 @@ class PatientPrimaryPhoneServiceTest {
     @DisplayName("the account's phone changed: a record that carried another number (a parent's) keeps it")
     void recordWithAnotherNumberKeepsIt() {
         patient.setPhoneNumberPrimary("+22670000009");
-        when(patients.findIdsByUserId(account.getId())).thenReturn(List.of(patient.getId()));
-        when(patients.findAllById(List.of(patient.getId()))).thenReturn(List.of(patient));
+        when(patients.findAllOfAccount(account.getId())).thenReturn(List.of(patient));
         account.setPhoneNumber(NEW);
 
         service.followAccount(account, OLD);
@@ -199,11 +227,12 @@ class PatientPrimaryPhoneServiceTest {
     @Test
     @DisplayName("an account with no patient record, or with its phone cleared, moves nothing")
     void followAccountWithNothingToFollow() {
-        when(patients.findIdsByUserId(account.getId())).thenReturn(List.of());
+        when(patients.findAllOfAccount(account.getId())).thenReturn(List.of());
         service.followAccount(account, OLD);
         account.setPhoneNumber(null);
         service.followAccount(account, OLD);
 
+        // The tenant-scoped finders would leave a record at another hospital behind.
         verify(patients, never()).findAllById(any());
         verify(patients, never()).save(any());
     }

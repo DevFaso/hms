@@ -599,7 +599,11 @@ class FrontDeskRoundTripIT extends BaseIT {
     @DisplayName("D-SMS-1: a phone corrected at the desk reaches the sign-in account, where the activation code and the reset link go")
     void aCorrectedPhoneReachesTheSignInAccount() throws Exception {
         UUID accountId = aicha.getUser().getId();
-        String before = userRepository.findById(accountId).orElseThrow().getPhoneNumber();
+        // As a registration leaves them: the account signs in with the record's number.
+        User registered = userRepository.findById(accountId).orElseThrow();
+        registered.setPhoneNumber("+22670161099");
+        userRepository.saveAndFlush(registered);
+        String before = "+22670161099";
 
         mockMvc.perform(patch(API + "/patients/{id}", aicha.getId()).contextPath(API)
                 .contentType(MediaType.APPLICATION_JSON)
@@ -631,7 +635,11 @@ class FrontDeskRoundTripIT extends BaseIT {
     @DisplayName("D-SMS-1: a number another account holds is saved on the record, the account keeps its own, and the desk is told")
     void aNumberOnAnotherAccountStaysOnTheRecordOnly() throws Exception {
         UUID accountId = aicha.getUser().getId();
-        String before = userRepository.findById(accountId).orElseThrow().getPhoneNumber();
+        // As a registration leaves them: the account signs in with the record's number.
+        User registered = userRepository.findById(accountId).orElseThrow();
+        registered.setPhoneNumber("+22670161099");
+        userRepository.saveAndFlush(registered);
+        String before = "+22670161099";
         // The mother's number: her own account signs in with it, her child's record may carry it.
         Patient mother = patient("Mariam", "Kaboré", LocalDate.of(1965, 3, 2), "70161050");
         String mothersNumber = "+22670161050";

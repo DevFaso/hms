@@ -327,7 +327,7 @@ public class GlobalExceptionHandler {
         return buildErrorResponse(HttpStatus.BAD_REQUEST, describeIntegrityViolation(detail), request);
     }
 
-    /** The unique indexes of an account's sign-in phone and e-mail (V1_1, V532), by the field each one guards. */
+    /** The unique indexes of an account's sign-in phone and e-mail (V532, and V1_1 for the e-mail), by the field each one guards. */
     private static final Map<String, String> ACCOUNT_IDENTIFIER_INDEXES = accountIdentifierIndexes();
 
     private static final String ACCOUNT_PHONE_FIELD = "phoneNumber";
@@ -336,7 +336,6 @@ public class GlobalExceptionHandler {
     private static Map<String, String> accountIdentifierIndexes() {
         Map<String, String> indexes = new LinkedHashMap<>();
         indexes.put("uq_user_phone_e164_bidx", ACCOUNT_PHONE_FIELD);
-        indexes.put("users_phone_number_key", ACCOUNT_PHONE_FIELD);
         indexes.put("uq_user_email_bidx", ACCOUNT_EMAIL_FIELD);
         indexes.put("uq_user_email", ACCOUNT_EMAIL_FIELD);
         return indexes;

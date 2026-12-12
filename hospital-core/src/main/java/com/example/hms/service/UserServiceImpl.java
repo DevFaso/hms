@@ -2149,7 +2149,11 @@ public class UserServiceImpl implements UserService {
             throw new com.example.hms.exception.FieldBusinessException(FIELD_PHONE_NUMBER, "user.update.phone.taken");
         }
         user.setPhoneNumber(phone);
-        primaryPhone.followAccount(user, previous);
+        // Not on one's own edit: the holder's record is written by the self-service profile, which
+        // refuses a number another patient's record carries; following here would skip that check.
+        if (!accountAccess.isSelf(user)) {
+            primaryPhone.followAccount(user, previous);
+        }
     }
 
     private static void requireNotBlankWhenSent(String value, String field, String messageKey) {

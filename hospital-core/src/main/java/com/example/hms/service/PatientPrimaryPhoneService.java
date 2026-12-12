@@ -60,6 +60,11 @@ public class PatientPrimaryPhoneService {
         PHONE_ON_ANOTHER_ACCOUNT(false),
         /** The linked account belongs to a member of staff: its phone is changed on the account. */
         STAFF_ACCOUNT(false),
+        /**
+         * The account signs in with a number the record never carried (the holder's own, proved by a code,
+         * beside a parent's contact number on the record): a desk edit of the record does not replace it.
+         */
+        ACCOUNT_HAS_ITS_OWN_NUMBER(false),
         /** The number cannot be written in international form, so it cannot be a sign-in phone. */
         NOT_A_SIGN_IN_NUMBER(false);
 
@@ -110,14 +115,25 @@ public class PatientPrimaryPhoneService {
         if (accountLinkGuard.isStaffAccount(account)) {
             return AccountSync.STAFF_ACCOUNT;
         }
+        // The mirror of followAccount: the account follows the record when it carried the record's
+        // previous number, or none. A sign-in number the holder set apart from the record stays theirs.
+        boolean accountHadNone = accountPrevious == null || accountPrevious.isBlank();
+        if (!accountHadNone && (previous == null
+                || !PhoneNumbers.accountLookupForms(accountPrevious).contains(previous))) {
+            return AccountSync.ACCOUNT_HAS_ITS_OWN_NUMBER;
+        }
         if (users.existsByPhoneNumberInAndIdNot(PhoneNumbers.accountLookupForms(e164), account.getId())) {
             return AccountSync.PHONE_ON_ANOTHER_ACCOUNT;
         }
+        // Read before the setter drops the proof. A number that was never in use by its holder (an
+        // account not yet activated, a number never proved) is not told: it may be a stranger's, mistyped.
+        boolean previousWasInUse = !accountHadNone
+            && (account.isActive() || accountPrevious.equals(account.getLoginVerifiedPhone()));
         // Through the entity: the setter drops the sign-in-by-phone proof of the old number, and the
         // converter and the blind-index listener write the encrypted column and its unique entry.
         account.setPhoneNumber(e164);
         users.save(account);
-        recordAccountPhoneMoved(account.getId(), patient.getId(), accountPrevious);
+        recordAccountPhoneMoved(account.getId(), patient.getId(), previousWasInUse ? accountPrevious : null);
         return AccountSync.SYNCED;
     }
 
@@ -140,13 +156,15 @@ public class PatientPrimaryPhoneService {
         if (account.getId() == null || current == null || current.isBlank()) {
             return;
         }
-        List<UUID> recordIds = patients.findIdsByUserId(account.getId());
-        if (recordIds.isEmpty()) {
+        // Every record of the account, whatever hospital the caller is working at: the right to change
+        // the account was decided on the account, and a record left behind is the drift this class ends.
+        List<Patient> records = patients.findAllOfAccount(account.getId());
+        if (records.isEmpty()) {
             return;
         }
         Set<String> previousForms = previousAccountPhone == null || previousAccountPhone.isBlank()
             ? Set.of() : PhoneNumbers.accountLookupForms(previousAccountPhone);
-        for (Patient patient : patients.findAllById(recordIds)) {
+        for (Patient patient : records) {
             String recorded = patient.getPhoneNumberPrimary();
             boolean carriedTheAccountNumber = recorded == null || recorded.isBlank()
                 || previousForms.contains(recorded);

@@ -2211,9 +2211,12 @@ off develop, drafted until `/code-review` + `/security-review`, never stacked.
   token; the portal now drops sentence punctuation trailing a link token (`link-token.ts`) and the reset
   SMS ends with its link, but the apps should drop it too (CI is the only Swift compiler; own PR).
   (2) D-SMS-1: records whose phone was corrected at the desk BEFORE this fix still have an account that
-  carries the old number; the sync runs when the number changes, so the desk re-enters the number (or an
-  administrator edits the account) to align them. No bulk repair was written: which of the two numbers is
-  right is the desk's call, record by record.
+  carries the old number. The desk cannot align them (the account follows the record only when it
+  carried the record's previous number, or none): an administrator edits the account's phone. No bulk
+  repair was written: which of the two numbers is right is a call to make record by record. Also open:
+  a record that follows its account's phone (administrator edit) gets no "Patient demographics updated"
+  audit row of its own, only the account's; and the notice to the previous number is sent on the request
+  thread and is not counted against a per-staff cap.
   (3) D-SMS-5: a username reminder by SMS (`sms.username.reminder`) carries the username as chosen, which
   may hold `.`, `_` or `-`; it is not a link and nothing parses it, so it was left as is.
 - **C14 instrument outbox concurrency follow-up (PR #1125; inspected `8adc229e`, `hospital-core/src/main/java/com/example/hms/repository/InstrumentOutboxRepository.java:56`, `service/integration/InstrumentOutboxDispatchService.java:54`, `service/scheduled/InstrumentOutboxDispatchScheduler.java:30` under the same package).** `InstrumentOutboxRepository.findDispatchable` has no row claim/lock; `InstrumentOutboxDispatchService.dispatchPending` sends before persisting ACK. The scheduled caller has ShedLock (`InstrumentOutboxDispatchScheduler.dispatch`), so duplicate sends are not established for ordinary overlapping scheduler ticks. Determine the reachable concurrency/lock-expiry cases and verify durable claim/ACK behavior before closing C8's full-flow gap. No runtime correction is made by the documentation audit.

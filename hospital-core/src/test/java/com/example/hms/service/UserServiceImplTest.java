@@ -1495,6 +1495,20 @@ class UserServiceImplTest {
             verify(primaryPhone).followAccount(user, "+1-555-0100");
         }
 
+        @Test
+        @DisplayName("D-SMS-1: one's own phone edit leaves the record to the self-service profile and its checks")
+        void anOwnPhoneEditDoesNotMoveTheRecord() {
+            stubHappyPath();
+            when(accountAccess.isSelf(user)).thenReturn(true);
+            UpdateUserRequestDTO dto = new UpdateUserRequestDTO();
+            dto.setPhoneNumber("70 20 20 20");
+
+            userService.updateUser(userId, dto);
+
+            assertThat(user.getPhoneNumber()).isEqualTo("+22670202020");
+            verify(primaryPhone, never()).followAccount(any(), any());
+        }
+
         @ParameterizedTest(name = "phone \"{0}\" -> {1}")
         @CsvSource({
             "'70 20 20 20', +22670202020",
