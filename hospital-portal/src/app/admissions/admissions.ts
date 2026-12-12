@@ -431,6 +431,44 @@ export class AdmissionsComponent implements OnInit {
   bedsLoading = signal(false);
   selectedBedId = signal<string>('');
   bedAssigning = signal(false);
+  readonly newAdmissionBeds = signal<BedResponse[]>([]);
+  readonly newAdmissionBedId = signal('');
+  readonly newAdmissionBedsLoading = signal(false);
+  readonly newAdmissionBedsFailed = signal(false);
+  private newAdmissionBedsRequest = 0;
+
+  loadNewAdmissionBeds(): void {
+    const request = ++this.newAdmissionBedsRequest;
+    this.newAdmissionBedId.set('');
+    this.newAdmissionBeds.set([]);
+    this.newAdmissionBedsFailed.set(false);
+    if (!this.form.hospitalId || !this.form.patientId || !this.canAssignBed()) {
+      this.newAdmissionBedsLoading.set(false);
+      return;
+    }
+    this.newAdmissionBedsLoading.set(true);
+    this.bedService
+      .getAvailableBeds(this.form.patientId || undefined, this.form.hospitalId)
+      .subscribe({
+        next: (beds) => {
+          if (request !== this.newAdmissionBedsRequest) return;
+          this.newAdmissionBeds.set(beds);
+          this.newAdmissionBedsLoading.set(false);
+        },
+        error: () => {
+          if (request !== this.newAdmissionBedsRequest) return;
+          this.newAdmissionBedsFailed.set(true);
+          this.newAdmissionBedsLoading.set(false);
+        },
+      });
+  }
+
+  availableNewAdmissionBeds(): BedResponse[] {
+    const beds = this.newAdmissionBeds();
+    return this.midwifeBedsOnly()
+      ? bedsAMidwifeAssigns(beds, this.form.admissionType === 'NEWBORN')
+      : beds;
+  }
 
   /* ── Discharge signals ── */
   showDischargeModal = signal(false);
@@ -613,7 +651,10 @@ export class AdmissionsComponent implements OnInit {
         next: (h) => {
           this.hospitals.set([h]);
           this.form.hospitalId = h.id;
-          if (this.showModal() && !this.editing()) this.defaultAdmissionTime();
+          if (this.showModal() && !this.editing()) {
+            this.defaultAdmissionTime();
+            this.loadNewAdmissionBeds();
+          }
           // The modal may already be open when the hospital arrives (D153).
           if (this.showModal() && !this.editing()) this.loadDepartmentsFor(h.id);
         },
@@ -664,6 +705,7 @@ export class AdmissionsComponent implements OnInit {
   selectPatient(p: PatientResponse): void {
     this.selectedPatient.set(p);
     this.form.patientId = p.id;
+    if (!this.editing()) this.loadNewAdmissionBeds();
     this.patientDropdownOpen.set(false);
     this.patientQuery.set('');
   }
@@ -671,6 +713,7 @@ export class AdmissionsComponent implements OnInit {
   clearPatient(): void {
     this.selectedPatient.set(null);
     this.form.patientId = '';
+    if (!this.editing()) this.loadNewAdmissionBeds();
     this.patientQuery.set('');
   }
 
@@ -691,6 +734,7 @@ export class AdmissionsComponent implements OnInit {
   onHospitalChange(hospitalId: string): void {
     this.form.hospitalId = hospitalId;
     this.defaultAdmissionTime();
+    if (!this.editing()) this.loadNewAdmissionBeds();
     this.form.departmentId = undefined;
     // QA D918: a physician of the previous hospital is refused at this one.
     this.form.admittingProviderId = '';
@@ -758,6 +802,7 @@ export class AdmissionsComponent implements OnInit {
     // (change) that loads the departments never fired and the list stayed
     // empty. Load them for whatever hospital the form already carries.
     this.defaultAdmissionTime();
+    this.loadNewAdmissionBeds();
     this.loadDepartmentsFor(this.form.hospitalId);
     this.loadStaffFor(this.form.hospitalId);
     this.showModal.set(true);
@@ -832,6 +877,7 @@ export class AdmissionsComponent implements OnInit {
   }
 
   closeModal(): void {
+    this.newAdmissionBedsRequest++;
     this.showModal.set(false);
   }
 
@@ -854,13 +900,22 @@ export class AdmissionsComponent implements OnInit {
       ? this.admissionService.update(this.editingId()!, this.updatePayload())
       : this.admissionService.create(payload);
     op.subscribe({
-      next: () => {
-        this.toast.success(
-          this.translate.instant(this.editing() ? 'ADMISSIONS.UPDATED' : 'ADMISSIONS.CREATED'),
-        );
-        this.closeModal();
-        this.saving.set(false);
-        this.load();
+      next: (saved) => {
+        const bedId = this.newAdmissionBedId();
+        if (!this.editing() && bedId) {
+          this.admissionService.assignBed(saved.id, bedId, payload.hospitalId).subscribe({
+            next: () => this.finishAdmissionSave('ADMISSIONS.CREATED'),
+            error: (err: HttpErrorResponse) =>
+              this.finishAdmissionSave(
+                err.status >= 400 && err.status < 500
+                  ? 'ADMISSIONS.CREATED_WITHOUT_BED'
+                  : 'ADMISSIONS.CREATED_BED_UNCONFIRMED',
+                true,
+              ),
+          });
+        } else {
+          this.finishAdmissionSave(this.editing() ? 'ADMISSIONS.UPDATED' : 'ADMISSIONS.CREATED');
+        }
       },
       // The server says why (a nurse as admitting provider, QA D176) in the
       // caller's language; the generic text is the fallback only.
@@ -869,6 +924,14 @@ export class AdmissionsComponent implements OnInit {
         this.saving.set(false);
       },
     });
+  }
+
+  private finishAdmissionSave(message: string, failed = false): void {
+    if (failed) this.toast.error(this.translate.instant(message));
+    else this.toast.success(this.translate.instant(message));
+    this.closeModal();
+    this.saving.set(false);
+    this.load();
   }
 
   /** QA D1428: a closed stay's record is protected: the row offers no edit, as the server refuses it. */

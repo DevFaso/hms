@@ -581,6 +581,49 @@ describe('AdmissionsComponent', () => {
       );
     });
 
+    it('loads and assigns a bed for the admission target hospital', () => {
+      departmentLookup.getActiveDepartments.and.returnValue(of([]));
+      component.ngOnInit();
+      component.openCreate();
+      component.form.patientId = 'patient-1';
+      bedService.getAvailableBeds.and.returnValue(
+        of([{ id: 'bed-1', label: 'Ward / 1' } as BedResponse]),
+      );
+      component.loadNewAdmissionBeds();
+      expect(bedService.getAvailableBeds).toHaveBeenCalledWith('patient-1', 'h1');
+      component.newAdmissionBedId.set('bed-1');
+      admissionService.create.and.returnValue(of(adm({ id: 'new-admission' })));
+      admissionService.assignBed.and.returnValue(of(adm({ roomBed: 'Ward / 1' })));
+      component.submitForm();
+      expect(admissionService.assignBed).toHaveBeenCalledWith('new-admission', 'bed-1', 'h1');
+      expect(toast.success).toHaveBeenCalledWith('ADMISSIONS.CREATED');
+    });
+
+    it('reports the saved admission without a bed when assignment fails', () => {
+      departmentLookup.getActiveDepartments.and.returnValue(of([]));
+      component.ngOnInit();
+      component.openCreate();
+      component.newAdmissionBedId.set('bed-1');
+      admissionService.create.and.returnValue(of(adm({ id: 'new-admission' })));
+      admissionService.assignBed.and.returnValue(throwError(() => ({ status: 409 })));
+      component.submitForm();
+      expect(admissionService.create).toHaveBeenCalledTimes(1);
+      expect(toast.error).toHaveBeenCalledWith('ADMISSIONS.CREATED_WITHOUT_BED');
+      expect(component.showModal()).toBeFalse();
+    });
+
+    it('does not claim the bed is unassigned when the response is unknown', () => {
+      departmentLookup.getActiveDepartments.and.returnValue(of([]));
+      component.ngOnInit();
+      component.openCreate();
+      component.newAdmissionBedId.set('bed-1');
+      admissionService.create.and.returnValue(of(adm({ id: 'new-admission' })));
+      admissionService.assignBed.and.returnValue(throwError(() => ({ status: 0 })));
+      component.submitForm();
+      expect(admissionService.create).toHaveBeenCalledTimes(1);
+      expect(toast.error).toHaveBeenCalledWith('ADMISSIONS.CREATED_BED_UNCONFIRMED');
+    });
+
     // QA D918: the physicians were loaded once for the home hospital, so a stay
     // at another hospital offered physicians the server refuses there.
     it("offers the physicians of the stay's hospital", () => {

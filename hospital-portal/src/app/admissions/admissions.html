@@ -681,25 +681,57 @@
               }
             </select>
           </div>
-          <div class="field">
-            <label for="adm-roomBed">{{ 'ADMISSIONS.ROOM_BED' | translate }}</label>
-            <input
-              id="adm-roomBed"
-              maxlength="50"
-              type="text"
-              [(ngModel)]="form.roomBed"
-              [placeholder]="'ADMISSIONS.ROOM_BED_PLACEHOLDER' | translate"
-              [readonly]="editing() && editingHoldsBed()"
-            />
-            @if (editing() && editingHoldsBed()) {
-              <small class="no-beds-hint">{{ 'ADMISSIONS.ROOM_BED_HELD_HINT' | translate }}</small>
-            }
-          </div>
+          @if (editing() || canAssignBed()) {
+            <div class="field">
+              <label for="adm-roomBed">{{ 'ADMISSIONS.ROOM_BED' | translate }}</label>
+              @if (editing()) {
+                <input
+                  id="adm-roomBed"
+                  maxlength="50"
+                  type="text"
+                  [(ngModel)]="form.roomBed"
+                  [placeholder]="'ADMISSIONS.ROOM_BED_PLACEHOLDER' | translate"
+                  [readonly]="editingHoldsBed()"
+                />
+              } @else if (canAssignBed()) {
+                <select
+                  id="adm-roomBed"
+                  [ngModel]="newAdmissionBedId()"
+                  (ngModelChange)="newAdmissionBedId.set($event)"
+                  [disabled]="
+                    !form.hospitalId || newAdmissionBedsLoading() || newAdmissionBedsFailed()
+                  "
+                >
+                  <option value="">{{ 'ADMISSIONS.BED_OPTIONAL' | translate }}</option>
+                  @for (bed of availableNewAdmissionBeds(); track bed.id) {
+                    <option [value]="bed.id">{{ bed.label }}</option>
+                  }
+                </select>
+                @if (newAdmissionBedsFailed()) {
+                  <small role="alert">{{ 'ADMISSIONS.BEDS_LOAD_FAILED' | translate }}</small>
+                  <button type="button" (click)="loadNewAdmissionBeds()">
+                    {{ 'COMMON.RETRY' | translate }}
+                  </button>
+                }
+              }
+              @if (editing() && editingHoldsBed()) {
+                <small class="no-beds-hint">{{
+                  'ADMISSIONS.ROOM_BED_HELD_HINT' | translate
+                }}</small>
+              }
+            </div>
+          }
         </div>
         <div class="form-row">
           <div class="field">
             <label for="adm-type">{{ 'ADMISSIONS.ADMISSION_TYPE' | translate }} *</label>
-            <select id="adm-type" [(ngModel)]="form.admissionType" [disabled]="editing()" required>
+            <select
+              id="adm-type"
+              [(ngModel)]="form.admissionType"
+              (ngModelChange)="newAdmissionBedId.set('')"
+              [disabled]="editing()"
+              required
+            >
               @for (t of formAdmissionTypes(); track t) {
                 <option [value]="t">{{ t | enumLabel: 'admissionType' }}</option>
               }
