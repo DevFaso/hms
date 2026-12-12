@@ -89,7 +89,7 @@ import { InventoryItemResponse, PharmacyService } from '../services/pharmacy.ser
 import { countUnit } from '../shared/pipes/count-unit.pipe';
 import { PluralKeyPipe } from '../shared/i18n/plural-key';
 import { RefillApprovalService } from '../services/refill-approval.service';
-import { ImagingService } from '../services/imaging.service';
+import { ImagingService, type ImagingOrderResponse } from '../services/imaging.service';
 import { LabService } from '../services/lab.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ToastService } from '../core/toast.service';
@@ -428,6 +428,11 @@ export class DashboardComponent implements OnInit, OnDestroy {
   });
   refillPendingCount = signal<number | null>(null);
   pharmacyClaimsCount = signal<number | null>(null);
+  isImagingTechnician = computed(() => this.auth.hasAnyRole(['ROLE_IMAGING_TECHNICIAN']));
+  imagingTechnicianOrders = signal<ImagingOrderResponse[]>([]);
+  imagingTechnicianLoading = signal(false);
+  imagingTechnicianError = signal(false);
+  private imagingTechnicianRequest = 0;
   imagingPendingCount = signal<number | null>(null);
   imagingAwaitingReportCount = signal<number | null>(null);
 
@@ -2449,6 +2454,10 @@ export class DashboardComponent implements OnInit, OnDestroy {
   private onHospitalScopeChanged(): void {
     // Invalidate any read in flight: a response issued under the old scope
     // must not write its rows in after the switch.
+    this.imagingTechnicianRequest++;
+    this.imagingTechnicianOrders.set([]);
+    this.imagingTechnicianError.set(false);
+    this.imagingTechnicianLoading.set(false);
     this.resultQueueRequest++;
     this.resultQueue.set([]);
     this.resultQueueError.set(false);
@@ -2801,6 +2810,10 @@ export class DashboardComponent implements OnInit, OnDestroy {
       });
     }
 
+    if (this.activeView() === 'fallback' && this.isImagingTechnician()) {
+      this.loadImagingTechnicianOrders();
+    }
+
     // Radiologist stat strip (role audit D2). Derived from the hospital-wide
     // imaging order list — there is no imaging dashboard summary endpoint, and
     // two counts is what this data honestly supports.
@@ -3086,6 +3099,26 @@ export class DashboardComponent implements OnInit, OnDestroy {
       // the backend 403'd every click until the endpoint admitted them
       // (2026-08-23 role audit, B4). Surface any failure instead.
       error: () => this.toast.error(this.t('DASHBOARD.ALERT_ACK_FAILED')),
+    });
+  }
+
+  private loadImagingTechnicianOrders(): void {
+    const request = ++this.imagingTechnicianRequest;
+    this.imagingTechnicianLoading.set(true);
+    this.imagingTechnicianError.set(false);
+    this.imagingTechnicianOrders.set([]);
+    this.imagingService.getAllOrders().subscribe({
+      next: (orders) => {
+        if (request !== this.imagingTechnicianRequest) return;
+        const actionable = new Set(['ORDERED', 'SCHEDULED', 'IN_PROGRESS']);
+        this.imagingTechnicianOrders.set(orders.filter((order) => actionable.has(order.status)));
+        this.imagingTechnicianLoading.set(false);
+      },
+      error: () => {
+        if (request !== this.imagingTechnicianRequest) return;
+        this.imagingTechnicianLoading.set(false);
+        this.imagingTechnicianError.set(true);
+      },
     });
   }
 

@@ -11,6 +11,7 @@ import { PermissionService } from '../core/permission.service';
 import { ToastService } from '../core/toast.service';
 import { EncounterService } from '../services/encounter.service';
 import { LabService } from '../services/lab.service';
+import { ImagingService } from '../services/imaging.service';
 import { signal } from '@angular/core';
 import { of, Subject, throwError } from 'rxjs';
 import {
@@ -670,6 +671,29 @@ describe('Dashboard navigation & RBAC', () => {
     c.isAccountant.set(true);
 
     expect(c.roleLabel()).toContain('ACCOUNTANT');
+  });
+
+  it('loads the technician worklist, filters completed studies and ignores stale responses', () => {
+    const c = createComponent(['ROLE_IMAGING_TECHNICIAN'], ['View Dashboard', 'View Imaging']);
+    const first = new Subject<any[]>();
+    const second = new Subject<any[]>();
+    spyOn(TestBed.inject(ImagingService), 'getAllOrders').and.returnValues(first, second);
+    const load = () => (c as any).loadImagingTechnicianOrders();
+    load();
+    load();
+    first.next([{ id: 'old', status: 'ORDERED' }]);
+    expect(c.imagingTechnicianOrders()).toEqual([]);
+    second.next([{ id: 'new', status: 'IN_PROGRESS' }, { id: 'done', status: 'COMPLETED' }]);
+    expect(c.imagingTechnicianOrders().map((o) => o.id)).toEqual(['new']);
+    expect(c.imagingTechnicianLoading()).toBeFalse();
+  });
+
+  it('shows a load error instead of an empty technician queue after failure', () => {
+    const c = createComponent(['ROLE_IMAGING_TECHNICIAN'], ['View Dashboard', 'View Imaging']);
+    spyOn(TestBed.inject(ImagingService), 'getAllOrders').and.returnValue(throwError(() => new Error('offline')));
+    (c as any).loadImagingTechnicianOrders();
+    expect(c.imagingTechnicianError()).toBeTrue();
+    expect(c.imagingTechnicianOrders()).toEqual([]);
   });
 
   // 2026-08-23 role audit: only LAB_SCIENTIST mapped to the lab view, so
