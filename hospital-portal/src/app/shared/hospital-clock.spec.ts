@@ -1,4 +1,4 @@
-import { hospitalDateTimeInput, hospitalDateTimeToServer } from './hospital-clock';
+import { hospitalDateTimeInput, hospitalDateTimeToServer } from './hospital-wall-time';
 
 describe('hospital admission wall times', () => {
   it('uses the selected hospital zone regardless of the browser zone', () => {
