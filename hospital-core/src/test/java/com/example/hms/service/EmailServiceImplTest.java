@@ -152,6 +152,16 @@ class EmailServiceImplTest {
         assertThat(renderedHtml()).contains("mfa.backup.notice.body.low[12 décembre 2026|14:10 UTC|2]");
     }
 
+    @Test
+    void backupCodeNoticeRefusesMissingRecipientOrTimeWithALocalizableKey() {
+        assertThatThrownBy(() -> emailService.sendMfaBackupUsedNoticeEmail(null,
+            java.time.Instant.parse("2026-12-12T14:10:00Z"), 2, Locale.FRENCH))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("mfa.backup.notice.recipientTimeRequired");
+        assertThatThrownBy(() -> emailService.sendMfaBackupUsedNoticeEmail("fictional@example.test",
+            null, 2, Locale.FRENCH)).hasMessage("mfa.backup.notice.recipientTimeRequired");
+    }
+
     @Nested
     @DisplayName("transport")
     class Transport {

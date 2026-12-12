@@ -559,7 +559,7 @@ public class EmailServiceImpl implements EmailService {
 
     @Override
     public void sendMfaBackupUsedNoticeEmail(String to, java.time.Instant usedAt, int remaining, Locale locale) {
-        if (to == null || usedAt == null) throw new IllegalArgumentException("Recipient and time are required");
+        if (to == null || usedAt == null) throw new IllegalArgumentException("mfa.backup.notice.recipientTimeRequired");
         Locale l = recipientLocale(locale);
         LocalDateTime at = LocalDateTime.ofInstant(usedAt, ZoneOffset.UTC);
         String key = remaining <= 2 ? "mfa.backup.notice.body.low" : "mfa.backup.notice.body";
