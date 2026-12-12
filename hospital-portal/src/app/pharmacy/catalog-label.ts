@@ -128,9 +128,12 @@ export function medicationCatalogLabel(
   const compact = (value: string) => value.toLocaleLowerCase().replace(/\s+/g, '');
   const compactName = compact(name);
   const compactStrength = compact(strength);
-  const strengthIndex = compactStrength ? compactName.indexOf(compactStrength) : -1;
-  const hasStrength =
-    strengthIndex >= 0 && (strengthIndex === 0 || !/\d/.test(compactName[strengthIndex - 1]));
+  let strengthIndex = compactStrength ? compactName.indexOf(compactStrength) : -1;
+  // A numeric fragment after a decimal separator or fraction slash is not a whole strength.
+  while (strengthIndex > 0 && /[\d.,/]/.test(compactName[strengthIndex - 1])) {
+    strengthIndex = compactName.indexOf(compactStrength, strengthIndex + 1);
+  }
+  const hasStrength = strengthIndex >= 0;
   const form = item.form ? catalogFormLabel(translate, item.form) : '';
   const hasForm = !!form && compact(name).endsWith(compact(form));
   return [name, hasStrength ? '' : strength, hasForm ? '' : form].filter(Boolean).join(' ');

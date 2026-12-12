@@ -26,6 +26,26 @@ describe('medication display labels', () => {
     ).toContain('500 mg Comprim\u00e9');
   });
 
+  it('does not suppress a strength that only matches a decimal or fraction fragment', () => {
+    for (const nameFr of ['Drug 0.5 mg', 'Drug 0,5 mg', 'Drug 1/5 mg']) {
+      expect(
+        medicationCatalogLabel(translate, {
+          nameFr,
+          strength: '5',
+          strengthUnit: 'mg',
+          form: 'TABLET',
+        }),
+      ).toContain('5 mg Comprim\u00e9');
+    }
+    expect(
+      medicationCatalogLabel(translate, {
+        nameFr: 'Drug 0.5 mg 5 mg',
+        strength: '5',
+        strengthUnit: 'mg',
+      }),
+    ).toBe('Drug 0.5 mg 5 mg');
+  });
+
   it('keeps distinct numeric strengths at whole-token boundaries', () => {
     expect(medicationDisplayLabel('Drug 1500 mg tablet 500 mg tablet')).toBe(
       'Drug 1500 mg tablet 500 mg tablet',
