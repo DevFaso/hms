@@ -1,7 +1,6 @@
 [
   "src/app/admin-governance/security-tab.html ADMIN_GOV.SIM_RULES_NOTE",
   "src/app/admin-governance/security-tab.ts ADMIN_GOV.TEMPLATE_IMPORTED",
-  "src/app/admissions/admissions.html ADMISSIONS.RESULT_COUNT",
   "src/app/appointments/appointment-list.html {{ filtered().length }} APPOINTMENTS.APPT_COUNT",
   "src/app/bed-board/bed-board.html BED_BOARD.ORPHANED_BEDS",
   "src/app/bed-management/bed-management.html BEDS.MATCHING_WARDS",

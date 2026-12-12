@@ -3209,7 +3209,16 @@ export class DashboardComponent implements OnInit, OnDestroy {
       next: (orders) => {
         if (request !== this.imagingTechnicianRequest) return;
         const actionable = new Set(['ORDERED', 'SCHEDULED', 'IN_PROGRESS']);
-        this.imagingTechnicianOrders.set(orders.filter((order) => actionable.has(order.status)));
+        this.imagingTechnicianOrders.set(
+          orders.filter((order) => {
+            const canCheckIn =
+              !order.checkedInAt &&
+              (actionable.has(order.status) || order.status === 'PENDING_AUTHORIZATION');
+            return (
+              canCheckIn || (actionable.has(order.status) && order.technicianMayPerform !== false)
+            );
+          }),
+        );
         this.imagingTechnicianLoading.set(false);
       },
       error: () => {

@@ -804,6 +804,50 @@ describe('Dashboard navigation & RBAC', () => {
     expect(c.imagingTechnicianLoading()).toBeFalse();
   });
 
+  it('keeps check-in work but excludes restricted studies already checked in', () => {
+    const c = createComponent(['ROLE_IMAGING_TECHNICIAN'], ['View Dashboard', 'View Imaging']);
+    spyOn(TestBed.inject(ImagingService), 'getAllOrders').and.returnValue(
+      of([
+        {
+          id: 'restricted-arrived',
+          status: 'IN_PROGRESS',
+          checkedInAt: '2026-12-12',
+          technicianMayPerform: false,
+        },
+        {
+          id: 'restricted-checkin',
+          status: 'SCHEDULED',
+          checkedInAt: null,
+          technicianMayPerform: false,
+        },
+        {
+          id: 'pending-checkin',
+          status: 'PENDING_AUTHORIZATION',
+          checkedInAt: null,
+          technicianMayPerform: false,
+        },
+        {
+          id: 'pending-checked-in',
+          status: 'PENDING_AUTHORIZATION',
+          checkedInAt: '2026-12-12',
+          technicianMayPerform: true,
+        },
+        {
+          id: 'allowed',
+          status: 'IN_PROGRESS',
+          checkedInAt: '2026-12-12',
+          technicianMayPerform: true,
+        },
+      ] as any[]),
+    );
+    (c as any).loadImagingTechnicianOrders();
+    expect(c.imagingTechnicianOrders().map((o) => o.id)).toEqual([
+      'restricted-checkin',
+      'pending-checkin',
+      'allowed',
+    ]);
+  });
+
   it('renders the imaging worklist after the dashboard finishes loading', () => {
     const c = createComponent(['ROLE_IMAGING_TECHNICIAN'], ['View Dashboard', 'View Imaging']);
     currentFixture.detectChanges();
