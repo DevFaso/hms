@@ -9,7 +9,7 @@ test.use({ storageState: { cookies: [], origins: [] }, locale: 'fr-FR' });
 async function capture(page: Page, info: TestInfo, name: string, controls: Locator): Promise<void> {
   await expect(controls.first()).toBeVisible();
   expect(await controls.count()).toBeGreaterThan(0);
-  for (const width of [390, 1440]) {
+  for (const width of [390, 1024, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
     // A desktop-to-phone resize opens the existing navigation drawer. Close
     // that drawer on inline pages so the evidence actually shows the form.
