@@ -3,9 +3,15 @@ package com.example.hms.bootstrap;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ByteArrayResource;
+import org.springframework.boot.env.YamlPropertySourceLoader;
+import org.springframework.core.env.EnumerablePropertySource;
+import org.springframework.core.env.PropertySource;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.FileSystemResource;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -151,5 +157,38 @@ class PublishedKeyGuardTest {
         ByteArrayResource yaml = new ByteArrayResource(
             "app:\n  encryption:\n    keys:\n      - k1:fixture-a\n      - k2:fixture-b\n".getBytes(StandardCharsets.UTF_8));
         assertThat(PublishedKeyGuard.loadPublishedKeys(yaml)).containsExactlyInAnyOrder("fixture-a", "fixture-b");
+    }
+
+    @Test
+    @DisplayName("deployed-profile config files commit no key material, not even as a placeholder fallback")
+    void deployedProfileFilesCommitNoKeyMaterial() throws IOException {
+        List<String> found = new ArrayList<>();
+        for (String file : List.of("application-dev.yml", "application-prod.yml")) {
+            var resource = new FileSystemResource("src/main/resources/" + file);
+            for (PropertySource<?> source : new YamlPropertySourceLoader().load(file, resource)) {
+                if (!(source instanceof EnumerablePropertySource<?> enumerable)) {
+                    continue;
+                }
+                for (String name : enumerable.getPropertyNames()) {
+                    if (!isKeyProperty(name)) {
+                        continue;
+                    }
+                    String raw = String.valueOf(enumerable.getProperty(name)).trim();
+                    if (!(raw.isEmpty() || raw.matches("\\$\\{[A-Z0-9_]+:?}"))) {
+                        found.add(file + " " + name);
+                    }
+                }
+            }
+        }
+        assertThat(found).as("key settings must come from the environment with no committed default").isEmpty();
+    }
+
+    private static boolean isKeyProperty(String name) {
+        for (String[] ring : PublishedKeyGuard.RINGS) {
+            if (name.equals(ring[0]) || name.equals(ring[1]) || name.startsWith(ring[1] + "[")) {
+                return true;
+            }
+        }
+        return false;
     }
 }

@@ -80,16 +80,14 @@ app:
       enabled: false
   security:
     totp-encryption-key: ${TOTP_ENCRYPTION_KEY}
-  # PHI column encryption (Base64-encoded 32 bytes). Dev fallback so the
-  # Railway dev environment keeps working when APP_ENCRYPTION_KEY isn't
-  # set as an env var. Without this, EncryptedStringConverter throws on
-  # the first PHI write — which silently rolled back the surrounding
-  # transaction during admin-register and surfaced as the misleading
-  # "User disappeared after save" 400 in the patient-registration flow.
-  # Override with APP_ENCRYPTION_KEY in Railway when rotating the dev key.
-  # Production (application-prod.yml) has NO default and will fail fast.
+  # PHI column encryption ring (Base64-encoded 32-byte keys). Railway dev sets
+  # APP_ENCRYPTION_KEYS + APP_ENCRYPTION_ACTIVE_KEY_ID; APP_ENCRYPTION_KEY is the
+  # optional legacy single key. There is deliberately NO committed fallback: a
+  # key in this file is public, and PublishedKeyGuard refuses a published active
+  # key outside the developer/test profiles. A missing ring is caught at startup
+  # by EncryptionKeyRingStartupCheck (stored data names a key that is not set).
   encryption:
-    key: ${APP_ENCRYPTION_KEY:ZGV2LW9ubHktcmVwbGFjZS1tZS1pbi1wcm9kLTMyYiE=}
+    key: ${APP_ENCRYPTION_KEY:}
   # Frontend base URL used in emails, activation links, and onboarding flows.
   # Set FRONTEND_BASE_URL=https://dev.e-keneya.com in Railway env vars.
   frontend:
