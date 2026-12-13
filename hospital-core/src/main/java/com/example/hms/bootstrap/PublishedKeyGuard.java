@@ -83,8 +83,30 @@ public class PublishedKeyGuard implements InitializingBean {
         for (String[] ring : RINGS) {
             configured.put(ring[2], environmentValues(ring[2]));
         }
+        requirePhiKey(configured, profiles);
         for (String retired : validate(configured, loadPublishedKeys(new ClassPathResource(LOCAL_RESOURCE)), profiles)) {
             log.error("{}", retired);
+        }
+    }
+
+    /**
+     * Refuses to start a deployed profile with no PHI column key at all. Without one, an empty
+     * database starts and only the first encrypted write fails, rolling back its transaction.
+     */
+    static void requirePhiKey(Map<String, List<String>> configured, String[] activeProfiles) {
+        if (DeploymentProfiles.onlyDeveloperOrTest(activeProfiles)) {
+            return;
+        }
+        boolean anyKey = false;
+        for (String property : List.of("app.encryption.key", "app.encryption.keys")) {
+            for (String raw : configured.getOrDefault(property, List.of())) {
+                anyKey |= !individualKeys(property, raw).isEmpty();
+            }
+        }
+        if (!anyKey) {
+            throw new StartupConfigurationException("No PHI encryption key is configured (app.encryption.key or "
+                + "app.encryption.keys), and profiles " + Arrays.toString(activeProfiles)
+                + " are not developer or test profiles. Set APP_ENCRYPTION_KEYS and APP_ENCRYPTION_ACTIVE_KEY_ID.");
         }
     }
 
