@@ -113,15 +113,13 @@ public interface MedicationAdministrationRecordRepository extends JpaRepository<
     /**
      * QA R97-28: the doses of {@code hospitalId} in the period with a discarded quantity that no ledger row
      * carries (no single lot could be attributed), oldest first. The controlled-drug register lists them so a
-     * discarded quantity is never missing from it.
+     * discarded quantity is never missing from it. Neither the giver's nor the witness's account is loaded:
+     * the register reads their names only.
      */
     @Query("""
         SELECT m FROM MedicationAdministrationRecord m
         LEFT JOIN FETCH m.prescription
         LEFT JOIN FETCH m.patient
-        LEFT JOIN FETCH m.witnessUser w
-        LEFT JOIN FETCH w.patientProfile
-        LEFT JOIN FETCH w.staffProfile
         LEFT JOIN FETCH m.administeredByStaff
         WHERE m.hospital.id = :hospitalId
           AND m.wasteQuantity > 0
@@ -135,4 +133,28 @@ public interface MedicationAdministrationRecordRepository extends JpaRepository<
     List<MedicationAdministrationRecord> findWasteWithoutLedgerRow(
         @Param("hospitalId") UUID hospitalId, @Param("start") LocalDateTime start,
         @Param("end") LocalDateTime end, org.springframework.data.domain.Pageable pageable);
+
+    /**
+     * {@link #findWasteWithoutLedgerRow} for one medicine: only the doses whose prescription was written on
+     * {@code catalogItemId}. A dose whose prescription names no catalogue entry is never among them.
+     */
+    @Query("""
+        SELECT m FROM MedicationAdministrationRecord m
+        JOIN FETCH m.prescription p
+        LEFT JOIN FETCH m.patient
+        LEFT JOIN FETCH m.administeredByStaff
+        WHERE m.hospital.id = :hospitalId
+          AND p.medicationCatalogItemId = :catalogItemId
+          AND m.wasteQuantity > 0
+          AND m.administeredAt >= :start AND m.administeredAt < :end
+          AND NOT EXISTS (
+              SELECT t.id FROM StockTransaction t
+              WHERE t.transactionType = com.example.hms.enums.StockTransactionType.ADMINISTRATION_WASTE
+                AND t.referenceId = m.id)
+        ORDER BY m.administeredAt ASC, m.id ASC
+        """)
+    List<MedicationAdministrationRecord> findWasteWithoutLedgerRowOfCatalogItem(
+        @Param("hospitalId") UUID hospitalId, @Param("catalogItemId") UUID catalogItemId,
+        @Param("start") LocalDateTime start, @Param("end") LocalDateTime end,
+        org.springframework.data.domain.Pageable pageable);
 }

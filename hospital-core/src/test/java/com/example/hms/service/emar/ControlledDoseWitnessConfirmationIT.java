@@ -335,4 +335,38 @@ class ControlledDoseWitnessConfirmationIT extends BaseIT {
         assertThat(read.unattributedWaste()).singleElement()
             .satisfies(waste -> assertThat(waste.quantityDiscarded()).isEqualByComparingTo("0.5"));
     }
+
+    /**
+     * Review of #1638: a register asked for one drug lists the unattributed waste of that drug only; a dose
+     * whose prescription names no catalogue entry is listed in the all-drugs view only.
+     */
+    @Test
+    void aRegisterAskedForOneDrugListsOnlyThatDrugsUnattributedWaste() {
+        com.example.hms.model.pharmacy.Pharmacy pharmacy = pharmacy();
+        com.example.hms.model.pharmacy.InventoryItem morphine = lotOf(pharmacy).getInventoryItem();
+        com.example.hms.model.pharmacy.InventoryItem other = lotOf(pharmacy).getInventoryItem();
+        Prescription onMorphine = signedMorphine();
+        onMorphine.setMedicationCatalogItemId(morphine.getMedicationCatalogItem().getId());
+        prescriptions.save(onMorphine);
+        Prescription onTheOther = signedMorphine();
+        onTheOther.setMedicationCatalogItemId(other.getMedicationCatalogItem().getId());
+        prescriptions.save(onTheOther);
+        Prescription onNoCatalogueEntry = signedMorphine();
+
+        confirmAndGive(onMorphine);
+        confirmAndGive(onTheOther);
+        confirmAndGive(onNoCatalogueEntry);
+
+        UUID morphineDose = mar.findByPrescription_IdOrderByScheduledTimeDesc(onMorphine.getId()).get(0).getId();
+        UUID otherDose = mar.findByPrescription_IdOrderByScheduledTimeDesc(onTheOther.getId()).get(0).getId();
+        LocalDate from = LocalDate.now().minusDays(1);
+        LocalDate to = LocalDate.now().plusDays(1);
+        assertThat(register.register(pharmacy.getId(), morphine.getId(), from, to).unattributedWaste())
+            .extracting(com.example.hms.payload.dto.pharmacy.ControlledRegisterUnattributedWasteDTO::administrationId)
+            .containsExactly(morphineDose);
+        assertThat(register.register(pharmacy.getId(), other.getId(), from, to).unattributedWaste())
+            .extracting(com.example.hms.payload.dto.pharmacy.ControlledRegisterUnattributedWasteDTO::administrationId)
+            .containsExactly(otherDose);
+        assertThat(registerOf(pharmacy).unattributedWaste()).hasSize(3);
+    }
 }

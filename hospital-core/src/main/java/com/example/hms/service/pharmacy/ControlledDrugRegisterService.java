@@ -89,6 +89,8 @@ public class ControlledDrugRegisterService {
     private final RoleValidator roleValidator;
     /** QA R97-28: the administrations whose discarded quantity no ledger row carries. */
     private final com.example.hms.repository.MedicationAdministrationRecordRepository administrationRepository;
+    /** The names of who gave and who witnessed such a dose, read as names only: never an account's own records. */
+    private final com.example.hms.repository.UserRepository userRepository;
 
     @Transactional(readOnly = true)
     public ControlledRegisterDTO register(UUID pharmacyId, UUID inventoryItemId, LocalDate from, LocalDate to) {
@@ -137,10 +139,12 @@ public class ControlledDrugRegisterService {
         List<InventoryItem> drugs = controlledDrugs(pharmacy, inventoryItemId);
         LocalDateTime start = from.atStartOfDay();
         LocalDateTime end = to.plusDays(1).atStartOfDay();
-        List<ControlledRegisterUnattributedWasteDTO> unattributed = unattributedWaste(pharmacy, start, end);
+        // Review of #1638: a register asked for one drug lists the unattributed waste of that drug only.
+        UnattributedWaste unattributed = unattributedWaste(pharmacy, inventoryItemId == null ? null : drugs.get(0),
+            start, end);
         if (drugs.isEmpty()) {
-            return new ControlledRegisterDTO(pharmacy.getId(), pharmacy.getName(), from, to, false, List.of(),
-                unattributed);
+            return new ControlledRegisterDTO(pharmacy.getId(), pharmacy.getName(), from, to,
+                unattributed.overflow(), List.of(), unattributed.rows());
         }
         List<UUID> itemIds = drugs.stream().map(InventoryItem::getId).toList();
 
@@ -171,8 +175,14 @@ public class ControlledDrugRegisterService {
                     entries.getOrDefault(item.getId(), List.of()),
                     truncated ? null : quarantine.getOrDefault(item.getId(), BigDecimal.ZERO)));
         }
-        return new ControlledRegisterDTO(pharmacy.getId(), pharmacy.getName(), from, to, truncated, out,
-            unattributed);
+        // The ledger's own balances stay those of a complete ledger; the flag also tells of a cut waste list.
+        return new ControlledRegisterDTO(pharmacy.getId(), pharmacy.getName(), from, to,
+            truncated || unattributed.overflow(), out, unattributed.rows());
+    }
+
+    /** The unattributed waste of the period, and whether more than {@link #MAX_ROWS} rows exist. */
+    private record UnattributedWaste(List<ControlledRegisterUnattributedWasteDTO> rows, boolean overflow) {
+        static final UnattributedWaste NONE = new UnattributedWaste(List.of(), false);
     }
 
     /**
@@ -181,17 +191,35 @@ public class ControlledDrugRegisterService {
      * fills from several lots). Read from the administrations themselves, so a discarded quantity is never
      * missing from the register; it names no lot and moves no balance.
      */
-    private List<ControlledRegisterUnattributedWasteDTO> unattributedWaste(Pharmacy pharmacy, LocalDateTime start,
-                                                                           LocalDateTime end) {
+    private UnattributedWaste unattributedWaste(Pharmacy pharmacy, InventoryItem onlyDrug, LocalDateTime start,
+                                                LocalDateTime end) {
         UUID hospitalId = pharmacy.getHospital() != null ? pharmacy.getHospital().getId() : null;
         if (hospitalId == null) {
-            return List.of();
+            return UnattributedWaste.NONE;
         }
-        List<MedicationAdministrationRecord> doses = administrationRepository.findWasteWithoutLedgerRow(
-            hospitalId, start, end, PageRequest.of(0, MAX_ROWS));
-        if (doses == null) {
-            return List.of();
+        // One row more than the cap, so a cut list is known and said.
+        PageRequest page = PageRequest.of(0, MAX_ROWS + 1);
+        List<MedicationAdministrationRecord> doses;
+        if (onlyDrug == null) {
+            doses = administrationRepository.findWasteWithoutLedgerRow(hospitalId, start, end, page);
+        } else {
+            // The drug asked for is matched as the register matches its items: by the catalogue entry, here the
+            // one the prescription was written on. A dose that names none is listed in the all-drugs view only.
+            MedicationCatalogItem catalogItem = onlyDrug.getMedicationCatalogItem();
+            if (catalogItem == null || catalogItem.getId() == null) {
+                return UnattributedWaste.NONE;
+            }
+            doses = administrationRepository.findWasteWithoutLedgerRowOfCatalogItem(hospitalId, catalogItem.getId(),
+                start, end, page);
         }
+        if (doses == null || doses.isEmpty()) {
+            return UnattributedWaste.NONE;
+        }
+        boolean overflow = doses.size() > MAX_ROWS;
+        if (overflow) {
+            doses = doses.subList(0, MAX_ROWS);
+        }
+        Map<UUID, String> names = namesOf(doses);
         List<ControlledRegisterUnattributedWasteDTO> out = new ArrayList<>();
         for (MedicationAdministrationRecord dose : doses) {
             Prescription prescription = dose.getPrescription();
@@ -208,10 +236,47 @@ public class ControlledDrugRegisterService {
                 dose.getPatient() != null ? dose.getPatient().getId() : null,
                 patientName(dose.getPatient()),
                 com.example.hms.mapper.pharmacy.PatientIdentityLine.mrnOf(dose.getPatient(), hospitalId),
-                prescriberName(dose.getAdministeredByStaff()),
-                userName(dose.getWitnessUser())));
+                names.get(giverIdOf(dose)),
+                names.get(witnessIdOf(dose))));
         }
-        return out;
+        return new UnattributedWaste(out, overflow);
+    }
+
+    private static UUID giverIdOf(MedicationAdministrationRecord dose) {
+        Staff staff = dose.getAdministeredByStaff();
+        return staff == null || staff.getUser() == null ? null : staff.getUser().getId();
+    }
+
+    private static UUID witnessIdOf(MedicationAdministrationRecord dose) {
+        return dose.getWitnessUser() == null ? null : dose.getWitnessUser().getId();
+    }
+
+    /**
+     * Who gave and who witnessed these doses, by account id. Only the names are read (one query); the accounts
+     * themselves are never loaded, so nothing else they hold is.
+     */
+    private Map<UUID, String> namesOf(List<MedicationAdministrationRecord> doses) {
+        Set<UUID> ids = new HashSet<>();
+        for (MedicationAdministrationRecord dose : doses) {
+            ids.add(giverIdOf(dose));
+            ids.add(witnessIdOf(dose));
+        }
+        ids.remove(null);
+        Map<UUID, String> names = new HashMap<>();
+        if (ids.isEmpty()) {
+            return names;
+        }
+        List<com.example.hms.repository.UserRepository.ClinicalActorName> found =
+            userRepository.findClinicalActorNames(ids);
+        if (found == null) {
+            return names;
+        }
+        for (com.example.hms.repository.UserRepository.ClinicalActorName actor : found) {
+            String full = (Objects.toString(actor.getFirstName(), "").trim() + " "
+                + Objects.toString(actor.getLastName(), "").trim()).trim();
+            names.put(actor.getId(), full.isEmpty() ? actor.getUsername() : full);
+        }
+        return names;
     }
 
     private static String medicineOf(MedicationAdministrationRecord dose, Prescription prescription) {
@@ -333,10 +398,12 @@ public class ControlledDrugRegisterService {
         for (ControlledRegisterUnattributedWasteDTO w : register.unattributedWaste()) {
             csv.append(cells(w.medicationName(),
                     w.occurredAt() != null ? when.format(com.example.hms.utility.HospitalTime.at(w.occurredAt(), zone)) : "",
-                    label(locale, "pharmacy.register.unattributedWaste.movement"), plain(w.quantityDiscarded()), "",
+                    label(locale, "pharmacy.register.unattributedWaste.movement"),
+                    withUnit(w.quantityDiscarded(), w.unit()), "",
                     "", w.patientName(), "", w.administeredBy(), w.witnessedBy(),
-                    label(locale, "pharmacy.register.unattributedWaste.reason", plain(w.quantityDrawn()),
-                        plain(w.quantityGiven())))).append("\r\n");
+                    label(locale, "pharmacy.register.unattributedWaste.reason",
+                        withUnit(w.quantityDrawn(), w.unit()), withUnit(w.quantityGiven(), w.unit()))))
+                    .append("\r\n");
         }
         return csv.toString().getBytes(StandardCharsets.UTF_8);
     }
@@ -387,26 +454,41 @@ public class ControlledDrugRegisterService {
                 }
                 pdf.endTable();
             }
-            if (!register.unattributedWaste().isEmpty()) {
-                // QA R97-28: discarded at administration with no lot attributed, for reconciliation.
-                pdf.space(10f);
-                pdf.paragraph(PharmacyPdfWriter.BOLD, 11f, label(locale, "pharmacy.register.unattributedWaste.title"));
-                pdf.tableHeader(widths, headers(locale).subList(1, 11).toArray(new String[0]));
-                for (ControlledRegisterUnattributedWasteDTO waste : register.unattributedWaste()) {
-                    pdf.tableRow(new String[] {
-                        waste.occurredAt() != null ? com.example.hms.utility.DisplayDates.shortDateTime(
-                            com.example.hms.utility.HospitalTime.at(waste.occurredAt(), zone), locale) : "",
-                        nz(waste.medicationName()), plain(waste.quantityDiscarded()), "", "", nz(waste.patientName()), "",
-                        nz(waste.administeredBy()), nz(waste.witnessedBy()),
-                        label(locale, "pharmacy.register.unattributedWaste.reason", plain(waste.quantityDrawn()),
-                            plain(waste.quantityGiven()))});
-                }
-                pdf.endTable();
-            }
+            unattributedWasteSection(pdf, locale, zone, widths, register.unattributedWaste());
             return pdf.finish();
         } catch (IOException e) {
             throw new UncheckedIOException("Controlled-drug register rendering failed", e);
         }
+    }
+
+    /**
+     * QA R97-28: discarded at administration with no lot attributed, for reconciliation. Each quantity carries
+     * its unit: these rows sit under no drug heading that would give it.
+     */
+    private static void unattributedWasteSection(PharmacyPdfWriter pdf, Locale locale, java.time.ZoneId zone,
+            float[] widths, List<ControlledRegisterUnattributedWasteDTO> rows) throws IOException {
+        if (rows.isEmpty()) {
+            return;
+        }
+        pdf.space(10f);
+        pdf.paragraph(PharmacyPdfWriter.BOLD, 11f, label(locale, "pharmacy.register.unattributedWaste.title"));
+        pdf.tableHeader(widths, headers(locale).subList(1, 11).toArray(new String[0]));
+        for (ControlledRegisterUnattributedWasteDTO waste : rows) {
+            pdf.tableRow(new String[] {
+                waste.occurredAt() != null ? com.example.hms.utility.DisplayDates.shortDateTime(
+                    com.example.hms.utility.HospitalTime.at(waste.occurredAt(), zone), locale) : "",
+                nz(waste.medicationName()), withUnit(waste.quantityDiscarded(), waste.unit()), "", "",
+                nz(waste.patientName()), "", nz(waste.administeredBy()), nz(waste.witnessedBy()),
+                label(locale, "pharmacy.register.unattributedWaste.reason",
+                    withUnit(waste.quantityDrawn(), waste.unit()), withUnit(waste.quantityGiven(), waste.unit()))});
+        }
+        pdf.endTable();
+    }
+
+    /** A quantity with its unit ("0.5 mL"); the bare number when no unit is known. */
+    private static String withUnit(BigDecimal quantity, String unit) {
+        String number = plain(quantity);
+        return number.isEmpty() || unit == null || unit.isBlank() ? number : number + " " + unit.trim();
     }
 
     /** QA D3415: the drug's quarantine at the end of the period, when it holds any. */
