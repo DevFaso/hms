@@ -307,8 +307,10 @@ isolated local container (`dr-drill-log.md`).
 
 ### 4.0 Continuous copy (Worker)
 
-Since 2026-12-13 the Worker in `infra/cloudflare/uploads-backup-worker/`
-copies each new upload into the backup bucket within seconds, from R2 event
+**Status: pending set-up** (code merged; the queue, the bucket notification
+and the Worker are created by hand in the Cloudflare dashboard — record the
+activation date here once a production upload is seen in the backup bucket).
+The Worker in `infra/cloudflare/uploads-backup-worker/` copies each new upload into the backup bucket within seconds, from R2 event
 notifications (no access key: both buckets are bindings; never deletes or
 overwrites; counts-only logs). Set-up and operation: its `README.md`.
 

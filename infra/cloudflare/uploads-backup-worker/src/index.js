@@ -23,22 +23,28 @@
 const COPY_ACTIONS = new Set(['PutObject', 'CopyObject', 'CompleteMultipartUpload']);
 
 /**
- * Copies one object. Returns 'copied', 'present', 'changed', 'gone' or 'ignored'.
- * Throws on a transient failure so the queue retries the message.
+ * Copies one object. Returns 'copied', 'present', 'changed', 'unverified', 'superseded',
+ * 'gone' or 'ignored'. Throws on a transient failure so the queue retries the message.
  */
 export async function backupOne(env, event) {
   const key = event?.object?.key;
   if (!key || (event.action !== undefined && !COPY_ACTIONS.has(event.action))) {
     return 'ignored';
   }
-  const source = await env.UPLOADS.get(key);
+  // Read the version this event announced, not whatever is under the key now.
+  const etag = event.object.eTag;
+  const source = await env.UPLOADS.get(key, etag ? { onlyIf: { etagMatches: etag } } : undefined);
   if (source === null) {
-    // Deleted before we got to it; the daily copy job reports any real gap.
+    // Deleted before delivery: nothing is left to copy (the daily job cannot see it either).
     return 'gone';
+  }
+  if (!source.body) {
+    // The key now holds a newer version; that version's own event backs it up.
+    return 'superseded';
   }
   const existing = await env.BACKUP.head(key);
   if (existing !== null) {
-    return sameContent(existing, source) ? 'present' : 'changed';
+    return compare(existing, source);
   }
   const options = {
     httpMetadata: source.httpMetadata,
@@ -48,6 +54,9 @@ export async function backupOne(env, event) {
     // R2 refuses the write if the bytes do not match the source's MD5.
     options.md5 = source.checksums.md5;
   }
+  // Uploads are capped at 10 MB by the application (spring.servlet.multipart.max-file-size),
+  // far below R2's single-write limit, so one put is enough. If two deliveries race, the
+  // bucket lock refuses the second write; its retry then finds the object and skips it.
   await env.BACKUP.put(key, knownLength(source), options);
   return 'copied';
 }
@@ -62,18 +71,18 @@ function knownLength(source) {
   return readable;
 }
 
-function sameContent(a, b) {
-  if (a.size !== b.size) {
-    return false;
+function compare(backup, source) {
+  if (backup.size !== source.size) {
+    return 'changed';
   }
-  const md5a = a.checksums?.md5;
-  const md5b = b.checksums?.md5;
+  const md5a = backup.checksums?.md5;
+  const md5b = source.checksums?.md5;
   if (md5a && md5b) {
-    return equalBytes(md5a, md5b);
+    return equalBytes(md5a, md5b) ? 'present' : 'changed';
   }
-  // A multipart upload has no MD5 and its etag differs from the single-part copy's,
-  // so equal sizes are the best this side can tell; the daily job compares checksums.
-  return true;
+  // A multipart upload has no MD5; equal sizes prove nothing. Counted and logged for the
+  // daily job, whose rclone --checksum check compares the content.
+  return 'unverified';
 }
 
 function equalBytes(x, y) {
@@ -90,9 +99,14 @@ function equalBytes(x, y) {
   return true;
 }
 
+export function retryDelaySeconds(attempts) {
+  const n = Math.max(1, Number(attempts) || 1);
+  return Math.min(60 * 2 ** (n - 1), 3600);
+}
+
 export default {
   async queue(batch, env) {
-    const counts = { copied: 0, present: 0, changed: 0, gone: 0, ignored: 0, retried: 0 };
+    const counts = { copied: 0, present: 0, changed: 0, unverified: 0, superseded: 0, gone: 0, ignored: 0, retried: 0 };
     // Streams are piped, not buffered, so copying a batch in parallel keeps memory flat.
     const outcomes = await Promise.allSettled(batch.messages.map((message) => backupOne(env, message.body)));
     outcomes.forEach((outcome, i) => {
@@ -102,12 +116,15 @@ export default {
         message.ack();
       } else {
         counts.retried++;
-        // The error text can quote the key; log its type only.
-        console.error('uploads-backup: copy failed, will retry', outcome.reason?.name);
-        message.retry();
+        // Back off 1, 2, 4 … minutes up to an hour, so a short R2 outage cannot use up the
+        // retries. Nothing from the error is logged: its text can quote the key.
+        message.retry({ delaySeconds: retryDelaySeconds(message.attempts) });
       }
     });
     console.log('uploads-backup', JSON.stringify(counts));
+    if (counts.retried > 0) {
+      console.error('uploads-backup: copies failed and will be retried', counts.retried);
+    }
     if (counts.changed > 0) {
       // Visible in Workers logs; the daily copy job also fails on this case.
       console.error('uploads-backup: objects changed under an existing key', counts.changed);

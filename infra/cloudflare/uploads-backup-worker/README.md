@@ -23,7 +23,8 @@ safety net and the full check (`docs/runbooks/disaster-recovery.md` § 4.1).
    - Bindings → R2 bucket `UPLOADS` = the uploads bucket, `BACKUP` = the
      backup bucket;
    - Triggers → Queue consumer `uploads-backup-events`, batch size 10,
-     batch timeout 5 s, max retries 10, dead-letter queue `uploads-backup-dlq`;
+     batch timeout 5 s, max retries 10, retry delay 60 s, dead-letter queue
+     `uploads-backup-dlq`;
    - Domains & routes: no route, `workers.dev` off (it has no HTTP handler);
    - Observability: logs on.
 4. Check: upload one test file through the app on **dev only** first if dev
@@ -40,8 +41,18 @@ npm test
 
 ## Operate
 
-- `retried` in the logs: transient R2 errors; the queue retries up to 10 times,
-  then the message goes to `uploads-backup-dlq` and the daily job copies it.
+Counts in each batch line: `copied`, `present` (already backed up, same MD5),
+`changed`, `unverified` (same size but no MD5 to compare: multipart uploads),
+`superseded` (the key was replaced before delivery; the newer version's own
+event copies it), `gone` (deleted before delivery), `ignored`, `retried`.
+
+- Uploads are capped at 10 MB by the application, so a single R2 write is
+  enough (R2's single-write limit is far higher). Raise this if that cap changes.
+
+- `retried` in the logs: transient R2 errors. Retries back off 1, 2, 4 …
+  minutes up to 1 hour, 10 times (about 6 hours), then the message goes to
+  `uploads-backup-dlq` and the daily job copies the object.
+- `unverified` > 0: the daily job's `--checksum` check settles it.
 - `changed` > 0: an uploads object was overwritten under the same key. The
   backup keeps the original. Investigate as for the copy job.
 - To stop it: remove the queue consumer trigger (or the event notification).

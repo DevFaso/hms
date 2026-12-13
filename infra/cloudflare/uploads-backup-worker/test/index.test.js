@@ -1,7 +1,7 @@
 // Run: node --test infra/cloudflare/uploads-backup-worker/test/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import worker, { backupOne } from '../src/index.js';
+import worker, { backupOne, retryDelaySeconds } from '../src/index.js';
 
 function md5(text) {
   return new TextEncoder().encode(text.padEnd(16, '#')).buffer;
@@ -25,8 +25,14 @@ function bucket(initial = {}) {
   return {
     store,
     puts: [],
-    async get(key) {
-      return store.get(key) ?? null;
+    async get(key, options) {
+      const found = store.get(key) ?? null;
+      const wanted = options?.onlyIf?.etagMatches;
+      if (found && wanted && found.etag !== wanted) {
+        const { body, ...metadataOnly } = found; // R2 returns the object without its body
+        return metadataOnly;
+      }
+      return found;
     },
     async head(key) {
       return store.get(key) ?? null;
@@ -61,10 +67,25 @@ test('different content under an existing key is reported, never overwritten', a
   assert.equal(env.BACKUP.puts.length, 0);
 });
 
-test('a multipart object of the same size is treated as already present', async () => {
+test('a multipart object of the same size is unverified, not present', async () => {
   const src = object('a', 'scan', { checksums: {}, etag: 'multipart-2' });
-  const env = { UPLOADS: bucket({ a: src }), BACKUP: bucket({ a: object('a', 'scan') }) };
-  assert.equal(await backupOne(env, event('a', 'CompleteMultipartUpload')), 'present');
+  const env = { UPLOADS: bucket({ a: src }), BACKUP: bucket({ a: object('a', 'nope') }) };
+  assert.equal(await backupOne(env, event('a', 'CompleteMultipartUpload')), 'unverified');
+  assert.equal(env.BACKUP.puts.length, 0);
+});
+
+test('the version the event announced is copied; a replaced one is left to its own event', async () => {
+  const env = { UPLOADS: bucket({ a: object('a', 'v2') }), BACKUP: bucket() };
+  const announced = { object: { key: 'a', eTag: 'etag-v1' }, action: 'PutObject' };
+  assert.equal(await backupOne(env, announced), 'superseded');
+  assert.equal(env.BACKUP.puts.length, 0);
+  const current = { object: { key: 'a', eTag: 'etag-v2' }, action: 'PutObject' };
+  assert.equal(await backupOne(env, current), 'copied');
+});
+
+test('retries back off from one minute to an hour', () => {
+  assert.deepEqual([1, 2, 3, 7, 8, 10].map(retryDelaySeconds), [60, 120, 240, 3600, 3600, 3600]);
+  assert.equal(retryDelaySeconds(undefined), 60);
 });
 
 test('deletes, unknown events and vanished objects write nothing', async () => {
@@ -88,7 +109,16 @@ test('the queue acks successes, retries failures and never logs an object key', 
   const okEnv = { UPLOADS: env.UPLOADS, BACKUP: bucket({ ok: object('ok', 'x') }) };
   const acked = [];
   const retried = [];
-  const message = (key) => ({ body: event(key), ack: () => acked.push(key), retry: () => retried.push(key) });
+  const delays = [];
+  const message = (key) => ({
+    body: event(key),
+    attempts: 2,
+    ack: () => acked.push(key),
+    retry: (options) => {
+      retried.push(key);
+      delays.push(options?.delaySeconds);
+    },
+  });
   const logs = [];
   const original = { log: console.log, error: console.error };
   console.log = (...a) => logs.push(a.join(' '));
@@ -102,5 +132,7 @@ test('the queue acks successes, retries failures and never logs an object key', 
   }
   assert.deepEqual(acked, ['ok']);
   assert.deepEqual(retried, ['secret-patient-key']);
+  assert.deepEqual(delays, [120]);
   assert.ok(logs.every((line) => !line.includes('secret-patient-key')), 'a log line named an object key');
+  assert.ok(logs.every((line) => !line.includes('Error') && !line.includes('R2 write failed')), 'a log line carried error text');
 });
