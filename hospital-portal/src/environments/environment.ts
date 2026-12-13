@@ -9,6 +9,9 @@ export const environment = {
   apiUrl: '/api',
   apiBase: '/api',
   gaTrackingId: '',
+  // Optional store links for the sign-in page; the badges render only when set.
+  appStoreUrl: '',
+  playStoreUrl: '',
   faroCollectorUrl: '',
   // KC-2b: Keycloak / OIDC PKCE login. When enabled, the portal redirects
   // to `oidc.issuer` instead of POSTing to /api/auth/login. Default OFF so

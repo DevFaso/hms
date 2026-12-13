@@ -11,6 +11,7 @@ import { OidcAuthService } from '../auth/oidc-auth.service';
 import { AuthService, SessionBootstrapResponse } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
 import { environment } from '../../environments/environment';
+import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 
 describe('Login — KC-2b SSO entry point', () => {
   let component: Login;
@@ -758,5 +759,113 @@ describe('Login — the lock-screen lockout notice (D2001)', () => {
     expect(createWith(null).forgotPasswordMode).toBeFalse();
     TestBed.resetTestingModule();
     expect(createWith(null, 'username').forgotPasswordMode).toBeFalse();
+  });
+
+  it('opens the help section when the URL targets a hidden action', () => {
+    const username = createWith(null, 'username');
+    expect(username.helpOpen()).toBeTrue();
+    expect(username.forgotUsernameMode).toBeTrue();
+    TestBed.resetTestingModule();
+    const activation = createWith(null, 'activation');
+    expect(activation.helpOpen()).toBeTrue();
+    expect(activation.resendActivationMode).toBeTrue();
+    TestBed.resetTestingModule();
+    expect(createWith(null, 'password').helpOpen()).toBeFalse();
+  });
+});
+
+describe('Login — split-screen page', () => {
+  let fixture: ComponentFixture<Login>;
+  let confirmSpy: jasmine.SpyObj<ConfirmService>;
+  let translate: TranslateService;
+  const originalStore = { app: environment.appStoreUrl, play: environment.playStoreUrl };
+
+  beforeEach(async () => {
+    confirmSpy = jasmine.createSpyObj<ConfirmService>('ConfirmService', ['ask']);
+    confirmSpy.ask.and.resolveTo(false);
+    await TestBed.configureTestingModule({
+      imports: [Login, TranslateModule.forRoot()],
+      providers: [
+        provideHttpClient(withXhr()),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: ConfirmService, useValue: confirmSpy },
+        {
+          provide: OidcAuthService,
+          useValue: jasmine.createSpyObj<OidcAuthService>('OidcAuthService', [
+            'isEnabled',
+            'isAvailable',
+            'discoveryFailed',
+            'login',
+          ]),
+        },
+      ],
+    }).compileComponents();
+    translate = TestBed.inject(TranslateService);
+    environment.appStoreUrl = '';
+    environment.playStoreUrl = '';
+  });
+
+  afterEach(() => {
+    environment.appStoreUrl = originalStore.app;
+    environment.playStoreUrl = originalStore.play;
+  });
+
+  function render(): HTMLElement {
+    fixture = TestBed.createComponent(Login);
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it('hides the three help actions until the toggle is pressed', () => {
+    const el = render();
+    const toggle = el.querySelector<HTMLButtonElement>('[data-testid="login-help-toggle"]')!;
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(el.querySelector('[data-testid="resend-activation-link"]')).toBeNull();
+    toggle.click();
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(el.querySelectorAll('[data-testid="login-help-actions"] a.forgot-link').length).toBe(3);
+    expect(el.querySelector('[data-testid="resend-activation-link"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="have-a-code-link"]')).not.toBeNull();
+  });
+
+  it('keeps « forgot password » visible beside the remember checkbox', () => {
+    const el = render();
+    expect(el.querySelector('.form-options .remember-me')).not.toBeNull();
+    expect(el.querySelector('.form-options > a.forgot-link')).not.toBeNull();
+  });
+
+  it('renders no store badge without configured URLs, and only the configured one otherwise', () => {
+    let el = render();
+    expect(el.querySelector('.store-badges')).toBeNull();
+    fixture.destroy();
+    environment.playStoreUrl = 'https://play.example/app';
+    el = render();
+    expect(el.querySelector('[data-testid="app-store-link"]')).toBeNull();
+    expect(el.querySelector('[data-testid="play-store-link"]')).not.toBeNull();
+  });
+
+  it('has a single h1 and a decorative, aria-hidden ring', () => {
+    const el = render();
+    expect(el.querySelectorAll('h1').length).toBe(1);
+    expect(el.querySelector('.brand-ring')?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('marks the active language with aria-current', () => {
+    const el = render();
+    const active = el.querySelectorAll('.lang-option[aria-current="true"]');
+    expect(active.length).toBe(1);
+    expect(active[0].classList).toContain('active');
+  });
+
+  it('the language switch goes through the language service', async () => {
+    const el = render();
+    const useSpy = spyOn(translate, 'use').and.callThrough();
+    el.querySelector<HTMLButtonElement>('[data-testid="login-lang-en"]')!.click();
+    await fixture.whenStable();
+    expect(confirmSpy.ask).toHaveBeenCalled();
+    // A refused confirmation leaves the language untouched.
+    expect(useSpy).not.toHaveBeenCalled();
   });
 });

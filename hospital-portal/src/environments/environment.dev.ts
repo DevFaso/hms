@@ -6,6 +6,9 @@ export const environment = {
   apiUrl: '/api',
   apiBase: '/api',
   gaTrackingId: '',
+  // Optional store links for the sign-in page; the badges render only when set.
+  appStoreUrl: '',
+  playStoreUrl: '',
   faroCollectorUrl: '',
   // Hosted dev tier (Railway, served at https://dev.e-keneya.com).
   // Targets the per-env Railway Keycloak provisioned per

@@ -103,7 +103,8 @@ test('blob previews (image, PDF frame, audio) are allowed', async ({ page, baseU
 test('the login help links open their dialogs with no CSP violation', async ({ page }) => {
   const violations = await recordViolations(page);
   await headersOrSkip(page, '/login');
-  for (const link of await page.locator('.forgot-links a.forgot-link[href="#"]').all()) {
+  await page.getByTestId('login-help-toggle').click();
+  for (const link of await page.locator('a.forgot-link[href="#"]').all()) {
     await link.click();
     await page.keyboard.press('Escape');
   }

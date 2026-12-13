@@ -1673,8 +1673,9 @@ test.describe('D3850: public login links have distinct phone-sized click targets
       await page.addInitScript((lang) => localStorage.setItem('lang', lang), language);
       await installLocalIconFonts(page);
       await page.goto('/login');
+      await page.getByTestId('login-help-toggle').click();
       const links = page.locator('.forgot-links .forgot-link');
-      await expect(links).toHaveCount(4);
+      await expect(links).toHaveCount(3);
       await expect(links.first()).toBeVisible();
       const boxes = await links.evaluateAll((elements) =>
         elements.map((element) => {
@@ -3975,8 +3976,9 @@ test.describe('r94 public account recovery presentation', () => {
       await page.setViewportSize({ width, height: 1000 });
       await installLocalIconFonts(page);
       await page.goto('/login');
+      await page.getByTestId('login-help-toggle').click();
       const links = page.locator('.forgot-links a');
-      await expect(links).toHaveCount(4);
+      await expect(links).toHaveCount(3);
       let bottom = 0;
       for (const link of await links.all()) {
         const box = await link.boundingBox();
