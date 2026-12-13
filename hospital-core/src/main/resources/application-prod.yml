@@ -137,3 +137,17 @@ app:
   # only the cut-over fallback (docs/runbooks/object-storage.md).
   upload:
     dir: ${APP_UPLOAD_DIR:uploads}
+
+# ===================== Step-up for sensitive platform actions =====================
+# Support sessions, emergency controls, MFA and credential resets, and hospital /
+# organisation lifecycle changes ask the actor for a code. Elsewhere an actor with
+# no authenticator is let through and the bypass audited; production refuses
+# instead. Every `require-mfa-strict` property the code reads is listed here
+# (DeployedSecondFactorDefaultsGuardTest).
+hms:
+  support-impersonation:
+    require-mfa-strict: ${HMS_SUPPORT_REQUIRE_MFA_STRICT:true}
+  hospital-lifecycle:
+    require-mfa-strict: ${HMS_HOSPITAL_LIFECYCLE_REQUIRE_MFA_STRICT:true}
+  tenant-lifecycle:
+    require-mfa-strict: ${HMS_TENANT_LIFECYCLE_REQUIRE_MFA_STRICT:true}

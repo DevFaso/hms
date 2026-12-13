@@ -1,6 +1,7 @@
 package com.example.hms.security.oidc;
 
 import com.example.hms.repository.UserRepository;
+import com.example.hms.security.GlobalSessionRevocationService;
 import com.example.hms.security.HospitalScopeResponses;
 import com.example.hms.security.IdleSessionGate;
 import com.example.hms.security.SessionLockGate;
@@ -31,7 +32,8 @@ import java.io.IOException;
  * caller, this filter populates {@link HospitalContextHolder} from the SAME
  * live computation the password path uses ({@link KeycloakHospitalContextResolver}
  * → {@link ActingScopeResolver#liveContext}), then applies the same gates in
- * the same order: local account, idle window, tenant lifecycle (423 — until
+ * the same order: the kill switch, local account, the second factor
+ * ({@link OidcSecondFactorGate}), idle window, tenant lifecycle (423 — until
  * this filter enforced it a Keycloak user at a suspended hospital kept
  * working, D14), and a refused {@code X-Hospital-Id} (403).
  *
@@ -68,6 +70,32 @@ public class KeycloakHospitalContextFilter extends OncePerRequestFilter {
         this.tokenBlacklistService = stores.getIfAvailable();
     }
 
+    /** The force-logout-all cut-off (the kill switch). Absent in a hand-built filter. */
+    private GlobalSessionRevocationService globalSessionRevocationService;
+    /** The second-factor rule for Keycloak tokens. Absent in a hand-built filter. */
+    private OidcSecondFactorGate secondFactorGate;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void useGlobalSessionRevocationService(
+            org.springframework.beans.factory.ObjectProvider<GlobalSessionRevocationService> services) {
+        this.globalSessionRevocationService = services.getIfAvailable();
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void useSecondFactorGate(org.springframework.beans.factory.ObjectProvider<OidcSecondFactorGate> gates) {
+        this.secondFactorGate = gates.getIfAvailable();
+    }
+
+    /** Sets the kill-switch service directly (a hand-built filter). */
+    public void setGlobalSessionRevocationService(GlobalSessionRevocationService service) {
+        this.globalSessionRevocationService = service;
+    }
+
+    /** Sets the second-factor gate directly (a hand-built filter). */
+    public void setSecondFactorGate(OidcSecondFactorGate gate) {
+        this.secondFactorGate = gate;
+    }
+
     /** Sets the store directly (a hand-built filter). */
     public void setTokenBlacklistService(TokenBlacklistService tokenBlacklistService) {
         this.tokenBlacklistService = tokenBlacklistService;
@@ -93,6 +121,15 @@ public class KeycloakHospitalContextFilter extends OncePerRequestFilter {
         try {
             Authentication auth = SecurityContextHolder.getContext().getAuthentication();
             if (auth instanceof JwtAuthenticationToken jwtAuth && auth.isAuthenticated()) {
+                // ── Force-logout-all (the kill switch), as on the password path ──
+                // A sign-in at the provider that predates the cut-off is over:
+                // the token is refused until its holder signs in again.
+                if (revokedByKillSwitch(jwtAuth.getToken())) {
+                    log.debug("[OIDC] Refusing request: the sign-in predates the global revocation");
+                    SecurityContextHolder.clearContext();
+                    response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                    return;
+                }
                 // ── Local verification gate (option A, 2026-09-02) ────────
                 // A Keycloak token proves the IdP authenticated the caller,
                 // but verification state lives on the LOCAL row: accounts
@@ -116,6 +153,15 @@ public class KeycloakHospitalContextFilter extends OncePerRequestFilter {
                 SecurityContextHolder.getContext().setAuthentication(SuperAdminAuthorities.reconcile(jwtAuth, context));
                 HospitalContextHolder.setContext(context);
                 populated = true;
+
+                // ── Second factor, by the rule of the password path ───────
+                if (secondFactorGate != null && secondFactorGate.refuses(jwtAuth, context.getPrincipalUserId())) {
+                    log.debug("[OIDC] Refusing request: a role requires a second factor the token does not carry");
+                    HospitalContextHolder.clear();
+                    SecurityContextHolder.clearContext();
+                    OidcSecondFactorGate.writeRefusal(response);
+                    return;
+                }
 
                 // ── Idle session timeout gate (v1.0 row 7) ────────────────
                 // principalUserId is the linked local account (appUserId), so
@@ -165,6 +211,29 @@ public class KeycloakHospitalContextFilter extends OncePerRequestFilter {
                 HospitalContextHolder.clear();
             }
         }
+    }
+
+    /**
+     * Whether the kill switch revokes the token. What counts is the sign-in at
+     * the provider ({@code auth_time}): an access token the provider re-issued
+     * after the cut-off still belongs to the session the switch ended. A token
+     * without it is judged on its own issue time; one with neither is not
+     * revoked, as on the password path.
+     */
+    private boolean revokedByKillSwitch(org.springframework.security.oauth2.jwt.Jwt token) {
+        if (globalSessionRevocationService == null) {
+            return false;
+        }
+        java.time.Instant signedInAt;
+        try {
+            signedInAt = token.getClaimAsInstant("auth_time");
+        } catch (RuntimeException unreadable) {
+            signedInAt = null;
+        }
+        if (signedInAt == null) {
+            signedInAt = token.getIssuedAt();
+        }
+        return signedInAt != null && globalSessionRevocationService.revokes(java.util.Date.from(signedInAt));
     }
 
     /**

@@ -294,9 +294,14 @@ Import for this: the export's `hms-backend` secret is a placeholder.
      OTP answers `true` (every other call 403 `mfa.enrollment.required`).
 9. **Backend env (prod only).** Railway → backend service → Variables →
    `MFA_REQUIRED_ROLES`: append `,ROLE_PROVIDER_ADMIN`. The default in
-   `application.properties` never reaches prod, which overrides the list. The
+   `application.properties` never reaches an environment that sets the
+   variable, which replaces the whole list. The
    legacy login challenges every provider user whatever the list says; this
-   keeps the list honest.
+   keeps the list honest. The list must also name every administrator role:
+   `ROLE_SUPER_ADMIN`, `ROLE_ADMIN` (organisation) and `ROLE_HOSPITAL_ADMIN`.
+   With `OIDC_ISSUER_URI` set, a Keycloak token for a listed role is accepted
+   only with `otp` in `amr`, and `OIDC_AUDIENCE` must be set (the service
+   refuses to start otherwise).
 
 **Behaviour to know** (verified on a local Keycloak 26.0.7, the prod image):
 
