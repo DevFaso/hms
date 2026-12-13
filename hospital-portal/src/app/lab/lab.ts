@@ -233,6 +233,7 @@ export class LabComponent implements OnInit {
    */
   readonly additionalTestIds = signal<string[]>([]);
   readonly batchRunning = signal(false);
+  readonly batchOutcomeError = signal('');
   private batchPlan: { request: LabOrderRequest; matches: LabOrderDuplicateMatch[] }[] | null =
     null;
   private batchSnapshot = '';
@@ -812,6 +813,7 @@ export class LabComponent implements OnInit {
 
   openCreate(): void {
     if (this.batchRunning()) return;
+    this.batchOutcomeError.set('');
     this.additionalTestIds.set([]);
     this.batchPlan = null;
     this.orderSession.renew();
@@ -1036,7 +1038,7 @@ export class LabComponent implements OnInit {
             count: created,
           });
           const reason = refusalReason(err);
-          this.toast.error(reason ? `${summary} ${reason}` : summary);
+          this.reportBatchIssue(reason ? `${summary} ${reason}` : summary);
           this.closeModal();
           this.loadOrders();
         },
@@ -1047,7 +1049,7 @@ export class LabComponent implements OnInit {
           // Component destruction completes takeUntilDestroyed as well. An in-flight
           // request may have reached the server and later orders were not attempted.
           if (created < plan.length) {
-            this.toast.error(
+            this.reportBatchIssue(
               this.translate.instant('LAB.MULTI.PARTIAL_OR_UNKNOWN', { count: created }),
             );
             return;
@@ -1057,6 +1059,12 @@ export class LabComponent implements OnInit {
           this.loadOrders();
         },
       });
+  }
+
+  /** Keep the outcome visible on this page; the toast also survives navigation. */
+  private reportBatchIssue(message: string): void {
+    this.batchOutcomeError.set(message);
+    this.toast.error(message);
   }
 
   /** Back to the form without ordering. */

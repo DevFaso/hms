@@ -822,6 +822,25 @@ describe('LabComponent — performing laboratory', () => {
       expect(labService.createOrder).toHaveBeenCalledTimes(2);
       expect(toast.error).toHaveBeenCalledWith('LAB.MULTI.PARTIAL_OR_UNKNOWN');
       expect(component.showModal()).toBeFalse();
+      fixture.detectChanges();
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="lab-batch-outcome-error"]')?.textContent,
+      ).toContain('LAB.MULTI.PARTIAL_OR_UNKNOWN');
+    });
+
+    it('keeps the partial outcome and server refusal visible after closing the form', async () => {
+      await setup(['ROLE_DOCTOR'], []);
+      chooseTwo();
+      labService.createOrder.and.returnValues(
+        of(order({})),
+        throwError(() => ({ status: 400, error: { message: 'Synthetic refusal' } })),
+      );
+      component.submitForm();
+      fixture.detectChanges();
+      const alert = fixture.nativeElement.querySelector('[data-testid="lab-batch-outcome-error"]');
+      expect(alert?.getAttribute('role')).toBe('alert');
+      expect(alert?.textContent).toContain('LAB.MULTI.PARTIAL_OR_UNKNOWN');
+      expect(alert?.textContent).toContain('Synthetic refusal');
     });
 
     it('warns instead of reporting success if navigation interrupts an order', async () => {

@@ -17,6 +17,10 @@
     </div>
   </div>
 
+  @if (batchOutcomeError(); as error) {
+    <p role="alert" data-testid="lab-batch-outcome-error">{{ error }}</p>
+  }
+
   <div class="summary-cards">
     <div class="summary-card">
       <span class="material-symbols-outlined card-icon total">science</span>
