@@ -9,6 +9,8 @@ export const environment = {
   // Optional store links for the sign-in page; the badges render only when set.
   appStoreUrl: '',
   playStoreUrl: '',
+  // Public support address shown under the sign-in page's brand panel.
+  supportEmail: 'support@e-keneya.com',
   faroCollectorUrl: '',
   // Hosted dev tier (Railway, served at https://dev.e-keneya.com).
   // Targets the per-env Railway Keycloak provisioned per

@@ -5682,6 +5682,11 @@
     "BRAND_COMPANY": "BITNEST TECH SARL",
     "STORE_APPLE": "Download on the App Store",
     "STORE_GOOGLE": "Get it on Google Play",
+    "STORE_SOON": "Coming soon on",
+    "STORE_DOWNLOAD_ON": "Download on the",
+    "STORE_AVAILABLE_ON": "Get it on",
+    "SUPPORT_HELP": "Need help?",
+    "SUPPORT_MAILTO_LABEL": "Email support: {{email}}",
     "HELP_TOGGLE": "Need help signing in?",
     "COPYRIGHT_COMPANY": "© {{year}} e-Keneya — BITNEST TECH SARL",
     "LANGUAGE_NAV": "Language",
@@ -17629,7 +17634,10 @@
     "NAV_LABEL": "Legal information",
     "PRIVACY": "Privacy policy",
     "NOTICE": "Legal notice",
-    "TERMS": "Terms of use"
+    "TERMS": "Terms of use",
+    "PRIVACY_SHORT": "Privacy",
+    "NOTICE_SHORT": "Legal notice",
+    "TERMS_SHORT": "Terms"
   },
   "CARD_SORT": {
     "GROUP": "Sort the list",

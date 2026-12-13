@@ -18,31 +18,53 @@
         </li>
       }
     </ul>
-    @if (appStoreUrl || playStoreUrl) {
-      <div class="store-badges">
-        @if (appStoreUrl) {
-          <a
-            class="store-link"
-            data-testid="app-store-link"
-            [href]="appStoreUrl"
-            target="_blank"
-            rel="noopener noreferrer"
-            >{{ 'LOGIN.STORE_APPLE' | translate }}</a
-          >
-        }
-        @if (playStoreUrl) {
-          <a
-            class="store-link"
-            data-testid="play-store-link"
-            [href]="playStoreUrl"
-            target="_blank"
-            rel="noopener noreferrer"
-            >{{ 'LOGIN.STORE_GOOGLE' | translate }}</a
-          >
-        }
-      </div>
-    }
-    <p class="brand-company">{{ 'LOGIN.BRAND_COMPANY' | translate }}</p>
+    <div class="store-badges">
+      @if (appStoreUrl) {
+        <a
+          class="store-link"
+          data-testid="app-store-link"
+          [href]="appStoreUrl"
+          [attr.aria-label]="'LOGIN.STORE_APPLE' | translate"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <span>{{ 'LOGIN.STORE_DOWNLOAD_ON' | translate }}</span>
+          <strong>App Store</strong>
+        </a>
+      } @else {
+        <div class="store-link store-soon" data-testid="app-store-soon">
+          <span>{{ 'LOGIN.STORE_SOON' | translate }}</span>
+          <strong>App Store</strong>
+        </div>
+      }
+      @if (playStoreUrl) {
+        <a
+          class="store-link"
+          data-testid="play-store-link"
+          [href]="playStoreUrl"
+          [attr.aria-label]="'LOGIN.STORE_GOOGLE' | translate"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <span>{{ 'LOGIN.STORE_AVAILABLE_ON' | translate }}</span>
+          <strong>Google Play</strong>
+        </a>
+      } @else {
+        <div class="store-link store-soon" data-testid="play-store-soon">
+          <span>{{ 'LOGIN.STORE_SOON' | translate }}</span>
+          <strong>Google Play</strong>
+        </div>
+      }
+    </div>
+    <p class="brand-support" data-testid="brand-support">
+      {{ 'LOGIN.SUPPORT_HELP' | translate }}
+      <a
+        [href]="'mailto:' + supportEmail"
+        [attr.aria-label]="'LOGIN.SUPPORT_MAILTO_LABEL' | translate: { email: supportEmail }"
+        >{{ supportEmail }}</a
+      >
+      · {{ 'LOGIN.BRAND_COMPANY' | translate }}
+    </p>
   </aside>
 
   <div class="login-side">
@@ -574,7 +596,7 @@
 
       <div class="login-footer">
         <!-- QA D6402 (r94): the privacy policy, legal notice and terms from the sign-in page. -->
-        <app-legal-links />
+        <app-legal-links [compact]="true" />
         <p>{{ 'LOGIN.COPYRIGHT_COMPANY' | translate: { year: currentYear } }}</p>
       </div>
     </div>

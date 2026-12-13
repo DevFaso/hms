@@ -12,6 +12,8 @@ export const environment = {
   // Optional store links for the sign-in page; the badges render only when set.
   appStoreUrl: '',
   playStoreUrl: '',
+  // Public support address shown under the sign-in page's brand panel.
+  supportEmail: 'support@e-keneya.com',
   faroCollectorUrl: '',
   // KC-2b: Keycloak / OIDC PKCE login. When enabled, the portal redirects
   // to `oidc.issuer` instead of POSTing to /api/auth/login. Default OFF so

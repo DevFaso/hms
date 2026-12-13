@@ -10,6 +10,8 @@ export const environment = {
   // Optional store links for the sign-in page; the badges render only when set.
   appStoreUrl: '',
   playStoreUrl: '',
+  // Public support address shown under the sign-in page's brand panel.
+  supportEmail: 'support@e-keneya.com',
   faroCollectorUrl:
     'https://faro-collector-prod-us-east-2.grafana.net/collect/68020ea38dd231d753b47556676f9b7c',
   // Prod Keycloak issuer is the Railway-hosted Keycloak (Phase 2.8.A,
