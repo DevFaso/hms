@@ -95,6 +95,22 @@ export class CatalogFormPipe implements PipeTransform {
   }
 }
 
+/** A standalone number, and the units a strength or a range endpoint can carry. */
+const NUM = '\\d+(?:[.,]\\d+)?';
+const UNIT = '(?:mg|g|kg|µg|μg|mcg|ug|ml|l|dl|cl|ui|iu|mui|mmol|meq|%|u)';
+
+/**
+ * A number joined to its neighbour by `/` (a ratio, "1 / 2 mg") or by a hyphen, en dash or em dash
+ * (a range, "2–5 mg", "2 mg – 5 mg") is one end of a compound figure, never "the strength" on its
+ * own. A joiner only counts when both operands are standalone numbers: not glued to letters
+ * ("Vitamin D3 - 1000 IU") and not a package count ("500 mg - 30 gélules").
+ */
+const JOINER_BEFORE = new RegExp(`(?:\\/|(?:^|[\\s(])${NUM}\\s*(?:${UNIT})?\\s*[-–—])\\s*$`, 'iu');
+const JOINER_AFTER = new RegExp(
+  `^\\s*(?:\\/|[-–—]\\s*${NUM}(?:\\s*${UNIT}(?![\\p{L}\\d])|(?![\\p{L}\\d.,]|\\s+\\p{L})))`,
+  'iu',
+);
+
 /** Remove a repeated strength/form suffix from a previously saved display label. */
 export function medicationDisplayLabel(value: string | null | undefined): string {
   const text = (value ?? '').trim();
@@ -103,7 +119,9 @@ export function medicationDisplayLabel(value: string | null | undefined): string
   const starts = Array.from(
     text.matchAll(/(?:^|\s)(?=\d)/gu),
     (match) => match.index + match[0].length,
-  ).filter((start) => !/\d\s+$/u.test(text.slice(0, start)));
+  ).filter(
+    (start) => !/\d\s+$/u.test(text.slice(0, start)) && !JOINER_BEFORE.test(text.slice(0, start)),
+  );
   const parts = (part: string) => /^(\d+(?:[.,]\d+)?)\s*([\p{L}µμ%]+)\s+(.+)$/u.exec(part);
   for (let left = 0; left < starts.length; left++) {
     for (let right = left + 1; right < starts.length; right++) {
@@ -152,8 +170,8 @@ export function medicationCatalogLabel(
     return (
       !(start > 0 && /[\d.,/]/u.test(name[start - 1])) &&
       !/\d\s+$/u.test(name.slice(0, start)) &&
-      !preceding.endsWith('/') &&
-      !following.startsWith('/') &&
+      !JOINER_BEFORE.test(preceding) &&
+      !JOINER_AFTER.test(following) &&
       !/[\p{L}\d.,/]/u.test(name[end] ?? '')
     );
   });

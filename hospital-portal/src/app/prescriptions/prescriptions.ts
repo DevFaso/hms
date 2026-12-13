@@ -6,6 +6,7 @@ import {
   Component,
   computed,
   DestroyRef,
+  effect,
   ElementRef,
   inject,
   OnInit,
@@ -773,6 +774,8 @@ export class PrescriptionsComponent implements OnInit {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe(({ items, state }) => {
+        this.catalogActiveIndex.set(-1);
+        this.catalogDismissed.set(false);
         this.catalogOptions.set(items);
         this.catalogSearchState.set(state);
       });
@@ -787,6 +790,68 @@ export class PrescriptionsComponent implements OnInit {
     return medicationCatalogLabel(this.translate, item);
   }
 
+  /** Index of the option the keyboard is on in the medicine list; -1 for none. */
+  readonly catalogActiveIndex = signal(-1);
+
+  /** Escape hides the popup without discarding the results; ArrowDown shows it again. */
+  readonly catalogDismissed = signal(false);
+
+  /** Keep the keyboard's option in view; focus stays on the input. */
+  private readonly scrollActiveCatalogOption = effect(() => {
+    const id = this.catalogActiveOptionId();
+    if (id) document.getElementById(id)?.scrollIntoView?.({ block: 'nearest' });
+  });
+
+  /** The list is shown while there are results, nothing is picked and it was not dismissed. */
+  catalogListOpen(): boolean {
+    return (
+      !this.editingSigned() &&
+      !this.pickedCatalogItem() &&
+      !this.catalogDismissed() &&
+      this.catalogOptions().length > 0
+    );
+  }
+
+  /** The DOM id of the active option, for aria-activedescendant. */
+  catalogActiveOptionId(): string | null {
+    const item = this.catalogListOpen() ? this.catalogOptions()[this.catalogActiveIndex()] : null;
+    return item ? `rx-catalog-option-${item.id}` : null;
+  }
+
+  /** WAI-ARIA combobox keys: arrows move, Enter picks by id, Escape closes. */
+  onCatalogKeydown(event: KeyboardEvent): void {
+    if (event.isComposing) return;
+    if (
+      this.catalogDismissed() &&
+      event.key === 'ArrowDown' &&
+      !this.editingSigned() &&
+      !this.pickedCatalogItem() &&
+      this.catalogOptions().length > 0
+    ) {
+      event.preventDefault();
+      this.catalogDismissed.set(false);
+      this.catalogActiveIndex.set(0);
+      return;
+    }
+    if (!this.catalogListOpen()) return;
+    const count = this.catalogOptions().length;
+    const active = this.catalogActiveIndex();
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      this.catalogActiveIndex.set(active + 1 >= count ? 0 : active + 1);
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      this.catalogActiveIndex.set(active <= 0 ? count - 1 : active - 1);
+    } else if (event.key === 'Enter' && active >= 0) {
+      event.preventDefault();
+      this.selectCatalogItem(this.catalogOptions()[active].id);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      this.catalogActiveIndex.set(-1);
+      this.catalogDismissed.set(true);
+    }
+  }
+
   /** The picked catalogue item, when the field holds one option's text exactly. */
   readonly pickedCatalogItem = signal<MedicationCatalogItemResponse | null>(null);
 
@@ -798,6 +863,7 @@ export class PrescriptionsComponent implements OnInit {
     this.form.medicationCatalogItemId = picked.id;
     this.editingControlled.set(false);
     this.pickedCatalogItem.set(picked);
+    this.catalogActiveIndex.set(-1);
     this.catalogOptions.set([]);
     this.catalogSearch$.next('');
   }
@@ -808,6 +874,8 @@ export class PrescriptionsComponent implements OnInit {
     this.editingControlled.set(false);
     this.pickedCatalogItem.set(null);
     this.form.medicationCatalogItemId = null;
+    this.catalogActiveIndex.set(-1);
+    this.catalogDismissed.set(false);
     this.catalogOptions.set([]);
     const query = (value ?? '').trim();
     this.catalogSearchState.set(query.length >= 2 ? 'loading' : 'idle');
