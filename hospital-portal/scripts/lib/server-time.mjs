@@ -286,11 +286,12 @@ export function datetimeLocalLimitFields(text) {
   return found;
 }
 
-/** Whether `source` converts `field` with toServerDateTime or withServerDateTimes. */
+/** Whether `source` converts `field` with a supported UTC converter. */
 export function convertsBeforeSending(source, field) {
   return (
-    new RegExp(String.raw`toServerDateTime\([^;]*\b${field}\b`).test(source) ||
-    new RegExp(String.raw`withServerDateTimes\([^;]*'${field}'`).test(source)
+    new RegExp(String.raw`(?:toServerDateTime|hospitalDateTimeToServer)\([^;]*\b${field}\b`).test(
+      source,
+    ) || new RegExp(String.raw`withServerDateTimes\([^;]*'${field}'`).test(source)
   );
 }
 
