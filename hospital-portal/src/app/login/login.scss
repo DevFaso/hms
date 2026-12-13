@@ -1,7 +1,8 @@
 .login-page {
   display: flex;
+  --login-side-tint: linear-gradient(180deg, #e3f1ed, #cfe6df);
   min-height: 100vh;
-  background: #f3f6f9;
+  background: #e3f1ed;
 }
 
 // ---------- Brand panel (desktop only) ----------
@@ -155,6 +156,9 @@
   position: relative;
   flex: 1;
   min-width: 0;
+  background:
+    radial-gradient(ellipse at 50% 45%, rgba(255, 255, 255, 0.35), transparent 60%),
+    var(--login-side-tint);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -187,7 +191,7 @@
     color: #4b5563;
 
     &.active {
-      color: var(--primary);
+      color: var(--primary-dark, #0b5e50);
       font-weight: 800;
     }
 
@@ -227,7 +231,7 @@
   padding: 2.5rem;
   width: 100%;
   max-width: clamp(420px, 28vw, 480px);
-  box-shadow: 0 10px 40px rgba(16, 32, 60, 0.12);
+  box-shadow: 0 14px 44px rgba(16, 32, 60, 0.18);
 }
 
 .login-header {
