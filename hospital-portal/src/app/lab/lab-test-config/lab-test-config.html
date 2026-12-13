@@ -709,6 +709,21 @@
               'LAB_TEST_CONFIG.EXPECTED_RESULT_HINT' | translate
             }}</small>
           </div>
+          <div class="form-group form-group-full">
+            <label for="defQualitativeChoices">{{
+              'LAB_TEST_CONFIG.QUALITATIVE_CHOICES' | translate
+            }}</label>
+            <textarea
+              id="defQualitativeChoices"
+              rows="3"
+              maxlength="2048"
+              [(ngModel)]="defForm.qualitativeChoices"
+              [readonly]="clinicalFieldsLocked()"
+            ></textarea>
+            <small class="field-hint">{{
+              'LAB_TEST_CONFIG.QUALITATIVE_CHOICES_HINT' | translate
+            }}</small>
+          </div>
           @if (canClassifyTests) {
             <!-- QA D2730: the lab director says which tests are sensitive. -->
             <div class="form-group form-group-full" data-testid="def-sensitivity">

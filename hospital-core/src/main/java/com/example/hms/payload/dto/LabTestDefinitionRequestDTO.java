@@ -84,6 +84,10 @@ public class LabTestDefinitionRequestDTO {
     @Size(max = 255)
     private String expectedResult;
 
+    /** Optional newline-separated qualitative choices; omitted by an older client means unchanged. */
+    @Size(max = 2048)
+    private String qualitativeChoices;
+
     /**
      * QA D2730: the sensitive category every result of this test carries
      * (HIV, REPRODUCTIVE_HEALTH, ...). Left out, an update keeps the current

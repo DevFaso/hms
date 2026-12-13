@@ -4554,6 +4554,12 @@
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 
+    <!-- R97-20: optional qualitative choices, reviewed as part of the test definition. -->
+    <changeSet id="V655-qualitative-lab-choices" author="hms-team" runOnChange="false">
+        <sqlFile path="V655__qualitative_lab_choices.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
     <!-- V676: what a witness's confirmation was given for (QA r97, R97-28):
          clinical.stock_witness_confirmations.purpose, nullable, default STOCK_MOVEMENT (every existing row).
          A bedside confirmation never stands for a stock movement, nor the reverse. Additive. -->

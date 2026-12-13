@@ -128,6 +128,11 @@ public class LabTestDefinition extends BaseEntity {
     @Column(name = "expected_result", length = 255)
     private String expectedResult;
 
+    /** Optional, newline-separated choices approved with this definition. */
+    @Size(max = 2048)
+    @Column(name = "qualitative_choices", length = 2048)
+    private String qualitativeChoices;
+
     @Column(name = "is_active", nullable = false)
     @Builder.Default
     private boolean active = true;
