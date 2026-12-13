@@ -307,7 +307,6 @@
                 id="dispWitness"
                 data-server-field="witnessedBy"
                 [(ngModel)]="form.witnessedBy"
-                (ngModelChange)="dispWitnessConfirmed.set(false)"
                 name="dispWitness"
                 required
               >
@@ -323,8 +322,8 @@
                 fieldId="dispWitnessSecret"
                 [witnessId]="form.witnessedBy"
                 [candidates]="witnessCandidates()"
-                (confirmed)="dispWitnessConfirmed.set(true)"
-                (expired)="dispWitnessConfirmed.set(false)"
+                (confirmed)="confirmedWitnessId.set($event.witnessedBy)"
+                (expired)="confirmedWitnessId.set(null)"
               />
               @if (witnessCandidates().length === 0) {
                 <small class="field-hint">{{ 'PHARMACY.NO_WITNESS_HINT' | translate }}</small>

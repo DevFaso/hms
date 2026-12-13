@@ -16231,6 +16231,7 @@
     "WITNESS_CONFIRM": "Le témoin doit confirmer lui-même (son mot de passe ou le code de son application d’authentification).",
     "WITNESS_QUANTITY": "la quantité prélevée ou jetée n’est pas un nombre",
     "WITNESS_EXCEEDS": "la quantité jetée dépasse la quantité prélevée",
+    "REASON": "Indiquez le motif.",
     "WITNESS": "Choisissez le témoin (un second soignant de cet établissement)."
   },
   "INLINE_FORM": {

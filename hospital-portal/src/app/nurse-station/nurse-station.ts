@@ -811,20 +811,23 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
   readonly wasteNotANumber = computed(() => wasteBlocksDose(this.doseWaste()));
 
   /**
-   * QA r99: why the reason dialog's confirm button refuses; the witness gaps are said in words. `true`
-   * is a blank reason (the guard names the field); null when the dose may be sent.
+   * QA r99: why the reason dialog's confirm button refuses, every gap said on the same press (the blank
+   * reason and the witness gaps together). null when the dose may be sent.
    */
-  confirmBlockReason(): string | boolean | null {
-    if (!this.reasonText().trim()) return true;
-    if (!this.promptNeedsWitness()) return null;
+  confirmBlockReason(): string | null {
+    const needsWitness = this.promptNeedsWitness();
     const waste = this.doseWaste();
     return joinReasons([
-      !this.witnessUserId() && this.translate.instant('SUBMIT_GUARD.WITNESS'),
-      !!this.witnessUserId() &&
+      !this.reasonText().trim() && this.translate.instant('SUBMIT_GUARD.REASON'),
+      needsWitness && !this.witnessUserId() && this.translate.instant('SUBMIT_GUARD.WITNESS'),
+      needsWitness &&
+        !!this.witnessUserId() &&
         !this.witnessConfirmed() &&
         this.translate.instant('SUBMIT_GUARD.WITNESS_CONFIRM'),
-      !!waste?.invalid && this.translate.instant('SUBMIT_GUARD.WITNESS_QUANTITY'),
-      wasteExceedsDrawn(waste) && this.translate.instant('SUBMIT_GUARD.WITNESS_EXCEEDS'),
+      needsWitness && !!waste?.invalid && this.translate.instant('SUBMIT_GUARD.WITNESS_QUANTITY'),
+      needsWitness &&
+        wasteExceedsDrawn(waste) &&
+        this.translate.instant('SUBMIT_GUARD.WITNESS_EXCEEDS'),
     ]);
   }
 

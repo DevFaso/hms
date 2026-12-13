@@ -1717,6 +1717,12 @@ describe('NurseStationComponent — two-tier polling', () => {
       expect(component.confirmBlockReason()).toContain('SUBMIT_GUARD.WITNESS_EXCEEDS');
       component.confirmHoldRefuse();
       expect(nurseServiceSpy.administerMedication).not.toHaveBeenCalled();
+      // A blank reason does not hide the quantity: every gap is said on the same press.
+      component.reasonText.set('  ');
+      const together = component.confirmBlockReason() ?? '';
+      expect(together).toContain('SUBMIT_GUARD.REASON');
+      expect(together).toContain('SUBMIT_GUARD.WITNESS_EXCEEDS');
+      component.reasonText.set('Pas de scanner au chevet');
       component.doseWaste.set({ quantityDrawn: 2, wasteQuantity: 1, invalid: false });
       expect(component.confirmBlockReason()).toBeNull();
     });
