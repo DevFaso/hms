@@ -9506,7 +9506,6 @@
     "CATALOG_SEARCH_RESULTS": "Choose a catalogue result below.",
     "CATALOG_SEARCH_EMPTY": "No catalogue results.",
     "CATALOG_CHOICES": "Catalogue medicines",
-    "CATALOG_OPTION": "Option {{number}}",
     "CATALOG_CONTROLLED": "Controlled medicine",
     "MEDICATION_NAME": "Medication Name",
     "MEDICATION_PLACEHOLDER": "Enter medication...",
@@ -16231,6 +16230,8 @@
     "VERIFY_FIRST": "Verify the five rights first.",
     "WITNESS_CONFIRM": "The witness must confirm themselves (their password or authenticator code).",
     "WITNESS_QUANTITY": "the quantity drawn or discarded is not a number",
+    "WITNESS_EXCEEDS": "the quantity discarded is more than the quantity drawn",
+    "REASON": "Give the reason.",
     "WITNESS": "Choose the witness (a second clinician of this hospital)."
   },
   "INLINE_FORM": {

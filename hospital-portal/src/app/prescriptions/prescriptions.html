@@ -1218,7 +1218,6 @@
                     [attr.data-testid]="'rx-catalog-choice-' + item.id"
                   >
                     <strong>{{ catalogLabel(item) }}</strong>
-                    <span>{{ 'PRESCRIPTIONS.CATALOG_OPTION' | translate: { number: i + 1 } }}</span>
                     @if (item.nameFr !== catalogLabel(item)) {
                       <span data-testid="rx-catalog-name">{{ item.nameFr }}</span>
                     }

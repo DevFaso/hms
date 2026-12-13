@@ -322,6 +322,8 @@
                 fieldId="dispWitnessSecret"
                 [witnessId]="form.witnessedBy"
                 [candidates]="witnessCandidates()"
+                (confirmed)="confirmedWitnessId.set($event.witnessedBy)"
+                (expired)="confirmedWitnessId.set(null)"
               />
               @if (witnessCandidates().length === 0) {
                 <small class="field-hint">{{ 'PHARMACY.NO_WITNESS_HINT' | translate }}</small>
@@ -495,7 +497,13 @@
             [disabled]="saving()"
             [appSubmitGuard]="dispenseBlockReason(false)"
             submitGuardRequired
-            [submitGuardFields]="['qtyDispensed', 'unit', 'verifyAttest']"
+            [submitGuardFields]="[
+              'qtyDispensed',
+              'unit',
+              'verifyAttest',
+              'dispWitness',
+              'dispWitnessSecret',
+            ]"
           >
             @if (saving()) {
               <span class="spinner"></span>
@@ -512,7 +520,13 @@
               [disabled]="saving()"
               [appSubmitGuard]="dispenseBlockReason(true)"
               submitGuardRequired
-              [submitGuardFields]="['qtyDispensed', 'unit', 'verifyAttest']"
+              [submitGuardFields]="[
+                'qtyDispensed',
+                'unit',
+                'verifyAttest',
+                'dispWitness',
+                'dispWitnessSecret',
+              ]"
               (click)="submitReady()"
             >
               {{ 'PHARMACY.MARK_READY' | translate }}

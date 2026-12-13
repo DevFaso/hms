@@ -72,7 +72,7 @@ import { refuseFields } from '../shared/forms/invalid-fields';
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { refusalReason } from '../shared/refusal-reason';
 import { PrintLabelService } from '../services/print-label.service';
-import { ListEscapeDirective } from '../shared/a11y/list-escape.directive';
+import { ListEscapeDirective, stopEscapeAtOpenList } from '../shared/a11y/list-escape.directive';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { CountUnitPipe } from '../shared/pipes/count-unit.pipe';
 import { MedicationRoutePipe } from '../shared/pipes/medication-route.pipe';
@@ -846,7 +846,9 @@ export class PrescriptionsComponent implements OnInit {
       event.preventDefault();
       this.selectCatalogItem(this.catalogOptions()[active].id);
     } else if (event.key === 'Escape') {
-      event.preventDefault();
+      // QA r99: the list is open here, so the key closes the list only; the
+      // dialog around the field (and its form) never sees it.
+      stopEscapeAtOpenList(event, true);
       this.catalogActiveIndex.set(-1);
       this.catalogDismissed.set(true);
     }

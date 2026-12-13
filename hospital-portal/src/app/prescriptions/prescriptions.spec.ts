@@ -884,6 +884,43 @@ describe('PrescriptionsComponent — signing', () => {
     expect(input.getAttribute('aria-activedescendant')).toBe('rx-catalog-option-a');
   }));
 
+  it('QA r99: Escape over the open medicine list closes the list only, not the dialog or the form', fakeAsync(() => {
+    component.openCreate();
+    component.form.medicationName = 'amox';
+    component.catalogOptions.set([{ id: 'a', nameFr: 'A' }] as never);
+    fixture.detectChanges();
+    const closeModal = spyOn(component, 'closeModal').and.callThrough();
+    const input = fixture.nativeElement.querySelector('#rx-medName') as HTMLInputElement;
+    const press = (): KeyboardEvent => {
+      const event = new KeyboardEvent('keydown', {
+        key: 'Escape',
+        cancelable: true,
+        bubbles: true,
+      });
+      input.dispatchEvent(event);
+      fixture.detectChanges();
+      return event;
+    };
+    const first = press();
+    expect(first.defaultPrevented).toBeTrue();
+    expect(fixture.nativeElement.querySelector('#rx-catalog-choices')).toBeNull();
+    expect(closeModal).not.toHaveBeenCalled();
+    expect(component.showModal()).toBeTrue();
+    expect(component.form.medicationName).toBe('amox');
+    // The list is closed now: the next Escape goes on to the dialog as before.
+    press();
+    expect(closeModal).toHaveBeenCalled();
+  }));
+
+  it('QA r99: an option shows no « Choix n » text', fakeAsync(() => {
+    component.openCreate();
+    component.catalogOptions.set([{ id: 'a', nameFr: 'A' }] as never);
+    fixture.detectChanges();
+    const option = fixture.nativeElement.querySelector('[role=option]') as HTMLElement;
+    expect(option.textContent).not.toContain('CATALOG_OPTION');
+    expect(option.textContent?.trim()).toBe('A');
+  }));
+
   it('keyboard: keys during IME composition change nothing, and the active option scrolls into view', fakeAsync(() => {
     const scroll = spyOn(HTMLElement.prototype, 'scrollIntoView');
     component.openCreate();

@@ -36,6 +36,7 @@ import {
   ControlledDoseWaste,
   WitnessPickerComponent,
   wasteBlocksDose,
+  wasteExceedsDrawn,
   wasteFields,
 } from '../witness-picker/witness-picker.component';
 
@@ -252,8 +253,11 @@ export class EmarComponent implements OnInit, OnDestroy {
         !this.witnessConfirmed() &&
         this.translate.instant('SUBMIT_GUARD.WITNESS_CONFIRM'),
       this.needsWitness() &&
-        wasteBlocksDose(this.doseWaste()) &&
+        !!this.doseWaste()?.invalid &&
         this.translate.instant('SUBMIT_GUARD.WITNESS_QUANTITY'),
+      this.needsWitness() &&
+        wasteExceedsDrawn(this.doseWaste()) &&
+        this.translate.instant('SUBMIT_GUARD.WITNESS_EXCEEDS'),
       !v && this.translate.instant('SUBMIT_GUARD.VERIFY_FIRST'),
       !!v &&
         !v.allPassed &&

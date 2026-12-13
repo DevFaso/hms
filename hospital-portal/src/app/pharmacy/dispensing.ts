@@ -284,6 +284,14 @@ export class DispensingComponent implements OnInit, OnDestroy {
   stockLots = signal<StockLotResponse[]>([]);
   readonly selectedLotId = signal('');
 
+  /** QA r99: the witness who confirmed themselves for this fill (from the confirmation), or null. */
+  readonly confirmedWitnessId = signal<string | null>(null);
+
+  /** QA r99: the witness now selected is the one who confirmed; any other choice is unconfirmed. */
+  dispWitnessConfirmed(): boolean {
+    const named = this.form.witnessedBy;
+    return !!named && this.confirmedWitnessId() === named;
+  }
   /** QA D654: colleagues who may witness a controlled substance leaving or coming back. */
   witnessCandidates = signal<StockWitnessCandidate[]>([]);
   /** QA D654: the controlled fill whose cancel waits for its witness. */
@@ -1145,12 +1153,18 @@ export class DispensingComponent implements OnInit, OnDestroy {
    * are never silently disabled.
    */
   dispenseBlockReason(ready: boolean): string | null {
+    const controlled = this.lotIsControlled();
+    const named = !!this.form.witnessedBy;
+    const unconfirmed = controlled && !this.dispWitnessConfirmed();
     // QA D1256 class (round 27): every gap on the first press (quantity, unit,
     // attestation, a split fill), not one per press.
     return joinReasons([
       !(Number(this.form.quantityDispensed) > 0) && this.translate.instant('SUBMIT_GUARD.QUANTITY'),
       !this.form.unit?.trim() && this.translate.instant('SUBMIT_GUARD.UNIT'),
       !this.verifyAttested() && this.translate.instant('SUBMIT_GUARD.ATTESTATION'),
+      // QA r99: a controlled fill waits for its witness, named and then confirmed.
+      controlled && !named && this.translate.instant('SUBMIT_GUARD.WITNESS'),
+      unconfirmed && named && this.translate.instant('SUBMIT_GUARD.WITNESS_CONFIRM'),
       ready && this.fefoSplit().length > 1 && this.translate.instant('SUBMIT_GUARD.READY_SPLIT'),
       // QA D3940: a substitution says why, and a substitute lot is one.
       (this.form.substitution || this.lotIsSubstitute()) &&
@@ -1177,6 +1191,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
     this.form.quantityDispensed = owed;
     this.form.dispensedBy = this.auth.currentProfile()?.id ?? '';
     this.verifyAttested.set(false);
+    this.confirmedWitnessId.set(null);
     this.cdsAlerts.set([]);
     this.deferReasonAsked.set(false);
     this.unpricedAsked.set(false);
@@ -1262,6 +1277,13 @@ export class DispensingComponent implements OnInit, OnDestroy {
         this.translate.instant('PHARMACY.WITNESS_REQUIRED'),
       );
       this.toast.error(this.translate.instant('PHARMACY.WITNESS_REQUIRED'));
+      return true;
+    }
+    // QA r99: named is not confirmed; the server refuses it, so the form says so first.
+    if (this.lotIsControlled() && !this.dispWitnessConfirmed()) {
+      const message = this.translate.instant('SUBMIT_GUARD.WITNESS_CONFIRM');
+      refuseFields(this.host.nativeElement, ['dispWitness'], ['dispWitness'], message);
+      this.toast.error(message);
       return true;
     }
     return false;

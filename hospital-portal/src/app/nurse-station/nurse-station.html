@@ -1631,10 +1631,7 @@
         <button
           class="modal-btn modal-confirm"
           (click)="confirmHoldRefuse()"
-          [appSubmitGuard]="
-            !reasonText().trim() ||
-            (promptNeedsWitness() && (!witnessUserId() || !witnessConfirmed() || wasteNotANumber()))
-          "
+          [appSubmitGuard]="confirmBlockReason()"
           [submitGuardFields]="[
             'mar-reason-input',
             'mar-witness',
