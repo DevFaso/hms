@@ -1075,6 +1075,11 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     localise: { previous: 'enum' },
   },
   {
+    key: 'AUDIT.DESC.CONSULTATION_FEE_NOT_REPEATED',
+    re: /^Consultation fee not repeated on admission (\S+): already billed on visit (\S+)$/,
+    params: ['admission', 'visit'],
+  },
+  {
     key: 'AUDIT.DESC.CHECKED_IN',
     re: /^Patient checked in for appointment (\S+)\. Encounter (\S+) created with status ARRIVED\.( Identity confirmed\.)?( Insurance verified\.)?$/,
     params: ['appointment', 'encounter', 'identity', 'insurance'],

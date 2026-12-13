@@ -57,6 +57,17 @@ public class EncounterAutoCompletionService {
         this.unsignedNotes = unsignedNotes;
     }
 
+    /**
+     * QA R97-31 (V675): the admission records the visit it ended, so the two read as one episode. Setter-injected;
+     * null in hand-built unit tests, where the link is still set on the admission passed in.
+     */
+    private com.example.hms.repository.AdmissionRepository admissionRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setAdmissionRepository(com.example.hms.repository.AdmissionRepository admissionRepository) {
+        this.admissionRepository = admissionRepository;
+    }
+
     @Transactional
     public void completeAdmissionEncounters(UUID admissionId) {
         if (admissionId == null) {
@@ -157,6 +168,7 @@ public class EncounterAutoCompletionService {
             enc.setCheckoutTimestamp(began != null && began.isAfter(admittedAt) ? cutoff : admittedAt);
         }
         encounterRepository.saveAll(open);
+        linkOriginatingVisit(admission, open);
         for (int i = 0; i < open.size(); i++) {
             trackerEventPublisher.publishStatusTransition(open.get(i),
                     previousStatuses.get(i), EncounterStatus.COMPLETED.name());
@@ -166,6 +178,36 @@ public class EncounterAutoCompletionService {
             if (unsignedNotes != null) {
                 unsignedNotes.visitClosed(open.get(i));
             }
+        }
+    }
+
+    /**
+     * QA R97-31 (V675, owner decision 2026-12-12): one episode. The visit that was still open when the admission
+     * ended it is the visit the admission came from: the admission keeps its id (the latest begun when it ended
+     * several), and never replaces a link it already has. The visits are those of the admission's own patient and
+     * hospital (the query above), so the link never crosses a hospital. A visit already checked out before the
+     * admission is not linked: that episode was over.
+     */
+    private void linkOriginatingVisit(com.example.hms.model.Admission admission, List<Encounter> endedByAdmission) {
+        if (admission.getOriginatingEncounterId() != null) {
+            return;
+        }
+        Encounter origin = null;
+        for (Encounter visit : endedByAdmission) {
+            if (visit.getId() == null) {
+                continue;
+            }
+            if (origin == null || (visit.getEncounterDate() != null && (origin.getEncounterDate() == null
+                    || visit.getEncounterDate().isAfter(origin.getEncounterDate())))) {
+                origin = visit;
+            }
+        }
+        if (origin == null) {
+            return;
+        }
+        admission.setOriginatingEncounterId(origin.getId());
+        if (admissionRepository != null) {
+            admissionRepository.save(admission);
         }
     }
 

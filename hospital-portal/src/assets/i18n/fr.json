@@ -1587,6 +1587,10 @@
     "TOAST_RELEASE_FAILED": "Le renouvellement n’a pas pu être libéré."
   },
   "ADMISSIONS": {
+    "CREATED_BED_UNCONFIRMED": "Admission enregistr\u00e9e. L\u2019attribution du lit n\u2019a pas pu \u00eatre confirm\u00e9e ; v\u00e9rifiez l\u2019admission avant de r\u00e9essayer.",
+    "BED_OPTIONAL": "Aucun lit choisi (facultatif)",
+    "CREATED_WITHOUT_BED": "Admission enregistr\u00e9e sans lit. Attribuez un lit depuis la liste des admissions.",
+    "INVALID_HOSPITAL_TIME": "Cette date et cette heure sont invalides dans le fuseau horaire de l’hôpital. Choisissez une autre heure.",
     "ROOM_BED_HELD_HINT": "La chambre suit le lit occupé par ce séjour. Pour déplacer le patient, attribuez un autre lit ou demandez un transfert.",
     "SET_AT_ADMISSION_HINT": "Le patient, l’établissement, le clinicien admettant, le type et l’heure d’admission constituent l’enregistrement de l’admission : ils ne se modifient plus une fois le patient admis.",
     "ACUITY": "Gravité",
@@ -2212,6 +2216,7 @@
       "ENCOUNTER_CANCELLED_WITH_ADMISSION": "Consultation clôturée : l’hospitalisation {{admission}} a été annulée (était {{previous}})",
       "ENCOUNTER_DISCHARGE_COMPLETED": "Consultation clôturée à la sortie de l’hospitalisation {{admission}} (était {{previous}})",
       "ENCOUNTER_ADMISSION_COMPLETED": "Consultation clôturée à l’hospitalisation {{admission}} (était {{previous}})",
+      "CONSULTATION_FEE_NOT_REPEATED": "Consultation non refacturée sur l’hospitalisation {{admission}} : déjà facturée sur le passage {{visit}}",
       "CHECKED_IN": "Arrivée du patient enregistrée pour le rendez-vous {{appointment}} ; consultation {{encounter}} ouverte au statut arrivé. {{identity}} {{insurance}}",
       "REFERRAL_TRANSITION": "Orientation – {{step}} : {{from}} → {{to}}",
       "REFERRAL_CREATED": "Orientation – {{step}} → {{to}}",
@@ -4887,6 +4892,13 @@
     "VISIBLE_IMAGES": "Images consultables : {{count}}"
   },
   "LAB": {
+    "MULTI": {
+      "DISMISS_OUTCOME": "Masquer l\u2019avertissement",
+      "ADDITIONAL": "Examens suppl\u00e9mentaires",
+      "EXPLAIN": "Chaque examen cr\u00e9e une demande distincte. Les doublons sont v\u00e9rifi\u00e9s pour chaque examen.",
+      "CREATED": "Demandes cr\u00e9\u00e9es : {{count}}.",
+      "PARTIAL_OR_UNKNOWN": "Demandes confirm\u00e9es : {{count}}. Une autre demande peut avoir \u00e9t\u00e9 cr\u00e9\u00e9e ; v\u00e9rifiez la liste avant de r\u00e9essayer."
+    },
     "SPECIMEN_SCROLL_HINT": "Faites défiler horizontalement pour voir le statut du prélèvement et toutes les actions.",
     "EXISTING_SPECIMENS": "Cette demande possède déjà {{count}} prélèvement(s). Vérifiez la liste avant d’en recueillir un autre.",
     "DUPLICATE": {
@@ -5659,6 +5671,21 @@
     "VERIFYING": "Vérification…"
   },
   "LOGIN": {
+    "REMEMBER_SHORT": "Mémoriser",
+    "BRAND_HEADLINE": "La gestion simple des établissements de santé",
+    "BRAND_LEAD": "Hôpitaux, cliniques, centres de santé, pharmacies et laboratoires : un seul outil pour l’accueil, les soins, la pharmacie, le laboratoire et la facturation.",
+    "BRAND_B1_TITLE": "Dossier patient complet",
+    "BRAND_B1_TEXT": "Consultations, ordonnances, examens et résultats au même endroit",
+    "BRAND_B2_TITLE": "Pharmacie, laboratoire et imagerie",
+    "BRAND_B2_TEXT": "Stocks, prélèvements et comptes rendus suivis en temps réel",
+    "BRAND_B3_TITLE": "Facturation et mutuelles",
+    "BRAND_B3_TEXT": "Caisse, tiers payant et remboursements sans ressaisie",
+    "BRAND_COMPANY": "BITNEST TECH SARL",
+    "STORE_APPLE": "Télécharger dans l’App Store",
+    "STORE_GOOGLE": "Disponible sur Google Play",
+    "HELP_TOGGLE": "Besoin d’aide pour vous connecter ?",
+    "COPYRIGHT_COMPANY": "© {{year}} e-Keneya — BITNEST TECH SARL",
+    "LANGUAGE_NAV": "Langue",
     "IDENTIFIER": "Nom d’utilisateur, e-mail ou téléphone",
     "BOOTSTRAP_SUBTITLE": "Créez votre compte super-administrateur pour commencer",
     "BOOTSTRAP_TITLE": "Configuration initiale",

@@ -1,0 +1,296 @@
+package com.example.hms.service.billing;
+
+import com.example.hms.enums.AdmissionType;
+import com.example.hms.enums.EncounterStatus;
+import com.example.hms.enums.EncounterType;
+import com.example.hms.enums.InvoiceStatus;
+import com.example.hms.enums.PriceListCategory;
+import com.example.hms.i18n.TestMessageSources;
+import com.example.hms.model.Admission;
+import com.example.hms.model.BillingInvoice;
+import com.example.hms.model.Encounter;
+import com.example.hms.model.Hospital;
+import com.example.hms.model.InvoiceItem;
+import com.example.hms.model.Patient;
+import com.example.hms.payload.dto.AuditEventRequestDTO;
+import com.example.hms.repository.AdmissionRepository;
+import com.example.hms.repository.BillingInvoiceRepository;
+import com.example.hms.repository.EncounterRepository;
+import com.example.hms.repository.EncounterTreatmentRepository;
+import com.example.hms.service.AuditEventLogService;
+import com.example.hms.utility.MessageUtil;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.ArgumentCaptor;
+
+import java.time.LocalDateTime;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * QA R97-31 (owner decision 2026-12-12): one consultation fee per episode. A patient seen at the desk (a walk-in or
+ * an outpatient consultation) and admitted while that visit is still open pays the consultation of that visit only.
+ */
+@DisplayName("One consultation fee per episode: the stay does not repeat the fee of the visit it came from")
+class ConsultationFeeDecisionTest {
+
+    private static final LocalDateTime ADMITTED = LocalDateTime.of(2026, 12, 12, 16, 11);
+
+    private final EncounterRepository encounters = mock(EncounterRepository.class);
+    private final BillingInvoiceRepository invoices = mock(BillingInvoiceRepository.class);
+    private final EncounterTreatmentRepository treatments = mock(EncounterTreatmentRepository.class);
+    private final AdmissionRepository admissions = mock(AdmissionRepository.class);
+    private final AuditEventLogService audit = mock(AuditEventLogService.class);
+    private final ConsultationFeeDecision decision = new ConsultationFeeDecision(admissions, encounters, invoices,
+        null, new EmergencyEpisodeConsultation(encounters, invoices), audit);
+
+    private final UUID hospitalId = UUID.randomUUID();
+    private final UUID patientId = UUID.randomUUID();
+    private Hospital hospital;
+    private Patient patient;
+
+    @BeforeEach
+    void setUp() {
+        MessageUtil.setMessageSource(TestMessageSources.bundles());
+        hospital = new Hospital();
+        hospital.setId(hospitalId);
+        patient = new Patient();
+        patient.setId(patientId);
+        when(encounters.findByPatient_IdAndHospital_Id(patientId, hospitalId)).thenReturn(List.of());
+    }
+
+    /** The walk-in at the stay's hospital, ended by the admission (COMPLETED at the admission time). */
+    private Encounter walkIn() {
+        Encounter visit = new Encounter();
+        visit.setId(UUID.randomUUID());
+        visit.setEncounterType(EncounterType.CONSULTATION);
+        visit.setStatus(EncounterStatus.COMPLETED);
+        visit.setEncounterDate(ADMITTED.minusHours(1));
+        visit.setCheckoutTimestamp(ADMITTED);
+        visit.setPatient(patient);
+        visit.setHospital(hospital);
+        when(encounters.findByIdAndHospital_Id(visit.getId(), hospitalId)).thenReturn(Optional.of(visit));
+        return visit;
+    }
+
+    private static BillingInvoice invoiceWith(PriceListCategory... lineCategories) {
+        BillingInvoice invoice = new BillingInvoice();
+        invoice.setStatus(InvoiceStatus.DRAFT);
+        LinkedHashSet<InvoiceItem> lines = new LinkedHashSet<>();
+        for (PriceListCategory category : lineCategories) {
+            InvoiceItem line = new InvoiceItem();
+            line.setId(UUID.randomUUID());
+            line.setCoverageCategory(category);
+            lines.add(line);
+        }
+        invoice.setInvoiceItems(lines);
+        return invoice;
+    }
+
+    private void billed(Encounter visit, BillingInvoice... visitInvoices) {
+        when(invoices.findByEncounter_IdAndStatusNot(visit.getId(), InvoiceStatus.CANCELLED))
+            .thenReturn(List.of(visitInvoices));
+    }
+
+    private Admission stay(AdmissionType type, Encounter origin) {
+        Admission stay = new Admission();
+        stay.setId(UUID.randomUUID());
+        stay.setAdmissionType(type);
+        stay.setPatient(patient);
+        stay.setHospital(hospital);
+        stay.setAdmissionDateTime(ADMITTED);
+        stay.setOriginatingEncounterId(origin == null ? null : origin.getId());
+        return stay;
+    }
+
+    private Encounter stayVisit(Admission stay) {
+        Encounter stayVisit = new Encounter();
+        stayVisit.setId(UUID.randomUUID());
+        stayVisit.setHospital(hospital);
+        stayVisit.setPatient(patient);
+        stayVisit.setAdmissionId(stay.getId());
+        when(admissions.findById(stay.getId())).thenReturn(Optional.of(stay));
+        when(treatments.findByEncounter_Id(stayVisit.getId())).thenReturn(List.of());
+        return stayVisit;
+    }
+
+    /** The stay's own visit, billed at discharge with nothing recorded on it, through the one charge source. */
+    private List<VisitChargeSource.VisitCharge> stayLines(Admission stay) {
+        return new ConsultationChargeSource(treatments, decision).charges(new VisitChargeSource.Visit(
+            stayVisit(stay), LocalDateTime.now(), new VisitPriceList(List.of()), null));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = AdmissionType.class, names = {"EMERGENCY", "URGENT", "OBSERVATION", "PSYCHIATRIC"})
+    @DisplayName("a consultation still open when the patient is admitted the same day: one fee, on the first visit")
+    void sameDayConsultationThenAdmission(AdmissionType type) {
+        Encounter walkIn = walkIn();
+        billed(walkIn, invoiceWith(PriceListCategory.CONSULTATION, PriceListCategory.LAB_TEST));
+
+        assertThat(stayLines(stay(type, walkIn))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("the fee left off is audited with ids only")
+    void theSkipIsAuditedWithIdsOnly() {
+        Encounter walkIn = walkIn();
+        billed(walkIn, invoiceWith(PriceListCategory.CONSULTATION));
+        Admission stay = stay(AdmissionType.EMERGENCY, walkIn);
+        Encounter stayVisit = stayVisit(stay);
+
+        assertThat(decision.defaultConsultationDue(stayVisit)).isFalse();
+
+        ArgumentCaptor<AuditEventRequestDTO> row = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
+        verify(audit).logEvent(row.capture());
+        assertThat(row.getValue().getEventDescription()).isEqualTo("Consultation fee not repeated on admission "
+            + stay.getId() + ": already billed on visit " + walkIn.getId());
+        assertThat(row.getValue().getResourceId()).isEqualTo(stayVisit.getId().toString());
+        assertThat(row.getValue().getHospitalId()).isEqualTo(hospitalId);
+        assertThat(row.getValue().getPatientId()).isEqualTo(patientId);
+        assertThat(row.getValue().getDetails()).isNull();
+        assertThat(row.getValue().getUserName()).isNull();
+        assertThat(row.getValue().getResourceName()).isNull();
+    }
+
+    @Test
+    @DisplayName("a visit already closed before the admission is not the episode: the stay bills its consultation")
+    void aClosedVisitThenAdmissionBillsNormally() {
+        // The admission ends only the visits still open; a visit checked out before it is never linked (V675).
+        Encounter closedEarlier = walkIn();
+        billed(closedEarlier, invoiceWith(PriceListCategory.CONSULTATION));
+
+        assertThat(stayLines(stay(AdmissionType.EMERGENCY, null))).hasSize(1);
+        verify(audit, never()).logEvent(any());
+    }
+
+    @Test
+    @DisplayName("a visit at another hospital never takes the stay's consultation away")
+    void anotherHospitalBillsNormally() {
+        Encounter elsewhere = walkIn();
+        Hospital other = new Hospital();
+        other.setId(UUID.randomUUID());
+        elsewhere.setHospital(other);
+        billed(elsewhere, invoiceWith(PriceListCategory.CONSULTATION));
+        // Read inside the stay's own hospital: the visit of the other hospital is not found there.
+        when(encounters.findByIdAndHospital_Id(elsewhere.getId(), hospitalId)).thenReturn(Optional.empty());
+        when(encounters.findByIdAndHospital_Id(elsewhere.getId(), other.getId())).thenReturn(Optional.of(elsewhere));
+
+        assertThat(stayLines(stay(AdmissionType.EMERGENCY, elsewhere))).hasSize(1);
+        verify(encounters, never()).findById(any());
+    }
+
+    @Test
+    @DisplayName("a stay of another hospital decides nothing for this hospital's visit")
+    void aStayOfAnotherHospitalDecidesNothing() {
+        Encounter walkIn = walkIn();
+        billed(walkIn, invoiceWith(PriceListCategory.CONSULTATION));
+        Admission stay = stay(AdmissionType.ELECTIVE, walkIn);
+        Encounter stayVisit = stayVisit(stay);
+        Hospital other = new Hospital();
+        other.setId(UUID.randomUUID());
+        stayVisit.setHospital(other);
+
+        assertThat(decision.defaultConsultationDue(stayVisit)).isTrue();
+        verify(audit, never()).logEvent(any());
+    }
+
+    @Test
+    @DisplayName("a stay of another patient decides nothing for this patient's visit")
+    void aStayOfAnotherPatientDecidesNothing() {
+        Encounter walkIn = walkIn();
+        billed(walkIn, invoiceWith(PriceListCategory.CONSULTATION));
+        Admission stay = stay(AdmissionType.EMERGENCY, walkIn);
+        Encounter stayVisit = stayVisit(stay);
+        Patient other = new Patient();
+        other.setId(UUID.randomUUID());
+        stayVisit.setPatient(other);
+
+        assertThat(decision.defaultConsultationDue(stayVisit)).isTrue();
+        verify(audit, never()).logEvent(any());
+    }
+
+    @Test
+    @DisplayName("a visit of another patient never takes the stay's consultation away")
+    void anotherPatientBillsNormally() {
+        Encounter someoneElse = walkIn();
+        Patient other = new Patient();
+        other.setId(UUID.randomUUID());
+        someoneElse.setPatient(other);
+        billed(someoneElse, invoiceWith(PriceListCategory.CONSULTATION));
+
+        assertThat(stayLines(stay(AdmissionType.EMERGENCY, someoneElse))).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("a first fee that was cancelled or removed is no fee: the stay bills its consultation")
+    void aCancelledFirstFeeBillsNormally() {
+        Encounter walkIn = walkIn();
+        Admission stay = stay(AdmissionType.EMERGENCY, walkIn);
+
+        // The visit invoice was cancelled: the repository leaves cancelled invoices out.
+        billed(walkIn);
+        assertThat(stayLines(stay)).as("invoice cancelled").hasSize(1);
+
+        BillingInvoice cancelled = invoiceWith(PriceListCategory.CONSULTATION);
+        cancelled.setStatus(InvoiceStatus.CANCELLED);
+        billed(walkIn, cancelled);
+        assertThat(stayLines(stay)).as("a cancelled invoice is never read as a fee").hasSize(1);
+
+        // The cashier removed the consultation line: the invoice lives on without it.
+        billed(walkIn, invoiceWith(PriceListCategory.LAB_TEST));
+        assertThat(stayLines(stay)).as("consultation line removed").hasSize(1);
+
+        BillingInvoice copay = invoiceWith(PriceListCategory.CONSULTATION);
+        copay.setCheckInCopay(true);
+        billed(walkIn, copay);
+        assertThat(stayLines(stay)).as("the check-in copay alone is not the consultation").hasSize(1);
+
+        verify(audit, never()).logEvent(any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = EncounterStatus.class, names = {"CANCELLED", "LEFT_WITHOUT_BEING_SEEN"})
+    @DisplayName("a first visit cancelled or left unseen led to no consultation")
+    void aVisitNobodySawBillsNormally(EncounterStatus status) {
+        Encounter walkIn = walkIn();
+        walkIn.setStatus(status);
+        billed(walkIn, invoiceWith(PriceListCategory.CONSULTATION));
+
+        assertThat(stayLines(stay(AdmissionType.EMERGENCY, walkIn))).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("a visit that is not a stay keeps its one consultation, and a planned stay still gets none")
+    void theOtherRulesAreUnchanged() {
+        Encounter outpatient = new Encounter();
+        outpatient.setId(UUID.randomUUID());
+        outpatient.setHospital(hospital);
+        assertThat(decision.defaultConsultationDue(outpatient)).isTrue();
+
+        assertThat(stayLines(stay(AdmissionType.ELECTIVE, null))).isEmpty();
+        assertThat(decision.defaultConsultationDue(null)).isFalse();
+        verify(audit, never()).logEvent(any());
+    }
+
+    @Test
+    @DisplayName("an audit failure never loses the decision")
+    void anAuditFailureDoesNotBillTwice() {
+        Encounter walkIn = walkIn();
+        billed(walkIn, invoiceWith(PriceListCategory.CONSULTATION));
+        when(audit.logEvent(any())).thenThrow(new IllegalStateException("audit down"));
+
+        assertThat(stayLines(stay(AdmissionType.EMERGENCY, walkIn))).isEmpty();
+    }
+}
