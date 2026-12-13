@@ -76,11 +76,9 @@ class IdentifierColumnEncryptionGuardTest {
      * the name vocabulary and are held here by name.
      *
      * <p>Encrypted since, and so gone from the list: the eleven insurance columns (coverage, guarantor,
-     * bordereau line snapshot, eligibility check).
+     * bordereau line snapshot, eligibility check), and the record number and the name of a registration.
      */
     private static final Set<String> PENDING = Set.of(
-        "PatientHospitalRegistration.mrn",
-        "PatientHospitalRegistration.patientFullName",
         // Found by this scan and ruled on: a patient's former city (as Patient.city), a readable copy of
         // staff e-mail addresses (as User.email), and a free-text number typed on a discharge summary,
         // which nothing holds to the facility's own.
@@ -301,6 +299,7 @@ class IdentifierColumnEncryptionGuardTest {
         allowed.put("Patient.phoneSecondaryE164Bidx", ONE_WAY);
         allowed.put("Patient.phoneSecondarySub8Bidx", ONE_WAY);
         allowed.put("PatientInsurance.policyNumberBidx", ONE_WAY);
+        allowed.put("PatientHospitalRegistration.mrnBidx", ONE_WAY);
         allowed.put("UserRecoveryContact.contactValueBidx", ONE_WAY);
         allowed.put("PhoneOtpChallenge.phoneNumberBidx", ONE_WAY);
         allowed.put("EmpiIdentityAlias.aliasValueBidx", ONE_WAY);

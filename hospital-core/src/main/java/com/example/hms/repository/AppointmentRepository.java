@@ -20,7 +20,8 @@ import java.util.Set;
 import java.util.UUID;
 
 @Repository
-public interface AppointmentRepository extends JpaRepository<Appointment, UUID>, JpaSpecificationExecutor<Appointment> {
+public interface AppointmentRepository
+    extends JpaRepository<Appointment, UUID>, JpaSpecificationExecutor<Appointment>, RegistrationMrnEntries {
 
     List<Appointment> findAllByBookingRequestKey(String bookingRequestKey);
 
@@ -128,11 +129,48 @@ public interface AppointmentRepository extends JpaRepository<Appointment, UUID>,
             : BlindIndex.candidates(Label.PATIENT_PHONE_SUB8, phonePattern.replace("%", ""));
     }
 
-    @Query("SELECT a FROM Appointment a JOIN a.patient.hospitalRegistrations r WHERE r.mrn = :mrn")
-    List<Appointment> findByPatientMrn(@Param("mrn") String mrn);
+    /**
+     * The appointments of the patients one of whose registrations, at any hospital, holds this record
+     * number (MRN) as it is written.
+     *
+     * <p>With an index key the registrations are found through the blind-index entries of the number
+     * (and, until the numbers are stored encrypted, through the column too), and an appointment is kept
+     * when its patient holds exactly the number asked for. With no index key the column is compared, as
+     * before.
+     */
+    default List<Appointment> findByPatientMrn(String mrn) {
+        if (!BlindIndex.isConfigured()) {
+            return plainFindByPatientMrn(mrn);
+        }
+        Set<UUID> holders = patientIdsHoldingRecordNumber(mrn);
+        return holders.isEmpty() ? List.of() : indexedFindByPatientIn(holders);
+    }
 
+    /** {@link #findByPatientMrn}, held to the appointments at one hospital. */
+    default List<Appointment> findByPatientMrnAndHospitalId(String mrn, UUID hospitalId) {
+        if (!BlindIndex.isConfigured()) {
+            return plainFindByPatientMrnAndHospitalId(mrn, hospitalId);
+        }
+        Set<UUID> holders = patientIdsHoldingRecordNumber(mrn);
+        return holders.isEmpty() ? List.of() : indexedFindByPatientInAndHospitalId(holders, hospitalId);
+    }
+
+    /** {@link #findByPatientMrn} by comparing the column: the query it always was. */
+    @Query("SELECT a FROM Appointment a JOIN a.patient.hospitalRegistrations r WHERE r.mrn = :mrn")
+    List<Appointment> plainFindByPatientMrn(@Param("mrn") String mrn);
+
+    /** {@link #findByPatientMrnAndHospitalId} by comparing the column: the query it always was. */
     @Query("SELECT a FROM Appointment a JOIN a.patient.hospitalRegistrations r WHERE r.mrn = :mrn AND a.hospital.id = :hospitalId")
-    List<Appointment> findByPatientMrnAndHospitalId(@Param("mrn") String mrn, @Param("hospitalId") UUID hospitalId);
+    List<Appointment> plainFindByPatientMrnAndHospitalId(@Param("mrn") String mrn, @Param("hospitalId") UUID hospitalId);
+
+    /** The appointments of the holders of a record number: each appointment once. */
+    @Query("SELECT a FROM Appointment a WHERE a.patient.id IN :patientIds")
+    List<Appointment> indexedFindByPatientIn(@Param("patientIds") Collection<UUID> patientIds);
+
+    /** {@link #indexedFindByPatientIn}, at one hospital. */
+    @Query("SELECT a FROM Appointment a WHERE a.patient.id IN :patientIds AND a.hospital.id = :hospitalId")
+    List<Appointment> indexedFindByPatientInAndHospitalId(@Param("patientIds") Collection<UUID> patientIds,
+                                                          @Param("hospitalId") UUID hospitalId);
 
     @Query("SELECT a FROM Appointment a WHERE a.staff.licenseNumber = :number")
     List<Appointment> findByStaffNumber(@Param("number") String number);

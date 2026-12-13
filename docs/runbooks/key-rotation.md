@@ -244,7 +244,7 @@ What changes for the desk when the indexes are read (the search boxes say so und
 | every match is listed, in name order | at most 200 matches are read, ranked and put in name order; beyond that the screen asks to refine the search. A list with no criterion is in order of registration, newest first |
 | the EMPI matcher scores every patient whose first or last name contains the text | at most 200 are scored: those that hold both names first, then those whose names start like both, then those that hold either; when more share the names, the log says « EMPI name block cut » |
 
-The record number is still found as before (it is indexed in a later change).
+The record number has its own entry (migration V531, see below).
 
 The coverage rows are the second indexed table (migration V533): every `clinical.patient_insurances` row
 that is created or updated gets an index entry of its policy number in `policy_number_bidx` (the entry
@@ -286,13 +286,42 @@ run by hand. It writes a row only where it still holds the values that were read
 audit event per run that found something. Running it twice in a row changes nothing the second time.
 
 The run goes through the patients, then the coverage rows, then the accounts (`security.users`,
-migration V532), within one row limit; its answer lists each table in which it found something.
+migration V532), and after the other tables the registrations, within one row limit; its answer lists each table in which it found something.
 
 An account's e-mail address entry and phone number entry are unique. Where two accounts hold the same
 address once case is set aside, or one number written two ways, only one of them can be indexed: the run
 leaves the other as it is and counts it under `conflicts`, and the outcome is `INCOMPLETE`. Such
 accounts are resolved by hand (one of them changes its address or number), and the next run indexes
 them. `conflicts` must be 0 before `app.encryption.identifiers.enabled` is turned on.
+
+A registration's record number is the last indexed table (migration V531): every
+`clinical.patient_hospital_registrations` row that is created or updated gets the entry of its record
+number in `mrn_bidx`, made within its hospital (the same number at two hospitals gives two entries) and
+whatever its letter case. With an index key configured, the lookups by record number (the patient
+search and the pickers, the registration desk, the appointment lists and searches, the invoice and
+pharmacy queue searches, the FHIR identifier search and conditional create) find the rows through the
+entry, and, while the switch is off, through the column as well; each lookup then keeps the rule it
+always had on the number it reads back (exact, or any letter case). So with the switch off a lookup
+answers the same with and without an index key, whatever the state of the entries. With no index key
+the lookups are the SQL comparisons they always were.
+
+The same migration lets the record number and the registration's copy of the patient's name be stored
+encrypted behind `APP_ENCRYPTION_IDENTIFIERS_ENABLED`. Once the switch is on:
+
+- a record number is found **only through its entry**: the run must have answered `COMPLETE` for
+  `clinical.patient_hospital_registrations`, with `notIndexed`, `outOfDate` and `conflicts` at 0,
+  before the switch is turned on;
+- a record number typed into a search box is found typed whole, in any letter case; a part of it no
+  longer finds it;
+- the registration name is found through the patient's name it is a copy of.
+
+Two active registrations cannot hold the same record number at one hospital (any letter case): the
+database refuses the second entry as it refuses the second number. Where the run meets two such rows
+left by older data, it indexes one, counts the other under `conflicts` and answers `INCOMPLETE`; one of
+the two is corrected by hand, and the next run indexes it.
+
+HL7 messages are not looked up here: the PID-3 and MRG-1 numbers go through the EMPI alias entries
+(trimmed, any letter case; leading zeros are part of the number, as before).
 
 `GET /api/super-admin/encryption-keys/usage` reports, under `identifierIndexes`, per table: `rows`,
 `onActiveKey`, `onAnotherKey`, `notIndexed`, `outOfDate` (rows on the active key whose entries no

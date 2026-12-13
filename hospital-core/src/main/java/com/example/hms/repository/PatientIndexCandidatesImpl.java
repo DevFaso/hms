@@ -1,5 +1,6 @@
 package com.example.hms.repository;
 
+import com.example.hms.security.index.RegistrationMrnIndex;
 import com.example.hms.security.tenant.TenantContextAccessor;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -108,13 +109,26 @@ public class PatientIndexCandidatesImpl implements PatientIndexCandidates {
             Collection<UUID> scope = SCOPE.effectiveHospitalIdsOrNone();
             arguments.put("scope", scope);
         }
+        // The record number: through its entries, and through the column too while the column can still
+        // be compared (a row written before the index key was set has no entry yet).
+        boolean columnReadable = RegistrationMrnIndex.columnReadable();
         if (lookup.mrn() != null) {
-            conditions.add("r.mrn = :mrn");
-            arguments.put("mrn", lookup.mrn());
+            arguments.put("mrnEntries", lookup.mrnEntries());
+            if (columnReadable) {
+                conditions.add("(r.mrnBidx IN :mrnEntries OR r.mrn = :mrn)");
+                arguments.put("mrn", lookup.mrn());
+            } else {
+                conditions.add("r.mrnBidx IN :mrnEntries");
+            }
         }
         if (lookup.mrnPattern() != null) {
-            conditions.add("LOWER(r.mrn) LIKE :mrnPattern");
-            arguments.put("mrnPattern", lookup.mrnPattern());
+            arguments.put("mrnTypedEntries", lookup.mrnTypedEntries());
+            if (columnReadable) {
+                conditions.add("(r.mrnBidx IN :mrnTypedEntries OR LOWER(r.mrn) LIKE :mrnPattern)");
+                arguments.put("mrnPattern", lookup.mrnPattern());
+            } else {
+                conditions.add("r.mrnBidx IN :mrnTypedEntries");
+            }
         }
         return conditions;
     }

@@ -37,7 +37,8 @@ import java.util.UUID;
  * orders by the column directly fails the guard.
  */
 @Repository
-public interface PatientRepository extends JpaRepository<Patient, UUID>, PatientIndexCandidates, PatientNationalIdCandidates {
+public interface PatientRepository extends JpaRepository<Patient, UUID>, PatientIndexCandidates,
+    PatientNationalIdCandidates, RegistrationMrnEntries {
 
     @Query("""
         SELECT DISTINCT p FROM PatientHospitalRegistration r JOIN r.patient p
@@ -291,9 +292,26 @@ public interface PatientRepository extends JpaRepository<Patient, UUID>, Patient
         return entries;
     }
 
-  // Lookup by Medical Record Number (MRN)
-  @Query("SELECT p FROM Patient p JOIN p.hospitalRegistrations r WHERE r.mrn = :mrn")
-  List<Patient> findByMrn(@Param("mrn") String mrn);
+    /**
+     * The patients one of whose registrations, at any hospital, holds this record number (MRN) as it
+     * is written.
+     *
+     * <p>With an index key the registrations are found through the blind-index entries of the number
+     * (and, until the numbers are stored encrypted, through the column too), and a patient is kept
+     * when a registration holds exactly the number asked for. With no index key the column is
+     * compared, as before.
+     */
+    default List<Patient> findByMrn(String mrn) {
+        if (!BlindIndex.isConfigured()) {
+            return plainFindByMrn(mrn);
+        }
+        Set<UUID> holders = patientIdsHoldingRecordNumber(mrn);
+        return holders.isEmpty() ? List.of() : findAllById(holders);
+    }
+
+    /** {@link #findByMrn} by comparing the column: the query it always was. */
+    @Query("SELECT p FROM Patient p JOIN p.hospitalRegistrations r WHERE r.mrn = :mrn")
+    List<Patient> plainFindByMrn(@Param("mrn") String mrn);
 
     // QA D926/D942: a number may be shared (a child carries the mother's
     // phone, and the database has no unique constraint), so no lookup by

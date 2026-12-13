@@ -3,10 +3,13 @@ package com.example.hms.repository;
 import com.example.hms.model.PatientHospitalRegistration;
 import com.example.hms.payload.dto.PatientMultiHospitalSummaryDTO;
 import com.example.hms.payload.dto.RegistrationDeskRow;
+import com.example.hms.security.BlindIndex;
 import com.example.hms.security.index.PatientIndexReads;
 import com.example.hms.security.index.PatientSearchTerms;
+import com.example.hms.security.index.RegistrationMrnIndex;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import org.springframework.dao.IncorrectResultSizeDataAccessException;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -17,7 +20,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 @Repository
-public interface PatientHospitalRegistrationRepository extends JpaRepository<PatientHospitalRegistration, UUID> {
+public interface PatientHospitalRegistrationRepository
+    extends JpaRepository<PatientHospitalRegistration, UUID>, RegistrationMrnEntries {
 
     Optional<PatientHospitalRegistration> findByPatientIdAndHospitalId(UUID patientId, UUID hospitalId);
 
@@ -95,10 +99,44 @@ public interface PatientHospitalRegistrationRepository extends JpaRepository<Pat
     @Query("SELECT r FROM PatientHospitalRegistration r WHERE r.hospital.name = :hospitalName")
     List<PatientHospitalRegistration> findByHospitalName(@Param("hospitalName") String hospitalName);
 
-    boolean existsByMrnAndHospitalId(
+    /**
+     * Whether a registration at the hospital holds this record number.
+     *
+     * <p>With an index key the rows are found through the blind-index entry of the number (and, until
+     * the numbers are stored encrypted, through the column too), and a row counts when it holds the
+     * number in any letter case: the rule of the database's own unique index on the active rows (V101,
+     * V531), so a number this says is free can be written. With no index key the column is compared, as
+     * before.
+     */
+    default boolean existsByMrnAndHospitalId(
             @NotBlank(message = "MRN is required.") String mrn,
             @NotNull(message = "Hospital ID is required.") UUID hospitalId
-    );
+    ) {
+        if (!BlindIndex.isConfigured()) {
+            return plainExistsByMrnAndHospitalId(mrn, hospitalId);
+        }
+        return indexedFindByMrnAtHospital(hospitalId, RegistrationMrnIndex.candidates(hospitalId, mrn),
+                RegistrationMrnIndex.columnReadable(), mrn).stream()
+            .anyMatch(registration -> RegistrationMrnIndex.inAnyCase(registration.getMrn(), mrn));
+    }
+
+    /** {@link #existsByMrnAndHospitalId} by comparing the column: the query it always was. */
+    @Query("SELECT COUNT(r) > 0 FROM PatientHospitalRegistration r WHERE r.mrn = :mrn AND r.hospital.id = :hospitalId")
+    boolean plainExistsByMrnAndHospitalId(@Param("mrn") String mrn, @Param("hospitalId") UUID hospitalId);
+
+    /**
+     * The registrations at the hospital that the entries of a record number name, and, while the column
+     * can still be compared ({@code columnReadable}), those whose column is the number. They are
+     * candidates: the caller keeps the rows whose number is the one it asked for.
+     */
+    @Query("""
+        SELECT r FROM PatientHospitalRegistration r
+        WHERE r.hospital.id = :hospitalId
+          AND (r.mrnBidx IN :entries OR (:columnReadable = true AND r.mrn = :mrn))
+        """)
+    List<PatientHospitalRegistration> indexedFindByMrnAtHospital(
+        @Param("hospitalId") UUID hospitalId, @Param("entries") List<String> entries,
+        @Param("columnReadable") boolean columnReadable, @Param("mrn") String mrn);
     boolean existsByPatientIdAndHospitalId(UUID patientId, UUID hospitalId);
 
     /** The patient holds a registration (any state) at one of these hospitals. */
@@ -116,10 +154,42 @@ public interface PatientHospitalRegistrationRepository extends JpaRepository<Pat
         return result.isPresent();
     }
 
-    @Query("SELECT r FROM PatientHospitalRegistration r WHERE r.mrn = :mrn AND r.hospital.name = :hospitalName")
-    Optional<PatientHospitalRegistration> findByMrnAndHospitalName(@Param("mrn") String mrn, @Param("hospitalName") String hospitalName);
+    /**
+     * The registration that holds this record number, as it is written, at the hospital of this name.
+     *
+     * <p>With an index key the rows are found through the blind-index entries of the number (and, until
+     * the numbers are stored encrypted, through the column too), and a row is kept when its number is
+     * exactly the one asked for. With no index key the column is compared, as before.
+     *
+     * @throws IncorrectResultSizeDataAccessException when more than one registration answers, as before
+     */
+    default Optional<PatientHospitalRegistration> findByMrnAndHospitalName(String mrn, String hospitalName) {
+        if (!BlindIndex.isConfigured()) {
+            return plainFindByMrnAndHospitalName(mrn, hospitalName);
+        }
+        List<PatientHospitalRegistration> found = indexedFindByMrnAndHospitalName(hospitalName,
+                mrnEntriesAtEveryHospital(mrn), RegistrationMrnIndex.columnReadable(), mrn).stream()
+            .filter(registration -> RegistrationMrnIndex.exactly(registration.getMrn(), mrn))
+            .toList();
+        if (found.size() > 1) {
+            throw new IncorrectResultSizeDataAccessException(1, found.size());
+        }
+        return found.stream().findFirst();
+    }
 
-    Optional<PatientHospitalRegistration> findByMrn(String mrn);
+    /** {@link #findByMrnAndHospitalName} by comparing the column: the query it always was. */
+    @Query("SELECT r FROM PatientHospitalRegistration r WHERE r.mrn = :mrn AND r.hospital.name = :hospitalName")
+    Optional<PatientHospitalRegistration> plainFindByMrnAndHospitalName(@Param("mrn") String mrn, @Param("hospitalName") String hospitalName);
+
+    /** The candidates of {@link #findByMrnAndHospitalName}, as {@link #indexedFindByMrnAtHospital}. */
+    @Query("""
+        SELECT r FROM PatientHospitalRegistration r
+        WHERE r.hospital.name = :hospitalName
+          AND (r.mrnBidx IN :entries OR (:columnReadable = true AND r.mrn = :mrn))
+        """)
+    List<PatientHospitalRegistration> indexedFindByMrnAndHospitalName(
+        @Param("hospitalName") String hospitalName, @Param("entries") List<String> entries,
+        @Param("columnReadable") boolean columnReadable, @Param("mrn") String mrn);
 
     /**
      * The active registrations at the hospital whose record number, patient e-mail address, account
@@ -127,9 +197,12 @@ public interface PatientHospitalRegistrationRepository extends JpaRepository<Pat
      * identifier, in any letter case.
      *
      * <p>When patients are read through their indexes ({@link PatientIndexReads#on()}) the patient's
-     * e-mail address and name are matched through the blind index and the name search tokens, and each
-     * candidate is then checked against its own decrypted values: an encrypted column cannot be compared
-     * by the database. Otherwise the columns are compared, as before.
+     * e-mail address and name are matched through the blind index and the name search tokens, the
+     * record number through its own entry, and each candidate is then checked against its own decrypted
+     * values: an encrypted column cannot be compared by the database. Until the record number and the
+     * registration name are stored encrypted their columns are compared too, as before; once they are,
+     * the registration name is found through the patient's name it is a copy of. Otherwise the columns
+     * are compared, as before.
      */
     default List<PatientHospitalRegistration> findActiveByHospitalIdAndIdentifier(UUID hospitalId, String identifier) {
         if (PatientIndexReads.on()) {
@@ -137,7 +210,9 @@ public interface PatientHospitalRegistrationRepository extends JpaRepository<Pat
                 return List.of();
             }
             PatientSearchTerms terms = PatientSearchTerms.of(identifier, identifier, null);
-            return indexedFindActiveByHospitalIdAndIdentifier(hospitalId, identifier, terms).stream()
+            return indexedFindActiveByHospitalIdAndIdentifier(hospitalId, identifier, terms,
+                    RegistrationMrnIndex.candidates(hospitalId, identifier),
+                    RegistrationMrnIndex.columnReadable()).stream()
                 .filter(registration -> RegistrationIdentifierMatch.matches(registration, identifier))
                 .toList();
         }
@@ -151,16 +226,19 @@ public interface PatientHospitalRegistrationRepository extends JpaRepository<Pat
         WHERE r.hospital.id = :hospitalId
           AND r.active = true
           AND (
-                LOWER(r.mrn) = LOWER(CAST(:identifier AS string))
+                r.mrnBidx IN :mrnEntries
+             OR (:columnReadable = true AND LOWER(r.mrn) = LOWER(CAST(:identifier AS string)))
              OR p.emailBidx IN :#{#terms.emails}
              OR LOWER(COALESCE(u.username, '')) = LOWER(CAST(:identifier AS string))
-             OR LOWER(COALESCE(r.patientFullName, '')) = LOWER(CAST(:identifier AS string))
+             OR (:columnReadable = true
+                 AND LOWER(COALESCE(r.patientFullName, '')) = LOWER(CAST(:identifier AS string)))
              OR """ + PatientSearchTerms.NAME_HELD_BY_P + """
           )
     """)
     List<PatientHospitalRegistration> indexedFindActiveByHospitalIdAndIdentifier(
         @Param("hospitalId") UUID hospitalId, @Param("identifier") String identifier,
-        @Param("terms") PatientSearchTerms terms);
+        @Param("terms") PatientSearchTerms terms, @Param("mrnEntries") List<String> mrnEntries,
+        @Param("columnReadable") boolean columnReadable);
 
     @Query("""
         SELECT r FROM PatientHospitalRegistration r

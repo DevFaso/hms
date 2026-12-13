@@ -32,7 +32,8 @@ import java.util.concurrent.atomic.AtomicReference;
 /**
  * Builds the identifier indexes of the rows that do not carry them, up to date, under the active index
  * key: the patients, then the coverage rows (the policy number), then the accounts ({@link UserIndexPass},
- * which also counts the rows it must leave unindexed as conflicts). One run for three cases:
+ * which also counts the rows it must leave unindexed as conflicts), the contacts, the EMPI identifiers and
+ * the registrations (the record number, {@link RegistrationMrnIndexPass}). One run for three cases:
  * <ul>
  *   <li>rows written before an index key was configured (the backfill);</li>
  *   <li>rows indexed under a key that is no longer the active one (the rebuild of an index-key
@@ -314,13 +315,20 @@ public class IdentifierIndexRebuildService {
                 com.example.hms.security.index.EmpiIdentifierIndexWriter.Kind.ALIAS,
                 (int) Math.max(0, empiAllowance - national.used()), scanCap, pass::pause);
             if (runs(com.example.hms.security.index.EmpiIdentifierIndexWriter.Kind.ALIAS.table())) aliases.run();
+            // Last, the registrations (the record number within its hospital), the same way.
+            RegistrationMrnIndexPass registrations = new RegistrationMrnIndexPass(
+                new RegistrationMrnIndexRows(jdbcTemplate, keyRings),
+                (int) Math.max(0, empiAllowance - national.used() - aliases.used()), scanCap, pass::pause);
+            if (runs(RegistrationMrnIndexRows.TABLE)) {
+                registrations.run();
+            }
             IdentifierIndexReport report = IdentifierIndexReport.of(pass.activeKeyId,
                 pass.cutShort || insurance.cutShort() || users.cutShort() || recovery.cutShort() || otp.cutShort()
-                    || national.cutShort() || aliases.cutShort(),
+                    || national.cutShort() || aliases.cutShort() || registrations.cutShort(),
                 pass.unsettled > 0 || recovery.result().changedMeanwhile() > 0 || otp.result().changedMeanwhile() > 0
                     || national.result().changedMeanwhile() > 0 || aliases.result().changedMeanwhile() > 0,
                 List.of(pass.result(), coverage, users.result(), recovery.result(), otp.result(), national.result(),
-                    aliases.result()));
+                    aliases.result(), registrations.result()));
             log.info("Identifier index rebuild: outcome={}, keyId={}, examined={}, indexed={}, changedMeanwhile={},"
                     + " unreadable={}, failed={}, conflicts={}", report.outcome(), report.activeKeyId(),
                 report.examined(), report.indexed(), report.changedMeanwhile(), report.unreadable(), report.failed(),

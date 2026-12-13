@@ -81,8 +81,13 @@ public final class IndexedPatientFixture {
         return hospital.getCode() + "-" + String.format("%05d", n);
     }
 
-    /** The record number of a patient at a hospital, as stored. */
+    /** The record number of a patient at a hospital, as the entity reads it (decrypted when stored encrypted). */
     public String mrn(UUID patientId, Hospital hospital) {
+        return registrations.findByPatientIdAndHospitalId(patientId, hospital.getId()).orElseThrow().getMrn();
+    }
+
+    /** The record number column of a patient at a hospital, exactly as stored. */
+    public String storedMrn(UUID patientId, Hospital hospital) {
         return jdbc.queryForObject("SELECT mrn FROM clinical.patient_hospital_registrations"
             + " WHERE patient_id = ? AND hospital_id = ?", String.class, patientId, hospital.getId());
     }
