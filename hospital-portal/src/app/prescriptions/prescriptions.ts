@@ -773,6 +773,7 @@ export class PrescriptionsComponent implements OnInit {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe(({ items, state }) => {
+        this.catalogActiveIndex.set(-1);
         this.catalogOptions.set(items);
         this.catalogSearchState.set(state);
       });
@@ -787,6 +788,42 @@ export class PrescriptionsComponent implements OnInit {
     return medicationCatalogLabel(this.translate, item);
   }
 
+  /** Index of the option the keyboard is on in the medicine list; -1 for none. */
+  readonly catalogActiveIndex = signal(-1);
+
+  /** The list is shown while there are results and nothing is picked. */
+  catalogListOpen(): boolean {
+    return !this.editingSigned() && !this.pickedCatalogItem() && this.catalogOptions().length > 0;
+  }
+
+  /** The DOM id of the active option, for aria-activedescendant. */
+  catalogActiveOptionId(): string | null {
+    const item = this.catalogListOpen() ? this.catalogOptions()[this.catalogActiveIndex()] : null;
+    return item ? `rx-catalog-option-${item.id}` : null;
+  }
+
+  /** WAI-ARIA combobox keys: arrows move, Enter picks by id, Escape closes. */
+  onCatalogKeydown(event: KeyboardEvent): void {
+    if (!this.catalogListOpen()) return;
+    const count = this.catalogOptions().length;
+    const active = this.catalogActiveIndex();
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      this.catalogActiveIndex.set(active + 1 >= count ? 0 : active + 1);
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      this.catalogActiveIndex.set(active <= 0 ? count - 1 : active - 1);
+    } else if (event.key === 'Enter' && active >= 0) {
+      event.preventDefault();
+      this.selectCatalogItem(this.catalogOptions()[active].id);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      this.catalogActiveIndex.set(-1);
+      this.catalogOptions.set([]);
+      this.catalogSearchState.set('idle');
+    }
+  }
+
   /** The picked catalogue item, when the field holds one option's text exactly. */
   readonly pickedCatalogItem = signal<MedicationCatalogItemResponse | null>(null);
 
@@ -798,6 +835,7 @@ export class PrescriptionsComponent implements OnInit {
     this.form.medicationCatalogItemId = picked.id;
     this.editingControlled.set(false);
     this.pickedCatalogItem.set(picked);
+    this.catalogActiveIndex.set(-1);
     this.catalogOptions.set([]);
     this.catalogSearch$.next('');
   }
@@ -808,6 +846,7 @@ export class PrescriptionsComponent implements OnInit {
     this.editingControlled.set(false);
     this.pickedCatalogItem.set(null);
     this.form.medicationCatalogItemId = null;
+    this.catalogActiveIndex.set(-1);
     this.catalogOptions.set([]);
     const query = (value ?? '').trim();
     this.catalogSearchState.set(query.length >= 2 ? 'loading' : 'idle');

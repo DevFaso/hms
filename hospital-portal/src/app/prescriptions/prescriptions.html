@@ -1163,12 +1163,13 @@
             <input
               id="rx-medName"
               type="text"
+              role="combobox"
+              aria-autocomplete="list"
               aria-describedby="rx-catalog-status"
-              [attr.aria-controls]="
-                !editingSigned() && catalogOptions().length && !pickedCatalogItem()
-                  ? 'rx-catalog-choices'
-                  : null
-              "
+              [attr.aria-expanded]="catalogListOpen()"
+              [attr.aria-controls]="catalogListOpen() ? 'rx-catalog-choices' : null"
+              [attr.aria-activedescendant]="catalogActiveOptionId()"
+              (keydown)="onCatalogKeydown($event)"
               autocomplete="off"
               [ngModel]="form.medicationName"
               (ngModelChange)="onMedicationNameChange($event)"
@@ -1197,37 +1198,42 @@
                 }}
               }
             </span>
-            @if (!editingSigned() && !pickedCatalogItem() && catalogOptions().length) {
+            @if (catalogListOpen()) {
               <ul
                 id="rx-catalog-choices"
                 class="catalog-choices"
+                role="listbox"
                 [attr.aria-label]="'PRESCRIPTIONS.CATALOG_CHOICES' | translate"
               >
                 @for (item of catalogOptions(); track item.id; let i = $index) {
-                  <li>
-                    <button
-                      type="button"
-                      (click)="selectCatalogItem(item.id)"
-                      [attr.data-testid]="'rx-catalog-choice-' + item.id"
-                    >
-                      <strong>{{ catalogLabel(item) }}</strong>
-                      <span>{{
-                        'PRESCRIPTIONS.CATALOG_OPTION' | translate: { number: i + 1 }
-                      }}</span>
-                      <span>{{ item.nameFr }}</span>
-                      @if (item.genericName) {
-                        <span>{{ item.genericName }}</span>
-                      }
-                      @if (item.brandName) {
-                        <span>{{ item.brandName }}</span>
-                      }
-                      @if (item.hospitalName) {
-                        <span>{{ item.hospitalName }}</span>
-                      }
-                      @if (item.controlled) {
-                        <span>{{ 'PRESCRIPTIONS.CATALOG_CONTROLLED' | translate }}</span>
-                      }
-                    </button>
+                  <!-- APG combobox: focus stays on the input (aria-activedescendant); the
+                     keys are handled there, the click is for the mouse. -->
+                  <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
+                  <li
+                    role="option"
+                    [id]="'rx-catalog-option-' + item.id"
+                    [attr.aria-selected]="i === catalogActiveIndex()"
+                    [class.active]="i === catalogActiveIndex()"
+                    (click)="selectCatalogItem(item.id)"
+                    [attr.data-testid]="'rx-catalog-choice-' + item.id"
+                  >
+                    <strong>{{ catalogLabel(item) }}</strong>
+                    <span>{{ 'PRESCRIPTIONS.CATALOG_OPTION' | translate: { number: i + 1 } }}</span>
+                    @if (item.nameFr !== catalogLabel(item)) {
+                      <span data-testid="rx-catalog-name">{{ item.nameFr }}</span>
+                    }
+                    @if (item.genericName) {
+                      <span>{{ item.genericName }}</span>
+                    }
+                    @if (item.brandName) {
+                      <span>{{ item.brandName }}</span>
+                    }
+                    @if (item.hospitalName) {
+                      <span>{{ item.hospitalName }}</span>
+                    }
+                    @if (item.controlled) {
+                      <span>{{ 'PRESCRIPTIONS.CATALOG_CONTROLLED' | translate }}</span>
+                    }
                   </li>
                 }
               </ul>

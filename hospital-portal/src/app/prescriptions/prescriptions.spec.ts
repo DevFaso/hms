@@ -771,7 +771,7 @@ describe('PrescriptionsComponent — signing', () => {
     fixture.detectChanges();
     expect(status.textContent).toContain('PRESCRIPTIONS.CATALOG_SEARCH_RESULTS');
     expect(input.getAttribute('aria-controls')).toBe('rx-catalog-choices');
-    expect(fixture.nativeElement.querySelector('#rx-catalog-choices button')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('#rx-catalog-choices [role=option]')).not.toBeNull();
     component.onMedicationNameChange('None');
     tick(250);
     responses[1].next({ content: [] });
@@ -809,7 +809,7 @@ describe('PrescriptionsComponent — signing', () => {
     fixture.detectChanges();
     const second = fixture.nativeElement.querySelector(
       '[data-testid="rx-catalog-choice-second"]',
-    ) as HTMLButtonElement;
+    ) as HTMLElement;
     expect(second).not.toBeNull();
     second.click();
     fixture.detectChanges();
@@ -826,6 +826,74 @@ describe('PrescriptionsComponent — signing', () => {
     );
     component.onMedicationNameChange('Different medicine');
     expect(component.form.medicationCatalogItemId).toBeNull();
+  });
+
+  it('keyboard: ArrowDown twice then Enter picks the second of two colliding results by id', fakeAsync(() => {
+    const search = new Subject<any>();
+    spyOn(TestBed.inject(PharmacyService), 'searchMedications').and.returnValue(search);
+    component.openCreate();
+    component.onMedicationNameChange('Morphine');
+    tick(250);
+    search.next({
+      content: [
+        { id: 'first', nameFr: 'Morphine', strength: '5', strengthUnit: 'mg', form: 'TABLET' },
+        { id: 'second', nameFr: 'Morphine', strength: '5', strengthUnit: 'mg', form: 'TABLET' },
+      ],
+    });
+    fixture.detectChanges();
+    const input = fixture.nativeElement.querySelector('#rx-medName') as HTMLInputElement;
+    const list = fixture.nativeElement.querySelector('#rx-catalog-choices') as HTMLElement;
+    expect(input.getAttribute('role')).toBe('combobox');
+    expect(input.getAttribute('aria-expanded')).toBe('true');
+    expect(input.getAttribute('aria-controls')).toBe('rx-catalog-choices');
+    expect(list.getAttribute('role')).toBe('listbox');
+    const key = (k: string) => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: k, cancelable: true }));
+      fixture.detectChanges();
+    };
+    key('ArrowDown');
+    key('ArrowDown');
+    expect(input.getAttribute('aria-activedescendant')).toBe('rx-catalog-option-second');
+    expect(list.querySelectorAll('[role=option]')[1].getAttribute('aria-selected')).toBe('true');
+    key('Enter');
+    expect(component.form.medicationCatalogItemId).toBe('second');
+    expect(fixture.nativeElement.querySelector('#rx-catalog-choices')).toBeNull();
+    expect(input.getAttribute('aria-expanded')).toBe('false');
+  }));
+
+  it('keyboard: Escape closes the list and ArrowUp wraps', fakeAsync(() => {
+    component.openCreate();
+    component.catalogOptions.set([
+      { id: 'a', nameFr: 'A' },
+      { id: 'b', nameFr: 'B' },
+    ] as never);
+    fixture.detectChanges();
+    const input = fixture.nativeElement.querySelector('#rx-medName') as HTMLInputElement;
+    const key = (k: string) => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: k, cancelable: true }));
+      fixture.detectChanges();
+    };
+    key('ArrowUp');
+    expect(input.getAttribute('aria-activedescendant')).toBe('rx-catalog-option-b');
+    key('Escape');
+    expect(fixture.nativeElement.querySelector('#rx-catalog-choices')).toBeNull();
+    expect(component.form.medicationCatalogItemId).toBeFalsy();
+  }));
+
+  it('renders the French name in a choice only when it differs from the label', () => {
+    component.openCreate();
+    component.catalogOptions.set([
+      { id: 'same', nameFr: 'Morphine' },
+      { id: 'diff', nameFr: 'Morphine', strength: '5', strengthUnit: 'mg' },
+    ] as never);
+    fixture.detectChanges();
+    const same = fixture.nativeElement.querySelector('[data-testid="rx-catalog-choice-same"]');
+    const diff = fixture.nativeElement.querySelector('[data-testid="rx-catalog-choice-diff"]');
+    expect(same.querySelector('[data-testid="rx-catalog-name"]')).toBeNull();
+    expect(same.textContent.match(/Morphine/g)?.length).toBe(1);
+    expect(diff.querySelector('[data-testid="rx-catalog-name"]')?.textContent).toContain(
+      'Morphine',
+    );
   });
 
   it('QA D922: the catalogue id of an order being edited is kept', () => {

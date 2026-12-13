@@ -127,4 +127,42 @@ describe('medication display labels', () => {
       medicationDisplayLabel('Parac\u00e9tamol 500 mg comprim\u00e9 250 mg comprim\u00e9'),
     ).toBe('Parac\u00e9tamol 500 mg comprim\u00e9 250 mg comprim\u00e9');
   });
+
+  it('never treats a ratio denominator as the strength already present', () => {
+    expect(medicationDisplayLabel('Drug 1 / 2 mg tablet 2 mg tablet')).toBe(
+      'Drug 1 / 2 mg tablet 2 mg tablet',
+    );
+    expect(medicationDisplayLabel('Drug 1/2 mg tablet 2 mg tablet')).toBe(
+      'Drug 1/2 mg tablet 2 mg tablet',
+    );
+    expect(
+      medicationCatalogLabel(translate, {
+        nameFr: 'Drug 1 / 2 mg',
+        strength: '2',
+        strengthUnit: 'mg',
+      }),
+    ).toBe('Drug 1 / 2 mg 2 mg');
+  });
+
+  it('never treats a range endpoint as the strength already present', () => {
+    for (const dash of ['-', '\u2013', '\u2014']) {
+      expect(
+        medicationCatalogLabel(translate, {
+          nameFr: `Drug 2${dash}5 mg`,
+          strength: '5',
+          strengthUnit: 'mg',
+        }),
+      ).toBe(`Drug 2${dash}5 mg 5 mg`);
+      expect(
+        medicationCatalogLabel(translate, {
+          nameFr: `Drug 2 mg ${dash} 5 mg`,
+          strength: '2',
+          strengthUnit: 'mg',
+        }),
+      ).toBe(`Drug 2 mg ${dash} 5 mg 2 mg`);
+      expect(medicationDisplayLabel(`Drug 2${dash}5 mg tablet 5 mg tablet`)).toBe(
+        `Drug 2${dash}5 mg tablet 5 mg tablet`,
+      );
+    }
+  });
 });

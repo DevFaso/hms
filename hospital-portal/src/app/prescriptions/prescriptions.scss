@@ -660,7 +660,7 @@ td:has(> .action-group) {
   border: 1px solid #cbd5e1;
   border-radius: 0.5rem;
 }
-.catalog-choices button {
+.catalog-choices li {
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
@@ -671,8 +671,9 @@ td:has(> .action-group) {
   border: 0;
   border-bottom: 1px solid #e2e8f0;
   cursor: pointer;
+  box-sizing: border-box;
 }
-.catalog-choices button:focus-visible {
+.catalog-choices li.active {
   outline: 2px solid #0e7c6b;
   outline-offset: -2px;
 }
