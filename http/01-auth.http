@@ -18,7 +18,7 @@ Content-Type: application/json
 {
   "username": "superadmin",
   "email": "tchico1er@gmail.com",
-  "password": "SuperAdmin123!",
+  "password": "{{superAdminPassword}}",
   "firstName": "System",
   "lastName": "Administrator",
   "phoneNumber": "+1-555-000-0001"
@@ -35,7 +35,7 @@ Content-Type: application/json
 
 {
   "username": "superadmin",
-  "password": "SuperAdmin123!"
+  "password": "{{superAdminPassword}}"
 }
 
 ### Login as Admin
@@ -45,7 +45,7 @@ Content-Type: application/json
 
 {
   "username": "admin",
-  "password": "Admin123!"
+  "password": "{{adminPassword}}"
 }
 
 ### Login as Doctor
@@ -55,7 +55,7 @@ Content-Type: application/json
 
 {
   "username": "dr.smith",
-  "password": "Doctor123!"
+  "password": "{{doctorPassword}}"
 }
 
 ### Login as Nurse
@@ -65,7 +65,7 @@ Content-Type: application/json
 
 {
   "username": "nurse.johnson",
-  "password": "Nurse123!"
+  "password": "{{nursePassword}}"
 }
 
 ### Login as Receptionist
@@ -75,7 +75,7 @@ Content-Type: application/json
 
 {
   "username": "reception.davis",
-  "password": "Reception123!"
+  "password": "{{receptionistPassword}}"
 }
 
 ### Logout current user
@@ -107,11 +107,11 @@ Content-Type: application/json
 
 {
   "email": "newuser@hms.local",
-  "token": "verification-token-here"
+  "token": "{{verificationToken}}"
 }
 
 ### Verify email via link (GET - clickable from email)
-GET {{baseUrl}}/auth/verify-email?email=newuser@hms.local&token=verification-token-here
+GET {{baseUrl}}/auth/verify-email?email=newuser@hms.local&token={{verificationToken}}
 Accept: application/json
 
 ### Resend verification email
@@ -135,8 +135,8 @@ POST {{baseUrl}}/auth/reset-password
 Content-Type: application/json
 
 {
-  "token": "reset-token-here",
-  "newPassword": "NewPassword123!"
+  "token": "{{resetToken}}",
+  "newPassword": "{{newPassword}}"
 }
 
 ### Request password reset (via PasswordResetController)
@@ -152,8 +152,8 @@ POST {{baseUrl}}/auth/password/confirm
 Content-Type: application/json
 
 {
-  "token": "reset-token-here",
-  "newPassword": "NewPassword123!"
+  "token": "{{resetToken}}",
+  "newPassword": "{{newPassword}}"
 }
 
 ### ----------------------------------------

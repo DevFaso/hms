@@ -76,6 +76,7 @@ Run requests in this order:
 ```
 
 ### 3. Set Up Environment Variables
+0. Passwords and tokens are variables (e.g. `{{adminPassword}}`). The committed `http-client.env.json` holds only `change-me` placeholders. Put your real local values in `http/http-client.private.env.json` (same shape, git-ignored); it overrides the shared file.
 1. Copy a token from the login response
 2. Paste into `http-client.env.json` → `accessToken` field
 3. Fill in IDs as you create resources (hospitalId, patientId, etc.)
