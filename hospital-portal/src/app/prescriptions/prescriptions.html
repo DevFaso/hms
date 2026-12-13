@@ -136,6 +136,42 @@
       <p>{{ 'PRESCRIPTIONS.EMPTY_MESSAGE' | translate }}</p>
     </div>
   }
+  @if (signedDoseReview(); as review) {
+    <section class="detail-notes" role="status" aria-live="polite" data-testid="signed-dose-review">
+      <h2>{{ 'PRESCRIPTIONS.DOSE_REVIEW.SIGN_RECORDED' | translate }}</h2>
+      @if (review.patientName) {
+        <p>
+          {{ 'PATIENTS.PATIENT_NAME' | translate }}{{ 'COMMON.COLON' | translate }}
+          {{ review.patientName }}
+        </p>
+      }
+      @if (review.medicationName) {
+        <p>
+          {{ 'PRESCRIPTIONS.MEDICATION' | translate }}{{ 'COMMON.COLON' | translate }}
+          {{ review.medicationName }}
+        </p>
+      }
+      <p>
+        {{ 'PRESCRIPTIONS.DOSE_REVIEW.SIGN_RECORDED_AT' | translate
+        }}{{ 'COMMON.COLON' | translate }}
+        {{ review.reviewedAt | serverTime | dateTime }}
+      </p>
+      @if (review.reviewedBy) {
+        <p>
+          {{ 'PRESCRIPTIONS.DOSE_REVIEW.REVIEWED_BY' | translate }}{{ 'COMMON.COLON' | translate }}
+          {{ review.reviewedBy }}
+        </p>
+      }
+      @if (review.reason) {
+        <p>
+          {{ 'PRESCRIPTIONS.DOSE_REVIEW.REASON' | translate }}{{ 'COMMON.COLON' | translate }}
+          {{ review.reason }}
+        </p>
+      }
+      <p>{{ 'PRESCRIPTIONS.DOSE_REVIEW.SIGN_ORIGINAL_WARNING' | translate }}</p>
+      <app-cds-card-list [cards]="review.cards" />
+    </section>
+  }
   <!-- QA D1412: a move of the pager keeps the rows and the button in place until the page lands. -->
   @if (filtered().length > 0) {
     <div class="data-table">

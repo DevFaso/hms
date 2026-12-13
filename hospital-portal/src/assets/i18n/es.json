@@ -9602,6 +9602,10 @@
       "FAILED": "No se pudo confirmar su identidad. La receta no está firmada."
     },
     "DOSE_REVIEW": {
+      "SIGN_RECORDED": "Revisi\u00f3n de dosis registrada",
+      "SIGN_RECORDED_AT": "Revisi\u00f3n registrada el",
+      "SIGN_ORIGINAL_WARNING": "Advertencia cl\u00ednica original:",
+
       "DUE": "Se requiere revisión de dosis por un farmacéutico o un médico",
       "ACTION": "Registrar la revisión de dosis",
       "TITLE": "Registrar la revisión de dosis pediátrica",

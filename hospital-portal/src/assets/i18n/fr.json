@@ -9602,6 +9602,10 @@
       "FAILED": "Votre identité n’a pas pu être confirmée. L’ordonnance n’est pas signée."
     },
     "DOSE_REVIEW": {
+      "SIGN_RECORDED": "Revue de dose enregistr\u00e9e",
+      "SIGN_RECORDED_AT": "Revue enregistr\u00e9e le",
+      "SIGN_ORIGINAL_WARNING": "Avertissement clinique initial :",
+
       "DUE": "Revue de dose par un pharmacien ou un médecin requise",
       "ACTION": "Enregistrer la revue de dose",
       "TITLE": "Enregistrer la revue de dose pédiatrique",

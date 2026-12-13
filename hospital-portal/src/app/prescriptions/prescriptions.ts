@@ -312,7 +312,16 @@ export class PrescriptionsComponent implements OnInit {
       this.roleContext.hasAnyActiveRole(actionRoles('prescriptionCosign')),
   );
   /** QA D677: a refused row action, shown translated inside the page. */
+  private signingScopeVersion = 0;
   readonly actionError = signal('');
+  readonly signedDoseReview = signal<{
+    patientName: string | null;
+    medicationName: string | null;
+    reviewedAt: string;
+    reviewedBy: string | null;
+    reason: string | null;
+    cards: CdsCard[];
+  } | null>(null);
   /**
    * The hard delete of a proposal nobody signed is the platform administrator's
    * own action (DELETE /prescriptions/{id} admits only ROLE_SUPER_ADMIN), not a
@@ -1805,18 +1814,44 @@ export class PrescriptionsComponent implements OnInit {
 
   private doSign(p: PrescriptionResponse, body?: SignPrescriptionBody): void {
     this.actionError.set('');
+    this.signedDoseReview.set(null);
+    const scopeVersion = this.signingScopeVersion;
     this.signingId.set(p.id);
     const signed$ = body
       ? this.prescriptionService.sign(p.id, body)
       : this.prescriptionService.sign(p.id);
     signed$.subscribe({
       next: (signed) => {
+        if (scopeVersion !== this.signingScopeVersion) {
+          this.signingId.set(null);
+          return;
+        }
         this.toast.success(this.translate.instant('PRESCRIPTIONS.TOAST.SIGNED'));
         this.closeSignReauth();
         // QA D793: the signature repeats the non-blocking advisories (a
         // beta-lactam cross-reactivity), already in the reader's language.
+        const reviewedCards = signed?.pediatricDoseReviewedAt
+          ? (signed.cdsAdvisories ?? []).filter(
+              (card) =>
+                card.reviewRequired === true &&
+                card.indicator === 'warning' &&
+                !card.hardStop &&
+                !card.reasonAtSignature,
+            )
+          : [];
+        if (signed?.pediatricDoseReviewedAt && reviewedCards.length > 0) {
+          this.signedDoseReview.set({
+            patientName: signed.patientFullName?.trim() || null,
+            medicationName:
+              signed.medicationDisplayName?.trim() || signed.medicationName?.trim() || null,
+            reviewedAt: signed.pediatricDoseReviewedAt,
+            reviewedBy: signed.pediatricDoseReviewedByName ?? null,
+            reason: signed.pediatricDoseReviewReason ?? null,
+            cards: reviewedCards,
+          });
+        }
         for (const card of signed?.cdsAdvisories ?? []) {
-          if (card.indicator !== 'info') {
+          if (card.indicator !== 'info' && !reviewedCards.includes(card)) {
             this.toast.warning(card.summary);
           }
         }
@@ -1824,6 +1859,10 @@ export class PrescriptionsComponent implements OnInit {
         this.load();
       },
       error: (err: unknown) => {
+        if (scopeVersion !== this.signingScopeVersion) {
+          this.signingId.set(null);
+          return;
+        }
         // The backend refuses for reasons the user needs to see verbatim — not
         // your prescription, controlled substance missing two-factor, co-sign
         // outstanding. Collapsing those into one generic string would leave a
@@ -1883,6 +1922,8 @@ export class PrescriptionsComponent implements OnInit {
    * because nothing re-asked.
    */
   onScopeChange(_hospitalId: string | null): void {
+    this.signingScopeVersion++;
+    this.signedDoseReview.set(null);
     this.searchPatient = null;
     this.listPage.set(0);
     // Never another hospital's rows under the new chip, even while it reads or if it fails.

@@ -9602,6 +9602,10 @@
       "FAILED": "Your identity could not be confirmed. The prescription is not signed."
     },
     "DOSE_REVIEW": {
+      "SIGN_RECORDED": "Dose review recorded",
+      "SIGN_RECORDED_AT": "Review recorded on",
+      "SIGN_ORIGINAL_WARNING": "Original clinical warning:",
+
       "DUE": "Dose review by a pharmacist or physician required",
       "ACTION": "Record the dose review",
       "TITLE": "Record the paediatric dose review",
