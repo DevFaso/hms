@@ -130,7 +130,10 @@ describe('SuperAdminComponent', () => {
         provideRouter([]),
         { provide: DashboardService, useValue: dashboard },
         { provide: AuditSearchService, useValue: audits },
-        { provide: RoleContextService, useValue: { selectedHospitalId: () => null } },
+        {
+          provide: RoleContextService,
+          useValue: { selectedHospitalId: () => null, effectiveHospitalIdForRequest: () => null },
+        },
         { provide: PlatformService, useValue: platform },
         { provide: IntegrationHealthService, useValue: health },
       ],
@@ -675,7 +678,10 @@ describe('SuperAdminComponent', () => {
         provideRouter([]),
         { provide: DashboardService, useValue: dashboard },
         { provide: AuditSearchService, useValue: audits },
-        { provide: RoleContextService, useValue: { selectedHospitalId: () => null } },
+        {
+          provide: RoleContextService,
+          useValue: { selectedHospitalId: () => null, effectiveHospitalIdForRequest: () => null },
+        },
         { provide: PlatformService, useValue: platform },
         { provide: IntegrationHealthService, useValue: health },
       ],
@@ -878,5 +884,44 @@ describe('SuperAdminComponent', () => {
       'LAB_RESULTS.PENDING_RELEASE',
       '',
     ]);
+  });
+
+  it('opens recent activity on the first category that has rows, not on an empty one', () => {
+    dashboard.getSummary.and.returnValue(of(fakeSummary()));
+    platform.getSummary.and.returnValue(of(fakePlatformSummary()));
+    dashboard.getRecentActivity.and.returnValue(
+      of(bundleWith({ prescriptions: [{ id: 'p1' }], referrals: [{ id: 'r1' }] })),
+    );
+    const c = setup();
+    expect(c.selectedActivityTab()).toBe('prescriptions');
+    expect(c.selectedActivityRows().length).toBe(1);
+    const selected = (fixture.nativeElement as HTMLElement).querySelector('[aria-selected="true"]');
+    expect(selected?.id).toBe('activity-tab-prescriptions');
+  });
+
+  it('keeps the first category when every category is empty', () => {
+    dashboard.getSummary.and.returnValue(of(fakeSummary()));
+    platform.getSummary.and.returnValue(of(fakePlatformSummary()));
+    stubAllRecent();
+    expect(setup().selectedActivityTab()).toBe('consultations');
+  });
+
+  it('keeps the category the reader picked when the dashboard reloads', () => {
+    dashboard.getSummary.and.returnValue(of(fakeSummary()));
+    platform.getSummary.and.returnValue(of(fakePlatformSummary()));
+    dashboard.getRecentActivity.and.returnValue(of(bundleWith({ prescriptions: [{ id: 'p1' }] })));
+    const c = setup();
+    c.selectActivityTab('consultations');
+    c.loadAll();
+    expect(c.selectedActivityTab()).toBe('consultations');
+  });
+
+  it('names the zone its times are shown in', () => {
+    dashboard.getSummary.and.returnValue(of(fakeSummary()));
+    platform.getSummary.and.returnValue(of(fakePlatformSummary()));
+    stubAllRecent();
+    setup();
+    const note = (fixture.nativeElement as HTMLElement).querySelector('app-time-zone-note');
+    expect(note?.textContent).toContain('TIME_ZONE_NOTE.PLATFORM');
   });
 });

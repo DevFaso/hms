@@ -17,6 +17,24 @@ describe('BillingService', () => {
 
   afterEach(() => httpMock.verify());
 
+  it('counts draft and cancelled invoices across pages with the summary date scope', () => {
+    service.countDraftInvoices({ fromDate: '2026-01-01' }).subscribe((n) => expect(n).toBe(23));
+    const draft = httpMock.expectOne('/billing-invoices/search?page=0&size=1');
+    expect(draft.request.body).toEqual({ statuses: ['DRAFT'], fromDate: '2026-01-01' });
+    draft.flush({ content: [{}], totalElements: 23 });
+    service.countCancelledInvoices({ fromDate: '2026-01-01' }).subscribe((n) => expect(n).toBe(2));
+    const cancelled = httpMock.expectOne('/billing-invoices/search?page=0&size=1');
+    expect(cancelled.request.body).toEqual({ statuses: ['CANCELLED'], fromDate: '2026-01-01' });
+    cancelled.flush({ content: [{}], totalElements: 2 });
+  });
+
+  it('reports an unavailable count instead of turning a missing total into zero', () => {
+    const error = jasmine.createSpy('error');
+    service.countDraftInvoices().subscribe({ error });
+    httpMock.expectOne('/billing-invoices/search?page=0&size=1').flush({ content: [] });
+    expect(error).toHaveBeenCalled();
+  });
+
   it('POSTs search with body filters and query-string paging', () => {
     service
       .searchInvoices(

@@ -28,6 +28,18 @@ export interface NurseVitalTask {
 export interface AdministrationWitnessCandidate {
   userId: string;
   displayName: string;
+  /** QA R97-28: what the witness types to confirm; UNAVAILABLE when their account has neither factor. */
+  confirmationMethod?: 'TOTP' | 'PASSWORD' | 'UNAVAILABLE';
+  fallback?: boolean;
+}
+
+/** QA R97-28: the witness's own confirmation at the bedside, good until `expiresAt`. */
+export interface AdministrationWitnessConfirmation {
+  witnessedBy: string;
+  displayName?: string | null;
+  method: 'TOTP' | 'PASSWORD';
+  confirmedAt: string;
+  expiresAt: string;
 }
 
 /**
@@ -397,6 +409,10 @@ export interface MedicationAdministrationRequest {
   note?: string;
   overrideReason?: string;
   witnessUserId?: string;
+  /** QA R97-28: for a controlled dose, the quantity drawn, in the unit the pharmacy handed over. */
+  quantityDrawn?: number;
+  /** QA R97-28: the part of the quantity drawn that was discarded; less than the quantity drawn. */
+  wasteQuantity?: number;
   /** QA D1210: why a dose is given before the minimum interval since the last one. */
   earlyDoseReason?: string;
   /** A dose given before an order was held for review: when, and why it is charted now. */
@@ -442,6 +458,20 @@ export class NurseTaskService {
   getAdministrationWitnessCandidates(): Observable<AdministrationWitnessCandidate[]> {
     return this.http.get<AdministrationWitnessCandidate[]>(
       `${this.baseUrl}/medications/mar/witness-candidates`,
+    );
+  }
+
+  /**
+   * QA R97-28: the witness of a controlled dose confirms with their own password, or the code of their
+   * authenticator. The secret travels in the body of this one call and is kept nowhere.
+   */
+  confirmAdministrationWitness(
+    witnessUserId: string,
+    secret: string,
+  ): Observable<AdministrationWitnessConfirmation> {
+    return this.http.post<AdministrationWitnessConfirmation>(
+      `${this.baseUrl}/medications/mar/witness-confirmations`,
+      { witnessUserId, secret },
     );
   }
 

@@ -243,50 +243,6 @@ class DevSyntheticDataSeederTest {
     }
 
     @Nested
-    class ExtractPhoneSequenceTests {
-
-        @Test
-        void extractPhoneSequence_validPhone_returnsSequence() throws Exception {
-            Method method = DevSyntheticDataSeeder.class.getDeclaredMethod("extractPhoneSequence", String.class);
-            method.setAccessible(true);
-
-            @SuppressWarnings("unchecked")
-            Optional<Integer> result = (Optional<Integer>) method.invoke(seeder, "+22660000042");
-            assertThat(result).isPresent().contains(60000042);
-        }
-
-        @Test
-        void extractPhoneSequence_nullPhone_returnsEmpty() throws Exception {
-            Method method = DevSyntheticDataSeeder.class.getDeclaredMethod("extractPhoneSequence", String.class);
-            method.setAccessible(true);
-
-            @SuppressWarnings("unchecked")
-            Optional<Integer> result = (Optional<Integer>) method.invoke(seeder, (String) null);
-            assertThat(result).isEmpty();
-        }
-
-        @Test
-        void extractPhoneSequence_wrongPrefix_returnsEmpty() throws Exception {
-            Method method = DevSyntheticDataSeeder.class.getDeclaredMethod("extractPhoneSequence", String.class);
-            method.setAccessible(true);
-
-            @SuppressWarnings("unchecked")
-            Optional<Integer> result = (Optional<Integer>) method.invoke(seeder, "+33160000042");
-            assertThat(result).isEmpty();
-        }
-
-        @Test
-        void extractPhoneSequence_nonNumericSuffix_returnsEmpty() throws Exception {
-            Method method = DevSyntheticDataSeeder.class.getDeclaredMethod("extractPhoneSequence", String.class);
-            method.setAccessible(true);
-
-            @SuppressWarnings("unchecked")
-            Optional<Integer> result = (Optional<Integer>) method.invoke(seeder, "+226abcdefgh");
-            assertThat(result).isEmpty();
-        }
-    }
-
-    @Nested
     class FormatPhoneTests {
 
         @Test
@@ -299,13 +255,30 @@ class DevSyntheticDataSeederTest {
         }
 
         @Test
-        void formatPhone_incrementsSequence() throws Exception {
+        void formatPhone_neverGivesTheSameNumberTwice() throws Exception {
             Method method = DevSyntheticDataSeeder.class.getDeclaredMethod("formatPhone");
             method.setAccessible(true);
 
-            String first = (String) method.invoke(seeder);
-            String second = (String) method.invoke(seeder);
-            assertThat(first).isNotEqualTo(second);
+            java.util.Set<String> minted = new java.util.HashSet<>();
+            for (int i = 0; i < 200; i++) {
+                minted.add((String) method.invoke(seeder));
+            }
+            assertThat(minted).hasSize(200).allMatch(phone -> phone.startsWith("+2266") && phone.length() == 12);
+        }
+
+        @Test
+        void formatPhone_skipsANumberAnAccountHolds() throws Exception {
+            Method method = DevSyntheticDataSeeder.class.getDeclaredMethod("formatPhone");
+            method.setAccessible(true);
+            java.util.concurrent.atomic.AtomicReference<String> taken = new java.util.concurrent.atomic.AtomicReference<>();
+            // The first number drawn is held by an account; every later one is free.
+            when(userRepository.existsByPhoneNumber(anyString())).thenAnswer(call ->
+                taken.compareAndSet(null, call.getArgument(0)));
+
+            String result = (String) method.invoke(seeder);
+
+            assertThat(taken.get()).isNotNull();
+            assertThat(result).isNotEqualTo(taken.get()).startsWith("+2266").hasSize(12);
         }
     }
 
@@ -1910,7 +1883,6 @@ class DevSyntheticDataSeederTest {
             // Use lenient stubs - run() is a complex orchestrator and not all paths are hit
             lenient().when(passwordEncoder.encode(anyString())).thenReturn("encodedPw");
             lenient().when(userRepository.findUsernamesByPrefix(anyString())).thenReturn(Collections.emptyList());
-            lenient().when(userRepository.findMaxPhoneNumberWithPrefix(anyString())).thenReturn(Optional.empty());
             lenient().when(roleRepository.findByCode(anyString())).thenAnswer(inv -> {
                 String code = inv.getArgument(0);
                 return Optional.of(buildRole(code));
@@ -2023,53 +1995,6 @@ class DevSyntheticDataSeederTest {
             int before = seq.get();
 
             when(userRepository.findUsernamesByPrefix("dev_")).thenReturn(Collections.emptyList());
-
-            method.invoke(seeder);
-
-            assertThat(seq.get()).isEqualTo(before);
-        }
-    }
-
-    @Nested
-    class SyncPhoneSequenceFromExistingDataTests {
-
-        @Test
-        void syncPhoneSequence_updatesWhenMaxIsHigher() throws Exception {
-            Method method = DevSyntheticDataSeeder.class.getDeclaredMethod("syncPhoneSequenceFromExistingData");
-            method.setAccessible(true);
-
-            when(userRepository.findMaxPhoneNumberWithPrefix("+226")).thenReturn(Optional.of("+22699999999"));
-
-            method.invoke(seeder);
-
-            AtomicInteger seq = (AtomicInteger) getField(seeder, "phoneSequence");
-            assertThat(seq.get()).isGreaterThanOrEqualTo(100000000);
-        }
-
-        @Test
-        void syncPhoneSequence_handlesEmpty() throws Exception {
-            Method method = DevSyntheticDataSeeder.class.getDeclaredMethod("syncPhoneSequenceFromExistingData");
-            method.setAccessible(true);
-
-            AtomicInteger seq = (AtomicInteger) getField(seeder, "phoneSequence");
-            int before = seq.get();
-
-            when(userRepository.findMaxPhoneNumberWithPrefix("+226")).thenReturn(Optional.empty());
-
-            method.invoke(seeder);
-
-            assertThat(seq.get()).isEqualTo(before);
-        }
-
-        @Test
-        void syncPhoneSequence_handlesNonNumeric() throws Exception {
-            Method method = DevSyntheticDataSeeder.class.getDeclaredMethod("syncPhoneSequenceFromExistingData");
-            method.setAccessible(true);
-
-            AtomicInteger seq = (AtomicInteger) getField(seeder, "phoneSequence");
-            int before = seq.get();
-
-            when(userRepository.findMaxPhoneNumberWithPrefix("+226")).thenReturn(Optional.of("+226abcdefgh"));
 
             method.invoke(seeder);
 
@@ -2799,17 +2724,15 @@ class DevSyntheticDataSeederTest {
     class InitializeSequencesFromDatabaseTests {
 
         @Test
-        void initializeSequences_callsBothSyncMethods() throws Exception {
+        void initializeSequences_readsTheUsernamesAndNoPhoneNumber() throws Exception {
             Method method = DevSyntheticDataSeeder.class.getDeclaredMethod("initializeSequencesFromDatabase");
             method.setAccessible(true);
 
             when(userRepository.findUsernamesByPrefix("dev_")).thenReturn(Collections.emptyList());
-            when(userRepository.findMaxPhoneNumberWithPrefix("+226")).thenReturn(Optional.empty());
 
             method.invoke(seeder);
 
             verify(userRepository).findUsernamesByPrefix("dev_");
-            verify(userRepository).findMaxPhoneNumberWithPrefix("+226");
         }
     }
 

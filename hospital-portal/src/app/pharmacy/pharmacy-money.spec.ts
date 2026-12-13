@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { TranslateModule } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { InventoryDashboardComponent } from './inventory-dashboard';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { StockAdjustmentComponent } from './stock-adjustment';
 import { PharmacyReconciliationComponent } from './pharmacy-reconciliation';
 import { PharmacyService } from '../services/pharmacy.service';
@@ -74,6 +75,10 @@ describe('Inventory pack size (QA D2674)', () => {
     TestBed.configureTestingModule({
       imports: [InventoryDashboardComponent, TranslateModule.forRoot()],
       providers: [
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideRouter([]),
         { provide: PharmacyService, useValue: svc },
         { provide: PharmacyMoneyService, useValue: m },
@@ -169,6 +174,10 @@ describe('Stock return refund prompt (QA D2676)', () => {
     TestBed.configureTestingModule({
       imports: [StockAdjustmentComponent, TranslateModule.forRoot()],
       providers: [
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         { provide: PharmacyService, useValue: svc },
         { provide: PharmacyMoneyService, useValue: m },
         { provide: ToastService, useValue: toast() },
@@ -241,6 +250,9 @@ describe('Pharmacy reconciliation page (QA D2673)', () => {
         adjusted: 0,
         transferred: 0,
         difference: true,
+        // QA R97-35: converted during the day; said on the line, never as an adjustment.
+        convertedFromUnit: 'plaquette',
+        convertedPerPack: 10,
       },
     ],
     differences: [
@@ -310,6 +322,7 @@ describe('Pharmacy reconciliation page (QA D2673)', () => {
     expect(host.querySelector('[data-testid="recon-verdict"]')?.classList).toContain('recon-ko');
     expect(host.querySelectorAll('[data-testid="recon-differences"] tbody tr').length).toBe(1);
     expect(host.querySelector('[data-testid="recon-stock"] tr.row-ko')).not.toBeNull();
+    expect(host.querySelector('[data-testid="recon-converted"]')).not.toBeNull();
     expect(host.querySelector('[data-testid="refund-approve-rf-1"]')).not.toBeNull();
     // Above the threshold: the reader who is not an administrator sees why there is no button.
     expect(host.querySelector('[data-testid="refund-approve-rf-2"]')).toBeNull();
@@ -387,6 +400,15 @@ describe('Pharmacy reconciliation page (QA D2673)', () => {
     const fixture = TestBed.createComponent(PharmacyReconciliationComponent);
     fixture.detectChanges();
     const host = fixture.nativeElement as HTMLElement;
+    const deferredRows = host.querySelectorAll('[data-testid="recon-deferred"] li');
+    for (const row of Array.from(deferredRows)) {
+      const quantity = row.querySelector('[data-testid="recon-deferred-quantity"]')!;
+      const amount = row.querySelector('.recon-amount')!;
+      const between = document.createRange();
+      between.setStartAfter(quantity);
+      between.setEndBefore(amount);
+      expect(between.toString()).toContain('\u00b7');
+    }
     const kinds = Array.from(host.querySelectorAll('[data-testid="recon-deferral-kind"]')).map(
       (e) => e.textContent?.trim(),
     );

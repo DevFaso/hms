@@ -267,10 +267,10 @@ class MortalityServiceImplTest {
     }
 
     @Test
-    void anAdministratorOfAnotherHospitalWhoIsANurseHereIsRefused() {
+    void aPhysicianOfAnotherHospitalWhoIsANurseHereIsRefused() {
         DeathRecord existing = recordedDeath();
         UUID id = existing.getId();
-        when(roleValidator.isHospitalAdmin(callerUserId, hospitalId)).thenReturn(false);
+        when(roleValidator.isSigningPhysician(callerUserId, hospitalId)).thenReturn(false);
         var body = com.example.hms.payload.dto.mortality.DeathRecordEnteredInErrorDTO.builder().reason("Wrong").build();
 
         assertThatThrownBy(() -> service.markEnteredInError(id, body))
@@ -280,43 +280,118 @@ class MortalityServiceImplTest {
     }
 
     @Test
-    void aSuperAdminMayMarkItWithNoRoleAtTheHospital() {
+    @org.junit.jupiter.api.DisplayName("MO3: a super-admin in global view, with no clinical role at the hospital, is refused")
+    void aSuperAdminAloneIsRefusedInGlobalView() {
         DeathRecord existing = recordedDeath();
-        when(roleValidator.isHospitalAdmin(callerUserId, hospitalId)).thenReturn(false);
+        UUID id = existing.getId();
+        when(roleValidator.isSigningPhysician(callerUserId, hospitalId)).thenReturn(false);
+        var body = com.example.hms.payload.dto.mortality.DeathRecordEnteredInErrorDTO.builder().reason("Wrong").build();
         com.example.hms.security.context.HospitalContextHolder.setContext(
             com.example.hms.security.context.HospitalContext.builder().superAdmin(true).build());
         try {
-            service.markEnteredInError(existing.getId(),
-                com.example.hms.payload.dto.mortality.DeathRecordEnteredInErrorDTO.builder().reason("Wrong").build());
+            assertThatThrownBy(() -> service.markEnteredInError(id, body))
+                .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
         } finally {
             com.example.hms.security.context.HospitalContextHolder.clear();
         }
 
-        assertThat(patient.isDeceased()).isFalse();
+        assertThat(patient.isDeceased()).isTrue();
+        assertThat(existing.isEnteredInError()).isFalse();
     }
 
     @Test
-    void aSuperAdminWithTheRecordsHospitalSelectedMayMarkIt() {
+    @org.junit.jupiter.api.DisplayName("MO3: a super-admin with the record's hospital selected is refused all the same")
+    void aSuperAdminAloneIsRefusedWithTheRecordsHospitalSelected() {
         DeathRecord existing = recordedDeath();
-        when(roleValidator.isHospitalAdmin(callerUserId, hospitalId)).thenReturn(false);
+        UUID id = existing.getId();
+        when(roleValidator.isSigningPhysician(callerUserId, hospitalId)).thenReturn(false);
+        var body = com.example.hms.payload.dto.mortality.DeathRecordEnteredInErrorDTO.builder().reason("Wrong").build();
         com.example.hms.security.context.HospitalContextHolder.setContext(
             com.example.hms.security.context.HospitalContext.builder().superAdmin(true)
                 .activeHospitalId(hospitalId).headerOverridden(true).build());
         try {
-            service.markEnteredInError(existing.getId(),
-                com.example.hms.payload.dto.mortality.DeathRecordEnteredInErrorDTO.builder().reason("Wrong").build());
+            assertThatThrownBy(() -> service.markEnteredInError(id, body))
+                .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
         } finally {
             com.example.hms.security.context.HospitalContextHolder.clear();
         }
 
+        assertThat(patient.isDeceased()).isTrue();
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("MO3: a hospital administrator alone is refused: withdrawing a death is a clinical act")
+    void aHospitalAdministratorAloneIsRefused() {
+        DeathRecord existing = recordedDeath();
+        UUID id = existing.getId();
+        when(roleValidator.isSigningPhysician(callerUserId, hospitalId)).thenReturn(false);
+        // The administrator's assignment at the hospital is real; it is not asked.
+        org.mockito.Mockito.lenient().when(roleValidator.isHospitalAdmin(callerUserId, hospitalId)).thenReturn(true);
+        var body = com.example.hms.payload.dto.mortality.DeathRecordEnteredInErrorDTO.builder().reason("Wrong").build();
+
+        assertThatThrownBy(() -> service.markEnteredInError(id, body))
+            .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
+        assertThat(patient.isDeceased()).isTrue();
+        assertThat(existing.isEnteredInError()).isFalse();
+        verify(deathRecordRepository, org.mockito.Mockito.never()).save(any());
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("MO3: the midwife who certified the death withdraws it; another midwife does not")
+    void theCertifyingClinicianMayMarkItAndAnotherMayNot() {
+        DeathRecord existing = recordedDeath();
+        UUID id = existing.getId();
+        when(roleValidator.isSigningPhysician(callerUserId, hospitalId)).thenReturn(false);
+        var body = com.example.hms.payload.dto.mortality.DeathRecordEnteredInErrorDTO.builder().reason("Wrong").build();
+
+        // Certified by somebody else: this caller, a midwife here too, is refused.
+        com.example.hms.model.User other = new com.example.hms.model.User();
+        other.setId(UUID.randomUUID());
+        Staff otherMidwife = new Staff();
+        otherMidwife.setUser(other);
+        existing.setCertifiedBy(otherMidwife);
+        org.mockito.Mockito.lenient().when(roleValidator.holdsAnyRoleAt(callerUserId, hospitalId,
+            MortalityServiceImpl.CERTIFIER_ROLE_CODES)).thenReturn(true);
+        assertThatThrownBy(() -> service.markEnteredInError(id, body))
+            .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
+        assertThat(patient.isDeceased()).isTrue();
+
+        // Certified by the caller, who still certifies here: accepted.
+        com.example.hms.model.User self = new com.example.hms.model.User();
+        self.setId(callerUserId);
+        Staff certifier = new Staff();
+        certifier.setUser(self);
+        existing.setCertifiedBy(certifier);
+        service.markEnteredInError(id, body);
         assertThat(patient.isDeceased()).isFalse();
+        assertThat(existing.isEnteredInError()).isTrue();
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("MO3: the certifier who no longer holds a certifying role at the hospital is refused")
+    void theCertifierWhoLeftTheRoleIsRefused() {
+        DeathRecord existing = recordedDeath();
+        UUID id = existing.getId();
+        when(roleValidator.isSigningPhysician(callerUserId, hospitalId)).thenReturn(false);
+        com.example.hms.model.User self = new com.example.hms.model.User();
+        self.setId(callerUserId);
+        Staff certifier = new Staff();
+        certifier.setUser(self);
+        existing.setCertifiedBy(certifier);
+        when(roleValidator.holdsAnyRoleAt(callerUserId, hospitalId, MortalityServiceImpl.CERTIFIER_ROLE_CODES))
+            .thenReturn(false);
+        var body = com.example.hms.payload.dto.mortality.DeathRecordEnteredInErrorDTO.builder().reason("Wrong").build();
+
+        assertThatThrownBy(() -> service.markEnteredInError(id, body))
+            .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
+        assertThat(patient.isDeceased()).isTrue();
     }
 
     @Test
     void aSuperAdminWithAnotherHospitalSelectedIsRefused() {
         DeathRecord existing = recordedDeath();
         UUID id = existing.getId();
-        when(roleValidator.isHospitalAdmin(callerUserId, hospitalId)).thenReturn(false);
+        when(roleValidator.isSigningPhysician(callerUserId, hospitalId)).thenReturn(false);
         var body = com.example.hms.payload.dto.mortality.DeathRecordEnteredInErrorDTO.builder().reason("Wrong").build();
         com.example.hms.security.context.HospitalContextHolder.setContext(
             com.example.hms.security.context.HospitalContext.builder().superAdmin(true)
@@ -332,7 +407,7 @@ class MortalityServiceImplTest {
     }
 
     private DeathRecord recordedDeath() {
-        when(roleValidator.isHospitalAdmin(callerUserId, hospitalId)).thenReturn(true);
+        when(roleValidator.isSigningPhysician(callerUserId, hospitalId)).thenReturn(true);
         patient.setDeceasedAt(LocalDateTime.now().minusDays(1));
         DeathRecord existing = DeathRecord.builder().patient(patient).hospital(hospital)
             .diedAt(patient.getDeceasedAt()).immediateCause("x").build();
@@ -474,7 +549,7 @@ class MortalityServiceImplTest {
         DeathRecord recorded = captor.getValue();
         recorded.setId(UUID.randomUUID());
         when(deathRecordRepository.findById(recorded.getId())).thenReturn(Optional.of(recorded));
-        when(roleValidator.isHospitalAdmin(callerUserId, hospitalId)).thenReturn(true);
+        when(roleValidator.isSigningPhysician(callerUserId, hospitalId)).thenReturn(true);
         return recorded;
     }
 

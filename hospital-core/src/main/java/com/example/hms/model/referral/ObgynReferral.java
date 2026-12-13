@@ -142,11 +142,11 @@ public class ObgynReferral extends BaseEntity {
     @Column(name = "letter_generated_at")
     private LocalDateTime letterGeneratedAt;
 
-    @Lob
+    @jakarta.persistence.Convert(converter = com.example.hms.security.EncryptedIdentifierConverter.class)
     @Column(name = "patient_contact_snapshot", columnDefinition = "TEXT")
     private String patientContactSnapshot;
 
-    @Lob
+    @jakarta.persistence.Convert(converter = com.example.hms.security.EncryptedIdentifierConverter.class)
     @Column(name = "midwife_contact_snapshot", columnDefinition = "TEXT")
     private String midwifeContactSnapshot;
 

@@ -59,6 +59,9 @@ public interface UserRoleHospitalAssignmentRepository extends JpaRepository<User
 
     /** Under the row lock, rotate a desk code only if the last accepted SMS is outside its window.
      * Email-only invitations continue using their code issuance time. */
+    // "The account has a phone number" is read as "the stored text is not blank". That holds whether the
+    // number is stored readable or encrypted: a blank is never encrypted, and an encrypted number is never
+    // blank. It is the only comparison of an account identifier this statement makes.
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE UserRoleHospitalAssignment a SET a.confirmationCode = :code, a.confirmationSentAt = :now "
         + "WHERE a.id = :id AND a.active = false AND a.confirmationVerifiedAt IS NULL "

@@ -21,11 +21,13 @@ import {
   LabService,
 } from '../../services/lab.service';
 import { RoleContextService } from '../../core/role-context.service';
+import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
 import { AuthService } from '../../auth/auth.service';
 import { ToastService } from '../../core/toast.service';
 import { shortOrderCode } from '../../shared/lab/order-code';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
+import { statResultNeedsReview } from '../../shared/work-ageing';
 import { EnumLabelPipe } from '../../shared/pipes/enum-label.pipe';
 import { labSeverityFlag, labReleaseNeedsReview } from '../shared/lab-severity';
 import { LabValuePipe } from '../shared/lab-value.pipe';
@@ -80,6 +82,8 @@ import { refuseFields } from '../../shared/forms/invalid-fields';
   styleUrl: './lab-release-worklist.scss',
 })
 export class LabReleaseWorklistComponent implements OnInit {
+  readonly capabilities = inject(ActingCapabilitiesService);
+  readonly statResultNeedsReview = statResultNeedsReview;
   /** QA D227: a readable order code, not the raw id. */
   readonly shortOrderCode = shortOrderCode;
   private readonly labService = inject(LabService);
@@ -213,6 +217,8 @@ export class LabReleaseWorklistComponent implements OnInit {
   }
 
   load(): void {
+    // Opening the page, Refresh and Retry also re-ask for the write capabilities after a failed load.
+    this.capabilities.refresh();
     this.loading.set(true);
     this.error.set(null);
     this.reload.next();
@@ -242,7 +248,10 @@ export class LabReleaseWorklistComponent implements OnInit {
    * field captured while the component was built.
    */
   hasReleaseAuthority(): boolean {
-    return this.roleContext.hasAnyActiveRole(LabReleaseWorklistComponent.RELEASE_ROLES);
+    return (
+      this.capabilities.canWrite('clinicalWrite') &&
+      this.roleContext.hasAnyActiveRole(LabReleaseWorklistComponent.RELEASE_ROLES)
+    );
   }
 
   /**
@@ -368,6 +377,7 @@ export class LabReleaseWorklistComponent implements OnInit {
     const target = this.releaseTarget();
     if (
       !target ||
+      !this.canReleaseResult(target) ||
       this.releasingId() ||
       this.criticalCommunicationMissing(target) ||
       this.qcOverrideMissing()

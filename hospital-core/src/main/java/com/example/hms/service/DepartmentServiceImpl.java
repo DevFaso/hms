@@ -235,7 +235,7 @@ public class DepartmentServiceImpl implements DepartmentService {
             Join<Department, Hospital> hospitalJoin = root.join(FIELD_HOSPITAL, JoinType.LEFT);
             List<Predicate> predicates = new ArrayList<>();
             if (likePattern != null) {
-                predicates.add(buildFreeTextPredicate(root, hospitalJoin, cb, likePattern));
+                predicates.add(buildFreeTextPredicate(root, hospitalJoin, cb, likePattern, criteriaQuery, normalized));
             }
             if (activeHospitalId != null) {
                 predicates.add(cb.equal(hospitalJoin.get("id"), activeHospitalId));
@@ -247,7 +247,9 @@ public class DepartmentServiceImpl implements DepartmentService {
     private Predicate buildFreeTextPredicate(jakarta.persistence.criteria.Root<Department> root,
                                              Join<Department, Hospital> hospitalJoin,
                                              jakarta.persistence.criteria.CriteriaBuilder cb,
-                                             String likePattern) {
+                                             String likePattern,
+                                             jakarta.persistence.criteria.CriteriaQuery<?> criteriaQuery,
+                                             String typed) {
         Join<Department, Staff> headJoin = root.join(FIELD_HEAD_OF_DEPARTMENT, JoinType.LEFT);
         Join<Staff, User> userJoin = headJoin.join("user", JoinType.LEFT);
         return cb.or(
@@ -258,9 +260,9 @@ public class DepartmentServiceImpl implements DepartmentService {
                 cb.like(cb.lower(hospitalJoin.get("name")), likePattern),
                 cb.like(cb.lower(hospitalJoin.get("code")), likePattern),
                 cb.like(cb.lower(hospitalJoin.get("city")), likePattern),
-                cb.like(cb.lower(userJoin.get(FIELD_EMAIL)), likePattern),
-                cb.like(cb.lower(userJoin.get("firstName")), likePattern),
-                cb.like(cb.lower(userJoin.get("lastName")), likePattern)
+                // The head of department's account, through its index once it has one.
+                com.example.hms.specification.UserIdentifierPredicates.emailMatches(cb, userJoin, typed),
+                com.example.hms.specification.UserIdentifierPredicates.nameMatches(cb, criteriaQuery, userJoin, typed)
         );
     }
 

@@ -38,6 +38,7 @@
           required
           data-escape-discards
           id="patientSearch"
+          aria-describedby="walkin-patient-search-help"
           [attr.data-submit-blank]="selectedPatient() ? 'false' : 'true'"
           type="text"
           class="form-control"
@@ -52,6 +53,9 @@
           <span class="search-spinner material-symbols-outlined spin">progress_activity</span>
         }
       </div>
+      <small class="field-hint" id="walkin-patient-search-help">{{
+        'COMMON.NAME_WORD_PREFIX_HINT' | translate
+      }}</small>
       @if (patientResults().length > 0 && !selectedPatient()) {
         <ul class="autocomplete-list">
           @for (p of patientResults(); track p.id) {
@@ -68,6 +72,9 @@
             </li>
           }
         </ul>
+      }
+      @if (!selectedPatient()) {
+        <app-patient-search-notice [searching]="patientQuery().length >= 2" />
       }
       @if (selectedPatient()) {
         <div class="selected-badge">
@@ -164,6 +171,25 @@
           <option [value]="d.id">{{ d.name }}</option>
         }
       </select>
+      @if (departmentsFallback() || showAllDepartments()) {
+        <p class="field-hint" data-testid="walkin-all-departments-hint">
+          {{ 'RECEPTION.WALKIN_ALL_SERVICES_HINT' | translate }}
+        </p>
+      } @else if (selectedOutsideClinical()) {
+        <p class="field-hint" data-testid="walkin-all-departments-hint">
+          {{ 'RECEPTION.WALKIN_SELECTED_SERVICE_HINT' | translate }}
+        </p>
+      }
+      @if (canShowAllDepartments()) {
+        <button
+          type="button"
+          class="btn-secondary btn-sm"
+          data-testid="walkin-show-all-departments"
+          (click)="showAllDepartments.set(true)"
+        >
+          {{ 'RECEPTION.WALKIN_SHOW_ALL_SERVICES' | translate }}
+        </button>
+      }
     </div>
 
     <!-- Encounter Type -->

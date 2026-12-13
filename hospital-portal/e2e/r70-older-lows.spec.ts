@@ -210,7 +210,7 @@ test('D2344: upload cancellation is secondary and closes the form at four widths
   }
 });
 
-test('D2302: specimen actions remain inside the dialog at four widths', async ({
+test('D2302: specimen actions remain inside the dialog at supported widths', async ({
   page,
   baseURL,
 }, testInfo) => {
@@ -262,7 +262,7 @@ test('D2302: specimen actions remain inside the dialog at four widths', async ({
   await page.locator('.specimen-link').first().click();
   const dialog = page.getByTestId('specimens-dialog');
   await expect(dialog.getByTestId('print-specimen-label')).toBeVisible();
-  for (const width of LAYOUT_WIDTHS) {
+  for (const width of [...LAYOUT_WIDTHS, 1440]) {
     await page.setViewportSize({ width, height: heightFor(width) });
     await page.evaluate(() => {
       const backdrop = document.querySelector<HTMLElement>('.sidebar-backdrop');
@@ -281,6 +281,18 @@ test('D2302: specimen actions remain inside the dialog at four widths', async ({
     }
     const action = await dialog.getByTestId('print-specimen-label').boundingBox();
     expect(action!.x + action!.width).toBeLessThanOrEqual(box!.x + box!.width + 1);
+    const actions = dialog.locator('.specimen-actions button');
+    await expect(actions).toHaveCount(3);
+    const receive = await actions.nth(0).boundingBox();
+    const reject = await actions.nth(1).boundingBox();
+    expect(receive && reject).toBeTruthy();
+    expect(
+      reject!.x >= receive!.x + receive!.width || reject!.y >= receive!.y + receive!.height,
+    ).toBe(true);
+    for (const button of [actions.nth(0), actions.nth(1)]) {
+      await button.scrollIntoViewIfNeeded();
+      await expect(button, `specimen action is reachable at ${width}px`).toBeInViewport();
+    }
     await page.screenshot({ path: testInfo.outputPath(`specimens-${width}.png`) });
   }
 });

@@ -30,7 +30,9 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -79,7 +81,7 @@ public class ReceptionController {
 
     @WriteAudited(skip = true, reason = "service emits its own check-in / encounter-status rows")
     @PostMapping("/check-in")
-    @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN','ROLE_RECEPTIONIST')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','RECEPTIONIST')")
     @Operation(summary = "Check in a patient for their scheduled appointment. Creates an ARRIVED encounter.")
     public ResponseEntity<CheckInResponseDTO> checkInPatient(
             @Valid @RequestBody CheckInRequestDTO request,
@@ -199,7 +201,7 @@ public class ReceptionController {
     // ── MVP 11: Waitlist ──────────────────────────────────────────────────────
 
     @PostMapping("/waitlist")
-    @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN','ROLE_RECEPTIONIST')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','RECEPTIONIST')")
     @Operation(summary = "Add a patient to the appointment waitlist")
     public ResponseEntity<WaitlistEntryResponseDTO> addToWaitlist(
             @Valid @RequestBody WaitlistEntryRequestDTO request,
@@ -225,7 +227,7 @@ public class ReceptionController {
     }
 
     @PostMapping("/waitlist/{id}/offer")
-    @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN','ROLE_RECEPTIONIST')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','RECEPTIONIST')")
     @Operation(summary = "Offer a concrete slot to a waitlist entry",
         description = "Holds the slot for the offer window and notifies the patient. "
             + "Expiry defaults to 48 hours, capped at the slot's start time.")
@@ -239,7 +241,7 @@ public class ReceptionController {
     }
 
     @PostMapping("/waitlist/{id}/accept-offer")
-    @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN','ROLE_RECEPTIONIST')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','RECEPTIONIST')")
     @Operation(summary = "Confirm the patient wants the offered slot",
         description = "Books the offered slot as a normal appointment and closes the entry.")
     public ResponseEntity<WaitlistEntryResponseDTO> acceptWaitlistOffer(@PathVariable UUID id) {
@@ -248,7 +250,7 @@ public class ReceptionController {
     }
 
     @PostMapping("/waitlist/{id}/decline-offer")
-    @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN','ROLE_RECEPTIONIST')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','RECEPTIONIST')")
     @Operation(summary = "Record that the patient passed on the offered slot",
         description = "Frees the held slot and returns the entry to WAITING.")
     public ResponseEntity<WaitlistEntryResponseDTO> declineWaitlistOffer(@PathVariable UUID id) {
@@ -257,7 +259,7 @@ public class ReceptionController {
     }
 
     @PostMapping("/waitlist/{id}/close")
-    @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN','ROLE_RECEPTIONIST')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','RECEPTIONIST')")
     @Operation(summary = "Close / remove a waitlist entry")
     public ResponseEntity<Void> closeWaitlistEntry(
             @PathVariable UUID id,
@@ -272,7 +274,7 @@ public class ReceptionController {
     // ── MVP 11: Insurance eligibility attestation ─────────────────────────────
 
     @PostMapping("/insurance/{insuranceId}/attest-eligibility")
-    @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN','ROLE_RECEPTIONIST')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','RECEPTIONIST')")
     @Operation(summary = "Record manual eligibility verification for an insurance record")
     public ResponseEntity<Void> attestEligibility(
             @PathVariable UUID insuranceId,
@@ -284,11 +286,35 @@ public class ReceptionController {
         return ResponseEntity.noContent().build();
     }
 
+    // ── QA R97-01: self-pay declaration ───────────────────────────────────────
+
+    @WriteAudited(skip = true, reason = "service emits its own self-pay declaration row")
+    @PutMapping("/patients/{patientId}/self-pay")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','RECEPTIONIST')")
+    @Operation(summary = "Record that the patient has no insurance and pays for their own care at this hospital")
+    public ResponseEntity<Void> declareSelfPay(@PathVariable UUID patientId,
+                                               @AuthenticationPrincipal UserDetails principal) {
+        receptionService.declareSelfPay(patientId, resolveHospitalId(),
+                principal != null ? principal.getUsername() : SYSTEM_ACTOR);
+        return ResponseEntity.noContent().build();
+    }
+
+    @WriteAudited(skip = true, reason = "service emits its own self-pay declaration row")
+    @DeleteMapping("/patients/{patientId}/self-pay")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','RECEPTIONIST')")
+    @Operation(summary = "Withdraw the patient's self-pay declaration at this hospital")
+    public ResponseEntity<Void> withdrawSelfPay(@PathVariable UUID patientId,
+                                                @AuthenticationPrincipal UserDetails principal) {
+        receptionService.withdrawSelfPay(patientId, resolveHospitalId(),
+                principal != null ? principal.getUsername() : SYSTEM_ACTOR);
+        return ResponseEntity.noContent().build();
+    }
+
     // ── MVP 11: Flow board – encounter status update (drag-and-drop) ──────────
 
     @WriteAudited(skip = true, reason = "service emits its own check-in / encounter-status rows")
     @PatchMapping("/encounters/{encounterId}/status")
-    @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN','ROLE_RECEPTIONIST','ROLE_DOCTOR','ROLE_NURSE','ROLE_MIDWIFE')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','RECEPTIONIST','DOCTOR','NURSE','MIDWIFE')")
     @Operation(summary = "Update encounter status (used by flow board drag-and-drop). Doctors/Nurses/Midwives may only update their own patients' encounters.")
     public ResponseEntity<Void> updateEncounterStatus(
             @PathVariable UUID encounterId,

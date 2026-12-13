@@ -66,7 +66,8 @@ class OwnEmailChangeServiceTest {
     /** D2001: the real sign-in bucket, over a per-test in-memory store. */
     @org.mockito.Spy private com.example.hms.security.LoginAttemptService loginAttemptService =
         new com.example.hms.security.LoginAttemptService(
-            new com.example.hms.security.InMemoryLoginAttemptStore(), Mockito.mock(UserRepository.class));
+            new com.example.hms.security.InMemoryLoginAttemptStore(), Mockito.mock(UserRepository.class),
+            Mockito.mock(com.example.hms.repository.UserRoleHospitalAssignmentRepository.class));
 
     @InjectMocks private OwnEmailChangeService service;
 
@@ -313,6 +314,36 @@ class OwnEmailChangeServiceTest {
             assertThatThrownBy(() -> service.requestChange(userId, "Right-Pass-1", "someone@example.c"))
                 .hasMessage(MessageUtil.resolve("user.update.email.invalid"));
             assertOneFailureRow("someone");
+        }
+
+        @Test
+        void currentVerificationCompletesWithoutChangingContactOrConsent() {
+            state.setPendingEmail("old@example.com");
+            state.setCodeHash(CODE_HASH);
+            state.setCodeExpiresAt(LocalDateTime.now().plusMinutes(10));
+            when(passwordEncoder.matches("123456", CODE_HASH)).thenReturn(true);
+            service.confirmVerification(userId, "123456");
+            verify(writes).verifyCurrentEmail(userId, "old@example.com");
+            verify(writes, never()).applyEmail(any(), any());
+            assertThat(user.getEmail()).isEqualTo("old@example.com");
+            assertThat(user.isLoginByEmail()).isFalse();
+            assertThat(state.getPendingEmail()).isNull();
+        }
+
+        @Test
+        void currentVerificationCannotConfirmAReplacementAddress() {
+            state.setPendingEmail("replacement@example.com");
+            assertThatThrownBy(() -> service.confirmVerification(userId, "123456"))
+                .isInstanceOf(OwnEmailChangeService.PendingChangeGoneException.class);
+            verify(writes, never()).applyEmail(any(), any());
+            verify(writes, never()).verifyCurrentEmail(any(), any());
+        }
+
+        @Test
+        void currentAddressCanBeExplicitlyVerifiedUsingTheSameCountedCodeFlow() {
+            service.requestVerification(userId, "Right-Pass-1");
+            verify(emailService).sendEmailChangeVerificationEmail(eq("old@example.com"), anyString(), any());
+            verify(writes, never()).applyEmail(any(), any());
         }
 
         @Test

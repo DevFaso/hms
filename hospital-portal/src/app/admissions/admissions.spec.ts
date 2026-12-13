@@ -17,11 +17,11 @@ import { PatientResponse, PatientService } from '../services/patient.service';
 import { DepartmentLookupService } from '../services/department-lookup.service';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { HospitalScopeUrlService } from '../core/hospital-scope-url.service';
 import { AuthService } from '../auth/auth.service';
 import { BedResponse, BedService } from '../services/bed.service';
 import { AppliedOrderSetSummary } from '../services/order-set.service';
-import { toLocalInputValue } from '../shared/date-utils';
 import { roleContextStub } from '../testing/role-context.stub';
 import {
   EXPECTED_PICKER_SUBLINES,
@@ -48,6 +48,7 @@ describe('AdmissionsComponent', () => {
   let superAdmin: ReturnType<typeof signal<boolean>>;
   let queryTab: string | null;
   let activeRoles: string[];
+  let clinicalWrite: ReturnType<typeof signal<boolean>>;
   /** The request scope (X-Hospital-Id): the chip's hospital for a super-admin. */
   let requestScope: string | null;
 
@@ -69,6 +70,7 @@ describe('AdmissionsComponent', () => {
     );
 
   beforeEach(() => {
+    clinicalWrite = signal(true);
     queryTab = null;
     superAdmin = signal(false);
     activeRoles = ['ROLE_DOCTOR'];
@@ -128,6 +130,10 @@ describe('AdmissionsComponent', () => {
 
     TestBed.configureTestingModule({
       providers: [
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => clinicalWrite(), refresh: () => undefined },
+        },
         { provide: AdmissionService, useValue: admissionService },
         { provide: DischargeService, useValue: dischargeService },
         { provide: PrescriptionService, useValue: prescriptionService },
@@ -194,6 +200,11 @@ describe('AdmissionsComponent', () => {
     it('a doctor keeps every admission action', () => {
       activeRoles = ['ROLE_DOCTOR'];
       expect(Object.values(gates()).every(Boolean)).toBeTrue();
+    });
+
+    it('hides admission and bed actions when the hospital denies clinical writes', () => {
+      clinicalWrite.set(false);
+      expect(Object.values(gates()).every((value) => !value)).toBeTrue();
     });
 
     it('a midwife is offered New admission for labour and for her newborn, and the maternity beds (policy 2, policy rule 2)', () => {
@@ -280,10 +291,10 @@ describe('AdmissionsComponent', () => {
       expect(component['formAdmissionTypes']().length).toBeGreaterThan(1);
     });
 
-    it('a super-admin moves beds only (PUT, discharge, cancel and admit refuse her)', () => {
+    it('a super-admin alone moves no bed and acts on no admission (K-W12)', () => {
       activeRoles = ['ROLE_SUPER_ADMIN'];
       const g = gates();
-      expect(g.assignBed && g.unassignBed).toBeTrue();
+      expect(g.assignBed || g.unassignBed).toBeFalse();
       expect(g.edit || g.cancel || g.discharge || g.admit || g.orderSets).toBeFalse();
     });
   });
@@ -550,7 +561,125 @@ describe('AdmissionsComponent', () => {
       admissionService.create.and.returnValue(of(adm()));
       component.submitForm();
       const sent = admissionService.create.calls.mostRecent().args[0];
-      expect(sent.admissionDateTime).toBe(new Date('2026-10-23T07:48').toISOString().slice(0, 19));
+      expect(sent.admissionDateTime).toBe('2026-10-23T07:48:00');
+    });
+
+    it('defaults and submits the admission time in the selected hospital zone', () => {
+      departmentLookup.getActiveDepartments.and.returnValue(of([]));
+      component.ngOnInit();
+      component.hospitals.set([
+        { id: 'h1', effectiveTimeZone: 'America/New_York' } as HospitalResponse,
+      ]);
+      component.openCreate();
+      expect(component.form.admissionDateTime).toBeTruthy();
+      component.form.admissionDateTime = '2026-12-12T09:15';
+      admissionService.create.and.returnValue(of(adm()));
+      component.submitForm();
+      expect(admissionService.create.calls.mostRecent().args[0].admissionDateTime).toBe(
+        '2026-12-12T14:15:00',
+      );
+    });
+
+    it('uses the current staff hospital zone for admission time', () => {
+      departmentLookup.getActiveDepartments.and.returnValue(of([]));
+      hospitalService.getMyHospitalAsResponse.and.returnValue(
+        of({
+          id: 'h1',
+          name: 'Hospital',
+          effectiveTimeZone: 'America/New_York',
+        } as HospitalResponse),
+      );
+      component.ngOnInit();
+      component.openCreate();
+      component.form.admissionDateTime = '2026-12-12T09:15';
+      admissionService.create.and.returnValue(of(adm()));
+      component.submitForm();
+      expect(admissionService.create.calls.mostRecent().args[0].admissionDateTime).toBe(
+        '2026-12-12T14:15:00',
+      );
+    });
+
+    it('loads and assigns a bed for the admission target hospital', () => {
+      departmentLookup.getActiveDepartments.and.returnValue(of([]));
+      component.ngOnInit();
+      component.openCreate();
+      component.form.patientId = 'patient-1';
+      bedService.getAvailableBeds.and.returnValue(
+        of([{ id: 'bed-1', label: 'Ward / 1' } as BedResponse]),
+      );
+      component.loadNewAdmissionBeds();
+      expect(bedService.getAvailableBeds).toHaveBeenCalledWith('patient-1', 'h1');
+      component.newAdmissionBedId.set('bed-1');
+      admissionService.create.and.returnValue(of(adm({ id: 'new-admission' })));
+      admissionService.assignBed.and.returnValue(of(adm({ roomBed: 'Ward / 1' })));
+      component.submitForm();
+      expect(admissionService.assignBed).toHaveBeenCalledWith('new-admission', 'bed-1', 'h1');
+      expect(toast.success).toHaveBeenCalledWith('ADMISSIONS.CREATED');
+    });
+
+    it('keeps the submitted bed and hospital while a delayed create and assignment are pending', () => {
+      departmentLookup.getActiveDepartments.and.returnValue(of([]));
+      component.ngOnInit();
+      component.openCreate();
+      component.newAdmissionBedId.set('bed-1');
+      const create = new Subject<AdmissionResponse>();
+      const assignment = new Subject<AdmissionResponse>();
+      admissionService.create.and.returnValue(create);
+      admissionService.assignBed.and.returnValue(assignment);
+      component.submitForm();
+      component.submitForm();
+      component.closeModal();
+      component.openCreate();
+      expect(admissionService.create).toHaveBeenCalledTimes(1);
+      expect(component.showModal()).toBeTrue();
+      component.newAdmissionBedId.set('bed-2');
+      component.form.hospitalId = 'h2';
+      create.next(adm({ id: 'new-admission' }));
+      expect(admissionService.assignBed).toHaveBeenCalledOnceWith('new-admission', 'bed-1', 'h1');
+      component.closeModal();
+      component.openEdit(adm());
+      expect(component.showModal()).toBeTrue();
+      expect(component.editing()).toBeFalse();
+      assignment.next(adm());
+      expect(component.showModal()).toBeFalse();
+      expect(component.saving()).toBeFalse();
+    });
+
+    it('reports the saved admission without a bed when assignment fails', () => {
+      departmentLookup.getActiveDepartments.and.returnValue(of([]));
+      component.ngOnInit();
+      component.openCreate();
+      component.newAdmissionBedId.set('bed-1');
+      admissionService.create.and.returnValue(of(adm({ id: 'new-admission' })));
+      admissionService.assignBed.and.returnValue(throwError(() => ({ status: 409 })));
+      component.submitForm();
+      expect(admissionService.create).toHaveBeenCalledTimes(1);
+      expect(toast.error).toHaveBeenCalledWith('ADMISSIONS.CREATED_WITHOUT_BED');
+      expect(component.showModal()).toBeFalse();
+    });
+
+    it('does not claim the bed is unassigned when the response is unknown', () => {
+      departmentLookup.getActiveDepartments.and.returnValue(of([]));
+      component.ngOnInit();
+      component.openCreate();
+      component.newAdmissionBedId.set('bed-1');
+      admissionService.create.and.returnValue(of(adm({ id: 'new-admission' })));
+      admissionService.assignBed.and.returnValue(throwError(() => ({ status: 0 })));
+      component.submitForm();
+      expect(admissionService.create).toHaveBeenCalledTimes(1);
+      expect(toast.error).toHaveBeenCalledWith('ADMISSIONS.CREATED_BED_UNCONFIRMED');
+    });
+
+    it('reports the bed as unconfirmed when assignment times out with HTTP 408', () => {
+      departmentLookup.getActiveDepartments.and.returnValue(of([]));
+      component.ngOnInit();
+      component.openCreate();
+      component.newAdmissionBedId.set('bed-1');
+      admissionService.create.and.returnValue(of(adm({ id: 'new-admission' })));
+      admissionService.assignBed.and.returnValue(throwError(() => ({ status: 408 })));
+      component.submitForm();
+      expect(toast.error).toHaveBeenCalledWith('ADMISSIONS.CREATED_BED_UNCONFIRMED');
+      expect(toast.error).not.toHaveBeenCalledWith('ADMISSIONS.CREATED_WITHOUT_BED');
     });
 
     // QA D918: the physicians were loaded once for the home hospital, so a stay
@@ -585,12 +714,30 @@ describe('AdmissionsComponent', () => {
       expect(component.staffMembers().map((s) => s.id)).toEqual(['docB']);
     });
 
+    it('refreshes an open edit time when staff hospital metadata arrives later', () => {
+      departmentLookup.getActiveDepartments.and.returnValue(of([]));
+      const hospital = new Subject<HospitalResponse>();
+      hospitalService.getMyHospitalAsResponse.and.returnValue(hospital);
+      component.ngOnInit();
+      component.openEdit(adm({ admissionDateTime: '2026-10-18T10:00:00' }));
+      expect(component.form.admissionDateTime).toBe('2026-10-18T10:00');
+      hospital.next({
+        id: 'h1',
+        name: 'Hospital',
+        effectiveTimeZone: 'America/New_York',
+      } as HospitalResponse);
+      expect(component.form.admissionDateTime).toBe('2026-10-18T06:00');
+      expect(component.form.hospitalId).toBe('h1');
+    });
+
     it('edits an existing admission', () => {
       departmentLookup.getActiveDepartments.and.returnValue(of([]));
+      component.hospitals.set([
+        { id: 'h1', effectiveTimeZone: 'America/New_York' } as HospitalResponse,
+      ]);
       component.openEdit(adm({ admissionDateTime: '2026-10-18T10:00:00' }));
       expect(component.editing()).toBeTrue();
-      // QA D622: the stored UTC time, in the user's zone (not a bare date that blanks the input).
-      expect(component.form.admissionDateTime).toBe(toLocalInputValue('2026-10-18T10:00:00'));
+      expect(component.form.admissionDateTime).toBe('2026-10-18T06:00');
       expect(component.selectedPatient()?.lastName).toBe('Traore Diallo');
       admissionService.update.and.returnValue(of(adm()));
       component.submitForm();
@@ -934,6 +1081,10 @@ describe('AdmissionsComponent row actions (rendered, D527)', () => {
     TestBed.configureTestingModule({
       imports: [AdmissionsComponent, TranslateModule.forRoot()],
       providers: [
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         { provide: AdmissionService, useValue: admissions },
         { provide: DischargeService, useValue: { summaryForEncounter: () => of(null) } },
         { provide: HospitalService, useValue: hospitals },
@@ -963,6 +1114,14 @@ describe('AdmissionsComponent row actions (rendered, D527)', () => {
   }
 
   const newButton = (el: HTMLElement) => el.querySelector('.page-actions .btn-primary');
+
+  it('uses the singular admission count for one result', () => {
+    const fixture = mount(['ROLE_DOCTOR']);
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('.list-heading [role="status"]')
+        ?.textContent,
+    ).toContain('ADMISSIONS.RESULT_COUNT_ONE');
+  });
 
   /**
    * QA D1381 (round 32): the delete dialog asks for the reason, refuses a
@@ -1111,8 +1270,55 @@ describe('AdmissionsComponent row actions (rendered, D527)', () => {
 
   it('shows the admission date in the user zone (D622)', () => {
     const el = render(['ROLE_DOCTOR'], 'ACTIVE', '2026-10-23T02:30:00');
-    const expected = formatDate(new Date(Date.UTC(2026, 9, 23, 2, 30)), 'mediumDate', 'en-US');
+    const expected = formatDate(
+      new Date(Date.UTC(2026, 9, 23, 2, 30)),
+      'mediumDate',
+      'en-US',
+      '+0000',
+    );
     const cells = Array.from(el.querySelectorAll('td')).map((td) => td.textContent?.trim());
     expect(cells).toContain(expected);
+  });
+
+  /**
+   * r96: a reader with no action on any row (a platform super-admin, a role that only consults
+   * the register) saw an « Actions » header over empty cells, and an empty « Actions » line on
+   * every card at phone width.
+   */
+  it('r96: shows no Actions column when no row of the page has an action', () => {
+    const el = render(['ROLE_RECEPTIONIST']);
+    expect(el.querySelector('th.col-actions')).withContext('the header').toBeNull();
+    expect(el.querySelector('.action-group')).toBeNull();
+    expect(el.querySelector('[data-testid="admission-no-action"]')).toBeNull();
+    const headers = el.querySelectorAll('thead th').length;
+    expect(el.querySelectorAll('tbody tr.data-row td').length)
+      .withContext('one cell per header')
+      .toBe(headers);
+  });
+
+  it('r96: keeps the Actions column for a role that acts on the row', () => {
+    const el = render(['ROLE_DOCTOR']);
+    expect(el.querySelector('th.col-actions')).not.toBeNull();
+    expect(el.querySelector('.action-group .action-link')).not.toBeNull();
+    expect(el.querySelector('[data-testid="admission-no-action"]')).toBeNull();
+  });
+
+  it('r96: a row with no action among rows that have some shows a dash', () => {
+    const fixture = mount(['ROLE_DOCTOR']);
+    const open = { id: 'a1', hospitalId: 'h1', patientId: 'p1', status: 'ACTIVE' };
+    const closed = { id: 'a2', hospitalId: 'h1', patientId: 'p2', status: 'DISCHARGED' };
+    fixture.componentInstance.admissions.set([open, closed] as AdmissionResponse[]);
+    fixture.componentInstance.applyFilter();
+    fixture.detectChanges();
+    const rows = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr.data-row'),
+    );
+    expect(rows.length).toBe(2);
+    const withDash = rows.filter((row) => row.querySelector('[data-testid="admission-no-action"]'));
+    expect(withDash.length).toBe(1);
+    expect(withDash[0].querySelector('.action-group')).toBeNull();
+    expect(withDash[0].querySelector('[data-testid="admission-no-action"]')!.textContent).toBe('—');
+    const withActions = rows.filter((row) => row.querySelector('.action-group .action-link'));
+    expect(withActions.length).toBe(1);
   });
 });

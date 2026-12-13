@@ -122,6 +122,23 @@ class MinorPortalWriteInterceptorTest {
     }
 
     @Test
+    void ownLoginChoicesAndCurrentContactProofStayOpenWithoutAllowingContactChanges() throws Exception {
+        signedInPatientAged(13);
+        for (String[] route : List.of(
+                new String[]{"PUT", "/auth/me/login-preferences"},
+                new String[]{"POST", "/auth/me/login-preferences/verify-phone"},
+                new String[]{"POST", "/auth/me/login-preferences/verify-phone/confirm"},
+                new String[]{"POST", "/auth/me/change-email/verify-current"},
+                new String[]{"POST", "/auth/me/change-email/verify-current/confirm"})) {
+            assertThat(call(route[0], route[1])).isTrue();
+        }
+        assertThatThrownBy(() -> call("PUT", "/me/patient/account-phone"))
+            .isInstanceOf(ClientSafeAccessDeniedException.class);
+        assertThatThrownBy(() -> call("POST", "/auth/me/change-email"))
+            .isInstanceOf(ClientSafeAccessDeniedException.class);
+    }
+
+    @Test
     void aThirteenYearOldIsRefusedOnEveryWriteAndEachRefusalIsAudited() {
         signedInPatientAged(13);
         for (String[] write : REFUSED_AT_13) {

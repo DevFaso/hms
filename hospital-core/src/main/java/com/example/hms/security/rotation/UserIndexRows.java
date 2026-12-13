@@ -1,0 +1,111 @@
+package com.example.hms.security.rotation;
+
+import com.example.hms.security.crypto.EncryptionKeyRing;
+import com.example.hms.security.crypto.KeyRingCipher;
+import com.example.hms.security.index.UserSearchIndex;
+import com.example.hms.security.index.UserSearchTokenWriter;
+import org.springframework.jdbc.core.ConnectionCallback;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Reads the accounts page by page with what their index is made from and what index they hold, and says
+ * whether a row's index is up to date. Shared by the rebuild run and the usage report, so both call the
+ * same rows out of date.
+ *
+ * <p>Constant statements, values bound. A row is never printed.
+ */
+final class UserIndexRows {
+
+    private static final String SELECT =
+        "SELECT id, first_name, last_name, phone_number, email, email_bidx, phone_e164_bidx, name_bidx,"
+            + " search_index_key_id FROM \"security\".users";
+
+    private static final String SELECT_FIRST = SELECT + " ORDER BY id LIMIT ?";
+    private static final String SELECT_NEXT = SELECT + " WHERE id > ? ORDER BY id LIMIT ?";
+
+    /** Compare-and-swap: only where the row still holds the values that were read. */
+    private static final String UPDATE =
+        "UPDATE \"security\".users SET email_bidx = ?, phone_e164_bidx = ?, name_bidx = ?, search_index_key_id = ?"
+            + " WHERE id = ?"
+            + " AND first_name IS NOT DISTINCT FROM ? AND last_name IS NOT DISTINCT FROM ?"
+            + " AND phone_number IS NOT DISTINCT FROM ? AND email IS NOT DISTINCT FROM ?";
+
+    /** One account: its id, its identifiers exactly as stored, and the index columns it holds. */
+    record Row(Object id, String firstName, String lastName, String phoneNumber, String email, String emailBidx,
+               String phoneE164Bidx, String nameBidx, String keyId) {
+
+        /** Identifiers and entries are never printed. */
+        @Override
+        public String toString() {
+            return "Row[]";
+        }
+
+        /** Whether the row holds exactly these entries, under their key. */
+        boolean holds(UserSearchIndex.Entries entries) {
+            return entries.matches(keyId, emailBidx, phoneE164Bidx, nameBidx);
+        }
+    }
+
+    private final JdbcTemplate jdbcTemplate;
+    private final EncryptionKeyRing fieldRing;
+    private final KeyRingCipher fieldCipher;
+
+    UserIndexRows(JdbcTemplate jdbcTemplate, KeyRings keyRings) {
+        this.jdbcTemplate = jdbcTemplate;
+        this.fieldRing = keyRings.ring(EncryptedColumn.Family.FIELD);
+        this.fieldCipher = keyRings.cipher(EncryptedColumn.Family.FIELD);
+    }
+
+    /**
+     * Writes the entries where the row still holds the values that were read, then its tokens. To call
+     * in one transaction.
+     *
+     * @return {@code false} when the row was written meanwhile, and is left as it was written
+     */
+    boolean write(Row row, UserSearchIndex.Entries entries) {
+        int updated = jdbcTemplate.update(UPDATE, entries.emailBidx(), entries.phoneE164Bidx(), entries.nameBidx(),
+            entries.keyId(), row.id(), row.firstName(), row.lastName(), row.phoneNumber(), row.email());
+        if (updated == 0) {
+            return false;
+        }
+        jdbcTemplate.execute((ConnectionCallback<Void>) connection -> {
+            UserSearchTokenWriter.replace(connection, (UUID) row.id(), entries.keyId(), entries.tokens());
+            return null;
+        });
+        return true;
+    }
+
+    /** The next page in id order, after {@code lastId} ({@code null} for the first page). */
+    List<Row> page(Object lastId, int limit) {
+        return lastId == null
+            ? jdbcTemplate.query(SELECT_FIRST, (rs, n) -> row(rs), limit)
+            : jdbcTemplate.query(SELECT_NEXT, (rs, n) -> row(rs), lastId, limit);
+    }
+
+    private static Row row(ResultSet rs) throws SQLException {
+        return new Row(rs.getObject("id"), rs.getString("first_name"), rs.getString("last_name"),
+            rs.getString("phone_number"), rs.getString("email"), rs.getString("email_bidx"),
+            rs.getString("phone_e164_bidx"), rs.getString("name_bidx"), rs.getString("search_index_key_id"));
+    }
+
+    /**
+     * The entries the row's values give under the active index key.
+     *
+     * @throws com.example.hms.security.crypto.EncryptionKeyRingException when a value cannot be read, or
+     *                                                                    no index key is configured
+     */
+    UserSearchIndex.Entries entriesOf(Row row) {
+        return UserSearchIndex.of(plain(row.firstName()), plain(row.lastName()), plain(row.phoneNumber()),
+            plain(row.email()));
+    }
+
+    /** The value as the application reads it: decrypted when it is stored encrypted. */
+    private String plain(String stored) {
+        return stored != null && fieldCipher.isCiphertext(stored) ? fieldCipher.decrypt(fieldRing, stored) : stored;
+    }
+}

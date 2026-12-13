@@ -1,6 +1,8 @@
 package com.example.hms.security.rotation;
 
 import com.example.hms.model.converter.SealedJsonListConverter;
+import com.example.hms.model.converter.SealedIdentifierJsonListConverter;
+import com.example.hms.security.EncryptedIdentifierConverter;
 import com.example.hms.security.EncryptedStringConverter;
 import com.example.hms.security.crypto.TotpSecretEncryptor;
 import jakarta.persistence.EntityManagerFactory;
@@ -50,7 +52,7 @@ public class EncryptedColumnRegistry {
     private final EntityManagerFactory entityManagerFactory;
 
     /** What one reading of the mappings found: both lists immutable, published together. */
-    private record Discovery(List<EncryptedColumn> columns, List<String> unsupported) {
+    private record Discovery(List<EncryptedColumn> columns, List<EncryptedColumn> identifiers, List<String> unsupported) {
     }
 
     private final AtomicReference<Discovery> discovery = new AtomicReference<>();
@@ -69,6 +71,10 @@ public class EncryptedColumnRegistry {
         return discovered().unsupported();
     }
 
+    public List<EncryptedColumn> identifiers() {
+        return discovered().identifiers();
+    }
+
     private Discovery discovered() {
         Discovery known = discovery.get();
         if (known == null) {
@@ -82,8 +88,9 @@ public class EncryptedColumnRegistry {
     private Discovery discover() {
         Map<String, EncryptedColumn> found = new LinkedHashMap<>();
         Set<String> skipped = new TreeSet<>();
+        Set<String> identifiers = new TreeSet<>();
         SessionFactoryImplementor factory = entityManagerFactory.unwrap(SessionFactoryImplementor.class);
-        factory.getMappingMetamodel().forEachEntityDescriptor(entity -> collect(entity, found, skipped));
+        factory.getMappingMetamodel().forEachEntityDescriptor(entity -> collect(entity, found, skipped, identifiers));
         for (EncryptedColumn column : SQL_ONLY) {
             found.putIfAbsent(key(column), column);
         }
@@ -92,27 +99,42 @@ public class EncryptedColumnRegistry {
         if (!skipped.isEmpty()) {
             log.warn("Encrypted attributes outside the rotation registry: {}", skipped);
         }
-        return new Discovery(List.copyOf(all), List.copyOf(skipped));
+        return new Discovery(List.copyOf(all), all.stream().filter(c -> identifiers.contains(key(c))).toList(), List.copyOf(skipped));
     }
 
     private static String key(EncryptedColumn column) {
         return column.label().toLowerCase(java.util.Locale.ROOT);
     }
 
-    private static void collect(EntityPersister entity, Map<String, EncryptedColumn> found, Set<String> skipped) {
+    private static void collect(EntityPersister entity, Map<String, EncryptedColumn> found, Set<String> skipped, Set<String> identifiers) {
         EntityIdentifierMapping id = entity.getIdentifierMapping();
         String idColumn = id instanceof BasicValuedModelPart basicId ? basicId.getSelectionExpression() : null;
         String entityName = simpleName(entity.getEntityName());
         entity.forEachAttributeMapping(attribute ->
-            collectAttribute(entityName, idColumn, attribute.getAttributeName(), attribute, found, skipped));
+            collectAttribute(entityName, idColumn, attribute.getAttributeName(), attribute, found, skipped, identifiers));
     }
 
     private static void collectAttribute(String entityName, String idColumn, String path, AttributeMapping attribute,
-                                         Map<String, EncryptedColumn> found, Set<String> skipped) {
+                                         Map<String, EncryptedColumn> found, Set<String> skipped, Set<String> identifiers) {
+        if (attribute instanceof org.hibernate.metamodel.mapping.PluralAttributeMapping plural
+                && plural.getElementDescriptor() instanceof EmbeddableValuedModelPart element) {
+            // Collection rows need their own stable key; the owning plan id is not unique per element.
+            String[] rowKey = new String[1];
+            element.getEmbeddableTypeDescriptor().forEachAttributeMapping(nested -> {
+                if (nested.getAttributeName().equals("encryptionRowId") && nested instanceof BasicValuedModelPart basic) {
+                    rowKey[0] = basic.getSelectionExpression();
+                }
+            });
+            if (rowKey[0] != null) {
+                element.getEmbeddableTypeDescriptor().forEachAttributeMapping(nested ->
+                    collectAttribute(entityName, rowKey[0], path + "." + nested.getAttributeName(), nested, found, skipped, identifiers));
+            }
+            return;
+        }
         if (attribute instanceof EmbeddableValuedModelPart embedded) {
             embedded.getEmbeddableTypeDescriptor().forEachAttributeMapping(nested ->
                 collectAttribute(entityName, idColumn, path + "." + nested.getAttributeName(), nested, found,
-                    skipped));
+                    skipped, identifiers));
             return;
         }
         if (!(attribute instanceof BasicValuedModelPart basic)) {
@@ -127,7 +149,7 @@ public class EncryptedColumnRegistry {
         // A subclass counts: EncryptedIdentifierConverter writes the same ciphertext, behind its switch.
         if (EncryptedStringConverter.class.isAssignableFrom(converter)) {
             family = EncryptedColumn.Family.FIELD;
-        } else if (SealedJsonListConverter.class.equals(converter)) {
+        } else if (SealedJsonListConverter.class.isAssignableFrom(converter)) {
             family = EncryptedColumn.Family.FIELD;
             shape = EncryptedColumn.Shape.SEALED_JSON;
         } else if (TotpSecretEncryptor.class.equals(converter)) {
@@ -143,6 +165,10 @@ public class EncryptedColumnRegistry {
         }
         EncryptedColumn candidate = new EncryptedColumn(family, table, idColumn, column, shape, entityName);
         found.putIfAbsent(key(candidate), candidate);
+        if (EncryptedIdentifierConverter.class.isAssignableFrom(converter)
+                || SealedIdentifierJsonListConverter.class.isAssignableFrom(converter)) {
+            identifiers.add(key(candidate));
+        }
     }
 
     private static Class<?> converterOf(BasicValuedModelPart basic) {

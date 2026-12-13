@@ -20,8 +20,15 @@ import lombok.Setter;
 @Embeddable
 public class HighRiskSupportResource {
 
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Builder.Default
+    @Column(name = "encryption_row_id", nullable = false, unique = true)
+    private java.util.UUID encryptionRowId = java.util.UUID.randomUUID();
+
+
     @Size(max = 150)
-    @Column(name = "resource_name", length = 150)
+    @jakarta.persistence.Convert(converter = com.example.hms.security.EncryptedIdentifierConverter.class)
+    @Column(name = "resource_name", columnDefinition = "TEXT")
     private String name;
 
     @Size(max = 120)
@@ -29,7 +36,8 @@ public class HighRiskSupportResource {
     private String type;
 
     @Size(max = 240)
-    @Column(name = "contact_details", length = 240)
+    @jakarta.persistence.Convert(converter = com.example.hms.security.EncryptedIdentifierConverter.class)
+    @Column(name = "contact_details", columnDefinition = "TEXT")
     private String contact;
 
     @Size(max = 240)

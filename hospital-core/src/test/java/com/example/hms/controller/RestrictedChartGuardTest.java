@@ -19,8 +19,8 @@ class RestrictedChartGuardTest {
         Map<String, String> guards = GuardIndex.guardsOf(PatientController.class);
         String guard = guards.get("POST /{id}/chart-restriction");
         assertThat(guard).as("POST /patients/{id}/chart-restriction is guarded").isNotNull()
-            .contains("'ROLE_HOSPITAL_ADMIN'", "'ROLE_SUPER_ADMIN'")
-            .doesNotContain("DOCTOR", "NURSE", "MIDWIFE", "RECEPTIONIST", "PHARMACIST");
+            // Lane K-W12: through the hospital-admin role held at the hospital, not the platform administrator's.
+            .isEqualTo("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN')");
     }
 
     @Test

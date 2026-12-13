@@ -45,7 +45,7 @@ public class PrenatalSchedulingController {
     }
 
     @PutMapping("/appointments/reschedule")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN','HOSPITAL_ADMIN','DOCTOR','NURSE','MIDWIFE','RECEPTIONIST')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','DOCTOR','NURSE','MIDWIFE','RECEPTIONIST')")
     @Operation(summary = "Reschedule prenatal appointment", description = "Adjusts a prenatal appointment's time and staff assignment while preserving prenatal metadata.")
     public ResponseEntity<AppointmentResponseDTO> reschedulePrenatalAppointment(
         @Valid @RequestBody PrenatalRescheduleRequestDTO request,
@@ -58,7 +58,7 @@ public class PrenatalSchedulingController {
     }
 
     @PostMapping("/reminders")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN','HOSPITAL_ADMIN','DOCTOR','NURSE','MIDWIFE','RECEPTIONIST')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','DOCTOR','NURSE','MIDWIFE','RECEPTIONIST')")
     @Operation(summary = "Create prenatal reminder", description = "Schedules a reminder notification for the patient's upcoming prenatal appointment.")
     public ResponseEntity<Void> createReminder(
         @Valid @RequestBody PrenatalReminderRequestDTO request,

@@ -294,6 +294,19 @@ public class RoleValidator {
     public boolean hasRole(UUID userId, UUID hospitalId, String roleCode) { return hasAnyCode(userId, hospitalId, roleCode); }
 
     /**
+     * Finding CRU1: whether {@code userId} holds, by an active assignment AT {@code hospitalId}, one of
+     * {@code roleCodes} (bare or {@code ROLE_}-prefixed). One query; false for no user, no hospital or no role.
+     */
+    public boolean holdsAnyRoleAt(UUID userId, UUID hospitalId, java.util.Collection<String> roleCodes) {
+        if (userId == null || hospitalId == null || roleCodes == null || roleCodes.isEmpty()) {
+            return false;
+        }
+        var wanted = new HashSet<String>();
+        for (String code : roleCodes) wanted.addAll(expandCodesForDb(code));
+        return assignmentRepository.existsActiveByUserAndHospitalAndAnyRoleCode(userId, hospitalId, wanted);
+    }
+
+    /**
      * QA D2915 (r66): the imaging roles, each read AT {@code hospitalId} in one query. A token names
      * the role its user picked at login, wherever it is held; an imaging service asks these with the
      * order's hospital instead ({@code ImagingRoleScope}).

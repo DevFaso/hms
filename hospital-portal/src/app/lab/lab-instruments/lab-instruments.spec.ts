@@ -10,6 +10,7 @@ import { LabInstrumentResponse } from '../../services/lab-instrument.service';
 import { PagedResponse } from '../../services/staff.service';
 import { ToastService } from '../../core/toast.service';
 import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
+import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
 
 function mockInstrument(overrides: Partial<LabInstrumentResponse> = {}): LabInstrumentResponse {
   return {
@@ -62,6 +63,11 @@ describe('LabInstrumentsComponent', () => {
     TestBed.configureTestingModule({
       imports: [LabInstrumentsComponent, TranslateModule.forRoot()],
       providers: [
+        // The hospital's write capabilities are open; these specs test the page's own rules.
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         provideRouter([]),
@@ -119,6 +125,49 @@ describe('LabInstrumentsComponent', () => {
     expect(row.textContent).toContain('LAB_INSTRUMENTS.OVERDUE');
   });
 
+  it('an instrument in service with an overdue calibration is warned about beside its status', () => {
+    fixture.detectChanges();
+    flushInstruments({
+      ...PAGED,
+      content: [
+        mockInstrument({ id: 'due', status: 'ACTIVE', calibrationOverdue: true }),
+        mockInstrument({ id: 'fine', status: 'ACTIVE', calibrationOverdue: false }),
+        mockInstrument({ id: 'retired', status: 'RETIRED', calibrationOverdue: true }),
+      ],
+    });
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    const warnings = host.querySelectorAll('[data-testid="instrument-calibration-overdue"]');
+    expect(warnings.length).toBe(1);
+    expect(host.querySelector('tbody tr')!.textContent).toContain(
+      'LAB_INSTRUMENTS.CALIBRATION_OVERDUE',
+    );
+    expect(host.querySelector('[data-testid="calibration-overdue-banner"]')).not.toBeNull();
+
+    // The detail (the edit form) repeats it for the overdue instrument only.
+    component.openEdit(component.instruments()[0]);
+    expect(component.editingCalibrationOverdue()).toBeTrue();
+    component.cancelForm();
+    component.openEdit(component.instruments()[1]);
+    expect(component.editingCalibrationOverdue()).toBeFalse();
+    component.cancelForm();
+  });
+
+  it('no banner when no instrument in service is overdue for calibration', () => {
+    fixture.detectChanges();
+    flushInstruments({
+      ...PAGED,
+      content: [mockInstrument({ calibrationOverdue: false })],
+    });
+    fixture.detectChanges();
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector(
+        '[data-testid="calibration-overdue-banner"]',
+      ),
+    ).toBeNull();
+  });
+
   it('should show loading state initially', () => {
     fixture.detectChanges();
     expect(component.loading()).toBeTrue();
@@ -158,6 +207,41 @@ describe('LabInstrumentsComponent', () => {
     fixture.detectChanges();
     const req = httpMock.expectOne((r) => r.url.includes('/lab/instruments/hospital/h-1'));
     req.flush(PAGED);
+  });
+
+  it('r96: without the lab-quality capability the register is read; nothing is added, edited or deactivated', () => {
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+    fixture.detectChanges();
+    flushInstruments();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelectorAll('tbody tr').length).toBeGreaterThan(0);
+    expect(el.querySelector('.actions-col')).toBeNull();
+    expect(el.querySelector('.header-right .btn-primary')).toBeNull();
+    expect(el.querySelector('[data-testid="read-only-notice"]')).not.toBeNull();
+    // The reading filter stays.
+    expect(el.querySelector('[data-test="instruments-show-inactive"]')).not.toBeNull();
+
+    expect(component.canManage()).toBeTrue();
+    expect(component.canChange()).toBeFalse();
+    component.openCreate();
+    expect(component.showForm()).toBeFalse();
+    component.openEdit(PAGED.content[0]);
+    expect(component.showForm()).toBeFalse();
+    component.save();
+    component.reactivate(PAGED.content[0]);
+    void component.deactivate(PAGED.content[0]);
+    // httpMock.verify() (afterEach) proves no write was sent.
+  });
+
+  it('r96: with the lab-quality capability a lab director keeps add and the row actions', () => {
+    fixture.detectChanges();
+    flushInstruments();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.header-right .btn-primary')).not.toBeNull();
+    expect(el.querySelector('.actions-col')).not.toBeNull();
+    expect(el.querySelector('[data-testid="read-only-notice"]')).toBeNull();
   });
 
   it('should open create form', () => {

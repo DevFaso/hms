@@ -74,6 +74,14 @@ public interface NurseTaskService {
     java.util.List<com.example.hms.payload.dto.pharmacy.StockWitnessCandidateDTO> listAdministrationWitnessCandidates(
         UUID selfUserId, UUID hospitalId);
 
+    /**
+     * QA R97-28: the witness of a controlled dose confirms, with their own password or authenticator code,
+     * that they are present for the doses {@code performerUserId} records at {@code hospitalId} in the next
+     * few minutes. A controlled dose naming a witness who has not confirmed is refused.
+     */
+    com.example.hms.payload.dto.pharmacy.WitnessConfirmationResponseDTO confirmAdministrationWitness(
+        UUID performerUserId, UUID hospitalId, UUID witnessUserId, String secret);
+
     NurseMedicationTaskResponseDTO recordMedicationAdministration(
         UUID medicationTaskId,
         UUID nurseUserId,

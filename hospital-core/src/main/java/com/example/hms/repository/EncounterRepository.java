@@ -279,6 +279,14 @@ public interface EncounterRepository
     Optional<Encounter> findFirstByAdmissionIdOrderByEncounterDateDesc(UUID admissionId);
 
     /**
+     * QA R97-38: an admission's own encounter of one type, of this patient at this hospital, most recent
+     * first. The hospital, the patient and the type are part of the question, before the first row is taken:
+     * a newer visit of another type, or a row of another hospital, is never the answer.
+     */
+    Optional<Encounter> findFirstByAdmissionIdAndHospital_IdAndPatient_IdAndEncounterTypeOrderByEncounterDateDesc(
+        UUID admissionId, UUID hospitalId, UUID patientId, com.example.hms.enums.EncounterType encounterType);
+
+    /**
      * Unpaged list of encounters for a patient at a specific hospital, eagerly fetching
      * associations to avoid N+1 (used by record sharing).
      */

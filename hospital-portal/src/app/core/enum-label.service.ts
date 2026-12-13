@@ -579,6 +579,7 @@ export class EnumLabelService implements OnDestroy {
       ADJUSTMENT: 'Adjustment',
       TRANSFER: 'Transfer',
       RETURN: 'Return',
+      CONVERSION: 'Pack conversion',
     },
     pharmacyType: {
       HOSPITAL_DISPENSARY: 'Hospital dispensary',
@@ -998,6 +999,7 @@ export class EnumLabelService implements OnDestroy {
 
     /* ── Notification types (Notification.type, a String column) ─── */
     notificationType: {
+      MFA_BACKUP_USED: 'Backup code used',
       ADMIN_MESSAGE: 'Message from the administration',
       ANNOUNCEMENT: 'Announcement',
       APPOINTMENT_REMINDER: 'Appointment Reminder',
@@ -1162,6 +1164,8 @@ export class EnumLabelService implements OnDestroy {
       TRAINING: 'Training',
       UNPAID: 'Unpaid Leave',
       OTHER: 'Other',
+      // SCH1: what a reader who may not know why a colleague is away gets in place of the type.
+      ABSENCE: 'Absence',
     },
     employmentType: {
       FULL_TIME: 'Full-Time',

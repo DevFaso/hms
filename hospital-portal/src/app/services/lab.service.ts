@@ -36,6 +36,8 @@ export interface LabOrderResponse {
   labTestPointOfCare?: boolean;
   /** QA D645/D648: the test definition was deleted; labTestName is the "deleted test" label. */
   labTestDefinitionMissing?: boolean;
+  /** Optional newline-separated choices approved on this order's definition. */
+  labTestQualitativeChoices?: string | null;
   /** QA D1095: the test definition's unit, prefilled when a result is entered. */
   labTestUnit?: string | null;
   /** r63 D2312: the test's ranges (critical limits included), for the warning at entry. */
@@ -288,6 +290,7 @@ export interface LabTestDefinition {
   preparationInstructions: string | null;
   /** QA D834: the expected answer of a qualitative test ("Négatif"), which has no numeric range. */
   expectedResult?: string | null;
+  qualitativeChoices?: string | null;
   turnaroundTime: number | null;
   referenceRanges?: LabTestReferenceRange[];
   /** r63 (NFS panels): the panel's analytes; empty for a single-value test. */
@@ -385,6 +388,12 @@ export interface LabQcEvent {
   /** WITHIN_2SD, OUTSIDE_2SD or OUTSIDE_3SD; null when no target was set. */
   sdFlag?: 'WITHIN_2SD' | 'OUTSIDE_2SD' | 'OUTSIDE_3SD' | null;
   zScore?: number | null;
+  /**
+   * The Westgard rule the control broke: 1_3S, 2_2S, R_4S, 4_1S reject the run (rejectedByRule),
+   * 1_2S is the warning; null when it broke none.
+   */
+  westgardRule?: '1_3S' | '2_2S' | 'R_4S' | '4_1S' | '1_2S' | null;
+  rejectedByRule?: boolean;
 }
 
 /** r63 D2304: a QC run as the technician records it (POST /lab-qc-events). */
@@ -529,6 +538,7 @@ export interface LabTestDefinitionRequest {
   preparationInstructions?: string;
   /** QA D834: the expected answer of a qualitative test. */
   expectedResult?: string;
+  qualitativeChoices?: string;
   turnaroundTime?: number;
   isActive?: boolean;
   assignmentId?: string;

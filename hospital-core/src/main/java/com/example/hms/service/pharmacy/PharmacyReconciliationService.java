@@ -497,6 +497,33 @@ public class PharmacyReconciliationService {
         BigDecimal returned = BigDecimal.ZERO;
         BigDecimal adjusted = BigDecimal.ZERO;
         BigDecimal transferred = BigDecimal.ZERO;
+        /** QA R97-35: the day's pack conversion of this stock, when there was one, and when it happened. */
+        PackConversionMovement.Terms conversion;
+        LocalDateTime convertedAt;
+
+        /**
+         * QA R97-35: the stock is counted in a smaller unit from now on. What moved earlier in the day was counted
+         * in packs: it is restated in the unit the line reports, so a receipt of 100 packs of 10 reads 1 000
+         * tablets received, and nothing is counted as adjusted.
+         */
+        void restate(PackConversionMovement.Terms terms, LocalDateTime at) {
+            BigDecimal factor = terms.factor();
+            received = received.multiply(factor);
+            soldMoved = soldMoved.multiply(factor);
+            dispensedMoved = dispensedMoved.multiply(factor);
+            returned = returned.multiply(factor);
+            adjusted = adjusted.multiply(factor);
+            transferred = transferred.multiply(factor);
+            conversion = terms;
+            convertedAt = at;
+        }
+
+        /** A quantity a sale or a fill recorded at {@code at}, in the unit the line reports. */
+        BigDecimal inReportedUnit(BigDecimal quantity, LocalDateTime at) {
+            boolean beforeConversion = conversion != null && at != null && convertedAt != null
+                    && at.isBefore(convertedAt);
+            return beforeConversion ? quantity.multiply(conversion.factor()) : quantity;
+        }
     }
 
     private static String keyOf(InventoryItem item, StockLot lot) {
@@ -531,13 +558,14 @@ public class PharmacyReconciliationService {
                 InventoryItem item = line.getStockLot() != null ? line.getStockLot().getInventoryItem()
                         : itemOf(sale.getPharmacy(), line.getMedicationCatalogItem());
                 Bucket b = bucket(buckets, item, line.getStockLot());
-                b.soldRecorded = b.soldRecorded.add(nz(line.getQuantity()));
+                b.soldRecorded = b.soldRecorded.add(b.inReportedUnit(nz(line.getQuantity()), sale.getCreatedAt()));
             }
         }
         // A fill with no lot (a pharmacy that keeps no stock) moves nothing and is not expected to.
         fills.stream().filter(fill -> fill.getStockLot() != null).forEach(fill -> {
             Bucket b = bucket(buckets, fill.getStockLot().getInventoryItem(), fill.getStockLot());
-            b.dispensedRecorded = b.dispensedRecorded.add(nz(fill.getQuantityDispensed()));
+            b.dispensedRecorded = b.dispensedRecorded.add(
+                    b.inReportedUnit(nz(fill.getQuantityDispensed()), fill.getCreatedAt()));
         });
         List<StockLine> lines = new ArrayList<>();
         for (Bucket b : buckets.values()) {
@@ -550,6 +578,13 @@ public class PharmacyReconciliationService {
 
     /** One movement counted in its bucket. */
     private static void moved(Bucket b, StockTransaction tx) {
+        // QA R97-35: a pack conversion moves nothing. A row of the conversion's own type, or an ADJUSTMENT the
+        // conversion wrote before that type existed: neither is counted as adjusted.
+        java.util.Optional<PackConversionMovement.Terms> conversion = PackConversionMovement.termsOf(tx);
+        if (conversion.isPresent()) {
+            b.restate(conversion.get(), tx.getCreatedAt());
+            return;
+        }
         BigDecimal q = nz(tx.getQuantity());
         switch (tx.getTransactionType()) {
             case RECEIPT -> b.received = b.received.add(q);
@@ -564,6 +599,12 @@ public class PharmacyReconciliationService {
             case WARD_DRAW -> b.adjusted = b.adjusted.subtract(q);
             case DESTRUCTION -> {
                 // Out of the quarantine only: the saleable stock already lost these units.
+            }
+            case CONVERSION -> {
+                // Counted above; a conversion row is never an adjustment.
+            }
+            case ADMINISTRATION_WASTE -> {
+                // QA R97-28: discarded at the bedside, after the units left the pharmacy: no stock moves here.
             }
         }
     }
@@ -596,6 +637,8 @@ public class PharmacyReconciliationService {
                 .returned(b.returned)
                 .adjusted(b.adjusted)
                 .transferred(b.transferred)
+                .convertedFromUnit(b.conversion != null ? b.conversion.packUnit() : null)
+                .convertedPerPack(b.conversion != null ? b.conversion.perPack() : null)
                 .difference(saleOff || fillOff)
                 .build();
     }
@@ -710,7 +753,12 @@ public class PharmacyReconciliationService {
         // asked), as the checkout's top-up reads it.
         BigDecimal covered = (insuredFillReturns != null ? insuredFillReturns.heldFrom(fill)
                 : nz(paymentRepository.sumPostedForDispense(fill.getId())))
-                .add(FillClaimCover.coveredFor(claimRepository, fill.getId(), handedOverBy));
+                // QA R97-15: the counter's own figure (DispenseServiceImpl.FillSettlement): the share the plan's rule
+                // puts on the insurer is a receivable, so the fill it released is not « handed over unpaid ». The
+                // figure recorded on the fill when it left (V651), never the plan read again today: a claim the
+                // insurer refuses later does not turn a closed day's fill into an unpaid hand-over.
+                .add(FillClaimCover.coveredFor(claimRepository, fill.getId(), handedOverBy)
+                        .max(fill.insurerShareLeftOn(charge)));
         BigDecimal due = charge.subtract(covered).max(BigDecimal.ZERO);
         if (due.signum() <= 0) {
             return;

@@ -792,12 +792,16 @@ public class InvoiceCoverageService {
 
     /**
      * {@link #quote} for a pharmacy fill of {@code excludedPrescriptionId}: the plan's annual ceiling counts every
-     * other pharmacy share of the patient that year (review of #1284), never this prescription's own.
+     * other pharmacy share of the patient that year (review of #1284), never this prescription's own. QA R97-14:
+     * asked under the medicine's category ({@link BillableOrderType#PHARMACY_DISPENSE}), so the plan's rule for it
+     * (an exclusion, a rate, a ceiling per act) applies as it does to a medicine line of an invoice; with no category
+     * no rule matched and the plan's default rate was billed to an insurer that excludes medicines.
      */
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public Optional<CoverageQuote> quoteForPrescription(UUID patientId, UUID hospitalId, LocalDate day,
                                                         BigDecimal amount, UUID excludedPrescriptionId) {
-        return quoteExcluding(patientId, hospitalId, day, amount, null, null, excludedPrescriptionId, true);
+        return quoteExcluding(patientId, hospitalId, day, amount, BillableOrderType.PHARMACY_DISPENSE.coverageCategory(),
+            null, excludedPrescriptionId, true);
     }
 
     /**
@@ -807,7 +811,8 @@ public class InvoiceCoverageService {
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public Optional<CoverageQuote> quoteForRecordedPrescription(UUID patientId, UUID hospitalId, LocalDate day,
                                                                 BigDecimal amount, UUID excludedPrescriptionId) {
-        return quoteExcluding(patientId, hospitalId, day, amount, null, null, excludedPrescriptionId, false);
+        return quoteExcluding(patientId, hospitalId, day, amount, BillableOrderType.PHARMACY_DISPENSE.coverageCategory(),
+            null, excludedPrescriptionId, false);
     }
 
     @SuppressWarnings("java:S107") // the quote's own inputs; a parameter object would only rename them
@@ -830,7 +835,8 @@ public class InvoiceCoverageService {
             BigDecimal used = nonNull(shareRepository.sumUsedInYear(coverage.insurance().getId(), hospitalId,
                 day.getYear(), lineId)).add(pharmacyUsed(patientId, hospitalId, day.getYear(), excludedPrescriptionId));
             payerShare = CoverageCalculator.compute(
-                List.of(new CoverageCalculator.Line(lineId, charge, 1, category, priceListItemId)),
+                List.of(new CoverageCalculator.Line(lineId, coveredNet(category, charge), 1, category,
+                    priceListItemId)),
                 coverage.terms(), coverage.rules(), used).total();
         }
         String payerName = coverage.plan().getPayerId() == null ? null

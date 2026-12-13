@@ -2,6 +2,7 @@ package com.example.hms.mapper;
 
 import com.example.hms.enums.AbnormalFlag;
 import com.example.hms.model.LabOrder;
+import com.example.hms.model.LabTestDefinition;
 import com.example.hms.model.LabResult;
 import org.junit.jupiter.api.Test;
 
@@ -40,6 +41,14 @@ class LabOrderCodeAndQualitativeFlagTest {
         assertThat(new LabOrderMapper().toLabOrderResponseDTO(order("LAB-000123")).getLabOrderCode())
             .isEqualTo("LAB-000123");
         assertThat(resultMapper.toResponseDTO(result("4.2", null)).getLabOrderCode()).isEqualTo("LAB-000007");
+    }
+
+    @Test
+    void theOrderCarriesItsDefinitionChoices() {
+        var order = order("LAB-000123");
+        order.setLabTestDefinition(LabTestDefinition.builder().qualitativeChoices("Positive\nNegative").build());
+        assertThat(new LabOrderMapper().toLabOrderResponseDTO(order).getLabTestQualitativeChoices())
+            .isEqualTo("Positive\nNegative");
     }
 
     @Test

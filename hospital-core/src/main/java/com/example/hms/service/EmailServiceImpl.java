@@ -558,6 +558,23 @@ public class EmailServiceImpl implements EmailService {
     }
 
     @Override
+    public void sendMfaBackupUsedNoticeEmail(String to, java.time.Instant usedAt, int remaining, Locale locale) {
+        if (to == null || usedAt == null) throw new IllegalArgumentException("mfa.backup.notice.recipientTimeRequired");
+        Locale l = recipientLocale(locale);
+        LocalDateTime at = LocalDateTime.ofInstant(usedAt, ZoneOffset.UTC);
+        String key = remaining <= 2 ? "mfa.backup.notice.body.low" : "mfa.backup.notice.body";
+        String header = brandHeader(l, GRADIENT_BLUE, COLOR_BRAND_TINT,
+            "&#128274; " + text(l, "mfa.backup.notice.subject"));
+        String content = BODY_OPEN
+            + BODY_PARAGRAPH_OPEN + text(l, key, humanDate(at.toLocalDate(), l),
+                CLOCK_TIME.format(at) + " UTC", remaining) + CLOSE_PARAGRAPH
+            + HR + alertBox(text(l, KEY_UNEXPECTED_TITLE), text(l, "mfa.backup.notice.unexpected"))
+            + CLOSE_DIV;
+        sendHtml(List.of(to), List.of(), List.of(), text(l, "mfa.backup.notice.subject"),
+            htmlEmailWrapper(header + content + htmlEmailFooter(l)));
+    }
+
+    @Override
     public void sendPasswordResetConfirmationEmail(String to, String displayName) {
         if (to == null) throw new IllegalArgumentException("Recipient address must not be null");
         validateAddresses(List.of(to));

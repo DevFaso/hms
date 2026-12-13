@@ -361,6 +361,7 @@
     .program-tabs {
       flex-wrap: nowrap;
       overflow-x: auto;
+      overflow-y: hidden;
       .tab-btn,
       .program-tab {
         flex-shrink: 0;

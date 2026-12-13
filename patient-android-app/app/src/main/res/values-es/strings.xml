@@ -1369,4 +1369,19 @@
     <string name="notification_type_pharmacy_event">Aviso de farmacia</string>
     <string name="notification_type_prenatal_reminder">Recordatorio de control prenatal</string>
     <string name="notification_type_other">Notificación</string>
+
+    <string name="login_choices_title">Opciones de acceso</string>
+    <string name="login_choices_email">Acceder también con mi correo electrónico</string>
+    <string name="login_choices_phone">Acceder también con mi número de teléfono</string>
+    <string name="login_choices_help">Desactivado por defecto. Solo puedes activar un contacto verificado que ninguna otra cuenta utilice. Verifícalo y activa la opción personalmente.</string>
+    <string name="login_choices_missing">Añade primero un contacto a tu cuenta.</string>
+    <string name="login_choices_shared">Otra cuenta utiliza este contacto. No puede usarse para acceder.</string>
+    <string name="login_choices_unverified">Verifica este contacto antes de activar el acceso.</string>
+    <string name="login_choices_verify_email">Verificar mi correo electrónico</string>
+    <string name="login_choices_verify_phone">Verificar mi número de teléfono</string>
+    <string name="login_choices_code">Código de verificación</string>
+    <string name="login_choices_failed">No se pudo guardar el cambio. Actualiza e inténtalo de nuevo.</string>
+    <string name="login_identifier">Nombre de usuario, correo electrónico o teléfono</string>
+    <string name="login_choices_verified">Contacto verificado. Ya puedes activar el acceso en tus ajustes.</string>
+    <string name="login_choices_staff">Las cuentas del personal ya pueden acceder con correo electrónico o teléfono.</string>
 </resources>

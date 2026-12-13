@@ -232,9 +232,10 @@ public class StockTransactionServiceImpl implements StockTransactionService {
             return List.of();
         }
         UUID self = roleValidator.getCurrentUserId();
-        // QA D2679: pharmacy staff first. The administrator is listed only when none of them can witness.
+        // QA D2679, CR5: pharmacy staff first. A nurse, midwife or doctor is listed only when none of them can
+        // witness; the administrator, never.
         Map<UUID, User> pharmacyStaff = new LinkedHashMap<>();
-        Map<UUID, User> administrators = new LinkedHashMap<>();
+        Map<UUID, User> clinicians = new LinkedHashMap<>();
         for (UserRoleHospitalAssignment a : assignmentRepository.findStaffRowsByHospitalId(hospitalId)) {
             User user = a.getUser();
             if (!Boolean.TRUE.equals(a.getActive()) || user == null || !user.isActive() || user.isDeleted()
@@ -244,13 +245,13 @@ public class StockTransactionServiceImpl implements StockTransactionService {
                 continue;
             }
             boolean pharmacyRole = ControlledStockWitness.PHARMACY_WITNESS_ROLE_CODES.contains(upper(a.getRole().getCode()));
-            (pharmacyRole ? pharmacyStaff : administrators).putIfAbsent(user.getId(), user);
+            (pharmacyRole ? pharmacyStaff : clinicians).putIfAbsent(user.getId(), user);
         }
         Map<UUID, StockWitnessCandidateDTO> byUser = new LinkedHashMap<>();
         pharmacyStaff.forEach((id, user) -> byUser.put(id, new StockWitnessCandidateDTO(id, displayName(user),
                 controlledStockWitness.confirmationMethodOf(user), false)));
         if (pharmacyStaff.isEmpty()) {
-            administrators.forEach((id, user) -> byUser.put(id, new StockWitnessCandidateDTO(id, displayName(user),
+            clinicians.forEach((id, user) -> byUser.put(id, new StockWitnessCandidateDTO(id, displayName(user),
                     controlledStockWitness.confirmationMethodOf(user), true)));
         }
         return byUser.values().stream()
@@ -435,6 +436,16 @@ public class StockTransactionServiceImpl implements StockTransactionService {
             throw new com.example.hms.exception.FieldBusinessException("transactionType",
                     MessageUtil.resolve("stockTransaction.quarantine.viaWorkflow"));
         }
+        // QA R97-28: the discarded remainder of a dose is written by the dose alone, with its witness.
+        if (type == StockTransactionType.ADMINISTRATION_WASTE) {
+            throw new com.example.hms.exception.FieldBusinessException("transactionType",
+                    MessageUtil.resolve("stockTransaction.administrationWaste.viaWorkflow"));
+        }
+        // QA R97-35: a pack conversion is written by the pack-size conversion alone.
+        if (type == StockTransactionType.CONVERSION) {
+            throw new com.example.hms.exception.FieldBusinessException("transactionType",
+                    MessageUtil.resolve("stockTransaction.conversion.viaWorkflow"));
+        }
         // QA D2670 (r65): a SALE leaves stock through the counter sale, which writes it with the sale's id.
         if (type == StockTransactionType.DISPENSE || type == StockTransactionType.SALE
                 || type == StockTransactionType.WARD_DRAW) {
@@ -462,6 +473,12 @@ public class StockTransactionServiceImpl implements StockTransactionService {
     private void requireMovementIsAccountable(StockTransactionRequestDTO dto, InventoryItem item, StockLot lot) {
         StockTransactionType type = dto.getTransactionType();
         refuseWorkflowMovements(type);
+        // QA R97-35: the reason a pack conversion writes is the workflow's own; a movement typed by hand never
+        // carries it, or an adjustment would read as a conversion and leave the adjusted column.
+        if (PackConversionMovement.claimsConversion(dto.getReason())) {
+            throw new com.example.hms.exception.FieldBusinessException("reason",
+                    MessageUtil.resolve("stockTransaction.conversion.viaWorkflow"));
+        }
         // QA D615: a receipt here created no lot row, so an expired lot, a
         // lot number re-used with another expiry and an item total above its
         // lots all went through. Goods are received through the lot receipt
@@ -828,6 +845,10 @@ public class StockTransactionServiceImpl implements StockTransactionService {
             // Never through this path (requireMovementIsAccountable refuses them).
             case QUARANTINE, DESTRUCTION -> throw new com.example.hms.exception.FieldBusinessException(
                     "transactionType", "stockTransaction.quarantine.viaWorkflow");
+            case CONVERSION -> throw new com.example.hms.exception.FieldBusinessException(
+                    "transactionType", "stockTransaction.conversion.viaWorkflow");
+            case ADMINISTRATION_WASTE -> throw new com.example.hms.exception.FieldBusinessException(
+                    "transactionType", "stockTransaction.administrationWaste.viaWorkflow");
             // QA D143: a negative adjustment (a write-off) goes through the
             // guarded decrement, so it can never drive a lot or the item
             // below zero; a positive one adds.
@@ -884,7 +905,8 @@ public class StockTransactionServiceImpl implements StockTransactionService {
             case ADJUSTMENT -> AuditEventType.STOCK_ADJUSTMENT;
             case TRANSFER -> AuditEventType.STOCK_TRANSFER;
             case RETURN -> AuditEventType.STOCK_RETURN;
-            case DISPENSE, SALE, QUARANTINE, DESTRUCTION, WARD_DRAW -> AuditEventType.STOCK_ADJUSTMENT;
+            case DISPENSE, SALE, QUARANTINE, DESTRUCTION, WARD_DRAW, CONVERSION, ADMINISTRATION_WASTE ->
+                AuditEventType.STOCK_ADJUSTMENT;
         };
     }
 

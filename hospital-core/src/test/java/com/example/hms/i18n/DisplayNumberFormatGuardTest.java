@@ -82,6 +82,8 @@ class DisplayNumberFormatGuardTest {
             "controlled-drug register CSV export: a machine-readable column, not display text",
         "service/pharmacy/PharmacyReconciliationService.java", 1,
             "QA D2673: pharmacy reconciliation CSV export: a machine-readable column, not display text",
+        "service/emar/ControlledAdministrationWaste.java", 2,
+            "QA R97-28: the two quantities in a stored ledger reason, parsed back by termsOf; the register formats them",
         "service/CriticalValueNotificationService.java", 1,
             "normalizeForComparison: a comparison key for repeat-critical detection, never shown");
 

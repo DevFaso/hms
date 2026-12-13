@@ -183,7 +183,86 @@ that is created or updated gets, in the same transaction:
 - its name search tokens in `clinical.patient_search_tokens`: one per word of the name and one per
   start of a word of 3 to 10 characters.
 
-Nothing reads these yet: searches are unchanged. With no index key configured nothing is written.
+With no index key configured nothing is written, and every search compares the columns as it always
+did.
+
+#### When the patient search reads the indexes
+
+Patient searches and lookups (the pickers, the reception duplicate check, the patient lookup, the EMPI
+matcher's name block, FHIR `Patient` search) read the indexes instead of the columns when **both** hold:
+
+1. an index key is configured, and
+2. a rebuild run **on that instance** has gone over every patient and ended `COMPLETE`. The run that
+   starts with the application does this; the log then says « Identifier indexes are complete: patient
+   lookups and searches now read them ».
+
+Until then the columns answer, so a patient written before the key was set is never missed. An instance
+started with `APP_IDENTIFIER_INDEX_REBUILD_ON_STARTUP=false` reads the columns until the endpoint below
+has returned `COMPLETE` on it. With `APP_ENCRYPTION_IDENTIFIERS_ENABLED=true` the indexes are read
+whatever the run has said: an encrypted column cannot be compared.
+
+A run is `COMPLETE` only when its last time over the patients left none to index. A row another writer
+changed while the run was writing it is read again by the same run (up to three times over); rows still
+changing after that make the run `PARTIAL`, and the reads stay on the columns.
+
+**« Complete » is checked again while the application runs.** On every instance, every
+`APP_IDENTIFIER_INDEX_RECHECK_MS` (one minute by default):
+
+- the patients not indexed under the active key are counted. If there is one, the instance goes back to
+  comparing the columns at once, logs « Identifier indexes are no longer complete », starts a rebuild
+  run, and reads the indexes again when that run ends `COMPLETE`;
+- every fifteenth time, the whole pass is made again. It also finds the rows whose entries no longer
+  match their values (a rename by something that does not index leaves the key id in place, so the
+  count cannot see it) and indexes them;
+- any run that ends `PARTIAL` or `INCOMPLETE`, whoever started it, puts the reads back on the columns.
+
+An instance started with `APP_IDENTIFIER_INDEX_REBUILD_ON_STARTUP=false` counts and goes back to the
+columns, but starts no run: the endpoint below is what brings it back.
+
+**Before the reads switch, every instance must run a build that indexes, with the index key.** A patient
+registered or renamed by an instance that does not index (an older build, or an instance started without
+the key during a rolling deployment) has no entry, and a lookup through the indexes on another instance
+does not find it until the re-check above has seen it: up to a minute for a new patient, up to fifteen
+for a rename. So:
+
+1. deploy the build that indexes to every instance, still with no index key, and wait until no instance
+   of the older build serves;
+2. set the index key on every instance in the same deployment, and wait until no instance without the
+   key serves before relying on the indexed reads;
+3. check `patientSearchReadsIndexes` in the key-ring health details of each instance, and `notIndexed`
+   and `outOfDate` at 0 in the usage report;
+4. do not write patients' names, phone numbers or e-mail addresses with a statement written by hand; if
+   it cannot be avoided, run the rebuild endpoint afterwards.
+
+What changes for the desk when the indexes are read (the search boxes say so under the field):
+
+| Before | Through the indexes |
+|---|---|
+| any part of a name finds it | the **start of a word** of the name, from 3 letters, words in any order; 1 or 2 letters find only a name that is exactly those letters |
+| part of a phone number | the whole number, or its 8 national digits |
+| part of an e-mail address | the whole address |
+| every match is listed, in name order | at most 200 matches are read, ranked and put in name order; beyond that the screen asks to refine the search. A list with no criterion is in order of registration, newest first |
+| the EMPI matcher scores every patient whose first or last name contains the text | at most 200 are scored: those that hold both names first, then those whose names start like both, then those that hold either; when more share the names, the log says « EMPI name block cut » |
+
+The record number is still found as before (it is indexed in a later change).
+
+The coverage rows are the second indexed table (migration V533): every `clinical.patient_insurances` row
+that is created or updated gets an index entry of its policy number in `policy_number_bidx` (the entry
+names its key itself; there are no tokens). **Nothing reads these entries yet** (the patients' entries are read by the patient search, see above). With an index
+key configured, the lookups of a patient's policy by its number take the patient's coverage rows in
+their scope and compare the stored number itself, the whole number whatever its case, as before. So a
+lookup answers the same with and without an index key, and whatever the state of the entries: missing,
+out of date, or made under a key that has left the ring. With no index key the lookups are the SQL
+comparisons they always were.
+
+The same migration lets the insurance identifiers be stored encrypted behind
+`APP_ENCRYPTION_IDENTIFIERS_ENABLED`: the policy number, group number and subscriber name of a coverage,
+the guarantor's name, phone number, e-mail address and address, the record number and policy number
+kept on a bordereau line, and the member id and payer's answer of an eligibility check. With the switch
+on, a value is encrypted when its row is next written; a row already there stays as it is until then,
+and is read in either form. Turning the switch off again is safe for the same reason. The bordereau
+exports (CSV, PDF) and the invoice PDF read these values through the application and print them as
+before in both positions.
 
 Rows written before the key was set, rows on a key that is no longer the active one, and rows whose
 entries no longer match the values they hold, are indexed by one run:
@@ -205,6 +284,15 @@ with no cursor, and it also repairs a row whose name, phone number or e-mail add
 something that does not index: a build from before this feature (see Rolling back), or a statement
 run by hand. It writes a row only where it still holds the values that were read, and writes one
 audit event per run that found something. Running it twice in a row changes nothing the second time.
+
+The run goes through the patients, then the coverage rows, then the accounts (`security.users`,
+migration V532), within one row limit; its answer lists each table in which it found something.
+
+An account's e-mail address entry and phone number entry are unique. Where two accounts hold the same
+address once case is set aside, or one number written two ways, only one of them can be indexed: the run
+leaves the other as it is and counts it under `conflicts`, and the outcome is `INCOMPLETE`. Such
+accounts are resolved by hand (one of them changes its address or number), and the next run indexes
+them. `conflicts` must be 0 before `app.encryption.identifiers.enabled` is turned on.
 
 `GET /api/super-admin/encryption-keys/usage` reports, under `identifierIndexes`, per table: `rows`,
 `onActiveKey`, `onAnotherKey`, `notIndexed`, `outOfDate` (rows on the active key whose entries no
@@ -232,10 +320,13 @@ back.
 
 - **A build from before the identifier indexes** (migration V530) can be redeployed: it ignores the
   index columns and the token table. It also does not keep them up to date, so patients it creates or
-  updates are left without entries, or with the entries of their former values. Nothing reads them
-  until the indexed search ships. After coming back to a build with the indexes, check `outOfDate` and
-  `notIndexed` in the usage report and let the rebuild run (startup, or the endpoint) until both are 0
-  **before** any search is switched to the indexes.
+  updates are left without entries, or with the entries of their former values. The same holds for the
+  coverage rows and `policy_number_bidx` (migration V533): the policy lookups compare the stored number
+  and never the entry, so they answer correctly in the meantime. The patient search reads the
+  patients' entries only on an instance that holds them complete (« When the patient search reads the
+  indexes », above): after coming back to a build with the indexes, its startup run indexes what the
+  older build left before that instance reads them. Check `outOfDate` and `notIndexed` in the usage
+  report, and let the rebuild run (startup, or the endpoint) until both are 0.
 
 ## Startup check
 

@@ -44,10 +44,15 @@ public class InvoiceRefundController {
 
     static final String READERS = "hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN','ROLE_ACCOUNTANT',"
         + "'ROLE_BILLING_SPECIALIST','ROLE_RECEPTIONIST')";
-    static final String REQUESTERS = "hasAnyAuthority('ROLE_HOSPITAL_ADMIN','ROLE_ACCOUNTANT',"
-        + "'ROLE_BILLING_SPECIALIST','ROLE_RECEPTIONIST')";
-    static final String APPROVERS = "hasAnyAuthority('ROLE_HOSPITAL_ADMIN','ROLE_ACCOUNTANT')";
-    static final String PAYERS = "hasAnyAuthority('ROLE_HOSPITAL_ADMIN','ROLE_BILLING_SPECIALIST','ROLE_RECEPTIONIST')";
+    static final String REQUESTERS =
+        "T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, "
+            + "'HOSPITAL_ADMIN','ACCOUNTANT','BILLING_SPECIALIST','RECEPTIONIST')";
+    static final String APPROVERS =
+        "T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, "
+            + "'HOSPITAL_ADMIN','ACCOUNTANT')";
+    static final String PAYERS =
+        "T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, "
+            + "'HOSPITAL_ADMIN','BILLING_SPECIALIST','RECEPTIONIST')";
 
     private final InvoiceRefundService refundService;
 

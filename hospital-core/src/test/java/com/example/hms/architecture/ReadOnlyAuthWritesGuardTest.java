@@ -66,6 +66,12 @@ class ReadOnlyAuthWritesGuardTest {
         Map.entry("POST /auth/me/change-username", Kind.REFUSED),
         Map.entry("POST /auth/me/change-email", Kind.REFUSED),
         Map.entry("POST /auth/me/change-email/confirm", Kind.REFUSED),
+        // Optional login choices and contact proofs wait until downtime ends.
+        Map.entry("PUT /auth/me/login-preferences", Kind.REFUSED),
+        Map.entry("POST /auth/me/login-preferences/verify-phone", Kind.REFUSED),
+        Map.entry("POST /auth/me/login-preferences/verify-phone/confirm", Kind.REFUSED),
+        Map.entry("POST /auth/me/change-email/verify-current", Kind.REFUSED),
+        Map.entry("POST /auth/me/change-email/verify-current/confirm", Kind.REFUSED),
         Map.entry("PUT /auth/credentials/recovery", Kind.REFUSED),
         Map.entry("POST /auth/credentials/recovery/{contactId}/send-code", Kind.REFUSED),
         Map.entry("POST /auth/credentials/recovery/{contactId}/verify", Kind.REFUSED),

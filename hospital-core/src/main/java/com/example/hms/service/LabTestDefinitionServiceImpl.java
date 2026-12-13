@@ -203,6 +203,7 @@ public class LabTestDefinitionServiceImpl implements LabTestDefinitionService {
             .preparationInstructions(current.getPreparationInstructions())
             .turnaroundTimeMinutes(current.getTurnaroundTimeMinutes())
             .expectedResult(current.getExpectedResult())
+            .qualitativeChoices(current.getQualitativeChoices())
             .pointOfCare(current.isPointOfCare())
             .sensitivityCategory(current.getSensitivityCategory())
             .referenceRanges(copyRanges(current.getReferenceRanges()))
@@ -1252,7 +1253,9 @@ public class LabTestDefinitionServiceImpl implements LabTestDefinitionService {
             || !sameText(definition.getSampleType(), dto.getSampleType())
             || !sameText(definition.getLoincCode(), dto.getLoincCode())
             // QA D834: the expected answer grades a qualitative test, like a range.
-            || !sameText(definition.getExpectedResult(), dto.getExpectedResult());
+            || !sameText(definition.getExpectedResult(), dto.getExpectedResult())
+            || (dto.getQualitativeChoices() != null
+                && !sameText(definition.getQualitativeChoices(), dto.getQualitativeChoices()));
         if (changed) {
             throw new IllegalStateException(com.example.hms.utility.MessageUtil.resolveOrRaw(
                 "lab.definition.clinicalFieldsLocked", statusLabel(definition.getApprovalStatus())));

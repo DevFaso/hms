@@ -44,6 +44,23 @@ public interface DispenseRepository extends JpaRepository<Dispense, UUID> {
     Page<Dispense> findByPrescriptionId(@Param("prescriptionId") UUID prescriptionId, Pageable pageable);
 
     /**
+     * QA R97-28: the distinct lots this prescription was handed over from at {@code hospitalId}: every fill
+     * that is neither cancelled nor only prepared, whose lot belongs to a pharmacy of that hospital. Filtered
+     * here, before any limit, so a long history never hides one. More than one row means the source of a dose
+     * is not known from the prescription alone.
+     */
+    @Query("""
+        SELECT DISTINCT l FROM Dispense d JOIN d.stockLot l
+        WHERE d.prescription.id = :prescriptionId
+          AND d.status NOT IN (com.example.hms.enums.DispenseStatus.CANCELLED,
+                               com.example.hms.enums.DispenseStatus.PENDING)
+          AND l.inventoryItem.pharmacy.hospital.id = :hospitalId
+        ORDER BY l.id
+        """)
+    java.util.List<com.example.hms.model.pharmacy.StockLot> findHandedOverLots(
+        @Param("prescriptionId") UUID prescriptionId, @Param("hospitalId") UUID hospitalId, Pageable pageable);
+
+    /**
      * Roadmap row 4 / T-68 — lookup used by DispenseServiceImpl.createDispense
      * to short-circuit a replayed POST from the offline queue. Returns the
      * already-saved Dispense if the client-supplied idempotency key is on file,

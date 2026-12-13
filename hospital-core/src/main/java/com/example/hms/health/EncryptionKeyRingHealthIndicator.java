@@ -2,6 +2,7 @@ package com.example.hms.health;
 
 import com.example.hms.security.rotation.EncryptedColumn;
 import com.example.hms.security.rotation.EncryptionKeyRingStartupCheck;
+import com.example.hms.security.index.PatientIndexReads;
 import com.example.hms.security.rotation.IdentifierIndexUsage;
 import com.example.hms.security.rotation.KeyRings;
 import com.example.hms.security.rotation.KeyUsageReport;
@@ -85,6 +86,8 @@ public class EncryptionKeyRingHealthIndicator implements HealthIndicator {
             }
             health.withDetail("identifierIndexes", indexes);
         }
+        // Whether patient lookups read the indexes on this instance, or still compare the columns.
+        health.withDetail("patientSearchReadsIndexes", PatientIndexReads.on());
         return health.withDetail("rings", rings).build();
     }
 }

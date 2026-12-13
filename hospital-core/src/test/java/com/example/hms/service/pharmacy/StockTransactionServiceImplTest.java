@@ -727,8 +727,8 @@ class StockTransactionServiceImplTest {
         }
 
         @Test
-        @DisplayName("QA D2679: the administrator is listed only where no pharmacy colleague can witness, and as the fallback")
-        void administratorIsListedOnlyAsTheFallback() {
+        @DisplayName("QA D2679, CR5: a nurse is listed only where no pharmacy colleague can witness, as the fallback; the administrator never")
+        void clinicianIsListedOnlyAsTheFallbackAndTheAdministratorNever() {
             stubHospitalScope();
             when(roleValidator.getCurrentUserId()).thenReturn(userId);
             com.example.hms.model.Role pharmacist = new com.example.hms.model.Role();
@@ -737,21 +737,31 @@ class StockTransactionServiceImplTest {
             admin.setCode("ROLE_HOSPITAL_ADMIN");
             User colleague = new User();
             colleague.setId(witnessId);
+            com.example.hms.model.Role nurseRole = new com.example.hms.model.Role();
+            nurseRole.setCode("ROLE_NURSE");
             User administrator = new User();
             administrator.setId(UUID.randomUUID());
+            User nurse = new User();
+            nurse.setId(UUID.randomUUID());
 
-            // One pharmacist (the caller) and the administrator: the administrator, flagged as the fallback.
+            // One pharmacist (the caller) and the administrator: nobody. An administrator is never a witness.
             when(assignmentRepository.findStaffRowsByHospitalId(hospitalId)).thenReturn(List.of(
                     assignment(user, pharmacist, true), assignment(administrator, admin, true)));
+            assertThat(service.listWitnessCandidates()).isEmpty();
+
+            // One pharmacist, the administrator and a nurse: the nurse, flagged as the fallback.
+            when(assignmentRepository.findStaffRowsByHospitalId(hospitalId)).thenReturn(List.of(
+                    assignment(user, pharmacist, true), assignment(administrator, admin, true),
+                    assignment(nurse, nurseRole, true)));
             var alone = service.listWitnessCandidates();
-            assertThat(alone).extracting(c -> c.userId()).containsExactly(administrator.getId());
+            assertThat(alone).extracting(c -> c.userId()).containsExactly(nurse.getId());
             assertThat(alone.get(0).fallback()).isTrue();
             assertThat(alone.get(0).confirmationMethod()).isEqualTo(ControlledWitnessConfirmation.METHOD_PASSWORD);
 
-            // A second pharmacist: the colleague, and the administrator is no longer offered.
+            // A second pharmacist: the colleague, and the nurse is no longer offered.
             when(assignmentRepository.findStaffRowsByHospitalId(hospitalId)).thenReturn(List.of(
                     assignment(user, pharmacist, true), assignment(colleague, pharmacist, true),
-                    assignment(administrator, admin, true)));
+                    assignment(administrator, admin, true), assignment(nurse, nurseRole, true)));
             var withColleague = service.listWitnessCandidates();
             assertThat(withColleague).extracting(c -> c.userId()).containsExactly(witnessId);
             assertThat(withColleague.get(0).fallback()).isFalse();

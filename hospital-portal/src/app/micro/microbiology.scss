@@ -252,6 +252,22 @@
   color: var(--text-secondary);
 }
 
+.finalize-blocked {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--danger);
+  border-radius: 8px;
+  color: var(--danger);
+  font-size: 0.82rem;
+
+  .material-symbols-outlined {
+    font-size: 1.1rem;
+  }
+}
+
 .correction-lab-only {
   margin: 0;
   font-size: 0.82rem;

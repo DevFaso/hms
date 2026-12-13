@@ -168,8 +168,9 @@ class MinorDeskPathGuardTest {
 
     private static boolean admitsTheDesk(Method handler) {
         PreAuthorize gate = handler.getAnnotation(PreAuthorize.class);
-        return gate != null && gate.value().contains("'ROLE_RECEPTIONIST'")
-            && gate.value().contains("'ROLE_HOSPITAL_ADMIN'");
+        // r96: a desk write names the roles bare, inside ClinicalActor.actsWithOwnRole (held where the request acts).
+        return gate != null && gate.value().matches(".*'(ROLE_)?RECEPTIONIST'.*")
+            && gate.value().matches(".*'(ROLE_)?HOSPITAL_ADMIN'.*");
     }
 
     /** The main source files that call {@code method}, the declaring (and implementing) files aside. */

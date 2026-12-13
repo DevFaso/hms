@@ -32,7 +32,7 @@ public class CorsConfig {
                 "GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"
         ));
         config.setExposedHeaders(List.of(
-                "Authorization", "Content-Disposition", "X-Records-Withheld"
+                "Authorization", "Content-Disposition", "X-Records-Withheld", "X-Patient-Search"
         ));
         config.setMaxAge(3600L);
 

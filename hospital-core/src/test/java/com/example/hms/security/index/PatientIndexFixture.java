@@ -39,9 +39,10 @@ public final class PatientIndexFixture {
     public UUID patient(String firstName, String middleName, String lastName, String phone, String email) {
         int n = SEQUENCE.incrementAndGet();
         String tag = "idx" + n + "-" + UUID.randomUUID().toString().substring(0, 8);
+        // The account phone must be unique even when a rebuild spans hundreds of rows.
         User user = users.save(User.builder().username(tag).passwordHash("hashed-password")
             .email(tag + "@index.test").firstName("Compte").lastName("Fictif")
-            .phoneNumber("+2265" + String.format("%07d", (n * 7919 + Math.abs(tag.hashCode())) % 10_000_000))
+            .phoneNumber("+2265" + String.format("%07d", n))
             .isActive(true).build());
         userIds.add(user.getId());
         Patient patient = patients.save(Patient.builder().firstName(firstName).middleName(middleName)
@@ -83,6 +84,7 @@ public final class PatientIndexFixture {
             jdbc.update("DELETE FROM clinical.patients WHERE id = ?", id);
         }
         for (UUID id : userIds) {
+            jdbc.update("DELETE FROM \"security\".user_search_tokens WHERE user_id = ?", id);
             jdbc.update("DELETE FROM \"security\".users WHERE id = ?", id);
         }
         patientIds.clear();

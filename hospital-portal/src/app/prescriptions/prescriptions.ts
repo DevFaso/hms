@@ -1,3 +1,4 @@
+import { medicationCatalogLabel } from '../pharmacy/catalog-label';
 import { PharmacyEyebrowComponent } from '../shared/pharmacy-eyebrow/pharmacy-eyebrow.component';
 import { PersonNamePipe } from '../shared/pipes/person-name.pipe';
 import { textMatches, rankPeopleByName } from '../shared/person-search';
@@ -5,6 +6,7 @@ import {
   Component,
   computed,
   DestroyRef,
+  effect,
   ElementRef,
   inject,
   OnInit,
@@ -16,7 +18,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { forkJoin, of, Subject, Subscription } from 'rxjs';
+import { forkJoin, of, Subject, Subscription, timer } from 'rxjs';
 import { catchError, debounceTime, distinctUntilChanged, map, switchMap } from 'rxjs/operators';
 import {
   PrescriptionService,
@@ -39,13 +41,14 @@ import {
   EncounterResponse,
   isClosedEncounterStatus,
 } from '../services/encounter.service';
-import { encounterOptionLabel } from '../shared/encounter-option-label';
+import { encounterOptionLabel, takeRequestedEncounter } from '../shared/encounter-option-label';
 import { allPages, allRows } from '../shared/all-pages';
 import { RangePagerComponent } from '../shared/range-pager/range-pager.component';
 import { frequencyWritten, unTickedFrequencyVerdict } from '../shared/as-needed-frequency';
 import { serverFieldErrors } from '../shared/forms/server-field-errors';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { expandRoleEquivalents, roleSatisfies } from '../core/role-equivalence';
 import { HospitalScopeUrlService } from '../core/hospital-scope-url.service';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
@@ -72,6 +75,7 @@ import { PrintLabelService } from '../services/print-label.service';
 import { ListEscapeDirective } from '../shared/a11y/list-escape.directive';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { CountUnitPipe } from '../shared/pipes/count-unit.pipe';
+import { MedicationRoutePipe } from '../shared/pipes/medication-route.pipe';
 import { PartnerSmsConsentComponent } from '../shared/partner-sms-consent/partner-sms-consent.component';
 import {
   PartnerSmsConsentForm,
@@ -260,6 +264,7 @@ const RX_FREQUENCY_IDS = ['rx-frequency'];
     PrescriptionClarificationComponent,
     RangePagerComponent,
     CountUnitPipe,
+    MedicationRoutePipe,
     PartnerSmsConsentComponent,
   ],
   templateUrl: './prescriptions.html',
@@ -275,6 +280,7 @@ export class PrescriptionsComponent implements OnInit {
   readonly patientEncounters = signal<EncounterResponse[]>([]);
   private readonly toast = inject(ToastService);
   private readonly roleContext = inject(RoleContextService);
+  protected readonly capabilities = inject(ActingCapabilitiesService);
   private readonly route = inject(ActivatedRoute);
   private readonly communityPharmacyService = inject(CommunityPharmacyService);
   private readonly pharmacyService = inject(PharmacyService);
@@ -291,19 +297,43 @@ export class PrescriptionsComponent implements OnInit {
    * prescribing roles (a surgeon or physician holds ROLE_DOCTOR by expansion);
    * DELETE is the super-admin's hard delete.
    */
-  protected readonly canWrite = computed(() =>
-    this.roleContext.hasAnyActiveRole(actionRoles('prescriptionUpdate')),
+  protected readonly canWrite = computed(
+    () =>
+      this.capabilities.canWrite('clinicalWrite') &&
+      this.roleContext.hasAnyActiveRole(actionRoles('prescriptionUpdate')),
   );
   /** QA D611/D677: POST /sign and /cosign admit the doctor only. */
-  protected readonly canSignRole = computed(() =>
-    this.roleContext.hasAnyActiveRole(actionRoles('prescriptionSign')),
+  protected readonly canSignRole = computed(
+    () =>
+      this.capabilities.canWrite('clinicalWrite') &&
+      this.roleContext.hasAnyActiveRole(actionRoles('prescriptionSign')),
   );
-  protected readonly canCosignRole = computed(() =>
-    this.roleContext.hasAnyActiveRole(actionRoles('prescriptionCosign')),
+  protected readonly canCosignRole = computed(
+    () =>
+      this.capabilities.canWrite('clinicalWrite') &&
+      this.roleContext.hasAnyActiveRole(actionRoles('prescriptionCosign')),
   );
   /** QA D677: a refused row action, shown translated inside the page. */
+  private signingScopeVersion = 0;
   readonly actionError = signal('');
-  protected readonly canHardDelete = computed(() => this.roleContext.isSuperAdmin());
+  readonly signedDoseReview = signal<{
+    patientName: string | null;
+    medicationName: string | null;
+    reviewedAt: string;
+    reviewedBy: string | null;
+    reason: string | null;
+    cards: CdsCard[];
+  } | null>(null);
+  /**
+   * The hard delete of a proposal nobody signed is the platform administrator's
+   * own action (DELETE /prescriptions/{id} admits only ROLE_SUPER_ADMIN), not a
+   * clinical write: it does not depend on clinicalWrite (#1613 review).
+   */
+  protected canHardDelete(p: PrescriptionResponse): boolean {
+    return (
+      this.roleContext.isSuperAdmin() && (p.status === 'DRAFT' || p.status === 'PENDING_SIGNATURE')
+    );
+  }
 
   /** Cross-tenant signals — drive the chip + Hospital column toggle. */
   protected readonly isSuperAdmin = this.roleContext.isSuperAdmin;
@@ -370,6 +400,7 @@ export class PrescriptionsComponent implements OnInit {
       this.staffMembers.set([]);
       return;
     }
+    const hospitalId = this.roleContext.effectiveHospitalIdForRequest();
     this.staffService
       .list()
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -378,10 +409,14 @@ export class PrescriptionsComponent implements OnInit {
         // refuses an order written under a colleague's name, nurse or not
         // (QA D84, D176). Offering the whole team only led to that refusal.
         next: (s) => {
+          if (this.roleContext.effectiveHospitalIdForRequest() !== hospitalId) return;
           const me = this.auth.getUserProfile()?.id;
-          this.staffMembers.set(
-            (s ?? []).filter((m) => isClinicalProvider(m) && !!me && m.userId === me),
-          );
+          const own = (s ?? []).filter((m) => isClinicalProvider(m) && !!me && m.userId === me);
+          this.staffMembers.set(own);
+          // The form may already be open when the staff request returns.
+          if (this.showModal() && !this.editing() && !this.form.staffId && own.length === 1) {
+            this.form.staffId = own[0].id;
+          }
         },
         // Said out loud rather than rendered as an empty dropdown: a
         // prescriber who cannot find their own name would otherwise assume
@@ -403,6 +438,7 @@ export class PrescriptionsComponent implements OnInit {
   editing = signal(false);
   saving = signal(false);
   editingId = signal<string | null>(null);
+  private withdrawalSource: { patientId: string; medicationName: string } | null = null;
   form: PrescriptionRequest = this.emptyForm();
   /**
    * QA D1345 (round 30): a create that the server accepted with advisories
@@ -482,6 +518,8 @@ export class PrescriptionsComponent implements OnInit {
     if (params.get('new') === '1') {
       const patientId = params.get('patientId');
       this.openCreate();
+      // QA r97 (R97-05): the visit's detail opens the form on its own visit.
+      this.requestedEncounterId = params.get('encounterId');
       if (patientId) {
         this.form.patientId = patientId;
         this.patientService.list(this.patientSearchHospitalId(), '').subscribe((list) => {
@@ -622,6 +660,7 @@ export class PrescriptionsComponent implements OnInit {
    * read-only, every field; a signed one only to whoever may withdraw it.
    */
   canEditRow(p: PrescriptionResponse): boolean {
+    if (!this.capabilities.canWrite('clinicalWrite')) return false;
     if (isWithdrawnStatus(p.status)) return false;
     // QA D678: a dispensed order is history; every PUT there answers 400.
     if (PrescriptionsComponent.DISPENSED_STATUSES.includes(p.status)) return false;
@@ -714,23 +753,32 @@ export class PrescriptionsComponent implements OnInit {
    * ceiling apply to the order (the server resolves a typed name too).
    */
   readonly catalogOptions = signal<MedicationCatalogItemResponse[]>([]);
+  readonly catalogSearchState = signal<'idle' | 'loading' | 'ready' | 'error'>('idle');
   private readonly catalogSearch$ = new Subject<string>();
 
   initCatalogSearch(): void {
     this.catalogSearch$
       .pipe(
-        debounceTime(250),
         switchMap((q) =>
           q.length < 2
-            ? of([] as MedicationCatalogItemResponse[])
-            : this.pharmacyService.searchMedications(q, 0, 15).pipe(
+            ? of({ items: [] as MedicationCatalogItemResponse[], state: 'idle' as const })
+            : timer(250).pipe(
+                switchMap(() => this.pharmacyService.searchMedications(q, 0, 15)),
                 map((page) => page.content ?? []),
-                catchError(() => of([] as MedicationCatalogItemResponse[])),
+                map((items) => ({ items, state: 'ready' as const })),
+                catchError(() =>
+                  of({ items: [] as MedicationCatalogItemResponse[], state: 'error' as const }),
+                ),
               ),
         ),
         takeUntilDestroyed(this.destroyRef),
       )
-      .subscribe((items) => this.catalogOptions.set(items));
+      .subscribe(({ items, state }) => {
+        this.catalogActiveIndex.set(-1);
+        this.catalogDismissed.set(false);
+        this.catalogOptions.set(items);
+        this.catalogSearchState.set(state);
+      });
   }
 
   /**
@@ -739,25 +787,99 @@ export class PrescriptionsComponent implements OnInit {
    * them perhaps controlled) read apart in the list.
    */
   catalogLabel(item: MedicationCatalogItemResponse): string {
-    const strength = [item.strength, item.strengthUnit].filter((v) => !!v).join(' ');
-    const form = item.form ? this.translate.instant(`PHARMACY.FORM_OPTION.${item.form}`) : '';
-    return [item.nameFr, strength, form].filter((v) => !!v).join(' ');
+    return medicationCatalogLabel(this.translate, item);
+  }
+
+  /** Index of the option the keyboard is on in the medicine list; -1 for none. */
+  readonly catalogActiveIndex = signal(-1);
+
+  /** Escape hides the popup without discarding the results; ArrowDown shows it again. */
+  readonly catalogDismissed = signal(false);
+
+  /** Keep the keyboard's option in view; focus stays on the input. */
+  private readonly scrollActiveCatalogOption = effect(() => {
+    const id = this.catalogActiveOptionId();
+    if (id) document.getElementById(id)?.scrollIntoView?.({ block: 'nearest' });
+  });
+
+  /** The list is shown while there are results, nothing is picked and it was not dismissed. */
+  catalogListOpen(): boolean {
+    return (
+      !this.editingSigned() &&
+      !this.pickedCatalogItem() &&
+      !this.catalogDismissed() &&
+      this.catalogOptions().length > 0
+    );
+  }
+
+  /** The DOM id of the active option, for aria-activedescendant. */
+  catalogActiveOptionId(): string | null {
+    const item = this.catalogListOpen() ? this.catalogOptions()[this.catalogActiveIndex()] : null;
+    return item ? `rx-catalog-option-${item.id}` : null;
+  }
+
+  /** WAI-ARIA combobox keys: arrows move, Enter picks by id, Escape closes. */
+  onCatalogKeydown(event: KeyboardEvent): void {
+    if (event.isComposing) return;
+    if (
+      this.catalogDismissed() &&
+      event.key === 'ArrowDown' &&
+      !this.editingSigned() &&
+      !this.pickedCatalogItem() &&
+      this.catalogOptions().length > 0
+    ) {
+      event.preventDefault();
+      this.catalogDismissed.set(false);
+      this.catalogActiveIndex.set(0);
+      return;
+    }
+    if (!this.catalogListOpen()) return;
+    const count = this.catalogOptions().length;
+    const active = this.catalogActiveIndex();
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      this.catalogActiveIndex.set(active + 1 >= count ? 0 : active + 1);
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      this.catalogActiveIndex.set(active <= 0 ? count - 1 : active - 1);
+    } else if (event.key === 'Enter' && active >= 0) {
+      event.preventDefault();
+      this.selectCatalogItem(this.catalogOptions()[active].id);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      this.catalogActiveIndex.set(-1);
+      this.catalogDismissed.set(true);
+    }
   }
 
   /** The picked catalogue item, when the field holds one option's text exactly. */
   readonly pickedCatalogItem = signal<MedicationCatalogItemResponse | null>(null);
 
+  /** A visible catalogue result carries its own ID even when labels collide. */
+  selectCatalogItem(id: string): void {
+    const picked = this.catalogOptions().find((item) => item.id === id);
+    if (!picked || this.editingSigned()) return;
+    this.form.medicationName = this.catalogLabel(picked);
+    this.form.medicationCatalogItemId = picked.id;
+    this.editingControlled.set(false);
+    this.pickedCatalogItem.set(picked);
+    this.catalogActiveIndex.set(-1);
+    this.catalogOptions.set([]);
+    this.catalogSearch$.next('');
+  }
+
   onMedicationNameChange(value: string): void {
     this.form.medicationName = value;
-    // QA D2926 (r66): another drug is typed: the pick (and the server) say whether it is controlled.
+    // Cancel in-flight searches and remove stale choices at the keystroke, before the debounce.
     this.editingControlled.set(false);
-    // Review of #975: two options reading the same must not resolve to the
-    // first one's id; the server then resolves (or refuses) the typed name.
-    const matches = this.catalogOptions().filter((o) => this.catalogLabel(o) === value);
-    const picked = matches.length === 1 ? matches[0] : null;
-    this.pickedCatalogItem.set(picked);
-    this.form.medicationCatalogItemId = picked ? picked.id : null;
-    if (!picked) this.catalogSearch$.next((value ?? '').trim());
+    this.pickedCatalogItem.set(null);
+    this.form.medicationCatalogItemId = null;
+    this.catalogActiveIndex.set(-1);
+    this.catalogDismissed.set(false);
+    this.catalogOptions.set([]);
+    const query = (value ?? '').trim();
+    this.catalogSearchState.set(query.length >= 2 ? 'loading' : 'idle');
+    this.catalogSearch$.next(query);
   }
 
   initPatientSearch(): void {
@@ -791,6 +913,7 @@ export class PrescriptionsComponent implements OnInit {
   }
 
   selectPatient(p: PatientResponse): void {
+    if (this.form.patientId !== p.id) this.form.encounterId = undefined;
     this.selectedPatient.set(p);
     this.form.patientId = p.id;
     this.patientDropdownOpen.set(false);
@@ -799,6 +922,7 @@ export class PrescriptionsComponent implements OnInit {
   }
 
   clearPatient(): void {
+    this.encounterRequestId++;
     this.selectedPatient.set(null);
     this.form.patientId = '';
     this.patientQuery.set('');
@@ -806,23 +930,50 @@ export class PrescriptionsComponent implements OnInit {
     this.patientEncounters.set([]);
   }
 
+  /** QA r97 (R97-05): the visit `?encounterId=` asked for, until the patient's visits are read. */
+  private requestedEncounterId: string | null = null;
+
   /** QA D177: the encounters a prescription may be linked to, newest first. */
+  private encounterRequestId = 0;
+
   private loadPatientEncounters(patientId: string): void {
+    const requestId = ++this.encounterRequestId;
     this.patientEncounters.set([]);
-    const hospitalId = this.roleContext.activeHospitalId ?? undefined;
+    const hospitalId = this.roleContext.effectiveHospitalIdForRequest() ?? undefined;
     this.encounterService.list({ patientId, hospitalId }).subscribe({
       next: (list) => {
-        if (this.form.patientId !== patientId) return;
-        this.patientEncounters.set(
+        if (
+          this.encounterRequestId !== requestId ||
+          this.form.patientId !== patientId ||
+          (this.roleContext.effectiveHospitalIdForRequest() ?? undefined) !== hospitalId
+        )
+          return;
+        const open =
           // QA D739 (r10 re-test 3): a completed or cancelled encounter
           // cannot take a new order (the server refuses it), so it is not
           // offered. An edit keeps its own encounter as "linked encounter".
           list
             .filter((e) => !isClosedEncounterStatus(e.status))
-            .sort((a, b) => (b.encounterDate ?? '').localeCompare(a.encounterDate ?? '')),
-        );
+            .sort((a, b) => (b.encounterDate ?? '').localeCompare(a.encounterDate ?? ''));
+        this.patientEncounters.set(open);
+        // QA r97 (R97-05): the visit the link named is chosen first, once, when the patient has it open.
+        const requested = takeRequestedEncounter(this.requestedEncounterId, open);
+        this.requestedEncounterId = null;
+        if (requested) this.form.encounterId = requested;
+        // Do not guess between concurrent visits or overwrite an explicit selection.
+        if (!this.editing() && !this.form.encounterId && open.length === 1) {
+          this.form.encounterId = open[0].id;
+        }
       },
-      error: () => this.patientEncounters.set([]),
+      error: () => {
+        if (
+          this.encounterRequestId === requestId &&
+          this.form.patientId === patientId &&
+          (this.roleContext.effectiveHospitalIdForRequest() ?? undefined) === hospitalId
+        ) {
+          this.patientEncounters.set([]);
+        }
+      },
     });
   }
 
@@ -859,6 +1010,7 @@ export class PrescriptionsComponent implements OnInit {
   }
 
   openCreate(): void {
+    this.encounterRequestId++;
     this.resetWordingAnswer();
     this.frequencyBeforeEdit = undefined;
     this.frequencyStored = '';
@@ -870,6 +1022,7 @@ export class PrescriptionsComponent implements OnInit {
     this.form.staffId = this.ownPrescriberStaffId();
     this.editing.set(false);
     this.editingId.set(null);
+    this.withdrawalSource = null;
     this.editingWithdrawn.set(false);
     this.editingSigned.set(false);
     this.editingClarification.set(false);
@@ -925,6 +1078,10 @@ export class PrescriptionsComponent implements OnInit {
     if (p.patientId) this.loadPatientEncounters(p.patientId);
     this.editing.set(true);
     this.editingId.set(p.id);
+    this.withdrawalSource = {
+      patientId: p.patientId ?? '',
+      medicationName: p.medicationName ?? '',
+    };
     this.editingWithdrawn.set(isWithdrawnStatus(p.status));
     const signed = p.status === 'SIGNED';
     this.editingSigned.set(signed);
@@ -954,6 +1111,36 @@ export class PrescriptionsComponent implements OnInit {
     );
   }
 
+  isWithdrawing(): boolean {
+    return this.editing() && isWithdrawnStatus(this.form.status);
+  }
+
+  private saveWithdrawal(): void {
+    if (this.saving() || !this.withdrawalSource || !this.editingId()) return;
+    const body: PrescriptionRequest = {
+      patientId: this.withdrawalSource.patientId,
+      medicationName: this.withdrawalSource.medicationName,
+      status: this.form.status,
+      withdrawalReason: this.form.withdrawalReason,
+    };
+    this.saving.set(true);
+    this.prescriptionService.update(this.editingId()!, body).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.toast.success(this.translate.instant('PRESCRIPTIONS.TOAST.UPDATED'));
+        this.load();
+        this.closeModal();
+      },
+      error: (err: unknown) => {
+        this.saving.set(false);
+        const reason =
+          this.extractErrorMessage(err) || this.refusalText(err, 'PRESCRIPTIONS.TOAST.SAVE_FAILED');
+        this.formError.set(reason);
+        this.toast.error(reason);
+      },
+    });
+  }
+
   /** QA D660: what the Save button waits for on a signed prescription. */
   signedWithdrawalIncomplete(): boolean {
     if (this.editingClarification()) {
@@ -974,14 +1161,11 @@ export class PrescriptionsComponent implements OnInit {
     this.resetCatalogPick();
   }
 
-  /**
-   * Review of #975: the previous form's catalogue pick (and its "controlled"
-   * hint) is not carried into the next order opened. The options stay: the
-   * search skips a repeated query, so clearing them would leave a re-typed
-   * name with nothing to pick.
-   */
+  /** Drop the old form's pick, visible options and pending searches. */
   private resetCatalogPick(): void {
     this.pickedCatalogItem.set(null);
+    this.catalogOptions.set([]);
+    this.catalogSearch$.next('');
   }
 
   /**
@@ -1094,6 +1278,10 @@ export class PrescriptionsComponent implements OnInit {
     // QA D1345: a created order is never posted again from the same dialog.
     if (this.createdWithAdvisories()) return;
     this.formError.set('');
+    if (this.isWithdrawing() && this.withdrawalSource) {
+      this.saveWithdrawal();
+      return;
+    }
     if (this.frequencyMissing()) {
       const message = this.translate.instant('PRESCRIPTIONS.FREQUENCY_REQUIRED');
       refuseFields(this.host.nativeElement, RX_FREQUENCY_IDS, RX_FREQUENCY_IDS, message);
@@ -1263,6 +1451,7 @@ export class PrescriptionsComponent implements OnInit {
   }
 
   confirmDelete(p: PrescriptionResponse): void {
+    if (!this.canHardDelete(p)) return;
     this.deletingRx.set(p);
     this.showDeleteConfirm.set(true);
   }
@@ -1271,8 +1460,10 @@ export class PrescriptionsComponent implements OnInit {
     this.deletingRx.set(null);
   }
   executeDelete(): void {
+    const target = this.deletingRx();
+    if (!target || !this.canHardDelete(target)) return;
     this.deleting.set(true);
-    this.prescriptionService.delete(this.deletingRx()!.id).subscribe({
+    this.prescriptionService.delete(target.id).subscribe({
       next: () => {
         this.toast.success(this.translate.instant('PRESCRIPTIONS.TOAST.DELETED'));
         this.cancelDelete();
@@ -1312,6 +1503,7 @@ export class PrescriptionsComponent implements OnInit {
    * TRANSMISSION_FAILED is the retry: the last SMS never reached a pharmacy.
    */
   canDispatchSms(p: PrescriptionResponse): boolean {
+    if (!this.capabilities.canWrite('clinicalWrite')) return false;
     return (
       p.status === 'SIGNED' ||
       p.status === 'TRANSMITTED' ||
@@ -1385,6 +1577,7 @@ export class PrescriptionsComponent implements OnInit {
    */
   canPharmacistVerify(p: PrescriptionResponse): boolean {
     return (
+      this.capabilities.canWrite('clinicalWrite') &&
       !!p.requiresPharmacistVerification &&
       !p.pharmacistVerifiedAt &&
       (p.status === 'SIGNED' || p.status === 'TRANSMITTED') &&
@@ -1412,6 +1605,7 @@ export class PrescriptionsComponent implements OnInit {
    * never to its own prescriber (the server refuses that too, with a reason).
    */
   canRecordDoseReview(p: PrescriptionResponse): boolean {
+    if (!this.capabilities.canWrite('clinicalWrite')) return false;
     if (!this.awaitsDoseReview(p)) return false;
     const own = this.ownPrescriberStaffId();
     if (own && p.staffId === own) return false;
@@ -1702,18 +1896,44 @@ export class PrescriptionsComponent implements OnInit {
 
   private doSign(p: PrescriptionResponse, body?: SignPrescriptionBody): void {
     this.actionError.set('');
+    this.signedDoseReview.set(null);
+    const scopeVersion = this.signingScopeVersion;
     this.signingId.set(p.id);
     const signed$ = body
       ? this.prescriptionService.sign(p.id, body)
       : this.prescriptionService.sign(p.id);
     signed$.subscribe({
       next: (signed) => {
+        if (scopeVersion !== this.signingScopeVersion) {
+          this.signingId.set(null);
+          return;
+        }
         this.toast.success(this.translate.instant('PRESCRIPTIONS.TOAST.SIGNED'));
         this.closeSignReauth();
         // QA D793: the signature repeats the non-blocking advisories (a
         // beta-lactam cross-reactivity), already in the reader's language.
+        const reviewedCards = signed?.pediatricDoseReviewedAt
+          ? (signed.cdsAdvisories ?? []).filter(
+              (card) =>
+                card.reviewRequired === true &&
+                card.indicator === 'warning' &&
+                !card.hardStop &&
+                !card.reasonAtSignature,
+            )
+          : [];
+        if (signed?.pediatricDoseReviewedAt && reviewedCards.length > 0) {
+          this.signedDoseReview.set({
+            patientName: signed.patientFullName?.trim() || null,
+            medicationName:
+              signed.medicationDisplayName?.trim() || signed.medicationName?.trim() || null,
+            reviewedAt: signed.pediatricDoseReviewedAt,
+            reviewedBy: signed.pediatricDoseReviewedByName ?? null,
+            reason: signed.pediatricDoseReviewReason ?? null,
+            cards: reviewedCards,
+          });
+        }
         for (const card of signed?.cdsAdvisories ?? []) {
-          if (card.indicator !== 'info') {
+          if (card.indicator !== 'info' && !reviewedCards.includes(card)) {
             this.toast.warning(card.summary);
           }
         }
@@ -1721,6 +1941,10 @@ export class PrescriptionsComponent implements OnInit {
         this.load();
       },
       error: (err: unknown) => {
+        if (scopeVersion !== this.signingScopeVersion) {
+          this.signingId.set(null);
+          return;
+        }
         // The backend refuses for reasons the user needs to see verbatim — not
         // your prescription, controlled substance missing two-factor, co-sign
         // outstanding. Collapsing those into one generic string would leave a
@@ -1780,6 +2004,8 @@ export class PrescriptionsComponent implements OnInit {
    * because nothing re-asked.
    */
   onScopeChange(_hospitalId: string | null): void {
+    this.signingScopeVersion++;
+    this.signedDoseReview.set(null);
     this.searchPatient = null;
     this.listPage.set(0);
     // Never another hospital's rows under the new chip, even while it reads or if it fails.
@@ -1853,6 +2079,8 @@ export class PrescriptionsComponent implements OnInit {
   }
 
   load(): void {
+    // Opening the page, Refresh and Retry also re-ask for the write capabilities after a failed load.
+    this.capabilities.refresh();
     this.loadCounts();
     this.loadRows();
   }
@@ -2723,6 +2951,7 @@ export class PrescriptionsComponent implements OnInit {
   }
 
   openDispatchModal(p: PrescriptionResponse): void {
+    if (!this.canDispatchSms(p)) return;
     this.dispatchTarget.set(p);
     this.dispatchPharmacyId = '';
     this.dispatchNote = '';
@@ -2747,6 +2976,7 @@ export class PrescriptionsComponent implements OnInit {
     const target = this.dispatchTarget();
     if (
       !target ||
+      !this.canDispatchSms(target) ||
       !this.dispatchPharmacyId ||
       !this.dispatchConsentComplete() ||
       this.dispatching()

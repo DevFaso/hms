@@ -190,9 +190,44 @@ class EncounterAutoCompletionServiceTest {
         assertThat(oldConsult.getStatus()).isEqualTo(EncounterStatus.IN_PROGRESS);
         assertThat(stay.getStatus()).isEqualTo(EncounterStatus.IN_PROGRESS);
         verify(encounterRepository).saveAll(List.of(ed, consult));
+        // QA R97-31 (V675): the admission records the visit it ended (the latest begun) as the one it came from;
+        // a visit it did not end is never linked.
+        assertThat(admission.getOriginatingEncounterId()).isEqualTo(consult.getId());
         // QA D972 (round 18): the visits that led to the stay are billed like a checkout.
         verify(eventPublisher, times(2))
                 .publishEvent(org.mockito.ArgumentMatchers.any(com.example.hms.event.EncounterCheckedOutEvent.class));
+    }
+
+    @Test
+    void r97_31_anAdmissionThatEndedNoVisitHasNoOriginatingVisitAndALinkIsNeverReplaced() {
+        java.time.LocalDateTime admittedAt = java.time.LocalDateTime.of(2026, 12, 12, 16, 11);
+        com.example.hms.model.Admission admission = new com.example.hms.model.Admission();
+        admission.setId(admissionId);
+        admission.setAdmissionDateTime(admittedAt);
+        com.example.hms.model.Patient patient = new com.example.hms.model.Patient();
+        patient.setId(UUID.randomUUID());
+        admission.setPatient(patient);
+        com.example.hms.model.Hospital hospital = new com.example.hms.model.Hospital();
+        hospital.setId(UUID.randomUUID());
+        admission.setHospital(hospital);
+        // A visit already checked out is not among the open visits the admission ends: a direct admission.
+        when(encounterRepository.findByPatient_IdAndHospital_IdAndStatusNotIn(
+                eq(patient.getId()), eq(hospital.getId()), anyCollection()))
+                .thenReturn(List.of());
+
+        service.completeVisitsThatLedToAdmission(admission);
+        assertThat(admission.getOriginatingEncounterId()).isNull();
+
+        // The discharge calls again (QA D760): a visit it ends then does not replace the link the admission made.
+        UUID first = UUID.randomUUID();
+        admission.setOriginatingEncounterId(first);
+        Encounter late = visit(com.example.hms.enums.EncounterType.CONSULTATION, admittedAt.minusHours(1));
+        when(encounterRepository.findByPatient_IdAndHospital_IdAndStatusNotIn(
+                eq(patient.getId()), eq(hospital.getId()), anyCollection()))
+                .thenReturn(List.of(late));
+
+        service.completeVisitsThatLedToAdmission(admission);
+        assertThat(admission.getOriginatingEncounterId()).isEqualTo(first);
     }
 
     @Test

@@ -98,7 +98,12 @@ import { AuthService } from '../auth/auth.service';
 import { TriageFormComponent } from './triage-form/triage-form.component';
 import { NursingIntakeFormComponent } from './nursing-intake-form/nursing-intake-form.component';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
-import { WitnessPickerComponent } from './witness-picker/witness-picker.component';
+import {
+  ControlledDoseWaste,
+  WitnessPickerComponent,
+  wasteBlocksDose,
+  wasteFields,
+} from './witness-picker/witness-picker.component';
 import { CdsCardListComponent } from '../shared/cds-card/cds-card.component';
 import { CdsCard } from '../shared/cds-card/cds-card.model';
 import { MedicationRoutePipe } from '../shared/pipes/medication-route.pipe';
@@ -133,6 +138,7 @@ import { AllergyReviewStateComponent } from '../shared/allergy-acknowledgement/a
 import type { AllergyReviewState } from '../shared/allergy-acknowledgement/allergy-acknowledgement';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { PatientSafetyHeaderComponent } from '../shared/patient-safety-header/patient-safety-header.component';
+import { hospitalNow } from '../shared/hospital-clock';
 type FilterMode = 'me' | 'unit' | 'all';
 type SectionType =
   | 'vitals'
@@ -547,7 +553,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
           this.nursingTasks.set(results.nursingTasks ?? []);
           this.inboxItems.set(results.inboxItems ?? []);
           this.inboxUnreadCount.set((results.inboxItems ?? []).filter((i) => !i.read).length);
-          if (!vitalsFailed && !medicationsFailed) this.lastRefreshed.set(new Date());
+          if (!vitalsFailed && !medicationsFailed) this.lastRefreshed.set(hospitalNow());
         }),
       ),
     ).pipe(map(() => void 0));
@@ -637,7 +643,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
         this.workboard.set(results.workboard ?? []);
         if (results.flowBoard) this.flowBoard.set(results.flowBoard);
         this.pendingAdmissions.set(results.pendingAdmissions ?? []);
-        this.lastRefreshed.set(new Date());
+        this.lastRefreshed.set(hospitalNow());
       }),
       map(() => void 0),
     );
@@ -726,6 +732,8 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     this.reasonPrompt.set({ taskId, action: 'GIVEN' });
     this.reasonText.set('');
     this.witnessUserId.set(null);
+    this.witnessConfirmed.set(false);
+    this.doseWaste.set(null);
   }
 
   /**
@@ -794,6 +802,12 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
 
   /** QA D922: the second clinician who witnesses a controlled dose given from this table. */
   readonly witnessUserId = signal<string | null>(null);
+  /** QA R97-28: the witness picked has confirmed themselves, and the confirmation still stands. */
+  readonly witnessConfirmed = signal(false);
+  /** QA R97-28: the quantity drawn and the quantity discarded for a controlled dose. */
+  readonly doseWaste = signal<ControlledDoseWaste | null>(null);
+  /** A quantity field of the witness block holds something that is not a number: the dose is not sent. */
+  readonly wasteNotANumber = computed(() => wasteBlocksDose(this.doseWaste()));
 
   /** QA D922: the prompt is giving a controlled drug, so a witness is asked for. */
   promptNeedsWitness(): boolean {
@@ -804,7 +818,11 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
 
   confirmHoldRefuse(): void {
     if (!this.canDocumentCare()) return;
-    refuseFields(this.host.nativeElement, [], ['mar-reason-input', 'mar-witness']);
+    refuseFields(
+      this.host.nativeElement,
+      [],
+      ['mar-reason-input', 'mar-witness', 'mar-witness-secret'],
+    );
     const prompt = this.reasonPrompt();
     if (!prompt) return;
     const reason = this.reasonText().trim();
@@ -828,13 +846,37 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
       this.toast.error(this.translate.instant('NURSE.WITNESS.REQUIRED'));
       return;
     }
+    // QA R97-28: picked is not witnessed; the witness confirms themselves under the list.
+    if (this.promptNeedsWitness() && !this.witnessConfirmed()) {
+      refuseFields(
+        this.host.nativeElement,
+        ['mar-witness-secret'],
+        ['mar-witness-secret'],
+        this.translate.instant('NURSE.WITNESS.CONFIRM_REQUIRED'),
+      );
+      this.toast.error(this.translate.instant('NURSE.WITNESS.CONFIRM_REQUIRED'));
+      return;
+    }
+    // A quantity field that is not a number is never sent as "nothing stated".
+    if (this.promptNeedsWitness() && wasteBlocksDose(this.doseWaste())) {
+      refuseFields(
+        this.host.nativeElement,
+        ['mar-witness-drawn', 'mar-witness-waste'],
+        ['mar-witness-drawn', 'mar-witness-waste'],
+        this.translate.instant('NURSE.WITNESS.QUANTITY_INVALID'),
+      );
+      this.toast.error(this.translate.instant('NURSE.WITNESS.QUANTITY_INVALID'));
+      return;
+    }
     const witness = this.witnessUserId();
     const payload: MedicationAdministrationRequest =
       prompt.action === 'GIVEN'
         ? {
             status: 'GIVEN',
             overrideReason: reason,
-            ...(this.promptNeedsWitness() && witness ? { witnessUserId: witness } : {}),
+            ...(this.promptNeedsWitness() && witness
+              ? { witnessUserId: witness, ...wasteFields(this.doseWaste()) }
+              : {}),
           }
         : { status: prompt.action, note: reason };
     this.sendAdministration(prompt, payload);
@@ -990,6 +1032,8 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     this.reasonPrompt.set(null);
     this.reasonText.set('');
     this.witnessUserId.set(null);
+    this.witnessConfirmed.set(false);
+    this.doseWaste.set(null);
   }
 
   /* ── QA D6008: opened from the patient record ───────────── */

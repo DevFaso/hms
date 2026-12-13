@@ -12,9 +12,11 @@ import { OfflineDispenseQueueService } from './offline-dispense-queue.service';
 import { By } from '@angular/platform-browser';
 import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
 import { RoleContextService } from '../core/role-context.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { HttpTestingController } from '@angular/common/http/testing';
 import { BillingDeferralService } from '../services/billing-deferral.service';
 import { PrescriptionClarificationComponent } from '../shared/prescription-clarification/prescription-clarification.component';
+import { expectReadableSeparator } from '../testing/readable-separators';
 
 describe('DispensingComponent', () => {
   let component: DispensingComponent;
@@ -194,6 +196,10 @@ describe('DispensingComponent', () => {
     await TestBed.configureTestingModule({
       imports: [DispensingComponent, TranslateModule.forRoot()],
       providers: [
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: PharmacyService, useValue: pharmacySvc },
@@ -213,6 +219,22 @@ describe('DispensingComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('re-asks for the write capabilities when the pharmacies load', () => {
+    const refresh = spyOn(TestBed.inject(ActingCapabilitiesService), 'refresh');
+    component['loadPharmacies']();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes the dispense form and refuses submission when the hospital denies dispensing', () => {
+    component.showForm.set(true);
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+    fixture.detectChanges();
+    expect(component.canAct).toBeFalse();
+    expect(fixture.nativeElement.querySelector('[data-testid="dispense-form"]')).toBeNull();
+    component.submitDispense();
+    expect(pharmacySvc.createDispense).not.toHaveBeenCalled();
   });
 
   it('shows a hint instead of a blank selector when no pharmacy exists (QA D59)', () => {
@@ -1156,6 +1178,12 @@ describe('DispensingComponent', () => {
     expect(byTestId('ready-substitution')).toBeNull();
   });
 
+  it('separates the prepared status from its ready-since note', () => {
+    showQueue([preparedRow]);
+    const badge = byTestId('rx-ready-rx-ready')!;
+    expectReadableSeparator(badge, badge.parentElement?.querySelector('.refill-note') ?? null);
+  });
+
   it('hands over with the optional wristband scan', () => {
     pharmacySvc.handOver.and.returnValue(
       of({ data: { id: 'd-ready', status: 'COMPLETED' } } as any),
@@ -1310,6 +1338,50 @@ describe('DispensingComponent', () => {
     expect(el.querySelector('[data-testid="deferral-choice"]')).not.toBeNull();
     expect(el.querySelector('[data-testid="hand-over-payment-status"]')).toBeNull();
     expect(el.querySelector('[data-testid="hand-over-due"]')).not.toBeNull();
+  });
+
+  it('QA R97-15: an insured fill whose patient share is paid offers no deferral and creates the claim', () => {
+    const el = readPaymentStatus({
+      paid: 250,
+      claimed: 0,
+      due: 0,
+      status: 'COVERED',
+      insurerShare: 750,
+      patientShare: 250,
+      patientDue: 0,
+      insurerClaimMissing: true,
+      patientId: 'p-1',
+      hospitalId: 'h-1',
+    });
+    expect(el.querySelector('[data-testid="deferral-choice"]')).toBeNull();
+    expect(el.querySelector('[data-testid="hand-over-insurer-to-claim"]')).not.toBeNull();
+    const create = el.querySelector<HTMLButtonElement>('[data-testid="hand-over-create-claim"]')!;
+    pharmacySvc.createClaim = jasmine
+      .createSpy('createClaim')
+      .and.returnValue(of({ data: { id: 'c-1' } } as never));
+    create.click();
+    expect(pharmacySvc.createClaim).toHaveBeenCalledOnceWith({
+      dispenseId: 'd-ready',
+      patientId: 'p-1',
+      hospitalId: 'h-1',
+    });
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="hand-over-create-claim"]')).toBeNull();
+    expect(el.querySelector('[data-testid="hand-over-claim-created"]')).not.toBeNull();
+  });
+
+  it('QA R97-15: a fill whose claim already exists offers no second one', () => {
+    const el = readPaymentStatus({
+      paid: 250,
+      claimed: 0,
+      due: 0,
+      status: 'COVERED',
+      insurerShare: 750,
+      patientShare: 250,
+      patientDue: 0,
+      insurerClaimMissing: false,
+    });
+    expect(el.querySelector('[data-testid="hand-over-create-claim"]')).toBeNull();
   });
 
   it('QA D2930: a paid fill keeps its status line, and offers no basis to choose', () => {
@@ -1691,6 +1763,10 @@ describe('DispensingComponent — refill context on the work queue', () => {
     await TestBed.configureTestingModule({
       imports: [DispensingComponent, TranslateModule.forRoot()],
       providers: [
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: PharmacyService, useValue: pharmacySvc },
@@ -1857,6 +1933,10 @@ describe('DispensingComponent — clarification control on the work queue', () =
     await TestBed.configureTestingModule({
       imports: [DispensingComponent, TranslateModule.forRoot()],
       providers: [
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: PharmacyService, useValue: pharmacySvc },
@@ -2117,6 +2197,10 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
     await TestBed.configureTestingModule({
       imports: [DispensingComponent, TranslateModule.forRoot()],
       providers: [
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: PharmacyService, useValue: pharmacySvc },

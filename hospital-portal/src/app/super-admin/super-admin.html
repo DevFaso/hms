@@ -12,6 +12,7 @@
           {{ 'SUPER_ADMIN.AS_OF' | translate }} {{ generatedAt() | serverTime | dateTime }}
         </span>
       }
+      <app-time-zone-note />
       <button type="button" class="refresh-button" (click)="loadAll()" [disabled]="loading()">
         <span class="material-symbols-outlined" aria-hidden="true">refresh</span>
         {{ 'COMMON.REFRESH' | translate }}

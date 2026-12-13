@@ -80,6 +80,10 @@ class PatientAddressHistoryHookTest {
         PatientAddressHistoryRecorder recorder = new PatientAddressHistoryRecorder(
             addressHistoryRepository, mock(RoleValidator.class), mock(AuditEventLogService.class));
         ReflectionTestUtils.setField(patientService, "addressHistoryRecorder", recorder);
+        // D-SMS-1: the full replace writes the primary phone through its one writer.
+        ReflectionTestUtils.setField(patientService, "primaryPhone", new PatientPrimaryPhoneService(
+            userRepository, patientRepository, mock(PatientAccountLinkGuard.class),
+            mock(PhoneVerificationService.class), mock(AuditEventLogService.class), mock(RoleValidator.class)));
 
         patientId = UUID.randomUUID();
         hospitalId = UUID.randomUUID();

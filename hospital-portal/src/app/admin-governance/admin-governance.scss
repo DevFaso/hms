@@ -578,15 +578,28 @@
   }
 }
 
+// The list scrolls inside the dialog: its height is a whole number of rows (plus gaps and
+// padding) and scrolling settles on a row's top edge, so no row of checkboxes is cut in half.
 .checkbox-grid {
+  --check-row: 1.75rem;
+  --check-gap: 0.5rem;
+  --check-pad: 0.6rem;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 0.25rem 1rem;
-  max-height: 220px;
+  grid-auto-rows: minmax(var(--check-row), auto);
+  gap: var(--check-gap) 1rem;
+  max-height: calc(var(--check-pad) * 2 + var(--check-row) * 6 + var(--check-gap) * 5);
   overflow-y: auto;
+  scroll-snap-type: y proximity;
+  scroll-padding-block: var(--check-pad);
   border: 1px solid #e2e8f0;
   border-radius: 8px;
-  padding: 0.6rem;
+  padding: var(--check-pad);
+
+  .check-field {
+    margin-bottom: 0;
+    scroll-snap-align: start;
+  }
 }
 
 .form-static {

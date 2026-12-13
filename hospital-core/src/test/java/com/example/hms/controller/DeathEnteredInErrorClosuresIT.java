@@ -203,8 +203,15 @@ class DeathEnteredInErrorClosuresIT extends BaseIT {
         assertThat(admissionRepository.findById(stay.getId()).orElseThrow().getStatus()).isEqualTo(AdmissionStatus.DECEASED);
         LocalDateTime closedAt = deathRecordRepository.findById(recordId).orElseThrow().getCreatedAt();
 
+        // Finding MO3: an administrator alone cannot withdraw a death; a physician of the hospital does.
         mockMvc.perform(post(API + "/mortality/deaths/{id}/entered-in-error", recordId).contextPath(API)
                 .with(as(adminUser, ROLE_HOSPITAL_ADMIN))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Mauvais patient\"}"))
+            .andExpect(status().isForbidden());
+        assertThat(patientRepository.findById(patient.getId()).orElseThrow().isDeceased()).isTrue();
+
+        mockMvc.perform(post(API + "/mortality/deaths/{id}/entered-in-error", recordId).contextPath(API)
+                .with(as(doctorUser, ROLE_DOCTOR))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Mauvais patient\"}"))
             .andExpect(status().isOk());
 

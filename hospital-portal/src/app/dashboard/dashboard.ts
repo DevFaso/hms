@@ -6,7 +6,7 @@ import { PortalWriteDirective } from '../patient-portal/portal-write.directive';
 import { ElapsedPipe } from '../shared/pipes/elapsed.pipe';
 import { LabValuePipe, LabRangePipe } from '../shared/pipes/lab-value.pipe';
 import { DayMonthPipe } from '../shared/pipes/day-month.pipe';
-import { PersonNamePipe } from '../shared/pipes/person-name.pipe';
+import { PersonNamePipe, personName } from '../shared/pipes/person-name.pipe';
 import { currentMedications } from '../patient-portal/current-medications';
 import {
   ChangeDetectionStrategy,
@@ -74,7 +74,7 @@ import {
 } from '../services/patient-portal.service';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { LabCorrectionBadgeComponent } from '../lab/shared/lab-correction-badge.component';
-import { Subscription } from 'rxjs';
+import { forkJoin, Subscription } from 'rxjs';
 import { debounceTime } from 'rxjs/operators';
 import { PatientTrackerWsService } from '../services/patient-tracker-ws.service';
 import { DoctorWorklistComponent } from './doctor-worklist/doctor-worklist';
@@ -84,12 +84,12 @@ import { PatientSnapshotDrawerComponent } from './patient-snapshot-drawer/patien
 import { InBasketPanelComponent } from './in-basket-panel/in-basket-panel';
 import { UrgentAlertsBannerComponent } from '../shared/urgent-alerts/urgent-alerts-banner.component';
 import { UrgentAlertsService } from '../services/urgent-alerts.service';
-import { EncounterService } from '../services/encounter.service';
+import { EncounterService, EncounterResponse } from '../services/encounter.service';
 import { InventoryItemResponse, PharmacyService } from '../services/pharmacy.service';
 import { countUnit } from '../shared/pipes/count-unit.pipe';
 import { PluralKeyPipe } from '../shared/i18n/plural-key';
 import { RefillApprovalService } from '../services/refill-approval.service';
-import { ImagingService } from '../services/imaging.service';
+import { ImagingService, type ImagingOrderResponse } from '../services/imaging.service';
 import { LabService } from '../services/lab.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ToastService } from '../core/toast.service';
@@ -111,6 +111,7 @@ import { ClockTimePipe } from '../shared/pipes/clock-time.pipe';
 import { MeasurePipe } from '../shared/pipes/measure.pipe';
 import { patientSearchState } from '../shared/patient-search-handoff';
 import { countLabOrdersIn, isOpenLabOrderState } from '../lab/shared/lab-order-state';
+import { inHospitalZone } from '../shared/hospital-clock';
 // ── Local interfaces ────────────────────────────────────────────────────────
 
 interface QuickAction {
@@ -427,6 +428,11 @@ export class DashboardComponent implements OnInit, OnDestroy {
   });
   refillPendingCount = signal<number | null>(null);
   pharmacyClaimsCount = signal<number | null>(null);
+  isImagingTechnician = computed(() => this.auth.hasAnyRole(['ROLE_IMAGING_TECHNICIAN']));
+  imagingTechnicianOrders = signal<ImagingOrderResponse[]>([]);
+  imagingTechnicianLoading = signal(false);
+  imagingTechnicianError = signal(false);
+  private imagingTechnicianRequest = 0;
   imagingPendingCount = signal<number | null>(null);
   imagingAwaitingReportCount = signal<number | null>(null);
 
@@ -583,6 +589,24 @@ export class DashboardComponent implements OnInit, OnDestroy {
   // ────────────────────────────────────────────────────────────
   // COMPUTED — DERIVED STATE
   // ────────────────────────────────────────────────────────────
+
+  readonly walkIns = signal<EncounterResponse[]>([]);
+  readonly walkInsError = signal(false);
+  readonly walkInsLoading = signal(false);
+  private walkInsRequest = 0;
+  private appointmentRequest = 0;
+  readonly appointmentsError = signal(false);
+  readonly appointmentsLoading = signal(false);
+  readonly nurseQueueUnavailable = computed(
+    () =>
+      this.walkInsLoading() ||
+      this.walkInsError() ||
+      this.appointmentsLoading() ||
+      this.appointmentsError(),
+  );
+  readonly patientsTodayCount = computed(
+    () => this.todayAppointments().length + this.walkIns().length,
+  );
 
   scheduleSlots = computed<ScheduleSlot[]>(() => {
     const now = new Date();
@@ -2448,6 +2472,17 @@ export class DashboardComponent implements OnInit, OnDestroy {
   private onHospitalScopeChanged(): void {
     // Invalidate any read in flight: a response issued under the old scope
     // must not write its rows in after the switch.
+    this.walkInsRequest++;
+    this.appointmentRequest++;
+    this.appointmentsError.set(false);
+    this.appointmentsLoading.set(false);
+    this.walkIns.set([]);
+    this.walkInsError.set(false);
+    this.walkInsLoading.set(false);
+    this.imagingTechnicianRequest++;
+    this.imagingTechnicianOrders.set([]);
+    this.imagingTechnicianError.set(false);
+    this.imagingTechnicianLoading.set(false);
     this.resultQueueRequest++;
     this.resultQueue.set([]);
     this.resultQueueError.set(false);
@@ -2584,6 +2619,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
    */
   private refreshFlowPanels(): void {
     if (!this.isClinician()) return;
+    if (this.isNurse()) this.loadWalkIns();
     this.dashboardService.getClinicalDashboard().subscribe({
       next: (d) => {
         this.kpis.set(d.kpis ?? []);
@@ -2638,12 +2674,15 @@ export class DashboardComponent implements OnInit, OnDestroy {
   /** Locale-aware version of the long-form date shown beneath the hero greeting. */
   private formatTodayLabel(lang: string | undefined): string {
     const localeTag = this.toBrowserLocaleTag(lang);
-    return new Date().toLocaleDateString(localeTag, {
-      weekday: 'long',
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-    });
+    return new Date().toLocaleDateString(
+      localeTag,
+      inHospitalZone({
+        weekday: 'long',
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+      }),
+    );
   }
 
   /** Maps the i18n key (`fr`, `en`, `es`) to a BCP-47 locale tag for the browser APIs. */
@@ -2666,9 +2705,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   private initProfile(): void {
     const profile = this.auth.getUserProfile();
-    const first = profile?.firstName ?? '';
-    const last = profile?.lastName ?? '';
-    this.userName.set(first || last ? `${first} ${last}`.trim() : (profile?.username ?? 'User'));
+    this.userName.set(personName(profile) || profile?.username?.trim() || 'User');
 
     // Set role flags
     this.isSuperAdmin.set(this.auth.hasAnyRole(['ROLE_SUPER_ADMIN']));
@@ -2701,6 +2738,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   private loadDashboardData(): void {
     this.loading.set(true);
     this.scheduleLoading.set(true);
+    if (this.isNurse()) this.loadWalkIns();
 
     let pending = 0;
     const done = () => {
@@ -2795,6 +2833,10 @@ export class DashboardComponent implements OnInit, OnDestroy {
         },
         error: () => done(),
       });
+    }
+
+    if (this.activeView() === 'fallback' && this.isImagingTechnician()) {
+      this.loadImagingTechnicianOrders();
     }
 
     // Radiologist stat strip (role audit D2). Derived from the hospital-wide
@@ -2914,19 +2956,44 @@ export class DashboardComponent implements OnInit, OnDestroy {
     ) {
       pending++;
       const today = localDateString();
+      const request = ++this.appointmentRequest;
+      const hospitalId = this.roleContext.effectiveHospitalIdForRequest();
+      this.appointmentsError.set(false);
+      this.appointmentsLoading.set(true);
       this.appointmentService.list({ fromDate: today, toDate: today }).subscribe({
         next: (appts) => {
+          if (
+            request !== this.appointmentRequest ||
+            hospitalId !== this.roleContext.effectiveHospitalIdForRequest()
+          ) {
+            done();
+            return;
+          }
+          this.appointmentsLoading.set(false);
           const sorted = [...appts].sort((a, b) => a.startTime.localeCompare(b.startTime));
           this.todayAppointments.set(sorted);
           this.scheduleLoading.set(false);
           done();
         },
         error: () => {
+          if (
+            request !== this.appointmentRequest ||
+            hospitalId !== this.roleContext.effectiveHospitalIdForRequest()
+          ) {
+            done();
+            return;
+          }
+          this.todayAppointments.set([]);
+          this.appointmentsError.set(true);
+          this.appointmentsLoading.set(false);
           this.scheduleLoading.set(false);
           done();
         },
       });
     } else {
+      this.appointmentRequest++;
+      this.appointmentsLoading.set(false);
+      this.appointmentsError.set(this.isNurse());
       this.scheduleLoading.set(false);
     }
 
@@ -3082,6 +3149,90 @@ export class DashboardComponent implements OnInit, OnDestroy {
       // the backend 403'd every click until the endpoint admitted them
       // (2026-08-23 role audit, B4). Surface any failure instead.
       error: () => this.toast.error(this.t('DASHBOARD.ALERT_ACK_FAILED')),
+    });
+  }
+
+  /** Nurse station queue: outpatient walk-ins awaiting triage, including overnight arrivals. */
+  loadWalkIns(): void {
+    const request = ++this.walkInsRequest;
+    const hospitalId = this.roleContext.effectiveHospitalIdForRequest();
+    this.walkIns.set([]);
+    this.walkInsError.set(false);
+    if (!this.roleContext.hasAnyActiveRole(['ROLE_NURSE'])) {
+      this.walkInsLoading.set(false);
+      return;
+    }
+    if (!hospitalId) {
+      this.walkInsLoading.set(false);
+      this.walkInsError.set(true);
+      return;
+    }
+    this.walkInsLoading.set(true);
+    forkJoin([
+      this.encounterService.list({ hospitalId, status: 'ARRIVED' }),
+      this.encounterService.list({ hospitalId, status: 'TRIAGE' }),
+    ]).subscribe({
+      next: ([arrived, triage]) => {
+        if (request !== this.walkInsRequest) return;
+        const seen = new Set<string>();
+        this.walkIns.set(
+          [...arrived, ...triage].filter((e) => {
+            if (
+              e.hospitalId !== hospitalId ||
+              e.encounterType === 'INPATIENT' ||
+              e.appointmentId ||
+              seen.has(e.id)
+            )
+              return false;
+            seen.add(e.id);
+            return true;
+          }),
+        );
+        this.walkInsLoading.set(false);
+      },
+      error: () => {
+        if (request !== this.walkInsRequest) return;
+        this.walkInsLoading.set(false);
+        this.walkInsError.set(true);
+      },
+    });
+  }
+
+  private loadImagingTechnicianOrders(): void {
+    const request = ++this.imagingTechnicianRequest;
+    this.imagingTechnicianLoading.set(true);
+    this.imagingTechnicianError.set(false);
+    this.imagingTechnicianOrders.set([]);
+    this.imagingService.getAllOrders().subscribe({
+      next: (orders) => {
+        if (request !== this.imagingTechnicianRequest) return;
+        const actionable = new Set(['ORDERED', 'SCHEDULED', 'IN_PROGRESS']);
+        this.imagingTechnicianOrders.set(
+          orders.filter((order) => {
+            const canCheckIn =
+              !order.checkedInAt &&
+              (actionable.has(order.status) || order.status === 'PENDING_AUTHORIZATION');
+            const awaitsAuthorization =
+              (order.status === 'ORDERED' || order.status === 'SCHEDULED') &&
+              !!order.requiresAuthorization &&
+              !(order.authorizationNumber ?? '').trim() &&
+              order.priority !== 'URGENT' &&
+              order.priority !== 'STAT';
+            return (
+              canCheckIn ||
+              (actionable.has(order.status) &&
+                order.technicianMayPerform !== false &&
+                !awaitsAuthorization)
+            );
+          }),
+        );
+        this.imagingTechnicianLoading.set(false);
+      },
+      error: () => {
+        if (request !== this.imagingTechnicianRequest) return;
+        this.imagingTechnicianLoading.set(false);
+        this.imagingTechnicianError.set(true);
+      },
     });
   }
 
@@ -3454,10 +3605,13 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   private formatTime(d: Date): string {
-    return d.toLocaleTimeString(this.toBrowserLocaleTag(this.translate.currentLang), {
-      hour: 'numeric',
-      minute: '2-digit',
-    });
+    return d.toLocaleTimeString(
+      this.toBrowserLocaleTag(this.translate.currentLang),
+      inHospitalZone({
+        hour: 'numeric',
+        minute: '2-digit',
+      }),
+    );
   }
 
   getIntegrationStatusClass(status: string): string {

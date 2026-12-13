@@ -1,4 +1,4 @@
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import {
   HttpErrorResponse,
@@ -23,6 +23,7 @@ import {
 import { ToastService } from '../core/toast.service';
 import { PermissionService } from '../core/permission.service';
 import { RoleContextService } from '../core/role-context.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { PriceListService } from '../services/price-list.service';
 import frenchCatalog from '../../assets/i18n/fr.json';
@@ -83,6 +84,8 @@ describe('BillingComponent', () => {
   beforeEach(async () => {
     billingSpy = jasmine.createSpyObj('BillingService', [
       'searchInvoices',
+      'countDraftInvoices',
+      'countCancelledInvoices',
       'getOverdue',
       'createInvoice',
       'updateInvoice',
@@ -122,6 +125,8 @@ describe('BillingComponent', () => {
       of({ total: 0, paid: 0, outstanding: 0, overdue: 0, totalRevenue: 0, balance: 0 }),
     );
     billingSpy.searchInvoices.and.returnValue(of(mockPage([mockInvoice()])));
+    billingSpy.countDraftInvoices.and.returnValue(of(4));
+    billingSpy.countCancelledInvoices.and.returnValue(of(2));
     billingSpy.getInvoiceItems.and.returnValue(of([]));
     toastSpy = jasmine.createSpyObj('ToastService', ['success', 'error', 'info', 'warning']);
     const permissionSpy = jasmine.createSpyObj('PermissionService', ['hasAnyPermission']);
@@ -133,6 +138,10 @@ describe('BillingComponent', () => {
     await TestBed.configureTestingModule({
       imports: [BillingComponent, TranslateModule.forRoot()],
       providers: [
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         provideRouter([]),
@@ -149,6 +158,200 @@ describe('BillingComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('keeps invoices readable while hiding money actions without the hospital capability', () => {
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('tr.data-row')).not.toBeNull();
+    expect(component.canCreate).toBeFalse();
+    expect(component.canEdit).toBeFalse();
+    expect(component.canDelete).toBeFalse();
+    expect(component.canEmail).toBeFalse();
+    expect(component.canAdjust).toBeFalse();
+    expect(component.canRecordStaffPayment).toBeFalse();
+    expect(component.canReversePayment).toBeFalse();
+    expect(fixture.nativeElement.querySelector('.data-row .edit-link')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.data-row .delete-link')).toBeNull();
+  });
+
+  it('shows the server-wide draft count and filters the draft tab on the server', () => {
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('[data-testid="billing-draft-count"]')?.textContent).toContain('4');
+    (root.querySelector('[data-testid="billing-draft-tab"]') as HTMLButtonElement).click();
+    expect(billingSpy.searchInvoices.calls.mostRecent().args[0].statuses).toEqual(['DRAFT']);
+    expect(root.querySelector('[data-testid="billing-cancelled-count"]')?.textContent).toContain(
+      '2',
+    );
+    expect(root.textContent).toContain('BILLING.OVERDUE_INCLUDED');
+    (root.querySelector('[data-testid="billing-cancelled-tab"]') as HTMLButtonElement).click();
+    expect(billingSpy.searchInvoices.calls.mostRecent().args[0].statuses).toEqual(['CANCELLED']);
+  });
+
+  it('opens the existing issue flow for a draft without issuing before confirmation', () => {
+    const invoice = mockInvoice({ status: 'DRAFT' });
+    component.selectedInvoice.set(invoice);
+    fixture.detectChanges();
+    (fixture.nativeElement as HTMLElement)
+      .querySelector<HTMLButtonElement>('[data-testid="issue-draft-invoice"]')!
+      .click();
+    expect(component.showModal()).toBeTrue();
+    expect(component.form.status).toBe('SENT');
+    expect(component.editingId()).toBe(invoice.id);
+    expect(billingSpy.updateInvoice).not.toHaveBeenCalled();
+  });
+
+  it('refuses the draft issue shortcut without permission or for an issued invoice', () => {
+    const permission = spyOnProperty(component, 'canEdit', 'get').and.returnValue(false);
+    component.openIssue(mockInvoice({ status: 'DRAFT' }));
+    expect(component.showModal()).toBeFalse();
+    permission.and.returnValue(true);
+    component.openIssue(mockInvoice({ status: 'SENT' }));
+    expect(component.showModal()).toBeFalse();
+    expect(billingSpy.updateInvoice).not.toHaveBeenCalled();
+  });
+
+  it('does not present a failed draft count as zero', () => {
+    billingSpy.countDraftInvoices.and.returnValue(throwError(() => new Error('offline')));
+    fixture.detectChanges();
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('[data-testid="billing-draft-count"]')
+        ?.textContent,
+    ).toContain('—');
+  });
+
+  it('opens a linked invoice by its id rather than searching by name', () => {
+    const invoice = mockInvoice();
+    billingSpy.getInvoice.and.returnValue(of(invoice));
+    const route = TestBed.inject(ActivatedRoute);
+    spyOnProperty(route.snapshot, 'queryParamMap', 'get').and.returnValue(
+      convertToParamMap({ invoiceId: invoice.id }),
+    );
+    fixture.detectChanges();
+    expect(billingSpy.getInvoice).toHaveBeenCalledWith(invoice.id);
+    expect(component.selectedInvoice()?.id).toBe(invoice.id);
+  });
+
+  it('shows the server-reported insurer and patient shares on the list and detail', () => {
+    const invoice = mockInvoice({
+      totalAmount: 10000,
+      insuranceCoverageAmount: 7500,
+      patientResponsibilityAmount: 2500,
+    });
+    billingSpy.searchInvoices.and.returnValue(of(mockPage([invoice])));
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('[data-testid="invoice-payer-share"]')?.textContent).toContain(
+      component.formatCurrency(7500),
+    );
+    expect(root.querySelector('[data-testid="invoice-patient-share"]')?.textContent).toContain(
+      component.formatCurrency(2500),
+    );
+    component.viewInvoice(invoice);
+    fixture.detectChanges();
+    expect(root.querySelector('[data-testid="invoice-detail-payer-share"]')?.textContent).toContain(
+      component.formatCurrency(7500),
+    );
+    expect(
+      root.querySelector('[data-testid="invoice-detail-patient-share"]')?.textContent,
+    ).toContain(component.formatCurrency(2500));
+  });
+
+  // r96 (BL1): every row of an uninsured patient read « Part assureur : 0 F CFA ».
+  for (const insuranceCoverageAmount of [0, undefined]) {
+    it(`shows the total alone when no insurer is part of the invoice (insurer share ${insuranceCoverageAmount})`, () => {
+      const invoice = mockInvoice({
+        totalAmount: 10000,
+        insuranceCoverageAmount,
+        patientResponsibilityAmount: 10000,
+      });
+      billingSpy.searchInvoices.and.returnValue(of(mockPage([invoice])));
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+      const total = root.querySelector('tr.data-row td.amount') as HTMLElement;
+      expect(total.textContent?.trim()).toBe(component.formatCurrency(10000));
+      expect(root.querySelector('[data-testid="invoice-payer-share"]')).toBeNull();
+      expect(root.querySelector('[data-testid="invoice-patient-share"]')).toBeNull();
+      component.viewInvoice(invoice);
+      fixture.detectChanges();
+      expect(root.querySelector('[data-testid="invoice-detail-payer-share"]')).toBeNull();
+      expect(root.querySelector('[data-testid="invoice-detail-patient-share"]')).toBeNull();
+    });
+  }
+
+  it('keeps the split when a payer is on the invoice, even with nothing owed by it', () => {
+    // A rejected share: the insurer owes 0, and the reader must still see that one was asked.
+    const invoice = mockInvoice({
+      insuranceCoverageAmount: 0,
+      patientResponsibilityAmount: undefined,
+      payerShares: [{ id: 's1', status: 'REJECTED' }] as BillingInvoiceResponse['payerShares'],
+    });
+    billingSpy.searchInvoices.and.returnValue(of(mockPage([invoice])));
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('[data-testid="invoice-payer-share"]')?.textContent).toContain(
+      component.formatCurrency(0),
+    );
+    // A missing share is not a zero share.
+    expect(root.querySelector('[data-testid="invoice-patient-share"]')?.textContent).toContain('—');
+  });
+
+  // r96: an invoice in the « En attente de paiement » tab carried a badge « Émise », a word no
+  // tab uses. The badge of an issued invoice reads as its tab does.
+  it('labels an issued invoice with the wording of its tab', () => {
+    billingSpy.searchInvoices.and.returnValue(
+      of(mockPage([mockInvoice({ id: 'i-sent', status: 'SENT' })])),
+    );
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const tab = Array.from(root.querySelectorAll('.tabs .tab')).find((t) =>
+      t.textContent?.includes('BILLING.OUTSTANDING_COUNT'),
+    );
+    expect(tab).withContext('the tab').toBeDefined();
+    expect(root.querySelector('[data-testid="invoice-status-badge"]')?.textContent?.trim()).toBe(
+      'BILLING.OUTSTANDING_COUNT',
+    );
+  });
+
+  it('keeps the status word on a badge that a tab already names', () => {
+    billingSpy.searchInvoices.and.returnValue(
+      of(mockPage([mockInvoice({ id: 'i-paid', status: 'PAID' })])),
+    );
+    fixture.detectChanges();
+    const badge = (fixture.nativeElement as HTMLElement).querySelector(
+      '[data-testid="invoice-status-badge"]',
+    );
+    expect(badge?.textContent?.trim()).not.toBe('BILLING.OUTSTANDING_COUNT');
+    expect(badge?.textContent?.trim()).not.toBe('');
+  });
+
+  // r96: « Effacer » was a link here and a button « Effacer les filtres » on /admissions.
+  it('clears the filters with the shared button, not a link', () => {
+    fixture.detectChanges();
+    const clear = (fixture.nativeElement as HTMLElement).querySelector(
+      '[data-testid="billing-clear-filters"]',
+    ) as HTMLButtonElement;
+    expect(clear.tagName).toBe('BUTTON');
+    expect(clear.classList).toContain('btn-secondary');
+    expect(clear.classList).not.toContain('btn-link');
+    expect(clear.textContent?.trim()).toBe('COMMON.CLEAR_FILTERS');
+  });
+
+  it('the list rows name the patient and never print the e-mail address', () => {
+    fixture.detectChanges();
+    const rows: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('tr.data-row'));
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      expect(row.textContent).not.toContain('john@example.com');
+    }
+  });
+
+  it('labels invoice row actions visibly', () => {
+    fixture.detectChanges();
+    const actions = fixture.nativeElement.querySelector('tr.data-row .action-group') as HTMLElement;
+    expect(actions.textContent).toContain('BILLING.VIEW_DETAILS_TITLE');
+    expect(actions.textContent).toContain('BILLING.DOWNLOAD_PDF');
   });
 
   describe('QA D3980 (r77): a line typed at the till bills an act of the price list', () => {
@@ -1486,6 +1689,12 @@ describe('BillingComponent', () => {
       fixture.detectChanges();
       component.viewInvoice(component.invoices()[0]);
       fixture.detectChanges();
+      (
+        fixture.nativeElement.querySelector(
+          '[data-testid="adjustment-toggle"]',
+        ) as HTMLButtonElement
+      ).click();
+      fixture.detectChanges();
     });
 
     it('refuses an adjustment without a reason', () => {
@@ -1552,6 +1761,20 @@ describe('BillingComponent', () => {
       ).not.toBeNull();
       expect(component.canAdjustInvoice(mockInvoice({ status: 'DRAFT' }))).toBeFalse();
     });
+  });
+
+  it('keeps the adjustment form collapsed until requested', () => {
+    fixture.detectChanges();
+    component.viewInvoice(component.invoices()[0]);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const toggle = root.querySelector<HTMLButtonElement>('[data-testid="adjustment-toggle"]')!;
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(root.querySelector('[data-testid="adjustment-submit"]')).toBeNull();
+    toggle.click();
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(root.querySelector('[data-testid="adjustment-submit"]')).not.toBeNull();
   });
 
   it('an invoice settled by a waiver can be cancelled (QA D974)', () => {
@@ -2182,6 +2405,10 @@ describe('BillingComponent', () => {
       await TestBed.configureTestingModule({
         imports: [BillingComponent, TranslateModule.forRoot()],
         providers: [
+          {
+            provide: ActingCapabilitiesService,
+            useValue: { canWrite: () => true, refresh: () => undefined },
+          },
           provideHttpClient(withXhr()),
           provideHttpClientTesting(),
           provideRouter([]),
@@ -2206,6 +2433,10 @@ describe('BillingComponent', () => {
       await TestBed.configureTestingModule({
         imports: [BillingComponent, TranslateModule.forRoot()],
         providers: [
+          {
+            provide: ActingCapabilitiesService,
+            useValue: { canWrite: () => true, refresh: () => undefined },
+          },
           provideHttpClient(withXhr()),
           provideHttpClientTesting(),
           provideRouter([]),
@@ -2241,6 +2472,10 @@ describe('BillingComponent', () => {
       await TestBed.configureTestingModule({
         imports: [BillingComponent, TranslateModule.forRoot()],
         providers: [
+          {
+            provide: ActingCapabilitiesService,
+            useValue: { canWrite: () => true, refresh: () => undefined },
+          },
           provideHttpClient(withXhr()),
           provideHttpClientTesting(),
           provideRouter([]),
@@ -2547,6 +2782,10 @@ describe('BillingComponent as a billing specialist (QA D181)', () => {
     await TestBed.configureTestingModule({
       imports: [BillingComponent, TranslateModule.forRoot()],
       providers: [
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         provideRouter([]),

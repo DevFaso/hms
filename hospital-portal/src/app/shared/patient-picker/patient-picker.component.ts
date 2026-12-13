@@ -25,6 +25,7 @@ import { isMaternalCandidate } from './maternal-candidate';
 import { rankPeopleByName } from '../person-search';
 import { birthDateQuery, isCompactDate } from '../patient-query';
 import { ListEscapeDirective } from '../a11y/list-escape.directive';
+import { PatientSearchNoticeComponent } from '../patient-search-notice/patient-search-notice.component';
 import { normalizedNationalUniqueId } from '../../patients/national-unique-id';
 
 /** How many patients a search asks for, and how many the list shows (QA D1239). */
@@ -40,7 +41,7 @@ const SHOWN = 8;
 @Component({
   selector: 'app-patient-picker',
   standalone: true,
-  imports: [PersonNamePipe, TranslateModule, ListEscapeDirective],
+  imports: [PersonNamePipe, TranslateModule, ListEscapeDirective, PatientSearchNoticeComponent],
   templateUrl: './patient-picker.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './patient-picker.component.scss',

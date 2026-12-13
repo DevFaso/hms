@@ -10,7 +10,9 @@ import { AuthService } from '../auth/auth.service';
 import { PermissionService } from '../core/permission.service';
 import { ToastService } from '../core/toast.service';
 import { EncounterService } from '../services/encounter.service';
+import { AppointmentService } from '../services/appointment.service';
 import { LabService } from '../services/lab.service';
+import { ImagingService } from '../services/imaging.service';
 import { signal } from '@angular/core';
 import { of, Subject, throwError } from 'rxjs';
 import {
@@ -79,6 +81,7 @@ const DASHBOARD_ROUTES = [
  * assert that quick-action routes and workflow tiles are correct.
  */
 describe('Dashboard navigation & RBAC', () => {
+  let currentFixture: ComponentFixture<DashboardComponent>;
   // canAccessRoute resolves against the router config, and since 2026-08-23 an
   // unresolvable route counts as inaccessible (a tile pointing nowhere is a
   // dead click). Specs therefore run against the REAL route table by default —
@@ -129,6 +132,7 @@ describe('Dashboard navigation & RBAC', () => {
     });
 
     const fixture = TestBed.createComponent(DashboardComponent);
+    currentFixture = fixture;
     const c = fixture.componentInstance;
 
     // Set role flags to match the provided roles
@@ -152,6 +156,28 @@ describe('Dashboard navigation & RBAC', () => {
   }
 
   afterEach(() => TestBed.resetTestingModule());
+
+  it('renders a single space in the clinician name and title', () => {
+    const component = createComponent(['ROLE_DOCTOR'], []);
+    const auth = TestBed.inject(AuthService) as jasmine.SpyObj<AuthService>;
+    auth.getUserProfile.and.returnValue({
+      username: 'synthetic',
+      firstName: '  Test  ',
+      lastName: ' Médecin  TNM ',
+    } as never);
+    component['initProfile']();
+    expect(component.userName()).toBe('Test Médecin TNM');
+
+    const fixture = TestBed.createComponent(DashboardComponent);
+    fixture.detectChanges();
+    fixture.componentInstance.userTitle.set('Dr');
+    fixture.componentInstance.userName.set(component.userName());
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.hero-name').textContent.trim()).toBe(
+      'Dr Test Médecin TNM',
+    );
+    fixture.destroy();
+  });
 
   // ── Quick Action route validity ─────────────────────────────
 
@@ -670,6 +696,240 @@ describe('Dashboard navigation & RBAC', () => {
     c.isAccountant.set(true);
 
     expect(c.roleLabel()).toContain('ACCOUNTANT');
+  });
+
+  it('adds only distinct outpatient walk-ins to the nurse count and ignores an old response', () => {
+    const c = createComponent(['ROLE_NURSE'], ['View Dashboard', 'View Appointments']);
+    const ctx = TestBed.inject(RoleContextService);
+    ctx.setRoles(['ROLE_NURSE']);
+    ctx.activeHospitalId = 'hospital-a';
+    const firstA = new Subject<any[]>();
+    const firstB = new Subject<any[]>();
+    const secondA = new Subject<any[]>();
+    const secondB = new Subject<any[]>();
+    const list = spyOn(TestBed.inject(EncounterService), 'list').and.returnValues(
+      firstA,
+      firstB,
+      secondA,
+      secondB,
+    );
+    c.todayAppointments.set([{ id: 'appt-1' } as never]);
+    c.loadWalkIns();
+    c.loadWalkIns();
+    firstA.next([{ id: 'old', hospitalId: 'hospital-a' }]);
+    firstA.complete();
+    firstB.next([]);
+    firstB.complete();
+    expect(c.walkIns()).toEqual([]);
+    const walkIn = { id: 'walk-in', hospitalId: 'hospital-a', encounterType: 'CONSULTATION' };
+    secondA.next([
+      walkIn,
+      { id: 'appt-visit', hospitalId: 'hospital-a', appointmentId: 'appt-1' },
+      { id: 'inpatient', hospitalId: 'hospital-a', encounterType: 'INPATIENT' },
+      { id: 'other', hospitalId: 'hospital-b' },
+    ]);
+    secondA.complete();
+    secondB.next([walkIn]);
+    secondB.complete();
+    expect(c.walkIns().map((e) => e.id)).toEqual(['walk-in']);
+    expect(c.patientsTodayCount()).toBe(2);
+    expect(list.calls.mostRecent().args[0]?.hospitalId).toBe('hospital-a');
+    // Waiting patients are not dropped at midnight or by the browser's time zone.
+    expect(list.calls.mostRecent().args[0]?.fromDate).toBeUndefined();
+  });
+
+  it('shows a queue error instead of silently reporting no walk-ins', () => {
+    const c = createComponent(['ROLE_NURSE'], ['View Dashboard']);
+    const ctx = TestBed.inject(RoleContextService);
+    ctx.setRoles(['ROLE_NURSE']);
+    ctx.activeHospitalId = 'hospital-a';
+    spyOn(TestBed.inject(EncounterService), 'list').and.returnValue(
+      throwError(() => new Error('offline')),
+    );
+    c.loadWalkIns();
+    expect(c.walkInsError()).toBeTrue();
+    expect(c.walkInsLoading()).toBeFalse();
+    currentFixture.detectChanges();
+    c.loading.set(false);
+    c.walkInsError.set(true);
+    currentFixture.detectChanges();
+    const badge = currentFixture.nativeElement.querySelector('.count-badge');
+    expect(badge?.textContent.trim()).toBe('—');
+  });
+
+  it('shows an unavailable combined count when appointments fail but walk-ins load', () => {
+    const c = createComponent(['ROLE_NURSE'], ['View Dashboard', 'View Appointments']);
+    const ctx = TestBed.inject(RoleContextService);
+    ctx.setRoles(['ROLE_NURSE']);
+    ctx.activeHospitalId = 'hospital-a';
+    spyOn(TestBed.inject(AppointmentService), 'list').and.returnValue(
+      throwError(() => new Error('offline')),
+    );
+    spyOn(TestBed.inject(EncounterService), 'list').and.returnValue(
+      of([{ id: 'walk-in', hospitalId: 'hospital-a' } as never]),
+    );
+    (c as any).loadDashboardData();
+    expect(c.walkIns().length).toBe(1);
+    expect(c.appointmentsError()).toBeTrue();
+    currentFixture.detectChanges();
+    c.loading.set(false);
+    currentFixture.detectChanges();
+    expect(currentFixture.nativeElement.querySelector('.count-badge')?.textContent.trim()).toBe(
+      '\u2014',
+    );
+    expect(currentFixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(
+      'DASHBOARD.APPOINTMENTS_ERROR',
+    );
+  });
+
+  it('ignores appointment successes and errors from a previous hospital', () => {
+    const c = createComponent(['ROLE_NURSE'], ['View Dashboard', 'View Appointments']);
+    const ctx = TestBed.inject(RoleContextService);
+    ctx.setRoles(['ROLE_NURSE']);
+    ctx.activeHospitalId = 'hospital-a';
+    const oldSuccess = new Subject<any[]>();
+    const oldError = new Subject<any[]>();
+    const current = new Subject<any[]>();
+    spyOn(TestBed.inject(AppointmentService), 'list').and.returnValues(
+      oldSuccess,
+      oldError,
+      current,
+    );
+    spyOn(TestBed.inject(EncounterService), 'list').and.returnValue(of([]));
+    (c as any).loadDashboardData();
+    (c as any).loadDashboardData();
+    ctx.activeHospitalId = 'hospital-b';
+    (c as any).loadDashboardData();
+    current.next([{ id: 'current', startTime: '09:00' }]);
+    oldSuccess.next([{ id: 'old', startTime: '08:00' }]);
+    oldError.error(new Error('offline'));
+    expect(c.todayAppointments().map((a) => a.id)).toEqual(['current']);
+    expect(c.appointmentsError()).toBeFalse();
+    expect(c.appointmentsLoading()).toBeFalse();
+  });
+
+  it('loads the technician worklist, filters completed studies and ignores stale responses', () => {
+    const c = createComponent(['ROLE_IMAGING_TECHNICIAN'], ['View Dashboard', 'View Imaging']);
+    const first = new Subject<any[]>();
+    const second = new Subject<any[]>();
+    spyOn(TestBed.inject(ImagingService), 'getAllOrders').and.returnValues(first, second);
+    const load = () => (c as any).loadImagingTechnicianOrders();
+    load();
+    load();
+    first.next([{ id: 'old', status: 'ORDERED' }]);
+    expect(c.imagingTechnicianOrders()).toEqual([]);
+    second.next([
+      { id: 'new', status: 'IN_PROGRESS' },
+      { id: 'done', status: 'COMPLETED' },
+    ]);
+    expect(c.imagingTechnicianOrders().map((o) => o.id)).toEqual(['new']);
+    expect(c.imagingTechnicianLoading()).toBeFalse();
+  });
+
+  it('keeps check-in work but excludes restricted studies already checked in', () => {
+    const c = createComponent(['ROLE_IMAGING_TECHNICIAN'], ['View Dashboard', 'View Imaging']);
+    spyOn(TestBed.inject(ImagingService), 'getAllOrders').and.returnValue(
+      of([
+        {
+          id: 'restricted-arrived',
+          status: 'IN_PROGRESS',
+          checkedInAt: '2026-12-12',
+          technicianMayPerform: false,
+        },
+        {
+          id: 'restricted-checkin',
+          status: 'SCHEDULED',
+          checkedInAt: null,
+          technicianMayPerform: false,
+        },
+        {
+          id: 'pending-checkin',
+          status: 'PENDING_AUTHORIZATION',
+          checkedInAt: null,
+          technicianMayPerform: false,
+        },
+        {
+          id: 'pending-checked-in',
+          status: 'PENDING_AUTHORIZATION',
+          checkedInAt: '2026-12-12',
+          technicianMayPerform: true,
+        },
+        {
+          id: 'allowed',
+          status: 'IN_PROGRESS',
+          checkedInAt: '2026-12-12',
+          technicianMayPerform: true,
+        },
+      ] as any[]),
+    );
+    (c as any).loadImagingTechnicianOrders();
+    expect(c.imagingTechnicianOrders().map((o) => o.id)).toEqual([
+      'restricted-checkin',
+      'pending-checkin',
+      'allowed',
+    ]);
+  });
+
+  it('keeps check-in and urgent authorization exceptions without offering blocked routine starts', () => {
+    const c = createComponent(['ROLE_IMAGING_TECHNICIAN'], ['View Dashboard', 'View Imaging']);
+    const base = {
+      status: 'ORDERED',
+      technicianMayPerform: true,
+      checkedInAt: '2026-12-12',
+      requiresAuthorization: true,
+      authorizationNumber: '  ',
+      priority: 'ROUTINE',
+    };
+    spyOn(TestBed.inject(ImagingService), 'getAllOrders').and.returnValue(
+      of([
+        { ...base, id: 'routine-blocked' },
+        { ...base, id: 'checkin', checkedInAt: null },
+        { ...base, id: 'urgent', priority: 'URGENT' },
+        { ...base, id: 'stat', priority: 'STAT' },
+        { ...base, id: 'authorized', authorizationNumber: 'PA-1' },
+        { ...base, id: 'in-progress', status: 'IN_PROGRESS' },
+      ] as any[]),
+    );
+    (c as any).loadImagingTechnicianOrders();
+    expect(c.imagingTechnicianOrders().map((o) => o.id)).toEqual([
+      'checkin',
+      'urgent',
+      'stat',
+      'authorized',
+      'in-progress',
+    ]);
+  });
+
+  it('renders the imaging worklist after the dashboard finishes loading', () => {
+    const c = createComponent(['ROLE_IMAGING_TECHNICIAN'], ['View Dashboard', 'View Imaging']);
+    currentFixture.detectChanges();
+    c.loading.set(false);
+    c.imagingTechnicianLoading.set(false);
+    c.imagingTechnicianOrders.set([
+      {
+        id: 'study-1',
+        status: 'ORDERED',
+        patientDisplayName: 'Synthetic patient',
+        studyType: 'Chest X-ray',
+      } as never,
+    ]);
+    currentFixture.detectChanges();
+    const worklist = (currentFixture.nativeElement as HTMLElement).querySelector(
+      '[data-testid="imaging-technician-worklist"]',
+    );
+    expect(worklist).not.toBeNull();
+    expect(worklist?.textContent).toContain('Synthetic patient');
+    expect(worklist?.textContent).toContain('Chest X-ray');
+  });
+
+  it('shows a load error instead of an empty technician queue after failure', () => {
+    const c = createComponent(['ROLE_IMAGING_TECHNICIAN'], ['View Dashboard', 'View Imaging']);
+    spyOn(TestBed.inject(ImagingService), 'getAllOrders').and.returnValue(
+      throwError(() => new Error('offline')),
+    );
+    (c as any).loadImagingTechnicianOrders();
+    expect(c.imagingTechnicianError()).toBeTrue();
+    expect(c.imagingTechnicianOrders()).toEqual([]);
   });
 
   // 2026-08-23 role audit: only LAB_SCIENTIST mapped to the lab view, so

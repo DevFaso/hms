@@ -48,11 +48,14 @@ public class InvoicePayerShareController {
      * the hospital admin or the accountant only (RoleValidator#canSettleInsurerClaims), as a refused bordereau line
      * re-billed to the patient is.
      */
-    static final String REFUSERS = "hasAnyAuthority('ROLE_HOSPITAL_ADMIN','ROLE_ACCOUNTANT')";
+    static final String REFUSERS =
+        "T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, "
+            + "'HOSPITAL_ADMIN','ACCOUNTANT')";
 
     /** Insurer claims plan PR 1: who records a pre-authorisation number (RoleValidator#canRecordPreAuthorisation). */
-    static final String PRE_AUTHORISATION_RECORDERS = "hasAnyAuthority('ROLE_HOSPITAL_ADMIN','ROLE_ACCOUNTANT',"
-        + "'ROLE_BILLING_SPECIALIST','ROLE_CLAIMS_REVIEWER','ROLE_RECEPTIONIST')";
+    static final String PRE_AUTHORISATION_RECORDERS =
+        "T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, "
+            + "'HOSPITAL_ADMIN','ACCOUNTANT','BILLING_SPECIALIST','CLAIMS_REVIEWER','RECEPTIONIST')";
 
     private final InvoiceCoverageService coverageService;
     private final com.example.hms.service.billing.InvoiceLinePreAuthorisationService preAuthorisationService;

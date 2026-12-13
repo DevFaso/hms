@@ -79,6 +79,12 @@ public class MinorPortalWriteInterceptor implements HandlerInterceptor {
         // Account activation: the age rule is applied in the service (MinorPortalRightsGuard.requireActivatable).
         Map.entry("POST /auth/verify-email", "the account's activation, age-ruled in the service"),
         Map.entry("POST /auth/resend-verification", "the account's activation link, age-ruled in the service"),
+        // Own login choices and proof of the CURRENT contact; these routes cannot change contact details.
+        Map.entry("PUT /auth/me/login-preferences", "the account's own sign-in choices"),
+        Map.entry("POST /auth/me/login-preferences/verify-phone", "proof of the account's current phone"),
+        Map.entry("POST /auth/me/login-preferences/verify-phone/confirm", "proof of the account's current phone"),
+        Map.entry("POST /auth/me/change-email/verify-current", "proof of the account's current email"),
+        Map.entry("POST /auth/me/change-email/verify-current/confirm", "proof of the account's current email"),
         // Two-factor enrolment (account security).
         Map.entry("POST /auth/mfa/enroll", TWO_FACTOR),
         Map.entry("POST /auth/mfa/verify-enrollment", TWO_FACTOR),

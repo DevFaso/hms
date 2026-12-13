@@ -5,7 +5,7 @@
   ],
   "pinned": {
     "src/app/analytics/analytics.ts::legacy-colour::#6366f1": {
-      "count": 2,
+      "count": 1,
       "why": "a chart or data-series colour (categorical), not a brand surface"
     },
     "src/app/dashboard/dashboard.ts::legacy-colour::#0284c7": {

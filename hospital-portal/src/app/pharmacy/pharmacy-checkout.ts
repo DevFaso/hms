@@ -1,3 +1,4 @@
+import { MedicationLabelPipe } from './catalog-label';
 import { FiscalNoticeComponent } from '../shared/fiscal-notice/fiscal-notice.component';
 import { CountUnitPipe } from '../shared/pipes/count-unit.pipe';
 import { map } from 'rxjs';
@@ -30,6 +31,7 @@ import {
   PharmacyResponse,
 } from '../services/pharmacy.service';
 import { AuthService } from '../auth/auth.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { ToastService } from '../core/toast.service';
 import { CfaPipe } from '../shared/pipes/cfa.pipe';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
@@ -98,6 +100,7 @@ import { PhonePipe } from '../shared/pipes/phone.pipe';
   selector: 'app-pharmacy-checkout',
   standalone: true,
   imports: [
+    MedicationLabelPipe,
     ServerTimePipe,
     CommonModule,
     FormsModule,
@@ -115,6 +118,7 @@ import { PhonePipe } from '../shared/pipes/phone.pipe';
   styleUrl: './pharmacy-checkout.scss',
 })
 export class PharmacyCheckoutComponent implements OnInit {
+  readonly capabilities = inject(ActingCapabilitiesService);
   private readonly svc = inject(PharmacyService);
   private readonly auth = inject(AuthService);
   private readonly toast = inject(ToastService);
@@ -371,6 +375,7 @@ export class PharmacyCheckoutComponent implements OnInit {
   }
 
   submit(): void {
+    if (!this.capabilities.canWrite('moneyWrite')) return;
     const d = this.dispense();
     if (!d) {
       this.toast.error(this.translate.instant('PHARMACY.CHECKOUT_LOAD_DISPENSE_FIRST'));

@@ -1132,6 +1132,11 @@ class WriteEndpointRequiredFieldSweepIT extends BaseIT {
                 .activeHospitalId(hospital.getId())
                 .permittedOrganizationIds(Set.of(organization.getId()))
                 .permittedHospitalIds(Set.of(hospital.getId()))
+                // Lane K-W12: the desk, money and registration writes go through a role held at the hospital
+                // (ClinicalActor.actsWithOwnRole), and the staff token carries SUPER_ADMIN: the two roles it
+                // would only inherit are held here, so the sweep still reaches those writes.
+                .assignedRoles(roles.contains("ROLE_SUPER_ADMIN")
+                    ? Set.of("ROLE_RECEPTIONIST", "ROLE_HOSPITAL_ADMIN") : Set.of())
                 .build());
             request.setUserPrincipal(auth);
             return authentication(auth).postProcessRequest(request);

@@ -750,6 +750,7 @@ public class JwtTokenProvider {
         }
 
         HospitalUserDetails userDetails = userDetailsService.loadUserByUsername(username);
+        requireSameIdentity(claims, userDetails);
 
         if (!userDetails.isEnabled()) {
             // Reject every JWT-bearing request from an unverified or deactivated account.
@@ -784,6 +785,17 @@ public class JwtTokenProvider {
         log.debug("JWT token contains authorities: {}", authorities);
 
         return new UsernamePasswordAuthenticationToken(userDetails, token, authorities);
+    }
+
+    private static void requireSameIdentity(Claims claims, HospitalUserDetails details) {
+        Object accountId = claims.get("uid");
+        boolean sameAccount = accountId == null || (details.getUserId() != null
+            && details.getUserId().toString().equalsIgnoreCase(accountId.toString()));
+        // Legacy and MFA tokens without uid remain username-only; there is never an alias fallback.
+        if (!sameAccount || claims.getSubject() == null
+                || !claims.getSubject().equalsIgnoreCase(details.getUsername())) {
+            throw new BadCredentialsException("Invalid session identity.");
+        }
     }
 
     public boolean validateToken(String authToken) {

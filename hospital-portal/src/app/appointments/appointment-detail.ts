@@ -16,7 +16,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
   AppointmentService,
   AppointmentResponse,
@@ -26,6 +26,7 @@ import {
 import { ToastService } from '../core/toast.service';
 import { PermissionService } from '../core/permission.service';
 import { AuthService } from '../auth/auth.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
@@ -80,6 +81,7 @@ import type { ReceptionQueueItem } from '../reception/reception.service';
     ServerTimePipe,
     CommonModule,
     FormsModule,
+    RouterLink,
     TranslateModule,
     EnumLabelPipe,
   ],
@@ -96,6 +98,10 @@ export class AppointmentDetailComponent implements OnInit {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly permissions = inject(PermissionService);
   private readonly auth = inject(AuthService);
+  readonly capabilities = inject(ActingCapabilitiesService);
+  canOpenPatient(): boolean {
+    return this.permissions.hasPermission('View Patient Records');
+  }
   private readonly staffService = inject(StaffService);
   private readonly slots = inject(SlotInventoryService);
 
@@ -168,6 +174,7 @@ export class AppointmentDetailComponent implements OnInit {
   }
 
   get canCancel(): boolean {
+    if (!this.capabilities.canWrite('appointmentWrite')) return false;
     const appt = this.appointment();
     if (!appt) return false;
     const cancellableStatuses: AppointmentStatus[] = ['SCHEDULED', 'CONFIRMED', 'PENDING'];
@@ -175,6 +182,7 @@ export class AppointmentDetailComponent implements OnInit {
   }
 
   get canReschedule(): boolean {
+    if (!this.capabilities.canWrite('appointmentWrite')) return false;
     const appt = this.appointment();
     if (!appt) return false;
     const reschedulableStatuses: AppointmentStatus[] = ['SCHEDULED', 'CONFIRMED', 'PENDING'];
@@ -182,10 +190,14 @@ export class AppointmentDetailComponent implements OnInit {
   }
 
   get canUpdateStatus(): boolean {
-    return STATUS_UPDATE_ROLES.some((r) => this.currentUserRoles.includes(r));
+    return (
+      this.capabilities.canWrite('appointmentWrite') &&
+      STATUS_UPDATE_ROLES.some((r) => this.currentUserRoles.includes(r))
+    );
   }
 
   get canCheckIn(): boolean {
+    if (!this.capabilities.canWrite('appointmentWrite')) return false;
     const appt = this.appointment();
     if (!appt) return false;
     return (
@@ -201,6 +213,7 @@ export class AppointmentDetailComponent implements OnInit {
    * refuses it too while a linked visit is not checked out.
    */
   get canComplete(): boolean {
+    if (!this.capabilities.canWrite('appointmentWrite')) return false;
     const status = this.appointment()?.status;
     return status === 'CONFIRMED' || status === 'IN_PROGRESS';
   }
@@ -258,6 +271,7 @@ export class AppointmentDetailComponent implements OnInit {
   // ─── Reschedule ─────────────────────────────────────────────────────────────
 
   openReschedule(): void {
+    if (!this.capabilities.canWrite('appointmentWrite')) return;
     const appt = this.appointment();
     if (!appt) return;
     this.rescheduleDate = appt.appointmentDate;
@@ -323,6 +337,7 @@ export class AppointmentDetailComponent implements OnInit {
   }
 
   submitReschedule(): void {
+    if (!this.capabilities.canWrite('appointmentWrite')) return;
     const appt = this.appointment();
     if (!appt || !this.rescheduleDate || !this.rescheduleStart) {
       // QA D1072: the missing field is marked and focused.
@@ -423,6 +438,7 @@ export class AppointmentDetailComponent implements OnInit {
   readonly dropReasonMax = 500;
 
   openCancelConfirm(): void {
+    if (!this.capabilities.canWrite('appointmentWrite')) return;
     this.openDropDialog('CANCEL');
   }
 
@@ -438,6 +454,7 @@ export class AppointmentDetailComponent implements OnInit {
   }
 
   executeCancel(): void {
+    if (!this.capabilities.canWrite('appointmentWrite')) return;
     const reason = this.dropReason.trim();
     if (!reason) {
       this.dropReasonError.set(true);
@@ -479,6 +496,7 @@ export class AppointmentDetailComponent implements OnInit {
   }
 
   markAsNoShow(): void {
+    if (!this.capabilities.canWrite('appointmentWrite')) return;
     // QA D1132: a no-show drops the visit too, so it asks for the reason.
     this.openDropDialog('NO_SHOW');
   }
@@ -496,6 +514,7 @@ export class AppointmentDetailComponent implements OnInit {
   }
 
   private updateStatus(action: string): void {
+    if (!this.capabilities.canWrite('appointmentWrite')) return;
     this.saving.set(true);
     this.appointmentService.updateStatus(this.appointmentId, action).subscribe({
       next: (updated) => {
@@ -531,6 +550,7 @@ export class AppointmentDetailComponent implements OnInit {
    * somebody presses the button.
    */
   checkIn(): void {
+    if (!this.capabilities.canWrite('appointmentWrite')) return;
     const appt = this.appointment();
     if (!appt || this.saving()) return;
     // QA D1415: the desk confirms the identity itself, in the same dialog as the

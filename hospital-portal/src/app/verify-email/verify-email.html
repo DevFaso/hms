@@ -36,6 +36,8 @@
             <h1 class="rp-title">{{ 'VERIFY.FAILED_TITLE' | translate }}</h1>
             <p class="rp-subtitle">{{ 'VERIFY.FAILED_MSG' | translate }}</p>
           }
+          <!-- The page has its own "send a new link" form below: the hint carries no action. -->
+          <app-link-opened-elsewhere-hint />
 
           @if (resendSent()) {
             <p class="rp-subtitle" role="status" data-testid="verify-resent">{{ resendSent() }}</p>

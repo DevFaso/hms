@@ -144,28 +144,30 @@ class KeyRingRotationPostgresIT {
             .extracting(EncryptedColumn::column).containsExactlyInAnyOrder("totp_secret", "pending_totp_secret");
 
         // Held to the source: one registry column per annotated field.
-        long annotated = annotatedFields("EncryptedStringConverter");
+        // The identifier converter is a subclass: its columns hold the same ciphertext, behind its switch.
+        long annotated = annotatedFields("EncryptedStringConverter") + annotatedFields("EncryptedIdentifierConverter");
         assertThat(annotated).isGreaterThan(40);
         assertThat(columns).filteredOn(c -> c.family() == EncryptedColumn.Family.FIELD
                 && c.shape() == EncryptedColumn.Shape.TEXT && c.entity() != null)
-            .as("every @Convert(converter = EncryptedStringConverter.class) field is a registry column")
+            .as("every @Convert field of EncryptedStringConverter or EncryptedIdentifierConverter is a registry column")
             .hasSize((int) annotated);
         assertThat(columns).filteredOn(c -> c.shape() == EncryptedColumn.Shape.SEALED_JSON)
-            .hasSize((int) annotatedFields("SealedJsonListConverter"));
+            .hasSize((int) (annotatedFields("SealedJsonListConverter")
+                + annotatedFields("SealedIdentifierJsonListConverter")));
         assertThat(columns).filteredOn(c -> c.family() == EncryptedColumn.Family.TOTP)
             .hasSize((int) annotatedFields("TotpSecretEncryptor"));
     }
 
     private static long annotatedFields(String converter) throws IOException {
-        // Any spelling of the annotation (qualified or not), in entity classes only: a Javadoc mention
-        // elsewhere is not a field.
+        // Any spelling of the annotation (qualified or not), in mapped entities and embeddables:
+        // collection elements are encrypted fields too; a Javadoc mention elsewhere is not a field.
         Pattern annotation = Pattern.compile("@(?:jakarta\\.persistence\\.)?Convert\\([^)]*\\b" + converter
             + "\\.class[^)]*\\)");
         long count = 0;
         try (Stream<Path> files = Files.walk(Paths.get("src/main/java"))) {
             for (Path file : files.filter(f -> f.toString().endsWith(".java")).toList()) {
                 String source = Files.readString(file, StandardCharsets.UTF_8);
-                if (!source.contains("@Entity")) {
+                if (!source.contains("@Entity") && !source.contains("@Embeddable")) {
                     continue;
                 }
                 Matcher matcher = annotation.matcher(source);

@@ -1,5 +1,6 @@
 package com.example.hms.security;
 
+import com.example.hms.security.crypto.EncryptionKeyRingException;
 import jakarta.persistence.Converter;
 
 /**
@@ -23,6 +24,18 @@ import jakarta.persistence.Converter;
  */
 @Converter(autoApply = false)
 public class EncryptedIdentifierConverter extends EncryptedStringConverter {
+
+    /**
+     * Reads a candidate from a legacy index scan. The maintenance pass reports unreadable rows.
+     * Direct reads still fail if their ciphertext cannot be opened.
+     */
+    public String readSearchCandidate(String stored) {
+        try {
+            return convertToEntityAttribute(stored);
+        } catch (EncryptionKeyRingException unreadable) {
+            return null;
+        }
+    }
 
     @Override
     public String convertToDatabaseColumn(String attribute) {

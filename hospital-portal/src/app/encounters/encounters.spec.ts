@@ -25,6 +25,7 @@ import { PatientService, PatientResponse } from '../services/patient.service';
 import { ToastService } from '../core/toast.service';
 import { AuthService } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { HospitalScopeUrlService } from '../core/hospital-scope-url.service';
 import { expandRoleEquivalents } from '../core/role-equivalence';
 
@@ -157,6 +158,10 @@ describe('EncountersComponent', () => {
     await TestBed.configureTestingModule({
       imports: [EncountersComponent, TranslateModule.forRoot()],
       providers: [
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: EncounterService, useValue: encounterSpy },
@@ -176,6 +181,25 @@ describe('EncountersComponent', () => {
   });
 
   // QA D912 (#967 review): the row carries no MRN, but its contact details do;
+  it('re-asks for the write capabilities when the list loads or is refreshed', () => {
+    const refresh = spyOn(TestBed.inject(ActingCapabilitiesService), 'refresh');
+    component.loadEncounters();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides encounter note and sensitivity writes when the hospital capability is absent', () => {
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+    const fixture = TestBed.createComponent(EncountersComponent);
+    fixture.componentInstance.selectedEncounter.set(mockEncounter());
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-testid="encounter-sensitivity"]')).toBeNull();
+    expect(host.querySelector('[data-testid="addendum-current-entry"]')).toBeNull();
+    expect(host.querySelector('[title="ENCOUNTERS.ADD_NOTE"]')).toBeNull();
+    fixture.componentInstance.openAddendumForm(null);
+    expect(fixture.componentInstance.showAddendumForm()).toBeFalse();
+  });
+
   // the reopened chip passed an empty email and showed nothing under the name.
   it('r94: every consultation status contributes exactly once to the overview', () => {
     component.encounters.set(
@@ -1110,6 +1134,40 @@ describe('EncountersComponent', () => {
     auth.getUserId.and.returnValue('u-dr');
     expect(component.canCompleteExamination(doctorsVisit)).toBeTrue();
     expect(component.canMarkReadyForDischarge(doctorsVisit)).toBeTrue();
+  });
+
+  it('r96: without a write capability the visit is read; its steps and the coverage check are not offered', () => {
+    (TestBed.inject(AuthService) as jasmine.SpyObj<AuthService>).getUserId.and.returnValue('u-doc');
+    const inProgress = mockEncounter({ status: 'IN_PROGRESS', staffUserId: 'u-doc' });
+    expect(component.canCompleteExamination(inProgress)).toBeTrue();
+
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+    expect(component.canCompleteExamination(inProgress)).toBeFalse();
+    expect(component.canCheckOut(mockEncounter({ status: 'READY_FOR_DISCHARGE' }))).toBeFalse();
+    expect(
+      component.canMarkReadyForDischarge(mockEncounter({ status: 'AWAITING_RESULTS' })),
+    ).toBeFalse();
+
+    component.completeExamination(inProgress);
+    component.startEncounter(inProgress);
+    component.markReadyForDischarge(inProgress);
+    component.openCheckout(inProgress);
+    component.openEligibilityDialog();
+    expect(encounterSpy.completeExamination).not.toHaveBeenCalled();
+    expect(encounterSpy.startEncounter).not.toHaveBeenCalled();
+    expect(encounterSpy.markReadyForDischarge).not.toHaveBeenCalled();
+    expect(component.checkoutEncounter()).toBeNull();
+    expect(component.showEligibilityDialog()).toBeFalse();
+  });
+
+  it('r96: the desk keeps the step after results on its appointment capability', () => {
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.callFake(
+      (group) => group === 'appointmentWrite',
+    );
+    expect(
+      component.canMarkReadyForDischarge(mockEncounter({ status: 'AWAITING_RESULTS' })),
+    ).toBeTrue();
+    expect(component.canCheckOut(mockEncounter({ status: 'READY_FOR_DISCHARGE' }))).toBeFalse();
   });
 
   it('completeExamination updates the selected encounter and reloads', () => {

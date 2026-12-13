@@ -64,7 +64,8 @@ public class AppointmentController {
      * they do not schedule against it.
      */
     private static final String APPOINTMENT_BOOK_ROLES =
-        "hasAnyRole('SUPER_ADMIN', 'HOSPITAL_ADMIN', 'STAFF', 'RECEPTIONIST', 'DOCTOR', 'NURSE', 'MIDWIFE', 'PATIENT')";
+        "T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, "
+            + "'HOSPITAL_ADMIN','STAFF','RECEPTIONIST','DOCTOR','NURSE','MIDWIFE','PATIENT')";
 
     /**
      * Everyone who may CHANGE an appointment: move it, change its status,
@@ -179,7 +180,8 @@ public class AppointmentController {
 
     // ---- UPDATE ----
     @PutMapping("/{id}")
-    @PreAuthorize(APPOINTMENT_MANAGE_ROLES)
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','STAFF','RECEPTIONIST','DOCTOR',"
+        + "'NURSE','MIDWIFE')")
     public ResponseEntity<AppointmentResponseDTO> updateAppointment(
         @PathVariable UUID id,
         @Valid @RequestBody AppointmentRequestDTO request,
@@ -194,7 +196,8 @@ public class AppointmentController {
 
     // ---- STATUS ----
     @PutMapping("/{id}/status")
-    @PreAuthorize(APPOINTMENT_MANAGE_ROLES)
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','STAFF','RECEPTIONIST','DOCTOR',"
+        + "'NURSE','MIDWIFE')")
     public ResponseEntity<AppointmentResponseDTO> updateAppointmentStatus(
         @PathVariable UUID id,
         @RequestParam(name = "action") String action,
@@ -333,7 +336,7 @@ public class AppointmentController {
     // cancels an appointment (which keeps the record and its history) rather
     // than deleting it. Not the same omission as the PUT above — this one is
     // on purpose.
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'HOSPITAL_ADMIN', 'STAFF', 'DOCTOR', 'NURSE', 'MIDWIFE')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','STAFF','DOCTOR','NURSE','MIDWIFE')")
     public ResponseEntity<String> deleteAppointment(
         @PathVariable UUID id,
     @RequestHeader(name = "Accept-Language", required = false) String lang,

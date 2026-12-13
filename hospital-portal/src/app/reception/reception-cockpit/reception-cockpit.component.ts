@@ -23,6 +23,7 @@ import {
   FlowBoard,
 } from '../reception.service';
 import { ToastService } from '../../core/toast.service';
+import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
 import { PatientSnapshotDrawerComponent } from '../patient-snapshot-drawer/patient-snapshot-drawer.component';
 import { InsuranceIssuesPanelComponent } from '../insurance-issues-panel/insurance-issues-panel.component';
 import { PaymentPendingPanelComponent } from '../payment-pending-panel/payment-pending-panel.component';
@@ -84,6 +85,11 @@ function todayIso(): string {
 export class ReceptionCockpitComponent implements OnInit {
   private readonly receptionService = inject(ReceptionService);
   private readonly toast = inject(ToastService);
+  /**
+   * r96: a platform administrator holding no role at the hospital reads the desk; a walk-in, a
+   * check-in and a move on the board are the desk's acts, by a role held there (the server decides).
+   */
+  protected readonly capabilities = inject(ActingCapabilitiesService);
   private readonly translate = inject(TranslateService);
 
   private readonly destroyRef = inject(DestroyRef);
@@ -159,6 +165,8 @@ export class ReceptionCockpitComponent implements OnInit {
   }
 
   loadAll(): void {
+    // Opening the desk and Refresh also re-ask for the write capabilities after a failed load.
+    this.capabilities.refresh();
     const date = this.selectedDate();
     const request = ++this.readEpoch;
     this.summary.set(null);
@@ -243,6 +251,12 @@ export class ReceptionCockpitComponent implements OnInit {
     this.snapPatientId.set(null);
   }
 
+  /** "Sans rendez-vous": the walk-in registration dialog. */
+  openWalkIn(): void {
+    if (!this.capabilities.canWrite('appointmentWrite')) return;
+    this.showWalkIn.set(true);
+  }
+
   onWalkInCreated(): void {
     this.showWalkIn.set(false);
     this.loadAll();
@@ -280,6 +294,7 @@ export class ReceptionCockpitComponent implements OnInit {
   }
 
   onFlowBoardStatusChanged(change: FlowBoardStatusChange): void {
+    if (!this.capabilities.canWrite('appointmentWrite')) return;
     this.receptionService.updateEncounterStatus(change.encounterId, change.newStatus).subscribe({
       next: () => {
         this.toast.success(this.translate.instant('RECEPTION.STATUS_UPDATED'));
@@ -297,6 +312,7 @@ export class ReceptionCockpitComponent implements OnInit {
   }
 
   onCloseUnseenRequested(request: FlowBoardCloseUnseen): void {
+    if (!this.capabilities.canWrite('appointmentWrite')) return;
     this.closeUnseenTarget.set(request);
   }
 
@@ -322,6 +338,7 @@ export class ReceptionCockpitComponent implements OnInit {
   }
 
   openCheckIn(item: ReceptionQueueItem): void {
+    if (!this.capabilities.canWrite('appointmentWrite')) return;
     this.checkinQueueItem.set(item);
   }
 
@@ -332,6 +349,7 @@ export class ReceptionCockpitComponent implements OnInit {
 
   canCheckIn(item: ReceptionQueueItem): boolean {
     return (
+      this.capabilities.canWrite('appointmentWrite') &&
       !!item.appointmentId &&
       (item.status === 'SCHEDULED' || item.status === 'CONFIRMED') &&
       // QA D1489: an action that could only be refused is not offered.

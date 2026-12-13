@@ -110,22 +110,25 @@ public class LaborServiceImpl implements LaborService {
         if (deliveryChargeService == null) {
             return;
         }
+        // QA R97-38: the episode's stay is read here, inside the delivery's transaction; the charge is
+        // posted after the commit, where the episode can no longer be loaded.
+        UUID stayAdmissionId = saved.getEpisode() != null ? saved.getEpisode().getAdmissionId() : null;
         if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
             org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
                 new org.springframework.transaction.support.TransactionSynchronization() {
                     @Override
                     public void afterCommit() {
-                        postDeliveryCharge(saved, recorderUserId);
+                        postDeliveryCharge(saved, recorderUserId, stayAdmissionId);
                     }
                 });
         } else {
-            postDeliveryCharge(saved, recorderUserId);
+            postDeliveryCharge(saved, recorderUserId, stayAdmissionId);
         }
     }
 
-    private void postDeliveryCharge(DeliveryRecord saved, UUID recorderUserId) {
+    private void postDeliveryCharge(DeliveryRecord saved, UUID recorderUserId, UUID stayAdmissionId) {
         try {
-            deliveryChargeService.chargeDelivery(saved, recorderUserId);
+            deliveryChargeService.chargeDelivery(saved, recorderUserId, stayAdmissionId);
         } catch (RuntimeException ex) {
             log.warn("Delivery charge not posted for delivery {}: {}", saved.getId(), ex.getClass().getSimpleName());
         }
@@ -280,6 +283,10 @@ public class LaborServiceImpl implements LaborService {
             .riskNotes(riskNotes)
             .build();
 
+        // QA R97-38: the stay she is in now, when it is her one open labour admission here.
+        if (labourStayLink != null) {
+            labourStayLink.openLabourStayOf(patient.getId(), hospital.getId()).ifPresent(episode::setAdmissionId);
+        }
         LaborEpisode saved = episodeRepository.save(episode);
         screenMinorLabour(saved, recorderUserId);
         return withSafeguardingMark(laborMapper.toEpisodeResponse(saved, 0, false), saved);
@@ -588,6 +595,33 @@ public class LaborServiceImpl implements LaborService {
     }
 
     /**
+     * QA R97-38: she is admitted in labour while her active episode at that hospital names no stay: it now
+     * names this one. Under the patient lock, like every write of an episode; a link is never replaced.
+     */
+    @Override
+    public void linkActiveEpisodeToStay(UUID patientId, UUID hospitalId, UUID admissionId) {
+        if (patientId == null || hospitalId == null || admissionId == null) {
+            return;
+        }
+        lockPatientForLabour(patientId);
+        episodeRepository.findFirstByPatient_IdAndHospital_IdAndStatusOrderByAdmittedAtDesc(
+                patientId, hospitalId, LaborStatus.ACTIVE)
+            .filter(episode -> episode.getAdmissionId() == null)
+            .ifPresent(episode -> {
+                episode.setAdmissionId(admissionId);
+                episodeRepository.save(episode);
+            });
+    }
+
+    /** QA R97-38: the stay an episode belongs to (setter-injected, like the safeguarding screen). */
+    private com.example.hms.service.maternity.LabourStayLink labourStayLink;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setLabourStayLink(com.example.hms.service.maternity.LabourStayLink labourStayLink) {
+        this.labourStayLink = labourStayLink;
+    }
+
+    /**
      * r53 (provisional, pending approval): a labour episode opened at a hospital, new or continued there, is a labour
      * admission at that hospital. A minor's opens that hospital's own safeguarding review after the commit; another
      * hospital's review is never carried over or shown. Never blocks the episode.
@@ -873,14 +907,23 @@ public class LaborServiceImpl implements LaborService {
             throw new BusinessException("maternity.labor.hospitalRequiredToList");
         }
         // Not paged: one hospital's active labours are its labour ward.
-        return episodeRepository
-            .findByHospital_IdAndStatusOrderByAdmittedAtDesc(hospitalId, LaborStatus.ACTIVE)
-            .stream()
+        List<LaborEpisode> episodes = episodeRepository
+            .findByHospital_IdAndStatusOrderByAdmittedAtDesc(hospitalId, LaborStatus.ACTIVE);
+        java.util.Map<UUID, LocalDateTime> latest = new java.util.HashMap<>();
+        if (!episodes.isEmpty()) {
+            for (Object[] row : entryRepository.latestObservations(episodes.stream().map(LaborEpisode::getId).toList())) {
+                latest.put((UUID) row[0], (LocalDateTime) row[1]);
+            }
+        }
+        return episodes.stream()
             // QA D4908 (r82): the « Femmes en travail » entry of a minor carries her vigilance mark, as her card does.
-            .map(episode -> withSafeguardingMark(laborMapper.toEpisodeResponse(
-                episode,
-                entryRepository.countByEpisode_Id(episode.getId()),
-                deliveryRecordRepository.existsByEpisode_Id(episode.getId())), episode))
+            .map(episode -> {
+                LaborEpisodeResponseDTO dto = withSafeguardingMark(laborMapper.toEpisodeResponse(
+                    episode, entryRepository.countByEpisode_Id(episode.getId()),
+                    deliveryRecordRepository.existsByEpisode_Id(episode.getId())), episode);
+                dto.setLatestObservationAt(latest.get(episode.getId()));
+                return dto;
+            })
             .toList();
     }
 
@@ -1479,8 +1522,9 @@ public class LaborServiceImpl implements LaborService {
     /**
      * WHO alert line: from the active-phase anchor, expected dilation
      * advances 1 cm/h starting at 4 cm. The action line sits 4 h to its
-     * right; since progress is 1 cm/h, being N cm behind the alert line
-     * equals being N hours behind it.
+     * right. The lag is the time elapsed since the alert line passed the
+     * recorded dilation (QA R97-33: in hours, with no ceiling at 10 cm, so
+     * an arrest at 7 to 9 cm crosses the action line like any other).
      */
     private void evaluateLaborProgress(LaborEpisode episode, LaborPartographEntry entry) {
         LocalDateTime anchor = episode.getActivePhaseStartAt();

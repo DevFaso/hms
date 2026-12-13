@@ -74,23 +74,13 @@ class IdentifierColumnEncryptionGuardTest {
      * columns. Four of them ({@code Patient.state}, {@code PatientInsurance.groupNumber},
      * {@code EligibilityCheck.payerResponseText}, {@code PrescriptionTransmission.payload}) are outside
      * the name vocabulary and are held here by name.
+     *
+     * <p>Encrypted since, and so gone from the list: the eleven insurance columns (coverage, guarantor,
+     * bordereau line snapshot, eligibility check).
      */
     private static final Set<String> PENDING = Set.of(
-        "Patient.firstName", "Patient.lastName", "Patient.middleName", "Patient.phoneNumberPrimary",
-        "Patient.phoneNumberSecondary", "Patient.email", "PatientHospitalRegistration.mrn",
-        "PatientHospitalRegistration.patientFullName", "PatientInsurance.policyNumber", "User.email",
-        "User.phoneNumber", "User.firstName", "User.lastName", "Staff.name", "EmpiIdentityAlias.aliasValue",
-        "UserRecoveryContact.contactValue", "PhoneOtpChallenge.phoneNumber",
-        "Patient.city", "Patient.state", "Patient.zipCode", "PatientInsurance.groupNumber",
-        "PatientInsurance.subscriberName", "PatientGuarantor.fullName", "PatientGuarantor.phone",
-        "PatientGuarantor.email", "PatientGuarantor.address", "InsurerClaimLine.patientMrn",
-        "InsurerClaimLine.policyNumber", "EligibilityCheck.memberId", "EligibilityCheck.payerResponseText",
-        "BirthPlan.patientName", "InBasketItem.patientName", "PatientFamilyHistory.relativeName",
-        "PatientTreatmentConsent.signedName", "AdvanceDirective.witnessName",
-        "ObgynReferral.patientContactSnapshot", "ObgynReferral.midwifeContactSnapshot",
-        "HighRiskCareTeamMember.name", "HighRiskCareTeamMember.contact", "HighRiskSupportResource.name",
-        "HighRiskSupportResource.contact", "EmpiMasterIdentity.mrnSnapshot", "EmailChangeRequest.pendingEmail",
-        "PrescriptionTransmission.payload",
+        "PatientHospitalRegistration.mrn",
+        "PatientHospitalRegistration.patientFullName",
         // Found by this scan and ruled on: a patient's former city (as Patient.city), a readable copy of
         // staff e-mail addresses (as User.email), and a free-text number typed on a discharge summary,
         // which nothing holds to the facility's own.
@@ -301,12 +291,19 @@ class IdentifierColumnEncryptionGuardTest {
         allowed.put("EmailChangeSend.addressHash", ONE_WAY);
         allowed.put("Patient.nationalUniqueIdHash", ONE_WAY);
         // The blind-index entries of the patient's e-mail address and phone numbers: keyed hashes.
+        allowed.put("User.emailBidx", ONE_WAY);
+        allowed.put("User.nameBidx", ONE_WAY);
+        allowed.put("User.phoneE164Bidx", ONE_WAY);
         allowed.put("Patient.emailBidx", ONE_WAY);
         allowed.put("Patient.nameBidx", ONE_WAY);
         allowed.put("Patient.phonePrimaryE164Bidx", ONE_WAY);
         allowed.put("Patient.phonePrimarySub8Bidx", ONE_WAY);
         allowed.put("Patient.phoneSecondaryE164Bidx", ONE_WAY);
         allowed.put("Patient.phoneSecondarySub8Bidx", ONE_WAY);
+        allowed.put("PatientInsurance.policyNumberBidx", ONE_WAY);
+        allowed.put("UserRecoveryContact.contactValueBidx", ONE_WAY);
+        allowed.put("PhoneOtpChallenge.phoneNumberBidx", ONE_WAY);
+        allowed.put("EmpiIdentityAlias.aliasValueBidx", ONE_WAY);
         allowed.put("SmsDeliveryReceipt.recipientMasked", ONE_WAY);
         return allowed;
     }

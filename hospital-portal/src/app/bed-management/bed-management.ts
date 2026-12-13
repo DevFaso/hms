@@ -3,8 +3,10 @@ import { HospitalService, HospitalResponse } from '../services/hospital.service'
 import { HospitalTypeaheadComponent } from '../shared/hospital-typeahead/hospital-typeahead.component';
 import {
   Component,
+  afterNextRender,
   DestroyRef,
   ElementRef,
+  Injector,
   OnInit,
   inject,
   signal,
@@ -57,6 +59,7 @@ import { refuseFields } from '../shared/forms/invalid-fields';
 export class BedManagementComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly host = inject(ElementRef<HTMLElement>);
+  private readonly injector = inject(Injector);
   private readonly bedService = inject(BedService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
@@ -292,6 +295,17 @@ export class BedManagementComponent implements OnInit {
     this.bedSearch.set('');
     this.bedFilter.set('');
     this.loadBeds(ward.id);
+    afterNextRender(
+      () => {
+        if (this.selectedWardId() !== ward.id) return;
+        const panel = (this.host.nativeElement as HTMLElement).querySelector<HTMLElement>(
+          '[data-testid="selected-ward-panel"]',
+        );
+        panel?.focus({ preventScroll: true });
+        panel?.scrollIntoView({ block: 'start', behavior: 'auto' });
+      },
+      { injector: this.injector },
+    );
   }
 
   private loadBeds(wardId: string): void {

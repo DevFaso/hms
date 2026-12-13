@@ -55,6 +55,7 @@ export const PROPER_NOUNS = new Set([
   'Doppler',
   'Morse',
   'Apgar',
+  'Westgard',
   'Web',
   'Internet',
   // abbreviations and units
@@ -78,6 +79,8 @@ export const PROPER_PHRASES = [
   /Unión Europea/g,
   /Union européenne/g,
   /Levey-Jennings/g,
+  /App Store/g,
+  /Google Play/g,
   /Orange Money/g,
   /Moov Money/g,
   /Mobile Money/g,

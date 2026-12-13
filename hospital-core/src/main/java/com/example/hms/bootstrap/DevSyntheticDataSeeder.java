@@ -198,7 +198,13 @@ public class DevSyntheticDataSeeder implements ApplicationRunner {
     private final PlatformTransactionManager transactionManager;
 
     private final AtomicInteger userSequence = new AtomicInteger(1);
-    private final AtomicInteger phoneSequence = new AtomicInteger(60000000);
+    /** Placeholder numbers are drawn from +226 6xxxxxxx, as the sequence they replace was. */
+    private static final int PHONE_FIRST_SUBSCRIBER = 60_000_000;
+    private static final int PHONE_SUBSCRIBERS = 10_000_000;
+    private static final int PHONE_ATTEMPTS = 50;
+    private static final java.security.SecureRandom PHONE_RANDOM = new java.security.SecureRandom();
+    /** The numbers this run has handed out: an account being built is not in the table yet. */
+    private final java.util.Set<String> mintedPhones = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final AtomicInteger licenseSequence = new AtomicInteger(1);
     private final AtomicInteger assignmentSequence = new AtomicInteger(1);
     private final AtomicInteger patientSequence = new AtomicInteger(1);
@@ -242,7 +248,6 @@ public class DevSyntheticDataSeeder implements ApplicationRunner {
 
     private void initializeSequencesFromDatabase() {
         syncUserSequenceFromExistingData();
-        syncPhoneSequenceFromExistingData();
     }
 
     private void syncUserSequenceFromExistingData() {
@@ -259,17 +264,6 @@ public class DevSyntheticDataSeeder implements ApplicationRunner {
         if (maxSequence + 1 > current) {
             userSequence.set(maxSequence + 1);
         }
-    }
-
-    private void syncPhoneSequenceFromExistingData() {
-        userRepository.findMaxPhoneNumberWithPrefix(PHONE_PREFIX)
-            .flatMap(this::extractPhoneSequence)
-            .ifPresent(max -> {
-                int candidate = max + 1;
-                if (candidate > phoneSequence.get()) {
-                    phoneSequence.set(candidate);
-                }
-            });
     }
 
     private OptionalInt extractDevUserSequence(String username) {
@@ -293,20 +287,6 @@ public class DevSyntheticDataSeeder implements ApplicationRunner {
         } catch (NumberFormatException ex) {
             log.debug("Ignoring dev username without numeric suffix: {}", username);
             return OptionalInt.empty();
-        }
-    }
-
-    private Optional<Integer> extractPhoneSequence(String phoneNumber) {
-        if (phoneNumber == null || !phoneNumber.startsWith(PHONE_PREFIX)) {
-            return Optional.empty();
-        }
-
-        String numericPart = phoneNumber.substring(PHONE_PREFIX.length());
-        try {
-            return Optional.of(Integer.parseInt(numericPart));
-        } catch (NumberFormatException ex) {
-            log.debug("Ignoring non-numeric phone number: {}", ActivationDeliveryTracker.maskPhone(phoneNumber));
-            return Optional.empty();
         }
     }
 
@@ -1557,8 +1537,21 @@ public class DevSyntheticDataSeeder implements ApplicationRunner {
         userSequence.updateAndGet(current -> Math.max(current, target));
     }
 
+    /**
+     * A made-up phone number no account holds: a random subscriber number, checked against the accounts.
+     * The numbers used to follow the highest one stored ({@code max(phone_number)}), which cannot be read
+     * from a column once it is stored encrypted.
+     */
     private String formatPhone() {
-        return PHONE_PREFIX + String.format("%08d", phoneSequence.getAndIncrement());
+        for (int attempt = 0; attempt < PHONE_ATTEMPTS; attempt++) {
+            String candidate = PHONE_PREFIX + (PHONE_FIRST_SUBSCRIBER + PHONE_RANDOM.nextInt(PHONE_SUBSCRIBERS));
+            if (mintedPhones.add(candidate) && !Boolean.TRUE.equals(userRepository.existsByPhoneNumber(candidate))) {
+                return candidate;
+            }
+        }
+        // PHONE_ATTEMPTS random numbers out of millions, all taken: the seed stops here, with the stack
+        // trace to say where. No message: nothing a user reads comes from the dev seeder.
+        throw new IllegalStateException();
     }
 
     private String generateLicense(String seed) {

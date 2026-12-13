@@ -20,6 +20,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -28,7 +29,9 @@ import static org.mockito.Mockito.when;
 /**
  * QA D2679 (r65 → r77): « the admin is the only witness and never confirms ». The one copy of the witness rule
  * now holds both halves: a controlled movement is recorded only while the witness's own confirmation stands,
- * and the hospital administrator witnesses only where no pharmacy colleague can.
+ * and somebody outside the pharmacy witnesses only where no pharmacy colleague can.
+ *
+ * <p>Finding CR5: that somebody is a nurse, a midwife or a doctor; the hospital administrator is never a witness.
  */
 @DisplayName("QA D2679: the controlled-stock witness confirms, and is pharmacy staff when one exists")
 class ControlledStockWitnessTest {
@@ -41,6 +44,7 @@ class ControlledStockWitnessTest {
     private final UUID hospitalId = UUID.randomUUID();
     private final User performer = user();
     private final User secondPharmacist = user();
+    private final User nurse = user();
     private final User administrator = user();
     private InventoryItem morphine;
 
@@ -68,11 +72,18 @@ class ControlledStockWitnessTest {
         morphine = new InventoryItem();
         morphine.setPharmacy(pharmacy);
         morphine.setMedicationCatalogItem(catalogItem);
-        for (User user : List.of(performer, secondPharmacist, administrator)) {
+        for (User user : List.of(performer, secondPharmacist, nurse)) {
             when(users.findById(user.getId())).thenReturn(Optional.of(user));
             when(assignments.existsActiveWitness(user.getId(), hospitalId, ControlledStockWitness.WITNESS_ROLE_CODES))
                 .thenReturn(true);
         }
+        // The repository's answer for somebody who holds only the administrator role: the witness roles do not
+        // name it, so the query finds nothing (the role set itself is ControlledDrugWitnessRolesGuardTest's).
+        when(users.findById(administrator.getId())).thenReturn(Optional.of(administrator));
+        when(assignments.existsActiveWitness(eq(administrator.getId()), eq(hospitalId), any())).thenAnswer(call -> {
+            java.util.Set<String> roles = call.getArgument(2);
+            return roles.contains("ROLE_HOSPITAL_ADMIN");
+        });
     }
 
     /** The live holders of a pharmacy witness role at the hospital. */
@@ -116,28 +127,45 @@ class ControlledStockWitnessTest {
     }
 
     @Test
-    @DisplayName("the administrator is not a witness while a pharmacy colleague can be")
-    void administratorRefusedWhenAColleagueExists() {
+    @DisplayName("a nurse is not a witness while a pharmacy colleague can be")
+    void clinicianRefusedWhenAColleagueExists() {
         pharmacyStaff(performer, secondPharmacist);
-        confirmed(administrator);
+        confirmed(nurse);
 
-        assertThatThrownBy(() -> rule.resolve(administrator.getId(), morphine, performer))
+        assertThatThrownBy(() -> rule.resolve(nurse.getId(), morphine, performer))
             .isInstanceOf(FieldBusinessException.class)
             .hasFieldOrPropertyWithValue("field", "witnessedBy")
             .matches(e -> said(e, "witnessConfirmation.pharmacyColleagueAvailable", "pharmacy colleague is available"));
     }
 
     @Test
-    @DisplayName("with one pharmacist, the administrator is the fallback witness, and still confirms")
-    void administratorIsTheFallbackAndConfirms() {
+    @DisplayName("with one pharmacist, a nurse is the fallback witness, and still confirms")
+    void clinicianIsTheFallbackAndConfirms() {
         pharmacyStaff(performer);
 
-        assertThatThrownBy(() -> rule.resolve(administrator.getId(), morphine, performer))
+        assertThatThrownBy(() -> rule.resolve(nurse.getId(), morphine, performer))
             .isInstanceOf(FieldBusinessException.class)
             .matches(e -> said(e, "witnessConfirmation.notConfirmed", "has not confirmed"));
 
+        confirmed(nurse);
+        assertThat(rule.resolve(nurse.getId(), morphine, performer)).isSameAs(nurse);
+    }
+
+    @Test
+    @DisplayName("CR5: the administrator never witnesses, not even with one pharmacist and a confirmation")
+    void administratorIsNeverAWitness() {
+        pharmacyStaff(performer);
         confirmed(administrator);
-        assertThat(rule.resolve(administrator.getId(), morphine, performer)).isSameAs(administrator);
+
+        assertThatThrownBy(() -> rule.resolve(administrator.getId(), morphine, performer))
+            .isInstanceOf(FieldBusinessException.class)
+            .hasFieldOrPropertyWithValue("field", "witnessedBy");
+        assertThatThrownBy(() -> rule.confirmWitness(administrator.getId(), "s3cret", performer, hospitalId))
+            .isInstanceOf(FieldBusinessException.class)
+            .hasFieldOrPropertyWithValue("field", "witnessedBy");
+        // Refused on the role, before the colleague rule and before any confirmation is read.
+        verify(confirmation, never()).isConfirmed(any(), any(), any());
+        verify(confirmation, never()).confirm(any(), any(), any(), any());
     }
 
     @Test
@@ -168,8 +196,8 @@ class ControlledStockWitnessTest {
 
         assertThat(rule.confirmWitness(secondPharmacist.getId(), "s3cret", performer, hospitalId)).isSameAs(row);
 
-        // The administrator, with a pharmacy colleague available: refused, and no secret is tried on their account.
-        assertThatThrownBy(() -> rule.confirmWitness(administrator.getId(), "s3cret", performer, hospitalId))
+        // A nurse, with a pharmacy colleague available: refused, and no secret is tried on their account.
+        assertThatThrownBy(() -> rule.confirmWitness(nurse.getId(), "s3cret", performer, hospitalId))
             .isInstanceOf(FieldBusinessException.class);
         // Oneself.
         assertThatThrownBy(() -> rule.confirmWitness(performer.getId(), "s3cret", performer, hospitalId))
@@ -180,7 +208,7 @@ class ControlledStockWitnessTest {
             .thenReturn(false);
         assertThatThrownBy(() -> rule.confirmWitness(stranger.getId(), "s3cret", performer, hospitalId))
             .isInstanceOf(FieldBusinessException.class);
-        verify(confirmation, never()).confirm(administrator, performer, hospitalId, "s3cret");
+        verify(confirmation, never()).confirm(nurse, performer, hospitalId, "s3cret");
         verify(confirmation, never()).confirm(performer, performer, hospitalId, "s3cret");
     }
 }

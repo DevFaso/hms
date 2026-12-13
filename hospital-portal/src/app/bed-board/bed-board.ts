@@ -33,6 +33,7 @@ import { BedService, WardResponse } from '../services/bed.service';
 import { HospitalService, HospitalResponse } from '../services/hospital.service';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { AuthService } from '../auth/auth.service';
 import { roleSatisfies } from '../core/role-equivalence';
 import { catchError, finalize, forkJoin, of } from 'rxjs';
@@ -90,6 +91,11 @@ export class BedBoardComponent implements OnInit {
   private readonly beds = inject(BedService);
   private readonly toast = inject(ToastService);
   private readonly roleContext = inject(RoleContextService);
+  /**
+   * r96: a platform administrator holding no role at the hospital reads the board; precautions and
+   * transfers are clinical acts of a role held there (the server decides).
+   */
+  protected readonly capabilities = inject(ActingCapabilitiesService);
   private readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly urgentAlerts = inject(UrgentAlertsService);
@@ -186,6 +192,8 @@ export class BedBoardComponent implements OnInit {
   }
 
   refresh(): void {
+    // Refresh also re-asks for the write capabilities after a failed load.
+    this.capabilities.refresh();
     if (this.isNetworkView()) this.loadNetwork();
     else {
       this.loadBoard();
@@ -441,6 +449,7 @@ export class BedBoardComponent implements OnInit {
   });
 
   ngOnInit(): void {
+    this.capabilities.refresh();
     if (this.isNetworkView()) {
       this.loadNetwork();
       return;
@@ -543,6 +552,7 @@ export class BedBoardComponent implements OnInit {
   // ── Precautions ─────────────────────────────────────────────────────
 
   openPrecautions(occupant: BedOccupant): void {
+    if (!this.capabilities.canWrite('clinicalWrite')) return;
     this.precautionTarget.set(occupant);
     this.precautionForm = { precautionType: 'CONTACT', reason: '', organism: '' };
     this.precautionHistory.set([]);
@@ -560,6 +570,7 @@ export class BedBoardComponent implements OnInit {
   }
 
   submitPrecaution(): void {
+    if (!this.capabilities.canWrite('clinicalWrite')) return;
     const target = this.precautionTarget();
     if (!target || !this.precautionForm.reason.trim()) {
       return;
@@ -592,10 +603,12 @@ export class BedBoardComponent implements OnInit {
   discontinueBusy = signal(false);
 
   discontinue(precaution: IsolationPrecautionResponse): void {
+    if (!this.capabilities.canWrite('clinicalWrite')) return;
     this.discontinuing.set(precaution);
   }
 
   confirmDiscontinue(precaution: IsolationPrecautionResponse, reason: string): void {
+    if (!this.capabilities.canWrite('clinicalWrite')) return;
     if (this.discontinueBusy()) return;
     this.discontinueBusy.set(true);
     this.isolation
@@ -621,6 +634,7 @@ export class BedBoardComponent implements OnInit {
   // ── Transfers ───────────────────────────────────────────────────────
 
   openTransfer(occupant: BedOccupant): void {
+    if (!this.capabilities.canWrite('clinicalWrite')) return;
     this.transferTarget.set(occupant);
     this.transferForm = {
       toBedId: '',
@@ -671,6 +685,7 @@ export class BedBoardComponent implements OnInit {
   }
 
   submitTransfer(): void {
+    if (!this.capabilities.canWrite('clinicalWrite')) return;
     const target = this.transferTarget();
     if (!target || !this.transferSubmittable) {
       return;
@@ -715,6 +730,7 @@ export class BedBoardComponent implements OnInit {
   }
 
   completeTransfer(order: TransferOrderResponse): void {
+    if (!this.capabilities.canWrite('clinicalWrite')) return;
     // QA D3308: a labouring woman bound for a bed outside maternity is moved only after the warning.
     if (order.laborAcknowledgementRequired) {
       this.completingLaborTransfer.set(order);
@@ -725,6 +741,7 @@ export class BedBoardComponent implements OnInit {
 
   /** QA D3308: the labour warning was read and confirmed. */
   confirmLaborTransferCompletion(order: TransferOrderResponse): void {
+    if (!this.capabilities.canWrite('clinicalWrite')) return;
     this.completingLaborTransfer.set(null);
     this.sendCompletion(order, true);
   }
@@ -747,10 +764,12 @@ export class BedBoardComponent implements OnInit {
   cancelTransferBusy = signal(false);
 
   cancelTransfer(order: TransferOrderResponse): void {
+    if (!this.capabilities.canWrite('clinicalWrite')) return;
     this.cancellingTransfer.set(order);
   }
 
   confirmCancelTransfer(order: TransferOrderResponse, reason: string): void {
+    if (!this.capabilities.canWrite('clinicalWrite')) return;
     if (this.cancelTransferBusy()) return;
     this.cancelTransferBusy.set(true);
     this.transfers.cancelTransfer(order.id, { cancellationReason: reason }).subscribe({

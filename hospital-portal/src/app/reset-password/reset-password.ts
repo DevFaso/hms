@@ -13,9 +13,11 @@ import {
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { LinkOpenedElsewhereHintComponent } from '../shared/account-link/link-opened-elsewhere-hint.component';
 import { linkToken } from '../shared/account-link/link-token';
 import { refuseFields } from '../shared/forms/invalid-fields';
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
+import { PasswordRulesComponent } from '../shared/password-rules/password-rules.component';
 
 @Component({
   selector: 'app-reset-password',
@@ -27,6 +29,8 @@ import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
     TranslateModule,
     BrandMarkComponent,
     LegalLinksComponent,
+    LinkOpenedElsewhereHintComponent,
+    PasswordRulesComponent,
   ],
   templateUrl: './reset-password.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -38,6 +42,8 @@ export class ResetPasswordComponent implements OnInit {
   error = '';
   /** The refusal is shown under its field: the banner does not repeat it. */
   errorOnField = false;
+  /** The server refused the link itself (invalid, expired, used, or arrived incomplete). */
+  linkRefused = false;
   success = '';
   loading = false;
   showNewPassword = false;
@@ -80,6 +86,7 @@ export class ResetPasswordComponent implements OnInit {
     if (!this.isBrowser || this.loading) return;
     this.error = '';
     this.errorOnField = false;
+    this.linkRefused = false;
     refuseFields(this.host.nativeElement, [], this.passwordFields);
 
     if (!this.newPassword || !this.confirmPassword) {
@@ -125,13 +132,17 @@ export class ResetPasswordComponent implements OnInit {
               ? err?.error?.message || this.translate.instant('RESET.ERR_LINK_INVALID')
               : this.translate.instant('RESET.ERR_UNAVAILABLE');
           // A refusal of the password itself (too short, too common, built on
-          // the account's name) is shown under the field it is about.
+          // the account's name, used recently) is shown under the field it is about:
+          // the link is still good, and the holder tries another password.
           const onPassword = err?.status === 400 ? err?.error?.fieldErrors?.newPassword : null;
           if (typeof onPassword === 'string' && onPassword) {
             this.error = onPassword;
             this.errorOnField = true;
             refuseFields(this.host.nativeElement, ['newPassword'], this.passwordFields, onPassword);
+            return;
           }
+          // Any other 400 is about the link: say how a texted link is opened, and offer a new one.
+          this.linkRefused = err?.status === 400;
         },
       });
   }

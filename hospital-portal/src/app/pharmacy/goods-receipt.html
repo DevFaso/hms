@@ -26,15 +26,17 @@
           }
         </select>
       }
-      <button class="btn-primary" (click)="openReceiveForm()">
-        <span class="material-symbols-outlined">add_box</span>
-        {{ 'PHARMACY.RECEIVE_STOCK' | translate }}
-      </button>
+      @if (!readsOnly()) {
+        <button class="btn-primary" (click)="openReceiveForm()">
+          <span class="material-symbols-outlined">add_box</span>
+          {{ 'PHARMACY.RECEIVE_STOCK' | translate }}
+        </button>
+      }
     </div>
   </div>
 
   <!-- Receive Form -->
-  @if (showForm()) {
+  @if (showForm() && !readsOnly()) {
     <div class="receive-card">
       <h3>
         <span class="material-symbols-outlined">inventory</span>

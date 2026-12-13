@@ -125,6 +125,18 @@
                               : ('CHART_REVIEW.SECTION.NOTE' | translate)
                         }}{{ note.authorName ? ' — ' + note.authorName : '' }}
                       </p>
+                    } @else if (
+                      event.section === 'MEDICATION' &&
+                      (event.title || medicationsById().get(event.id))
+                    ) {
+                      <!-- QA R96-N6: product, then the dose named as the dose, as on every
+                           medication line of the record (never « 250 mg — 250 mg »). -->
+                      <p
+                        class="chart-review__timeline-title"
+                        data-testid="timeline-medication-title"
+                      >
+                        {{ timelineMedication(event) | medicationLine }}
+                      </p>
                     } @else if (event.title) {
                       <p class="chart-review__timeline-title">
                         {{ event.title }}
@@ -319,9 +331,10 @@
                     </td>
                     <td>
                       @if (r.valueWithheld) {
-                        <span class="chart-review__muted" data-testid="chart-result-withheld">{{
-                          'COMMON.VALUE_WITHHELD' | translate
-                        }}</span>
+                        <span class="chart-review__muted" data-testid="chart-result-withheld"
+                          >{{ 'COMMON.VALUE_WITHHELD' | translate }}
+                          <span>{{ 'CHART_REVIEW.WITHHELD_EXPLANATION' | translate }}</span></span
+                        >
                       } @else {
                         {{ r.resultValue | labValue }}
                         @if (r.resultUnit) {
@@ -387,7 +400,9 @@
                         </span>
                       }
                     </td>
-                    <td>{{ m.dosage || '—' }}</td>
+                    <td data-testid="chart-review-medication-dose">
+                      {{ (m | medicationLine: 'dose') || '—' }}
+                    </td>
                     <td>
                       {{ m.frequency || '—' }} · {{ (m.route | medicationRoute) || '—' }} ·
                       {{ m.duration || '—' }}

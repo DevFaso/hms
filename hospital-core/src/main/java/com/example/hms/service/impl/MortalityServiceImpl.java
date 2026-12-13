@@ -367,13 +367,13 @@ public class MortalityServiceImpl implements MortalityService {
             throw new BusinessException("mortality.enteredInError.closed");
         }
         UUID actorId = roleValidator.getCurrentUserId();
-        // The controller's role check reads the union of the caller's assignments: an administrator of
-        // hospital A who is a nurse at B, acting at B, must not reach B's records through it. A verified
-        // super-admin may, in global view or with the record's hospital selected.
-        if (!com.example.hms.security.CallerIdentity.isSuperAdminFor(deathRecord.getHospital().getId())
-                && !roleValidator.isHospitalAdmin(actorId, deathRecord.getHospital().getId())) {
-            throw new org.springframework.security.access.AccessDeniedException(
-                "Only a hospital administrator of this hospital can mark a death record entered in error.");
+        // Finding MO3 (owner's policy of 2026-12-10): withdrawing a death is a clinical act. It is the
+        // clinician who certified it, or a physician of the record's hospital; never an administrator or a
+        // super-admin on that role alone. The roles are read from the caller's assignments AT the record's
+        // hospital, so neither a role held elsewhere nor one a super-admin only inherits opens it.
+        if (!mayRetract(deathRecord, actorId)) {
+            throw new com.example.hms.exception.ClientSafeAccessDeniedException(
+                com.example.hms.utility.MessageUtil.resolve("mortality.enteredInError.cliniciansOnly"));
         }
         String actorName = currentUsername();
         // QA D1802: read before the void, so voiding a contradicted stillbirth certificate is audited as reconciled.
@@ -405,6 +405,30 @@ public class MortalityServiceImpl implements MortalityService {
             certificateConflicts.certificateChanged(saved, declaredStillbirth, actorId);
         }
         return mapper.toDto(saved);
+    }
+
+    /** MO3: the roles a death is certified in ({@code MortalityController.RECORDER}), as held at a hospital. */
+    public static final Set<String> CERTIFIER_ROLE_CODES = Set.of(
+        com.example.hms.config.SecurityConstants.ROLE_DOCTOR, com.example.hms.security.RoleExpansion.ROLE_PHYSICIAN,
+        com.example.hms.config.SecurityConstants.ROLE_SURGEON, com.example.hms.config.SecurityConstants.ROLE_MIDWIFE);
+
+    /**
+     * Finding MO3: who may mark {@code deathRecord} entered in error. A physician (doctor or surgeon) of the
+     * record's hospital; or the clinician who certified this death, while still a certifying clinician there (a
+     * midwife withdraws the death she certified, not another's). A support session acts for nobody clinically.
+     */
+    private boolean mayRetract(DeathRecord deathRecord, UUID actorId) {
+        UUID hospitalId = deathRecord.getHospital() != null ? deathRecord.getHospital().getId() : null;
+        if (actorId == null || hospitalId == null
+                || com.example.hms.security.context.ImpersonationContextHolder.isImpersonating()) {
+            return false;
+        }
+        if (roleValidator.isSigningPhysician(actorId, hospitalId)) {
+            return true;
+        }
+        Staff certifier = deathRecord.getCertifiedBy();
+        return certifier != null && certifier.getUser() != null && actorId.equals(certifier.getUser().getId())
+            && roleValidator.holdsAnyRoleAt(actorId, hospitalId, CERTIFIER_ROLE_CODES);
     }
 
     /** What a voided death had closed at its hospital, as it reads now. */

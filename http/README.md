@@ -76,8 +76,9 @@ Run requests in this order:
 ```
 
 ### 3. Set Up Environment Variables
+0. Passwords and tokens are variables (e.g. `{{adminPassword}}`). The committed `http-client.env.json` holds only `change-me` placeholders. Put your real local values in `http/http-client.private.env.json` (same shape, git-ignored); it overrides the shared file.
 1. Copy a token from the login response
-2. Paste into `http-client.env.json` → `accessToken` field
+2. Paste into the `accessToken` field of `http/http-client.private.env.json` (git-ignored), never the tracked `http-client.env.json`
 3. Fill in IDs as you create resources (hospitalId, patientId, etc.)
 
 ## 🔑 Authentication
@@ -105,3 +106,5 @@ After login, copy the `accessToken` from the response into your environment file
 | Base URL | http://localhost:8081/api |
 | Auth | JWT Bearer Token |
 | Default Profile | local-h2 (in-memory DB) |
+
+Note: the tracked `dev` and `prod` environments define no passwords or tokens on purpose. Define them in `http-client.private.env.json`; if a variable such as `{{adminPassword}}` is missing, the request is sent with the literal text and the server rejects it, so fill them in before use. Only `local` carries `change-me` placeholders.

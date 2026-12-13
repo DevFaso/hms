@@ -25,7 +25,7 @@ describe('PatientDemographicsEditComponent (QA D926)', () => {
 
   function create() {
     patients = jasmine.createSpyObj<PatientService>('PatientService', ['patchDemographics']);
-    toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error']);
+    toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error', 'warning']);
     TestBed.configureTestingModule({
       imports: [PatientDemographicsEditComponent, TranslateModule.forRoot()],
       providers: [
@@ -94,6 +94,47 @@ describe('PatientDemographicsEditComponent (QA D926)', () => {
     });
     expect(saved).toHaveBeenCalledWith(updated);
     expect(toast.success).toHaveBeenCalled();
+  });
+
+  it('D-SMS-1: tells the desk when the sign-in account kept its number, and why', () => {
+    const cases: [PatientResponse['accountPhoneSyncIssue'], string][] = [
+      ['PHONE_ON_ANOTHER_ACCOUNT', 'PATIENTS.ACCOUNT_PHONE_KEPT_TAKEN'],
+      ['STAFF_ACCOUNT', 'PATIENTS.ACCOUNT_PHONE_KEPT_STAFF'],
+      ['ACCOUNT_HAS_ITS_OWN_NUMBER', 'PATIENTS.ACCOUNT_PHONE_KEPT_OWN'],
+      ['ACCOUNT_ACTIVE_VERIFY_REQUIRED', 'PATIENTS.ACCOUNT_PHONE_KEPT_ACTIVE'],
+      ['NOT_A_SIGN_IN_NUMBER', 'PATIENTS.ACCOUNT_PHONE_KEPT'],
+      [null, 'PATIENTS.ACCOUNT_PHONE_KEPT'],
+    ];
+    for (const [issue, key] of cases) {
+      TestBed.resetTestingModule();
+      const c = create().componentInstance;
+      patients.patchDemographics.and.returnValue(
+        of({ ...patient, accountPhoneSynced: false, accountPhoneSyncIssue: issue }),
+      );
+      c.form.phoneNumberPrimary = '70 00 10 99';
+      c.submit();
+
+      // The record IS saved: the success stays, the notice comes with it.
+      expect(toast.success).withContext(String(issue)).toHaveBeenCalledWith('PATIENTS.EDIT_SAVED');
+      expect(toast.warning).withContext(String(issue)).toHaveBeenCalledOnceWith(key);
+    }
+  });
+
+  it('D-SMS-1: says the account took the number, and says nothing when the phone did not change', () => {
+    let c = create().componentInstance;
+    patients.patchDemographics.and.returnValue(of({ ...patient, accountPhoneSynced: true }));
+    c.form.phoneNumberPrimary = '70 00 10 99';
+    c.submit();
+    expect(toast.success).toHaveBeenCalledWith('PATIENTS.EDIT_SAVED_ACCOUNT_PHONE');
+    expect(toast.warning).not.toHaveBeenCalled();
+
+    TestBed.resetTestingModule();
+    c = create().componentInstance;
+    patients.patchDemographics.and.returnValue(of({ ...patient, lastName: 'Sanou' }));
+    c.form.lastName = 'Sanou';
+    c.submit();
+    expect(toast.success).toHaveBeenCalledWith('PATIENTS.EDIT_SAVED');
+    expect(toast.warning).not.toHaveBeenCalled();
   });
 
   it('an IU-only correction waits for confirmation and does not clear other identity fields', () => {
@@ -195,7 +236,7 @@ describe('PatientDemographicsEditComponent (QA D926)', () => {
 
   it('review round 8: a legacy composed address sends only its street, never the city and country again', () => {
     patients = jasmine.createSpyObj<PatientService>('PatientService', ['patchDemographics']);
-    toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error']);
+    toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error', 'warning']);
     TestBed.configureTestingModule({
       imports: [PatientDemographicsEditComponent, TranslateModule.forRoot()],
       providers: [

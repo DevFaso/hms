@@ -55,7 +55,19 @@ public class EmailChangeWrites {
         User user = userRepository.findById(userId)
             .orElseThrow(() -> new ResourceNotFoundException("user.notFound", userId));
         user.setEmail(email);
+        user.setLoginVerifiedEmail(email);
         userRepository.saveAndFlush(user);
         resetTokenRepository.deleteByUser_IdAndConsumedAtIsNull(userId);
     }
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void verifyCurrentEmail(UUID userId, String email) {
+        User user = userRepository.lockForNotificationPreferences(userId)
+            .orElseThrow(() -> new ResourceNotFoundException("user.notFound", userId));
+        if (user.getEmail() == null || !user.getEmail().equalsIgnoreCase(email)) {
+            throw new com.example.hms.exception.BusinessException("user.email.change.nopending");
+        }
+        user.setLoginVerifiedEmail(user.getEmail());
+        userRepository.saveAndFlush(user);
+    }
+
 }

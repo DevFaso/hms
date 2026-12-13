@@ -29,7 +29,7 @@ public class InvoiceEmailController {
 
     // Body-based (recommended)
     @PostMapping(path = "/{invoiceId}/email", consumes = "application/json")
-    @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN','ROLE_BILLING_SPECIALIST')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','BILLING_SPECIALIST')")
     public ResponseEntity<Map<String,Object>> emailInvoice(
         @PathVariable UUID invoiceId,
         @RequestBody @Valid EmailInvoiceRequest req) {
@@ -39,7 +39,7 @@ public class InvoiceEmailController {
 
     // Quick path — one address, in the body so it never reaches a URL (access logs, tracing).
     @PostMapping(path = "/{invoiceId}/send-to", consumes = "application/json")
-    @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN','ROLE_BILLING_SPECIALIST')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','BILLING_SPECIALIST')")
     public ResponseEntity<Map<String,Object>> emailInvoiceQuick(
         @PathVariable UUID invoiceId,
         @RequestBody @Valid InvoiceSendToRequestDTO body) {

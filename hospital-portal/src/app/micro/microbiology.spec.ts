@@ -377,8 +377,73 @@ describe('MicrobiologyComponent', () => {
     );
   });
 
-  it('surfaces backend refusals verbatim on finalize', () => {
+  it('a report with pending growth is not finalised: the reason is shown and nothing is sent', () => {
     microServiceSpy.list.and.returnValue(of(page([culture({})])));
+    fixture.detectChanges();
+    component.select(component.cultures()[0]);
+    component.beginEdit();
+    fixture.detectChanges();
+
+    expect(component.finalizeBlockedKey()).toBe('MICRO.FINALIZE_NEEDS_OUTCOME');
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="finalize-blocked"]').textContent,
+    ).toContain('MICRO.FINALIZE_NEEDS_OUTCOME');
+    component.finalize();
+
+    expect(microServiceSpy.finalize).not.toHaveBeenCalled();
+    expect(toastSpy.error).toHaveBeenCalledWith('MICRO.FINALIZE_NEEDS_OUTCOME');
+  });
+
+  it('a growth with no organism is not finalised either; no growth, or growth with one, is', () => {
+    const isolate = { id: 'i1' } as MicroCultureResponse['isolates'][number];
+    microServiceSpy.list.and.returnValue(
+      of(
+        page([
+          culture({ id: 'growth-empty', growthResult: 'GROWTH' }),
+          culture({ id: 'growth-named', growthResult: 'GROWTH', isolates: [isolate] }),
+          culture({ id: 'no-growth', growthResult: 'NO_GROWTH' }),
+        ]),
+      ),
+    );
+    fixture.detectChanges();
+
+    component.select(component.cultures()[0]);
+    expect(component.finalizeBlockedKey()).toBe('MICRO.FINALIZE_NEEDS_ORGANISM');
+    component.select(component.cultures()[1]);
+    expect(component.finalizeBlockedKey()).toBeNull();
+    component.select(component.cultures()[2]);
+    component.beginEdit();
+    fixture.detectChanges();
+    expect(component.finalizeBlockedKey()).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-testid="finalize-blocked"]')).toBeNull();
+  });
+
+  it('a report already final without an outcome is flagged in the list and in its detail', () => {
+    microServiceSpy.list.and.returnValue(
+      of(
+        page([
+          culture({ id: 'empty-final', status: 'FINAL' }),
+          culture({ id: 'sound-final', status: 'FINAL', growthResult: 'NO_GROWTH' }),
+        ]),
+      ),
+    );
+    fixture.detectChanges();
+
+    expect(
+      fixture.nativeElement.querySelectorAll('[data-testid="row-final-without-outcome"]').length,
+    ).toBe(1);
+    component.select(component.cultures()[0]);
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="final-without-outcome"]'),
+    ).not.toBeNull();
+    component.select(component.cultures()[1]);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-testid="final-without-outcome"]')).toBeNull();
+  });
+
+  it('surfaces backend refusals verbatim on finalize', () => {
+    microServiceSpy.list.and.returnValue(of(page([culture({ growthResult: 'NO_GROWTH' })])));
     fixture.detectChanges();
     component.select(component.cultures()[0]);
     component.beginEdit();

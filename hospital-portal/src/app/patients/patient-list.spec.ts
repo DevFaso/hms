@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { Observable, Subject, of, throwError } from 'rxjs';
 import { PatientListComponent } from './patient-list';
@@ -9,6 +9,7 @@ import { HospitalService, HospitalResponse } from '../services/hospital.service'
 import { PermissionService } from '../core/permission.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ToastService } from '../core/toast.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 
 describe('PatientListComponent directory', () => {
   let patients: jasmine.SpyObj<PatientService>;
@@ -57,6 +58,11 @@ describe('PatientListComponent directory', () => {
     TestBed.configureTestingModule({
       imports: [PatientListComponent, TranslateModule.forRoot()],
       providers: [
+        // The hospital's write capabilities are open; these specs test the page's own rules.
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideRouter([]),
         { provide: PatientService, useValue: patients },
         { provide: HospitalService, useValue: hospitals },
@@ -66,6 +72,8 @@ describe('PatientListComponent directory', () => {
           // hasAnyActiveRole: the RCPT-CLIN front-desk check (blood type column and filter).
           useValue: {
             isSuperAdmin: superAdmin,
+            effectiveHospitalIdForRequest: () => null,
+            scopeToHospital: () => undefined,
             hasAnyActiveRole: () => false,
             hasAnyActiveRoleExactly: () => iuAllowed(),
           },
@@ -75,6 +83,61 @@ describe('PatientListComponent directory', () => {
     });
   });
   const make = () => TestBed.createComponent(PatientListComponent);
+
+  it('describes name search with the word-prefix hint', () => {
+    const fixture = make();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const hint = root.querySelector('#patient-name-search-help');
+    expect(hint?.textContent).toContain('COMMON.NAME_WORD_PREFIX_HINT');
+    expect(root.querySelector('[aria-describedby="patient-name-search-help"]')).not.toBeNull();
+  });
+
+  it('applies a valid hospital from a directory link before loading', () => {
+    const hospitalId = '11111111-1111-4111-8111-111111111111';
+    const route = TestBed.inject(ActivatedRoute);
+    spyOnProperty(route.snapshot, 'queryParamMap', 'get').and.returnValue(
+      convertToParamMap({ hospitalId }),
+    );
+    const ctx = TestBed.inject(RoleContextService);
+    const apply = spyOn(ctx, 'scopeToHospital');
+    patients.list.and.callFake(() => {
+      expect(apply).toHaveBeenCalledOnceWith(hospitalId);
+      return of([]);
+    });
+    const fixture = make();
+    fixture.detectChanges();
+    expect(patients.list).toHaveBeenCalled();
+    fixture.destroy();
+  });
+
+  it('carries the selected hospital to the patient record, or uses the patient hospital in global view', () => {
+    const fixture = make();
+    const ctx = TestBed.inject(RoleContextService);
+    const selected = '11111111-1111-4111-8111-111111111111';
+    const registered = '22222222-2222-4222-8222-222222222222';
+    const effective = spyOn(ctx, 'effectiveHospitalIdForRequest').and.returnValue(selected);
+    expect(fixture.componentInstance.recordQuery(row({ hospitalId: registered }))).toEqual({
+      hospitalId: selected,
+    });
+    fixture.detectChanges();
+    const link = (fixture.nativeElement as HTMLElement).querySelector<HTMLAnchorElement>(
+      'a[href^="/patients/cdx-1"]',
+    );
+    expect(link?.getAttribute('href')).toContain(`hospitalId=${selected}`);
+    effective.and.returnValue(null);
+    expect(fixture.componentInstance.recordQuery(row({ hospitalId: registered }))).toEqual({
+      hospitalId: registered,
+    });
+    expect(
+      fixture.componentInstance.recordQuery(
+        row({ hospitalId: '00000000-0000-0000-0000-000000000000' }),
+      ),
+    ).toBeNull();
+    superAdmin.set(false);
+    expect(fixture.componentInstance.recordQuery(row({ hospitalId: registered }))).toBeNull();
+    fixture.destroy();
+  });
 
   it('D2521 finds a listed patient by the exact IU endpoint without losing leading zeros', fakeAsync(() => {
     patients.searchNationalUniqueId.and.returnValue(of([row({ id: 'cdx-2' })]));
@@ -120,6 +183,23 @@ describe('PatientListComponent directory', () => {
     expect(fixture.componentInstance.filtered()).toEqual([]);
     fixture.destroy();
   }));
+
+  it('r96: without the patient-record capability the directory is read; no registration link', () => {
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+    const fixture = make();
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelectorAll('tbody tr').length).toBe(2);
+    expect(el.querySelector('.page-actions a')).toBeNull();
+    expect(el.querySelector('a[href="/patients/new"]')).toBeNull();
+  });
+
+  it('r96: the name-search help sits in the card padding, under the search field', () => {
+    const fixture = make();
+    fixture.detectChanges();
+    const hint = (fixture.nativeElement as HTMLElement).querySelector('#patient-name-search-help');
+    expect(hint?.classList.contains('search-hint')).toBeTrue();
+  });
 
   it('renders four registration metrics, grouped contacts and the existing chart destination', () => {
     const fixture = make();

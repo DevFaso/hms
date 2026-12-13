@@ -280,6 +280,7 @@ summary:focus-visible,
   display: flex;
   gap: 5px;
   overflow-x: auto;
+  overflow-y: hidden;
   padding-bottom: 12px;
   border-bottom: 1px solid #e5ebf0;
 }

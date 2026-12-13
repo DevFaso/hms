@@ -50,6 +50,8 @@ class ReadOnlyPostGuardTest {
 
     /** Controller#method of a POST named as a read that changes something, and what it changes. */
     private static final Map<String, String> WRITES_DESPITE_THE_NAME = Map.ofEntries(
+        Map.entry("LoginPreferenceController#requestPhone", "stores a current-phone verification challenge (refused in downtime)"),
+        Map.entry("OwnEmailChangeController#requestCurrentVerification", "counts the request and stores a current-email verification challenge (refused in downtime)"),
         Map.entry("EncounterController#checkOut", "checks the patient out"),
         Map.entry("LabResultController#readBackCriticalValue", "records the read-back"),
         Map.entry("LabTestValidationStudyController#create", "creates a validation study"),

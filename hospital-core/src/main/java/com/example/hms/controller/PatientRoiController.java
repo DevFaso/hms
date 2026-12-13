@@ -49,6 +49,7 @@ public class PatientRoiController {
     @Operation(summary = "Log a release-of-information request for this patient",
         description = "The request row a records desk triages. Purpose and scope are required — "
             + "they are what the decision weighs.")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'RECEPTIONIST','NURSE','MIDWIFE','DOCTOR','HOSPITAL_ADMIN')")
     public ResponseEntity<RoiRequestResponseDTO> create(
         @PathVariable UUID patientId,
         @Valid @RequestBody RoiRequestCreateDTO request) {

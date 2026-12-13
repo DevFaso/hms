@@ -76,6 +76,9 @@ describe('DigitalSignaturesComponent sign picker (QA D627)', () => {
     translate.use('fr');
     fixture.detectChanges();
     expect(host.querySelector('.pill.signed')?.textContent).toContain('0 signée');
+    expect(
+      host.querySelector('[data-testid="signature-source-explanation"]')?.textContent,
+    ).toContain('signatures enregistrées dans ce module');
     fixture.componentInstance.signatures.set([
       { id: 's1', status: 'SIGNED', reportType: 'DISCHARGE_SUMMARY' },
       { id: 's2', status: 'SIGNED', reportType: 'DISCHARGE_SUMMARY' },

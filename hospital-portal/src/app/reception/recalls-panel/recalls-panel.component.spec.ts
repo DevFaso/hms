@@ -12,6 +12,7 @@ import { ToastService } from '../../core/toast.service';
 import { of, throwError } from 'rxjs';
 import { provideRouter } from '@angular/router';
 import { localDateString } from '../../shared/date-utils';
+import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
 
 /** A due date the form accepts: a past one is refused since QA D1215. */
 const FUTURE_DUE = localDateString(new Date(Date.now() + 30 * 86_400_000));
@@ -77,6 +78,11 @@ describe('RecallsPanelComponent', () => {
     await TestBed.configureTestingModule({
       imports: [RecallsPanelComponent, TranslateModule.forRoot()],
       providers: [
+        // The hospital's write capabilities are open; these specs test the page's own rules.
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         provideRouter([]),
@@ -93,8 +99,70 @@ describe('RecallsPanelComponent', () => {
     fixture.detectChanges();
   });
 
+  it('r96: without the appointment capability the recalls are read; nothing is added, closed or cancelled', () => {
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+    const closed = TestBed.createComponent(RecallsPanelComponent);
+    closed.detectChanges();
+    const el = closed.nativeElement as HTMLElement;
+    const labels = Array.from(el.querySelectorAll('button')).map((b) => b.textContent ?? '');
+    expect(labels.some((t) => t.includes('RECEPTION.ADD_RECALL'))).toBeFalse();
+    expect(el.querySelectorAll('.row-actions button, .row-actions a').length).toBe(0);
+
+    const cmp = closed.componentInstance;
+    cmp.openAddForm();
+    expect(cmp.showAddForm()).toBeFalse();
+    cmp.closeRecall(recall());
+    cmp.askCancelRecall(recall());
+    cmp.cancelRecall(recall(), 'doublon');
+    cmp.submitAdd();
+    expect(cmp.cancelling()).toBeNull();
+    expect(mockReceptionService.closeRecall).not.toHaveBeenCalled();
+    expect(mockReceptionService.cancelRecall).not.toHaveBeenCalled();
+  });
+
+  it('r96: with the appointment capability the recalls keep their add action', () => {
+    const labels = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('button'),
+    ).map((b) => b.textContent ?? '');
+    expect(labels.some((t) => t.includes('RECEPTION.ADD_RECALL'))).toBeTrue();
+    component.openAddForm();
+    expect(component.showAddForm()).toBeTrue();
+  });
+
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('describes the recall patient search with the word-prefix hint', () => {
+    component.showAddForm.set(true);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('#recall-patient-search-help')?.textContent).toContain(
+      'COMMON.NAME_WORD_PREFIX_HINT',
+    );
+    expect(root.querySelector('#rc-patient')?.getAttribute('aria-describedby')).toBe(
+      'recall-patient-search-help',
+    );
+  });
+
+  it('uses the available width for its status filters', () => {
+    const container = document.createElement('div');
+    container.style.width = '1000px';
+    container.appendChild(fixture.nativeElement);
+    document.body.appendChild(container);
+    try {
+      const host = fixture.nativeElement as HTMLElement;
+      const filters = Array.from(host.querySelectorAll<HTMLElement>('.filter-btn'));
+      expect(getComputedStyle(host.querySelector('.filter-group')!).display).toBe('flex');
+      expect(host.querySelector('.filter-group')!.getBoundingClientRect().width).toBeGreaterThan(
+        600,
+      );
+      expect(filters[0].getBoundingClientRect().width).toBeLessThan(400);
+      expect(host.getBoundingClientRect().width).toBe(1000);
+      expect(filters[1].getBoundingClientRect().top).toBe(filters[0].getBoundingClientRect().top);
+    } finally {
+      container.remove();
+    }
   });
 
   it('defaults to the PENDING filter and loads on init', () => {

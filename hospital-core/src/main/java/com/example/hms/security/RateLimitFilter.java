@@ -69,6 +69,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
             "/api/auth/me/change-password",
             "/api/auth/me/complete-setup",
             "/api/auth/me/change-email",
+            "/api/auth/me/login-preferences",
             "/api/auth/password",
             // Anonymous and able to send an SMS or an e-mail: the username
             // reminder. The service adds a cooldown per account.

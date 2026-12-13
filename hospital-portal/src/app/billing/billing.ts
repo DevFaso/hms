@@ -12,7 +12,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   BillingService,
@@ -37,6 +37,7 @@ import { PatientResponse } from '../services/patient.service';
 import { ToastService } from '../core/toast.service';
 import { PermissionService } from '../core/permission.service';
 import { RoleContextService } from '../core/role-context.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { actionRoles } from '../core/action-permissions';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { CashSessionComponent } from './cash-session/cash-session.component';
@@ -45,6 +46,7 @@ import { InvoicePayerSharesComponent } from './payer-shares/invoice-payer-shares
 import { RefundQueueComponent } from './refunds/refund-queue.component';
 import { formatCfa } from '../shared/i18n/app-locale';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
+import { DashPipe } from '../shared/pipes/dash.pipe';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { DialogA11yDirective } from '../shared/a11y/dialog-a11y.directive';
@@ -84,7 +86,7 @@ import {
   isMobileMoney,
   mobileMoneyOperatorLabelKey,
 } from '../shared/mobile-money-operator';
-type BillingTab = 'all' | 'outstanding' | 'paid' | 'overdue';
+type BillingTab = 'all' | 'draft' | 'cancelled' | 'outstanding' | 'paid' | 'overdue';
 
 /** QA D4223: an address as the server compares it (case and outer spaces ignored). */
 function normalisedEmail(address: string): string {
@@ -137,6 +139,7 @@ export function lineQuantityMessageKey(qty: number | string | null | undefined):
     FormsModule,
     TranslateModule,
     EnumLabelPipe,
+    DashPipe,
     PatientPickerComponent,
     DialogA11yDirective,
     CashSessionComponent,
@@ -154,11 +157,13 @@ export function lineQuantityMessageKey(qty: number | string | null | undefined):
 })
 export class BillingComponent implements OnInit {
   private readonly billingService = inject(BillingService);
+  private readonly route = inject(ActivatedRoute);
   /** QA D3980: the price list a line typed at the till is picked from. */
   private readonly priceListService = inject(PriceListService);
   private readonly toast = inject(ToastService);
   private readonly permissions = inject(PermissionService);
   private readonly roleContext = inject(RoleContextService);
+  readonly capabilities = inject(ActingCapabilitiesService);
   private readonly translate = inject(TranslateService);
   /** QA D1229: the in-app confirmation, never the browser's. */
   private readonly confirmService = inject(ConfirmService);
@@ -182,15 +187,34 @@ export class BillingComponent implements OnInit {
   /** QA D1059: the date range of the last search run, which the KPI tiles follow. */
   private appliedRange: { fromDate?: string; toDate?: string } = {};
 
-  readonly canCreate = this.permissions.hasAnyPermission('Create Invoice', 'Manage Billing');
-  readonly canEdit = this.permissions.hasAnyPermission('Create Invoice', 'Manage Billing');
+  get canCreate(): boolean {
+    return (
+      this.capabilities.canWrite('moneyWrite') &&
+      this.permissions.hasAnyPermission('Create Invoice', 'Manage Billing')
+    );
+  }
+  get canEdit(): boolean {
+    return (
+      this.capabilities.canWrite('moneyWrite') &&
+      this.permissions.hasAnyPermission('Create Invoice', 'Manage Billing')
+    );
+  }
   /** QA D181: the server deletes only for SUPER_ADMIN and HOSPITAL_ADMIN, so a
    *  billing specialist holding "Manage Billing" no longer sees a button that 403s. */
-  readonly canDelete =
-    this.permissions.hasAnyPermission('Delete Invoice', 'Manage Billing') &&
-    // rbac-inline-ok: the delete endpoint's own roles (QA D181), checked on top of a permission
-    this.roleContext.hasAnyActiveRole(['ROLE_SUPER_ADMIN', 'ROLE_HOSPITAL_ADMIN']);
-  readonly canEmail = this.permissions.hasAnyPermission('Email Invoice', 'Manage Billing');
+  get canDelete(): boolean {
+    return (
+      this.capabilities.canWrite('moneyWrite') &&
+      this.permissions.hasAnyPermission('Delete Invoice', 'Manage Billing') &&
+      // rbac-inline-ok: the delete endpoint's own roles (QA D181), checked on top of a permission
+      this.roleContext.hasAnyActiveRole(['ROLE_SUPER_ADMIN', 'ROLE_HOSPITAL_ADMIN'])
+    );
+  }
+  get canEmail(): boolean {
+    return (
+      this.capabilities.canWrite('moneyWrite') &&
+      this.permissions.hasAnyPermission('Email Invoice', 'Manage Billing')
+    );
+  }
   readonly canViewReports = this.permissions.hasAnyPermission(
     'View Billing Reports',
     'Manage Billing',
@@ -210,9 +234,12 @@ export class BillingComponent implements OnInit {
    * QA D6200 (r94): « Encaisser » posts to recordStaffPayment, which refuses the super-admin; the
    * button follows that endpoint's roles exactly.
    */
-  readonly canRecordStaffPayment = this.roleContext.hasAnyActiveRole(
-    actionRoles('billingPaymentRecord'),
-  );
+  get canRecordStaffPayment(): boolean {
+    return (
+      this.capabilities.canWrite('moneyWrite') &&
+      this.roleContext.hasAnyActiveRole(actionRoles('billingPaymentRecord'))
+    );
+  }
   /**
    * QA D6200 (r94): the « En retard » tab reads GET /billing-invoices/overdue, which the front desk
    * may not call: the tab is offered only to the roles that endpoint admits.
@@ -233,11 +260,19 @@ export class BillingComponent implements OnInit {
     'ROLE_CLAIMS_REVIEWER',
   ]);
   /** QA D974: the server lets these roles discount, waive or credit an issued invoice. */
-  readonly canAdjust = this.roleContext.hasAnyActiveRole(actionRoles('billingAdjustmentAdd'));
+  get canAdjust(): boolean {
+    return (
+      this.capabilities.canWrite('moneyWrite') &&
+      this.roleContext.hasAnyActiveRole(actionRoles('billingAdjustmentAdd'))
+    );
+  }
   /** QA D142: the server reverses a payment for these roles only. */
-  readonly canReversePayment = this.roleContext.hasAnyActiveRole(
-    actionRoles('billingPaymentReverse'),
-  );
+  get canReversePayment(): boolean {
+    return (
+      this.capabilities.canWrite('moneyWrite') &&
+      this.roleContext.hasAnyActiveRole(actionRoles('billingPaymentReverse'))
+    );
+  }
 
   invoices = signal<BillingInvoiceResponse[]>([]);
   filtered = signal<BillingInvoiceResponse[]>([]);
@@ -262,6 +297,8 @@ export class BillingComponent implements OnInit {
   private readonly summaryLoading = signal(true);
   private listGeneration = 0;
   private summaryGeneration = 0;
+  readonly draftCount = signal<number | null>(null);
+  readonly cancelledCount = signal<number | null>(null);
   readonly statsUnknown = computed(
     () => this.loading() || this.summaryLoading() || this.loadFailed() || this.summaryFailed(),
   );
@@ -477,6 +514,7 @@ export class BillingComponent implements OnInit {
 
   /* ── Adjustments (detail panel, QA D974) ── */
   adjustments = signal<InvoiceAdjustmentRow[]>([]);
+  showAdjustmentForm = signal(false);
   readonly adjustmentTypes: InvoiceAdjustmentType[] = INVOICE_ADJUSTMENT_TYPES;
   adjustmentType = signal<InvoiceAdjustmentType>('DISCOUNT');
   adjustmentAmount = signal<number | null>(null);
@@ -557,6 +595,7 @@ export class BillingComponent implements OnInit {
   }
 
   private resetAdjustment(): void {
+    this.showAdjustmentForm.set(false);
     this.adjustmentType.set('DISCOUNT');
     this.adjustmentAmount.set(null);
     this.adjustmentReason.set('');
@@ -621,6 +660,8 @@ export class BillingComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadInvoices();
+    const invoiceId = this.route.snapshot.queryParamMap.get('invoiceId');
+    if (invoiceId) this.openInvoiceById(invoiceId);
   }
 
   /**
@@ -742,6 +783,14 @@ export class BillingComponent implements OnInit {
     this.editing.set(true);
     this.editingId.set(inv.id);
     this.showModal.set(true);
+  }
+
+  /** Prepare the existing edit flow for issue; the user still confirms the save. */
+  openIssue(inv: BillingInvoiceResponse): void {
+    if (!this.canEdit || inv.status !== 'DRAFT') return;
+    this.closeDetail();
+    this.openEdit(inv);
+    this.form.status = 'SENT';
   }
 
   onPatientPicked(p: PatientResponse | null): void {
@@ -897,6 +946,8 @@ export class BillingComponent implements OnInit {
   }
 
   loadInvoices(page = 0): void {
+    // Opening the page, Refresh and Retry also re-ask for the write capabilities after a failed load.
+    this.capabilities.refresh();
     const requestId = ++this.listGeneration;
     ++this.summaryGeneration;
     this.summaryLoading.set(true);
@@ -921,13 +972,17 @@ export class BillingComponent implements OnInit {
     }
     const tab = this.activeTab();
     const statuses: InvoiceStatus[] | undefined =
-      tab === 'paid'
-        ? ['PAID']
-        : tab === 'outstanding'
-          ? ['SENT', 'PARTIALLY_PAID']
-          : this.filterStatus()
-            ? [this.filterStatus() as InvoiceStatus]
-            : undefined;
+      tab === 'cancelled'
+        ? ['CANCELLED']
+        : tab === 'draft'
+          ? ['DRAFT']
+          : tab === 'paid'
+            ? ['PAID']
+            : tab === 'outstanding'
+              ? ['SENT', 'PARTIALLY_PAID']
+              : this.filterStatus()
+                ? [this.filterStatus() as InvoiceStatus]
+                : undefined;
     // QA D1059: the tiles follow the range of the search actually run (an
     // inverted one is not a range: the tiles then cover every invoice).
     const fromDate = this.filterFromDate() || undefined;
@@ -977,6 +1032,24 @@ export class BillingComponent implements OnInit {
   private refreshStats(): void {
     const requestId = ++this.summaryGeneration;
     this.summaryLoading.set(true);
+    this.draftCount.set(null);
+    this.cancelledCount.set(null);
+    this.billingService.countDraftInvoices(this.appliedRange).subscribe({
+      next: (count) => {
+        if (requestId === this.summaryGeneration) this.draftCount.set(count);
+      },
+      error: () => {
+        if (requestId === this.summaryGeneration) this.draftCount.set(null);
+      },
+    });
+    this.billingService.countCancelledInvoices(this.appliedRange).subscribe({
+      next: (count) => {
+        if (requestId === this.summaryGeneration) this.cancelledCount.set(count);
+      },
+      error: () => {
+        if (requestId === this.summaryGeneration) this.cancelledCount.set(null);
+      },
+    });
     // QA D1059: the tiles follow the list's date filter (the invoice date, as the search reads it).
     this.billingService.getSummary(this.appliedRange).subscribe({
       next: (summary) => {
@@ -1084,6 +1157,20 @@ export class BillingComponent implements OnInit {
     this.selectedInvoice.set(null);
     this.items.set([]);
     this.payments.set([]);
+  }
+
+  /**
+   * r96 (BL1): whether an insurer is part of the invoice: a payer share on it, an amount the payers
+   * owe, or (on a draft) a coverage that would pay part of it. The list and the detail show the
+   * insurer / patient split only then; an uninsured patient's invoice read « Part assureur :
+   * 0 F CFA » on every row.
+   */
+  hasInsurerShare(inv: BillingInvoiceResponse): boolean {
+    return (
+      (inv.insuranceCoverageAmount ?? 0) > 0 ||
+      (inv.estimatedInsuranceCoverageAmount ?? 0) > 0 ||
+      (inv.payerShares?.length ?? 0) > 0
+    );
   }
 
   /* ── Invoice lines ── */

@@ -45,7 +45,8 @@ class SchedulerLockCoverageTest {
         "WsTicketService.evictExpired", "local WebSocket ticket map",
         "DowntimeStateService.refresh", "polls the DB flag into this instance's cache",
         "GlobalSessionRevocationService.refresh", "polls the global min-iat into this instance's cache",
-        "AsyncLogDropMonitor.report", "reports the log events this instance's async appender dropped"
+        "AsyncLogDropMonitor.report", "reports the log events this instance's async appender dropped",
+        "IdentifierIndexRebuildService.recheck", "re-checks what this instance holds about the identifier indexes"
     );
 
     /**

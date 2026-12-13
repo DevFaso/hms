@@ -48,14 +48,12 @@ class TemporaryPasswordGuardTest {
     private static final Map<String, Integer> PASSWORD_SETTERS = Map.of(
         // The one place for a password someone else chose: hashed, forced change, expiry.
         "utility/TemporaryPasswords.java", 1,
-        // The holder's own choice: bootstrapFirstUser, changeOwnPassword, completeAccountSetup.
-        "service/UserServiceImpl.java", 3,
-        // The holder's own choice, through the link e-mailed or texted to them.
-        "service/PasswordResetServiceImpl.java", 1,
-        // toEntity: public self-registration, the holder's own choice.
+        // toEntity: public self-registration, the holder's own choice (hashed by encodeFirst).
         "mapper/UserMapper.java", 1,
-        // A PasswordHistory row (reuse check), not an account password.
-        "service/PasswordHistoryService.java", 1,
+        // The one place for a password the holder chose: choose (own change, first sign-in, reset by
+        // link) and startWith (the first account), plus the two PasswordHistory rows (not account
+        // passwords). PasswordChoiceGuardTest holds every own-password path to it.
+        "service/PasswordHistoryService.java", 4,
         // Dev-only synthetic seed (never on prod, application-prod.yml).
         "bootstrap/DevSyntheticDataSeeder.java", 5);
 

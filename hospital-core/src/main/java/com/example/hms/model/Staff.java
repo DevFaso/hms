@@ -4,7 +4,9 @@ import com.example.hms.enums.EmploymentType;
 import com.example.hms.enums.JobTitle;
 import com.example.hms.enums.LicenseAlertStage;
 import jakarta.persistence.CascadeType;
+import com.example.hms.security.EncryptedIdentifierConverter;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.ForeignKey;
 import jakarta.persistence.EnumType;
@@ -148,7 +150,9 @@ public class Staff extends BaseEntity {
     private LocalDate startDate;
     private LocalDate endDate;
 
-    @Column(length = 500)
+    /** The staff record's copy of the account's name: read and shown, never compared in SQL. */
+    @Convert(converter = EncryptedIdentifierConverter.class)
+    @Column(columnDefinition = "TEXT")
     private String name;
 
     @Builder.Default

@@ -2,6 +2,8 @@ package com.example.hms.repository;
 
 import com.example.hms.model.labor.LaborPartographEntry;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.UUID;
@@ -11,6 +13,11 @@ public interface LaborPartographEntryRepository extends JpaRepository<LaborParto
     List<LaborPartographEntry> findByEpisode_IdOrderByObservationTimeAsc(UUID episodeId);
 
     long countByEpisode_Id(UUID episodeId);
+
+    /** Latest observation per already-authorized episode, in one query for the ward. */
+    @Query("select e.episode.id, max(e.observationTime) from LaborPartographEntry e "
+        + "where e.episode.id in :episodeIds group by e.episode.id")
+    List<Object[]> latestObservations(@Param("episodeIds") List<UUID> episodeIds);
 
     /** QA D605: the latest charted entry of an episode, to tell whether an urgent alert still stands. */
     java.util.Optional<LaborPartographEntry> findFirstByEpisode_IdOrderByObservationTimeDesc(UUID episodeId);

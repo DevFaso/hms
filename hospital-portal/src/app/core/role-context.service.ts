@@ -59,6 +59,9 @@ export class RoleContextService {
    */
   private superAdminScopeChosen = false;
 
+  /** Changes whenever a user or a URL makes an explicit scope choice. */
+  scopeRevision = 0;
+
   readonly activeHospitalIdSignal = computed(() => this._activeHospitalId());
 
   private readonly _providerUser = signal<boolean>(false);
@@ -282,6 +285,7 @@ export class RoleContextService {
    * (e.g. URL query-param sync) doesn't re-pin to the previous tenant.
    */
   enableGlobalView(): void {
+    this.scopeRevision++;
     this.superAdminScopeChosen = true;
     this._globalView.set(true);
     this._selectedHospitalId.set(null);
@@ -295,6 +299,7 @@ export class RoleContextService {
     if (!hospitalId) {
       return;
     }
+    this.scopeRevision++;
     this.superAdminScopeChosen = true;
     this._globalView.set(false);
     this._selectedHospitalId.set(hospitalId);

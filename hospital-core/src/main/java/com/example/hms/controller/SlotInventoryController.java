@@ -46,11 +46,13 @@ public class SlotInventoryController {
 
     /** Generating and blocking reshape the rota, so they are administrative. */
     private static final String ADMIN_ROLES =
-        "hasAnyAuthority('ROLE_HOSPITAL_ADMIN','ROLE_SUPER_ADMIN')";
+        "T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, "
+            + "'HOSPITAL_ADMIN')";
 
     /** Holding is part of ordinary booking, so reception needs it. */
     private static final String BOOKING_ROLES =
-        "hasAnyAuthority('ROLE_RECEPTIONIST','ROLE_HOSPITAL_ADMIN','ROLE_SUPER_ADMIN')";
+        "T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, "
+            + "'RECEPTIONIST','HOSPITAL_ADMIN')";
 
     private final SlotInventoryService slotInventoryService;
 

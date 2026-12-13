@@ -11,10 +11,12 @@
         />
         {{ 'DIRECTIVES.SHOW_INACTIVE' | translate }}
       </label>
-      <button class="btn-primary" (click)="openCreate()" data-testid="directive-add">
-        <span class="material-symbols-outlined">add</span>
-        {{ 'DIRECTIVES.ADD' | translate }}
-      </button>
+      @if (capabilities.canWrite('clinicalWrite')) {
+        <button class="btn-primary" (click)="openCreate()" data-testid="directive-add">
+          <span class="material-symbols-outlined">add</span>
+          {{ 'DIRECTIVES.ADD' | translate }}
+        </button>
+      }
     </div>
   </div>
 
@@ -69,7 +71,7 @@
               <td>{{ d.physicianName || '—' }}</td>
               <td class="actions-cell">
                 <div class="cell-box row-actions">
-                  @if (d.status !== 'REVOKED') {
+                  @if (capabilities.canWrite('clinicalWrite') && d.status !== 'REVOKED') {
                     <button
                       class="btn-icon"
                       (click)="openEdit(d)"
@@ -104,7 +106,7 @@
   }
 
   <!-- Create / edit modal — dialog nested INSIDE the backdrop (the #442 lesson). -->
-  @if (modalOpen()) {
+  @if (modalOpen() && capabilities.canWrite('clinicalWrite')) {
     <div
       class="form-overlay"
       (click)="closeModal()"
@@ -235,7 +237,7 @@
   }
 
   <!-- Revoke confirmation. QA D1180: the server keeps why a directive was revoked. -->
-  @if (revokeTarget(); as target) {
+  @if (capabilities.canWrite('clinicalWrite') && revokeTarget(); as target) {
     <app-reason-dialog
       titleKey="DIRECTIVES.REVOKE_TITLE"
       labelKey="DIRECTIVES.REVOKE_REASON"

@@ -368,7 +368,7 @@ public class SecurityConfig {
     @Bean
     public DaoAuthenticationProvider authenticationProvider() {
         // Spring Security 7: the UserDetailsService is a constructor argument.
-        var provider = new DaoAuthenticationProvider(userDetailsService);
+        var provider = new DaoAuthenticationProvider(userDetailsService::loadForPasswordLogin);
         provider.setPasswordEncoder(passwordEncoder());
         provider.setAuthoritiesMapper(authoritiesMapper());
         checkPasswordBeforeAccountStatus(provider);
@@ -444,7 +444,8 @@ public class SecurityConfig {
         cfg.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"));
         cfg.setAllowedHeaders(List.of("*"));
         // QA D1009: the browser keeps the document name the server gives.
-        cfg.setExposedHeaders(List.of("Authorization", "Content-Type", "Content-Disposition", "X-Records-Withheld"));
+        cfg.setExposedHeaders(List.of("Authorization", "Content-Type", "Content-Disposition", "X-Records-Withheld",
+            "X-Patient-Search"));
         cfg.setAllowCredentials(true);
         cfg.setMaxAge(3600L);
 

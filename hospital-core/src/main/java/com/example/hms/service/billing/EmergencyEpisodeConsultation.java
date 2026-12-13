@@ -48,10 +48,15 @@ public class EmergencyEpisodeConsultation {
 
     /** Whether the consultation of this stay's episode was already billed on the emergency visit that led to it. */
     public boolean alreadyBilledOnTheEmergencyVisit(Admission stay) {
+        return billedEmergencyVisit(stay).isPresent();
+    }
+
+    /** The billed emergency visit that led to this stay, if there is one ({@link ConsultationFeeDecision}). */
+    public java.util.Optional<UUID> billedEmergencyVisit(Admission stay) {
         if (stay == null || stay.getAdmissionType() == null
             || !AFTER_AN_EMERGENCY_VISIT.contains(stay.getAdmissionType())
             || stay.getPatient() == null || stay.getHospital() == null || stay.getAdmissionDateTime() == null) {
-            return false;
+            return java.util.Optional.empty();
         }
         LocalDateTime admittedAt = stay.getAdmissionDateTime();
         // The admission time is the one the physician enters; it may be a little earlier than its recording (D760).
@@ -62,7 +67,10 @@ public class EmergencyEpisodeConsultation {
         // A prescription written outside a visit hangs on an anchor row: never a visit, never a consultation.
         return encounterRepository.findByPatient_IdAndHospital_Id(patientId, hospitalId).stream()
             .filter(visit -> !visit.isPrescriptionAnchor())
-            .anyMatch(visit -> ledToTheStay(visit, admittedAt, cutoff) && billed(visit));
+            .filter(visit -> ledToTheStay(visit, admittedAt, cutoff) && billed(visit))
+            .map(Encounter::getId)
+            .filter(java.util.Objects::nonNull)
+            .findFirst();
     }
 
     /**
@@ -85,6 +93,6 @@ public class EmergencyEpisodeConsultation {
 
     private boolean billed(Encounter visit) {
         return invoiceRepository.findByEncounter_IdAndStatusNot(visit.getId(), InvoiceStatus.CANCELLED).stream()
-            .anyMatch(invoice -> !invoice.isCheckInCopay());
+            .anyMatch(invoice -> !invoice.isBesideTheVisitInvoice());
     }
 }

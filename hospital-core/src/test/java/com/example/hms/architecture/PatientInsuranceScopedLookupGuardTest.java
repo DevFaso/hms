@@ -2,6 +2,7 @@ package com.example.hms.architecture;
 
 import com.example.hms.repository.PatientInsuranceRepository;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.jpa.repository.Query;
 
 import java.io.IOException;
 import java.lang.reflect.Method;
@@ -45,6 +46,23 @@ class PatientInsuranceScopedLookupGuardTest {
             }
             if (!name.contains("Assignment_Hospital_Id") && !name.contains("AssignmentIsNull")) {
                 unscoped.add(name);
+            }
+        }
+        // The same finders as they take the patient's rows to compare the stored number: rows, so scoped as well.
+        for (Method method : PatientInsuranceRepository.class.getDeclaredMethods()) {
+            String name = method.getName();
+            if (name.startsWith("policyCandidates") && !name.contains("AtHospital") && !name.contains("Untagged")) {
+                unscoped.add(name);
+            }
+            if (name.startsWith("policyCandidates")) {
+                Query query = method.getAnnotation(Query.class);
+                assertThat(query).as(name + " must declare a scoped query").isNotNull();
+                String jpql = query.value().toLowerCase(java.util.Locale.ROOT).replaceAll("\\s+", " ");
+                if (name.contains("AtHospital")) {
+                    assertThat(jpql).as(name).contains("i.assignment.hospital.id = :hospitalid");
+                } else if (name.contains("Untagged")) {
+                    assertThat(jpql).as(name).contains("i.assignment is null");
+                }
             }
         }
         assertThat(unscoped)

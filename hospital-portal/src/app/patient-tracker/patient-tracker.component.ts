@@ -1,5 +1,7 @@
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
+import { visitNeedsReview, WORK_AGEING } from '../shared/work-ageing';
 import { RoleContextService } from '../core/role-context.service';
+import { TimeZoneNoteComponent } from '../shared/time-zone-note/time-zone-note.component';
 import {
   Component,
   DestroyRef,
@@ -72,6 +74,7 @@ import { isNeverSeenVisit, mayEndExamination, mayStartVisit } from '../core/enco
 import { refusalReason } from '../shared/refusal-reason';
 
 import { isFrontDeskOnly } from '../patients/patient-chart/chart-access';
+import { hospitalNow } from '../shared/hospital-clock';
 @Component({
   selector: 'app-patient-tracker',
   standalone: true,
@@ -86,6 +89,7 @@ import { isFrontDeskOnly } from '../patients/patient-chart/chart-access';
     TriageFormComponent,
     EnumLabelPipe,
     CloseUnseenDialogComponent,
+    TimeZoneNoteComponent,
   ],
   templateUrl: './patient-tracker.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -216,11 +220,18 @@ export class PatientTrackerComponent implements OnInit, OnDestroy {
   }
   formatWait(minutes: number): string {
     const value = Math.round(minutes);
+    if (value >= WORK_AGEING.daysDisplayHours * 60) {
+      return this.translate.instant('TRACKER.DURATION_DH', {
+        days: Math.floor(value / 1440),
+        hours: Math.floor((value % 1440) / 60),
+      });
+    }
     return this.translate.instant(value >= 60 ? 'TRACKER.DURATION_HM' : 'TRACKER.DURATION_M', {
       hours: Math.floor(value / 60),
       minutes: value >= 60 ? value % 60 : value,
     });
   }
+  readonly visitNeedsReview = visitNeedsReview;
   board = signal<PatientTrackerBoard | null>(null);
   loading = signal(false);
   lastRefreshed = signal<Date | null>(null);
@@ -290,7 +301,7 @@ export class PatientTrackerComponent implements OnInit, OnDestroy {
           if (request !== this.boardRequest) return;
           this.board.set(data);
           this.loadFailed.set(false);
-          this.lastRefreshed.set(new Date());
+          this.lastRefreshed.set(hospitalNow());
           this.loading.set(false);
         },
         error: () => {

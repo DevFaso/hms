@@ -1014,6 +1014,12 @@ describe('ProfileComponent — editing the profile', () => {
       expect(byId('pwdCurrent')).not.toBeNull();
       expect(byId('pwdNew')).not.toBeNull();
       expect(byId('pwdConfirm')).not.toBeNull();
+      // The same statement of the rules as the reset and first sign-in forms.
+      const rules = (fixture.nativeElement as HTMLElement).querySelector(
+        'app-password-rules #profilePasswordRules',
+      );
+      expect(rules?.textContent).toContain('PASSWORD_RULES.NOT_RECENT');
+      expect(byId('pwdNew')?.getAttribute('aria-describedby')).toContain('profilePasswordRules');
     });
 
     it('sends the current and new password, then clears the form', () => {

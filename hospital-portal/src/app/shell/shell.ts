@@ -1,3 +1,4 @@
+import { focusFell } from '../shared/a11y/focus-rescue';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { MinorReadOnlyBannerComponent } from '../patient-portal/minor-read-only-banner.component';
 import { HospitalNetworkWorkspaceComponent } from '../shared/hospital-network-workspace/hospital-network-workspace';
@@ -27,6 +28,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { PluralPipe } from '../shared/i18n/plural';
 import { AuthService, LoginUserProfile } from '../auth/auth.service';
 import { PermissionService } from '../core/permission.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { RoleContextService } from '../core/role-context.service';
 import { roleSatisfies } from '../core/role-equivalence';
 import { UrgentRegisterAccessService } from '../urgent-alerts/urgent-register-access.service';
@@ -131,6 +133,18 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
   private readonly auth = inject(AuthService);
   private readonly permissions = inject(PermissionService);
   private readonly roleContext = inject(RoleContextService);
+  /**
+   * r96 (PR1/T3): started with the shell, so the hospital's time zone (and the write groups) of
+   * GET /me/hospital are known on every page, not only on the pages that gate an action.
+   */
+  private readonly actingCapabilities = inject(ActingCapabilitiesService);
+  /** Carry the super-admin's explicit facility choice across sidebar navigation. */
+  protected readonly sidebarHospitalQuery = computed(() => {
+    const id = this.roleContext.isSuperAdmin()
+      ? this.roleContext.effectiveHospitalIdForRequest()
+      : null;
+    return id ? { hospitalId: id } : {};
+  });
   /** Route-level hospital scope gate: see HospitalScopeGateService. */
   protected readonly scopeGate = inject(HospitalScopeGateService);
   /** QA r65 D2761: the sidebar's routes, published for the pages that link to other modules. */
@@ -151,6 +165,7 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
   readonly translate = inject(TranslateService);
   private readonly confirmService = inject(ConfirmService);
   private readonly injector = inject(Injector);
+  private readonly shellHost = inject<ElementRef<HTMLElement>>(ElementRef);
   private notifSub?: Subscription;
   private readCountSub?: Subscription;
 
@@ -173,8 +188,26 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
    */
   readonly phoneDrawerOpen = computed(() => this.phoneViewport() && !this.sidebarCollapsed());
   private readonly phoneQuery = globalThis.matchMedia?.(MOBILE_SIDEBAR_QUERY);
-  private readonly onPhoneQueryChange = (event: MediaQueryListEvent): void =>
+  private readonly onPhoneQueryChange = (event: MediaQueryListEvent): void => {
+    // A desktop sidebar is normally expanded; it must not become an open
+    // modal drawer over an in-progress workflow when the viewport shrinks.
+    const host = this.shellHost.nativeElement;
+    const focused = document.activeElement;
+    const wasInSidebar =
+      event.matches && !!focused && !!host.querySelector('.sidebar')?.contains(focused);
+    if (event.matches) this.sidebarCollapsed.set(true);
     this.phoneViewport.set(event.matches);
+    if (wasInSidebar) {
+      afterNextRender(
+        () => {
+          if (this.phoneViewport() && (document.activeElement === focused || focusFell())) {
+            host.querySelector<HTMLElement>('.mobile-toggle')?.focus();
+          }
+        },
+        { injector: this.injector },
+      );
+    }
+  };
   readonly sidebarMinWidth = 240;
   readonly sidebarMaxWidth = 420;
   readonly sidebarWidth = signal(this.savedSidebarWidth());

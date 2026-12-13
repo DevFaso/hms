@@ -52,6 +52,16 @@ public class DispensePaymentStatusDTO {
     private BigDecimal insurerShare;
     /** QA D4753: the charge less {@link #insurerShare}: what the patient pays at the checkout. */
     private BigDecimal patientShare;
-    /** QA D4753: the patient's share less what was paid; {@link #due} also counts the insurer share not yet claimed. */
+    /**
+     * QA D4753: the patient's share less what was paid. QA R97-15: {@link #due} no longer counts the share the
+     * patient's plan pays, so the two agree on an insured fill.
+     */
     private BigDecimal patientDue;
+    /**
+     * QA R97-15: the insurer's share is owed and no claim asks for it yet (none, or only a refused one): the counter
+     * offers to create the claim. {@link #patientId} and {@link #hospitalId} are what that claim names.
+     */
+    private boolean insurerClaimMissing;
+    private UUID patientId;
+    private UUID hospitalId;
 }

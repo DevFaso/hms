@@ -240,6 +240,27 @@ class JwtTokenProviderAuthenticationTest {
         assertThat(keycloakPath).containsExactly("ROLE_PHYSICIAN", "ROLE_DOCTOR");
     }
 
+    @Test
+    void rejectsAnAccountIdDifferentFromTheTokenEvenWhenTheUsernameMatches() {
+        String name = "canonical.patient";
+        String token = provider.generateAccessToken(new TokenUserDescriptor(UUID.randomUUID(), name, List.of("ROLE_PATIENT")));
+        when(userDetailsService.loadUserByUsername(name)).thenReturn(new StubHospitalUserDetails(
+            UUID.randomUUID(), name, true, List.of()));
+        assertThatThrownBy(() -> provider.getAuthenticationFromJwt(token))
+            .isInstanceOf(org.springframework.security.authentication.BadCredentialsException.class)
+            .hasMessage("Invalid session identity.");
+    }
+
+    @Test
+    void rejectsADifferentCanonicalUsernameEvenWhenTheAccountIdMatches() {
+        UUID id = UUID.randomUUID();
+        String token = provider.generateAccessToken(new TokenUserDescriptor(id, "before", List.of("ROLE_PATIENT")));
+        when(userDetailsService.loadUserByUsername("before")).thenReturn(new StubHospitalUserDetails(
+            id, "different", true, List.of()));
+        assertThatThrownBy(() -> provider.getAuthenticationFromJwt(token))
+            .isInstanceOf(org.springframework.security.authentication.BadCredentialsException.class);
+    }
+
     static Stream<List<String>> roleLists() {
         return Stream.of(
             List.of("ROLE_SUPER_ADMIN"),

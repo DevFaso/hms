@@ -1923,6 +1923,10 @@ class LabTestDefinitionServiceImplTest {
                 requestDTO.setTestCode("CBC");
                 requestDTO.setLoincCode("2339-0");
                 assertThatThrownBy(() -> service.update(defId, requestDTO)).isInstanceOf(IllegalStateException.class);
+                requestDTO.setLoincCode("2345-7");
+                requestDTO.setQualitativeChoices("Positive\nNegative");
+                assertThatThrownBy(() -> service.update(defId, requestDTO)).isInstanceOf(IllegalStateException.class);
+                requestDTO.setQualitativeChoices(null);
             }
             verify(repository, never()).save(org.mockito.ArgumentMatchers.any());
         }
@@ -2423,6 +2427,7 @@ class LabTestDefinitionServiceImplTest {
         definition.setUnit("g/L");
         definition.setPointOfCare(true);
         definition.setCulture(true);
+        definition.setQualitativeChoices("Positive\nNegative");
         try (MockedStatic<SecurityUtils> sec = mockStatic(SecurityUtils.class)) {
             sec.when(SecurityUtils::getCurrentUsername).thenReturn("admin");
             when(userRepository.findByUsername("admin")).thenReturn(Optional.of(currentUser));
@@ -2443,6 +2448,7 @@ class LabTestDefinitionServiceImplTest {
             assertThat(next.getApprovalStatus()).isEqualTo(LabTestDefinitionApprovalStatus.DRAFT);
             assertThat(next.isActive()).isFalse();
             assertThat(next.isCulture()).isTrue();
+            assertThat(next.getQualitativeChoices()).isEqualTo("Positive\nNegative");
             assertThat(next.getSupersedesDefinitionId()).isEqualTo(defId);
             assertThat(next.getVersionNumber()).isEqualTo(2);
             assertThat(next.getHospital()).isSameAs(hospital);

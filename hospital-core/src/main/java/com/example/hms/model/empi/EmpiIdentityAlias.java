@@ -28,6 +28,7 @@ import lombok.ToString;
     indexes = {
         @Index(name = "idx_empi_alias_master", columnList = "master_identity_id"),
         @Index(name = "idx_empi_alias_type", columnList = "alias_type"),
+        @Index(name = "uq_empi_public_alias_value_bidx", columnList = "alias_type,alias_value_bidx", unique = true),
         @Index(name = "uq_empi_iu_alias_patient", columnList = "national_unique_id_patient_id", unique = true)
     }
 )
@@ -36,7 +37,7 @@ import lombok.ToString;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@ToString(exclude = {"masterIdentity", "aliasValue", "nationalUniqueIdPatientId"})
+@ToString(exclude = {"masterIdentity", "aliasValue", "aliasValueBidx", "nationalUniqueIdPatientId"})
 @EqualsAndHashCode(callSuper = true, exclude = "masterIdentity")
 public class EmpiIdentityAlias extends BaseEntity {
 
@@ -50,9 +51,14 @@ public class EmpiIdentityAlias extends BaseEntity {
     @Column(name = "alias_type", length = 50, nullable = false)
     private EmpiAliasType aliasType;
 
-    @Column(name = "alias_value", length = 255, nullable = false)
+    @jakarta.persistence.Convert(converter = com.example.hms.security.EncryptedIdentifierConverter.class)
+    @Column(name = "alias_value", columnDefinition = "TEXT", nullable = false)
     @com.fasterxml.jackson.annotation.JsonIgnore
     private String aliasValue;
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column(name = "alias_value_bidx", length = 76)
+    private String aliasValueBidx;
 
     /** Internal IU namespace and immutable owner; never supplied by a public alias request. */
     @com.fasterxml.jackson.annotation.JsonIgnore
@@ -84,6 +90,7 @@ public class EmpiIdentityAlias extends BaseEntity {
         if (aliasValue != null) {
             aliasValue = aliasValue.trim();
         }
+        com.example.hms.security.index.EmpiAliasIndex.stamp(this);
         if (sourceSystem != null) {
             sourceSystem = sourceSystem.trim();
         }

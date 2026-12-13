@@ -39,6 +39,16 @@ export interface AuditDescriptionPattern {
 
 export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
   {
+    key: 'AUDIT.DESC.OWN_EMAIL_VERIFIED',
+    re: /^Own email address verified$/,
+  },
+  {
+    key: 'AUDIT.DESC.OWN_LOGIN_CHOICES_UPDATED',
+    re: /^Own login choices updated: emailEnabled=(.+), phoneEnabled=(.+)$/,
+    params: ['email', 'phone'],
+    localise: { email: 'flagState', phone: 'flagState' },
+  },
+  {
     key: 'AUDIT.DESC.DUPLICATE_KEPT_SEPARATE',
     re: /^Possible duplicate kept as a separate patient$/,
   },
@@ -334,6 +344,11 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
   {
     key: 'AUDIT.DESC.PASSWORD_RESET_COMPLETED',
     re: /^Password reset completed$/,
+  },
+  {
+    // D-SMS-1: the desk corrected a patient's phone and the linked account took it.
+    key: 'AUDIT.DESC.SIGN_IN_PHONE_FROM_PATIENT_RECORD',
+    re: /^Sign-in phone updated from the patient record$/,
   },
   {
     key: 'AUDIT.DESC.PASSWORD_RESET_LINK_SMS',
@@ -881,6 +896,10 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     re: /^PACS settings changed$/,
   },
   {
+    key: 'AUDIT.DESC.IDENTIFIER_STORAGE_CONVERSION',
+    re: /^Identifier storage conversion$/,
+  },
+  {
     key: 'AUDIT.DESC.ENCRYPTION_KEYS_RE_ENCRYPTED',
     re: /^Stored values re-encrypted under the active key: (\d+) moved$/,
     params: ['count'],
@@ -1054,6 +1073,11 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     re: /^Encounter completed on admission (\S+) \(was (\S+)\)$/,
     params: ['admission', 'previous'],
     localise: { previous: 'enum' },
+  },
+  {
+    key: 'AUDIT.DESC.CONSULTATION_FEE_NOT_REPEATED',
+    re: /^Consultation fee not repeated on admission (\S+): already billed on visit (\S+)$/,
+    params: ['admission', 'visit'],
   },
   {
     key: 'AUDIT.DESC.CHECKED_IN',
@@ -2461,6 +2485,17 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
   {
     key: 'AUDIT.DESC.PARTNER_SMS_CONSENT_RECORDED',
     re: /^Partner pharmacy SMS consent recorded$/,
+    params: [],
+  },
+  // QA r97 (R97-01): the desk recorded, or withdrew, that the patient pays for their own care.
+  {
+    key: 'AUDIT.DESC.SELF_PAY_DECLARED',
+    re: /^Self-pay declared at the front desk: the patient has no insurance and pays for their own care at this hospital\.$/,
+    params: [],
+  },
+  {
+    key: 'AUDIT.DESC.SELF_PAY_WITHDRAWN',
+    re: /^Self-pay declaration withdrawn at the front desk\.$/,
     params: [],
   },
 ];

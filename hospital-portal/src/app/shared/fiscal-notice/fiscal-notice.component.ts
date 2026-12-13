@@ -7,8 +7,8 @@ export type TaxAttachment = 'DGE' | 'DME' | 'RSI' | 'CME' | 'UNKNOWN';
 /**
  * Scorecard M6: e-Keneya is not homologated, so what it shows and prints as an invoice, a receipt or a bordereau
  * says that it is a management document and not the certified invoice (FEC) of a hospital attached to the DGE or a
- * DME. The softer « Document de gestion » when the attachment is unknown (or missing); nothing for the RSI and the
- * CME. The same rule, and the same words, as the server's PDFs ({@code FiscalNotice}).
+ * DME. When the attachment is unknown, explain that the certification status needs checking; nothing for the RSI
+ * and the CME. The server's PDFs apply their own notice rules ({@code FiscalNotice}).
  */
 @Component({
   selector: 'app-fiscal-notice',

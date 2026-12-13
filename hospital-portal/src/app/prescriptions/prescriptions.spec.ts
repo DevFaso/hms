@@ -1,9 +1,10 @@
 import { formatDate } from '@angular/common';
+import enLabels from '../../assets/i18n/en.json';
 import { emptyPartnerSmsConsent } from '../shared/partner-sms-consent/partner-sms-consent';
 import { PrintLabelService } from '../services/print-label.service';
 import { EncounterResponse, EncounterService } from '../services/encounter.service';
 import { AuthService, LoginUserProfile } from '../auth/auth.service';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { HttpErrorResponse, provideHttpClient, withXhr } from '@angular/common/http';
 import { MfaService } from '../auth/mfa.service';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -41,6 +42,7 @@ import { StaffResponse, StaffService } from '../services/staff.service';
 import { PatientResponse, PatientService } from '../services/patient.service';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { HospitalScopeUrlService } from '../core/hospital-scope-url.service';
 import { isSubmitBlocked } from '../shared/forms/submit-guard.testing';
 
@@ -118,6 +120,10 @@ describe('PrescriptionsComponent — SMS dispatch modal', () => {
     await TestBed.configureTestingModule({
       imports: [PrescriptionsComponent, TranslateModule.forRoot()],
       providers: [
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         // The scope chip pulls in HospitalService, which needs HttpClient.
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
@@ -192,7 +198,7 @@ describe('PrescriptionsComponent — SMS dispatch modal', () => {
     ).toContain('2026');
     expect(
       fixture.nativeElement.querySelector('[data-testid="rx-created-date"]').textContent,
-    ).toContain(formatDate(new Date('2026-11-02T10:15:00Z'), 'shortTime', 'en-US'));
+    ).toContain(formatDate(new Date('2026-11-02T10:15:00Z'), 'shortTime', 'en-US', '+0000'));
   });
 
   it('falls back to the row phone on a reopened prescription chip (QA D912)', () => {
@@ -245,6 +251,56 @@ describe('PrescriptionsComponent — SMS dispatch modal', () => {
     component.selectPatient({ id: 'p-1', firstName: 'A', lastName: 'B' } as PatientResponse);
 
     expect(component.patientEncounters().map((e) => e.id)).toEqual(['e-open']);
+    expect(component.form.encounterId).toBe('e-open');
+  });
+
+  it('does not choose between multiple open encounters', () => {
+    const encounters = TestBed.inject(EncounterService);
+    spyOn(encounters, 'list').and.returnValue(
+      of([
+        { id: 'e-1', status: 'IN_PROGRESS' },
+        { id: 'e-2', status: 'IN_PROGRESS' },
+      ] as EncounterResponse[]),
+    );
+    component.openCreate();
+    component.selectPatient({ id: 'p-1', firstName: 'A', lastName: 'B' } as PatientResponse);
+    expect(component.form.encounterId).toBeUndefined();
+  });
+
+  it('does not keep the previous patient’s encounter when a different patient is chosen', () => {
+    const encounters = TestBed.inject(EncounterService);
+    spyOn(encounters, 'list').and.returnValue(of([]));
+    component.openCreate();
+    component.form.patientId = 'p-old';
+    component.form.encounterId = 'e-old';
+    component.selectPatient({ id: 'p-new', firstName: 'A', lastName: 'B' } as PatientResponse);
+    expect(component.form.encounterId).toBeUndefined();
+  });
+
+  it('ignores an older encounter response for the same patient', () => {
+    const first = new Subject<EncounterResponse[]>();
+    const second = new Subject<EncounterResponse[]>();
+    spyOn(TestBed.inject(EncounterService), 'list').and.returnValues(first, second);
+    const patient = { id: 'p-1', firstName: 'A', lastName: 'B' } as PatientResponse;
+    component.openCreate();
+    component.selectPatient(patient);
+    component.selectPatient(patient);
+    second.next([{ id: 'current', status: 'IN_PROGRESS' }] as EncounterResponse[]);
+    first.next([{ id: 'old', status: 'IN_PROGRESS' }] as EncounterResponse[]);
+    expect(component.form.encounterId).toBe('current');
+    expect(component.patientEncounters().map((e) => e.id)).toEqual(['current']);
+  });
+
+  it('ignores encounters that arrive after the patient is cleared', () => {
+    const late = new Subject<EncounterResponse[]>();
+    spyOn(TestBed.inject(EncounterService), 'list').and.returnValue(late);
+    component.openCreate();
+    component.selectPatient({ id: 'p-1', firstName: 'A', lastName: 'B' } as PatientResponse);
+    component.clearPatient();
+    late.next([{ id: 'late', status: 'IN_PROGRESS' }] as EncounterResponse[]);
+    expect(component.selectedPatient()).toBeNull();
+    expect(component.form.encounterId).toBeUndefined();
+    expect(component.patientEncounters()).toEqual([]);
   });
 
   // QA D3867 (r77): after picking a patient with a severe penicillin allergy and a recorded weight, the dialog
@@ -453,6 +509,43 @@ describe('PrescriptionsComponent — SMS dispatch modal', () => {
     ).toBeFalse();
   });
 
+  it('re-asks for the write capabilities when the list loads', () => {
+    const refresh = spyOn(TestBed.inject(ActingCapabilitiesService), 'refresh');
+    component.load();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not dispatch when clinical capability is denied, even from an open dialog', () => {
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+    const target = { id: 'rx-1', status: 'SIGNED' } as PrescriptionResponse;
+    expect(component.canDispatchSms(target)).toBeFalse();
+    component.dispatchTarget.set(target);
+    component.dispatchPharmacyId = 'ph-1';
+    component.dispatchConsent.set({
+      ...emptyPartnerSmsConsent(),
+      freeChoiceStatementRead: true,
+      smsRiskStatementRead: true,
+      patientAgreed: true,
+    });
+    component.submitDispatch();
+    expect(prescriptionService.dispatchSms).not.toHaveBeenCalled();
+  });
+
+  it('offers deletion only for unsigned proposals to an authorised super-admin', () => {
+    const scope = TestBed.inject(RoleContextService);
+    const superAdmin = spyOn(scope, 'isSuperAdmin').and.returnValue(true);
+    expect(component['canHardDelete']({ status: 'DRAFT' } as PrescriptionResponse)).toBeTrue();
+    for (const status of ['SIGNED', 'DISPENSED', 'CANCELLED', 'TRANSMISSION_FAILED']) {
+      expect(component['canHardDelete']({ status } as PrescriptionResponse)).toBeFalse();
+    }
+    // #1613 review: the hard delete is the platform administrator's own action,
+    // so a super-admin with no clinical role at the hospital keeps it.
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+    expect(component['canHardDelete']({ status: 'DRAFT' } as PrescriptionResponse)).toBeTrue();
+    superAdmin.and.returnValue(false);
+    expect(component['canHardDelete']({ status: 'DRAFT' } as PrescriptionResponse)).toBeFalse();
+  });
+
   it('does not fire a second dispatch while one is in flight', () => {
     component.dispatchTarget.set({ id: 'rx-1', status: 'SIGNED' } as PrescriptionResponse);
     component.dispatchPharmacyId = 'ph-1';
@@ -523,6 +616,10 @@ describe('PrescriptionsComponent — signing', () => {
     await TestBed.configureTestingModule({
       imports: [PrescriptionsComponent, TranslateModule.forRoot()],
       providers: [
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: PrescriptionService, useValue: prescriptionService },
@@ -590,7 +687,7 @@ describe('PrescriptionsComponent — signing', () => {
       controlled: true,
     } as never;
     component.catalogOptions.set([morphine]);
-    component.onMedicationNameChange('Morphine 10 mg/ml');
+    component.selectCatalogItem('cat-1');
     expect(component.form.medicationCatalogItemId).toBe('cat-1');
     expect(component.pickedCatalogItem()?.controlled).toBeTrue();
     component.onMedicationNameChange('Morphine 10 mg/ml retard');
@@ -607,7 +704,7 @@ describe('PrescriptionsComponent — signing', () => {
       controlled: true,
     } as never;
     component.catalogOptions.set([morphine]);
-    component.onMedicationNameChange('Morphine 10 mg/ml');
+    component.selectCatalogItem('cat-1');
     expect(component.pickedCatalogItem()?.controlled).toBeTrue();
 
     component.closeModal();
@@ -631,8 +728,198 @@ describe('PrescriptionsComponent — signing', () => {
     const tabletWithForm = { ...(tablet as object), form: 'TABLET' } as never;
     component.catalogOptions.set([tabletWithForm, syrup]);
     expect(component.catalogLabel(tabletWithForm)).not.toBe(component.catalogLabel(syrup));
-    component.onMedicationNameChange(component.catalogLabel(tabletWithForm));
+    component.selectCatalogItem('cat-t');
     expect(component.form.medicationCatalogItemId).toBe('cat-t');
+  });
+
+  it('clears choices immediately and ignores late catalogue responses across input and reopen', fakeAsync(() => {
+    const first = new Subject<any>();
+    const second = new Subject<any>();
+    spyOn(TestBed.inject(PharmacyService), 'searchMedications').and.returnValues(first, second);
+    component.openCreate();
+    component.catalogOptions.set([{ id: 'stale', nameFr: 'Old' }] as never);
+    component.onMedicationNameChange('Morphine');
+    expect(component.catalogOptions()).toEqual([]);
+    tick(250);
+    component.onMedicationNameChange('Paracetamol');
+    first.next({ content: [{ id: 'old-response', nameFr: 'Morphine' }] });
+    expect(component.catalogOptions()).toEqual([]);
+    tick(250);
+    second.next({ content: [{ id: 'new-response', nameFr: 'Paracetamol' }] });
+    expect(component.catalogOptions().map((item) => item.id)).toEqual(['new-response']);
+    component.closeModal();
+    expect(component.catalogOptions()).toEqual([]);
+    component.openCreate();
+    expect(component.catalogOptions()).toEqual([]);
+    second.next({ content: [{ id: 'late-response', nameFr: 'Paracetamol' }] });
+    expect(component.catalogOptions()).toEqual([]);
+  }));
+
+  it('announces catalogue loading, results, empty and errors and associates the input to choices', fakeAsync(() => {
+    const responses = [new Subject<any>(), new Subject<any>(), new Subject<any>()];
+    spyOn(TestBed.inject(PharmacyService), 'searchMedications').and.returnValues(...responses);
+    component.openCreate();
+    component.onMedicationNameChange('Morphine');
+    fixture.detectChanges();
+    const input = fixture.nativeElement.querySelector('#rx-medName') as HTMLInputElement;
+    const status = fixture.nativeElement.querySelector('#rx-catalog-status') as HTMLElement;
+    expect(input.getAttribute('aria-describedby')).toBe('rx-catalog-status');
+    expect(status.getAttribute('role')).toBe('status');
+    expect(status.textContent).toContain('PRESCRIPTIONS.CATALOG_SEARCHING');
+    tick(250);
+    responses[0].next({ content: [{ id: 'one', nameFr: 'Morphine', genericName: 'Morphine' }] });
+    fixture.detectChanges();
+    expect(status.textContent).toContain('PRESCRIPTIONS.CATALOG_SEARCH_RESULTS');
+    expect(input.getAttribute('aria-controls')).toBe('rx-catalog-choices');
+    expect(fixture.nativeElement.querySelector('#rx-catalog-choices [role=option]')).not.toBeNull();
+    component.onMedicationNameChange('None');
+    tick(250);
+    responses[1].next({ content: [] });
+    fixture.detectChanges();
+    expect(status.textContent).toContain('PRESCRIPTIONS.CATALOG_SEARCH_EMPTY');
+    expect(input.getAttribute('aria-controls')).toBeNull();
+    component.onMedicationNameChange('Offline');
+    tick(250);
+    responses[2].error(new Error('offline'));
+    fixture.detectChanges();
+    expect(status.textContent).toContain('PRESCRIPTIONS.CATALOG_SEARCH_ERROR');
+  }));
+
+  it('selects the second colliding catalogue item by ID and sends its controlled-drug identity', () => {
+    prescriptionService.create.and.returnValue(of({ id: 'rx-new' } as PrescriptionResponse));
+    component.openCreate();
+    component.catalogOptions.set([
+      {
+        id: 'first',
+        nameFr: 'Morphine',
+        strength: '5',
+        strengthUnit: 'mg',
+        form: 'TABLET',
+        controlled: false,
+      },
+      {
+        id: 'second',
+        nameFr: 'Morphine 5 mg',
+        strength: '5',
+        strengthUnit: 'mg',
+        form: 'TABLET',
+        controlled: true,
+      },
+    ] as never);
+    fixture.detectChanges();
+    const second = fixture.nativeElement.querySelector(
+      '[data-testid="rx-catalog-choice-second"]',
+    ) as HTMLElement;
+    expect(second).not.toBeNull();
+    second.click();
+    fixture.detectChanges();
+    expect(component.form.medicationCatalogItemId).toBe('second');
+    expect(component.pickedCatalogItem()?.controlled).toBeTrue();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="rx-controlled-hint"]'),
+    ).not.toBeNull();
+    component.form.frequency = 'q6h';
+    component.form.quantity = 3;
+    component.submitForm();
+    expect(prescriptionService.create).toHaveBeenCalledWith(
+      jasmine.objectContaining({ medicationCatalogItemId: 'second' }),
+    );
+    component.onMedicationNameChange('Different medicine');
+    expect(component.form.medicationCatalogItemId).toBeNull();
+  });
+
+  it('keyboard: ArrowDown twice then Enter picks the second of two colliding results by id', fakeAsync(() => {
+    const search = new Subject<any>();
+    spyOn(TestBed.inject(PharmacyService), 'searchMedications').and.returnValue(search);
+    component.openCreate();
+    component.onMedicationNameChange('Morphine');
+    tick(250);
+    search.next({
+      content: [
+        { id: 'first', nameFr: 'Morphine', strength: '5', strengthUnit: 'mg', form: 'TABLET' },
+        { id: 'second', nameFr: 'Morphine', strength: '5', strengthUnit: 'mg', form: 'TABLET' },
+      ],
+    });
+    fixture.detectChanges();
+    const input = fixture.nativeElement.querySelector('#rx-medName') as HTMLInputElement;
+    const list = fixture.nativeElement.querySelector('#rx-catalog-choices') as HTMLElement;
+    expect(input.getAttribute('role')).toBe('combobox');
+    expect(input.getAttribute('aria-expanded')).toBe('true');
+    expect(input.getAttribute('aria-controls')).toBe('rx-catalog-choices');
+    expect(list.getAttribute('role')).toBe('listbox');
+    const key = (k: string) => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: k, cancelable: true }));
+      fixture.detectChanges();
+    };
+    key('ArrowDown');
+    key('ArrowDown');
+    expect(input.getAttribute('aria-activedescendant')).toBe('rx-catalog-option-second');
+    expect(list.querySelectorAll('[role=option]')[1].getAttribute('aria-selected')).toBe('true');
+    key('Enter');
+    expect(component.form.medicationCatalogItemId).toBe('second');
+    expect(fixture.nativeElement.querySelector('#rx-catalog-choices')).toBeNull();
+    expect(input.getAttribute('aria-expanded')).toBe('false');
+  }));
+
+  it('keyboard: Escape closes the list and ArrowUp wraps', fakeAsync(() => {
+    component.openCreate();
+    component.catalogOptions.set([
+      { id: 'a', nameFr: 'A' },
+      { id: 'b', nameFr: 'B' },
+    ] as never);
+    fixture.detectChanges();
+    const input = fixture.nativeElement.querySelector('#rx-medName') as HTMLInputElement;
+    const key = (k: string) => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: k, cancelable: true }));
+      fixture.detectChanges();
+    };
+    key('ArrowUp');
+    expect(input.getAttribute('aria-activedescendant')).toBe('rx-catalog-option-b');
+    key('Escape');
+    expect(fixture.nativeElement.querySelector('#rx-catalog-choices')).toBeNull();
+    expect(component.form.medicationCatalogItemId).toBeFalsy();
+    expect(component.catalogOptions().length).toBe(2);
+    key('ArrowDown');
+    expect(fixture.nativeElement.querySelector('#rx-catalog-choices')).not.toBeNull();
+    expect(input.getAttribute('aria-activedescendant')).toBe('rx-catalog-option-a');
+  }));
+
+  it('keyboard: keys during IME composition change nothing, and the active option scrolls into view', fakeAsync(() => {
+    const scroll = spyOn(HTMLElement.prototype, 'scrollIntoView');
+    component.openCreate();
+    component.catalogOptions.set([
+      { id: 'a', nameFr: 'A' },
+      { id: 'b', nameFr: 'B' },
+    ] as never);
+    fixture.detectChanges();
+    const input = fixture.nativeElement.querySelector('#rx-medName') as HTMLInputElement;
+    const key = (k: string, isComposing = false) => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: k, isComposing, cancelable: true }));
+      fixture.detectChanges();
+    };
+    key('ArrowDown');
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
+    key('Enter', true);
+    key('ArrowDown', true);
+    expect(component.form.medicationCatalogItemId).toBeFalsy();
+    expect(input.getAttribute('aria-activedescendant')).toBe('rx-catalog-option-a');
+    expect(fixture.nativeElement.querySelector('#rx-catalog-choices')).not.toBeNull();
+  }));
+
+  it('renders the French name in a choice only when it differs from the label', () => {
+    component.openCreate();
+    component.catalogOptions.set([
+      { id: 'same', nameFr: 'Morphine' },
+      { id: 'diff', nameFr: 'Morphine', strength: '5', strengthUnit: 'mg' },
+    ] as never);
+    fixture.detectChanges();
+    const same = fixture.nativeElement.querySelector('[data-testid="rx-catalog-choice-same"]');
+    const diff = fixture.nativeElement.querySelector('[data-testid="rx-catalog-choice-diff"]');
+    expect(same.querySelector('[data-testid="rx-catalog-name"]')).toBeNull();
+    expect(same.textContent.match(/Morphine/g)?.length).toBe(1);
+    expect(diff.querySelector('[data-testid="rx-catalog-name"]')?.textContent).toContain(
+      'Morphine',
+    );
   });
 
   it('QA D922: the catalogue id of an order being edited is kept', () => {
@@ -762,6 +1049,37 @@ describe('PrescriptionsComponent — signing', () => {
 
     const sent = prescriptionService.update.calls.mostRecent()?.args[1];
     if (sent) expect(sent.refillsAllowed).toBeUndefined();
+  });
+
+  it('withdraws the original prescription without sending edited clinical content', () => {
+    const original = {
+      ...rx('original', 'DRAFT'),
+      patientId: 'p1',
+      medicationName: 'Original medicine',
+    };
+    prescriptionService.update.and.returnValue(
+      of({ ...original, status: 'CANCELLED' } as PrescriptionResponse),
+    );
+    component.openEdit(original as PrescriptionResponse);
+    component.form.medicationName = 'Changed medicine';
+    component.form.dosage = 'Changed dosage';
+    component.form.status = 'CANCELLED';
+    component.form.withdrawalReason = 'Treatment stopped';
+    component.cdsAdvisories.set([{ summary: 'Previous advisory', indicator: 'warning' }] as any);
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain(
+      'PRESCRIPTIONS.WITHDRAW_ONLY_NOTICE',
+    );
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('[data-testid="cds-advisories"]'),
+    ).toBeNull();
+    component.submitForm();
+    expect(prescriptionService.update).toHaveBeenCalledWith('original', {
+      patientId: 'p1',
+      medicationName: 'Original medicine',
+      status: 'CANCELLED',
+      withdrawalReason: 'Treatment stopped',
+    });
   });
 
   it('QA D660: a refused edit of a signed prescription is reported inside the open modal', () => {
@@ -1087,6 +1405,116 @@ describe('PrescriptionsComponent — signing', () => {
 
     expect(toast.success).toHaveBeenCalled();
     expect(toast.warning).toHaveBeenCalledWith(summary);
+  });
+
+  it('shows reviewed dose evidence and the complete original card without repeating the review toast', () => {
+    const reviewCard = {
+      summary: 'Original dose warning',
+      detail: 'Original clinical limit and caveat',
+      indicator: 'warning',
+      reviewRequired: true,
+      source: { label: 'Dose check' },
+    };
+    const allergy = {
+      summary: 'Allergy warning',
+      indicator: 'warning',
+      source: { label: 'Allergy' },
+    };
+    prescriptionService.sign.and.returnValue(
+      of({
+        ...rx('rx-reviewed', 'SIGNED'),
+        patientFullName: 'Synthetic Patient',
+        medicationDisplayName: 'Synthetic Medicine',
+        pediatricDoseReviewedAt: '2026-12-12T10:00:00',
+        pediatricDoseReviewedByName: 'Reviewer',
+        pediatricDoseReviewReason: 'Documented reason',
+        cdsAdvisories: [reviewCard, allergy],
+      } as PrescriptionResponse),
+    );
+    component.signPrescription(rx('rx-reviewed', 'DRAFT'));
+    expect(toast.warning).not.toHaveBeenCalledWith(reviewCard.summary);
+    expect(toast.warning).toHaveBeenCalledWith(allergy.summary);
+    expect(component.signedDoseReview()?.cards).toEqual([reviewCard] as any);
+    fixture.detectChanges();
+    const panel = fixture.nativeElement.querySelector(
+      '[data-testid="signed-dose-review"]',
+    ) as HTMLElement;
+    expect(panel?.textContent).toContain('Synthetic Patient');
+    expect(panel?.textContent).toContain('Synthetic Medicine');
+    expect(panel?.textContent).not.toContain('rx-reviewed');
+    expect(panel?.textContent).toContain('Original dose warning');
+    expect(panel?.textContent).toContain('Original clinical limit and caveat');
+    expect(panel?.textContent).toContain('Reviewer');
+    expect(panel?.textContent).toContain('Documented reason');
+  });
+
+  it('keeps review-required warnings unchanged without signed review evidence, including urgent signing', () => {
+    const card = {
+      summary: 'Review still due',
+      detail: 'Full caveat',
+      indicator: 'warning',
+      reviewRequired: true,
+      source: { label: 'Dose check' },
+    };
+    prescriptionService.sign.and.returnValue(
+      of({
+        ...rx('rx-urgent', 'SIGNED'),
+        pediatricDoseReviewedAt: null,
+        cdsAdvisories: [card],
+      } as PrescriptionResponse),
+    );
+    component.signUrgently({ ...rx('rx-urgent', 'DRAFT'), pediatricDoseReviewedAt: '2026-01-01' });
+    expect(component.signedDoseReview()).toBeNull();
+    expect(toast.warning).toHaveBeenCalledWith('Review still due');
+  });
+
+  it('shows reviewed evidence without inventing a reviewer and retains hard-stop warnings', () => {
+    const card = {
+      summary: 'Manual review',
+      detail: 'Caveat',
+      indicator: 'warning',
+      reviewRequired: true,
+      source: { label: 'Dose' },
+    };
+    const stop = {
+      summary: 'Critical stop',
+      indicator: 'critical',
+      reviewRequired: true,
+      hardStop: true,
+      source: { label: 'Safety' },
+    };
+    prescriptionService.sign.and.returnValue(
+      of({
+        ...rx('rx-reviewed', 'SIGNED'),
+        pediatricDoseReviewedAt: '2026-12-12T10:00:00',
+        pediatricDoseReviewedByName: null,
+        cdsAdvisories: [card, stop],
+      } as PrescriptionResponse),
+    );
+    component.signPrescription(rx('rx-reviewed', 'DRAFT'));
+    expect(component.signedDoseReview()?.reviewedBy).toBeNull();
+    expect(toast.warning).toHaveBeenCalledWith('Critical stop');
+  });
+
+  it('does not show a signed review from a hospital scope that has been left', () => {
+    const response = new Subject<PrescriptionResponse>();
+    prescriptionService.sign.and.returnValue(response);
+    component.signPrescription(rx('rx-old', 'DRAFT'));
+    component.onScopeChange('hospital-b');
+    response.next({
+      ...rx('rx-old', 'SIGNED'),
+      pediatricDoseReviewedAt: '2026-12-12T10:00:00',
+      cdsAdvisories: [
+        {
+          summary: 'Old warning',
+          indicator: 'warning',
+          reviewRequired: true,
+          source: { label: 'Dose' },
+        },
+      ],
+    } as PrescriptionResponse);
+    expect(component.signedDoseReview()).toBeNull();
+    expect(toast.warning).not.toHaveBeenCalled();
   });
 
   it('QA D793 path re-verified: a signature with no advisory shows no warning', () => {
@@ -2010,6 +2438,10 @@ describe('PrescriptionsComponent — pharmacist verification', () => {
     await TestBed.configureTestingModule({
       imports: [PrescriptionsComponent, TranslateModule.forRoot()],
       providers: [
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: PrescriptionService, useValue: prescriptionService },
@@ -2497,6 +2929,10 @@ describe('PrescriptionsComponent — prescriber pharmacy visibility (G7/G10/G11)
     await TestBed.configureTestingModule({
       imports: [PrescriptionsComponent, TranslateModule.forRoot()],
       providers: [
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: PrescriptionService, useValue: prescriptionService },
@@ -2573,6 +3009,15 @@ describe('PrescriptionsComponent — prescriber pharmacy visibility (G7/G10/G11)
   }
 
   /* ── G10: no status falls outside every tab ────────────────────── */
+
+  it('explains why signed prescription totals differ from the dispensing queue', async () => {
+    await setup({ list: [makeRx({ status: 'SIGNED' })] });
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('en', enLabels, true);
+    fixture.detectChanges();
+    expect(component.countInTab('inPharmacy')).toBe(1);
+    expect(el('[data-testid="rx-queue-difference"]')?.textContent).toContain('ended stays');
+  });
 
   it('files EVERY PrescriptionStatus under exactly one tab', async () => {
     // The whole enum, not a sample: the defect was that thirteen of seventeen
@@ -2663,6 +3108,27 @@ describe('PrescriptionsComponent — prescriber pharmacy visibility (G7/G10/G11)
 
     expect(el('[data-testid="rx-pharmacy-a"]')!.textContent).toContain('Pharmacie du Marché');
     expect(el('[data-testid="rx-attention-a"]')).not.toBeNull();
+  });
+
+  it('shows the recorded withdrawal reason for a cancelled prescription', async () => {
+    const rx = makeRx({ status: 'CANCELLED', withdrawalReason: 'Treatment changed' });
+    await setup({ list: [rx] });
+    component.viewDetail(rx);
+    fixture.detectChanges();
+    expect(el('[data-testid="rx-withdrawal-reason"]')?.textContent).toContain('Treatment changed');
+  });
+
+  it('shows the recorded administration route in the prescription details', async () => {
+    const rx = makeRx({ route: 'PO' });
+    await setup({ list: [rx] });
+    TestBed.inject(TranslateService).setTranslation(
+      'en',
+      { PRESCRIPTIONS: { ROUTES: { PO: 'By mouth' } } },
+      true,
+    );
+    component.viewDetail(rx);
+    fixture.detectChanges();
+    expect(el('[data-testid="rx-detail-route"]')?.textContent).toContain('By mouth');
   });
 
   it('renders the pharmacy and dispatch columns the response has always carried', async () => {
@@ -3068,6 +3534,19 @@ describe('PrescriptionsComponent — prescriber pharmacy visibility (G7/G10/G11)
     expect(component.staffMembers().map((s) => s.id)).toEqual(['st-me']);
   });
 
+  it('selects the signed-in prescriber when the staff response arrives after the form opens', async () => {
+    await setup({ roles: ['ROLE_DOCTOR'] });
+    const auth = TestBed.inject(AuthService);
+    spyOn(auth, 'getUserProfile').and.returnValue({ id: 'u-me' } as LoginUserProfile);
+    const late = new Subject<StaffResponse[]>();
+    staffServiceSpy.list.and.returnValue(late);
+    component.openCreate();
+    component.onScopeChange('h-2');
+    expect(component.form.staffId).toBe('');
+    late.next([{ id: 'st-me', userId: 'u-me', roleCode: 'ROLE_DOCTOR' }] as StaffResponse[]);
+    expect(component.form.staffId).toBe('st-me');
+  });
+
   it('re-asks for the staff list on a scope change', async () => {
     // canReadStaff is read live so a scope switch can change the answer, and
     // it only ever ran at ngOnInit: someone who opened the page as a
@@ -3079,6 +3558,25 @@ describe('PrescriptionsComponent — prescriber pharmacy visibility (G7/G10/G11)
     component.onScopeChange('h-2');
 
     expect(staffServiceSpy.list.calls.count()).toBe(before + 1);
+  });
+
+  it('re-requests staff after a scope change and drops the prior scope response', async () => {
+    await setup({ roles: ['ROLE_DOCTOR'] });
+    spyOn(TestBed.inject(AuthService), 'getUserProfile').and.returnValue({
+      id: 'u-me',
+    } as LoginUserProfile);
+    const oldStaff = new Subject<StaffResponse[]>();
+    const newStaff = new Subject<StaffResponse[]>();
+    staffServiceSpy.list.and.returnValues(oldStaff, newStaff);
+    component.onScopeChange('h-1');
+    const scope = TestBed.inject(RoleContextService).effectiveHospitalIdForRequest as unknown as {
+      set(value: string): void;
+    };
+    scope.set('h-2');
+    component.onScopeChange('h-2');
+    newStaff.next([{ id: 'new', userId: 'u-me', roleCode: 'ROLE_DOCTOR' }] as StaffResponse[]);
+    oldStaff.next([{ id: 'old', userId: 'u-me', roleCode: 'ROLE_DOCTOR' }] as StaffResponse[]);
+    expect(component.staffMembers().map((staff) => staff.id)).toEqual(['new']);
   });
 
   it('asks for the staff list as a physician, who IS a doctor', async () => {
@@ -3854,6 +4352,28 @@ describe('PrescriptionsComponent — prescriber pharmacy visibility (G7/G10/G11)
     expect(el('[data-testid="rx-tab-draft"]')!.textContent).toContain('2');
   });
 
+  // r96: at 1440–1568 px five counters shared a row and « Total » sat alone on a second one.
+  it('lays the six counters on one row on a desktop, and in even rows below', async () => {
+    await setup({ list: [makeRx({ id: 'a', status: 'DRAFT' })] });
+    const grid = el('.summary-cards')!;
+    const perRow = (width: number): number[] => {
+      grid.style.width = `${width}px`;
+      const rows = new Map<number, number>();
+      for (const card of Array.from(grid.querySelectorAll<HTMLElement>('.summary-card'))) {
+        const top = Math.round(card.getBoundingClientRect().top);
+        rows.set(top, (rows.get(top) ?? 0) + 1);
+      }
+      return [...rows.values()];
+    };
+    // The width the grid has on a 1440-px and a 1568-px screen, beside the side menu.
+    expect(perRow(1130)).toEqual([6]);
+    expect(perRow(1280)).toEqual([6]);
+    expect(perRow(1024)).toEqual([6]);
+    expect(perRow(900)).toEqual([3, 3]);
+    expect(perRow(600)).toEqual([3, 3]);
+    expect(perRow(358)).toEqual([2, 2, 2]);
+  });
+
   it('colours the badge by the tab, so the two can never disagree', async () => {
     // A seventeen-case switch put TRANSMITTED (untouched in the pharmacy
     // queue) in the same green as DISPENSED, and PARTNER_REJECTED (a live
@@ -4181,6 +4701,10 @@ describe('PrescriptionsComponent — answering a pharmacist clarification', () =
     await TestBed.configureTestingModule({
       imports: [PrescriptionsComponent, TranslateModule.forRoot()],
       providers: [
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: PrescriptionService, useValue: prescriptionService },
@@ -4293,8 +4817,15 @@ describe('PrescriptionsComponent — row actions per role and status (QA D611/D6
   const PENDING_ID = 'pending-row';
   const DISPENSED_ID = 'f98f8393-bfb5-4d4c-854e-a75c6384bd31';
 
-  async function render(role: string, scope: string | null = 'h-1', patientId?: string) {
-    const queryParamMap = new BehaviorSubject(convertToParamMap(patientId ? { patientId } : {}));
+  async function render(
+    role: string,
+    scope: string | null = 'h-1',
+    patientId?: string,
+    query: Record<string, string> = {},
+  ) {
+    const queryParamMap = new BehaviorSubject(
+      convertToParamMap({ ...(patientId ? { patientId } : {}), ...query }),
+    );
     const prescriptionService = jasmine.createSpyObj<PrescriptionService>('PrescriptionService', [
       'list',
       'page',
@@ -4320,6 +4851,10 @@ describe('PrescriptionsComponent — row actions per role and status (QA D611/D6
     await TestBed.configureTestingModule({
       imports: [PrescriptionsComponent, TranslateModule.forRoot()],
       providers: [
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: PrescriptionService, useValue: prescriptionService },
@@ -4398,6 +4933,27 @@ describe('PrescriptionsComponent — row actions per role and status (QA D611/D6
     expect(el.querySelector('[data-testid="rx-dispatch-sms-foreign-rx"]')).toBeNull();
     expect(el.querySelector('[data-testid="rx-pharmacist-verify-foreign-rx"]')).toBeNull();
     expect(el.querySelector('.view-link')).not.toBeNull();
+  });
+
+  it('QA r97 R97-05: ?new=1&encounterId=… links the prescription to the visit the link names', async () => {
+    spyOn(EncounterService.prototype, 'list').and.returnValue(
+      of([
+        { id: 'enc-latest', status: 'IN_PROGRESS', encounterDate: '2026-12-12T10:00:00' },
+        { id: 'enc-asked', status: 'TRIAGE', encounterDate: '2026-12-12T08:00:00' },
+      ] as EncounterResponse[]),
+    );
+    const { fixture } = await render('ROLE_DOCTOR', 'h-1', 'p-1', {
+      new: '1',
+      encounterId: 'enc-asked',
+    });
+    const page = fixture.componentInstance;
+    expect(page.showModal()).toBeTrue();
+    page.selectPatient({ id: 'p-1' } as PatientResponse);
+    expect(page.form.encounterId).toBe('enc-asked');
+    // The link's visit is chosen once: another patient picked afterwards keeps the form's own choice.
+    page.form.encounterId = undefined;
+    page.selectPatient({ id: 'p-1' } as PatientResponse);
+    expect(page.form.encounterId).toBeUndefined();
   });
 
   it('updates patient context on reused-route navigation and restores the tenant list when removed', async () => {

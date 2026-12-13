@@ -2810,6 +2810,12 @@ public class PrescriptionServiceImpl implements PrescriptionService {
             throw new BusinessException("prescription.dispensed.readOnly");
         }
 
+        // Lane K-W12 (RX1): for everyone, an order that was signed is withdrawn with a reason (PUT, status
+        // CANCELLED or DISCONTINUED), never deleted; only a proposal nobody signed can be removed.
+        if (com.example.hms.service.support.PrescriptionIssuance.wasIssued(prescription)) {
+            throw new BusinessException("prescription.issued.noDelete");
+        }
+
         prescriptionRepository.deleteById(id);
     }
 

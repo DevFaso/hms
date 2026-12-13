@@ -9,6 +9,7 @@ import { superAdminPathRewriteGuard } from './auth/super-admin-path-rewrite.guar
 import { FacilityTypeGuard, ProviderHomeRedirectGuard } from './auth/facility-type.guard';
 import { AppointmentLinkGuard } from './patient-portal/my-appointments/appointment-link.guard';
 import { unknownAddressGuard } from './errors/unknown-address.guard';
+import { hospitalScopeFromUrlGuard } from './core/hospital-scope-gate.service';
 
 export const routes: Routes = [
   { path: '', redirectTo: 'login', pathMatch: 'full' },
@@ -353,6 +354,8 @@ export const routes: Routes = [
         children: [
           {
             path: '',
+            canActivate: [hospitalScopeFromUrlGuard],
+            data: { requiresHospitalScope: true, supportsGlobalHospitalView: true },
             loadComponent: () =>
               import('./appointments/appointment-list').then((m) => m.AppointmentListComponent),
           },
@@ -466,6 +469,10 @@ export const routes: Routes = [
         path: 'staff',
         canActivate: [RoleGuard],
         data: {
+          // The list follows the hospital the super-admin selected: the shell shows the scope chip
+          // and honours ?hospitalId=; the all-hospitals view stays available.
+          requiresHospitalScope: true,
+          supportsGlobalHospitalView: true,
           roles: [
             'ROLE_HOSPITAL_ADMIN',
             'ROLE_SUPER_ADMIN',
@@ -492,8 +499,10 @@ export const routes: Routes = [
       // Staff Scheduling
       {
         path: 'scheduling',
-        canActivate: [RoleGuard],
+        canActivate: [RoleGuard, hospitalScopeFromUrlGuard],
         data: {
+          requiresHospitalScope: true,
+          supportsGlobalHospitalView: true,
           roles: [
             'ROLE_DOCTOR',
             'ROLE_NURSE',
@@ -568,6 +577,10 @@ export const routes: Routes = [
         path: 'billing/tarifs',
         canActivate: [RoleGuard],
         data: {
+          // The list follows the hospital the super-admin selected: the shell shows the scope chip
+          // and honours ?hospitalId=; the all-hospitals view stays available.
+          requiresHospitalScope: true,
+          supportsGlobalHospitalView: true,
           roles: [
             'ROLE_SUPER_ADMIN',
             'ROLE_HOSPITAL_ADMIN',
@@ -589,6 +602,10 @@ export const routes: Routes = [
         path: 'billing/organismes',
         canActivate: [RoleGuard],
         data: {
+          // The list follows the hospital the super-admin selected: the shell shows the scope chip
+          // and honours ?hospitalId=; the all-hospitals view stays available.
+          requiresHospitalScope: true,
+          supportsGlobalHospitalView: true,
           roles: [
             'ROLE_SUPER_ADMIN',
             'ROLE_HOSPITAL_ADMIN',
@@ -738,6 +755,10 @@ export const routes: Routes = [
         path: 'billing',
         canActivate: [RoleGuard],
         data: {
+          // The list follows the hospital the super-admin selected: the shell shows the scope chip
+          // and honours ?hospitalId=; the all-hospitals view stays available.
+          requiresHospitalScope: true,
+          supportsGlobalHospitalView: true,
           roles: [
             'ROLE_SUPER_ADMIN',
             'ROLE_HOSPITAL_ADMIN',
@@ -1849,6 +1870,10 @@ export const routes: Routes = [
         path: 'pharmacy/claims',
         canActivate: [RoleGuard],
         data: {
+          // The list follows the hospital the super-admin selected: the shell shows the scope chip
+          // and honours ?hospitalId=; the all-hospitals view stays available.
+          requiresHospitalScope: true,
+          supportsGlobalHospitalView: true,
           roles: [
             'ROLE_PHARMACIST',
             'ROLE_BILLING_SPECIALIST',
@@ -2309,8 +2334,12 @@ export const routes: Routes = [
       // Digital Signatures
       {
         path: 'digital-signatures',
-        canActivate: [RoleGuard],
-        data: { roles: ['ROLE_DOCTOR', 'ROLE_HOSPITAL_ADMIN', 'ROLE_SUPER_ADMIN'] },
+        canActivate: [RoleGuard, hospitalScopeFromUrlGuard],
+        data: {
+          roles: ['ROLE_DOCTOR', 'ROLE_HOSPITAL_ADMIN', 'ROLE_SUPER_ADMIN'],
+          requiresHospitalScope: true,
+          supportsGlobalHospitalView: true,
+        },
         loadComponent: () =>
           import('./digital-signatures/digital-signatures').then(
             (m) => m.DigitalSignaturesComponent,

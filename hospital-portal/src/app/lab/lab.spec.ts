@@ -23,11 +23,13 @@ import { HospitalService, HospitalResponse } from '../services/hospital.service'
 import { PatientService, PatientResponse } from '../services/patient.service';
 import { ProfileService } from '../services/profile.service';
 import { ToastService } from '../core/toast.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { RoleContextService } from '../core/role-context.service';
 import { AuthService } from '../auth/auth.service';
 import { PrintLabelService } from '../services/print-label.service';
 import { RoleContextStub, roleContextStub } from '../testing/role-context.stub';
 import { isSubmitBlocked } from '../shared/forms/submit-guard.testing';
+import { expectReadableSeparator } from '../testing/readable-separators';
 import { installFocusRescue, uninstallFocusRescue } from '../shared/a11y/focus-rescue';
 
 /**
@@ -80,13 +82,21 @@ describe('LabComponent — performing laboratory', () => {
 
   let patientService: jasmine.SpyObj<PatientService>;
 
+  /** Whether the caller holds a lab role at the hospital (the server's labQualityWrite flag). */
+  let labQualityHere = true;
+  beforeEach(() => (labQualityHere = true));
+
   async function setup(
     roles: string[],
     orders: LabOrderResponse[],
     hospitalId = HOSPITAL_A,
     query: Record<string, string> = {},
   ) {
-    scope = roleContextStub({ superAdmin: false, hospitalId, roles });
+    scope = roleContextStub({
+      superAdmin: roles.includes('ROLE_SUPER_ADMIN'),
+      hospitalId,
+      roles,
+    });
 
     labService = jasmine.createSpyObj<LabService>('LabService', [
       'listOrders',
@@ -122,6 +132,7 @@ describe('LabComponent — performing laboratory', () => {
       'list',
       'getMyHospitalAsResponse',
     ]);
+    hospitalService.list.and.returnValue(of([]));
     hospitalService.getMyHospitalAsResponse.and.returnValue(
       of({ id: hospitalId, name: 'Ordering Hospital A' } as unknown as HospitalResponse),
     );
@@ -163,6 +174,11 @@ describe('LabComponent — performing laboratory', () => {
         { provide: PrintLabelService, useValue: printService },
         { provide: AuthService, useValue: auth },
         { provide: RoleContextService, useValue: scope },
+        // The hospital's write capabilities follow the roles held there; `labQualityHere` turns them off.
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => labQualityHere, refresh: () => undefined },
+        },
         {
           provide: ActivatedRoute,
           useValue: { snapshot: { queryParamMap: convertToParamMap(query) } },
@@ -235,6 +251,48 @@ describe('LabComponent — performing laboratory', () => {
     expect(component.showModal()).toBeTrue();
     expect(patientService.getById).toHaveBeenCalledWith('pat-awa', jasmine.anything());
     expect(component.form.patientId).toBe('pat-awa');
+  });
+
+  it('QA r97 R97-05: …&encounterId=… links the order to the visit the link names', async () => {
+    spyOn(EncounterService.prototype, 'list').and.returnValue(
+      of([
+        { id: 'enc-latest', status: 'IN_PROGRESS', encounterDate: '2026-12-12T10:00:00' },
+        { id: 'enc-asked', status: 'TRIAGE', encounterDate: '2026-12-12T08:00:00' },
+      ] as EncounterResponse[]),
+    );
+    await setup(['ROLE_DOCTOR'], [], HOSPITAL_A, {
+      new: '1',
+      patientId: 'pat-awa',
+      encounterId: 'enc-asked',
+    });
+    expect(component.form.encounterId).toBe('enc-asked');
+  });
+
+  it('QA r97 R97-05: a visit the patient does not have open is not chosen', async () => {
+    spyOn(EncounterService.prototype, 'list').and.returnValue(
+      of([
+        { id: 'enc-open', status: 'IN_PROGRESS', encounterDate: '2026-12-12T10:00:00' },
+      ] as EncounterResponse[]),
+    );
+    await setup(['ROLE_DOCTOR'], [], HOSPITAL_A, {
+      new: '1',
+      patientId: 'pat-awa',
+      encounterId: 'enc-closed',
+    });
+    expect(component.form.encounterId).toBe('');
+  });
+
+  it('describes the lab patient picker with the word-prefix hint', async () => {
+    await setup(['ROLE_DOCTOR'], []);
+    component.showModal.set(true);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('#lab-patient-search-help')?.textContent).toContain(
+      'COMMON.NAME_WORD_PREFIX_HINT',
+    );
+    expect(root.querySelector('#lab-patientSearch')?.getAttribute('aria-describedby')).toBe(
+      'lab-patient-search-help',
+    );
   });
 
   it('/lab?order=<id> opens the drawer of that order once the list has loaded', async () => {
@@ -531,6 +589,17 @@ describe('LabComponent — performing laboratory', () => {
       notes: null,
     } as LabSpecimen;
 
+    it('separates receive and reject actions on a collected specimen', async () => {
+      await setup(['ROLE_LAB_TECHNICIAN'], [order({ status: 'COLLECTED' })]);
+      labService.listSpecimens.and.returnValue(of([{ ...received, status: 'COLLECTED' }]));
+      component.openSpecimens(order({ status: 'COLLECTED' }));
+      fixture.detectChanges();
+      const actions = fixture.nativeElement.querySelector('.specimen-actions') as HTMLElement;
+      const buttons = actions.querySelectorAll('button');
+      expect(buttons.length).toBeGreaterThanOrEqual(2);
+      expectReadableSeparator(buttons.item(0), buttons.item(1));
+    });
+
     it('the bench rejects a received specimen with a reason; the list reloads', async () => {
       await setup(['ROLE_LAB_TECHNICIAN'], [order({ status: 'RECEIVED' })]);
       labService.listSpecimens.and.returnValue(of([received]));
@@ -679,6 +748,141 @@ describe('LabComponent — performing laboratory', () => {
     const payload = labService.createOrder.calls.mostRecent().args[0];
     expect(payload.performingHospitalId).toBeNull();
     expect('performingHospitalId' in payload).toBeTrue();
+  });
+
+  describe('multiple test orders', () => {
+    function chooseTwo(): void {
+      component.openCreate();
+      component.form.patientId = 'patient-1';
+      component.form.hospitalId = HOSPITAL_A;
+      component.labTestDefs.set([
+        {
+          id: 'test-1',
+          testName: 'Test one',
+          testCode: 'ONE',
+          isActive: true,
+          approvalStatus: 'ACTIVE',
+        },
+        {
+          id: 'test-2',
+          testName: 'Test two',
+          testCode: 'TWO',
+          isActive: true,
+          approvalStatus: 'ACTIVE',
+        },
+      ] as LabTestDefinition[]);
+      component.form.labTestDefinitionId = 'test-1';
+      component.onTestDefChange('test-1');
+      component.toggleAdditionalTest('test-2', true);
+    }
+
+    it('checks each selected test and creates a separate order with its own definition', async () => {
+      await setup(['ROLE_DOCTOR'], []);
+      chooseTwo();
+      component.submitForm();
+      expect(labService.checkDuplicates).toHaveBeenCalledTimes(2);
+      expect(labService.createOrder).toHaveBeenCalledTimes(2);
+      expect(labService.createOrder.calls.argsFor(0)[0]).toEqual(
+        jasmine.objectContaining({ labTestDefinitionId: 'test-1', testCode: 'ONE' }),
+      );
+      expect(labService.createOrder.calls.argsFor(1)[0]).toEqual(
+        jasmine.objectContaining({ labTestDefinitionId: 'test-2', testCode: 'TWO' }),
+      );
+    });
+
+    it('waits for duplicate acknowledgement and attaches it only to the matching test', async () => {
+      await setup(['ROLE_DOCTOR'], []);
+      chooseTwo();
+      const duplicate = {
+        orderId: 'previous',
+        labOrderCode: 'LAB-1',
+        labTestName: 'Test two',
+        status: 'ORDERED',
+      };
+      labService.checkDuplicates.and.returnValues(of([]), of([duplicate]));
+      component.submitForm();
+      expect(labService.createOrder).not.toHaveBeenCalled();
+      component.orderAnyway();
+      expect(
+        labService.createOrder.calls.argsFor(0)[0].acknowledgedDuplicateOrderIds,
+      ).toBeUndefined();
+      expect(labService.createOrder.calls.argsFor(1)[0].acknowledgedDuplicateOrderIds).toEqual([
+        'previous',
+      ]);
+    });
+
+    it('stops after an uncertain failure and tells the user to check created orders', async () => {
+      await setup(['ROLE_DOCTOR'], []);
+      chooseTwo();
+      labService.createOrder.and.returnValues(
+        of(order({})),
+        throwError(() => ({ status: 0 })),
+      );
+      component.submitForm();
+      expect(labService.createOrder).toHaveBeenCalledTimes(2);
+      expect(toast.error).toHaveBeenCalledWith('LAB.MULTI.PARTIAL_OR_UNKNOWN');
+      expect(component.showModal()).toBeFalse();
+      fixture.detectChanges();
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="lab-batch-outcome-error"]')?.textContent,
+      ).toContain('LAB.MULTI.PARTIAL_OR_UNKNOWN');
+    });
+
+    it('keeps the partial outcome and server refusal visible after closing the form', async () => {
+      await setup(['ROLE_DOCTOR'], []);
+      chooseTwo();
+      labService.createOrder.and.returnValues(
+        of(order({})),
+        throwError(() => ({ status: 400, error: { message: 'Synthetic refusal' } })),
+      );
+      component.submitForm();
+      fixture.detectChanges();
+      const alert = fixture.nativeElement.querySelector('[data-testid="lab-batch-outcome-error"]');
+      expect(alert?.getAttribute('role')).toBe('alert');
+      expect(alert?.textContent).toContain('LAB.MULTI.PARTIAL_OR_UNKNOWN');
+      expect(alert?.textContent).toContain('Synthetic refusal');
+    });
+
+    it('retains the partial outcome through opening and cancelling a retry until dismissed', async () => {
+      await setup(['ROLE_DOCTOR'], []);
+      chooseTwo();
+      labService.createOrder.and.returnValues(
+        of(order({})),
+        throwError(() => ({ status: 400, error: { message: 'Synthetic refusal' } })),
+      );
+      component.submitForm();
+      fixture.detectChanges();
+      component.openCreate();
+      fixture.detectChanges();
+      const modalAlert = fixture.nativeElement.querySelector(
+        '[data-testid="lab-batch-outcome-modal"]',
+      );
+      expect(modalAlert?.getAttribute('role')).toBe('alert');
+      expect(modalAlert?.textContent).toContain('Synthetic refusal');
+      component.closeModal();
+      fixture.detectChanges();
+      const pageAlert = fixture.nativeElement.querySelector(
+        '[data-testid="lab-batch-outcome-error"]',
+      );
+      expect(pageAlert?.textContent).toContain('Synthetic refusal');
+      pageAlert.querySelector('button').click();
+      fixture.detectChanges();
+      expect(component.batchOutcomeError()).toBe('');
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="lab-batch-outcome-error"]'),
+      ).toBeNull();
+    });
+
+    it('warns instead of reporting success if navigation interrupts an order', async () => {
+      await setup(['ROLE_DOCTOR'], []);
+      chooseTwo();
+      const pending = new Subject<LabOrderResponse>();
+      labService.createOrder.and.returnValues(of(order({})), pending);
+      component.submitForm();
+      fixture.destroy();
+      expect(toast.error).toHaveBeenCalledWith('LAB.MULTI.PARTIAL_OR_UNKNOWN');
+      expect(toast.success).not.toHaveBeenCalledWith('LAB.MULTI.CREATED');
+    });
   });
 
   describe('the duplicate-order warning', () => {
@@ -990,10 +1194,29 @@ describe('LabComponent — performing laboratory', () => {
     expect(fixture.nativeElement.querySelector('.delete-link')).toBeNull();
   });
 
-  it('keeps Delete for the super-admin, whom DELETE /lab-orders/{id} admits', async () => {
-    await setup(['ROLE_SUPER_ADMIN'], [order({})]);
+  /** The trash only: the cancel button shares its class. */
+  const trash = () =>
+    fixture.nativeElement.querySelector('.delete-link:not([data-testid^="lab-cancel-"])');
 
-    expect(fixture.nativeElement.querySelector('.delete-link')).not.toBeNull();
+  it('keeps Delete for a super-admin who is also the lab manager at the hospital', async () => {
+    await setup(['ROLE_SUPER_ADMIN', 'ROLE_LAB_MANAGER'], [order({})]);
+
+    expect(trash()).not.toBeNull();
+  });
+
+  it('r96: a super-admin alone is not offered Delete, nor a lab manager, nor a role held elsewhere', async () => {
+    await setup(['ROLE_SUPER_ADMIN'], [order({})]);
+    expect(trash()).toBeNull();
+
+    TestBed.resetTestingModule();
+    await setup(['ROLE_LAB_MANAGER'], [order({})]);
+    expect(trash()).toBeNull();
+
+    // The lab role is in the token but not held at this hospital: the server refuses there.
+    TestBed.resetTestingModule();
+    labQualityHere = false;
+    await setup(['ROLE_SUPER_ADMIN', 'ROLE_LAB_DIRECTOR'], [order({})]);
+    expect(trash()).toBeNull();
   });
 
   describe('a save answered after its dialog was closed and another opened (Rex P2 on #1150)', () => {
@@ -1326,12 +1549,12 @@ describe('LabComponent — performing laboratory', () => {
       }
     });
 
-    it('a lab manager and a super-admin are offered it too', async () => {
+    it('a lab manager is offered it too; a super-admin alone is not (r96)', async () => {
       await setup(['ROLE_LAB_MANAGER'], [order({ id: 'o-1', status: 'COMPLETED' })]);
       expect(voidButton('o-1')).not.toBeNull();
       TestBed.resetTestingModule();
       await setup(['ROLE_SUPER_ADMIN'], [order({ id: 'o-1', status: 'COMPLETED' })]);
-      expect(voidButton('o-1')).not.toBeNull();
+      expect(voidButton('o-1')).toBeNull();
     });
 
     it('the ordering clinician and the bench are not, as the endpoint refuses them', async () => {
@@ -1401,23 +1624,22 @@ describe('LabComponent — performing laboratory', () => {
     expect(fixture.nativeElement.querySelector('.delete-link')).toBeNull();
   });
 
-  it('QA D601/D616: the super-admin is offered delete on an ORDERED order but never on a COMPLETED one', async () => {
-    await setup(['ROLE_SUPER_ADMIN'], [order({ id: 'o-done', status: 'COMPLETED' })]);
-    expect(fixture.nativeElement.querySelector('.delete-link'))
-      .withContext('an order with results is part of the chart')
-      .toBeNull();
+  it('QA D601/D616: delete is offered on an ORDERED order but never on a COMPLETED one', async () => {
+    const admin = ['ROLE_SUPER_ADMIN', 'ROLE_LAB_MANAGER'];
+    await setup(admin, [order({ id: 'o-done', status: 'COMPLETED' })]);
+    expect(trash()).withContext('an order with results is part of the chart').toBeNull();
 
     TestBed.resetTestingModule();
-    await setup(['ROLE_SUPER_ADMIN'], [order({ id: 'o-ordered', status: 'ORDERED' })]);
-    expect(fixture.nativeElement.querySelector('.delete-link')).not.toBeNull();
+    await setup(admin, [order({ id: 'o-ordered', status: 'ORDERED' })]);
+    expect(trash()).not.toBeNull();
   });
 
   it('QA D820: a voided order offers neither Edit nor Delete, which the server refuses', async () => {
     // Voided before any result: the results-stage check alone let the trash through (409).
-    // A doctor who is also a super-admin has both the edit (labOrderUpdate) and the delete
-    // (labOrderDelete) role; a super-admin alone no longer edits an order (QA D2120).
+    // A doctor and lab manager who is also a super-admin has both the edit (labOrderUpdate) and
+    // the delete; a super-admin alone no longer edits an order (QA D2120) nor deletes one (r96).
     await setup(
-      ['ROLE_DOCTOR', 'ROLE_SUPER_ADMIN'],
+      ['ROLE_DOCTOR', 'ROLE_LAB_MANAGER', 'ROLE_SUPER_ADMIN'],
       [order({ id: 'o-void', status: 'ENTERED_IN_ERROR' })],
     );
     expect(fixture.nativeElement.querySelectorAll('tbody tr').length)
@@ -1426,18 +1648,16 @@ describe('LabComponent — performing laboratory', () => {
     expect(fixture.nativeElement.querySelector('.edit-link'))
       .withContext('edit answers 400 lab.order.enteredInError')
       .toBeNull();
-    expect(fixture.nativeElement.querySelector('.delete-link'))
-      .withContext('delete answers 409 lab.order.deleteClosed')
-      .toBeNull();
+    expect(trash()).withContext('delete answers 409 lab.order.deleteClosed').toBeNull();
 
     // The same caller on an open order is still offered both.
     TestBed.resetTestingModule();
     await setup(
-      ['ROLE_DOCTOR', 'ROLE_SUPER_ADMIN'],
+      ['ROLE_DOCTOR', 'ROLE_LAB_MANAGER', 'ROLE_SUPER_ADMIN'],
       [order({ id: 'o-ordered', status: 'ORDERED' })],
     );
     expect(fixture.nativeElement.querySelector('.edit-link')).not.toBeNull();
-    expect(fixture.nativeElement.querySelector('.delete-link')).not.toBeNull();
+    expect(trash()).not.toBeNull();
   });
 
   it('QA D2120: a super-admin alone is not offered the edit of a lab order', async () => {

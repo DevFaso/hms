@@ -99,6 +99,12 @@ public interface PatientNotificationDeliveryRepository extends JpaRepository<Pat
         + "group by d.status")
     List<Object[]> countByStatusForHospital(@Param("hospitalId") UUID hospitalId);
 
+    /** Counts skipped delivery reasons across all pages of one hospital. */
+    @Query("select d.errorCode, count(d) from PatientNotificationDelivery d "
+        + "where d.hospitalId = :hospitalId and d.status = :status group by d.errorCode")
+    List<Object[]> countReasonsForHospital(@Param("hospitalId") UUID hospitalId,
+                                           @Param("status") NotificationDeliveryStatus status);
+
     Optional<PatientNotificationDelivery> findByIdAndHospitalId(UUID id, UUID hospitalId);
 
     /**

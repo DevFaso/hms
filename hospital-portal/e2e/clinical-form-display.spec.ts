@@ -6,10 +6,16 @@ import fr from '../src/assets/i18n/fr.json';
 
 test.use({ storageState: { cookies: [], origins: [] }, locale: 'fr-FR' });
 
-async function capture(page: Page, info: TestInfo, name: string, controls: Locator): Promise<void> {
+async function capture(
+  page: Page,
+  info: TestInfo,
+  name: string,
+  controls: Locator,
+  widths = [390, 1440],
+): Promise<void> {
   await expect(controls.first()).toBeVisible();
   expect(await controls.count()).toBeGreaterThan(0);
-  for (const width of [390, 1440]) {
+  for (const width of widths) {
     await page.setViewportSize({ width, height: 1000 });
     // A desktop-to-phone resize opens the existing navigation drawer. Close
     // that drawer on inline pages so the evidence actually shows the form.
@@ -643,6 +649,7 @@ test('imaging exam and staged/existing image captions use shared controls withou
     info,
     'imaging-exam-record',
     page.locator('app-imaging-exam-record .keneya-form-control'),
+    [390, 1024, 1440],
   );
   await page.getByTestId('imaging-images-input').setInputFiles({
     name: 'cdx-synthetic.png',
@@ -657,6 +664,7 @@ test('imaging exam and staged/existing image captions use shared controls withou
     info,
     'imaging-staged-caption',
     page.getByTestId('imaging-images-staged-caption-0'),
+    [390, 1024, 1440],
   );
   await page.getByTestId(`imaging-image-${TEST_ID}`).locator('.thumb-open').click();
   await capture(
@@ -664,7 +672,43 @@ test('imaging exam and staged/existing image captions use shared controls withou
     info,
     'imaging-viewer-caption',
     page.getByTestId('imaging-images-caption-edit'),
+    [390, 1024, 1440],
   );
+
+  // A completed ultrasound remains editable until its report is signed, but
+  // does not expose a radiation dose field. All responses remain synthetic.
+  Object.assign(order, {
+    status: 'COMPLETED',
+    modality: 'ULTRASOUND',
+    examTechnicalNote: 'Synthetic technique',
+  });
+  await page.goto('/imaging');
+  await page.getByRole('button', { name: fr.IMAGING.VIEW_DETAILS, exact: true }).click();
+  await expect(page.getByTestId('imaging-exam-dose')).toHaveCount(0);
+  await capture(
+    page,
+    info,
+    'imaging-completed-ultrasound',
+    page.getByTestId('imaging-exam-note'),
+    [390, 1024, 1440],
+  );
+  await page.getByTestId('imaging-drawer-author').click();
+  await expect(page.locator('#rep-technique')).toHaveValue('Synthetic technique');
+  for (const width of [390, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 1000 });
+    const technique = page.locator('#rep-technique');
+    await expect(technique).toBeVisible();
+    const bounds = await technique.boundingBox();
+    expect(bounds).not.toBeNull();
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width + 1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(
+      true,
+    );
+    await technique.scrollIntoViewIfNeeded();
+    const path = info.outputPath(`imaging-report-technique-${width}.png`);
+    await page.screenshot({ path, fullPage: true });
+    await info.attach(`imaging-report-technique-${width}`, { path, contentType: 'image/png' });
+  }
 });
 
 test('nurse consciousness and controlled-dose witness controls remain unsaved', async ({

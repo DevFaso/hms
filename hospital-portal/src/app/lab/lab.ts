@@ -12,10 +12,11 @@ import {
   DestroyRef,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Subject } from 'rxjs';
-import { debounceTime, switchMap } from 'rxjs/operators';
+import { Subject, forkJoin, from, of } from 'rxjs';
+import { catchError, concatMap, debounceTime, switchMap } from 'rxjs/operators';
 import {
   LabService,
   LabOrderResponse,
@@ -41,7 +42,7 @@ import { AuthService } from '../auth/auth.service';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { PrintLabelService } from '../services/print-label.service';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
-import { encounterOptionLabel } from '../shared/encounter-option-label';
+import { encounterOptionLabel, takeRequestedEncounter } from '../shared/encounter-option-label';
 import { shortOrderCode } from '../shared/lab/order-code';
 import { actionRoles } from '../core/action-permissions';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
@@ -142,6 +143,7 @@ export class LabComponent implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly roleContext = inject(RoleContextService);
   private readonly auth = inject(AuthService);
+  private readonly capabilities = inject(ActingCapabilitiesService);
   private readonly profileService = inject(ProfileService);
   private readonly printService = inject(PrintLabelService);
   private readonly translate = inject(TranslateService);
@@ -156,13 +158,20 @@ export class LabComponent implements OnInit {
   readonly canEditOrder = computed(() =>
     this.roleContext.hasAnyActiveRole(actionRoles('labOrderUpdate')),
   );
-  /** QA D527: DELETE /lab-orders/{id} is an admin's only; a lab technician was offered it. */
-  readonly canDeleteOrder = computed(() =>
-    this.roleContext.hasAnyActiveRole(actionRoles('labOrderDelete')),
+  /**
+   * QA D527: DELETE /lab-orders/{id} is an admin's only; a lab technician was offered it. Owner decision
+   * 2026-12-11: a platform administrator who also holds the lab manager's or director's role at this hospital,
+   * never the platform role alone.
+   */
+  readonly canDeleteOrder = computed(
+    () =>
+      this.roleContext.isSuperAdmin() &&
+      this.auth.hasAnyRole(actionRoles('labOrderVoid')) &&
+      this.capabilities.canWrite('labQualityWrite'),
   );
   /**
    * QA D820: a COMPLETED order had no way out but an admin DELETE. The lab
-   * manager or director (or a super-admin) voids it as entered in error.
+   * manager or director voids it as entered in error (a role held at the hospital).
    */
   readonly canVoidOrder = computed(() =>
     this.roleContext.hasAnyActiveRole(actionRoles('labOrderVoid')),
@@ -222,6 +231,25 @@ export class LabComponent implements OnInit {
    * Rex on #1150: a create or update is on the wire. Closing the dialog
    * releases a preview, never this, so a reopened form cannot send a second write.
    */
+  readonly additionalTestIds = signal<string[]>([]);
+  readonly batchRunning = signal(false);
+  readonly batchOutcomeError = signal('');
+  private batchPlan: { request: LabOrderRequest; matches: LabOrderDuplicateMatch[] }[] | null =
+    null;
+  private batchSnapshot = '';
+
+  toggleAdditionalTest(id: string, checked: boolean): void {
+    this.additionalTestIds.update((ids) =>
+      checked ? [...new Set([...ids, id])] : ids.filter((value) => value !== id),
+    );
+    this.clearDuplicateWarning();
+    this.batchPlan = null;
+  }
+
+  private currentBatchSnapshot(): string {
+    return JSON.stringify({ form: this.form, additional: this.additionalTestIds() });
+  }
+
   private writeInFlight = false;
   private readonly orderSession = new DialogSession();
   private readonly voidSession = new DialogSession();
@@ -542,6 +570,8 @@ export class LabComponent implements OnInit {
     this.openCreate();
     const patientId = params.get('patientId');
     if (!patientId) return;
+    // QA r97 (R97-05): the visit's detail opens the form on its own visit.
+    this.requestedEncounterId = params.get('encounterId');
     this.patientService.getById(patientId, this.patientSearchHospitalId()).subscribe({
       next: (patient) => {
         if (patient?.id === patientId) this.selectPatient(patient);
@@ -650,6 +680,8 @@ export class LabComponent implements OnInit {
   }
 
   onTestDefChange(defId: string): void {
+    this.additionalTestIds.update((ids) => ids.filter((id) => id !== defId));
+    this.batchPlan = null;
     const def = this.labTestDefs().find((d) => d.id === defId);
     if (def) {
       this.form.testName = def.testName;
@@ -717,6 +749,9 @@ export class LabComponent implements OnInit {
     this.loadPatientEncounters(p.id);
   }
 
+  /** QA r97 (R97-05): the visit `?encounterId=` asked for, until the patient's visits are read. */
+  private requestedEncounterId: string | null = null;
+
   /** QA D177: the encounters the order may be linked to, newest first. */
   private loadPatientEncounters(patientId: string): void {
     this.patientEncounters.set([]);
@@ -733,6 +768,12 @@ export class LabComponent implements OnInit {
             .filter((e) => !isClosedEncounterStatus(e.status))
             .sort((a, b) => (b.encounterDate ?? '').localeCompare(a.encounterDate ?? '')),
         );
+        const requested = takeRequestedEncounter(
+          this.requestedEncounterId,
+          this.patientEncounters(),
+        );
+        this.requestedEncounterId = null;
+        if (requested) this.form.encounterId = requested;
       },
       error: () => this.patientEncounters.set([]),
     });
@@ -771,6 +812,9 @@ export class LabComponent implements OnInit {
   }
 
   openCreate(): void {
+    if (this.batchRunning()) return;
+    this.additionalTestIds.set([]);
+    this.batchPlan = null;
     this.orderSession.renew();
     this.form = this.emptyForm();
     this.clearDuplicateWarning();
@@ -787,6 +831,8 @@ export class LabComponent implements OnInit {
   }
 
   openEdit(o: LabOrderResponse): void {
+    if (this.batchRunning()) return;
+    this.batchPlan = null;
     this.orderSession.renew();
     const profile = this.auth.getUserProfile();
     this.form = {
@@ -820,6 +866,8 @@ export class LabComponent implements OnInit {
   }
 
   closeModal(): void {
+    if (this.batchRunning()) return;
+    this.batchPlan = null;
     this.orderSession.renew();
     this.showModal.set(false);
     // A preview still in flight is abandoned with the form (its reply is
@@ -845,7 +893,11 @@ export class LabComponent implements OnInit {
    * clinician chooses "Order anyway". A failed check never blocks the order.
    */
   submitForm(): void {
-    if (this.writeInFlight) return;
+    if (this.writeInFlight || this.batchRunning()) return;
+    if (!this.editing() && this.additionalTestIds().length) {
+      this.prepareMultipleOrders();
+      return;
+    }
     if (this.editing()) {
       this.saveOrder(null);
       return;
@@ -893,6 +945,15 @@ export class LabComponent implements OnInit {
    * again instead of acknowledging a warning about something else.
    */
   orderAnyway(): void {
+    if (this.batchPlan) {
+      if (this.batchSnapshot !== this.currentBatchSnapshot()) {
+        this.batchPlan = null;
+        this.submitForm();
+      } else {
+        this.sendMultipleOrders(this.batchPlan);
+      }
+      return;
+    }
     const shown = this.duplicateMatches();
     if (shown.length === 0 || this.duplicateWarningKey !== this.duplicateKey()) {
       this.submitForm();
@@ -901,8 +962,113 @@ export class LabComponent implements OnInit {
     this.saveOrder(shown.map((d) => d.orderId));
   }
 
+  private prepareMultipleOrders(): void {
+    const selected = [this.form.labTestDefinitionId, ...this.additionalTestIds()];
+    const definitions = selected.map((id) => this.orderableTestDefs().find((d) => d.id === id));
+    if (definitions.some((definition) => !definition) || new Set(selected).size !== selected.length)
+      return;
+    this.clearDuplicateWarning();
+    const snapshot = this.currentBatchSnapshot();
+    const requests = definitions.map((definition) => ({
+      ...this.form,
+      labTestDefinitionId: definition!.id,
+      testName: definition!.testName,
+      testCode: definition!.testCode,
+      performingHospitalId: this.form.performingHospitalId || null,
+    }));
+    this.batchRunning.set(true);
+    this.saving.set(true);
+    forkJoin(
+      requests.map((request) =>
+        this.labService
+          .checkDuplicates(
+            request.patientId,
+            request.labTestDefinitionId,
+            request.hospitalId || undefined,
+          )
+          .pipe(catchError(() => of([] as LabOrderDuplicateMatch[]))),
+      ),
+    )
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (matches) => {
+          this.batchRunning.set(false);
+          this.saving.set(false);
+          if (snapshot !== this.currentBatchSnapshot() || !this.showModal()) return;
+          this.batchPlan = requests.map((request, index) => ({ request, matches: matches[index] }));
+          this.batchSnapshot = snapshot;
+          const warnings = matches.flat();
+          if (warnings.length) this.duplicateMatches.set(warnings);
+          else this.sendMultipleOrders(this.batchPlan);
+        },
+      });
+  }
+
+  private sendMultipleOrders(
+    plan: { request: LabOrderRequest; matches: LabOrderDuplicateMatch[] }[],
+  ): void {
+    if (this.writeInFlight || this.batchRunning()) return;
+    this.batchRunning.set(true);
+    this.writeInFlight = true;
+    this.saving.set(true);
+    let created = 0;
+    from(plan)
+      .pipe(
+        concatMap(({ request, matches }) =>
+          this.labService.createOrder({
+            ...request,
+            ...(matches.length
+              ? { acknowledgedDuplicateOrderIds: matches.map((match) => match.orderId) }
+              : {}),
+          }),
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: (saved) => {
+          created++;
+          this.warnOfDuplicateFoundOnPlacing(saved);
+        },
+        error: (err: unknown) => {
+          this.batchRunning.set(false);
+          this.writeInFlight = false;
+          this.saving.set(false);
+          const summary = this.translate.instant('LAB.MULTI.PARTIAL_OR_UNKNOWN', {
+            count: created,
+          });
+          const reason = refusalReason(err);
+          this.reportBatchIssue(reason ? `${summary} ${reason}` : summary);
+          this.closeModal();
+          this.loadOrders();
+        },
+        complete: () => {
+          this.batchRunning.set(false);
+          this.writeInFlight = false;
+          this.saving.set(false);
+          // Component destruction completes takeUntilDestroyed as well. An in-flight
+          // request may have reached the server and later orders were not attempted.
+          if (created < plan.length) {
+            this.reportBatchIssue(
+              this.translate.instant('LAB.MULTI.PARTIAL_OR_UNKNOWN', { count: created }),
+            );
+            return;
+          }
+          this.toast.success(this.translate.instant('LAB.MULTI.CREATED', { count: created }));
+          this.closeModal();
+          this.loadOrders();
+        },
+      });
+  }
+
+  /** Keep the outcome visible on this page; the toast also survives navigation. */
+  private reportBatchIssue(message: string): void {
+    this.batchOutcomeError.set(message);
+    this.toast.error(message);
+  }
+
   /** Back to the form without ordering. */
   dismissDuplicateWarning(): void {
+    this.batchPlan = null;
     this.clearDuplicateWarning();
   }
 

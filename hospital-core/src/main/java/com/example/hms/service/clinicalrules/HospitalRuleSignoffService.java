@@ -28,6 +28,7 @@ import com.example.hms.utility.TransactionCallbacks;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.MessageSource;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -50,7 +51,8 @@ import java.util.stream.Stream;
  * <p>A rule set is signed at a hospital when a SIGNED row exists for its CURRENT registry version; anything else is
  * pending (« provisoire »), so bumping a version reopens every hospital without touching a row. A sign-off is
  * entered by the hospital's admin (or the super-admin acting for that hospital), usually from a paper signature: the
- * signer is named as written and is rarely a user. Every write is audited with ids only.
+ * signer is named as written and is rarely a user. When the signer IS named by their account, that account holds
+ * one of the rule's approver roles at the hospital (finding CRU1). Every write is audited with ids only.
  *
  * <p>Nothing here changes how a rule behaves. The caller's right to act at {@code hospitalId} is the controller's
  * (the path's hospital, narrowed by {@code HospitalIdNarrowingInterceptor}); every read and write here is scoped to
@@ -133,6 +135,14 @@ public class HospitalRuleSignoffService {
             && staffRepository.findByUserIdAndHospitalId(request.signerUserId(), hospitalId)
                 .filter(Staff::isActive).isEmpty()) {
             throw new FieldBusinessException("signerUserId", "clinicalRules.signerNotAtHospital");
+        }
+        // Finding CRU1: and one the rule names as its approver. Being staff here is not being the transfusion lead:
+        // the account holds, AT this hospital, one of the rule's approver roles (never an administrative one, so
+        // an administrator cannot name themselves the approver of a clinical rule).
+        if (request.signerUserId() != null
+            && !roleValidator.holdsAnyRoleAt(request.signerUserId(), hospitalId, rule.approverRoleCodes())) {
+            throw new FieldBusinessException("signerUserId", "clinicalRules.signerLacksApproverRole",
+                message(rule.approverKey(), LocaleContextHolder.getLocale()));
         }
         if (liveSignoff(hospitalId, rule) != null) {
             throw new BusinessException("clinicalRules.alreadySigned");

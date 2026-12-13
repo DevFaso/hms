@@ -167,6 +167,7 @@ class DeceasedPatientCareGuardTest {
         MtmReview#update | an existing review, late documentation
         NurseTask#completeHandoff,completeNursingTask,markInboxRead | closes work
         NurseTask#createCareNote | notes about care before the death, with their real time
+        NurseTask#confirmAdministrationWitness | a colleague confirms their presence; no patient is named, the dose itself is refused
         ObgynReferral#acknowledgeReferral,completeReferral,cancelReferral,addMessage | closes or follows a referral made before the death
         Patient#createPatientByReceptionist,updatePatient,setChartRestriction,patchPatient,deletePatient | the patient record itself, not care
         Patient#getDoctorRecord,getDoctorTimeline | reads over POST
@@ -202,6 +203,7 @@ class DeceasedPatientCareGuardTest {
         ProgramEnrollment#updateStatus | how an enrolment is closed, DECEASED included
         Reception#declineWaitlistOffer,closeWaitlistEntry,updateEncounterStatus | closes; a closed visit refuses the desk's status write
         Reception#attestEligibility | billing and payments
+        Reception#declareSelfPay,withdrawSelfPay | who pays: an administrative record on the registration, no care
         RefillApproval#reject,pause | refuses a refill
         RefillApproval#pharmacistReview,pharmacistRefuse | the pharmacy flags or refuses a refill request: nothing is released
         SafeguardingReview#record | r53: documents the review a past labour admission opened; never new care
@@ -274,7 +276,7 @@ class DeceasedPatientCareGuardTest {
         Map.entry("Inventory", NOT_CARE), Map.entry("LabInstrument", NOT_CARE), Map.entry("LabInventory", NOT_CARE),
         Map.entry("LabQcEvent", NOT_CARE), Map.entry("LabQcTarget", NOT_CARE), Map.entry("LabReflexRule", NOT_CARE), Map.entry("LabTestDefinition", NOT_CARE),
         Map.entry("LabTestValidationStudy", NOT_CARE), Map.entry("Me", NOT_CARE), Map.entry("MedicationCatalog", NOT_CARE),
-        Map.entry("Mfa", NOT_CARE), Map.entry("MllpAllowedSender", NOT_CARE), Map.entry("Notification", NOT_CARE),
+        Map.entry("LoginPreference", NOT_CARE), Map.entry("Mfa", NOT_CARE), Map.entry("MllpAllowedSender", NOT_CARE), Map.entry("Notification", NOT_CARE),
         Map.entry("OnCallSchedule", NOT_CARE), Map.entry("Organization", NOT_CARE), Map.entry("OrganizationSecurity", NOT_CARE),
         Map.entry("OrganizationSecurityPolicy", NOT_CARE), Map.entry("OrganizationSecurityRule", NOT_CARE),
         Map.entry("OwnEmailChange", NOT_CARE), Map.entry("PasswordReset", NOT_CARE), Map.entry("Permission", NOT_CARE),

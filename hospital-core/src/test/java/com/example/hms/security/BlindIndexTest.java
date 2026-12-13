@@ -205,11 +205,15 @@ class BlindIndexTest {
         pinned.put(Label.REGISTRATION_MRN, "registration.mrn");
         pinned.put(Label.INSURANCE_POLICY_NUMBER, "insurance.policy-number");
         pinned.put(Label.EMPI_ALIAS, "empi.alias");
+        pinned.put(Label.PATIENT_NATIONAL_ID, "patient.national-id");
         pinned.put(Label.USER_EMAIL, "user.email");
         pinned.put(Label.USER_PHONE_E164, "user.phone.e164");
+        pinned.put(Label.USER_NAME, "user.name");
+        pinned.put(Label.USER_NAME_PART, "user.name.part");
         pinned.put(Label.RECOVERY_CONTACT_EMAIL, "recovery-contact.email");
         pinned.put(Label.RECOVERY_CONTACT_PHONE, "recovery-contact.phone");
         pinned.put(Label.OTP_PHONE, "otp.phone");
+        pinned.put(Label.OTP_PHONE_NATIONAL, "otp.phone-national");
         assertThat(pinned).as("a new label is pinned here too").containsOnlyKeys(Label.values());
         pinned.forEach((label, text) -> assertThat(label.text()).as(label.name()).isEqualTo(text));
         assertThat(new HashSet<>(pinned.values())).as("no two labels share a text").hasSize(pinned.size());
@@ -328,5 +332,25 @@ class BlindIndexTest {
         assertThat(BlindIndex.keyIdOf("legacy.")).isNull();
         assertThat(BlindIndex.keyIdOf("bad id.abc")).isNull();
         assertThat(BlindIndex.isCurrent("no-separator")).isFalse();
+    }
+
+    @Test
+    @DisplayName("token candidates: one per key in the ring, the active key's first, none for a blank value")
+    void tokenCandidatesCoverEveryKey() {
+        EncryptionKeyRing before = BlindIndexKeyHolder.getRing();
+        try {
+            BlindIndexKeyHolder.setRingForTesting(com.example.hms.security.index.IndexTestKeys.single());
+            String underTheFirstKey = BlindIndex.token(Label.PATIENT_NAME_PART, "Kaboré");
+            assertThat(BlindIndex.tokenCandidates(Label.PATIENT_NAME_PART, "kabore")).containsExactly(underTheFirstKey);
+
+            BlindIndexKeyHolder.setRingForTesting(com.example.hms.security.index.IndexTestKeys.rotated());
+            String underTheActiveKey = BlindIndex.token(Label.PATIENT_NAME_PART, "Kaboré");
+            assertThat(underTheActiveKey).isNotEqualTo(underTheFirstKey);
+            assertThat(BlindIndex.tokenCandidates(Label.PATIENT_NAME_PART, "KABORE"))
+                .containsExactly(underTheActiveKey, underTheFirstKey);
+            assertThat(BlindIndex.tokenCandidates(Label.PATIENT_NAME_PART, "  ")).isEmpty();
+        } finally {
+            BlindIndexKeyHolder.setRingForTesting(before);
+        }
     }
 }

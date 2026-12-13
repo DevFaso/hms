@@ -1464,6 +1464,14 @@ class NurseTaskServiceImplTest {
         when(administrationWitness.resolve(rx, MedicationAdministrationStatus.GIVEN, witnessId, nurseId))
             .thenReturn(colleague);
         when(marRepository.save(any(MedicationAdministrationRecord.class))).thenAnswer(inv -> inv.getArgument(0));
+        // QA R97-28: what was drawn and discarded is validated with that witness, and recorded with the dose.
+        request.setQuantityDrawn(new java.math.BigDecimal("1"));
+        request.setWasteQuantity(new java.math.BigDecimal("0.5"));
+        com.example.hms.service.emar.ControlledAdministrationWaste.Stated stated =
+            new com.example.hms.service.emar.ControlledAdministrationWaste.Stated(
+                new java.math.BigDecimal("1"), new java.math.BigDecimal("0.5"));
+        when(administrationWitness.statedWaste(rx, MedicationAdministrationStatus.GIVEN,
+            request.getQuantityDrawn(), request.getWasteQuantity(), colleague)).thenReturn(stated);
 
         NurseMedicationTaskResponseDTO result = service.recordMedicationAdministration(rxId, nurseId, hospitalId, request);
 
@@ -1471,6 +1479,7 @@ class NurseTaskServiceImplTest {
             org.mockito.ArgumentCaptor.forClass(MedicationAdministrationRecord.class);
         verify(marRepository).save(saved.capture());
         assertThat(saved.getValue().getWitnessUser()).isSameAs(colleague);
+        verify(administrationWitness).recordWaste(saved.getValue(), rx, stated, nurseId);
         assertThat(result.getWitnessName()).isEqualTo("Awa Kaboré");
         // QA D1080: the administer response says what the GET says - morphine is controlled.
         assertThat(result.isControlledSubstance()).isTrue();
@@ -6220,5 +6229,46 @@ class NurseTaskServiceImplTest {
                 assertThat(v.getNews2Score()).isNull();
             });
         }
+    }
+
+    /** QA R97-28: the bedside confirmation goes to the one witness rule, for the caller at the scoped hospital. */
+    @Test
+    void theBedsideConfirmationIsTheWitnessRulesAnswer() {
+        UUID nurseId = UUID.randomUUID();
+        UUID witnessId = UUID.randomUUID();
+        UUID atHospital = UUID.randomUUID();
+        User performer = new User();
+        performer.setId(nurseId);
+        User colleague = new User();
+        colleague.setId(witnessId);
+        colleague.setFirstName("Awa");
+        colleague.setLastName("Witness");
+        when(userRepository.findById(nurseId)).thenReturn(Optional.of(performer));
+        when(userRepository.findById(witnessId)).thenReturn(Optional.of(colleague));
+        when(administrationWitness.confirmWitness(witnessId, "secret", performer, atHospital)).thenReturn(
+            com.example.hms.model.pharmacy.StockWitnessConfirmation.builder().witnessUserId(witnessId)
+                .performedByUserId(nurseId).hospitalId(atHospital).method("PASSWORD").build());
+
+        var confirmed = service.confirmAdministrationWitness(nurseId, atHospital, witnessId, "secret");
+
+        assertThat(confirmed.witnessedBy()).isEqualTo(witnessId);
+        assertThat(confirmed.method()).isEqualTo("PASSWORD");
+        assertThat(confirmed.displayName()).contains("Awa");
+    }
+
+    @Test
+    void theBedsideConfirmationNeedsAHospitalAndAKnownCaller() {
+        UUID nurseId = UUID.randomUUID();
+        UUID witnessId = UUID.randomUUID();
+        UUID atHospital = UUID.randomUUID();
+        when(userRepository.findById(nurseId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.confirmAdministrationWitness(nurseId, null, witnessId, "secret"))
+            .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.confirmAdministrationWitness(nurseId, atHospital, witnessId, "secret"))
+            .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.confirmAdministrationWitness(null, atHospital, witnessId, "secret"))
+            .isInstanceOf(BusinessException.class);
+        verify(administrationWitness, never()).confirmWitness(any(), any(), any(), any());
     }
 }

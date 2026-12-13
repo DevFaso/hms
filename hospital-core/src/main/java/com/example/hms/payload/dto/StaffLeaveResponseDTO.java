@@ -1,13 +1,20 @@
 package com.example.hms.payload.dto;
 
 import com.example.hms.enums.StaffLeaveStatus;
-import com.example.hms.enums.StaffLeaveType;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.UUID;
 
+/**
+ * A leave request as one reader sees it.
+ *
+ * <p>Finding SCH1 (owner's policy of 2026-12-10): why a colleague is away is theirs. {@code leaveType}
+ * is the real type (a {@code StaffLeaveType} name) only for the person on leave, whoever filed the request, and
+ * those who decide it or administer the hospital; every other reader of the planning gets
+ * {@link #NEUTRAL_LEAVE_TYPE} (« Absence ») and neither the reason nor the manager's note.
+ */
 public record StaffLeaveResponseDTO(
     UUID id,
     UUID staffId,
@@ -17,7 +24,7 @@ public record StaffLeaveResponseDTO(
     String hospitalName,
     UUID departmentId,
     String departmentName,
-    StaffLeaveType leaveType,
+    String leaveType,
     StaffLeaveStatus status,
     LocalDate startDate,
     LocalDate endDate,
@@ -33,4 +40,8 @@ public record StaffLeaveResponseDTO(
     LocalDateTime reviewedAt,
     LocalDateTime createdAt,
     LocalDateTime updatedAt
-) { }
+) {
+
+    /** What a reader who may not know why reads in place of the leave type. */
+    public static final String NEUTRAL_LEAVE_TYPE = "ABSENCE";
+}

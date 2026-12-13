@@ -49,8 +49,8 @@ import java.util.UUID;
 public class PatientPhotoController {
 
     private static final String WRITE_ROLES =
-        "hasAnyAuthority('ROLE_HOSPITAL_ADMIN','ROLE_RECEPTIONIST','ROLE_NURSE','ROLE_MIDWIFE',"
-            + "'ROLE_DOCTOR','ROLE_SUPER_ADMIN')";
+        "T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, "
+            + "'HOSPITAL_ADMIN','RECEPTIONIST','NURSE','MIDWIFE','DOCTOR')";
 
     private static final String READ_ROLES =
         "hasAnyAuthority('ROLE_HOSPITAL_ADMIN','ROLE_RECEPTIONIST','ROLE_NURSE','ROLE_MIDWIFE',"

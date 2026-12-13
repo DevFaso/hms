@@ -8,7 +8,9 @@ import com.example.hms.model.Hospital;
 import com.example.hms.model.Patient;
 import com.example.hms.model.PatientInsurance;
 import com.example.hms.model.User;
+import com.example.hms.security.EncryptedIdentifierConverter;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -94,7 +96,8 @@ public class EligibilityCheck extends BaseEntity {
 
     /** The payer-side member id submitted for verification (NHIS card, CNAMGS no., …). */
     @Size(max = 64)
-    @Column(name = "member_id", length = 64)
+    @Convert(converter = EncryptedIdentifierConverter.class)
+    @Column(name = "member_id", columnDefinition = "TEXT")
     private String memberId;
 
     /** Optional service / CPT-equivalent code for prior-auth requests. */
@@ -119,6 +122,7 @@ public class EligibilityCheck extends BaseEntity {
     private String responseCode;
 
     /** Free-text payer message (truncated). */
+    @Convert(converter = EncryptedIdentifierConverter.class)
     @Column(name = "payer_response_text", columnDefinition = "TEXT")
     private String payerResponseText;
 

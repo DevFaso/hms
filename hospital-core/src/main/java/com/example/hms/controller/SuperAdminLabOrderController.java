@@ -31,8 +31,10 @@ public class SuperAdminLabOrderController {
 
     private final SuperAdminLabOrderService superAdminLabOrderService;
 
+    // Owner decision 2026-12-11: ordering a test is a clinical act; the platform administrator places one only
+    // with an ordering role held where the request acts, as on POST /lab-orders.
     @PostMapping
-    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @PreAuthorize("hasRole('SUPER_ADMIN') and T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'DOCTOR','NURSE')")
     @WriteAudited(entity = "LAB_ORDER", eventType = AuditEventType.LAB_ORDER_CREATED)
     @Operation(
         summary = "Create lab order for a patient",

@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
 import java.security.MessageDigest;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -54,6 +55,9 @@ public class BlindIndexKeyHolder {
 
     private static final AtomicReference<EncryptionKeyRing> RING_REF =
         new AtomicReference<>(EncryptionKeyRing.empty());
+
+    /** Counts the replacements of the ring ({@link #generation()}). */
+    private static final AtomicLong GENERATION = new AtomicLong();
 
     private final String configuredKey;
     private final String configuredKeys;
@@ -118,6 +122,7 @@ public class BlindIndexKeyHolder {
                 + FIELD_KEY_PROPERTY + " is not configured: identifiers could not be encrypted");
         }
         RING_REF.set(ring);
+        GENERATION.incrementAndGet();
     }
 
     private static boolean holds(EncryptionKeyRing ring, byte[] material) {
@@ -134,8 +139,17 @@ public class BlindIndexKeyHolder {
         return RING_REF.get();
     }
 
+    /**
+     * A number that changes each time the ring is replaced. What is learnt about the indexes under one
+     * ring (that a rebuild run found them complete) holds only while this number is the same.
+     */
+    public static long generation() {
+        return GENERATION.get();
+    }
+
     /** Test-only hook to install a ring without going through the Spring lifecycle; {@code null} empties it. */
     public static void setRingForTesting(EncryptionKeyRing ring) {
         RING_REF.set(ring == null ? EncryptionKeyRing.empty() : ring);
+        GENERATION.incrementAndGet();
     }
 }

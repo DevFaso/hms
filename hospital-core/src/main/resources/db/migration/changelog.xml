@@ -4433,6 +4433,41 @@
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 
+    <!-- V532: blind indexes for account identifiers (users and staff). Index-entry columns on security.users
+         with their unique partial indexes, the name search token table, and the identifier columns (and the
+         staff copy of the name) widened to TEXT. Additive; no data changed. -->
+    <changeSet id="V532-user-identifier-indexes" author="hms-team" runOnChange="false">
+        <sqlFile path="V532__user_identifier_indexes.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V533: insurance identifiers. A blind-index entry column for the policy number on
+         clinical.patient_insurances, and the identifier columns of the coverage row, the guarantor, the
+         bordereau line snapshot and the eligibility check widened to TEXT. Additive; no data changed. -->
+    <changeSet id="V533-insurance-identifier-index" author="hms-team" runOnChange="false">
+        <sqlFile path="V533__insurance_identifier_index.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V534: prepare the EMPI identifier columns for encrypted values. -->
+    <changeSet id="V534-empi-identifier-index" author="hms-team" runOnChange="false">
+        <sqlFile path="V534__empi_identifier_index.sql" relativeToChangelogFile="true"
+                 splitStatements="false" stripComments="true"/>
+    </changeSet>
+
+    <!-- V535: prepare copied identifiers for encrypted values. -->
+    <changeSet id="V535-denormalised-identifiers" author="hms-team" runOnChange="false">
+        <sqlFile path="V535__denormalised_identifiers.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V536: the index on the patient of a hospital registration, which the entity declares and no migration
+         created; every patient search looks a registration up by its patient. Additive; no data changed. -->
+    <changeSet id="V536-patient-registration-patient-index" author="hms-team" runOnChange="false">
+        <sqlFile path="V536__patient_registration_patient_index.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
     <!-- V550 (QA D6501): result entry follows the lab roles rule by default; the bedside rapid tests (TDR, capillary
          glucose / haemoglobin, urine pregnancy test, urine dipstick) are marked point-of-care so the ward keeps
          charting them. Never a culture, a blood grouping or a compatibility test. Data only, one direction. -->
@@ -4445,6 +4480,91 @@
          only; a number already given is kept. -->
     <changeSet id="V554-imaging-report-numbers-backfill" author="hms-team" runOnChange="false">
         <sqlFile path="V554__imaging_report_numbers_backfill.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <changeSet id="V560-optional-patient-login-identifiers" author="hms-team" runOnChange="false">
+        <sqlFile path="V560__optional_patient_login_identifiers.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <changeSet id="V537-empi-legacy-candidate-indexes" author="hms-team">
+        <sqlFile path="V537__empi_legacy_candidate_indexes.sql" relativeToChangelogFile="true"/>
+    </changeSet>
+
+    <!-- V618: the Westgard rule a quality-control run broke (lab.qc_events.westgard_rule, nullable). The service
+         now reads a control with the ones before it (2-2s, R-4s, 4-1s) and records the rule. Additive; past runs
+         only get the rule their own SD flag states, no stored decision is changed. V619 is reserved for the
+         same branch and unused. -->
+    <changeSet id="V618-qc-event-westgard-rule" author="hms-team" runOnChange="false">
+        <sqlFile path="V618__qc_event_westgard_rule.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V650: self-pay declaration on a patient's registration at a hospital (QA r97, R97-01):
+         clinical.patient_hospital_registrations.self_pay_declared_at / self_pay_declared_by, both nullable.
+         A patient who pays for their own care is no longer an "insurance problem" at the desk. Additive, no
+         backfill. V620–V649 belong to another branch's range. -->
+    <changeSet id="V650-patient-registration-self-pay" author="hms-team" runOnChange="false">
+        <sqlFile path="V650__patient_registration_self_pay.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V651: the insurer's share a fill left the counter on (QA r97, R97-15):
+         clinical.dispenses.insurer_share_at_handover, nullable. Recorded at hand-over, with the draft claim for
+         it, so a closed day's reconciliation reads a stored figure. Additive, no backfill. V652–V654 are
+         reserved here and unused. -->
+    <changeSet id="V651-dispense-insurer-share-at-handover" author="hms-team" runOnChange="false">
+        <sqlFile path="V651__dispense_insurer_share_at_handover.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V652: what was drawn and discarded for a controlled dose (QA r97, R97-28):
+         clinical.medication_administration_records.quantity_drawn / waste_quantity, both nullable. The dose is
+         the difference; the discarded part is also a ledger row the controlled-drug register shows.
+         Additive, no backfill. -->
+    <changeSet id="V652-mar-controlled-dose-draw-and-waste" author="hms-team" runOnChange="false">
+        <sqlFile path="V652__mar_controlled_dose_draw_and_waste.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V653: the hospital stay a labour episode belongs to (QA r97, R97-38):
+         clinical.labor_episodes.admission_id, nullable, a bare identifier. Set when the episode is opened or the
+         woman is admitted in labour; the birth charge reads the stay's visit through it. Never backfilled.
+         -->
+    <changeSet id="V653-labor-episode-admission-link" author="hms-team" runOnChange="false">
+        <sqlFile path="V653__labor_episode_admission_link.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V654: the birth charge is marked on its invoice (QA r97, R97-38):
+         billing.billing_invoices.delivery_charge, nullable. The birth charge now sits on the labour stay's
+         visit, beside the visit invoice opened at checkout, and is never taken for it. Additive, no
+         backfill. -->
+    <changeSet id="V654-billing-invoice-delivery-charge-mark" author="hms-team" runOnChange="false">
+        <sqlFile path="V654__billing_invoice_delivery_charge_mark.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V675: the visit an admission came from (QA r97, R97-31): public.admissions.originating_encounter_id,
+         nullable. Set when the admission ends the open visit that led to it, so the stay and that visit read as
+         one episode. Additive, no backfill. V677–V679 are reserved here and unused. -->
+    <changeSet id="V675-admission-originating-encounter" author="hms-team" runOnChange="false">
+        <sqlFile path="V675__admission_originating_encounter.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- R97-20: optional qualitative choices, reviewed as part of the test definition. -->
+    <changeSet id="V655-qualitative-lab-choices" author="hms-team" runOnChange="false">
+        <sqlFile path="V655__qualitative_lab_choices.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V676: what a witness's confirmation was given for (QA r97, R97-28):
+         clinical.stock_witness_confirmations.purpose, nullable, default STOCK_MOVEMENT (every existing row).
+         A bedside confirmation never stands for a stock movement, nor the reverse. Additive. -->
+    <changeSet id="V676-witness-confirmation-purpose" author="hms-team" runOnChange="false">
+        <sqlFile path="V676__witness_confirmation_purpose.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 

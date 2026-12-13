@@ -112,7 +112,8 @@ export interface StaffLeaveResponse {
   hospitalName: string;
   departmentId?: string;
   departmentName?: string;
-  leaveType: StaffLeaveType;
+  /** SCH1: 'ABSENCE' for a reader who may not know why the colleague is away (no reason, no note). */
+  leaveType: StaffLeaveType | 'ABSENCE';
   status: StaffLeaveStatus;
   startDate: string;
   endDate: string;

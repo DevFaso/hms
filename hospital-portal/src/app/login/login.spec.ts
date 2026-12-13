@@ -11,6 +11,7 @@ import { OidcAuthService } from '../auth/oidc-auth.service';
 import { AuthService, SessionBootstrapResponse } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
 import { environment } from '../../environments/environment';
+import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 
 describe('Login — KC-2b SSO entry point', () => {
   let component: Login;
@@ -249,6 +250,24 @@ describe('Login — password flow leaves SUPER_ADMIN in global view', () => {
       .expectOne((req) => req.url.endsWith('/auth/login'))
       .flush({ roleSelectionRequired: true, availableRoles: ['ROLE_NURSE', 'ROLE_DOCTOR'] });
     expect(localStorage.getItem('hms.login.rememberedUsername')).toBeNull();
+    roleContext.clearSession();
+  });
+
+  it('remembers the canonical username after an e-mail sign-in', () => {
+    localStorage.removeItem('hms.login.rememberedUsername');
+    component.username = 'patient@example.test';
+    component.password = 'irrelevant';
+    component.remember = true;
+    component.submit();
+    httpMock
+      .expectOne((req) => req.url.endsWith('/auth/login'))
+      .flush({
+        username: 'patient.canonical',
+        roleSelectionRequired: true,
+        availableRoles: ['ROLE_NURSE', 'ROLE_DOCTOR'],
+      });
+    expect(localStorage.getItem('hms.login.rememberedUsername')).toBe('patient.canonical');
+    localStorage.removeItem('hms.login.rememberedUsername');
     roleContext.clearSession();
   });
 
@@ -683,7 +702,7 @@ describe('Login — bootstrap phone field (QA D906)', () => {
 });
 
 describe('Login — the lock-screen lockout notice (D2001)', () => {
-  function createWith(reason: string | null): Login {
+  function createWith(reason: string | null, forgot: string | null = null): Login {
     TestBed.configureTestingModule({
       imports: [Login, TranslateModule.forRoot()],
       providers: [
@@ -702,7 +721,12 @@ describe('Login — the lock-screen lockout notice (D2001)', () => {
         {
           provide: ActivatedRoute,
           useValue: {
-            snapshot: { queryParamMap: convertToParamMap(reason === null ? {} : { reason }) },
+            snapshot: {
+              queryParamMap: convertToParamMap({
+                ...(reason === null ? {} : { reason }),
+                ...(forgot === null ? {} : { forgot }),
+              }),
+            },
           },
         },
       ],
@@ -727,5 +751,212 @@ describe('Login — the lock-screen lockout notice (D2001)', () => {
 
   it('ignores any other reason value', () => {
     expect(createWith('expired').error).toBe('');
+  });
+
+  it('opens the forgot-password dialog for a reader sent here for a new reset link', () => {
+    expect(createWith(null, 'password').forgotPasswordMode).toBeTrue();
+    TestBed.resetTestingModule();
+    expect(createWith(null).forgotPasswordMode).toBeFalse();
+    TestBed.resetTestingModule();
+    expect(createWith(null, 'username').forgotPasswordMode).toBeFalse();
+  });
+
+  it('opens the help section when the URL targets a hidden action', () => {
+    const username = createWith(null, 'username');
+    expect(username.helpOpen()).toBeTrue();
+    expect(username.forgotUsernameMode).toBeTrue();
+    TestBed.resetTestingModule();
+    const activation = createWith(null, 'activation');
+    expect(activation.helpOpen()).toBeTrue();
+    expect(activation.resendActivationMode).toBeTrue();
+    TestBed.resetTestingModule();
+    expect(createWith(null, 'password').helpOpen()).toBeFalse();
+  });
+});
+
+describe('Login — split-screen page', () => {
+  let fixture: ComponentFixture<Login>;
+  let confirmSpy: jasmine.SpyObj<ConfirmService>;
+  let translate: TranslateService;
+  const originalStore = { app: environment.appStoreUrl, play: environment.playStoreUrl };
+
+  beforeEach(async () => {
+    confirmSpy = jasmine.createSpyObj<ConfirmService>('ConfirmService', ['ask']);
+    confirmSpy.ask.and.resolveTo(false);
+    await TestBed.configureTestingModule({
+      imports: [Login, TranslateModule.forRoot()],
+      providers: [
+        provideHttpClient(withXhr()),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: ConfirmService, useValue: confirmSpy },
+        {
+          provide: OidcAuthService,
+          useValue: jasmine.createSpyObj<OidcAuthService>('OidcAuthService', [
+            'isEnabled',
+            'isAvailable',
+            'discoveryFailed',
+            'login',
+          ]),
+        },
+      ],
+    }).compileComponents();
+    translate = TestBed.inject(TranslateService);
+    environment.appStoreUrl = '';
+    environment.playStoreUrl = '';
+  });
+
+  afterEach(() => {
+    environment.appStoreUrl = originalStore.app;
+    environment.playStoreUrl = originalStore.play;
+  });
+
+  function render(): HTMLElement {
+    fixture = TestBed.createComponent(Login);
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it('hides the three help actions until the toggle is pressed', () => {
+    const el = render();
+    const toggle = el.querySelector<HTMLButtonElement>('[data-testid="login-help-toggle"]')!;
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(el.querySelector('[data-testid="resend-activation-link"]')).toBeNull();
+    toggle.click();
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(el.querySelectorAll('[data-testid="login-help-actions"] a.forgot-link').length).toBe(3);
+    expect(el.querySelector('[data-testid="resend-activation-link"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="have-a-code-link"]')).not.toBeNull();
+  });
+
+  it('keeps « forgot password » visible beside the remember checkbox', () => {
+    const el = render();
+    expect(el.querySelector('.form-options .remember-me')).not.toBeNull();
+    expect(el.querySelector('.form-options > a.forgot-link')).not.toBeNull();
+  });
+
+  it('shows « Bientôt » non-link badges when no store URL is configured', () => {
+    translate.setTranslation('fr', {
+      LOGIN: { STORE_SOON: 'Bientôt sur', STORE_DOWNLOAD_ON: 'Télécharger sur' },
+    });
+    translate.use('fr');
+    const el = render();
+    const apple = el.querySelector('[data-testid="app-store-soon"]')!;
+    const google = el.querySelector('[data-testid="play-store-soon"]')!;
+    expect(apple.tagName).not.toBe('A');
+    expect(apple.hasAttribute('href')).toBeFalse();
+    expect(apple.textContent).toContain('Bientôt sur');
+    expect(apple.textContent).toContain('App Store');
+    expect(google.hasAttribute('href')).toBeFalse();
+    expect(google.textContent).toContain('Google Play');
+    expect(el.querySelector('[data-testid="app-store-link"]')).toBeNull();
+  });
+
+  it('renders real store links with the download wording when URLs are configured', () => {
+    translate.setTranslation('fr', {
+      LOGIN: { STORE_SOON: 'Bientôt sur', STORE_DOWNLOAD_ON: 'Télécharger sur' },
+    });
+    translate.use('fr');
+    environment.appStoreUrl = 'https://apps.example/app';
+    environment.playStoreUrl = 'https://play.example/app';
+    const el = render();
+    const apple = el.querySelector<HTMLAnchorElement>('[data-testid="app-store-link"]')!;
+    expect(apple.getAttribute('href')).toBe('https://apps.example/app');
+    expect(apple.textContent).toContain('Télécharger sur');
+    expect(el.querySelector('[data-testid="app-store-soon"]')).toBeNull();
+    expect(el.querySelector('[data-testid="play-store-link"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="play-store-soon"]')).toBeNull();
+  });
+
+  it('turns only the configured badge into a link (Apple only)', () => {
+    translate.setTranslation('fr', {
+      LOGIN: { STORE_SOON: 'Bientôt sur', STORE_DOWNLOAD_ON: 'Télécharger sur' },
+    });
+    translate.use('fr');
+    environment.appStoreUrl = 'https://apps.example/app';
+    const el = render();
+    const apple = el.querySelector<HTMLAnchorElement>('[data-testid="app-store-link"]')!;
+    expect(apple.getAttribute('href')).toBe('https://apps.example/app');
+    expect(apple.textContent).toContain('Télécharger sur');
+    const google = el.querySelector('[data-testid="play-store-soon"]')!;
+    expect(google.hasAttribute('href')).toBeFalse();
+    expect(google.textContent).toContain('Bientôt sur');
+    expect(el.querySelector('[data-testid="play-store-link"]')).toBeNull();
+  });
+
+  it('turns only the configured badge into a link (Google only)', () => {
+    translate.setTranslation('fr', {
+      LOGIN: { STORE_SOON: 'Bientôt sur', STORE_AVAILABLE_ON: 'Disponible sur' },
+    });
+    translate.use('fr');
+    environment.playStoreUrl = 'https://play.example/app';
+    const el = render();
+    const google = el.querySelector<HTMLAnchorElement>('[data-testid="play-store-link"]')!;
+    expect(google.getAttribute('href')).toBe('https://play.example/app');
+    expect(google.textContent).toContain('Disponible sur');
+    const apple = el.querySelector('[data-testid="app-store-soon"]')!;
+    expect(apple.hasAttribute('href')).toBeFalse();
+    expect(apple.textContent).toContain('Bientôt sur');
+    expect(el.querySelector('[data-testid="app-store-link"]')).toBeNull();
+  });
+
+  it('never overrides the visible text of its links with an aria-label (WCAG 2.5.3)', () => {
+    environment.appStoreUrl = 'https://apps.example/app';
+    environment.playStoreUrl = 'https://play.example/app';
+    const el = render();
+    const links = el.querySelectorAll<HTMLAnchorElement>(
+      '.store-badges a, [data-testid="brand-support"] a, [data-testid="legal-links"] a',
+    );
+    expect(links.length).toBe(6);
+    links.forEach((a) => expect(a.hasAttribute('aria-label')).toBeFalse());
+  });
+
+  it('shows the support line with a mailto link from the environment', () => {
+    const el = render();
+    const link = el.querySelector<HTMLAnchorElement>('[data-testid="brand-support"] a')!;
+    expect(link.getAttribute('href')).toBe(`mailto:${environment.supportEmail}`);
+    expect(link.textContent?.trim()).toBe(environment.supportEmail);
+  });
+
+  it('uses the short legal labels, with the full title as a tooltip and no aria-label override', () => {
+    translate.setTranslation('fr', {
+      LEGAL: {
+        PRIVACY: 'Politique de confidentialité',
+        PRIVACY_SHORT: 'Politique de confidentialité',
+        NOTICE_SHORT: 'Mentions légales',
+        TERMS: 'Conditions générales d’utilisation',
+        TERMS_SHORT: 'CGU',
+      },
+    });
+    translate.use('fr');
+    const el = render();
+    const links = el.querySelectorAll<HTMLAnchorElement>('[data-testid="legal-links"] a');
+    expect(links.length).toBe(3);
+    expect(links[2].textContent?.trim()).toBe('CGU');
+    expect(links[2].getAttribute('title')).toBe('Conditions générales d’utilisation');
+  });
+
+  it('has a single h1 and a decorative, aria-hidden ring', () => {
+    const el = render();
+    expect(el.querySelectorAll('h1').length).toBe(1);
+    expect(el.querySelector('.brand-ring')?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('marks the active language with aria-current', () => {
+    const el = render();
+    const active = el.querySelectorAll('.lang-option[aria-current="true"]');
+    expect(active.length).toBe(1);
+    expect(active[0].classList).toContain('active');
+  });
+
+  it('the language switch goes through the language service', async () => {
+    const el = render();
+    const useSpy = spyOn(translate, 'use').and.callThrough();
+    el.querySelector<HTMLButtonElement>('[data-testid="login-lang-en"]')!.click();
+    await fixture.whenStable();
+    expect(confirmSpy.ask).toHaveBeenCalled();
+    // A refused confirmation leaves the language untouched.
+    expect(useSpy).not.toHaveBeenCalled();
   });
 });

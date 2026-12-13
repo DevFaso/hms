@@ -51,7 +51,9 @@ public class CashSessionController {
     static final String CLOSERS = "T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, "
         + "'HOSPITAL_ADMIN','ACCOUNTANT','BILLING_SPECIALIST','RECEPTIONIST','PHARMACIST')";
     static final String SUPERVISOR_READERS = "hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN','ROLE_ACCOUNTANT')";
-    static final String SUPERVISORS = "hasAnyAuthority('ROLE_HOSPITAL_ADMIN','ROLE_ACCOUNTANT')";
+    static final String SUPERVISORS =
+        "T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, "
+            + "'HOSPITAL_ADMIN','ACCOUNTANT')";
 
     private final CashSessionService sessions;
     private final CashSessionReports reports;

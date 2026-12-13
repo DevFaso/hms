@@ -210,6 +210,62 @@
           }
         </section>
       }
+      <!-- QA R97-28: discarded at administration with no lot attributed; listed so it is never missing. -->
+      @if (reg.unattributedWaste?.length) {
+        <section class="drug-card" data-testid="register-unattributed-waste">
+          <h2 id="register-unattributed-title">
+            {{ 'PHARMACY.REGISTER_UNATTRIBUTED_TITLE' | translate }}
+          </h2>
+          <p class="muted">{{ 'PHARMACY.REGISTER_UNATTRIBUTED_HINT' | translate }}</p>
+          <div
+            class="table-scroll"
+            tabindex="0"
+            role="region"
+            aria-labelledby="register-unattributed-title"
+          >
+            <table class="data-table register-table">
+              <thead>
+                <tr>
+                  <th>{{ 'PHARMACY.REGISTER_COL_DATE' | translate }}</th>
+                  <th>{{ 'PHARMACY.REGISTER_DRUG' | translate }}</th>
+                  <th>{{ 'PHARMACY.REGISTER_COL_DRAWN' | translate }}</th>
+                  <th>{{ 'PHARMACY.REGISTER_COL_GIVEN' | translate }}</th>
+                  <th>{{ 'PHARMACY.REGISTER_COL_DISCARDED' | translate }}</th>
+                  <th>{{ 'PHARMACY.PATIENT' | translate }}</th>
+                  <th>{{ 'PHARMACY.REGISTER_COL_GIVEN_BY' | translate }}</th>
+                  <th>{{ 'PHARMACY.REGISTER_COL_WITNESS' | translate }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (w of reg.unattributedWaste; track w.administrationId) {
+                  <tr>
+                    <td>{{ w.occurredAt | serverTime | dateTime }}</td>
+                    <td>
+                      {{ w.medicationName || '—' }}
+                      @if (w.unit) {
+                        <span class="muted">({{ w.unit }})</span>
+                      }
+                    </td>
+                    <td>{{ w.quantityDrawn | number | dash }}</td>
+                    <td>{{ w.quantityGiven | number | dash }}</td>
+                    <td>
+                      <strong>{{ w.quantityDiscarded | number | dash }}</strong>
+                    </td>
+                    <td>
+                      {{ w.patientName || '—' }}
+                      @if (w.patientMrn) {
+                        <span class="muted">({{ w.patientMrn }})</span>
+                      }
+                    </td>
+                    <td>{{ w.administeredBy || '—' }}</td>
+                    <td>{{ w.witnessedBy || '—' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+      }
     }
   }
 </div>

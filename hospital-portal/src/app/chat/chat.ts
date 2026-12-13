@@ -37,6 +37,7 @@ import { refusalReason } from '../shared/refusal-reason';
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { captureOpener, restoreFocus } from '../shared/a11y/focus-return';
 import { FocusOnRenderDirective } from '../shared/a11y/focus-on-render.directive';
+import { inHospitalZone } from '../shared/hospital-clock';
 /** Maps each role to the set of roles it is allowed to message. */
 const ALLOWED_MESSAGE_TARGETS: Record<string, Set<string>> = {
   ROLE_SUPER_ADMIN: new Set([
@@ -777,6 +778,9 @@ export class ChatComponent implements OnInit, OnDestroy {
   formatTime(timestamp: string): string {
     if (!timestamp) return '';
     const d = serverInstant(timestamp);
-    return d.toLocaleTimeString(currentLocale(), { hour: '2-digit', minute: '2-digit' });
+    return d.toLocaleTimeString(
+      currentLocale(),
+      inHospitalZone({ hour: '2-digit', minute: '2-digit' }),
+    );
   }
 }

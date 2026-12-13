@@ -61,6 +61,7 @@ class PatientNationalUniqueIdPostgresIT extends BaseIT {
         properties.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
         properties.add("spring.liquibase.enabled", () -> "true");
         properties.add("spring.sql.init.mode", () -> "never");
+        properties.add("app.encryption.index.key", () -> "BwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSY=");
     }
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
@@ -113,6 +114,62 @@ class PatientNationalUniqueIdPostgresIT extends BaseIT {
             jdbc.update("UPDATE clinical.patients SET national_unique_id = NULL, national_unique_id_hash = NULL WHERE id = ?", id);
         }
         // Unique fixtures remain inside this disposable container; no shared or environment data.
+    }
+
+    @Test
+    void privateAliasRebuildChecksTheCurrentOwnerEntry() throws Exception {
+        save(patientA, VALUE, false, null).andExpect(status().isOk());
+        UUID aliasId = jdbc.queryForObject("SELECT id FROM empi.identity_aliases WHERE national_unique_id_patient_id = ?", UUID.class, patientA.getId());
+        String oldValue = "0".repeat(64);
+        jdbc.update("UPDATE empi.identity_aliases SET alias_value = ? WHERE id = ?", oldValue, aliasId);
+        var template = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        var first = template.execute(status -> jdbc.execute((org.springframework.jdbc.core.ConnectionCallback<com.example.hms.security.index.EmpiIdentifierIndexWriter.Result>) connection ->
+            com.example.hms.security.index.EmpiIdentifierIndexWriter.write(connection,
+                com.example.hms.security.index.EmpiIdentifierIndexWriter.read(connection,
+                    com.example.hms.security.index.EmpiIdentifierIndexWriter.Kind.ALIAS, aliasId))));
+        assertThat(first).isEqualTo(com.example.hms.security.index.EmpiIdentifierIndexWriter.Result.UPDATED);
+        jdbc.update("UPDATE empi.identity_aliases SET alias_value = ? WHERE id = ?", oldValue, aliasId);
+        var snapshot = jdbc.execute((org.springframework.jdbc.core.ConnectionCallback<com.example.hms.security.index.EmpiIdentifierIndexWriter.Row>) connection ->
+            com.example.hms.security.index.EmpiIdentifierIndexWriter.read(connection,
+                com.example.hms.security.index.EmpiIdentifierIndexWriter.Kind.ALIAS, aliasId));
+        jdbc.update("UPDATE clinical.patients SET national_unique_id_hash = ? WHERE id = ?", PatientNationalUniqueId.fingerprint("111122223333"), patientA.getId());
+        var changed = template.execute(status -> jdbc.execute((org.springframework.jdbc.core.ConnectionCallback<com.example.hms.security.index.EmpiIdentifierIndexWriter.Result>) connection ->
+            com.example.hms.security.index.EmpiIdentifierIndexWriter.write(connection, snapshot)));
+        assertThat(changed).isEqualTo(com.example.hms.security.index.EmpiIdentifierIndexWriter.Result.CHANGED);
+        assertThat(jdbc.queryForObject("SELECT alias_value FROM empi.identity_aliases WHERE id = ?", String.class, aliasId)).isEqualTo(oldValue);
+    }
+
+    @Test
+    void aliasInsertTakesTheParentLockBeforeTheSharedEntryLock() throws Exception {
+        save(patientA, VALUE, false, null).andExpect(status().isOk());
+        UUID masterId = jdbc.queryForObject("SELECT master_identity_id FROM empi.identity_aliases WHERE national_unique_id_patient_id = ?",
+            UUID.class, patientA.getId());
+        var executor = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try (var connection = java.sql.DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())) {
+            connection.setAutoCommit(false);
+            try (var parent = connection.prepareStatement("SELECT id FROM empi.master_identities WHERE id = ? FOR UPDATE")) {
+                parent.setObject(1, masterId); parent.execute();
+            }
+            var inserted = executor.submit(() -> {
+                HospitalContextHolder.setContext(HospitalContext.builder().superAdmin(true).build());
+                try {
+                    var master = new com.example.hms.model.empi.EmpiMasterIdentity(); master.setId(masterId);
+                    return aliases.saveAndFlush(com.example.hms.model.empi.EmpiIdentityAlias.builder()
+                        .masterIdentity(master).aliasType(com.example.hms.enums.empi.EmpiAliasType.MRN)
+                        .aliasValue("QA-LOCK-" + UUID.randomUUID()).build()).getId();
+                } finally { HospitalContextHolder.clear(); }
+            });
+            try {
+                org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(15)).until(() ->
+                    jdbc.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%FOR KEY SHARE%'",
+                        Integer.class) > 0);
+                try (var lock = connection.createStatement(); var result = lock.executeQuery("SELECT pg_try_advisory_xact_lock(732104322)")) {
+                    assertThat(result.next()).isTrue(); assertThat(result.getBoolean(1)).isTrue();
+                }
+            } finally { connection.rollback(); }
+            UUID aliasId = inserted.get(20, java.util.concurrent.TimeUnit.SECONDS);
+            jdbc.update("DELETE FROM empi.identity_aliases WHERE id = ?", aliasId);
+        } finally { executor.shutdownNow(); }
     }
 
     @Test
@@ -205,6 +262,26 @@ class PatientNationalUniqueIdPostgresIT extends BaseIT {
             legacy.toLowerCase(java.util.Locale.ROOT))).isTrue();
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> jdbc.update(insert, UUID.randomUUID(), master, legacy))
             .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void migratedPublicAliasConstraintIsOnTheEntryRatherThanRandomCiphertext() throws Exception {
+        save(patientA, VALUE, false, null).andExpect(status().isOk());
+        UUID master = jdbc.queryForObject("SELECT master_identity_id FROM empi.identity_aliases WHERE national_unique_id_patient_id = ?",
+            UUID.class, patientA.getId());
+        String value = "QA-PUBLIC-" + UUID.randomUUID();
+        String entry = com.example.hms.security.index.EmpiAliasIndex.entry(com.example.hms.enums.empi.EmpiAliasType.MRN, value);
+        var converter = new com.example.hms.security.EncryptedStringConverter();
+        String first = converter.convertToDatabaseColumn(value);
+        String second = converter.convertToDatabaseColumn(value);
+        assertThat(second).isNotEqualTo(first);
+        String insert = "INSERT INTO empi.identity_aliases (id, master_identity_id, alias_type, alias_value, alias_value_bidx, active, created_at, updated_at)"
+            + " VALUES (?, ?, 'MRN', ?, ?, true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)";
+        jdbc.update(insert, UUID.randomUUID(), master, first, entry);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> jdbc.update(insert, UUID.randomUUID(), master, second, entry))
+            .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        assertThat(aliases.findByAliasTypeAndAliasValueIgnoreCase(com.example.hms.enums.empi.EmpiAliasType.MRN,
+            value.toLowerCase(java.util.Locale.ROOT))).map(com.example.hms.model.empi.EmpiIdentityAlias::getAliasValue).contains(value);
     }
 
     @Test

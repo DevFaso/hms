@@ -37,4 +37,15 @@ public final class LabQcAcceptanceRule {
             throw new FieldBusinessException(FIELD_ACCEPTED, REFUSAL_KEY);
         }
     }
+
+    /**
+     * Refuses the acceptance of a run a Westgard multirule rejects (2-2s, R-4s, 4-1s), naming the rule. The 1-3s
+     * rule keeps its own refusal above, checked first.
+     */
+    public static void requireAcceptableByMultirule(Boolean accepted, String westgardRule) {
+        if (Boolean.TRUE.equals(accepted) && LabQcWestgardRules.rejects(westgardRule)) {
+            throw new FieldBusinessException(FIELD_ACCEPTED, LabQcWestgardRules.REFUSAL_KEY,
+                LabQcWestgardRules.displayName(westgardRule));
+        }
+    }
 }

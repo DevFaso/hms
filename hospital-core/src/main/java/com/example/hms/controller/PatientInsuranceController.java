@@ -42,7 +42,7 @@ public class PatientInsuranceController {
 
     // === Upsert + link by NATURAL KEY (preferred; replaces POST) ===
     @PutMapping("/link")
-    @PreAuthorize("hasAnyRole('HOSPITAL_ADMIN','RECEPTIONIST','NURSE','DOCTOR','PATIENT')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','RECEPTIONIST','NURSE','DOCTOR','PATIENT')")
     @Operation(
         summary = "Create or update insurance and link to patient (and optionally hospital)",
         description = """
@@ -110,14 +110,14 @@ public class PatientInsuranceController {
      * no agreement with that insurer). The source row is never changed.
      */
     @PostMapping("/{insuranceId}/reuse")
-    @PreAuthorize("hasAnyRole('HOSPITAL_ADMIN','BILLING_SPECIALIST','RECEPTIONIST')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','BILLING_SPECIALIST','RECEPTIONIST')")
     public ResponseEntity<PatientInsuranceResponseDTO> reuseOtherHospitalPolicy(@PathVariable UUID insuranceId) {
         return ResponseEntity.ok(patientInsuranceService.reuseOtherHospitalPolicy(insuranceId));
     }
 
     // Optional: keep this for callers that know the insurance UUID
     @PutMapping("/{insuranceId}/link")
-    @PreAuthorize("hasAnyRole('HOSPITAL_ADMIN','RECEPTIONIST','NURSE','DOCTOR','PATIENT')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','RECEPTIONIST','NURSE','DOCTOR','PATIENT')")
     public ResponseEntity<PatientInsuranceResponseDTO> linkById(
         @PathVariable UUID insuranceId,
         @Valid @RequestBody LinkPatientInsuranceRequestDTO request,
@@ -128,7 +128,7 @@ public class PatientInsuranceController {
     }
 
     @PutMapping("/{insuranceId}")
-    @PreAuthorize("hasAnyRole('HOSPITAL_ADMIN','RECEPTIONIST','NURSE','DOCTOR')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','RECEPTIONIST','NURSE','DOCTOR')")
     public ResponseEntity<PatientInsuranceResponseDTO> updatePatientInsurance(
         @PathVariable UUID insuranceId,
         @Valid @RequestBody com.example.hms.payload.dto.PatientInsuranceRequestDTO request,
@@ -143,7 +143,7 @@ public class PatientInsuranceController {
      * link (null). A row or a plan of another hospital answers 404.
      */
     @PutMapping("/{insuranceId}/payer-plan")
-    @PreAuthorize("hasAnyRole('HOSPITAL_ADMIN','BILLING_SPECIALIST','RECEPTIONIST')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','BILLING_SPECIALIST','RECEPTIONIST')")
     public ResponseEntity<PatientInsuranceResponseDTO> setPayerPlan(
         @PathVariable UUID insuranceId,
         @RequestBody(required = false) com.example.hms.payload.dto.PatientInsurancePayerPlanRequestDTO request,
@@ -154,7 +154,7 @@ public class PatientInsuranceController {
     }
 
     @DeleteMapping("/{insuranceId}")
-    @PreAuthorize("hasAnyRole('HOSPITAL_ADMIN','RECEPTIONIST','NURSE','DOCTOR')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','RECEPTIONIST','NURSE','DOCTOR')")
     public ResponseEntity<String> deletePatientInsurance(
         @PathVariable UUID insuranceId,
         Locale locale

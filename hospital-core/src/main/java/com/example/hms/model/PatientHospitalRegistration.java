@@ -84,6 +84,17 @@ public class PatientHospitalRegistration extends BaseEntity {
     @Column(name = "deactivation_reason", length = 500)
     private String deactivationReason;
 
+    /**
+     * QA R97-01 (V650): the patient declared at the desk that they have no insurance and pay for their own care
+     * here; null while not declared. It counts only while no coverage is in force ({@code SelfPayStanding}).
+     */
+    @Column(name = "self_pay_declared_at")
+    private LocalDateTime selfPayDeclaredAt;
+
+    /** QA R97-01 (V650): the user who recorded the declaration. */
+    @Column(name = "self_pay_declared_by")
+    private UUID selfPayDeclaredBy;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "stay_status", nullable = false, length = 40)
     // QA D764: a registration is not a stay. It is REGISTERED until an

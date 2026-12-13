@@ -111,6 +111,14 @@ describe('PatientTrackerComponent', () => {
     component = fixture.componentInstance;
   });
 
+  it('shows durations of at least 48 hours in days and hours', () => {
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('fr', fr);
+    translate.use('fr');
+    expect(component.formatWait(47 * 60)).toBe('47 h 0 min');
+    expect(component.formatWait(49 * 60)).toBe('2 j 1 h');
+  });
+
   it('RCPT-CLIN: the desk is told apart from the roles that read acuity and open the check-out', () => {
     const roles = TestBed.inject(RoleContextService);
     const active = spyOn(roles, 'hasAnyActiveRole');

@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 import { GoodsReceiptComponent } from './goods-receipt';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { PharmacyService } from '../services/pharmacy.service';
 import { ToastService } from '../core/toast.service';
 
@@ -125,6 +126,10 @@ describe('GoodsReceiptComponent', () => {
     await TestBed.configureTestingModule({
       imports: [GoodsReceiptComponent, TranslateModule.forRoot()],
       providers: [
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         { provide: PharmacyService, useValue: svc },
         { provide: ToastService, useValue: toast },
       ],
@@ -162,6 +167,14 @@ describe('GoodsReceiptComponent', () => {
     expect(plural.textContent).toContain('2 comprimés');
     expect(singular.textContent).toContain('1 comprimé');
     expect(singular.textContent).toContain('0 comprimé');
+  });
+
+  it('does not open a receipt form when the hospital denies stock writes', () => {
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+    component.openReceiveForm();
+    fixture.detectChanges();
+    expect(component.showForm()).toBeFalse();
+    expect(fixture.nativeElement.querySelector('.receive-card')).toBeNull();
   });
 
   function fillForm(itemId: string): void {

@@ -19,6 +19,7 @@ import { AppointmentService, AppointmentUpsertRequest } from '../services/appoin
 import { SlotInventoryService } from '../services/slot-inventory.service';
 import { OVERBOOK_REASON_FIELD, freeSlotTimes, refusesForOverbookReason } from './published-slot';
 import { PatientService, PatientResponse } from '../services/patient.service';
+import { PatientSearchNoticeComponent } from '../shared/patient-search-notice/patient-search-notice.component';
 import { StaffService, isClinicalProvider, StaffResponse } from '../services/staff.service';
 import { HospitalService, HospitalResponse } from '../services/hospital.service';
 import { ToastService } from '../core/toast.service';
@@ -59,6 +60,7 @@ interface DeptOption {
     RouterLink,
     TranslateModule,
     EnumLabelPipe,
+    PatientSearchNoticeComponent,
   ],
   templateUrl: './appointment-form.html',
   changeDetection: ChangeDetectionStrategy.Eager,

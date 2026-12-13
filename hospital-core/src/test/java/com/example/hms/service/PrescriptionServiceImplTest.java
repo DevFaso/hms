@@ -979,11 +979,32 @@ class PrescriptionServiceImplTest {
         UUID id = UUID.randomUUID();
         Prescription prescription = new Prescription();
         prescription.setId(id);
+        // Lane K-W12 (RX1): only a proposal nobody signed is deleted.
+        prescription.setStatus(com.example.hms.enums.PrescriptionStatus.DRAFT);
         when(prescriptionRepository.findById(id)).thenReturn(Optional.of(prescription));
 
         prescriptionService.deletePrescription(id, Locale.ENGLISH);
 
         verify(prescriptionRepository).deleteById(id);
+    }
+
+    /** Lane K-W12 (RX1): a signed order is withdrawn with a reason, never deleted, whoever asks. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(value = com.example.hms.enums.PrescriptionStatus.class,
+        names = {"SIGNED", "TRANSMITTED", "CANCELLED", "DISCONTINUED"})
+    void deletePrescriptionRefusesAnOrderThatWasSigned(com.example.hms.enums.PrescriptionStatus status) {
+        UUID id = UUID.randomUUID();
+        Prescription prescription = new Prescription();
+        prescription.setId(id);
+        // Signed first: a withdrawal after the signature stays an issued order (one before it is a discarded proposal).
+        prescription.setStatus(com.example.hms.enums.PrescriptionStatus.SIGNED);
+        prescription.setStatus(status);
+        when(prescriptionRepository.findById(id)).thenReturn(Optional.of(prescription));
+
+        assertThatThrownBy(() -> prescriptionService.deletePrescription(id, Locale.ENGLISH))
+            .isInstanceOf(BusinessException.class)
+            .extracting("messageKey").isEqualTo("prescription.issued.noDelete");
+        verify(prescriptionRepository, never()).deleteById(any());
     }
 
     @Test

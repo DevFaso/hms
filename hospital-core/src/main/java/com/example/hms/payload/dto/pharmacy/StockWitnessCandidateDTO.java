@@ -9,7 +9,7 @@ import java.util.UUID;
 public record StockWitnessCandidateDTO(UUID userId, String displayName,
                                        /** QA D2679: what the witness types to confirm: TOTP, PASSWORD or UNAVAILABLE. */
                                        String confirmationMethod,
-                                       /** QA D2679: offered only because no pharmacy colleague can witness (the administrator). */
+                                       /** QA D2679: offered only because no pharmacy colleague can witness (CR5: a nurse, midwife or doctor). */
                                        boolean fallback) {
 
     /** A candidate of pharmacy staff who confirms with a password. */

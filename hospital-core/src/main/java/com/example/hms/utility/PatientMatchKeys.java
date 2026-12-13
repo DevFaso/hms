@@ -217,6 +217,20 @@ public final class PatientMatchKeys {
         return international(value, PhoneNumbers.DEFAULT_CALLING_CODE);
     }
 
+    /**
+     * Whether a number says which country it is of: a leading + or 00, or the deployment's calling code
+     * in front of a whole subscriber number. A national number does not.
+     */
+    public static boolean namesItsCountry(String value) {
+        if (value == null || value.isBlank()) {
+            return false;
+        }
+        String digits = digitsOf(value);
+        String code = PhoneNumbers.DEFAULT_CALLING_CODE;
+        return isInternational(value)
+            || (digits.startsWith(code) && digits.length() - code.length() >= SUBSCRIBER_DIGITS);
+    }
+
     /** Written with its country: a leading + or 00. */
     private static boolean isInternational(String value) {
         String trimmed = value.trim();
@@ -423,5 +437,33 @@ public final class PatientMatchKeys {
 
     private static String escapeLike(String value) {
         return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+    }
+
+    /**
+     * The text inside a {@code %…%} pattern built here ({@link #nameContainsPattern},
+     * {@link #phoneContainsPattern}) or the same way by a caller: the wildcards at both ends removed
+     * and the escapes undone. {@code null} for {@code null}; a text that is not such a pattern comes
+     * back as it is. What a search that reads an index needs, since it compares the typed text itself.
+     */
+    public static String containsPatternTerm(String pattern) {
+        if (pattern == null) {
+            return null;
+        }
+        char escape = 92; // the backslash, the LIKE escape character
+        String inner = pattern;
+        if (inner.length() >= 2 && inner.startsWith("%") && inner.endsWith("%")) {
+            inner = inner.substring(1, inner.length() - 1);
+        }
+        StringBuilder out = new StringBuilder(inner.length());
+        for (int i = 0; i < inner.length(); i++) {
+            char c = inner.charAt(i);
+            if (c == escape && i + 1 < inner.length()) {
+                i++;
+                out.append(inner.charAt(i));
+            } else {
+                out.append(c);
+            }
+        }
+        return out.toString();
     }
 }

@@ -80,6 +80,9 @@
       </div>
     </div>
   </div>
+  <p class="muted" data-testid="rx-queue-difference">
+    {{ 'PRESCRIPTIONS.QUEUE_DIFFERENCE' | translate }}
+  </p>
   <div class="filter-bar">
     <!-- Gap G10: the tabs are a PARTITION of PrescriptionStatus, not three
          hand-picked values. Every status the backend can send is reachable
@@ -103,12 +106,16 @@
       ><input
         [attr.aria-label]="'PRESCRIPTIONS.SEARCH' | translate"
         type="text"
+        aria-describedby="prescriptions-name-search-help"
         [placeholder]="'PRESCRIPTIONS.SEARCH' | translate"
         [(ngModel)]="searchTerm"
         (input)="onSearchInput()"
       />
     </div>
   </div>
+  <small class="field-hint" id="prescriptions-name-search-help">{{
+    'COMMON.NAME_WORD_PREFIX_HINT' | translate
+  }}</small>
   @if (loading() && filtered().length === 0) {
     <div class="loading-state">
       <div class="spinner"></div>
@@ -128,6 +135,42 @@
       }
       <p>{{ 'PRESCRIPTIONS.EMPTY_MESSAGE' | translate }}</p>
     </div>
+  }
+  @if (signedDoseReview(); as review) {
+    <section class="detail-notes" role="status" aria-live="polite" data-testid="signed-dose-review">
+      <h2>{{ 'PRESCRIPTIONS.DOSE_REVIEW.SIGN_RECORDED' | translate }}</h2>
+      @if (review.patientName) {
+        <p>
+          {{ 'PATIENTS.PATIENT_NAME' | translate }}{{ 'COMMON.COLON' | translate }}
+          {{ review.patientName }}
+        </p>
+      }
+      @if (review.medicationName) {
+        <p>
+          {{ 'PRESCRIPTIONS.MEDICATION' | translate }}{{ 'COMMON.COLON' | translate }}
+          {{ review.medicationName }}
+        </p>
+      }
+      <p>
+        {{ 'PRESCRIPTIONS.DOSE_REVIEW.SIGN_RECORDED_AT' | translate
+        }}{{ 'COMMON.COLON' | translate }}
+        {{ review.reviewedAt | serverTime | dateTime }}
+      </p>
+      @if (review.reviewedBy) {
+        <p>
+          {{ 'PRESCRIPTIONS.DOSE_REVIEW.REVIEWED_BY' | translate }}{{ 'COMMON.COLON' | translate }}
+          {{ review.reviewedBy }}
+        </p>
+      }
+      @if (review.reason) {
+        <p>
+          {{ 'PRESCRIPTIONS.DOSE_REVIEW.REASON' | translate }}{{ 'COMMON.COLON' | translate }}
+          {{ review.reason }}
+        </p>
+      }
+      <p>{{ 'PRESCRIPTIONS.DOSE_REVIEW.SIGN_ORIGINAL_WARNING' | translate }}</p>
+      <app-cds-card-list [cards]="review.cards" />
+    </section>
   }
   <!-- QA D1412: a move of the pager keeps the rows and the button in place until the page lands. -->
   @if (filtered().length > 0) {
@@ -326,15 +369,17 @@
                     <!-- Gap G5 — the prescriber's half of the pharmacist's
                        clarification. Renders only for a doctor on a
                        PENDING_CLARIFICATION row; the component decides. -->
-                    <app-prescription-clarification
-                      mode="PRESCRIBER"
-                      [prescriptionId]="p.id"
-                      [status]="p.status"
-                      [medicationLabel]="p.medicationDisplayName || p.medicationName"
-                      [question]="p.clarificationReason ?? null"
-                      [askedAt]="p.clarificationRequestedAt ?? null"
-                      (changed)="load()"
-                    />
+                    @if (capabilities.canWrite('clinicalWrite')) {
+                      <app-prescription-clarification
+                        mode="PRESCRIBER"
+                        [prescriptionId]="p.id"
+                        [status]="p.status"
+                        [medicationLabel]="p.medicationDisplayName || p.medicationName"
+                        [question]="p.clarificationReason ?? null"
+                        [askedAt]="p.clarificationRequestedAt ?? null"
+                        (changed)="load()"
+                      />
+                    }
                     @if (canDispatchSms(p)) {
                       <button
                         class="action-link"
@@ -346,7 +391,7 @@
                         <span class="material-symbols-outlined">sms</span>
                       </button>
                     }
-                    @if (canHardDelete()) {
+                    @if (canHardDelete(p)) {
                       <button
                         class="action-link delete-link"
                         (click)="confirmDelete(p)"
@@ -426,6 +471,14 @@
                 >{{ rx.dosage || '—' }}</span
               >
             </div>
+            <div class="detail-field" data-testid="rx-detail-route">
+              <span class="field-label">{{ 'PRESCRIPTIONS.ROUTE' | translate }}</span>
+              <span class="field-value">{{
+                rx.route
+                  ? (rx.route | medicationRoute)
+                  : ('PRESCRIPTIONS.ROUTE_NOT_RECORDED' | translate)
+              }}</span>
+            </div>
             <div class="detail-field">
               <span class="field-label">{{ 'PRESCRIPTIONS.FREQUENCY' | translate }}</span><span
                 class="field-value"
@@ -487,6 +540,16 @@
                 }}</span></span
               >
             </div>
+            @if (rx.status === 'CANCELLED' || rx.status === 'DISCONTINUED') {
+              <div class="detail-field" data-testid="rx-withdrawal-reason">
+                <span class="field-label">{{ 'PRESCRIPTIONS.WITHDRAWAL_REASON' | translate }}</span>
+                {{ ' '
+                }}<span class="field-value">{{
+                  rx.withdrawalReason ||
+                    ('PRESCRIPTIONS.WITHDRAWAL_REASON_NOT_RECORDED' | translate)
+                }}</span>
+              </div>
+            }
             <div class="detail-field">
               <span class="field-label">{{ 'PRESCRIPTIONS.PRESCRIBED_BY' | translate }}</span><span
                 class="field-value"
@@ -1100,7 +1163,13 @@
             <input
               id="rx-medName"
               type="text"
-              list="rx-med-catalog"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-describedby="rx-catalog-status"
+              [attr.aria-expanded]="catalogListOpen()"
+              [attr.aria-controls]="catalogListOpen() ? 'rx-catalog-choices' : null"
+              [attr.aria-activedescendant]="catalogActiveOptionId()"
+              (keydown)="onCatalogKeydown($event)"
               autocomplete="off"
               [ngModel]="form.medicationName"
               (ngModelChange)="onMedicationNameChange($event)"
@@ -1108,11 +1177,67 @@
               [placeholder]="'PRESCRIPTIONS.MEDICATION_PLACEHOLDER' | translate"
               required
             />
-            <datalist id="rx-med-catalog">
-              @for (item of catalogOptions(); track item.id) {
-                <option [value]="catalogLabel(item)"></option>
+            <span
+              id="rx-catalog-status"
+              role="status"
+              aria-live="polite"
+              data-testid="rx-catalog-status"
+            >
+              @if (catalogSearchState() === 'loading') {
+                {{ 'PRESCRIPTIONS.CATALOG_SEARCHING' | translate }}
               }
-            </datalist>
+              @if (catalogSearchState() === 'error') {
+                {{ 'PRESCRIPTIONS.CATALOG_SEARCH_ERROR' | translate }}
+              }
+              @if (catalogSearchState() === 'ready' && !pickedCatalogItem()) {
+                {{
+                  (catalogOptions().length
+                    ? 'PRESCRIPTIONS.CATALOG_SEARCH_RESULTS'
+                    : 'PRESCRIPTIONS.CATALOG_SEARCH_EMPTY'
+                  ) | translate
+                }}
+              }
+            </span>
+            @if (catalogListOpen()) {
+              <ul
+                id="rx-catalog-choices"
+                class="catalog-choices"
+                role="listbox"
+                [attr.aria-label]="'PRESCRIPTIONS.CATALOG_CHOICES' | translate"
+              >
+                @for (item of catalogOptions(); track item.id; let i = $index) {
+                  <!-- APG combobox: focus stays on the input (aria-activedescendant); the
+                     keys are handled there, the click is for the mouse. -->
+                  <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
+                  <li
+                    role="option"
+                    [id]="'rx-catalog-option-' + item.id"
+                    [attr.aria-selected]="i === catalogActiveIndex()"
+                    [class.active]="i === catalogActiveIndex()"
+                    (click)="selectCatalogItem(item.id)"
+                    [attr.data-testid]="'rx-catalog-choice-' + item.id"
+                  >
+                    <strong>{{ catalogLabel(item) }}</strong>
+                    <span>{{ 'PRESCRIPTIONS.CATALOG_OPTION' | translate: { number: i + 1 } }}</span>
+                    @if (item.nameFr !== catalogLabel(item)) {
+                      <span data-testid="rx-catalog-name">{{ item.nameFr }}</span>
+                    }
+                    @if (item.genericName) {
+                      <span>{{ item.genericName }}</span>
+                    }
+                    @if (item.brandName) {
+                      <span>{{ item.brandName }}</span>
+                    }
+                    @if (item.hospitalName) {
+                      <span>{{ item.hospitalName }}</span>
+                    }
+                    @if (item.controlled) {
+                      <span>{{ 'PRESCRIPTIONS.CATALOG_CONTROLLED' | translate }}</span>
+                    }
+                  </li>
+                }
+              </ul>
+            }
             @if (pickedCatalogItem()?.controlled) {
               <p
                 class="field-hint field-hint-controlled"
@@ -1308,6 +1433,9 @@
                   <option [value]="s.value">{{ s.labelKey | translate }}</option>
                 }
               </select>
+              @if (isWithdrawing()) {
+                <small role="note">{{ 'PRESCRIPTIONS.WITHDRAW_ONLY_NOTICE' | translate }}</small>
+              }
             </div>
             <div class="field">
               <label for="rx-cosign" class="checkbox-label">
@@ -1408,7 +1536,7 @@
           }
         </fieldset>
 
-        @if (cdsAdvisories().length > 0) {
+        @if (cdsAdvisories().length > 0 && !isWithdrawing()) {
           <div class="field cds-advisories" data-testid="cds-advisories">
             <h4 class="cds-advisories__heading">{{ 'CDS.SECTION_LABEL' | translate }}</h4>
             <app-cds-card-list [cards]="cdsAdvisories()" />
@@ -1486,9 +1614,11 @@
             (click)="submitForm()"
             [disabled]="saving()"
             [appSubmitGuard]="
-              !form.medicationName ||
-              (form.forceOverride && !form.overrideReason?.trim()) ||
-              signedWithdrawalIncomplete()
+              isWithdrawing()
+                ? signedWithdrawalIncomplete()
+                : !form.medicationName ||
+                  (form.forceOverride && !form.overrideReason?.trim()) ||
+                  signedWithdrawalIncomplete()
             "
             [submitGuardFields]="['rx-medName', 'cds-override-reason', 'rx-withdrawalReason']"
           >
@@ -1507,7 +1637,7 @@
 }
 
 <!-- ═══ DELETE CONFIRM ═══ -->
-@if (showDeleteConfirm()) {
+@if (showDeleteConfirm() && isSuperAdmin()) {
   <div
     class="modal-backdrop"
     tabindex="-1"
@@ -1552,7 +1682,7 @@
   </div>
 }
 
-@if (showDispatchModal()) {
+@if (showDispatchModal() && capabilities.canWrite('clinicalWrite')) {
   <div
     class="modal-backdrop"
     tabindex="-1"

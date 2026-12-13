@@ -367,6 +367,18 @@ class FhirTenantBoundaryIT {
             assertThat(conditional.getStatusCode().value()).as(conditional.getBody()).isEqualTo(200);
             assertThat(objectMapper.readTree(conditional.getBody()).get("id").asText()).isEqualTo(id);
             assertOnlyTheMrnAtA(conditional.getBody(), "conditional create");
+
+            String match = "identifier=" + mrnSystem + "|" + mrnOfPAtA;
+            ResponseEntity<String> representation = send(HttpMethod.POST, "/fhir/Patient", body, token,
+                match, "return=representation");
+            assertThat(representation.getStatusCode().value()).isEqualTo(200);
+            assertThat(objectMapper.readTree(representation.getBody()).get("id").asText()).isEqualTo(id);
+            assertOnlyTheMrnAtA(representation.getBody(), "conditional create representation");
+
+            ResponseEntity<String> minimal = send(HttpMethod.POST, "/fhir/Patient", body, token,
+                match, "return=minimal");
+            assertThat(minimal.getStatusCode().value()).isEqualTo(200);
+            assertThat(minimal.getBody()).isNullOrEmpty();
         } finally {
             writeProperties.setEnabled(wasEnabled);
         }
@@ -612,12 +624,20 @@ class FhirTenantBoundaryIT {
 
     private ResponseEntity<String> send(HttpMethod method, String path, String body, String bearer,
                                         String ifNoneExist) {
+        return send(method, path, body, bearer, ifNoneExist, null);
+    }
+
+    private ResponseEntity<String> send(HttpMethod method, String path, String body, String bearer,
+                                        String ifNoneExist, String prefer) {
         HttpHeaders headers = new HttpHeaders();
         headers.set(HttpHeaders.ACCEPT, FHIR_JSON);
         headers.set(HttpHeaders.CONTENT_TYPE, FHIR_JSON);
         headers.setBearerAuth(bearer);
         if (ifNoneExist != null) {
             headers.set("If-None-Exist", ifNoneExist);
+        }
+        if (prefer != null) {
+            headers.set("Prefer", prefer);
         }
         return rest.exchange(path, method, new HttpEntity<>(body, headers), String.class);
     }

@@ -35,7 +35,7 @@ public class InvoiceItemController {
     private final MessageSource messageSource;
 
     @PostMapping
-    @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN','ROLE_BILLING_SPECIALIST')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','BILLING_SPECIALIST')")
     @Operation(summary = "Create Invoice Item")
     public ResponseEntity<InvoiceItemResponseDTO> createInvoiceItem(
         // QA D1300: the create-only invoice is checked with the other fields, in one refusal.
@@ -77,7 +77,7 @@ public class InvoiceItemController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN','ROLE_BILLING_SPECIALIST')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','BILLING_SPECIALIST')")
     @Operation(summary = "Update Invoice Item")
     public ResponseEntity<InvoiceItemResponseDTO> updateInvoiceItem(
         @PathVariable UUID id,
@@ -88,7 +88,7 @@ public class InvoiceItemController {
 
     @DeleteMapping("/{id}")
     // QA D72: the billing specialist who adds a line can take a wrong one off.
-    @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN','ROLE_BILLING_SPECIALIST')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','BILLING_SPECIALIST')")
     @Operation(summary = "Delete Invoice Item")
     public ResponseEntity<Object> deleteInvoiceItem(
         @PathVariable UUID id,

@@ -70,6 +70,18 @@ export interface PatientDemographicsPatch {
 }
 
 export interface PatientResponse {
+  /**
+   * D-SMS-1: only on the answer to an edit that changed the primary phone. False when the record
+   * was saved and the linked sign-in account kept its own number (`accountPhoneSyncIssue` says why).
+   */
+  accountPhoneSynced?: boolean | null;
+  accountPhoneSyncIssue?:
+    | 'PHONE_ON_ANOTHER_ACCOUNT'
+    | 'STAFF_ACCOUNT'
+    | 'ACCOUNT_HAS_ITS_OWN_NUMBER'
+    | 'ACCOUNT_ACTIVE_VERIFY_REQUIRED'
+    | 'NOT_A_SIGN_IN_NUMBER'
+    | null;
   nationalUniqueIdMasked?: string | null;
   id: string;
   /** QA D504 — the patient's sharing opt-out held back other hospitals' allergies. */

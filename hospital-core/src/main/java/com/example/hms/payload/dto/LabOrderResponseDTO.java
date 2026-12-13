@@ -42,6 +42,8 @@ public class LabOrderResponseDTO {
 
     /** QA D648: the order's test definition no longer exists; labTestName is the "deleted test" label. */
     private boolean labTestDefinitionMissing;
+    /** Optional configured qualitative choices from this order's definition. */
+    private String labTestQualitativeChoices;
     private String labTestCode;
     /**
      * QA D4176 (r81): the test is resulted through the culture and antibiogram workflow. The culture form

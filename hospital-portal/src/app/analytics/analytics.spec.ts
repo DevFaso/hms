@@ -1,13 +1,21 @@
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { By } from '@angular/platform-browser';
+import { provideRouter } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { AnalyticsComponent } from './analytics';
 import { DashboardService, PlatformAnalytics } from '../services/dashboard.service';
+import { RoleContextService } from '../core/role-context.service';
+import { HospitalService } from '../services/hospital.service';
 import { resetStoredLangForTests } from '../shared/i18n/app-locale';
+import {
+  DEFAULT_HOSPITAL_TIME_ZONE,
+  HospitalTimeZoneService,
+} from '../shared/hospital-time-zone.service';
 
 /**
  * The eight stat cards carried their English inline (`label: 'Total
@@ -47,6 +55,7 @@ describe('AnalyticsComponent', () => {
   let component: AnalyticsComponent;
   let dashboard: jasmine.SpyObj<DashboardService>;
   let translate: TranslateService;
+  let hospitalTimeZone: ReturnType<typeof signal<string>>;
 
   const textOf = (selector: string) =>
     fixture.debugElement
@@ -54,6 +63,7 @@ describe('AnalyticsComponent', () => {
       .map((el) => el.nativeElement.textContent.trim());
 
   beforeEach(() => {
+    hospitalTimeZone = signal(DEFAULT_HOSPITAL_TIME_ZONE);
     dashboard = jasmine.createSpyObj<DashboardService>('DashboardService', [
       'getAnalytics',
       'getKpiDashboard',
@@ -67,7 +77,11 @@ describe('AnalyticsComponent', () => {
       providers: [
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
+        provideRouter([]),
         { provide: DashboardService, useValue: dashboard },
+        // The scope chip names the selected hospital; no request leaves the bed.
+        { provide: HospitalService, useValue: { getById: () => of({ id: 'h1', name: 'H1' }) } },
+        { provide: HospitalTimeZoneService, useValue: { timeZone: hospitalTimeZone } },
       ],
     });
     translate = TestBed.inject(TranslateService);
@@ -110,6 +124,23 @@ describe('AnalyticsComponent', () => {
     expect(labels).not.toContain('ANALYTICS.CARD.TOTAL_PATIENTS');
   });
 
+  it('uses the selected hospital zone for instants but keeps calendar dates unchanged', () => {
+    const previous = localStorage.getItem('lang');
+    try {
+      localStorage.setItem('lang', 'fr');
+      resetStoredLangForTests();
+      hospitalTimeZone.set('America/New_York');
+      expect(component.shortDate('2026-11-25T00:30:00Z')).toBe('24/11');
+      expect(component.shortDate('2026-11-25')).toBe('25/11');
+      hospitalTimeZone.set('Pacific/Auckland');
+      expect(component.shortDate('2026-11-25T23:30:00Z')).toBe('26/11');
+    } finally {
+      if (previous === null) localStorage.removeItem('lang');
+      else localStorage.setItem('lang', previous);
+      resetStoredLangForTests();
+    }
+  });
+
   it('every stat card carries an i18n key, never prose', () => {
     for (const card of component.statCards()) {
       expect(card.labelKey).toMatch(/^[A-Z][A-Z0-9_]*(\.[A-Z][A-Z0-9_]*)+$/);
@@ -137,6 +168,7 @@ describe('AnalyticsComponent', () => {
       localStorage.setItem('lang', 'fr');
       resetStoredLangForTests();
       expect(component.shortDate('2026-11-25')).toBe('25/11');
+      expect(component.shortDate('2026-11-25T00:30:00Z')).toBe('25/11');
       localStorage.setItem('lang', 'en');
       resetStoredLangForTests();
       expect(component.shortDate('2026-11-25')).toBe('11/25');
@@ -153,5 +185,53 @@ describe('AnalyticsComponent', () => {
     failed.detectChanges();
     expect(failed.componentInstance.statCards()).toEqual([]);
     expect(failed.componentInstance.loading()).toBeFalse();
+  });
+
+  it('gives every status of a legend its own colour', () => {
+    dashboard.getAnalytics.and.returnValue(
+      of(
+        analytics({
+          // The owner's legend: « Arrivé(e) » and « En attente » were both grey, « Terminé » and
+          // « Planifié » both green.
+          appointmentsByStatus: {
+            CHECKED_IN: 25,
+            COMPLETED: 16,
+            CANCELLED: 8,
+            SCHEDULED: 6,
+            PENDING: 1,
+          },
+        }),
+      ),
+    );
+    const page = TestBed.createComponent(AnalyticsComponent);
+    page.detectChanges();
+    const card = (page.nativeElement as HTMLElement).querySelector('.breakdown-grid .card');
+    const dots = Array.from(card?.querySelectorAll<HTMLElement>('.status-dot') ?? []).map(
+      (dot) => dot.style.background,
+    );
+    expect(dots.length).toBe(5);
+    expect(dots.every(Boolean)).toBeTrue();
+    expect(new Set(dots).size).toBe(5);
+  });
+
+  it('puts the hospital selector above the indicators that need one, and reloads them on a pick', () => {
+    const roles = TestBed.inject(RoleContextService);
+    roles.setRoles(['ROLE_SUPER_ADMIN']);
+    roles.enableGlobalView();
+    const page = TestBed.createComponent(AnalyticsComponent);
+    page.detectChanges();
+    const root = page.nativeElement as HTMLElement;
+    const chip = root.querySelector('[data-testid="hospital-scope-chip"]');
+    const cards = root.querySelector('app-kpi-cards');
+    expect(chip).not.toBeNull();
+    expect(cards).not.toBeNull();
+    expect(chip!.compareDocumentPosition(cards!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    const before = dashboard.getKpiDashboard.calls.count();
+    roles.scopeToHospital('h1');
+    page.detectChanges();
+    expect(dashboard.getKpiDashboard.calls.count()).toBe(before + 1);
+    roles.enableGlobalView();
+    roles.setRoles([]);
   });
 });

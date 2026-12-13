@@ -16,6 +16,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
+import { LinkOpenedElsewhereHintComponent } from '../shared/account-link/link-opened-elsewhere-hint.component';
 import { linkToken } from '../shared/account-link/link-token';
 import { refuseFields } from '../shared/forms/invalid-fields';
 
@@ -52,6 +53,7 @@ export type VerifyEmailState = 'verifying' | 'verified' | 'failed' | 'missing';
     TranslateModule,
     BrandMarkComponent,
     LegalLinksComponent,
+    LinkOpenedElsewhereHintComponent,
   ],
   templateUrl: './verify-email.html',
   // The same public card as the password-reset landing page, on purpose: the

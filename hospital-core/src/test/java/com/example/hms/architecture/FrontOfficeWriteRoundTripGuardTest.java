@@ -56,6 +56,8 @@ class FrontOfficeWriteRoundTripGuardTest {
             "controller/FrontDeskRoundTripIT.java#insuranceEditsPersist"),
         Map.entry("PatientInsuranceController#setPayerPlan",
             "controller/FrontDeskRoundTripIT.java#aCoverageIsLinkedToAPayerPlanOfItsHospital"),
+        Map.entry("ReceptionController#declareSelfPay",
+            "controller/FrontDeskRoundTripIT.java#aSelfPayDeclarationPersistsAndIsWithdrawn"),
         Map.entry("ReceptionController#updateEncounterStatus",
             "controller/FrontDeskRoundTripIT.java#aFlowBoardMovePersists"),
         Map.entry("UserController#updateUser",

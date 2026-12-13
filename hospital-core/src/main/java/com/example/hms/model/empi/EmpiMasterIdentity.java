@@ -1,6 +1,7 @@
 package com.example.hms.model.empi;
 
 import com.example.hms.security.tenant.ActingScopeResolver;
+import com.example.hms.security.EncryptedIdentifierConverter;
 import com.example.hms.enums.empi.EmpiIdentityStatus;
 import com.example.hms.enums.empi.EmpiResolutionState;
 import com.example.hms.model.BaseEntity;
@@ -9,6 +10,7 @@ import com.example.hms.security.tenant.TenantEntityListener;
 import com.example.hms.security.tenant.TenantScoped;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityListeners;
 import jakarta.persistence.EnumType;
@@ -46,7 +48,7 @@ import java.util.UUID;
 @NoArgsConstructor
 @AllArgsConstructor
 @EntityListeners(TenantEntityListener.class)
-@ToString(exclude = {"aliases", "primaryMerges", "secondaryMerges"})
+@ToString(exclude = {"aliases", "primaryMerges", "secondaryMerges", "mrnSnapshot"})
 @EqualsAndHashCode(callSuper = true, exclude = {"aliases", "primaryMerges", "secondaryMerges"})
 public class EmpiMasterIdentity extends BaseEntity implements TenantScoped {
 
@@ -82,7 +84,8 @@ public class EmpiMasterIdentity extends BaseEntity implements TenantScoped {
     @Column(name = "active", nullable = false)
     private boolean active = true;
 
-    @Column(name = "mrn_snapshot", length = 100)
+    @Convert(converter = EncryptedIdentifierConverter.class)
+    @Column(name = "mrn_snapshot", columnDefinition = "TEXT")
     private String mrnSnapshot;
 
     @Column(name = "metadata", columnDefinition = "TEXT")

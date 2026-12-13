@@ -12,6 +12,7 @@ import {
 } from '../../services/lab.service';
 import { ToastService } from '../../core/toast.service';
 import { RoleContextService } from '../../core/role-context.service';
+import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
 import { of, throwError } from 'rxjs';
 import { expectEmptySubmitRefusal } from '../../testing/form-refusal-behaviour';
 
@@ -89,6 +90,11 @@ describe('LabQcDashboardComponent', () => {
         { provide: LabService, useValue: mockLabService },
         { provide: ToastService, useValue: mockToastService },
         { provide: RoleContextService, useValue: mockRoleContext },
+        // The hospital's write capabilities are open; these specs test the page's own rules.
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
       ],
     }).compileComponents();
 
@@ -225,6 +231,40 @@ describe('LabQcDashboardComponent', () => {
     component.toggleChart('def-1');
     expect(mockToastService.error).toHaveBeenCalledWith('LAB_QC.TOAST.CHART_LOAD_FAILED');
   });
+  it('names the Westgard rule a run broke, as laboratories write it', () => {
+    expect(component.westgardName('1_3S')).toBe('1-3s');
+    expect(component.westgardName('2_2S')).toBe('2-2s');
+    expect(component.westgardName('R_4S')).toBe('R-4s');
+    expect(component.westgardName('4_1S')).toBe('4-1s');
+    expect(component.westgardName('1_2S')).toBe('1-2s');
+  });
+
+  it('shows the rule of each recent run: a rejection, a warning, or none', () => {
+    const run = (id: string, westgardRule: LabQcEvent['westgardRule'], passed: boolean) =>
+      ({
+        id,
+        qcLevel: 'LOW_CONTROL',
+        measuredValue: 4.25,
+        recordedAt: `2026-04-0${id}T10:00:00`,
+        passed,
+        westgardRule,
+      }) as LabQcEvent;
+    mockLabService.getQcEventsByDefinition.and.returnValue(
+      of([run('1', '1_2S', true), run('2', '2_2S', false), run('3', null, true)]),
+    );
+    component.toggleChart('def-1');
+    fixture.detectChanges();
+
+    const cells = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('[data-testid="qc-run-rule"]'),
+    ).map((cell) => cell.textContent!.trim());
+    // Newest first.
+    expect(cells).toEqual(['—', 'LAB_QC.RUNS.RULE_REJECTS', 'LAB_QC.RUNS.RULE_WARNING']);
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('[data-testid="qc-rules-hint"]'),
+    ).not.toBeNull();
+  });
+
   // ── r63 D2304: recording QC runs and the director's targets ──
 
   describe('QC entry (r63 D2304)', () => {
@@ -287,6 +327,22 @@ describe('LabQcDashboardComponent', () => {
       expect(
         techFixture.nativeElement.querySelector('[data-testid="qc-record-open"]'),
       ).not.toBeNull();
+    });
+
+    it('r96: without the lab-quality capability the dashboard is read; no run is recorded', () => {
+      spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+      activeRoles = ['ROLE_SUPER_ADMIN'];
+      const closed = TestBed.createComponent(LabQcDashboardComponent);
+      closed.detectChanges();
+      const reader = closed.componentInstance;
+      expect(reader.canRecord()).toBeFalse();
+      expect(closed.nativeElement.querySelector('[data-testid="qc-record-open"]')).toBeNull();
+      reader.openRecordForm();
+      closed.detectChanges();
+      expect(reader.showRecordForm()).toBeFalse();
+      expect(closed.nativeElement.querySelector('[data-testid="qc-record-form"]')).toBeNull();
+      reader.recordRun();
+      expect(lab.recordQcEvent).not.toHaveBeenCalled();
     });
 
     it('records a rejected run with its lot, sending the target mean as the expected value', () => {

@@ -22,6 +22,7 @@ import {
   PatientTrackerEvent,
 } from '../services/patient-tracker-ws.service';
 import { expectEmptySubmitRefusal } from '../testing/form-refusal-behaviour';
+import { typeNotANumber, typeNumber } from './witness-picker/witness-picker.testing';
 import { fieldControlFor } from '../shared/forms/server-field-errors';
 
 describe('NurseStationComponent — two-tier polling', () => {
@@ -563,7 +564,7 @@ describe('NurseStationComponent — two-tier polling', () => {
     // New York for an arrival stamped 2026-10-24T15:33:17 (UTC, no zone).
     // On a workstation outside UTC this fails without `serverTime`; the
     // zone-independent check is scripts/lib/server-time.test.mjs.
-    it('shows the triage card arrival time in the reader zone (D777/D784)', () => {
+    it('shows the triage card arrival time on the hospital clock (D777/D784, r96)', () => {
       const salif = {
         id: 'e9',
         patientName: 'Salif K',
@@ -583,7 +584,7 @@ describe('NurseStationComponent — two-tier polling', () => {
         '[data-testid="awaiting-triage"] .workboard-card-meta',
       );
       expect(card?.textContent?.replace(/\s+/g, ' ')).toContain(
-        formatDate('2026-10-24T15:33:17Z', 'shortTime', 'en-US').replace(/\s+/g, ' '),
+        formatDate('2026-10-24T15:33:17Z', 'shortTime', 'en-US', '+0000').replace(/\s+/g, ' '),
       );
     });
 
@@ -1682,11 +1683,60 @@ describe('NurseStationComponent — two-tier polling', () => {
       expect(toastSpy.error).toHaveBeenCalledWith('NURSE.WITNESS.REQUIRED');
 
       component.witnessUserId.set('u-witness');
+      // QA R97-28: picked is not witnessed; the dose waits for the witness's own confirmation.
+      component.confirmHoldRefuse();
+      expect(nurseServiceSpy.administerMedication).not.toHaveBeenCalled();
+      expect(toastSpy.error).toHaveBeenCalledWith('NURSE.WITNESS.CONFIRM_REQUIRED');
+
+      component.witnessConfirmed.set(true);
+      component.doseWaste.set({ quantityDrawn: 1, wasteQuantity: 0.5, invalid: false });
       component.confirmHoldRefuse();
       expect(nurseServiceSpy.administerMedication).toHaveBeenCalledWith('rx-mor', {
         status: 'GIVEN',
         overrideReason: 'Pas de scanner au chevet',
         witnessUserId: 'u-witness',
+        quantityDrawn: 1,
+        wasteQuantity: 0.5,
+      });
+    });
+
+    /** Review of #1638: "1e" in a quantity field blocks the dose; it is not sent as nothing stated, nor as zero. */
+    it('a quantity that is not a number blocks the station Give until it is corrected', () => {
+      nurseServiceSpy.administerMedication.and.returnValue(of({} as any));
+      // The first render loads the ward; the dose under test is set after it.
+      fixture.detectChanges();
+      component.medications.set([
+        { id: 'rx-mor', medication: 'Morphine', controlledSubstance: true } as any,
+      ]);
+      component.administerMedication('rx-mor');
+      component.reasonText.set('Pas de scanner au chevet');
+      component.witnessUserId.set('u-witness');
+      component.witnessConfirmed.set(true);
+      fixture.detectChanges();
+      const host = fixture.nativeElement as HTMLElement;
+      // The reason is typed in its field, as the nurse does (the model reaches the field a tick later).
+      const reason = host.querySelector('#mar-reason-input') as HTMLTextAreaElement;
+      reason.value = 'Pas de scanner au chevet';
+      reason.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      const drawn = host.querySelector('[data-testid="witness-drawn"]') as HTMLInputElement;
+      const confirm = host.querySelector('button.modal-confirm') as HTMLButtonElement;
+
+      typeNotANumber(drawn);
+      fixture.detectChanges();
+      expect(component.wasteNotANumber()).toBeTrue();
+      confirm.click();
+      fixture.detectChanges();
+      expect(nurseServiceSpy.administerMedication).not.toHaveBeenCalled();
+
+      typeNumber(drawn, '1');
+      fixture.detectChanges();
+      confirm.click();
+      expect(nurseServiceSpy.administerMedication).toHaveBeenCalledWith('rx-mor', {
+        status: 'GIVEN',
+        overrideReason: 'Pas de scanner au chevet',
+        witnessUserId: 'u-witness',
+        quantityDrawn: 1,
       });
     });
 
@@ -1724,6 +1774,7 @@ describe('NurseStationComponent — two-tier polling', () => {
       component.administerMedication('rx-mor');
       component.reasonText.set('Pas de scanner au chevet');
       component.witnessUserId.set('u-witness');
+      component.witnessConfirmed.set(true);
       component.confirmHoldRefuse();
 
       expect(component.reasonPrompt()).withContext('the Give prompt stays open').not.toBeNull();
@@ -1767,6 +1818,7 @@ describe('NurseStationComponent — two-tier polling', () => {
       component.administerMedication('rx-mor');
       component.reasonText.set('Pas de scanner au chevet');
       component.witnessUserId.set('u-witness');
+      component.witnessConfirmed.set(true);
       component.confirmHoldRefuse();
       expect(component.earlyDose()).not.toBeNull();
       component.confirmEarlyDose('ok');
@@ -1920,7 +1972,7 @@ describe('NurseStationComponent — two-tier polling', () => {
 
   // QA D622: the admission time is stored as UTC wall clock; the pending
   // admissions row must show that instant in the user's zone.
-  it('shows the admission time in the user zone (D622)', () => {
+  it('shows the admission time on the hospital clock (D622, r96)', () => {
     nurseServiceSpy.getPendingAdmissions.and.returnValue(
       of([
         {
@@ -1934,7 +1986,8 @@ describe('NurseStationComponent — two-tier polling', () => {
     fixture.detectChanges();
     component.activeSection.set('admissions');
     fixture.detectChanges();
-    const expected = displayDate(new Date(Date.UTC(2026, 9, 23, 2, 30)), 'en-US');
+    // r96 (PR1/T3): the hospital's clock (UTC+0 by default), whatever the reader's zone.
+    const expected = displayDate('2026-10-23T02:30:00Z', 'en-US');
     const cells = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('td')).map(
       (td) => td.textContent?.trim(),
     );

@@ -1,4 +1,18 @@
 {
+  "LOGIN_CHOICES": {
+    "STAFF": "Las cuentas del personal ya pueden acceder con correo electrónico o teléfono.",
+    "TITLE": "Opciones de acceso",
+    "EMAIL": "Acceder también con mi correo electrónico",
+    "PHONE": "Acceder también con mi número de teléfono",
+    "HELP": "Desactivado por defecto. Solo puedes activar un contacto verificado que ninguna otra cuenta utilice. Verifícalo y activa la opción personalmente.",
+    "MISSING": "Añade primero un contacto a tu cuenta.",
+    "SHARED": "Otra cuenta utiliza este contacto. No puede usarse para acceder.",
+    "UNVERIFIED": "Verifica este contacto antes de activar el acceso.",
+    "VERIFY_EMAIL": "Verificar mi correo electrónico",
+    "VERIFY_PHONE": "Verificar mi número de teléfono",
+    "CODE": "Código de verificación",
+    "FAILED": "No se pudo guardar el cambio. Actualiza e inténtalo de nuevo."
+  },
   "R82_PHARMACY_LANE": {
     "CLAIMS": {
       "EXPORT_UNAVAILABLE_EMPTY": "Ninguna solicitud que exportar para este estado."
@@ -209,6 +223,7 @@
     "TITLE": "Acceso denegado"
   },
   "LABOR": {
+    "OBSERVATION_OVERDUE": "Sin observaciones en el partograma durante más de 4 horas (umbral provisional).",
     "PARTOGRAPH_SCROLL_HINT": "Desplácese horizontalmente para ver todas las observaciones, incluidas las notas.",
     "ACTION_LINE": "Línea de acción",
     "ACTIVE_EPISODE": "Trabajo de parto en curso",
@@ -255,7 +270,7 @@
     "INFANT_SEX": "Sexo",
     "LATENT_PHASE": "Fase latente",
     "MINOR_SAFEGUARDING": "Paciente menor (menos de {{years}} años al ingreso): situación de protección por revisar. Regla provisional.",
-    "WARD_MINOR": "Paciente menor (menos de {{years}} años): protección por revisar",
+    "WARD_MINOR": "Paciente menor (menos de {{years}} años al ingreso): protección por revisar",
     "LATE_ENTRY": "Registro tardío",
     "LIQUOR": "Líquido amniótico",
     "LIQUOR_ABSENT": "Ausente",
@@ -1315,6 +1330,7 @@
     }
   },
   "CHART_REVIEW": {
+    "WITHHELD_EXPLANATION": "Valor reservado al personal clínico autorizado.",
     "ARIA_LABEL": "Visor de revisión clínica con pestañas",
     "TABS_ARIA": "Secciones de la revisión clínica",
     "TAB_LABEL": "Revisión clínica",
@@ -1571,6 +1587,10 @@
     "TOAST_RELEASE_FAILED": "The refill could not be released."
   },
   "ADMISSIONS": {
+    "CREATED_BED_UNCONFIRMED": "Admisi\u00f3n guardada. No se pudo confirmar la asignaci\u00f3n de cama; compruebe la admisi\u00f3n antes de reintentar.",
+    "BED_OPTIONAL": "Sin cama seleccionada (opcional)",
+    "CREATED_WITHOUT_BED": "Admisi\u00f3n guardada sin cama. Asigne una cama desde la lista de admisiones.",
+    "INVALID_HOSPITAL_TIME": "Esta fecha y hora no es válida en la zona horaria del hospital. Elija otra hora.",
     "ROOM_BED_HELD_HINT": "La habitación sigue a la cama de esta estancia. Para trasladar al paciente, asigne otra cama o solicite un traslado.",
     "SET_AT_ADMISSION_HINT": "El paciente, el establecimiento, el clínico que admite, el tipo y la hora de admisión constituyen el registro de la admisión: no se modifican una vez admitido el paciente.",
     "ACUITY": "Gravedad",
@@ -1670,6 +1690,7 @@
     "OLDEST_FIRST": "Ingresos más antiguos",
     "CLEAR_FILTERS": "Borrar filtros",
     "RESULT_COUNT": "{{count}} ingresos coincidentes",
+    "RESULT_COUNT_ONE": "{{count}} ingreso coincidente",
     "RESULT_RANGE": "{{start}}–{{end}} de {{total}} ingresos",
     "ROWS_PER_PAGE": "Filas por página",
     "PAGE_OF": "Página {{page}} de {{total}}",
@@ -1850,6 +1871,7 @@
     "RESCHEDULE_FAILED": "Error al reprogramar la cita",
     "RESCHEDULE_NOTES_PLACEHOLDER": "Motivo de reprogramación…",
     "RESTORE_TO_SCHEDULED": "Restaurar a programada",
+    "NEEDS_REVIEW": "Pendiente de revisión",
     "SCHEDULED": "Programada",
     "SCHEDULE_FIRST": "Programe su primera cita.",
     "SCHEDULE_NEW_SUBTITLE": "Programar una nueva cita",
@@ -2058,6 +2080,7 @@
       "SESSION_REVOKED_SECOND_FACTOR": "Sesión terminada: su verificación en dos pasos ya no era válida (todos sus tokens revocados)",
       "PASSWORD_REUSE_REJECTED": "Cambio de contraseña rechazado: coincide con una contraseña reciente",
       "PASSWORD_RESET_COMPLETED": "Restablecimiento de contraseña completado",
+      "SIGN_IN_PHONE_FROM_PATIENT_RECORD": "Teléfono de acceso actualizado desde el expediente del paciente",
       "PASSWORD_RESET_LINK_SMS": "Enlace de restablecimiento de contraseña enviado por SMS",
       "PASSWORD_RESET_LINK": "Enlace de restablecimiento de contraseña enviado",
       "SMS_TRANSPORT_UNCONFIRMED": "Envío de SMS sin confirmar",
@@ -2143,6 +2166,8 @@
       "IMPERSONATION_ENDED": "Sesión de soporte como {{user}} finalizada",
       "USER_ACTION_REFUSED": "Rechazo de {{action}} del usuario: el autor no puede administrar esta cuenta",
       "USER_REGISTRATION_REFUSED": "Registro de usuario rechazado: el autor no puede conceder estos roles",
+      "OWN_EMAIL_VERIFIED": "Dirección de correo propia verificada",
+      "OWN_LOGIN_CHOICES_UPDATED": "Opciones de acceso propias actualizadas: correo {{email}}, teléfono {{phone}}",
       "OWN_EMAIL_CHANGED": "Dirección de correo propia modificada",
       "OWN_EMAIL_REQUESTED": "Cambio de correo solicitado: se envió un código a la nueva dirección",
       "OWN_EMAIL_TAKEN_ANSWERED": "Cambio de correo solicitado a la dirección de otra cuenta: tratado como una solicitud y se avisó al titular de esa cuenta",
@@ -2193,6 +2218,7 @@
       "ENCOUNTER_CANCELLED_WITH_ADMISSION": "Encuentro cerrado: la hospitalización {{admission}} fue cancelada (estaba {{previous}})",
       "ENCOUNTER_DISCHARGE_COMPLETED": "Consulta cerrada en el alta del ingreso {{admission}} (estaba {{previous}})",
       "ENCOUNTER_ADMISSION_COMPLETED": "Consulta cerrada al ingreso {{admission}} (estaba {{previous}})",
+      "CONSULTATION_FEE_NOT_REPEATED": "Consulta no facturada de nuevo en el ingreso {{admission}}: ya facturada en la visita {{visit}}",
       "CHECKED_IN": "Paciente registrado para la cita {{appointment}}; consulta {{encounter}} abierta como llegada. {{identity}} {{insurance}}",
       "REFERRAL_TRANSITION": "Derivación – {{step}}: {{from}} → {{to}}",
       "REFERRAL_CREATED": "Derivación – {{step}} → {{to}}",
@@ -2353,6 +2379,7 @@
       "PRE_AUTHORISATION_ON_LINE": "Número de autorización previa registrado en la línea {{line}} de la factura {{invoice}}",
       "PRE_AUTHORISATION_COPIED": "Número de autorización previa copiado de la solicitud {{order}} a {{count}} línea(s) de factura",
       "PACS_SETTINGS_CHANGED": "Configuración de conexión PACS modificada",
+      "IDENTIFIER_STORAGE_CONVERSION": "Conversión del almacenamiento de identificadores",
       "ENCRYPTION_KEYS_RE_ENCRYPTED": "Recifrado de los valores almacenados con la clave de cifrado activa. Total movido: {{count}}",
       "IDENTIFIER_INDEXES_REBUILT": "Reconstrucción de los índices de identificadores con la clave de índice activa. Filas indexadas: {{count}}",
       "IMAGING_STUDY_VIEWED": "Estudio de imagen abierto en el visor ({{count}} imágenes)",
@@ -2428,7 +2455,9 @@
       "INVENTORY_ITEM_DEACTIVATED_REASON": "Stock item deactivated with {{quantity}} on hand. Reason: {{reason}}",
       "INVENTORY_ITEM_DEACTIVATED": "Stock item deactivated with {{quantity}} on hand",
       "INSURER_CLAIM_EVENT": "{{what}}: {{id}}",
-      "PHARMACY_CLAIM_CREDIT_CLEARED": "Abono de reclamación de farmacia saldado con el asegurador: {{amount}} {{currency}}"
+      "PHARMACY_CLAIM_CREDIT_CLEARED": "Abono de reclamación de farmacia saldado con el asegurador: {{amount}} {{currency}}",
+      "SELF_PAY_DECLARED": "Paciente declarado sin seguro en recepción: paga por sí mismo su atención en este hospital",
+      "SELF_PAY_WITHDRAWN": "Declaración «sin seguro» retirada en recepción"
     },
     "SCOPE_REFUSAL": {
       "NOT_PERMITTED": "ningún rol activo en este hospital",
@@ -2770,6 +2799,7 @@
   },
   "BILLING": {
     "ADJUSTMENTS": "Descuentos, exenciones y notas de crédito",
+    "ADD_ADJUSTMENT": "Añadir un descuento o una nota de crédito",
     "ADJUSTMENT_AMOUNT": "Importe (F CFA)",
     "ADJUSTMENT_AMOUNT_HINT": "Déjelo vacío para acreditar todo lo que queda en la línea.",
     "ADJUSTMENT_FAILED": "No se pudo guardar el ajuste.",
@@ -2829,6 +2859,7 @@
     "HOSPITAL_NAME": "Nombre del hospital",
     "HOSPITAL_NAME_PLACEHOLDER": "Nombre del hospital",
     "INVOICE": "Factura",
+    "ISSUE_DRAFT": "Emitir factura",
     "INVOICE_DATE": "Fecha de factura",
     "INVOICE_NUM": "Número de factura",
     "LOADING": "Cargando facturas...",
@@ -2846,6 +2877,7 @@
     "OUTSTANDING": "Pendiente",
     "OUTSTANDING_COUNT": "Pendientes de pago",
     "OVERDUE": "Vencida",
+    "OVERDUE_INCLUDED": "Vencidas (incluidas en «{{tab}}»)",
     "PAID": "Pagada",
     "PATIENT_EMAIL": "Correo del paciente",
     "PAYMENT_AMOUNT": "Importe",
@@ -3086,6 +3118,7 @@
         "CONCURRENT_ERROR": "Someone else has just created this code (or link) in the price list: nothing was applied. Check the file again."
       },
       "LINK_RETIRED": "This test has no active version any more: this price no longer applies. Link it to the current test.",
+      "LINK_AWAITING_VALIDATION": "Examen en proceso de validación: este precio se aplicará en cuanto se active.",
       "UNIT_PRICE_COLUMN": "Precio unitario"
     },
     "REFUNDS": {
@@ -3406,7 +3439,13 @@
     "HOURS": "{{hours}} h {{minutes}} min",
     "DAYS": "{{days}} d {{hours}} h"
   },
+  "TIME_ZONE_NOTE": {
+    "PLATFORM": "Horas mostradas en la hora de la plataforma ({{zone}})",
+    "HOSPITAL": "Horas del establecimiento ({{zone}})"
+  },
   "COMMON": {
+    "ACTIONS_NEED_HOSPITAL_ROLE": "Solo lectura. Estas acciones requieren un rol que las autorice, asignado en este hospital.",
+    "NAME_WORD_PREFIX_HINT": "Para buscar por nombre, escriba el comienzo de cualquiera de sus palabras.",
     "VALUE_WITHHELD": "No mostrado",
     "ACTION": "Acción",
     "ACTIONS": "Acciones",
@@ -3425,6 +3464,7 @@
     "CLEAR": "Borrar",
     "CLEAR_ALL": "Borrar todo",
     "CLEAR_ALL_FILTERS": "Borrar todos los filtros",
+    "CLEAR_FILTERS": "Borrar filtros",
     "CLEAR_SEARCH": "Borrar búsqueda",
     "CLOSE": "Cerrar",
     "CLOSE_DETAIL_PANEL": "Cerrar panel de detalles",
@@ -3511,6 +3551,8 @@
     "MINUTES_SHORT": "{{count}} min",
     "COPYRIGHT_FOOTER": "© {{year}} e-Keneya — Sistema de gestión hospitalaria",
     "PATIENT_PICKER_NO_MATCH": "Ningún paciente coincide con esta búsqueda.",
+    "PATIENT_SEARCH_HELP": "Escriba el comienzo de un nombre (al menos 3 letras, o un nombre corto completo como «Ki»), en cualquier orden. Un número de teléfono o una dirección de correo electrónico se escribe completo.",
+    "PATIENT_SEARCH_REFINE": "Demasiados pacientes coinciden con esta búsqueda para mostrarlos todos. Escriba más letras del nombre, o busque por el número de teléfono, la fecha de nacimiento o el n.º de expediente.",
     "MISSING_REQUIRED_FIELDS": "Faltan campos obligatorios: {{fields}}",
     "REMOVE_FILTER": "Quitar el filtro",
     "SHOW_DETAILS": "Mostrar u ocultar los detalles",
@@ -3725,6 +3767,9 @@
     "IMAGING": "Imagenología",
     "IMAGING_MODULE": "Módulo de imagenología",
     "IMAGING_MODULE_DESC": "Vea los estudios de imagen pendientes y envíe informes radiológicos.",
+    "IMAGING_TECH_LOADING": "Cargando estudios de imagen…",
+    "IMAGING_TECH_ERROR": "No se pudieron cargar los estudios. Inténtelo de nuevo.",
+    "IMAGING_TECH_EMPTY": "No hay estudios de imagen pendientes.",
     "IMAGING_WORKLIST": "Lista de trabajo de imagenología",
     "INBOX": "Bandeja de entrada",
     "INBOX_CLEAR": "Bandeja vacía",
@@ -3798,11 +3843,15 @@
     "OVERDUE_INVOICES": "Facturas vencidas",
     "PASSED": "Aprobado",
     "PATIENTS_TODAY": "Pacientes de hoy",
+    "APPOINTMENTS_AND_TRIAGE": "Citas de hoy y pacientes pendientes de triaje",
     "PATIENT_FLOW": "Flujo de pacientes",
     "PATIENT_FLOW_EMERGENCY": "Urgencias",
     "PATIENT_FLOW_INPATIENT": "Hospitalizado",
     "PATIENT_FLOW_OUTPATIENT": "Ambulatorio",
     "PATIENT_LOOKUP": "Búsqueda de pacientes",
+    "WALK_INS": "Pacientes sin cita pendientes de triaje",
+    "APPOINTMENTS_ERROR": "No se pudieron cargar las citas.",
+    "WALK_INS_ERROR": "No se pudieron cargar los pacientes sin cita.",
     "PATIENT_SCHEDULE": "Agenda de pacientes",
     "PAYMENT_METHODS_30D": "Métodos de pago (30 d)",
     "PENDING": "Pendiente",
@@ -4594,6 +4643,7 @@
     "CAPTION_PLACEHOLDER": "p. ej. Vista frontal, lóbulo superior derecho",
     "TYPES_HINT": "JPEG, PNG, WebP o PDF, 10 MB como máximo por archivo.",
     "UPLOADING": "Enviando {{name}}",
+    "UPLOADED": "Imagen enviada.",
     "ERROR_TYPE": "Este tipo de archivo no se acepta: solo JPEG, PNG, WebP o PDF.",
     "ERROR_EMPTY": "Este archivo está vacío.",
     "ERROR_SIZE": "Este archivo supera {{max}}.",
@@ -4842,6 +4892,13 @@
     "VISIBLE_IMAGES": "Imágenes consultables: {{count}}"
   },
   "LAB": {
+    "MULTI": {
+      "DISMISS_OUTCOME": "Ocultar advertencia",
+      "ADDITIONAL": "Pruebas adicionales",
+      "EXPLAIN": "Cada prueba crea una solicitud independiente. Se comprueban los duplicados de cada prueba.",
+      "CREATED": "Solicitudes creadas: {{count}}.",
+      "PARTIAL_OR_UNKNOWN": "Solicitudes confirmadas: {{count}}. Es posible que se haya creado otra; consulte la lista antes de reintentar."
+    },
     "SPECIMEN_SCROLL_HINT": "Desplácese horizontalmente para ver el estado de la muestra y todas las acciones.",
     "EXISTING_SPECIMENS": "Esta solicitud ya tiene {{count}} muestra(s). Compruebe la lista antes de recoger otra.",
     "DUPLICATE": {
@@ -5067,6 +5124,8 @@
     "STAFF_COUNT_OTHER": "{{count}} miembros del personal"
   },
   "LAB_TEST_CONFIG": {
+    "QUALITATIVE_CHOICES": "Opciones de resultado cualitativo",
+    "QUALITATIVE_CHOICES_HINT": "Una opci\u00f3n por l\u00ednea. Los cambios se revisan con la definici\u00f3n de la prueba.",
     "PLATFORM_DEFINITION": "Común a todos los establecimientos",
     "APPROVAL_NEXT_STEP": "Continuar en la cola de aprobación del laboratorio",
     "COMPONENT_RANGES": "{{components}} componentes · {{ranges}} rangos",
@@ -5212,6 +5271,7 @@
     "RANGE_COUNT_OTHER": "{{count}} intervalos"
   },
   "LAB_RESULTS": {
+    "SELECT_QUALITATIVE_RESULT": "Seleccionar un resultado",
     "SAVE_CORRECTION": "Guardar corrección",
     "QUOTED_READ_BACK_VALUE": "«{{value}}»",
     "ALL_AGES": "Todas las edades",
@@ -5349,11 +5409,13 @@
     "RELEASED_LIST": "Resultados validados"
   },
   "LAB_RELEASE": {
+    "READ_ONLY_CAPABILITY": "La validación no está disponible con su acceso actual o en este hospital.",
     "FLAG_ABNORMAL": "Anormal",
     "TITLE": "Lista de validación",
     "SUBTITLE": "Resultados pendientes de validación por el laboratorio",
     "AWAITING_COUNT": "{{count}} pendientes de validación",
-    "TABLE_CAPTION": "Resultados pendientes de validación, por fecha de resultado ascendente",
+    "STAT_WAITING": "Resultado STAT pendiente desde hace más de una hora (umbral provisional)",
+    "TABLE_CAPTION": "Resultados pendientes de validación, en cada página: críticos primero, luego por prioridad (inmediata, urgente, rutinaria) y fecha de resultado ascendente",
     "COL_PATIENT": "Paciente",
     "COL_TEST": "Prueba",
     "COL_VALUE": "Valor",
@@ -5457,7 +5519,10 @@
     "SHOW_INACTIVE": "Mostrar los instrumentos desactivados",
     "REACTIVATE": "Reactivar",
     "REACTIVATED": "Instrumento reactivado.",
-    "REACTIVATE_ERROR": "La reactivación falló."
+    "REACTIVATE_ERROR": "La reactivación falló.",
+    "CALIBRATION_OVERDUE": "Calibración atrasada",
+    "CALIBRATION_OVERDUE_BANNER": "La calibración de al menos un instrumento en servicio está atrasada. Los resultados pueden seguir registrándose; planifique la calibración y regístrela aquí.",
+    "CALIBRATION_OVERDUE_DETAIL": "La calibración de este instrumento está atrasada. Registre la calibración realizada y planifique la siguiente."
   },
   "LAB_OUTBOX": {
     "ORDERING_HOSPITAL": "Hospital solicitante",
@@ -5507,6 +5572,9 @@
     "SUMMARY_QUEUED": "Queued",
     "SUMMARY_WAITING": "Why it is waiting",
     "WAITING_TRANSPORT_OFF": "Outbound transport is disabled on the server.",
+    "WAIT_AGE": "En espera desde hace {{age}}",
+    "WAIT_HOURS": "{{hours}} h {{minutes}} min",
+    "WAIT_DAYS": "{{days}} d {{hours}} h",
     "WAITING_LAST_ERROR": "Last error: {{error}}",
     "WAITING_NEXT_ATTEMPT": "Waiting for the next send attempt.",
     "UNPARSEABLE": "This message could not be read; the raw text is shown below.",
@@ -5606,6 +5674,26 @@
     "VERIFYING": "Verificando…"
   },
   "LOGIN": {
+    "REMEMBER_SHORT": "Recordarme",
+    "BRAND_HEADLINE": "La gestión sencilla de los establecimientos de salud",
+    "BRAND_LEAD": "Hospitales, clínicas, centros de salud, farmacias y laboratorios: una sola herramienta para recepción, atención, farmacia, laboratorio y facturación.",
+    "BRAND_B1_TITLE": "Historia clínica completa",
+    "BRAND_B1_TEXT": "Consultas, recetas, exámenes y resultados en un solo lugar",
+    "BRAND_B2_TITLE": "Farmacia, laboratorio e imagen",
+    "BRAND_B2_TEXT": "Existencias, muestras e informes en tiempo real",
+    "BRAND_B3_TITLE": "Facturación y seguros",
+    "BRAND_B3_TEXT": "Caja, pago a terceros y reembolsos sin reintroducir datos",
+    "BRAND_COMPANY": "BITNEST TECH SARL",
+    "STORE_APPLE": "Descargar en el App Store",
+    "STORE_GOOGLE": "Disponible en Google Play",
+    "STORE_SOON": "Próximamente en",
+    "STORE_DOWNLOAD_ON": "Descargar en el",
+    "STORE_AVAILABLE_ON": "Disponible en",
+    "SUPPORT_HELP": "¿Necesita ayuda?",
+    "HELP_TOGGLE": "¿Necesitas ayuda para iniciar sesión?",
+    "COPYRIGHT_COMPANY": "© {{year}} e-Keneya — BITNEST TECH SARL",
+    "LANGUAGE_NAV": "Idioma",
+    "IDENTIFIER": "Nombre de usuario, correo electrónico o teléfono",
     "BOOTSTRAP_SUBTITLE": "Cree su cuenta de superadministrador para comenzar",
     "BOOTSTRAP_TITLE": "Configuración inicial",
     "CONFIRM_PASSWORD": "Confirmar contraseña",
@@ -6204,7 +6292,13 @@
       "HINT": "Estupefaciente: un segundo enfermero, matrona o médico del centro es testigo de la administración.",
       "NONE": "Ningún otro profesional activo del centro puede ser testigo.",
       "LOAD_FAILED": "No se pudo cargar la lista de testigos.",
-      "REQUIRED": "Elija al testigo de esta administración de estupefaciente."
+      "REQUIRED": "Elija al testigo de esta administración de estupefaciente.",
+      "CONFIRM_HINT": "El testigo lo introduce él mismo, aquí. Sin su confirmación, la dosis no se registra.",
+      "CONFIRM_REQUIRED": "El testigo debe confirmar: introduce su propia contraseña o el código de su aplicación de autenticación bajo su nombre.",
+      "DRAWN_LABEL": "Cantidad extraída (ampollas, comprimidos…)",
+      "WASTE_LABEL": "Cantidad desechada",
+      "WASTE_HINT": "Opcional. En la unidad entregada por la farmacia: para media ampolla administrada, indique 1 extraída y 0,5 desechada. Lo desechado se registra con el testigo y figura en el registro de estupefacientes.",
+      "QUANTITY_INVALID": "Introduzca un número, por ejemplo 1 o 0,5."
     },
     "PAIN_SCORE": "Dolor (0-10)",
     "MAR_REASON_LABEL": "Motivo",
@@ -6525,6 +6619,19 @@
     "HOSPITAL_SELECTED": "Hospital seleccionado",
     "ACTOR_HELP": "La decisión se registra con su cuenta autenticada. Seleccionar un hospital no cambia su identidad de actuación."
   },
+  "ACCOUNT_LINK": {
+    "OPENED_ELSEWHERE_HINT": "Si recibió este enlace por SMS, ábralo directamente en su teléfono tocando el enlace del mensaje: copiado o abierto desde un ordenador sincronizado, puede llegar incompleto. Si no, solicite un nuevo enlace.",
+    "REQUEST_NEW_LINK": "Solicitar un nuevo enlace"
+  },
+  "PASSWORD_RULES": {
+    "TITLE": "Su contraseña debe:",
+    "MIN_LENGTH": "tener al menos {{min}} caracteres",
+    "NOT_COMMON": "no ser una contraseña muy común",
+    "NOT_IDENTITY": "no basarse en su nombre, su usuario, su correo electrónico o su número de teléfono",
+    "NOT_RECENT": "no ser una de sus 5 últimas contraseñas",
+    "MET": "regla cumplida",
+    "NOT_MET": "regla aún no cumplida"
+  },
   "PATIENTS": {
     "DECEASED": "Fallecido",
     "DECEASED_ON": "Fallecido el {{date}}",
@@ -6593,6 +6700,12 @@
     "EDIT_FAILED": "No se pudieron guardar los datos del paciente.",
     "EDIT_REQUIRED_MISSING": "El nombre, el apellido, el sexo y el teléfono son obligatorios.",
     "EDIT_SAVED": "Datos del paciente actualizados.",
+    "EDIT_SAVED_ACCOUNT_PHONE": "Datos del paciente actualizados. Los códigos de activación y los enlaces de restablecimiento se envían ahora al nuevo número.",
+    "ACCOUNT_PHONE_KEPT_TAKEN": "El expediente se ha guardado, pero otra cuenta ya utiliza este número: la cuenta de acceso de este paciente conserva su número anterior, y los códigos de activación y los enlaces de restablecimiento siguen enviándose allí.",
+    "ACCOUNT_PHONE_KEPT_STAFF": "El expediente se ha guardado. Este paciente accede con una cuenta del personal: su teléfono lo cambia un administrador, en la propia cuenta.",
+    "ACCOUNT_PHONE_KEPT": "El expediente se ha guardado, pero este número no puede usarse para acceder: la cuenta de acceso del paciente conserva su número anterior.",
+    "ACCOUNT_PHONE_KEPT_ACTIVE": "El expediente se ha guardado. La cuenta de acceso del paciente ya está activada y conserva su número: el paciente confirma el nuevo número en sus propios ajustes (con un código), o un administrador actualiza la cuenta.",
+    "ACCOUNT_PHONE_KEPT_OWN": "El expediente se ha guardado. La cuenta de acceso del paciente no sigue el número del expediente (tiene el suyo, o ninguno) y queda como está: un administrador puede cambiarlo en la propia cuenta.",
     "EMAIL": "Correo",
     "EMAIL_OPTIONAL_HINT": "La mayoría de los pacientes se registran solo con un número de teléfono",
     "EMERGENCY_CONTACT": "Contacto de emergencia",
@@ -6811,6 +6924,13 @@
     "STANDARD_ACCESS": "Se aplican los controles de acceso habituales a este expediente.",
     "MANAGE_ACCESS": "Gestionar accesos",
     "CLINICAL_ESSENTIALS": "Resumen clínico",
+    "ACTIVE_MEDICATIONS": "Medicamentos en curso",
+    "ACTIVE_MEDICATIONS_LOADING": "Cargando los medicamentos en curso…",
+    "ACTIVE_MEDICATIONS_FAILED": "No se pudieron cargar los medicamentos en curso.",
+    "ACTIVE_MEDICATIONS_EMPTY": "Ningún medicamento en curso.",
+    "ACTIVE_MEDICATIONS_START": "Inicio:",
+    "ACTIVE_MEDICATIONS_PARTIAL": "Solo se revisaron las recetas más recientes. Abra la revisión del expediente para ver la lista completa.",
+    "MEDICATION_DOSE": "dosis: {{dose}}",
     "CLINICAL_SUMMARY_HELP": "Las alertas clínicas permanecen visibles arriba. Abra el expediente detallado para revisar la atención documentada.",
     "RECORD_ACTIONS": "Más acciones",
     "NEWS_NOT_VALIDATED_OBSTETRIC": "no validado en el embarazo / posparto: vea las alertas de maternidad",
@@ -8487,6 +8607,7 @@
         "SCHEDULED": "Programada"
       },
       "NOTIFICATION_TYPE": {
+        "MFA_BACKUP_USED": "Código de respaldo MFA usado",
         "ADMIN_MESSAGE": "Mensaje de la administración",
         "ANNOUNCEMENT": "Anuncio",
         "APPOINTMENT_REMINDER": "Recordatorio de cita",
@@ -8650,7 +8771,8 @@
         "EMERGENCY": "Emergencia",
         "TRAINING": "Formación",
         "UNPAID": "Permiso sin sueldo",
-        "OTHER": "Otro"
+        "OTHER": "Otro",
+        "ABSENCE": "Ausencia"
       },
       "EMPLOYMENT_TYPE": {
         "FULL_TIME": "Tiempo completo",
@@ -8772,7 +8894,9 @@
         "SALE": "Counter sale",
         "QUARANTINE": "Cuarentena",
         "WARD_DRAW": "Retirada de la unidad",
-        "DESTRUCTION": "Destrucción"
+        "DESTRUCTION": "Destrucción",
+        "CONVERSION": "Conversión de envase",
+        "ADMINISTRATION_WASTE": "Desechado en la administración"
       },
       "INVOICE_ITEM_CATEGORY": {
         "SERVICE": "Servicio",
@@ -9277,6 +9401,9 @@
     }
   },
   "PRESCRIPTIONS": {
+    "WITHDRAW_ONLY_NOTICE": "La retirada guarda solo el estado y el motivo; no se guardan los dem\u00e1s cambios.",
+    "QUEUE_DIFFERENCE": "Este total agrupa las recetas firmadas y derivadas. La cola de dispensación usa otros criterios: incluye algunas solicitudes que requieren atención y excluye algunas órdenes de estancias finalizadas.",
+    "WITHDRAWAL_REASON_NOT_RECORDED": "Motivo no registrado",
     "FREQUENCY_UNREADABLE": "Esta redacción no se puede programar: se pedirá a enfermería un motivo en cada dosis después de la primera. Mejor elija un horario de la lista o marque «Si es necesario (PRN)». Si no, confírmela.",
     "FREQUENCY_CONFIRM": "Confirmo esta redacción: enfermería dará un motivo en cada dosis después de la primera. Un horario de la lista, o «Si es necesario (PRN)», se lo evitaría",
     "FREQUENCY_UNREAD_NOTE": "No se lee como un horario: enfermería da un motivo en cada dosis después de la primera.",
@@ -9374,6 +9501,13 @@
     "INSTRUCTIONS": "Instrucciones",
     "LOADING": "Cargando recetas...",
     "MEDICATION": "Medicamento",
+    "CATALOG_SEARCHING": "Buscando en el cat\u00e1logo...",
+    "CATALOG_SEARCH_ERROR": "No se pudo buscar en el cat\u00e1logo. Int\u00e9ntelo de nuevo.",
+    "CATALOG_SEARCH_RESULTS": "Elija un resultado del cat\u00e1logo abajo.",
+    "CATALOG_SEARCH_EMPTY": "No hay resultados en el cat\u00e1logo.",
+    "CATALOG_CHOICES": "Medicamentos del cat\u00e1logo",
+    "CATALOG_OPTION": "Opci\u00f3n {{number}}",
+    "CATALOG_CONTROLLED": "Medicamento controlado",
     "MEDICATION_NAME": "Nombre del medicamento",
     "MEDICATION_PLACEHOLDER": "Ingrese el medicamento...",
     "MRN": "N.º de historia",
@@ -9446,7 +9580,7 @@
     "TAB": {
       "ATTENTION": "Requiere atención",
       "DRAFT": "Borradores",
-      "IN_PHARMACY": "En farmacia",
+      "IN_PHARMACY": "Firmadas / en dispensación",
       "DISPENSED": "Dispensadas",
       "CLOSED": "Cerradas"
     },
@@ -9513,6 +9647,10 @@
       "FAILED": "No se pudo confirmar su identidad. La receta no está firmada."
     },
     "DOSE_REVIEW": {
+      "SIGN_RECORDED": "Revisi\u00f3n de dosis registrada",
+      "SIGN_RECORDED_AT": "Revisi\u00f3n registrada el",
+      "SIGN_ORIGINAL_WARNING": "Advertencia cl\u00ednica original:",
+
       "DUE": "Se requiere revisión de dosis por un farmacéutico o un médico",
       "ACTION": "Registrar la revisión de dosis",
       "TITLE": "Registrar la revisión de dosis pediátrica",
@@ -10056,6 +10194,10 @@
     "WALKIN_FAILED": "Error al crear la consulta sin cita",
     "WALKIN_SUBTITLE": "Registrar un paciente sin cita",
     "WALKIN_TITLE": "Paciente sin cita",
+    "WALKIN_SHOW_ALL_SERVICES": "Mostrar todos los servicios, incluidos los de urgencias",
+    "WALKIN_ALL_SERVICES_HINT": "Se muestran todos los servicios, incluidos los no clínicos. Elija el servicio asistencial adecuado.",
+    "WALKIN_SELECTED_SERVICE_HINT": "El servicio seleccionado no aparece en la lista de profesionales. Compruebe que sea el servicio asistencial adecuado.",
+    "WALKIN_SELECTED_SERVICE": "Servicio seleccionado",
     "WALKIN_VALIDATION_ERROR": "Seleccione un paciente, un profesional y compruebe que hay un hospital activo",
     "WALK_IN": "Registro sin cita",
     "WALK_INS": "Sin cita",
@@ -10590,6 +10732,7 @@
     "RESIZE_SIDEBAR_HINT": "Arrastre o use las flechas para cambiar el ancho. Haga doble clic para restablecerlo."
   },
   "SIGNATURES": {
+    "SOURCE_EXPLANATION": "Este registro cuenta las firmas registradas en este módulo. Las firmas de recetas y resultados pueden constar en sus propios registros.",
     "ALGORITHM": "Algoritmo",
     "ALL_REPORT_TYPES": "Todos los tipos de informe",
     "ALL_STATUSES": "Todos los estados",
@@ -11129,6 +11272,8 @@
     "LOAD_FAILED": "El tablero de pacientes no está disponible. Reintente.",
     "STALE_BOARD": "No se pudo actualizar. Se muestra el último tablero cargado y puede estar desactualizado.",
     "DURATION_HM": "{{hours}} h {{minutes}} min",
+    "DURATION_DH": "{{days}} d {{hours}} h",
+    "VISIT_NEEDS_REVIEW": "Pendiente de revisión: consulta abierta desde hace más de 24 horas (umbral provisional)",
     "DURATION_M": "{{minutes}} min",
     "TITLE": "Tablero de seguimiento de pacientes",
     "PATIENTS_COUNT": "pacientes",
@@ -11832,6 +11977,12 @@
     "REGISTER_LOAD_FAILED": "No se pudo cargar el registro.",
     "REGISTER_NO_DRUGS": "Esta farmacia no tiene ningún estupefaciente.",
     "REGISTER_NO_MOVEMENT": "Ningún movimiento en este periodo.",
+    "REGISTER_UNATTRIBUTED_TITLE": "Desechado en la administración, sin lote atribuido",
+    "REGISTER_UNATTRIBUTED_HINT": "Cantidades desechadas en el servicio para las que no se pudo identificar un lote único (ninguna dispensación aquí, o dispensaciones de varios lotes). No modifican ningún saldo; concílielas con el servicio.",
+    "REGISTER_COL_DRAWN": "Extraído",
+    "REGISTER_COL_GIVEN": "Administrado",
+    "REGISTER_COL_DISCARDED": "Desechado",
+    "REGISTER_COL_GIVEN_BY": "Administrado por",
     "REGISTER_ON_SHELF": "En estante ahora",
     "REGISTER_OPENING": "Saldo inicial",
     "REGISTER_FILE_STEM": "registro-estupefacientes",
@@ -11923,6 +12074,7 @@
     "LEDGER_REASON_RECEIPT_LOT": "Recepción: lote {{lot}}",
     "LEDGER_REASON_RECEIPT": "Recepción",
     "LEDGER_REASON_DISPENSE": "Dispensación de una receta",
+    "LEDGER_REASON_ADMINISTRATION_WASTE": "Desechado en la administración (extraído {{drawn}}, administrado {{given}})",
     "LEDGER_REASON_DISPENSE_CANCELLED": "Dispensación anulada: unidades recuperadas",
     "LEDGER_REASON_PREPARED_CANCELLED": "Preparación anulada: stock repuesto",
     "LEDGER_REASON_RETURN": "Devolución, ref. {{ref}}",
@@ -11981,7 +12133,7 @@
     "ADJUSTMENT_SIGN_HINT": "Una cantidad negativa retira existencias (baja); una positiva las añade.",
     "WITNESS": "Testigo",
     "SELECT_WITNESS_OPTION": "Seleccione al colega que presencia este movimiento",
-    "NO_WITNESS_HINT": "Ningún otro farmacéutico, responsable de almacén o administrador está asignado a este hospital.",
+    "NO_WITNESS_HINT": "Ningún otro farmacéutico, verificador de farmacia, responsable de almacén, enfermero, matrona o médico está asignado a este hospital. Un administrador no puede ser testigo de un medicamento controlado.",
     "WITNESS_REQUIRED": "Una sustancia controlada solo se mueve ante un testigo: elija uno.",
     "WITNESSED_BY": "testigo: {{name}}",
     "TYPE": "Tipo",
@@ -12005,7 +12157,7 @@
     "WITNESS_CONFIRM_CONFIRMED": "Testigo confirmado: {{name}} (válido hasta las {{time}})",
     "WITNESS_CONFIRM_FAILED": "No se pudo verificar la confirmación del testigo. Inténtelo de nuevo.",
     "WITNESS_CONFIRM_UNAVAILABLE": "Este testigo no puede confirmar aquí: su cuenta no tiene contraseña local ni aplicación de autenticación. Elija otro testigo.",
-    "WITNESS_CONFIRM_FALLBACK_HINT": "Se propone al administrador del hospital porque ningún otro farmacéutico, verificador o jefe de almacén puede ser testigo.",
+    "WITNESS_CONFIRM_FALLBACK_HINT": "Se propone a un enfermero, una matrona o un médico porque ningún otro farmacéutico, verificador o jefe de almacén puede ser testigo.",
     "MARK_READY": "Marcar lista para recoger",
     "READY_FOR_COLLECTION": "Lista para recoger",
     "READY_SINCE": "Lista desde el {{date}}",
@@ -12486,7 +12638,11 @@
       "FLAG": "SD flag",
       "DECISION": "Decision",
       "ACCEPTED": "Accepted",
-      "REJECTED": "Rejected"
+      "REJECTED": "Rejected",
+      "RULE": "Regla de Westgard",
+      "RULE_REJECTS": "{{rule}} (serie rechazada)",
+      "RULE_WARNING": "{{rule}} (advertencia)",
+      "RULES_HINT": "Reglas de Westgard: 1-3s, un control más allá de 3 DE; 2-2s, dos controles consecutivos más allá de 2 DE del mismo lado; R-4s, los dos niveles de una misma serie separados por más de 4 DE; 4-1s, cuatro controles consecutivos más allá de 1 DE del mismo lado. Cada una rechaza la serie. 1-2s, un control más allá de 2 DE, es una advertencia."
     }
   },
   "LAB_APPROVAL": {
@@ -14181,6 +14337,7 @@
   },
   "FLUID_BALANCE": {
     "TAB": "I/E",
+    "TAB_FULL": "Ingresos / egresos",
     "TAB_TITLE": "Ingresos y egresos de líquidos con totales y balance por ventana",
     "LOADING": "Cargando el balance hídrico…",
     "LOAD_FAILED": "No se pudo cargar el balance hídrico",
@@ -14340,7 +14497,11 @@
     "CANCEL": "Cancelar",
     "CLOSE": "Cerrar",
     "REMOVE": "Quitar",
-    "SUBTITLE": "Consulte los cultivos y sus resultados. Abra un informe para leerlo. La edición depende de sus permisos."
+    "SUBTITLE": "Consulte los cultivos y sus resultados. Abra un informe para leerlo. La edición depende de sus permisos.",
+    "FINALIZE_NEEDS_OUTCOME": "Este informe aún no puede finalizarse: el resultado de crecimiento sigue pendiente. Guarde «Sin crecimiento», o un crecimiento con al menos un organismo identificado.",
+    "FINALIZE_NEEDS_ORGANISM": "Este informe aún no puede finalizarse: un cultivo con crecimiento debe indicar al menos un organismo.",
+    "FINAL_WITHOUT_OUTCOME": "Este informe se finalizó sin un resultado de crecimiento completo. Corríjalo, con un motivo, para registrar su resultado.",
+    "FINAL_WITHOUT_OUTCOME_SHORT": "Sin resultado de crecimiento"
   },
   "PATIENT_PHOTO": {
     "EDIT": "Editar la foto del paciente",
@@ -15139,8 +15300,8 @@
     "PERINATAL_TYPE": "Tipo",
     "PERINATAL_TYPE_HINT": "Un mortinato nunca nació vivo, por lo que mortinato y muerte neonatal son categorías distintas. Las muertes neonatales tardías quedan fuera del total perinatal de la OMS.",
     "AUTOPSY": "Autopsia solicitada",
-    "RECORD_HINT": "Registrar un fallecimiento marca al paciente como fallecido, rechaza la atención nueva y cierra sus hospitalizaciones y consultas abiertas, sus citas futuras y sus recordatorios. Solo un administrador del hospital puede corregir un fallecimiento registrado en el paciente equivocado, marcándolo como introducido por error, y lo que cerró sigue cerrado.",
-    "RECORD_CONFIRM": "Registrar un fallecimiento cierra las hospitalizaciones y consultas abiertas de este paciente, cancela sus citas y recordatorios futuros y rechaza la atención nueva. Solo un administrador del hospital puede corregirlo, y lo que cerró sigue cerrado. ¿Continuar?",
+    "RECORD_HINT": "Registrar un fallecimiento marca al paciente como fallecido, rechaza la atención nueva y cierra sus hospitalizaciones y consultas abiertas, sus citas futuras y sus recordatorios. Solo un médico del hospital, o el clínico que certificó el fallecimiento, puede corregir un fallecimiento registrado en el paciente equivocado, marcándolo como introducido por error, y lo que cerró sigue cerrado.",
+    "RECORD_CONFIRM": "Registrar un fallecimiento cierra las hospitalizaciones y consultas abiertas de este paciente, cancela sus citas y recordatorios futuros y rechaza la atención nueva. Solo un médico del hospital, o el clínico que lo certificó, puede corregirlo, y lo que cerró sigue cerrado. ¿Continuar?",
     "CLOSURE_TITLE": "Defunción registrada. Se cerró lo siguiente:",
     "CLOSURE_ADMISSIONS_ONE": "{{count}} ingreso cerrado",
     "CLOSURE_ADMISSIONS_OTHER": "{{count}} ingresos cerrados",
@@ -15798,6 +15959,8 @@
     }
   },
   "PHARMACY_CLAIMS": {
+    "REJECTION_REASON": "Motivo: {{reason}}",
+    "REJECTION_REASON_MISSING": "Motivo no registrado",
     "TITLE": "Solicitudes de reembolso (SMU / Seguro)",
     "STATUS_FILTER": "Estado:",
     "ALL": "Todos",
@@ -16066,6 +16229,8 @@
     "UNIT": "Indique la unidad (comprimidos, ml…).",
     "VERIFY_FIELDS": "Complete primero el paciente, el medicamento, la dosis y la vía.",
     "VERIFY_FIRST": "Verifique primero los cinco correctos.",
+    "WITNESS_CONFIRM": "El testigo debe confirmar él mismo (su contraseña o el código de su aplicación de autenticación).",
+    "WITNESS_QUANTITY": "la cantidad extraída o desechada no es un número",
     "WITNESS": "Elija el testigo (un segundo profesional de este establecimiento)."
   },
   "INLINE_FORM": {
@@ -16469,6 +16634,10 @@
     "SEARCH_EXACT_TOGGLE": "Buscar solo por identificador nacional único (UI)"
   },
   "PATIENT_NOTIFICATIONS": {
+    "UNSPECIFIED_REASON": "Motivo no registrado",
+    "SKIPPED_REASONS": "Motivos de las notificaciones no enviadas",
+    "SHOW_SKIPPED": "Mostrar notificaciones no enviadas",
+    "VERIFY_CONTACT": "Verificar los datos de contacto del paciente",
     "TITLE": "Notificaciones a pacientes",
     "SUBTITLE": "SMS y correos enviados a sus pacientes: citas, resultados, farmacia y facturas. Los envíos fallidos pueden reintentarse. «No enviado» porque el paciente desactivó el canal refleja su elección.",
     "FILTER_STATUS": "Estado",
@@ -16801,7 +16970,7 @@
   },
   "FISCAL_NOTICE": {
     "NOT_CERTIFIED": "Documento de gestión: no equivale a una factura certificada (FEC). La factura certificada la emite la caja del establecimiento.",
-    "MANAGEMENT_DOCUMENT": "Documento de gestión"
+    "MANAGEMENT_DOCUMENT": "Documento de gestión — adscripción fiscal no registrada: consulte el estado de certificación con el establecimiento."
   },
   "PHARMACY_MONEY": {
     "HANDOVER": {
@@ -16810,7 +16979,7 @@
       "CHARGE": "Amount",
       "PAID": "Paid",
       "CLAIMED": "Covered (insurance)",
-      "DUE": "Still due",
+      "DUE": "Pendiente de pago por el paciente",
       "STATUS": {
         "NO_CHARGE": "Dispensación gratuita: nada que cobrar.",
         "PAID": "Paid.",
@@ -17428,7 +17597,7 @@
       "CHOOSE_ORGANISATION": "Elegir una organización",
       "CURRENT": "Plan en curso:",
       "CURRENT_DETAIL": "{{seats}} licencias, facturación {{period}}, desde el {{since}}",
-      "NO_PLAN": "Esta organización no tiene ningún plan en curso.",
+      "NO_PLAN": "Sin plan activo — acceso completo a todos los módulos.",
       "PLAN": "Plan",
       "CHOOSE_PLAN": "Elegir un plan",
       "SEATS": "Licencias de usuario",
@@ -17496,7 +17665,10 @@
     "NAV_LABEL": "Información legal",
     "PRIVACY": "Política de privacidad",
     "NOTICE": "Aviso legal",
-    "TERMS": "Condiciones de uso"
+    "TERMS": "Condiciones de uso",
+    "PRIVACY_SHORT": "Privacidad",
+    "NOTICE_SHORT": "Aviso legal",
+    "TERMS_SHORT": "Condiciones"
   },
   "CARD_SORT": {
     "GROUP": "Ordenar la lista",
@@ -17742,6 +17914,7 @@
       "CORRECT_SEND_DATE": "Corregir la fecha de envío",
       "SEND_DATE_NEW": "Fecha de envío correcta",
       "SEND_DATE_REASON": "Motivo de la corrección",
+      "SEND_DATE_BEFORE_CARE": "Enviado el {{sent}}, antes de la última atención reclamada ({{care}}): la antigüedad de este crédito está sobrestimada. Corrija la fecha de envío.",
       "SEND_DATE_HELP": "Solo cambia la fecha: el número y los importes siguen siendo los enviados. La antigüedad de lo que debe el pagador se cuenta desde la nueva fecha, que no puede ser anterior al final del periodo ni a la atención, ni posterior a la primera respuesta del pagador.",
       "SEND_DATE_CONFIRM": "¿Corregir la fecha de envío del bordereau {{number}} al {{date}}?",
       "SEND_DATE_SAVED": "Fecha de envío corregida.",
@@ -18202,6 +18375,7 @@
     "ACKNOWLEDGED": "confirmada"
   },
   "STOCK_COUNT": {
+    "NEEDS_REVIEW": "Pendiente de revisión: recuento pendiente desde hace más de 7 días (umbral provisional)",
     "TITLE": "Physical stock count",
     "SUBTITLE": "Count the stock of a store, have a second person confirm each variance, and reconcile the balances.",
     "STORE": "Store",
@@ -18442,8 +18616,8 @@
   },
   "R82_PHARMACY": {
     "HANDOVER": {
-      "SHARES": "Parte de la aseguradora: {{insurer}}. Parte del paciente: {{patient}} (pendiente de cobro: {{patientDue}}).",
-      "INSURER_TO_CLAIM": "La parte de la aseguradora aún no se ha reclamado: cree y envíe la solicitud de reembolso. El paciente solo paga su parte."
+      "SHARES": "Parte de la aseguradora: {{insurer}} (a cargo de la aseguradora, no del paciente). Parte del paciente: {{patient}}.",
+      "INSURER_TO_CLAIM": "La parte de la aseguradora aún no se ha reclamado. El medicamento puede entregarse cuando el paciente haya pagado su parte; la solicitud de cobertura se crea como borrador en la entrega (o ahora, a continuación) y luego se envía a la aseguradora desde «Reclamaciones de farmacia»."
     },
     "CHECKOUT": {
       "PATIENT_SHARE_OPTION": "parte del paciente {{patient}} (de {{charge}})",
@@ -18518,5 +18692,41 @@
     "COLUMNS_CAPTION": "Columnas donde se encontró algo",
     "COLUMN": "Columna",
     "FAILED": "Fallidas"
+  },
+  "R97": {
+    "HANDOVER": {
+      "CREATE_CLAIM": "Crear la solicitud de cobertura",
+      "CLAIM_CREATED": "Solicitud de cobertura creada para la parte de la aseguradora. Envíela desde «Reclamaciones de farmacia».",
+      "CLAIM_FAILED": "No se pudo crear la solicitud de cobertura."
+    },
+    "STOCK": {
+      "CONVERSION_QUANTITY": "{{packs}} → {{units}}",
+      "CONVERSION_REASON": "{{pack}} = {{content}}. Existencias sin cambios, contadas en otra unidad. Motivo: {{reason}}",
+      "RECON_CONVERTED": "Convertido hoy: {{pack}} = {{content}}. Todas las cifras están en «{{unit}}»."
+    },
+    "SELF_PAY": {
+      "LABEL": "Quién paga",
+      "CHIP": "Sin seguro (paga por sí mismo)",
+      "HINT": "Si el paciente no tiene seguro y paga él mismo su atención, regístrelo: dejará de contarse entre los problemas de seguro.",
+      "DECLARE": "Registrar: sin seguro (paga por sí mismo)",
+      "WITHDRAW": "Retirar el registro «sin seguro»",
+      "DECLARED": "Registrado: el paciente no tiene seguro y paga él mismo su atención.",
+      "WITHDRAWN": "Registro «sin seguro» retirado.",
+      "FAILED": "No se pudo guardar el registro.",
+      "CHECKIN": "Sin seguro (paga por sí mismo): el paciente paga toda la factura."
+    },
+    "ENCOUNTER": {
+      "TRIAGE_TITLE": "Triaje y signos vitales",
+      "TRIAGED_AT": "Hora del triaje",
+      "NOT_TRIAGED": "Esta consulta aún no ha pasado por triaje.",
+      "VITALS_TITLE": "Signos vitales de esta consulta",
+      "NO_VITALS": "No se registraron signos vitales durante esta consulta.",
+      "RECORDED_BY": "registrado por {{name}}",
+      "RECORDER_UNKNOWN": "autor no registrado",
+      "MORE_VITALS": "Mediciones anteriores en el expediente del paciente: {{count}}.",
+      "PRESCRIBE": "Recetar para esta consulta",
+      "ORDER_LAB": "Solicitar análisis para esta consulta",
+      "ORDER_IMAGING": "Solicitar imagen para esta consulta"
+    }
   }
 }

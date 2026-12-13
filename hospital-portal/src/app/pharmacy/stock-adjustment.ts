@@ -1,3 +1,4 @@
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { PharmacyEyebrowComponent } from '../shared/pharmacy-eyebrow/pharmacy-eyebrow.component';
 import { AuthService } from '../auth/auth.service';
 import { HospitalOfPipe } from '../shared/hospital-names/hospital-of.pipe';
@@ -83,7 +84,11 @@ type TxType =
   | 'QUARANTINE'
   | 'DESTRUCTION'
   // QA D2681 (r82): a nurse's draw from a ward store.
-  | 'WARD_DRAW';
+  | 'WARD_DRAW'
+  // QA R97-35: a pack conversion (no stock moves; never typed on this form).
+  | 'CONVERSION'
+  // QA R97-28: the discarded remainder of a controlled dose (no stock moves; written by the dose).
+  | 'ADMINISTRATION_WASTE';
 
 const ADJUSTMENT_REASON_CODES = [
   'DAMAGE',
@@ -150,6 +155,7 @@ const TYPED_REFUSAL_FIELD: Readonly<Record<string, string>> = {
 
 import { WitnessConfirmComponent } from './witness-confirm/witness-confirm.component';
 import { CatalogFormPipe } from './catalog-label';
+import { inHospitalZone } from '../shared/hospital-clock';
 @Component({
   selector: 'app-stock-adjustment',
   standalone: true,
@@ -181,6 +187,12 @@ export class StockAdjustmentComponent implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  readonly capabilities = inject(ActingCapabilitiesService);
+  /**
+   * Lane K-W12: a platform administrator reads this page; its writes go through a role held at the
+   * hospital (the server gates them with ClinicalActor.actsWithOwnRole), so they are not offered.
+   */
+  readonly readsOnly = () => !this.capabilities.canWrite('stockWrite');
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   pharmacies = signal<PharmacyResponse[]>([]);
@@ -209,6 +221,8 @@ export class StockAdjustmentComponent implements OnInit {
     'QUARANTINE',
     'DESTRUCTION',
     'WARD_DRAW',
+    'CONVERSION',
+    'ADMINISTRATION_WASTE',
   ];
   /**
    * D82: the types this form may record. A dispense leaves stock through the
@@ -324,6 +338,7 @@ export class StockAdjustmentComponent implements OnInit {
   }
 
   openDestroy(line: QuarantineLine): void {
+    if (this.readsOnly()) return;
     this.destroying.set(line);
     this.destroyQuantity = null;
     this.destroyReason = '';
@@ -332,6 +347,7 @@ export class StockAdjustmentComponent implements OnInit {
   }
 
   confirmDestroy(): void {
+    if (this.readsOnly()) return;
     const line = this.destroying();
     if (!line) return;
     const root = this.host.nativeElement;
@@ -434,6 +450,17 @@ export class StockAdjustmentComponent implements OnInit {
 
   /** « −20 comprimés »: the signed quantity with its unit, the unit in the plural when counted so. */
   quantityLabel(tx: StockTransactionResponse): string {
+    // QA R97-35: a pack conversion moves nothing; it reads "100 plaquettes → 1 000 comprimés", never
+    // an adjustment of +900.
+    if (tx.transactionType === 'CONVERSION' && tx.conversionPacks != null && tx.conversionPerPack) {
+      return this.translate.instant('R97.STOCK.CONVERSION_QUANTITY', {
+        packs: countUnit(tx.conversionPacks, tx.conversionPackUnit ?? null),
+        units: countUnit(
+          Number(tx.conversionPacks) * tx.conversionPerPack,
+          tx.conversionUnit ?? null,
+        ),
+      });
+    }
     const signed = this.signedQuantity(tx);
     return `${signed[0]}${countUnit(signed.slice(1), this.unitOf(tx))}`;
   }
@@ -471,6 +498,7 @@ export class StockAdjustmentComponent implements OnInit {
   }
 
   openForm(): void {
+    if (this.readsOnly()) return;
     this.resetTypedForm();
     this.form = this.emptyForm();
     this.itemLots.set([]);
@@ -741,6 +769,7 @@ export class StockAdjustmentComponent implements OnInit {
    * sending to the backend.
    */
   submitForm(): void {
+    if (this.readsOnly()) return;
     // QA D1306 (round 28): every refusal marks its field, not only a toast.
     const root = this.host.nativeElement;
     const blank = blankFields({ txType: this.txType(), txItem: this.form.inventoryItemId }, [
@@ -847,6 +876,7 @@ export class StockAdjustmentComponent implements OnInit {
 
   /** Asks for the refund: a listed reason, then a pharmacist or an administrator approves it. */
   requestRefund(): void {
+    if (!this.capabilities.canWrite('moneyWrite')) return;
     const prompt = this.refundPrompt();
     const reason = this.refundReason.trim();
     const reasonCode = this.refundReasonCode;
@@ -1052,6 +1082,14 @@ export class StockAdjustmentComponent implements OnInit {
    */
   reasonLabel(tx: StockTransactionResponse): string {
     const reason = (tx.reason ?? '').trim();
+    // QA R97-35: a conversion says what it converted, then the reason the person gave.
+    if (tx.transactionType === 'CONVERSION' && tx.conversionPerPack) {
+      return this.translate.instant('R97.STOCK.CONVERSION_REASON', {
+        pack: countUnit(1, tx.conversionPackUnit ?? null),
+        content: countUnit(tx.conversionPerPack, tx.conversionUnit ?? null),
+        reason: reason || '—',
+      });
+    }
     if (!reason) return '—';
     const t = (key: string, params?: Record<string, string>) =>
       this.translate.instant(`PHARMACY.${key}`, params);
@@ -1069,6 +1107,12 @@ export class StockAdjustmentComponent implements OnInit {
     if (m) return t('LEDGER_REASON_RECEIPT_LOT', { lot: m[1] });
     if (/^RECEIPT$/i.test(reason)) return t('LEDGER_REASON_RECEIPT');
     if (/^Dispense for prescription\b/i.test(reason)) return t('LEDGER_REASON_DISPENSE');
+    // QA R97-28: the discarded remainder of a controlled dose (ControlledAdministrationWaste.REASON_PREFIX).
+    m =
+      /^Administration waste for prescription [0-9a-f-]{36}: drawn ([0-9.]+), given ([0-9.]+)$/i.exec(
+        reason,
+      );
+    if (m) return t('LEDGER_REASON_ADMINISTRATION_WASTE', { drawn: m[1], given: m[2] });
     // QA D2681 (r82): a nurse's draw from a ward store (WardStockService.REASON_PREFIX).
     m = /^Ward draw: (.*)$/s.exec(reason);
     if (m) {
@@ -1126,10 +1170,10 @@ export class StockAdjustmentComponent implements OnInit {
     if (!fill) return this.translate.instant('PHARMACY.LEDGER_REASON_RETURN', { ref });
     const [, lot, stamp] = fill;
     // The server's times are zone-less UTC wall times (QA D731): read as UTC
-    // by serverInstant, shown in the reader's zone, as | serverTime does.
+    // by serverInstant, shown in the hospital's zone (r96), as the dateTime pipe does.
     // QA D4195 (r82): the pharmacy screens' one format, "28 oct. 2026, 23:58" (the dateTime pipe's).
     const at = serverInstant(stamp.replace(' ', 'T'));
-    const date = `${new Intl.DateTimeFormat(currentLocale(), { dateStyle: 'medium' }).format(at)}, ${new Intl.DateTimeFormat(currentLocale(), { timeStyle: 'short' }).format(at)}`;
+    const date = `${new Intl.DateTimeFormat(currentLocale(), inHospitalZone({ dateStyle: 'medium' })).format(at)}, ${new Intl.DateTimeFormat(currentLocale(), inHospitalZone({ timeStyle: 'short' })).format(at)}`;
     return lot
       ? this.translate.instant('PHARMACY.LEDGER_REASON_RETURN_FILL', { lot, date })
       : this.translate.instant('PHARMACY.LEDGER_REASON_RETURN_FILL_DATE', { date });
@@ -1139,14 +1183,15 @@ export class StockAdjustmentComponent implements OnInit {
     const q = Number(tx.quantity);
     const magnitude = Math.abs(q);
     if (tx.transactionType === 'ADJUSTMENT') return (q < 0 ? '-' : '+') + magnitude;
-    if (tx.transactionType === 'RECEIPT' || tx.transactionType === 'RETURN') return '+' + magnitude;
+    // QA R97-35: a conversion adds to the count (the ledger's sign), also when its terms cannot be read.
+    if (['RECEIPT', 'RETURN', 'CONVERSION'].includes(tx.transactionType)) return '+' + magnitude;
     return '-' + magnitude;
   }
 
   getTypeClass(type: string): string {
     if (['RECEIPT', 'RETURN'].includes(type)) return 'tx-in';
     if (['QUARANTINE', 'DESTRUCTION'].includes(type)) return 'tx-quarantine';
-    if (['ADJUSTMENT'].includes(type)) return 'tx-neutral';
+    if (['ADJUSTMENT', 'CONVERSION'].includes(type)) return 'tx-neutral';
     return 'tx-out';
   }
 

@@ -72,7 +72,11 @@
       <div>
         <h2>{{ 'ADMISSIONS.PATIENT_LIST' | translate }}</h2>
         <p role="status">
-          {{ 'ADMISSIONS.RESULT_COUNT' | translate: { count: filtered().length } }}
+          {{
+            filtered().length
+              | pluralKey: 'ADMISSIONS.RESULT_COUNT'
+              | translate: { count: filtered().length }
+          }}
         </p>
       </div>
     </div>
@@ -157,7 +161,7 @@
         </select></label
       >
       <button type="button" class="reset-button" (click)="resetFilters()">
-        {{ 'ADMISSIONS.CLEAR_FILTERS' | translate }}
+        {{ 'COMMON.CLEAR_FILTERS' | translate }}
       </button>
     </div>
     @if (!loading() && loadError()) {
@@ -185,7 +189,7 @@
         }
         <p>{{ 'ADMISSIONS.EMPTY_MESSAGE' | translate }}</p>
         <button type="button" class="reset-button" (click)="resetFilters()">
-          {{ 'ADMISSIONS.CLEAR_FILTERS' | translate }}
+          {{ 'COMMON.CLEAR_FILTERS' | translate }}
         </button>
       </div>
     }
@@ -209,9 +213,11 @@
               <th scope="col">{{ 'ADMISSIONS.CHIEF_COMPLAINT' | translate }}</th>
               <th scope="col">{{ 'ADMISSIONS.ADMITTED' | translate }}</th>
               <th scope="col">{{ 'COMMON.STATUS' | translate }}</th>
-              <th scope="col" class="actions-col col-actions">
-                {{ 'COMMON.ACTIONS' | translate }}
-              </th>
+              @if (showActionsColumn()) {
+                <th scope="col" class="actions-col col-actions">
+                  {{ 'COMMON.ACTIONS' | translate }}
+                </th>
+              }
             </tr>
           </thead>
           <tbody>
@@ -267,78 +273,86 @@
                     a.status | enumLabel: 'admissionStatus'
                   }}</span>
                 </td>
-                <td>
-                  <div class="action-group">
-                    @if (a.status === 'ACTIVE') {
-                      @if (canDischarge()) {
-                        <button
-                          [attr.aria-label]="'ADMISSIONS.DISCHARGE' | translate"
-                          class="action-link discharge-link"
-                          (click)="confirmDischarge(a)"
-                          [attr.title]="'ADMISSIONS.DISCHARGE' | translate"
-                        >
-                          <span class="material-symbols-outlined" aria-hidden="true"
-                            >exit_to_app</span
+                <!-- r96: no « Actions » column when no row of the page has an action; a row
+                     with none in a page that has some shows a dash, never an empty cell. -->
+                @if (showActionsColumn()) {
+                  <td>
+                    @if (!hasRowActions(a)) {
+                      <span class="no-action" data-testid="admission-no-action">—</span>
+                    } @else {
+                      <div class="action-group">
+                        @if (a.status === 'ACTIVE') {
+                          @if (canDischarge()) {
+                            <button
+                              [attr.aria-label]="'ADMISSIONS.DISCHARGE' | translate"
+                              class="action-link discharge-link"
+                              (click)="confirmDischarge(a)"
+                              [attr.title]="'ADMISSIONS.DISCHARGE' | translate"
+                            >
+                              <span class="material-symbols-outlined" aria-hidden="true"
+                                >exit_to_app</span
+                              >
+                            </button>
+                          }
+                          @if (canApplyOrderSets()) {
+                            <button
+                              [attr.aria-label]="'ORDER_SETS.OPEN_PICKER' | translate"
+                              class="action-link"
+                              (click)="openOrderSetPicker(a)"
+                              [attr.title]="'ORDER_SETS.OPEN_PICKER' | translate"
+                              data-testid="open-order-set-picker"
+                            >
+                              <span class="material-symbols-outlined" aria-hidden="true"
+                                >playlist_add_check</span
+                              >
+                            </button>
+                          }
+                          @if (canAssignBedFor(a)) {
+                            <button
+                              [attr.aria-label]="'ADMISSIONS.ASSIGN_BED' | translate"
+                              class="action-link"
+                              (click)="openBedAssign(a)"
+                              [attr.title]="'ADMISSIONS.ASSIGN_BED' | translate"
+                              data-testid="open-bed-assign"
+                            >
+                              <span class="material-symbols-outlined" aria-hidden="true">bed</span>
+                            </button>
+                          }
+                          @if (canUnassignBedFor(a)) {
+                            <button
+                              [attr.aria-label]="'ADMISSIONS.UNASSIGN_BED' | translate"
+                              class="action-link"
+                              (click)="openUnassignBed(a)"
+                              [attr.title]="'ADMISSIONS.UNASSIGN_BED' | translate"
+                            >
+                              <span class="material-symbols-outlined" aria-hidden="true"
+                                >remove_circle_outline</span
+                              >
+                            </button>
+                          }
+                        }
+                        @if (canEditAdmission() && isEditable(a)) {
+                          <button
+                            [attr.aria-label]="'COMMON.EDIT' | translate"
+                            class="action-link edit-link"
+                            (click)="openEdit(a)"
                           >
-                        </button>
-                      }
-                      @if (canApplyOrderSets()) {
-                        <button
-                          [attr.aria-label]="'ORDER_SETS.OPEN_PICKER' | translate"
-                          class="action-link"
-                          (click)="openOrderSetPicker(a)"
-                          [attr.title]="'ORDER_SETS.OPEN_PICKER' | translate"
-                          data-testid="open-order-set-picker"
-                        >
-                          <span class="material-symbols-outlined" aria-hidden="true"
-                            >playlist_add_check</span
+                            <span class="material-symbols-outlined" aria-hidden="true">edit</span>
+                          </button>
+                        }
+                        @if (canCancelAdmission() && isCancellable(a)) {
+                          <button
+                            [attr.aria-label]="'ADMISSIONS.CANCEL_ACTION' | translate"
+                            class="action-link delete-link"
+                            (click)="confirmDelete(a)"
                           >
-                        </button>
-                      }
-                      @if (canAssignBedFor(a)) {
-                        <button
-                          [attr.aria-label]="'ADMISSIONS.ASSIGN_BED' | translate"
-                          class="action-link"
-                          (click)="openBedAssign(a)"
-                          [attr.title]="'ADMISSIONS.ASSIGN_BED' | translate"
-                          data-testid="open-bed-assign"
-                        >
-                          <span class="material-symbols-outlined" aria-hidden="true">bed</span>
-                        </button>
-                      }
-                      @if (canUnassignBedFor(a)) {
-                        <button
-                          [attr.aria-label]="'ADMISSIONS.UNASSIGN_BED' | translate"
-                          class="action-link"
-                          (click)="openUnassignBed(a)"
-                          [attr.title]="'ADMISSIONS.UNASSIGN_BED' | translate"
-                        >
-                          <span class="material-symbols-outlined" aria-hidden="true"
-                            >remove_circle_outline</span
-                          >
-                        </button>
-                      }
+                            <span class="material-symbols-outlined" aria-hidden="true">cancel</span>
+                          </button>
+                        }
+                      </div>
                     }
-                    @if (canEditAdmission() && isEditable(a)) {
-                      <button
-                        [attr.aria-label]="'COMMON.EDIT' | translate"
-                        class="action-link edit-link"
-                        (click)="openEdit(a)"
-                      >
-                        <span class="material-symbols-outlined" aria-hidden="true">edit</span>
-                      </button>
-                    }
-                    @if (canCancelAdmission() && isCancellable(a)) {
-                      <button
-                        [attr.aria-label]="'ADMISSIONS.CANCEL_ACTION' | translate"
-                        class="action-link delete-link"
-                        (click)="confirmDelete(a)"
-                      >
-                        <span class="material-symbols-outlined" aria-hidden="true">cancel</span>
-                      </button>
-                    }
-                  </div>
-                </td>
+                  </td>
+                }
               </tr>
             }
           </tbody>
@@ -539,12 +553,13 @@
         <button
           [attr.aria-label]="'COMMON.CLOSE' | translate"
           class="modal-close"
+          [disabled]="saving()"
           (click)="closeModal()"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
       </div>
-      <div class="modal-body">
+      <div class="modal-body" [attr.inert]="saving() ? '' : null">
         @if (editing()) {
           <!-- QA D1672: what the update cannot change is read-only, and says why. -->
           <p class="no-beds-hint" id="adm-set-at-admission">
@@ -667,25 +682,57 @@
               }
             </select>
           </div>
-          <div class="field">
-            <label for="adm-roomBed">{{ 'ADMISSIONS.ROOM_BED' | translate }}</label>
-            <input
-              id="adm-roomBed"
-              maxlength="50"
-              type="text"
-              [(ngModel)]="form.roomBed"
-              [placeholder]="'ADMISSIONS.ROOM_BED_PLACEHOLDER' | translate"
-              [readonly]="editing() && editingHoldsBed()"
-            />
-            @if (editing() && editingHoldsBed()) {
-              <small class="no-beds-hint">{{ 'ADMISSIONS.ROOM_BED_HELD_HINT' | translate }}</small>
-            }
-          </div>
+          @if (editing() || canAssignBed()) {
+            <div class="field">
+              <label for="adm-roomBed">{{ 'ADMISSIONS.ROOM_BED' | translate }}</label>
+              @if (editing()) {
+                <input
+                  id="adm-roomBed"
+                  maxlength="50"
+                  type="text"
+                  [(ngModel)]="form.roomBed"
+                  [placeholder]="'ADMISSIONS.ROOM_BED_PLACEHOLDER' | translate"
+                  [readonly]="editingHoldsBed()"
+                />
+              } @else if (canAssignBed()) {
+                <select
+                  id="adm-roomBed"
+                  [ngModel]="newAdmissionBedId()"
+                  (ngModelChange)="newAdmissionBedId.set($event)"
+                  [disabled]="
+                    !form.hospitalId || newAdmissionBedsLoading() || newAdmissionBedsFailed()
+                  "
+                >
+                  <option value="">{{ 'ADMISSIONS.BED_OPTIONAL' | translate }}</option>
+                  @for (bed of availableNewAdmissionBeds(); track bed.id) {
+                    <option [value]="bed.id">{{ bed.label }}</option>
+                  }
+                </select>
+                @if (newAdmissionBedsFailed()) {
+                  <small role="alert">{{ 'ADMISSIONS.BEDS_LOAD_FAILED' | translate }}</small>
+                  <button type="button" (click)="loadNewAdmissionBeds()">
+                    {{ 'COMMON.RETRY' | translate }}
+                  </button>
+                }
+              }
+              @if (editing() && editingHoldsBed()) {
+                <small class="no-beds-hint">{{
+                  'ADMISSIONS.ROOM_BED_HELD_HINT' | translate
+                }}</small>
+              }
+            </div>
+          }
         </div>
         <div class="form-row">
           <div class="field">
             <label for="adm-type">{{ 'ADMISSIONS.ADMISSION_TYPE' | translate }} *</label>
-            <select id="adm-type" [(ngModel)]="form.admissionType" [disabled]="editing()" required>
+            <select
+              id="adm-type"
+              [(ngModel)]="form.admissionType"
+              (ngModelChange)="newAdmissionBedId.set('')"
+              [disabled]="editing()"
+              required
+            >
               @for (t of formAdmissionTypes(); track t) {
                 <option [value]="t">{{ t | enumLabel: 'admissionType' }}</option>
               }
@@ -707,6 +754,7 @@
               id="adm-dateTime"
               type="datetime-local"
               [(ngModel)]="form.admissionDateTime"
+              (ngModelChange)="markAdmissionTimeEdited()"
               [readonly]="editing()"
               required
             />
@@ -760,7 +808,7 @@
         </div>
       </div>
       <div class="modal-actions">
-        <button class="btn-secondary" (click)="closeModal()">
+        <button class="btn-secondary" [disabled]="saving()" (click)="closeModal()">
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button

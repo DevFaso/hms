@@ -168,6 +168,9 @@ struct ProfileView: View {
                         }
                         if isPasswordSession {
                             Section("security".localized) {
+                                NavigationLink { LoginPreferencesView() } label: {
+                                    Label("login_choices_title".localized, systemImage: "person.badge.key")
+                                }
                                 NavigationLink { AccountEmailChangeView() } label: {
                                     Label("account_email_title".localized, systemImage: "envelope")
                                 }

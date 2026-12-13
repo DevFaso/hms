@@ -34,7 +34,7 @@
       "count": 1,
       "why": "a trend chart's window of the newest results, not a list of results"
     },
-    "hospital-core/src/main/java/com/example/hms/service/PasswordHistoryService.java::server-stream-limit::isPasswordReused:MAX_HISTORY": {
+    "hospital-core/src/main/java/com/example/hms/service/PasswordHistoryService.java::server-stream-limit::amongTheLast:MAX_HISTORY": {
       "count": 1,
       "why": "the password-reuse policy's depth, never shown"
     },

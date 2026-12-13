@@ -62,7 +62,7 @@ public class PatientGuarantorController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize(ROLES)
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','RECEPTIONIST','NURSE','DOCTOR','MIDWIFE')")
     @Operation(summary = "Add a guarantor",
         security = @SecurityRequirement(name = "bearerAuth"))
     public ResponseEntity<GuarantorResponseDTO> add(
@@ -92,7 +92,7 @@ public class PatientGuarantorController {
     }
 
     @PutMapping("/{guarantorId}")
-    @PreAuthorize(ROLES)
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','RECEPTIONIST','NURSE','DOCTOR','MIDWIFE')")
     @Operation(summary = "Update a guarantor",
         security = @SecurityRequirement(name = "bearerAuth"))
     public ResponseEntity<GuarantorResponseDTO> update(
@@ -108,7 +108,7 @@ public class PatientGuarantorController {
     }
 
     @PostMapping("/{guarantorId}/deactivate")
-    @PreAuthorize(ROLES)
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','RECEPTIONIST','NURSE','DOCTOR','MIDWIFE')")
     @Operation(summary = "Deactivate a guarantor (never delete; a reason is required)",
         security = @SecurityRequirement(name = "bearerAuth"))
     public ResponseEntity<GuarantorResponseDTO> deactivate(
@@ -126,7 +126,7 @@ public class PatientGuarantorController {
     }
 
     @PostMapping("/{guarantorId}/reactivate")
-    @PreAuthorize(ROLES)
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','RECEPTIONIST','NURSE','DOCTOR','MIDWIFE')")
     @Operation(summary = "Reactivate a guarantor",
         security = @SecurityRequirement(name = "bearerAuth"))
     public ResponseEntity<GuarantorResponseDTO> reactivate(

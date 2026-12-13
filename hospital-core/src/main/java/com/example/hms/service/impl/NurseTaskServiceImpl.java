@@ -744,6 +744,8 @@ public class NurseTaskServiceImpl implements NurseTaskService {
         String note = request != null ? request.getNote() : null;
         String overrideReason = request != null ? request.getOverrideReason() : null;
         UUID witnessUserId = request != null ? request.getWitnessUserId() : null;
+        java.math.BigDecimal quantityDrawn = request != null ? request.getQuantityDrawn() : null;
+        java.math.BigDecimal wasteQuantity = request != null ? request.getWasteQuantity() : null;
         String earlyDoseReason = request != null ? request.getEarlyDoseReason() : null;
         requireReasonForWithheldDose(marStatus, note);
 
@@ -760,9 +762,12 @@ public class NurseTaskServiceImpl implements NurseTaskService {
             requirePharmacistVerification(rx, marStatus);
             // QA D922: a controlled dose is given with a witness, refused before anything is written.
             User witness = controlledAdministrationWitness.resolve(rx, marStatus, witnessUserId, nurseUserId);
+            // QA R97-28: what was drawn and discarded, recorded only with that confirmed witness.
+            com.example.hms.service.emar.ControlledAdministrationWaste.Stated waste =
+                controlledAdministrationWitness.statedWaste(rx, marStatus, quantityDrawn, wasteQuantity, witness);
             NurseMedicationTaskResponseDTO recorded = persistMarRecord(rx, nurseUserId, hospitalId,
                 new AdministrationOutcome(marStatus, chartNote(note, givenBeforeHold, request), overrideReason, witness, earlyDoseReason,
-                    givenBeforeHold));
+                    givenBeforeHold, waste));
             chartGivenBeforeHold(rx, givenBeforeHold, request);
             return recorded;
         }
@@ -783,6 +788,10 @@ public class NurseTaskServiceImpl implements NurseTaskService {
             // QA D922: a controlled dose is given with a witness, refused before anything is written.
             marRecord.setWitnessUser(controlledAdministrationWitness.resolve(
                 marRecord.getPrescription(), marStatus, witnessUserId, nurseUserId));
+            // QA R97-28: what was drawn and discarded, recorded only with that confirmed witness.
+            com.example.hms.service.emar.ControlledAdministrationWaste.Stated waste =
+                controlledAdministrationWitness.statedWaste(marRecord.getPrescription(), marStatus, quantityDrawn,
+                    wasteQuantity, marRecord.getWitnessUser());
             // QA D1210: never sooner than the minimum interval since the last GIVEN, without a reason.
             String early = requireDoseInterval(marRecord.getPrescription(), marStatus, marRecord.getId(), earlyDoseReason);
             // QA D1563 / Policy 4: never a drug the patient's current allergies stop, unless a prescriber reviewed it.
@@ -798,6 +807,7 @@ public class NurseTaskServiceImpl implements NurseTaskService {
             resolveNurseStaff(nurseUserId, hospitalId).ifPresent(marRecord::setAdministeredByStaff);
             recordOverrideOnAdminister(marRecord, marStatus, overrideReason);
             marRepository.save(marRecord);
+            controlledAdministrationWitness.recordWaste(marRecord, marRecord.getPrescription(), waste, nurseUserId);
             allergyCheck().auditAfterCommit(allergyAck, nurseUserId, hospitalId,
                 marRecord.getPatient() != null ? marRecord.getPatient().getId() : null, marRecord.getId());
             chartGivenBeforeHold(marRecord.getPrescription(), givenBeforeHold, request);
@@ -1862,13 +1872,41 @@ public class NurseTaskServiceImpl implements NurseTaskService {
                         .contains(a.getRole().getCode().toUpperCase(Locale.ROOT))) {
                 continue;
             }
+            // QA R97-28: what this colleague types to confirm, so the picker asks for the right thing.
             byUser.putIfAbsent(user.getId(), new com.example.hms.payload.dto.pharmacy.StockWitnessCandidateDTO(
-                user.getId(), witnessName(user)));
+                user.getId(), witnessName(user), controlledAdministrationWitness.confirmationMethodOf(user), false));
         }
         return byUser.values().stream()
             .sorted(Comparator.comparing(com.example.hms.payload.dto.pharmacy.StockWitnessCandidateDTO::displayName,
                 Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)))
             .toList();
+    }
+
+    /**
+     * QA R97-28: outside any transaction on purpose ({@code NOT_SUPPORTED}), as at the pharmacy. This class
+     * is read-only by default, and a method with no annotation of its own would run in that read-only
+     * transaction: the confirmation row would never be written, and every controlled dose would be refused
+     * as not confirmed. A refused confirmation throws, and the witness's failed attempt (the lockout count,
+     * the audit row) must stay counted: each of those writes commits in its own transaction, and the
+     * confirmation row is one repository save.
+     */
+    @Override
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
+    public com.example.hms.payload.dto.pharmacy.WitnessConfirmationResponseDTO confirmAdministrationWitness(
+        UUID performerUserId, UUID hospitalId, UUID witnessUserId, String secret
+    ) {
+        if (hospitalId == null) {
+            throw new BusinessException("nurse.hospital.required");
+        }
+        User performer = performerUserId == null ? null : userRepository.findById(performerUserId).orElse(null);
+        if (performer == null) {
+            throw new BusinessException("nurse.assignment.unresolvedForAdministration");
+        }
+        com.example.hms.model.pharmacy.StockWitnessConfirmation confirmed =
+            controlledAdministrationWitness.confirmWitness(witnessUserId, secret, performer, hospitalId);
+        User witness = userRepository.findById(confirmed.getWitnessUserId()).orElse(null);
+        return new com.example.hms.payload.dto.pharmacy.WitnessConfirmationResponseDTO(confirmed.getWitnessUserId(),
+            witnessName(witness), confirmed.getMethod(), confirmed.getConfirmedAt(), confirmed.getExpiresAt());
     }
 
     /** QA D922: the witness as the MAR shows it. */
@@ -1944,6 +1982,7 @@ public class NurseTaskServiceImpl implements NurseTaskService {
             marRecord.setScanVerifiedAt(LocalDateTime.now());
         }
         MedicationAdministrationRecord saved = marRepository.save(marRecord);
+        controlledAdministrationWitness.recordWaste(saved, rx, outcome.waste(), nurseUserId);
         allergyCheck().auditAfterCommit(allergyAck, nurseUserId, hospitalId, rx.getPatient().getId(), saved.getId());
 
         log.info("MAR recorded: prescriptionId={}, status={}, fiveRights={}, nurse={}",
@@ -1970,7 +2009,8 @@ public class NurseTaskServiceImpl implements NurseTaskService {
      */
     private record AdministrationOutcome(
         MedicationAdministrationStatus status, String note, String overrideReason, User witness,
-        String earlyDoseReason, LocalDateTime givenBeforeHold) {
+        String earlyDoseReason, LocalDateTime givenBeforeHold,
+        com.example.hms.service.emar.ControlledAdministrationWaste.Stated waste) {
 
         LocalDateTime givenAt() {
             return givenBeforeHold != null ? givenBeforeHold : LocalDateTime.now();
@@ -2003,6 +2043,7 @@ public class NurseTaskServiceImpl implements NurseTaskService {
         resolveNurseStaff(nurseUserId, hospitalId).ifPresent(marRecord::setAdministeredByStaff);
         recordOverrideOnAdminister(marRecord, status, overrideReason);
         MedicationAdministrationRecord saved = marRepository.save(marRecord);
+        controlledAdministrationWitness.recordWaste(saved, rx, outcome.waste(), nurseUserId);
         allergyCheck().auditAfterCommit(allergyAck, nurseUserId, hospitalId, rx.getPatient().getId(), saved.getId());
         return answerAfterDose(NurseMedicationTaskResponseDTO.builder()
             .id(saved.getId())

@@ -8,6 +8,7 @@ import com.example.hms.model.Patient;
 import com.example.hms.payload.dto.AuditEventRequestDTO;
 import com.example.hms.payload.dto.PatientResponseDTO;
 import com.example.hms.repository.PatientRepository;
+import com.example.hms.security.EncryptedIdentifierConverter;
 import com.example.hms.security.PatientNationalUniqueId;
 import com.example.hms.service.empi.PatientNationalUniqueIdAliases;
 import com.example.hms.utility.RoleValidator;
@@ -20,7 +21,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -56,7 +59,7 @@ public class PatientNationalUniqueIdService {
         roles.requireActiveHospitalId();
         if (excludePatientId != null) requirePatient(excludePatientId);
         String hash = PatientNationalUniqueId.fingerprint(input);
-        return hash == null ? new DuplicateWarning(List.of(), false) : duplicates(hash, excludePatientId);
+        return hash == null ? new DuplicateWarning(List.of(), false) : duplicates(input, excludePatientId);
     }
 
     @Transactional(readOnly = true)
@@ -64,7 +67,7 @@ public class PatientNationalUniqueIdService {
         UUID hospitalId = roles.requireActiveHospitalId();
         String hash = PatientNationalUniqueId.fingerprint(input);
         if (hash == null) return List.of();
-        return patients.findByNationalUniqueIdHashInScope(hash).stream()
+        return nationalMatches(input).stream()
             .map(patient -> identityMatch(patient, hospitalId)).toList();
     }
 
@@ -84,7 +87,7 @@ public class PatientNationalUniqueIdService {
         } catch (FieldBusinessException unavailable) {
             return List.of();
         }
-        return hash == null ? List.of() : patients.findByNationalUniqueIdHashInScope(hash);
+        return hash == null ? List.of() : nationalMatches(term);
     }
 
     /** Twelve digits, spaces or dashes between them allowed: what an IU is typed as. */
@@ -138,7 +141,7 @@ public class PatientNationalUniqueIdService {
         if (postgres) entityManager.createNativeQuery("SELECT pg_advisory_xact_lock(732104321)").getSingleResult();
         String hash = PatientNationalUniqueId.fingerprint(canonical);
         String safeReason = null;
-        if (hash != null && duplicates(hash, patient.getId()).duplicate()) {
+        if (hash != null && duplicates(canonical, patient.getId()).duplicate()) {
             if (!allowDuplicate) throw field("patient.iu.duplicateOverrideRequired");
             if (reason == null || reason.isBlank()) throw field("patient.iu.reasonRequired");
             if (reason.length() > 1000) throw field("patient.iu.reasonTooLong");
@@ -157,12 +160,41 @@ public class PatientNationalUniqueIdService {
         recordAudit(patient, hospitalId, change.operation(), change.reason());
     }
 
-    private DuplicateWarning duplicates(String hash, UUID exclude) {
-        List<UUID> ids = patients.findByNationalUniqueIdHashInScope(hash).stream().map(Patient::getId)
+    private DuplicateWarning duplicates(String input, UUID exclude) {
+        List<UUID> ids = nationalMatches(input).stream().map(Patient::getId)
             .filter(id -> !id.equals(exclude)).toList();
         // Only a boolean crosses the unscoped boundary. No foreign entity is loaded.
-        boolean elsewhere = ids.isEmpty() && patients.existsOtherNationalUniqueIdHash(hash, exclude);
+        boolean elsewhere = ids.isEmpty() && patients.existsOtherNationalUniqueIdValue(input, exclude);
         return new DuplicateWarning(ids, elsewhere);
+    }
+
+    private List<Patient> nationalMatches(String input) {
+        String canonical = PatientNationalUniqueId.normalize(input);
+        Map<UUID, Patient> matches = new LinkedHashMap<>();
+        for (String entry : PatientNationalUniqueId.candidates(canonical)) {
+            patients.findByNationalUniqueIdHashInScope(entry).stream()
+                .filter(patient -> canonical.equals(PatientNationalUniqueId.normalize(patient.getNationalUniqueId())))
+                .forEach(patient -> matches.put(patient.getId(), patient));
+        }
+        UUID after = new UUID(0, 0);
+        boolean firstPage = true;
+        var converter = new EncryptedIdentifierConverter();
+        while (true) {
+            var page = patients.findLegacyNationalIdCandidatesInScope(after, firstPage);
+            for (Object[] row : page) {
+                String stored = converter.readSearchCandidate((String) row[1]);
+                if (canonical.equals(PatientNationalUniqueId.normalize(stored))) {
+                    UUID id = UUID.fromString((String) row[0]);
+                    patients.findNationalIdPatientInScope(id).stream()
+                        .filter(patient -> canonical.equals(PatientNationalUniqueId.normalize(patient.getNationalUniqueId())))
+                        .forEach(patient -> matches.put(id, patient));
+                }
+            }
+            if (page.size() < 200) break;
+            after = UUID.fromString((String) page.getLast()[0]);
+            firstPage = false;
+        }
+        return List.copyOf(matches.values());
     }
 
     private Patient requirePatient(UUID id) {

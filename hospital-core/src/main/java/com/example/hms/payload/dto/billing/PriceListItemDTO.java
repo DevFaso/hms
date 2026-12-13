@@ -37,6 +37,8 @@ public class PriceListItemDTO {
     private String linkLabel;
     /** QA D2700: a lab-test link whose test has no active version any more: it prices nothing until relinked. */
     private boolean linkRetired;
+    /** r96 (D-M2): a lab-test link whose test was never activated yet: the price applies on activation. */
+    private boolean linkAwaitingValidation;
     private boolean active;
     private LocalDateTime deactivatedAt;
     private String deactivatedByName;

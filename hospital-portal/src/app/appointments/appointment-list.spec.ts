@@ -8,6 +8,7 @@ import { AppointmentResponse, AppointmentService } from '../services/appointment
 import { HospitalService } from '../services/hospital.service';
 import { PermissionService } from '../core/permission.service';
 import { RoleContextService } from '../core/role-context.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { ToastService } from '../core/toast.service';
 
 function appt(id: string, patientName: string): AppointmentResponse {
@@ -42,6 +43,10 @@ describe('AppointmentListComponent — QA D1322 (round 29): the search asks the 
     await TestBed.configureTestingModule({
       imports: [AppointmentListComponent, TranslateModule.forRoot()],
       providers: [
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideRouter([]),
         { provide: AppointmentService, useValue: { list } },
         {
@@ -79,6 +84,57 @@ describe('AppointmentListComponent — QA D1322 (round 29): the search asks the 
     }
   });
 
+  it('shows the hospital column only when the view covers more than one hospital', () => {
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-testid="appointments-hospital-heading"]')).toBeNull();
+    component.hospitals.set([{ id: 'h1' }, { id: 'h2' }] as never);
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="appointments-hospital-heading"]')).not.toBeNull();
+    expect(host.querySelectorAll('[data-testid="appointments-hospital-cell"]').length).toBe(2);
+    component.hospitals.set([{ id: 'h1' }] as never);
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="appointments-hospital-heading"]')).toBeNull();
+    expect(host.querySelector('[data-testid="appointments-hospital-cell"]')).toBeNull();
+  });
+
+  it('keeps hospital names visible when rows span hospitals but the hospital lookup fails', () => {
+    component.hospitals.set([]);
+    component.appointments.set([
+      appt('a1', 'Patient A'),
+      { ...appt('a2', 'Patient B'), hospitalId: 'h2', hospitalName: 'Clinic B' },
+    ]);
+    component.applyFilter();
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-testid="appointments-hospital-heading"]')).not.toBeNull();
+    expect(host.querySelectorAll('[data-testid="appointments-hospital-cell"]').length).toBe(2);
+  });
+
+  it('shows the hospital column when a server search finds a row at another hospital', fakeAsync(() => {
+    component.hospitals.set([]);
+    list.and.returnValue(
+      of([{ ...appt('a3', 'Other'), hospitalId: 'h2', hospitalName: 'Clinic B' }]),
+    );
+    component.onSearchChange('Other');
+    tick(300);
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="appointments-hospital-heading"]'),
+    ).not.toBeNull();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="appointments-hospital-cell"]')
+        ?.textContent,
+    ).toContain('Clinic B');
+  }));
+
+  it('keeps appointments visible but hides booking when the hospital denies writes', () => {
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+    fixture.detectChanges();
+    expect(component.canCreate).toBeFalse();
+    expect(fixture.nativeElement.querySelector('a[href="/appointments/new"]')).toBeNull();
+    expect(component.filtered().length).toBeGreaterThan(0);
+  });
+
   it('an MRN, phone, e-mail or birth date finds the row through the server search', fakeAsync(() => {
     for (const term of ['CHW1112', '70291801', '14/08/1979', 'awa.kabore@example.test']) {
       list.calls.reset();
@@ -108,6 +164,10 @@ describe('AppointmentListComponent — #1247: the card-mode sort', () => {
     await TestBed.configureTestingModule({
       imports: [AppointmentListComponent, TranslateModule.forRoot()],
       providers: [
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideRouter([]),
         {
           provide: AppointmentService,

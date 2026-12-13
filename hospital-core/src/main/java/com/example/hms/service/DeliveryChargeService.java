@@ -62,6 +62,8 @@ public class DeliveryChargeService {
     private final UserRoleHospitalAssignmentRepository assignmentRepository;
     private final InvoiceNumberAllocator invoiceNumberAllocator;
     private final TariffResolver tariffResolver;
+    /** QA R97-38: the visit of the stay the delivery's labour episode was linked to. */
+    private final com.example.hms.service.maternity.LabourStayLink labourStayLink;
 
     /**
      * Posts the delivery charge. {@code recorderUserId} is the clinician who
@@ -69,9 +71,15 @@ public class DeliveryChargeService {
      * hospital, or under the hospital's billing specialist or administrator
      * when the recorder has none there. Returns the draft invoice, or empty
      * (logged) when nobody at the hospital can own the line.
+     *
+     * <p>QA R97-38: {@code stayAdmissionId} is the labour admission the delivery's episode was linked to
+     * when it was opened or when she was admitted ({@code LabourStayLink}); the invoice is raised on that
+     * stay's visit. Null (an episode with no link) raises it without a visit: the stay is never looked up
+     * by patient and date.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public Optional<BillingInvoice> chargeDelivery(DeliveryRecord delivery, UUID recorderUserId) {
+    public Optional<BillingInvoice> chargeDelivery(DeliveryRecord delivery, UUID recorderUserId,
+                                                   UUID stayAdmissionId) {
         if (delivery == null || delivery.getHospital() == null || delivery.getPatient() == null
                 || recorderUserId == null) {
             return Optional.empty();
@@ -122,6 +130,10 @@ public class DeliveryChargeService {
         BillingInvoice invoice = BillingInvoice.builder()
             .patient(delivery.getPatient())
             .hospital(delivery.getHospital())
+            // QA R97-38: on the visit of her labour stay, when the episode names one.
+            .encounter(labourStayLink.stayEncounterOf(delivery, stayAdmissionId).orElse(null))
+            // Its own invoice beside the stay's visit invoice: checkout still opens that one.
+            .deliveryCharge(Boolean.TRUE)
             .invoiceNumber(invoiceNumberAllocator.next(delivery.getHospital(), today))
             .invoiceDate(today)
             .dueDate(today.plusDays(30))

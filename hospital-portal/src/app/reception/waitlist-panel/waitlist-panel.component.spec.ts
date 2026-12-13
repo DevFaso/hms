@@ -12,6 +12,7 @@ import { StaffService } from '../../services/staff.service';
 import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
 import { of, throwError } from 'rxjs';
+import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
 
 function entry(overrides: Partial<WaitlistEntryResponse> = {}): WaitlistEntryResponse {
   return {
@@ -79,6 +80,11 @@ describe('WaitlistPanelComponent', () => {
     await TestBed.configureTestingModule({
       imports: [WaitlistPanelComponent, TranslateModule.forRoot()],
       providers: [
+        // The hospital's write capabilities are open; these specs test the page's own rules.
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: ReceptionService, useValue: mockReceptionService },
@@ -94,6 +100,42 @@ describe('WaitlistPanelComponent', () => {
     fixture = TestBed.createComponent(WaitlistPanelComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
+  });
+
+  it('r96: without the appointment capability the waiting list is read; nothing is added, offered or closed', () => {
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+    const closed = TestBed.createComponent(WaitlistPanelComponent);
+    closed.detectChanges();
+    const el = closed.nativeElement as HTMLElement;
+    const labels = Array.from(el.querySelectorAll('button')).map((b) => b.textContent ?? '');
+    expect(labels.some((t) => t.includes('RECEPTION.ADD_TO_WAITLIST'))).toBeFalse();
+    expect(el.querySelectorAll('.actions-cell button').length).toBe(0);
+
+    const cmp = closed.componentInstance;
+    const row = { id: 'w1', status: 'OFFERED' } as never;
+    cmp.openAddForm();
+    cmp.openOfferModal(row);
+    cmp.askCloseEntry(row);
+    expect(cmp.showAddForm()).toBeFalse();
+    expect(cmp.offerEntry()).toBeNull();
+    expect(cmp.closing()).toBeNull();
+    cmp.acceptOffer(row);
+    cmp.declineOffer(row);
+    cmp.closeEntry('w1', 'parti');
+    cmp.submitAdd();
+    cmp.submitOffer();
+    expect(mockReceptionService.acceptWaitlistOffer).not.toHaveBeenCalled();
+    expect(mockReceptionService.declineWaitlistOffer).not.toHaveBeenCalled();
+    expect(mockReceptionService.closeWaitlistEntry).not.toHaveBeenCalled();
+  });
+
+  it('r96: with the appointment capability the list keeps its add action', () => {
+    const labels = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('button'),
+    ).map((b) => b.textContent ?? '');
+    expect(labels.some((t) => t.includes('RECEPTION.ADD_TO_WAITLIST'))).toBeTrue();
+    component.openAddForm();
+    expect(component.showAddForm()).toBeTrue();
   });
 
   it('should create', () => {

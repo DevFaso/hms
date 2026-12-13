@@ -1,8 +1,10 @@
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { textMatches } from '../shared/person-search';
+import { appointmentNeedsReview } from '../shared/work-ageing';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import {
   Component,
+  computed,
   inject,
   OnDestroy,
   OnInit,
@@ -22,6 +24,7 @@ import { HospitalService, HospitalResponse } from '../services/hospital.service'
 import { PermissionService } from '../core/permission.service';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
@@ -55,11 +58,13 @@ type SortDir = 'asc' | 'desc';
   styleUrl: './appointment-list.scss',
 })
 export class AppointmentListComponent implements OnInit, OnDestroy {
+  readonly appointmentNeedsReview = appointmentNeedsReview;
   private readonly appointmentService = inject(AppointmentService);
   private readonly hospitalService = inject(HospitalService);
   private readonly permissions = inject(PermissionService);
   private readonly toast = inject(ToastService);
   private readonly roleContext = inject(RoleContextService);
+  private readonly capabilities = inject(ActingCapabilitiesService);
   private readonly translate = inject(TranslateService);
   private readonly destroy$ = new Subject<void>();
   private readonly searchInput$ = new Subject<string>();
@@ -75,7 +80,12 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
   private readonly serverMatches = signal<AppointmentResponse[] | null>(null);
   filtered = signal<AppointmentResponse[]>([]);
   loading = signal(true);
-  canCreate = this.permissions.hasPermission('Create Appointments');
+  get canCreate(): boolean {
+    return (
+      this.capabilities.canWrite('appointmentWrite') &&
+      this.permissions.hasPermission('Create Appointments')
+    );
+  }
 
   /* Filters */
   searchTerm = '';
@@ -107,6 +117,13 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
   currentPage = signal(0);
 
   hospitals = signal<HospitalResponse[]>([]);
+
+  /** The hospital list may fail independently of the appointment search. */
+  readonly showHospitalColumn = computed(() => {
+    if (this.hospitals().length > 1) return true;
+    const rows = [...this.appointments(), ...(this.serverMatches() ?? [])];
+    return new Set(rows.map((row) => row.hospitalId || row.hospitalName).filter(Boolean)).size > 1;
+  });
 
   get activeFilterCount(): number {
     return [this.statusFilter, this.dateFrom, this.dateTo, this.hospitalFilter].filter(Boolean)

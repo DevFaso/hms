@@ -119,6 +119,18 @@ public class OwnEmailChangeService {
      */
     @Transactional(noRollbackFor = BusinessException.class)
     public void requestChange(UUID userId, String currentPassword, String newEmail) {
+        requestChange(userId, currentPassword, newEmail, false);
+    }
+
+    @Transactional(noRollbackFor = BusinessException.class)
+    public void requestVerification(UUID userId, String currentPassword) {
+        requireHolder();
+        User user = userRepository.findById(userId)
+            .orElseThrow(() -> new ResourceNotFoundException("user.notFound", userId));
+        requestChange(userId, currentPassword, user.getEmail(), true);
+    }
+
+    private void requestChange(UUID userId, String currentPassword, String newEmail, boolean allowCurrent) {
         User user = userRepository.findById(userId)
             .orElseThrow(() -> new ResourceNotFoundException("user.notFound", userId));
         EmailChangeRequest state = lockedRowOf(userId);
@@ -151,7 +163,7 @@ public class OwnEmailChangeService {
         if (email == null || email.length() > EmailAddresses.MAX_LENGTH || !EmailAddresses.isDeliverable(email)) {
             throw refusedOn(NEW_EMAIL, userId, "the new address is not a valid email address", "user.update.email.invalid");
         }
-        if (email.equalsIgnoreCase(user.getEmail())) {
+        if (!allowCurrent && email.equalsIgnoreCase(user.getEmail())) {
             throw refusedOn(NEW_EMAIL, userId, "the new address is the current one", "user.email.change.same");
         }
         String addressHash = EmailAddresses.hash(email);
@@ -160,7 +172,7 @@ public class OwnEmailChangeService {
             throw refusedOn(NEW_EMAIL, userId, "too many recent mails to this address", "user.email.change.ratelimited");
         }
 
-        boolean taken = userRepository.existsEmailOnOtherAccount(email, userId);
+        boolean taken = !allowCurrent && userRepository.existsEmailOnOtherAccount(email, userId);
         String code = String.format("%06d", RANDOM.nextInt(1_000_000));
         state.setPendingEmail(email);
         // A taken address gets a code nobody is sent: the change can never be
@@ -191,6 +203,20 @@ public class OwnEmailChangeService {
             emailService::deliversRealEmail));
     }
 
+    /** Verifying a current contact cannot apply a pending request for a different address. */
+    @Transactional(noRollbackFor = BusinessException.class)
+    public void confirmVerification(UUID userId, String code) {
+        requireHolder();
+        User user = userRepository.findById(userId)
+            .orElseThrow(() -> new ResourceNotFoundException("user.notFound", userId));
+        EmailChangeRequest state = requestRepository.findByUserId(userId).orElse(null);
+        if (state == null || state.getPendingEmail() == null || user.getEmail() == null
+                || !state.getPendingEmail().equalsIgnoreCase(user.getEmail())) {
+            throw gone(userId, "the contact changed before verification", "user.email.change.nopending");
+        }
+        confirmChange(userId, code, true);
+    }
+
     /**
      * Step 2: the code sent to the new address. Applies the change and tells
      * the old address. A change that is gone (never requested, expired, or
@@ -199,6 +225,10 @@ public class OwnEmailChangeService {
      */
     @Transactional(noRollbackFor = BusinessException.class)
     public void confirmChange(UUID userId, String code) {
+        confirmChange(userId, code, false);
+    }
+
+    private void confirmChange(UUID userId, String code, boolean verificationOnly) {
         User user = userRepository.findById(userId)
             .orElseThrow(() -> new ResourceNotFoundException("user.notFound", userId));
         EmailChangeRequest state = requestRepository.findByUserId(userId).orElse(null);
@@ -227,21 +257,22 @@ public class OwnEmailChangeService {
         state.clearPendingChange();
         requestRepository.save(state);
         // Checked again: another account may have taken the address since the request.
-        if (userRepository.existsEmailOnOtherAccount(newEmail, userId)) {
+        if (!verificationOnly && userRepository.existsEmailOnOtherAccount(newEmail, userId)) {
             throw refusedOn(NEW_EMAIL, userId, "the new address belongs to another account", "user.update.email.taken");
         }
         try {
-            writes.applyEmail(userId, newEmail);
+            if (verificationOnly) writes.verifyCurrentEmail(userId, newEmail);
+            else writes.applyEmail(userId, newEmail);
         } catch (DataIntegrityViolationException raced) {
             // Taken between the check above and the write: the same answer.
             throw refusedOn(NEW_EMAIL, userId, "the new address belongs to another account", "user.update.email.taken");
         }
 
         String oldEmail = user.getEmail();
-        audit(userId, "Own email address changed", AuditStatus.SUCCESS);
+        audit(userId, verificationOnly ? "Own email address verified" : "Own email address changed", AuditStatus.SUCCESS);
         log.info("🔑 [CHANGE-EMAIL] Email address changed for user={}", userId);
 
-        if (oldEmail != null && !oldEmail.isBlank()) {
+        if (oldEmail != null && !oldEmail.isBlank() && !oldEmail.equalsIgnoreCase(newEmail)) {
             String displayName = UserDisplayUtil.resolveDisplayName(user);
             String masked = ActivationDeliveryTracker.maskEmail(newEmail);
             Locale locale = LocaleContextHolder.getLocale();
@@ -286,6 +317,12 @@ public class OwnEmailChangeService {
             return requestRepository.findByUserId(userId)
                 .orElseThrow(() -> new IllegalStateException("email change row missing after insert"));
         });
+    }
+
+    private static void requireHolder() {
+        if (com.example.hms.security.context.ImpersonationContextHolder.isImpersonating()) {
+            throw new com.example.hms.exception.ClientSafeAccessDeniedException(MessageUtil.resolve("access.denied"));
+        }
     }
 
     private void countPasswordFailure(EmailChangeRequest state, LocalDateTime now) {

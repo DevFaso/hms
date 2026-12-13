@@ -136,6 +136,29 @@ public class NurseTaskController {
         return ResponseEntity.ok(nurseTaskService.listAdministrationWitnessCandidates(self, scopedHospital));
     }
 
+    /**
+     * QA R97-28: the witness of a controlled dose confirms at the bedside, with their own password or
+     * authenticator code, typed on the screen of the colleague giving the dose. Open to whoever may record
+     * a dose; the witness's eligibility (an active nurse, midwife or doctor of the same hospital, never the
+     * caller) and factor are the service's checks.
+     */
+    @PostMapping("/medications/mar/witness-confirmations")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'NURSE','MIDWIFE','DOCTOR')")
+    @Operation(summary = "Confirm the witness of a controlled dose (QA R97-28)")
+    public ResponseEntity<com.example.hms.payload.dto.pharmacy.WitnessConfirmationResponseDTO>
+        confirmAdministrationWitness(
+            @Valid @RequestBody com.example.hms.payload.dto.nurse.AdministrationWitnessConfirmationRequestDTO request,
+            @RequestParam(name = "hospitalId", required = false) UUID hospitalId,
+            Authentication auth
+        ) {
+        authUtils.requireAuth(auth);
+        UUID scopedHospital = ensureHospitalScope(auth, hospitalId);
+        UUID self = authUtils.resolveUserId(auth)
+            .orElseThrow(() -> new BusinessException("nurse.assignment.unresolvedForAdministration"));
+        return ResponseEntity.status(201).body(nurseTaskService.confirmAdministrationWitness(
+            self, scopedHospital, request.getWitnessUserId(), request.getSecret()));
+    }
+
     @PutMapping("/medications/mar/{taskId}/administer")
     @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'NURSE','MIDWIFE','DOCTOR')")
     @Operation(summary = "Record medication administration outcome for a MAR task")

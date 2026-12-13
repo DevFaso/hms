@@ -1,5 +1,6 @@
 import { serverInstant } from './date-utils';
 import { currentLocale } from './i18n/app-locale';
+import { inHospitalZone } from './hospital-clock';
 
 /** The fields of a visit an encounter picker reads. */
 export interface EncounterOptionSource {
@@ -31,9 +32,26 @@ export function encounterOptionLabel(
 ): string {
   const when = e.encounterDate ? serverInstant(e.encounterDate) : null;
   const valid = when !== null && !Number.isNaN(when.getTime());
-  const day = valid ? when.toLocaleDateString(locale) : '';
+  const day = valid ? when.toLocaleDateString(locale, inHospitalZone()) : '';
   const time = valid
-    ? when.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hour12: false })
+    ? when.toLocaleTimeString(
+        locale,
+        inHospitalZone({ hour: '2-digit', minute: '2-digit', hour12: false }),
+      )
     : '';
   return [day, time, e.departmentName, e.staffName].filter((part) => !!part).join(' · ');
+}
+
+/**
+ * QA r97 (R97-05): the visit a link asked for (`?encounterId=`), when the patient's open visits offer it.
+ * A visit that is closed, or another patient's, is not in the list and is not chosen: the order screen then
+ * keeps its own default. Every order screen opened with `?new=1` reads the visit through this function
+ * (`scripts/lib/r97-encounter-order-links.test.mjs`).
+ */
+export function takeRequestedEncounter(
+  requested: string | null | undefined,
+  offered: readonly { readonly id: string }[],
+): string | undefined {
+  if (!requested) return undefined;
+  return offered.some((e) => e.id === requested) ? requested : undefined;
 }

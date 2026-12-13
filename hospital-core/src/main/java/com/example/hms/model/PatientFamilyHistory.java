@@ -65,7 +65,9 @@ public class PatientFamilyHistory extends BaseEntity {
     @Column(name = "relationship_side", length = 50)
     private String relationshipSide; // Maternal, paternal, not applicable
 
-    @Column(name = "relative_name", length = 200)
+    @jakarta.persistence.Convert(converter = com.example.hms.security.EncryptedIdentifierConverter.class)
+    @Column(name = "relative_name", columnDefinition = "TEXT")
+    @jakarta.validation.constraints.Size(max = 200)
     private String relativeName; // Optional: actual name of family member
 
     @Column(name = "relative_gender", length = 20)

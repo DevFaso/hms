@@ -71,6 +71,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 class UserServiceImplTest {
 
     @Mock private UserRepository userRepository;
+    @Mock private PatientPrimaryPhoneService primaryPhone;
     @Mock private RoleRepository roleRepository;
     @Mock private UserRoleRepository userRoleRepository;
     @Mock private UserMapper userMapper;
@@ -102,6 +103,22 @@ class UserServiceImplTest {
 
     @BeforeEach
     void setUp() {
+        // The shared helper, as it behaves for an acceptable password: hashes it and sets it on the account.
+        org.mockito.Mockito.lenient().doAnswer(invocation -> {
+            User holder = invocation.getArgument(1);
+            holder.setPasswordHash(passwordEncoder.encode(invocation.getArgument(2)));
+            return null;
+        }).when(passwordHistoryService).choose(any(), any(), any());
+        org.mockito.Mockito.lenient().doAnswer(invocation -> {
+            User fresh = invocation.getArgument(0);
+            fresh.setPasswordHash(passwordEncoder.encode(invocation.getArgument(1)));
+            return null;
+        }).when(passwordHistoryService).startWith(any(), any());
+        lenient().when(passwordHistoryService.encodeFirst(any(), any(), any())).thenAnswer(invocation -> {
+            com.example.hms.security.PasswordPolicy.require(invocation.getArgument(0),
+                invocation.getArgument(1), (com.example.hms.security.PasswordPolicy.Identity) invocation.getArgument(2));
+            return passwordEncoder.encode(invocation.getArgument(1));
+        });
         // findClinicalById answers as the database does: the stubbed row, when it is a hospital.
         lenient().when(hospitalRepository.findClinicalById(any()))
             .thenAnswer(invocation -> hospitalRepository.findById(invocation.getArgument(0))
@@ -1047,16 +1064,15 @@ class UserServiceImplTest {
             user.setForcePasswordChange(true);
             when(userRepository.findById(userId)).thenReturn(Optional.of(user));
             when(userRepository.existsUsernameOnOtherAccount("awa.traore", userId)).thenReturn(false);
-            when(passwordEncoder.encode("New#Pass2026")).thenReturn("enc");
 
             userService.completeAccountSetup(userId, "awa.traore", "New#Pass2026");
 
             assertThat(user.getUsername()).isEqualTo("awa.traore");
-            assertThat(user.getPasswordHash()).isEqualTo("enc");
             assertThat(user.isForceUsernameChange()).isFalse();
             assertThat(user.isForcePasswordChange()).isFalse();
             verify(userRepository).save(user);
-            verify(passwordHistoryService).recordPassword(userId, "enc");
+            // The one writer of a chosen password: refuses a reused one, sets the hash, remembers it.
+            verify(passwordHistoryService).choose("newPassword", user, "New#Pass2026");
             org.mockito.ArgumentCaptor<AuditEventRequestDTO> audit = org.mockito.ArgumentCaptor.forClass(AuditEventRequestDTO.class);
             verify(auditEventLogService).logEvent(audit.capture());
             assertThat(audit.getValue().getEventType()).isEqualTo(AuditEventType.PASSWORD_CHANGED);
@@ -1126,7 +1142,7 @@ class UserServiceImplTest {
 
             assertThat(user.getUsername()).isEqualTo("awa.traore");
             assertThat(user.isForceUsernameChange()).isFalse();
-            verify(passwordHistoryService, never()).recordPassword(any(), any());
+            verify(passwordHistoryService, never()).choose(any(), any(), any());
         }
     }
 
@@ -1461,6 +1477,51 @@ class UserServiceImplTest {
                     .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
                     .extracting("field").isEqualTo(field);
             verify(userRepository, never()).save(any(User.class));
+        }
+
+        @Test
+        @DisplayName("D-SMS-2: a phone another account holds is refused on its field, and nothing is saved")
+        void aPhoneOnAnotherAccountIsRefusedOnItsField() {
+            org.mockito.Mockito.lenient().when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+            when(userRepository.existsByPhoneNumberInAndIdNot(
+                    org.mockito.ArgumentMatchers.argThat(forms -> forms != null && forms.contains("+22670202020")),
+                    org.mockito.ArgumentMatchers.eq(userId))).thenReturn(true);
+            UpdateUserRequestDTO dto = new UpdateUserRequestDTO();
+            dto.setPhoneNumber("70 20 20 20");
+
+            assertThatThrownBy(() -> userService.updateUser(userId, dto))
+                    .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                    .extracting("field").isEqualTo("phoneNumber");
+            assertThat(user.getPhoneNumber()).isEqualTo("+1-555-0100");
+            verify(userRepository, never()).save(any(User.class));
+            verify(primaryPhone, never()).followAccount(any(), any());
+        }
+
+        @Test
+        @DisplayName("D-SMS-1: a changed account phone takes the linked patient record with it")
+        void aChangedPhoneMovesTheLinkedPatientRecord() {
+            stubHappyPath();
+            UpdateUserRequestDTO dto = new UpdateUserRequestDTO();
+            dto.setPhoneNumber("70 20 20 20");
+
+            userService.updateUser(userId, dto);
+
+            assertThat(user.getPhoneNumber()).isEqualTo("+22670202020");
+            verify(primaryPhone).followAccount(user, "+1-555-0100");
+        }
+
+        @Test
+        @DisplayName("D-SMS-1: one's own phone edit leaves the record to the self-service profile and its checks")
+        void anOwnPhoneEditDoesNotMoveTheRecord() {
+            stubHappyPath();
+            when(accountAccess.isSelf(user)).thenReturn(true);
+            UpdateUserRequestDTO dto = new UpdateUserRequestDTO();
+            dto.setPhoneNumber("70 20 20 20");
+
+            userService.updateUser(userId, dto);
+
+            assertThat(user.getPhoneNumber()).isEqualTo("+22670202020");
+            verify(primaryPhone, never()).followAccount(any(), any());
         }
 
         @ParameterizedTest(name = "phone \"{0}\" -> {1}")
@@ -2551,6 +2612,39 @@ class UserServiceImplTest {
             verify(userRepository).findLiveChatRecipients(eq(true), eq(hospitals), eq(false), eq(false), page.capture());
             assertThat(page.getValue().getPageSize()).isEqualTo(500);
             verify(accountAccess, never()).requireDirectoryAccess();
+        }
+
+        @Test
+        @DisplayName("with names stored encrypted, the chat picker sorts every colleague in scope by name before it cuts the list")
+        void chatRecipientsAreCutAfterTheSortWhenNamesAreEncrypted() {
+            when(accountAccess.requireColleagueDirectoryAccess())
+                    .thenReturn(new UserAccountAccess.DirectoryScope(false, Set.of(UUID.randomUUID()), false));
+            java.util.List<User> byCreation = new java.util.ArrayList<>();
+            for (String lastName : new String[] {"Zongo", "Traore", "Kabore"}) {
+                User colleague = new User();
+                colleague.setId(UUID.randomUUID());
+                colleague.setFirstName("Awa");
+                colleague.setLastName(lastName);
+                colleague.setActive(true);
+                byCreation.add(colleague);
+            }
+            when(userRepository.findLiveChatRecipients(anyBoolean(), any(), anyBoolean(), anyBoolean(), any()))
+                    .thenReturn(new org.springframework.data.domain.PageImpl<>(byCreation));
+            boolean before = com.example.hms.security.IdentifierEncryptionSwitch.isOn();
+            com.example.hms.security.IdentifierEncryptionSwitch.setForTesting(true);
+            try {
+                java.util.List<com.example.hms.payload.dto.ChatRecipientDTO> rows = userService.listChatRecipients(2);
+
+                // The most recently created colleague is first by name, and is not lost to the cut.
+                assertThat(rows).extracting(com.example.hms.payload.dto.ChatRecipientDTO::getLastName)
+                        .containsExactly("Kabore", "Traore");
+            } finally {
+                com.example.hms.security.IdentifierEncryptionSwitch.setForTesting(before);
+            }
+            org.mockito.ArgumentCaptor<org.springframework.data.domain.Pageable> page =
+                    org.mockito.ArgumentCaptor.forClass(org.springframework.data.domain.Pageable.class);
+            verify(userRepository).findLiveChatRecipients(anyBoolean(), any(), anyBoolean(), anyBoolean(), page.capture());
+            assertThat(page.getValue().isUnpaged()).as("the cut is made after the sort").isTrue();
         }
 
         @Test

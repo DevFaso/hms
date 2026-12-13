@@ -14,6 +14,7 @@ import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 
 import fr from '../../assets/i18n/fr.json';
 import { RoleContextService } from '../core/role-context.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import {
   SUBMIT_SCOPE_SELECTOR,
   fieldControlFor,
@@ -296,6 +297,11 @@ function driveComponent(file: string, type: Type<unknown>, rows: boolean, reach:
           hospitalId: 'hosp-1',
           roles: patient ? ['ROLE_PATIENT'] : STAFF_ROLES,
         }),
+      },
+      // The guard drives forms, not the hospital's write capabilities: every group is open.
+      {
+        provide: ActingCapabilitiesService,
+        useValue: { canWrite: () => true, refresh: () => undefined },
       },
     ],
   });

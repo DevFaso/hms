@@ -86,6 +86,7 @@ public final class BlindIndex {
      */
     public enum Label {
         PATIENT_EMAIL("patient.email", Form.EMAIL, false),
+        PATIENT_NATIONAL_ID("patient.national-id", Form.CODE, false),
         /** A patient's phone number, primary or secondary: the whole number. */
         PATIENT_PHONE_E164("patient.phone.e164", Form.PHONE_INTERNATIONAL, false),
         /** A patient's phone number, primary or secondary: its eight national digits. */
@@ -109,9 +110,17 @@ public final class BlindIndex {
         EMPI_ALIAS("empi.alias", Form.CODE, true),
         USER_EMAIL("user.email", Form.EMAIL, false),
         USER_PHONE_E164("user.phone.e164", Form.PHONE_INTERNATIONAL, false),
+        /**
+         * An account holder's whole name (first and last, in that order) as the name search reads it.
+         * Kept on the row so that a name changed without its search tokens being rewritten can be told.
+         */
+        USER_NAME("user.name", Form.NAME_PART, false),
+        /** One word of an account holder's name, or the start of one: made with {@link #token}. */
+        USER_NAME_PART("user.name.part", Form.NAME_PART, false),
         RECOVERY_CONTACT_EMAIL("recovery-contact.email", Form.EMAIL, false),
         RECOVERY_CONTACT_PHONE("recovery-contact.phone", Form.PHONE_INTERNATIONAL, false),
-        OTP_PHONE("otp.phone", Form.PHONE_INTERNATIONAL, false);
+        OTP_PHONE("otp.phone", Form.PHONE_INTERNATIONAL, false),
+        OTP_PHONE_NATIONAL("otp.phone-national", Form.CODE, false);
 
         private final String text;
         private final Form form;
@@ -213,8 +222,33 @@ public final class BlindIndex {
         if (normalised == null) {
             return null;
         }
+        return shortToken(requireRing().activeKey(), label, normalised);
+    }
+
+    /**
+     * The search tokens a lookup compares against: {@link #token} under every key in the ring, the
+     * active key's first, so a name search keeps working while an index-key rotation is rebuilding the
+     * tokens. Empty when there is nothing to look up.
+     */
+    public static List<String> tokenCandidates(Label label, String value) {
+        requireScope(label, false);
+        String normalised = normalise(label, value);
+        if (normalised == null) {
+            return List.of();
+        }
         EncryptionKeyRing ring = requireRing();
-        byte[] head = Arrays.copyOf(hash(ring.activeKey(), label, null, normalised), TOKEN_BYTES);
+        List<String> tokens = new ArrayList<>();
+        tokens.add(shortToken(ring.activeKey(), label, normalised));
+        for (String id : ring.keyIds()) {
+            if (!id.equals(ring.activeKeyId())) {
+                tokens.add(shortToken(ring.key(id).orElseThrow(), label, normalised));
+            }
+        }
+        return List.copyOf(tokens);
+    }
+
+    private static String shortToken(SecretKey key, Label label, String normalised) {
+        byte[] head = Arrays.copyOf(hash(key, label, null, normalised), TOKEN_BYTES);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(head);
     }
 

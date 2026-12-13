@@ -1,5 +1,6 @@
 package com.example.hms.model;
 
+import com.example.hms.security.EncryptedIdentifierConverter;
 import com.example.hms.security.EncryptedStringConverter;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
@@ -39,7 +40,7 @@ import java.util.UUID;
     }
 )
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
-@ToString(exclude = {"patientName", "subscriberName", "policyNumber"})
+@ToString(exclude = {"patientName", "patientMrn", "subscriberName", "policyNumber"})
 @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true)
 public class InsurerClaimLine extends BaseEntity {
 
@@ -93,10 +94,12 @@ public class InsurerClaimLine extends BaseEntity {
     @Column(name = "patient_name", columnDefinition = "TEXT")
     private String patientName;
 
-    @Column(name = "patient_mrn", length = 60)
+    @Convert(converter = EncryptedIdentifierConverter.class)
+    @Column(name = "patient_mrn", columnDefinition = "TEXT")
     private String patientMrn;
 
-    @Column(name = "policy_number", length = 120)
+    @Convert(converter = EncryptedIdentifierConverter.class)
+    @Column(name = "policy_number", columnDefinition = "TEXT")
     private String policyNumber;
 
     @Convert(converter = EncryptedStringConverter.class)

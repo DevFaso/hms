@@ -14,6 +14,7 @@ public class UserRecoveryContactRequestDTO {
     private RecoveryContactType contactType;
 
     @NotBlank
+    @jakarta.validation.constraints.Size(max = 255)
     private String contactValue;
 
     private boolean verified;

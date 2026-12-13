@@ -24,6 +24,7 @@ import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { toServerDateTime } from '../../shared/date-utils';
 import { ModalDialogDirective } from '../../shared/a11y/modal-dialog.directive';
 import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive';
+import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
 import { refuseFields } from '../../shared/forms/invalid-fields';
 
 type WindowPreset = '24h' | '48h' | '7d';
@@ -58,6 +59,7 @@ const IO_FIELDS = [IO_ROUTE_ID, IO_VOLUME_ID];
   styleUrl: './fluid-balance-tab.component.scss',
 })
 export class FluidBalanceTabComponent implements OnInit {
+  readonly capabilities = inject(ActingCapabilitiesService);
   @Input({ required: true }) patientId!: string;
 
   private readonly fluidService = inject(FluidBalanceService);
@@ -114,6 +116,7 @@ export class FluidBalanceTabComponent implements OnInit {
   }
 
   openModal(): void {
+    if (!this.capabilities.canWrite('clinicalWrite')) return;
     this.formRoute.set('');
     this.formVolume.set(null);
     this.formTime.set('');
@@ -137,6 +140,7 @@ export class FluidBalanceTabComponent implements OnInit {
   }
 
   submit(): void {
+    if (!this.capabilities.canWrite('clinicalWrite')) return;
     const route = this.formRoute();
     const volume = this.formVolume();
     // QA D1279 (D1256 class): every blank required field is named and marked

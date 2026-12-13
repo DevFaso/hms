@@ -213,6 +213,18 @@
                 <tr [class.row-ko]="l.difference">
                   <td>
                     {{ l.medicationName | dash }} <small class="muted">{{ l.unit ?? '' }}</small>
+                    <!-- QA R97-35: a pack conversion is said as one; it is no receipt shortfall and no adjustment. -->
+                    @if (l.convertedFromUnit && l.convertedPerPack) {
+                      <small class="recon-moved" data-testid="recon-converted">{{
+                        'R97.STOCK.RECON_CONVERTED'
+                          | translate
+                            : {
+                                pack: (1 | countUnit: l.convertedFromUnit),
+                                content: (l.convertedPerPack | countUnit: l.unit),
+                                unit: l.unit ?? '',
+                              }
+                      }}</small>
+                    }
                   </td>
                   <td>{{ l.lotNumber | dash }}</td>
                   <td>{{ l.received }}</td>
@@ -262,7 +274,10 @@
         <ul class="recon-list" data-testid="recon-deferred">
           @for (f of d.deferred; track f.dispenseId) {
             <li [attr.data-kind]="f.kind">
-              <span>{{ f.medicationName | dash }} × {{ f.quantity }}</span>
+              <span data-testid="recon-deferred-quantity"
+                >{{ f.medicationName | dash }} × {{ f.quantity }}</span
+              >
+              <span>&middot;</span>
               <span class="recon-amount">{{ f.due | cfa: 'XOF' }}</span>
               <!-- Review of #1244: who the fill was for, so finance can bill it. -->
               @if (f.patientName) {

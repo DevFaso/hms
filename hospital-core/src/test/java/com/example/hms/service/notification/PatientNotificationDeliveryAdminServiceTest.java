@@ -85,9 +85,14 @@ class PatientNotificationDeliveryAdminServiceTest {
             .thenReturn(new PageImpl<>(List.of(failed), PageRequest.of(0, 25), 1));
         when(repository.countByStatusForHospital(hospitalId))
             .thenReturn(List.<Object[]>of(new Object[] {NotificationDeliveryStatus.FAILED, 1L}));
+        when(repository.countReasonsForHospital(hospitalId, NotificationDeliveryStatus.SKIPPED))
+            .thenReturn(List.<Object[]>of(new Object[] {"RECIPIENT_UNVERIFIED", 7L}, new Object[] {null, 1L}));
         when(patientRepository.findAllById(any())).thenReturn(List.of(patient));
 
         PatientNotificationDeliveryPageDTO page = service.search(null, 0, 25);
+        assertThat(page.getSkippedCountsByReason()).containsEntry("RECIPIENT_UNVERIFIED", 7L);
+        assertThat(page.getSkippedCountsByReason()).containsEntry("UNSPECIFIED", 1L);
+        verify(repository).countReasonsForHospital(hospitalId, NotificationDeliveryStatus.SKIPPED);
 
         ArgumentCaptor<Collection<NotificationDeliveryStatus>> statuses = ArgumentCaptor.forClass(Collection.class);
         verify(repository).searchForHospital(eq(hospitalId), statuses.capture(), any(Pageable.class));

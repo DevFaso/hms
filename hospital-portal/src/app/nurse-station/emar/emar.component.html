@@ -494,6 +494,8 @@
                     <app-witness-picker
                       inputId="emar-witness"
                       (witnessChange)="witnessUserId.set($event)"
+                      (confirmedChange)="witnessConfirmed.set($event)"
+                      (wasteChange)="doseWaste.set($event)"
                     />
                   }
                 }
@@ -519,7 +521,12 @@
                     data-testid="emar-administer-given"
                     [disabled]="administerInFlight()"
                     [appSubmitGuard]="administerBlockReason()"
-                    [submitGuardFields]="['emar-witness']"
+                    [submitGuardFields]="[
+                      'emar-witness',
+                      'emar-witness-secret',
+                      'emar-witness-drawn',
+                      'emar-witness-waste',
+                    ]"
                     [attr.title]="
                       blockedPendingPharmacist()
                         ? ('EMAR.PHARMACIST_BLOCKED_TITLE' | translate)

@@ -3,6 +3,8 @@ package com.example.hms.repository;
 import com.example.hms.model.PatientHospitalRegistration;
 import com.example.hms.payload.dto.PatientMultiHospitalSummaryDTO;
 import com.example.hms.payload.dto.RegistrationDeskRow;
+import com.example.hms.security.index.PatientIndexReads;
+import com.example.hms.security.index.PatientSearchTerms;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -119,6 +121,47 @@ public interface PatientHospitalRegistrationRepository extends JpaRepository<Pat
 
     Optional<PatientHospitalRegistration> findByMrn(String mrn);
 
+    /**
+     * The active registrations at the hospital whose record number, patient e-mail address, account
+     * name, registration name or patient name (first and last, or first, middle and last) is the
+     * identifier, in any letter case.
+     *
+     * <p>When patients are read through their indexes ({@link PatientIndexReads#on()}) the patient's
+     * e-mail address and name are matched through the blind index and the name search tokens, and each
+     * candidate is then checked against its own decrypted values: an encrypted column cannot be compared
+     * by the database. Otherwise the columns are compared, as before.
+     */
+    default List<PatientHospitalRegistration> findActiveByHospitalIdAndIdentifier(UUID hospitalId, String identifier) {
+        if (PatientIndexReads.on()) {
+            if (identifier == null || identifier.isBlank()) {
+                return List.of();
+            }
+            PatientSearchTerms terms = PatientSearchTerms.of(identifier, identifier, null);
+            return indexedFindActiveByHospitalIdAndIdentifier(hospitalId, identifier, terms).stream()
+                .filter(registration -> RegistrationIdentifierMatch.matches(registration, identifier))
+                .toList();
+        }
+        return plainFindActiveByHospitalIdAndIdentifier(hospitalId, identifier);
+    }
+
+    @Query("""
+        SELECT r FROM PatientHospitalRegistration r
+        JOIN FETCH r.patient p
+        LEFT JOIN FETCH p.user u
+        WHERE r.hospital.id = :hospitalId
+          AND r.active = true
+          AND (
+                LOWER(r.mrn) = LOWER(CAST(:identifier AS string))
+             OR p.emailBidx IN :#{#terms.emails}
+             OR LOWER(COALESCE(u.username, '')) = LOWER(CAST(:identifier AS string))
+             OR LOWER(COALESCE(r.patientFullName, '')) = LOWER(CAST(:identifier AS string))
+             OR """ + PatientSearchTerms.NAME_HELD_BY_P + """
+          )
+    """)
+    List<PatientHospitalRegistration> indexedFindActiveByHospitalIdAndIdentifier(
+        @Param("hospitalId") UUID hospitalId, @Param("identifier") String identifier,
+        @Param("terms") PatientSearchTerms terms);
+
     @Query("""
         SELECT r FROM PatientHospitalRegistration r
         JOIN FETCH r.patient p
@@ -134,8 +177,8 @@ public interface PatientHospitalRegistrationRepository extends JpaRepository<Pat
                  COALESCE(p.lastName, ''))) = LOWER(CAST(:identifier AS string)))
           )
     """)
-    List<PatientHospitalRegistration> findActiveByHospitalIdAndIdentifier(@Param("hospitalId") UUID hospitalId,
-                                                                          @Param("identifier") String identifier);
+    List<PatientHospitalRegistration> plainFindActiveByHospitalIdAndIdentifier(@Param("hospitalId") UUID hospitalId,
+                                                                               @Param("identifier") String identifier);
 
         @Query("""
                 SELECT r FROM PatientHospitalRegistration r
@@ -165,16 +208,21 @@ public interface PatientHospitalRegistrationRepository extends JpaRepository<Pat
         """)
     List<com.example.hms.payload.dto.nurse.NursePatientNameRow> findActiveNamesForHospital(@Param("hospitalId") UUID hospitalId);
 
+    /**
+     * The patients registered at more than one hospital, one row per registration, by patient name
+     * (last, then first) and hospital name. The name parts are read as attributes and joined here: the
+     * columns may be stored encrypted, so the database can neither join nor order them.
+     */
+    default List<PatientMultiHospitalSummaryDTO> findPatientsRegisteredInMultipleHospitals() {
+        return findMultiHospitalRegistrationRows().stream()
+            .sorted(MultiHospitalRegistrationRow.ORDER)
+            .map(MultiHospitalRegistrationRow::toSummary)
+            .toList();
+    }
+
     @Query("""
-        SELECT new com.example.hms.payload.dto.PatientMultiHospitalSummaryDTO(
-            p.id,
-            CONCAT(TRIM(COALESCE(p.firstName, '')),
-                   CASE WHEN p.middleName IS NULL OR TRIM(p.middleName) = '' THEN ''
-                        ELSE CONCAT(' ', TRIM(p.middleName)) END,
-                   ' ', TRIM(COALESCE(p.lastName, ''))),
-            h.id,
-            h.name
-        )
+        SELECT new com.example.hms.repository.MultiHospitalRegistrationRow(
+            p.id, p.firstName, p.middleName, p.lastName, h.id, h.name)
         FROM PatientHospitalRegistration r
         JOIN r.patient p
         JOIN r.hospital h
@@ -184,7 +232,6 @@ public interface PatientHospitalRegistrationRepository extends JpaRepository<Pat
             GROUP BY r2.patient.id
             HAVING COUNT(DISTINCT r2.hospital.id) > 1
         )
-        ORDER BY LOWER(COALESCE(p.lastName, '')), LOWER(COALESCE(p.firstName, '')), LOWER(h.name)
     """)
-    List<PatientMultiHospitalSummaryDTO> findPatientsRegisteredInMultipleHospitals();
+    List<MultiHospitalRegistrationRow> findMultiHospitalRegistrationRows();
 }

@@ -72,6 +72,7 @@ describe('ChartReviewComponent — r53 imaging card', () => {
           provide: RoleContextService,
           useValue: {
             hasAnyActiveRole: (wanted: string[]) => roles.some((r) => wanted.includes(r)),
+            isSuperAdmin: () => false,
           } as unknown as RoleContextService,
         },
       ],

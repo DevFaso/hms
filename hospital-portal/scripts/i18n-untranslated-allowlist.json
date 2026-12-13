@@ -189,6 +189,8 @@
     "LANG.ES": "Español",
     "LANG.FR": "Français",
     "LOCK.AVATAR_ALT": "Avatar",
+    "LOGIN.BRAND_COMPANY": "BITNEST TECH SARL",
+    "LOGIN.COPYRIGHT_COMPANY": "© {{year}} e-Keneya — BITNEST TECH SARL",
     "LOGIN.SUBTITLE": "e-Keneya",
     "MATERNITY.ALLERGIES": "Allergies",
     "MATERNITY.MED_HYPERTENSION": "Hypertension",
@@ -346,6 +348,7 @@
     "PORTAL.ENUM.LAB_ORDER_CHANNEL.FAX": "Fax",
     "PORTAL.ENUM.LAB_ORDER_PRIORITY.ROUTINE": "Routine",
     "PORTAL.ENUM.LAB_SEVERITY_FLAG.NORMAL": "Normal",
+    "PORTAL.ENUM.LEAVE_TYPE.ABSENCE": "Absence",
     "PORTAL.ENUM.MEDICATION_CATEGORY.ANTICOAGULANT": "Anticoagulant",
     "PORTAL.ENUM.NEWBORN_ALERT_TYPE.APGAR": "Apgar",
     "PORTAL.ENUM.PAYMENT_METHOD.MOBILE_MONEY": "Mobile money",
@@ -358,6 +361,8 @@
     "PORTAL.ENUM.REFERRAL_TYPE.CONSULTATION": "Consultation",
     "PORTAL.ENUM.REFERRAL_URGENCY.ROUTINE": "Routine",
     "PORTAL.ENUM.RELATIONSHIP.PARENT": "Parent",
+    "PORTAL.ENUM.RELEASE_ENVIRONMENT.prod": "Production",
+    "PORTAL.ENUM.RELEASE_ENVIRONMENT.production": "Production",
     "PORTAL.ENUM.STATUS.ADDENDUM": "Addendum",
     "PORTAL.ENUM.STATUS.FINAL": "Final",
     "PORTAL.ENUM.STATUS.NORMAL": "Normal",
@@ -490,9 +495,7 @@
     "inBasket.labNormal": "Normal",
     "inBasket.messages": "Messages",
     "inBasket.resultActions.column": "Actions",
-    "inBasket.urgent": "Urgent",
-    "PORTAL.ENUM.RELEASE_ENVIRONMENT.prod": "Production",
-    "PORTAL.ENUM.RELEASE_ENVIRONMENT.production": "Production"
+    "inBasket.urgent": "Urgent"
   },
   "es": {
     "CHART.LAB_STATUS_NORMAL": "Normal",

@@ -35,4 +35,11 @@ public class LabQcEventResponseDTO {
     private String sdFlag;
     /** (measured - target mean) / target SD, null when no target was set. */
     private Double zScore;
+    /**
+     * The Westgard rule the control broke: 1_3S, 2_2S, R_4S, 4_1S (the run is rejected by rule) or 1_2S (a
+     * warning); null when it broke none.
+     */
+    private String westgardRule;
+    /** True when {@link #westgardRule} is a rejection rule, false for the warning and for no rule. */
+    private boolean rejectedByRule;
 }

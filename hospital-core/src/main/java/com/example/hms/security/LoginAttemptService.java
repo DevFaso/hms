@@ -35,11 +35,16 @@ import java.util.function.BooleanSupplier;
  * for a known and an unknown name, before any password check. Hashing keeps a
  * password typed into the username field out of the store.
  *
+ * <p>E-mail and phone spellings also have an independent hashed identifier bucket. An account lock
+ * follows all its aliases, while repeated attempts at one identifier remain capped even if its
+ * account mapping changes. International and national Burkina spellings share that identifier key.
+ *
  * <p>The state lives in a {@link LoginAttemptStore}: Redis when it is wired,
  * so a lock and its reset hold on every instance; per JVM otherwise.
  */
 @Slf4j
 @Service
+@org.springframework.transaction.annotation.Transactional(readOnly = true)
 public class LoginAttemptService {
 
     static final int MAX_ATTEMPTS = 5;
@@ -51,10 +56,13 @@ public class LoginAttemptService {
 
     private final LoginAttemptStore store;
     private final UserRepository userRepository;
+    private final com.example.hms.repository.UserRoleHospitalAssignmentRepository assignments;
 
-    public LoginAttemptService(LoginAttemptStore store, UserRepository userRepository) {
+    public LoginAttemptService(LoginAttemptStore store, UserRepository userRepository,
+            com.example.hms.repository.UserRoleHospitalAssignmentRepository assignments) {
         this.store = store;
         this.userRepository = userRepository;
+        this.assignments = assignments;
     }
 
     /** Record a failed login for the name as typed. */
@@ -63,7 +71,13 @@ public class LoginAttemptService {
         if (key == null) {
             return;
         }
-        logIfLocked(key, store.recordFailure(key, MAX_ATTEMPTS, WINDOW_MS, LOCK_DURATION_MS));
+        String identifierKey = identifierKey(username);
+        if (usesIdentifierBucket(username) || key.equals(identifierKey)) {
+            logIfLocked(identifierKey, store.recordFailure(identifierKey, MAX_ATTEMPTS, WINDOW_MS, LOCK_DURATION_MS));
+        }
+        if (!key.equals(identifierKey)) {
+            logIfLocked(key, store.recordFailure(key, MAX_ATTEMPTS, WINDOW_MS, LOCK_DURATION_MS));
+        }
     }
 
     private static void logIfLocked(String key, int failures) {
@@ -71,7 +85,7 @@ public class LoginAttemptService {
             // The account id when there is one; never the typed name.
             log.warn("[LOGIN-THROTTLE] {} locked after {} failed attempts",
                 key.startsWith(USER_KEY_PREFIX) ? "Account " + key.substring(USER_KEY_PREFIX.length())
-                    : "An unknown username", failures);
+                    : "A sign-in identifier", failures);
         }
     }
 
@@ -159,7 +173,7 @@ public class LoginAttemptService {
     /** Milliseconds left on the lock for this name, 0 when it is not locked. */
     public long remainingLockMs(String username) {
         String key = keyFor(username);
-        return key == null ? 0 : store.remainingLockMs(key);
+        return key == null ? 0 : Math.max(store.remainingLockMs(key), (usesIdentifierBucket(username) ? store.remainingLockMs(identifierKey(username)) : 0));
     }
 
     /**
@@ -178,14 +192,39 @@ public class LoginAttemptService {
      * the login lookup would find, otherwise {@code name:<sha-256>}.
      */
     String keyFor(String username) {
-        if (username == null || username.isBlank()) {
-            return null;
-        }
+        if (username == null || username.isBlank()) return null;
+        UUID accountId = accountIdFor(username);
+        return accountId == null ? identifierKey(username) : USER_KEY_PREFIX + accountId;
+    }
+
+    /** The usable sign-in account for audit attribution; never exposes its role set. */
+    public UUID accountIdFor(String username) {
+        if (username == null || username.isBlank()) return null;
         List<UUID> ids = userRepository.findIdsByUsernameIgnoreCase(username);
-        if (ids.size() == 1) {
-            return USER_KEY_PREFIX + ids.get(0);
+        if (ids.size() == 1) return ids.getFirst();
+        if (ids.isEmpty()) {
+            var matches = LoginIdentifiers.candidates(userRepository, username);
+            if (matches.size() == 1 && LoginIdentifiers.usableAlias(matches.getFirst(), username,
+                    EffectiveRoles.codes(matches.getFirst(), assignments.findByUser(matches.getFirst())))) {
+                return matches.getFirst().getId();
+            }
         }
-        return NAME_KEY_PREFIX + sha256(username.toLowerCase(Locale.ROOT));
+        return null;
+    }
+
+    /** Clears only the successful spelling as well as its account bucket. */
+    public void resetIdentifier(String identifier) {
+        if (identifier != null && !identifier.isBlank()) store.clear(identifierKey(identifier));
+    }
+
+    private static boolean usesIdentifierBucket(String typed) {
+        return LoginIdentifiers.email(typed) != null || LoginIdentifiers.phone(typed) != null;
+    }
+
+    private static String identifierKey(String typed) {
+        String normalized = typed.trim().toLowerCase(Locale.ROOT);
+        String phone = LoginIdentifiers.phone(normalized);
+        return NAME_KEY_PREFIX + sha256(phone == null ? normalized : phone);
     }
 
     private static String sha256(String value) {

@@ -19,18 +19,45 @@ public class StockTransactionMapper {
         InventoryItem moved = entity.getInventoryItem();
         com.example.hms.model.medication.MedicationCatalogItem medicine =
             moved == null ? null : moved.getMedicationCatalogItem();
+        // QA R97-35: a pack conversion reads as one, whichever type its row was written with.
+        java.util.Optional<com.example.hms.service.pharmacy.PackConversionMovement.Terms> conversion =
+            com.example.hms.service.pharmacy.PackConversionMovement.termsOf(entity);
+        if (conversion.isPresent()) {
+            return conversionResponse(entity, conversion.get(), medicine);
+        }
+        return base(entity, medicine)
+            .transactionType(entity.getTransactionType() != null ? entity.getTransactionType().name() : null)
+            .reason(entity.getReason())
+            .unit(entity.getUnitSnapshot())
+            .build();
+    }
+
+    private StockTransactionResponseDTO conversionResponse(StockTransaction entity,
+            com.example.hms.service.pharmacy.PackConversionMovement.Terms terms,
+            com.example.hms.model.medication.MedicationCatalogItem medicine) {
+        return base(entity, medicine)
+            .transactionType(com.example.hms.enums.StockTransactionType.CONVERSION.name())
+            .reason(com.example.hms.service.pharmacy.PackConversionMovement.statedReason(entity))
+            // What the conversion added is counted in the unit it converted to, whatever the row was stamped with.
+            .unit(terms.unit())
+            .conversionPackUnit(terms.packUnit())
+            .conversionPerPack(terms.perPack())
+            .conversionUnit(terms.unit())
+            .conversionPacks(com.example.hms.service.pharmacy.PackConversionMovement.packsOf(entity, terms))
+            .build();
+    }
+
+    private StockTransactionResponseDTO.StockTransactionResponseDTOBuilder base(StockTransaction entity,
+            com.example.hms.model.medication.MedicationCatalogItem medicine) {
         return StockTransactionResponseDTO.builder()
             // QA D4184: what moved, and in which unit.
             .medicationName(com.example.hms.service.pharmacy.StockProductLabel.nameOf(medicine))
             .strength(com.example.hms.service.pharmacy.StockProductLabel.strengthOf(medicine))
             .form(com.example.hms.service.pharmacy.StockProductLabel.formOf(medicine))
-            .unit(entity.getUnitSnapshot())
             .id(entity.getId())
             .inventoryItemId(entity.getInventoryItem() != null ? entity.getInventoryItem().getId() : null)
             .stockLotId(entity.getStockLot() != null ? entity.getStockLot().getId() : null)
-            .transactionType(entity.getTransactionType() != null ? entity.getTransactionType().name() : null)
             .quantity(entity.getQuantity())
-            .reason(entity.getReason())
             .referenceId(entity.getReferenceId())
             .performedBy(entity.getPerformedByUser() != null ? entity.getPerformedByUser().getId() : null)
             .performedByName(displayName(entity.getPerformedByUser()))
@@ -44,8 +71,7 @@ public class StockTransactionMapper {
             .poReference(entity.getPoReference())
             .expiryDate(entity.getExpiryDate())
             .unitCost(entity.getUnitCost())
-            .receiptDate(entity.getReceiptDate())
-            .build();
+            .receiptDate(entity.getReceiptDate());
     }
 
     /** "First Last", else the username; null when there is no user. */

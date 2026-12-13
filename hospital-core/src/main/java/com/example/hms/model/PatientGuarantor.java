@@ -1,6 +1,8 @@
 package com.example.hms.model;
 
+import com.example.hms.security.EncryptedIdentifierConverter;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.ForeignKey;
@@ -53,7 +55,8 @@ public class PatientGuarantor extends BaseEntity {
     private Hospital hospital;
 
     @Size(max = 200)
-    @Column(name = "full_name", nullable = false, length = 200)
+    @Convert(converter = EncryptedIdentifierConverter.class)
+    @Column(name = "full_name", nullable = false, columnDefinition = "TEXT")
     private String fullName;
 
     @Size(max = 50)
@@ -61,15 +64,18 @@ public class PatientGuarantor extends BaseEntity {
     private String relationship;
 
     @Size(max = 20)
-    @Column(name = "phone", length = 20)
+    @Convert(converter = EncryptedIdentifierConverter.class)
+    @Column(name = "phone", columnDefinition = "TEXT")
     private String phone;
 
     @Size(max = 150)
-    @Column(name = "email", length = 150)
+    @Convert(converter = EncryptedIdentifierConverter.class)
+    @Column(name = "email", columnDefinition = "TEXT")
     private String email;
 
     @Size(max = 255)
-    @Column(name = "address", length = 255)
+    @Convert(converter = EncryptedIdentifierConverter.class)
+    @Column(name = "address", columnDefinition = "TEXT")
     private String address;
 
     @Builder.Default

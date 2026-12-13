@@ -144,6 +144,7 @@ describe('ClaimBatchDetailComponent (QA D3983)', () => {
           provide: RoleContextService,
           useValue: {
             hasAnyActiveRole: (wanted: string[]) => wanted.some((r) => roles.includes(r)),
+            effectiveHospitalIdForRequest: () => 'h1',
           },
         },
         { provide: ToastService, useValue: toast },
@@ -164,6 +165,44 @@ describe('ClaimBatchDetailComponent (QA D3983)', () => {
     expect(wholeFrancs('2800.5')).toBeNull();
     expect(wholeFrancs('0')).toBeNull();
     expect(wholeFrancs('abc')).toBeNull();
+  });
+
+  it('groups claim lines by patient invoice in a table', () => {
+    render(['ACCOUNTANT'], {
+      ...sent,
+      lines: [
+        line,
+        { ...line, id: 'line-2' },
+        {
+          ...line,
+          id: 'line-3',
+          invoiceId: 'inv-2',
+          invoiceNumber: 'F-0008',
+          patientName: 'Mariam',
+        },
+      ],
+    });
+    const table = host().querySelector('[data-testid="claim-batch-lines"]')!;
+    expect(table.tagName).toBe('TABLE');
+    const groups = table.querySelectorAll('tbody');
+    expect(groups.length).toBe(2);
+    expect(groups[0].textContent).toContain('Awa Sawadogo');
+    expect(groups[0].textContent).toContain('F-0007');
+    expect(groups[0].querySelectorAll('[data-testid^="claim-line-line-"]').length).toBe(2);
+    expect(groups[1].textContent).toContain('Mariam');
+    expect(groups[1].textContent).toContain('F-0008');
+  });
+
+  it('links a rebilled amount to its scoped patient invoice for invoice readers', () => {
+    render(['ROLE_ACCOUNTANT'], { ...sent, lines: [{ ...line, rebilledAmount: 500 }] });
+    const link = host().querySelector<HTMLAnchorElement>('[data-testid="rebilled-invoice-line-1"]');
+    expect(link?.getAttribute('href')).toBe('/billing?invoiceId=inv-1&hospitalId=h1');
+    expect(link?.textContent).toContain('F-0007');
+  });
+
+  it('does not offer the invoice link to a claims-only reviewer', () => {
+    render(['ROLE_CLAIMS_REVIEWER'], { ...sent, lines: [{ ...line, rebilledAmount: 500 }] });
+    expect(host().querySelector('[data-testid="rebilled-invoice-line-1"]')).toBeNull();
   });
 
   it('a draft shows what to check, the shares still free, and is sent only after a confirmation', async () => {
@@ -488,6 +527,31 @@ describe('ClaimBatchDetailComponent (QA D3983)', () => {
     host().querySelector<HTMLButtonElement>('[data-testid="claim-receipt-change"]')!.click();
     fixture.detectChanges();
     expect(host().querySelector('[data-testid="claim-received-on"]')).not.toBeNull();
+  });
+
+  it('a bordereau sent before the last care it claims says so; one sent after does not', () => {
+    render(['ROLE_ACCOUNTANT'], { ...sent, submittedOn: '2026-11-01' });
+    expect(fixture.componentInstance.sendDateBeforeCare()).toBe('2026-11-10');
+    expect(
+      host().querySelector('[data-testid="claim-batch-send-date-before-care"]')?.textContent,
+    ).toContain('INSURER_CLAIMS.BATCH.SEND_DATE_BEFORE_CARE');
+
+    TestBed.resetTestingModule();
+    render(['ROLE_ACCOUNTANT'], sent);
+    expect(fixture.componentInstance.sendDateBeforeCare()).toBeNull();
+    expect(host().querySelector('[data-testid="claim-batch-send-date-before-care"]')).toBeNull();
+  });
+
+  it('the earliest send date is the later of the day after the period and the last care', () => {
+    render(['ROLE_ACCOUNTANT'], draft);
+    expect(fixture.componentInstance.earliestSendDate()).toBe('2026-12-01');
+
+    TestBed.resetTestingModule();
+    render(['ROLE_ACCOUNTANT'], {
+      ...draft,
+      lines: [{ ...line, serviceDate: '2026-11-28', dischargeDate: '2026-12-03' }],
+    });
+    expect(fixture.componentInstance.earliestSendDate()).toBe('2026-12-03');
   });
 
   it('QA D4850: the send-date form pressed empty marks its fields and sends nothing', async () => {

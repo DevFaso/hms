@@ -97,6 +97,13 @@ public class LabQcEventServiceImpl implements LabQcEventService {
         // (LabQcAcceptanceRule). It is never stored as accepted, whoever decides and whatever the
         // legacy computation says; the run is recorded as rejected and holds the test's results.
         com.example.hms.service.lab.LabQcAcceptanceRule.requireAcceptable(request.getAccepted(), sdFlag);
+        // Westgard multirules (2-2s, R-4s, 4-1s): the control is read with the ones before it and with the other
+        // level of its run. A run a rule rejects is never stored as accepted either; the refusal names the rule.
+        LocalDateTime recordedAt = request.getRecordedAt() != null ? request.getRecordedAt() : LocalDateTime.now();
+        String analyzerId = trimToNull(request.getAnalyzerId());
+        String westgardRule = westgardRule(request.getHospitalId(), testDef, level, analyzerId, recordedAt,
+            LabQcStatistics.zScore(request.getMeasuredValue(), targetMean, targetSd));
+        com.example.hms.service.lab.LabQcAcceptanceRule.requireAcceptableByMultirule(request.getAccepted(), westgardRule);
         boolean passed;
         if (request.getAccepted() != null) {
             passed = request.getAccepted();
@@ -104,19 +111,19 @@ public class LabQcEventServiceImpl implements LabQcEventService {
             double measured = request.getMeasuredValue().doubleValue();
             double expected = expectedValue.doubleValue();
             passed = expected != 0 && Math.abs((measured - expected) / expected) <= 0.10
-                && !com.example.hms.service.lab.LabQcAcceptanceRule.outOfLimitsByRule(sdFlag);
+                && !com.example.hms.service.lab.LabQcWestgardRules.rejects(westgardRule);
         }
 
         UUID operatorId = roleValidator.getCurrentUserId();
         LabQcEvent event = LabQcEvent.builder()
             .hospitalId(request.getHospitalId())
-            .analyzerId(trimToNull(request.getAnalyzerId()))
+            .analyzerId(analyzerId)
             .testDefinition(testDef)
             .qcLevel(level)
             .measuredValue(request.getMeasuredValue())
             .expectedValue(expectedValue)
             .passed(passed)
-            .recordedAt(request.getRecordedAt() != null ? request.getRecordedAt() : LocalDateTime.now())
+            .recordedAt(recordedAt)
             .recordedById(operatorId)
             .recordedByDisplay(operatorDisplay(operatorId))
             .notes(request.getNotes())
@@ -124,9 +131,57 @@ public class LabQcEventServiceImpl implements LabQcEventService {
             .targetMean(targetMean)
             .targetSd(targetSd)
             .sdFlag(sdFlag)
+            .westgardRule(westgardRule)
             .build();
 
         return qcEventMapper.toResponseDTO(qcEventRepository.save(event));
+    }
+
+    /**
+     * The Westgard rule the control being recorded breaks, or null. The sequence is the test's earlier controls
+     * of the same level on the same analyzer (two analyzers do not share a bias); the run is the other levels'
+     * latest controls on that analyzer recorded within {@code SAME_RUN_WINDOW} before this one.
+     *
+     * <p>The test's targets are locked first and held until the control is inserted: two controls of the same
+     * test recorded at the same moment are read one after the other, so the second sees the first. A control
+     * that reaches here has a target at its level, so there is always a row to hold.
+     */
+    private String westgardRule(UUID hospitalId, LabTestDefinition testDef, LabQcEventLevel level, String analyzerId,
+                                LocalDateTime recordedAt, Double z) {
+        if (z == null || testDef == null) {
+            return com.example.hms.service.lab.LabQcWestgardRules.evaluate(z, List.of(), List.of());
+        }
+        qcTargetRepository.lockTargetsOfTest(hospitalId, testDef.getId());
+        List<Double> earlier = new java.util.ArrayList<>();
+        for (LabQcEvent event : sequence(hospitalId, testDef.getId(), level, analyzerId, recordedAt,
+            com.example.hms.service.lab.LabQcWestgardRules.HISTORY_NEEDED)) {
+            earlier.add(LabQcStatistics.zScore(event.getMeasuredValue(), event.getTargetMean(), event.getTargetSd()));
+        }
+        LocalDateTime runStart = recordedAt.minus(com.example.hms.service.lab.LabQcWestgardRules.SAME_RUN_WINDOW);
+        List<Double> sameRun = new java.util.ArrayList<>();
+        for (LabQcEventLevel other : LabQcEventLevel.values()) {
+            if (other == level) {
+                continue;
+            }
+            // The newest control of that level on this analyzer: in the run only if recent enough.
+            for (LabQcEvent event : sequence(hospitalId, testDef.getId(), other, analyzerId, recordedAt, 1)) {
+                if (!event.getRecordedAt().isBefore(runStart)) {
+                    sameRun.add(LabQcStatistics.zScore(event.getMeasuredValue(), event.getTargetMean(),
+                        event.getTargetSd()));
+                }
+            }
+        }
+        return com.example.hms.service.lab.LabQcWestgardRules.evaluate(z, earlier, sameRun);
+    }
+
+    /** The newest controls of a test and level on an analyzer (or with none named) up to a moment. */
+    private List<LabQcEvent> sequence(UUID hospitalId, UUID testDefinitionId, LabQcEventLevel level,
+                                      String analyzerId, LocalDateTime upTo, int howMany) {
+        Pageable newest = org.springframework.data.domain.PageRequest.of(0, howMany);
+        return analyzerId == null
+            ? qcEventRepository.findSequenceWithoutAnalyzerUpTo(hospitalId, testDefinitionId, level, upTo, newest)
+            : qcEventRepository.findSequenceOnAnalyzerUpTo(hospitalId, testDefinitionId, level, analyzerId, upTo,
+                newest);
     }
 
     /** r63: a definition is visible at a hospital when it is that hospital's or global. */

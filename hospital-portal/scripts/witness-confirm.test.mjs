@@ -71,3 +71,48 @@ test('the secret is posted in the body of the one confirmation call, never put i
   // Cleared on success and on refusal.
   assert.ok((component.match(/this\.secret\.set\(''\);/g) ?? []).length >= 2);
 });
+
+/**
+ * QA R97-28: the same class at the bedside. The witness of a controlled dose was a name picked in a list.
+ * The one witness picker of the station MAR and the eMAR holds the confirmation itself, bound to the
+ * colleague picked and to the nurse service's own call; both dose dialogs use that picker and wait for
+ * the confirmation. The server is the gate (ControlledAdministrationWitness refuses a dose whose witness
+ * has not confirmed); this keeps the place where the witness acts in both dialogs.
+ */
+const APP = fileURLToPath(new URL('../src/app/', import.meta.url));
+
+test('the bedside witness picker has the witness confirm, through the nurse service', () => {
+  const picker = read(join(APP, 'nurse-station', 'witness-picker', 'witness-picker.component.ts'));
+  const confirm = /<app-witness-confirm\b([^>]*)\/>/.exec(picker);
+  assert.ok(confirm, 'the bedside witness picker has nothing for the witness to confirm with');
+  assert.match(confirm[1], /\[witnessId\]="selected\(\)"/);
+  assert.match(confirm[1], /\[candidates\]="candidates\(\)"/);
+  assert.match(confirm[1], /\[confirmWith\]="confirmAtBedside"/);
+  assert.match(
+    picker,
+    /confirmAtBedside = [\s\S]{0,120}confirmAdministrationWitness\(witnessId, secret\)/,
+  );
+  const service = read(join(APP, 'services', 'nurse-task.service.ts'));
+  assert.match(
+    service,
+    /confirmAdministrationWitness\([\s\S]{0,300}\/medications\/mar\/witness-confirmations`,[\s\S]{0,80}\{ witnessUserId, secret \}/,
+  );
+  assert.doesNotMatch(picker, /localStorage|sessionStorage/);
+});
+
+for (const dialog of ['nurse-station/nurse-station', 'nurse-station/emar/emar.component']) {
+  test(`${dialog}: a controlled dose waits for the witness's confirmation`, () => {
+    const html = read(join(APP, `${dialog}.html`));
+    const picker = /<app-witness-picker\b([^>]*)\/>/.exec(html);
+    assert.ok(picker, `${dialog} gives a controlled dose without the witness picker`);
+    assert.match(picker[1], /\(confirmedChange\)="witnessConfirmed\.set\(\$event\)"/);
+    assert.match(picker[1], /\(wasteChange\)="doseWaste\.set\(\$event\)"/);
+    const code = read(join(APP, `${dialog}.ts`));
+    assert.match(
+      code,
+      /!this\.witnessConfirmed\(\)/,
+      `${dialog} never asks whether the witness confirmed`,
+    );
+    assert.match(code, /wasteFields\(this\.doseWaste\(\)\)/);
+  });
+}

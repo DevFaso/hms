@@ -54,6 +54,7 @@ class SecondPersonCheckGuardTest {
         "BedsideVerifierConfirmation.holdsBedsideRole(verifier)");
 
     private static final Map<String, Check> CHECKED = Map.ofEntries(
+        Map.entry("nurse/AdministrationWitnessConfirmationRequestDTO.witnessUserId", CONTROLLED_DOSE),
         Map.entry("nurse/NurseMedicationAdministrationRequestDTO.witnessUserId", CONTROLLED_DOSE),
         Map.entry("pharmacy/CancelReadyRequestDTO.witnessedBy", CONTROLLED_STOCK),
         Map.entry("pharmacy/DispenseCancelRequestDTO.witnessedBy", CONTROLLED_STOCK),

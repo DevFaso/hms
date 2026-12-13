@@ -66,8 +66,12 @@ class ControlledDrugRegisterServiceTest {
     private final DispenseRepository dispenses = mock(DispenseRepository.class);
     private final PrescriptionRepository prescriptions = mock(PrescriptionRepository.class);
     private final RoleValidator roleValidator = mock(RoleValidator.class);
+    private final com.example.hms.repository.MedicationAdministrationRecordRepository administrations =
+            mock(com.example.hms.repository.MedicationAdministrationRecordRepository.class);
+    private final com.example.hms.repository.UserRepository users =
+            mock(com.example.hms.repository.UserRepository.class);
     private final ControlledDrugRegisterService service = new ControlledDrugRegisterService(
-            pharmacies, items, ledger, dispenses, prescriptions, roleValidator);
+            pharmacies, items, ledger, dispenses, prescriptions, roleValidator, administrations, users);
 
     private final UUID hospitalId = UUID.randomUUID();
     // The period is the current month on the hospital's clock: "covers today" is
@@ -483,5 +487,186 @@ class ControlledDrugRegisterServiceTest {
         u.setFirstName(first);
         u.setLastName(last);
         return u;
+    }
+
+    /** QA R97-28: the discarded remainder of a dose is a register line that moves no stock and reads balanced. */
+    @Test
+    void aDiscardedRemainderMovesNoStockAndReadsGivenPlusDiscardedEqualsDrawn() {
+        assertThat(ControlledDrugRegisterService.signed(
+            com.example.hms.enums.StockTransactionType.ADMINISTRATION_WASTE, new java.math.BigDecimal("0.50")))
+            .isEqualByComparingTo("0");
+        String reason = "Administration waste for prescription " + java.util.UUID.randomUUID() + ": drawn 1.00, given 0.50";
+        assertThat(ControlledDrugRegisterService.reasonText(Locale.FRENCH, reason))
+            .isEqualTo("Reste jeté à l’administration : 0.5 (prélevé 1, administré 0.5)");
+        com.example.hms.model.pharmacy.StockTransaction row = new com.example.hms.model.pharmacy.StockTransaction();
+        row.setTransactionType(com.example.hms.enums.StockTransactionType.ADMINISTRATION_WASTE);
+        row.setReason(reason);
+        assertThat(ControlledDrugRegisterService.systemPrescriptionIdOf(row)).isNotNull();
+        // A person's words on another movement never put a patient on the register.
+        row.setTransactionType(com.example.hms.enums.StockTransactionType.ADJUSTMENT);
+        assertThat(ControlledDrugRegisterService.systemPrescriptionIdOf(row)).isNull();
+    }
+
+    /** A dose of {@code order} with half an ampoule discarded and no ledger row, given by Fanta Diallo. */
+    private com.example.hms.model.MedicationAdministrationRecord wasteOf(Prescription order, String medicine) {
+        com.example.hms.model.MedicationAdministrationRecord dose = new com.example.hms.model.MedicationAdministrationRecord();
+        dose.setId(UUID.randomUUID());
+        dose.setAdministeredAt(from.atTime(9, 30));
+        dose.setMedicationName(medicine);
+        dose.setPrescription(order);
+        dose.setPatient(order.getPatient());
+        dose.setWitnessUser(witness);
+        Staff nurse = new Staff();
+        nurse.setUser(user("Fanta", "Diallo"));
+        dose.setAdministeredByStaff(nurse);
+        dose.setQuantityDrawn(new java.math.BigDecimal("1.00"));
+        dose.setWasteQuantity(new java.math.BigDecimal("0.50"));
+        return dose;
+    }
+
+    /** The names query answers for the accounts asked, as names only. */
+    private void stubNames() {
+        when(users.findClinicalActorNames(any())).thenAnswer(call -> {
+            java.util.Collection<UUID> ids = call.getArgument(0);
+            List<com.example.hms.repository.UserRepository.ClinicalActorName> found = new java.util.ArrayList<>();
+            for (UUID id : ids) {
+                boolean isWitness = id.equals(witness.getId());
+                com.example.hms.repository.UserRepository.ClinicalActorName name =
+                    mock(com.example.hms.repository.UserRepository.ClinicalActorName.class);
+                when(name.getId()).thenReturn(id);
+                when(name.getFirstName()).thenReturn(isWitness ? "Paul" : "Fanta");
+                when(name.getLastName()).thenReturn(isWitness ? "Zongo" : "Diallo");
+                found.add(name);
+            }
+            return found;
+        });
+    }
+
+    /**
+     * Review of #1638: a quantity discarded at administration that no lot could be attributed to is listed on
+     * the register, the CSV and the PDF, read from the administration, with no lot and no balance. Drawn, given
+     * and discarded each carry the unit on the exports, as on the screen.
+     */
+    @Test
+    void aDiscardedQuantityWithNoLotIsListedForReconciliationOnTheScreenTheCsvAndThePdf() throws Exception {
+        stubLedger();
+        stubNames();
+        rx.setQuantityUnit("mL");
+        com.example.hms.model.MedicationAdministrationRecord dose = wasteOf(rx, "Morphine");
+        when(administrations.findWasteWithoutLedgerRow(eq(hospitalId), eq(from.atStartOfDay()),
+            eq(to.plusDays(1).atStartOfDay()), any())).thenReturn(List.of(dose));
+
+        var register = service.register(pharmacy.getId(), null, from, to);
+
+        assertThat(register.truncated()).isFalse();
+        assertThat(register.unattributedWaste()).singleElement().satisfies(w -> {
+            assertThat(w.administrationId()).isEqualTo(dose.getId());
+            assertThat(w.unit()).isEqualTo("mL");
+            assertThat(w.quantityDiscarded()).isEqualByComparingTo("0.5");
+            assertThat(w.quantityGiven().add(w.quantityDiscarded())).isEqualByComparingTo(w.quantityDrawn());
+            assertThat(w.patientName()).isEqualTo("Awa Sanou");
+            assertThat(w.administeredBy()).isEqualTo("Fanta Diallo");
+            assertThat(w.witnessedBy()).isEqualTo("Paul Zongo");
+        });
+        String csv = new String(service.exportCsv(pharmacy.getId(), null, from, to), StandardCharsets.UTF_8);
+        assertThat(csv).contains(";Reste jeté à l’administration, sans lot attribué;0.5 mL;;;Awa Sanou;;Fanta Diallo;Paul Zongo;"
+            + "Prélevé 1 mL, administré 0.5 mL. Aucun lot unique n’a pu être attribué : à rapprocher avec l’unité de soins.");
+        try (PDDocument doc = PDDocument.load(service.exportPdf(pharmacy.getId(), null, from, to))) {
+            String text = new PDFTextStripper().getText(doc).replaceAll("\\s+", " ");
+            assertThat(text).contains("sans lot attribué").contains("Fanta Diallo")
+                .contains("0.5 mL").contains("Prélevé 1 mL").contains("administré 0.5 mL");
+        }
+    }
+
+    /**
+     * Review of #1638: a register asked for one drug reads only the waste written on that drug's catalogue
+     * entry, on the screen, the CSV and the PDF; the other drug's patient never appears, and the hospital-wide
+     * read is not made.
+     */
+    @Test
+    void aRegisterAskedForOneDrugNeverListsTheUnattributedWasteOfAnother() throws Exception {
+        stubLedger();
+        stubNames();
+        InventoryItem fentanyl = item("Fentanyl", true);
+        when(items.findAllWithCatalogItemByPharmacyId(pharmacy.getId())).thenReturn(List.of(morphine, fentanyl));
+        Patient other = new Patient();
+        other.setFirstName("Moussa");
+        other.setLastName("Ouattara");
+        Prescription fentanylOrder = new Prescription();
+        fentanylOrder.setId(UUID.randomUUID());
+        fentanylOrder.setPatient(other);
+        when(administrations.findWasteWithoutLedgerRow(any(), any(), any(), any()))
+            .thenReturn(List.of(wasteOf(rx, "Morphine"), wasteOf(fentanylOrder, "Fentanyl")));
+        when(administrations.findWasteWithoutLedgerRowOfCatalogItem(eq(hospitalId),
+            eq(morphine.getMedicationCatalogItem().getId()), any(), any(), any()))
+            .thenReturn(List.of(wasteOf(rx, "Morphine")));
+        when(administrations.findWasteWithoutLedgerRowOfCatalogItem(eq(hospitalId),
+            eq(fentanyl.getMedicationCatalogItem().getId()), any(), any(), any()))
+            .thenReturn(List.of(wasteOf(fentanylOrder, "Fentanyl")));
+
+        var register = service.register(pharmacy.getId(), morphine.getId(), from, to);
+        String csv = new String(service.exportCsv(pharmacy.getId(), morphine.getId(), from, to), StandardCharsets.UTF_8);
+        String pdf;
+        try (PDDocument doc = PDDocument.load(service.exportPdf(pharmacy.getId(), morphine.getId(), from, to))) {
+            pdf = new PDFTextStripper().getText(doc);
+        }
+
+        assertThat(register.unattributedWaste()).singleElement()
+            .satisfies(w -> assertThat(w.patientName()).isEqualTo("Awa Sanou"));
+        assertThat(csv).contains("sans lot attribué").doesNotContain("Ouattara").doesNotContain("Fentanyl");
+        assertThat(pdf).contains("sans lot attribué").doesNotContain("Ouattara").doesNotContain("Fentanyl");
+        org.mockito.Mockito.verify(administrations, org.mockito.Mockito.never())
+            .findWasteWithoutLedgerRow(any(), any(), any(), any());
+        // Every drug asked for: both are listed.
+        assertThat(service.register(pharmacy.getId(), null, from, to).unattributedWaste()).hasSize(2);
+    }
+
+    /**
+     * Review of #1638: one row more than the cap is asked for, so a cut list of unattributed waste is said,
+     * whether or not the ledger rows were cut, and also when the pharmacy holds no controlled item.
+     */
+    @Test
+    void moreUnattributedWasteThanTheCapIsReportedAsCut() {
+        stubLedger();
+        com.example.hms.model.MedicationAdministrationRecord dose = wasteOf(rx, "Morphine");
+        List<com.example.hms.model.MedicationAdministrationRecord> tooMany =
+            java.util.Collections.nCopies(ControlledDrugRegisterService.MAX_ROWS + 1, dose);
+        org.mockito.ArgumentCaptor<org.springframework.data.domain.Pageable> page =
+            org.mockito.ArgumentCaptor.forClass(org.springframework.data.domain.Pageable.class);
+        when(administrations.findWasteWithoutLedgerRow(eq(hospitalId), any(), any(), page.capture()))
+            .thenReturn(tooMany);
+
+        var register = service.register(pharmacy.getId(), null, from, to);
+
+        assertThat(page.getValue().getPageSize()).isEqualTo(ControlledDrugRegisterService.MAX_ROWS + 1);
+        assertThat(register.truncated()).isTrue();
+        assertThat(register.unattributedWaste()).hasSize(ControlledDrugRegisterService.MAX_ROWS);
+        // The ledger itself was complete: its balances are still given.
+        assertThat(register.drugs()).singleElement().satisfies(d -> assertThat(d.closingBalance()).isNotNull());
+
+        when(items.findAllWithCatalogItemByPharmacyId(pharmacy.getId())).thenReturn(List.of(paracetamol));
+        assertThat(service.register(pharmacy.getId(), null, from, to).truncated()).isTrue();
+
+        when(administrations.findWasteWithoutLedgerRow(eq(hospitalId), any(), any(), any()))
+            .thenReturn(java.util.Collections.nCopies(ControlledDrugRegisterService.MAX_ROWS, dose));
+        assertThat(service.register(pharmacy.getId(), null, from, to).truncated()).isFalse();
+    }
+
+    /** A pharmacy with no controlled item still lists what was discarded at its hospital. */
+    @Test
+    void thePharmacyWithNoControlledItemStillListsTheUnattributedWasteOfItsHospital() {
+        when(items.findAllWithCatalogItemByPharmacyId(pharmacy.getId())).thenReturn(List.of(paracetamol));
+        com.example.hms.model.MedicationAdministrationRecord dose = new com.example.hms.model.MedicationAdministrationRecord();
+        dose.setMedicationName("Morphine");
+        dose.setWasteQuantity(new java.math.BigDecimal("0.50"));
+        when(administrations.findWasteWithoutLedgerRow(eq(hospitalId), any(), any(), any())).thenReturn(List.of(dose));
+
+        var register = service.register(pharmacy.getId(), null, from, to);
+
+        assertThat(register.drugs()).isEmpty();
+        assertThat(register.unattributedWaste()).singleElement().satisfies(w -> {
+            assertThat(w.medicationName()).isEqualTo("Morphine");
+            assertThat(w.quantityGiven()).isNull();
+        });
     }
 }

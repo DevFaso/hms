@@ -55,7 +55,7 @@ import java.util.UUID;
 @AllArgsConstructor
 @Builder
 @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true)
-@ToString(exclude = {"patient", "hospital", "appointment", "encounter", "recordedByStaff", "recordedBy"})
+@ToString(exclude = {"patient", "hospital", "appointment", "encounter", "recordedByStaff", "recordedBy", "signedName"})
 public class PatientTreatmentConsent extends BaseEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -93,7 +93,8 @@ public class PatientTreatmentConsent extends BaseEntity {
 
     /** The name as signed/typed — server-resolved for portal captures. */
     @Size(max = 200)
-    @Column(name = "signed_name", length = 200)
+    @jakarta.persistence.Convert(converter = com.example.hms.security.EncryptedIdentifierConverter.class)
+    @Column(name = "signed_name", columnDefinition = "TEXT")
     private String signedName;
 
     /** SHA-256 over a canonical payload; tamper evidence for ELECTRONIC captures. */

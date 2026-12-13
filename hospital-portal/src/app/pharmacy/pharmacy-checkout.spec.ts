@@ -4,6 +4,7 @@ import { Observable, of } from 'rxjs';
 import { PharmacyCheckoutComponent } from './pharmacy-checkout';
 import { PharmacyService } from '../services/pharmacy.service';
 import { AuthService } from '../auth/auth.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { ToastService } from '../core/toast.service';
 
 type DispenseResult =
@@ -54,6 +55,10 @@ describe('PharmacyCheckoutComponent (QA D264)', () => {
     TestBed.configureTestingModule({
       imports: [PharmacyCheckoutComponent, TranslateModule.forRoot()],
       providers: [
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         { provide: PharmacyService, useValue: svc },
         { provide: AuthService, useValue: { getHospitalId: () => 'h-1', getUserId: () => 'u-1' } },
         {
@@ -68,6 +73,30 @@ describe('PharmacyCheckoutComponent (QA D264)', () => {
     c.pickDispense('d-1');
     return c;
   }
+
+  it('refuses payment when the hospital denies money writes', () => {
+    const c = create(3600, false);
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+    fixture.detectChanges();
+    // The page's own start clears the selection: pick the fill again, as the reader does.
+    c.pickDispense('d-1');
+    fixture.detectChanges();
+    c.submit();
+    expect(svc.createPayment).not.toHaveBeenCalled();
+    expect(c.dispense()).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('#amount')).toBeNull();
+    // r96 (R96-N7): one sentence says why the payment is not offered.
+    expect(fixture.nativeElement.querySelector('[data-testid="read-only-notice"]')).not.toBeNull();
+  });
+
+  it('r96: a cashier with the money capability sees the payment form and no read-only sentence', () => {
+    const c = create(3600, false);
+    fixture.detectChanges();
+    c.pickDispense('d-1');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('#amount')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-testid="read-only-notice"]')).toBeNull();
+  });
 
   it('PR 11 (QA D2430): every press for one dispense carries the same key', () => {
     const c = create(3600, false);

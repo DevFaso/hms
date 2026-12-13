@@ -18,6 +18,7 @@
           {{ lastRefreshed() | serverTime | dateTime: 'time' }}</span
         >
       }
+      <app-time-zone-note />
       <button type="button" class="btn-refresh" (click)="refresh()" [disabled]="loading()">
         <span class="material-symbols-outlined" aria-hidden="true">refresh</span>
         {{ 'TRACKER.REFRESH' | translate }}
@@ -187,6 +188,10 @@
                   >
                     {{ formatWait(item.currentWaitMinutes) }}
                   </span>
+                  @if (visitNeedsReview(item.arrivalTimestamp)) {
+                    {{ ' '
+                    }}<span class="wait-badge">{{ 'TRACKER.VISIT_NEEDS_REVIEW' | translate }}</span>
+                  }
                   @if (!frontDeskOnly) {
                     {{ ' '
                     }}<span class="acuity-badge">{{

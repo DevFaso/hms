@@ -331,13 +331,14 @@ class HospitalRuleSignoffServiceTest {
     @Test
     @DisplayName("a signer account must be an active staff member of this hospital: a patient account is refused")
     void signerMustBeStaffHere() {
-        UUID nurse = UUID.randomUUID();
+        UUID doctor = UUID.randomUUID();
         com.example.hms.model.Staff staff = new com.example.hms.model.Staff();
         staff.setActive(true);
-        when(staffRepository.findByUserIdAndHospitalId(nurse, hospitalId)).thenReturn(Optional.of(staff));
-        RuleSignoffRequestDTO byStaff = new RuleSignoffRequestDTO(paracetamol.version(), "Inf. A", "Médecin-chef",
-            nurse, LocalDate.of(2026, 11, 20), null);
-        assertThat(service.sign(hospitalId, PARACETAMOL, byStaff, adminId).signoff().getSignerUserId()).isEqualTo(nurse);
+        when(staffRepository.findByUserIdAndHospitalId(doctor, hospitalId)).thenReturn(Optional.of(staff));
+        when(roleValidator.holdsAnyRoleAt(doctor, hospitalId, paracetamol.approverRoleCodes())).thenReturn(true);
+        RuleSignoffRequestDTO byStaff = new RuleSignoffRequestDTO(paracetamol.version(), "Dr A", "Médecin-chef",
+            doctor, LocalDate.of(2026, 11, 20), null);
+        assertThat(service.sign(hospitalId, PARACETAMOL, byStaff, adminId).signoff().getSignerUserId()).isEqualTo(doctor);
 
         UUID patient = UUID.randomUUID();
         when(staffRepository.findByUserIdAndHospitalId(patient, hospitalId)).thenReturn(Optional.empty());
@@ -347,5 +348,57 @@ class HospitalRuleSignoffServiceTest {
         String consultation = consultationFee.key().name();
         assertThatThrownBy(() -> service.sign(hospitalId, consultation, byPatient, adminId))
             .isInstanceOf(FieldBusinessException.class);
+    }
+
+    @Test
+    @DisplayName("CRU1: a signer account that holds none of the rule's approver roles here is refused, on the signer field")
+    void signerAccountMustHoldAnApproverRole() {
+        // Active staff of the hospital, but a receptionist: the assignment query finds none of the rule's roles.
+        UUID receptionist = UUID.randomUUID();
+        com.example.hms.model.Staff staff = new com.example.hms.model.Staff();
+        staff.setActive(true);
+        when(staffRepository.findByUserIdAndHospitalId(receptionist, hospitalId)).thenReturn(Optional.of(staff));
+        RuleSignoffRequestDTO byReceptionist = new RuleSignoffRequestDTO(paracetamol.version(), "R", "Médecin-chef",
+            receptionist, LocalDate.of(2026, 11, 20), null);
+
+        assertThatThrownBy(() -> service.sign(hospitalId, PARACETAMOL, byReceptionist, adminId))
+            .isInstanceOf(FieldBusinessException.class)
+            .hasFieldOrPropertyWithValue("field", "signerUserId")
+            // The refusal names who approves the rule, in words (the bundle's text, never the key).
+            .satisfies(refusal -> assertThat(refusal.getMessage()).doesNotContain("clinicalRules.rule."));
+        verify(roleValidator).holdsAnyRoleAt(receptionist, hospitalId, paracetamol.approverRoleCodes());
+        assertThat(stored).isEmpty();
+    }
+
+    @Test
+    @DisplayName("CRU1: the administrator who records the sign-off cannot name themselves the approver of a clinical rule")
+    void theRecordingAdministratorIsNotTheApprover() {
+        com.example.hms.model.Staff staff = new com.example.hms.model.Staff();
+        staff.setActive(true);
+        when(staffRepository.findByUserIdAndHospitalId(adminId, hospitalId)).thenReturn(Optional.of(staff));
+        // The administrator's assignments, as the repository would answer: the hospital-admin role only.
+        when(roleValidator.holdsAnyRoleAt(eq(adminId), eq(hospitalId), any())).thenAnswer(call -> {
+            java.util.Collection<String> asked = call.getArgument(2);
+            return asked.contains("ROLE_HOSPITAL_ADMIN");
+        });
+
+        for (ClinicalRuleSet rule : ClinicalRuleRegistry.all()) {
+            RuleSignoffRequestDTO selfSigned = new RuleSignoffRequestDTO(rule.version(), "Admin", "Administrateur",
+                adminId, LocalDate.of(2026, 11, 20), null);
+            String key = rule.key().name();
+            assertThatThrownBy(() -> service.sign(hospitalId, key, selfSigned, adminId))
+                .as("%s self-signed by the administrator", key)
+                .isInstanceOf(FieldBusinessException.class)
+                .hasFieldOrPropertyWithValue("field", "signerUserId");
+        }
+        assertThat(stored).isEmpty();
+    }
+
+    @Test
+    @DisplayName("CRU1: a signer named in writing only, with no account, is still recorded (a paper signature)")
+    void aWrittenSignerNeedsNoAccount() {
+        assertThat(service.sign(hospitalId, PARACETAMOL, request(paracetamol.version()), adminId).status())
+            .isEqualTo(RuleSignoffStatus.SIGNED);
+        verify(roleValidator, org.mockito.Mockito.never()).holdsAnyRoleAt(any(), any(), any());
     }
 }

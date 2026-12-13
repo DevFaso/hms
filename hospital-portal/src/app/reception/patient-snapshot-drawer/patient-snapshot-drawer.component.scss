@@ -329,3 +329,9 @@
   font-size: 16px;
   animation: spin 0.8s linear infinite;
 }
+// QA R97-01: the self-pay hint under the insurance card's fields.
+.snap-hint {
+  margin: 8px 0;
+  font-size: 0.85rem;
+  color: #475569;
+}

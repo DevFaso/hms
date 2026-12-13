@@ -1,5 +1,8 @@
+import { hospitalDateTimeInput, hospitalDateTimeToServer } from '../shared/hospital-wall-time';
+import { usableHospitalTimeZone } from '../shared/hospital-time-zone.service';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { PersonNamePipe } from '../shared/pipes/person-name.pipe';
+import { PluralKeyPipe } from '../shared/pipes/plural-key.pipe';
 import { textMatches, rankPeopleByName } from '../shared/person-search';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
@@ -30,6 +33,7 @@ import { PatientService, PatientResponse } from '../services/patient.service';
 import { DepartmentLookupService, DepartmentOption } from '../services/department-lookup.service';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { HospitalScopeUrlService } from '../core/hospital-scope-url.service';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { OrderSetPickerComponent } from './order-set-picker/order-set-picker.component';
@@ -42,12 +46,7 @@ import {
 } from '../services/order-set.service';
 import { HospitalScopeChipComponent } from '../shared/hospital-scope-chip/hospital-scope-chip.component';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
-import {
-  fromServerDateTime,
-  serverInstant,
-  toLocalInputValue,
-  toServerDateTime,
-} from '../shared/date-utils';
+import { fromServerDateTime, serverInstant } from '../shared/date-utils';
 import { BedService, BedResponse } from '../services/bed.service';
 import { DischargeService, DischargeSummary } from '../services/discharge.service';
 import { PrescriptionService, PrescriptionResponse } from '../services/prescription.service';
@@ -100,6 +99,7 @@ const OPEN_STATUSES: ReadonlySet<string> = new Set([
     ModalDialogDirective,
     BackdropCloseDirective,
     PersonNamePipe,
+    PluralKeyPipe,
     PatientSublinePipe,
     CommonModule,
     FormsModule,
@@ -122,6 +122,7 @@ export class AdmissionsComponent implements OnInit {
   private readonly patientService = inject(PatientService);
   private readonly toast = inject(ToastService);
   private readonly roleContext = inject(RoleContextService);
+  private readonly capabilities = inject(ActingCapabilitiesService);
   private readonly route = inject(ActivatedRoute);
   private readonly translate = inject(TranslateService);
   /** The page's document: the bed-release dialog's field is marked in it (QA D1100). */
@@ -179,6 +180,30 @@ export class AdmissionsComponent implements OnInit {
     return !!a.bedId && this.canUnassignBed() && this.bedIsHersToFree(a);
   }
 
+  /**
+   * r96: whether the row offers this user at least one action (the same tests as its buttons).
+   * A reader with none (a platform super-admin, a role that only consults the register) had an
+   * empty « Actions » column, and an empty « Actions » line on every card at phone width.
+   */
+  protected hasRowActions(a: AdmissionResponse): boolean {
+    const onActiveStay =
+      a.status === 'ACTIVE' &&
+      (this.canDischarge() ||
+        this.canApplyOrderSets() ||
+        this.canAssignBedFor(a) ||
+        this.canUnassignBedFor(a));
+    return (
+      onActiveStay ||
+      (this.canEditAdmission() && this.isEditable(a)) ||
+      (this.canCancelAdmission() && this.isCancellable(a))
+    );
+  }
+
+  /** r96: the « Actions » column is shown only when a row of the page has an action. */
+  protected readonly showActionsColumn = computed(() =>
+    this.pagedAdmissions().some((a) => this.hasRowActions(a)),
+  );
+
   private bedIsHersToFree(a: AdmissionResponse): boolean {
     if (!this.midwifeBedsOnly() || !a.bedId) return true;
     return (
@@ -187,7 +212,10 @@ export class AdmissionsComponent implements OnInit {
   }
 
   private can(action: ActionKey): boolean {
-    return this.roleContext.hasAnyActiveRole(actionRoles(action));
+    return (
+      this.capabilities.canWrite('clinicalWrite') &&
+      this.roleContext.hasAnyActiveRole(actionRoles(action))
+    );
   }
 
   admissions = signal<AdmissionResponse[]>([]);
@@ -403,6 +431,44 @@ export class AdmissionsComponent implements OnInit {
   bedsLoading = signal(false);
   selectedBedId = signal<string>('');
   bedAssigning = signal(false);
+  readonly newAdmissionBeds = signal<BedResponse[]>([]);
+  readonly newAdmissionBedId = signal('');
+  readonly newAdmissionBedsLoading = signal(false);
+  readonly newAdmissionBedsFailed = signal(false);
+  private newAdmissionBedsRequest = 0;
+
+  loadNewAdmissionBeds(): void {
+    const request = ++this.newAdmissionBedsRequest;
+    this.newAdmissionBedId.set('');
+    this.newAdmissionBeds.set([]);
+    this.newAdmissionBedsFailed.set(false);
+    if (!this.form.hospitalId || !this.form.patientId || !this.canAssignBed()) {
+      this.newAdmissionBedsLoading.set(false);
+      return;
+    }
+    this.newAdmissionBedsLoading.set(true);
+    this.bedService
+      .getAvailableBeds(this.form.patientId || undefined, this.form.hospitalId)
+      .subscribe({
+        next: (beds) => {
+          if (request !== this.newAdmissionBedsRequest) return;
+          this.newAdmissionBeds.set(beds);
+          this.newAdmissionBedsLoading.set(false);
+        },
+        error: () => {
+          if (request !== this.newAdmissionBedsRequest) return;
+          this.newAdmissionBedsFailed.set(true);
+          this.newAdmissionBedsLoading.set(false);
+        },
+      });
+  }
+
+  availableNewAdmissionBeds(): BedResponse[] {
+    const beds = this.newAdmissionBeds();
+    return this.midwifeBedsOnly()
+      ? bedsAMidwifeAssigns(beds, this.form.admissionType === 'NEWBORN')
+      : beds;
+  }
 
   /* ── Discharge signals ── */
   showDischargeModal = signal(false);
@@ -543,6 +609,40 @@ export class AdmissionsComponent implements OnInit {
     this.initPatientSearch();
   }
 
+  private admissionTimeEdited = false;
+  private editingAdmissionInstant: string | null = null;
+
+  private refreshAdmissionTimeAfterHospitalLoad(): void {
+    if (!this.showModal()) return;
+    if (this.editing() && this.editingAdmissionInstant) {
+      this.form.admissionDateTime = hospitalDateTimeInput(
+        serverInstant(this.editingAdmissionInstant),
+        this.selectedHospitalTimeZone(),
+      );
+    } else if (!this.editing()) {
+      this.defaultAdmissionTime();
+    }
+  }
+
+  private selectedHospitalTimeZone(hospitalId = this.form.hospitalId): string {
+    return usableHospitalTimeZone(
+      this.hospitals().find((h) => h.id === hospitalId)?.effectiveTimeZone,
+    );
+  }
+
+  private defaultAdmissionTime(): void {
+    if (this.form.hospitalId && !this.admissionTimeEdited) {
+      this.form.admissionDateTime = hospitalDateTimeInput(
+        new Date(),
+        this.selectedHospitalTimeZone(),
+      );
+    }
+  }
+
+  markAdmissionTimeEdited(): void {
+    this.admissionTimeEdited = true;
+  }
+
   emptyForm(): AdmissionRequest {
     return {
       patientId: '',
@@ -558,12 +658,19 @@ export class AdmissionsComponent implements OnInit {
   /** ── TENANT ISOLATION: only SUPER_ADMIN may choose from all hospitals ── */
   private loadAssignedHospitals(): void {
     if (this.roleContext.isSuperAdmin()) {
-      this.hospitalService.list().subscribe((h) => this.hospitals.set(h ?? []));
+      this.hospitalService.list().subscribe((h) => {
+        this.hospitals.set(h ?? []);
+        this.refreshAdmissionTimeAfterHospitalLoad();
+      });
     } else {
       this.hospitalService.getMyHospitalAsResponse().subscribe({
         next: (h) => {
           this.hospitals.set([h]);
-          this.form.hospitalId = h.id;
+          if (!this.editing()) this.form.hospitalId = h.id;
+          this.refreshAdmissionTimeAfterHospitalLoad();
+          if (this.showModal() && !this.editing()) {
+            this.loadNewAdmissionBeds();
+          }
           // The modal may already be open when the hospital arrives (D153).
           if (this.showModal() && !this.editing()) this.loadDepartmentsFor(h.id);
         },
@@ -614,6 +721,7 @@ export class AdmissionsComponent implements OnInit {
   selectPatient(p: PatientResponse): void {
     this.selectedPatient.set(p);
     this.form.patientId = p.id;
+    if (!this.editing()) this.loadNewAdmissionBeds();
     this.patientDropdownOpen.set(false);
     this.patientQuery.set('');
   }
@@ -621,6 +729,7 @@ export class AdmissionsComponent implements OnInit {
   clearPatient(): void {
     this.selectedPatient.set(null);
     this.form.patientId = '';
+    if (!this.editing()) this.loadNewAdmissionBeds();
     this.patientQuery.set('');
   }
 
@@ -640,6 +749,8 @@ export class AdmissionsComponent implements OnInit {
   // ── Department derivation ──
   onHospitalChange(hospitalId: string): void {
     this.form.hospitalId = hospitalId;
+    this.defaultAdmissionTime();
+    if (!this.editing()) this.loadNewAdmissionBeds();
     this.form.departmentId = undefined;
     // QA D918: a physician of the previous hospital is refused at this one.
     this.form.admittingProviderId = '';
@@ -687,6 +798,9 @@ export class AdmissionsComponent implements OnInit {
   }
 
   openCreate(): void {
+    if (this.saving()) return;
+    this.admissionTimeEdited = false;
+    this.editingAdmissionInstant = null;
     this.form = this.emptyForm();
     if (this.midwifeAdmitsLabourOnly()) {
       this.form.admissionType = 'LABOR_DELIVERY';
@@ -705,6 +819,8 @@ export class AdmissionsComponent implements OnInit {
     // QA D153: a single-hospital user never picks a hospital, so the
     // (change) that loads the departments never fired and the list stayed
     // empty. Load them for whatever hospital the form already carries.
+    this.defaultAdmissionTime();
+    this.loadNewAdmissionBeds();
     this.loadDepartmentsFor(this.form.hospitalId);
     this.loadStaffFor(this.form.hospitalId);
     this.showModal.set(true);
@@ -747,6 +863,8 @@ export class AdmissionsComponent implements OnInit {
   }
 
   openEdit(a: AdmissionResponse): void {
+    if (this.saving()) return;
+    this.editingAdmissionInstant = a.admissionDateTime ?? null;
     // QA D1428: the room of a stay that holds a bed is that bed; it moves by assignment or transfer.
     this.editingHoldsBed.set(!!a.bedId);
     this.editingHadDepartment.set(!!a.departmentId);
@@ -758,8 +876,13 @@ export class AdmissionsComponent implements OnInit {
       roomBed: a.roomBed,
       admissionType: a.admissionType ?? 'ELECTIVE',
       acuityLevel: a.acuityLevel ?? 'MODERATE',
-      // QA D622: the API's UTC wall clock, shown in the user's zone (a date alone left the input blank).
-      admissionDateTime: a.admissionDateTime ? toLocalInputValue(a.admissionDateTime) : '',
+      // The stored UTC instant is displayed in the admission hospital's zone.
+      admissionDateTime: a.admissionDateTime
+        ? hospitalDateTimeInput(
+            serverInstant(a.admissionDateTime),
+            this.selectedHospitalTimeZone(a.hospitalId),
+          )
+        : '',
       chiefComplaint: a.chiefComplaint ?? '',
       admissionNotes: a.admissionNotes,
     };
@@ -779,29 +902,48 @@ export class AdmissionsComponent implements OnInit {
   }
 
   closeModal(): void {
+    if (this.saving()) return;
+    this.newAdmissionBedsRequest++;
     this.showModal.set(false);
   }
 
   submitForm(): void {
+    if (this.saving()) return;
+    const editing = this.editing();
+    const bedId = editing ? '' : this.newAdmissionBedId();
+    let admissionDateTime = this.form.admissionDateTime;
+    try {
+      if (!editing && admissionDateTime) {
+        admissionDateTime = hospitalDateTimeToServer(
+          admissionDateTime,
+          this.selectedHospitalTimeZone(),
+        );
+      }
+    } catch {
+      this.toast.error(this.translate.instant('ADMISSIONS.INVALID_HOSPITAL_TIME'));
+      return;
+    }
     this.saving.set(true);
-    // QA D622: datetime-local is the user's wall clock; the API stores the UTC one.
-    const payload: AdmissionRequest = {
-      ...this.form,
-      admissionDateTime: this.form.admissionDateTime
-        ? toServerDateTime(this.form.admissionDateTime)
-        : this.form.admissionDateTime,
-    };
-    const op = this.editing()
+    const payload: AdmissionRequest = { ...this.form, admissionDateTime };
+    const op = editing
       ? this.admissionService.update(this.editingId()!, this.updatePayload())
       : this.admissionService.create(payload);
     op.subscribe({
-      next: () => {
-        this.toast.success(
-          this.translate.instant(this.editing() ? 'ADMISSIONS.UPDATED' : 'ADMISSIONS.CREATED'),
-        );
-        this.closeModal();
-        this.saving.set(false);
-        this.load();
+      next: (saved) => {
+        if (!editing && bedId) {
+          this.admissionService.assignBed(saved.id, bedId, payload.hospitalId).subscribe({
+            next: () => this.finishAdmissionSave('ADMISSIONS.CREATED'),
+            error: (err: HttpErrorResponse) =>
+              this.finishAdmissionSave(
+                err.status >= 400 && err.status < 500 && err.status !== 408
+                  ? 'ADMISSIONS.CREATED_WITHOUT_BED'
+                  : 'ADMISSIONS.CREATED_BED_UNCONFIRMED',
+                true,
+              ),
+          });
+        } else {
+          this.finishAdmissionSave(editing ? 'ADMISSIONS.UPDATED' : 'ADMISSIONS.CREATED');
+        }
       },
       // The server says why (a nurse as admitting provider, QA D176) in the
       // caller's language; the generic text is the fallback only.
@@ -810,6 +952,14 @@ export class AdmissionsComponent implements OnInit {
         this.saving.set(false);
       },
     });
+  }
+
+  private finishAdmissionSave(message: string, failed = false): void {
+    if (failed) this.toast.error(this.translate.instant(message));
+    else this.toast.success(this.translate.instant(message));
+    this.saving.set(false);
+    this.closeModal();
+    this.load();
   }
 
   /** QA D1428: a closed stay's record is protected: the row offers no edit, as the server refuses it. */
@@ -1087,6 +1237,8 @@ export class AdmissionsComponent implements OnInit {
   }
 
   load(): void {
+    // Opening the page, Refresh and Retry also re-ask for the write capabilities after a failed load.
+    this.capabilities.refresh();
     const request = ++this.listRequest;
     this.loading.set(true);
     this.loadError.set(false);

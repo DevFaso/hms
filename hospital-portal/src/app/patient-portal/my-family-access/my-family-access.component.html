@@ -209,16 +209,16 @@
                     }}</span>
                   }
                 </td>
-                <td>{{ p.createdAt | serverTime | date: 'mediumDate' }}</td>
+                <td>{{ p.createdAt | serverTime | dateTime: 'date' }}</td>
                 <td>
                   <!-- QA D6405: an access that lapsed at 18 shows its end, not « Jamais ». -->
                   @if (p.status === 'EXPIRED' && endedOn(p); as on) {
                     {{ 'PORTAL.FAMILY.ENDED_EXPIRED' | translate }}
-                    {{ on | serverTime | date: 'mediumDate' }}
+                    {{ on | serverTime | dateTime: 'date' }}
                   } @else {
                     {{
                       p.expiresAt
-                        ? (p.expiresAt | serverTime | date: 'mediumDate')
+                        ? (p.expiresAt | serverTime | dateTime: 'date')
                         : ('PORTAL.FAMILY.NEVER' | translate)
                     }}
                   }
@@ -276,11 +276,11 @@
                   }
                   <span class="grant-origin">{{ originKey(p) | translate }}</span>
                 </td>
-                <td>{{ p.createdAt | serverTime | date: 'mediumDate' }}</td>
+                <td>{{ p.createdAt | serverTime | dateTime: 'date' }}</td>
                 <td>
                   {{ endedKey(p) | translate }}
                   @if (endedOn(p); as on) {
-                    {{ on | serverTime | date: 'mediumDate' }}
+                    {{ on | serverTime | dateTime: 'date' }}
                   }
                 </td>
               </tr>
@@ -345,11 +345,11 @@
                     }}</span>
                   }
                 </td>
-                <td>{{ p.createdAt | serverTime | date: 'mediumDate' }}</td>
+                <td>{{ p.createdAt | serverTime | dateTime: 'date' }}</td>
                 <td>
                   {{
                     p.expiresAt
-                      ? (p.expiresAt | serverTime | date: 'mediumDate')
+                      ? (p.expiresAt | serverTime | dateTime: 'date')
                       : ('PORTAL.FAMILY.NEVER' | translate)
                   }}
                 </td>

@@ -1,8 +1,10 @@
+import { countUnit } from '../shared/pipes/count-unit.pipe';
 import { AuthService } from '../auth/auth.service';
 import { TestBed } from '@angular/core/testing';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { Observable, of, NEVER, throwError } from 'rxjs';
 import { StockAdjustmentComponent } from './stock-adjustment';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { PharmacyService } from '../services/pharmacy.service';
 import { ToastService } from '../core/toast.service';
 import { expectEmptySubmitRefusal } from '../testing/form-refusal-behaviour';
@@ -54,6 +56,10 @@ describe('StockAdjustmentComponent (D82 / D108)', () => {
     TestBed.configureTestingModule({
       imports: [StockAdjustmentComponent, TranslateModule.forRoot()],
       providers: [
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         { provide: PharmacyService, useValue: svc },
         { provide: ToastService, useValue: toast },
         { provide: AuthService, useValue: { hasAnyRole: () => pharmacist } },
@@ -87,6 +93,15 @@ describe('StockAdjustmentComponent (D82 / D108)', () => {
   it('does not offer DISPENSE as a manual stock movement', () => {
     const c = create();
     expect(c.formTransactionTypes).not.toContain('DISPENSE');
+  });
+
+  it('does not open stock changes when the hospital denies them', () => {
+    const c = create();
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+    c.openForm();
+    expect(c.showForm()).toBeFalse();
+    c.confirmDestroy();
+    expect(svc.destroyQuarantined).not.toHaveBeenCalled();
   });
 
   it('QA D710: refuses to receive a lot that expires today', () => {
@@ -297,6 +312,42 @@ describe('StockAdjustmentComponent (D82 / D108)', () => {
     expect(c.signedQuantity({ transactionType: 'ADJUSTMENT', quantity: -1 } as never)).toBe('-1');
     expect(c.signedQuantity({ transactionType: 'ADJUSTMENT', quantity: 4 } as never)).toBe('+4');
     expect(c.signedQuantity({ transactionType: 'DISPENSE', quantity: 2 } as never)).toBe('-2');
+  });
+
+  it('QA R97-35: a pack conversion reads as a conversion of packs to units, never an adjustment of +900', () => {
+    const c = create();
+    const translate = TestBed.inject(TranslateService);
+    const instant = spyOn(translate, 'instant').and.callThrough();
+    const conversion = {
+      transactionType: 'CONVERSION',
+      quantity: 900,
+      unit: 'comprimé',
+      reason: 'Stock reçu en plaquettes',
+      conversionPacks: 100,
+      conversionPackUnit: 'plaquette',
+      conversionPerPack: 10,
+      conversionUnit: 'comprimé',
+    } as never;
+
+    expect(c.quantityLabel(conversion)).toBe('R97.STOCK.CONVERSION_QUANTITY');
+    const quantity = instant.calls.mostRecent().args[1] as { packs: string; units: string };
+    expect(quantity.packs).toContain('100');
+    expect(quantity.units).toContain('1000');
+    expect(c.reasonLabel(conversion)).toBe('R97.STOCK.CONVERSION_REASON');
+    expect(instant.calls.mostRecent().args[1]).toEqual({
+      pack: countUnit(1, 'plaquette'),
+      content: countUnit(10, 'comprimé'),
+      reason: 'Stock reçu en plaquettes',
+    });
+    expect(c.getTypeClass('CONVERSION')).toBe('tx-neutral');
+    expect(c.signedQuantity({ transactionType: 'CONVERSION', quantity: 900 } as never)).toBe(
+      '+900',
+    );
+    expect(c.transactionTypes).toContain('CONVERSION');
+    // An adjustment somebody typed keeps its sign and its quantity.
+    expect(c.quantityLabel({ transactionType: 'ADJUSTMENT', quantity: 900 } as never)).toContain(
+      '+900',
+    );
   });
 
   it('QA D227: shows ledger reasons translated, with no raw code or prescription id', () => {

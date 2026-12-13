@@ -20,7 +20,7 @@ Content-Type: application/json
 {
   "username": "patient.jane",
   "email": "jane.doe@example.com",
-  "password": "Patient123!",
+  "password": "{{patientPassword}}",
   "firstName": "Jane",
   "lastName": "Doe",
   "phoneNumber": "+1-555-000-9001",
@@ -34,7 +34,7 @@ Content-Type: application/json
 
 {
   "username": "patient.jane",
-  "password": "Patient123!"
+  "password": "{{patientPassword}}"
 }
 
 ### Step 3: Verify email (use token from verification email)
@@ -43,11 +43,11 @@ Content-Type: application/json
 
 {
   "email": "jane.doe@example.com",
-  "token": "paste-activation-token-here"
+  "token": "{{activationToken}}"
 }
 
 ### Step 3 (alt): Verify email via GET link (simulates clicking email link)
-GET {{baseUrl}}/auth/verify-email?email=jane.doe@example.com&token=paste-activation-token-here
+GET {{baseUrl}}/auth/verify-email?email=jane.doe@example.com&token={{activationToken}}
 Accept: application/json
 
 ### Step 3 (alt): Resend verification email
@@ -61,7 +61,7 @@ Content-Type: application/json
 
 {
   "username": "patient.jane",
-  "password": "Patient123!"
+  "password": "{{patientPassword}}"
 }
 
 ### ----------------------------------------

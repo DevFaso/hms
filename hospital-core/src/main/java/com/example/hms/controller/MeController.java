@@ -78,9 +78,12 @@ public class MeController {
      * The hospital the caller acts at. QA r65 D2501: with its currency (ISO
      * 4217) and the zone its day is counted in (its own, else its
      * organisation's; null when neither is set), so the portal labels money
-     * with the hospital's currency.
+     * with the hospital's currency. Lane K-W12: with what the caller may write there
+     * ({@link com.example.hms.security.ActingCapabilities}), so the portal offers an action only where the
+     * server accepts it.
      */
-    public record HospitalMinimalDTO(UUID id, String name, String currencyCode, String timeZone) {
+    public record HospitalMinimalDTO(UUID id, String name, String currencyCode, String timeZone,
+                                     com.example.hms.security.ActingCapabilities capabilities) {
     }
 
     public record AssignmentSummaryDTO(
@@ -122,7 +125,8 @@ public class MeController {
         String timeZone = hospitalRepository.findTimezoneIdById(h.getId())
                 .filter(id -> !id.isBlank())
                 .orElse(null);
-        return ResponseEntity.ok(new HospitalMinimalDTO(h.getId(), h.getName(), h.getCurrencyCode(), timeZone));
+        return ResponseEntity.ok(new HospitalMinimalDTO(h.getId(), h.getName(), h.getCurrencyCode(), timeZone,
+            com.example.hms.security.ActingCapabilities.of(auth)));
     }
 
     @Operation(summary = "Get unified clinical dashboard data for current clinical user")

@@ -31,7 +31,6 @@ import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.IdType;
 import org.hl7.fhir.r4.model.OperationOutcome;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -120,6 +119,10 @@ public class PatientFhirResourceProvider implements IResourceProvider {
      * are intentionally not exposed yet — pushing them into the JPA query is
      * a P1 follow-up. Until then, callers should use the broader {@code name}
      * parameter (which matches first / last / concatenated name).
+     *
+     * <p>When the blind indexes are read, {@code name} matches the start of a word of the name (the
+     * FHIR default for a string parameter; {@code :contains} is not honoured), and {@code phone} and
+     * {@code email} match the whole value. The CapabilityStatement says so.
      */
     @Search
     @Transactional(readOnly = true)
@@ -165,7 +168,7 @@ public class PatientFhirResourceProvider implements IResourceProvider {
             ? Boolean.parseBoolean(active.getValue())
             : null;
 
-        var sort = Sort.by(Sort.Order.asc("lastName"), Sort.Order.asc("firstName"));
+        // No sort of its own: the search ranks, then orders by family name, first name and id.
         // The page is capped, so it must be a page of the hospital the request
         // is bound to (the interceptor has already refused a request with none): capping across every permitted hospital and then letting
         // the tenant boundary drop the others silently loses the bound
@@ -178,7 +181,7 @@ public class PatientFhirResourceProvider implements IResourceProvider {
             emailPattern,
             boundHospital,
             activeFlag,
-            PageRequest.of(0, DEFAULT_PAGE_SIZE, sort)
+            PageRequest.of(0, DEFAULT_PAGE_SIZE)
         );
 
         return page.stream()
@@ -261,10 +264,14 @@ public class PatientFhirResourceProvider implements IResourceProvider {
             );
         }
         org.hl7.fhir.r4.model.Patient resolved = writeService.conditionalCreate(conditionalUrl, resource);
-        return new MethodOutcome()
+        // HAPI 9 suppresses the resource for a CREATE outcome marked created=false,
+        // even for Prefer: return=representation. Preserve this endpoint's existing
+        // 200-with-resource contract without claiming that a new patient was created.
+        MethodOutcome outcome = new MethodOutcome()
             .setId(new IdType("Patient", resolved.getIdElement().getIdPart()))
-            .setResource(resolved)
-            .setCreated(false);
+            .setResource(resolved);
+        outcome.setResponseStatusCode(200);
+        return outcome;
     }
 
     /**

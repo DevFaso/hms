@@ -113,6 +113,21 @@ export interface GrowthChartResponse {
 
 @Injectable({ providedIn: 'root' })
 export class VitalSignService {
+  /**
+   * The roles `GET /patients/:id/vitals` admits (PatientVitalSignController.VITALS_READ_ROLES); a panel that
+   * reads vital signs is offered to them alone, so nobody is sent into a refused read.
+   */
+  static readonly READER_ROLES: readonly string[] = [
+    'ROLE_NURSE',
+    'ROLE_MIDWIFE',
+    'ROLE_DOCTOR',
+    'ROLE_PHARMACIST',
+    'ROLE_RADIOLOGIST',
+    'ROLE_ANESTHESIOLOGIST',
+    'ROLE_PHYSIOTHERAPIST',
+    'ROLE_SUPER_ADMIN',
+  ];
+
   private readonly http = inject(HttpClient);
 
   record(patientId: string, req: VitalSignRequest): Observable<VitalSignResponse> {

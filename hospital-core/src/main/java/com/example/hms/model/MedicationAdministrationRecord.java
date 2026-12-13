@@ -171,4 +171,18 @@ public class MedicationAdministrationRecord extends BaseEntity {
     @JoinColumn(name = "witness_user_id",
         foreignKey = @ForeignKey(name = "fk_mar_witness"))
     private User witnessUser;
+
+    /**
+     * QA R97-28 (V652): for a controlled dose, the quantity drawn for it, in the unit the pharmacy handed
+     * over (ampoules, tablets). Null when the nurse stated none, and for any other dose.
+     */
+    @Column(name = "quantity_drawn", precision = 12, scale = 2)
+    private java.math.BigDecimal quantityDrawn;
+
+    /**
+     * QA R97-28 (V652): the part of {@link #quantityDrawn} that was discarded, in the same unit. The dose
+     * is the difference, so given + discarded = drawn. Null when nothing was stated.
+     */
+    @Column(name = "waste_quantity", precision = 12, scale = 2)
+    private java.math.BigDecimal wasteQuantity;
 }

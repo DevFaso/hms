@@ -305,6 +305,35 @@ describe('global design layer (QA r65)', () => {
       expect(tabs[tabs.length - 1].getBoundingClientRect().right).toBeLessThanOrEqual(391);
     });
 
+    // r96 (R96-N4): /billing's tabs sit 2 px over the bar's bottom border (35 px of content in a
+    // 33-px box). `overflow-x: auto` alone made the bar scroll up and down too: a stray scrollbar.
+    it('never scrolls a tab bar up and down, even when its tabs overlap its border', async () => {
+      const doc = await screen(1200);
+      doc.body.innerHTML = `<div class="tabs" style="display:flex;border-bottom:2px solid #ccc">${[
+        'Toutes',
+        'En attente de paiement',
+        'Payé',
+      ]
+        .map(
+          (label) =>
+            `<button class="tab" style="padding:8px 16px;border:0;border-bottom:2px solid transparent;margin-bottom:-2px">${label}</button>`,
+        )
+        .join('')}</div>
+        <div role="tablist" aria-orientation="vertical" style="height:40px"></div>`;
+      const view = doc.defaultView!;
+      const bar = doc.querySelector<HTMLElement>('.tabs')!;
+      expect(bar.scrollHeight)
+        .withContext('the tabs overlap the border')
+        .toBeGreaterThan(bar.clientHeight);
+      expect(view.getComputedStyle(bar).overflowX).toBe('auto');
+      expect(view.getComputedStyle(bar).overflowY).toBe('hidden');
+      // No scrollbar takes room beside the tabs.
+      expect(bar.offsetWidth).toBe(bar.clientWidth);
+      // A vertical tablist keeps its own scrolling.
+      const vertical = doc.querySelector<HTMLElement>('[role="tablist"]')!;
+      expect(view.getComputedStyle(vertical).overflowY).toBe('auto');
+    });
+
     it('leaves a desktop table alone', async () => {
       const doc = await screen(1200);
       doc.body.innerHTML = TABLE;

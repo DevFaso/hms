@@ -3,6 +3,12 @@ plugins {
 }
 
 dependencies {
+    constraints {
+        // Transitive via hapi-fhir-server; pin the patched HTML sanitizer release.
+        implementation('com.googlecode.owasp-java-html-sanitizer:owasp-java-html-sanitizer:20261110.1') {
+            because 'patch release of the HTML sanitizer pulled in by hapi-fhir-server'
+        }
+    }
     runtimeOnly "com.twelvemonkeys.imageio:imageio-webp:3.15.3"
     // --- Spring Boot starters ---
     implementation 'org.springframework.boot:spring-boot-starter-web'
@@ -20,7 +26,7 @@ dependencies {
     // OtlpMeterRegistry is ever built (see application.properties, OtlpMetricsExportTest).
     implementation 'org.springframework.boot:spring-boot-opentelemetry'
     implementation 'org.springframework.boot:spring-boot-starter-oauth2-resource-server'
-    implementation 'com.google.auth:google-auth-library-oauth2-http:1.58.0'
+    implementation 'com.google.auth:google-auth-library-oauth2-http:1.59.0'
     implementation 'org.springframework.boot:spring-boot-starter-websocket'
     implementation 'org.springframework.boot:spring-boot-starter-data-redis'
 
@@ -70,11 +76,11 @@ dependencies {
     implementation 'org.apache.httpcomponents.client5:httpclient5'
 
     // Twilio SMS
-    implementation 'com.twilio.sdk:twilio:13.2.1'
+    implementation 'com.twilio.sdk:twilio:13.3.0'
 
     // HAPI FHIR (R4) — interoperability layer (mounted at /fhir/*)
     implementation 'ca.uhn.hapi.fhir:hapi-fhir-base:9.0.0'
-    implementation 'ca.uhn.hapi.fhir:hapi-fhir-server:8.12.1'
+    implementation 'ca.uhn.hapi.fhir:hapi-fhir-server:9.0.0'
     implementation 'ca.uhn.hapi.fhir:hapi-fhir-structures-r4:9.0.0'
 
     // Apache Commons
@@ -87,7 +93,7 @@ dependencies {
     // the old deploy before starting the new one). The URLConnection HTTP client,
     // not the default Apache 4 / Netty ones: no commons-logging (excluded below)
     // and no second async stack for a synchronous client.
-    implementation platform('software.amazon.awssdk:bom:2.59.16')
+    implementation platform('software.amazon.awssdk:bom:2.60.2')
     implementation('software.amazon.awssdk:s3') {
         exclude group: 'software.amazon.awssdk', module: 'apache-client'
         exclude group: 'software.amazon.awssdk', module: 'netty-nio-client'
@@ -126,7 +132,7 @@ dependencies {
     testImplementation 'org.springframework.security:spring-security-test'
     // OtlpMetricsExportTest decodes the OTLP payload. Already on the runtime classpath (via
     // micrometer-registry-otlp, runtime scope); the version is the one that brings.
-    testImplementation 'io.opentelemetry.proto:opentelemetry-proto:1.11.1-alpha'
+    testImplementation 'io.opentelemetry.proto:opentelemetry-proto:1.12.0-alpha'
     testImplementation 'org.springframework.kafka:spring-kafka-test'
 
     // Testcontainers — drives LiquibaseSchemaIT against real PostgreSQL so

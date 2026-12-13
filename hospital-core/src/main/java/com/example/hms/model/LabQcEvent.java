@@ -100,4 +100,11 @@ public class LabQcEvent extends BaseEntity {
     /** r63 D2304: WITHIN_2SD, OUTSIDE_2SD or OUTSIDE_3SD; null when no target was set. */
     @Column(name = "sd_flag", length = 20)
     private String sdFlag;
+
+    /**
+     * The Westgard rule this control broke when it was recorded (LabQcWestgardRules): 1_3S, 2_2S, R_4S or 4_1S
+     * reject the run, 1_2S is the warning; null when it broke none or had no target.
+     */
+    @Column(name = "westgard_rule", length = 20)
+    private String westgardRule;
 }

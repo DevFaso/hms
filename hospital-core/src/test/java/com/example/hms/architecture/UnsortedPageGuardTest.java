@@ -38,7 +38,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * {@code Sort} that reaches a repository method (directly as an argument, or
  * through a local {@code Pageable} variable) must reach a method whose result
  * is ordered: its name carries {@code OrderBy}, or its {@code @Query} has an
- * {@code ORDER BY}. Anything else is a silent cap on rows chosen by the
+ * {@code ORDER BY}, or it is a {@code default} method every query of which is
+ * ordered (the patient lookups, which hand the page to the query that reads the
+ * indexes or to the one that compares the columns). Anything else is a silent cap on rows chosen by the
  * planner - add the order, or list the site below with why its subset does not
  * matter (a count read from {@code getTotalElements()}, an existence probe of
  * one row, a batch worker that drains the whole set).</p>
@@ -389,23 +391,57 @@ class UnsortedPageGuardTest {
             if (type == null || !type.isInterface()) {
                 continue;
             }
+            String source = SourceScan.stripComments(Files.readString(file, StandardCharsets.UTF_8));
             for (Method method : type.getMethods()) {
                 if (!List.of(method.getParameterTypes()).contains(Pageable.class)) {
                     continue;
                 }
                 out.computeIfAbsent(type.getSimpleName(), k -> new HashMap<>())
-                    .merge(method.getName(), isOrdered(method), Boolean::logicalAnd);
+                    .merge(method.getName(), isOrdered(method, type, source, 0), Boolean::logicalAnd);
             }
         }
         return out;
     }
 
-    private static boolean isOrdered(Method method) {
+    private static boolean isOrdered(Method method, Class<?> type, String source, int depth) {
         if (method.getName().contains("OrderBy")) {
             return true;
         }
+        if (method.isDefault()) {
+            return depth < 3 && everyQueryOfTheDefaultMethodIsOrdered(method, type, source, depth);
+        }
         Query query = method.getAnnotation(Query.class);
         return query != null && ORDER_BY.matcher(query.value().toLowerCase(Locale.ROOT)).find();
+    }
+
+    /**
+     * A {@code default} repository method that takes a page runs no query of its own: it hands the page
+     * to other methods of the repository. Its result is ordered when each of those is, and there is at
+     * least one. (The patient search that reads the indexes orders its candidates in Java; the query it
+     * falls back to is the one read here.)
+     */
+    private static boolean everyQueryOfTheDefaultMethodIsOrdered(Method method, Class<?> type, String source,
+                                                                 int depth) {
+        Matcher declared = Pattern.compile("\\bdefault\\b[^;{]*?\\b" + Pattern.quote(method.getName()) + "\\s*+\\(")
+            .matcher(source);
+        boolean found = false;
+        while (declared.find()) {
+            int open = source.indexOf('{', SourceScan.closingParen(source, declared.end() - 1));
+            String body = source.substring(open, SourceScan.closingBrace(source, open) + 1);
+            for (Method callee : type.getMethods()) {
+                if (callee.getName().equals(method.getName())
+                        || !List.of(callee.getParameterTypes()).contains(Pageable.class)
+                        || !Pattern.compile("(?<![.\\w])" + Pattern.quote(callee.getName()) + "\\s*+\\(")
+                            .matcher(body).find()) {
+                    continue;
+                }
+                if (!isOrdered(callee, type, source, depth + 1)) {
+                    return false;
+                }
+                found = true;
+            }
+        }
+        return found;
     }
 
     private static Class<?> load(Path file) {

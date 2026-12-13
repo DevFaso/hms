@@ -4,7 +4,7 @@ import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { HttpErrorResponse, provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { PatientDetailComponent } from './patient-detail';
 import { PatientService } from '../services/patient.service';
 import { VitalSignService, VitalSignResponse } from '../services/vital-sign.service';
@@ -13,6 +13,7 @@ import { AppointmentService } from '../services/appointment.service';
 import { ToastService } from '../core/toast.service';
 import { PermissionService } from '../core/permission.service';
 import { RoleContextService } from '../core/role-context.service';
+import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { BpaService } from '../services/bpa.service';
 import { CdsAcknowledgementService } from '../services/cds-acknowledgement.service';
 import { StoryboardService } from '../services/storyboard.service';
@@ -72,7 +73,7 @@ describe('PatientDetailComponent', () => {
     ]);
     roleContextSpy = jasmine.createSpyObj(
       'RoleContextService',
-      ['isSuperAdmin', 'hasAnyActiveRole', 'effectiveHospitalIdForRequest'],
+      ['isSuperAdmin', 'hasAnyActiveRole', 'effectiveHospitalIdForRequest', 'scopeToHospital'],
       {
         activeHospitalId: 'h1',
         activeRole: null,
@@ -161,6 +162,11 @@ describe('PatientDetailComponent', () => {
         { provide: ToastService, useValue: toastSpy },
         { provide: PermissionService, useValue: permissionSpy },
         { provide: RoleContextService, useValue: roleContextSpy },
+        // The hospital's write capabilities are open; these specs test the per-role rules.
+        {
+          provide: ActingCapabilitiesService,
+          useValue: { canWrite: () => true, refresh: () => undefined },
+        },
         { provide: BpaService, useValue: bpaServiceSpy },
         { provide: CdsAcknowledgementService, useValue: cdsAckSpy },
         { provide: StoryboardService, useValue: storyboardServiceSpy },
@@ -177,6 +183,105 @@ describe('PatientDetailComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('applies a super-admin record link hospital before requesting the patient', () => {
+    const hospitalId = '11111111-1111-4111-8111-111111111111';
+    const route = TestBed.inject(ActivatedRoute);
+    Object.assign(route.snapshot, { queryParamMap: { get: () => hospitalId } });
+    roleContextSpy.isSuperAdmin.and.returnValue(true);
+    roleContextSpy.scopeToHospital.and.callFake(() =>
+      roleContextSpy.effectiveHospitalIdForRequest.and.returnValue(hospitalId),
+    );
+    patientServiceSpy.getById.and.returnValue(of(mockPatient));
+    component.ngOnInit();
+    expect(roleContextSpy.scopeToHospital).toHaveBeenCalledOnceWith(hospitalId);
+    expect(patientServiceSpy.getById).toHaveBeenCalledOnceWith('p1', hospitalId);
+  });
+
+  it('defaults a direct global-view record to its registering hospital and reloads it scoped', () => {
+    const hospitalId = '11111111-1111-4111-8111-111111111111';
+    roleContextSpy.isSuperAdmin.and.returnValue(true);
+    roleContextSpy.effectiveHospitalIdForRequest.and.returnValue(null);
+    roleContextSpy.scopeToHospital.and.callFake(() =>
+      roleContextSpy.effectiveHospitalIdForRequest.and.returnValue(hospitalId),
+    );
+    patientServiceSpy.getById.and.returnValue(of({ ...mockPatient, hospitalId }));
+    component.ngOnInit();
+    expect(roleContextSpy.scopeToHospital).toHaveBeenCalledOnceWith(hospitalId);
+    expect(patientServiceSpy.getById.calls.allArgs()).toEqual([
+      ['p1', undefined],
+      ['p1', hospitalId],
+    ]);
+  });
+
+  it('does not overwrite a scope choice made while the patient request is pending', () => {
+    const response = new Subject<any>();
+    roleContextSpy.isSuperAdmin.and.returnValue(true);
+    roleContextSpy.effectiveHospitalIdForRequest.and.returnValue(null);
+    patientServiceSpy.getById.and.returnValue(response);
+    component.ngOnInit();
+    Object.defineProperty(roleContextSpy, 'scopeRevision', { value: 1, configurable: true });
+    response.next({ ...mockPatient, hospitalId: '11111111-1111-4111-8111-111111111111' });
+    expect(roleContextSpy.scopeToHospital).not.toHaveBeenCalled();
+  });
+
+  it('loads the requested vitals tab after a delayed default hospital is resolved', () => {
+    const hospitalId = '11111111-1111-4111-8111-111111111111';
+    const response = new Subject<any>();
+    const route = TestBed.inject(ActivatedRoute);
+    Object.assign(route.snapshot, {
+      queryParamMap: { get: (key: string) => (key === 'tab' ? 'vitals' : null) },
+    });
+    roleContextSpy.isSuperAdmin.and.returnValue(true);
+    roleContextSpy.hasAnyActiveRole.and.returnValue(true);
+    roleContextSpy.effectiveHospitalIdForRequest.and.returnValue(null);
+    roleContextSpy.scopeToHospital.and.callFake(() =>
+      roleContextSpy.effectiveHospitalIdForRequest.and.returnValue(hospitalId),
+    );
+    patientServiceSpy.getById.and.returnValues(response, of({ ...mockPatient, hospitalId }));
+    component.ngOnInit();
+    expect(vitalServiceSpy.getRecent).not.toHaveBeenCalled();
+    response.next({ ...mockPatient, hospitalId });
+    expect(vitalServiceSpy.getRecent).toHaveBeenCalledOnceWith('p1');
+  });
+
+  it('keeps the selected hospital on the directory and nurse-station return links', () => {
+    const hospitalId = '11111111-1111-4111-8111-111111111111';
+    roleContextSpy.isSuperAdmin.and.returnValue(true);
+    roleContextSpy.effectiveHospitalIdForRequest.and.returnValue(hospitalId);
+    component.ngOnInit();
+    expect(component.recordHospitalQuery()).toEqual({ hospitalId });
+    expect(component.nurseStationQuery('vitals', 'vitals')).toEqual({
+      record: 'vitals',
+      patientId: 'p1',
+      returnTo: `/patients/p1?tab=vitals&hospitalId=${hospitalId}`,
+      hospitalId,
+    });
+  });
+
+  it('waits for the default hospital before loading a direct encounters tab', () => {
+    const hospitalId = '11111111-1111-4111-8111-111111111111';
+    const response = new Subject<any>();
+    const route = TestBed.inject(ActivatedRoute);
+    Object.assign(route.snapshot, {
+      queryParamMap: { get: (key: string) => (key === 'tab' ? 'encounters' : null) },
+    });
+    roleContextSpy.isSuperAdmin.and.returnValue(true);
+    roleContextSpy.hasAnyActiveRole.and.returnValue(true);
+    roleContextSpy.effectiveHospitalIdForRequest.and.returnValue(null);
+    roleContextSpy.scopeToHospital.and.callFake(() =>
+      roleContextSpy.effectiveHospitalIdForRequest.and.returnValue(hospitalId),
+    );
+    patientServiceSpy.getById.and.returnValues(response, of({ ...mockPatient, hospitalId }));
+    encounterServiceSpy.listForPatient.and.callFake(() => {
+      expect(roleContextSpy.effectiveHospitalIdForRequest()).toBe(hospitalId);
+      return of({ items: [], withheld: false } as any);
+    });
+    component.ngOnInit();
+    expect(encounterServiceSpy.listForPatient).not.toHaveBeenCalled();
+    response.next({ ...mockPatient, hospitalId });
+    expect(encounterServiceSpy.listForPatient).toHaveBeenCalledOnceWith('p1');
   });
 
   it('QA D998: a chart that does not open here is explained on the page, not a toast and a bounce to the list', () => {
@@ -384,6 +489,45 @@ describe('PatientDetailComponent', () => {
     (fixture.nativeElement as HTMLElement).remove();
   });
 
+  it('r96: without the patient-record capability the record is read; no edit, photo or restriction', () => {
+    // Every per-role rule says yes: only the hospital's answer withholds the writes.
+    roleContextSpy.hasAnyActiveRole.and.returnValue(true);
+    spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
+    const send = jasmine.createSpy('setChartRestriction');
+    (patientServiceSpy as unknown as Record<string, unknown>)['setChartRestriction'] = send;
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(component.canEditDemographics()).toBeFalse();
+    expect(component.canEditPhoto()).toBeFalse();
+    expect(component.canChangeRestriction()).toBeFalse();
+    // The administrator still reads that a restriction exists.
+    expect(component.canManageRestriction()).toBeTrue();
+    expect(el.querySelector('[data-testid="edit-demographics"]')).toBeNull();
+    expect(el.querySelector('[data-testid="edit-medical-history"]')).toBeNull();
+    expect(el.querySelector('.bg-banner')).toBeNull();
+
+    component.setSection('administration');
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="restriction-card"]')).toBeNull();
+    component.openDemographicsEdit();
+    expect(component.editingDemographics()).toBeFalse();
+    component.restrictionReason.set('Motif suffisant');
+    component.setChartRestriction(true);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('r96: with the patient-record capability the edit opens', () => {
+    roleContextSpy.hasAnyActiveRole.and.returnValue(true);
+    fixture.detectChanges();
+    expect(component.canEditDemographics()).toBeTrue();
+    expect(component.canEditPhoto()).toBeTrue();
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('[data-testid="edit-demographics"]'),
+    ).not.toBeNull();
+    component.openDemographicsEdit();
+    expect(component.editingDemographics()).toBeTrue();
+  });
+
   it('keeps restriction controls hidden for a non-manager in summary and Administration', () => {
     fixture.detectChanges();
     expect(component.canManageRestriction()).toBeFalse();
@@ -514,6 +658,10 @@ describe('PatientDetailComponent', () => {
 
   it('QA D927: the chart shows the nursing care notes to the roles that may read them', () => {
     roleContextSpy.hasAnyActiveRole.and.callFake((roles: string[]) => roles.includes('ROLE_NURSE'));
+    // QA r96: the panel sits under consultations that exist.
+    encounterServiceSpy.listForPatient.and.returnValue(
+      of({ items: [{ id: 'e1', encounterDate: '2026-12-01T09:00:00' } as any], withheld: false }),
+    );
     fixture.detectChanges();
     component.setTab('encounters');
     fixture.detectChanges();
@@ -525,6 +673,9 @@ describe('PatientDetailComponent', () => {
   it('QA D927: a radiologist (encounters yes, GET /nurse/notes no) gets no nursing notes panel', () => {
     roleContextSpy.hasAnyActiveRole.and.callFake((roles: string[]) =>
       roles.includes('ROLE_RADIOLOGIST'),
+    );
+    encounterServiceSpy.listForPatient.and.returnValue(
+      of({ items: [{ id: 'e1', encounterDate: '2026-12-01T09:00:00' } as any], withheld: false }),
     );
     fixture.detectChanges();
     component.setTab('encounters');

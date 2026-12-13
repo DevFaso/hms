@@ -48,6 +48,16 @@ public class StockTransactionResponseDTO {
     private String form;
     /** The unit the movement was recorded in; null on movements older than the unit snapshot (V398). */
     private String unit;
+    /**
+     * QA R97-35: on a pack conversion (type CONVERSION; a conversion recorded as an ADJUSTMENT before that type
+     * existed reads CONVERSION here too), what it converted: {@link #conversionPacks} of {@link #conversionPackUnit},
+     * each holding {@link #conversionPerPack} of {@link #conversionUnit}. {@link #quantity} stays what the
+     * conversion added to the count, as the ledger keeps it.
+     */
+    private String conversionPackUnit;
+    private Integer conversionPerPack;
+    private String conversionUnit;
+    private BigDecimal conversionPacks;
     /** A transfer's other store: where the stock went (TRANSFER) or where it came from (the paired RECEIPT). */
     private String counterpartPharmacyName;
 

@@ -5,6 +5,7 @@ import { Observable, Subject, of, throwError } from 'rxjs';
 
 import { ChartReviewComponent } from './chart-review.component';
 import { ChartReview, ChartReviewService } from '../../services/chart-review.service';
+import { RoleContextService } from '../../core/role-context.service';
 import en from '../../../assets/i18n/en.json';
 import es from '../../../assets/i18n/es.json';
 import fr from '../../../assets/i18n/fr.json';
@@ -36,6 +37,20 @@ describe('ChartReviewComponent', () => {
     return fixture.nativeElement.querySelector('[data-testid="chart-review"]');
   }
 
+  it('carries the selected hospital when opening an imaging order', () => {
+    const context = TestBed.inject(RoleContextService);
+    spyOn(context, 'isSuperAdmin').and.returnValue(true);
+    spyOn(context, 'effectiveHospitalIdForRequest').and.returnValue(
+      '11111111-1111-4111-8111-111111111111',
+    );
+    const navigate = jasmine.createSpy('navigate').and.resolveTo(true);
+    Object.defineProperty(fixture.componentInstance, 'router', { value: { navigate } });
+    (fixture.componentInstance as any).openImagingOrder('order-1');
+    expect(navigate).toHaveBeenCalledOnceWith(['/imaging'], {
+      queryParams: { order: 'order-1', hospitalId: '11111111-1111-4111-8111-111111111111' },
+    });
+  });
+
   it('hides the viewer entirely when patientId is missing', () => {
     setPatient(null);
     expect(rootEl()).toBeNull();
@@ -52,6 +67,31 @@ describe('ChartReviewComponent', () => {
     expect(
       fixture.nativeElement.querySelector('[data-testid="chart-review-panel-timeline"]'),
     ).not.toBeNull();
+  });
+
+  it('uses the available width for a single imaging report', () => {
+    chartSpy.getChartReview.and.returnValue(of(populatedChart()));
+    const wrapper = document.createElement('div');
+    wrapper.style.width = '1200px';
+    wrapper.appendChild(fixture.nativeElement);
+    document.body.appendChild(wrapper);
+    try {
+      setPatient('p-1');
+      (
+        fixture.nativeElement.querySelector(
+          '[data-testid="chart-review-tab-imaging"]',
+        ) as HTMLButtonElement
+      ).click();
+      fixture.detectChanges();
+      const panel = fixture.nativeElement.querySelector(
+        '[data-testid="chart-review-panel-imaging"]',
+      ) as HTMLElement;
+      const list = panel.querySelector('.chart-review__cards')!;
+      const card = list.querySelector('.chart-review__card')!;
+      expect(card.getBoundingClientRect().width).toBeCloseTo(list.getBoundingClientRect().width, 0);
+    } finally {
+      wrapper.remove();
+    }
   });
 
   describe('every row of a tab is reachable (QA D1380)', () => {
@@ -126,6 +166,26 @@ describe('ChartReviewComponent', () => {
     chartSpy.getChartReview.and.returnValue(of(emptyChart()));
     setPatient('p-2', 'h-77');
     expect(chartSpy.getChartReview).toHaveBeenCalledOnceWith('p-2', 'h-77', undefined);
+  });
+
+  it('explains an administratively withheld result without displaying its value', () => {
+    const chart = populatedChart();
+    chart.results[0].valueWithheld = true;
+    chart.results[0].resultValue = 'SHOULD_NOT_DISPLAY';
+    chartSpy.getChartReview.and.returnValue(of(chart));
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('fr', fr);
+    translate.use('fr');
+    setPatient('p-3');
+    (
+      fixture.nativeElement.querySelector(
+        '[data-testid="chart-review-tab-results"]',
+      ) as HTMLButtonElement
+    ).click();
+    fixture.detectChanges();
+    const cell = fixture.nativeElement.querySelector('[data-testid="chart-result-withheld"]');
+    expect(cell.textContent).toContain('personnel clinique autorisé');
+    expect(fixture.nativeElement.textContent).not.toContain('SHOULD_NOT_DISPLAY');
   });
 
   it('switches panels when a different tab is clicked', () => {
@@ -652,7 +712,7 @@ describe('ChartReviewComponent', () => {
         ?.textContent ?? ''
     ).replace(/\s+/g, ' ');
     expect(text).toContain(
-      formatDate('2026-10-24T15:41:00Z', 'shortTime', 'en-US').replace(/\s+/g, ' '),
+      formatDate('2026-10-24T15:41:00Z', 'shortTime', 'en-US', '+0000').replace(/\s+/g, ' '),
     );
   });
 });

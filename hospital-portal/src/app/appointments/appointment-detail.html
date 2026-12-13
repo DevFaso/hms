@@ -39,6 +39,12 @@
   }
 
   <!-- Content -->
+  <!-- r96 (R96-N7): the booking actions are hidden; say why, once. -->
+  @if (!loading() && appointment() && !capabilities.canWrite('appointmentWrite')) {
+    <p class="field-hint" role="note" data-testid="read-only-notice">
+      {{ 'COMMON.ACTIONS_NEED_HOSPITAL_ROLE' | translate }}
+    </p>
+  }
   @if (!loading() && appointment(); as appt) {
     <div class="detail-grid">
       <!-- Status Banner -->
@@ -210,7 +216,17 @@
         <div class="detail-fields">
           <div class="field-row">
             <span class="field-label">{{ 'COMMON.NAME' | translate }}</span>
-            <span class="field-value">{{ appt.patientName }}</span>
+            @if (appt.patientId && canOpenPatient()) {
+              <a
+                class="field-value"
+                [routerLink]="['/patients', appt.patientId]"
+                [queryParams]="{ hospitalId: appt.hospitalId }"
+                data-testid="appointment-patient-link"
+                >{{ appt.patientName }}</a
+              >
+            } @else {
+              <span class="field-value">{{ appt.patientName }}</span>
+            }
           </div>
           <div class="field-row">
             <span class="field-label">{{ 'COMMON.EMAIL' | translate }}</span>
@@ -267,7 +283,7 @@
 </div>
 
 <!-- ─── Reschedule Modal ─────────────────────────────────────────────────── -->
-@if (showReschedule()) {
+@if (showReschedule() && capabilities.canWrite('appointmentWrite')) {
   <div
     class="modal-backdrop"
     (click)="closeReschedule()"
@@ -418,7 +434,7 @@
 }
 
 <!-- ─── Cancel Confirm Modal ────────────────────────────────────────────── -->
-@if (showCancelConfirm()) {
+@if (showCancelConfirm() && capabilities.canWrite('appointmentWrite')) {
   <div
     class="modal-backdrop"
     (click)="closeCancelConfirm()"
@@ -520,7 +536,7 @@
     </dialog>
   </div>
 }
-@if (checkinItem(); as item) {
+@if (capabilities.canWrite('appointmentWrite') && checkinItem(); as item) {
   <app-checkin-dialog
     [queueItem]="item"
     (dismissed)="checkinItem.set(null)"

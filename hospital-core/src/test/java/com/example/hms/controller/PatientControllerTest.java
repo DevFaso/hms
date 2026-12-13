@@ -187,6 +187,51 @@ class PatientControllerTest {
     }
 
     @Test
+    void aSearchReadThroughTheNameIndexSaysSoInItsHeader() {
+        UUID hospitalId = UUID.randomUUID();
+        Jwt jwt = Jwt.withTokenValue("token").header("alg", "none")
+            .claim("sub", UUID.randomUUID().toString()).build();
+        JwtAuthenticationToken auth = new JwtAuthenticationToken(jwt,
+            List.of(new SimpleGrantedAuthority(ROLE_RECEPTIONIST_CODE)));
+        when(authUtils.resolveHospitalScope(auth, null, true)).thenReturn(hospitalId);
+        org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
+            new org.springframework.web.context.request.ServletRequestAttributes(
+                new org.springframework.mock.web.MockHttpServletRequest()));
+        try {
+            // The service records what the search says; here, that more patients matched than it read.
+            when(patientService.searchPatients(any(), eq(0), org.mockito.ArgumentMatchers.anyInt(), any(Locale.class)))
+                .thenAnswer(call -> {
+                    com.example.hms.utility.PatientSearchNotice.record(new com.example.hms.repository.PatientSearchPage(
+                        List.of(), org.springframework.data.domain.PageRequest.of(0, 20), 0, true));
+                    return List.of();
+                });
+
+            ResponseEntity<List<PatientResponseDTO>> response = controller.termSearchPatients(
+                new com.example.hms.payload.dto.identifiersearch.SearchTermRequestDTO("oue"), null, null, auth);
+
+            assertEquals(List.of("WORD_START_REFINE"), response.getHeaders().get("X-Patient-Search"));
+        } finally {
+            org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+        }
+    }
+
+    @Test
+    void aSearchThatComparedTheColumnsCarriesNoSearchHeader() {
+        Jwt jwt = Jwt.withTokenValue("token").header("alg", "none")
+            .claim("sub", UUID.randomUUID().toString()).build();
+        JwtAuthenticationToken auth = new JwtAuthenticationToken(jwt,
+            List.of(new SimpleGrantedAuthority(ROLE_RECEPTIONIST_CODE)));
+        when(authUtils.resolveHospitalScope(auth, null, true)).thenReturn(UUID.randomUUID());
+        when(patientService.searchPatients(any(), eq(0), org.mockito.ArgumentMatchers.anyInt(), any(Locale.class)))
+            .thenReturn(List.of());
+
+        ResponseEntity<List<PatientResponseDTO>> response = controller.termSearchPatients(
+            new com.example.hms.payload.dto.identifiersearch.SearchTermRequestDTO("oue"), null, null, auth);
+
+        org.junit.jupiter.api.Assertions.assertFalse(response.getHeaders().containsHeader("X-Patient-Search"));
+    }
+
+    @Test
     void propagatesTheResolverRefusal() {
         UUID userId = UUID.randomUUID();
 

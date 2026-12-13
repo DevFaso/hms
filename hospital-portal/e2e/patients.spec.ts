@@ -4,6 +4,7 @@
  * Uses stored auth state (chromium project).
  */
 import { test, expect } from './fixtures/test-fixtures';
+import { signInAs } from './helpers/role-session';
 import { uniqueEmail } from './helpers/test-data';
 
 test.describe('Patients Module', () => {
@@ -16,9 +17,14 @@ test.describe('Patients Module', () => {
       await patientsPage.expectPageLoaded();
     });
 
-    test('shows Register Patient button', async ({ patientsPage }) => {
-      await expect(patientsPage.registerButton).toBeVisible();
-      await expect(patientsPage.registerButton).toContainText('Register Patient');
+    // r96: the default session is a platform administrator holding no role at a hospital, who
+    // reads the directory. Registering is offered to a role that may write a patient record.
+    test('offers no Register Patient button to a platform administrator without a hospital role', async ({
+      patientsPage,
+    }) => {
+      await patientsPage.waitForLoad();
+      await expect(patientsPage.searchInput).toBeVisible();
+      await expect(patientsPage.registerButton).toHaveCount(0);
     });
 
     test('displays search bar', async ({ patientsPage }) => {
@@ -64,8 +70,11 @@ test.describe('Patients Module', () => {
   });
 
   test.describe('Patient Registration', () => {
-    test('navigates to registration form from list', async ({ patientsPage, page }) => {
+    test('navigates to registration form from list', async ({ patientsPage, page, baseURL }) => {
+      await signInAs(page, 'ROLE_RECEPTIONIST', baseURL!);
       await patientsPage.goto();
+      await expect(patientsPage.registerButton).toBeVisible();
+      await expect(patientsPage.registerButton).toContainText('Register Patient');
       await patientsPage.clickRegister();
       await expect(page).toHaveURL(/\/patients\/new/);
     });

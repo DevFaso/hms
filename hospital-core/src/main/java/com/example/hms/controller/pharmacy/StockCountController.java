@@ -29,19 +29,21 @@ public class StockCountController {
 
     @PostMapping
     @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.CREATED)
-    @PreAuthorize("hasAnyRole('PHARMACIST','INVENTORY_CLERK','STORE_MANAGER','HOSPITAL_ADMIN','SUPER_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'PHARMACIST','INVENTORY_CLERK','STORE_MANAGER',"
+        + "'HOSPITAL_ADMIN')")
     public StockCountResponseDTO record(@Valid @RequestBody StockCountRequestDTO request) {
         return counts.record(request);
     }
 
     @PostMapping("/items/{itemId}/reconcile-balance")
-    @PreAuthorize("hasAnyRole('PHARMACIST','STORE_MANAGER','HOSPITAL_ADMIN','SUPER_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'PHARMACIST','STORE_MANAGER','HOSPITAL_ADMIN')")
     public UUID reconcileBalance(@PathVariable UUID itemId, @Valid @RequestBody StockBalanceReconciliationRequest request) {
         return balanceReconciliation.reconcile(itemId, request);
     }
 
     @PostMapping("/{id}/confirm-adjustment")
-    @PreAuthorize("hasAnyRole('PHARMACIST','INVENTORY_CLERK','STORE_MANAGER','HOSPITAL_ADMIN','SUPER_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'PHARMACIST','INVENTORY_CLERK','STORE_MANAGER',"
+        + "'HOSPITAL_ADMIN')")
     public StockCountResponseDTO confirm(@PathVariable UUID id, @Valid @RequestBody StockCountConfirmationDTO confirmation) {
         return counts.confirm(id, confirmation);
     }
@@ -58,7 +60,8 @@ public class StockCountController {
 
     /** QA D4191: closes a count that will never be applied; nothing moves in the stock. */
     @PostMapping("/{id}/close")
-    @PreAuthorize("hasAnyRole('PHARMACIST','INVENTORY_CLERK','STORE_MANAGER','HOSPITAL_ADMIN','SUPER_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'PHARMACIST','INVENTORY_CLERK','STORE_MANAGER',"
+        + "'HOSPITAL_ADMIN')")
     public StockCountResponseDTO close(@PathVariable UUID id, @Valid @RequestBody StockCountClosureDTO closure) {
         return counts.close(id, closure);
     }

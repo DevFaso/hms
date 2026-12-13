@@ -109,6 +109,8 @@ export interface PrescriptionResponse {
   signatureAlgorithm?: string | null;
   signedAt?: string | null;
   signedByStaffId?: string | null;
+  /** Reason recorded when an issued prescription was withdrawn; older rows may not have one. */
+  withdrawalReason?: string | null;
   /**
    * Pharmacist verification (Tier 2 item 33). In scope only for controlled
    * substances and prescriptions flagged requiresCosign; everything else

@@ -434,6 +434,23 @@ describe('LabTestConfigComponent', () => {
     expect(component.defForm.testName).toBe('Complete Blood Count');
   });
 
+  it('preserves configured choices and locks them on an active definition', () => {
+    fixture.detectChanges();
+    flushInit();
+    const base = component.definitions()[0];
+    component.openEditDef({
+      ...base,
+      qualitativeChoices: 'Positive\nNegative',
+      approvalStatus: 'ACTIVE',
+    } as never);
+    fixture.detectChanges();
+    expect(component.defForm.qualitativeChoices).toBe('Positive\nNegative');
+    const choices = (fixture.nativeElement as HTMLElement).querySelector<HTMLTextAreaElement>(
+      '#defQualitativeChoices',
+    );
+    expect(choices?.readOnly).toBeTrue();
+  });
+
   it('QA D705/D721: locks code, unit, sample and LOINC on a submitted or live definition only', () => {
     fixture.detectChanges();
     flushInit();

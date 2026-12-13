@@ -1907,6 +1907,38 @@ describe('LabResultsComponent — rendered delete gate and order picker', () => 
     expect(component.orders().map((o) => o.id)).toEqual(['o-glu']);
   });
 
+  it('offers only the configured qualitative choices and clears the previous test value', () => {
+    setup(['ROLE_LAB_SCIENTIST']);
+    flushInit(
+      [],
+      [
+        {
+          id: 'o-rapid',
+          labOrderCode: 'o-rapid',
+          patientId: 'patient-1',
+          labTestName: 'Rapid test',
+          labTestCode: 'TDR',
+          labTestQualitativeChoices: 'Positive\nNegative',
+        },
+      ],
+    );
+    component.openCreate();
+    component.form.resultValue = 'old result';
+    component.form.labOrderId = 'o-rapid';
+    component.onOrderChange('o-rapid');
+    fixture.detectChanges();
+    expect(component.form.resultValue).toBe('');
+    const select = (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>(
+      '[data-testid="qualitative-result-choices"]',
+    );
+    expect(select).not.toBeNull();
+    expect(Array.from(select!.options).map((option) => option.value)).toEqual([
+      '',
+      'Positive',
+      'Negative',
+    ]);
+  });
+
   it('QA D1095: choosing an order prefills the unit from its test, and a blank unit is filled on save', () => {
     setup(['ROLE_LAB_SCIENTIST']);
     flushInit(

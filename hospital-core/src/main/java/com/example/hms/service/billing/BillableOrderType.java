@@ -48,9 +48,12 @@ public enum BillableOrderType {
         PriceListCategory.BED_DAY),
     /**
      * A dispensed medicine is paid at the pharmacy checkout (its own payment,
-     * QA D264); on the visit invoice it would be billed twice.
+     * QA D264); on the visit invoice it would be billed twice. QA R97-14: a payer plan sees it under the
+     * category its rules screen names for medicines (OTHER_SERVICE), the one a PH-* line of the price list
+     * carries on an invoice, so a plan that excludes that category is not billed for a fill.
      */
-    PHARMACY_DISPENSE(Route.PHARMACY_CHECKOUT, List.of(Prescription.class), List.of(), null),
+    PHARMACY_DISPENSE(Route.PHARMACY_CHECKOUT, List.of(Prescription.class), List.of(),
+        PriceListCategory.OTHER_SERVICE),
     /** A birth is charged when the delivery is recorded ({@code DeliveryChargeService}, QA D516). */
     DELIVERY(Route.DELIVERY_CHARGE, List.of(DeliveryRecord.class), List.of(PriceListLinkType.SYSTEM),
         PriceListCategory.DELIVERY);
@@ -82,8 +85,8 @@ public enum BillableOrderType {
      * QA D3603 (r71): the price-list category a payer plan's category rule sees this charge's lines as, however each
      * line is priced (price list, service of the same name, by hand at the till, or overridden). An imaging line
      * priced by hand was billed at the plan's general rate instead of its IMAGING rule. Null for the services
-     * recorded on a visit (a mix: its default consultation line names CONSULTATION itself) and for a medicine
-     * (never on an invoice line).
+     * recorded on a visit (a mix: its default consultation line names CONSULTATION itself). A medicine is
+     * never an invoice line: its category is the one the pharmacy's quote is asked under (QA R97-14).
      */
     public PriceListCategory coverageCategory() {
         return coverageCategory;

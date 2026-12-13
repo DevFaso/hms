@@ -6,6 +6,12 @@ export const environment = {
   apiUrl: '/api',
   apiBase: '/api',
   gaTrackingId: '',
+  // Optional store links for the sign-in page. Both badges always render; a URL turns its badge
+  // into a link, otherwise it is a non-link « Bientôt » label.
+  appStoreUrl: '',
+  playStoreUrl: '',
+  // Public support address shown under the sign-in page's brand panel.
+  supportEmail: 'support@e-keneya.com',
   faroCollectorUrl: '',
   // Hosted dev tier (Railway, served at https://dev.e-keneya.com).
   // Targets the per-env Railway Keycloak provisioned per

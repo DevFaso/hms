@@ -1,7 +1,9 @@
 package com.example.hms.model;
 
+import com.example.hms.security.EncryptedIdentifierConverter;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -69,7 +71,8 @@ public class BirthPlan extends BaseEntity {
     // Introduction Section
     @NotBlank
     @Size(max = 255)
-    @Column(name = "patient_name", nullable = false)
+    @Convert(converter = EncryptedIdentifierConverter.class)
+    @Column(name = "patient_name", nullable = false, columnDefinition = "TEXT")
     private String patientName;
 
     @NotNull

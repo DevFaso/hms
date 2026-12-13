@@ -424,7 +424,8 @@ for (const resourceConflict of [false, true]) {
     page,
     baseURL,
   }) => {
-    await signInAs(page, 'ROLE_SUPER_ADMIN', baseURL!);
+    // A billing desk writes invoices; a platform administrator only reads them (K-W12).
+    await signInAs(page, 'ROLE_BILLING_SPECIALIST', baseURL!);
     await page.addInitScript(() => localStorage.setItem('lang', 'en'));
     const patientId = '00000000-0000-0000-0000-00000000ab12';
     await page.route('**/api/patients/search**', (route) =>
@@ -464,7 +465,7 @@ for (const resourceConflict of [false, true]) {
       }
     });
     const payload = Buffer.from(
-      JSON.stringify({ sub: 'layout-guard', roles: ['ROLE_SUPER_ADMIN'], exp: 9999999999 }),
+      JSON.stringify({ sub: 'layout-guard', roles: ['ROLE_BILLING_SPECIALIST'], exp: 9999999999 }),
     ).toString('base64url');
     await page.route('**/api/auth/token/refresh', async (route) => {
       if (isSessionRestore(route)) return route.fallback();

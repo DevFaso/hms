@@ -64,6 +64,7 @@ const DEF_FIELD_IDS: Readonly<Record<string, string>> = {
   description: 'defDescription',
   preparationInstructions: 'defPrepInstructions',
   expectedResult: 'defExpectedResult',
+  qualitativeChoices: 'defQualitativeChoices',
   pointOfCare: 'defPointOfCare',
 };
 const DEF_CONTROL_IDS = [...new Set(Object.values(DEF_FIELD_IDS))];
@@ -202,6 +203,7 @@ export class LabTestConfigComponent implements OnInit {
       sampleType: '',
       preparationInstructions: '',
       expectedResult: '',
+      qualitativeChoices: '',
       turnaroundTime: undefined,
       isActive: true,
       assignmentId: this.activeAssignmentId || undefined,
@@ -429,6 +431,7 @@ export class LabTestConfigComponent implements OnInit {
       sampleType: def.sampleType ?? '',
       preparationInstructions: def.preparationInstructions ?? '',
       expectedResult: def.expectedResult ?? '',
+      qualitativeChoices: def.qualitativeChoices ?? '',
       turnaroundTime: def.turnaroundTime ?? undefined,
       isActive: def.isActive,
       assignmentId: this.activeAssignmentId || undefined,

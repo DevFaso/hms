@@ -13,7 +13,7 @@ Content-Type: application/json
 
 {
   "username": "superadmin",
-  "password": "SuperAdmin123!"
+  "password": "{{superAdminPassword}}"
 }
 
 ### List all users
@@ -42,7 +42,7 @@ Content-Type: application/json
 {
   "username": "dr.smith",
   "email": "dr.smith@hms.local",
-  "password": "Doctor123!",
+  "password": "{{doctorPassword}}",
   "firstName": "John",
   "lastName": "Smith",
   "phoneNumber": "+1-555-400-0001",
@@ -59,7 +59,7 @@ Content-Type: application/json
 {
   "username": "nurse.johnson",
   "email": "nurse.johnson@hms.local",
-  "password": "Nurse123!",
+  "password": "{{nursePassword}}",
   "firstName": "Sarah",
   "lastName": "Johnson",
   "phoneNumber": "+1-555-400-0002",
@@ -76,7 +76,7 @@ Content-Type: application/json
 {
   "username": "reception.davis",
   "email": "reception.davis@hms.local",
-  "password": "Reception123!",
+  "password": "{{receptionistPassword}}",
   "firstName": "Emily",
   "lastName": "Davis",
   "phoneNumber": "+1-555-400-0003",
@@ -92,7 +92,7 @@ Content-Type: application/json
 {
   "username": "patient.doe",
   "email": "patient.doe@hms.local",
-  "password": "Patient123!",
+  "password": "{{patientPassword}}",
   "firstName": "Jane",
   "lastName": "Doe",
   "phoneNumber": "+1-555-400-0004",

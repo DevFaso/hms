@@ -58,7 +58,7 @@ public class BillingInvoiceController {
     private final com.example.hms.controller.support.ControllerAuthUtils authUtils;
 
     @PostMapping
-    @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN','ROLE_BILLING_SPECIALIST','ROLE_ACCOUNTANT')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','BILLING_SPECIALIST','ACCOUNTANT')")
     @Operation(summary = "Create Billing Invoice")
     public ResponseEntity<BillingInvoiceResponseDTO> createInvoice(
         // QA D1300: the create-only patient is checked with the other fields, in one refusal.
@@ -129,7 +129,7 @@ public class BillingInvoiceController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN','ROLE_BILLING_SPECIALIST')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','BILLING_SPECIALIST')")
     @Operation(summary = "Update Billing Invoice")
     public ResponseEntity<BillingInvoiceResponseDTO> updateInvoice(
         @PathVariable UUID id,
@@ -139,7 +139,7 @@ public class BillingInvoiceController {
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN')")
     @Operation(summary = "Delete Billing Invoice")
     public ResponseEntity<String> deleteInvoice(
         @PathVariable UUID id,
@@ -189,7 +189,8 @@ public class BillingInvoiceController {
     // PR 10 review: never the platform super-admin: a payment lands in the cashier's till, and theirs could not be
     // closed. The service refuses anyone who holds no till at the hospital (CashSessionService.stamp).
     @PostMapping("/{invoiceId}/payments")
-    @PreAuthorize("hasAnyAuthority('ROLE_HOSPITAL_ADMIN','ROLE_BILLING_SPECIALIST','ROLE_ACCOUNTANT','ROLE_RECEPTIONIST')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','BILLING_SPECIALIST',"
+        + "'ACCOUNTANT','RECEPTIONIST')")
     @Operation(summary = "Record a payment on an invoice")
     public ResponseEntity<BillingInvoiceResponseDTO> recordStaffPayment(
         @PathVariable UUID invoiceId,
@@ -202,7 +203,7 @@ public class BillingInvoiceController {
 
     /** QA D974: billing lowers an issued invoice with a reason; the front desk cannot. */
     @PostMapping("/{invoiceId}/adjustments")
-    @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN','ROLE_BILLING_SPECIALIST')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','BILLING_SPECIALIST')")
     @Operation(summary = "Discount, waive or credit part of an issued invoice")
     public ResponseEntity<BillingInvoiceResponseDTO> addAdjustment(
         @PathVariable UUID invoiceId,
@@ -218,7 +219,7 @@ public class BillingInvoiceController {
      * with a reason; the money received (a folded copay) stays as it is.
      */
     @PostMapping("/{invoiceId}/adjustments/{adjustmentId}/reverse")
-    @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN','ROLE_BILLING_SPECIALIST')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','BILLING_SPECIALIST')")
     @Operation(summary = "Reverse a discount, waiver or credit note of an invoice")
     public ResponseEntity<BillingInvoiceResponseDTO> reverseAdjustment(
         @PathVariable UUID invoiceId,
@@ -249,7 +250,8 @@ public class BillingInvoiceController {
 
     /** QA D140: a cashier confirms a payment a patient declared; only then is it counted. */
     @PostMapping("/{invoiceId}/payments/{paymentId}/confirm")
-    @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN','ROLE_BILLING_SPECIALIST','ROLE_ACCOUNTANT','ROLE_RECEPTIONIST')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','BILLING_SPECIALIST',"
+        + "'ACCOUNTANT','RECEPTIONIST')")
     @Operation(summary = "Confirm a pending payment")
     public ResponseEntity<BillingInvoiceResponseDTO> confirmPayment(
         @PathVariable UUID invoiceId,
@@ -262,7 +264,8 @@ public class BillingInvoiceController {
 
     /** QA D140: a cashier refuses a payment a patient declared, with a reason. */
     @PostMapping("/{invoiceId}/payments/{paymentId}/reject")
-    @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN','ROLE_BILLING_SPECIALIST','ROLE_ACCOUNTANT','ROLE_RECEPTIONIST')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','BILLING_SPECIALIST',"
+        + "'ACCOUNTANT','RECEPTIONIST')")
     @Operation(summary = "Reject a pending payment")
     public ResponseEntity<BillingInvoiceResponseDTO> rejectPayment(
         @PathVariable UUID invoiceId,
@@ -276,7 +279,7 @@ public class BillingInvoiceController {
 
     /** QA D142: billing staff reverse (refund) a confirmed payment, with a reason. */
     @PostMapping("/{invoiceId}/payments/{paymentId}/reverse")
-    @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN','ROLE_BILLING_SPECIALIST','ROLE_ACCOUNTANT')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','BILLING_SPECIALIST','ACCOUNTANT')")
     @Operation(summary = "Reverse a confirmed payment")
     public ResponseEntity<BillingInvoiceResponseDTO> reversePayment(
         @PathVariable UUID invoiceId,
@@ -312,7 +315,7 @@ public class BillingInvoiceController {
      * own would be refused. Same roles and same hospital scope as the send itself.
      */
     @GetMapping("/{id}/email-recipients")
-    @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN','ROLE_BILLING_SPECIALIST')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','BILLING_SPECIALIST')")
     @Operation(summary = "Addresses on file a billing invoice may be e-mailed to")
     public ResponseEntity<com.example.hms.payload.dto.billing.InvoiceMailRecipientOptionsDTO> emailRecipients(
         @PathVariable UUID id) {
@@ -321,7 +324,7 @@ public class BillingInvoiceController {
     }
 
     @PostMapping("/{id}/email")
-    @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN','ROLE_BILLING_SPECIALIST')")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'HOSPITAL_ADMIN','BILLING_SPECIALIST')")
     @Operation(summary = "Email Billing Invoice")
     public ResponseEntity<Map<String, Object>> emailInvoice(
         @PathVariable UUID id,

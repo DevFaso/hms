@@ -57,18 +57,20 @@
             : ('PHARMACY.OFFLINE_PENDING_MANY' | translate)
         }}
       </span>
-      <button
-        type="button"
-        class="btn-sm btn-primary"
-        [disabled]="syncing()"
-        (click)="replayQueue()"
-        data-testid="offline-sync-now"
-      >
-        @if (syncing()) {
-          <span class="spinner" aria-hidden="true"></span>
-        }
-        {{ 'PHARMACY.OFFLINE_SYNC_NOW' | translate }}
-      </button>
+      @if (canAct) {
+        <button
+          type="button"
+          class="btn-sm btn-primary"
+          [disabled]="syncing()"
+          (click)="replayQueue()"
+          data-testid="offline-sync-now"
+        >
+          @if (syncing()) {
+            <span class="spinner" aria-hidden="true"></span>
+          }
+          {{ 'PHARMACY.OFFLINE_SYNC_NOW' | translate }}
+        </button>
+      }
     </output>
   }
 
@@ -77,7 +79,7 @@
        "Dispenser", above the queue — it takes the keyboard (its first field),
        keeps Escape to itself (asking first over typed text) and gives focus
        back to the row's button when it closes. -->
-  @if (showForm()) {
+  @if (showForm() && canAct) {
     <div
       class="form-card form-card-accent"
       data-testid="dispense-form"
@@ -526,7 +528,7 @@
   @if (allergyHold(); as hold) {
     <app-allergy-hold-dialog [refusal]="hold" (closed)="allergyHold.set(null)" />
   }
-  @if (readyAction(); as action) {
+  @if (canAct && readyAction(); as action) {
     <!-- QA D1307 class (round 28): opened from a queue row, the form takes the
          keyboard (its first field), keeps Escape to itself and gives focus back
          to the row's button when it closes. -->
@@ -652,13 +654,32 @@
                         }
                 }}
               </p>
-              @if ((pay.claimed ?? 0) < (pay.insurerShare ?? 0)) {
+              <!-- QA R97-15: the insurer's share is a receivable, not a debt of the patient: the fill
+                   leaves once the patient's share is paid, and the claim is created from here. -->
+              @if (pay.insurerClaimMissing && !handOverClaimCreated()) {
                 <p
-                  class="handover-payment-status handover-unpaid"
+                  class="handover-payment-status"
                   role="status"
                   data-testid="hand-over-insurer-to-claim"
                 >
                   {{ 'R82_PHARMACY.HANDOVER.INSURER_TO_CLAIM' | translate }}
+                </p>
+                <button
+                  type="button"
+                  class="btn-secondary"
+                  data-testid="hand-over-create-claim"
+                  [disabled]="handOverClaimSaving()"
+                  (click)="createHandOverClaim()"
+                >
+                  {{ 'R97.HANDOVER.CREATE_CLAIM' | translate }}
+                </button>
+              } @else if (handOverClaimCreated()) {
+                <p
+                  class="handover-payment-status"
+                  role="status"
+                  data-testid="hand-over-claim-created"
+                >
+                  {{ 'R97.HANDOVER.CLAIM_CREATED' | translate }}
                 </p>
               }
             }
@@ -841,7 +862,7 @@
 
   <!-- G13: take a colleague's work-queue claim over (from Take over,
        Dispense or Route on a row someone else is preparing) -->
-  @if (claimAction(); as action) {
+  @if (canAct && claimAction(); as action) {
     <div
       class="form-card form-card-accent"
       role="alertdialog"
@@ -1002,7 +1023,7 @@
                   />
                 </td>
                 <td>
-                  {{ rx.medicationName }}
+                  {{ rx.medicationName | medicationLabel }}
                   @if (rx.heldForReview) {
                     <span class="review-hold-flag" data-testid="queue-review-hold">{{
                       'ORDER_REVIEW.HELD_FLAG' | translate
@@ -1072,7 +1093,8 @@
                     >
                     <!-- QA D6103 (r94): the « waiting N days » note already says since when. -->
                     @if (rx.attentionReason !== 'READY_UNCOLLECTED') {
-                      <span class="refill-note">{{
+                      {{ ' '
+                      }}<span class="refill-note">{{
                         'PHARMACY.READY_SINCE'
                           | translate: { date: (ready.readyAt | serverTime | dateTime) }
                       }}</span>
@@ -1323,7 +1345,7 @@
          table and kept the focus, so a keyboard or screen-reader user never
          reached the reason. The form takes the keyboard (the reason field),
          keeps Escape to itself, and gives focus back to the row on close. -->
-    @if (cancelWitnessFor()) {
+    @if (canAct && cancelWitnessFor()) {
       <div
         class="form-row"
         data-testid="cancel-witness"
@@ -1429,7 +1451,7 @@
                   {{ d.patientName || '—' }}
                   <app-patient-id-line [mrn]="d.patientMrn" [dateOfBirth]="d.patientDateOfBirth" />
                 </td>
-                <td>{{ d.medicationName }}</td>
+                <td>{{ d.medicationName | medicationLabel }}</td>
                 <td>{{ d.quantityDispensed | countUnit: d.unit }}</td>
                 <td>
                   <span class="badge" [ngClass]="getStatusClass(d.status)">{{

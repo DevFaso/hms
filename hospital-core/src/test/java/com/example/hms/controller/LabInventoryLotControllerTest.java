@@ -43,8 +43,8 @@ class LabInventoryLotControllerTest {
             java.lang.reflect.Method handler = java.util.Arrays.stream(LabInventoryController.class.getMethods())
                 .filter(m -> m.getName().equals(method)).findFirst().orElseThrow();
             String rule = handler.getAnnotation(PreAuthorize.class).value();
-            assertThat(rule).as(method).contains("ROLE_LAB_DIRECTOR", "ROLE_LAB_MANAGER")
-                .doesNotContain("ROLE_LAB_TECHNICIAN").doesNotContain("ROLE_DOCTOR");
+            assertThat(rule).as(method).contains("'LAB_DIRECTOR'", "'LAB_MANAGER'", "actsWithOwnRole")
+                .doesNotContain("LAB_TECHNICIAN").doesNotContain("DOCTOR").doesNotContain("SUPER_ADMIN");
         }
     }
 }

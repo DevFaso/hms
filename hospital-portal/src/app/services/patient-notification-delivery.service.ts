@@ -70,6 +70,7 @@ export interface PatientNotificationDeliveryPage {
   size: number;
   totalElements: number;
   countsByStatus: Record<DeliveryStatus, number>;
+  skippedCountsByReason?: Record<string, number>;
 }
 
 interface ApiWrapper<T> {

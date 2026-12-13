@@ -44,6 +44,8 @@ public class LaborEpisodeResponseDTO {
     private String riskNotes;
 
     private long entryCount;
+    /** Latest partograph observation on the hospital's active labour ward. */
+    private LocalDateTime latestObservationAt;
     private boolean deliveryRecorded;
 
     /* Labour transfer between hospitals (provisional rule, 2026-11-12). */

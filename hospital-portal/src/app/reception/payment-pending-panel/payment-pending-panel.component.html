@@ -46,10 +46,14 @@
           <td>{{ item.providerName | dash }}</td>
           <td>{{ item.departmentName | dash }}</td>
           <td>
-            <button class="btn-collect" (click)="openPayDialog(item)">
-              <span class="material-symbols-outlined">payments</span>
-              {{ 'RECEPTION.COLLECT' | translate }}
-            </button>
+            @if (capabilities.canWrite('moneyWrite')) {
+              <button class="btn-collect" (click)="openPayDialog(item)">
+                <span class="material-symbols-outlined">payments</span>
+                {{ 'RECEPTION.COLLECT' | translate }}
+              </button>
+            } @else {
+              —
+            }
           </td>
         </tr>
       }
@@ -58,7 +62,7 @@
 }
 
 <!-- Payment Dialog -->
-@if (payingItem()) {
+@if (payingItem() && capabilities.canWrite('moneyWrite')) {
   <div
     class="modal-overlay"
     role="button"

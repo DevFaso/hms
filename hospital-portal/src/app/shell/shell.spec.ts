@@ -329,6 +329,28 @@ describe('ShellComponent — MVP-5 nav role filter', () => {
     expect(component.sidebarCollapsed()).toBeFalse();
   });
 
+  it('closes an expanded sidebar when entering phone mode but still allows opening it', () => {
+    spyOn(globalThis, 'matchMedia').and.callFake(() => ({ matches: false }) as MediaQueryList);
+    const { component } = createComponent({
+      activeRole: 'ROLE_PATIENT',
+      roles: ['ROLE_PATIENT'],
+      wildcardPermission: false,
+    });
+    expect(component.sidebarCollapsed()).toBeFalse();
+    const onChange = (
+      component as unknown as {
+        onPhoneQueryChange: (event: MediaQueryListEvent) => void;
+      }
+    ).onPhoneQueryChange;
+    onChange({ matches: true } as MediaQueryListEvent);
+    expect(component.sidebarCollapsed()).toBeTrue();
+    expect(component.phoneDrawerOpen()).toBeFalse();
+    component.toggleSidebar();
+    expect(component.phoneDrawerOpen()).toBeTrue();
+    component.closeSidebar();
+    expect(component.phoneDrawerOpen()).toBeFalse();
+  });
+
   it('gives every patient nav entry a distinct label in EN, FR and ES (D257)', () => {
     const { items } = createComponent({
       activeRole: 'ROLE_PATIENT',
@@ -1616,6 +1638,40 @@ describe('ShellComponent — inbox surfaces live in the topbar', () => {
     const attached: HTMLElement[] = [];
     afterEach(() => attached.splice(0).forEach((el) => el.remove()));
 
+    it('returns focus to mobile Menu only when resize hides the focused sidebar', () => {
+      spyOn(globalThis, 'matchMedia').and.returnValue({ matches: false } as MediaQueryList);
+      const fixture = build(['ROLE_PATIENT'], 'ROLE_PATIENT');
+      document.body.appendChild(fixture.nativeElement);
+      attached.push(fixture.nativeElement);
+      fixture.detectChanges();
+      const host = fixture.nativeElement as HTMLElement;
+      const menu = host.querySelector<HTMLElement>('.mobile-toggle')!;
+      menu.style.display = 'inline-flex';
+      const link = host.querySelector<HTMLElement>('.sidebar a')!;
+      link.focus();
+      expect(document.activeElement).toBe(link);
+      const resize = (
+        fixture.componentInstance as unknown as {
+          onPhoneQueryChange: (event: MediaQueryListEvent) => void;
+        }
+      ).onPhoneQueryChange;
+      resize({ matches: true } as MediaQueryListEvent);
+      fixture.detectChanges();
+      TestBed.tick();
+      expect(document.activeElement).toBe(menu);
+      resize({ matches: false } as MediaQueryListEvent);
+      fixture.componentInstance.sidebarCollapsed.set(false);
+      fixture.detectChanges();
+      const outside = host.querySelector<HTMLElement>('main')!;
+      outside.focus();
+      expect(document.activeElement).toBe(outside);
+      resize({ matches: true } as MediaQueryListEvent);
+      fixture.detectChanges();
+      TestBed.tick();
+      expect(document.activeElement).toBe(outside);
+      fixture.destroy();
+    });
+
     it('focus moves in, Escape closes it and focus is back on Menu', () => {
       const { fixture, menu } = phoneShell();
       openFromMenu(fixture, menu);
@@ -1916,7 +1972,21 @@ describe('ShellComponent — route-level hospital scope gate', () => {
     });
   }
 
-  it('flags exactly the one-facility pages, so a super-admin in global view is asked to pick first', () => {
+  function globalRoutes(rs: Route[], prefix = ''): string[] {
+    return rs.flatMap((r) => {
+      const path = [prefix, r.path].filter(Boolean).join('/');
+      const own = r.data?.['supportsGlobalHospitalView'] === true ? [path] : [];
+      return [...own, ...(r.children ? globalRoutes(r.children, path) : [])];
+    });
+  }
+
+  it('allows the appointment, scheduling and signature overviews in global view', () => {
+    expect(globalRoutes(routes)).toEqual(
+      jasmine.arrayContaining(['appointments', 'scheduling', 'digital-signatures']),
+    );
+  });
+
+  it('flags the pages managed by the hospital scope gate', () => {
     // The mapping behind this list is the "Hospital scope is applied page by
     // page" entry of tasklist.md: pages that read the hospital from the
     // session and send it as a param, path variable or body, or whose backend
@@ -1926,7 +1996,10 @@ describe('ShellComponent — route-level hospital scope gate', () => {
       [
         'admin/integrations/dhis2',
         'admin/order-sets',
+        'appointments',
         'appointments/calendar',
+        'digital-signatures',
+        'scheduling',
         'discharge',
         'emar',
         'lab-instruments',
@@ -1979,6 +2052,13 @@ describe('ShellComponent — route-level hospital scope gate', () => {
         'pharmacy/checkout',
         // QA D6300 (r94): the acting hospital's tax attachment (GET /billing/policy).
         'billing/tax-attachment',
+        // Money and staff lists follow the hospital the super-admin selected: the chip sits above
+        // them and `?hospitalId=` is honoured; their all-hospitals view stays (supportsGlobalHospitalView).
+        'billing',
+        'billing/tarifs',
+        'billing/organismes',
+        'staff',
+        'pharmacy/claims',
       ].sort(),
     );
   });

@@ -1,3 +1,4 @@
+import { targetHospitalRequestOptions } from '../core/request-scope';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
@@ -103,10 +104,11 @@ export class BedService {
   }
 
   /** QA D609: with a patient, the beds of a ward they cannot take are left out. */
-  getAvailableBeds(patientId?: string): Observable<BedResponse[]> {
-    return patientId
-      ? this.http.get<BedResponse[]>('/beds/available', { params: { patientId } })
-      : this.http.get<BedResponse[]>('/beds/available');
+  getAvailableBeds(patientId?: string, hospitalId?: string): Observable<BedResponse[]> {
+    return this.http.get<BedResponse[]>('/beds/available', {
+      ...(hospitalId ? targetHospitalRequestOptions(hospitalId) : {}),
+      ...(patientId ? { params: { patientId } } : {}),
+    });
   }
 
   createBed(wardId: string, data: BedRequest, hospitalId?: string): Observable<BedResponse> {

@@ -54,7 +54,7 @@ class BookableProviderRolesGuardTest {
             .filter(method -> method.getAnnotation(Query.class).value().contains("'ROLE_DOCTOR'"))
             .toList();
         assertThat(byRole).extracting(Method::getName)
-            .contains("findActiveProvidersByHospitalAndDepartment", "findDepartmentIdsWithActiveProviders");
+            .contains("findActiveProvidersByHospitalAndDepartmentInStoredOrder", "findDepartmentIdsWithActiveProviders");
         for (Method method : byRole) {
             assertThat(method.getAnnotation(Query.class).value())
                 .as(method.getName() + " names the bookable roles through BOOKABLE_PROVIDER_ROLES_JPQL")

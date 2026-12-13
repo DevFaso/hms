@@ -68,7 +68,7 @@ class EncounterCheckoutChargeListenerTest {
         mock(com.example.hms.repository.AdmissionRepository.class);
     private final EncounterCheckoutChargeListener listener = new EncounterCheckoutChargeListener(
         encounters, invoices, treatments, assignments, numbers, mock(TariffResolver.class), List.of(
-            new ConsultationChargeSource(given, null), new LabOrderChargeSource(labOrders, null),
+            new ConsultationChargeSource(given, new ConsultationFeeDecision(null, null, null, null, null, null)), new LabOrderChargeSource(labOrders, null),
             new ImagingOrderChargeSource(imaging), new ProcedureOrderChargeSource(procedures),
             new TransfusionChargeSource(transfusions, units), new BedDaysChargeSource(admissions)));
 
@@ -187,6 +187,18 @@ class EncounterCheckoutChargeListenerTest {
         when(invoices.findByEncounter_IdAndStatusNot(encounter.getId(), InvoiceStatus.CANCELLED))
             .thenReturn(List.of(copay, visit));
         assertThat(listener.chargeVisit(event())).isEmpty();
+    }
+
+    /** QA R97-38: the birth charge sits on the stay's visit beside the visit invoice, which checkout still opens. */
+    @Test
+    void aBirthChargeOnTheVisitDoesNotStopTheVisitInvoice_R97_38() {
+        BillingInvoice birthCharge = new BillingInvoice();
+        birthCharge.setDeliveryCharge(Boolean.TRUE);
+        when(invoices.findByEncounter_IdAndStatusNot(encounter.getId(), InvoiceStatus.CANCELLED))
+            .thenReturn(List.of(birthCharge));
+        when(treatments.findByHospital_Id(hospitalId)).thenReturn(List.of());
+
+        assertThat(listener.chargeVisit(event())).isPresent();
     }
 
     @Test

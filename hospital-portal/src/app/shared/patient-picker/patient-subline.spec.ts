@@ -20,6 +20,12 @@ describe('patientSubline (QA D903/D912)', () => {
     expect(patientSubline(undefined)).toBe('');
   });
 
+  it('formats a Burkina Faso phone consistently in every patient picker', () => {
+    expect(patientSubline({ phoneNumberPrimary: '+22670001003' })).toBe(
+      '+226\u00a070\u00a000\u00a010\u00a003',
+    );
+  });
+
   it('is what the pipe renders', () => {
     const pipe = new PatientSublinePipe();
     expect(pipe.transform({ mrn: 'CHW1444', phoneNumberPrimary: '70001003' })).toBe('CHW1444');
