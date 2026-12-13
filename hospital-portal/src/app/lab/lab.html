@@ -577,7 +577,7 @@
           <span class="material-symbols-outlined">close</span>
         </button>
       </div>
-      <div class="modal-body">
+      <div class="modal-body" [attr.inert]="batchRunning() ? '' : null">
         <div class="form-row">
           <div class="field">
             <label for="lab-patientSearch">{{ 'PATIENTS.PATIENT_NAME' | translate }} *</label>
@@ -711,6 +711,24 @@
             />
           </div>
         </div>
+        @if (!editing()) {
+          <fieldset class="field" data-testid="lab-additional-tests">
+            <legend>{{ 'LAB.MULTI.ADDITIONAL' | translate }}</legend>
+            <p>{{ 'LAB.MULTI.EXPLAIN' | translate }}</p>
+            @for (def of orderableTestDefs(); track def.id) {
+              @if (def.id !== form.labTestDefinitionId) {
+                <label>
+                  <input
+                    type="checkbox"
+                    [checked]="additionalTestIds().includes(def.id)"
+                    (change)="toggleAdditionalTest(def.id, $any($event.target).checked)"
+                  />
+                  {{ def.testName }} ({{ def.testCode }})
+                </label>
+              }
+            }
+          </fieldset>
+        }
         <div class="form-row">
           <div class="field">
             <label for="lab-priority">{{ 'LAB.PRIORITY' | translate }}</label>

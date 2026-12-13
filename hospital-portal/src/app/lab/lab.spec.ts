@@ -750,6 +750,92 @@ describe('LabComponent — performing laboratory', () => {
     expect('performingHospitalId' in payload).toBeTrue();
   });
 
+  describe('multiple test orders', () => {
+    function chooseTwo(): void {
+      component.openCreate();
+      component.form.patientId = 'patient-1';
+      component.form.hospitalId = HOSPITAL_A;
+      component.labTestDefs.set([
+        {
+          id: 'test-1',
+          testName: 'Test one',
+          testCode: 'ONE',
+          isActive: true,
+          approvalStatus: 'ACTIVE',
+        },
+        {
+          id: 'test-2',
+          testName: 'Test two',
+          testCode: 'TWO',
+          isActive: true,
+          approvalStatus: 'ACTIVE',
+        },
+      ] as LabTestDefinition[]);
+      component.form.labTestDefinitionId = 'test-1';
+      component.onTestDefChange('test-1');
+      component.toggleAdditionalTest('test-2', true);
+    }
+
+    it('checks each selected test and creates a separate order with its own definition', async () => {
+      await setup(['ROLE_DOCTOR'], []);
+      chooseTwo();
+      component.submitForm();
+      expect(labService.checkDuplicates).toHaveBeenCalledTimes(2);
+      expect(labService.createOrder).toHaveBeenCalledTimes(2);
+      expect(labService.createOrder.calls.argsFor(0)[0]).toEqual(
+        jasmine.objectContaining({ labTestDefinitionId: 'test-1', testCode: 'ONE' }),
+      );
+      expect(labService.createOrder.calls.argsFor(1)[0]).toEqual(
+        jasmine.objectContaining({ labTestDefinitionId: 'test-2', testCode: 'TWO' }),
+      );
+    });
+
+    it('waits for duplicate acknowledgement and attaches it only to the matching test', async () => {
+      await setup(['ROLE_DOCTOR'], []);
+      chooseTwo();
+      const duplicate = {
+        orderId: 'previous',
+        labOrderCode: 'LAB-1',
+        labTestName: 'Test two',
+        status: 'ORDERED',
+      };
+      labService.checkDuplicates.and.returnValues(of([]), of([duplicate]));
+      component.submitForm();
+      expect(labService.createOrder).not.toHaveBeenCalled();
+      component.orderAnyway();
+      expect(
+        labService.createOrder.calls.argsFor(0)[0].acknowledgedDuplicateOrderIds,
+      ).toBeUndefined();
+      expect(labService.createOrder.calls.argsFor(1)[0].acknowledgedDuplicateOrderIds).toEqual([
+        'previous',
+      ]);
+    });
+
+    it('stops after an uncertain failure and tells the user to check created orders', async () => {
+      await setup(['ROLE_DOCTOR'], []);
+      chooseTwo();
+      labService.createOrder.and.returnValues(
+        of(order({})),
+        throwError(() => ({ status: 0 })),
+      );
+      component.submitForm();
+      expect(labService.createOrder).toHaveBeenCalledTimes(2);
+      expect(toast.error).toHaveBeenCalledWith('LAB.MULTI.PARTIAL_OR_UNKNOWN');
+      expect(component.showModal()).toBeFalse();
+    });
+
+    it('warns instead of reporting success if navigation interrupts an order', async () => {
+      await setup(['ROLE_DOCTOR'], []);
+      chooseTwo();
+      const pending = new Subject<LabOrderResponse>();
+      labService.createOrder.and.returnValues(of(order({})), pending);
+      component.submitForm();
+      fixture.destroy();
+      expect(toast.error).toHaveBeenCalledWith('LAB.MULTI.PARTIAL_OR_UNKNOWN');
+      expect(toast.success).not.toHaveBeenCalledWith('LAB.MULTI.CREATED');
+    });
+  });
+
   describe('the duplicate-order warning', () => {
     const earlier = {
       orderId: 'o-earlier',

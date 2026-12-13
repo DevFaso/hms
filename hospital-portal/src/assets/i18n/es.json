@@ -4887,6 +4887,12 @@
     "VISIBLE_IMAGES": "Imágenes consultables: {{count}}"
   },
   "LAB": {
+    "MULTI": {
+      "ADDITIONAL": "Pruebas adicionales",
+      "EXPLAIN": "Cada prueba crea una solicitud independiente. Se comprueban los duplicados de cada prueba.",
+      "CREATED": "Solicitudes creadas: {{count}}.",
+      "PARTIAL_OR_UNKNOWN": "Solicitudes confirmadas: {{count}}. Es posible que se haya creado otra; consulte la lista antes de reintentar."
+    },
     "SPECIMEN_SCROLL_HINT": "Desplácese horizontalmente para ver el estado de la muestra y todas las acciones.",
     "EXISTING_SPECIMENS": "Esta solicitud ya tiene {{count}} muestra(s). Compruebe la lista antes de recoger otra.",
     "DUPLICATE": {
