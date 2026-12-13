@@ -1673,6 +1673,8 @@ test.describe('D3850: public login links have distinct phone-sized click targets
       await page.addInitScript((lang) => localStorage.setItem('lang', lang), language);
       await installLocalIconFonts(page);
       await page.goto('/login');
+      await expect(page.getByTestId('login-help-toggle')).toBeVisible();
+      await expect(page.locator('.lang-switch .lang-option')).toHaveCount(2);
       const controls = await page
         .locator('[data-testid="login-help-toggle"], .lang-switch .lang-option')
         .evaluateAll((elements) =>
