@@ -186,8 +186,12 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
    */
   readonly phoneDrawerOpen = computed(() => this.phoneViewport() && !this.sidebarCollapsed());
   private readonly phoneQuery = globalThis.matchMedia?.(MOBILE_SIDEBAR_QUERY);
-  private readonly onPhoneQueryChange = (event: MediaQueryListEvent): void =>
+  private readonly onPhoneQueryChange = (event: MediaQueryListEvent): void => {
+    // A desktop sidebar is normally expanded; it must not become an open
+    // modal drawer over an in-progress workflow when the viewport shrinks.
+    if (event.matches) this.sidebarCollapsed.set(true);
     this.phoneViewport.set(event.matches);
+  };
   readonly sidebarMinWidth = 240;
   readonly sidebarMaxWidth = 420;
   readonly sidebarWidth = signal(this.savedSidebarWidth());

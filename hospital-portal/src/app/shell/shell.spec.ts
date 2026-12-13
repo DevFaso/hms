@@ -329,6 +329,28 @@ describe('ShellComponent — MVP-5 nav role filter', () => {
     expect(component.sidebarCollapsed()).toBeFalse();
   });
 
+  it('closes an expanded sidebar when entering phone mode but still allows opening it', () => {
+    spyOn(globalThis, 'matchMedia').and.callFake(() => ({ matches: false }) as MediaQueryList);
+    const { component } = createComponent({
+      activeRole: 'ROLE_PATIENT',
+      roles: ['ROLE_PATIENT'],
+      wildcardPermission: false,
+    });
+    expect(component.sidebarCollapsed()).toBeFalse();
+    const onChange = (
+      component as unknown as {
+        onPhoneQueryChange: (event: MediaQueryListEvent) => void;
+      }
+    ).onPhoneQueryChange;
+    onChange({ matches: true } as MediaQueryListEvent);
+    expect(component.sidebarCollapsed()).toBeTrue();
+    expect(component.phoneDrawerOpen()).toBeFalse();
+    component.toggleSidebar();
+    expect(component.phoneDrawerOpen()).toBeTrue();
+    component.closeSidebar();
+    expect(component.phoneDrawerOpen()).toBeFalse();
+  });
+
   it('gives every patient nav entry a distinct label in EN, FR and ES (D257)', () => {
     const { items } = createComponent({
       activeRole: 'ROLE_PATIENT',
