@@ -869,6 +869,17 @@ describe('Login — split-screen page', () => {
     expect(el.querySelector('[data-testid="play-store-soon"]')).toBeNull();
   });
 
+  it('never overrides the visible text of its links with an aria-label (WCAG 2.5.3)', () => {
+    environment.appStoreUrl = 'https://apps.example/app';
+    environment.playStoreUrl = 'https://play.example/app';
+    const el = render();
+    const links = el.querySelectorAll<HTMLAnchorElement>(
+      '.store-badges a, [data-testid="brand-support"] a, [data-testid="legal-links"] a',
+    );
+    expect(links.length).toBe(6);
+    links.forEach((a) => expect(a.hasAttribute('aria-label')).toBeFalse());
+  });
+
   it('shows the support line with a mailto link from the environment', () => {
     const el = render();
     const link = el.querySelector<HTMLAnchorElement>('[data-testid="brand-support"] a')!;
@@ -876,7 +887,7 @@ describe('Login — split-screen page', () => {
     expect(link.textContent?.trim()).toBe(environment.supportEmail);
   });
 
-  it('uses the short legal labels and keeps the full title as aria-label', () => {
+  it('uses the short legal labels, with the full title as a tooltip and no aria-label override', () => {
     translate.setTranslation('fr', {
       LEGAL: {
         PRIVACY: 'Politique de confidentialité',
@@ -891,7 +902,7 @@ describe('Login — split-screen page', () => {
     const links = el.querySelectorAll<HTMLAnchorElement>('[data-testid="legal-links"] a');
     expect(links.length).toBe(3);
     expect(links[2].textContent?.trim()).toBe('CGU');
-    expect(links[2].getAttribute('aria-label')).toBe('Conditions générales d’utilisation');
+    expect(links[2].getAttribute('title')).toBe('Conditions générales d’utilisation');
   });
 
   it('has a single h1 and a decorative, aria-hidden ring', () => {

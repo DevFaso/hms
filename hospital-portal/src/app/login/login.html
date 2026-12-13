@@ -24,7 +24,6 @@
           class="store-link"
           data-testid="app-store-link"
           [href]="appStoreUrl"
-          [attr.aria-label]="'LOGIN.STORE_APPLE' | translate"
           target="_blank"
           rel="noopener noreferrer"
         >
@@ -42,7 +41,6 @@
           class="store-link"
           data-testid="play-store-link"
           [href]="playStoreUrl"
-          [attr.aria-label]="'LOGIN.STORE_GOOGLE' | translate"
           target="_blank"
           rel="noopener noreferrer"
         >
@@ -58,11 +56,7 @@
     </div>
     <p class="brand-support" data-testid="brand-support">
       {{ 'LOGIN.SUPPORT_HELP' | translate }}
-      <a
-        [href]="'mailto:' + supportEmail"
-        [attr.aria-label]="'LOGIN.SUPPORT_MAILTO_LABEL' | translate: { email: supportEmail }"
-        >{{ supportEmail }}</a
-      >
+      <a [href]="'mailto:' + supportEmail">{{ supportEmail }}</a>
       · {{ 'LOGIN.BRAND_COMPANY' | translate }}
     </p>
   </aside>

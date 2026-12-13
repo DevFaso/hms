@@ -22,23 +22,18 @@ import { TranslateModule } from '@ngx-translate/core';
       <a
         routerLink="/privacy-policy"
         [attr.title]="compact() ? ('LEGAL.PRIVACY' | translate) : null"
-        [attr.aria-label]="compact() ? ('LEGAL.PRIVACY' | translate) : null"
         >{{ (compact() ? 'LEGAL.PRIVACY_SHORT' : 'LEGAL.PRIVACY') | translate }}</a
       >
       <span aria-hidden="true">·</span>
       <a
         routerLink="/mentions-legales"
         [attr.title]="compact() ? ('LEGAL.NOTICE' | translate) : null"
-        [attr.aria-label]="compact() ? ('LEGAL.NOTICE' | translate) : null"
         >{{ (compact() ? 'LEGAL.NOTICE_SHORT' : 'LEGAL.NOTICE') | translate }}</a
       >
       <span aria-hidden="true">·</span>
-      <a
-        routerLink="/cgu"
-        [attr.title]="compact() ? ('LEGAL.TERMS' | translate) : null"
-        [attr.aria-label]="compact() ? ('LEGAL.TERMS' | translate) : null"
-        >{{ (compact() ? 'LEGAL.TERMS_SHORT' : 'LEGAL.TERMS') | translate }}</a
-      >
+      <a routerLink="/cgu" [attr.title]="compact() ? ('LEGAL.TERMS' | translate) : null">{{
+        (compact() ? 'LEGAL.TERMS_SHORT' : 'LEGAL.TERMS') | translate
+      }}</a>
     </nav>
   `,
   styles: `
@@ -72,7 +67,7 @@ import { TranslateModule } from '@ngx-translate/core';
 })
 export class LegalLinksComponent {
   /** `onDark` for the dark gradient of the reset and verification pages. */
-  /** Short labels (« CGU ») so the three links fit on one line; the full title stays as aria-label. */
+  /** Short labels (« CGU ») so the three links fit on one line; the full title stays as the tooltip (no aria-label: the name must contain the visible text). */
   readonly compact = input(false);
   readonly tone = input<'onLight' | 'onDark'>('onLight');
 }
