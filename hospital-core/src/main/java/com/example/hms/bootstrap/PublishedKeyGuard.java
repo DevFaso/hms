@@ -186,10 +186,12 @@ public class PublishedKeyGuard implements InitializingBean {
                 "No published development keys to compare against; refusing to start outside developer or test profiles.");
         }
         for (String[] ring : RINGS) {
-            Map<String, String> entries = new LinkedHashMap<>();
+            // Every value seen for an id is kept: a scalar and an indexed source may disagree, and the
+            // guard must not let one of them hide a published key the encryptor would use.
+            Map<String, List<String>> entries = new LinkedHashMap<>();
             for (String raw : configured.getOrDefault(ring[0], List.of())) {
                 if (raw != null && !raw.isBlank()) {
-                    entries.put(LEGACY_ID, raw.trim());
+                    entries.computeIfAbsent(LEGACY_ID, k -> new ArrayList<>()).add(raw.trim());
                 }
             }
             for (String raw : configured.getOrDefault(ring[1], List.of())) {
@@ -205,8 +207,8 @@ public class PublishedKeyGuard implements InitializingBean {
             if (active.isEmpty() && entries.containsKey(LEGACY_ID)) {
                 active = LEGACY_ID;
             }
-            for (Map.Entry<String, String> entry : entries.entrySet()) {
-                if (!published.contains(entry.getValue())) {
+            for (Map.Entry<String, List<String>> entry : entries.entrySet()) {
+                if (entry.getValue().stream().noneMatch(published::contains)) {
                     continue;
                 }
                 String id = EncryptionKeyRing.safeId(entry.getKey());
@@ -227,7 +229,7 @@ public class PublishedKeyGuard implements InitializingBean {
     }
 
     /** Adds the {@code id:key} entries of a ring value, as {@code EncryptionKeyRing} reads them. */
-    private static void addListed(Map<String, String> entries, String raw) {
+    private static void addListed(Map<String, List<String>> entries, String raw) {
         if (raw == null || raw.isBlank()) {
             return;
         }
@@ -235,7 +237,8 @@ public class PublishedKeyGuard implements InitializingBean {
             String trimmed = entry.trim();
             int colon = trimmed.indexOf(':');
             if (colon > 0) {
-                entries.put(trimmed.substring(0, colon).trim(), trimmed.substring(colon + 1).trim());
+                entries.computeIfAbsent(trimmed.substring(0, colon).trim(), k -> new ArrayList<>())
+                    .add(trimmed.substring(colon + 1).trim());
             }
         }
     }

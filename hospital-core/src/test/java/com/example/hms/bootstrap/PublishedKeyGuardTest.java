@@ -65,6 +65,16 @@ class PublishedKeyGuardTest {
     }
 
     @Test
+    @DisplayName("an indexed entry with the same id cannot hide a published active scalar entry")
+    void conflictingSourcesCannotHidePublishedActiveKey() {
+        Map<String, List<String>> configured = Map.of(
+            "app.encryption.keys", List.of("k9:" + PUB2, "k9:private-key-zzz"),
+            "app.encryption.active-key-id", List.of("k9"));
+        assertThatThrownBy(() -> PublishedKeyGuard.validate(configured, PUBLISHED, PROD))
+            .isInstanceOf(StartupConfigurationException.class).hasMessageContaining("ACTIVE");
+    }
+
+    @Test
     @DisplayName("a published legacy key with a private active ring entry starts and is reported as retired")
     void retiredLegacyKeyWarns() {
         for (String[] ring : PublishedKeyGuard.RINGS) {
