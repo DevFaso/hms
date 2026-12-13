@@ -61,7 +61,7 @@ final class EmpiIdentifierIndexPass {
         examined++;
         try {
             var result = transaction.execute(status -> jdbc.execute((ConnectionCallback<EmpiIdentifierIndexWriter.Result>)
-                connection -> EmpiIdentifierIndexWriter.write(connection, row)));
+                connection -> EmpiIdentifierIndexWriter.rebuild(connection, row)));
             if (result == EmpiIdentifierIndexWriter.Result.UPDATED) indexed++;
             else if (result == EmpiIdentifierIndexWriter.Result.CHANGED) changed++;
             else if (result == EmpiIdentifierIndexWriter.Result.CONFLICT) conflicts++;

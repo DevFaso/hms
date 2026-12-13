@@ -173,7 +173,7 @@ public class PatientNationalUniqueIdService {
         Map<UUID, Patient> matches = new LinkedHashMap<>();
         for (String entry : PatientNationalUniqueId.candidates(canonical)) {
             patients.findByNationalUniqueIdHashInScope(entry).stream()
-                .filter(patient -> canonical.equals(PatientNationalUniqueId.normalize(patient.getNationalUniqueId())))
+                .filter(patient -> PatientNationalUniqueId.matches(canonical, patient.getNationalUniqueId()))
                 .forEach(patient -> matches.put(patient.getId(), patient));
         }
         UUID after = new UUID(0, 0);
@@ -183,10 +183,10 @@ public class PatientNationalUniqueIdService {
             var page = patients.findLegacyNationalIdCandidatesInScope(after, firstPage);
             for (Object[] row : page) {
                 String stored = converter.readSearchCandidate((String) row[1]);
-                if (canonical.equals(PatientNationalUniqueId.normalize(stored))) {
+                if (PatientNationalUniqueId.matches(canonical, stored)) {
                     UUID id = UUID.fromString((String) row[0]);
                     patients.findNationalIdPatientInScope(id).stream()
-                        .filter(patient -> canonical.equals(PatientNationalUniqueId.normalize(patient.getNationalUniqueId())))
+                        .filter(patient -> PatientNationalUniqueId.matches(canonical, patient.getNationalUniqueId()))
                         .forEach(patient -> matches.put(id, patient));
                 }
             }
