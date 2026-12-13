@@ -191,4 +191,18 @@ class PublishedKeyGuardTest {
         }
         return false;
     }
+
+    @Test
+    @DisplayName("a deployed profile with no PHI key refuses to start; a ring or a legacy key is enough")
+    void deployedProfileNeedsAPhiKey() {
+        assertThatThrownBy(() -> PublishedKeyGuard.requirePhiKey(
+            Map.of("app.encryption.key", List.of(""), "app.encryption.keys", List.of("")), PROD))
+            .isInstanceOf(StartupConfigurationException.class).hasMessageContaining("No PHI encryption key");
+        assertThatThrownBy(() -> PublishedKeyGuard.requirePhiKey(Map.of(), new String[] {"dev"}))
+            .isInstanceOf(StartupConfigurationException.class);
+        PublishedKeyGuard.requirePhiKey(Map.of("app.encryption.keys", List.of("2026-12:private-key")), PROD);
+        PublishedKeyGuard.requirePhiKey(Map.of("app.encryption.key", List.of("private-key")), PROD);
+        PublishedKeyGuard.requirePhiKey(Map.of(), LOCAL_H2);
+        PublishedKeyGuard.requirePhiKey(Map.of(), TEST);
+    }
 }

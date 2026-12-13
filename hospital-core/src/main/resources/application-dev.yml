@@ -84,8 +84,8 @@ app:
   # APP_ENCRYPTION_KEYS + APP_ENCRYPTION_ACTIVE_KEY_ID; APP_ENCRYPTION_KEY is the
   # optional legacy single key. There is deliberately NO committed fallback: a
   # key in this file is public, and PublishedKeyGuard refuses a published active
-  # key outside the developer/test profiles. A missing ring is caught at startup
-  # by EncryptionKeyRingStartupCheck (stored data names a key that is not set).
+  # key outside the developer/test profiles, and refuses to start when no PHI key
+  # is configured at all (even on an empty database).
   encryption:
     key: ${APP_ENCRYPTION_KEY:}
   # Frontend base URL used in emails, activation links, and onboarding flows.
