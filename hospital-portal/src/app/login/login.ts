@@ -85,9 +85,10 @@ export class Login implements OnInit, AfterViewInit {
   /** FR | EN switch in the top-right corner. */
   readonly switchableLangs = SUPPORTED_LANGS.filter((l) => l !== 'es');
   readonly currentLang = signal<string>(storedLang());
-  /** Store badges render only when the environment configures a URL. */
+  /** Store badges are links only when the environment configures a URL; otherwise a « soon » label. */
   readonly appStoreUrl: string = environment.appStoreUrl;
   readonly playStoreUrl: string = environment.playStoreUrl;
+  readonly supportEmail: string = environment.supportEmail;
 
   /** Multi-role selection state */
   roleSelectionMode = false;
