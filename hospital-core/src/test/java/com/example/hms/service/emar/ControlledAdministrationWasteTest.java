@@ -66,6 +66,16 @@ class ControlledAdministrationWasteTest {
         when(users.findById(nurseId)).thenReturn(Optional.of(nurse));
     }
 
+    private static final BigDecimal ZERO = new BigDecimal("0");
+    private static final BigDecimal HALF = new BigDecimal("0.5");
+    private static final BigDecimal ONE = new BigDecimal("1");
+    private static final BigDecimal TWO = new BigDecimal("2");
+    private static final BigDecimal MINUS_ONE = new BigDecimal("-1");
+    private static final ControlledAdministrationWaste.Stated ONE_AND_A_HALF_NONE_DISCARDED =
+        new ControlledAdministrationWaste.Stated(new BigDecimal("1.5"), ZERO);
+    private static final ControlledAdministrationWaste.Stated ONE_AND_A_HALF_HALF_DISCARDED =
+        new ControlledAdministrationWaste.Stated(new BigDecimal("1.5"), HALF);
+
     private static BigDecimal q(String value) {
         return new BigDecimal(value);
     }
@@ -95,20 +105,20 @@ class ControlledAdministrationWasteTest {
 
     @Test
     void aDiscardedQuantityNeedsTheConfirmedWitness() {
-        assertThatThrownBy(() -> waste.resolve(morphine, MedicationAdministrationStatus.GIVEN, q("1"), q("0.5"), null))
+        assertThatThrownBy(() -> waste.resolve(morphine, MedicationAdministrationStatus.GIVEN, ONE, HALF, null))
             .isInstanceOf(BusinessException.class)
             .hasFieldOrPropertyWithValue("field", "witnessUserId");
     }
 
     @Test
     void aDiscardedQuantityNeedsAQuantityDrawnAndLeavesADose() {
-        assertThatThrownBy(() -> waste.resolve(morphine, MedicationAdministrationStatus.GIVEN, null, q("0.5"), witness))
+        assertThatThrownBy(() -> waste.resolve(morphine, MedicationAdministrationStatus.GIVEN, null, HALF, witness))
             .hasFieldOrPropertyWithValue("field", "quantityDrawn");
-        assertThatThrownBy(() -> waste.resolve(morphine, MedicationAdministrationStatus.GIVEN, q("1"), q("1"), witness))
+        assertThatThrownBy(() -> waste.resolve(morphine, MedicationAdministrationStatus.GIVEN, ONE, ONE, witness))
             .hasFieldOrPropertyWithValue("field", "wasteQuantity");
-        assertThatThrownBy(() -> waste.resolve(morphine, MedicationAdministrationStatus.GIVEN, q("1"), q("2"), witness))
+        assertThatThrownBy(() -> waste.resolve(morphine, MedicationAdministrationStatus.GIVEN, ONE, TWO, witness))
             .hasFieldOrPropertyWithValue("field", "wasteQuantity");
-        assertThatThrownBy(() -> waste.resolve(morphine, MedicationAdministrationStatus.GIVEN, q("1"), q("-1"), witness))
+        assertThatThrownBy(() -> waste.resolve(morphine, MedicationAdministrationStatus.GIVEN, ONE, MINUS_ONE, witness))
             .hasFieldOrPropertyWithValue("field", "wasteQuantity");
     }
 
@@ -124,7 +134,7 @@ class ControlledAdministrationWasteTest {
     void theDiscardedPartIsARegisterRowOnTheFillsLotWithNurseAndWitness() {
         StockLot lot = fillAt(hospital, DispenseStatus.COMPLETED);
 
-        waste.record(dose, morphine, new ControlledAdministrationWaste.Stated(q("1"), q("0.5")), nurseId, witness);
+        waste.keep(dose, morphine, new ControlledAdministrationWaste.Stated(q("1"), q("0.5")), nurseId, witness);
 
         assertThat(dose.getQuantityDrawn()).isEqualByComparingTo("1");
         assertThat(dose.getWasteQuantity()).isEqualByComparingTo("0.5");
@@ -146,7 +156,7 @@ class ControlledAdministrationWasteTest {
     void nothingDiscardedWritesNoRowButKeepsTheQuantities() {
         fillAt(hospital, DispenseStatus.COMPLETED);
 
-        waste.record(dose, morphine, new ControlledAdministrationWaste.Stated(q("1"), q("0")), nurseId, witness);
+        waste.keep(dose, morphine, new ControlledAdministrationWaste.Stated(q("1"), q("0")), nurseId, witness);
 
         assertThat(dose.getQuantityDrawn()).isEqualByComparingTo("1");
         verify(ledger, never()).save(any());
@@ -156,8 +166,7 @@ class ControlledAdministrationWasteTest {
     @Test
     void aFractionDrawnOfACountedUnitIsRefusedBeforeAnythingIsKept() {
         fillAt(hospital, DispenseStatus.COMPLETED).getInventoryItem().setUnit("ampoule");
-        assertThatThrownBy(() -> waste.record(dose, morphine,
-                new ControlledAdministrationWaste.Stated(q("1.5"), q("0")), nurseId, witness))
+        assertThatThrownBy(() -> waste.keep(dose, morphine, ONE_AND_A_HALF_NONE_DISCARDED, nurseId, witness))
             .isInstanceOf(BusinessException.class)
             .hasFieldOrPropertyWithValue("messageKey", "nurse.mar.waste.drawnWholeUnits");
         assertThat(dose.getQuantityDrawn()).isNull();
@@ -165,8 +174,7 @@ class ControlledAdministrationWasteTest {
         // No fill at this hospital: the unit the prescription names decides.
         when(dispenses.findByPrescriptionId(eq(morphine.getId()), any())).thenReturn(new PageImpl<>(List.of()));
         morphine.setQuantityUnit("ampoule");
-        assertThatThrownBy(() -> waste.record(dose, morphine,
-                new ControlledAdministrationWaste.Stated(q("1.5"), q("0.5")), nurseId, witness))
+        assertThatThrownBy(() -> waste.keep(dose, morphine, ONE_AND_A_HALF_HALF_DISCARDED, nurseId, witness))
             .isInstanceOf(BusinessException.class)
             .hasFieldOrPropertyWithValue("messageKey", "nurse.mar.waste.drawnWholeUnits");
         assertThat(dose.getQuantityDrawn()).isNull();
@@ -176,11 +184,11 @@ class ControlledAdministrationWasteTest {
     @Test
     void aFractionOfAMeasuredOrUnknownUnitIsKept() {
         when(dispenses.findByPrescriptionId(eq(morphine.getId()), any())).thenReturn(new PageImpl<>(List.of()));
-        waste.record(dose, morphine, new ControlledAdministrationWaste.Stated(q("1.5"), q("0")), nurseId, witness);
+        waste.keep(dose, morphine, new ControlledAdministrationWaste.Stated(q("1.5"), q("0")), nurseId, witness);
         assertThat(dose.getQuantityDrawn()).isEqualByComparingTo("1.5");
 
         morphine.setQuantityUnit("ml");
-        waste.record(dose, morphine, new ControlledAdministrationWaste.Stated(q("2.5"), q("0.5")), nurseId, witness);
+        waste.keep(dose, morphine, new ControlledAdministrationWaste.Stated(q("2.5"), q("0.5")), nurseId, witness);
         assertThat(dose.getQuantityDrawn()).isEqualByComparingTo("2.5");
     }
 
@@ -189,12 +197,62 @@ class ControlledAdministrationWasteTest {
         Hospital elsewhere = new Hospital();
         elsewhere.setId(UUID.randomUUID());
         fillAt(elsewhere, DispenseStatus.COMPLETED);
-        waste.record(dose, morphine, new ControlledAdministrationWaste.Stated(q("1"), q("0.5")), nurseId, witness);
+        waste.keep(dose, morphine, new ControlledAdministrationWaste.Stated(q("1"), q("0.5")), nurseId, witness);
 
         fillAt(hospital, DispenseStatus.CANCELLED);
-        waste.record(dose, morphine, new ControlledAdministrationWaste.Stated(q("1"), q("0.5")), nurseId, witness);
+        waste.keep(dose, morphine, new ControlledAdministrationWaste.Stated(q("1"), q("0.5")), nurseId, witness);
 
         verify(ledger, never()).save(any());
         assertThat(dose.getWasteQuantity()).isEqualByComparingTo("0.5");
+    }
+
+    @Test
+    void aRowNeedsALiveFillWithALotAndTheNurseOnRecord() {
+        ControlledAdministrationWaste.Stated half = new ControlledAdministrationWaste.Stated(q("1"), q("0.5"));
+        when(dispenses.findByPrescriptionId(eq(morphine.getId()), any())).thenReturn(new PageImpl<>(List.of()));
+        waste.keep(dose, morphine, null, nurseId, witness);
+        waste.keep(null, morphine, half, nurseId, witness);
+        waste.keep(dose, null, half, nurseId, witness);
+        waste.keep(dose, morphine, half, nurseId, null);
+
+        fillAt(hospital, DispenseStatus.PENDING);
+        waste.keep(dose, morphine, half, nurseId, witness);
+        Dispense noLot = new Dispense();
+        noLot.setStatus(DispenseStatus.COMPLETED);
+        when(dispenses.findByPrescriptionId(eq(morphine.getId()), any())).thenReturn(new PageImpl<>(List.of(noLot)));
+        waste.keep(dose, morphine, half, nurseId, witness);
+
+        fillAt(hospital, DispenseStatus.COMPLETED);
+        waste.keep(dose, morphine, half, null, witness);
+        when(users.findById(nurseId)).thenReturn(Optional.empty());
+        waste.keep(dose, morphine, half, nurseId, witness);
+
+        morphine.setHospital(null);
+        waste.keep(dose, morphine, half, nurseId, witness);
+
+        verify(ledger, never()).save(any());
+    }
+
+    @Test
+    void onlyAReasonThisClassWroteCarriesItsQuantities() {
+        assertThat(ControlledAdministrationWaste.termsOf(null)).isEmpty();
+        assertThat(ControlledAdministrationWaste.termsOf("Broken ampoule")).isEmpty();
+        assertThat(ControlledAdministrationWaste.termsOf(
+            "Administration waste for prescription " + morphine.getId() + ": drawn 1.2.3, given 1")).isEmpty();
+        assertThat(ControlledAdministrationWaste.termsOf(
+            "Administration waste for prescription " + morphine.getId() + ": drawn 1, given 0.5"))
+            .hasValueSatisfying(terms -> assertThat(terms.drawn().subtract(terms.given())).isEqualByComparingTo("0.5"));
+    }
+
+    @Test
+    void aControlledDoseWithNoNameIsStillRefusedWithoutItsWitness() {
+        morphine.setMedicationName(null);
+        assertThatThrownBy(() -> waste.resolve(morphine, MedicationAdministrationStatus.GIVEN, ONE, null, null))
+            .hasFieldOrPropertyWithValue("field", "witnessUserId");
+        assertThat(waste.resolve(null, MedicationAdministrationStatus.GIVEN, q("1"), null, witness)).isNull();
+        assertThat(waste.resolve(morphine, MedicationAdministrationStatus.GIVEN, q("1"), null, witness).wasted())
+            .isEqualByComparingTo("0");
+        assertThatThrownBy(() -> waste.resolve(morphine, MedicationAdministrationStatus.GIVEN, ZERO, null, witness))
+            .hasFieldOrPropertyWithValue("field", "quantityDrawn");
     }
 }

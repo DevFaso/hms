@@ -172,8 +172,12 @@ class ControlledDoseWitnessConfirmationIT extends BaseIT {
     void aWitnessOnlyPickedInTheListIsRefusedAndNoDoseIsKept() {
         Prescription order = signedMorphine();
 
-        assertThatThrownBy(() -> nurseTasks.recordMedicationAdministration(
-                order.getId(), nurseUser.getId(), hospital.getId(), givenWith(witnessUser.getId())))
+        UUID orderId = order.getId();
+        UUID nurseId = nurseUser.getId();
+        UUID hospitalId = hospital.getId();
+        NurseMedicationAdministrationRequestDTO request = givenWith(witnessUser.getId());
+
+        assertThatThrownBy(() -> nurseTasks.recordMedicationAdministration(orderId, nurseId, hospitalId, request))
             .isInstanceOf(FieldBusinessException.class)
             .hasFieldOrPropertyWithValue("messageKey", "nurse.mar.witness.notConfirmed");
 

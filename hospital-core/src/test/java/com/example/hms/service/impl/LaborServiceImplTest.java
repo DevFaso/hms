@@ -853,18 +853,18 @@ class LaborServiceImplTest {
     /** QA R97-38: a labour admission names itself on her active episode that has no stay, under the patient lock. */
     @Test
     void aLabourAdmissionIsLinkedToHerActiveEpisodeOnceAndNeverReplaced() {
-        UUID hospital = UUID.randomUUID();
+        UUID atHospital = UUID.randomUUID();
         UUID stay = UUID.randomUUID();
         LaborEpisode active = new LaborEpisode();
         when(episodeRepository.findFirstByPatient_IdAndHospital_IdAndStatusOrderByAdmittedAtDesc(
-            patientId, hospital, LaborStatus.ACTIVE)).thenReturn(java.util.Optional.of(active));
+            patientId, atHospital, LaborStatus.ACTIVE)).thenReturn(java.util.Optional.of(active));
 
-        service.linkActiveEpisodeToStay(patientId, hospital, stay);
+        service.linkActiveEpisodeToStay(patientId, atHospital, stay);
 
         assertThat(active.getAdmissionId()).isEqualTo(stay);
         verify(patientRepository).lockByIdUnscoped(patientId);
 
-        service.linkActiveEpisodeToStay(patientId, hospital, UUID.randomUUID());
+        service.linkActiveEpisodeToStay(patientId, atHospital, UUID.randomUUID());
         assertThat(active.getAdmissionId()).isEqualTo(stay);
     }
 

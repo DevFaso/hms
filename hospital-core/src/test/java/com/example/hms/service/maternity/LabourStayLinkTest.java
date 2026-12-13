@@ -102,4 +102,43 @@ class LabourStayLinkTest {
 
         verifyNoInteractions(encounters, admissions);
     }
+
+    @Test
+    void nothingIsNamedOrFoundWhenAPartIsMissing() {
+        assertThat(link.openLabourStayOf(null, hospital.getId())).isEmpty();
+        assertThat(link.openLabourStayOf(mother.getId(), null)).isEmpty();
+        when(admissions.findByPatient_IdAndHospital_IdAndStatusIn(mother.getId(), hospital.getId(), AdmissionStatus.OPEN))
+            .thenReturn(null);
+        assertThat(link.openLabourStayOf(mother.getId(), hospital.getId())).isEmpty();
+        Admission unsaved = admission(AdmissionType.LABOR_DELIVERY);
+        unsaved.setId(null);
+        openStays(unsaved);
+        assertThat(link.openLabourStayOf(mother.getId(), hospital.getId())).isEmpty();
+        assertThat(LabourStayLink.isLabourStay(unsaved)).isFalse();
+        Admission noPatient = admission(AdmissionType.LABOR_DELIVERY);
+        noPatient.setPatient(null);
+        assertThat(LabourStayLink.isLabourStay(noPatient)).isFalse();
+        Admission noHospital = admission(AdmissionType.LABOR_DELIVERY);
+        noHospital.setHospital(null);
+        assertThat(LabourStayLink.isLabourStay(noHospital)).isFalse();
+
+        UUID stayId = UUID.randomUUID();
+        assertThat(link.stayEncounterOf(null, stayId)).isEmpty();
+        assertThat(link.stayEncounterOf(DeliveryRecord.builder().hospital(hospital).build(), stayId)).isEmpty();
+        assertThat(link.stayEncounterOf(DeliveryRecord.builder().patient(mother).build(), stayId)).isEmpty();
+
+        DeliveryRecord delivery = DeliveryRecord.builder().patient(mother).hospital(hospital).build();
+        Encounter visit = new Encounter();
+        visit.setEncounterType(EncounterType.CONSULTATION);
+        when(encounters.findFirstByAdmissionIdOrderByEncounterDateDesc(stayId)).thenReturn(Optional.of(visit));
+        assertThat(link.stayEncounterOf(delivery, stayId)).isEmpty();
+        visit.setEncounterType(EncounterType.INPATIENT);
+        assertThat(link.stayEncounterOf(delivery, stayId)).isEmpty();
+        visit.setPatient(mother);
+        assertThat(link.stayEncounterOf(delivery, stayId)).isEmpty();
+        Hospital elsewhere = new Hospital();
+        elsewhere.setId(UUID.randomUUID());
+        visit.setHospital(elsewhere);
+        assertThat(link.stayEncounterOf(delivery, stayId)).isEmpty();
+    }
 }

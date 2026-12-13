@@ -109,7 +109,7 @@ public class ControlledAdministrationWaste {
      * Keeps the stated quantities on the administration and, when something was discarded, writes the
      * ledger row. Called in the dose's transaction, after the administration is saved.
      */
-    public void record(MedicationAdministrationRecord administration, Prescription prescription, Stated stated,
+    public void keep(MedicationAdministrationRecord administration, Prescription prescription, Stated stated,
                        UUID administeringUserId, User confirmedWitness) {
         if (stated == null || administration == null) {
             return;

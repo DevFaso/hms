@@ -128,7 +128,8 @@ class ControlledAdministrationWitnessTest {
         User self = new User();
         self.setId(nurse);
 
-        assertThatThrownBy(() -> witness.confirmWitness(nurse, "secret", self, hospital.getId()))
+        UUID hospitalId = hospital.getId();
+        assertThatThrownBy(() -> witness.confirmWitness(nurse, "secret", self, hospitalId))
             .isInstanceOf(BusinessException.class);
         verify(confirmation, never()).confirm(any(), any(), any(), any());
     }
@@ -141,7 +142,8 @@ class ControlledAdministrationWitnessTest {
         when(assignments.existsActiveWitness(colleague, hospital.getId(),
             ControlledAdministrationWitness.WITNESS_ROLE_CODES)).thenReturn(false);
 
-        assertThatThrownBy(() -> witness.confirmWitness(colleague, "secret", self, hospital.getId()))
+        UUID hospitalId = hospital.getId();
+        assertThatThrownBy(() -> witness.confirmWitness(colleague, "secret", self, hospitalId))
             .isInstanceOf(BusinessException.class);
         verify(confirmation, never()).confirm(any(), any(), any(), any());
     }

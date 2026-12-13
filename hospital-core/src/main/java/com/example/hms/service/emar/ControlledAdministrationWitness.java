@@ -122,7 +122,7 @@ public class ControlledAdministrationWitness {
                             Prescription prescription, ControlledAdministrationWaste.Stated stated,
                             UUID administeringUserId) {
         if (stated != null && administration != null) {
-            waste.record(administration, prescription, stated, administeringUserId, administration.getWitnessUser());
+            waste.keep(administration, prescription, stated, administeringUserId, administration.getWitnessUser());
         }
     }
 
