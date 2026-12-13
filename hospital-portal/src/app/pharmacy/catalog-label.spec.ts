@@ -23,7 +23,7 @@ describe('medication display labels', () => {
         strengthUnit: 'mg',
         form: 'TABLET',
       }),
-    ).toContain('500 mg Comprim\u00e9');
+    ).toBe('Drug 1500 mg 500 mg Comprim\u00e9');
   });
 
   it('does not suppress a strength that only matches a decimal or fraction fragment', () => {
@@ -35,7 +35,7 @@ describe('medication display labels', () => {
           strengthUnit: 'mg',
           form: 'TABLET',
         }),
-      ).toContain('5 mg Comprim\u00e9');
+      ).toBe(`${nameFr} 5 mg Comprim\u00e9`);
     }
     expect(
       medicationCatalogLabel(translate, {
@@ -70,6 +70,38 @@ describe('medication display labels', () => {
     expect(medicationDisplayLabel('Drug 0.5 mg tablet 5 mg tablet')).toBe(
       'Drug 0.5 mg tablet 5 mg tablet',
     );
+  });
+
+  it('preserves strengths following French grouping spaces', () => {
+    for (const separator of [' ', '\u00a0', '\u202f']) {
+      const label = `Drug 1${separator}500 mg comprimé 500 mg comprimé`;
+      expect(medicationDisplayLabel(label)).toBe(label);
+      expect(
+        medicationCatalogLabel(translate, {
+          nameFr: `Drug 1${separator}500 mg`,
+          strength: '500',
+          strengthUnit: 'mg',
+        }),
+      ).toBe(`Drug 1${separator}500 mg 500 mg`);
+    }
+  });
+
+  it('distinguishes case-sensitive units and unit prefixes of longer words', () => {
+    expect(medicationDisplayLabel('Drug 1 mIU vial 1 MIU vial')).toBe('Drug 1 mIU vial 1 MIU vial');
+    expect(
+      medicationCatalogLabel(translate, {
+        nameFr: 'Drug 1 mIU',
+        strength: '1',
+        strengthUnit: 'MIU',
+      }),
+    ).toBe('Drug 1 mIU 1 MIU');
+    expect(
+      medicationCatalogLabel(translate, {
+        nameFr: 'Drug 5 gouttes',
+        strength: '5',
+        strengthUnit: 'g',
+      }),
+    ).toBe('Drug 5 gouttes 5 g');
   });
 
   it('deduplicates matching suffixes across forms and spaces', () => {

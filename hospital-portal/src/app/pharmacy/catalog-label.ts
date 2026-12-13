@@ -103,14 +103,23 @@ export function medicationDisplayLabel(value: string | null | undefined): string
   const starts = Array.from(
     text.matchAll(/(?:^|\s)(?=\d)/gu),
     (match) => match.index + match[0].length,
-  );
-  const normal = (part: string) => part.toLocaleLowerCase().replace(/\s+/gu, '');
+  ).filter((start) => !/\d\s+$/u.test(text.slice(0, start)));
+  const parts = (part: string) => /^(\d+(?:[.,]\d+)?)\s*([\p{L}µμ%]+)\s+(.+)$/u.exec(part);
   for (let left = 0; left < starts.length; left++) {
     for (let right = left + 1; right < starts.length; right++) {
       const first = text.slice(starts[left], starts[right]).trim();
       const second = text.slice(starts[right]).trim();
-      // A strength and a form contain a number and a word; keep all other text.
-      if (/\p{L}/u.test(first) && normal(first) === normal(second)) {
+      const a = parts(first);
+      const b = parts(second);
+      // Unit case can distinguish milli- from mega-; only fold form text.
+      if (
+        a &&
+        b &&
+        a[1] === b[1] &&
+        a[2] === b[2] &&
+        a[3].toLocaleLowerCase().replace(/\s+/gu, '') ===
+          b[3].toLocaleLowerCase().replace(/\s+/gu, '')
+      ) {
         return text.slice(0, starts[right]).trimEnd();
       }
     }
@@ -125,21 +134,26 @@ export function medicationCatalogLabel(
 ): string {
   const name = medicationDisplayLabel(item.nameFr);
   const strength = [item.strength, item.strengthUnit].filter(Boolean).join(' ');
-  const compact = (value: string) => value.toLocaleLowerCase().replace(/\s+/g, '');
-  const compactName = compact(name);
-  const compactStrength = compact(strength);
-  let strengthIndex = compactStrength ? compactName.indexOf(compactStrength) : -1;
-  // A fragment of a decimal, fraction or concentration is not a whole strength.
-  while (
-    strengthIndex >= 0 &&
-    ((strengthIndex > 0 && /[\d.,/]/.test(compactName[strengthIndex - 1])) ||
-      /[\d.,/]/.test(compactName[strengthIndex + compactStrength.length] ?? ''))
-  ) {
-    strengthIndex = compactName.indexOf(compactStrength, strengthIndex + 1);
-  }
-  const hasStrength = strengthIndex >= 0;
+  const compact = (value: string) => value.replace(/\s+/gu, '');
+  const escaped = strength
+    .trim()
+    .split(/\s+/u)
+    .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('\\s*');
+  const matches = escaped ? Array.from(name.matchAll(new RegExp(escaped, 'gu'))) : [];
+  // Preserve the original whitespace so a form after the unit remains a boundary.
+  const hasStrength = matches.some((match) => {
+    const start = match.index;
+    const end = start + match[0].length;
+    return (
+      !(start > 0 && /[\d.,/]/u.test(name[start - 1])) &&
+      !/\d\s+$/u.test(name.slice(0, start)) &&
+      !/[\p{L}\d.,/]/u.test(name[end] ?? '')
+    );
+  });
   const form = item.form ? catalogFormLabel(translate, item.form) : '';
-  const hasForm = !!form && compact(name).endsWith(compact(form));
+  const hasForm =
+    !!form && compact(name).toLocaleLowerCase().endsWith(compact(form).toLocaleLowerCase());
   return [name, hasStrength ? '' : strength, hasForm ? '' : form].filter(Boolean).join(' ');
 }
 
