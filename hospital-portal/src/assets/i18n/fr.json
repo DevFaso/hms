@@ -6290,7 +6290,8 @@
       "CONFIRM_REQUIRED": "Le témoin doit confirmer : il saisit son propre mot de passe ou le code de son application d’authentification sous son nom.",
       "DRAWN_LABEL": "Quantité prélevée (ampoules, comprimés…)",
       "WASTE_LABEL": "Quantité jetée",
-      "WASTE_HINT": "Facultatif. Dans l’unité délivrée par la pharmacie : pour une demi-ampoule administrée, saisissez 1 prélevée et 0,5 jetée. Le reste jeté est enregistré avec le témoin et figure au registre des stupéfiants."
+      "WASTE_HINT": "Facultatif. Dans l’unité délivrée par la pharmacie : pour une demi-ampoule administrée, saisissez 1 prélevée et 0,5 jetée. Le reste jeté est enregistré avec le témoin et figure au registre des stupéfiants.",
+      "QUANTITY_INVALID": "Saisissez un nombre, par exemple 1 ou 0,5."
     },
     "PAIN_SCORE": "Douleur (0-10)",
     "MAR_REASON_LABEL": "Motif",
@@ -11957,6 +11958,12 @@
     "REGISTER_LOAD_FAILED": "Le registre n’a pas pu être chargé.",
     "REGISTER_NO_DRUGS": "Cette pharmacie ne détient aucun stupéfiant.",
     "REGISTER_NO_MOVEMENT": "Aucun mouvement sur la période.",
+    "REGISTER_UNATTRIBUTED_TITLE": "Reste jeté à l’administration, sans lot attribué",
+    "REGISTER_UNATTRIBUTED_HINT": "Quantités jetées dans l’unité de soins pour lesquelles aucun lot unique n’a pu être identifié (aucune délivrance ici, ou des délivrances sur plusieurs lots). Elles ne modifient aucun solde ; à rapprocher avec l’unité de soins.",
+    "REGISTER_COL_DRAWN": "Prélevé",
+    "REGISTER_COL_GIVEN": "Administré",
+    "REGISTER_COL_DISCARDED": "Jeté",
+    "REGISTER_COL_GIVEN_BY": "Administré par",
     "REGISTER_ON_SHELF": "En stock actuellement",
     "REGISTER_OPENING": "Solde d’ouverture",
     "REGISTER_FILE_STEM": "registre-stupefiants",
@@ -16204,6 +16211,7 @@
     "VERIFY_FIELDS": "Renseignez d’abord le patient, le médicament, la dose et la voie.",
     "VERIFY_FIRST": "Vérifiez d’abord les cinq B.",
     "WITNESS_CONFIRM": "Le témoin doit confirmer lui-même (son mot de passe ou le code de son application d’authentification).",
+    "WITNESS_QUANTITY": "la quantité prélevée ou jetée n’est pas un nombre",
     "WITNESS": "Choisissez le témoin (un second soignant de cet établissement)."
   },
   "INLINE_FORM": {

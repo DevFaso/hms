@@ -78,7 +78,7 @@ public class ControlledAdministrationWitness {
         }
         User witness = userRepository.findById(witnessUserId)
             .orElseThrow(() -> new com.example.hms.exception.FieldBusinessException(FIELD_WITNESS_USER_ID, "nurse.mar.witness.invalid"));
-        if (!confirmation.isConfirmed(witnessUserId, administeringUserId, hospitalId)) {
+        if (!confirmation.isConfirmedForAdministration(witnessUserId, administeringUserId, hospitalId)) {
             throw new com.example.hms.exception.FieldBusinessException(FIELD_WITNESS_USER_ID, "nurse.mar.witness.notConfirmed");
         }
         return witness;
@@ -104,7 +104,7 @@ public class ControlledAdministrationWitness {
         }
         User witness = userRepository.findById(witnessUserId)
             .orElseThrow(() -> new com.example.hms.exception.FieldBusinessException(FIELD_WITNESS_USER_ID, "nurse.mar.witness.invalid"));
-        return confirmation.confirm(witness, performer, hospitalId, secret);
+        return confirmation.confirmForAdministration(witness, performer, hospitalId, secret);
     }
 
     /**

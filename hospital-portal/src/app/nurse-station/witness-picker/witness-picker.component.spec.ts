@@ -2,7 +2,13 @@ import { TestBed } from '@angular/core/testing';
 import { TranslateModule } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { NurseTaskService } from '../../services/nurse-task.service';
-import { WitnessPickerComponent, wasteFields } from './witness-picker.component';
+import {
+  ControlledDoseWaste,
+  WitnessPickerComponent,
+  wasteBlocksDose,
+  wasteFields,
+} from './witness-picker.component';
+import { typeNotANumber, typeNumber } from './witness-picker.testing';
 
 describe('witness picker native design', () => {
   it('skins the existing select and preserves its original selected-user output', async () => {
@@ -105,11 +111,60 @@ describe('witness picker native design', () => {
     ) as HTMLInputElement;
     discarded.value = '0.5';
     discarded.dispatchEvent(new Event('input'));
-    expect(waste[waste.length - 1]).toEqual({ quantityDrawn: 1, wasteQuantity: 0.5 });
-    expect(wasteFields({ quantityDrawn: null, wasteQuantity: null })).toEqual({});
-    expect(wasteFields({ quantityDrawn: 1, wasteQuantity: 0.5 })).toEqual({
+    expect(waste[waste.length - 1]).toEqual({
+      quantityDrawn: 1,
+      wasteQuantity: 0.5,
+      invalid: false,
+    });
+    expect(wasteFields({ quantityDrawn: null, wasteQuantity: null, invalid: false })).toEqual({});
+    expect(wasteFields({ quantityDrawn: 1, wasteQuantity: 0.5, invalid: false })).toEqual({
       quantityDrawn: 1,
       wasteQuantity: 0.5,
     });
+  });
+
+  /**
+   * Review of #1638: "1e" in a number field reads as an empty value; only `validity.badInput` tells it from
+   * a field left empty. It is reported as invalid, shown, and never as "nothing typed".
+   */
+  it('reports a quantity that is not a number as invalid, not as nothing typed', async () => {
+    TestBed.configureTestingModule({
+      imports: [WitnessPickerComponent, TranslateModule.forRoot()],
+      providers: [
+        {
+          provide: NurseTaskService,
+          useValue: { getAdministrationWitnessCandidates: () => of([]) },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(WitnessPickerComponent);
+    const waste: ControlledDoseWaste[] = [];
+    fixture.componentInstance.wasteChange.subscribe((value) => waste.push(value));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+    const drawn = root.querySelector('[data-testid="witness-drawn"]') as HTMLInputElement;
+
+    typeNotANumber(drawn);
+    fixture.detectChanges();
+    expect(waste[waste.length - 1]).toEqual({
+      quantityDrawn: null,
+      wasteQuantity: null,
+      invalid: true,
+    });
+    expect(wasteBlocksDose(waste[waste.length - 1])).toBeTrue();
+    expect(drawn.getAttribute('aria-invalid')).toBe('true');
+    expect(root.querySelector('[data-testid="witness-quantity-invalid"]')).not.toBeNull();
+
+    typeNumber(drawn, '1');
+    fixture.detectChanges();
+    expect(waste[waste.length - 1]).toEqual({
+      quantityDrawn: 1,
+      wasteQuantity: null,
+      invalid: false,
+    });
+    expect(wasteBlocksDose(waste[waste.length - 1])).toBeFalse();
+    expect(root.querySelector('[data-testid="witness-quantity-invalid"]')).toBeNull();
+    expect(wasteBlocksDose(null)).toBeFalse();
   });
 });

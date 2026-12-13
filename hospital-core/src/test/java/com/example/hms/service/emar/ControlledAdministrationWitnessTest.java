@@ -83,7 +83,7 @@ class ControlledAdministrationWitnessTest {
         when(assignments.existsActiveWitness(colleague, hospital.getId(),
             ControlledAdministrationWitness.WITNESS_ROLE_CODES)).thenReturn(true);
         when(users.findById(colleague)).thenReturn(Optional.of(other));
-        when(confirmation.isConfirmed(colleague, nurse, hospital.getId())).thenReturn(true);
+        when(confirmation.isConfirmedForAdministration(colleague, nurse, hospital.getId())).thenReturn(true);
 
         assertThat(witness.resolve(morphine, MedicationAdministrationStatus.GIVEN, colleague, nurse)).isSameAs(other);
     }
@@ -97,7 +97,7 @@ class ControlledAdministrationWitnessTest {
         when(assignments.existsActiveWitness(colleague, hospital.getId(),
             ControlledAdministrationWitness.WITNESS_ROLE_CODES)).thenReturn(true);
         when(users.findById(colleague)).thenReturn(Optional.of(other));
-        when(confirmation.isConfirmed(colleague, nurse, hospital.getId())).thenReturn(false);
+        when(confirmation.isConfirmedForAdministration(colleague, nurse, hospital.getId())).thenReturn(false);
 
         assertThatThrownBy(() -> witness.resolve(morphine, MedicationAdministrationStatus.GIVEN, colleague, nurse))
             .isInstanceOf(BusinessException.class)
@@ -114,12 +114,12 @@ class ControlledAdministrationWitnessTest {
         when(assignments.existsActiveWitness(colleague, hospital.getId(),
             ControlledAdministrationWitness.WITNESS_ROLE_CODES)).thenReturn(true);
         when(users.findById(colleague)).thenReturn(Optional.of(other));
-        when(confirmation.isConfirmed(any(), any(), any())).thenReturn(false);
-        when(confirmation.isConfirmed(colleague, nurse, hospital.getId())).thenReturn(true);
+        when(confirmation.isConfirmedForAdministration(any(), any(), any())).thenReturn(false);
+        when(confirmation.isConfirmedForAdministration(colleague, nurse, hospital.getId())).thenReturn(true);
 
         witness.resolve(morphine, MedicationAdministrationStatus.GIVEN, colleague, nurse);
 
-        verify(confirmation).isConfirmed(colleague, nurse, hospital.getId());
+        verify(confirmation).isConfirmedForAdministration(colleague, nurse, hospital.getId());
     }
 
     /** QA R97-28: at the bedside the witness is never the person giving the dose. */
@@ -131,7 +131,7 @@ class ControlledAdministrationWitnessTest {
         UUID hospitalId = hospital.getId();
         assertThatThrownBy(() -> witness.confirmWitness(nurse, "secret", self, hospitalId))
             .isInstanceOf(BusinessException.class);
-        verify(confirmation, never()).confirm(any(), any(), any(), any());
+        verify(confirmation, never()).confirmForAdministration(any(), any(), any(), any());
     }
 
     /** QA R97-28: only an active nurse, midwife or doctor of the same hospital confirms. */
@@ -145,7 +145,7 @@ class ControlledAdministrationWitnessTest {
         UUID hospitalId = hospital.getId();
         assertThatThrownBy(() -> witness.confirmWitness(colleague, "secret", self, hospitalId))
             .isInstanceOf(BusinessException.class);
-        verify(confirmation, never()).confirm(any(), any(), any(), any());
+        verify(confirmation, never()).confirmForAdministration(any(), any(), any(), any());
     }
 
     /** QA R97-28: an eligible colleague confirms with their own factor, for this nurse at this hospital. */
@@ -161,7 +161,7 @@ class ControlledAdministrationWitnessTest {
 
         witness.confirmWitness(colleague, "secret", self, hospital.getId());
 
-        verify(confirmation).confirm(other, self, hospital.getId(), "secret");
+        verify(confirmation).confirmForAdministration(other, self, hospital.getId(), "secret");
     }
 
     @Test

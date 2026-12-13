@@ -17,6 +17,7 @@ import { mouseClick } from '../../testing/mouse-click';
 import { reasonDialog } from '../../shared/reason-dialog/reason-dialog.testing';
 import { installFocusRescue, uninstallFocusRescue } from '../../shared/a11y/focus-rescue';
 import { expectEmptySubmitRefusal } from '../../testing/form-refusal-behaviour';
+import { typeNotANumber, typeNumber } from '../witness-picker/witness-picker.testing';
 
 describe('EmarComponent (P1 #8 — five-rights barcode-scan loop)', () => {
   let fixture: ComponentFixture<EmarComponent>;
@@ -450,6 +451,49 @@ describe('EmarComponent (P1 #8 — five-rights barcode-scan loop)', () => {
     });
   });
 
+  /** Review of #1638: "1e" in a quantity field blocks the dose; it is not sent as nothing stated, nor as zero. */
+  it('a quantity that is not a number blocks Record given until it is corrected', () => {
+    const morphine: NurseMedicationTask = {
+      ...sampleTask,
+      id: 'task-mor',
+      controlledSubstance: true,
+    };
+    nurseSpy.getMedicationMAR.and.returnValue(of([morphine]));
+    nurseSpy.administerMedication.and.returnValue(of(morphine));
+    fixture.detectChanges();
+    component['selectTask'](morphine);
+    component['verification'].set({
+      marId: morphine.id,
+      outcomes: { PATIENT: true, DRUG: true, DOSE: true, ROUTE: true, TIME: true },
+      failedChecks: [],
+      failureReasons: {},
+      allPassed: true,
+      verifiedAt: '2026-04-30T08:01:00',
+    });
+    component['witnessUserId'].set('u-witness');
+    component['witnessConfirmed'].set(true);
+    fixture.detectChanges();
+    const drawn = root().querySelector('[data-testid="witness-drawn"]') as HTMLInputElement;
+    const give = root().querySelector('[data-testid="emar-administer-given"]') as HTMLButtonElement;
+
+    typeNotANumber(drawn);
+    fixture.detectChanges();
+    expect(component['canAdminister']()).toBeFalse();
+    expect(component['administerBlockReason']()).toContain('SUBMIT_GUARD.WITNESS_QUANTITY');
+    give.click();
+    fixture.detectChanges();
+    expect(nurseSpy.administerMedication).not.toHaveBeenCalled();
+
+    typeNumber(drawn, '1');
+    fixture.detectChanges();
+    give.click();
+    expect(nurseSpy.administerMedication).toHaveBeenCalledOnceWith(morphine.id, {
+      status: 'GIVEN',
+      witnessUserId: 'u-witness',
+      quantityDrawn: 1,
+    });
+  });
+
   it('QA R97-28: the quantity drawn and the quantity discarded go with a controlled dose', () => {
     const morphine: NurseMedicationTask = {
       ...sampleTask,
@@ -471,7 +515,7 @@ describe('EmarComponent (P1 #8 — five-rights barcode-scan loop)', () => {
     });
     component['witnessUserId'].set('u-witness');
     component['witnessConfirmed'].set(true);
-    component['doseWaste'].set({ quantityDrawn: 1, wasteQuantity: 0.5 });
+    component['doseWaste'].set({ quantityDrawn: 1, wasteQuantity: 0.5, invalid: false });
     component['administer']('GIVEN');
     expect(nurseSpy.administerMedication).toHaveBeenCalledOnceWith(morphine.id, {
       status: 'GIVEN',

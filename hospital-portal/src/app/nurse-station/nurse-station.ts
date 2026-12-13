@@ -101,6 +101,7 @@ import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import {
   ControlledDoseWaste,
   WitnessPickerComponent,
+  wasteBlocksDose,
   wasteFields,
 } from './witness-picker/witness-picker.component';
 import { CdsCardListComponent } from '../shared/cds-card/cds-card.component';
@@ -805,6 +806,8 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
   readonly witnessConfirmed = signal(false);
   /** QA R97-28: the quantity drawn and the quantity discarded for a controlled dose. */
   readonly doseWaste = signal<ControlledDoseWaste | null>(null);
+  /** A quantity field of the witness block holds something that is not a number: the dose is not sent. */
+  readonly wasteNotANumber = computed(() => wasteBlocksDose(this.doseWaste()));
 
   /** QA D922: the prompt is giving a controlled drug, so a witness is asked for. */
   promptNeedsWitness(): boolean {
@@ -852,6 +855,17 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
         this.translate.instant('NURSE.WITNESS.CONFIRM_REQUIRED'),
       );
       this.toast.error(this.translate.instant('NURSE.WITNESS.CONFIRM_REQUIRED'));
+      return;
+    }
+    // A quantity field that is not a number is never sent as "nothing stated".
+    if (this.promptNeedsWitness() && wasteBlocksDose(this.doseWaste())) {
+      refuseFields(
+        this.host.nativeElement,
+        ['mar-witness-drawn', 'mar-witness-waste'],
+        ['mar-witness-drawn', 'mar-witness-waste'],
+        this.translate.instant('NURSE.WITNESS.QUANTITY_INVALID'),
+      );
+      this.toast.error(this.translate.instant('NURSE.WITNESS.QUANTITY_INVALID'));
       return;
     }
     const witness = this.witnessUserId();

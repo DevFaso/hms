@@ -3,6 +3,7 @@ package com.example.hms.service.pharmacy;
 import com.example.hms.utility.CsvCells;
 import com.example.hms.enums.StockTransactionType;
 import com.example.hms.exception.ResourceNotFoundException;
+import com.example.hms.model.MedicationAdministrationRecord;
 import com.example.hms.model.Patient;
 import com.example.hms.model.Prescription;
 import com.example.hms.model.Staff;
@@ -15,6 +16,7 @@ import com.example.hms.model.pharmacy.StockTransaction;
 import com.example.hms.payload.dto.pharmacy.ControlledRegisterDTO;
 import com.example.hms.payload.dto.pharmacy.ControlledRegisterDrugDTO;
 import com.example.hms.payload.dto.pharmacy.ControlledRegisterEntryDTO;
+import com.example.hms.payload.dto.pharmacy.ControlledRegisterUnattributedWasteDTO;
 import com.example.hms.repository.PrescriptionRepository;
 import com.example.hms.repository.pharmacy.DispenseRepository;
 import com.example.hms.repository.pharmacy.InventoryItemRepository;
@@ -85,6 +87,8 @@ public class ControlledDrugRegisterService {
     private final DispenseRepository dispenseRepository;
     private final PrescriptionRepository prescriptionRepository;
     private final RoleValidator roleValidator;
+    /** QA R97-28: the administrations whose discarded quantity no ledger row carries. */
+    private final com.example.hms.repository.MedicationAdministrationRecordRepository administrationRepository;
 
     @Transactional(readOnly = true)
     public ControlledRegisterDTO register(UUID pharmacyId, UUID inventoryItemId, LocalDate from, LocalDate to) {
@@ -131,12 +135,14 @@ public class ControlledDrugRegisterService {
         }
         Pharmacy pharmacy = pharmacyInScope(pharmacyId);
         List<InventoryItem> drugs = controlledDrugs(pharmacy, inventoryItemId);
-        if (drugs.isEmpty()) {
-            return new ControlledRegisterDTO(pharmacy.getId(), pharmacy.getName(), from, to, false, List.of());
-        }
-        List<UUID> itemIds = drugs.stream().map(InventoryItem::getId).toList();
         LocalDateTime start = from.atStartOfDay();
         LocalDateTime end = to.plusDays(1).atStartOfDay();
+        List<ControlledRegisterUnattributedWasteDTO> unattributed = unattributedWaste(pharmacy, start, end);
+        if (drugs.isEmpty()) {
+            return new ControlledRegisterDTO(pharmacy.getId(), pharmacy.getName(), from, to, false, List.of(),
+                unattributed);
+        }
+        List<UUID> itemIds = drugs.stream().map(InventoryItem::getId).toList();
 
         Map<UUID, BigDecimal> opening = openingBalances(itemIds, start);
         Map<UUID, BigDecimal> quarantine = openingQuarantine(itemIds, start);
@@ -165,7 +171,55 @@ public class ControlledDrugRegisterService {
                     entries.getOrDefault(item.getId(), List.of()),
                     truncated ? null : quarantine.getOrDefault(item.getId(), BigDecimal.ZERO)));
         }
-        return new ControlledRegisterDTO(pharmacy.getId(), pharmacy.getName(), from, to, truncated, out);
+        return new ControlledRegisterDTO(pharmacy.getId(), pharmacy.getName(), from, to, truncated, out,
+            unattributed);
+    }
+
+    /**
+     * QA R97-28: what was discarded at administration at the pharmacy's hospital in the period and carries no
+     * ledger row, because no single lot could be attributed (no fill of the prescription at the hospital, or
+     * fills from several lots). Read from the administrations themselves, so a discarded quantity is never
+     * missing from the register; it names no lot and moves no balance.
+     */
+    private List<ControlledRegisterUnattributedWasteDTO> unattributedWaste(Pharmacy pharmacy, LocalDateTime start,
+                                                                           LocalDateTime end) {
+        UUID hospitalId = pharmacy.getHospital() != null ? pharmacy.getHospital().getId() : null;
+        if (hospitalId == null) {
+            return List.of();
+        }
+        List<MedicationAdministrationRecord> doses = administrationRepository.findWasteWithoutLedgerRow(
+            hospitalId, start, end, PageRequest.of(0, MAX_ROWS));
+        if (doses == null) {
+            return List.of();
+        }
+        List<ControlledRegisterUnattributedWasteDTO> out = new ArrayList<>();
+        for (MedicationAdministrationRecord dose : doses) {
+            Prescription prescription = dose.getPrescription();
+            BigDecimal drawn = dose.getQuantityDrawn();
+            BigDecimal discarded = dose.getWasteQuantity();
+            out.add(new ControlledRegisterUnattributedWasteDTO(
+                dose.getId(),
+                dose.getAdministeredAt(),
+                medicineOf(dose, prescription),
+                prescription != null ? prescription.getQuantityUnit() : null,
+                drawn,
+                drawn != null && discarded != null ? drawn.subtract(discarded) : null,
+                discarded,
+                dose.getPatient() != null ? dose.getPatient().getId() : null,
+                patientName(dose.getPatient()),
+                com.example.hms.mapper.pharmacy.PatientIdentityLine.mrnOf(dose.getPatient(), hospitalId),
+                prescriberName(dose.getAdministeredByStaff()),
+                userName(dose.getWitnessUser())));
+        }
+        return out;
+    }
+
+    private static String medicineOf(MedicationAdministrationRecord dose, Prescription prescription) {
+        if (prescription != null && prescription.getMedicationDisplayName() != null) {
+            return prescription.getMedicationDisplayName();
+        }
+        return dose.getMedicationName() != null || prescription == null
+            ? dose.getMedicationName() : prescription.getMedicationName();
     }
 
     /** Each drug's balance before the period: every earlier movement, signed. */
@@ -275,6 +329,15 @@ public class ControlledDrugRegisterService {
                         e.witnessedBy(), e.reason())).append("\r\n");
             }
         }
+        // QA R97-28: discarded at administration with no lot attributed; no lot and no balance are printed.
+        for (ControlledRegisterUnattributedWasteDTO w : register.unattributedWaste()) {
+            csv.append(cells(w.medicationName(),
+                    w.occurredAt() != null ? when.format(com.example.hms.utility.HospitalTime.at(w.occurredAt(), zone)) : "",
+                    label(locale, "pharmacy.register.unattributedWaste.movement"), plain(w.quantityDiscarded()), "",
+                    "", w.patientName(), "", w.administeredBy(), w.witnessedBy(),
+                    label(locale, "pharmacy.register.unattributedWaste.reason", plain(w.quantityDrawn()),
+                        plain(w.quantityGiven())))).append("\r\n");
+        }
         return csv.toString().getBytes(StandardCharsets.UTF_8);
     }
 
@@ -321,6 +384,22 @@ public class ControlledDrugRegisterService {
                 }
                 if (drug.entries().isEmpty()) {
                     pdf.paragraph(PharmacyPdfWriter.REGULAR, 9f, label(locale, "pharmacy.register.noMovement"));
+                }
+                pdf.endTable();
+            }
+            if (!register.unattributedWaste().isEmpty()) {
+                // QA R97-28: discarded at administration with no lot attributed, for reconciliation.
+                pdf.space(10f);
+                pdf.paragraph(PharmacyPdfWriter.BOLD, 11f, label(locale, "pharmacy.register.unattributedWaste.title"));
+                pdf.tableHeader(widths, headers(locale).subList(1, 11).toArray(new String[0]));
+                for (ControlledRegisterUnattributedWasteDTO waste : register.unattributedWaste()) {
+                    pdf.tableRow(new String[] {
+                        waste.occurredAt() != null ? com.example.hms.utility.DisplayDates.shortDateTime(
+                            com.example.hms.utility.HospitalTime.at(waste.occurredAt(), zone), locale) : "",
+                        nz(waste.medicationName()), plain(waste.quantityDiscarded()), "", "", nz(waste.patientName()), "",
+                        nz(waste.administeredBy()), nz(waste.witnessedBy()),
+                        label(locale, "pharmacy.register.unattributedWaste.reason", plain(waste.quantityDrawn()),
+                            plain(waste.quantityGiven()))});
                 }
                 pdf.endTable();
             }

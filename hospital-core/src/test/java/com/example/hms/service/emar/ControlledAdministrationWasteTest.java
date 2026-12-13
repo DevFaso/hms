@@ -1,6 +1,5 @@
 package com.example.hms.service.emar;
 
-import com.example.hms.enums.DispenseStatus;
 import com.example.hms.enums.MedicationAdministrationStatus;
 import com.example.hms.enums.StockTransactionType;
 import com.example.hms.exception.BusinessException;
@@ -8,7 +7,6 @@ import com.example.hms.model.Hospital;
 import com.example.hms.model.MedicationAdministrationRecord;
 import com.example.hms.model.Prescription;
 import com.example.hms.model.User;
-import com.example.hms.model.pharmacy.Dispense;
 import com.example.hms.model.pharmacy.InventoryItem;
 import com.example.hms.model.pharmacy.Pharmacy;
 import com.example.hms.model.pharmacy.StockLot;
@@ -20,7 +18,6 @@ import com.example.hms.service.pharmacy.PrescriptionControlledResolver;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.data.domain.PageImpl;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -80,17 +77,25 @@ class ControlledAdministrationWasteTest {
         return new BigDecimal(value);
     }
 
-    private StockLot fillAt(Hospital at, DispenseStatus status) {
+    private StockLot lot() {
         Pharmacy pharmacy = new Pharmacy();
-        pharmacy.setHospital(at);
+        pharmacy.setHospital(hospital);
         InventoryItem item = new InventoryItem();
         item.setPharmacy(pharmacy);
         StockLot lot = new StockLot();
         lot.setInventoryItem(item);
-        Dispense fill = new Dispense();
-        fill.setStatus(status);
-        fill.setStockLot(lot);
-        when(dispenses.findByPrescriptionId(eq(morphine.getId()), any())).thenReturn(new PageImpl<>(List.of(fill)));
+        return lot;
+    }
+
+    /** What the repository answers: the distinct lots of the handed-over fills at the prescription's hospital. */
+    private void handedOverFrom(StockLot... lots) {
+        when(dispenses.findHandedOverLots(eq(morphine.getId()), eq(hospital.getId()), any()))
+            .thenReturn(List.of(lots));
+    }
+
+    private StockLot oneFill() {
+        StockLot lot = lot();
+        handedOverFrom(lot);
         return lot;
     }
 
@@ -132,7 +137,7 @@ class ControlledAdministrationWasteTest {
 
     @Test
     void theDiscardedPartIsARegisterRowOnTheFillsLotWithNurseAndWitness() {
-        StockLot lot = fillAt(hospital, DispenseStatus.COMPLETED);
+        StockLot lot = oneFill();
 
         waste.keep(dose, morphine, new ControlledAdministrationWaste.Stated(q("1"), q("0.5")), nurseId, witness);
 
@@ -154,7 +159,7 @@ class ControlledAdministrationWasteTest {
 
     @Test
     void nothingDiscardedWritesNoRowButKeepsTheQuantities() {
-        fillAt(hospital, DispenseStatus.COMPLETED);
+        oneFill();
 
         waste.keep(dose, morphine, new ControlledAdministrationWaste.Stated(q("1"), q("0")), nurseId, witness);
 
@@ -165,14 +170,14 @@ class ControlledAdministrationWasteTest {
     /** Review of #1638: a fraction of a counted unit is refused before anything is kept, discarded or not. */
     @Test
     void aFractionDrawnOfACountedUnitIsRefusedBeforeAnythingIsKept() {
-        fillAt(hospital, DispenseStatus.COMPLETED).getInventoryItem().setUnit("ampoule");
+        oneFill().getInventoryItem().setUnit("ampoule");
         assertThatThrownBy(() -> waste.keep(dose, morphine, ONE_AND_A_HALF_NONE_DISCARDED, nurseId, witness))
             .isInstanceOf(BusinessException.class)
             .hasFieldOrPropertyWithValue("messageKey", "nurse.mar.waste.drawnWholeUnits");
         assertThat(dose.getQuantityDrawn()).isNull();
 
         // No fill at this hospital: the unit the prescription names decides.
-        when(dispenses.findByPrescriptionId(eq(morphine.getId()), any())).thenReturn(new PageImpl<>(List.of()));
+        handedOverFrom();
         morphine.setQuantityUnit("ampoule");
         assertThatThrownBy(() -> waste.keep(dose, morphine, ONE_AND_A_HALF_HALF_DISCARDED, nurseId, witness))
             .isInstanceOf(BusinessException.class)
@@ -183,7 +188,7 @@ class ControlledAdministrationWasteTest {
 
     @Test
     void aFractionOfAMeasuredOrUnknownUnitIsKept() {
-        when(dispenses.findByPrescriptionId(eq(morphine.getId()), any())).thenReturn(new PageImpl<>(List.of()));
+        handedOverFrom();
         waste.keep(dose, morphine, new ControlledAdministrationWaste.Stated(q("1.5"), q("0")), nurseId, witness);
         assertThat(dose.getQuantityDrawn()).isEqualByComparingTo("1.5");
 
@@ -192,37 +197,56 @@ class ControlledAdministrationWasteTest {
         assertThat(dose.getQuantityDrawn()).isEqualByComparingTo("2.5");
     }
 
+    /** Review of #1638: the lots are asked for at the prescription's own hospital; with none, no row and no lot. */
     @Test
-    void aFillOfAnotherHospitalOrACancelledFillTakesNoRow() {
-        Hospital elsewhere = new Hospital();
-        elsewhere.setId(UUID.randomUUID());
-        fillAt(elsewhere, DispenseStatus.COMPLETED);
+    void withNoHandedOverFillAtTheHospitalNoRowIsWrittenAndTheQuantitiesAreKept() {
+        handedOverFrom();
+
         waste.keep(dose, morphine, new ControlledAdministrationWaste.Stated(q("1"), q("0.5")), nurseId, witness);
 
-        fillAt(hospital, DispenseStatus.CANCELLED);
+        verify(dispenses).findHandedOverLots(eq(morphine.getId()), eq(hospital.getId()), any());
+        verify(ledger, never()).save(any());
+        assertThat(dose.getWasteQuantity()).isEqualByComparingTo("0.5");
+    }
+
+    /** Review of #1638: fills from two lots do not say which one the dose came from; neither is taken. */
+    @Test
+    void fillsFromTwoLotsAreNotAttributedToEitherAndTheSingleLotStillIs() {
+        StockLot first = lot();
+        StockLot second = lot();
+        handedOverFrom(first, second);
+
         waste.keep(dose, morphine, new ControlledAdministrationWaste.Stated(q("1"), q("0.5")), nurseId, witness);
 
         verify(ledger, never()).save(any());
+        assertThat(dose.getQuantityDrawn()).isEqualByComparingTo("1");
         assertThat(dose.getWasteQuantity()).isEqualByComparingTo("0.5");
+
+        handedOverFrom(second);
+        waste.keep(dose, morphine, new ControlledAdministrationWaste.Stated(q("1"), q("0.5")), nurseId, witness);
+
+        ArgumentCaptor<StockTransaction> row = ArgumentCaptor.forClass(StockTransaction.class);
+        verify(ledger).save(row.capture());
+        assertThat(row.getValue().getStockLot()).isSameAs(second);
+        assertThat(row.getValue().getQuantity()).isEqualByComparingTo("0.5");
     }
 
     @Test
     void aRowNeedsALiveFillWithALotAndTheNurseOnRecord() {
         ControlledAdministrationWaste.Stated half = new ControlledAdministrationWaste.Stated(q("1"), q("0.5"));
-        when(dispenses.findByPrescriptionId(eq(morphine.getId()), any())).thenReturn(new PageImpl<>(List.of()));
+        handedOverFrom();
         waste.keep(dose, morphine, null, nurseId, witness);
         waste.keep(null, morphine, half, nurseId, witness);
         waste.keep(dose, null, half, nurseId, witness);
         waste.keep(dose, morphine, half, nurseId, null);
 
-        fillAt(hospital, DispenseStatus.PENDING);
+        StockLot noItem = new StockLot();
+        handedOverFrom(noItem);
         waste.keep(dose, morphine, half, nurseId, witness);
-        Dispense noLot = new Dispense();
-        noLot.setStatus(DispenseStatus.COMPLETED);
-        when(dispenses.findByPrescriptionId(eq(morphine.getId()), any())).thenReturn(new PageImpl<>(List.of(noLot)));
+        when(dispenses.findHandedOverLots(eq(morphine.getId()), eq(hospital.getId()), any())).thenReturn(null);
         waste.keep(dose, morphine, half, nurseId, witness);
 
-        fillAt(hospital, DispenseStatus.COMPLETED);
+        oneFill();
         waste.keep(dose, morphine, half, null, witness);
         when(users.findById(nurseId)).thenReturn(Optional.empty());
         waste.keep(dose, morphine, half, nurseId, witness);

@@ -42,7 +42,7 @@ class ControlledDoseConfirmedWitnessGuardTest {
     private static final Path MAIN = Paths.get("src/main/java/com/example/hms");
     private static final Pattern WITNESS_RULE_CLASS = Pattern.compile("\\bclass (Controlled\\w*Witness)\\b");
     private static final Pattern RESOLVE = Pattern.compile("\\n    public User resolve\\([^{;]*\\)\\s*\\{");
-    private static final Pattern CONFIRMED = Pattern.compile("\\bconfirmation\\.isConfirmed\\(");
+    private static final Pattern CONFIRMED = Pattern.compile("\\bconfirmation\\.isConfirmed(ForAdministration)?\\(");
     /** A witness written onto a medication-administration record. */
     private static final Pattern MAR_WITNESS_STAMP = Pattern.compile(
         "\\bmar\\w*\\.setWitnessUser\\(|MedicationAdministrationRecord\\.builder\\(\\)[^;]*?\\.witnessUser\\(");

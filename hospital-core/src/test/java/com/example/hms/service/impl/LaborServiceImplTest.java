@@ -3240,4 +3240,32 @@ class LaborServiceImplTest {
             .isInstanceOf(BusinessException.class);
         verify(episodeRepository, never()).findByHospital_IdAndStatusOrderByAdmittedAtDesc(any(), any());
     }
+
+    /** QA R97-38, admission then episode: the episode opened while she is in her one labour stay names it. */
+    @Test
+    void anEpisodeOpenedDuringHerLabourStayIsSavedWithThatStay() {
+        when(patientRepository.findById(patientId)).thenReturn(Optional.of(patient));
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+        when(episodeRepository.existsByPatient_IdAndHospital_IdAndStatus(patientId, hospitalId, LaborStatus.ACTIVE))
+            .thenReturn(false);
+        MaternalHistory history = new MaternalHistory();
+        history.setGravida(3);
+        history.setPara(2);
+        history.setEstimatedDueDate(LocalDate.now().plusWeeks(2));
+        when(maternalHistoryRepository.findFirstByPatient_IdAndHospital_IdInOrderByVersionNumberDescRecordedDateDesc(
+            eq(patientId), any())).thenReturn(Optional.of(history));
+        UUID stay = UUID.randomUUID();
+        com.example.hms.service.maternity.LabourStayLink stays =
+            org.mockito.Mockito.mock(com.example.hms.service.maternity.LabourStayLink.class);
+        when(stays.openLabourStayOf(patientId, hospitalId)).thenReturn(Optional.of(stay));
+        service.setLabourStayLink(stays);
+        LaborEpisodeRequestDTO request = LaborEpisodeRequestDTO.builder().hospitalId(hospitalId)
+            .laborOnsetAt(java.time.LocalDateTime.now().minusHours(2)).build();
+
+        service.startEpisode(patientId, recorderUserId, request);
+
+        ArgumentCaptor<LaborEpisode> saved = ArgumentCaptor.forClass(LaborEpisode.class);
+        verify(episodeRepository).save(saved.capture());
+        assertThat(saved.getValue().getAdmissionId()).isEqualTo(stay);
+    }
 }

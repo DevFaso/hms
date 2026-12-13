@@ -4554,4 +4554,12 @@
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 
+    <!-- V676: what a witness's confirmation was given for (QA r97, R97-28):
+         clinical.stock_witness_confirmations.purpose, nullable, default STOCK_MOVEMENT (every existing row).
+         A bedside confirmation never stands for a stock movement, nor the reverse. Additive. -->
+    <changeSet id="V676-witness-confirmation-purpose" author="hms-team" runOnChange="false">
+        <sqlFile path="V676__witness_confirmation_purpose.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
 </databaseChangeLog>

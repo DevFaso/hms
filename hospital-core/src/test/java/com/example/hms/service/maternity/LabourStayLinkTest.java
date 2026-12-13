@@ -84,14 +84,16 @@ class LabourStayLinkTest {
         visit.setPatient(mother);
         visit.setHospital(hospital);
         visit.setEncounterType(EncounterType.INPATIENT);
-        when(encounters.findFirstByAdmissionIdOrderByEncounterDateDesc(stayId)).thenReturn(Optional.of(visit));
+        when(encounters.findFirstByAdmissionIdAndHospital_IdAndPatient_IdAndEncounterTypeOrderByEncounterDateDesc(
+            stayId, hospital.getId(), mother.getId(), EncounterType.INPATIENT)).thenReturn(Optional.of(visit));
 
         assertThat(link.stayEncounterOf(delivery, stayId)).containsSame(visit);
 
+        // Another woman's delivery asks for her own visit of that stay: the question names the patient.
         Patient other = new Patient();
         other.setId(UUID.randomUUID());
-        visit.setPatient(other);
-        assertThat(link.stayEncounterOf(delivery, stayId)).isEmpty();
+        DeliveryRecord hers = DeliveryRecord.builder().patient(other).hospital(hospital).build();
+        assertThat(link.stayEncounterOf(hers, stayId)).isEmpty();
     }
 
     @Test
@@ -127,18 +129,12 @@ class LabourStayLinkTest {
         assertThat(link.stayEncounterOf(DeliveryRecord.builder().hospital(hospital).build(), stayId)).isEmpty();
         assertThat(link.stayEncounterOf(DeliveryRecord.builder().patient(mother).build(), stayId)).isEmpty();
 
-        DeliveryRecord delivery = DeliveryRecord.builder().patient(mother).hospital(hospital).build();
-        Encounter visit = new Encounter();
-        visit.setEncounterType(EncounterType.CONSULTATION);
-        when(encounters.findFirstByAdmissionIdOrderByEncounterDateDesc(stayId)).thenReturn(Optional.of(visit));
-        assertThat(link.stayEncounterOf(delivery, stayId)).isEmpty();
-        visit.setEncounterType(EncounterType.INPATIENT);
-        assertThat(link.stayEncounterOf(delivery, stayId)).isEmpty();
-        visit.setPatient(mother);
-        assertThat(link.stayEncounterOf(delivery, stayId)).isEmpty();
-        Hospital elsewhere = new Hospital();
-        elsewhere.setId(UUID.randomUUID());
-        visit.setHospital(elsewhere);
-        assertThat(link.stayEncounterOf(delivery, stayId)).isEmpty();
+        Patient unsavedMother = new Patient();
+        assertThat(link.stayEncounterOf(
+            DeliveryRecord.builder().patient(unsavedMother).hospital(hospital).build(), stayId)).isEmpty();
+        Hospital unsavedHospital = new Hospital();
+        assertThat(link.stayEncounterOf(
+            DeliveryRecord.builder().patient(mother).hospital(unsavedHospital).build(), stayId)).isEmpty();
+        verifyNoInteractions(encounters);
     }
 }

@@ -521,7 +521,12 @@
                     data-testid="emar-administer-given"
                     [disabled]="administerInFlight()"
                     [appSubmitGuard]="administerBlockReason()"
-                    [submitGuardFields]="['emar-witness', 'emar-witness-secret']"
+                    [submitGuardFields]="[
+                      'emar-witness',
+                      'emar-witness-secret',
+                      'emar-witness-drawn',
+                      'emar-witness-waste',
+                    ]"
                     [attr.title]="
                       blockedPendingPharmacist()
                         ? ('EMAR.PHARMACIST_BLOCKED_TITLE' | translate)

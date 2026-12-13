@@ -22,6 +22,7 @@ import {
   PatientTrackerEvent,
 } from '../services/patient-tracker-ws.service';
 import { expectEmptySubmitRefusal } from '../testing/form-refusal-behaviour';
+import { typeNotANumber, typeNumber } from './witness-picker/witness-picker.testing';
 import { fieldControlFor } from '../shared/forms/server-field-errors';
 
 describe('NurseStationComponent — two-tier polling', () => {
@@ -1688,7 +1689,7 @@ describe('NurseStationComponent — two-tier polling', () => {
       expect(toastSpy.error).toHaveBeenCalledWith('NURSE.WITNESS.CONFIRM_REQUIRED');
 
       component.witnessConfirmed.set(true);
-      component.doseWaste.set({ quantityDrawn: 1, wasteQuantity: 0.5 });
+      component.doseWaste.set({ quantityDrawn: 1, wasteQuantity: 0.5, invalid: false });
       component.confirmHoldRefuse();
       expect(nurseServiceSpy.administerMedication).toHaveBeenCalledWith('rx-mor', {
         status: 'GIVEN',
@@ -1696,6 +1697,46 @@ describe('NurseStationComponent — two-tier polling', () => {
         witnessUserId: 'u-witness',
         quantityDrawn: 1,
         wasteQuantity: 0.5,
+      });
+    });
+
+    /** Review of #1638: "1e" in a quantity field blocks the dose; it is not sent as nothing stated, nor as zero. */
+    it('a quantity that is not a number blocks the station Give until it is corrected', () => {
+      nurseServiceSpy.administerMedication.and.returnValue(of({} as any));
+      // The first render loads the ward; the dose under test is set after it.
+      fixture.detectChanges();
+      component.medications.set([
+        { id: 'rx-mor', medication: 'Morphine', controlledSubstance: true } as any,
+      ]);
+      component.administerMedication('rx-mor');
+      component.reasonText.set('Pas de scanner au chevet');
+      component.witnessUserId.set('u-witness');
+      component.witnessConfirmed.set(true);
+      fixture.detectChanges();
+      const host = fixture.nativeElement as HTMLElement;
+      // The reason is typed in its field, as the nurse does (the model reaches the field a tick later).
+      const reason = host.querySelector('#mar-reason-input') as HTMLTextAreaElement;
+      reason.value = 'Pas de scanner au chevet';
+      reason.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      const drawn = host.querySelector('[data-testid="witness-drawn"]') as HTMLInputElement;
+      const confirm = host.querySelector('button.modal-confirm') as HTMLButtonElement;
+
+      typeNotANumber(drawn);
+      fixture.detectChanges();
+      expect(component.wasteNotANumber()).toBeTrue();
+      confirm.click();
+      fixture.detectChanges();
+      expect(nurseServiceSpy.administerMedication).not.toHaveBeenCalled();
+
+      typeNumber(drawn, '1');
+      fixture.detectChanges();
+      confirm.click();
+      expect(nurseServiceSpy.administerMedication).toHaveBeenCalledWith('rx-mor', {
+        status: 'GIVEN',
+        overrideReason: 'Pas de scanner au chevet',
+        witnessUserId: 'u-witness',
+        quantityDrawn: 1,
       });
     });
 

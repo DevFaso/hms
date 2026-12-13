@@ -613,11 +613,6 @@ public class LaborServiceImpl implements LaborService {
             });
     }
 
-    /**
-     * r53 (provisional, pending approval): a labour episode opened at a hospital, new or continued there, is a labour
-     * admission at that hospital. A minor's opens that hospital's own safeguarding review after the commit; another
-     * hospital's review is never carried over or shown. Never blocks the episode.
-     */
     /** QA R97-38: the stay an episode belongs to (setter-injected, like the safeguarding screen). */
     private com.example.hms.service.maternity.LabourStayLink labourStayLink;
 
@@ -626,6 +621,11 @@ public class LaborServiceImpl implements LaborService {
         this.labourStayLink = labourStayLink;
     }
 
+    /**
+     * r53 (provisional, pending approval): a labour episode opened at a hospital, new or continued there, is a labour
+     * admission at that hospital. A minor's opens that hospital's own safeguarding review after the commit; another
+     * hospital's review is never carried over or shown. Never blocks the episode.
+     */
     private void screenMinorLabour(LaborEpisode episode, UUID actorUserId) {
         if (minorLabourSafeguarding == null || episode == null || episode.getHospital() == null) {
             return;

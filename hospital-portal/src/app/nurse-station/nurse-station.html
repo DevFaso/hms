@@ -1633,9 +1633,15 @@
           (click)="confirmHoldRefuse()"
           [appSubmitGuard]="
             !reasonText().trim() ||
-            (promptNeedsWitness() && (!witnessUserId() || !witnessConfirmed()))
+            (promptNeedsWitness() && (!witnessUserId() || !witnessConfirmed() || wasteNotANumber()))
           "
-          [submitGuardFields]="['mar-reason-input', 'mar-witness', 'mar-witness-secret']"
+          [submitGuardFields]="[
+            'mar-reason-input',
+            'mar-witness',
+            'mar-witness-secret',
+            'mar-witness-drawn',
+            'mar-witness-waste',
+          ]"
         >
           {{ 'NURSE.CONFIRM' | translate }}
           {{ reasonActionLabelKey() | translate }}

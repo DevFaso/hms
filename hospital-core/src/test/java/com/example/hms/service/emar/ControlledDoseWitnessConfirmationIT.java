@@ -73,6 +73,14 @@ class ControlledDoseWitnessConfirmationIT extends BaseIT {
     @Autowired private EncounterRepository encounters;
     @Autowired private PrescriptionRepository prescriptions;
     @Autowired private MedicationAdministrationRecordRepository mar;
+    @Autowired private com.example.hms.service.pharmacy.ControlledWitnessConfirmation confirmations;
+    @Autowired private com.example.hms.repository.pharmacy.StockWitnessConfirmationRepository confirmationRows;
+    @Autowired private com.example.hms.service.pharmacy.ControlledDrugRegisterService register;
+    @Autowired private com.example.hms.repository.pharmacy.PharmacyRepository pharmacies;
+    @Autowired private com.example.hms.repository.MedicationCatalogItemRepository catalog;
+    @Autowired private com.example.hms.repository.pharmacy.InventoryItemRepository inventory;
+    @Autowired private com.example.hms.repository.pharmacy.StockLotRepository lots;
+    @Autowired private com.example.hms.repository.pharmacy.DispenseRepository dispenses;
 
     private Hospital hospital;
     private User nurseUser;
@@ -127,6 +135,63 @@ class ControlledDoseWitnessConfirmationIT extends BaseIT {
         encounter = encounters.save(Encounter.builder().patient(patient).staff(staff).hospital(hospital)
             .assignment(assignment).encounterType(EncounterType.CONSULTATION).encounterDate(LocalDateTime.now())
             .code("ENC-" + unique()).build());
+        // The register is read at the caller's acting hospital.
+        com.example.hms.security.context.HospitalContextHolder.setContext(
+            com.example.hms.security.context.HospitalContext.builder()
+                .principalUserId(nurseUser.getId())
+                .principalUsername(nurseUser.getUsername())
+                .activeHospitalId(hospital.getId())
+                .permittedHospitalIds(java.util.Set.of(hospital.getId()))
+                .build());
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+            new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                nurseUser.getUsername(), "n/a",
+                List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_NURSE"))));
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void tearDown() {
+        com.example.hms.security.context.HospitalContextHolder.clear();
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
+    }
+
+    private com.example.hms.model.pharmacy.Pharmacy pharmacy() {
+        return pharmacies.save(com.example.hms.model.pharmacy.Pharmacy.builder().hospital(hospital)
+            .name("Officine " + unique()).build());
+    }
+
+    /** A lot of a controlled item of {@code pharmacy}, counted in ampoules. */
+    private com.example.hms.model.pharmacy.StockLot lotOf(com.example.hms.model.pharmacy.Pharmacy pharmacy) {
+        com.example.hms.model.medication.MedicationCatalogItem item = catalog.save(
+            com.example.hms.model.medication.MedicationCatalogItem.builder().nameFr("Morphine 10 mg " + unique())
+                .genericName("morphine").hospital(hospital).controlled(true).build());
+        com.example.hms.model.pharmacy.InventoryItem stocked = inventory.save(
+            com.example.hms.model.pharmacy.InventoryItem.builder().pharmacy(pharmacy).medicationCatalogItem(item)
+                .quantityOnHand(new BigDecimal("100")).unitPrice(new BigDecimal("50")).unit("ampoule").build());
+        return lots.save(com.example.hms.model.pharmacy.StockLot.builder().inventoryItem(stocked)
+            .lotNumber("LOT-" + unique()).expiryDate(LocalDate.now().plusYears(1))
+            .initialQuantity(new BigDecimal("100")).remainingQuantity(new BigDecimal("100"))
+            .receivedDate(LocalDate.now()).build());
+    }
+
+    private void fill(Prescription order, com.example.hms.model.pharmacy.StockLot lot,
+                      com.example.hms.enums.DispenseStatus status) {
+        dispenses.save(com.example.hms.model.pharmacy.Dispense.builder().prescription(order).patient(patient)
+            .pharmacy(lot.getInventoryItem().getPharmacy()).stockLot(lot).dispensedByUser(nurseUser)
+            .medicationName("Morphine").quantityRequested(BigDecimal.ONE).quantityDispensed(BigDecimal.ONE)
+            .status(status).build());
+    }
+
+    private com.example.hms.payload.dto.pharmacy.ControlledRegisterDTO registerOf(
+            com.example.hms.model.pharmacy.Pharmacy pharmacy) {
+        return register.register(pharmacy.getId(), null, LocalDate.now().minusDays(1), LocalDate.now().plusDays(1));
+    }
+
+    private void confirmAndGive(Prescription order) {
+        nurseTasks.confirmAdministrationWitness(
+            nurseUser.getId(), hospital.getId(), witnessUser.getId(), WITNESS_PASSWORD);
+        nurseTasks.recordMedicationAdministration(
+            order.getId(), nurseUser.getId(), hospital.getId(), givenWith(witnessUser.getId()));
     }
 
     private Prescription signedMorphine() {
@@ -182,5 +247,92 @@ class ControlledDoseWitnessConfirmationIT extends BaseIT {
             .hasFieldOrPropertyWithValue("messageKey", "nurse.mar.witness.notConfirmed");
 
         assertThat(mar.findByPrescription_IdOrderByScheduledTimeDesc(order.getId())).isEmpty();
+    }
+
+    /** V676: a confirmation given for a stock movement never lets a dose through. */
+    @Test
+    void aConfirmationGivenForAStockMovementDoesNotConfirmADose() {
+        Prescription order = signedMorphine();
+        confirmations.confirm(witnessUser, nurseUser, hospital.getId(), WITNESS_PASSWORD);
+        assertThat(confirmations.isConfirmed(witnessUser.getId(), nurseUser.getId(), hospital.getId())).isTrue();
+        UUID orderId = order.getId();
+        UUID nurseId = nurseUser.getId();
+        UUID hospitalId = hospital.getId();
+        NurseMedicationAdministrationRequestDTO request = givenWith(witnessUser.getId());
+
+        assertThatThrownBy(() -> nurseTasks.recordMedicationAdministration(orderId, nurseId, hospitalId, request))
+            .isInstanceOf(FieldBusinessException.class)
+            .hasFieldOrPropertyWithValue("messageKey", "nurse.mar.witness.notConfirmed");
+    }
+
+    /** V676: a confirmation given at the bedside never stands for a stock movement. */
+    @Test
+    void aBedsideConfirmationDoesNotConfirmAStockMovement() {
+        nurseTasks.confirmAdministrationWitness(
+            nurseUser.getId(), hospital.getId(), witnessUser.getId(), WITNESS_PASSWORD);
+
+        assertThat(confirmations.isConfirmedForAdministration(witnessUser.getId(), nurseUser.getId(), hospital.getId()))
+            .isTrue();
+        assertThat(confirmations.isConfirmed(witnessUser.getId(), nurseUser.getId(), hospital.getId())).isFalse();
+        assertThat(confirmationRows.findAll()).filteredOn(row -> witnessUser.getId().equals(row.getWitnessUserId()))
+            .singleElement().satisfies(row -> assertThat(row.getPurpose())
+                .isEqualTo(com.example.hms.enums.WitnessConfirmationPurpose.ADMINISTRATION));
+    }
+
+    /** Review of #1638: with no fill at the hospital no lot is invented, and the register still lists the waste. */
+    @Test
+    void wasteWithNoFillIsListedOnTheRegisterAsNotAttributed() {
+        com.example.hms.model.pharmacy.Pharmacy pharmacy = pharmacy();
+        Prescription order = signedMorphine();
+
+        confirmAndGive(order);
+
+        UUID doseId = mar.findByPrescription_IdOrderByScheduledTimeDesc(order.getId()).get(0).getId();
+        assertThat(registerOf(pharmacy).unattributedWaste()).singleElement().satisfies(waste -> {
+            assertThat(waste.administrationId()).isEqualTo(doseId);
+            assertThat(waste.quantityDrawn()).isEqualByComparingTo("1");
+            assertThat(waste.quantityGiven()).isEqualByComparingTo("0.5");
+            assertThat(waste.quantityDiscarded()).isEqualByComparingTo("0.5");
+            assertThat(waste.witnessedBy()).contains("witness");
+        });
+    }
+
+    /** Review of #1638: one handed-over lot (a cancelled fill of another lot does not count) carries the row. */
+    @Test
+    void wasteOfAPrescriptionFilledFromOneLotIsALedgerRowOnThatLot() {
+        com.example.hms.model.pharmacy.Pharmacy pharmacy = pharmacy();
+        com.example.hms.model.pharmacy.StockLot handedOver = lotOf(pharmacy);
+        Prescription order = signedMorphine();
+        fill(order, handedOver, com.example.hms.enums.DispenseStatus.COMPLETED);
+        fill(order, lotOf(pharmacy), com.example.hms.enums.DispenseStatus.CANCELLED);
+
+        confirmAndGive(order);
+
+        com.example.hms.payload.dto.pharmacy.ControlledRegisterDTO read = registerOf(pharmacy);
+        assertThat(read.unattributedWaste()).isEmpty();
+        assertThat(read.drugs()).flatExtracting(com.example.hms.payload.dto.pharmacy.ControlledRegisterDrugDTO::entries)
+            .singleElement().satisfies(entry -> {
+                assertThat(entry.movementType()).isEqualTo("ADMINISTRATION_WASTE");
+                assertThat(entry.lotNumber()).isEqualTo(handedOver.getLotNumber());
+                assertThat(entry.quantity()).isEqualByComparingTo("0");
+                assertThat(entry.witnessedBy()).contains("witness");
+            });
+    }
+
+    /** Review of #1638: fills from two lots do not say which one the dose came from; neither is taken. */
+    @Test
+    void wasteOfAPrescriptionFilledFromTwoLotsIsNotAttributedToEither() {
+        com.example.hms.model.pharmacy.Pharmacy pharmacy = pharmacy();
+        Prescription order = signedMorphine();
+        fill(order, lotOf(pharmacy), com.example.hms.enums.DispenseStatus.COMPLETED);
+        fill(order, lotOf(pharmacy), com.example.hms.enums.DispenseStatus.PARTIAL);
+
+        confirmAndGive(order);
+
+        com.example.hms.payload.dto.pharmacy.ControlledRegisterDTO read = registerOf(pharmacy);
+        assertThat(read.drugs()).flatExtracting(com.example.hms.payload.dto.pharmacy.ControlledRegisterDrugDTO::entries)
+            .isEmpty();
+        assertThat(read.unattributedWaste()).singleElement()
+            .satisfies(waste -> assertThat(waste.quantityDiscarded()).isEqualByComparingTo("0.5"));
     }
 }

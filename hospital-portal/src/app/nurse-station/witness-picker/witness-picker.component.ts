@@ -24,6 +24,11 @@ import { serverDateOrInstant } from '../../shared/date-utils';
 export interface ControlledDoseWaste {
   quantityDrawn: number | null;
   wasteQuantity: number | null;
+  /**
+   * A field holds something that is not a number ("1e"): the browser hands back an empty value for it,
+   * so it is told apart here from a field left empty. The dose is not sent while it is true.
+   */
+  invalid: boolean;
 }
 
 /**
@@ -92,7 +97,8 @@ export interface ControlledDoseWaste {
           data-server-field="quantityDrawn"
           data-testid="witness-drawn"
           [attr.aria-describedby]="inputId() + '-waste-hint'"
-          (input)="setDrawn($any($event.target).value)"
+          [attr.aria-invalid]="drawnInvalid() ? 'true' : null"
+          (input)="setDrawn($any($event.target))"
         />
         <label [for]="inputId() + '-waste'">{{ 'NURSE.WITNESS.WASTE_LABEL' | translate }}</label>
         <input
@@ -105,11 +111,17 @@ export interface ControlledDoseWaste {
           data-server-field="wasteQuantity"
           data-testid="witness-waste-quantity"
           [attr.aria-describedby]="inputId() + '-waste-hint'"
-          (input)="setWaste($any($event.target).value)"
+          [attr.aria-invalid]="wasteInvalid() ? 'true' : null"
+          (input)="setWaste($any($event.target))"
         />
         <p class="witness-hint" [id]="inputId() + '-waste-hint'">
           {{ 'NURSE.WITNESS.WASTE_HINT' | translate }}
         </p>
+        @if (drawnInvalid() || wasteInvalid()) {
+          <p class="witness-hint witness-error" role="alert" data-testid="witness-quantity-invalid">
+            {{ 'NURSE.WITNESS.QUANTITY_INVALID' | translate }}
+          </p>
+        }
       </div>
     </div>
   `,
@@ -134,6 +146,9 @@ export interface ControlledDoseWaste {
       .witness-waste .witness-hint {
         grid-column: 1 / -1;
       }
+      .witness-error {
+        color: var(--danger, #b42318);
+      }
       .witness-hint {
         font-size: 0.85rem;
         color: var(--text-secondary, #555);
@@ -151,7 +166,10 @@ export class WitnessPickerComponent implements OnInit {
   readonly wasteChange = output<ControlledDoseWaste>();
 
   private confirmation: AdministrationWitnessConfirmation | null = null;
-  private waste: ControlledDoseWaste = { quantityDrawn: null, wasteQuantity: null };
+  private waste: ControlledDoseWaste = { quantityDrawn: null, wasteQuantity: null, invalid: false };
+  /** What is typed in a quantity field is not a number (the browser reports it; the value itself is empty). */
+  protected readonly drawnInvalid = signal(false);
+  protected readonly wasteInvalid = signal(false);
 
   protected readonly candidates = signal<AdministrationWitnessCandidate[]>([]);
   protected readonly selected = signal<string | null>(null);
@@ -196,13 +214,22 @@ export class WitnessPickerComponent implements OnInit {
     this.confirmedChange.emit(false);
   }
 
-  protected setDrawn(value: string): void {
-    this.waste = { ...this.waste, quantityDrawn: quantityOf(value) };
-    this.wasteChange.emit(this.waste);
+  protected setDrawn(field: HTMLInputElement): void {
+    this.drawnInvalid.set(notANumber(field));
+    this.emitWaste({ quantityDrawn: quantityOf(field.value) });
   }
 
-  protected setWaste(value: string): void {
-    this.waste = { ...this.waste, wasteQuantity: quantityOf(value) };
+  protected setWaste(field: HTMLInputElement): void {
+    this.wasteInvalid.set(notANumber(field));
+    this.emitWaste({ wasteQuantity: quantityOf(field.value) });
+  }
+
+  private emitWaste(typed: Partial<ControlledDoseWaste>): void {
+    this.waste = {
+      ...this.waste,
+      ...typed,
+      invalid: this.drawnInvalid() || this.wasteInvalid(),
+    };
     this.wasteChange.emit(this.waste);
   }
 
@@ -217,6 +244,14 @@ export class WitnessPickerComponent implements OnInit {
   }
 }
 
+/**
+ * Whether a number field holds text the browser cannot read as a number ("1e", "1,5,2"). Its value is then
+ * the empty string, the same as a field left empty: only `validity.badInput` tells the two apart.
+ */
+function notANumber(field: HTMLInputElement): boolean {
+  return !!field.validity?.badInput;
+}
+
 /** A typed quantity, or null when the field is empty or not a number. */
 function quantityOf(value: string): number | null {
   if (value === null || value === undefined || String(value).trim() === '') return null;
@@ -226,7 +261,9 @@ function quantityOf(value: string): number | null {
 
 /**
  * QA R97-28: what the dose's request carries of the quantities typed. Nothing typed sends nothing; a
- * quantity discarded alone is still sent, so the server names the missing quantity drawn.
+ * quantity discarded alone is still sent, so the server names the missing quantity drawn. A field that
+ * holds something that is not a number is never read as "nothing typed": both dose dialogs refuse to
+ * send while `invalid` is true ({@link wasteBlocksDose}).
  */
 export function wasteFields(waste: ControlledDoseWaste | null): {
   quantityDrawn?: number;
@@ -237,4 +274,9 @@ export function wasteFields(waste: ControlledDoseWaste | null): {
     ...(waste.quantityDrawn !== null ? { quantityDrawn: waste.quantityDrawn } : {}),
     ...(waste.wasteQuantity !== null ? { wasteQuantity: waste.wasteQuantity } : {}),
   };
+}
+
+/** Whether what is typed in the quantity fields stops the dose being sent: a field that is not a number. */
+export function wasteBlocksDose(waste: ControlledDoseWaste | null): boolean {
+  return !!waste?.invalid;
 }

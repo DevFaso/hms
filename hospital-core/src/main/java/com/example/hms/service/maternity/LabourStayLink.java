@@ -79,9 +79,12 @@ public class LabourStayLink {
         }
         UUID patientId = delivery.getPatient().getId();
         UUID hospitalId = delivery.getHospital().getId();
-        return encounterRepository.findFirstByAdmissionIdOrderByEncounterDateDesc(stayAdmissionId)
-            .filter(enc -> enc.getEncounterType() == EncounterType.INPATIENT
-                && enc.getPatient() != null && patientId != null && patientId.equals(enc.getPatient().getId())
-                && enc.getHospital() != null && hospitalId != null && hospitalId.equals(enc.getHospital().getId()));
+        if (patientId == null || hospitalId == null) {
+            return Optional.empty();
+        }
+        // The hospital, the patient and the type are in the query, before the first row is taken.
+        return encounterRepository
+            .findFirstByAdmissionIdAndHospital_IdAndPatient_IdAndEncounterTypeOrderByEncounterDateDesc(
+                stayAdmissionId, hospitalId, patientId, EncounterType.INPATIENT);
     }
 }

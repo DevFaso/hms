@@ -35,6 +35,7 @@ import { isServerTimeToday } from '../../shared/date-utils';
 import {
   ControlledDoseWaste,
   WitnessPickerComponent,
+  wasteBlocksDose,
   wasteFields,
 } from '../witness-picker/witness-picker.component';
 
@@ -223,6 +224,8 @@ export class EmarComponent implements OnInit, OnDestroy {
     if (!this.canDocumentCare()) return false;
     if (this.blockedPendingPharmacist()) return false;
     if (this.needsWitness() && (!this.witnessUserId() || !this.witnessConfirmed())) return false;
+    // A quantity field that is not a number is never sent as "nothing stated".
+    if (this.needsWitness() && wasteBlocksDose(this.doseWaste())) return false;
     const v = this.verification();
     if (!v) return false;
     if (v.allPassed) return true;
@@ -248,6 +251,9 @@ export class EmarComponent implements OnInit, OnDestroy {
         !!this.witnessUserId() &&
         !this.witnessConfirmed() &&
         this.translate.instant('SUBMIT_GUARD.WITNESS_CONFIRM'),
+      this.needsWitness() &&
+        wasteBlocksDose(this.doseWaste()) &&
+        this.translate.instant('SUBMIT_GUARD.WITNESS_QUANTITY'),
       !v && this.translate.instant('SUBMIT_GUARD.VERIFY_FIRST'),
       !!v &&
         !v.allPassed &&

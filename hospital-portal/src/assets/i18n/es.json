@@ -6290,7 +6290,8 @@
       "CONFIRM_REQUIRED": "El testigo debe confirmar: introduce su propia contraseña o el código de su aplicación de autenticación bajo su nombre.",
       "DRAWN_LABEL": "Cantidad extraída (ampollas, comprimidos…)",
       "WASTE_LABEL": "Cantidad desechada",
-      "WASTE_HINT": "Opcional. En la unidad entregada por la farmacia: para media ampolla administrada, indique 1 extraída y 0,5 desechada. Lo desechado se registra con el testigo y figura en el registro de estupefacientes."
+      "WASTE_HINT": "Opcional. En la unidad entregada por la farmacia: para media ampolla administrada, indique 1 extraída y 0,5 desechada. Lo desechado se registra con el testigo y figura en el registro de estupefacientes.",
+      "QUANTITY_INVALID": "Introduzca un número, por ejemplo 1 o 0,5."
     },
     "PAIN_SCORE": "Dolor (0-10)",
     "MAR_REASON_LABEL": "Motivo",
@@ -11957,6 +11958,12 @@
     "REGISTER_LOAD_FAILED": "No se pudo cargar el registro.",
     "REGISTER_NO_DRUGS": "Esta farmacia no tiene ningún estupefaciente.",
     "REGISTER_NO_MOVEMENT": "Ningún movimiento en este periodo.",
+    "REGISTER_UNATTRIBUTED_TITLE": "Desechado en la administración, sin lote atribuido",
+    "REGISTER_UNATTRIBUTED_HINT": "Cantidades desechadas en el servicio para las que no se pudo identificar un lote único (ninguna dispensación aquí, o dispensaciones de varios lotes). No modifican ningún saldo; concílielas con el servicio.",
+    "REGISTER_COL_DRAWN": "Extraído",
+    "REGISTER_COL_GIVEN": "Administrado",
+    "REGISTER_COL_DISCARDED": "Desechado",
+    "REGISTER_COL_GIVEN_BY": "Administrado por",
     "REGISTER_ON_SHELF": "En estante ahora",
     "REGISTER_OPENING": "Saldo inicial",
     "REGISTER_FILE_STEM": "registro-estupefacientes",
@@ -16204,6 +16211,7 @@
     "VERIFY_FIELDS": "Complete primero el paciente, el medicamento, la dosis y la vía.",
     "VERIFY_FIRST": "Verifique primero los cinco correctos.",
     "WITNESS_CONFIRM": "El testigo debe confirmar él mismo (su contraseña o el código de su aplicación de autenticación).",
+    "WITNESS_QUANTITY": "la cantidad extraída o desechada no es un número",
     "WITNESS": "Elija el testigo (un segundo profesional de este establecimiento)."
   },
   "INLINE_FORM": {

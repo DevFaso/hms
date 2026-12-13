@@ -66,8 +66,10 @@ class ControlledDrugRegisterServiceTest {
     private final DispenseRepository dispenses = mock(DispenseRepository.class);
     private final PrescriptionRepository prescriptions = mock(PrescriptionRepository.class);
     private final RoleValidator roleValidator = mock(RoleValidator.class);
+    private final com.example.hms.repository.MedicationAdministrationRecordRepository administrations =
+            mock(com.example.hms.repository.MedicationAdministrationRecordRepository.class);
     private final ControlledDrugRegisterService service = new ControlledDrugRegisterService(
-            pharmacies, items, ledger, dispenses, prescriptions, roleValidator);
+            pharmacies, items, ledger, dispenses, prescriptions, roleValidator, administrations);
 
     private final UUID hospitalId = UUID.randomUUID();
     // The period is the current month on the hospital's clock: "covers today" is
@@ -501,5 +503,63 @@ class ControlledDrugRegisterServiceTest {
         // A person's words on another movement never put a patient on the register.
         row.setTransactionType(com.example.hms.enums.StockTransactionType.ADJUSTMENT);
         assertThat(ControlledDrugRegisterService.systemPrescriptionIdOf(row)).isNull();
+    }
+
+    /**
+     * Review of #1638: a quantity discarded at administration that no lot could be attributed to is listed on
+     * the register, the CSV and the PDF, read from the administration, with no lot and no balance.
+     */
+    @Test
+    void aDiscardedQuantityWithNoLotIsListedForReconciliationOnTheScreenTheCsvAndThePdf() throws Exception {
+        stubLedger();
+        com.example.hms.model.MedicationAdministrationRecord dose = new com.example.hms.model.MedicationAdministrationRecord();
+        dose.setId(UUID.randomUUID());
+        dose.setAdministeredAt(from.atTime(9, 30));
+        dose.setMedicationName("Morphine");
+        dose.setPrescription(rx);
+        dose.setPatient(rx.getPatient());
+        dose.setWitnessUser(witness);
+        Staff nurse = new Staff();
+        nurse.setUser(user("Fanta", "Diallo"));
+        dose.setAdministeredByStaff(nurse);
+        dose.setQuantityDrawn(new java.math.BigDecimal("1.00"));
+        dose.setWasteQuantity(new java.math.BigDecimal("0.50"));
+        when(administrations.findWasteWithoutLedgerRow(eq(hospitalId), eq(from.atStartOfDay()),
+            eq(to.plusDays(1).atStartOfDay()), any())).thenReturn(List.of(dose));
+
+        var register = service.register(pharmacy.getId(), null, from, to);
+
+        assertThat(register.unattributedWaste()).singleElement().satisfies(w -> {
+            assertThat(w.administrationId()).isEqualTo(dose.getId());
+            assertThat(w.quantityDiscarded()).isEqualByComparingTo("0.5");
+            assertThat(w.quantityGiven().add(w.quantityDiscarded())).isEqualByComparingTo(w.quantityDrawn());
+            assertThat(w.patientName()).isEqualTo("Awa Sanou");
+            assertThat(w.administeredBy()).isEqualTo("Fanta Diallo");
+            assertThat(w.witnessedBy()).isEqualTo("Paul Zongo");
+        });
+        String csv = new String(service.exportCsv(pharmacy.getId(), null, from, to), StandardCharsets.UTF_8);
+        assertThat(csv).contains(";Reste jeté à l’administration, sans lot attribué;0.5;;;Awa Sanou;;Fanta Diallo;Paul Zongo;"
+            + "Prélevé 1, administré 0.5. Aucun lot unique n’a pu être attribué : à rapprocher avec l’unité de soins.");
+        try (PDDocument doc = PDDocument.load(service.exportPdf(pharmacy.getId(), null, from, to))) {
+            assertThat(new PDFTextStripper().getText(doc)).contains("sans lot attribué").contains("Fanta Diallo");
+        }
+    }
+
+    /** A pharmacy with no controlled item still lists what was discarded at its hospital. */
+    @Test
+    void thePharmacyWithNoControlledItemStillListsTheUnattributedWasteOfItsHospital() {
+        when(items.findAllWithCatalogItemByPharmacyId(pharmacy.getId())).thenReturn(List.of(paracetamol));
+        com.example.hms.model.MedicationAdministrationRecord dose = new com.example.hms.model.MedicationAdministrationRecord();
+        dose.setMedicationName("Morphine");
+        dose.setWasteQuantity(new java.math.BigDecimal("0.50"));
+        when(administrations.findWasteWithoutLedgerRow(eq(hospitalId), any(), any(), any())).thenReturn(List.of(dose));
+
+        var register = service.register(pharmacy.getId(), null, from, to);
+
+        assertThat(register.drugs()).isEmpty();
+        assertThat(register.unattributedWaste()).singleElement().satisfies(w -> {
+            assertThat(w.medicationName()).isEqualTo("Morphine");
+            assertThat(w.quantityGiven()).isNull();
+        });
     }
 }
