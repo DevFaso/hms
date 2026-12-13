@@ -878,6 +878,32 @@ describe('PrescriptionsComponent — signing', () => {
     key('Escape');
     expect(fixture.nativeElement.querySelector('#rx-catalog-choices')).toBeNull();
     expect(component.form.medicationCatalogItemId).toBeFalsy();
+    expect(component.catalogOptions().length).toBe(2);
+    key('ArrowDown');
+    expect(fixture.nativeElement.querySelector('#rx-catalog-choices')).not.toBeNull();
+    expect(input.getAttribute('aria-activedescendant')).toBe('rx-catalog-option-a');
+  }));
+
+  it('keyboard: keys during IME composition change nothing, and the active option scrolls into view', fakeAsync(() => {
+    const scroll = spyOn(HTMLElement.prototype, 'scrollIntoView');
+    component.openCreate();
+    component.catalogOptions.set([
+      { id: 'a', nameFr: 'A' },
+      { id: 'b', nameFr: 'B' },
+    ] as never);
+    fixture.detectChanges();
+    const input = fixture.nativeElement.querySelector('#rx-medName') as HTMLInputElement;
+    const key = (k: string, isComposing = false) => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: k, isComposing, cancelable: true }));
+      fixture.detectChanges();
+    };
+    key('ArrowDown');
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
+    key('Enter', true);
+    key('ArrowDown', true);
+    expect(component.form.medicationCatalogItemId).toBeFalsy();
+    expect(input.getAttribute('aria-activedescendant')).toBe('rx-catalog-option-a');
+    expect(fixture.nativeElement.querySelector('#rx-catalog-choices')).not.toBeNull();
   }));
 
   it('renders the French name in a choice only when it differs from the label', () => {

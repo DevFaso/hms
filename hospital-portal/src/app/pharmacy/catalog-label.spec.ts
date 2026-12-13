@@ -165,4 +165,36 @@ describe('medication display labels', () => {
       );
     }
   });
+
+  it('treats a range with a unit on its lower end as a range', () => {
+    for (const dash of ['-', '\u2013', '\u2014']) {
+      expect(
+        medicationCatalogLabel(translate, {
+          nameFr: `Drug 2 mg ${dash} 5 mg`,
+          strength: '5',
+          strengthUnit: 'mg',
+        }),
+      ).toBe(`Drug 2 mg ${dash} 5 mg 5 mg`);
+      expect(medicationDisplayLabel(`Drug 2 mg ${dash} 5 mg tablet 5 mg tablet`)).toBe(
+        `Drug 2 mg ${dash} 5 mg tablet 5 mg tablet`,
+      );
+    }
+  });
+
+  it('does not mistake a name digit or a package count for a range', () => {
+    expect(
+      medicationCatalogLabel(translate, {
+        nameFr: 'Vitamin D3 - 1000 IU',
+        strength: '1000',
+        strengthUnit: 'IU',
+      }),
+    ).toBe('Vitamin D3 - 1000 IU');
+    expect(
+      medicationCatalogLabel(translate, {
+        nameFr: 'Amoxicilline 500 mg - 30 g\u00e9lules',
+        strength: '500',
+        strengthUnit: 'mg',
+      }),
+    ).toBe('Amoxicilline 500 mg - 30 g\u00e9lules');
+  });
 });
