@@ -1,0 +1,215 @@
+package com.example.hms.service.billing;
+
+import com.example.hms.enums.AdmissionType;
+import com.example.hms.enums.AuditEventType;
+import com.example.hms.enums.AuditStatus;
+import com.example.hms.enums.EncounterStatus;
+import com.example.hms.enums.InvoiceStatus;
+import com.example.hms.enums.PriceListCategory;
+import com.example.hms.model.Admission;
+import com.example.hms.model.BillingInvoice;
+import com.example.hms.model.Encounter;
+import com.example.hms.payload.dto.AuditEventRequestDTO;
+import com.example.hms.repository.AdmissionRepository;
+import com.example.hms.repository.BillingInvoiceRepository;
+import com.example.hms.repository.EncounterRepository;
+import com.example.hms.service.AuditEventLogService;
+import com.example.hms.service.clinicalrules.ClinicalRuleSetKey;
+import com.example.hms.service.clinicalrules.ProvisionalRule;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
+
+import java.util.EnumSet;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * QA R97-31 (owner decision 2026-12-12, provisional): one consultation fee per episode, and ONE place that decides
+ * whether a visit gets the automatic consultation line. Every path that creates that line asks
+ * {@link #defaultConsultationDue}; {@code ConsultationFeeDecisionGuardTest} fails a path that does not.
+ *
+ * <p>A visit that is not a stay gets its one consultation (one per visit where it took place). A stay's own visit
+ * gets none when:
+ * <ul>
+ *   <li>the admission is of a kind that does not begin with a consultation (QA D2701, unless the hospital chose
+ *       otherwise, V345);</li>
+ *   <li>the emergency visit of the same episode was already billed ({@link EmergencyEpisodeConsultation});</li>
+ *   <li><b>the visit the admission came from already carries the fee</b> (this decision): the admission ended a
+ *       visit that was still open (a walk-in or an outpatient consultation, recorded on the admission as its
+ *       originating visit, V675), and that visit's invoice carries a consultation line. The patient was seen once;
+ *       the episode is billed one consultation.</li>
+ * </ul>
+ *
+ * <p><b>Not a duplicate</b>, so the stay bills as before: a visit already checked out before the admission (it is
+ * never the originating visit); a visit cancelled or left unseen; a visit whose invoice was cancelled or whose
+ * consultation line was removed; a visit of another hospital or another patient (the link is read inside the
+ * admission's own hospital and patient, never across).
+ *
+ * <p>A fee left off because the episode already has one is audited, ids only. Nothing else about the money changes:
+ * prices, overrides, refunds, the till and coverage are untouched.
+ */
+@Slf4j
+@Component
+@ProvisionalRule({ClinicalRuleSetKey.CONSULTATION_FEE, ClinicalRuleSetKey.EMERGENCY_EPISODE_CONSULTATION})
+public class ConsultationFeeDecision {
+
+    /**
+     * QA D2701 (r65): admissions that do not start with a medical consultation. A labour admission, a planned
+     * (elective) stay, a day case, a newborn's stay or a transfer in got a « Consultation générale » line by default,
+     * which the cashier had to find and delete. They are billed only for the services actually recorded. An emergency,
+     * urgent, observation or psychiatric admission is first seen by a doctor and keeps the default line (E3), unless
+     * the episode was already billed for it.
+     */
+    static final Set<AdmissionType> NO_DEFAULT_CONSULTATION = EnumSet.of(
+        AdmissionType.LABOR_DELIVERY,
+        AdmissionType.ELECTIVE,
+        AdmissionType.DAY_CASE,
+        AdmissionType.NEWBORN,
+        AdmissionType.TRANSFER);
+
+    private static final String AUDIT_ENTITY_TYPE = "ENCOUNTER";
+
+    private final AdmissionRepository admissionRepository;
+    private final EncounterRepository encounterRepository;
+    private final BillingInvoiceRepository invoiceRepository;
+    /** Policy rule 6 (V345): a hospital may choose a default consultation on every admission. */
+    private final HospitalBillingPolicyService billingPolicy;
+    private final EmergencyEpisodeConsultation emergencyEpisode;
+    private final AuditEventLogService auditEventLogService;
+
+    /**
+     * The application wires every collaborator. A decision built by hand in a unit test may pass null for the ones
+     * its case does not reach: a rule with no collaborator does not apply, and the visit bills its consultation.
+     */
+    public ConsultationFeeDecision(AdmissionRepository admissionRepository,
+                                   EncounterRepository encounterRepository,
+                                   BillingInvoiceRepository invoiceRepository,
+                                   HospitalBillingPolicyService billingPolicy,
+                                   EmergencyEpisodeConsultation emergencyEpisode,
+                                   AuditEventLogService auditEventLogService) {
+        this.admissionRepository = admissionRepository;
+        this.encounterRepository = encounterRepository;
+        this.invoiceRepository = invoiceRepository;
+        this.billingPolicy = billingPolicy;
+        this.emergencyEpisode = emergencyEpisode;
+        this.auditEventLogService = auditEventLogService;
+    }
+
+    /**
+     * Whether the visit being billed, with no service recorded on it, gets the automatic consultation line.
+     * Called while the visit's invoice is being built; a refusal because the episode already has its fee is audited.
+     */
+    public boolean defaultConsultationDue(Encounter visit) {
+        if (visit == null) {
+            return false;
+        }
+        UUID admissionId = visit.getAdmissionId();
+        if (admissionId == null || admissionRepository == null) {
+            // Not a stay: one consultation per visit where it took place.
+            return true;
+        }
+        Admission stay = admissionRepository.findById(admissionId).orElse(null);
+        // The id is the visit's own; the stay is used only when it is the visit's hospital and patient. This runs
+        // while the invoice is built (after the commit, no acting hospital), so the visit itself is the scope: a
+        // stay of another hospital or another patient decides nothing here.
+        if (stay == null || (visit.getHospital() != null && stay.getHospital() != null
+                && !visit.getHospital().getId().equals(stay.getHospital().getId()))
+            || (visit.getPatient() != null && stay.getPatient() != null
+                && !java.util.Objects.equals(visit.getPatient().getId(), stay.getPatient().getId()))) {
+            return true;
+        }
+        if (plannedAdmission(stay, visit)) {
+            return false;
+        }
+        Optional<UUID> billedOn = visitAlreadyBilledForTheEpisode(stay);
+        if (billedOn.isPresent()) {
+            auditNotRepeated(visit, stay, billedOn.get());
+            return false;
+        }
+        return true;
+    }
+
+    /** QA D2701: whether the stay is of a kind that does not begin with a consultation, at this hospital. */
+    private boolean plannedAdmission(Admission stay, Encounter visit) {
+        UUID hospitalId = visit.getHospital() != null ? visit.getHospital().getId() : null;
+        // Policy rule 6: a hospital that chose a default consultation on every admission gets one.
+        if (billingPolicy != null && billingPolicy.autoConsultationOnPlannedAdmission(hospitalId)) {
+            return false;
+        }
+        return stay.getAdmissionType() != null && NO_DEFAULT_CONSULTATION.contains(stay.getAdmissionType());
+    }
+
+    /** The visit of the stay's episode whose invoice already carries the consultation, if there is one. */
+    Optional<UUID> visitAlreadyBilledForTheEpisode(Admission stay) {
+        Optional<UUID> origin = originatingVisitCarryingTheFee(stay);
+        if (origin.isPresent()) {
+            return origin;
+        }
+        return emergencyEpisode == null ? Optional.empty() : emergencyEpisode.billedEmergencyVisit(stay);
+    }
+
+    /**
+     * Owner decision 2026-12-12: the visit the admission ended while it was still open (V675), when it is a real
+     * visit of the same patient at the same hospital and its invoice carries a live consultation line.
+     */
+    Optional<UUID> originatingVisitCarryingTheFee(Admission stay) {
+        UUID originId = stay.getOriginatingEncounterId();
+        if (originId == null || encounterRepository == null || invoiceRepository == null
+            || stay.getHospital() == null || stay.getHospital().getId() == null
+            || stay.getPatient() == null || stay.getPatient().getId() == null) {
+            return Optional.empty();
+        }
+        // Read inside the stay's own hospital: a link to a visit elsewhere finds nothing.
+        Encounter origin = encounterRepository.findByIdAndHospital_Id(originId, stay.getHospital().getId())
+            .orElse(null);
+        if (origin == null || origin.getPatient() == null
+            || !stay.getPatient().getId().equals(origin.getPatient().getId())
+            || origin.getAdmissionId() != null || origin.isPrescriptionAnchor()
+            || EncounterStatus.ENDED_UNSEEN.contains(origin.getStatus())) {
+            return Optional.empty();
+        }
+        return carriesAConsultationFee(origin.getId()) ? Optional.of(origin.getId()) : Optional.empty();
+    }
+
+    /**
+     * A visit invoice that is not cancelled (the check-in copay alone is not one) with a consultation line still on
+     * it. A cancelled invoice, or a line the cashier removed, is no fee: the stay then bills its own.
+     */
+    private boolean carriesAConsultationFee(UUID visitId) {
+        for (BillingInvoice invoice : invoiceRepository.findByEncounter_IdAndStatusNot(visitId,
+                InvoiceStatus.CANCELLED)) {
+            if (invoice.isCheckInCopay() || invoice.getStatus() == InvoiceStatus.CANCELLED
+                || invoice.getInvoiceItems() == null) {
+                continue;
+            }
+            if (invoice.getInvoiceItems().stream()
+                    .anyMatch(line -> line.getCoverageCategory() == PriceListCategory.CONSULTATION)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Ids only: no name, no amount. The audit never fails the invoice. */
+    private void auditNotRepeated(Encounter stayVisit, Admission stay, UUID billedOnVisitId) {
+        if (auditEventLogService == null) {
+            return;
+        }
+        try {
+            auditEventLogService.logEvent(AuditEventRequestDTO.builder()
+                .eventType(AuditEventType.ENCOUNTER_UPDATE)
+                .status(AuditStatus.SUCCESS)
+                .entityType(AUDIT_ENTITY_TYPE)
+                .resourceId(stayVisit.getId() == null ? null : stayVisit.getId().toString())
+                .hospitalId(stay.getHospital() != null ? stay.getHospital().getId() : null)
+                .patientId(stay.getPatient() != null ? stay.getPatient().getId() : null)
+                .eventDescription("Consultation fee not repeated on admission " + stay.getId()
+                    + ": already billed on visit " + billedOnVisitId)
+                .build());
+        } catch (RuntimeException ex) {
+            log.warn("audit emission failed for the consultation fee not repeated on encounter {}: {}",
+                stayVisit.getId(), ex.getClass().getSimpleName());
+        }
+    }
+}

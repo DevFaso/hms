@@ -1587,6 +1587,10 @@
     "TOAST_RELEASE_FAILED": "The refill could not be released."
   },
   "ADMISSIONS": {
+    "CREATED_BED_UNCONFIRMED": "Admisi\u00f3n guardada. No se pudo confirmar la asignaci\u00f3n de cama; compruebe la admisi\u00f3n antes de reintentar.",
+    "BED_OPTIONAL": "Sin cama seleccionada (opcional)",
+    "CREATED_WITHOUT_BED": "Admisi\u00f3n guardada sin cama. Asigne una cama desde la lista de admisiones.",
+    "INVALID_HOSPITAL_TIME": "Esta fecha y hora no es válida en la zona horaria del hospital. Elija otra hora.",
     "ROOM_BED_HELD_HINT": "La habitación sigue a la cama de esta estancia. Para trasladar al paciente, asigne otra cama o solicite un traslado.",
     "SET_AT_ADMISSION_HINT": "El paciente, el establecimiento, el clínico que admite, el tipo y la hora de admisión constituyen el registro de la admisión: no se modifican una vez admitido el paciente.",
     "ACUITY": "Gravedad",
@@ -2214,6 +2218,7 @@
       "ENCOUNTER_CANCELLED_WITH_ADMISSION": "Encuentro cerrado: la hospitalización {{admission}} fue cancelada (estaba {{previous}})",
       "ENCOUNTER_DISCHARGE_COMPLETED": "Consulta cerrada en el alta del ingreso {{admission}} (estaba {{previous}})",
       "ENCOUNTER_ADMISSION_COMPLETED": "Consulta cerrada al ingreso {{admission}} (estaba {{previous}})",
+      "CONSULTATION_FEE_NOT_REPEATED": "Consulta no facturada de nuevo en el ingreso {{admission}}: ya facturada en la visita {{visit}}",
       "CHECKED_IN": "Paciente registrado para la cita {{appointment}}; consulta {{encounter}} abierta como llegada. {{identity}} {{insurance}}",
       "REFERRAL_TRANSITION": "Derivación – {{step}}: {{from}} → {{to}}",
       "REFERRAL_CREATED": "Derivación – {{step}} → {{to}}",
@@ -4887,6 +4892,13 @@
     "VISIBLE_IMAGES": "Imágenes consultables: {{count}}"
   },
   "LAB": {
+    "MULTI": {
+      "DISMISS_OUTCOME": "Ocultar advertencia",
+      "ADDITIONAL": "Pruebas adicionales",
+      "EXPLAIN": "Cada prueba crea una solicitud independiente. Se comprueban los duplicados de cada prueba.",
+      "CREATED": "Solicitudes creadas: {{count}}.",
+      "PARTIAL_OR_UNKNOWN": "Solicitudes confirmadas: {{count}}. Es posible que se haya creado otra; consulte la lista antes de reintentar."
+    },
     "SPECIMEN_SCROLL_HINT": "Desplácese horizontalmente para ver el estado de la muestra y todas las acciones.",
     "EXISTING_SPECIMENS": "Esta solicitud ya tiene {{count}} muestra(s). Compruebe la lista antes de recoger otra.",
     "DUPLICATE": {
@@ -5662,6 +5674,21 @@
     "VERIFYING": "Verificando…"
   },
   "LOGIN": {
+    "REMEMBER_SHORT": "Recordarme",
+    "BRAND_HEADLINE": "La gestión sencilla de los establecimientos de salud",
+    "BRAND_LEAD": "Hospitales, clínicas, centros de salud, farmacias y laboratorios: una sola herramienta para recepción, atención, farmacia, laboratorio y facturación.",
+    "BRAND_B1_TITLE": "Historia clínica completa",
+    "BRAND_B1_TEXT": "Consultas, recetas, exámenes y resultados en un solo lugar",
+    "BRAND_B2_TITLE": "Farmacia, laboratorio e imagen",
+    "BRAND_B2_TEXT": "Existencias, muestras e informes en tiempo real",
+    "BRAND_B3_TITLE": "Facturación y seguros",
+    "BRAND_B3_TEXT": "Caja, pago a terceros y reembolsos sin reintroducir datos",
+    "BRAND_COMPANY": "BITNEST TECH SARL",
+    "STORE_APPLE": "Descargar en el App Store",
+    "STORE_GOOGLE": "Disponible en Google Play",
+    "HELP_TOGGLE": "¿Necesitas ayuda para iniciar sesión?",
+    "COPYRIGHT_COMPANY": "© {{year}} e-Keneya — BITNEST TECH SARL",
+    "LANGUAGE_NAV": "Idioma",
     "IDENTIFIER": "Nombre de usuario, correo electrónico o teléfono",
     "BOOTSTRAP_SUBTITLE": "Cree su cuenta de superadministrador para comenzar",
     "BOOTSTRAP_TITLE": "Configuración inicial",

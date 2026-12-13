@@ -91,8 +91,8 @@ class EmergencyEpisodeConsultationTest {
         stayVisit.setAdmissionId(stay.getId());
         when(admissions.findById(stay.getId())).thenReturn(Optional.of(stay));
         when(treatments.findByEncounter_Id(stayVisit.getId())).thenReturn(List.of());
-        ConsultationChargeSource source = new ConsultationChargeSource(treatments, admissions);
-        source.setEmergencyEpisode(rule);
+        ConsultationChargeSource source = new ConsultationChargeSource(treatments,
+            new ConsultationFeeDecision(admissions, null, null, null, rule, null));
         return source.charges(new VisitChargeSource.Visit(stayVisit, LocalDateTime.now(),
             new VisitPriceList(List.of()), null));
     }

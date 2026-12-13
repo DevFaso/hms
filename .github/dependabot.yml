@@ -97,6 +97,12 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    # The build stage compiles with the Gradle toolchain's JDK (21); a major bump of
+    # eclipse-temurin broke every deploy build (DockerBuildToolchainGuardTest).
+    # Digest and patch updates still come through.
+    ignore:
+      - dependency-name: eclipse-temurin
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: docker
     directory: /hospital-portal

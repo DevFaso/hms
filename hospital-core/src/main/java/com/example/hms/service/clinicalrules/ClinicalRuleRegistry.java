@@ -129,9 +129,12 @@ public final class ClinicalRuleRegistry {
         // 2026-11-27 (.1), QA D4221: the consultation is billed the tariff of its kind (emergency by day or by
         // night, follow-up, antenatal, postnatal, a specialty) when the price list has one; else the default.
         rule(ClinicalRuleSetKey.CONSULTATION_FEE, "2026-11-27.1",
-            "service.billing.ConsultationChargeSource", "service.billing.ConsultationTariffContext"),
-        rule(ClinicalRuleSetKey.EMERGENCY_EPISODE_CONSULTATION, DATE_2026_11_20,
-            "service.billing.EmergencyEpisodeConsultation"),
+            "service.billing.ConsultationChargeSource", "service.billing.ConsultationTariffContext",
+            "service.billing.ConsultationFeeDecision"),
+        // 2026-12-12 (.1), QA R97-31 (owner decision): the episode also begins at a walk-in or an outpatient
+        // consultation still open when the patient is admitted; its fee is not repeated on the stay.
+        rule(ClinicalRuleSetKey.EMERGENCY_EPISODE_CONSULTATION, "2026-12-12.1",
+            "service.billing.EmergencyEpisodeConsultation", "service.billing.ConsultationFeeDecision"),
         rule(ClinicalRuleSetKey.MATERNAL_EARLY_WARNING, DATE_2026_11_20,
             MEWS_RULES, "service.vitals.MaternalEarlyWarning", "service.vitals.News2Applicability"),
         // 2026-11-22 (QA D3304): a medium, high or red page is also an urgent alert to acknowledge.

@@ -1587,6 +1587,10 @@
     "TOAST_RELEASE_FAILED": "The refill could not be released."
   },
   "ADMISSIONS": {
+    "CREATED_BED_UNCONFIRMED": "Admission saved. Bed assignment could not be confirmed; check the admission before trying again.",
+    "BED_OPTIONAL": "No bed selected (optional)",
+    "CREATED_WITHOUT_BED": "Admission saved without a bed. Assign a bed from the admission list.",
+    "INVALID_HOSPITAL_TIME": "This date and time is invalid in the selected hospital time zone. Choose another time.",
     "ROOM_BED_HELD_HINT": "The room follows the bed this stay holds. To move the patient, assign another bed or request a transfer.",
     "SET_AT_ADMISSION_HINT": "The patient, hospital, admitting clinician, admission type and admission time record the admission itself, so they cannot be changed once the patient is admitted.",
     "ACUITY": "Acuity",
@@ -2214,6 +2218,7 @@
       "ENCOUNTER_CANCELLED_WITH_ADMISSION": "Encounter closed: admission {{admission}} was cancelled (was {{previous}})",
       "ENCOUNTER_DISCHARGE_COMPLETED": "Encounter closed at the discharge of admission {{admission}} (was {{previous}})",
       "ENCOUNTER_ADMISSION_COMPLETED": "Encounter closed when admission {{admission}} began (was {{previous}})",
+      "CONSULTATION_FEE_NOT_REPEATED": "Consultation fee not repeated on admission {{admission}}: already billed on visit {{visit}}",
       "CHECKED_IN": "Patient checked in for appointment {{appointment}}; encounter {{encounter}} opened as arrived. {{identity}} {{insurance}}",
       "REFERRAL_TRANSITION": "Referral {{step}}: {{from}} → {{to}}",
       "REFERRAL_CREATED": "Referral {{step}} → {{to}}",
@@ -4887,6 +4892,13 @@
     "VISIBLE_IMAGES": "Viewable images: {{count}}"
   },
   "LAB": {
+    "MULTI": {
+      "DISMISS_OUTCOME": "Dismiss warning",
+      "ADDITIONAL": "Additional tests",
+      "EXPLAIN": "Each test creates a separate order. Duplicate checks apply to each.",
+      "CREATED": "Orders created: {{count}}.",
+      "PARTIAL_OR_UNKNOWN": "Orders confirmed: {{count}}. Another order may have been created; check the order list before trying again."
+    },
     "SPECIMEN_SCROLL_HINT": "Scroll horizontally to see the specimen status and all actions.",
     "EXISTING_SPECIMENS": "This order already has {{count}} specimen(s). Check the list before collecting another.",
     "DUPLICATE": {
@@ -5662,6 +5674,21 @@
     "VERIFYING": "Verifying..."
   },
   "LOGIN": {
+    "REMEMBER_SHORT": "Remember me",
+    "BRAND_HEADLINE": "Simple management for health facilities",
+    "BRAND_LEAD": "Hospitals, clinics, health centres, pharmacies and laboratories: one tool for reception, care, pharmacy, laboratory and billing.",
+    "BRAND_B1_TITLE": "Complete patient record",
+    "BRAND_B1_TEXT": "Consultations, prescriptions, tests and results in one place",
+    "BRAND_B2_TITLE": "Pharmacy, laboratory and imaging",
+    "BRAND_B2_TEXT": "Stock, samples and reports followed in real time",
+    "BRAND_B3_TITLE": "Billing and insurance",
+    "BRAND_B3_TEXT": "Cash desk, third-party payment and refunds without re-entry",
+    "BRAND_COMPANY": "BITNEST TECH SARL",
+    "STORE_APPLE": "Download on the App Store",
+    "STORE_GOOGLE": "Get it on Google Play",
+    "HELP_TOGGLE": "Need help signing in?",
+    "COPYRIGHT_COMPANY": "© {{year}} e-Keneya — BITNEST TECH SARL",
+    "LANGUAGE_NAV": "Language",
     "IDENTIFIER": "Username, e-mail or phone",
     "BOOTSTRAP_SUBTITLE": "Create your Super Admin account to get started",
     "BOOTSTRAP_TITLE": "Initial Setup",

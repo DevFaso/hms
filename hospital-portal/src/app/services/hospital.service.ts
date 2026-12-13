@@ -292,7 +292,9 @@ export class HospitalService {
    *   HospitalResponse can use it for id + name display.
    */
   getMyHospitalAsResponse(): Observable<HospitalResponse> {
-    return this.getMyHospital().pipe(map((h) => ({ id: h.id, name: h.name }) as HospitalResponse));
+    return this.getMyHospital().pipe(
+      map((h) => ({ id: h.id, name: h.name, effectiveTimeZone: h.timeZone }) as HospitalResponse),
+    );
   }
 
   /**
