@@ -278,5 +278,15 @@ export function wasteFields(waste: ControlledDoseWaste | null): {
 
 /** Whether what is typed in the quantity fields stops the dose being sent: a field that is not a number. */
 export function wasteBlocksDose(waste: ControlledDoseWaste | null): boolean {
-  return !!waste?.invalid;
+  return !!waste?.invalid || wasteExceedsDrawn(waste);
+}
+
+/** QA r99: more discarded than drawn; the server refuses it, so the button says so first. */
+export function wasteExceedsDrawn(waste: ControlledDoseWaste | null): boolean {
+  return (
+    !!waste &&
+    waste.quantityDrawn !== null &&
+    waste.wasteQuantity !== null &&
+    waste.wasteQuantity > waste.quantityDrawn
+  );
 }

@@ -679,6 +679,13 @@ describe('DispensingComponent', () => {
     expect(toastSvc.error).toHaveBeenCalledWith('PHARMACY.WITNESS_REQUIRED');
 
     component.form.witnessedBy = 'user-2';
+    // QA r99: named is not confirmed; the button refuses with the reason until the witness confirms.
+    expect(component.dispenseBlockReason(false)).toContain('SUBMIT_GUARD.WITNESS_CONFIRM');
+    component.form.witnessedBy = undefined;
+    expect(component.dispenseBlockReason(false)).toContain('SUBMIT_GUARD.WITNESS');
+    component.form.witnessedBy = 'user-2';
+    component.dispWitnessConfirmed.set(true);
+    expect(component.dispenseBlockReason(false) ?? '').not.toContain('SUBMIT_GUARD.WITNESS');
     component.submitDispense();
     expect(pharmacySvc.createDispense.calls.mostRecent().args[0].witnessedBy).toBe('user-2');
   });

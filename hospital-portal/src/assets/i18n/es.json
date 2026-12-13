@@ -9506,7 +9506,6 @@
     "CATALOG_SEARCH_RESULTS": "Elija un resultado del cat\u00e1logo abajo.",
     "CATALOG_SEARCH_EMPTY": "No hay resultados en el cat\u00e1logo.",
     "CATALOG_CHOICES": "Medicamentos del cat\u00e1logo",
-    "CATALOG_OPTION": "Opci\u00f3n {{number}}",
     "CATALOG_CONTROLLED": "Medicamento controlado",
     "MEDICATION_NAME": "Nombre del medicamento",
     "MEDICATION_PLACEHOLDER": "Ingrese el medicamento...",
@@ -16231,6 +16230,7 @@
     "VERIFY_FIRST": "Verifique primero los cinco correctos.",
     "WITNESS_CONFIRM": "El testigo debe confirmar él mismo (su contraseña o el código de su aplicación de autenticación).",
     "WITNESS_QUANTITY": "la cantidad extraída o desechada no es un número",
+    "WITNESS_EXCEEDS": "la cantidad desechada supera la cantidad extraída",
     "WITNESS": "Elija el testigo (un segundo profesional de este establecimiento)."
   },
   "INLINE_FORM": {

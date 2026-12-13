@@ -284,6 +284,8 @@ export class DispensingComponent implements OnInit, OnDestroy {
   stockLots = signal<StockLotResponse[]>([]);
   readonly selectedLotId = signal('');
 
+  /** QA r99: the witness named for a controlled fill has confirmed themselves, and it still stands. */
+  readonly dispWitnessConfirmed = signal(false);
   /** QA D654: colleagues who may witness a controlled substance leaving or coming back. */
   witnessCandidates = signal<StockWitnessCandidate[]>([]);
   /** QA D654: the controlled fill whose cancel waits for its witness. */
@@ -1145,12 +1147,18 @@ export class DispensingComponent implements OnInit, OnDestroy {
    * are never silently disabled.
    */
   dispenseBlockReason(ready: boolean): string | null {
+    const witnessGap = this.lotIsControlled() && !this.dispWitnessConfirmed();
     // QA D1256 class (round 27): every gap on the first press (quantity, unit,
     // attestation, a split fill), not one per press.
     return joinReasons([
       !(Number(this.form.quantityDispensed) > 0) && this.translate.instant('SUBMIT_GUARD.QUANTITY'),
       !this.form.unit?.trim() && this.translate.instant('SUBMIT_GUARD.UNIT'),
       !this.verifyAttested() && this.translate.instant('SUBMIT_GUARD.ATTESTATION'),
+      // QA r99: a controlled fill waits for its witness, named and then confirmed.
+      witnessGap && !this.form.witnessedBy && this.translate.instant('SUBMIT_GUARD.WITNESS'),
+      witnessGap &&
+        !!this.form.witnessedBy &&
+        this.translate.instant('SUBMIT_GUARD.WITNESS_CONFIRM'),
       ready && this.fefoSplit().length > 1 && this.translate.instant('SUBMIT_GUARD.READY_SPLIT'),
       // QA D3940: a substitution says why, and a substitute lot is one.
       (this.form.substitution || this.lotIsSubstitute()) &&
@@ -1177,6 +1185,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
     this.form.quantityDispensed = owed;
     this.form.dispensedBy = this.auth.currentProfile()?.id ?? '';
     this.verifyAttested.set(false);
+    this.dispWitnessConfirmed.set(false);
     this.cdsAlerts.set([]);
     this.deferReasonAsked.set(false);
     this.unpricedAsked.set(false);

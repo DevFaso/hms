@@ -9506,7 +9506,6 @@
     "CATALOG_SEARCH_RESULTS": "Choisissez un r\u00e9sultat du catalogue ci-dessous.",
     "CATALOG_SEARCH_EMPTY": "Aucun r\u00e9sultat dans le catalogue.",
     "CATALOG_CHOICES": "M\u00e9dicaments du catalogue",
-    "CATALOG_OPTION": "Choix {{number}}",
     "CATALOG_CONTROLLED": "M\u00e9dicament contr\u00f4l\u00e9",
     "MEDICATION_NAME": "Nom du médicament",
     "MEDICATION_PLACEHOLDER": "Saisir le médicament...",
@@ -16231,6 +16230,7 @@
     "VERIFY_FIRST": "Vérifiez d’abord les cinq B.",
     "WITNESS_CONFIRM": "Le témoin doit confirmer lui-même (son mot de passe ou le code de son application d’authentification).",
     "WITNESS_QUANTITY": "la quantité prélevée ou jetée n’est pas un nombre",
+    "WITNESS_EXCEEDS": "la quantité jetée dépasse la quantité prélevée",
     "WITNESS": "Choisissez le témoin (un second soignant de cet établissement)."
   },
   "INLINE_FORM": {
