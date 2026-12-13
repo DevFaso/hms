@@ -51,3 +51,7 @@ test-output.txt
 # Railway IaC: local undo snapshots written by `railway config migrate cutover`
 # (docs/runbooks/railway-config-as-code.md)
 .railway/.cac-migration*.json
+
+# --- Local REST-client values and test-run output ---
+http/http-client.private.env.json
+*-output.txt

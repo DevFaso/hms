@@ -20,7 +20,7 @@ Content-Type: application/json
 
 {
   "username": "patient.jane",
-  "password": "Patient123!"
+  "password": "{{patientPassword}}"
 }
 
 > {%
