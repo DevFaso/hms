@@ -51,6 +51,12 @@ public class AdmissionResponseDTO {
     /** QA D219: that encounter's code, which an invoice is linked by. */
     private String encounterCode;
 
+    /**
+     * QA R97-31 (V675): the visit the admission came from (the open walk-in, consultation or emergency visit it
+     * ended), so the chart and billing read the stay and that visit as one episode. Null for a direct admission.
+     */
+    private UUID originatingEncounterId;
+
     private UUID departmentId;
     private String departmentName;
 

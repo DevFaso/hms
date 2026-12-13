@@ -87,7 +87,7 @@ class TariffAtCheckoutTest {
     private final TariffResolver resolver = new TariffResolver(items, prices, CLOCK, "Africa/Ouagadougou");
     private final EncounterCheckoutChargeListener listener = new EncounterCheckoutChargeListener(
         encounters, invoices, treatments, assignments, numbers, resolver, List.of(
-            new ConsultationChargeSource(given, admissions), new LabOrderChargeSource(labOrders, labDefinitions),
+            new ConsultationChargeSource(given, new ConsultationFeeDecision(admissions, null, null, null, null, null)), new LabOrderChargeSource(labOrders, labDefinitions),
             new ImagingOrderChargeSource(imaging), new ProcedureOrderChargeSource(procedures),
             new TransfusionChargeSource(transfusions, units), new BedDaysChargeSource(admissions)));
 

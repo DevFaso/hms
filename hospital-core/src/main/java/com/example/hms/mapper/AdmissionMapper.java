@@ -227,6 +227,7 @@ public class AdmissionMapper {
          */
         private void applyEncounterIds(AdmissionResponseDTO dto, Admission admission,
                                        Patient patient, Hospital hospital) {
+            dto.setOriginatingEncounterId(admission.getOriginatingEncounterId());
             Encounter stay = admission.getId() == null ? null
                 : encounterRepository.findFirstByAdmissionIdOrderByEncounterDateDesc(admission.getId()).orElse(null);
             if (stay == null) {
