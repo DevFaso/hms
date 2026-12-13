@@ -110,7 +110,9 @@ public class ConsultationFeeDecision {
             return true;
         }
         Admission stay = admissionRepository.findById(admissionId).orElse(null);
-        if (stay == null) {
+        // The stay is read for the visit's own hospital only: a stay of another hospital decides nothing here.
+        if (stay == null || (visit.getHospital() != null && stay.getHospital() != null
+                && !visit.getHospital().getId().equals(stay.getHospital().getId()))) {
             return true;
         }
         if (plannedAdmission(stay, visit)) {

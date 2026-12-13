@@ -192,6 +192,21 @@ class ConsultationFeeDecisionTest {
     }
 
     @Test
+    @DisplayName("a stay of another hospital decides nothing for this hospital's visit")
+    void aStayOfAnotherHospitalDecidesNothing() {
+        Encounter walkIn = walkIn();
+        billed(walkIn, invoiceWith(PriceListCategory.CONSULTATION));
+        Admission stay = stay(AdmissionType.ELECTIVE, walkIn);
+        Encounter stayVisit = stayVisit(stay);
+        Hospital other = new Hospital();
+        other.setId(UUID.randomUUID());
+        stayVisit.setHospital(other);
+
+        assertThat(decision.defaultConsultationDue(stayVisit)).isTrue();
+        verify(audit, never()).logEvent(any());
+    }
+
+    @Test
     @DisplayName("a visit of another patient never takes the stay's consultation away")
     void anotherPatientBillsNormally() {
         Encounter someoneElse = walkIn();
