@@ -305,6 +305,17 @@ isolated local container (`dr-drill-log.md`).
 
 ## 4. Uploads (Cloudflare R2)
 
+### 4.0 Continuous copy (Worker)
+
+Since 2026-12-13 the Worker in `infra/cloudflare/uploads-backup-worker/`
+copies each new upload into the backup bucket within seconds, from R2 event
+notifications (no access key: both buckets are bindings; never deletes or
+overwrites; counts-only logs). Set-up and operation: its `README.md`.
+
+Why: GitHub fires the hourly copy job's schedule only every 8–14 hours in
+practice, so the job alone cannot meet the agreed 1-hour RPO for files. The
+job below stays as the daily safety net and the full one-way check.
+
 ### 4.1 The copy job
 
 `.github/workflows/uploads-backup-copy.yml` copies every object of the uploads
