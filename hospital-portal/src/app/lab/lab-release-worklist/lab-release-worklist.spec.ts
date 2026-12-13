@@ -4,7 +4,7 @@ import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 
 import { LabReleaseWorklistComponent } from './lab-release-worklist';
 import { LabResultResponse } from '../../services/lab.service';
@@ -157,6 +157,23 @@ describe('LabReleaseWorklistComponent', () => {
     component.refresh();
     expect(refreshCapabilities).toHaveBeenCalledTimes(2);
     flushWorklist([result()]);
+  });
+
+  it('shows a qualitative test expected result in the release confirmation', () => {
+    setup(['ROLE_LAB_SCIENTIST']);
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('en', {
+      LAB_TEST_CONFIG: { EXPECTED_RESULT_SHORT: 'Expected: {{value}}' },
+    });
+    translate.use('en');
+    fixture.detectChanges();
+    const target = { ...result(), expectedResult: 'Negative' };
+    flushWorklist([target]);
+    component.askRelease(target);
+    fixture.detectChanges();
+    expect(host().querySelector('[data-testid="release-expected-result"]')?.textContent).toContain(
+      'Negative',
+    );
   });
 
   it('closes the release dialog and refuses submission when access changes', () => {

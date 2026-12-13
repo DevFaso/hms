@@ -5124,6 +5124,8 @@
     "STAFF_COUNT_OTHER": "{{count}} staff members"
   },
   "LAB_TEST_CONFIG": {
+    "QUALITATIVE_CHOICES": "Qualitative result choices",
+    "QUALITATIVE_CHOICES_HINT": "One choice per line. Changes are reviewed with the test definition.",
     "PLATFORM_DEFINITION": "Shared by every hospital",
     "APPROVAL_NEXT_STEP": "Continue in the lab approval queue",
     "COMPONENT_RANGES": "{{components}} components · {{ranges}} ranges",
@@ -5269,6 +5271,7 @@
     "RANGE_COUNT_OTHER": "{{count}} ranges"
   },
   "LAB_RESULTS": {
+    "SELECT_QUALITATIVE_RESULT": "Select a result",
     "SAVE_CORRECTION": "Save correction",
     "QUOTED_READ_BACK_VALUE": "“{{value}}”",
     "ALL_AGES": "All ages",
@@ -9387,6 +9390,7 @@
     }
   },
   "PRESCRIPTIONS": {
+    "WITHDRAW_ONLY_NOTICE": "Withdrawing saves only the status and reason; other edits are not saved.",
     "QUEUE_DIFFERENCE": "This total groups signed and routed prescriptions. The dispensing queue uses different criteria: it includes some items needing attention and excludes some orders from ended stays.",
     "WITHDRAWAL_REASON_NOT_RECORDED": "No reason recorded",
     "FREQUENCY_UNREADABLE": "This wording cannot be scheduled: nurses will be asked a reason at each dose after the first. Better: pick a schedule from the list, or tick “As needed (PRN)”. Otherwise confirm it.",
@@ -9625,6 +9629,10 @@
       "FAILED": "Your identity could not be confirmed. The prescription is not signed."
     },
     "DOSE_REVIEW": {
+      "SIGN_RECORDED": "Dose review recorded",
+      "SIGN_RECORDED_AT": "Review recorded on",
+      "SIGN_ORIGINAL_WARNING": "Original clinical warning:",
+
       "DUE": "Dose review by a pharmacist or physician required",
       "ACTION": "Record the dose review",
       "TITLE": "Record the paediatric dose review",

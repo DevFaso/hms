@@ -329,6 +329,28 @@ describe('ShellComponent — MVP-5 nav role filter', () => {
     expect(component.sidebarCollapsed()).toBeFalse();
   });
 
+  it('closes an expanded sidebar when entering phone mode but still allows opening it', () => {
+    spyOn(globalThis, 'matchMedia').and.callFake(() => ({ matches: false }) as MediaQueryList);
+    const { component } = createComponent({
+      activeRole: 'ROLE_PATIENT',
+      roles: ['ROLE_PATIENT'],
+      wildcardPermission: false,
+    });
+    expect(component.sidebarCollapsed()).toBeFalse();
+    const onChange = (
+      component as unknown as {
+        onPhoneQueryChange: (event: MediaQueryListEvent) => void;
+      }
+    ).onPhoneQueryChange;
+    onChange({ matches: true } as MediaQueryListEvent);
+    expect(component.sidebarCollapsed()).toBeTrue();
+    expect(component.phoneDrawerOpen()).toBeFalse();
+    component.toggleSidebar();
+    expect(component.phoneDrawerOpen()).toBeTrue();
+    component.closeSidebar();
+    expect(component.phoneDrawerOpen()).toBeFalse();
+  });
+
   it('gives every patient nav entry a distinct label in EN, FR and ES (D257)', () => {
     const { items } = createComponent({
       activeRole: 'ROLE_PATIENT',
@@ -1615,6 +1637,40 @@ describe('ShellComponent — inbox surfaces live in the topbar', () => {
 
     const attached: HTMLElement[] = [];
     afterEach(() => attached.splice(0).forEach((el) => el.remove()));
+
+    it('returns focus to mobile Menu only when resize hides the focused sidebar', () => {
+      spyOn(globalThis, 'matchMedia').and.returnValue({ matches: false } as MediaQueryList);
+      const fixture = build(['ROLE_PATIENT'], 'ROLE_PATIENT');
+      document.body.appendChild(fixture.nativeElement);
+      attached.push(fixture.nativeElement);
+      fixture.detectChanges();
+      const host = fixture.nativeElement as HTMLElement;
+      const menu = host.querySelector<HTMLElement>('.mobile-toggle')!;
+      menu.style.display = 'inline-flex';
+      const link = host.querySelector<HTMLElement>('.sidebar a')!;
+      link.focus();
+      expect(document.activeElement).toBe(link);
+      const resize = (
+        fixture.componentInstance as unknown as {
+          onPhoneQueryChange: (event: MediaQueryListEvent) => void;
+        }
+      ).onPhoneQueryChange;
+      resize({ matches: true } as MediaQueryListEvent);
+      fixture.detectChanges();
+      TestBed.tick();
+      expect(document.activeElement).toBe(menu);
+      resize({ matches: false } as MediaQueryListEvent);
+      fixture.componentInstance.sidebarCollapsed.set(false);
+      fixture.detectChanges();
+      const outside = host.querySelector<HTMLElement>('main')!;
+      outside.focus();
+      expect(document.activeElement).toBe(outside);
+      resize({ matches: true } as MediaQueryListEvent);
+      fixture.detectChanges();
+      TestBed.tick();
+      expect(document.activeElement).toBe(outside);
+      fixture.destroy();
+    });
 
     it('focus moves in, Escape closes it and focus is back on Menu', () => {
       const { fixture, menu } = phoneShell();

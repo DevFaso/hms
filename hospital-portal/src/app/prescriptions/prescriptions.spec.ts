@@ -861,6 +861,37 @@ describe('PrescriptionsComponent — signing', () => {
     if (sent) expect(sent.refillsAllowed).toBeUndefined();
   });
 
+  it('withdraws the original prescription without sending edited clinical content', () => {
+    const original = {
+      ...rx('original', 'DRAFT'),
+      patientId: 'p1',
+      medicationName: 'Original medicine',
+    };
+    prescriptionService.update.and.returnValue(
+      of({ ...original, status: 'CANCELLED' } as PrescriptionResponse),
+    );
+    component.openEdit(original as PrescriptionResponse);
+    component.form.medicationName = 'Changed medicine';
+    component.form.dosage = 'Changed dosage';
+    component.form.status = 'CANCELLED';
+    component.form.withdrawalReason = 'Treatment stopped';
+    component.cdsAdvisories.set([{ summary: 'Previous advisory', indicator: 'warning' }] as any);
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain(
+      'PRESCRIPTIONS.WITHDRAW_ONLY_NOTICE',
+    );
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('[data-testid="cds-advisories"]'),
+    ).toBeNull();
+    component.submitForm();
+    expect(prescriptionService.update).toHaveBeenCalledWith('original', {
+      patientId: 'p1',
+      medicationName: 'Original medicine',
+      status: 'CANCELLED',
+      withdrawalReason: 'Treatment stopped',
+    });
+  });
+
   it('QA D660: a refused edit of a signed prescription is reported inside the open modal', () => {
     prescriptionService.update.and.returnValue(
       throwError(() => ({ status: 403, error: { message: 'Access denied' } })),
@@ -1184,6 +1215,116 @@ describe('PrescriptionsComponent — signing', () => {
 
     expect(toast.success).toHaveBeenCalled();
     expect(toast.warning).toHaveBeenCalledWith(summary);
+  });
+
+  it('shows reviewed dose evidence and the complete original card without repeating the review toast', () => {
+    const reviewCard = {
+      summary: 'Original dose warning',
+      detail: 'Original clinical limit and caveat',
+      indicator: 'warning',
+      reviewRequired: true,
+      source: { label: 'Dose check' },
+    };
+    const allergy = {
+      summary: 'Allergy warning',
+      indicator: 'warning',
+      source: { label: 'Allergy' },
+    };
+    prescriptionService.sign.and.returnValue(
+      of({
+        ...rx('rx-reviewed', 'SIGNED'),
+        patientFullName: 'Synthetic Patient',
+        medicationDisplayName: 'Synthetic Medicine',
+        pediatricDoseReviewedAt: '2026-12-12T10:00:00',
+        pediatricDoseReviewedByName: 'Reviewer',
+        pediatricDoseReviewReason: 'Documented reason',
+        cdsAdvisories: [reviewCard, allergy],
+      } as PrescriptionResponse),
+    );
+    component.signPrescription(rx('rx-reviewed', 'DRAFT'));
+    expect(toast.warning).not.toHaveBeenCalledWith(reviewCard.summary);
+    expect(toast.warning).toHaveBeenCalledWith(allergy.summary);
+    expect(component.signedDoseReview()?.cards).toEqual([reviewCard] as any);
+    fixture.detectChanges();
+    const panel = fixture.nativeElement.querySelector(
+      '[data-testid="signed-dose-review"]',
+    ) as HTMLElement;
+    expect(panel?.textContent).toContain('Synthetic Patient');
+    expect(panel?.textContent).toContain('Synthetic Medicine');
+    expect(panel?.textContent).not.toContain('rx-reviewed');
+    expect(panel?.textContent).toContain('Original dose warning');
+    expect(panel?.textContent).toContain('Original clinical limit and caveat');
+    expect(panel?.textContent).toContain('Reviewer');
+    expect(panel?.textContent).toContain('Documented reason');
+  });
+
+  it('keeps review-required warnings unchanged without signed review evidence, including urgent signing', () => {
+    const card = {
+      summary: 'Review still due',
+      detail: 'Full caveat',
+      indicator: 'warning',
+      reviewRequired: true,
+      source: { label: 'Dose check' },
+    };
+    prescriptionService.sign.and.returnValue(
+      of({
+        ...rx('rx-urgent', 'SIGNED'),
+        pediatricDoseReviewedAt: null,
+        cdsAdvisories: [card],
+      } as PrescriptionResponse),
+    );
+    component.signUrgently({ ...rx('rx-urgent', 'DRAFT'), pediatricDoseReviewedAt: '2026-01-01' });
+    expect(component.signedDoseReview()).toBeNull();
+    expect(toast.warning).toHaveBeenCalledWith('Review still due');
+  });
+
+  it('shows reviewed evidence without inventing a reviewer and retains hard-stop warnings', () => {
+    const card = {
+      summary: 'Manual review',
+      detail: 'Caveat',
+      indicator: 'warning',
+      reviewRequired: true,
+      source: { label: 'Dose' },
+    };
+    const stop = {
+      summary: 'Critical stop',
+      indicator: 'critical',
+      reviewRequired: true,
+      hardStop: true,
+      source: { label: 'Safety' },
+    };
+    prescriptionService.sign.and.returnValue(
+      of({
+        ...rx('rx-reviewed', 'SIGNED'),
+        pediatricDoseReviewedAt: '2026-12-12T10:00:00',
+        pediatricDoseReviewedByName: null,
+        cdsAdvisories: [card, stop],
+      } as PrescriptionResponse),
+    );
+    component.signPrescription(rx('rx-reviewed', 'DRAFT'));
+    expect(component.signedDoseReview()?.reviewedBy).toBeNull();
+    expect(toast.warning).toHaveBeenCalledWith('Critical stop');
+  });
+
+  it('does not show a signed review from a hospital scope that has been left', () => {
+    const response = new Subject<PrescriptionResponse>();
+    prescriptionService.sign.and.returnValue(response);
+    component.signPrescription(rx('rx-old', 'DRAFT'));
+    component.onScopeChange('hospital-b');
+    response.next({
+      ...rx('rx-old', 'SIGNED'),
+      pediatricDoseReviewedAt: '2026-12-12T10:00:00',
+      cdsAdvisories: [
+        {
+          summary: 'Old warning',
+          indicator: 'warning',
+          reviewRequired: true,
+          source: { label: 'Dose' },
+        },
+      ],
+    } as PrescriptionResponse);
+    expect(component.signedDoseReview()).toBeNull();
+    expect(toast.warning).not.toHaveBeenCalled();
   });
 
   it('QA D793 path re-verified: a signature with no advisory shows no warning', () => {

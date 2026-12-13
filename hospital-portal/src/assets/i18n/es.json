@@ -5124,6 +5124,8 @@
     "STAFF_COUNT_OTHER": "{{count}} miembros del personal"
   },
   "LAB_TEST_CONFIG": {
+    "QUALITATIVE_CHOICES": "Opciones de resultado cualitativo",
+    "QUALITATIVE_CHOICES_HINT": "Una opci\u00f3n por l\u00ednea. Los cambios se revisan con la definici\u00f3n de la prueba.",
     "PLATFORM_DEFINITION": "Común a todos los establecimientos",
     "APPROVAL_NEXT_STEP": "Continuar en la cola de aprobación del laboratorio",
     "COMPONENT_RANGES": "{{components}} componentes · {{ranges}} rangos",
@@ -5269,6 +5271,7 @@
     "RANGE_COUNT_OTHER": "{{count}} intervalos"
   },
   "LAB_RESULTS": {
+    "SELECT_QUALITATIVE_RESULT": "Seleccionar un resultado",
     "SAVE_CORRECTION": "Guardar corrección",
     "QUOTED_READ_BACK_VALUE": "«{{value}}»",
     "ALL_AGES": "Todas las edades",
@@ -9387,6 +9390,7 @@
     }
   },
   "PRESCRIPTIONS": {
+    "WITHDRAW_ONLY_NOTICE": "La retirada guarda solo el estado y el motivo; no se guardan los dem\u00e1s cambios.",
     "QUEUE_DIFFERENCE": "Este total agrupa las recetas firmadas y derivadas. La cola de dispensación usa otros criterios: incluye algunas solicitudes que requieren atención y excluye algunas órdenes de estancias finalizadas.",
     "WITHDRAWAL_REASON_NOT_RECORDED": "Motivo no registrado",
     "FREQUENCY_UNREADABLE": "Esta redacción no se puede programar: se pedirá a enfermería un motivo en cada dosis después de la primera. Mejor elija un horario de la lista o marque «Si es necesario (PRN)». Si no, confírmela.",
@@ -9625,6 +9629,10 @@
       "FAILED": "No se pudo confirmar su identidad. La receta no está firmada."
     },
     "DOSE_REVIEW": {
+      "SIGN_RECORDED": "Revisi\u00f3n de dosis registrada",
+      "SIGN_RECORDED_AT": "Revisi\u00f3n registrada el",
+      "SIGN_ORIGINAL_WARNING": "Advertencia cl\u00ednica original:",
+
       "DUE": "Se requiere revisión de dosis por un farmacéutico o un médico",
       "ACTION": "Registrar la revisión de dosis",
       "TITLE": "Registrar la revisión de dosis pediátrica",

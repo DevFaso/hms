@@ -36,6 +36,8 @@ export interface LabOrderResponse {
   labTestPointOfCare?: boolean;
   /** QA D645/D648: the test definition was deleted; labTestName is the "deleted test" label. */
   labTestDefinitionMissing?: boolean;
+  /** Optional newline-separated choices approved on this order's definition. */
+  labTestQualitativeChoices?: string | null;
   /** QA D1095: the test definition's unit, prefilled when a result is entered. */
   labTestUnit?: string | null;
   /** r63 D2312: the test's ranges (critical limits included), for the warning at entry. */
@@ -288,6 +290,7 @@ export interface LabTestDefinition {
   preparationInstructions: string | null;
   /** QA D834: the expected answer of a qualitative test ("Négatif"), which has no numeric range. */
   expectedResult?: string | null;
+  qualitativeChoices?: string | null;
   turnaroundTime: number | null;
   referenceRanges?: LabTestReferenceRange[];
   /** r63 (NFS panels): the panel's analytes; empty for a single-value test. */
@@ -535,6 +538,7 @@ export interface LabTestDefinitionRequest {
   preparationInstructions?: string;
   /** QA D834: the expected answer of a qualitative test. */
   expectedResult?: string;
+  qualitativeChoices?: string;
   turnaroundTime?: number;
   isActive?: boolean;
   assignmentId?: string;

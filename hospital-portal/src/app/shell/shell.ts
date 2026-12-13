@@ -1,3 +1,4 @@
+import { focusFell } from '../shared/a11y/focus-rescue';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { MinorReadOnlyBannerComponent } from '../patient-portal/minor-read-only-banner.component';
 import { HospitalNetworkWorkspaceComponent } from '../shared/hospital-network-workspace/hospital-network-workspace';
@@ -164,6 +165,7 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
   readonly translate = inject(TranslateService);
   private readonly confirmService = inject(ConfirmService);
   private readonly injector = inject(Injector);
+  private readonly shellHost = inject<ElementRef<HTMLElement>>(ElementRef);
   private notifSub?: Subscription;
   private readCountSub?: Subscription;
 
@@ -186,8 +188,26 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
    */
   readonly phoneDrawerOpen = computed(() => this.phoneViewport() && !this.sidebarCollapsed());
   private readonly phoneQuery = globalThis.matchMedia?.(MOBILE_SIDEBAR_QUERY);
-  private readonly onPhoneQueryChange = (event: MediaQueryListEvent): void =>
+  private readonly onPhoneQueryChange = (event: MediaQueryListEvent): void => {
+    // A desktop sidebar is normally expanded; it must not become an open
+    // modal drawer over an in-progress workflow when the viewport shrinks.
+    const host = this.shellHost.nativeElement;
+    const focused = document.activeElement;
+    const wasInSidebar =
+      event.matches && !!focused && !!host.querySelector('.sidebar')?.contains(focused);
+    if (event.matches) this.sidebarCollapsed.set(true);
     this.phoneViewport.set(event.matches);
+    if (wasInSidebar) {
+      afterNextRender(
+        () => {
+          if (this.phoneViewport() && (document.activeElement === focused || focusFell())) {
+            host.querySelector<HTMLElement>('.mobile-toggle')?.focus();
+          }
+        },
+        { injector: this.injector },
+      );
+    }
+  };
   readonly sidebarMinWidth = 240;
   readonly sidebarMaxWidth = 420;
   readonly sidebarWidth = signal(this.savedSidebarWidth());

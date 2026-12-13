@@ -941,21 +941,42 @@
           <div class="form-row">
             <div class="field">
               <label for="lr-resultValue">{{ 'LAB_RESULTS.VALUE' | translate }} *</label>
-              <input
-                id="lr-resultValue"
-                type="text"
-                maxlength="2048"
-                [(ngModel)]="form.resultValue"
-                [placeholder]="'LAB_RESULTS.VALUE_PLACEHOLDER' | translate"
-                required
-                [attr.aria-describedby]="
-                  singleValueCritical()
-                    ? 'lr-resultValue-critical'
-                    : valueHasComparator()
-                      ? 'lr-resultValue-hint'
-                      : null
-                "
-              />
+              @if (qualitativeChoices().length > 0) {
+                <select
+                  id="lr-resultValue"
+                  [(ngModel)]="form.resultValue"
+                  required
+                  data-testid="qualitative-result-choices"
+                >
+                  <option value="">
+                    {{ 'LAB_RESULTS.SELECT_QUALITATIVE_RESULT' | translate }}
+                  </option>
+                  @if (form.resultValue && !qualitativeChoices().includes(form.resultValue)) {
+                    <option [value]="form.resultValue">
+                      {{ form.resultValue | labValue: form.resultUnit }}
+                    </option>
+                  }
+                  @for (choice of qualitativeChoices(); track choice) {
+                    <option [value]="choice">{{ choice }}</option>
+                  }
+                </select>
+              } @else {
+                <input
+                  id="lr-resultValue"
+                  type="text"
+                  maxlength="2048"
+                  [(ngModel)]="form.resultValue"
+                  [placeholder]="'LAB_RESULTS.VALUE_PLACEHOLDER' | translate"
+                  required
+                  [attr.aria-describedby]="
+                    singleValueCritical()
+                      ? 'lr-resultValue-critical'
+                      : valueHasComparator()
+                        ? 'lr-resultValue-hint'
+                        : null
+                  "
+                />
+              }
               @if (singleValueCritical(); as verdict) {
                 <!-- r63 D2312: the value is beyond the test's critical limits -->
                 <small

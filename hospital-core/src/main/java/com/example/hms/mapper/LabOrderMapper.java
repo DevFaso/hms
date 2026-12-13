@@ -76,6 +76,7 @@ public class LabOrderMapper {
         .performingHospitalName(performingHospital != null ? performingHospital.getName() : null)
         .labTestName(labTestName)
         .labTestDefinitionMissing(definitionMissing)
+            .labTestQualitativeChoices(labTestDefinition != null ? labTestDefinition.getQualitativeChoices() : null)
             .labTestCode(labTestDefinition != null ? labTestDefinition.getTestCode() : null)
             .labTestCulture(labTestDefinition != null && labTestDefinition.isCulture())
             .labTestPointOfCare(labTestDefinition != null && labTestDefinition.isPointOfCare()
