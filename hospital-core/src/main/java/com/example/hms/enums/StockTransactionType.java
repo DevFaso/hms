@@ -34,5 +34,13 @@ public enum StockTransactionType {
      * a receipt or a consumption. Written only by the pack-size conversion, never through the manual movement
      * form. Rows written before this type are ADJUSTMENT rows {@code PackConversionMovement} recognises.
      */
-    CONVERSION
+    CONVERSION,
+    /**
+     * QA R97-28: the part of a controlled dose's draw that was discarded at the bedside (half an ampoule
+     * given, the other half discarded), witnessed. No stock moves: the units left the pharmacy when they
+     * were handed over, so the ledger's balance stays the stock. {@code referenceId} is the administration.
+     * Written only by the dose itself ({@code ControlledAdministrationWaste}), never through the manual
+     * movement form.
+     */
+    ADMINISTRATION_WASTE
 }

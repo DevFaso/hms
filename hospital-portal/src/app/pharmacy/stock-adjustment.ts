@@ -86,7 +86,9 @@ type TxType =
   // QA D2681 (r82): a nurse's draw from a ward store.
   | 'WARD_DRAW'
   // QA R97-35: a pack conversion (no stock moves; never typed on this form).
-  | 'CONVERSION';
+  | 'CONVERSION'
+  // QA R97-28: the discarded remainder of a controlled dose (no stock moves; written by the dose).
+  | 'ADMINISTRATION_WASTE';
 
 const ADJUSTMENT_REASON_CODES = [
   'DAMAGE',
@@ -220,6 +222,7 @@ export class StockAdjustmentComponent implements OnInit {
     'DESTRUCTION',
     'WARD_DRAW',
     'CONVERSION',
+    'ADMINISTRATION_WASTE',
   ];
   /**
    * D82: the types this form may record. A dispense leaves stock through the
@@ -1104,6 +1107,12 @@ export class StockAdjustmentComponent implements OnInit {
     if (m) return t('LEDGER_REASON_RECEIPT_LOT', { lot: m[1] });
     if (/^RECEIPT$/i.test(reason)) return t('LEDGER_REASON_RECEIPT');
     if (/^Dispense for prescription\b/i.test(reason)) return t('LEDGER_REASON_DISPENSE');
+    // QA R97-28: the discarded remainder of a controlled dose (ControlledAdministrationWaste.REASON_PREFIX).
+    m =
+      /^Administration waste for prescription [0-9a-f-]{36}: drawn ([0-9.]+), given ([0-9.]+)$/i.exec(
+        reason,
+      );
+    if (m) return t('LEDGER_REASON_ADMINISTRATION_WASTE', { drawn: m[1], given: m[2] });
     // QA D2681 (r82): a nurse's draw from a ward store (WardStockService.REASON_PREFIX).
     m = /^Ward draw: (.*)$/s.exec(reason);
     if (m) {

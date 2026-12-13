@@ -177,12 +177,45 @@ class ControlledWitnessConfirmationTest {
     @Test
     @DisplayName("confirmed means: this witness, this performer, this hospital, not yet expired")
     void isConfirmedAsksForAllThree() {
-        when(confirmations.existsByWitnessUserIdAndPerformedByUserIdAndHospitalIdAndExpiresAtAfter(
-            eq(witness.getId()), eq(performer.getId()), eq(hospitalId), any(LocalDateTime.class))).thenReturn(true);
+        when(confirmations.existsByWitnessUserIdAndPerformedByUserIdAndHospitalIdAndPurposeAndExpiresAtAfter(
+            eq(witness.getId()), eq(performer.getId()), eq(hospitalId),
+            eq(com.example.hms.enums.WitnessConfirmationPurpose.STOCK_MOVEMENT), any(LocalDateTime.class)))
+            .thenReturn(true);
 
         assertThat(confirmation.isConfirmed(witness.getId(), performer.getId(), hospitalId)).isTrue();
         assertThat(confirmation.isConfirmed(witness.getId(), UUID.randomUUID(), hospitalId)).isFalse();
         assertThat(confirmation.isConfirmed(witness.getId(), performer.getId(), UUID.randomUUID())).isFalse();
         assertThat(confirmation.isConfirmed(witness.getId(), null, hospitalId)).isFalse();
+    }
+
+    @Test
+    @DisplayName("V676: a confirmation given for a stock movement never stands for a dose, nor the reverse")
+    void aConfirmationAnswersOnlyItsOwnPurpose() {
+        when(confirmations.existsByWitnessUserIdAndPerformedByUserIdAndHospitalIdAndPurposeAndExpiresAtAfter(
+            eq(witness.getId()), eq(performer.getId()), eq(hospitalId),
+            eq(com.example.hms.enums.WitnessConfirmationPurpose.STOCK_MOVEMENT), any(LocalDateTime.class)))
+            .thenReturn(true);
+        assertThat(confirmation.isConfirmed(witness.getId(), performer.getId(), hospitalId)).isTrue();
+        assertThat(confirmation.isConfirmedForAdministration(witness.getId(), performer.getId(), hospitalId)).isFalse();
+
+        org.mockito.Mockito.reset(confirmations);
+        when(confirmations.existsByWitnessUserIdAndPerformedByUserIdAndHospitalIdAndPurposeAndExpiresAtAfter(
+            eq(witness.getId()), eq(performer.getId()), eq(hospitalId),
+            eq(com.example.hms.enums.WitnessConfirmationPurpose.ADMINISTRATION), any(LocalDateTime.class)))
+            .thenReturn(true);
+        assertThat(confirmation.isConfirmedForAdministration(witness.getId(), performer.getId(), hospitalId)).isTrue();
+        assertThat(confirmation.isConfirmed(witness.getId(), performer.getId(), hospitalId)).isFalse();
+        assertThat(confirmation.isConfirmedForAdministration(witness.getId(), null, hospitalId)).isFalse();
+    }
+
+    @Test
+    @DisplayName("V676: each confirmation is kept with the purpose it was given for")
+    void theConfirmationKeepsItsPurpose() {
+        when(passwordEncoder.matches("s3cret", "{bcrypt}witness-hash")).thenReturn(true);
+
+        assertThat(confirmation.confirm(witness, performer, hospitalId, "s3cret").getPurpose())
+            .isEqualTo(com.example.hms.enums.WitnessConfirmationPurpose.STOCK_MOVEMENT);
+        assertThat(confirmation.confirmForAdministration(witness, performer, hospitalId, "s3cret").getPurpose())
+            .isEqualTo(com.example.hms.enums.WitnessConfirmationPurpose.ADMINISTRATION);
     }
 }

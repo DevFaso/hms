@@ -16,5 +16,7 @@ public record ControlledRegisterDTO(
         LocalDate from,
         LocalDate to,
         boolean truncated,
-        List<ControlledRegisterDrugDTO> drugs) {
+        List<ControlledRegisterDrugDTO> drugs,
+        /** QA R97-28: discarded at administration at this hospital in the period, with no lot attributed. */
+        List<ControlledRegisterUnattributedWasteDTO> unattributedWaste) {
 }

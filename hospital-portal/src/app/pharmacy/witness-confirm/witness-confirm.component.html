@@ -60,7 +60,9 @@
           }}
         </button>
       </div>
-      <small class="field-hint">{{ 'PHARMACY.WITNESS_CONFIRM_HINT' | translate }}</small>
+      <small class="field-hint">{{
+        (bedside() ? 'NURSE.WITNESS.CONFIRM_HINT' : 'PHARMACY.WITNESS_CONFIRM_HINT') | translate
+      }}</small>
     }
   </div>
 }

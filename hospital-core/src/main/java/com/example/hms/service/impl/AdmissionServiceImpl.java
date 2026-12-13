@@ -267,6 +267,10 @@ public class AdmissionServiceImpl implements AdmissionService {
         stayEncounters.openStayEncounter(admission);
         // QA D712: the emergency visit / same-day consultation ends with the admission.
         encounterAutoCompletion.completeVisitsThatLedToAdmission(admission);
+        // QA R97-38: her active labour episode here, opened before this admission, now names this stay.
+        if (laborService != null && com.example.hms.service.maternity.LabourStayLink.isLabourStay(admission)) {
+            laborService.linkActiveEpisodeToStay(patient.getId(), hospital.getId(), admission.getId());
+        }
         // r53 (provisional, pending approval): a minor's labour admission opens a safeguarding review after the
         // commit. It never blocks or delays this admission.
         if (admission.getAdmissionType() == AdmissionType.LABOR_DELIVERY && minorLabourSafeguarding != null) {
@@ -274,6 +278,14 @@ public class AdmissionServiceImpl implements AdmissionService {
                 com.example.hms.model.safeguarding.SafeguardingReview.SOURCE_ADMISSION, admission.getId(), callerId);
         }
         return admissionMapper.toResponseDTO(admission);
+    }
+
+    /** QA R97-38: the labour service writes the episode's stay (setter-injected, lazily: no cycle at start). */
+    private com.example.hms.service.LaborService laborService;
+
+    @Autowired
+    void setLaborService(@Lazy com.example.hms.service.LaborService laborService) {
+        this.laborService = laborService;
     }
 
     /** r53: the safeguarding screen of a labour admission (setter-injected, like the audit service below). */

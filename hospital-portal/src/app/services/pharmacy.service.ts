@@ -479,6 +479,28 @@ export interface ControlledRegister {
   to: string;
   truncated: boolean;
   drugs: ControlledRegisterDrug[];
+  /** QA R97-28: discarded at administration at this hospital in the period, with no lot attributed. */
+  unattributedWaste?: ControlledRegisterUnattributedWaste[];
+}
+
+/**
+ * QA R97-28: a quantity of a controlled drug discarded at administration that no lot could be attributed
+ * to. Read from the administration; it names no lot and moves no balance.
+ */
+export interface ControlledRegisterUnattributedWaste {
+  administrationId: string;
+  occurredAt?: string;
+  medicationName?: string;
+  unit?: string;
+  quantityDrawn?: number | null;
+  quantityGiven?: number | null;
+  quantityDiscarded?: number | null;
+  patientId?: string;
+  patientName?: string;
+  /** Her record number at the pharmacy's hospital. */
+  patientMrn?: string;
+  administeredBy?: string;
+  witnessedBy?: string;
 }
 
 /**

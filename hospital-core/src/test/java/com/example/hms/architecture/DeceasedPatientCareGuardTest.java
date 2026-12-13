@@ -167,6 +167,7 @@ class DeceasedPatientCareGuardTest {
         MtmReview#update | an existing review, late documentation
         NurseTask#completeHandoff,completeNursingTask,markInboxRead | closes work
         NurseTask#createCareNote | notes about care before the death, with their real time
+        NurseTask#confirmAdministrationWitness | a colleague confirms their presence; no patient is named, the dose itself is refused
         ObgynReferral#acknowledgeReferral,completeReferral,cancelReferral,addMessage | closes or follows a referral made before the death
         Patient#createPatientByReceptionist,updatePatient,setChartRestriction,patchPatient,deletePatient | the patient record itself, not care
         Patient#getDoctorRecord,getDoctorTimeline | reads over POST

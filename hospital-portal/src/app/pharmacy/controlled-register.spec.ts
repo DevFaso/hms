@@ -88,6 +88,55 @@ describe('ControlledRegisterComponent (QA D967)', () => {
     expect(component.from <= component.to).toBeTrue();
   });
 
+  /** QA R97-28: what was discarded at administration with no lot attributed is listed, never missing. */
+  it('lists a quantity discarded at administration that no lot could be attributed to', () => {
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-testid="register-unattributed-waste"]')).toBeNull();
+
+    svc.getControlledRegister.and.returnValue(
+      of({
+        data: {
+          ...register,
+          unattributedWaste: [
+            {
+              administrationId: 'mar-1',
+              occurredAt: '2026-10-27T10:00:00',
+              medicationName: 'Morphine',
+              unit: 'ampoule',
+              quantityDrawn: 1,
+              quantityGiven: 0.5,
+              quantityDiscarded: 0.5,
+              patientId: 'p-1',
+              patientName: 'Awa Sanou',
+              patientMrn: 'MRN-42',
+              administeredBy: 'Fanta Diallo',
+              witnessedBy: 'Paul Zongo',
+            },
+          ],
+        },
+      }) as never,
+    );
+    component.load();
+    fixture.detectChanges();
+
+    const section = host.querySelector(
+      '[data-testid="register-unattributed-waste"]',
+    ) as HTMLElement;
+    expect(section).not.toBeNull();
+    const cells = Array.from(section.querySelectorAll('tbody td')).map((td) =>
+      (td.textContent ?? '').replace(/\s+/g, ' ').trim(),
+    );
+    expect(cells.slice(1)).toEqual([
+      'Morphine (ampoule)',
+      '1',
+      '0.5',
+      '0.5',
+      'Awa Sanou (MRN-42)',
+      'Fanta Diallo',
+      'Paul Zongo',
+    ]);
+  });
+
   it('offers only the controlled drugs in the drug filter', () => {
     expect(component.controlledItems().map((i) => i.id)).toEqual(['inv-mor']);
   });

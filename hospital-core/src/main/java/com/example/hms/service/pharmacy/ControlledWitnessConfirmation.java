@@ -2,6 +2,7 @@ package com.example.hms.service.pharmacy;
 
 import com.example.hms.enums.AuditEventType;
 import com.example.hms.enums.AuditStatus;
+import com.example.hms.enums.WitnessConfirmationPurpose;
 import com.example.hms.exception.FieldBusinessException;
 import com.example.hms.exception.MfaStepUpRefusedException;
 import com.example.hms.model.User;
@@ -84,13 +85,28 @@ public class ControlledWitnessConfirmation {
         return holdsLocalPassword(witness) ? METHOD_PASSWORD : METHOD_UNAVAILABLE;
     }
 
-    /** Has this witness confirmed for this performer at this hospital, and is the confirmation still good? */
+    /**
+     * Has this witness confirmed, for a movement of stock, for this performer at this hospital, and is the
+     * confirmation still good? A confirmation given at the bedside for a dose is not one (V676).
+     */
     public boolean isConfirmed(UUID witnessId, UUID performerId, UUID hospitalId) {
+        return standsFor(WitnessConfirmationPurpose.STOCK_MOVEMENT, witnessId, performerId, hospitalId);
+    }
+
+    /**
+     * QA R97-28: the same question for a controlled dose at the bedside. A confirmation given for a movement
+     * of stock is not one.
+     */
+    public boolean isConfirmedForAdministration(UUID witnessId, UUID performerId, UUID hospitalId) {
+        return standsFor(WitnessConfirmationPurpose.ADMINISTRATION, witnessId, performerId, hospitalId);
+    }
+
+    private boolean standsFor(WitnessConfirmationPurpose purpose, UUID witnessId, UUID performerId, UUID hospitalId) {
         if (witnessId == null || performerId == null || hospitalId == null) {
             return false;
         }
-        return confirmationRepository.existsByWitnessUserIdAndPerformedByUserIdAndHospitalIdAndExpiresAtAfter(
-            witnessId, performerId, hospitalId, LocalDateTime.now());
+        return confirmationRepository.existsByWitnessUserIdAndPerformedByUserIdAndHospitalIdAndPurposeAndExpiresAtAfter(
+            witnessId, performerId, hospitalId, purpose, LocalDateTime.now());
     }
 
     /**
@@ -103,6 +119,21 @@ public class ControlledWitnessConfirmation {
      *         cannot be given; audited
      */
     public StockWitnessConfirmation confirm(User witness, User performer, UUID hospitalId, String secret) {
+        return confirmFor(WitnessConfirmationPurpose.STOCK_MOVEMENT, witness, performer, hospitalId, secret);
+    }
+
+    /**
+     * QA R97-28: the witness's own confirmation for the controlled doses {@code performer} gives at
+     * {@code hospitalId} in the next {@link #VALIDITY}: the same factor, lockout and audit as {@link #confirm},
+     * kept for that purpose only.
+     */
+    public StockWitnessConfirmation confirmForAdministration(User witness, User performer, UUID hospitalId,
+                                                             String secret) {
+        return confirmFor(WitnessConfirmationPurpose.ADMINISTRATION, witness, performer, hospitalId, secret);
+    }
+
+    private StockWitnessConfirmation confirmFor(WitnessConfirmationPurpose purpose, User witness, User performer,
+                                                UUID hospitalId, String secret) {
         // Support acting as a pharmacist never has a colleague's secret typed for them.
         if (com.example.hms.security.context.ImpersonationContextHolder.isImpersonating()) {
             throw refused(witness, performer, hospitalId, null, "IMPERSONATION", "witnessConfirmation.impersonation");
@@ -125,6 +156,7 @@ public class ControlledWitnessConfirmation {
             .performedByUserId(performer.getId())
             .hospitalId(hospitalId)
             .method(method)
+            .purpose(purpose)
             .confirmedAt(now)
             .expiresAt(now.plus(VALIDITY))
             .build());

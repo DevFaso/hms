@@ -140,7 +140,7 @@ public class EncounterCheckoutChargeListener {
         // One visit invoice per visit: the copay is folded into it when it is issued.
         boolean alreadyBilled = invoiceRepository
             .findByEncounter_IdAndStatusNot(encounter.getId(), InvoiceStatus.CANCELLED).stream()
-            .anyMatch(existing -> !existing.isCheckInCopay());
+            .anyMatch(existing -> !existing.isBesideTheVisitInvoice());
         if (alreadyBilled) {
             log.info("Visit {} already has an invoice; checkout did not open another", encounter.getId());
             return Optional.empty();

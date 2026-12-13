@@ -61,4 +61,11 @@ public class StockWitnessConfirmation extends BaseEntity {
     /** After this the witness confirms again. */
     @Column(name = "expires_at", nullable = false)
     private LocalDateTime expiresAt;
+
+    /** What it was given for (V676); it answers no other question. Existing rows: a stock movement. */
+    @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
+    @Column(name = "purpose", length = 32)
+    @Builder.Default
+    private com.example.hms.enums.WitnessConfirmationPurpose purpose =
+        com.example.hms.enums.WitnessConfirmationPurpose.STOCK_MOVEMENT;
 }

@@ -6292,7 +6292,13 @@
       "HINT": "Controlled drug: a second nurse, midwife or doctor of this hospital witnesses the dose.",
       "NONE": "No other active clinician in this hospital can witness the dose.",
       "LOAD_FAILED": "The list of witnesses could not be loaded.",
-      "REQUIRED": "Choose the witness of this controlled dose."
+      "REQUIRED": "Choose the witness of this controlled dose.",
+      "CONFIRM_HINT": "The witness types it themselves, here. Without their confirmation, the dose is not recorded.",
+      "CONFIRM_REQUIRED": "The witness must confirm: they enter their own password or authenticator code under their name.",
+      "DRAWN_LABEL": "Quantity drawn (ampoules, tablets…)",
+      "WASTE_LABEL": "Quantity discarded",
+      "WASTE_HINT": "Optional. In the unit the pharmacy handed over: for half an ampoule given, enter 1 drawn and 0.5 discarded. The discarded part is recorded with the witness and shown on the controlled-drug register.",
+      "QUANTITY_INVALID": "Enter a number, for example 1 or 0.5."
     },
     "PAIN_SCORE": "Pain (0-10)",
     "MAR_REASON_LABEL": "Reason",
@@ -8889,7 +8895,8 @@
         "QUARANTINE": "Quarantine",
         "WARD_DRAW": "Ward draw",
         "DESTRUCTION": "Destruction",
-        "CONVERSION": "Pack conversion"
+        "CONVERSION": "Pack conversion",
+        "ADMINISTRATION_WASTE": "Discarded at administration"
       },
       "INVOICE_ITEM_CATEGORY": {
         "SERVICE": "Service",
@@ -11963,6 +11970,12 @@
     "REGISTER_LOAD_FAILED": "The register could not be loaded.",
     "REGISTER_NO_DRUGS": "This pharmacy keeps no controlled drug.",
     "REGISTER_NO_MOVEMENT": "No movement in this period.",
+    "REGISTER_UNATTRIBUTED_TITLE": "Discarded at administration, no lot attributed",
+    "REGISTER_UNATTRIBUTED_HINT": "Quantities discarded on the ward for which no single lot could be identified (no fill here, or fills from several lots). They move no balance; reconcile them with the ward.",
+    "REGISTER_COL_DRAWN": "Drawn",
+    "REGISTER_COL_GIVEN": "Given",
+    "REGISTER_COL_DISCARDED": "Discarded",
+    "REGISTER_COL_GIVEN_BY": "Given by",
     "REGISTER_ON_SHELF": "On the shelf now",
     "REGISTER_OPENING": "Opening balance",
     "REGISTER_FILE_STEM": "controlled-drug-register",
@@ -12053,6 +12066,7 @@
     "LEDGER_REASON_RECEIPT_LOT": "Goods receipt: lot {{lot}}",
     "LEDGER_REASON_RECEIPT": "Goods receipt",
     "LEDGER_REASON_DISPENSE": "Dispensed for a prescription",
+    "LEDGER_REASON_ADMINISTRATION_WASTE": "Discarded at administration (drawn {{drawn}}, given {{given}})",
     "LEDGER_REASON_DISPENSE_CANCELLED": "Dispense cancelled: units taken back",
     "LEDGER_REASON_PREPARED_CANCELLED": "Prepared fill cancelled: stock put back",
     "LEDGER_REASON_RETURN": "Return, ref. {{ref}}",
@@ -16208,6 +16222,8 @@
     "UNIT": "Enter the unit (tablets, ml…).",
     "VERIFY_FIELDS": "Fill in the patient, medication, dose and route first.",
     "VERIFY_FIRST": "Verify the five rights first.",
+    "WITNESS_CONFIRM": "The witness must confirm themselves (their password or authenticator code).",
+    "WITNESS_QUANTITY": "the quantity drawn or discarded is not a number",
     "WITNESS": "Choose the witness (a second clinician of this hospital)."
   },
   "INLINE_FORM": {

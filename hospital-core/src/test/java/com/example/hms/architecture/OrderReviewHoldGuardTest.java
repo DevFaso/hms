@@ -78,6 +78,7 @@ class OrderReviewHoldGuardTest {
         Dispense#searchWorkQueue | a read over POST: the queue's typed search term travels in the body (QA D2319)
         Dispense#cancelReady,cancelDispense | hands stock back
         NurseTask#createHandoff,completeHandoff,captureVitals,createNursingTask,completeNursingTask,markInboxRead,createCareNote | no order
+        NurseTask#confirmAdministrationWitness | a witness's confirmation names no order; the dose is gated
         Transfusion#createRequest | a new order written after the dispute follows the normal workflow
         Transfusion#recordBloodGroup,recordCrossmatch | a laboratory result, which must always be written; issue and start are refused
         Transfusion#receiveUnit,discardUnit,recordUnitReturn | blood bank stock (recordUnitReturn: QA D4178, an issued bag coming back to the laboratory; nothing leaves on it)

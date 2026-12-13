@@ -1617,7 +1617,12 @@
       <!-- QA D922 (decision 2026-10-28): a controlled drug is given with a
            second clinician of this hospital as witness. -->
       @if (promptNeedsWitness()) {
-        <app-witness-picker inputId="mar-witness" (witnessChange)="witnessUserId.set($event)" />
+        <app-witness-picker
+          inputId="mar-witness"
+          (witnessChange)="witnessUserId.set($event)"
+          (confirmedChange)="witnessConfirmed.set($event)"
+          (wasteChange)="doseWaste.set($event)"
+        />
       }
       <div class="modal-actions">
         <button class="modal-btn modal-cancel" (click)="cancelHoldRefuse()">
@@ -1626,8 +1631,17 @@
         <button
           class="modal-btn modal-confirm"
           (click)="confirmHoldRefuse()"
-          [appSubmitGuard]="!reasonText().trim() || (promptNeedsWitness() && !witnessUserId())"
-          [submitGuardFields]="['mar-reason-input', 'mar-witness']"
+          [appSubmitGuard]="
+            !reasonText().trim() ||
+            (promptNeedsWitness() && (!witnessUserId() || !witnessConfirmed() || wasteNotANumber()))
+          "
+          [submitGuardFields]="[
+            'mar-reason-input',
+            'mar-witness',
+            'mar-witness-secret',
+            'mar-witness-drawn',
+            'mar-witness-waste',
+          ]"
         >
           {{ 'NURSE.CONFIRM' | translate }}
           {{ reasonActionLabelKey() | translate }}

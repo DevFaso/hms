@@ -850,19 +850,51 @@ class LaborServiceImplTest {
         assertThat(response.getNewborns()).containsExactly(baby);
     }
 
+    /** QA R97-38: a labour admission names itself on her active episode that has no stay, under the patient lock. */
+    @Test
+    void aLabourAdmissionIsLinkedToHerActiveEpisodeOnceAndNeverReplaced() {
+        UUID atHospital = UUID.randomUUID();
+        UUID stay = UUID.randomUUID();
+        LaborEpisode active = new LaborEpisode();
+        when(episodeRepository.findFirstByPatient_IdAndHospital_IdAndStatusOrderByAdmittedAtDesc(
+            patientId, atHospital, LaborStatus.ACTIVE)).thenReturn(java.util.Optional.of(active));
+
+        service.linkActiveEpisodeToStay(patientId, atHospital, stay);
+
+        assertThat(active.getAdmissionId()).isEqualTo(stay);
+        verify(patientRepository).lockByIdUnscoped(patientId);
+
+        service.linkActiveEpisodeToStay(patientId, atHospital, UUID.randomUUID());
+        assertThat(active.getAdmissionId()).isEqualTo(stay);
+    }
+
+    /** QA R97-38: the charge is posted with the stay the episode names. */
+    @Test
+    void recordDeliveryPostsTheChargeWithTheEpisodesStay() {
+        UUID stay = UUID.randomUUID();
+        episode.setAdmissionId(stay);
+
+        service.recordDelivery(patientId, episodeId, recorderUserId, deliveryRequest());
+
+        verify(deliveryChargeService).chargeDelivery(org.mockito.ArgumentMatchers.any(),
+            org.mockito.ArgumentMatchers.eq(recorderUserId), org.mockito.ArgumentMatchers.eq(stay));
+    }
+
     /** QA D516: recording a birth posts its charge, filed by the recorder. */
     @Test
     void recordDeliveryPostsTheDeliveryCharge() {
         service.recordDelivery(patientId, episodeId, recorderUserId, deliveryRequest());
 
         verify(deliveryChargeService).chargeDelivery(
-            org.mockito.ArgumentMatchers.argThat(d -> d.getPatient() == patient), org.mockito.ArgumentMatchers.eq(recorderUserId));
+            org.mockito.ArgumentMatchers.argThat(d -> d.getPatient() == patient), org.mockito.ArgumentMatchers.eq(recorderUserId),
+            org.mockito.ArgumentMatchers.isNull());
     }
 
     /** QA D516: a charge that cannot be posted never undoes the clinical record. */
     @Test
     void recordDeliveryKeepsTheBirthWhenTheChargeFails() {
-        when(deliveryChargeService.chargeDelivery(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+        when(deliveryChargeService.chargeDelivery(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any()))
             .thenThrow(new IllegalStateException("boom"));
 
         service.recordDelivery(patientId, episodeId, recorderUserId, deliveryRequest());
@@ -877,7 +909,8 @@ class LaborServiceImplTest {
      */
     @Test
     void recordDeliveryPostsTheChargeOnlyAfterCommitAndSurvivesItsFailure() {
-        when(deliveryChargeService.chargeDelivery(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+        when(deliveryChargeService.chargeDelivery(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any()))
             .thenThrow(new org.springframework.dao.DataIntegrityViolationException("invoice save failed"));
         org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
         try {
@@ -890,7 +923,8 @@ class LaborServiceImplTest {
                     .forEach(org.springframework.transaction.support.TransactionSynchronization::afterCommit))
                 .doesNotThrowAnyException();
             verify(deliveryChargeService).chargeDelivery(
-                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(recorderUserId));
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(recorderUserId),
+                org.mockito.ArgumentMatchers.isNull());
             assertThat(episode.getStatus()).isEqualTo(LaborStatus.DELIVERED);
         } finally {
             org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
@@ -3205,5 +3239,33 @@ class LaborServiceImplTest {
         assertThatThrownBy(() -> service.getActiveEpisodesAt(null))
             .isInstanceOf(BusinessException.class);
         verify(episodeRepository, never()).findByHospital_IdAndStatusOrderByAdmittedAtDesc(any(), any());
+    }
+
+    /** QA R97-38, admission then episode: the episode opened while she is in her one labour stay names it. */
+    @Test
+    void anEpisodeOpenedDuringHerLabourStayIsSavedWithThatStay() {
+        when(patientRepository.findById(patientId)).thenReturn(Optional.of(patient));
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+        when(episodeRepository.existsByPatient_IdAndHospital_IdAndStatus(patientId, hospitalId, LaborStatus.ACTIVE))
+            .thenReturn(false);
+        MaternalHistory history = new MaternalHistory();
+        history.setGravida(3);
+        history.setPara(2);
+        history.setEstimatedDueDate(LocalDate.now().plusWeeks(2));
+        when(maternalHistoryRepository.findFirstByPatient_IdAndHospital_IdInOrderByVersionNumberDescRecordedDateDesc(
+            eq(patientId), any())).thenReturn(Optional.of(history));
+        UUID stay = UUID.randomUUID();
+        com.example.hms.service.maternity.LabourStayLink stays =
+            org.mockito.Mockito.mock(com.example.hms.service.maternity.LabourStayLink.class);
+        when(stays.openLabourStayOf(patientId, hospitalId)).thenReturn(Optional.of(stay));
+        service.setLabourStayLink(stays);
+        LaborEpisodeRequestDTO request = LaborEpisodeRequestDTO.builder().hospitalId(hospitalId)
+            .laborOnsetAt(java.time.LocalDateTime.now().minusHours(2)).build();
+
+        service.startEpisode(patientId, recorderUserId, request);
+
+        ArgumentCaptor<LaborEpisode> saved = ArgumentCaptor.forClass(LaborEpisode.class);
+        verify(episodeRepository).save(saved.capture());
+        assertThat(saved.getValue().getAdmissionId()).isEqualTo(stay);
     }
 }

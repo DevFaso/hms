@@ -40,6 +40,7 @@ class DeliveryChargeServiceTest {
     @Mock private UserRoleHospitalAssignmentRepository assignmentRepository;
     @Mock private InvoiceNumberAllocator invoiceNumberAllocator;
     @Mock private com.example.hms.service.billing.TariffResolver tariffResolver;
+    @Mock private com.example.hms.service.maternity.LabourStayLink labourStayLink;
     @InjectMocks private DeliveryChargeService service;
 
     private final UUID recorderId = UUID.randomUUID();
@@ -81,7 +82,7 @@ class DeliveryChargeServiceTest {
         when(treatmentRepository.findByHospital_Id(hospital.getId())).thenReturn(List.of(
             service("Accouchement voie basse", "25000"), service("Césarienne", "150000"), service("Consultation", "2000")));
 
-        BillingInvoice invoice = service.chargeDelivery(delivery, recorderId).orElseThrow();
+        BillingInvoice invoice = service.chargeDelivery(delivery, recorderId, null).orElseThrow();
 
         assertThat(invoice.getStatus()).isEqualTo(InvoiceStatus.DRAFT);
         assertThat(invoice.getPatient()).isSameAs(delivery.getPatient());
@@ -101,7 +102,7 @@ class DeliveryChargeServiceTest {
         when(treatmentRepository.findByHospital_Id(hospital.getId())).thenReturn(List.of(
             service("Accouchement voie basse", "25000"), service("Césarienne", "150000")));
 
-        BillingInvoice invoice = service.chargeDelivery(delivery, recorderId).orElseThrow();
+        BillingInvoice invoice = service.chargeDelivery(delivery, recorderId, null).orElseThrow();
 
         assertThat(invoice.getTotalAmount()).isEqualByComparingTo("150000");
     }
@@ -111,7 +112,7 @@ class DeliveryChargeServiceTest {
         recorderWorksHere();
         when(treatmentRepository.findByHospital_Id(hospital.getId())).thenReturn(List.of());
 
-        BillingInvoice invoice = service.chargeDelivery(delivery, recorderId).orElseThrow();
+        BillingInvoice invoice = service.chargeDelivery(delivery, recorderId, null).orElseThrow();
 
         assertThat(invoice.getStatus()).isEqualTo(InvoiceStatus.DRAFT);
         assertThat(invoice.getInvoiceItems()).hasSize(1);
@@ -132,7 +133,7 @@ class DeliveryChargeServiceTest {
             delivery.setBirthDateTime(java.time.LocalDateTime.of(2026, 10, 23, 11, 40));
             when(treatmentRepository.findByHospital_Id(hospital.getId())).thenReturn(List.of());
 
-            BillingInvoice invoice = service.chargeDelivery(delivery, recorderId).orElseThrow();
+            BillingInvoice invoice = service.chargeDelivery(delivery, recorderId, null).orElseThrow();
 
             assertThat(invoice.getNotes()).contains("Accouchement (voie basse)").contains("23 oct. 2026")
                 .as("QA D1710 class: the day written the French way, never ISO").doesNotContain("2026-10-23")
@@ -158,7 +159,7 @@ class DeliveryChargeServiceTest {
             delivery.setBirthDateTime(java.time.LocalDateTime.of(2026, 10, 23, 11, 40));
             when(treatmentRepository.findByHospital_Id(hospital.getId())).thenReturn(List.of());
 
-            BillingInvoice invoice = service.chargeDelivery(delivery, recorderId).orElseThrow();
+            BillingInvoice invoice = service.chargeDelivery(delivery, recorderId, null).orElseThrow();
 
             assertThat(invoice.getNotes()).startsWith("Frais de naissance : Accouchement (voie basse), né(e) le 23 oct. 2026.");
             assertThat(invoice.getNotesCode()).isEqualTo("maternity.delivery.charge.note");
@@ -191,7 +192,7 @@ class DeliveryChargeServiceTest {
         when(invoiceRepository.save(any(BillingInvoice.class))).thenAnswer(inv -> inv.getArgument(0));
         when(treatmentRepository.findByHospital_Id(hospital.getId())).thenReturn(List.of());
 
-        BillingInvoice invoice = service.chargeDelivery(delivery, recorderId).orElseThrow();
+        BillingInvoice invoice = service.chargeDelivery(delivery, recorderId, null).orElseThrow();
 
         assertThat(invoice.getCreatedBy()).isEqualTo(recorderId);
         assertThat(invoice.getInvoiceItems().iterator().next().getAssignment()).isSameAs(billingDesk);
@@ -204,7 +205,7 @@ class DeliveryChargeServiceTest {
         when(assignmentRepository.findFirstByHospital_IdAndRole_CodeInAndActiveTrueOrderByCreatedAtAsc(
             any(), any())).thenReturn(Optional.empty());
 
-        assertThat(service.chargeDelivery(delivery, recorderId)).isEmpty();
+        assertThat(service.chargeDelivery(delivery, recorderId, null)).isEmpty();
         verify(invoiceRepository, never()).save(any());
     }
 
@@ -221,7 +222,7 @@ class DeliveryChargeServiceTest {
             .thenReturn(Optional.of(new com.example.hms.service.billing.TariffResolver.Tariff(itemId, priceId,
                 "Césarienne (grille)", new BigDecimal("120000"))));
 
-        BillingInvoice invoice = service.chargeDelivery(delivery, recorderId).orElseThrow();
+        BillingInvoice invoice = service.chargeDelivery(delivery, recorderId, null).orElseThrow();
 
         InvoiceItem line = invoice.getInvoiceItems().iterator().next();
         assertThat(line.getUnitPrice()).isEqualByComparingTo("120000");
@@ -240,11 +241,39 @@ class DeliveryChargeServiceTest {
         when(treatmentRepository.findByHospital_Id(hospital.getId())).thenReturn(List.of(
             service("Accouchement voie basse", "25000")));
 
-        InvoiceItem line = service.chargeDelivery(delivery, recorderId).orElseThrow().getInvoiceItems().iterator().next();
+        InvoiceItem line = service.chargeDelivery(delivery, recorderId, null).orElseThrow().getInvoiceItems().iterator().next();
 
         assertThat(line.getPriceSource()).isEqualTo(com.example.hms.enums.InvoiceLinePriceSource.SERVICE_NAME);
         assertThat(line.getPriceListPriceId()).isNull();
         // QA D3603 (r71): a delivery to a plan's category rule, with no price-list item to say so.
         assertThat(line.getCoverageCategory()).isEqualTo(com.example.hms.enums.PriceListCategory.DELIVERY);
+    }
+
+    /** QA R97-38: the charge of a delivery whose episode names its labour stay is raised on that stay's visit. */
+    @Test
+    void theChargeIsRaisedOnTheVisitOfTheLinkedLabourStay() {
+        recorderWorksHere();
+        UUID stayAdmissionId = UUID.randomUUID();
+        com.example.hms.model.Encounter stayVisit = new com.example.hms.model.Encounter();
+        stayVisit.setId(UUID.randomUUID());
+        when(labourStayLink.stayEncounterOf(delivery, stayAdmissionId)).thenReturn(Optional.of(stayVisit));
+
+        BillingInvoice invoice = service.chargeDelivery(delivery, recorderId, stayAdmissionId).orElseThrow();
+
+        assertThat(invoice.getEncounter()).isSameAs(stayVisit);
+        // Its own invoice beside the stay's visit invoice, which checkout still opens.
+        assertThat(invoice.isBesideTheVisitInvoice()).isTrue();
+    }
+
+    /** QA R97-38: an episode with no link (an older record) leaves the charge without a visit; none is looked up. */
+    @Test
+    void aDeliveryWithNoLinkedStayIsChargedWithoutAVisit() {
+        recorderWorksHere();
+
+        BillingInvoice invoice = service.chargeDelivery(delivery, recorderId, null).orElseThrow();
+
+        assertThat(invoice.getEncounter()).isNull();
+        verify(labourStayLink).stayEncounterOf(delivery, null);
+        org.mockito.Mockito.verifyNoMoreInteractions(labourStayLink);
     }
 }

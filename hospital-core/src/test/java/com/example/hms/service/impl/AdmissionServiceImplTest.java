@@ -1411,4 +1411,26 @@ class AdmissionServiceImplTest {
             .isInstanceOf(com.example.hms.exception.BusinessException.class);
         verify(bedAssignmentService, never()).unassignBed(any());
     }
+
+    /** QA R97-38, episode then admission: a labour admission names itself on her active episode; no other does. */
+    @Test
+    void aLabourAdmissionLinksHerActiveEpisodeAndAnotherAdmissionDoesNot() {
+        wireSafeguarding();
+        com.example.hms.service.LaborService labour = org.mockito.Mockito.mock(com.example.hms.service.LaborService.class);
+        service.setLaborService(labour);
+
+        assertThat(service.admitPatient(labourAdmissionOfAgedYears(30))).isNotNull();
+
+        verify(labour).linkActiveEpisodeToStay(patientId, hospitalId, admissionId);
+
+        org.mockito.Mockito.clearInvocations(labour);
+        AdmissionRequestDTO elective = midwifeRequest(com.example.hms.enums.AdmissionType.ELECTIVE);
+        elective.setAdmissionDateTime(java.time.LocalDateTime.now());
+        try {
+            service.admitPatient(elective);
+        } catch (RuntimeException refusedForAnotherReason) {
+            // A midwife may not admit electively here; either way no episode is linked.
+        }
+        verify(labour, org.mockito.Mockito.never()).linkActiveEpisodeToStay(any(), any(), any());
+    }
 }

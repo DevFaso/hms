@@ -93,6 +93,6 @@ public class EmergencyEpisodeConsultation {
 
     private boolean billed(Encounter visit) {
         return invoiceRepository.findByEncounter_IdAndStatusNot(visit.getId(), InvoiceStatus.CANCELLED).stream()
-            .anyMatch(invoice -> !invoice.isCheckInCopay());
+            .anyMatch(invoice -> !invoice.isBesideTheVisitInvoice());
     }
 }

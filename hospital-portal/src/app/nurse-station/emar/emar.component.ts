@@ -32,7 +32,12 @@ import { CdsCardListComponent } from '../../shared/cds-card/cds-card.component';
 import { CdsCard } from '../../shared/cds-card/cds-card.model';
 import { MedicationRoutePipe } from '../../shared/pipes/medication-route.pipe';
 import { isServerTimeToday } from '../../shared/date-utils';
-import { WitnessPickerComponent } from '../witness-picker/witness-picker.component';
+import {
+  ControlledDoseWaste,
+  WitnessPickerComponent,
+  wasteBlocksDose,
+  wasteFields,
+} from '../witness-picker/witness-picker.component';
 
 import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive';
 import { ReasonDialogComponent } from '../../shared/reason-dialog/reason-dialog.component';
@@ -143,6 +148,10 @@ export class EmarComponent implements OnInit, OnDestroy {
   protected readonly overrideReason = signal('');
   /** QA D922: the second clinician who witnesses a controlled dose. */
   protected readonly witnessUserId = signal<string | null>(null);
+  /** QA R97-28: the witness picked has confirmed themselves, and the confirmation still stands. */
+  protected readonly witnessConfirmed = signal(false);
+  /** QA R97-28: the quantity drawn and the quantity discarded for a controlled dose. */
+  protected readonly doseWaste = signal<ControlledDoseWaste | null>(null);
 
   /** QA D1392: why the open panel closed: its order was withdrawn meanwhile. Stays until the next choice. */
   protected readonly orderGoneNotice = signal<string | null>(null);
@@ -214,7 +223,9 @@ export class EmarComponent implements OnInit, OnDestroy {
   protected readonly canAdminister = computed(() => {
     if (!this.canDocumentCare()) return false;
     if (this.blockedPendingPharmacist()) return false;
-    if (this.needsWitness() && !this.witnessUserId()) return false;
+    if (this.needsWitness() && (!this.witnessUserId() || !this.witnessConfirmed())) return false;
+    // A quantity field that is not a number is never sent as "nothing stated".
+    if (this.needsWitness() && wasteBlocksDose(this.doseWaste())) return false;
     const v = this.verification();
     if (!v) return false;
     if (v.allPassed) return true;
@@ -236,6 +247,13 @@ export class EmarComponent implements OnInit, OnDestroy {
       this.needsWitness() &&
         !this.witnessUserId() &&
         this.translate.instant('SUBMIT_GUARD.WITNESS'),
+      this.needsWitness() &&
+        !!this.witnessUserId() &&
+        !this.witnessConfirmed() &&
+        this.translate.instant('SUBMIT_GUARD.WITNESS_CONFIRM'),
+      this.needsWitness() &&
+        wasteBlocksDose(this.doseWaste()) &&
+        this.translate.instant('SUBMIT_GUARD.WITNESS_QUANTITY'),
       !v && this.translate.instant('SUBMIT_GUARD.VERIFY_FIRST'),
       !!v &&
         !v.allPassed &&
@@ -315,6 +333,8 @@ export class EmarComponent implements OnInit, OnDestroy {
     this.overrideReason.set('');
     this.holdRefuseReason.set('');
     this.witnessUserId.set(null);
+    this.witnessConfirmed.set(false);
+    this.doseWaste.set(null);
     this.verification.set(null);
     this.scannerError.set(null);
     this.stopScanner();
@@ -450,6 +470,7 @@ export class EmarComponent implements OnInit, OnDestroy {
     const witness = this.witnessUserId();
     if (status === 'GIVEN' && this.needsWitness() && witness) {
       payload.witnessUserId = witness;
+      Object.assign(payload, wasteFields(this.doseWaste()));
     }
     this.sendAdministration(task.id, payload);
   }

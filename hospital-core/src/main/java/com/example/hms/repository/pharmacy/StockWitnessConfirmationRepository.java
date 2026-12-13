@@ -10,9 +10,11 @@ import java.util.UUID;
 public interface StockWitnessConfirmationRepository extends JpaRepository<StockWitnessConfirmation, UUID> {
 
     /**
-     * An unexpired confirmation by this witness, for this performer, at this hospital. All three are part of
-     * the question: a confirmation given to one colleague, or at another hospital, confirms nothing here.
+     * An unexpired confirmation by this witness, for this performer, at this hospital, given for this purpose.
+     * All four are part of the question: a confirmation given to one colleague, at another hospital, or for
+     * something else, confirms nothing here.
      */
-    boolean existsByWitnessUserIdAndPerformedByUserIdAndHospitalIdAndExpiresAtAfter(
-        UUID witnessUserId, UUID performedByUserId, UUID hospitalId, LocalDateTime now);
+    boolean existsByWitnessUserIdAndPerformedByUserIdAndHospitalIdAndPurposeAndExpiresAtAfter(
+        UUID witnessUserId, UUID performedByUserId, UUID hospitalId,
+        com.example.hms.enums.WitnessConfirmationPurpose purpose, LocalDateTime now);
 }

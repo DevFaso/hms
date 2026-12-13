@@ -159,6 +159,22 @@ public class BillingInvoice extends BaseEntity {
     @Column(name = "check_in_copay", nullable = false)
     private boolean checkInCopay = false;
 
+    /**
+     * QA R97-38 (V654): TRUE on the invoice the delivery charge opens. It is raised on the visit of the
+     * labour stay but is its own invoice, beside the visit invoice opened at checkout. Null otherwise.
+     */
+    @Column(name = "delivery_charge")
+    private Boolean deliveryCharge;
+
+    /**
+     * An invoice that sits on a visit without being the visit invoice: the check-in copay (folded into the
+     * visit invoice when that is issued) and the birth charge (QA R97-38). Every "has this visit been
+     * invoiced" question skips these, so neither stops the visit invoice from being opened.
+     */
+    public boolean isBesideTheVisitInvoice() {
+        return checkInCopay || Boolean.TRUE.equals(deliveryCharge);
+    }
+
     /** QA D428: the visit invoice a folded check-in copay was credited to (V213). */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "credited_to_invoice_id", foreignKey = @ForeignKey(name = "fk_bi_credited_to"))
