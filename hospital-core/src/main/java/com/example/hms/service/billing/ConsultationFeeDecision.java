@@ -110,9 +110,13 @@ public class ConsultationFeeDecision {
             return true;
         }
         Admission stay = admissionRepository.findById(admissionId).orElse(null);
-        // The stay is read for the visit's own hospital only: a stay of another hospital decides nothing here.
+        // The id is the visit's own; the stay is used only when it is the visit's hospital and patient. This runs
+        // while the invoice is built (after the commit, no acting hospital), so the visit itself is the scope: a
+        // stay of another hospital or another patient decides nothing here.
         if (stay == null || (visit.getHospital() != null && stay.getHospital() != null
-                && !visit.getHospital().getId().equals(stay.getHospital().getId()))) {
+                && !visit.getHospital().getId().equals(stay.getHospital().getId()))
+            || (visit.getPatient() != null && stay.getPatient() != null
+                && !java.util.Objects.equals(visit.getPatient().getId(), stay.getPatient().getId()))) {
             return true;
         }
         if (plannedAdmission(stay, visit)) {
