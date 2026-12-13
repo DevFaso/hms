@@ -17,7 +17,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { forkJoin, of, Subject, Subscription } from 'rxjs';
+import { forkJoin, of, Subject, Subscription, timer } from 'rxjs';
 import { catchError, debounceTime, distinctUntilChanged, map, switchMap } from 'rxjs/operators';
 import {
   PrescriptionService,
@@ -742,23 +742,29 @@ export class PrescriptionsComponent implements OnInit {
    * ceiling apply to the order (the server resolves a typed name too).
    */
   readonly catalogOptions = signal<MedicationCatalogItemResponse[]>([]);
+  readonly catalogSearchState = signal<'idle' | 'loading' | 'ready' | 'error'>('idle');
   private readonly catalogSearch$ = new Subject<string>();
 
   initCatalogSearch(): void {
     this.catalogSearch$
       .pipe(
-        debounceTime(250),
         switchMap((q) =>
           q.length < 2
-            ? of([] as MedicationCatalogItemResponse[])
-            : this.pharmacyService.searchMedications(q, 0, 15).pipe(
-                map((page) => page.content ?? []),
-                catchError(() => of([] as MedicationCatalogItemResponse[])),
+            ? of({ items: [] as MedicationCatalogItemResponse[], state: 'idle' as const })
+            : timer(250).pipe(
+                switchMap(() => this.pharmacyService.searchMedications(q, 0, 15)),
+                map((page) => ({ items: page.content ?? [], state: 'ready' as const })),
+                catchError(() =>
+                  of({ items: [] as MedicationCatalogItemResponse[], state: 'error' as const }),
+                ),
               ),
         ),
         takeUntilDestroyed(this.destroyRef),
       )
-      .subscribe((items) => this.catalogOptions.set(items));
+      .subscribe(({ items, state }) => {
+        this.catalogOptions.set(items);
+        this.catalogSearchState.set(state);
+      });
   }
 
   /**
@@ -773,17 +779,28 @@ export class PrescriptionsComponent implements OnInit {
   /** The picked catalogue item, when the field holds one option's text exactly. */
   readonly pickedCatalogItem = signal<MedicationCatalogItemResponse | null>(null);
 
+  /** A visible catalogue result carries its own ID even when labels collide. */
+  selectCatalogItem(id: string): void {
+    const picked = this.catalogOptions().find((item) => item.id === id);
+    if (!picked || this.editingSigned()) return;
+    this.form.medicationName = this.catalogLabel(picked);
+    this.form.medicationCatalogItemId = picked.id;
+    this.editingControlled.set(false);
+    this.pickedCatalogItem.set(picked);
+    this.catalogOptions.set([]);
+    this.catalogSearch$.next('');
+  }
+
   onMedicationNameChange(value: string): void {
     this.form.medicationName = value;
-    // QA D2926 (r66): another drug is typed: the pick (and the server) say whether it is controlled.
+    // Cancel in-flight searches and remove stale choices at the keystroke, before the debounce.
     this.editingControlled.set(false);
-    // Review of #975: two options reading the same must not resolve to the
-    // first one's id; the server then resolves (or refuses) the typed name.
-    const matches = this.catalogOptions().filter((o) => this.catalogLabel(o) === value);
-    const picked = matches.length === 1 ? matches[0] : null;
-    this.pickedCatalogItem.set(picked);
-    this.form.medicationCatalogItemId = picked ? picked.id : null;
-    if (!picked) this.catalogSearch$.next((value ?? '').trim());
+    this.pickedCatalogItem.set(null);
+    this.form.medicationCatalogItemId = null;
+    this.catalogOptions.set([]);
+    const query = (value ?? '').trim();
+    this.catalogSearchState.set(query.length >= 2 ? 'loading' : 'idle');
+    this.catalogSearch$.next(query);
   }
 
   initPatientSearch(): void {
@@ -1030,14 +1047,11 @@ export class PrescriptionsComponent implements OnInit {
     this.resetCatalogPick();
   }
 
-  /**
-   * Review of #975: the previous form's catalogue pick (and its "controlled"
-   * hint) is not carried into the next order opened. The options stay: the
-   * search skips a repeated query, so clearing them would leave a re-typed
-   * name with nothing to pick.
-   */
+  /** Drop the old form's pick, visible options and pending searches. */
   private resetCatalogPick(): void {
     this.pickedCatalogItem.set(null);
+    this.catalogOptions.set([]);
+    this.catalogSearch$.next('');
   }
 
   /**

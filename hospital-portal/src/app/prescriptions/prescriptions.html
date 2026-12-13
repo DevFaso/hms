@@ -1127,7 +1127,12 @@
             <input
               id="rx-medName"
               type="text"
-              list="rx-med-catalog"
+              aria-describedby="rx-catalog-status"
+              [attr.aria-controls]="
+                !editingSigned() && catalogOptions().length && !pickedCatalogItem()
+                  ? 'rx-catalog-choices'
+                  : null
+              "
               autocomplete="off"
               [ngModel]="form.medicationName"
               (ngModelChange)="onMedicationNameChange($event)"
@@ -1135,11 +1140,62 @@
               [placeholder]="'PRESCRIPTIONS.MEDICATION_PLACEHOLDER' | translate"
               required
             />
-            <datalist id="rx-med-catalog">
-              @for (item of catalogOptions(); track item.id) {
-                <option [value]="catalogLabel(item)"></option>
+            <span
+              id="rx-catalog-status"
+              role="status"
+              aria-live="polite"
+              data-testid="rx-catalog-status"
+            >
+              @if (catalogSearchState() === 'loading') {
+                {{ 'PRESCRIPTIONS.CATALOG_SEARCHING' | translate }}
               }
-            </datalist>
+              @if (catalogSearchState() === 'error') {
+                {{ 'PRESCRIPTIONS.CATALOG_SEARCH_ERROR' | translate }}
+              }
+              @if (catalogSearchState() === 'ready' && !pickedCatalogItem()) {
+                {{
+                  (catalogOptions().length
+                    ? 'PRESCRIPTIONS.CATALOG_SEARCH_RESULTS'
+                    : 'PRESCRIPTIONS.CATALOG_SEARCH_EMPTY'
+                  ) | translate
+                }}
+              }
+            </span>
+            @if (!editingSigned() && !pickedCatalogItem() && catalogOptions().length) {
+              <ul
+                id="rx-catalog-choices"
+                class="catalog-choices"
+                [attr.aria-label]="'PRESCRIPTIONS.CATALOG_CHOICES' | translate"
+              >
+                @for (item of catalogOptions(); track item.id; let i = $index) {
+                  <li>
+                    <button
+                      type="button"
+                      (click)="selectCatalogItem(item.id)"
+                      [attr.data-testid]="'rx-catalog-choice-' + item.id"
+                    >
+                      <strong>{{ catalogLabel(item) }}</strong>
+                      <span>{{
+                        'PRESCRIPTIONS.CATALOG_OPTION' | translate: { number: i + 1 }
+                      }}</span>
+                      <span>{{ item.nameFr }}</span>
+                      @if (item.genericName) {
+                        <span>{{ item.genericName }}</span>
+                      }
+                      @if (item.brandName) {
+                        <span>{{ item.brandName }}</span>
+                      }
+                      @if (item.hospitalName) {
+                        <span>{{ item.hospitalName }}</span>
+                      }
+                      @if (item.controlled) {
+                        <span>{{ 'PRESCRIPTIONS.CATALOG_CONTROLLED' | translate }}</span>
+                      }
+                    </button>
+                  </li>
+                }
+              </ul>
+            }
             @if (pickedCatalogItem()?.controlled) {
               <p
                 class="field-hint field-hint-controlled"

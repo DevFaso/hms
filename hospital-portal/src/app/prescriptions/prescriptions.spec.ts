@@ -4,7 +4,7 @@ import { emptyPartnerSmsConsent } from '../shared/partner-sms-consent/partner-sm
 import { PrintLabelService } from '../services/print-label.service';
 import { EncounterResponse, EncounterService } from '../services/encounter.service';
 import { AuthService, LoginUserProfile } from '../auth/auth.service';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { HttpErrorResponse, provideHttpClient, withXhr } from '@angular/common/http';
 import { MfaService } from '../auth/mfa.service';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -687,7 +687,7 @@ describe('PrescriptionsComponent — signing', () => {
       controlled: true,
     } as never;
     component.catalogOptions.set([morphine]);
-    component.onMedicationNameChange('Morphine 10 mg/ml');
+    component.selectCatalogItem('cat-1');
     expect(component.form.medicationCatalogItemId).toBe('cat-1');
     expect(component.pickedCatalogItem()?.controlled).toBeTrue();
     component.onMedicationNameChange('Morphine 10 mg/ml retard');
@@ -704,7 +704,7 @@ describe('PrescriptionsComponent — signing', () => {
       controlled: true,
     } as never;
     component.catalogOptions.set([morphine]);
-    component.onMedicationNameChange('Morphine 10 mg/ml');
+    component.selectCatalogItem('cat-1');
     expect(component.pickedCatalogItem()?.controlled).toBeTrue();
 
     component.closeModal();
@@ -728,8 +728,104 @@ describe('PrescriptionsComponent — signing', () => {
     const tabletWithForm = { ...(tablet as object), form: 'TABLET' } as never;
     component.catalogOptions.set([tabletWithForm, syrup]);
     expect(component.catalogLabel(tabletWithForm)).not.toBe(component.catalogLabel(syrup));
-    component.onMedicationNameChange(component.catalogLabel(tabletWithForm));
+    component.selectCatalogItem('cat-t');
     expect(component.form.medicationCatalogItemId).toBe('cat-t');
+  });
+
+  it('clears choices immediately and ignores late catalogue responses across input and reopen', fakeAsync(() => {
+    const first = new Subject<any>();
+    const second = new Subject<any>();
+    spyOn(TestBed.inject(PharmacyService), 'searchMedications').and.returnValues(first, second);
+    component.openCreate();
+    component.catalogOptions.set([{ id: 'stale', nameFr: 'Old' }] as never);
+    component.onMedicationNameChange('Morphine');
+    expect(component.catalogOptions()).toEqual([]);
+    tick(250);
+    component.onMedicationNameChange('Paracetamol');
+    first.next({ content: [{ id: 'old-response', nameFr: 'Morphine' }] });
+    expect(component.catalogOptions()).toEqual([]);
+    tick(250);
+    second.next({ content: [{ id: 'new-response', nameFr: 'Paracetamol' }] });
+    expect(component.catalogOptions().map((item) => item.id)).toEqual(['new-response']);
+    component.closeModal();
+    expect(component.catalogOptions()).toEqual([]);
+    component.openCreate();
+    expect(component.catalogOptions()).toEqual([]);
+    second.next({ content: [{ id: 'late-response', nameFr: 'Paracetamol' }] });
+    expect(component.catalogOptions()).toEqual([]);
+  }));
+
+  it('announces catalogue loading, results, empty and errors and associates the input to choices', fakeAsync(() => {
+    const responses = [new Subject<any>(), new Subject<any>(), new Subject<any>()];
+    spyOn(TestBed.inject(PharmacyService), 'searchMedications').and.returnValues(...responses);
+    component.openCreate();
+    component.onMedicationNameChange('Morphine');
+    fixture.detectChanges();
+    const input = fixture.nativeElement.querySelector('#rx-medName') as HTMLInputElement;
+    const status = fixture.nativeElement.querySelector('#rx-catalog-status') as HTMLElement;
+    expect(input.getAttribute('aria-describedby')).toBe('rx-catalog-status');
+    expect(status.getAttribute('role')).toBe('status');
+    expect(status.textContent).toContain('PRESCRIPTIONS.CATALOG_SEARCHING');
+    tick(250);
+    responses[0].next({ content: [{ id: 'one', nameFr: 'Morphine', genericName: 'Morphine' }] });
+    fixture.detectChanges();
+    expect(status.textContent).toContain('PRESCRIPTIONS.CATALOG_SEARCH_RESULTS');
+    expect(input.getAttribute('aria-controls')).toBe('rx-catalog-choices');
+    expect(fixture.nativeElement.querySelector('#rx-catalog-choices button')).not.toBeNull();
+    component.onMedicationNameChange('None');
+    tick(250);
+    responses[1].next({ content: [] });
+    fixture.detectChanges();
+    expect(status.textContent).toContain('PRESCRIPTIONS.CATALOG_SEARCH_EMPTY');
+    expect(input.getAttribute('aria-controls')).toBeNull();
+    component.onMedicationNameChange('Offline');
+    tick(250);
+    responses[2].error(new Error('offline'));
+    fixture.detectChanges();
+    expect(status.textContent).toContain('PRESCRIPTIONS.CATALOG_SEARCH_ERROR');
+  }));
+
+  it('selects the second colliding catalogue item by ID and sends its controlled-drug identity', () => {
+    prescriptionService.create.and.returnValue(of({ id: 'rx-new' } as PrescriptionResponse));
+    component.openCreate();
+    component.catalogOptions.set([
+      {
+        id: 'first',
+        nameFr: 'Morphine',
+        strength: '5',
+        strengthUnit: 'mg',
+        form: 'TABLET',
+        controlled: false,
+      },
+      {
+        id: 'second',
+        nameFr: 'Morphine 5 mg',
+        strength: '5',
+        strengthUnit: 'mg',
+        form: 'TABLET',
+        controlled: true,
+      },
+    ] as never);
+    fixture.detectChanges();
+    const second = fixture.nativeElement.querySelector(
+      '[data-testid="rx-catalog-choice-second"]',
+    ) as HTMLButtonElement;
+    expect(second).not.toBeNull();
+    second.click();
+    fixture.detectChanges();
+    expect(component.form.medicationCatalogItemId).toBe('second');
+    expect(component.pickedCatalogItem()?.controlled).toBeTrue();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="rx-controlled-hint"]'),
+    ).not.toBeNull();
+    component.form.frequency = 'q6h';
+    component.form.quantity = 3;
+    component.submitForm();
+    expect(prescriptionService.create).toHaveBeenCalledWith(
+      jasmine.objectContaining({ medicationCatalogItemId: 'second' }),
+    );
+    component.onMedicationNameChange('Different medicine');
+    expect(component.form.medicationCatalogItemId).toBeNull();
   });
 
   it('QA D922: the catalogue id of an order being edited is kept', () => {
