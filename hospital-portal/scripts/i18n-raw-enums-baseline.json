@@ -244,6 +244,7 @@
     "src/app/prescriptions/prescriptions.html::p.frequency",
     "src/app/prescriptions/prescriptions.html::r.noShowReason",
     "src/app/prescriptions/prescriptions.html::r.reason",
+    "src/app/prescriptions/prescriptions.html::review.reason",
     "src/app/prescriptions/prescriptions.html::reviewRx.frequency",
     "src/app/prescriptions/prescriptions.html::rx.clarificationReason",
     "src/app/prescriptions/prescriptions.html::rx.frequency",
@@ -322,6 +323,7 @@
     "src/app/billing/payer-shares/payer-shares-list.component.html::row.rejectionReason"
   ],
   "reasons": {
+    "src/app/prescriptions/prescriptions.html::review.reason": "The signed-dose-review panel copies PrescriptionResponseDTO.pediatricDoseReviewReason from the signed response; Prescription.pediatricDoseReviewReason is the encrypted clinical narrative typed by the reviewer, not an enum. Preserve it as typed.",
     "src/app/prescriptions/prescriptions.html::rx.route": "The detail row only tests rx.route for presence; the value itself is rendered through | medicationRoute (MedicationRoutePipe), the route's translated label. Not a raw render.",
     "src/app/prescriptions/prescriptions.html::rx.withdrawalReason": "Prescription.withdrawalReason is the encrypted free-text reason (max 1000) the prescriber typed when withdrawing a signed order (QA D660), returned by PrescriptionMapper; clinical narrative, not an enum token.",
     "src/app/super-admin/data-residency/data-residency.html::change.reason": "QA r82 D4709: OrganizationRegionChangeDTO.reason is the reason the super-admin typed in data-residency.html textarea#org-region-reason (OrganizationRegionUpdateRequestDTO.reason, 1000 characters), read back from the ORGANIZATION_REGION_UPDATED audit description by OrganizationRegionServiceImpl.getRegionHistory. Free text, not an enum token.",
