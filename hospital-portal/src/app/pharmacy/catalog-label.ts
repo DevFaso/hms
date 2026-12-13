@@ -94,3 +94,79 @@ export class CatalogFormPipe implements PipeTransform {
     return catalogFormLabel(this.translate, form);
   }
 }
+
+/** Remove a repeated strength/form suffix from a previously saved display label. */
+export function medicationDisplayLabel(value: string | null | undefined): string {
+  const text = (value ?? '').trim();
+  // Only compare whole whitespace-delimited numeric tokens. Starting inside
+  // 1500 or 0.5 could hide a genuinely different prescribed strength.
+  const starts = Array.from(
+    text.matchAll(/(?:^|\s)(?=\d)/gu),
+    (match) => match.index + match[0].length,
+  ).filter((start) => !/\d\s+$/u.test(text.slice(0, start)));
+  const parts = (part: string) => /^(\d+(?:[.,]\d+)?)\s*([\p{L}µμ%]+)\s+(.+)$/u.exec(part);
+  for (let left = 0; left < starts.length; left++) {
+    for (let right = left + 1; right < starts.length; right++) {
+      const first = text.slice(starts[left], starts[right]).trim();
+      const second = text.slice(starts[right]).trim();
+      const a = parts(first);
+      const b = parts(second);
+      // Unit case can distinguish milli- from mega-; only fold form text.
+      if (
+        a &&
+        b &&
+        /^[\p{L}\s-]+$/u.test(a[3]) &&
+        /^[\p{L}\s-]+$/u.test(b[3]) &&
+        a[1] === b[1] &&
+        a[2] === b[2] &&
+        a[3].toLocaleLowerCase().replace(/\s+/gu, '') ===
+          b[3].toLocaleLowerCase().replace(/\s+/gu, '')
+      ) {
+        return text.slice(0, starts[right]).trimEnd();
+      }
+    }
+  }
+  return text;
+}
+
+/** Build one unambiguous catalogue option without repeating details already in its name. */
+export function medicationCatalogLabel(
+  translate: TranslateService,
+  item: { nameFr: string; strength?: string; strengthUnit?: string; form?: string },
+): string {
+  const name = medicationDisplayLabel(item.nameFr);
+  const strength = [item.strength, item.strengthUnit].filter(Boolean).join(' ');
+  const compact = (value: string) => value.replace(/\s+/gu, '');
+  const escaped = strength
+    .trim()
+    .split(/\s+/u)
+    .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('\\s*');
+  const matches = escaped ? Array.from(name.matchAll(new RegExp(escaped, 'gu'))) : [];
+  // Preserve the original whitespace so a form after the unit remains a boundary.
+  const hasStrength = matches.some((match) => {
+    const start = match.index;
+    const end = start + match[0].length;
+    const preceding = name.slice(0, start).trimEnd();
+    const following = name.slice(end).trimStart();
+    return (
+      !(start > 0 && /[\d.,/]/u.test(name[start - 1])) &&
+      !/\d\s+$/u.test(name.slice(0, start)) &&
+      !preceding.endsWith('/') &&
+      !following.startsWith('/') &&
+      !/[\p{L}\d.,/]/u.test(name[end] ?? '')
+    );
+  });
+  const form = item.form ? catalogFormLabel(translate, item.form) : '';
+  const hasForm =
+    !!form && compact(name).toLocaleLowerCase().endsWith(compact(form).toLocaleLowerCase());
+  return [name, hasStrength ? '' : strength, hasForm ? '' : form].filter(Boolean).join(' ');
+}
+
+/** Display historic prescription labels using the same conservative duplicate handling. */
+@Pipe({ name: 'medicationLabel', standalone: true })
+export class MedicationLabelPipe implements PipeTransform {
+  transform(value: string | null | undefined): string {
+    return medicationDisplayLabel(value);
+  }
+}

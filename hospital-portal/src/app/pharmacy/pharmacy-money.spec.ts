@@ -400,6 +400,15 @@ describe('Pharmacy reconciliation page (QA D2673)', () => {
     const fixture = TestBed.createComponent(PharmacyReconciliationComponent);
     fixture.detectChanges();
     const host = fixture.nativeElement as HTMLElement;
+    const deferredRows = host.querySelectorAll('[data-testid="recon-deferred"] li');
+    for (const row of Array.from(deferredRows)) {
+      const quantity = row.querySelector('[data-testid="recon-deferred-quantity"]')!;
+      const amount = row.querySelector('.recon-amount')!;
+      const between = document.createRange();
+      between.setStartAfter(quantity);
+      between.setEndBefore(amount);
+      expect(between.toString()).toContain('\u00b7');
+    }
     const kinds = Array.from(host.querySelectorAll('[data-testid="recon-deferral-kind"]')).map(
       (e) => e.textContent?.trim(),
     );

@@ -274,7 +274,10 @@
         <ul class="recon-list" data-testid="recon-deferred">
           @for (f of d.deferred; track f.dispenseId) {
             <li [attr.data-kind]="f.kind">
-              <span>{{ f.medicationName | dash }} × {{ f.quantity }}</span>
+              <span data-testid="recon-deferred-quantity"
+                >{{ f.medicationName | dash }} × {{ f.quantity }}</span
+              >
+              <span>&middot;</span>
               <span class="recon-amount">{{ f.due | cfa: 'XOF' }}</span>
               <!-- Review of #1244: who the fill was for, so finance can bill it. -->
               @if (f.patientName) {

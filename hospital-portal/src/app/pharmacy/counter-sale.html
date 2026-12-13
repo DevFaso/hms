@@ -98,7 +98,9 @@
           <tbody>
             @for (l of r.lines ?? []; track l.id) {
               <tr>
-                <td>{{ l.medicationName || ('PHARMACY.UNKNOWN_ITEM' | translate) }}</td>
+                <td>
+                  {{ l.medicationName || ('PHARMACY.UNKNOWN_ITEM' | translate) | medicationLabel }}
+                </td>
                 <td class="num">{{ l.quantity }}</td>
                 <td class="num">{{ l.unitPrice | cfa: r.currency }}</td>
                 <td class="num">{{ l.lineTotal | cfa: r.currency }}</td>

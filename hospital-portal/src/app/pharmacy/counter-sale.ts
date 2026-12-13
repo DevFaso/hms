@@ -1,3 +1,4 @@
+import { MedicationLabelPipe } from './catalog-label';
 import { FiscalNoticeComponent } from '../shared/fiscal-notice/fiscal-notice.component';
 import { HospitalOfPipe } from '../shared/hospital-names/hospital-of.pipe';
 import { map } from 'rxjs';
@@ -111,6 +112,7 @@ type LotsState = 'loading' | 'failed' | 'ready';
   selector: 'app-counter-sale',
   standalone: true,
   imports: [
+    MedicationLabelPipe,
     HospitalOfPipe,
     CommonModule,
     FormsModule,

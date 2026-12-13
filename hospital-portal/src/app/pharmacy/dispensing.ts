@@ -1,3 +1,4 @@
+import { MedicationLabelPipe } from './catalog-label';
 import { PharmacyEyebrowComponent } from '../shared/pharmacy-eyebrow/pharmacy-eyebrow.component';
 import { HospitalOfPipe } from '../shared/hospital-names/hospital-of.pipe';
 import { allRows } from '../shared/all-pages';
@@ -184,6 +185,7 @@ import { WitnessConfirmComponent } from './witness-confirm/witness-confirm.compo
   selector: 'app-dispensing',
   standalone: true,
   imports: [
+    MedicationLabelPipe,
     PharmacyEyebrowComponent,
     HospitalOfPipe,
     WitnessConfirmComponent,
