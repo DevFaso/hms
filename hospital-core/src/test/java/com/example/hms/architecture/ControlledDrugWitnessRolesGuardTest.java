@@ -38,7 +38,8 @@ class ControlledDrugWitnessRolesGuardTest {
 
     /** Where a controlled-drug witness is checked, listed or confirmed. */
     private static final List<String> WITNESS_CODE = List.of(
-        "service/pharmacy", "service/emar", "validation/StockWitnessEligibleValidator.java");
+        "service/pharmacy", "service/emar", "validation/StockWitnessEligibleValidator.java",
+        "validation/AdministrationWitnessEligibleValidator.java");
 
     /** A witness check: the repository question, with the roles it asks about. */
     private static final Pattern WITNESS_QUESTION = Pattern.compile("existsActiveWitness\\(([^;]*?)\\)\\s*[;)&|]");
@@ -91,7 +92,8 @@ class ControlledDrugWitnessRolesGuardTest {
         List<String> offenders = new ArrayList<>();
         for (String name : List.of("service/pharmacy/ControlledStockWitness.java",
                 "service/emar/ControlledAdministrationWitness.java",
-                "validation/StockWitnessEligibleValidator.java")) {
+                "validation/StockWitnessEligibleValidator.java",
+                "validation/AdministrationWitnessEligibleValidator.java")) {
             String source = SourceScan.stripComments(Files.readString(MAIN.resolve(name), StandardCharsets.UTF_8));
             if (source.contains("\"ROLE_") || source.contains("SecurityConstants.ROLE_")) {
                 offenders.add(name);

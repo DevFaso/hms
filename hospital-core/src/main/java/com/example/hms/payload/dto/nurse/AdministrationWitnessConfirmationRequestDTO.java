@@ -21,8 +21,9 @@ import java.util.UUID;
 @ToString(exclude = "secret")
 public class AdministrationWitnessConfirmationRequestDTO {
 
-    /** The colleague who confirms; never the caller. Checked against the active hospital by the service. */
+    /** The colleague who confirms; never the caller, and a clinician of the active hospital. */
     @NotNull
+    @com.example.hms.validation.AdministrationWitnessEligible
     private UUID witnessUserId;
 
     /** The witness's password, or the code of their authenticator. */

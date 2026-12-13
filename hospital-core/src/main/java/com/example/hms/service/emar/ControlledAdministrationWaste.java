@@ -52,6 +52,7 @@ public class ControlledAdministrationWaste {
     static final String FIELD_QUANTITY_DRAWN = "quantityDrawn";
     static final String FIELD_WASTE_QUANTITY = "wasteQuantity";
     /** The ledger reason the system writes; the register reads the prescription and the quantities back. */
+    static final String DRAWN_WHOLE_UNITS = "nurse.mar.waste.drawnWholeUnits";
     static final String REASON_PREFIX = "Administration waste for prescription ";
     private static final Pattern REASON = Pattern.compile(
         "^Administration waste for prescription [0-9a-fA-F-]{36}: drawn ([0-9.]+), given ([0-9.]+)$");
@@ -113,12 +114,20 @@ public class ControlledAdministrationWaste {
         if (stated == null || administration == null) {
             return;
         }
+        Optional<StockLot> lot = prescription == null ? Optional.empty() : lotOfFill(prescription);
+        // Before anything is kept: what is drawn is whole ampoules or tablets (a measured unit, ml or mg,
+        // may be a fraction); only the discarded part of a counted unit is a fraction. The unit is the
+        // fill's item's, else the one the prescription names; with neither it is unknown and nothing is refused.
+        if (lot.isPresent()) {
+            WholeUnitQuantity.require(lot.get().getInventoryItem(), stated.drawn(), DRAWN_WHOLE_UNITS);
+        } else {
+            WholeUnitQuantity.requireForUnit(namedUnitOf(prescription), stated.drawn(), DRAWN_WHOLE_UNITS);
+        }
         administration.setQuantityDrawn(stated.drawn());
         administration.setWasteQuantity(stated.wasted());
         if (stated.wasted().signum() <= 0 || prescription == null || confirmedWitness == null) {
             return;
         }
-        Optional<StockLot> lot = lotOfFill(prescription);
         Optional<User> performer = administeringUserId == null
             ? Optional.empty() : userRepository.findById(administeringUserId);
         if (lot.isEmpty() || performer.isEmpty()) {
@@ -127,9 +136,6 @@ public class ControlledAdministrationWaste {
                 administration.getId(), prescription.getId());
             return;
         }
-        // What is drawn is whole ampoules or tablets (a measured unit, ml or mg, may be a fraction); only
-        // the discarded part of a counted unit is a fraction.
-        WholeUnitQuantity.require(lot.get().getInventoryItem(), stated.drawn(), "nurse.mar.waste.drawnWholeUnits");
         stockTransactionRepository.save(StockTransaction.builder()
             .inventoryItem(lot.get().getInventoryItem())
             .stockLot(lot.get())
@@ -141,6 +147,12 @@ public class ControlledAdministrationWaste {
             .performedByUser(performer.get())
             .witnessedByUser(confirmedWitness)
             .build());
+    }
+
+    /** The unit the prescription names for its quantity; {@code null} (unknown) when it names none. */
+    private static String namedUnitOf(Prescription prescription) {
+        String unit = prescription == null ? null : prescription.getQuantityUnit();
+        return unit == null || unit.isBlank() ? null : unit;
     }
 
     /** The quantities in a reason this class wrote; empty for any other reason. */

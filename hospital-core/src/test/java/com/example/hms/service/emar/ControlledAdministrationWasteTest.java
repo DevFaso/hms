@@ -152,6 +152,38 @@ class ControlledAdministrationWasteTest {
         verify(ledger, never()).save(any());
     }
 
+    /** Review of #1638: a fraction of a counted unit is refused before anything is kept, discarded or not. */
+    @Test
+    void aFractionDrawnOfACountedUnitIsRefusedBeforeAnythingIsKept() {
+        fillAt(hospital, DispenseStatus.COMPLETED).getInventoryItem().setUnit("ampoule");
+        assertThatThrownBy(() -> waste.record(dose, morphine,
+                new ControlledAdministrationWaste.Stated(q("1.5"), q("0")), nurseId, witness))
+            .isInstanceOf(BusinessException.class)
+            .hasFieldOrPropertyWithValue("messageKey", "nurse.mar.waste.drawnWholeUnits");
+        assertThat(dose.getQuantityDrawn()).isNull();
+
+        // No fill at this hospital: the unit the prescription names decides.
+        when(dispenses.findByPrescriptionId(eq(morphine.getId()), any())).thenReturn(new PageImpl<>(List.of()));
+        morphine.setQuantityUnit("ampoule");
+        assertThatThrownBy(() -> waste.record(dose, morphine,
+                new ControlledAdministrationWaste.Stated(q("1.5"), q("0.5")), nurseId, witness))
+            .isInstanceOf(BusinessException.class)
+            .hasFieldOrPropertyWithValue("messageKey", "nurse.mar.waste.drawnWholeUnits");
+        assertThat(dose.getQuantityDrawn()).isNull();
+        verify(ledger, never()).save(any());
+    }
+
+    @Test
+    void aFractionOfAMeasuredOrUnknownUnitIsKept() {
+        when(dispenses.findByPrescriptionId(eq(morphine.getId()), any())).thenReturn(new PageImpl<>(List.of()));
+        waste.record(dose, morphine, new ControlledAdministrationWaste.Stated(q("1.5"), q("0")), nurseId, witness);
+        assertThat(dose.getQuantityDrawn()).isEqualByComparingTo("1.5");
+
+        morphine.setQuantityUnit("ml");
+        waste.record(dose, morphine, new ControlledAdministrationWaste.Stated(q("2.5"), q("0.5")), nurseId, witness);
+        assertThat(dose.getQuantityDrawn()).isEqualByComparingTo("2.5");
+    }
+
     @Test
     void aFillOfAnotherHospitalOrACancelledFillTakesNoRow() {
         Hospital elsewhere = new Hospital();

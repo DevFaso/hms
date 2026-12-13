@@ -1883,11 +1883,15 @@ public class NurseTaskServiceImpl implements NurseTaskService {
     }
 
     /**
-     * QA R97-28: no {@code @Transactional} here on purpose, as at the pharmacy. A refused confirmation
-     * throws, and the witness's failed attempt (the lockout count, the audit row) must stay counted: each
-     * of those writes commits in its own transaction, and the confirmation row is one repository save.
+     * QA R97-28: outside any transaction on purpose ({@code NOT_SUPPORTED}), as at the pharmacy. This class
+     * is read-only by default, and a method with no annotation of its own would run in that read-only
+     * transaction: the confirmation row would never be written, and every controlled dose would be refused
+     * as not confirmed. A refused confirmation throws, and the witness's failed attempt (the lockout count,
+     * the audit row) must stay counted: each of those writes commits in its own transaction, and the
+     * confirmation row is one repository save.
      */
     @Override
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
     public com.example.hms.payload.dto.pharmacy.WitnessConfirmationResponseDTO confirmAdministrationWitness(
         UUID performerUserId, UUID hospitalId, UUID witnessUserId, String secret
     ) {
