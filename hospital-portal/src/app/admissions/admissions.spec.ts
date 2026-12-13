@@ -22,7 +22,6 @@ import { HospitalScopeUrlService } from '../core/hospital-scope-url.service';
 import { AuthService } from '../auth/auth.service';
 import { BedResponse, BedService } from '../services/bed.service';
 import { AppliedOrderSetSummary } from '../services/order-set.service';
-import { toLocalInputValue } from '../shared/date-utils';
 import { roleContextStub } from '../testing/role-context.stub';
 import {
   EXPECTED_PICKER_SUBLINES,
@@ -562,7 +561,125 @@ describe('AdmissionsComponent', () => {
       admissionService.create.and.returnValue(of(adm()));
       component.submitForm();
       const sent = admissionService.create.calls.mostRecent().args[0];
-      expect(sent.admissionDateTime).toBe(new Date('2026-10-23T07:48').toISOString().slice(0, 19));
+      expect(sent.admissionDateTime).toBe('2026-10-23T07:48:00');
+    });
+
+    it('defaults and submits the admission time in the selected hospital zone', () => {
+      departmentLookup.getActiveDepartments.and.returnValue(of([]));
+      component.ngOnInit();
+      component.hospitals.set([
+        { id: 'h1', effectiveTimeZone: 'America/New_York' } as HospitalResponse,
+      ]);
+      component.openCreate();
+      expect(component.form.admissionDateTime).toBeTruthy();
+      component.form.admissionDateTime = '2026-12-12T09:15';
+      admissionService.create.and.returnValue(of(adm()));
+      component.submitForm();
+      expect(admissionService.create.calls.mostRecent().args[0].admissionDateTime).toBe(
+        '2026-12-12T14:15:00',
+      );
+    });
+
+    it('uses the current staff hospital zone for admission time', () => {
+      departmentLookup.getActiveDepartments.and.returnValue(of([]));
+      hospitalService.getMyHospitalAsResponse.and.returnValue(
+        of({
+          id: 'h1',
+          name: 'Hospital',
+          effectiveTimeZone: 'America/New_York',
+        } as HospitalResponse),
+      );
+      component.ngOnInit();
+      component.openCreate();
+      component.form.admissionDateTime = '2026-12-12T09:15';
+      admissionService.create.and.returnValue(of(adm()));
+      component.submitForm();
+      expect(admissionService.create.calls.mostRecent().args[0].admissionDateTime).toBe(
+        '2026-12-12T14:15:00',
+      );
+    });
+
+    it('loads and assigns a bed for the admission target hospital', () => {
+      departmentLookup.getActiveDepartments.and.returnValue(of([]));
+      component.ngOnInit();
+      component.openCreate();
+      component.form.patientId = 'patient-1';
+      bedService.getAvailableBeds.and.returnValue(
+        of([{ id: 'bed-1', label: 'Ward / 1' } as BedResponse]),
+      );
+      component.loadNewAdmissionBeds();
+      expect(bedService.getAvailableBeds).toHaveBeenCalledWith('patient-1', 'h1');
+      component.newAdmissionBedId.set('bed-1');
+      admissionService.create.and.returnValue(of(adm({ id: 'new-admission' })));
+      admissionService.assignBed.and.returnValue(of(adm({ roomBed: 'Ward / 1' })));
+      component.submitForm();
+      expect(admissionService.assignBed).toHaveBeenCalledWith('new-admission', 'bed-1', 'h1');
+      expect(toast.success).toHaveBeenCalledWith('ADMISSIONS.CREATED');
+    });
+
+    it('keeps the submitted bed and hospital while a delayed create and assignment are pending', () => {
+      departmentLookup.getActiveDepartments.and.returnValue(of([]));
+      component.ngOnInit();
+      component.openCreate();
+      component.newAdmissionBedId.set('bed-1');
+      const create = new Subject<AdmissionResponse>();
+      const assignment = new Subject<AdmissionResponse>();
+      admissionService.create.and.returnValue(create);
+      admissionService.assignBed.and.returnValue(assignment);
+      component.submitForm();
+      component.submitForm();
+      component.closeModal();
+      component.openCreate();
+      expect(admissionService.create).toHaveBeenCalledTimes(1);
+      expect(component.showModal()).toBeTrue();
+      component.newAdmissionBedId.set('bed-2');
+      component.form.hospitalId = 'h2';
+      create.next(adm({ id: 'new-admission' }));
+      expect(admissionService.assignBed).toHaveBeenCalledOnceWith('new-admission', 'bed-1', 'h1');
+      component.closeModal();
+      component.openEdit(adm());
+      expect(component.showModal()).toBeTrue();
+      expect(component.editing()).toBeFalse();
+      assignment.next(adm());
+      expect(component.showModal()).toBeFalse();
+      expect(component.saving()).toBeFalse();
+    });
+
+    it('reports the saved admission without a bed when assignment fails', () => {
+      departmentLookup.getActiveDepartments.and.returnValue(of([]));
+      component.ngOnInit();
+      component.openCreate();
+      component.newAdmissionBedId.set('bed-1');
+      admissionService.create.and.returnValue(of(adm({ id: 'new-admission' })));
+      admissionService.assignBed.and.returnValue(throwError(() => ({ status: 409 })));
+      component.submitForm();
+      expect(admissionService.create).toHaveBeenCalledTimes(1);
+      expect(toast.error).toHaveBeenCalledWith('ADMISSIONS.CREATED_WITHOUT_BED');
+      expect(component.showModal()).toBeFalse();
+    });
+
+    it('does not claim the bed is unassigned when the response is unknown', () => {
+      departmentLookup.getActiveDepartments.and.returnValue(of([]));
+      component.ngOnInit();
+      component.openCreate();
+      component.newAdmissionBedId.set('bed-1');
+      admissionService.create.and.returnValue(of(adm({ id: 'new-admission' })));
+      admissionService.assignBed.and.returnValue(throwError(() => ({ status: 0 })));
+      component.submitForm();
+      expect(admissionService.create).toHaveBeenCalledTimes(1);
+      expect(toast.error).toHaveBeenCalledWith('ADMISSIONS.CREATED_BED_UNCONFIRMED');
+    });
+
+    it('reports the bed as unconfirmed when assignment times out with HTTP 408', () => {
+      departmentLookup.getActiveDepartments.and.returnValue(of([]));
+      component.ngOnInit();
+      component.openCreate();
+      component.newAdmissionBedId.set('bed-1');
+      admissionService.create.and.returnValue(of(adm({ id: 'new-admission' })));
+      admissionService.assignBed.and.returnValue(throwError(() => ({ status: 408 })));
+      component.submitForm();
+      expect(toast.error).toHaveBeenCalledWith('ADMISSIONS.CREATED_BED_UNCONFIRMED');
+      expect(toast.error).not.toHaveBeenCalledWith('ADMISSIONS.CREATED_WITHOUT_BED');
     });
 
     // QA D918: the physicians were loaded once for the home hospital, so a stay
@@ -597,12 +714,30 @@ describe('AdmissionsComponent', () => {
       expect(component.staffMembers().map((s) => s.id)).toEqual(['docB']);
     });
 
+    it('refreshes an open edit time when staff hospital metadata arrives later', () => {
+      departmentLookup.getActiveDepartments.and.returnValue(of([]));
+      const hospital = new Subject<HospitalResponse>();
+      hospitalService.getMyHospitalAsResponse.and.returnValue(hospital);
+      component.ngOnInit();
+      component.openEdit(adm({ admissionDateTime: '2026-10-18T10:00:00' }));
+      expect(component.form.admissionDateTime).toBe('2026-10-18T10:00');
+      hospital.next({
+        id: 'h1',
+        name: 'Hospital',
+        effectiveTimeZone: 'America/New_York',
+      } as HospitalResponse);
+      expect(component.form.admissionDateTime).toBe('2026-10-18T06:00');
+      expect(component.form.hospitalId).toBe('h1');
+    });
+
     it('edits an existing admission', () => {
       departmentLookup.getActiveDepartments.and.returnValue(of([]));
+      component.hospitals.set([
+        { id: 'h1', effectiveTimeZone: 'America/New_York' } as HospitalResponse,
+      ]);
       component.openEdit(adm({ admissionDateTime: '2026-10-18T10:00:00' }));
       expect(component.editing()).toBeTrue();
-      // QA D622: the stored UTC time, in the user's zone (not a bare date that blanks the input).
-      expect(component.form.admissionDateTime).toBe(toLocalInputValue('2026-10-18T10:00:00'));
+      expect(component.form.admissionDateTime).toBe('2026-10-18T06:00');
       expect(component.selectedPatient()?.lastName).toBe('Traore Diallo');
       admissionService.update.and.returnValue(of(adm()));
       component.submitForm();

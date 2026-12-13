@@ -1587,6 +1587,10 @@
     "TOAST_RELEASE_FAILED": "The refill could not be released."
   },
   "ADMISSIONS": {
+    "CREATED_BED_UNCONFIRMED": "Admission saved. Bed assignment could not be confirmed; check the admission before trying again.",
+    "BED_OPTIONAL": "No bed selected (optional)",
+    "CREATED_WITHOUT_BED": "Admission saved without a bed. Assign a bed from the admission list.",
+    "INVALID_HOSPITAL_TIME": "This date and time is invalid in the selected hospital time zone. Choose another time.",
     "ROOM_BED_HELD_HINT": "The room follows the bed this stay holds. To move the patient, assign another bed or request a transfer.",
     "SET_AT_ADMISSION_HINT": "The patient, hospital, admitting clinician, admission type and admission time record the admission itself, so they cannot be changed once the patient is admitted.",
     "ACUITY": "Acuity",
