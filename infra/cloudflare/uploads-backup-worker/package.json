@@ -1,0 +1,6 @@
+{
+  "name": "uploads-backup-worker",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test test/index.test.js" }
+}
