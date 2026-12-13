@@ -47,6 +47,11 @@ describe('medication display labels', () => {
   });
 
   it('does not hide a strength that is only part of a concentration', () => {
+    for (const nameFr of ['Drug 1 / 5 mg', 'Drug 5 mg / mL']) {
+      expect(medicationCatalogLabel(translate, { nameFr, strength: '5', strengthUnit: 'mg' })).toBe(
+        `${nameFr} 5 mg`,
+      );
+    }
     expect(
       medicationCatalogLabel(translate, {
         nameFr: 'Drug 5 mg/mL',
@@ -87,6 +92,8 @@ describe('medication display labels', () => {
   });
 
   it('distinguishes case-sensitive units and unit prefixes of longer words', () => {
+    const combined = 'Drug 5 mg + 1 mIU vial 5 mg + 1 MIU vial';
+    expect(medicationDisplayLabel(combined)).toBe(combined);
     expect(medicationDisplayLabel('Drug 1 mIU vial 1 MIU vial')).toBe('Drug 1 mIU vial 1 MIU vial');
     expect(
       medicationCatalogLabel(translate, {

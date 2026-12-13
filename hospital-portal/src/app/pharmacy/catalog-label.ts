@@ -115,6 +115,8 @@ export function medicationDisplayLabel(value: string | null | undefined): string
       if (
         a &&
         b &&
+        /^[\p{L}\s-]+$/u.test(a[3]) &&
+        /^[\p{L}\s-]+$/u.test(b[3]) &&
         a[1] === b[1] &&
         a[2] === b[2] &&
         a[3].toLocaleLowerCase().replace(/\s+/gu, '') ===
@@ -145,9 +147,13 @@ export function medicationCatalogLabel(
   const hasStrength = matches.some((match) => {
     const start = match.index;
     const end = start + match[0].length;
+    const preceding = name.slice(0, start).trimEnd();
+    const following = name.slice(end).trimStart();
     return (
       !(start > 0 && /[\d.,/]/u.test(name[start - 1])) &&
       !/\d\s+$/u.test(name.slice(0, start)) &&
+      !preceding.endsWith('/') &&
+      !following.startsWith('/') &&
       !/[\p{L}\d.,/]/u.test(name[end] ?? '')
     );
   });
