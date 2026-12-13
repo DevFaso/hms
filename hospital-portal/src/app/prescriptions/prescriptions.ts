@@ -753,7 +753,8 @@ export class PrescriptionsComponent implements OnInit {
             ? of({ items: [] as MedicationCatalogItemResponse[], state: 'idle' as const })
             : timer(250).pipe(
                 switchMap(() => this.pharmacyService.searchMedications(q, 0, 15)),
-                map((page) => ({ items: page.content ?? [], state: 'ready' as const })),
+                map((page) => page.content ?? []),
+                map((items) => ({ items, state: 'ready' as const })),
                 catchError(() =>
                   of({ items: [] as MedicationCatalogItemResponse[], state: 'error' as const }),
                 ),
