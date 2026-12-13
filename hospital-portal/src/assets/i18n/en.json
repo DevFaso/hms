@@ -4888,6 +4888,7 @@
   },
   "LAB": {
     "MULTI": {
+      "DISMISS_OUTCOME": "Dismiss warning",
       "ADDITIONAL": "Additional tests",
       "EXPLAIN": "Each test creates a separate order. Duplicate checks apply to each.",
       "CREATED": "Orders created: {{count}}.",

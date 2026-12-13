@@ -4888,6 +4888,7 @@
   },
   "LAB": {
     "MULTI": {
+      "DISMISS_OUTCOME": "Ocultar advertencia",
       "ADDITIONAL": "Pruebas adicionales",
       "EXPLAIN": "Cada prueba crea una solicitud independiente. Se comprueban los duplicados de cada prueba.",
       "CREATED": "Solicitudes creadas: {{count}}.",

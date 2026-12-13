@@ -17,8 +17,13 @@
     </div>
   </div>
 
-  @if (batchOutcomeError(); as error) {
-    <p role="alert" data-testid="lab-batch-outcome-error">{{ error }}</p>
+  @if (!showModal() && batchOutcomeError(); as error) {
+    <div role="alert" data-testid="lab-batch-outcome-error">
+      <p>{{ error }}</p>
+      <button type="button" (click)="batchOutcomeError.set('')">
+        {{ 'LAB.MULTI.DISMISS_OUTCOME' | translate }}
+      </button>
+    </div>
   }
 
   <div class="summary-cards">
@@ -582,6 +587,14 @@
         </button>
       </div>
       <div class="modal-body" [attr.inert]="batchRunning() ? '' : null">
+        @if (batchOutcomeError(); as error) {
+          <div role="alert" data-testid="lab-batch-outcome-modal">
+            <p>{{ error }}</p>
+            <button type="button" (click)="batchOutcomeError.set('')">
+              {{ 'LAB.MULTI.DISMISS_OUTCOME' | translate }}
+            </button>
+          </div>
+        }
         <div class="form-row">
           <div class="field">
             <label for="lab-patientSearch">{{ 'PATIENTS.PATIENT_NAME' | translate }} *</label>

@@ -843,6 +843,36 @@ describe('LabComponent — performing laboratory', () => {
       expect(alert?.textContent).toContain('Synthetic refusal');
     });
 
+    it('retains the partial outcome through opening and cancelling a retry until dismissed', async () => {
+      await setup(['ROLE_DOCTOR'], []);
+      chooseTwo();
+      labService.createOrder.and.returnValues(
+        of(order({})),
+        throwError(() => ({ status: 400, error: { message: 'Synthetic refusal' } })),
+      );
+      component.submitForm();
+      fixture.detectChanges();
+      component.openCreate();
+      fixture.detectChanges();
+      const modalAlert = fixture.nativeElement.querySelector(
+        '[data-testid="lab-batch-outcome-modal"]',
+      );
+      expect(modalAlert?.getAttribute('role')).toBe('alert');
+      expect(modalAlert?.textContent).toContain('Synthetic refusal');
+      component.closeModal();
+      fixture.detectChanges();
+      const pageAlert = fixture.nativeElement.querySelector(
+        '[data-testid="lab-batch-outcome-error"]',
+      );
+      expect(pageAlert?.textContent).toContain('Synthetic refusal');
+      pageAlert.querySelector('button').click();
+      fixture.detectChanges();
+      expect(component.batchOutcomeError()).toBe('');
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="lab-batch-outcome-error"]'),
+      ).toBeNull();
+    });
+
     it('warns instead of reporting success if navigation interrupts an order', async () => {
       await setup(['ROLE_DOCTOR'], []);
       chooseTwo();

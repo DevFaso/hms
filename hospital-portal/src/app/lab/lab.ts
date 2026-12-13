@@ -813,7 +813,6 @@ export class LabComponent implements OnInit {
 
   openCreate(): void {
     if (this.batchRunning()) return;
-    this.batchOutcomeError.set('');
     this.additionalTestIds.set([]);
     this.batchPlan = null;
     this.orderSession.renew();
