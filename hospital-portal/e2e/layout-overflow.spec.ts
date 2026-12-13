@@ -1673,6 +1673,19 @@ test.describe('D3850: public login links have distinct phone-sized click targets
       await page.addInitScript((lang) => localStorage.setItem('lang', lang), language);
       await installLocalIconFonts(page);
       await page.goto('/login');
+      const controls = await page
+        .locator('[data-testid="login-help-toggle"], .lang-switch .lang-option')
+        .evaluateAll((elements) =>
+          elements.map((element) => {
+            const r = element.getBoundingClientRect();
+            return { height: r.height, width: r.width };
+          }),
+        );
+      expect(controls.length).toBeGreaterThanOrEqual(3);
+      for (const box of controls) {
+        expect(box.height).toBeGreaterThanOrEqual(44);
+        expect(box.width).toBeGreaterThanOrEqual(44);
+      }
       await page.getByTestId('login-help-toggle').click();
       const links = page.locator('.forgot-links .forgot-link');
       await expect(links).toHaveCount(3);

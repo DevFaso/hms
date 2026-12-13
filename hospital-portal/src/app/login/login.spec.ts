@@ -869,6 +869,38 @@ describe('Login — split-screen page', () => {
     expect(el.querySelector('[data-testid="play-store-soon"]')).toBeNull();
   });
 
+  it('turns only the configured badge into a link (Apple only)', () => {
+    translate.setTranslation('fr', {
+      LOGIN: { STORE_SOON: 'Bientôt sur', STORE_DOWNLOAD_ON: 'Télécharger sur' },
+    });
+    translate.use('fr');
+    environment.appStoreUrl = 'https://apps.example/app';
+    const el = render();
+    const apple = el.querySelector<HTMLAnchorElement>('[data-testid="app-store-link"]')!;
+    expect(apple.getAttribute('href')).toBe('https://apps.example/app');
+    expect(apple.textContent).toContain('Télécharger sur');
+    const google = el.querySelector('[data-testid="play-store-soon"]')!;
+    expect(google.hasAttribute('href')).toBeFalse();
+    expect(google.textContent).toContain('Bientôt sur');
+    expect(el.querySelector('[data-testid="play-store-link"]')).toBeNull();
+  });
+
+  it('turns only the configured badge into a link (Google only)', () => {
+    translate.setTranslation('fr', {
+      LOGIN: { STORE_SOON: 'Bientôt sur', STORE_AVAILABLE_ON: 'Disponible sur' },
+    });
+    translate.use('fr');
+    environment.playStoreUrl = 'https://play.example/app';
+    const el = render();
+    const google = el.querySelector<HTMLAnchorElement>('[data-testid="play-store-link"]')!;
+    expect(google.getAttribute('href')).toBe('https://play.example/app');
+    expect(google.textContent).toContain('Disponible sur');
+    const apple = el.querySelector('[data-testid="app-store-soon"]')!;
+    expect(apple.hasAttribute('href')).toBeFalse();
+    expect(apple.textContent).toContain('Bientôt sur');
+    expect(el.querySelector('[data-testid="app-store-link"]')).toBeNull();
+  });
+
   it('never overrides the visible text of its links with an aria-label (WCAG 2.5.3)', () => {
     environment.appStoreUrl = 'https://apps.example/app';
     environment.playStoreUrl = 'https://play.example/app';

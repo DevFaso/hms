@@ -16,6 +16,7 @@ import { TranslateModule } from '@ngx-translate/core';
     <nav
       class="legal-links"
       [class.on-dark]="tone() === 'onDark'"
+      [class.compact]="compact()"
       [attr.aria-label]="'LEGAL.NAV_LABEL' | translate"
       data-testid="legal-links"
     >
@@ -46,7 +47,7 @@ import { TranslateModule } from '@ngx-translate/core';
       color: var(--text-secondary);
     }
     @media (max-width: 480px) {
-      .legal-links {
+      .legal-links.compact {
         gap: 0.25rem 0.3rem;
         font-size: 0.72rem;
       }
