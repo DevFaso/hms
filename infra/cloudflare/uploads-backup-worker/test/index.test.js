@@ -35,7 +35,10 @@ function bucket(initial = {}) {
       return found;
     },
     async head(key) {
-      return store.get(key) ?? null;
+      const found = store.get(key) ?? null;
+      if (!found) return null;
+      const { body, ...metadataOnly } = found;
+      return metadataOnly;
     },
     async put(key, body, options) {
       this.puts.push({ key, body, options });
@@ -55,10 +58,15 @@ test('a new upload is copied with its metadata and MD5', async () => {
   assert.deepEqual(env.BACKUP.puts[0].options.md5, md5('scan'));
 });
 
-test('an object already backed up with the same content is not written again', async () => {
-  const env = { UPLOADS: bucket({ a: object('a', 'scan') }), BACKUP: bucket({ a: object('a', 'scan') }) };
+test('an object already backed up with the same content is not written again, and no download opens', async () => {
+  const uploads = bucket({ a: object('a', 'scan') });
+  let downloads = 0;
+  const get = uploads.get.bind(uploads);
+  uploads.get = async (...args) => { downloads++; return get(...args); };
+  const env = { UPLOADS: uploads, BACKUP: bucket({ a: object('a', 'scan') }) };
   assert.equal(await backupOne(env, event('a')), 'present');
   assert.equal(env.BACKUP.puts.length, 0);
+  assert.equal(downloads, 0);
 });
 
 test('different content under an existing key is reported, never overwritten', async () => {
@@ -83,8 +91,8 @@ test('the version the event announced is copied; a replaced one is left to its o
   assert.equal(await backupOne(env, current), 'copied');
 });
 
-test('retries back off from one minute to an hour', () => {
-  assert.deepEqual([1, 2, 3, 7, 8, 10].map(retryDelaySeconds), [60, 120, 240, 3600, 3600, 3600]);
+test('retries back off from one minute to fifteen', () => {
+  assert.deepEqual([1, 2, 3, 4, 5, 10].map(retryDelaySeconds), [60, 120, 240, 480, 900, 900]);
   assert.equal(retryDelaySeconds(undefined), 60);
 });
 

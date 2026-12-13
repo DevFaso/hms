@@ -50,9 +50,10 @@ event copies it), `gone` (deleted before delivery), `ignored`, `retried`.
   enough (R2's single-write limit is far higher). Raise this if that cap changes.
 
 - `retried` in the logs: transient R2 errors. Retries back off 1, 2, 4 …
-  minutes up to 1 hour, 10 times (about 6 hours), then the message goes to
+  minutes up to 15, 10 times (about 1 h 45 min), then the message goes to
   `uploads-backup-dlq` and the daily job copies the object.
-- `unverified` > 0: the daily job's `--checksum` check settles it.
+- `unverified` > 0: same size, no common hash. rclone may also fall back to size for these, so they stay unresolved until compared by content (`rclone check --download` on those keys).
+- Keys are never reused: each upload's key carries a random UUID (`FileUploadService`), so `superseded` should stay at 0; `gone` means the application deleted the file before its backup.
 - `changed` > 0: an uploads object was overwritten under the same key. The
   backup keeps the original. Investigate as for the copy job.
 - To stop it: remove the queue consumer trigger (or the event notification).

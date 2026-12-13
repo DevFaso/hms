@@ -31,20 +31,24 @@ export async function backupOne(env, event) {
   if (!key || (event.action !== undefined && !COPY_ACTIONS.has(event.action))) {
     return 'ignored';
   }
-  // Read the version this event announced, not whatever is under the key now.
+  // Check the backup first, from metadata only, so a replayed event opens no download.
   const etag = event.object.eTag;
-  const source = await env.UPLOADS.get(key, etag ? { onlyIf: { etagMatches: etag } } : undefined);
+  const onlyIf = etag ? { onlyIf: { etagMatches: etag } } : undefined;
+  const existing = await env.BACKUP.head(key);
+  if (existing !== null) {
+    const current = await env.UPLOADS.head(key);
+    return current === null ? 'present' : compare(existing, current);
+  }
+  // Read the version this event announced, not whatever is under the key now.
+  const source = await env.UPLOADS.get(key, onlyIf);
   if (source === null) {
     // Deleted before delivery: nothing is left to copy (the daily job cannot see it either).
     return 'gone';
   }
   if (!source.body) {
-    // The key now holds a newer version; that version's own event backs it up.
+    // The key now holds a newer version; that version's own event backs it up. The
+    // application never reuses a key (each upload's key carries a random UUID).
     return 'superseded';
-  }
-  const existing = await env.BACKUP.head(key);
-  if (existing !== null) {
-    return compare(existing, source);
   }
   const options = {
     httpMetadata: source.httpMetadata,
@@ -101,7 +105,8 @@ function equalBytes(x, y) {
 
 export function retryDelaySeconds(attempts) {
   const n = Math.max(1, Number(attempts) || 1);
-  return Math.min(60 * 2 ** (n - 1), 3600);
+  // Capped at 15 minutes: once R2 is back, the next attempt comes well inside the 1-hour RPO.
+  return Math.min(60 * 2 ** (n - 1), 900);
 }
 
 export default {
@@ -116,7 +121,7 @@ export default {
         message.ack();
       } else {
         counts.retried++;
-        // Back off 1, 2, 4 … minutes up to an hour, so a short R2 outage cannot use up the
+        // Back off 1, 2, 4 … minutes up to 15, so a short R2 outage cannot use up the
         // retries. Nothing from the error is logged: its text can quote the key.
         message.retry({ delaySeconds: retryDelaySeconds(message.attempts) });
       }
