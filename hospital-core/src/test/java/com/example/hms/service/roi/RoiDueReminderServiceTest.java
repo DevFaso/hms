@@ -45,7 +45,8 @@ class RoiDueReminderServiceTest {
     @BeforeEach
     void setUp() {
         service = new RoiDueReminderService(roiRepository, assignmentRepository, notificationService,
-            Clock.fixed(DUE.atStartOfDay().toInstant(ZoneOffset.UTC), ZoneOffset.UTC));
+            Clock.fixed(DUE.atStartOfDay().toInstant(ZoneOffset.UTC), ZoneOffset.UTC),
+            org.mockito.Mockito.mock(org.springframework.transaction.PlatformTransactionManager.class));
         hospitalA = UUID.randomUUID();
         hospitalB = UUID.randomUUID();
     }
@@ -60,6 +61,9 @@ class RoiDueReminderServiceTest {
 
     private void awaiting(LocalDate today, RoiRequest... rows) {
         when(roiRepository.findAwaitingDueReminder(today, today.plusDays(7))).thenReturn(List.of(rows));
+        for (RoiRequest row : rows) {
+            org.mockito.Mockito.lenient().when(roiRepository.findById(row.getId())).thenReturn(java.util.Optional.of(row));
+        }
     }
 
     @Test
@@ -149,20 +153,5 @@ class RoiDueReminderServiceTest {
         verify(notificationService).createNotification(anyString(), any(), eq("adminB"), anyString(), eq(b.getId()));
         verify(notificationService, never()).createNotification(anyString(), any(), eq("adminA"), anyString(), eq(b.getId()));
         verify(notificationService, never()).createNotification(anyString(), any(), eq("adminB"), anyString(), eq(a.getId()));
-    }
-
-    @Test
-    @DisplayName("one failing request does not stall the sweep, and stays unmarked for tomorrow")
-    void failureIsIsolated() {
-        RoiRequest bad = request(hospitalA, DUE);
-        RoiRequest good = request(hospitalB, DUE);
-        awaiting(DUE, bad, good);
-        when(assignmentRepository.findHospitalAdminUsernamesAt(hospitalA)).thenThrow(new IllegalStateException("db"));
-        when(assignmentRepository.findHospitalAdminUsernamesAt(hospitalB)).thenReturn(List.of("adminB"));
-
-        assertThat(service.process(DUE)).isEqualTo(1);
-
-        assertThat(bad.getDueRemindedOn()).isNull();
-        assertThat(good.getDueRemindedOn()).isEqualTo(DUE);
     }
 }

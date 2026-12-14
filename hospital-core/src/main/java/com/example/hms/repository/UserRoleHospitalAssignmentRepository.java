@@ -189,7 +189,7 @@ public interface UserRoleHospitalAssignmentRepository extends JpaRepository<User
 
     /** Usernames of the live hospital-administrator assignments at one hospital, and only that hospital. */
     @Query("SELECT DISTINCT a.user.username FROM UserRoleHospitalAssignment a WHERE a.hospital.id = :hospitalId "
-        + "AND a.active = true AND UPPER(a.role.code) IN ('ROLE_HOSPITAL_ADMIN', 'HOSPITAL_ADMIN')")
+        + "AND a.active = true AND a.user.isActive = true AND a.user.isDeleted = false AND UPPER(a.role.code) IN ('ROLE_HOSPITAL_ADMIN', 'HOSPITAL_ADMIN')")
     List<String> findHospitalAdminUsernamesAt(@Param("hospitalId") UUID hospitalId);
 
     Optional<UserRoleHospitalAssignment> findByUserIdAndHospitalIdAndRole_Name(UUID userId, UUID hospitalId, String roleName);

@@ -365,7 +365,6 @@ public class RoiRequestService {
             : request.getDecidedAt().toLocalDate().plusDays(Math.clamp(copyDownloadDays, 1, 3650));
     }
 
-    /** What the screens need to offer the download: an approved full copy, and until when. */
     /** Staff surfaces only: the server clock decides late / due soon, so every client agrees. */
     private RoiRequestResponseDTO withDueStatus(RoiRequestResponseDTO dto, RoiRequest request) {
         if (dto != null) {
@@ -375,6 +374,7 @@ public class RoiRequestService {
         return dto;
     }
 
+    /** What the screens need to offer the download: an approved full copy, and until when. */
     private RoiRequestResponseDTO withCopyAvailability(RoiRequestResponseDTO dto, RoiRequest request) {
         if (dto == null || !isApprovedFullCopy(request)) {
             return dto;

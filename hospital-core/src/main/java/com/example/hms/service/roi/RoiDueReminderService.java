@@ -1,6 +1,7 @@
 package com.example.hms.service.roi;
 
 import com.example.hms.enums.RoiDueStatus;
+import com.example.hms.enums.RoiRequestStatus;
 import com.example.hms.model.RoiRequest;
 import com.example.hms.repository.RoiRequestRepository;
 import com.example.hms.repository.UserRoleHospitalAssignmentRepository;
@@ -10,7 +11,9 @@ import lombok.extern.slf4j.Slf4j;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.time.LocalDate;
@@ -25,6 +28,12 @@ import java.util.UUID;
  * <p>One reminder per request per threshold: the day each was sent is stored on the row. A request whose
  * target is already reached when first seen gets the due-day reminder only (the J-7 one would be stale), and
  * both are then marked. A hospital with no administrator is marked too, so the sweep does not retry it daily.
+ *
+ * <p>The sweep itself is NOT transactional: each request runs in its own {@code REQUIRES_NEW} transaction in
+ * which that request's notifications and its reminded-on mark commit together (or not at all). A bad row
+ * therefore cannot mark a shared transaction rollback-only and take every other hospital's reminders with it,
+ * and the {@code @Version} check on the row stops two schedulers from both sending the same reminder. The
+ * STOMP push of each notification goes out after that row's commit.
  */
 @Service
 @RequiredArgsConstructor
@@ -39,25 +48,30 @@ public class RoiDueReminderService {
     private final UserRoleHospitalAssignmentRepository assignmentRepository;
     private final NotificationService notificationService;
     private final Clock clock;
+    private final PlatformTransactionManager transactionManager;
 
     /** @return the reminders written on this pass, or null when ShedLock skipped the run */
     @SchedulerLock(name = "RoiDueReminderService.sendDueReminders", lockAtMostFor = "PT10M", lockAtLeastFor = "PT5S")
-    @Scheduled(cron = "${hms.roi.reminder-cron:0 30 6 * * *}")
-    @Transactional
+    @Scheduled(cron = "${hms.roi.reminder-cron:0 30 6 * * *}", zone = "UTC")
     public Integer sendDueReminders() {
         return process(LocalDate.now(clock));
     }
 
-    Integer process(LocalDate today) {
+    public Integer process(LocalDate today) {
         List<RoiRequest> candidates = roiRepository.findAwaitingDueReminder(
             today, today.plusDays(RoiDueStatus.SOON_DAYS));
+        TransactionTemplate perRow = new TransactionTemplate(transactionManager);
+        perRow.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         int sent = 0;
-        for (RoiRequest request : candidates) {
+        for (RoiRequest candidate : candidates) {
+            UUID requestId = candidate.getId();
+            UUID hospitalId = candidate.getHospital() == null ? null : candidate.getHospital().getId();
             try {
-                sent += remind(request, today);
+                Integer written = perRow.execute(status -> remind(requestId, hospitalId, today));
+                sent += written == null ? 0 : written;
             } catch (RuntimeException ex) {
-                // Unmarked rows are retried tomorrow; one bad row never stalls the sweep.
-                log.warn("ROI due reminder failed for request {}: {}", request.getId(), ex.getMessage());
+                // Only this row's transaction rolled back: it stays unmarked and is retried tomorrow.
+                log.warn("ROI due reminder failed for request {}: {}", requestId, ex.getMessage());
             }
         }
         if (sent > 0) {
@@ -66,7 +80,12 @@ public class RoiDueReminderService {
         return sent;
     }
 
-    private int remind(RoiRequest request, LocalDate today) {
+    /** One request, inside its own transaction; re-read so a reminder another run already sent is not repeated. */
+    private int remind(UUID requestId, UUID hospitalId, LocalDate today) {
+        RoiRequest request = roiRepository.findById(requestId).orElse(null);
+        if (request == null || request.getStatus() != RoiRequestStatus.PENDING || request.getDueOn() == null) {
+            return 0;
+        }
         boolean reached = !today.isBefore(request.getDueOn());
         boolean soonOwed = request.getDueSoonRemindedOn() == null;
         boolean dueOwed = request.getDueRemindedOn() == null && reached;
@@ -74,12 +93,12 @@ public class RoiDueReminderService {
             return 0;
         }
         String key = reached ? DUE_KEY : SOON_KEY;
-        List<String> recipients = request.getHospital() == null ? List.of()
-            : assignmentRepository.findHospitalAdminUsernamesAt(request.getHospital().getId());
-        UUID subject = request.getId();
+        List<String> recipients = hospitalId == null ? List.of()
+            : assignmentRepository.findHospitalAdminUsernamesAt(hospitalId);
         for (String username : recipients) {
-            notificationService.createNotification(key, new Object[] {request.getDueOn().toString()},
-                username, TYPE, subject);
+            // A LocalDate is stored as a date argument and written the READER's way when read (20/12/2026 in French).
+            notificationService.createNotification(key, new Object[] {request.getDueOn()}, username, TYPE,
+                request.getId());
         }
         if (soonOwed) {
             request.setDueSoonRemindedOn(today);
@@ -87,7 +106,9 @@ public class RoiDueReminderService {
         if (reached) {
             request.setDueRemindedOn(today);
         }
-        roiRepository.save(request);
+        // Flush inside the transaction: a concurrent run's @Version conflict surfaces here, and rolls back
+        // this row's notifications with it.
+        roiRepository.saveAndFlush(request);
         return recipients.size();
     }
 }
