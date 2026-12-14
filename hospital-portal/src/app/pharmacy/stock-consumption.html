@@ -57,6 +57,7 @@
           appDateField
           name="consumptionFrom"
           [max]="to"
+          [emptyDefault]="defaultFrom"
           [(ngModel)]="from"
           (ngModelChange)="load()"
         />
@@ -69,6 +70,7 @@
           appDateField
           name="consumptionTo"
           [min]="from"
+          [emptyDefault]="defaultTo"
           [(ngModel)]="to"
           (ngModelChange)="load()"
         />

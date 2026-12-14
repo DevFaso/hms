@@ -245,7 +245,7 @@
     "evidence": [".header-search-input"],
     "control": "input"
   },
-  "src/app/dashboard/doctor-worklist/doctor-worklist.html::input::e39304edb4269c616516::0": {
+  "src/app/dashboard/doctor-worklist/doctor-worklist.html::input::3ad25460fd902eaa99ea::0": {
     "reason": "Existing module-specific control styling supplies padding via .wl-filter-date. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".wl-filter-date"],
     "control": "input"
@@ -1768,7 +1768,7 @@
     "evidence": [".form-textarea"],
     "control": "attest-notes"
   },
-  "src/app/reception/reception-cockpit/reception-cockpit.component.html::input::2e880ea3cf3a8dcc83df::0": {
+  "src/app/reception/reception-cockpit/reception-cockpit.component.html::input::ef7cee70b2800b0039fd::0": {
     "reason": "Existing module-specific control styling supplies padding via .date-picker, .cockpit-actions button,\n.date-picker. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".date-picker", ".cockpit-actions button,\n.date-picker"],
     "control": "reception-cockpit-date"

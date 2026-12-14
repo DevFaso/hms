@@ -25,6 +25,37 @@ function yesterday(): { digits: string; iso: string; shown: string } {
   };
 }
 
+/**
+ * QA R101-18: the same for a picker of any page (`loads` counts its reads): emptied it reads
+ * nothing; yesterday typed there is read exactly once; emptied again and left, exactly once more.
+ * Returns yesterday (`yyyy-MM-dd`) for the page's own assertion on what was asked.
+ */
+export async function clearTypeThenLeaveEmpty(
+  fixture: ComponentFixture<unknown>,
+  input: HTMLInputElement,
+  loads: () => number,
+): Promise<string> {
+  const page = fixture as ComponentFixture<DayPage>;
+  await settle(page);
+  expect(input.value).not.toBe('');
+  const shown = input.value;
+  const before = loads();
+  await empty(page, input);
+  expect(input.value).toBe('');
+  expect(loads()).toBe(before);
+  const target = yesterday();
+  for (const digit of target.digits) await key(page, input, digit);
+  expect(input.value).toBe(target.shown);
+  expect(loads()).toBe(before + 1);
+  await empty(page, input);
+  expect(loads()).toBe(before + 1);
+  input.dispatchEvent(new Event('blur'));
+  await settle(page);
+  expect(input.value).toBe(shown);
+  expect(loads()).toBe(before + 2);
+  return target.iso;
+}
+
 async function settle(fixture: ComponentFixture<DayPage>): Promise<void> {
   fixture.detectChanges();
   await fixture.whenStable();

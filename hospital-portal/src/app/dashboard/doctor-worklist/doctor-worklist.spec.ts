@@ -4,6 +4,7 @@ import { TranslateModule } from '@ngx-translate/core';
 import { DoctorWorklistComponent } from './doctor-worklist';
 import { DoctorWorklistItem } from '../../services/dashboard.service';
 import { ComponentRef } from '@angular/core';
+import { clearTypeThenLeaveEmpty } from '../../testing/day-picker-clear';
 
 function makeItem(overrides: Partial<DoctorWorklistItem> = {}): DoctorWorklistItem {
   return {
@@ -34,6 +35,17 @@ describe('DoctorWorklistComponent', () => {
     fixture = TestBed.createComponent(DoctorWorklistComponent);
     component = fixture.componentInstance;
     componentRef = fixture.componentRef;
+  });
+
+  it('QA R101-18: emptying the day then typing another asks for the worklist once, never without a date', async () => {
+    const asked: string[] = [];
+    component.dateChanged.subscribe((date) => asked.push(date));
+    fixture.detectChanges();
+    const input = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+      'input[data-date-field]',
+    )!;
+    const day = await clearTypeThenLeaveEmpty(fixture, input, () => asked.length);
+    expect(asked).toEqual([day, component.today]);
   });
 
   describe('Tab Filters', () => {

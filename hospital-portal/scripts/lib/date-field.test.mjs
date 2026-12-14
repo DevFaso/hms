@@ -119,7 +119,7 @@ const OUTSIDE_REGION_ALLOWED = new Map([
   ['pharmacy/stock-consumption.html', [2, 'reloads on change; no button']],
   [
     'reception/reception-cockpit/reception-cockpit.component.html',
-    [1, 'reloads on change; no button'],
+    [1, 'reloads on change; Refresh re-reads the last accepted day'],
   ],
   [
     'super-admin/providers/provider-evidence-form/provider-evidence-form.html',
@@ -213,16 +213,22 @@ const BOUNDED_FIELDS = [
     'id="cov-effective"',
     ['[max]="editForm.expirationDate || null"'],
   ],
-  ['maternity/maternity.html', 'id="history-lmp"', ['[min]="lmpEarliest"', '[max]="today"']],
+  // A history is also recorded late (postpartum, a past pregnancy) and the server sets no floor:
+  // the 44-week floor is the prenatal schedule's (a current pregnancy), never this field's.
+  ['maternity/maternity.html', 'id="history-lmp"', ['[max]="today"'], ['[min]', '[attr.min]']],
   ['maternity/prenatal-tab.html', 'id="pn-lmp"', ['[min]="lmpEarliest"', '[max]="today"']],
 ];
 
 test('appointment, coverage and LMP date fields carry their bounds', () => {
   const bad = [];
-  for (const [rel, id, bounds] of BOUNDED_FIELDS) {
+  for (const [rel, id, bounds, refused = []] of BOUNDED_FIELDS) {
     const tag = inputTags(readFileSync(join(appDir, rel), 'utf8')).find((t) => t.tag.includes(id));
     if (!tag || !FIELD.test(tag.tag)) bad.push(`${rel} ${id}: no such date field`);
-    else for (const b of bounds) if (!tag.tag.includes(b)) bad.push(`${rel} ${id}: missing ${b}`);
+    else {
+      for (const b of bounds) if (!tag.tag.includes(b)) bad.push(`${rel} ${id}: missing ${b}`);
+      for (const b of refused)
+        if (tag.tag.includes(b)) bad.push(`${rel} ${id}: must not have ${b}`);
+    }
   }
   assert.deepEqual(bad, []);
 });

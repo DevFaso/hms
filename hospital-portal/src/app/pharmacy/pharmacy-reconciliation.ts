@@ -77,7 +77,9 @@ export class PharmacyReconciliationComponent implements OnInit {
   readonly pharmacies = signal<{ id: string; name: string }[]>([]);
   readonly pharmaciesLoaded = signal(false);
   readonly selectedPharmacyId = signal('');
-  readonly date = signal(localIsoDate(new Date()));
+  /** QA R101-18: the page always shows a day; the emptied field takes today back when left. */
+  readonly today = localIsoDate(new Date());
+  readonly date = signal(this.today);
   readonly day = signal<PharmacyReconciliation | null>(null);
   readonly loading = signal(false);
   readonly failed = signal(false);

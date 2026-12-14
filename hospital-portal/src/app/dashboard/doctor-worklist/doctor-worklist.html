@@ -29,6 +29,7 @@
     <input
       appDateField
       class="wl-filter-date"
+      [emptyDefault]="today"
       [attr.aria-label]="'DASHBOARD.FILTER_BY_DATE' | translate"
       [ngModel]="dateFilter()"
       (ngModelChange)="setDateFilter($event)"

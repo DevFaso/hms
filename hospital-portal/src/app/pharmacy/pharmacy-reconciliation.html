@@ -45,6 +45,7 @@
           appDateField
           name="date"
           data-testid="recon-date"
+          [emptyDefault]="today"
           [ngModel]="date()"
           (ngModelChange)="onDateChange($event)"
         />

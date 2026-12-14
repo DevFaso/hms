@@ -3,6 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 import { StockConsumptionComponent, csvCell } from './stock-consumption';
+import { clearTypeThenLeaveEmpty } from '../testing/day-picker-clear';
 import { StockConsumptionReport, StockCountService } from '../services/stock-count.service';
 import { ToastService } from '../core/toast.service';
 
@@ -66,6 +67,15 @@ describe('StockConsumptionComponent (QA D4183, D4192)', () => {
     el = fixture.nativeElement as HTMLElement;
     return fixture.componentInstance;
   }
+
+  it('QA R101-18: an emptied bound reads nothing; typed or left empty, the report is read once', async () => {
+    const c = render();
+    const to = el.querySelector<HTMLInputElement>('#consumptionTo')!;
+    const day = await clearTypeThenLeaveEmpty(fixture, to, () => api.consumption.calls.count());
+    const asked = api.consumption.calls.allArgs().map((args) => args[2]);
+    expect(asked.slice(-2)).toEqual([day, c.defaultTo]);
+    expect(c.to).toBe(c.defaultTo);
+  });
 
   it('reads the last thirty days of the first store, and lists each medicine with its unit', () => {
     const c = render();

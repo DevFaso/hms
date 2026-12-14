@@ -12,6 +12,7 @@ import {
 import { ToastService } from '../../core/toast.service';
 import { of } from 'rxjs';
 import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
+import { clearTypeThenLeaveEmpty } from '../../testing/day-picker-clear';
 
 describe('ReceptionCockpitComponent', () => {
   let component: ReceptionCockpitComponent;
@@ -62,6 +63,19 @@ describe('ReceptionCockpitComponent', () => {
     fixture = TestBed.createComponent(ReceptionCockpitComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
+  });
+
+  it('QA R101-18: emptying the day then typing another reads the desk once, never without a date', async () => {
+    const queue = spyOn(mockReceptionService, 'getQueue').and.callThrough();
+    const input = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+      '#reception-cockpit-date',
+    )!;
+    const day = await clearTypeThenLeaveEmpty(fixture, input, () => queue.calls.count());
+    const asked = queue.calls
+      .allArgs()
+      .map((args) => (args as unknown as [{ date: string }])[0].date);
+    expect(asked).toEqual([day, component.today]);
+    expect(component.selectedDate()).toBe(component.today);
   });
 
   it('r96: without the appointment capability the desk is read; no walk-in, check-in or move', () => {

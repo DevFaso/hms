@@ -62,7 +62,6 @@ import {
   gestationalAge,
   isDelivered,
   ongoingPregnancy,
-  earliestPlausibleLmp,
 } from './pregnancy-dates';
 import { AuthorshipService } from '../shared/authorship.service';
 
@@ -206,9 +205,12 @@ type MaternityTab =
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MaternityComponent implements OnInit {
-  /** QA R101-14: a newly typed LMP is not in the future (as the prenatal field) nor over 44 weeks old. */
+  /**
+   * QA R101-14: a newly typed LMP is not in the future (the server refuses one). No floor here: a
+   * history is also recorded late (postpartum, a past pregnancy) and the server sets none; the
+   * 44-week floor belongs to the prenatal schedule, which dates a current pregnancy.
+   */
   readonly today = localDateString();
-  readonly lmpEarliest = earliestPlausibleLmp();
   private readonly maternityService = inject(MaternityService);
   private readonly hostEl = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly authorship = inject(AuthorshipService);
