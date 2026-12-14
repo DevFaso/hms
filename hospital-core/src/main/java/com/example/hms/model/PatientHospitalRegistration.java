@@ -1,7 +1,11 @@
 package com.example.hms.model;
 
 import com.example.hms.enums.PatientStayStatus;
+import com.example.hms.security.BlindIndex;
+import com.example.hms.security.EncryptedIdentifierConverter;
+import com.example.hms.security.index.RegistrationMrnIndex;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.ForeignKey;
 import jakarta.persistence.EnumType;
@@ -39,25 +43,40 @@ import java.util.UUID;
     name = "patient_hospital_registrations",
     schema = "clinical",
     uniqueConstraints = {
-        @UniqueConstraint(name = "uq_phr_patient_hospital", columnNames = {"patient_id", "hospital_id"}),
-    @UniqueConstraint(name = "uq_phr_mrn_hospital", columnNames = {"mrn", "hospital_id"})
+        // One record number per hospital is the database's rule for the active rows (V101, V531: a
+        // partial unique index, which an entity cannot declare) and the service's check before a
+        // write. A unique constraint on the mrn column itself existed only in the schema the tests
+        // build from the entities, and means nothing on a column that may be stored encrypted.
+        @UniqueConstraint(name = "uq_phr_patient_hospital", columnNames = {"patient_id", "hospital_id"})
     },
     indexes = {
         @Index(name = "idx_phr_patient", columnList = "patient_id"),
         @Index(name = "idx_phr_hospital", columnList = "hospital_id"),
-        @Index(name = "idx_phr_active", columnList = "is_active")
+        @Index(name = "idx_phr_active", columnList = "is_active"),
+        @Index(name = "idx_phr_hospital_mrn_bidx", columnList = "hospital_id, mrn_bidx")
     }
 )
 @Getter @Setter
 @NoArgsConstructor @AllArgsConstructor
 @Builder
 @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true)
-@ToString(exclude = {"patient", "hospital", "loaded"})
+@ToString(exclude = {"patient", "hospital", "loaded", "mrnBidx"})
 public class PatientHospitalRegistration extends BaseEntity {
 
     @NotBlank @Size(max = 50)
-    @Column(name = "mrn", nullable = false, length = 50)
+    @Convert(converter = EncryptedIdentifierConverter.class)
+    @Column(name = "mrn", nullable = false, columnDefinition = "TEXT")
     private String mrn;
+
+    /**
+     * Blind-index entry of {@link #mrn} within its hospital ({@code BlindIndex.Label.REGISTRATION_MRN},
+     * V531): a keyed, one-way hash the lookups by record number read, written on every insert and
+     * update while an index key is configured. Never set by hand, never serialised, never logged. Null
+     * when nothing is indexed.
+     */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column(name = "mrn_bidx", length = BlindIndex.MAX_STORED_LENGTH)
+    private String mrnBidx;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "patient_id", nullable = false,
@@ -68,7 +87,8 @@ public class PatientHospitalRegistration extends BaseEntity {
     private LocalDate registrationDate;
 
     @Size(max = 255)
-    @Column(name = "patient_name", length = 255)
+    @Convert(converter = EncryptedIdentifierConverter.class)
+    @Column(name = "patient_name", columnDefinition = "TEXT")
     private String patientFullName;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -218,6 +238,8 @@ public class PatientHospitalRegistration extends BaseEntity {
         ensureTemporalDefaults();
         ensurePatientFullName();
         normalizeTextualFields();
+        // After the trim above: the entry is made from the number as it is stored.
+        RegistrationMrnIndex.stamp(this);
     }
 
     /**

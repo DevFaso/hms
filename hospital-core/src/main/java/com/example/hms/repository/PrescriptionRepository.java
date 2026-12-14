@@ -5,6 +5,7 @@ import com.example.hms.enums.PrescriptionStatus;
 import com.example.hms.model.Prescription;
 import com.example.hms.security.index.PatientIndexReads;
 import com.example.hms.security.index.PatientSearchTerms;
+import com.example.hms.security.index.RegistrationMrnIndex;
 import com.example.hms.utility.PatientMatchKeys;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
@@ -165,6 +166,12 @@ public interface PrescriptionRepository extends JpaRepository<Prescription, UUID
     /** What the typed text of {@code :namePattern} is looked up by through the indexes. */
     private static PatientSearchTerms searchTerms(String namePattern) {
         return PatientSearchTerms.ofName(PatientMatchKeys.containsPatternTerm(namePattern));
+    }
+
+    /** {@link #searchTerms}, with the typed text also read as a record number at the queue's hospital. */
+    private static PatientSearchTerms queueTerms(UUID hospitalId, String namePattern) {
+        return searchTerms(namePattern).withRecordNumber(
+            RegistrationMrnIndex.candidates(hospitalId, PatientMatchKeys.containsPatternTerm(namePattern)));
     }
 
     @EntityGraph(attributePaths = {"patient", "staff", "staff.user", "staff.user.staffProfile", "staff.user.patientProfile", "encounter", "encounter.hospital"})
@@ -530,10 +537,18 @@ public interface PrescriptionRepository extends JpaRepository<Prescription, UUID
             + " or " + PatientRepository.FOLD_OPEN + "CONCAT(pt.firstName, ' ', pt.lastName)" + PatientRepository.FOLD_CLOSE + SEARCH_LIKE
             + " or " + PatientRepository.FOLD_OPEN + "CONCAT(pt.lastName, ' ', pt.firstName)" + PatientRepository.FOLD_CLOSE + SEARCH_LIKE
             + WORK_QUEUE_SEARCH_RECORD_NUMBER;
+    /**
+     * {@link #WORK_QUEUE_SEARCH_RECORD_NUMBER} read through the blind-index entries of the record number
+     * ({@code :terms}: typed whole, in any letter case) and, while its column can still be compared, by
+     * any part of it as before.
+     */
+    String INDEXED_WORK_QUEUE_SEARCH_RECORD_NUMBER = " or exists (select r.id from PatientHospitalRegistration r where r.patient = pt "
+            + "and r.hospital.id = :hospitalId and (r.mrnBidx in :#{#terms.mrns} "
+            + "or (:#{#terms.mrnColumnReadable} = true and LOWER(r.mrn)" + SEARCH_LIKE + ")))) ";
     /** The queue's search with the patient matched through the name search tokens ({@code :terms}). */
     String INDEXED_WORK_QUEUE_SEARCH_FROM = WORK_QUEUE_SEARCH_ROWS
             + " or " + PatientSearchTerms.NAME_HELD_BY_PT
-            + WORK_QUEUE_SEARCH_RECORD_NUMBER;
+            + INDEXED_WORK_QUEUE_SEARCH_RECORD_NUMBER;
     /** The MINE filter of {@link #findWorkQueueClaimedBy}, on the search. */
     String WORK_QUEUE_SEARCH_MINE = "and exists (select c.id from PrescriptionQueueClaim c where c.prescription = p "
             + "and c.claimedBy.id = :userId and c.claimedAt > :activeAfter)";
@@ -559,7 +574,7 @@ public interface PrescriptionRepository extends JpaRepository<Prescription, UUID
     default Page<Prescription> searchWorkQueue(UUID hospitalId, List<PrescriptionStatus> statuses, String namePattern,
                                                Pageable pageable) {
         if (PatientIndexReads.on()) {
-            return indexedSearchWorkQueue(hospitalId, statuses, namePattern, searchTerms(namePattern), pageable);
+            return indexedSearchWorkQueue(hospitalId, statuses, namePattern, queueTerms(hospitalId, namePattern), pageable);
         }
         return plainSearchWorkQueue(hospitalId, statuses, namePattern, pageable);
     }
@@ -583,7 +598,7 @@ public interface PrescriptionRepository extends JpaRepository<Prescription, UUID
     default Page<Prescription> searchWorkQueueClaimedBy(UUID hospitalId, List<PrescriptionStatus> statuses, String namePattern,
                                                UUID userId, LocalDateTime activeAfter, Pageable pageable) {
         if (PatientIndexReads.on()) {
-            return indexedSearchWorkQueueClaimedBy(hospitalId, statuses, namePattern, userId, activeAfter, searchTerms(namePattern), pageable);
+            return indexedSearchWorkQueueClaimedBy(hospitalId, statuses, namePattern, userId, activeAfter, queueTerms(hospitalId, namePattern), pageable);
         }
         return plainSearchWorkQueueClaimedBy(hospitalId, statuses, namePattern, userId, activeAfter, pageable);
     }
@@ -604,7 +619,7 @@ public interface PrescriptionRepository extends JpaRepository<Prescription, UUID
     default Page<Prescription> searchWorkQueueUnclaimed(UUID hospitalId, List<PrescriptionStatus> statuses, String namePattern,
                                                LocalDateTime activeAfter, Pageable pageable) {
         if (PatientIndexReads.on()) {
-            return indexedSearchWorkQueueUnclaimed(hospitalId, statuses, namePattern, activeAfter, searchTerms(namePattern), pageable);
+            return indexedSearchWorkQueueUnclaimed(hospitalId, statuses, namePattern, activeAfter, queueTerms(hospitalId, namePattern), pageable);
         }
         return plainSearchWorkQueueUnclaimed(hospitalId, statuses, namePattern, activeAfter, pageable);
     }

@@ -75,14 +75,33 @@ public final class PatientSearchTerms {
     private final List<String> phones;
     private final boolean staffIndexed;
     private final List<List<String>> staffWords;
+    private final List<String> mrns;
 
     private PatientSearchTerms(List<List<String>> words, List<String> emails, List<String> phones,
                                boolean staffIndexed, List<List<String>> staffWords) {
+        this(words, emails, phones, staffIndexed, staffWords, UserSearchIndex.NO_ENTRY);
+    }
+
+    @SuppressWarnings("java:S107")
+    private PatientSearchTerms(List<List<String>> words, List<String> emails, List<String> phones,
+                               boolean staffIndexed, List<List<String>> staffWords, List<String> mrns) {
         this.words = words;
         this.emails = emails;
         this.phones = phones;
         this.staffIndexed = staffIndexed;
         this.staffWords = staffWords;
+        this.mrns = mrns;
+    }
+
+    /**
+     * These terms, with the typed text also read as a record number (MRN).
+     *
+     * @param entries the blind-index entries of the text as a record number, at the hospitals it may be
+     *                held at ({@code RegistrationMrnIndex.candidates}); never empty
+     */
+    public PatientSearchTerms withRecordNumber(List<String> entries) {
+        return new PatientSearchTerms(words, emails, phones, staffIndexed, staffWords,
+            entries == null || entries.isEmpty() ? UserSearchIndex.NO_ENTRY : entries);
     }
 
     /**
@@ -173,6 +192,19 @@ public final class PatientSearchTerms {
     /** The typed phone number as a patient's national digits. */
     public List<String> getPhones() {
         return phones;
+    }
+
+    /** The entries a record number is looked up by; a text no entry can be when none was given. */
+    public List<String> getMrns() {
+        return mrns;
+    }
+
+    /**
+     * Whether the record number column can still be compared by the database: a query that reads these
+     * terms compares it only then.
+     */
+    public boolean isMrnColumnReadable() {
+        return RegistrationMrnIndex.columnReadable();
     }
 
     /** Whether accounts are indexed: an indexed account is then matched through its index. */

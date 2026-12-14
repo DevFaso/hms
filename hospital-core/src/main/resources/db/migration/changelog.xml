@@ -4441,6 +4441,15 @@
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 
+    <!-- V531: the record number of a registration. A blind-index entry column for it on
+         clinical.patient_hospital_registrations with its two indexes (the lookup one, and the unique one
+         for the active rows that mirrors V101's), and the record number and the registration name widened
+         to TEXT. Additive; no data changed. -->
+    <changeSet id="V531-registration-mrn-index" author="hms-team" runOnChange="false">
+        <sqlFile path="V531__registration_mrn_index.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
     <!-- V533: insurance identifiers. A blind-index entry column for the policy number on
          clinical.patient_insurances, and the identifier columns of the coverage row, the guarantor, the
          bordereau line snapshot and the eligibility check widened to TEXT. Additive; no data changed. -->

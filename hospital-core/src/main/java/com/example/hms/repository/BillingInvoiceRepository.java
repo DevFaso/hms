@@ -6,6 +6,7 @@ import com.example.hms.security.BlindIndex;
 import com.example.hms.security.BlindIndex.Label;
 import com.example.hms.security.index.PatientIndexReads;
 import com.example.hms.security.index.PatientSearchTerms;
+import com.example.hms.security.index.RegistrationMrnIndex;
 import com.example.hms.utility.PatientMatchKeys;
 
 import org.springframework.data.domain.Page;
@@ -21,7 +22,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, UUID> {
+public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, UUID>, RegistrationMrnEntries {
 
     /**
      * The invoice with a row lock held to the end of the transaction, so two
@@ -157,9 +158,11 @@ public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, 
 
     /**
      * {@link #TERM_MATCH} read through the patients' indexes ({@code :terms}, a
-     * {@link PatientSearchTerms}): the invoice number, the visit code, the record number and the birth
-     * date as before; the patient's name by the start of its words, the e-mail address typed whole, and
-     * a phone number by its national digits. No patient column is compared.
+     * {@link PatientSearchTerms}): the invoice number, the visit code and the birth date as before; the
+     * patient's name by the start of its words, the e-mail address typed whole, and a phone number by
+     * its national digits. The record number is read through its blind-index entries (typed whole, in
+     * any letter case) and, while its column can still be compared, by any part of it as before. No
+     * patient column is compared.
      */
     String INDEXED_TERM_MATCH = """
            AND ((CAST(:query AS String) IS NULL AND CAST(:dob AS String) IS NULL
@@ -169,7 +172,9 @@ public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, 
                 OR p.emailBidx IN :#{#terms.emails}
                 OR LOWER(enc.code) LIKE :query
                 OR EXISTS (SELECT 1 FROM PatientHospitalRegistration r
-                           WHERE r.patient.id = bi.patient.id AND r.hospital.id = bi.hospital.id AND LOWER(r.mrn) LIKE :query)
+                           WHERE r.patient.id = bi.patient.id AND r.hospital.id = bi.hospital.id
+                             AND (r.mrnBidx IN :#{#terms.mrns}
+                                  OR (:#{#terms.mrnColumnReadable} = true AND LOWER(r.mrn) LIKE :query)))
                 OR CAST(p.dateOfBirth AS string) = :dob
                 OR p.phonePrimarySub8Bidx IN :#{#terms.phones}
                 OR p.phoneSecondarySub8Bidx IN :#{#terms.phones})
@@ -248,7 +253,9 @@ public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, 
         if (PatientIndexReads.on()) {
             String term = PatientMatchKeys.containsPatternTerm(query);
             PatientSearchTerms terms = PatientSearchTerms.of(term, term,
-                PatientMatchKeys.containsPatternTerm(phonePattern));
+                PatientMatchKeys.containsPatternTerm(phonePattern))
+                .withRecordNumber(hospitalId != null ? RegistrationMrnIndex.candidates(hospitalId, term)
+                    : mrnEntriesAtEveryHospital(term));
             return indexedFindAllWithFilters(patientId, hospitalId, statuses, fromDate, toDate, query, dob,
                 phonePattern, terms, pageable);
         }

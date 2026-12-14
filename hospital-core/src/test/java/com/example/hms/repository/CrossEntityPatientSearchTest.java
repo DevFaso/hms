@@ -22,6 +22,7 @@ import com.example.hms.payload.dto.AppointmentFilterDTO;
 import com.example.hms.security.context.HospitalContext;
 import com.example.hms.security.context.HospitalContextHolder;
 import com.example.hms.security.index.PatientIndexReads;
+import com.example.hms.security.index.RegistrationMrnIndex;
 import com.example.hms.security.index.UserIndexFixture;
 import com.example.hms.security.index.UserIndexFixture.State;
 import com.example.hms.specification.AppointmentSpecification;
@@ -603,6 +604,73 @@ class CrossEntityPatientSearchTest {
             assertThat(found).isEmpty();
         } else {
             assertThat(found).containsExactly(awaRx);
+        }
+    }
+
+    // ── The record number (MRN), in every list ───────────────────────────
+
+    private List<UUID> appointmentSearchByRecordNumber(Hospital hospital, String typed) {
+        AppointmentFilterDTO filter = AppointmentFilterDTO.builder().search(typed).hospitalId(hospital.getId()).build();
+        return appointments.findAll(AppointmentSpecification.withFilter(filter,
+                RegistrationMrnIndex.candidates(hospital.getId(), typed)), FIRST_PAGE)
+            .getContent().stream().map(Appointment::getId).toList();
+    }
+
+    @ParameterizedTest
+    @EnumSource(State.class)
+    @DisplayName("the record number finds the patient's appointments, invoices and queue rows, encrypted or not")
+    void recordNumberFindsThePatientsRows(State state) {
+        given(state);
+        String mrn = fixture.mrn(salif, here);
+        if (state == State.ENCRYPTED) {
+            assertThat(fixture.storedMrn(salif, here)).as("stored encrypted").startsWith("gcm").doesNotContain(mrn);
+        } else {
+            assertThat(fixture.storedMrn(salif, here)).isEqualTo(mrn);
+        }
+
+        // The two lookups by record number: the number as it is written, at any hospital.
+        assertThat(appointmentIds(appointments.findByPatientMrn(mrn))).containsExactly(salifAppointment);
+        assertThat(appointmentIds(appointments.findByPatientMrnAndHospitalId(mrn, here.getId())))
+            .containsExactly(salifAppointment);
+        assertThat(appointmentIds(appointments.findByPatientMrnAndHospitalId(mrn, elsewhere.getId()))).isEmpty();
+        assertThat(appointmentIds(appointments.findByPatientMrn(fixture.mrn(awa, here))))
+            .as("every appointment of the patient, at any hospital")
+            .containsExactlyInAnyOrder(awaAppointmentHere, awaAppointmentElsewhere);
+        assertThat(appointments.findByPatientMrn(mrn.toLowerCase())).as("in another letter case: not the number").isEmpty();
+        assertThat(appointments.findByPatientMrn("NO-SUCH-NUMBER")).isEmpty();
+        assertThat(appointments.findByPatientMrn(null)).isEmpty();
+
+        // The search boxes: the whole number, in any letter case, at the row's own hospital.
+        assertThat(appointmentSearchByRecordNumber(here, mrn)).containsExactly(salifAppointment);
+        assertThat(appointmentSearchByRecordNumber(here, " " + mrn.toLowerCase() + " ")).containsExactly(salifAppointment);
+        assertThat(appointmentSearchByRecordNumber(elsewhere, mrn)).isEmpty();
+        assertThat(invoiceSearch(here, mrn)).containsExactly(salifInvoice);
+        assertThat(invoiceSearch(null, mrn)).as("every hospital").containsExactly(salifInvoice);
+        assertThat(invoiceSearch(elsewhere, mrn)).isEmpty();
+        assertThat(rxIds(prescriptions.searchWorkQueue(here.getId(), QUEUE, pattern(mrn), FIRST_PAGE)))
+            .containsExactly(salifRx);
+        assertThat(rxIds(prescriptions.searchWorkQueue(elsewhere.getId(), QUEUE, pattern(mrn), FIRST_PAGE))).isEmpty();
+    }
+
+    @ParameterizedTest
+    @EnumSource(State.class)
+    @DisplayName("a part of a record number finds the rows while the column can be compared, and nothing once it is encrypted")
+    void partOfARecordNumberByState(State state) {
+        given(state);
+        String mrn = fixture.mrn(salif, here);
+        String part = mrn.substring(1);
+
+        List<UUID> appointmentsFound = appointmentSearchByRecordNumber(here, part);
+        List<UUID> invoicesFound = invoiceSearch(here, part);
+        List<UUID> queueFound = rxIds(prescriptions.searchWorkQueue(here.getId(), QUEUE, pattern(part), FIRST_PAGE));
+        if (state == State.ENCRYPTED) {
+            assertThat(appointmentsFound).isEmpty();
+            assertThat(invoicesFound).isEmpty();
+            assertThat(queueFound).isEmpty();
+        } else {
+            assertThat(appointmentsFound).containsExactly(salifAppointment);
+            assertThat(invoicesFound).containsExactly(salifInvoice);
+            assertThat(queueFound).containsExactly(salifRx);
         }
     }
 

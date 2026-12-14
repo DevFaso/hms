@@ -4,6 +4,7 @@ import com.example.hms.model.Patient;
 import com.example.hms.security.BlindIndex;
 import com.example.hms.security.BlindIndex.Label;
 import com.example.hms.security.index.PatientSearchIndex;
+import com.example.hms.security.index.RegistrationMrnIndex;
 import com.example.hms.utility.PatientMatchKeys;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -41,7 +42,9 @@ import java.util.UUID;
  * <h2>What it does not do</h2>
  * It does not find a name by letters from its middle, a phone number by a part of it, or an e-mail
  * address by a part of it; and a list with no criterion is in order of registration, newest first,
- * not in name order. The record number typed into the name box is still matched as before.
+ * not in name order. The record number typed into the name box is matched as before (any part of it)
+ * while its column can still be compared, and typed whole, in any letter case, once the record numbers
+ * are stored encrypted.
  *
  * <p>Nothing here logs: a typed text and a token are never printed.
  */
@@ -94,6 +97,10 @@ public final class PatientIndexSearch {
             // A phone filter with no digit, or a blank address: it names nobody, never everybody.
             return new PatientSearchPage(List.of(), pageable, 0, false);
         }
+        // The record number asked for, and the typed name read as a whole record number: their entries
+        // at the hospital asked for, or at every hospital when none is.
+        List<String> mrnEntries = terms.mrn() == null ? null : mrnEntries(patients, terms.hospitalId(), terms.mrn());
+        List<String> typedEntries = name == null ? null : mrnEntries(patients, terms.hospitalId(), terms.name());
         List<String> words = PatientMatchKeys.nameWords(name);
         // Kept apart: a candidate the tokens gave is checked against the typed words, one the record
         // number (or the other criteria alone) gave is kept as it is.
@@ -102,13 +109,13 @@ public final class PatientIndexSearch {
         boolean more = false;
         if (!words.isEmpty()) {
             more = take(byToken, patients.indexedCandidateIds(new PatientIndexCandidates.Lookup(slots(words),
-                terms.mrn(), null, terms.dob(), phones, emails, terms.hospitalId(), terms.active()),
-                CANDIDATE_CAP + 1));
+                terms.mrn(), mrnEntries, null, null, terms.dob(), phones, emails, terms.hospitalId(),
+                terms.active()), CANDIDATE_CAP + 1));
         }
         // With a typed name, the one search box also takes a record number: matched as it always was.
         more |= take(byOther, patients.indexedCandidateIds(new PatientIndexCandidates.Lookup(List.of(),
-            terms.mrn(), PatientMatchKeys.nameContainsPattern(name), terms.dob(), phones, emails,
-            terms.hospitalId(), terms.active()), CANDIDATE_CAP + 1));
+            terms.mrn(), mrnEntries, PatientMatchKeys.nameContainsPattern(name), typedEntries, terms.dob(),
+            phones, emails, terms.hospitalId(), terms.active()), CANDIDATE_CAP + 1));
         Set<UUID> ids = new LinkedHashSet<>(byToken);
         ids.addAll(byOther);
         if (ids.isEmpty()) {
@@ -116,10 +123,21 @@ public final class PatientIndexSearch {
         }
         List<Patient> found = new ArrayList<>(patients.findCandidatesByIdIn(ids));
         found.removeIf(p -> !byOther.contains(p.getId()) && !holdsEveryWord(p, words));
+        if (terms.mrn() != null) {
+            // An entry names a number in any letter case; the record number asked for is exact, as the
+            // column comparison was.
+            Set<UUID> holders = patients.patientIdsHoldingRecordNumber(terms.mrn(), terms.hospitalId(), true);
+            found.removeIf(p -> !holders.contains(p.getId()));
+        }
         found.sort(order(name));
         int from = (int) Math.min(pageable.getOffset(), found.size());
         int to = Math.min(from + pageable.getPageSize(), found.size());
         return new PatientSearchPage(List.copyOf(found.subList(from, to)), pageable, found.size(), more);
+    }
+
+    private static List<String> mrnEntries(PatientRepository patients, UUID hospitalId, String mrn) {
+        return hospitalId != null ? RegistrationMrnIndex.candidates(hospitalId, mrn)
+            : patients.mrnEntriesAtEveryHospital(mrn);
     }
 
     /** Adds a capped page of ids; says whether the page was cut. */
