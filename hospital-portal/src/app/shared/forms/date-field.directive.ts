@@ -124,13 +124,23 @@ export class DateFieldDirective implements ControlValueAccessor, Validator, OnDe
    */
   private autoFormat(event?: Event): void {
     const input = this.host.nativeElement;
-    const raw = input.value;
+    let raw = input.value;
     const prev = this.lastText;
     const inputType = (event as InputEvent | undefined)?.inputType ?? '';
-    const caret = input.selectionStart ?? raw.length;
+    let caret = input.selectionStart ?? raw.length;
     const deleting =
       inputType.startsWith('delete') || (inputType === '' && raw.length < prev.length);
     const digitsOf = (text: string): string => text.replace(/\D/g, '');
+    // A separator typed next to one that is already there (the one just inserted for the reader,
+    // or a second one) is consumed: the text never carries two in a row.
+    if (!deleting && /[/.\-\s]{2}/.test(raw)) {
+      const runs = /[/.\-\s]{2,}/g;
+      const collapsed = raw.replace(runs, (run) => run[0]);
+      caret = raw.slice(0, caret).replace(runs, (run) => run[0]).length;
+      input.value = collapsed;
+      input.setSelectionRange(caret, caret);
+      raw = collapsed;
+    }
     const prevCanonical =
       prev === dateDigitsText(digitsOf(prev), true) ||
       prev === dateDigitsText(digitsOf(prev), false);

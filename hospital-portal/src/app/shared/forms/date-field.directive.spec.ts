@@ -214,4 +214,42 @@ describe('DateFieldDirective (QA DT1)', () => {
       expect(fixture.componentInstance.day).toBe(iso);
     }
   });
+
+  it('typing the separators by hand never doubles the ones inserted for the reader', async () => {
+    for (const [typed, shown, iso] of [
+      ['14/12/2026', '14/12/2026', '2026-12-14'],
+      ['14-12-2026', '14/12/2026', '2026-12-14'],
+      ['14.12.2026', '14/12/2026', '2026-12-14'],
+      ['1/2/2026', '1/2/2026', '2026-02-01'],
+      ['14122026', '14/12/2026', '2026-12-14'],
+      ['14//12//2026', '14/12/2026', '2026-12-14'],
+    ] as const) {
+      input.value = '';
+      input.dispatchEvent(new InputEvent('input', { inputType: 'deleteContentBackward' }));
+      fixture.componentInstance.changes.length = 0;
+      input.focus();
+      for (const char of typed) await key(char);
+      expect(input.value).withContext(typed).toBe(shown);
+      expect(fixture.componentInstance.changes).withContext(typed).toEqual([iso]);
+      // Backspace all the way back: never a doubled separator.
+      for (let left = shown.replace(/\D/g, '').length - 1; left >= 0; left--) {
+        await key('Backspace');
+        expect(input.value).withContext(typed).not.toMatch(/\/\//);
+        expect(input.value.replace(/\D/g, '').length)
+          .withContext(typed)
+          .toBeLessThanOrEqual(left + 1);
+      }
+    }
+  });
+
+  it('a separator typed right after an inserted one is a no-op', async () => {
+    input.focus();
+    await key('1');
+    await key('4');
+    expect(input.value).toBe('14/');
+    for (const sep of ['/', '-', '.']) {
+      await key(sep);
+      expect(input.value).toBe('14/');
+    }
+  });
 });
