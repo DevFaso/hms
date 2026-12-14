@@ -6,6 +6,7 @@ import com.example.hms.model.RoiRequest;
 import com.example.hms.repository.RoiRequestRepository;
 import com.example.hms.repository.UserRoleHospitalAssignmentRepository;
 import com.example.hms.service.NotificationService;
+import com.example.hms.service.i18n.NotificationLocalizer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -86,6 +87,11 @@ public class RoiDueReminderService {
         if (request == null || request.getStatus() != RoiRequestStatus.PENDING || request.getDueOn() == null) {
             return 0;
         }
+        // The re-read row must still belong to the hospital the candidate was listed under: its admins, and
+        // only its admins, are told (a system sweep has no acting hospital to check against).
+        if (request.getHospital() == null || !request.getHospital().getId().equals(hospitalId)) {
+            return 0;
+        }
         boolean reached = !today.isBefore(request.getDueOn());
         boolean soonOwed = request.getDueSoonRemindedOn() == null;
         boolean dueOwed = request.getDueRemindedOn() == null && reached;
@@ -97,7 +103,7 @@ public class RoiDueReminderService {
             : assignmentRepository.findHospitalAdminUsernamesAt(hospitalId);
         for (String username : recipients) {
             // A LocalDate is stored as a date argument and written the READER's way when read (20/12/2026 in French).
-            notificationService.createNotification(key, new Object[] {request.getDueOn()}, username, TYPE,
+            notificationService.createNotification(key, new Object[] {NotificationLocalizer.date(request.getDueOn())}, username, TYPE,
                 request.getId());
         }
         if (soonOwed) {
