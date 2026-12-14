@@ -397,6 +397,16 @@ describe('DateFieldDirective [emptyDefault] (QA R101-05)', () => {
     expect(fixture.componentInstance.changes).toEqual(['2026-10-28', '2026-12-14']);
   });
 
+  it('a refused draft that is then emptied leaves the control valid, with nothing emitted', async () => {
+    input.value = '31/02/2026';
+    input.dispatchEvent(new Event('input'));
+    await settle();
+    expect(input.classList.contains('ng-invalid')).toBeTrue();
+    await clear();
+    expect(input.classList.contains('ng-invalid')).toBeFalse();
+    expect(fixture.componentInstance.changes).toEqual([]);
+  });
+
   it('without a default, an emptied field is an explicit clear, as before', async () => {
     fixture.componentInstance.fallback = null;
     await settle();

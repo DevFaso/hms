@@ -120,6 +120,8 @@ export class DateFieldDirective implements ControlValueAccessor, Validator, OnDe
     const iso = text === '' ? '' : parseTypedDate(text);
     if (iso === '' && this.emptyDefault()) {
       // Emptied on the way to another day: no clear is emitted, the default comes back on blur.
+      // A refused draft that was just emptied is no longer a problem: the control is told.
+      this.onValidatorChange();
     } else if (iso !== null && iso !== this.lastEmitted) {
       this.lastEmitted = iso;
       this.onChange(iso);

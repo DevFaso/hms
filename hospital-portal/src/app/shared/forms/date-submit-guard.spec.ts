@@ -122,7 +122,8 @@ describe('date submit guard (#1667 review)', () => {
   });
 
   it('QA R101-12: a clear-filters button is never refused, and empties the refused draft with its message', async () => {
-    await type('e', '14/12/2026');
+    // The refused draft never reached the model (still ''), so resetting the model alone would
+    // leave the text and its message on screen.
     await type('e', '31/02/2027');
     el.querySelector<HTMLButtonElement>('#apply')!.click();
     expect(fixture.componentInstance.applied).toBe(0);

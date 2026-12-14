@@ -190,7 +190,7 @@
     "evidence": [".line-edit-input"],
     "control": "line-remove-reason"
   },
-  "src/app/billing/cash-session/cash-session.component.html::input::011eea368f5639de5ed9::0": {
+  "src/app/billing/cash-session/cash-session.component.html::input::4b2056ecb018a438cd55::0": {
     "reason": "Existing module-specific control styling supplies padding via .cash-session-day__input. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".cash-session-day__input"],
     "control": "cash-session-date"
@@ -305,12 +305,12 @@
     "evidence": [".search-toolbar .dashboard-search input"],
     "control": "input"
   },
-  "src/app/discharge/discharge.html::input::c95e696e50053f3ccb26::0": {
+  "src/app/discharge/discharge.html::input::81bb34e4b3a85b4eb4e3::0": {
     "reason": "Existing module-specific control styling supplies padding via .range-picker input[data-date-field]. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".range-picker input[data-date-field]"],
     "control": "input"
   },
-  "src/app/discharge/discharge.html::input::f2ecddee567c8d2a8147::0": {
+  "src/app/discharge/discharge.html::input::575acc876bc11cde9e9f::0": {
     "reason": "Existing module-specific control styling supplies padding via .range-picker input[data-date-field]. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".range-picker input[data-date-field]"],
     "control": "input"
@@ -1996,7 +1996,7 @@
     "evidence": [".order-set-picker__search"],
     "control": "order-set-picker-search"
   },
-  "src/app/billing/cash-closing/cash-closing.component.ts::CashClosingComponent::input::b435aa5c87ccd7edcbc0::0": {
+  "src/app/billing/cash-closing/cash-closing.component.ts::CashClosingComponent::input::8d74776d1446e1d5bfad::0": {
     "reason": "Unrouted legacy CashClosingComponent: the live billing route renders CashSessionComponent instead. This inactive component has no page to restyle or screenshot; retain until explicit retirement. Its existing cash-closing-controls layout remains present; the guard separately verifies that no template mounts its selector.",
     "evidence": [".cash-closing-controls"]
   },
