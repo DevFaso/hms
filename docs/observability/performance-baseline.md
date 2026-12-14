@@ -51,6 +51,86 @@ Each script uses the actual list/create controller paths (`/patients`,
 `/billing-invoices`). Save aggregate k6 metrics with the acceptance evidence;
 the scripts discard response bodies and label metrics by fixed operation names.
 
+## Portal first load on a slow link (go-live O2, QA D4062)
+
+QA round 79 (2026-11-26) found the sign-in page slow on a poor connection:
+first feedback after 3.7 to 5.7 s and a usable form after about 25 s on a
+simulated 400 kbit/s, 400 ms link.
+
+**Proposed targets (owner to agree):**
+
+| Link                              | First visible feedback | Sign-in form usable |
+| --------------------------------- | ---------------------- | ------------------- |
+| 400 kbit/s, 400 ms                | 3 s or less            | 10 s or less        |
+| "Fast 3G" (1.6 Mbit/s, 150 ms)    | 3 s or less            | 5 s or less         |
+
+**How to measure.** `hospital-portal/scripts/measure-first-load.mjs` serves the
+built portal as the image's nginx does (gzip level 6, the same cache headers),
+opens `/login` in a cold Chromium under Chromium's own network throttle and
+prints the median of the runs, with every file downloaded before the form was
+usable:
+
+```bash
+cd hospital-portal
+npm run build                      # not a bare `ng build`: the npm hook writes the boot strings
+npm run perf:first-load            # both links, 3 cold runs each
+npm run perf:first-load -- --runs 5 --profile slow --json first-load.json
+npm run perf:first-load -- --lang en --no-remote-fonts
+```
+
+"Usable" means the user-name field is on screen and enabled, its label shows
+real words, and the boot screen is gone. The throttle caps bandwidth and adds a
+fixed delay per request; it has no TLS handshake, packet loss or slow start, and
+the server is local. Read the numbers as a comparison between two builds, not as
+what a given phone will see: QA's 25 s on the deployed site became about 15.7 s
+in this harness for the same code.
+
+**Measured 2026-12-13** (production build, French, median of 5 cold runs, Google
+fonts reached for real):
+
+| Link               | Measure              | Before   | After   | Target |
+| ------------------ | -------------------- | -------- | ------- | ------ |
+| 400 kbit/s, 400 ms | first feedback       | 0.51 s   | 0.54 s  | 3 s    |
+| 400 kbit/s, 400 ms | sign-in form usable  | 15.7 s   | 7.4 s   | 10 s   |
+| 1.6 Mbit/s, 150 ms | first feedback       | 0.22 s   | 0.23 s  | 3 s    |
+| 1.6 Mbit/s, 150 ms | sign-in form usable  | 4.5 s    | 2.3 s   | 5 s    |
+
+Bytes on the wire before the form is usable: 643 kB before, 251 kB after.
+
+| What                                   | Before  | After                      |
+| -------------------------------------- | ------- | -------------------------- |
+| Application code (main, polyfills, sign-in page) | 228 kB  | 228 kB          |
+| Language file                          | 280 kB  | 8 kB (boot strings)        |
+| Monitoring SDK (Faro)                  | 71 kB   | after the first screen     |
+| Inter font file                        | 49 kB   | after the first screen     |
+| Styles, page, font stylesheets         | 15 kB   | 15 kB                      |
+
+**What changed.**
+
+- _Boot strings._ `scripts/build-i18n-boot.mjs` writes, before every build,
+  `assets/i18n/boot/<lang>.json`: the namespaces the sign-in page and the
+  always-loaded shell code can show (`BOOT_KEYS`). Opened on `/login`, the
+  portal starts from that file; the whole language file is downloaded once the
+  form is up, while the reader types, and merged. Every route but `/login`
+  waits for that merge, so no other screen can show a raw key
+  (`shared/i18n/boot-first-translate-loader.ts`, `withFullTranslations` in
+  `app.config.ts`). Opened anywhere else, the whole file is read at once, as
+  before. `scripts/i18n-boot.test.mjs` fails when code loaded with the sign-in
+  page uses a string outside `BOOT_KEYS`.
+- _Nothing waits in line._ `index.html` asks for the boot strings with the
+  scripts, and `main.ts` asks for the sign-in page's code as soon as it runs,
+  instead of after the language file and the start-up checks.
+- _First screen first._ The monitoring SDK, the web fonts (first visit only)
+  and the rest of the language file start when the first route has settled
+  (`core/first-screen.ts`). Errors raised before the SDK starts are kept and
+  handed to it. A browser that already has the fonts switches them on at once.
+
+**Not done** (each would need its own change): the 165 kB main bundle is
+Angular itself for about 70 % and the sign-in library for about 10 %; the
+sign-in page's thirteen small chunks arrive in three round trips; nginx serves
+gzip, not Brotli (the image has no Brotli module); the 317 kB icon font is
+still one file. The first page after sign-in was not measured here.
+
 ---
 
 > Roadmap row: **v1.0 / Pharmacy / T-72 perf baseline** ([`docs/roadmap.csv`](../roadmap.csv))

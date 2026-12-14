@@ -109,15 +109,22 @@
     </style>
     <script>
       // QA D2351: icons stay hidden until their font is loaded (never their names as words).
+      // Go-live line O2 / QA D4062: on a first visit the web fonts (about 370 kB)
+      // wait for the first screen (core/first-screen.ts), so they no longer
+      // share a slow link with the code that screen needs; the text shows in
+      // the system font meanwhile. Once a browser has them (cached for a year)
+      // they are switched on at once, as before, so nothing flickers.
       (function () {
-        document.querySelectorAll('link[data-optional-font]').forEach(function (link) {
-          function activate() {
-            link.media = 'all';
-          }
-          if (link.sheet) activate();
-          else link.addEventListener('load', activate, { once: true });
-        });
         var root = document.documentElement;
+        var SEEN = 'portal.fonts-seen';
+        var started = 0;
+        function remembered() {
+          try {
+            return localStorage.getItem(SEEN) === '1';
+          } catch (e) {
+            return false;
+          }
+        }
         function iconsLoaded() {
           if (!document.fonts) return true;
           var ok = false;
@@ -129,20 +136,56 @@
         function check() {
           if (iconsLoaded()) {
             root.classList.add('icons-ready');
+            try {
+              if (document.fonts) localStorage.setItem(SEEN, '1');
+            } catch (e) {}
             return true;
           }
           return false;
         }
-        if (!document.fonts) return check();
-        document.fonts.addEventListener('loadingdone', check);
-        var started = Date.now();
-        var timer = setInterval(function () {
-          // A font that never arrives (blocked host) must not hide icon-only buttons for good.
-          if (check() || Date.now() - started > 20000) {
-            root.classList.add('icons-ready');
-            clearInterval(timer);
-          }
-        }, 500);
+        function switchOn() {
+          if (started) return;
+          started = Date.now();
+          document.querySelectorAll('link[data-optional-font]').forEach(function (link) {
+            function activate() {
+              link.media = 'all';
+            }
+            if (link.sheet) activate();
+            else link.addEventListener('load', activate, { once: true });
+          });
+          if (!document.fonts) return check();
+          document.fonts.addEventListener('loadingdone', check);
+          var timer = setInterval(function () {
+            // A font that never arrives (blocked host) must not hide icon-only buttons for good.
+            if (check() || Date.now() - started > 20000) {
+              root.classList.add('icons-ready');
+              clearInterval(timer);
+            }
+          }, 500);
+        }
+        if (remembered()) switchOn();
+        else {
+          document.addEventListener('portal:first-screen', switchOn, { once: true });
+          // No first screen (the application did not start): the fonts must not wait for ever.
+          setTimeout(switchOn, 12000);
+        }
+
+        // Go-live line O2: the sign-in page's strings are asked for with the
+        // scripts, not after them (the same test as openedOnSignInPage in
+        // shared/i18n/boot-first-translate-loader.ts).
+        if (/^\/(login\/?)?$/.test(location.pathname)) {
+          var lang = 'fr';
+          try {
+            lang = localStorage.getItem('lang') || 'fr';
+          } catch (e) {}
+          if (!/^(fr|en|es)$/.test(lang)) lang = 'fr';
+          var preload = document.createElement('link');
+          preload.rel = 'preload';
+          preload.as = 'fetch';
+          preload.crossOrigin = 'anonymous';
+          preload.href = 'assets/i18n/boot/' + lang + '.json';
+          document.head.appendChild(preload);
+        }
       })();
     </script>
 
