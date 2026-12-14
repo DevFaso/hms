@@ -50,7 +50,7 @@ function dateMessageId(fieldId: string): string {
     maxlength: '10',
     'data-date-field': '',
     '[attr.placeholder]': 'placeholder()',
-    '(input)': 'onInput()',
+    '(input)': 'onInput($event)',
     '(blur)': 'onBlur()',
   },
 })
@@ -63,6 +63,7 @@ export class DateFieldDirective implements ControlValueAccessor, Validator, OnDe
   private edited = false;
   private marked = false;
   private lastEmitted: string | null = null;
+  private lastText = '';
   private onValidatorChange: () => void = () => undefined;
 
   protected placeholder(): string {
@@ -74,6 +75,7 @@ export class DateFieldDirective implements ControlValueAccessor, Validator, OnDe
     this.edited = false;
     this.host.nativeElement.removeAttribute('data-date-edited');
     this.host.nativeElement.value = typeof value === 'string' ? showDate(value) : '';
+    this.lastText = this.host.nativeElement.value;
     if (this.touched) this.render();
   }
 
@@ -97,9 +99,10 @@ export class DateFieldDirective implements ControlValueAccessor, Validator, OnDe
     return this.problem();
   }
 
-  protected onInput(): void {
+  protected onInput(event?: Event): void {
     this.edited = true;
     this.host.nativeElement.setAttribute('data-date-edited', '');
+    this.autoFormat(event);
     const text = this.host.nativeElement.value.trim();
     // The draft text is the field's own; the model only ever gets a real day or an explicit clear.
     // While the text is incomplete or impossible nothing is emitted (the model keeps its last
@@ -111,7 +114,56 @@ export class DateFieldDirective implements ControlValueAccessor, Validator, OnDe
     } else if (iso === null) {
       this.onValidatorChange();
     }
+    this.lastText = this.host.nativeElement.value;
     if (this.touched) this.render();
+  }
+
+  /**
+   * Digit-only keypads have no "/", so the field inserts the separators itself: 14122026 reads
+   * 14/12/2026. A reader who types or pastes separators keeps exactly what they typed.
+   */
+  private autoFormat(event?: Event): void {
+    const input = this.host.nativeElement;
+    const raw = input.value;
+    const prev = this.lastText;
+    const inputType = (event as InputEvent | undefined)?.inputType ?? '';
+    const caret = input.selectionStart ?? raw.length;
+    const deleting =
+      inputType.startsWith('delete') || (inputType === '' && raw.length < prev.length);
+    const digitsOf = (text: string): string => text.replace(/\D/g, '');
+    const prevCanonical =
+      prev === dateDigitsText(digitsOf(prev), true) ||
+      prev === dateDigitsText(digitsOf(prev), false);
+    let digits = digitsOf(raw);
+    let kept = digitsOf(raw.slice(0, caret)).length;
+    let reformat = false;
+    if (/^\d*$/.test(raw)) {
+      reformat = true;
+    } else if (prevCanonical && /^[\d/]*$/.test(raw)) {
+      if (deleting) {
+        reformat = true;
+        // Backspace over an inserted "/" removes the digit before it, otherwise nothing would change.
+        if (raw.length === prev.length - 1 && prev[caret] === '/' && kept > 0) {
+          digits = digitsOf(raw.slice(0, caret - 1) + raw.slice(caret));
+          kept -= 1;
+        }
+      } else {
+        // One new digit is a keystroke; a longer run is a paste and is read as typed.
+        reformat = digits.length === digitsOf(prev).length + 1;
+      }
+    }
+    if (!reformat) return;
+    digits = digits.slice(0, 8);
+    kept = Math.min(kept, digits.length);
+    const text = dateDigitsText(digits, deleting);
+    if (text === raw) return;
+    input.value = text;
+    let position = 0;
+    for (let seen = 0; position < text.length && seen < kept; position++) {
+      if (/\d/.test(text[position])) seen++;
+    }
+    if (!deleting && text[position] === '/') position++;
+    input.setSelectionRange(position, position);
   }
 
   protected onBlur(): void {
@@ -177,4 +229,17 @@ export class DateFieldDirective implements ControlValueAccessor, Validator, OnDe
     if (described.length > 0) input.setAttribute('aria-describedby', described.join(' '));
     else input.removeAttribute('aria-describedby');
   }
+}
+
+/** `14122026` shown as `14/12/2026`; at the end of a deletion no dangling separator is kept. */
+function dateDigitsText(digits: string, trimEnd: boolean): string {
+  const day = digits.slice(0, 2);
+  const month = digits.slice(2, 4);
+  const year = digits.slice(4, 8);
+  let text = day;
+  if (digits.length >= 2) text += '/';
+  text += month;
+  if (digits.length >= 4) text += '/';
+  text += year;
+  return trimEnd ? text.replace(/\/$/, '') : text;
 }

@@ -60,7 +60,7 @@
               <div class="field" data-testid="appt-free-slots">
                 <span class="field-label">{{ 'APPOINTMENTS.FREE_SLOTS' | translate }}</span>
                 @if (freeSlots().length > 0) {
-                  <div class="free-slots">
+                  <div class="free-slots" data-date-guard-region>
                     @for (slot of freeSlots(); track slot) {
                       <button
                         type="button"

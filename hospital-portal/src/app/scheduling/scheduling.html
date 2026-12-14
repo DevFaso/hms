@@ -605,7 +605,7 @@
               {{ 'SCHEDULING.ALL_DAYS' | translate }}
             </button>
           </div>
-          <div class="dow-grid">
+          <div class="dow-grid" data-date-guard-region>
             @for (day of allDays; track day) {
               <button
                 type="button"

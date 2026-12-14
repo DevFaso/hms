@@ -413,6 +413,41 @@ describe('LabInventoryComponent', () => {
     flushItems();
   });
 
+  it('r100 review: an unfinished new-lot expiry blocks adding it, not the existing lots', async () => {
+    fixture.detectChanges();
+    flushItems({
+      ...PAGED,
+      content: [
+        mockItem({
+          lots: [{ id: 'l-1', lotNumber: 'LOT-01', quantity: 3, expirationDate: '2026-12-20' }],
+        }),
+      ],
+    });
+    fixture.detectChanges();
+    component.openEdit(component.items()[0]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const host = fixture.nativeElement as HTMLElement;
+    const fresh = host.querySelector('[data-testid="inventory-lot-new"]') as HTMLElement;
+    const draft = fresh.querySelector('input[data-date-field]') as HTMLInputElement;
+    draft.value = '31/0';
+    draft.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const row = host.querySelector('[data-testid="inventory-lot-row-l-1"]') as HTMLElement;
+    const buttons = Array.from(row.querySelectorAll('button'));
+    // Adding the new lot is refused while its own expiry is unfinished ...
+    (fresh.querySelector('button') as HTMLButtonElement).click();
+    httpMock.expectNone((r) => r.method === 'POST' && r.url.endsWith('/lots'));
+    expect(draft.getAttribute('aria-invalid')).toBe('true');
+    // ... but the existing lot is a separate action and still saves and removes.
+    buttons[0].click();
+    httpMock.expectOne((r) => r.method === 'PUT' && r.url.includes('/lots/l-1')).flush(mockItem());
+    const remove = spyOn(component, 'removeLot').and.resolveTo();
+    buttons[1].click();
+    expect(remove).toHaveBeenCalledTimes(1);
+    flushItems();
+  });
+
   it('QA D4146 — lists the other lots and adds a lot to the item being edited', () => {
     fixture.detectChanges();
     flushItems({

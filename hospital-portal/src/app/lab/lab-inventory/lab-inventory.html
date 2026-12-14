@@ -119,7 +119,11 @@
               <legend>{{ 'LAB_INVENTORY.LOTS' | translate }}</legend>
               <p class="field-hint">{{ 'LAB_INVENTORY.LOTS_HINT' | translate }}</p>
               @for (lot of editingLots(); track lot.id) {
-                <div class="lot-row" [attr.data-testid]="'inventory-lot-row-' + lot.id">
+                <div
+                  class="lot-row"
+                  data-date-guard-region
+                  [attr.data-testid]="'inventory-lot-row-' + lot.id"
+                >
                   <label
                     >{{ 'LAB_INVENTORY.LOT_NUMBER' | translate }}
                     <input
@@ -168,7 +172,7 @@
                   </div>
                 </div>
               }
-              <div class="lot-row lot-new" data-testid="inventory-lot-new">
+              <div class="lot-row lot-new" data-date-guard-region data-testid="inventory-lot-new">
                 <label
                   >{{ 'LAB_INVENTORY.LOT_NUMBER' | translate }}
                   <input

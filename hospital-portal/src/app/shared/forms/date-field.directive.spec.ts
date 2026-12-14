@@ -119,4 +119,99 @@ describe('DateFieldDirective (QA DT1)', () => {
     await type('15/12/2026');
     expect(fixture.componentInstance.model.errors).toBeNull();
   });
+
+  /** One real keystroke at the caret: edit the text, move the caret, fire a typed `input` event. */
+  async function key(char: string): Promise<void> {
+    const at = input.selectionStart ?? input.value.length;
+    const end = input.selectionEnd ?? at;
+    if (char === 'Backspace') {
+      const from = at === end ? Math.max(0, at - 1) : at;
+      input.value = input.value.slice(0, from) + input.value.slice(end);
+      input.setSelectionRange(from, from);
+    } else {
+      input.value = input.value.slice(0, at) + char + input.value.slice(end);
+      input.setSelectionRange(at + 1, at + 1);
+    }
+    input.dispatchEvent(
+      new InputEvent('input', {
+        inputType: char === 'Backspace' ? 'deleteContentBackward' : 'insertText',
+      }),
+    );
+    fixture.detectChanges();
+    await fixture.whenStable();
+  }
+
+  it('a digit-only keypad completes a date: separators are inserted, one model emit', async () => {
+    input.focus();
+    const seen: string[] = [];
+    for (const digit of '14122026') {
+      await key(digit);
+      seen.push(input.value);
+    }
+    expect(seen).toEqual([
+      '1',
+      '14/',
+      '14/1',
+      '14/12/',
+      '14/12/2',
+      '14/12/20',
+      '14/12/202',
+      '14/12/2026',
+    ]);
+    expect(fixture.componentInstance.changes).toEqual(['2026-12-14']);
+    expect(fixture.componentInstance.day).toBe('2026-12-14');
+  });
+
+  it('backspace over an inserted separator removes the digit before it', async () => {
+    input.focus();
+    for (const digit of '1412') await key(digit);
+    expect(input.value).toBe('14/12/');
+    await key('Backspace');
+    expect(input.value).toBe('14/1');
+    await key('Backspace');
+    expect(input.value).toBe('14');
+    await key('Backspace');
+    expect(input.value).toBe('1');
+    await key('4');
+    for (const digit of '12') await key(digit);
+    input.setSelectionRange(3, 3);
+    await key('Backspace');
+    expect(input.value).toBe('11/2');
+  });
+
+  it('keeps the caret right when a digit is edited in the middle', async () => {
+    input.focus();
+    for (const digit of '14122026') await key(digit);
+    input.setSelectionRange(2, 2);
+    await key('Backspace');
+    expect(input.value).toBe('11/22/026');
+    expect(input.selectionStart).toBe(1);
+  });
+
+  it('reads a pasted run of eight digits as ddmmyyyy', async () => {
+    input.focus();
+    input.value = '14122026';
+    input.dispatchEvent(new InputEvent('input', { inputType: 'insertFromPaste' }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(input.value).toBe('14/12/2026');
+    expect(fixture.componentInstance.changes).toEqual(['2026-12-14']);
+  });
+
+  it('keeps typed or pasted separators exactly as written', async () => {
+    for (const [text, iso] of [
+      ['14-12-2026', '2026-12-14'],
+      ['14.12.2026', '2026-12-14'],
+      ['1/2/2026', '2026-02-01'],
+    ] as const) {
+      input.value = '';
+      input.dispatchEvent(new InputEvent('input', { inputType: 'deleteContentBackward' }));
+      input.value = text;
+      input.dispatchEvent(new InputEvent('input', { inputType: 'insertFromPaste' }));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(input.value).toBe(text);
+      expect(fixture.componentInstance.day).toBe(iso);
+    }
+  });
 });

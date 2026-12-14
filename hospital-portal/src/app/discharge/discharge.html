@@ -799,7 +799,7 @@
         </div>
         <div class="dynamic-rows">
           @for (m of summaryForm.medicationReconciliation; track $index) {
-            <div class="dynamic-row">
+            <div class="dynamic-row" data-date-guard-region>
               <input
                 type="text"
                 [placeholder]="'DISCHARGE.MED_NAME' | translate"
@@ -853,7 +853,7 @@
         </div>
         <div class="dynamic-rows">
           @for (t of summaryForm.pendingTestResults; track $index) {
-            <div class="dynamic-row">
+            <div class="dynamic-row" data-date-guard-region>
               <select
                 [(ngModel)]="t.testType"
                 [attr.aria-label]="'DISCHARGE.TEST_TYPE' | translate"
@@ -900,7 +900,7 @@
         </div>
         <div class="dynamic-rows">
           @for (f of summaryForm.followUpAppointments; track $index) {
-            <div class="dynamic-row">
+            <div class="dynamic-row" data-date-guard-region>
               @if (isSystemFollowUpType(f.appointmentType)) {
                 <input
                   type="text"
