@@ -413,6 +413,7 @@
             [attr.aria-label]="'COMMON.CLOSE' | translate"
             class="modal-close"
             (click)="closeModal()"
+            data-date-guard="allow"
           >
             <span class="material-symbols-outlined">close</span>
           </button>
@@ -542,7 +543,12 @@
             </div>
           </div>
           <div class="modal-actions">
-            <button type="button" class="btn-secondary" (click)="closeModal()">
+            <button
+              type="button"
+              class="btn-secondary"
+              (click)="closeModal()"
+              data-date-guard="allow"
+            >
               {{ 'COMMON.CANCEL' | translate }}
             </button>
             <button
@@ -592,6 +598,7 @@
             [attr.aria-label]="'COMMON.CLOSE' | translate"
             class="modal-close"
             (click)="cancelDelete()"
+            data-date-guard="allow"
           >
             <span class="material-symbols-outlined">close</span>
           </button>
@@ -604,7 +611,12 @@
           </p>
         </div>
         <div class="modal-actions">
-          <button type="button" class="btn-secondary" (click)="cancelDelete()">
+          <button
+            type="button"
+            class="btn-secondary"
+            (click)="cancelDelete()"
+            data-date-guard="allow"
+          >
             {{ 'COMMON.CANCEL' | translate }}
           </button>
           <button

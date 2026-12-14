@@ -846,6 +846,7 @@
             class="modal-close"
             (click)="closeNewRequest()"
             [attr.aria-label]="'COMMON.CLOSE' | translate"
+            data-date-guard="allow"
           >
             <span class="material-symbols-outlined" aria-hidden="true">close</span>
           </button>
@@ -1082,7 +1083,7 @@
           </div>
         </div>
         <div class="modal-actions">
-          <button class="btn-secondary" (click)="closeNewRequest()">
+          <button class="btn-secondary" (click)="closeNewRequest()" data-date-guard="allow">
             {{ 'COMMON.CANCEL' | translate }}
           </button>
           <button
@@ -1128,6 +1129,7 @@
             class="modal-close"
             (click)="closeGroupModal()"
             [attr.aria-label]="'COMMON.CLOSE' | translate"
+            data-date-guard="allow"
           >
             <span class="material-symbols-outlined" aria-hidden="true">close</span>
           </button>
@@ -1200,7 +1202,7 @@
           </div>
         </div>
         <div class="modal-actions">
-          <button class="btn-secondary" (click)="closeGroupModal()">
+          <button class="btn-secondary" (click)="closeGroupModal()" data-date-guard="allow">
             {{ 'COMMON.CANCEL' | translate }}
           </button>
           <button
@@ -1239,6 +1241,7 @@
             class="modal-close"
             (click)="closeUnitModal()"
             [attr.aria-label]="'COMMON.CLOSE' | translate"
+            data-date-guard="allow"
           >
             <span class="material-symbols-outlined" aria-hidden="true">close</span>
           </button>
@@ -1305,7 +1308,7 @@
           </div>
         </div>
         <div class="modal-actions">
-          <button class="btn-secondary" (click)="closeUnitModal()">
+          <button class="btn-secondary" (click)="closeUnitModal()" data-date-guard="allow">
             {{ 'COMMON.CANCEL' | translate }}
           </button>
           <button
@@ -1343,6 +1346,7 @@
             class="modal-close"
             (click)="closeCrossmatch()"
             [attr.aria-label]="'COMMON.CLOSE' | translate"
+            data-date-guard="allow"
           >
             <span class="material-symbols-outlined" aria-hidden="true">close</span>
           </button>
@@ -1438,7 +1442,7 @@
           }
         </div>
         <div class="modal-actions">
-          <button class="btn-secondary" (click)="closeCrossmatch()">
+          <button class="btn-secondary" (click)="closeCrossmatch()" data-date-guard="allow">
             {{ 'COMMON.CANCEL' | translate }}
           </button>
           <button
@@ -1481,6 +1485,7 @@
             class="modal-close"
             (click)="showAntibodyModal.set(false)"
             [attr.aria-label]="'COMMON.CLOSE' | translate"
+            data-date-guard="allow"
           >
             <span class="material-symbols-outlined" aria-hidden="true">close</span>
           </button>
@@ -1552,7 +1557,11 @@
           </div>
         </div>
         <div class="modal-actions">
-          <button class="btn-secondary" (click)="showAntibodyModal.set(false)">
+          <button
+            class="btn-secondary"
+            (click)="showAntibodyModal.set(false)"
+            data-date-guard="allow"
+          >
             {{ 'COMMON.CANCEL' | translate }}
           </button>
           <button
@@ -1595,6 +1604,7 @@
             class="modal-close"
             (click)="closeEmergencyRelease()"
             [attr.aria-label]="'COMMON.CLOSE' | translate"
+            data-date-guard="allow"
           >
             <span class="material-symbols-outlined" aria-hidden="true">close</span>
           </button>
@@ -1737,7 +1747,7 @@
           }
         </div>
         <div class="modal-actions">
-          <button class="btn-secondary" (click)="closeEmergencyRelease()">
+          <button class="btn-secondary" (click)="closeEmergencyRelease()" data-date-guard="allow">
             {{ 'COMMON.CANCEL' | translate }}
           </button>
           <button
@@ -1778,6 +1788,7 @@
             class="modal-close"
             (click)="closeIncompatibleRelease()"
             [attr.aria-label]="'COMMON.CLOSE' | translate"
+            data-date-guard="allow"
           >
             <span class="material-symbols-outlined" aria-hidden="true">close</span>
           </button>
@@ -1993,7 +2004,11 @@
           }
         </div>
         <div class="modal-actions">
-          <button class="btn-secondary" (click)="closeIncompatibleRelease()">
+          <button
+            class="btn-secondary"
+            (click)="closeIncompatibleRelease()"
+            data-date-guard="allow"
+          >
             {{ 'COMMON.CANCEL' | translate }}
           </button>
           <button
@@ -2040,6 +2055,7 @@
             class="modal-close"
             (click)="closeHang()"
             [attr.aria-label]="'COMMON.CLOSE' | translate"
+            data-date-guard="allow"
           >
             <span class="material-symbols-outlined" aria-hidden="true">close</span>
           </button>
@@ -2108,7 +2124,7 @@
           </div>
         </div>
         <div class="modal-actions">
-          <button class="btn-secondary" (click)="closeHang()">
+          <button class="btn-secondary" (click)="closeHang()" data-date-guard="allow">
             {{ 'COMMON.CANCEL' | translate }}
           </button>
           <button
@@ -2150,6 +2166,7 @@
             class="modal-close"
             (click)="closeReaction()"
             [attr.aria-label]="'COMMON.CLOSE' | translate"
+            data-date-guard="allow"
           >
             <span class="material-symbols-outlined" aria-hidden="true">close</span>
           </button>
@@ -2203,7 +2220,7 @@
           </label>
         </div>
         <div class="modal-actions">
-          <button class="btn-secondary" (click)="closeReaction()">
+          <button class="btn-secondary" (click)="closeReaction()" data-date-guard="allow">
             {{ 'COMMON.CANCEL' | translate }}
           </button>
           <button
@@ -2326,7 +2343,7 @@
         </div>
       </div>
       <div class="modal-actions">
-        <button class="btn-secondary" (click)="closeReturn()">
+        <button class="btn-secondary" (click)="closeReturn()" data-date-guard="allow">
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button

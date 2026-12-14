@@ -280,6 +280,7 @@
                   type="button"
                   class="btn-secondary btn-sm"
                   (click)="editingReceipt.set(false)"
+                  data-date-guard="allow"
                 >
                   {{ 'COMMON.CANCEL' | translate }}
                 </button>
@@ -376,6 +377,7 @@
                 type="button"
                 class="btn-secondary btn-sm"
                 (click)="correctingSendDate.set(false)"
+                data-date-guard="allow"
               >
                 {{ 'COMMON.CANCEL' | translate }}
               </button>
@@ -410,7 +412,12 @@
               >
                 {{ 'INSURER_CLAIMS.BATCH.CANCEL' | translate }}
               </button>
-              <button type="button" class="btn-secondary btn-sm" (click)="cancelling.set(false)">
+              <button
+                type="button"
+                class="btn-secondary btn-sm"
+                (click)="cancelling.set(false)"
+                data-date-guard="allow"
+              >
                 {{ 'COMMON.CANCEL' | translate }}
               </button>
             </div>

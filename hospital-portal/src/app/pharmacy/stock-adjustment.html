@@ -80,7 +80,12 @@
         </div>
       </div>
       <div class="form-actions">
-        <button type="button" class="btn-secondary" (click)="refundPrompt.set(null)">
+        <button
+          type="button"
+          class="btn-secondary"
+          (click)="refundPrompt.set(null)"
+          data-date-guard="allow"
+        >
           {{ 'PHARMACY_MONEY.REFUND.NO_REFUND' | translate }}
         </button>
         <button
@@ -553,7 +558,7 @@
         }
 
         <div class="form-actions">
-          <button type="button" class="btn-secondary" (click)="closeForm()">
+          <button type="button" class="btn-secondary" (click)="closeForm()" data-date-guard="allow">
             {{ 'COMMON.CANCEL' | translate }}
           </button>
           <button
@@ -686,7 +691,12 @@
           }
         </div>
         <div class="form-actions">
-          <button type="button" class="btn-secondary" (click)="destroying.set(null)">
+          <button
+            type="button"
+            class="btn-secondary"
+            (click)="destroying.set(null)"
+            data-date-guard="allow"
+          >
             {{ 'COMMON.CANCEL' | translate }}
           </button>
           <button

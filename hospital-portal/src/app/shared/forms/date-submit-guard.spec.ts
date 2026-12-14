@@ -22,6 +22,14 @@ import { invalidDateInputs } from './date-submit-guard';
       <button id="cancel" type="button" class="btn-secondary" (click)="cancelled = cancelled + 1">
         Cancel
       </button>
+      <button id="save2" type="button" class="btn-secondary" (click)="saves = saves + 1">
+        Save
+      </button>
+      <button id="untyped" (click)="saves = saves + 10">Do it</button>
+      <button id="tagged" type="button" (click)="tagged = tagged + 1" data-date-guard="allow">
+        Preview
+      </button>
+      <button id="x" type="button" class="btn-close" (click)="tagged = tagged + 1">x</button>
     </div>
   `,
 })
@@ -31,6 +39,8 @@ class HostComponent {
   saved: string[] = [];
   applied = 0;
   cancelled = 0;
+  saves = 0;
+  tagged = 0;
 }
 
 /** The shared guard: a draft the field refuses blocks every committing button, whatever the handler reads. */
@@ -77,6 +87,22 @@ describe('date submit guard (#1667 review)', () => {
     await type('e', '');
     el.querySelector<HTMLButtonElement>('#apply')!.click();
     expect(fixture.componentInstance.applied).toBe(1);
+  });
+
+  it('default-deny: a save of any shape (secondary, type-less) is refused; dismissals and tagged buttons still work', async () => {
+    await type('e', '31/02/2027');
+    const host = fixture.componentInstance;
+    el.querySelector<HTMLButtonElement>('#save2')!.click();
+    el.querySelector<HTMLButtonElement>('#untyped')!.click();
+    expect(host.saves).toBe(0);
+    el.querySelector<HTMLButtonElement>('#tagged')!.click();
+    el.querySelector<HTMLButtonElement>('#x')!.click();
+    el.querySelector<HTMLButtonElement>('#cancel')!.click();
+    expect(host.tagged).toBe(2);
+    expect(host.cancelled).toBe(1);
+    await type('e', '');
+    el.querySelector<HTMLButtonElement>('#save2')!.click();
+    expect(host.saves).toBe(1);
   });
 
   it('an empty field is not an invalid one', () => {

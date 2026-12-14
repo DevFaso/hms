@@ -165,6 +165,7 @@
         class="btn-icon-close"
         (click)="showAddForm.set(false)"
         [attr.aria-label]="'RECEPTION.CLOSE' | translate"
+        data-date-guard="allow"
       >
         <span class="material-symbols-outlined">close</span>
       </button>
@@ -330,7 +331,7 @@
       </div>
     </div>
     <div class="modal-footer">
-      <button class="btn-secondary" (click)="showAddForm.set(false)">
+      <button class="btn-secondary" (click)="showAddForm.set(false)" data-date-guard="allow">
         {{ 'COMMON.CANCEL' | translate }}
       </button>
       <button class="btn-primary" [disabled]="saving()" (click)="submitAdd()">
@@ -367,6 +368,7 @@
         class="btn-icon-close"
         (click)="offerEntry.set(null)"
         [attr.aria-label]="'RECEPTION.CLOSE' | translate"
+        data-date-guard="allow"
       >
         <span class="material-symbols-outlined">close</span>
       </button>
@@ -427,7 +429,7 @@
       }
     </div>
     <div class="modal-footer">
-      <button class="btn-secondary" (click)="offerEntry.set(null)">
+      <button class="btn-secondary" (click)="offerEntry.set(null)" data-date-guard="allow">
         {{ 'COMMON.CANCEL' | translate }}
       </button>
       <button

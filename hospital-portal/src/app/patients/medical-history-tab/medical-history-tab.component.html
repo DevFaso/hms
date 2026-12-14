@@ -399,6 +399,7 @@
           class="modal-close"
           (click)="closeSocialModal()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -550,7 +551,12 @@
         </div>
       </div>
       <div class="modal-actions">
-        <button type="button" class="btn-secondary" (click)="closeSocialModal()">
+        <button
+          type="button"
+          class="btn-secondary"
+          (click)="closeSocialModal()"
+          data-date-guard="allow"
+        >
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button
@@ -595,6 +601,7 @@
           class="modal-close"
           (click)="closeFamilyModal()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -677,7 +684,12 @@
         </div>
       </div>
       <div class="modal-actions">
-        <button type="button" class="btn-secondary" (click)="closeFamilyModal()">
+        <button
+          type="button"
+          class="btn-secondary"
+          (click)="closeFamilyModal()"
+          data-date-guard="allow"
+        >
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button
@@ -727,6 +739,7 @@
           class="modal-close"
           (click)="closeImmunizationModal()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -887,7 +900,12 @@
         </div>
       </div>
       <div class="modal-actions">
-        <button type="button" class="btn-secondary" (click)="closeImmunizationModal()">
+        <button
+          type="button"
+          class="btn-secondary"
+          (click)="closeImmunizationModal()"
+          data-date-guard="allow"
+        >
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button

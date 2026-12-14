@@ -390,7 +390,12 @@
           {{ editing() ? ('COMMON.EDIT' | translate) : ('TREATMENT.NEW' | translate) }}
           {{ 'TREATMENT.TREATMENT_PLAN' | translate }}
         </h2>
-        <button class="modal-close" (click)="closeModal()" [title]="'COMMON.CLOSE' | translate">
+        <button
+          class="modal-close"
+          (click)="closeModal()"
+          [title]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
+        >
           &times;
         </button>
       </div>
@@ -555,7 +560,7 @@
         </div>
       </div>
       <div class="modal-actions">
-        <button class="btn-secondary" (click)="closeModal()">
+        <button class="btn-secondary" (click)="closeModal()" data-date-guard="allow">
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button

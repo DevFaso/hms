@@ -494,7 +494,12 @@
         @if (linkError) {
           <p class="link-error" role="alert">{{ linkError }}</p>
         }
-        <button type="button" class="btn-link dismiss-match" (click)="dismissMatch()">
+        <button
+          type="button"
+          class="btn-link dismiss-match"
+          (click)="dismissMatch()"
+          data-date-guard="allow"
+        >
           {{ 'PATIENTS.NOT_SAME_PERSON' | translate }}
         </button>
       </div>

@@ -310,6 +310,7 @@
           class="modal-close"
           (click)="closeReschedule()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined">close</span>
         </button>
@@ -417,7 +418,12 @@
           </div>
         </div>
         <div class="modal-actions">
-          <button type="button" class="btn-secondary" (click)="closeReschedule()">
+          <button
+            type="button"
+            class="btn-secondary"
+            (click)="closeReschedule()"
+            data-date-guard="allow"
+          >
             {{ 'COMMON.CANCEL' | translate }}
           </button>
           <button type="submit" class="btn-primary" [disabled]="saving()">
@@ -466,6 +472,7 @@
           class="modal-close"
           (click)="closeCancelConfirm()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined">close</span>
         </button>
@@ -511,7 +518,12 @@
         </div>
       </div>
       <div class="modal-actions">
-        <button type="button" class="btn-secondary" (click)="closeCancelConfirm()">
+        <button
+          type="button"
+          class="btn-secondary"
+          (click)="closeCancelConfirm()"
+          data-date-guard="allow"
+        >
           {{ 'APPOINTMENTS.KEEP_APPOINTMENT' | translate }}
         </button>
         <button

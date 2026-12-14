@@ -217,7 +217,12 @@
             />
           </label>
           <div class="modal-actions">
-            <button type="button" class="btn-secondary" (click)="closeModal()">
+            <button
+              type="button"
+              class="btn-secondary"
+              (click)="closeModal()"
+              data-date-guard="allow"
+            >
               {{ 'COMMON.CANCEL' | translate }}
             </button>
             <button

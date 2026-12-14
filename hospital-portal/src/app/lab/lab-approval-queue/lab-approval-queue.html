@@ -303,6 +303,7 @@
           [title]="'LAB_APPROVAL.ACTION.CLOSE_TITLE' | translate"
           [attr.aria-label]="'LAB_APPROVAL.ACTION.CLOSE_TITLE' | translate"
           (click)="closeDetail()"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined">close</span>
         </button>
@@ -490,6 +491,7 @@
           [attr.aria-label]="'COMMON.CLOSE' | translate"
           class="modal-close"
           (click)="closeStudyModal()"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined">close</span>
         </button>
@@ -577,7 +579,7 @@
       </div>
 
       <div class="modal-footer">
-        <button class="btn-secondary" (click)="closeStudyModal()">
+        <button class="btn-secondary" (click)="closeStudyModal()" data-date-guard="allow">
           {{ 'LAB_APPROVAL.STUDY_FORM.CANCEL' | translate }}
         </button>
         <button
@@ -643,6 +645,7 @@
           [attr.aria-label]="'COMMON.CLOSE' | translate"
           class="modal-close"
           (click)="closeApprovalModal()"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined">close</span>
         </button>
@@ -675,7 +678,7 @@
       </div>
 
       <div class="modal-footer">
-        <button class="btn-secondary" (click)="closeApprovalModal()">
+        <button class="btn-secondary" (click)="closeApprovalModal()" data-date-guard="allow">
           {{ 'LAB_APPROVAL.CONFIRM.CANCEL' | translate }}
         </button>
         <button

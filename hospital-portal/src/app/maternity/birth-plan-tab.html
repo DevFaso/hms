@@ -195,6 +195,7 @@
           class="modal-close"
           (click)="closePlan()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -293,7 +294,7 @@
             {{ 'BIRTH_PLAN.REVIEW' | translate }}
           </button>
         }
-        <button class="btn-secondary" (click)="closePlan()">
+        <button class="btn-secondary" (click)="closePlan()" data-date-guard="allow">
           {{ 'COMMON.CLOSE' | translate }}
         </button>
       </div>
@@ -327,6 +328,7 @@
           class="modal-close"
           (click)="closePlanModal()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -500,7 +502,7 @@
         </div>
       </div>
       <div class="modal-actions">
-        <button class="btn-secondary" (click)="closePlanModal()">
+        <button class="btn-secondary" (click)="closePlanModal()" data-date-guard="allow">
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button
@@ -542,6 +544,7 @@
           class="modal-close"
           (click)="closeReview()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -558,7 +561,7 @@
         </div>
       </div>
       <div class="modal-actions">
-        <button class="btn-secondary" (click)="closeReview()">
+        <button class="btn-secondary" (click)="closeReview()" data-date-guard="allow">
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button

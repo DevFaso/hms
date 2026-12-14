@@ -480,7 +480,12 @@
           </label>
           <p class="panel-hint">{{ 'SLOT_ADMIN.VT_BOOKABLE_HINT' | translate }}</p>
           <div class="modal-actions">
-            <button type="button" class="btn-secondary" (click)="closeVisitTypeModal()">
+            <button
+              type="button"
+              class="btn-secondary"
+              (click)="closeVisitTypeModal()"
+              data-date-guard="allow"
+            >
               {{ 'COMMON.CANCEL' | translate }}
             </button>
             <button
@@ -638,7 +643,12 @@
             ></textarea>
           </label>
           <div class="modal-actions">
-            <button type="button" class="btn-secondary" (click)="closeTemplateModal()">
+            <button
+              type="button"
+              class="btn-secondary"
+              (click)="closeTemplateModal()"
+              data-date-guard="allow"
+            >
               {{ 'COMMON.CANCEL' | translate }}
             </button>
             <button
@@ -685,7 +695,12 @@
           <input id="block-reason" type="text" [(ngModel)]="blockReason" maxlength="255" />
         </label>
         <div class="modal-actions">
-          <button type="button" class="btn-secondary" (click)="cancelBlock()">
+          <button
+            type="button"
+            class="btn-secondary"
+            (click)="cancelBlock()"
+            data-date-guard="allow"
+          >
             {{ 'COMMON.CANCEL' | translate }}
           </button>
           <button

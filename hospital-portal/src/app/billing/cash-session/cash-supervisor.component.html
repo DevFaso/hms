@@ -161,7 +161,12 @@
                     ></textarea>
                   </div>
                   <div class="page-actions">
-                    <button type="button" class="btn-secondary" (click)="cancelAsk()">
+                    <button
+                      type="button"
+                      class="btn-secondary"
+                      (click)="cancelAsk()"
+                      data-date-guard="allow"
+                    >
                       {{ 'COMMON.CANCEL' | translate }}
                     </button>
                     <button

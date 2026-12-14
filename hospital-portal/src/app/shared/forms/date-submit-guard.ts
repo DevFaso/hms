@@ -35,12 +35,40 @@ export function refuseInvalidDates(
 }
 
 const CONTAINERS = 'form, dialog, [role="dialog"], [aria-modal="true"]';
-/** A button that sends or applies: a submit, or a primary / danger / success one. */
-const COMMITTING =
-  /\b(?:btn-)?(?:primary|danger|success|warning)\b|\bbtn-(?:save|submit|confirm)\b/;
 
-function isCommitting(button: HTMLButtonElement): boolean {
-  return button.type === 'submit' || COMMITTING.test(button.className);
+/** A dismissal word: Annuler, Fermer, Retour, Cancel, Close, Back (also an i18n key's last segment). */
+const DISMISS_WORD =
+  /^(?:.*\.)?(?:annuler|fermer|retour|cancel|close|dismiss|back|cancelar|cerrar|volver)$/i;
+const DISMISS_LABEL = /\b(?:close|fermer|annuler|cancel|retour|back|cerrar|cancelar|volver)\b/i;
+
+/**
+ * Default-deny: while a region holds a date draft the field refuses, EVERY button click and form
+ * submit in it is refused, except a control that only dismisses or navigates: it keeps working so
+ * the reader can always back out. Such a button is marked `data-date-guard="allow"`; the guard also
+ * recognises the usual shapes (close crosses, Annuler / Fermer / Retour, dialog-close attributes,
+ * tabs and disclosure toggles). A save that does not look like any of these is therefore refused
+ * by default, never let through by a missing class.
+ */
+export function isDismissal(button: HTMLElement): boolean {
+  if (button.getAttribute('data-date-guard') === 'allow') return true;
+  if (
+    button.hasAttribute('mat-dialog-close') ||
+    button.hasAttribute('data-dismiss') ||
+    button.hasAttribute('data-bs-dismiss')
+  )
+    return true;
+  if (/\b(?:btn-close|close|close-btn|modal-close)\b/.test(button.className)) return true;
+  const role = button.getAttribute('role');
+  if (
+    role === 'tab' ||
+    button.hasAttribute('aria-expanded') ||
+    button.hasAttribute('aria-selected')
+  )
+    return true;
+  const label = button.getAttribute('aria-label') ?? '';
+  if (label && DISMISS_LABEL.test(label)) return true;
+  const text = (button.textContent ?? '').replace(/\s+/g, ' ').trim();
+  return text !== '' && DISMISS_WORD.test(text);
 }
 
 /**
@@ -61,7 +89,7 @@ let listeners = 0;
 
 function onClick(event: Event): void {
   const target = event.target instanceof Element ? event.target.closest('button') : null;
-  if (!target || target.disabled || !isCommitting(target)) return;
+  if (!target || target.disabled || isDismissal(target)) return;
   const region = commitRegion(target);
   const bad = invalidDateInputs(region);
   if (bad.length === 0) return;

@@ -675,7 +675,9 @@
       >
         <div class="modal-header">
           <h2 id="mortality-dialog-2-title">{{ 'MORTALITY.RECORD_DEATH' | translate }}</h2>
-          <button class="modal-close" (click)="closeRecord()">&times;</button>
+          <button class="modal-close" (click)="closeRecord()" data-date-guard="allow">
+            &times;
+          </button>
         </div>
         <div class="modal-body">
           <p class="modal-hint warn">{{ 'MORTALITY.RECORD_HINT' | translate }}</p>
@@ -812,7 +814,7 @@
           </div>
         </div>
         <div class="modal-actions">
-          <button class="btn-secondary" (click)="closeRecord()">
+          <button class="btn-secondary" (click)="closeRecord()" data-date-guard="allow">
             {{ 'COMMON.CANCEL' | translate }}
           </button>
           <button
@@ -849,7 +851,9 @@
           <h2 id="mortality-dialog-3-title">
             {{ 'MORTALITY.MARK_ENTERED_IN_ERROR' | translate }}
           </h2>
-          <button class="modal-close" (click)="closeEnteredInError()">&times;</button>
+          <button class="modal-close" (click)="closeEnteredInError()" data-date-guard="allow">
+            &times;
+          </button>
         </div>
         <div class="modal-body">
           <p class="modal-hint warn">{{ 'MORTALITY.ENTERED_IN_ERROR_HINT' | translate }}</p>
@@ -863,7 +867,7 @@
           </div>
         </div>
         <div class="modal-actions">
-          <button class="btn-secondary" (click)="closeEnteredInError()">
+          <button class="btn-secondary" (click)="closeEnteredInError()" data-date-guard="allow">
             {{ 'COMMON.CANCEL' | translate }}
           </button>
           <button
@@ -899,7 +903,9 @@
       >
         <div class="modal-header">
           <h2 id="mortality-dialog-4-title">{{ 'MORTALITY.UPHOLD' | translate }}</h2>
-          <button class="modal-close" (click)="closeUphold()">&times;</button>
+          <button class="modal-close" (click)="closeUphold()" data-date-guard="allow">
+            &times;
+          </button>
         </div>
         <div class="modal-body">
           <p class="modal-hint warn">{{ 'MORTALITY.UPHOLD_HINT' | translate }}</p>
@@ -912,7 +918,7 @@
           </div>
         </div>
         <div class="modal-actions">
-          <button class="btn-secondary" (click)="closeUphold()">
+          <button class="btn-secondary" (click)="closeUphold()" data-date-guard="allow">
             {{ 'COMMON.CANCEL' | translate }}
           </button>
           <button
@@ -948,7 +954,9 @@
       >
         <div class="modal-header">
           <h2 id="mortality-dialog-1-title">{{ 'MORTALITY.AMEND' | translate }}</h2>
-          <button class="modal-close" (click)="closeAmend()">&times;</button>
+          <button class="modal-close" (click)="closeAmend()" data-date-guard="allow">
+            &times;
+          </button>
         </div>
         <div class="modal-body">
           <p class="modal-hint">{{ 'MORTALITY.AMEND_HINT' | translate }}</p>
@@ -970,7 +978,7 @@
           </div>
         </div>
         <div class="modal-actions">
-          <button class="btn-secondary" (click)="closeAmend()">
+          <button class="btn-secondary" (click)="closeAmend()" data-date-guard="allow">
             {{ 'COMMON.CANCEL' | translate }}
           </button>
           <button

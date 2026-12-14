@@ -212,7 +212,12 @@
             </fieldset>
           }
           <div class="form-actions">
-            <button type="button" class="btn-secondary" (click)="cancelForm()">
+            <button
+              type="button"
+              class="btn-secondary"
+              (click)="cancelForm()"
+              data-date-guard="allow"
+            >
               {{ 'COMMON.CANCEL' | translate }}
             </button>
             <button

@@ -98,6 +98,7 @@
           class="modal-close"
           (click)="closeDetail()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -419,6 +420,7 @@
           class="modal-close"
           (click)="closePayerDialog()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -455,7 +457,12 @@
           </select>
         </div>
         <div class="modal-actions">
-          <button type="button" class="btn-secondary" (click)="closePayerDialog()">
+          <button
+            type="button"
+            class="btn-secondary"
+            (click)="closePayerDialog()"
+            data-date-guard="allow"
+          >
             {{ 'COMMON.CANCEL' | translate }}
           </button>
           <button
@@ -499,6 +506,7 @@
           class="modal-close"
           (click)="closePlanDialog()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -590,7 +598,12 @@
           />
         </div>
         <div class="modal-actions">
-          <button type="button" class="btn-secondary" (click)="closePlanDialog()">
+          <button
+            type="button"
+            class="btn-secondary"
+            (click)="closePlanDialog()"
+            data-date-guard="allow"
+          >
             {{ 'COMMON.CANCEL' | translate }}
           </button>
           <button
@@ -632,6 +645,7 @@
           class="modal-close"
           (click)="closeTermsDialog()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -712,7 +726,12 @@
           </div>
         }
         <div class="modal-actions">
-          <button type="button" class="btn-secondary" (click)="closeTermsDialog()">
+          <button
+            type="button"
+            class="btn-secondary"
+            (click)="closeTermsDialog()"
+            data-date-guard="allow"
+          >
             {{ 'COMMON.CANCEL' | translate }}
           </button>
           <button
@@ -754,6 +773,7 @@
           class="modal-close"
           (click)="closeRuleDialog()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -883,7 +903,12 @@
           </div>
         }
         <div class="modal-actions">
-          <button type="button" class="btn-secondary" (click)="closeRuleDialog()">
+          <button
+            type="button"
+            class="btn-secondary"
+            (click)="closeRuleDialog()"
+            data-date-guard="allow"
+          >
             {{ 'COMMON.CANCEL' | translate }}
           </button>
           <button

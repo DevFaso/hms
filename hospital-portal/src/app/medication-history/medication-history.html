@@ -369,6 +369,7 @@
           class="modal-close"
           (click)="closeFillModal()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined">close</span>
         </button>
@@ -487,7 +488,12 @@
         </div>
       </div>
       <div class="modal-actions">
-        <button type="button" class="btn-secondary" (click)="closeFillModal()">
+        <button
+          type="button"
+          class="btn-secondary"
+          (click)="closeFillModal()"
+          data-date-guard="allow"
+        >
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button

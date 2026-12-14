@@ -1051,6 +1051,7 @@
           class="modal-close"
           (click)="closeStatusUpdate()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -1077,7 +1078,7 @@
         </div>
       </div>
       <div class="modal-actions">
-        <button class="btn-secondary" (click)="closeStatusUpdate()">
+        <button class="btn-secondary" (click)="closeStatusUpdate()" data-date-guard="allow">
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button
@@ -1122,6 +1123,7 @@
           class="modal-close"
           (click)="closeReportModal()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -1258,7 +1260,7 @@
         }
       </div>
       <div class="modal-actions">
-        <button class="btn-secondary" (click)="closeReportModal()">
+        <button class="btn-secondary" (click)="closeReportModal()" data-date-guard="allow">
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button
@@ -1742,6 +1744,7 @@
           class="modal-close"
           (click)="closeModal()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -2078,7 +2081,12 @@
           </fieldset>
           <app-inline-discard-ask [form]="duplicateWarningForm" />
           <div class="duplicate-warning-actions">
-            <button type="button" class="btn-secondary" (click)="dismissDuplicateWarning()">
+            <button
+              type="button"
+              class="btn-secondary"
+              (click)="dismissDuplicateWarning()"
+              data-date-guard="allow"
+            >
               {{ 'IMAGING.DUPLICATE.BACK' | translate }}
             </button>
             <button
@@ -2097,7 +2105,7 @@
         <p class="modal-error" role="alert" data-testid="imaging-form-error">{{ formError() }}</p>
       }
       <div class="modal-actions">
-        <button class="btn-secondary" (click)="closeModal()">
+        <button class="btn-secondary" (click)="closeModal()" data-date-guard="allow">
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <!-- QA D1156: an empty or partial order names the missing fields before any request. -->
@@ -2141,6 +2149,7 @@
           class="modal-close"
           (click)="cancelDeleteAction()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -2174,7 +2183,7 @@
         </div>
       </div>
       <div class="modal-actions">
-        <button class="btn-secondary" (click)="cancelDeleteAction()">
+        <button class="btn-secondary" (click)="cancelDeleteAction()" data-date-guard="allow">
           {{ 'IMAGING.KEEP' | translate }}
         </button>
         <button class="btn-danger" (click)="executeCancel()" [disabled]="deleting()">

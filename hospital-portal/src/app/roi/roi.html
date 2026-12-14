@@ -373,7 +373,7 @@
     </label>
 
     <div class="modal-actions">
-      <button type="button" class="btn-secondary" (click)="closeIntake()">
+      <button type="button" class="btn-secondary" (click)="closeIntake()" data-date-guard="allow">
         {{ 'COMMON.CANCEL' | translate }}
       </button>
       <button
@@ -474,7 +474,12 @@
         ></textarea>
       </label>
       <div class="modal-actions">
-        <button type="button" class="btn-secondary" (click)="closeDecision()">
+        <button
+          type="button"
+          class="btn-secondary"
+          (click)="closeDecision()"
+          data-date-guard="allow"
+        >
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button

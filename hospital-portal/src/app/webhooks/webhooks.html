@@ -338,7 +338,7 @@
       />
     </label>
     <div class="modal-actions">
-      <button type="button" class="btn-secondary" (click)="closeIssue()">
+      <button type="button" class="btn-secondary" (click)="closeIssue()" data-date-guard="allow">
         {{ 'COMMON.CANCEL' | translate }}
       </button>
       <button
@@ -416,7 +416,12 @@
       }
     </fieldset>
     <div class="modal-actions">
-      <button type="button" class="btn-secondary" (click)="closeEndpointForm()">
+      <button
+        type="button"
+        class="btn-secondary"
+        (click)="closeEndpointForm()"
+        data-date-guard="allow"
+      >
         {{ 'COMMON.CANCEL' | translate }}
       </button>
       <button
@@ -456,7 +461,13 @@
       <button type="button" class="btn-secondary" (click)="copyRevealed()">
         {{ 'WEBHOOKS.COPY' | translate }}
       </button>
-      <button type="button" class="btn-primary" data-testid="close-reveal" (click)="closeReveal()">
+      <button
+        type="button"
+        class="btn-primary"
+        data-testid="close-reveal"
+        (click)="closeReveal()"
+        data-date-guard="allow"
+      >
         {{ 'WEBHOOKS.REVEAL_DONE' | translate }}
       </button>
     </div>
@@ -481,7 +492,7 @@
     <h2>{{ confirmMessageKey(c.kind) | translate }}</h2>
     <p class="mono confirm-target">{{ c.label }}</p>
     <div class="modal-actions">
-      <button type="button" class="btn-secondary" (click)="closeConfirm()">
+      <button type="button" class="btn-secondary" (click)="closeConfirm()" data-date-guard="allow">
         {{ 'COMMON.CANCEL' | translate }}
       </button>
       <button

@@ -133,7 +133,12 @@
                   >
                     {{ 'INSURER_CLAIMS.WRITE_OFFS.REFUSE' | translate }}
                   </button>
-                  <button type="button" class="btn-secondary btn-sm" (click)="refusing.set(null)">
+                  <button
+                    type="button"
+                    class="btn-secondary btn-sm"
+                    (click)="refusing.set(null)"
+                    data-date-guard="allow"
+                  >
                     {{ 'COMMON.CANCEL' | translate }}
                   </button>
                 </div>

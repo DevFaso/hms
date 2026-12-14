@@ -357,6 +357,7 @@
         (click)="closeBulkModal()"
         [attr.aria-label]="'COMMON.CLOSE' | translate"
         [disabled]="bulkSubmitting()"
+        data-date-guard="allow"
       >
         <span class="material-symbols-outlined">close</span>
       </button>
@@ -697,7 +698,12 @@
 
     <!-- Footer -->
     <div class="modal-footer">
-      <button class="btn-ghost" (click)="closeBulkModal()" [disabled]="bulkSubmitting()">
+      <button
+        class="btn-ghost"
+        (click)="closeBulkModal()"
+        [disabled]="bulkSubmitting()"
+        data-date-guard="allow"
+      >
         {{ 'COMMON.CANCEL' | translate }}
       </button>
       @if (singleShiftMode()) {
