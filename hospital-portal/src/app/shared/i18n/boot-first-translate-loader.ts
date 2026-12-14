@@ -84,7 +84,9 @@ export class BootFirstTranslateLoader implements TranslateLoader {
         catchError(() =>
           this.whole(lang).pipe(
             catchError((error: unknown) => {
-              // Neither file: the language has no strings at all. Same rule: no route on it.
+              // Neither file (refused, or no answer within the wait): the language has
+              // no strings at all. Same rule: no route on it.
+              this.failed.add(lang);
               this.markPartial(lang);
               return throwError(() => error);
             }),
@@ -123,18 +125,27 @@ export class BootFirstTranslateLoader implements TranslateLoader {
    */
   async whenComplete(): Promise<boolean> {
     this.bootPhase = false;
+    const stillFailed = () => [...this.partial].some((lang) => this.failed.has(lang));
+    // A route that has already waited for a boot file and its fallback does not wait a second time.
+    let waited = false;
     for (;;) {
-      while (this.booting.size > 0) await Promise.all(this.booting.values());
+      while (this.booting.size > 0) {
+        waited = true;
+        await Promise.all(this.booting.values());
+      }
       if (this.partial.size === 0) return true;
+      if (waited && stillFailed() && !this.rest) return false;
+      waited = false;
       await this.loadRest();
-      if ([...this.partial].some((lang) => this.failed.has(lang))) return false;
+      if (stillFailed()) return false;
     }
   }
 
   private markPartial(lang: string): void {
     this.partial.add(lang);
-    // The rest was already asked for while this boot file was on its way.
-    if (!this.bootPhase) void this.loadRest();
+    // The rest was already asked for while this boot file was on its way. (Not for a
+    // language whose whole file has just failed: the next route or the retry screen asks.)
+    if (!this.bootPhase && !this.failed.has(lang)) void this.loadRest();
   }
 
   private async mergeWholeFiles(): Promise<void> {
@@ -150,8 +161,8 @@ export class BootFirstTranslateLoader implements TranslateLoader {
           try {
             const all = await firstValueFrom(
               this.whole(lang).pipe(
-                // A refused or broken download is asked for again; one that never
-                // answers has already cost the whole wait and is not.
+                // A refused or broken download is asked for again, within one wait in
+                // all (the outer deadline): one that never answers is not.
                 retry({
                   count: WHOLE_FILE_ATTEMPTS - 1,
                   delay: (_error, attempt) => timer(WHOLE_FILE_RETRY_MS * 2 ** (attempt - 1)),
@@ -170,8 +181,16 @@ export class BootFirstTranslateLoader implements TranslateLoader {
     }
   }
 
+  /**
+   * The whole file of a language, given up after TRANSLATIONS_WAIT_MS. The
+   * deadline lives here so that no caller can forget it: language files bypass
+   * the API timeout interceptor, and a download that never answered used to
+   * hold a route for ever (no page, and no retry screen either).
+   */
   private whole(lang: string): Observable<TranslationObject> {
-    return this.http.get<TranslationObject>(`${I18N_DIR}${lang}.json`);
+    return this.http
+      .get<TranslationObject>(`${I18N_DIR}${lang}.json`)
+      .pipe(timeout(TRANSLATIONS_WAIT_MS));
   }
 }
 

@@ -218,6 +218,42 @@ describe('BootFirstTranslateLoader (go-live O2, QA D4062)', () => {
     expect(translate.instant('NAV.HOME')).toBe('Accueil');
   }));
 
+  it('boot file failed and the whole file never answers: the route is refused after the wait, not held for ever', fakeAsync(() => {
+    setUp(true);
+    translate.use('fr');
+    backend.expectOne(BOOT).error(new ProgressEvent('error'));
+    const pending = backend.expectOne(WHOLE);
+
+    let passed: boolean | undefined;
+    void (guard('/dashboard') as Promise<boolean>).then((value) => (passed = value));
+    tick(TRANSLATIONS_WAIT_MS - 1);
+    expect(passed).toBeUndefined();
+    tick(2);
+    expect(passed).toBeFalse();
+    expect(pending.cancelled).toBeTrue();
+    expect(loader.refusedUrl()).toBe('/dashboard');
+    expect(loader.complete).toBeFalse();
+
+    // The retry screen's button: the file is asked for again and the route opens.
+    let second: boolean | undefined;
+    void (guard('/dashboard') as Promise<boolean>).then((value) => (second = value));
+    backend.expectOne(WHOLE).flush({ NAV: { HOME: 'Accueil' } });
+    flushMicrotasks();
+    expect(second).toBeTrue();
+    expect(loader.refusedUrl()).toBeNull();
+    expect(translate.instant('NAV.HOME')).toBe('Accueil');
+  }));
+
+  it('opened elsewhere: a whole file that never answers is given up after the wait too', fakeAsync(() => {
+    setUp(false);
+    // The fallback language is asked for as soon as the service exists.
+    const pending = backend.expectOne(WHOLE);
+    tick(TRANSLATIONS_WAIT_MS - 1);
+    expect(pending.cancelled).toBeFalse();
+    tick(2);
+    expect(pending.cancelled).toBeTrue();
+  }));
+
   it('after the rest was asked for, another language is read whole', fakeAsync(() => {
     setUp(true);
     translate.use('fr');
