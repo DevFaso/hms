@@ -22,5 +22,14 @@ max_retries = 10
 retry_delay = 60
 dead_letter_queue = "uploads-backup-dlq"
 
+# Free-plan path: a sweep every 10 minutes copies whatever the backup lacks (RPO <= 1 h; drain rate in README).
+# Checkpoint of the hourly sweep (optional; free plan). Create a KV namespace and put its id here.
+[[kv_namespaces]]
+binding = "SWEEP_STATE"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+[triggers]
+crons = ["*/10 * * * *"]
+
 [observability]
 enabled = true

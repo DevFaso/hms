@@ -26,7 +26,7 @@ const COPY_ACTIONS = new Set(['PutObject', 'CopyObject', 'CompleteMultipartUploa
  * Copies one object. Returns 'copied', 'present', 'changed', 'unverified', 'superseded',
  * 'gone' or 'ignored'. Throws on a transient failure so the queue retries the message.
  */
-export async function backupOne(env, event) {
+export async function backupOne(env, event, { knownMissing = false } = {}) {
   const key = event?.object?.key;
   if (!key || (event.action !== undefined && !COPY_ACTIONS.has(event.action))) {
     return 'ignored';
@@ -34,7 +34,9 @@ export async function backupOne(env, event) {
   // Check the backup first, from metadata only, so a replayed event opens no download.
   const etag = event.object.eTag;
   const onlyIf = etag ? { onlyIf: { etagMatches: etag } } : undefined;
-  const existing = await env.BACKUP.head(key);
+  // knownMissing: the cron scan just listed the backup and the key is not there, so the
+  // head call is skipped to save a subrequest (a racing writer is refused by the lock).
+  const existing = knownMissing ? null : await env.BACKUP.head(key);
   if (existing !== null) {
     const current = await env.UPLOADS.head(key);
     return current === null ? 'present' : compare(existing, current);
@@ -109,7 +111,135 @@ export function retryDelaySeconds(attempts) {
   return Math.min(60 * 2 ** (n - 1), 900);
 }
 
+/**
+ * Limits, from https://developers.cloudflare.com/workers/platform/limits/ (checked 2026-12-13):
+ * - subrequests per invocation: Free 50 external, but 1,000 to Cloudflare services (R2, KV, D1
+ *   bindings are services, not external fetches); Paid 10,000. Every binding call counts.
+ * - CPU time: 10 ms on Free for a Cron Trigger (streamed copies and list calls wait on I/O,
+ *   which is not CPU); Paid 15 min for an interval of 1 h or more.
+ * - Cron Trigger wall time: 15 min per invocation. 6 simultaneous open connections, so copies
+ *   run one at a time.
+ * The default budget is 800 binding calls, 20 % under the 1,000 service limit; raise it with
+ * the CRON_MAX_OPERATIONS variable on a paid plan.
+ */
+export const DEFAULT_MAX_OPERATIONS = 800;
+const PAGE_SIZE = 1000;
+const CHECKPOINT_KEY = 'sweep-checkpoint';
+
+/** Lists a bucket in key order after `startAfter`, counting each list call against the budget. */
+function lister(bucket, budget, startAfter) {
+  let cursor;
+  let done = false;
+  let buffer = [];
+  let index = 0;
+  let first = true;
+  return {
+    /** The next object, or null at the end of the bucket. Throws 'budget' when out of operations. */
+    async next() {
+      while (index >= buffer.length) {
+        if (done) return null;
+        if (budget.left < 1) throw new Error('budget');
+        budget.left--;
+        const options = { limit: PAGE_SIZE, cursor };
+        if (first && startAfter) options.startAfter = startAfter;
+        first = false;
+        const page = await bucket.list(options);
+        buffer = page.objects;
+        index = 0;
+        cursor = page.cursor;
+        done = !page.truncated;
+      }
+      return buffer[index++];
+    },
+    unread() {
+      index--;
+    },
+  };
+}
+
+/**
+ * One pass over the uploads bucket after `startAfter`, up to (and including) `stopAt` if given.
+ * Returns { last, ended }: the last key fully handled, and whether the bucket's end was reached.
+ */
+async function pass(env, budget, counts, startAfter, stopAt) {
+  const uploads = lister(env.UPLOADS, budget, startAfter);
+  const backup = lister(env.BACKUP, budget, startAfter);
+  let last = startAfter;
+  try {
+    for (let obj = await uploads.next(); obj !== null; obj = await uploads.next()) {
+      if (stopAt !== undefined && obj.key > stopAt) return { last, ended: true };
+      counts.scanned++;
+      let other = await backup.next();
+      while (other !== null && other.key < obj.key) {
+        other = await backup.next();
+      }
+      if (other !== null && other.key === obj.key) {
+        // Already backed up. Listing gives the size: a different size is a changed object.
+        if (other.size !== obj.size) counts.changed++;
+        else counts.present++;
+        last = obj.key;
+        continue;
+      }
+      if (other !== null) backup.unread();
+      if (budget.left < 2) {
+        counts.stoppedOnBudget = 1;
+        return { last, ended: false };
+      }
+      budget.left -= 2; // one read of the source, one write to the backup
+      try {
+        const outcome = await backupOne(env, { object: { key: obj.key, eTag: obj.etag }, action: 'PutObject' }, { knownMissing: true });
+        counts[outcome] = (counts[outcome] ?? 0) + 1;
+      } catch {
+        counts.failed++; // text not logged: it can quote the key; the next full pass retries it
+      }
+      last = obj.key;
+    }
+    return { last, ended: true };
+  } catch (error) {
+    if (error?.message !== 'budget') throw error;
+    counts.stoppedOnBudget = 1;
+    return { last, ended: false };
+  }
+}
+
+/**
+ * Hourly sweep for the free plan (no event notifications needed). Walks both buckets in key
+ * order, copies what the backup lacks, never overwrites or deletes. The only state is a
+ * checkpoint (the last key handled) in the optional KV binding SWEEP_STATE: the next run resumes
+ * after it and, at the end of the bucket, wraps around to the start. Without the binding every
+ * run starts at the first key. Returns the counts it logged.
+ */
+export async function sweep(env) {
+  const budget = { left: Number(env.CRON_MAX_OPERATIONS) > 0 ? Number(env.CRON_MAX_OPERATIONS) : DEFAULT_MAX_OPERATIONS };
+  const counts = { scanned: 0, copied: 0, present: 0, changed: 0, superseded: 0, gone: 0, failed: 0, stoppedOnBudget: 0, wrapped: 0 };
+  let checkpoint;
+  if (env.SWEEP_STATE) {
+    budget.left -= 2; // one KV read now, one write at the end
+    checkpoint = (await env.SWEEP_STATE.get(CHECKPOINT_KEY)) || undefined;
+  }
+  let result = await pass(env, budget, counts, checkpoint, undefined);
+  let next = result.ended ? undefined : result.last;
+  if (result.ended && checkpoint !== undefined && !counts.stoppedOnBudget) {
+    // End reached: wrap around and cover the part before where this run began.
+    counts.wrapped = 1;
+    result = await pass(env, budget, counts, undefined, checkpoint);
+    next = result.ended ? undefined : result.last;
+  }
+  if (env.SWEEP_STATE) {
+    if (next === undefined) await env.SWEEP_STATE.delete(CHECKPOINT_KEY);
+    else await env.SWEEP_STATE.put(CHECKPOINT_KEY, next);
+  }
+  console.log('uploads-backup-sweep', JSON.stringify(counts));
+  if (counts.failed > 0) console.error('uploads-backup-sweep: copies failed, the next full pass retries', counts.failed);
+  if (counts.changed > 0) console.error('uploads-backup-sweep: objects changed under an existing key', counts.changed);
+  return counts;
+}
+
 export default {
+  async scheduled(controller, env) {
+    await sweep(env);
+  },
+
   async queue(batch, env) {
     const counts = { copied: 0, present: 0, changed: 0, unverified: 0, superseded: 0, gone: 0, ignored: 0, retried: 0 };
     // Streams are piped, not buffered, so copying a batch in parallel keeps memory flat.
