@@ -47,7 +47,6 @@ function dateMessageId(fieldId: string): string {
     type: 'text',
     inputmode: 'numeric',
     autocomplete: 'off',
-    maxlength: '10',
     'data-date-field': '',
     '[attr.placeholder]': 'placeholder()',
     '(input)': 'onInput($event)',
@@ -115,7 +114,18 @@ export class DateFieldDirective implements ControlValueAccessor, Validator, OnDe
       this.onValidatorChange();
     }
     this.lastText = this.host.nativeElement.value;
-    if (this.touched) this.render();
+    if (this.touched || this.overflows(text)) this.render();
+  }
+
+  /** More digits or longer groups than a day holds: say so at once, not only on leaving the field. */
+  private overflows(text: string): boolean {
+    const groups = text.split(/[/.\-\s]+/);
+    return (
+      text.replace(/\D/g, '').length > 8 ||
+      (groups.length > 1 && groups[0].length > 2) ||
+      (groups[1]?.length ?? 0) > 2 ||
+      (groups[2]?.length ?? 0) > 4
+    );
   }
 
   /**
@@ -162,8 +172,9 @@ export class DateFieldDirective implements ControlValueAccessor, Validator, OnDe
         reformat = digits.length === digitsOf(prev).length + 1;
       }
     }
-    if (!reformat) return;
-    digits = digits.slice(0, 8);
+    // Never drop or reinterpret a digit: more than a date holds is left exactly as typed (and
+    // so invalid), not cut down to a plausible-looking day.
+    if (!reformat || digits.length > 8) return;
     kept = Math.min(kept, digits.length);
     const text = dateDigitsText(digits, deleting);
     if (text === raw) return;

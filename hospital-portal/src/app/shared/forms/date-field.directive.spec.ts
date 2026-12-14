@@ -252,4 +252,36 @@ describe('DateFieldDirective (QA DT1)', () => {
       expect(input.value).toBe('14/');
     }
   });
+
+  it('never drops or reinterprets a digit: overlong input stays as typed, invalid, model unchanged', async () => {
+    expect(input.hasAttribute('maxlength')).toBeFalse();
+    await type('14/12/2026');
+    const before = [...fixture.componentInstance.changes];
+    for (const pasted of ['141220026', '1412202612', '14/12/20266', '141/2/2026']) {
+      input.value = pasted;
+      input.dispatchEvent(new InputEvent('input', { inputType: 'insertFromPaste' }));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(input.value).withContext(pasted).toBe(pasted);
+      expect(fixture.componentInstance.changes).withContext(pasted).toEqual(before);
+      expect(fixture.componentInstance.day).withContext(pasted).toBe('2026-12-14');
+      expect(fixture.componentInstance.model.errors?.['date']).withContext(pasted).toBeTrue();
+      expect(input.getAttribute('aria-invalid')).withContext(pasted).toBe('true');
+      expect(fixture.nativeElement.querySelector('.invalid-field-msg')).not.toBeNull();
+    }
+  });
+
+  it('a ninth digit typed at the end does not change the year', async () => {
+    input.focus();
+    for (const digit of '14122026') await key(digit);
+    expect(fixture.componentInstance.changes).toEqual(['2026-12-14']);
+    await key('0');
+    expect(input.value).toBe('14/12/20260');
+    expect(fixture.componentInstance.changes).toEqual(['2026-12-14']);
+    expect(fixture.componentInstance.model.errors?.['date']).toBeTrue();
+    input.setSelectionRange(5, 5);
+    await key('9');
+    expect(fixture.componentInstance.day).toBe('2026-12-14');
+    expect(fixture.componentInstance.model.errors?.['date']).toBeTrue();
+  });
 });
