@@ -194,7 +194,6 @@ public final class PatientSearchTerms {
         return phones;
     }
 
-    /** Whether accounts are indexed: an indexed account is then matched through its index. */
     /** The entries a record number is looked up by; a text no entry can be when none was given. */
     public List<String> getMrns() {
         return mrns;
@@ -208,6 +207,7 @@ public final class PatientSearchTerms {
         return RegistrationMrnIndex.columnReadable();
     }
 
+    /** Whether accounts are indexed: an indexed account is then matched through its index. */
     public boolean isStaffIndexed() {
         return staffIndexed;
     }

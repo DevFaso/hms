@@ -28,4 +28,12 @@ public interface RegistrationMrnEntries {
      * Empty when no index key is configured or the number is blank.
      */
     Set<UUID> patientIdsHoldingRecordNumber(String mrn);
+
+    /**
+     * {@link #patientIdsHoldingRecordNumber(String)} held to one registration: the one at this hospital
+     * (any hospital when null), and an active one when {@code activeOnly}. A search that found a
+     * candidate through such a registration checks the exact number on that same registration, never
+     * on another one the patient holds elsewhere or has closed.
+     */
+    Set<UUID> patientIdsHoldingRecordNumber(String mrn, UUID hospitalId, boolean activeOnly);
 }

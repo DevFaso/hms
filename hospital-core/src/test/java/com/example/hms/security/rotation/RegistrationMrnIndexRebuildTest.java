@@ -271,6 +271,8 @@ class RegistrationMrnIndexRebuildTest {
             IdentifierIndexRebuildService.HARD_MAX_ROWS).run(1_000, null);
 
         assertThat(registrations(report).changedMeanwhile()).isEqualTo(1);
+        assertThat(report.outcome()).as("a row left unindexed is never COMPLETE")
+            .isNotEqualTo(IdentifierIndexReport.Outcome.COMPLETE);
         assertThat(registrations(report).indexed()).isEqualTo(1);
         assertThat(entry(ids.get(0))).as("never the entry of the number that was read").isNull();
 

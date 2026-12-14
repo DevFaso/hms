@@ -126,7 +126,7 @@ public final class PatientIndexSearch {
         if (terms.mrn() != null) {
             // An entry names a number in any letter case; the record number asked for is exact, as the
             // column comparison was.
-            Set<UUID> holders = patients.patientIdsHoldingRecordNumber(terms.mrn());
+            Set<UUID> holders = patients.patientIdsHoldingRecordNumber(terms.mrn(), terms.hospitalId(), true);
             found.removeIf(p -> !holders.contains(p.getId()));
         }
         found.sort(order(name));

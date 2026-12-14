@@ -32,18 +32,30 @@ public class RegistrationMrnEntriesImpl implements RegistrationMrnEntries {
 
     @Override
     public Set<UUID> patientIdsHoldingRecordNumber(String mrn) {
+        return patientIdsHoldingRecordNumber(mrn, null, false);
+    }
+
+    @Override
+    public Set<UUID> patientIdsHoldingRecordNumber(String mrn, UUID hospitalId, boolean activeOnly) {
         Set<UUID> holders = new LinkedHashSet<>();
         if (!BlindIndex.isConfigured() || mrn == null || mrn.isBlank()) {
             return holders;
         }
-        List<Object[]> rows = entityManager.createQuery("""
+        // Only the optional conditions change the statement; the typed number is always a parameter.
+        String jpql = """
                 SELECT r.patient.id, r.mrn FROM PatientHospitalRegistration r
-                WHERE r.mrnBidx IN :entries OR (:columnReadable = true AND r.mrn = :mrn)
-                """, Object[].class)
-            .setParameter("entries", mrnEntriesAtEveryHospital(mrn))
+                WHERE (r.mrnBidx IN :entries OR (:columnReadable = true AND r.mrn = :mrn))
+                """ + (activeOnly ? " AND r.active = true" : "")
+            + (hospitalId != null ? " AND r.hospital.id = :hospitalId" : "");
+        var query = entityManager.createQuery(jpql, Object[].class)
+            .setParameter("entries", hospitalId != null
+                ? RegistrationMrnIndex.candidates(hospitalId, mrn) : mrnEntriesAtEveryHospital(mrn))
             .setParameter("columnReadable", RegistrationMrnIndex.columnReadable())
-            .setParameter("mrn", mrn)
-            .getResultList();
+            .setParameter("mrn", mrn);
+        if (hospitalId != null) {
+            query.setParameter("hospitalId", hospitalId);
+        }
+        List<Object[]> rows = query.getResultList();
         for (Object[] row : rows) {
             if (RegistrationMrnIndex.exactly((String) row[1], mrn)) {
                 holders.add((UUID) row[0]);

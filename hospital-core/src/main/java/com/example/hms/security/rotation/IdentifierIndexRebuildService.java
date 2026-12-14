@@ -325,8 +325,10 @@ public class IdentifierIndexRebuildService {
             IdentifierIndexReport report = IdentifierIndexReport.of(pass.activeKeyId,
                 pass.cutShort || insurance.cutShort() || users.cutShort() || recovery.cutShort() || otp.cutShort()
                     || national.cutShort() || aliases.cutShort() || registrations.cutShort(),
-                pass.unsettled > 0 || recovery.result().changedMeanwhile() > 0 || otp.result().changedMeanwhile() > 0
-                    || national.result().changedMeanwhile() > 0 || aliases.result().changedMeanwhile() > 0,
+                pass.unsettled > 0 || coverage.changedMeanwhile() > 0 || users.result().changedMeanwhile() > 0
+                    || recovery.result().changedMeanwhile() > 0 || otp.result().changedMeanwhile() > 0
+                    || national.result().changedMeanwhile() > 0 || aliases.result().changedMeanwhile() > 0
+                    || registrations.result().changedMeanwhile() > 0,
                 List.of(pass.result(), coverage, users.result(), recovery.result(), otp.result(), national.result(),
                     aliases.result(), registrations.result()));
             log.info("Identifier index rebuild: outcome={}, keyId={}, examined={}, indexed={}, changedMeanwhile={},"

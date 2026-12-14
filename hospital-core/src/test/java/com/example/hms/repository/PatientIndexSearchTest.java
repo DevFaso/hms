@@ -290,6 +290,35 @@ class PatientIndexSearchTest {
     }
 
     @Test
+    @DisplayName("an exact record number is checked on the active registration at the hospital searched, not on another")
+    void exactNumberIsCheckedOnTheSameRegistration() {
+        HospitalContextHolder.setContext(HospitalContext.builder().superAdmin(true).build());
+        // The patient holds abc123 here and ABC123 elsewhere: the number is exact only at the second.
+        PatientHospitalRegistration atHere = registrations.findByPatientIdAndHospitalId(kiZerbo, here.getId())
+            .orElseThrow();
+        atHere.setMrn("abc123");
+        registrations.saveAndFlush(atHere);
+        registrations.saveAndFlush(PatientHospitalRegistration.builder().patient(patients.getReferenceById(kiZerbo))
+            .hospital(elsewhere).mrn("ABC123").registrationDate(LocalDate.of(2026, 9, 1)).active(true).build());
+        assertThat(searchByNumber("ABC123", here.getId())).isEmpty();
+        assertThat(searchByNumber("abc123", here.getId())).containsExactly(kiZerbo);
+        assertThat(searchByNumber("ABC123", elsewhere.getId())).containsExactly(kiZerbo);
+        assertThat(searchByNumber("abc123", elsewhere.getId())).isEmpty();
+        // A closed registration holding the exact number does not make the match either.
+        PatientHospitalRegistration atElsewhere = registrations
+            .findByPatientIdAndHospitalId(kiZerbo, elsewhere.getId()).orElseThrow();
+        atElsewhere.setActive(false);
+        registrations.saveAndFlush(atElsewhere);
+        assertThat(searchByNumber("ABC123", null)).isEmpty();
+        assertThat(searchByNumber("abc123", null)).containsExactly(kiZerbo);
+    }
+
+    private List<UUID> searchByNumber(String mrn, UUID hospitalId) {
+        return patients.searchPatientsExtended(mrn, null, null, null, null, hospitalId, null, PageRequest.of(0, 20))
+            .getContent().stream().map(Patient::getId).toList();
+    }
+
+    @Test
     @DisplayName("the search stays in the caller's hospitals")
     void staysInScope() {
         assertThat(idsByName("Kaboré")).containsExactly(awaKabore).doesNotContain(elsewhereKabore);
