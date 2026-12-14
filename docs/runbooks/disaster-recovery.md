@@ -314,14 +314,16 @@ The Worker in `infra/cloudflare/uploads-backup-worker/` copies each new upload i
 notifications (no access key: both buckets are bindings; never deletes or
 overwrites; counts-only logs). Set-up and operation: its `README.md`.
 
-**Free-plan path (RPO <= 1 h): the Worker's hourly Cron Trigger** (`17 * * * *`)
+**Free-plan path (RPO <= 1 h): the Worker's Cron Trigger every 10 minutes** (`*/10 * * * *`)
 lists both buckets and copies whatever the backup lacks; it needs no queue and
 no Workers Paid. The R2 event notification stays optional (seconds instead of
 an hour) once Workers Paid is bought. Owner steps to deploy the cron: Workers &
 Pages -> `uploads-backup-worker` -> Edit code -> paste `src/index.js` -> Deploy;
-Settings -> Triggers -> Cron Triggers -> add `17 * * * *`; also create a KV namespace and bind it to the Worker as `SWEEP_STATE` (the sweep's resume checkpoint, README). Verify: Logs show an
-`uploads-backup-sweep {...}` line each hour, and a test file uploaded on dev
-appears in the backup bucket within the hour. Limits it is built for (README, with the
+Settings -> Triggers -> Cron Triggers -> add `*/10 * * * *` (one of the 5 Cron Triggers a free account may hold); also create a KV namespace and bind it to the Worker as `SWEEP_STATE` (the sweep's resume checkpoint, README). Verify: Logs show an
+`uploads-backup-sweep {...}` line every 10 minutes, and a test file uploaded on dev
+appears in the backup bucket within the hour. Drain rate: about 398 copies per run, six runs an hour, so about 2,390 new
+objects an hour keep the 1-hour RPO; a larger burst drains in the following
+runs and the daily job is the backstop. Limits it is built for (README, with the
 doc link): 1,000 Cloudflare-service calls and 10 ms CPU per invocation on free.
 
 Why: GitHub fires the hourly copy job's schedule only every 8–14 hours in

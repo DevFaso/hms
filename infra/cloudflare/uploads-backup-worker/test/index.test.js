@@ -276,3 +276,19 @@ test('sweep wraps around: at the end it covers the keys before the checkpoint, t
   assert.deepEqual(env.BACKUP.puts.map((p) => p.key), ['k4', 'k5', 'k1']);
   assert.equal(SWEEP_STATE.data.has('sweep-checkpoint'), false);
 });
+
+test('a backlog of 1,000 missing objects drains within 6 runs, each within the default budget', async () => {
+  const keys = Array.from({ length: 1000 }, (_, i) => 'k' + String(i).padStart(4, '0'));
+  const env = { UPLOADS: listable(files(keys), 1000), BACKUP: listable({}, 1000), SWEEP_STATE: kv() };
+  let runs = 0;
+  while (env.BACKUP.store.size < keys.length && runs < 6) {
+    runs++;
+    const before = env.UPLOADS.ops + env.BACKUP.ops;
+    await quiet(() => sweep(env));
+    const used = env.UPLOADS.ops + env.BACKUP.ops - before;
+    assert.ok(used <= 800, 'run used ' + used + ' calls');
+  }
+  assert.equal(env.BACKUP.store.size, keys.length);
+  assert.ok(runs >= 3 && runs <= 6, 'runs ' + runs);
+  assert.equal(env.BACKUP.puts.length, keys.length); // none written twice
+});
