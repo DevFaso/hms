@@ -5,6 +5,8 @@ import { TranslateLoader, TranslateService, provideTranslateService } from '@ngx
 
 import {
   BootFirstTranslateLoader,
+  WHOLE_FILE_ATTEMPTS,
+  WHOLE_FILE_RETRY_MS,
   fullTranslationsGuard,
   openedOnSignInPage,
 } from './boot-first-translate-loader';
@@ -34,8 +36,8 @@ describe('BootFirstTranslateLoader (go-live O2, QA D4062)', () => {
     translate = TestBed.inject(TranslateService);
   }
 
-  const guard = () =>
-    TestBed.runInInjectionContext(() => fullTranslationsGuard({} as never, {} as never));
+  const guard = (url = '/dashboard') =>
+    TestBed.runInInjectionContext(() => fullTranslationsGuard({} as never, { url } as never));
 
   afterEach(() => backend.verify());
 
@@ -115,35 +117,105 @@ describe('BootFirstTranslateLoader (go-live O2, QA D4062)', () => {
     expect(loader.complete).toBeTrue();
   }));
 
-  it('a failed whole file lets the route open and is tried again at the next one', fakeAsync(() => {
+  /** One refused download of the whole file, then the pause before the next attempt. */
+  function failWhole(attempt: number): void {
+    backend.expectOne(WHOLE).error(new ProgressEvent('error'));
+    if (attempt < WHOLE_FILE_ATTEMPTS) tick(WHOLE_FILE_RETRY_MS * 2 ** (attempt - 1));
+    else flushMicrotasks();
+  }
+
+  it('a whole file that fails once is asked for again and the route opens', fakeAsync(() => {
     setUp(true);
     translate.use('fr');
     backend.expectOne(BOOT).flush({ LOGIN: { TITLE: 'Connexion' } });
 
-    let passed = false;
+    let passed: boolean | undefined;
     void (guard() as Promise<boolean>).then((value) => (passed = value));
-    backend.expectOne(WHOLE).error(new ProgressEvent('error'));
-    flushMicrotasks();
-    expect(passed).toBeTrue();
-    expect(loader.complete).toBeFalse();
-
-    void guard();
+    failWhole(1);
+    expect(passed).toBeUndefined();
     backend.expectOne(WHOLE).flush({ NAV: { HOME: 'Accueil' } });
     flushMicrotasks();
-    expect(loader.complete).toBeTrue();
+    expect(passed).toBeTrue();
+    expect(loader.refusedUrl()).toBeNull();
     expect(translate.instant('NAV.HOME')).toBe('Accueil');
   }));
 
-  it('a whole file that never arrives does not hold a route for ever', fakeAsync(() => {
+  it('a whole file that keeps failing refuses the route: no page on the boot strings alone', fakeAsync(() => {
     setUp(true);
     translate.use('fr');
     backend.expectOne(BOOT).flush({ LOGIN: { TITLE: 'Connexion' } });
-    let passed = false;
-    void (guard() as Promise<boolean>).then((value) => (passed = value));
+
+    let passed: boolean | undefined;
+    void (guard('/dashboard') as Promise<boolean>).then((value) => (passed = value));
+    for (let attempt = 1; attempt <= WHOLE_FILE_ATTEMPTS; attempt++) {
+      expect(passed).withContext(`before attempt ${attempt}`).toBeUndefined();
+      failWhole(attempt);
+    }
+    expect(passed).toBeFalse();
+    expect(loader.complete).toBeFalse();
+    expect(loader.refusedUrl()).toBe('/dashboard');
+    // The shell's strings are still missing: opening the route would have shown this key.
+    expect(translate.instant('NAV.HOME')).toBe('NAV.HOME');
+
+    // The next attempt (the retry screen, or another navigation) downloads it and opens the route.
+    let second: boolean | undefined;
+    void (guard('/dashboard') as Promise<boolean>).then((value) => (second = value));
+    backend.expectOne(WHOLE).flush({ NAV: { HOME: 'Accueil' } });
+    flushMicrotasks();
+    expect(second).toBeTrue();
+    expect(loader.complete).toBeTrue();
+    expect(loader.refusedUrl()).toBeNull();
+    expect(translate.instant('NAV.HOME')).toBe('Accueil');
+  }));
+
+  it('a whole file that never arrives refuses the route after the wait', fakeAsync(() => {
+    setUp(true);
+    translate.use('fr');
+    backend.expectOne(BOOT).flush({ LOGIN: { TITLE: 'Connexion' } });
+    let passed: boolean | undefined;
+    void (guard('/patients') as Promise<boolean>).then((value) => (passed = value));
     const pending = backend.expectOne(WHOLE);
-    tick(TRANSLATIONS_WAIT_MS + 1);
-    expect(passed).toBeTrue();
+    tick(TRANSLATIONS_WAIT_MS - 1);
+    expect(passed).toBeUndefined();
+    tick(2);
+    expect(passed).toBeFalse();
     expect(pending.cancelled).toBeTrue();
+    expect(loader.refusedUrl()).toBe('/patients');
+  }));
+
+  it('a route asked for while the boot file is on its way waits for it, then for the whole file', fakeAsync(() => {
+    setUp(true);
+    translate.use('fr');
+    const boot = backend.expectOne(BOOT);
+    let passed: boolean | undefined;
+    void (guard() as Promise<boolean>).then((value) => (passed = value));
+    flushMicrotasks();
+    expect(passed).toBeUndefined();
+    boot.flush({ LOGIN: { TITLE: 'Connexion' } });
+    flushMicrotasks();
+    expect(passed).toBeUndefined();
+    backend.expectOne(WHOLE).flush({ NAV: { HOME: 'Accueil' } });
+    flushMicrotasks();
+    expect(passed).toBeTrue();
+  }));
+
+  it('neither file: the route is refused too, and a later attempt opens it', fakeAsync(() => {
+    setUp(true);
+    translate.use('fr');
+    backend.expectOne(BOOT).flush('', { status: 404, statusText: 'Not Found' });
+    backend.expectOne(WHOLE).error(new ProgressEvent('error'));
+
+    let passed: boolean | undefined;
+    void (guard() as Promise<boolean>).then((value) => (passed = value));
+    for (let attempt = 1; attempt <= WHOLE_FILE_ATTEMPTS; attempt++) failWhole(attempt);
+    expect(passed).toBeFalse();
+
+    let second: boolean | undefined;
+    void (guard() as Promise<boolean>).then((value) => (second = value));
+    backend.expectOne(WHOLE).flush({ NAV: { HOME: 'Accueil' } });
+    flushMicrotasks();
+    expect(second).toBeTrue();
+    expect(translate.instant('NAV.HOME')).toBe('Accueil');
   }));
 
   it('after the rest was asked for, another language is read whole', fakeAsync(() => {

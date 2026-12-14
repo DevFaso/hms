@@ -18270,7 +18270,11 @@
     "UNSETTLED": "No llegó la respuesta: la venta puede haberse registrado. « Cobrar » reenvía exactamente la misma venta, sin duplicarla; la cesta queda congelada hasta entonces."
   },
   "LOADING_SHELL": {
-    "SLOW": "La carga está tardando más de lo previsto. Compruebe su conexión; se conserva la página abierta."
+    "SLOW": "La carga está tardando más de lo previsto. Compruebe su conexión; se conserva la página abierta.",
+    "LANGUAGE_FAILED_TITLE": "La aplicación no pudo terminar de cargarse",
+    "LANGUAGE_FAILED_MESSAGE": "No se pudieron descargar los textos de la aplicación. Compruebe su conexión y vuelva a intentarlo.",
+    "LANGUAGE_RETRY": "Reintentar",
+    "LANGUAGE_RETRYING": "Reintentando…"
   },
   "RECIPIENT_VERIFICATION": {
     "TITLE": "Verificar datos de contacto",

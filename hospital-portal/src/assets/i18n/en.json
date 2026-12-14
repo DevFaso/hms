@@ -18270,7 +18270,11 @@
     "UNSETTLED": "No answer came back: the sale may have been recorded. « Take payment » resends exactly the same sale, never twice; the basket is frozen until then."
   },
   "LOADING_SHELL": {
-    "SLOW": "Loading is taking longer than expected. Check your connection; your open page is preserved."
+    "SLOW": "Loading is taking longer than expected. Check your connection; your open page is preserved.",
+    "LANGUAGE_FAILED_TITLE": "The application could not finish loading",
+    "LANGUAGE_FAILED_MESSAGE": "The application’s texts could not be downloaded. Check your connection, then try again.",
+    "LANGUAGE_RETRY": "Try again",
+    "LANGUAGE_RETRYING": "Trying again…"
   },
   "RECIPIENT_VERIFICATION": {
     "TITLE": "Verify contact details",

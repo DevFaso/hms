@@ -117,6 +117,10 @@ Bytes on the wire before the form is usable: 643 kB before, 251 kB after.
   `app.config.ts`). Opened anywhere else, the whole file is read at once, as
   before. `scripts/i18n-boot.test.mjs` fails when code loaded with the sign-in
   page uses a string outside `BOOT_KEYS`.
+  When the whole file cannot be downloaded (asked for three times, or no answer
+  within 30 s), the route stays closed and a retry screen worded from the boot
+  strings takes its place (`shared/i18n/language-retry.component.ts`): a page
+  is never opened on the boot strings alone.
 - _Nothing waits in line._ `index.html` asks for the boot strings with the
   scripts, and `main.ts` asks for the sign-in page's code as soon as it runs,
   instead of after the language file and the start-up checks.

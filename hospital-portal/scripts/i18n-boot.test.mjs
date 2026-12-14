@@ -120,6 +120,25 @@ test('the closure really is the sign-in page (the scan is not empty-handed)', ()
     assert.ok(files.includes(expected), `${expected} is not in the scanned closure`);
 });
 
+test('the retry screen shown when the whole file fails is worded from the boot strings', () => {
+  // It is what stands between a failed download and a page of raw keys: it
+  // must be loaded with the sign-in page and need nothing but the boot file.
+  const name = 'src/app/shared/i18n/language-retry.component.ts';
+  const text = signInClosure().get(resolve(portal, name));
+  assert.ok(text, `${name} is not loaded with the sign-in page`);
+  const keys = [...text.matchAll(/'([A-Z][A-Z0-9_]*(?:\.[A-Z0-9_]+)+)'/g)].map((match) => match[1]);
+  assert.ok(keys.length >= 4, 'the retry screen names its title, message and button');
+  for (const lang of LANGS) {
+    const boot = bootSubset(JSON.parse(read(`src/assets/i18n/${lang}.json`)));
+    for (const key of keys) {
+      let node = boot;
+      for (const segment of key.split('.')) node = node?.[segment];
+      assert.equal(typeof node, 'string', `boot/${lang}.json has no ${key}`);
+      assert.notEqual(node.trim(), '');
+    }
+  }
+});
+
 test('every way the portal is built or served writes the boot files first', () => {
   const { scripts } = JSON.parse(read('package.json'));
   for (const hook of ['prebuild', 'prestart', 'prewatch'])

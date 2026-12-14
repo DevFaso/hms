@@ -13,6 +13,7 @@ import { AnalyticsService } from './core/services/analytics.service';
 import { environment } from '../environments/environment';
 import { DEFAULT_LANG, storedLang } from './shared/i18n/app-locale';
 import { ConnectivityBannerComponent } from './shared/connectivity/connectivity-banner.component';
+import { LanguageRetryComponent } from './shared/i18n/language-retry.component';
 
 @Component({
   selector: 'app-root',
@@ -23,6 +24,7 @@ import { ConnectivityBannerComponent } from './shared/connectivity/connectivity-
     ConnectivityBannerComponent,
     RouteLoadingComponent,
     ApiTimeoutBannerComponent,
+    LanguageRetryComponent,
   ],
   template: `
     <app-route-loading />
@@ -49,6 +51,8 @@ import { ConnectivityBannerComponent } from './shared/connectivity/connectivity-
     <app-api-timeout-banner />
     <router-outlet />
     <app-connectivity-banner />
+    <!-- A route refused for want of its strings: never raw keys (language-retry.component.ts). -->
+    <app-language-retry />
   `,
   changeDetection: ChangeDetectionStrategy.Eager,
   styles: [

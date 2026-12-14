@@ -18270,7 +18270,11 @@
     "UNSETTLED": "La réponse n’est pas arrivée : la vente a peut-être été enregistrée. « Encaisser » renvoie exactement la même vente, sans la doubler ; le panier est figé jusque-là."
   },
   "LOADING_SHELL": {
-    "SLOW": "Le chargement prend plus de temps que prévu. Vérifiez votre connexion ; votre page ouverte est conservée."
+    "SLOW": "Le chargement prend plus de temps que prévu. Vérifiez votre connexion ; votre page ouverte est conservée.",
+    "LANGUAGE_FAILED_TITLE": "L’application n’a pas pu finir de se charger",
+    "LANGUAGE_FAILED_MESSAGE": "Les textes de l’application n’ont pas pu être téléchargés. Vérifiez votre connexion, puis réessayez.",
+    "LANGUAGE_RETRY": "Réessayer",
+    "LANGUAGE_RETRYING": "Nouvel essai en cours…"
   },
   "RECIPIENT_VERIFICATION": {
     "TITLE": "Vérifier les coordonnées",
