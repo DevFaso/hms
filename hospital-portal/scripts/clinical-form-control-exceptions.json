@@ -305,7 +305,7 @@
     "evidence": [".search-toolbar .dashboard-search input"],
     "control": "input"
   },
-  "src/app/discharge/discharge.html::input::81bb34e4b3a85b4eb4e3::0": {
+  "src/app/discharge/discharge.html::input::219bfc8014207efd6f1d::0": {
     "reason": "Existing module-specific control styling supplies padding via .range-picker input[data-date-field]. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".range-picker input[data-date-field]"],
     "control": "input"

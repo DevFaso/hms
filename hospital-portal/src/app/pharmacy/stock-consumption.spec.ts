@@ -77,6 +77,51 @@ describe('StockConsumptionComponent (QA D4183, D4192)', () => {
     expect(c.to).toBe(c.defaultTo);
   });
 
+  /** A period other than the default is on screen; one bound is emptied and left. Returns the reads it cost. */
+  async function clearBoundOfPeriod(
+    id: string,
+    from: string,
+    to: string,
+  ): Promise<{
+    c: StockConsumptionComponent;
+    reads: number;
+  }> {
+    const c = render();
+    c.from = from;
+    c.to = to;
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const before = api.consumption.calls.count();
+    const input = el.querySelector<HTMLInputElement>(id)!;
+    input.value = '';
+    input.dispatchEvent(new InputEvent('input', { inputType: 'deleteContentBackward' }));
+    fixture.detectChanges();
+    input.dispatchEvent(new Event('blur'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    return { c, reads: api.consumption.calls.count() - before };
+  }
+
+  it('review of #1670: the start of an older period, emptied and left, never lands after the end', async () => {
+    const { c, reads } = await clearBoundOfPeriod('#consumptionFrom', '2026-10-01', '2026-10-31');
+    // The default start (29 days ago) is after 31/10: the start goes back to the day it held.
+    expect(c.from).toBe('2026-10-01');
+    expect(c.to).toBe('2026-10-31');
+    expect(reads).toBe(1);
+    expect(api.consumption.calls.mostRecent().args).toEqual(['p-1', '2026-10-01', '2026-10-31']);
+  });
+
+  it('review of #1670: the end of a later period, emptied and left, never lands before the start', async () => {
+    const { c, reads } = await clearBoundOfPeriod('#consumptionTo', '2099-01-01', '2099-01-31');
+    // The default end (today) is before 01/01/2099: the end goes back to the day it held.
+    expect(c.from).toBe('2099-01-01');
+    expect(c.to).toBe('2099-01-31');
+    expect(reads).toBe(1);
+    expect(api.consumption.calls.mostRecent().args).toEqual(['p-1', '2099-01-01', '2099-01-31']);
+  });
+
   it('reads the last thirty days of the first store, and lists each medicine with its unit', () => {
     const c = render();
     expect(api.consumption).toHaveBeenCalledOnceWith('p-1', c.from, c.to);

@@ -38,7 +38,8 @@ function dateMessageId(fieldId: string): string {
  *
  * `[emptyDefault]` is for a field that always holds a day (a day picker that reloads a report):
  * emptied, it stays empty while the reader is in it (so a new day can be typed) and emits nothing;
- * left empty, it takes that day back and emits it once.
+ * left empty, it takes that day back and emits it once. The day taken back always passes the
+ * field's own `min`/`max`: when the default does not, the field goes back to the day it held.
  */
 @Directive({
   selector: 'input[appDateField]',
@@ -66,6 +67,8 @@ export class DateFieldDirective implements ControlValueAccessor, Validator, OnDe
   private edited = false;
   private marked = false;
   private lastEmitted: string | null = null;
+  /** The last real day the model held (written or emitted): what an emptied field can go back to. */
+  private lastDay = '';
   private lastText = '';
   private onValidatorChange: () => void = () => undefined;
 
@@ -82,6 +85,9 @@ export class DateFieldDirective implements ControlValueAccessor, Validator, OnDe
 
   writeValue(value: unknown): void {
     this.lastEmitted = null;
+    if (typeof value === 'string' && parseTypedDate(value.slice(0, 10))) {
+      this.lastDay = value.slice(0, 10);
+    }
     this.edited = false;
     this.host.nativeElement.removeAttribute('data-date-edited');
     this.host.nativeElement.value = typeof value === 'string' ? showDate(value) : '';
@@ -124,6 +130,7 @@ export class DateFieldDirective implements ControlValueAccessor, Validator, OnDe
       this.onValidatorChange();
     } else if (iso !== null && iso !== this.lastEmitted) {
       this.lastEmitted = iso;
+      if (iso !== '') this.lastDay = iso;
       this.onChange(iso);
     } else if (iso === null) {
       this.onValidatorChange();
@@ -205,7 +212,7 @@ export class DateFieldDirective implements ControlValueAccessor, Validator, OnDe
   protected onBlur(): void {
     this.touched = true;
     const input = this.host.nativeElement;
-    const fallback = this.emptyDefault();
+    const fallback = this.emptyDefault() ? this.dayToRestore(this.emptyDefault() as string) : '';
     if (fallback && input.value.trim() === '') {
       input.value = showDate(fallback);
       this.lastText = input.value;
@@ -218,6 +225,26 @@ export class DateFieldDirective implements ControlValueAccessor, Validator, OnDe
     if (iso) input.value = showDate(iso);
     this.onTouched();
     this.render();
+  }
+
+  /**
+   * The day an emptied `[emptyDefault]` field takes back: never one its own `min`/`max` refuse
+   * (in a from/to pair the default start can fall after the chosen end, a reversed period). The
+   * default when the bounds allow it, else the day the field held before it was emptied, else the
+   * default brought to the nearest bound.
+   */
+  private dayToRestore(fallback: string): string {
+    const bound = (name: 'min' | 'max'): string => {
+      const value = this.host.nativeElement.getAttribute(name) ?? '';
+      return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : '';
+    };
+    const min = bound('min');
+    const max = bound('max');
+    const allowed = (day: string): boolean => (!min || day >= min) && (!max || day <= max);
+    if (allowed(fallback)) return fallback;
+    if (this.lastDay && allowed(this.lastDay)) return this.lastDay;
+    if (max && fallback > max) return max;
+    return min || fallback;
   }
 
   private readonly releaseGuard = holdDateSubmitGuard();

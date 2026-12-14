@@ -128,6 +128,34 @@ describe('Discharge dashboard', () => {
       c.defaultRangeEnd,
     ]);
   });
+  it('review of #1670: the start of an older period, emptied and left, never lands after the end', async () => {
+    service.summariesByHospital.and.returnValue(of([]));
+    const fixture = TestBed.createComponent(DischargeComponent);
+    fixture.detectChanges();
+    const c = fixture.componentInstance;
+    c.rangeStart = '2026-01-01';
+    c.rangeEnd = '2026-01-31';
+    c.setTab('summaries');
+    c.setSummaryFilter('range');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const el: HTMLElement = fixture.nativeElement;
+    const [start] = Array.from(el.querySelectorAll<HTMLInputElement>('.range-picker input'));
+    start.value = '';
+    start.dispatchEvent(new Event('input'));
+    start.dispatchEvent(new Event('blur'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(c.rangeStart).toBe('2026-01-01');
+    el.querySelector<HTMLButtonElement>('.range-picker button')!.click();
+    expect(service.summariesByHospital.calls.mostRecent().args).toEqual([
+      'h2',
+      '2026-01-01',
+      '2026-01-31',
+    ]);
+  });
   it('guards overlapping summary loads and offers search recovery', () => {
     const old = new Subject<DischargeSummary[]>();
     service.unfinalizedSummaries.and.returnValue(old);

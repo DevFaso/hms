@@ -306,12 +306,16 @@ describe('DateFieldDirective (QA DT1)', () => {
     id="day"
     appDateField
     [emptyDefault]="fallback"
+    [attr.min]="min"
+    [attr.max]="max"
     [ngModel]="day"
     (ngModelChange)="pick($event)"
   />`,
 })
 class DayPickerHostComponent {
   fallback: string | null = '2026-12-14';
+  min: string | null = null;
+  max: string | null = null;
   day = '2026-12-14';
   changes: string[] = [];
   pick(value: string): void {
@@ -405,6 +409,47 @@ describe('DateFieldDirective [emptyDefault] (QA R101-05)', () => {
     await clear();
     expect(input.classList.contains('ng-invalid')).toBeFalse();
     expect(fixture.componentInstance.changes).toEqual([]);
+  });
+
+  /** The field holds `day` under the given bounds, is emptied, then left. */
+  async function leaveEmptyOn(day: string, min: string | null, max: string | null): Promise<void> {
+    const host = fixture.componentInstance;
+    host.day = day;
+    host.min = min;
+    host.max = max;
+    await settle();
+    await settle();
+    host.changes.length = 0;
+    await clear();
+    input.dispatchEvent(new Event('blur'));
+    await settle();
+  }
+
+  it('review of #1670: a default past the max is never taken back; the field returns to its day', async () => {
+    // The start of an older period (01/10 to 31/10): today as the start would reverse the period.
+    await leaveEmptyOn('2026-10-01', null, '2026-10-31');
+    expect(input.value).toBe('01/10/2026');
+    expect(fixture.componentInstance.changes).toEqual(['2026-10-01']);
+    expect(input.hasAttribute('aria-invalid')).toBeFalse();
+  });
+
+  it('review of #1670: a default before the min is never taken back either', async () => {
+    await leaveEmptyOn('2027-02-10', '2027-01-01', null);
+    expect(input.value).toBe('10/02/2027');
+    expect(fixture.componentInstance.changes).toEqual(['2027-02-10']);
+  });
+
+  it('review of #1670: with no day of its own inside the bounds, the default is brought to the bound', async () => {
+    // The stored day is itself past the max (a bound that moved since): the nearest allowed day.
+    await leaveEmptyOn('2026-11-20', null, '2026-10-31');
+    expect(input.value).toBe('31/10/2026');
+    expect(fixture.componentInstance.changes).toEqual(['2026-10-31']);
+  });
+
+  it('a default inside the bounds is taken back as before', async () => {
+    await leaveEmptyOn('2026-10-01', '2026-09-01', '2026-12-31');
+    expect(input.value).toBe('14/12/2026');
+    expect(fixture.componentInstance.changes).toEqual(['2026-12-14']);
   });
 
   it('without a default, an emptied field is an explicit clear, as before', async () => {

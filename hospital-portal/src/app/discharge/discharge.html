@@ -276,6 +276,7 @@
             <input
               appDateField
               [emptyDefault]="defaultRangeStart"
+              [attr.max]="rangeEnd || null"
               [(ngModel)]="rangeStart"
               [attr.aria-label]="'DISCHARGE.START_DATE' | translate"
             />
