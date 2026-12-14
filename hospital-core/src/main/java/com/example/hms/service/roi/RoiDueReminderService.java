@@ -66,7 +66,7 @@ public class RoiDueReminderService {
         int sent = 0;
         for (RoiRequest candidate : candidates) {
             UUID requestId = candidate.getId();
-            UUID hospitalId = candidate.getHospital() == null ? null : candidate.getHospital().getId();
+            UUID hospitalId = candidate.getHospital().getId();
             try {
                 Integer written = perRow.execute(status -> remind(requestId, hospitalId, today));
                 sent += written == null ? 0 : written;
@@ -89,7 +89,7 @@ public class RoiDueReminderService {
         }
         // The re-read row must still belong to the hospital the candidate was listed under: its admins, and
         // only its admins, are told (a system sweep has no acting hospital to check against).
-        if (request.getHospital() == null || !request.getHospital().getId().equals(hospitalId)) {
+        if (!request.getHospital().getId().equals(hospitalId)) {
             return 0;
         }
         boolean reached = !today.isBefore(request.getDueOn());
@@ -99,8 +99,7 @@ public class RoiDueReminderService {
             return 0;
         }
         String key = reached ? DUE_KEY : SOON_KEY;
-        List<String> recipients = hospitalId == null ? List.of()
-            : assignmentRepository.findHospitalAdminUsernamesAt(hospitalId);
+        List<String> recipients = assignmentRepository.findHospitalAdminUsernamesAt(hospitalId);
         for (String username : recipients) {
             // A LocalDate is stored as a date argument and written the READER's way when read (20/12/2026 in French).
             notificationService.createNotification(key, new Object[] {NotificationLocalizer.date(request.getDueOn())}, username, TYPE,
