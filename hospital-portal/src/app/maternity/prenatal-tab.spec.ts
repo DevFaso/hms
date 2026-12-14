@@ -222,6 +222,22 @@ describe('PrenatalTabComponent', () => {
     expect(lmp?.getAttribute('max')).toBe(component.today);
   });
 
+  it('QA R101-14: an LMP typed over 44 weeks back is refused at the field, as the server refuses it', async () => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const lmp = host().querySelector<HTMLInputElement>('#pn-lmp')!;
+    expect(lmp.getAttribute('min')).toBe(component.lmpEarliest);
+    const old = new Date();
+    old.setDate(old.getDate() - 45 * 7);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    lmp.value = `${pad(old.getDate())}/${pad(old.getMonth() + 1)}/${old.getFullYear()}`;
+    lmp.dispatchEvent(new Event('input'));
+    lmp.dispatchEvent(new Event('blur'));
+    fixture.detectChanges();
+    expect(lmp.getAttribute('aria-invalid')).toBe('true');
+    expect(host().querySelector('#pn-lmp + .invalid-field-msg')).not.toBeNull();
+  });
+
   it('QA D732: a 5xx body never leaks in place of the translated fallback', () => {
     service.schedule.and.returnValue(
       throwError(

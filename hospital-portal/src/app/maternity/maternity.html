@@ -853,6 +853,8 @@
               id="history-lmp"
               data-server-field="lastMenstrualPeriod"
               appDateField
+              [min]="lmpEarliest"
+              [max]="today"
               [ngModel]="historyForm.menstrualHistory!.lastMenstrualPeriod"
               (ngModelChange)="onLmpChange($event)"
             />

@@ -270,15 +270,19 @@
           </button>
         </div>
         @if (summaryFilter() === 'range') {
-          <div class="range-picker">
+          <!-- QA R101-12: « Appliquer » waits for dates the fields accept, and the period always
+               has both ends (a field left empty takes its default back). -->
+          <div class="range-picker" data-date-guard-region>
             <input
               appDateField
+              [emptyDefault]="defaultRangeStart"
               [(ngModel)]="rangeStart"
               [attr.aria-label]="'DISCHARGE.START_DATE' | translate"
             />
             <span>—</span>
             <input
               appDateField
+              [emptyDefault]="defaultRangeEnd"
               [(ngModel)]="rangeEnd"
               [attr.min]="rangeStart || null"
               [attr.aria-label]="'DISCHARGE.END_DATE' | translate"

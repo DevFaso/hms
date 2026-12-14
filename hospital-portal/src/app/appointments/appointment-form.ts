@@ -69,6 +69,8 @@ interface DeptOption {
   styleUrl: './appointment-form.scss',
 })
 export class AppointmentFormComponent implements OnInit {
+  /** QA R101-14: a newly typed appointment day is today or later (the server refuses a past one). */
+  readonly today = localDateString();
   private readonly appointmentService = inject(AppointmentService);
   private readonly patientService = inject(PatientService);
   private readonly staffService = inject(StaffService);

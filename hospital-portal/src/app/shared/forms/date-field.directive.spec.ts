@@ -298,3 +298,113 @@ describe('DateFieldDirective (QA DT1)', () => {
     expect(fired).toBe(1);
   });
 });
+
+@Component({
+  standalone: true,
+  imports: [FormsModule, DateFieldDirective],
+  template: `<input
+    id="day"
+    appDateField
+    [emptyDefault]="fallback"
+    [ngModel]="day"
+    (ngModelChange)="pick($event)"
+  />`,
+})
+class DayPickerHostComponent {
+  fallback: string | null = '2026-12-14';
+  day = '2026-12-14';
+  changes: string[] = [];
+  pick(value: string): void {
+    this.changes.push(value);
+    this.day = value;
+  }
+}
+
+/**
+ * QA R101-05 (a regression of #1669): a picker that always holds a day wrote today back the moment
+ * it was emptied, the reader still in it, so the next keystrokes were appended to today
+ * (« 14/12/202613122026 »). `[emptyDefault]`: emptied, the field stays empty and emits nothing;
+ * the default comes back only when the field is left empty.
+ */
+describe('DateFieldDirective [emptyDefault] (QA R101-05)', () => {
+  let fixture: ComponentFixture<DayPickerHostComponent>;
+  let input: HTMLInputElement;
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [DayPickerHostComponent, TranslateModule.forRoot()],
+    }).compileComponents();
+    fixture = TestBed.createComponent(DayPickerHostComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    input = (fixture.nativeElement as HTMLElement).querySelector('input')!;
+  });
+
+  async function settle(): Promise<void> {
+    fixture.detectChanges();
+    await fixture.whenStable();
+  }
+
+  async function clear(): Promise<void> {
+    input.value = '';
+    input.dispatchEvent(new InputEvent('input', { inputType: 'deleteContentBackward' }));
+    await settle();
+  }
+
+  async function keys(digits: string): Promise<void> {
+    for (const digit of digits) {
+      input.value += digit;
+      input.setSelectionRange(input.value.length, input.value.length);
+      input.dispatchEvent(new InputEvent('input', { inputType: 'insertText' }));
+      await settle();
+    }
+  }
+
+  it('emptied, the field stays empty and emits nothing; a day typed there is emitted once', async () => {
+    expect(input.value).toBe('14/12/2026');
+    await clear();
+    expect(input.value).toBe('');
+    expect(fixture.componentInstance.changes).toEqual([]);
+    await keys('13122026');
+    expect(input.value).toBe('13/12/2026');
+    expect(fixture.componentInstance.changes).toEqual(['2026-12-13']);
+  });
+
+  it('left empty, the field takes its default back and emits it once', async () => {
+    await clear();
+    input.dispatchEvent(new Event('blur'));
+    await settle();
+    expect(input.value).toBe('14/12/2026');
+    expect(fixture.componentInstance.changes).toEqual(['2026-12-14']);
+    expect(input.hasAttribute('aria-invalid')).toBeFalse();
+    // Leaving it again, a day in it, emits nothing more.
+    input.dispatchEvent(new Event('blur'));
+    await settle();
+    expect(fixture.componentInstance.changes).toEqual(['2026-12-14']);
+  });
+
+  it('left empty on another day, the default replaces that day in the model', async () => {
+    input.value = '28/10/2026';
+    input.dispatchEvent(new Event('input'));
+    await settle();
+    expect(fixture.componentInstance.day).toBe('2026-10-28');
+    await clear();
+    expect(fixture.componentInstance.day).toBe('2026-10-28');
+    input.dispatchEvent(new Event('blur'));
+    await settle();
+    expect(fixture.componentInstance.day).toBe('2026-12-14');
+    expect(input.value).toBe('14/12/2026');
+    expect(fixture.componentInstance.changes).toEqual(['2026-10-28', '2026-12-14']);
+  });
+
+  it('without a default, an emptied field is an explicit clear, as before', async () => {
+    fixture.componentInstance.fallback = null;
+    await settle();
+    await clear();
+    expect(fixture.componentInstance.changes).toEqual(['']);
+    input.dispatchEvent(new Event('blur'));
+    await settle();
+    expect(input.value).toBe('');
+    expect(fixture.componentInstance.changes).toEqual(['']);
+  });
+});

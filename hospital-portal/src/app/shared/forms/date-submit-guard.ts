@@ -52,6 +52,9 @@ const DISMISS_LABEL = /\b(?:close|fermer|annuler|cancel|retour|back|cerrar|cance
  * recognises the usual shapes (close crosses, Annuler / Fermer / Retour, dialog-close attributes,
  * tabs and disclosure toggles). A save that does not look like any of these is therefore refused
  * by default, never let through by a missing class.
+ *
+ * A filter bar's « Effacer les filtres » is marked `data-date-guard="clear"`: it is never refused,
+ * and the drafts the fields refuse are emptied first (see `clearRefusedDates`).
  */
 export function isDismissal(button: HTMLElement): boolean {
   if (button.getAttribute('data-date-guard') === 'allow') return true;
@@ -85,11 +88,28 @@ export function commitRegion(button: HTMLElement): HTMLElement | null {
   return button.closest<HTMLElement>(CONTAINERS);
 }
 
+/**
+ * QA R101-12: a « clear filters » button resets the model, but a refused draft never reached the
+ * model, so its text (and its message) would stay on screen over an empty filter. Each refused
+ * field of the region is emptied through the field itself, as if the reader had cleared it.
+ */
+export function clearRefusedDates(root: ParentNode | null | undefined): void {
+  for (const el of invalidDateInputs(root)) {
+    el.value = '';
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+}
+
 let listeners = 0;
 
 function onClick(event: Event): void {
   const target = event.target instanceof Element ? event.target.closest('button') : null;
-  if (!target || target.disabled || isDismissal(target)) return;
+  if (!target || target.disabled) return;
+  if (target.getAttribute('data-date-guard') === 'clear') {
+    clearRefusedDates(commitRegion(target));
+    return;
+  }
+  if (isDismissal(target)) return;
   const region = commitRegion(target);
   const bad = invalidDateInputs(region);
   if (bad.length === 0) return;

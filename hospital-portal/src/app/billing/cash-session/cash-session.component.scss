@@ -167,14 +167,23 @@ tr.money-out td {
   margin-left: 0;
 }
 
-/* QA D3256 (r70): the « Jour » picker is a styled field, apart from its label, at every width. */
+/* QA D3256 (r70): the « Jour » picker is a styled field, apart from its label, at every width.
+   QA R101-13: every cash page's picker has the same fixed width (a day is ten characters); the
+   supervisor's took the whole toolbar row, its label left beside the previous button. */
 .cash-session-day {
+  display: flex;
   align-items: center;
   gap: 0.5rem;
   flex-wrap: wrap;
 
   label {
     font-weight: 600;
+  }
+
+  input {
+    box-sizing: border-box;
+    flex: 0 0 auto;
+    width: 11rem;
   }
 }
 

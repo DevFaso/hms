@@ -91,6 +91,43 @@ describe('Discharge dashboard', () => {
     expect(fixture.nativeElement.querySelector('[role="alert"]')).toBeTruthy();
     expect(fixture.nativeElement.querySelector('.empty-state')).toBeNull();
   });
+  it('QA R101-12: « Appliquer » sends nothing for a date the field refuses, and never an empty bound', async () => {
+    service.summariesByHospital.and.returnValue(of([]));
+    const fixture = TestBed.createComponent(DischargeComponent);
+    fixture.detectChanges();
+    const c = fixture.componentInstance;
+    c.setTab('summaries');
+    c.setSummaryFilter('range');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const el: HTMLElement = fixture.nativeElement;
+    const [start] = Array.from(el.querySelectorAll<HTMLInputElement>('.range-picker input'));
+    const apply = el.querySelector<HTMLButtonElement>('.range-picker button')!;
+    const before = service.summariesByHospital.calls.count();
+    const type = async (text: string) => {
+      start.value = text;
+      start.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      await fixture.whenStable();
+    };
+    await type('31/02/2026');
+    apply.click();
+    expect(service.summariesByHospital.calls.count()).toBe(before);
+    expect(start.getAttribute('aria-invalid')).toBe('true');
+    // Emptied then left: the start of the period comes back, the request never carries `startDate=`.
+    await type('');
+    start.dispatchEvent(new Event('blur'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(c.rangeStart).toBe(c.defaultRangeStart);
+    apply.click();
+    expect(service.summariesByHospital.calls.count()).toBe(before + 1);
+    expect(service.summariesByHospital.calls.mostRecent().args).toEqual([
+      'h2',
+      c.defaultRangeStart,
+      c.defaultRangeEnd,
+    ]);
+  });
   it('guards overlapping summary loads and offers search recovery', () => {
     const old = new Subject<DischargeSummary[]>();
     service.unfinalizedSummaries.and.returnValue(old);

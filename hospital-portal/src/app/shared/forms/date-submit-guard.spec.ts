@@ -31,6 +31,9 @@ import { invalidDateInputs } from './date-submit-guard';
         Preview
       </button>
       <button id="x" type="button" class="btn-close" (click)="tagged = tagged + 1">x</button>
+      <button id="clear" type="button" data-date-guard="clear" (click)="clear()">
+        Effacer les filtres
+      </button>
     </div>
   `,
 })
@@ -43,6 +46,11 @@ class HostComponent {
   saves = 0;
   opened = 0;
   tagged = 0;
+  cleared = 0;
+  clear(): void {
+    this.cleared++;
+    this.other = '';
+  }
 }
 
 /** The shared guard: a draft the field refuses blocks every committing button, whatever the handler reads. */
@@ -111,6 +119,25 @@ describe('date submit guard (#1667 review)', () => {
     await type('e', '31/02/2027');
     el.querySelector<HTMLButtonElement>('#open')!.click();
     expect(fixture.componentInstance.opened).toBe(1);
+  });
+
+  it('QA R101-12: a clear-filters button is never refused, and empties the refused draft with its message', async () => {
+    await type('e', '14/12/2026');
+    await type('e', '31/02/2027');
+    el.querySelector<HTMLButtonElement>('#apply')!.click();
+    expect(fixture.componentInstance.applied).toBe(0);
+    const field = el.querySelector<HTMLInputElement>('#e')!;
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    el.querySelector<HTMLButtonElement>('#clear')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(fixture.componentInstance.cleared).toBe(1);
+    expect(fixture.componentInstance.other).toBe('');
+    expect(field.value).toBe('');
+    expect(field.hasAttribute('aria-invalid')).toBeFalse();
+    expect(el.querySelector('#region .invalid-field-msg')).toBeNull();
+    el.querySelector<HTMLButtonElement>('#apply')!.click();
+    expect(fixture.componentInstance.applied).toBe(1);
   });
 
   it('an empty field is not an invalid one', () => {

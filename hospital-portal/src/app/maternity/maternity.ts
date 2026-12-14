@@ -44,6 +44,7 @@ import { ToastService } from '../core/toast.service';
 import { labelledRefusalReason, refusalReason } from '../shared/refusal-reason';
 import { PatientPickerComponent } from '../shared/patient-picker/patient-picker.component';
 import {
+  localDateString,
   localInputInstant,
   nowLocalDatetime,
   withServerDateTimes,
@@ -61,6 +62,7 @@ import {
   gestationalAge,
   isDelivered,
   ongoingPregnancy,
+  earliestPlausibleLmp,
 } from './pregnancy-dates';
 import { AuthorshipService } from '../shared/authorship.service';
 
@@ -204,6 +206,9 @@ type MaternityTab =
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MaternityComponent implements OnInit {
+  /** QA R101-14: a newly typed LMP is not in the future (as the prenatal field) nor over 44 weeks old. */
+  readonly today = localDateString();
+  readonly lmpEarliest = earliestPlausibleLmp();
   private readonly maternityService = inject(MaternityService);
   private readonly hostEl = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly authorship = inject(AuthorshipService);

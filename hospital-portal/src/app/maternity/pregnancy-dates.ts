@@ -3,6 +3,20 @@ import { MenstrualHistory } from '../services/maternity.service';
 /** Naegele's rule: the due date is 280 days after the last menstrual period (the server computes the same). */
 export const PREGNANCY_DAYS = 280;
 
+/**
+ * QA R101-14: beyond this many weeks since the LMP a current pregnancy is implausible. The same
+ * number as the server's `GestationalDating.MAX_PLAUSIBLE_WEEKS` (term is 40 weeks; 44 leaves room
+ * for a post-term pregnancy and an uncertain date).
+ */
+export const MAX_PLAUSIBLE_LMP_WEEKS = 44;
+
+/** The earliest LMP (yyyy-MM-dd) a field accepts on `today`: 44 weeks back, about ten months. */
+export function earliestPlausibleLmp(today: Date = new Date()): string {
+  const day = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  day.setDate(day.getDate() - MAX_PLAUSIBLE_LMP_WEEKS * 7);
+  return formatDay(day);
+}
+
 function parseDay(day: string | null | undefined): Date | null {
   if (!day) return null;
   const [y, m, d] = day.slice(0, 10).split('-').map(Number);
