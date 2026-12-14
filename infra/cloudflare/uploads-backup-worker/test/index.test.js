@@ -155,9 +155,9 @@ function listable(initial = {}, pageSize = 2) {
     const f = b[name].bind(b);
     b[name] = async (...a) => { b.ops++; return f(...a); };
   }
-  b.list = async ({ limit, cursor } = {}) => {
+  b.list = async ({ limit, cursor, startAfter } = {}) => {
     b.ops++;
-    const keys = [...b.store.keys()].sort();
+    const keys = [...b.store.keys()].sort().filter((k) => !startAfter || k > startAfter);
     const start = cursor ? Number(cursor) : 0;
     const size = Math.min(limit ?? 1000, pageSize);
     const slice = keys.slice(start, start + size);
@@ -225,11 +225,11 @@ test('sweep resumes: a run that stops on its budget leaves the rest for the next
 });
 
 test('sweep bounds its work per run and logs counts only, never a key', async () => {
-  const keys = Array.from({ length: 200 }, (_, i) => 'secret-patient-' + String(i).padStart(3, '0'));
+  const keys = Array.from({ length: 500 }, (_, i) => 'secret-patient-' + String(i).padStart(3, '0'));
   const env = { UPLOADS: listable(files(keys), 1000), BACKUP: listable({}, 1000) };
   const { result, lines } = await quiet(() => sweep(env));
   const ops = env.UPLOADS.ops + env.BACKUP.ops;
-  assert.ok(ops <= 45, 'subrequests ' + ops);
+  assert.ok(ops <= 800, 'binding calls ' + ops);
   assert.equal(result.stoppedOnBudget, 1);
   assert.ok(lines.length > 0 && lines.every((l) => !l.includes('secret-patient')));
 });
@@ -244,4 +244,35 @@ test('a failed copy is counted and the sweep carries on', async () => {
   const { result } = await quiet(() => sweep(env));
   assert.equal(result.failed, 1);
   assert.ok(env.BACKUP.store.has('b'));
+});
+
+function kv() {
+  const data = new Map();
+  return { data, async get(k) { return data.get(k) ?? null; }, async put(k, v) { data.set(k, v); }, async delete(k) { data.delete(k); } };
+}
+
+test('sweep resumes after the saved checkpoint instead of rescanning from the first key', async () => {
+  const keys = ['k1', 'k2', 'k3', 'k4', 'k5', 'k6'];
+  const SWEEP_STATE = kv();
+  const env = { UPLOADS: listable(files(keys), 1000), BACKUP: listable({}, 1000), SWEEP_STATE, CRON_MAX_OPERATIONS: '11' };
+  await quiet(() => sweep(env)); // 2 for KV, 1+1 lists, 2 per copy: three copies
+  assert.deepEqual(env.BACKUP.puts.map((p) => p.key), ['k1', 'k2', 'k3']);
+  assert.equal(SWEEP_STATE.data.get('sweep-checkpoint'), 'k3');
+  env.CRON_MAX_OPERATIONS = '800';
+  const { result } = await quiet(() => sweep(env));
+  // only k4..k6 were copied (nothing earlier was re-copied), then it wrapped over k1..k3
+  assert.deepEqual(env.BACKUP.puts.map((p) => p.key), ['k1', 'k2', 'k3', 'k4', 'k5', 'k6']);
+  assert.equal(result.wrapped, 1);
+  assert.equal(result.scanned, 6);
+});
+
+test('sweep wraps around: at the end it covers the keys before the checkpoint, then clears it', async () => {
+  const SWEEP_STATE = kv();
+  SWEEP_STATE.data.set('sweep-checkpoint', 'k3');
+  // k1 was never backed up (e.g. its copy failed earlier); k4 and k5 are new
+  const env = { UPLOADS: listable(files(['k1', 'k2', 'k3', 'k4', 'k5']), 1000), BACKUP: listable(files(['k2', 'k3']), 1000), SWEEP_STATE };
+  const { result } = await quiet(() => sweep(env));
+  assert.equal(result.wrapped, 1);
+  assert.deepEqual(env.BACKUP.puts.map((p) => p.key), ['k4', 'k5', 'k1']);
+  assert.equal(SWEEP_STATE.data.has('sweep-checkpoint'), false);
 });

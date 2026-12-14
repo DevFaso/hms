@@ -319,10 +319,10 @@ lists both buckets and copies whatever the backup lacks; it needs no queue and
 no Workers Paid. The R2 event notification stays optional (seconds instead of
 an hour) once Workers Paid is bought. Owner steps to deploy the cron: Workers &
 Pages -> `uploads-backup-worker` -> Edit code -> paste `src/index.js` -> Deploy;
-Settings -> Triggers -> Cron Triggers -> add `17 * * * *`. Verify: Logs show an
+Settings -> Triggers -> Cron Triggers -> add `17 * * * *`; also create a KV namespace and bind it to the Worker as `SWEEP_STATE` (the sweep's resume checkpoint, README). Verify: Logs show an
 `uploads-backup-sweep {...}` line each hour, and a test file uploaded on dev
-appears in the backup bucket within the hour. Limits it is built for: 50
-subrequests and 10 ms CPU per invocation (README).
+appears in the backup bucket within the hour. Limits it is built for (README, with the
+doc link): 1,000 Cloudflare-service calls and 10 ms CPU per invocation on free.
 
 Why: GitHub fires the hourly copy job's schedule only every 8–14 hours in
 practice, so the job alone cannot meet the agreed 1-hour RPO for files. The

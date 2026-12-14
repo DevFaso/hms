@@ -27,16 +27,26 @@ Dashboard steps to deploy this code (Workers & Pages):
    an hour; or upload a test file on dev and see `copied` >= 1 in the next
    run, then the object in the backup bucket within the hour.
 
-Designed for the free-plan limits: 50 subrequests per invocation (the sweep
-spends at most 45: one per list page of up to 1000 keys per bucket, two per
-copy: read source, write backup) and 10 ms CPU (bodies are streamed, not read).
-It keeps no state: a run that stops on its budget (`stoppedOnBudget: 1`) is
-resumed by the next hour, because what it copied is no longer missing. Roughly
-20 new objects per hour fit when the buckets are small; a larger backlog
-drains over several hours, and the GitHub copy job stays the full check. The
-scan restarts from the first key each run, so with tens of thousands of
-objects the queue path (Workers Paid) or a higher `CRON_MAX_OPERATIONS`
-variable (paid plans allow 1000) is advised.
+Limits relied on (https://developers.cloudflare.com/workers/platform/limits/,
+checked 2026-12-13): subrequests per invocation are 50 external but 1,000 to
+Cloudflare services on the free plan, and R2 and KV binding calls are services;
+CPU is 10 ms per Cron Trigger invocation on free (streamed copies and list calls
+wait on I/O, which is not CPU); wall time is 15 min; 6 simultaneous
+connections (copies run one at a time). The sweep spends at most 800 binding
+calls per run (20 % margin): one per list page of up to 1000 keys per bucket,
+two per copy (read source, write backup), two for the checkpoint.
+
+A checkpoint (the last key handled) is kept in the KV binding `SWEEP_STATE`:
+each run resumes after it, wraps around at the end of the bucket and covers the
+part before where it began, then clears it. A run that stops on its budget
+(`stoppedOnBudget: 1`) is resumed by the next hour. KV free-plan writes (one
+per hour) are far under its daily limit. The key stored is the object key, in
+your own account, never in a log. Without the binding the sweep still works but
+rescans from the first key each run. The GitHub copy job stays the full check.
+
+Dashboard: **Storage & databases -> KV -> Create namespace** `uploads-backup-state`;
+then the Worker -> **Settings -> Bindings -> Add -> KV namespace**, variable name
+`SWEEP_STATE`, that namespace. Optional variable `CRON_MAX_OPERATIONS` (paid plans).
 
 ## Set up the event notification (optional, Workers Paid; seconds instead of an hour)
 
@@ -68,7 +78,7 @@ npm test
 ## Operate
 
 The sweep line `uploads-backup-sweep` carries `scanned`, `copied`, `present`,
-`changed` (different size under the same key: logged, never overwritten),
+`wrapped`, `changed` (different size under the same key: logged, never overwritten),
 `failed`, `stoppedOnBudget`.
 
 Counts in each batch line: `copied`, `present` (already backed up, same MD5),

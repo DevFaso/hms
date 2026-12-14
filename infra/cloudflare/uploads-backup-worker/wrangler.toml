@@ -23,6 +23,11 @@ retry_delay = 60
 dead_letter_queue = "uploads-backup-dlq"
 
 # Free-plan path: an hourly sweep copies whatever the backup lacks (RPO <= 1 h).
+# Checkpoint of the hourly sweep (optional; free plan). Create a KV namespace and put its id here.
+[[kv_namespaces]]
+binding = "SWEEP_STATE"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
 [triggers]
 crons = ["17 * * * *"]
 
