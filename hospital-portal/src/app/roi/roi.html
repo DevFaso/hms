@@ -95,6 +95,7 @@
       <label class="requester-filter"
         ><span class="sr-only">{{ 'ROI.DUE_FILTER_LABEL' | translate }}</span
         ><select
+          class="filter-select"
           data-testid="roi-due-filter"
           [ngModel]="dueFilter()"
           (ngModelChange)="dueFilter.set($event)"
