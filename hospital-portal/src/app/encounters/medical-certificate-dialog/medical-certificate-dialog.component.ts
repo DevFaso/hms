@@ -25,6 +25,7 @@ import { refusalReason } from '../../shared/refusal-reason';
 
 import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive';
 import { blobRefusalReason } from '../../shared/blob-refusal';
+import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 /**
  * QA D961: the doctor issues a dated, signed medical certificate or
  * sick-leave note from the visit, in French, English or Spanish. The PDF is
@@ -33,7 +34,14 @@ import { blobRefusalReason } from '../../shared/blob-refusal';
 @Component({
   selector: 'app-medical-certificate-dialog',
   standalone: true,
-  imports: [SubmitGuardDirective, CommonModule, FormsModule, TranslateModule, ModalDialogDirective],
+  imports: [
+    DateFieldDirective,
+    SubmitGuardDirective,
+    CommonModule,
+    FormsModule,
+    TranslateModule,
+    ModalDialogDirective,
+  ],
   templateUrl: './medical-certificate-dialog.component.html',
   styleUrl: './medical-certificate-dialog.component.scss',
   changeDetection: ChangeDetectionStrategy.Eager,

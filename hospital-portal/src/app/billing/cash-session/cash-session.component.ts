@@ -35,6 +35,7 @@ import { refusalReason } from '../../shared/refusal-reason';
 import { saveResponse } from '../../shared/download-file';
 import { FieldRefusal, refuseFields } from '../../shared/forms/invalid-fields';
 
+import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 /** Today in the browser's calendar, as YYYY-MM-DD. */
 export function cashDay(): string {
   const d = new Date();
@@ -62,6 +63,7 @@ interface Typed {
   selector: 'app-cash-session',
   standalone: true,
   imports: [
+    DateFieldDirective,
     FormControlStyleDirective,
     CommonModule,
     FormsModule,
@@ -122,6 +124,8 @@ export class CashSessionComponent {
   }
 
   pick(value: string): void {
+    // An explicit clear (the field emptied) goes back to today: these pages always need a day.
+    // Half-typed text never reaches here (the date field emits nothing until the day is real).
     this.date.set(value || cashDay());
     this.load();
   }

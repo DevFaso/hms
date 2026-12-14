@@ -20,7 +20,7 @@
   align-items: center;
   gap: 8px;
 
-  input[type='date'] {
+  input[data-date-field] {
     padding: 6px 10px;
     border: 1px solid #d6d6e3;
     border-radius: 8px;

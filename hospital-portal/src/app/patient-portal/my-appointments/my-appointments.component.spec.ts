@@ -140,6 +140,32 @@ describe('MyAppointmentsComponent', () => {
     }));
   });
 
+  describe('date draft guard (#1667 review)', () => {
+    it('Cancel and close still close the booking form while the date shows an impossible day', async () => {
+      component.openBookingForm();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const host = fixture.nativeElement as HTMLElement;
+      const date = host.querySelector('#apptDate') as HTMLInputElement;
+      date.value = '31/02/2027';
+      date.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      const cancel = host.querySelector('.booking-cancel-btn') as HTMLButtonElement;
+      cancel.click();
+      expect(component.showBookingForm()).toBeFalse();
+
+      component.openBookingForm();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const again = host.querySelector('#apptDate') as HTMLInputElement;
+      again.value = '31/02/2027';
+      again.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      (host.querySelector('.booking-close') as HTMLButtonElement).click();
+      expect(component.showBookingForm()).toBeFalse();
+    });
+  });
+
   describe('closeBookingForm', () => {
     it('should reset and hide booking form', () => {
       component.openBookingForm();

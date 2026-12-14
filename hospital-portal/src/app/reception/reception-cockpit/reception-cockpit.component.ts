@@ -42,6 +42,7 @@ import { KeyLabelPipe } from '../../shared/pipes/key-label.pipe';
 import { DashPipe } from '../../shared/pipes/dash.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 
+import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 type Tab = 'queue' | 'insurance' | 'payments' | 'flowboard' | 'waitlist' | 'recalls';
 type StatusFilter =
   | 'ALL'
@@ -61,6 +62,7 @@ function todayIso(): string {
   selector: 'app-reception-cockpit',
   standalone: true,
   imports: [
+    DateFieldDirective,
     DateTimePipe,
     DashPipe,
     KeyLabelPipe,

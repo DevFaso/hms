@@ -33,6 +33,7 @@ import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { bareRole } from '../core/role-token';
 
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
 /**
  * QA D1612 (round 44): the roles `PatientPanelController` lets write an
  * empanelment (assign and end). The hospital admin opens `/panels` for the
@@ -81,6 +82,7 @@ export function canOwnPanel(staff: StaffResponse): boolean {
   selector: 'app-panel',
   standalone: true,
   imports: [
+    DateFieldDirective,
     DateTimePipe,
     SubmitGuardDirective,
     ModalDialogDirective,

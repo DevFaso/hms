@@ -399,7 +399,7 @@
     <label class="field">
       <span>{{ 'ROI.REQUESTED_ON' | translate }}</span>
       <input
-        type="date"
+        appDateField
         name="roiRequestedOn"
         [ngModel]="formRequestedOn()"
         (ngModelChange)="formRequestedOn.set($event)"
@@ -407,7 +407,7 @@
     </label>
 
     <div class="modal-actions">
-      <button type="button" class="btn-secondary" (click)="closeIntake()">
+      <button type="button" class="btn-secondary" (click)="closeIntake()" data-date-guard="allow">
         {{ 'COMMON.CANCEL' | translate }}
       </button>
       <button
@@ -508,7 +508,12 @@
         ></textarea>
       </label>
       <div class="modal-actions">
-        <button type="button" class="btn-secondary" (click)="closeDecision()">
+        <button
+          type="button"
+          class="btn-secondary"
+          (click)="closeDecision()"
+          data-date-guard="allow"
+        >
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button

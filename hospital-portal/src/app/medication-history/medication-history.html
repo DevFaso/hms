@@ -27,13 +27,13 @@
     @if (patient()) {
       <div class="range-picker">
         <input
-          type="date"
+          appDateField
           [(ngModel)]="startDate"
           [attr.aria-label]="'MED_TIMELINE.START_DATE' | translate"
         />
         <span>—</span>
         <input
-          type="date"
+          appDateField
           [(ngModel)]="endDate"
           [attr.min]="startDate || null"
           [attr.aria-label]="'MED_TIMELINE.END_DATE' | translate"
@@ -369,6 +369,7 @@
           class="modal-close"
           (click)="closeFillModal()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined">close</span>
         </button>
@@ -386,7 +387,7 @@
           </div>
           <div class="field">
             <label for="fill-date">{{ 'MED_TIMELINE.FILL_DATE' | translate }} *</label>
-            <input required id="fill-date" type="date" [(ngModel)]="fillForm.fillDate" />
+            <input required id="fill-date" appDateField [(ngModel)]="fillForm.fillDate" />
           </div>
         </div>
         <div class="form-row">
@@ -487,7 +488,12 @@
         </div>
       </div>
       <div class="modal-actions">
-        <button type="button" class="btn-secondary" (click)="closeFillModal()">
+        <button
+          type="button"
+          class="btn-secondary"
+          (click)="closeFillModal()"
+          data-date-guard="allow"
+        >
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button

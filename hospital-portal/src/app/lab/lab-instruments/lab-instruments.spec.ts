@@ -336,7 +336,7 @@ describe('LabInstrumentsComponent', () => {
       'nextMaintenanceDate',
     ]) {
       const input = el.querySelector<HTMLInputElement>(`[data-testid="instrument-${field}"]`);
-      expect(input?.type).withContext(field).toBe('date');
+      expect(input?.hasAttribute('data-date-field')).withContext(field).toBeTrue();
     }
 
     component.form.name = 'Ionogramme';

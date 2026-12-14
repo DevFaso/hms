@@ -136,7 +136,7 @@
         }}</label>
         <input
           id="apptDateFrom"
-          type="date"
+          appDateField
           class="filter-select"
           [(ngModel)]="dateFrom"
           [max]="dateTo || undefined"
@@ -151,7 +151,7 @@
         }}</label>
         <input
           id="apptDateTo"
-          type="date"
+          appDateField
           class="filter-select"
           [(ngModel)]="dateTo"
           [min]="dateFrom"

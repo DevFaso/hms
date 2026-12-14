@@ -33,10 +33,12 @@ import { refusalReason } from '../../shared/refusal-reason';
 import { buildLeveyJenningsGroups } from '../shared/levey-jennings';
 import { LeveyJenningsChartComponent } from '../shared/levey-jennings-chart.component';
 
+import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 @Component({
   selector: 'app-lab-approval-queue',
   standalone: true,
   imports: [
+    DateFieldDirective,
     DateTimePipe,
     HospitalOfPipe,
     SubmitGuardDirective,

@@ -34,6 +34,7 @@ import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { CardSortChange, CardSortComponent } from '../shared/card-sort/card-sort.component';
 
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
 /**
  * QA r41 (L2): the field reasons of one refusal as one sentence each. Some reasons end in a
  * period and some do not, so joining them with ". " printed ".." between two of them.
@@ -63,6 +64,7 @@ function canonicalJobTitle(title: string | null | undefined): string {
   selector: 'app-staff-list',
   standalone: true,
   imports: [
+    DateFieldDirective,
     EmailAddressComponent,
     RouterLink,
     SubmitGuardDirective,

@@ -34,6 +34,7 @@ import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { PluralPipe } from '../shared/i18n/plural';
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
 type ConfirmKind = 'rotate-key' | 'revoke-key' | 'revoke-endpoint' | 'rotate-secret';
 
 interface RevealedSecret {
@@ -56,6 +57,7 @@ interface RevealedSecret {
   selector: 'app-webhooks',
   standalone: true,
   imports: [
+    DateFieldDirective,
     DateTimePipe,
     PluralPipe,
     SubmitGuardDirective,

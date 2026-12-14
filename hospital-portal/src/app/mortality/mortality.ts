@@ -43,6 +43,7 @@ import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { isRecordedMale } from '../shared/patient-measures';
 import { RuleStatusComponent } from '../shared/rule-status/rule-status.component';
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
 /**
  * The mortality register (Tier 2 item 29) — the first and only caller of every
  * `/mortality` endpoint.
@@ -57,6 +58,7 @@ import { RuleStatusComponent } from '../shared/rule-status/rule-status.component
   selector: 'app-mortality',
   standalone: true,
   imports: [
+    DateFieldDirective,
     FormControlStyleDirective,
     RuleStatusComponent,
     DateTimePipe,

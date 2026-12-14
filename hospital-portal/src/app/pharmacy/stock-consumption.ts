@@ -44,10 +44,12 @@ export function csvCell(value: string | number | null | undefined): string {
  * they are never added to the others.
  */
 import { CatalogFormPipe, catalogFormLabel } from './catalog-label';
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
 @Component({
   selector: 'app-stock-consumption',
   standalone: true,
   imports: [
+    DateFieldDirective,
     DateTimePipe,
     PharmacyEyebrowComponent,
     CatalogFormPipe,

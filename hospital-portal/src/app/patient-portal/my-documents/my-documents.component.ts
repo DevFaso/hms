@@ -27,6 +27,7 @@ import { blobRefusalReason } from '../../shared/blob-refusal';
 import { refusalReason } from '../../shared/refusal-reason';
 import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
 import { refuseFields } from '../../shared/forms/invalid-fields';
+import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 /**
  * The largest file the upload endpoint accepts: spring.servlet.multipart
  * max-file-size is 10MB (the backend is being aligned on this one number).
@@ -72,6 +73,7 @@ const DOCUMENT_TYPES = ALL_TYPES.filter((t) => !ISSUED_ONLY.has(t.value));
   selector: 'app-my-documents',
   standalone: true,
   imports: [
+    DateFieldDirective,
     DateTimePipe,
     PortalWriteDirective,
     SubmitGuardDirective,

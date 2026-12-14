@@ -1,4 +1,10 @@
 {
+  "DATE_FIELD": {
+    "PLACEHOLDER": "dd/mm/aaaa",
+    "INVALID": "Fecha no válida. Introduzca día, mes y año, por ejemplo 14/12/2026.",
+    "TOO_EARLY": "Fecha demasiado antigua: la más temprana es {{date}}.",
+    "TOO_LATE": "Fecha demasiado lejana: la más tardía es {{date}}."
+  },
   "LOGIN_CHOICES": {
     "STAFF": "Las cuentas del personal ya pueden acceder con correo electrónico o teléfono.",
     "TITLE": "Opciones de acceso",

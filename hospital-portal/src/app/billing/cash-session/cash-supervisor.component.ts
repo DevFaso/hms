@@ -32,6 +32,7 @@ import { saveResponse } from '../../shared/download-file';
 import { cashDay, cashLineKey } from './cash-session.component';
 import { refuseFields } from '../../shared/forms/invalid-fields';
 
+import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 /** The note field a reopen without a reason marks. */
 const NOTE_FIELD_ID = 'cash-supervisor-note';
 
@@ -51,6 +52,7 @@ interface PendingAction {
   selector: 'app-cash-supervisor',
   standalone: true,
   imports: [
+    DateFieldDirective,
     FormControlStyleDirective,
     CommonModule,
     FormsModule,
@@ -97,6 +99,8 @@ export class CashSupervisorComponent {
   }
 
   pick(value: string): void {
+    // An explicit clear (the field emptied) goes back to today: these pages always need a day.
+    // Half-typed text never reaches here (the date field emits nothing until the day is real).
     this.date.set(value || cashDay());
     this.load();
   }

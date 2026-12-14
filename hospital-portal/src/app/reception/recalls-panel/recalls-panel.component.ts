@@ -41,6 +41,7 @@ import { rankPeopleByName } from '../../shared/person-search';
 import { ListEscapeDirective } from '../../shared/a11y/list-escape.directive';
 import { DashPipe } from '../../shared/pipes/dash.pipe';
 import { missingRequiredMessage } from '../../shared/required-fields';
+import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 type RecallFilter = 'ALL' | RecallStatus;
 
 /**
@@ -55,6 +56,7 @@ const RECALL_FIELDS = ['rc-patient', 'rc-due', 'rc-reason'];
   selector: 'app-recalls-panel',
   standalone: true,
   imports: [
+    DateFieldDirective,
     DateTimePipe,
     DashPipe,
     ListEscapeDirective,

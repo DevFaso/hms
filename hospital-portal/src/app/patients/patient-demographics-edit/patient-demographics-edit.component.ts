@@ -36,6 +36,7 @@ import { joinReasons, missingRequiredMessage } from '../../shared/required-field
 import { NationalUniqueIdEditorComponent } from '../national-unique-id-editor.component';
 import { NationalUniqueIdChange } from '../national-unique-id';
 
+import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 /**
  * QA D926: the front desk corrects a registered patient's identity, contact
  * details and guardian (emergency contact). Only the fields that changed are
@@ -72,6 +73,7 @@ const DEMOGRAPHICS_LABEL_KEYS: Readonly<Record<string, string>> = {
   selector: 'app-patient-demographics-edit',
   standalone: true,
   imports: [
+    DateFieldDirective,
     PhoneFieldDirective,
     FormsModule,
     TranslateModule,

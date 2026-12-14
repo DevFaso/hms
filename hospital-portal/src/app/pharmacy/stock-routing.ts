@@ -48,10 +48,12 @@ import {
   partnerSmsConsentComplete,
   partnerSmsConsentPayload,
 } from '../shared/partner-sms-consent/partner-sms-consent';
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
 @Component({
   selector: 'app-stock-routing',
   standalone: true,
   imports: [
+    DateFieldDirective,
     AllergyHoldDialogComponent,
     SubmitGuardDirective,
     ServerTimePipe,

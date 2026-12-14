@@ -26,7 +26,7 @@ import { walk } from './walk.mjs';
 
 const appDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'src', 'app');
 
-const DATE_INPUT = /<input\b[^>]*?\btype="(?:date|datetime-local)"[^>]*>/g;
+const DATE_INPUT = /<input\b[^>]*?(?:\btype="(?:date|datetime-local)"|\bappDateField\b)[^>]*>/g;
 
 /** The words an input is named by: id, name, formControlName and its model's last member. */
 export function nameWords(tag) {

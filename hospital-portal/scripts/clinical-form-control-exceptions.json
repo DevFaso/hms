@@ -19,7 +19,7 @@
     "evidence": [".form-field input,\n.form-field select,\n.form-field textarea"],
     "control": "select"
   },
-  "src/app/admin-assignments/admin-assignments.html::input::b1f9a5309cac09212892::0": {
+  "src/app/admin-assignments/admin-assignments.html::input::acd16dd77062351e606a::0": {
     "reason": "Existing module-specific control styling supplies padding via .form-field input,\n.form-field select,\n.form-field textarea. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".form-field input,\n.form-field select,\n.form-field textarea"],
     "control": "input"
@@ -34,7 +34,7 @@
     "evidence": [".form-field input,\n.form-field select,\n.form-field textarea"],
     "control": "select"
   },
-  "src/app/admin-assignments/admin-assignments.html::input::3b889796c45d4c9cb68e::0": {
+  "src/app/admin-assignments/admin-assignments.html::input::4ee57fb064d7d5c10fd7::0": {
     "reason": "Existing module-specific control styling supplies padding via .form-field input,\n.form-field select,\n.form-field textarea. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".form-field input,\n.form-field select,\n.form-field textarea"],
     "control": "input"
@@ -160,12 +160,12 @@
     "evidence": [".server-filters select,\n.server-filters input"],
     "control": "select"
   },
-  "src/app/billing/billing.html::input::08026cf87ed039879788::0": {
+  "src/app/billing/billing.html::input::e10a035fc2df39864893::0": {
     "reason": "Existing module-specific control styling supplies padding via .server-filters select,\n.server-filters input. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".server-filters select,\n.server-filters input"],
     "control": "input"
   },
-  "src/app/billing/billing.html::input::35dc5824f30a4536567f::0": {
+  "src/app/billing/billing.html::input::70c470832ba6f112f9e3::0": {
     "reason": "Existing module-specific control styling supplies padding via .server-filters select,\n.server-filters input. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".server-filters select,\n.server-filters input"],
     "control": "input"
@@ -190,7 +190,7 @@
     "evidence": [".line-edit-input"],
     "control": "line-remove-reason"
   },
-  "src/app/billing/cash-session/cash-session.component.html::input::86435aaa7842ef51748b::0": {
+  "src/app/billing/cash-session/cash-session.component.html::input::011eea368f5639de5ed9::0": {
     "reason": "Existing module-specific control styling supplies padding via .cash-session-day__input. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".cash-session-day__input"],
     "control": "cash-session-date"
@@ -220,7 +220,7 @@
     "evidence": [".msg-input-area input"],
     "control": "input"
   },
-  "src/app/dashboard/credential-renewal/credential-renewal.component.html::input::139bc8b2081f3029e145::0": {
+  "src/app/dashboard/credential-renewal/credential-renewal.component.html::input::b841c90b3194308e084e::0": {
     "reason": "Existing module-specific control styling supplies padding via .cred-field input,\n.cred-field textarea. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".cred-field input,\n.cred-field textarea"],
     "control": "credential-expiry"
@@ -245,7 +245,7 @@
     "evidence": [".header-search-input"],
     "control": "input"
   },
-  "src/app/dashboard/doctor-worklist/doctor-worklist.html::input::f184f6a3e70a1a5bd865::0": {
+  "src/app/dashboard/doctor-worklist/doctor-worklist.html::input::e39304edb4269c616516::0": {
     "reason": "Existing module-specific control styling supplies padding via .wl-filter-date. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".wl-filter-date"],
     "control": "input"
@@ -305,14 +305,14 @@
     "evidence": [".search-toolbar .dashboard-search input"],
     "control": "input"
   },
-  "src/app/discharge/discharge.html::input::a38ad15e2d935558e2a0::0": {
-    "reason": "Existing module-specific control styling supplies padding via .range-picker input[type=date]. Preserve this established field layout rather than applying a second visual skin.",
-    "evidence": [".range-picker input[type=date]"],
+  "src/app/discharge/discharge.html::input::c95e696e50053f3ccb26::0": {
+    "reason": "Existing module-specific control styling supplies padding via .range-picker input[data-date-field]. Preserve this established field layout rather than applying a second visual skin.",
+    "evidence": [".range-picker input[data-date-field]"],
     "control": "input"
   },
-  "src/app/discharge/discharge.html::input::b0d73afd08d213d852f2::0": {
-    "reason": "Existing module-specific control styling supplies padding via .range-picker input[type=date]. Preserve this established field layout rather than applying a second visual skin.",
-    "evidence": [".range-picker input[type=date]"],
+  "src/app/discharge/discharge.html::input::f2ecddee567c8d2a8147::0": {
+    "reason": "Existing module-specific control styling supplies padding via .range-picker input[data-date-field]. Preserve this established field layout rather than applying a second visual skin.",
+    "evidence": [".range-picker input[data-date-field]"],
     "control": "input"
   },
   "src/app/encounters/eligibility-check-dialog/eligibility-check-dialog.component.html::select::28dc6563d2a605893319::0": {
@@ -466,14 +466,14 @@
     "evidence": [".search-bar input", ".search-bar input"],
     "control": "input"
   },
-  "src/app/imaging/imaging.html::input::f407e897f7d71755273a::0": {
-    "reason": "Existing module-specific control styling supplies padding via .date-filters input[type=date]. Preserve this established field layout rather than applying a second visual skin.",
-    "evidence": [".date-filters input[type=date]"],
+  "src/app/imaging/imaging.html::input::561da41a9e37137eb099::0": {
+    "reason": "Existing module-specific control styling supplies padding via .date-filters input[data-date-field]. Preserve this established field layout rather than applying a second visual skin.",
+    "evidence": [".date-filters input[data-date-field]"],
     "control": "imaging-date-from"
   },
-  "src/app/imaging/imaging.html::input::d9cf20d106b28e55ad74::0": {
-    "reason": "Existing module-specific control styling supplies padding via .date-filters input[type=date]. Preserve this established field layout rather than applying a second visual skin.",
-    "evidence": [".date-filters input[type=date]"],
+  "src/app/imaging/imaging.html::input::86fb2e8c612e75db1871::0": {
+    "reason": "Existing module-specific control styling supplies padding via .date-filters input[data-date-field]. Preserve this established field layout rather than applying a second visual skin.",
+    "evidence": [".date-filters input[data-date-field]"],
     "control": "imaging-date-to"
   },
   "src/app/imaging/imaging.html::select::02a2ed679b31bd1899a5::0": {
@@ -586,7 +586,7 @@
     "evidence": [".form-card input,\n.form-card select,\n.form-card textarea"],
     "control": "lotNumber"
   },
-  "src/app/lab/lab-inventory/lab-inventory.html::input::5f713fc2fdec94059ca6::0": {
+  "src/app/lab/lab-inventory/lab-inventory.html::input::eb9dfda4a84488df17ae::0": {
     "reason": "Existing module-specific control styling supplies padding via .form-card input,\n.form-card select,\n.form-card textarea. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".form-card input,\n.form-card select,\n.form-card textarea"],
     "control": "expirationDate"
@@ -725,14 +725,14 @@
     "evidence": [".workspace-tools input,\n.workspace-tools select"],
     "control": "select"
   },
-  "src/app/medication-history/medication-history.html::input::cf1ee3cc455033acd772::0": {
-    "reason": "Existing module-specific control styling supplies padding via .range-picker input[type=date]. Preserve this established field layout rather than applying a second visual skin.",
-    "evidence": [".range-picker input[type=date]"],
+  "src/app/medication-history/medication-history.html::input::335b7eb7f7dbd4721d11::0": {
+    "reason": "Existing module-specific control styling supplies padding via .range-picker input[data-date-field]. Preserve this established field layout rather than applying a second visual skin.",
+    "evidence": [".range-picker input[data-date-field]"],
     "control": "input"
   },
-  "src/app/medication-history/medication-history.html::input::24e1753869fe87d95d66::0": {
-    "reason": "Existing module-specific control styling supplies padding via .range-picker input[type=date]. Preserve this established field layout rather than applying a second visual skin.",
-    "evidence": [".range-picker input[type=date]"],
+  "src/app/medication-history/medication-history.html::input::eadc0e4955ee54ff7bc8::0": {
+    "reason": "Existing module-specific control styling supplies padding via .range-picker input[data-date-field]. Preserve this established field layout rather than applying a second visual skin.",
+    "evidence": [".range-picker input[data-date-field]"],
     "control": "input"
   },
   "src/app/mfa/mfa-challenge.html::input::c46b056cba94608a4227::0": {
@@ -1011,12 +1011,12 @@
     ],
     "control": "input"
   },
-  "src/app/on-call/on-call.html::input::3bcc8b3203aa98627c0f::0": {
+  "src/app/on-call/on-call.html::input::1dd86ddb8dad4e4f9f2d::0": {
     "reason": "Existing module-specific control styling supplies padding via .filter-bar input. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".filter-bar input"],
     "control": "oncall-from"
   },
-  "src/app/on-call/on-call.html::input::39656f7f575435cffbed::0": {
+  "src/app/on-call/on-call.html::input::6bf37d2478811e476b95::0": {
     "reason": "Existing module-specific control styling supplies padding via .filter-bar input. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".filter-bar input"],
     "control": "oncall-to"
@@ -1082,79 +1082,79 @@
     "control": "pn-status-filter"
   },
   "src/app/patient-portal/my-appointments/my-appointments.component.html::select::7b6316bc6d2380e7b21f::0": {
-    "reason": "Existing module-specific control styling supplies padding via .booking-field select,\n.booking-field input[type=date],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea. Preserve this established field layout rather than applying a second visual skin.",
+    "reason": "Existing module-specific control styling supplies padding via .booking-field select,\n.booking-field input[data-date-field],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [
-      ".booking-field select,\n.booking-field input[type=date],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea"
+      ".booking-field select,\n.booking-field input[data-date-field],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea"
     ],
     "control": "hospital"
   },
   "src/app/patient-portal/my-appointments/my-appointments.component.html::select::ad893604109b4c652ca1::0": {
-    "reason": "Existing module-specific control styling supplies padding via .booking-field select,\n.booking-field input[type=date],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea. Preserve this established field layout rather than applying a second visual skin.",
+    "reason": "Existing module-specific control styling supplies padding via .booking-field select,\n.booking-field input[data-date-field],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [
-      ".booking-field select,\n.booking-field input[type=date],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea"
+      ".booking-field select,\n.booking-field input[data-date-field],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea"
     ],
     "control": "department"
   },
   "src/app/patient-portal/my-appointments/my-appointments.component.html::select::28c16f6b7440860c0165::0": {
-    "reason": "Existing module-specific control styling supplies padding via .booking-field select,\n.booking-field input[type=date],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea. Preserve this established field layout rather than applying a second visual skin.",
+    "reason": "Existing module-specific control styling supplies padding via .booking-field select,\n.booking-field input[data-date-field],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [
-      ".booking-field select,\n.booking-field input[type=date],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea"
+      ".booking-field select,\n.booking-field input[data-date-field],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea"
     ],
     "control": "provider"
   },
-  "src/app/patient-portal/my-appointments/my-appointments.component.html::input::1a2763ba7a80bba32bfb::0": {
-    "reason": "Existing module-specific control styling supplies padding via .booking-field select,\n.booking-field input[type=date],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea. Preserve this established field layout rather than applying a second visual skin.",
+  "src/app/patient-portal/my-appointments/my-appointments.component.html::input::d81c7a1a36bf11bbb9b0::0": {
+    "reason": "Existing module-specific control styling supplies padding via .booking-field select,\n.booking-field input[data-date-field],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [
-      ".booking-field select,\n.booking-field input[type=date],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea"
+      ".booking-field select,\n.booking-field input[data-date-field],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea"
     ],
     "control": "apptDate"
   },
   "src/app/patient-portal/my-appointments/my-appointments.component.html::select::b92f70897cf11ce0996d::0": {
-    "reason": "Existing module-specific control styling supplies padding via .booking-field select,\n.booking-field input[type=date],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea. Preserve this established field layout rather than applying a second visual skin.",
+    "reason": "Existing module-specific control styling supplies padding via .booking-field select,\n.booking-field input[data-date-field],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [
-      ".booking-field select,\n.booking-field input[type=date],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea"
+      ".booking-field select,\n.booking-field input[data-date-field],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea"
     ],
     "control": "apptTime"
   },
   "src/app/patient-portal/my-appointments/my-appointments.component.html::input::cbdc036df6a7b181b6a1::0": {
-    "reason": "Existing module-specific control styling supplies padding via .booking-field select,\n.booking-field input[type=date],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea. Preserve this established field layout rather than applying a second visual skin.",
+    "reason": "Existing module-specific control styling supplies padding via .booking-field select,\n.booking-field input[data-date-field],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [
-      ".booking-field select,\n.booking-field input[type=date],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea"
+      ".booking-field select,\n.booking-field input[data-date-field],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea"
     ],
     "control": "reason"
   },
   "src/app/patient-portal/my-appointments/my-appointments.component.html::textarea::6794464e8a411a29fbcf::0": {
-    "reason": "Existing module-specific control styling supplies padding via .booking-field select,\n.booking-field input[type=date],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea. Preserve this established field layout rather than applying a second visual skin.",
+    "reason": "Existing module-specific control styling supplies padding via .booking-field select,\n.booking-field input[data-date-field],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [
-      ".booking-field select,\n.booking-field input[type=date],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea"
+      ".booking-field select,\n.booking-field input[data-date-field],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea"
     ],
     "control": "notes"
   },
   "src/app/patient-portal/my-appointments/my-appointments.component.html::textarea::40bf5c709e272d3bd1d5::0": {
-    "reason": "Existing module-specific control styling supplies padding via .booking-field select,\n.booking-field input[type=date],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea. Preserve this established field layout rather than applying a second visual skin.",
+    "reason": "Existing module-specific control styling supplies padding via .booking-field select,\n.booking-field input[data-date-field],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [
-      ".booking-field select,\n.booking-field input[type=date],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea"
+      ".booking-field select,\n.booking-field input[data-date-field],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea"
     ],
     "control": "cancelReason"
   },
-  "src/app/patient-portal/my-appointments/my-appointments.component.html::input::05d0cbde416aa5bffdaa::0": {
-    "reason": "Existing module-specific control styling supplies padding via .booking-field select,\n.booking-field input[type=date],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea. Preserve this established field layout rather than applying a second visual skin.",
+  "src/app/patient-portal/my-appointments/my-appointments.component.html::input::3181f18107cd23861209::0": {
+    "reason": "Existing module-specific control styling supplies padding via .booking-field select,\n.booking-field input[data-date-field],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [
-      ".booking-field select,\n.booking-field input[type=date],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea"
+      ".booking-field select,\n.booking-field input[data-date-field],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea"
     ],
     "control": "reschedDate"
   },
   "src/app/patient-portal/my-appointments/my-appointments.component.html::select::bc94ef800192e33874db::0": {
-    "reason": "Existing module-specific control styling supplies padding via .booking-field select,\n.booking-field input[type=date],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea. Preserve this established field layout rather than applying a second visual skin.",
+    "reason": "Existing module-specific control styling supplies padding via .booking-field select,\n.booking-field input[data-date-field],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [
-      ".booking-field select,\n.booking-field input[type=date],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea"
+      ".booking-field select,\n.booking-field input[data-date-field],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea"
     ],
     "control": "reschedStart"
   },
   "src/app/patient-portal/my-appointments/my-appointments.component.html::textarea::318fc40ad4ee5de0466c::0": {
-    "reason": "Existing module-specific control styling supplies padding via .booking-field select,\n.booking-field input[type=date],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea. Preserve this established field layout rather than applying a second visual skin.",
+    "reason": "Existing module-specific control styling supplies padding via .booking-field select,\n.booking-field input[data-date-field],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [
-      ".booking-field select,\n.booking-field input[type=date],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea"
+      ".booking-field select,\n.booking-field input[data-date-field],\n.booking-field input[type=time],\n.booking-field input[type=text],\n.booking-field textarea"
     ],
     "control": "reschedReason"
   },
@@ -1258,7 +1258,7 @@
     "evidence": [".upload-form label input,\n.upload-form label select"],
     "control": "select"
   },
-  "src/app/patient-portal/my-documents/my-documents.component.html::input::38ffcceb39f27b5645db::0": {
+  "src/app/patient-portal/my-documents/my-documents.component.html::input::7a70895427593815b949::0": {
     "reason": "Existing module-specific control styling supplies padding via .upload-form label input,\n.upload-form label select. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".upload-form label input,\n.upload-form label select"],
     "control": "input"
@@ -1293,7 +1293,7 @@
     "evidence": [".form-grid input,\n.form-grid select"],
     "control": "select"
   },
-  "src/app/patient-portal/my-family-access/my-family-access.component.html::input::aa16392304ba035a1bf1::0": {
+  "src/app/patient-portal/my-family-access/my-family-access.component.html::input::88306db05c62b337175b::0": {
     "reason": "Existing module-specific control styling supplies padding via .form-grid input,\n.form-grid select. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".form-grid input,\n.form-grid select"],
     "control": "proxy-expires"
@@ -1348,12 +1348,12 @@
     "evidence": [".form-card input,\n.form-card select,\n.form-card textarea"],
     "control": "directive-description"
   },
-  "src/app/patients/advance-directives/advance-directives-tab.component.html::input::d769405277fa6b18e899::0": {
+  "src/app/patients/advance-directives/advance-directives-tab.component.html::input::370e55d19ecbaed2e838::0": {
     "reason": "Existing module-specific control styling supplies padding via .form-card input,\n.form-card select,\n.form-card textarea. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".form-card input,\n.form-card select,\n.form-card textarea"],
     "control": "directive-effective"
   },
-  "src/app/patients/advance-directives/advance-directives-tab.component.html::input::a6398dd163d17b53d254::0": {
+  "src/app/patients/advance-directives/advance-directives-tab.component.html::input::0b7bc8fc1f9fb63b801b::0": {
     "reason": "Existing module-specific control styling supplies padding via .form-card input,\n.form-card select,\n.form-card textarea. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".form-card input,\n.form-card select,\n.form-card textarea"],
     "control": "directive-expiration"
@@ -1748,7 +1748,7 @@
     "evidence": [".form-row input,\n.form-row select"],
     "control": "empi-last"
   },
-  "src/app/reception/empi-candidates-panel/empi-candidates-panel.component.html::input::ad222288b2d34482973c::0": {
+  "src/app/reception/empi-candidates-panel/empi-candidates-panel.component.html::input::32727f13521d78df4086::0": {
     "reason": "Existing module-specific control styling supplies padding via .form-row input,\n.form-row select. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".form-row input,\n.form-row select"],
     "control": "empi-dob"
@@ -1768,7 +1768,7 @@
     "evidence": [".form-textarea"],
     "control": "attest-notes"
   },
-  "src/app/reception/reception-cockpit/reception-cockpit.component.html::input::f140137394faaaa6b3c3::0": {
+  "src/app/reception/reception-cockpit/reception-cockpit.component.html::input::2e880ea3cf3a8dcc83df::0": {
     "reason": "Existing module-specific control styling supplies padding via .date-picker, .cockpit-actions button,\n.date-picker. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".date-picker", ".cockpit-actions button,\n.date-picker"],
     "control": "reception-cockpit-date"
@@ -1871,12 +1871,12 @@
     "evidence": [".lang-select"],
     "control": "topbar-lang-select"
   },
-  "src/app/slot-admin/slot-admin.html::input::391fb21972565505881e::0": {
+  "src/app/slot-admin/slot-admin.html::input::aeb1c711398e73c36cd8::0": {
     "reason": "Existing module-specific control styling supplies padding via .filter-bar input,\n.filter-bar select,\n.generate-controls input. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".filter-bar input,\n.filter-bar select,\n.generate-controls input"],
     "control": "gen-from"
   },
-  "src/app/slot-admin/slot-admin.html::input::7b07ceba69064724b0fa::0": {
+  "src/app/slot-admin/slot-admin.html::input::6af4893e16cae8181e7a::0": {
     "reason": "Existing module-specific control styling supplies padding via .filter-bar input,\n.filter-bar select,\n.generate-controls input. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".filter-bar input,\n.filter-bar select,\n.generate-controls input"],
     "control": "gen-to"
@@ -1891,12 +1891,12 @@
     "evidence": [".filter-bar input,\n.filter-bar select,\n.generate-controls input"],
     "control": "slot-department"
   },
-  "src/app/slot-admin/slot-admin.html::input::d600d9961e0a2c0d7728::0": {
+  "src/app/slot-admin/slot-admin.html::input::9b6e0af9638f0f7ea4d6::0": {
     "reason": "Existing module-specific control styling supplies padding via .filter-bar input,\n.filter-bar select,\n.generate-controls input. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".filter-bar input,\n.filter-bar select,\n.generate-controls input"],
     "control": "slot-from"
   },
-  "src/app/slot-admin/slot-admin.html::input::30dd62060ea64a578633::0": {
+  "src/app/slot-admin/slot-admin.html::input::9b94f098237ad65ba3c3::0": {
     "reason": "Existing module-specific control styling supplies padding via .filter-bar input,\n.filter-bar select,\n.generate-controls input. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".filter-bar input,\n.filter-bar select,\n.generate-controls input"],
     "control": "slot-to"
@@ -1961,12 +1961,12 @@
     "evidence": [".form-card input,\n.form-card select,\n.form-card textarea"],
     "control": "tpl-slot-minutes"
   },
-  "src/app/slot-admin/slot-admin.html::input::2d7d9a75480983fe824b::0": {
+  "src/app/slot-admin/slot-admin.html::input::0f07b73d8b18aa6a23fb::0": {
     "reason": "Existing module-specific control styling supplies padding via .form-card input,\n.form-card select,\n.form-card textarea. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".form-card input,\n.form-card select,\n.form-card textarea"],
     "control": "tpl-effective-from"
   },
-  "src/app/slot-admin/slot-admin.html::input::51bb408fab613ece2d81::0": {
+  "src/app/slot-admin/slot-admin.html::input::639cb63c07f698908278::0": {
     "reason": "Existing module-specific control styling supplies padding via .form-card input,\n.form-card select,\n.form-card textarea. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".form-card input,\n.form-card select,\n.form-card textarea"],
     "control": "tpl-effective-to"
@@ -1996,7 +1996,7 @@
     "evidence": [".order-set-picker__search"],
     "control": "order-set-picker-search"
   },
-  "src/app/billing/cash-closing/cash-closing.component.ts::CashClosingComponent::input::7f8e4f312d27a9c9321b::0": {
+  "src/app/billing/cash-closing/cash-closing.component.ts::CashClosingComponent::input::b435aa5c87ccd7edcbc0::0": {
     "reason": "Unrouted legacy CashClosingComponent: the live billing route renders CashSessionComponent instead. This inactive component has no page to restyle or screenshot; retain until explicit retirement. Its existing cash-closing-controls layout remains present; the guard separately verifies that no template mounts its selector.",
     "evidence": [".cash-closing-controls"]
   },

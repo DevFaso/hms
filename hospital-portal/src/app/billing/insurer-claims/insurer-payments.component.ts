@@ -35,6 +35,7 @@ import { localDateString } from '../../shared/date-utils';
 import { ClaimsNavComponent } from './claims-nav.component';
 import { wholeFrancs } from './claim-batch-detail.component';
 
+import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 /**
  * Spreads {@code amount} over the lines in the order given (the oldest bordereau first), each line taking at most
  * what it still expects: the allocation the screen proposes, which the accountant may change.
@@ -70,6 +71,7 @@ const FIELD_IDS: Readonly<Record<string, string>> = {
   selector: 'app-insurer-payments',
   standalone: true,
   imports: [
+    DateFieldDirective,
     CommonModule,
     FormsModule,
     TranslateModule,

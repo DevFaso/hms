@@ -61,6 +61,7 @@ import { focusWhenRendered } from '../shared/a11y/focus-when-rendered';
 import { FocusOnRenderDirective } from '../shared/a11y/focus-on-render.directive';
 import { OPositiveReleasesComponent } from './o-positive-releases/o-positive-releases.component';
 import { IncompatibleReleasesComponent } from './incompatible-releases/incompatible-releases.component';
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
 type Tab = 'requests' | 'units' | 'opositive' | 'incompatible';
 
 /**
@@ -75,6 +76,7 @@ type Tab = 'requests' | 'units' | 'opositive' | 'incompatible';
   selector: 'app-transfusion',
   standalone: true,
   imports: [
+    DateFieldDirective,
     FormControlStyleDirective,
     FocusOnRenderDirective,
     ConfirmDialogComponent,

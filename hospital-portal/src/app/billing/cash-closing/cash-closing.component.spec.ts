@@ -51,6 +51,49 @@ describe('CashClosingComponent (QA D1059)', () => {
     expect(billing.getCashClosing).toHaveBeenCalledWith('2026-10-28');
   });
 
+  it('typing over a historical date keeps the day and reloads only on a complete date (R100 review)', async () => {
+    const { fixture, billing, el } = render(closing);
+    const input = el.querySelector<HTMLInputElement>('input[data-date-field]')!;
+    const type = (text: string) => {
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    type('28/10/2026');
+    expect(fixture.componentInstance.date()).toBe('2026-10-28');
+    expect(billing.getCashClosing).toHaveBeenCalledTimes(2);
+    // Overwrite it character by character: every intermediate text is incomplete or impossible.
+    for (const draft of ['2', '27', '27/', '27/1', '27/10', '27/10/', '27/10/2', '27/10/202']) {
+      type(draft);
+      expect(fixture.componentInstance.date()).withContext(draft).toBe('2026-10-28');
+      expect(billing.getCashClosing).withContext(draft).toHaveBeenCalledTimes(2);
+    }
+    type('27/10/2026');
+    expect(fixture.componentInstance.date()).toBe('2026-10-27');
+    expect(billing.getCashClosing).toHaveBeenCalledTimes(3);
+    expect(billing.getCashClosing.calls.mostRecent().args[0]).toBe('2026-10-27');
+  });
+
+  it('clearing a historical date goes back to today and reloads, shown in the field (R100 review)', async () => {
+    const { fixture, billing, el } = render(closing);
+    const input = el.querySelector<HTMLInputElement>('input[data-date-field]')!;
+    const type = async (text: string) => {
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      await fixture.whenStable();
+    };
+    await type('28/10/2026');
+    expect(fixture.componentInstance.date()).toBe('2026-10-28');
+    await type('');
+    const today = fixture.componentInstance.maxDate;
+    expect(fixture.componentInstance.date()).toBe(today);
+    expect(billing.getCashClosing).toHaveBeenCalledWith(today);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(input.value).not.toBe('');
+  });
+
   it('totals per till and method, lists every payment, and keeps a reversed one out of the total', () => {
     const { el } = render(closing);
     expect(el.querySelectorAll('[data-testid="cash-closing-totals"] tbody tr').length).toBe(2);

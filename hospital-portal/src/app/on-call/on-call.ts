@@ -31,6 +31,7 @@ import { nowLocalDatetime } from '../shared/date-utils';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
 /** Form model: datetime-local strings, converted to ISO with offset on submit. */
 interface OnCallFormModel {
   staffId: string;
@@ -84,6 +85,7 @@ export function isRosterable(staff: StaffResponse): boolean {
   selector: 'app-on-call',
   standalone: true,
   imports: [
+    DateFieldDirective,
     DateTimePipe,
     SubmitGuardDirective,
     ModalDialogDirective,

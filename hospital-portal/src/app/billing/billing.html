@@ -248,7 +248,7 @@
       <label class="date-filter">
         <span>{{ 'BILLING.FROM_DATE' | translate }}</span>
         <input
-          type="date"
+          appDateField
           [ngModel]="filterFromDate()"
           (ngModelChange)="filterFromDate.set($event)"
         />
@@ -256,7 +256,7 @@
       <label class="date-filter">
         <span>{{ 'BILLING.TO_DATE' | translate }}</span>
         <input
-          type="date"
+          appDateField
           [attr.min]="filterFromDate() || null"
           [ngModel]="filterToDate()"
           (ngModelChange)="filterToDate.set($event)"
@@ -504,6 +504,7 @@
             [title]="'COMMON.CLOSE_DETAIL_PANEL' | translate"
             (click)="closeDetail()"
             [attr.aria-label]="'COMMON.CLOSE_DETAIL_PANEL' | translate"
+            data-date-guard="allow"
           >
             <span class="material-symbols-outlined" aria-hidden="true">close</span>
           </button>
@@ -786,6 +787,7 @@
                               type="button"
                               class="btn-secondary btn-sm"
                               (click)="cancelEditLine()"
+                              data-date-guard="allow"
                             >
                               {{ 'COMMON.CANCEL' | translate }}
                             </button>
@@ -944,6 +946,7 @@
                               type="button"
                               class="btn-secondary btn-sm"
                               (click)="cancelRemoveLine()"
+                              data-date-guard="allow"
                             >
                               {{ 'COMMON.CANCEL' | translate }}
                             </button>
@@ -1363,6 +1366,7 @@
           class="modal-close"
           (click)="closeModal()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -1449,7 +1453,7 @@
             <label for="bill-invoiceDate">{{ 'BILLING.INVOICE_DATE' | translate }} *</label>
             <input
               id="bill-invoiceDate"
-              type="date"
+              appDateField
               [(ngModel)]="form.invoiceDate"
               [max]="maxInvoiceDate()"
               [disabled]="issuedContentLocked()"
@@ -1460,7 +1464,7 @@
             <label for="bill-dueDate">{{ 'BILLING.DUE_DATE' | translate }} *</label>
             <input
               id="bill-dueDate"
-              type="date"
+              appDateField
               [(ngModel)]="form.dueDate"
               [min]="form.invoiceDate"
               [disabled]="issuedContentLocked()"
@@ -1520,6 +1524,7 @@
                       <button
                         type="button"
                         class="btn-secondary btn-sm"
+                        data-date-guard-region
                         [attr.data-testid]="'link-copay-' + c.encounterCode"
                         (click)="linkCopayVisit(c)"
                       >
@@ -1547,7 +1552,7 @@
         </div>
       </div>
       <div class="modal-actions">
-        <button class="btn-secondary" (click)="closeModal()">
+        <button class="btn-secondary" (click)="closeModal()" data-date-guard="allow">
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button
@@ -1594,6 +1599,7 @@
           class="modal-close"
           (click)="cancelDelete()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -1604,7 +1610,7 @@
         </p>
       </div>
       <div class="modal-actions">
-        <button class="btn-secondary" (click)="cancelDelete()">
+        <button class="btn-secondary" (click)="cancelDelete()" data-date-guard="allow">
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button class="btn-danger" (click)="executeDelete()" [disabled]="deleting()">
@@ -1635,6 +1641,7 @@
           class="modal-close"
           (click)="closeEmail()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -1787,7 +1794,7 @@
         </p>
       </div>
       <div class="modal-actions">
-        <button class="btn-secondary" (click)="closeEmail()">
+        <button class="btn-secondary" (click)="closeEmail()" data-date-guard="allow">
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button class="btn-primary" (click)="sendEmail()" [disabled]="emailSending()">
@@ -1823,6 +1830,7 @@
           class="modal-close"
           (click)="closePayment()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -1911,7 +1919,7 @@
         </p>
       </div>
       <div class="modal-actions">
-        <button class="btn-secondary" (click)="closePayment()">
+        <button class="btn-secondary" (click)="closePayment()" data-date-guard="allow">
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <!-- QA D1342 (round 29): no submit guard here — it refused a blank
@@ -1955,6 +1963,7 @@
           class="modal-close"
           (click)="closeAdjustmentReversal()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -1976,7 +1985,7 @@
         <p class="muted-note">{{ 'BILLING.ADJUSTMENT_REVERSAL_NOTE' | translate }}</p>
       </div>
       <div class="modal-actions">
-        <button class="btn-secondary" (click)="closeAdjustmentReversal()">
+        <button class="btn-secondary" (click)="closeAdjustmentReversal()" data-date-guard="allow">
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button
@@ -2021,6 +2030,7 @@
           class="modal-close"
           (click)="closeReversal()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -2042,7 +2052,7 @@
         }
       </div>
       <div class="modal-actions">
-        <button class="btn-secondary" (click)="closeReversal()">
+        <button class="btn-secondary" (click)="closeReversal()" data-date-guard="allow">
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button class="btn-primary" (click)="submitReversal()" [disabled]="paymentActionBusy()">

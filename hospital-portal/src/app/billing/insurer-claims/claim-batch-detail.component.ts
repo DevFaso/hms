@@ -45,6 +45,7 @@ import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive'
 import { localDateString } from '../../shared/date-utils';
 import { ClaimsNavComponent } from './claims-nav.component';
 
+import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 /** The calendar day after {@code day} (yyyy-MM-dd), or null when there is none. */
 export function dayAfter(day: string | null | undefined): string | null {
   const parts = /^(\d{4})-(\d{2})-(\d{2})/.exec(day ?? '');
@@ -87,6 +88,7 @@ export function wholeFrancs(raw: string | number | null | undefined): number | n
   selector: 'app-claim-batch-detail',
   standalone: true,
   imports: [
+    DateFieldDirective,
     FiscalNoticeComponent,
     CommonModule,
     FormsModule,

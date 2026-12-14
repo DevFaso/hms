@@ -53,6 +53,7 @@ import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
 type ModalKind = 'create' | 'multi' | 'edit' | 'detail' | 'regen' | 'import' | 'reactivate' | null;
 
 /**
@@ -66,6 +67,7 @@ type ModalKind = 'create' | 'multi' | 'edit' | 'detail' | 'regen' | 'import' | '
   selector: 'app-admin-assignments',
   standalone: true,
   imports: [
+    DateFieldDirective,
     DateTimePipe,
     SubmitGuardDirective,
     ModalDialogDirective,

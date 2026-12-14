@@ -43,6 +43,7 @@ import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { missingRequiredMessage } from '../shared/required-fields';
 import { systemFollowUpTypeKey } from './follow-up-type';
 import { PatientSafetyHeaderComponent } from '../shared/patient-safety-header/patient-safety-header.component';
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
 type ApprovalFilter = DischargeStatus | 'ALL';
 type SummaryFilter = 'unfinalized' | 'pending-results' | 'range';
 
@@ -50,6 +51,7 @@ type SummaryFilter = 'unfinalized' | 'pending-results' | 'range';
   selector: 'app-discharge',
   standalone: true,
   imports: [
+    DateFieldDirective,
     DateTimePipe,
     PatientSafetyHeaderComponent,
     EnumLabelPipe,

@@ -40,10 +40,12 @@ import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive'
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { VisitSummarySectionsComponent } from '../../encounters/visit-summary-sections/visit-summary-sections.component';
 
+import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 @Component({
   selector: 'app-checkout-dialog',
   standalone: true,
   imports: [
+    DateFieldDirective,
     VisitSummarySectionsComponent,
     DateTimePipe,
     SubmitGuardDirective,

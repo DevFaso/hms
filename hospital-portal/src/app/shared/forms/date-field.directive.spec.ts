@@ -1,0 +1,287 @@
+import { Component, ViewChild } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { FormsModule, NgModel } from '@angular/forms';
+import { TranslateModule } from '@ngx-translate/core';
+
+import { DateFieldDirective, parseTypedDate, showDate } from './date-field.directive';
+
+@Component({
+  standalone: true,
+  imports: [FormsModule, DateFieldDirective],
+  template: `<input
+    id="d"
+    appDateField
+    [(ngModel)]="day"
+    (ngModelChange)="changes.push($event)"
+    [attr.min]="min"
+    [attr.max]="max"
+    #model="ngModel"
+  />`,
+})
+class HostComponent {
+  day = '';
+  changes: string[] = [];
+  min: string | null = null;
+  max: string | null = null;
+  @ViewChild('model') model!: NgModel;
+}
+
+/** QA DT1 (r100): a date field reads jj/mm/aaaa whatever the browser's language, model stays yyyy-MM-dd. */
+describe('DateFieldDirective (QA DT1)', () => {
+  let fixture: ComponentFixture<HostComponent>;
+  let input: HTMLInputElement;
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [HostComponent, TranslateModule.forRoot()],
+    }).compileComponents();
+    fixture = TestBed.createComponent(HostComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    input = (fixture.nativeElement as HTMLElement).querySelector('input')!;
+  });
+
+  async function type(value: string): Promise<void> {
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+  }
+
+  it('is a day-first text field, never a native date input', () => {
+    expect(input.type).toBe('text');
+    expect(input.hasAttribute('data-date-field')).toBeTrue();
+  });
+
+  it('parses day-first input and refuses impossible days', () => {
+    expect(parseTypedDate('14/12/2026')).toBe('2026-12-14');
+    expect(parseTypedDate('1/2/2026')).toBe('2026-02-01');
+    expect(parseTypedDate('14-12-2026')).toBe('2026-12-14');
+    expect(parseTypedDate('2026-12-14')).toBe('2026-12-14');
+    expect(parseTypedDate('31/02/2026')).toBeNull();
+    expect(parseTypedDate('14/12')).toBeNull();
+    expect(showDate('2026-12-14')).toBe('14/12/2026');
+    expect(showDate('')).toBe('');
+  });
+
+  it('writes the model as yyyy-MM-dd', async () => {
+    await type('01/12/2026');
+    expect(fixture.componentInstance.day).toBe('2026-12-01');
+  });
+
+  it('shows a model value as dd/mm/yyyy', async () => {
+    fixture.componentInstance.day = '2026-03-09';
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(input.value).toBe('09/03/2026');
+  });
+
+  it('typing over a valid date emits nothing until the day is complete, then exactly once', async () => {
+    await type('14/12/2026');
+    const model = fixture.componentInstance.model;
+    const host = fixture.componentInstance;
+    host.changes = [];
+    for (const draft of ['2', '27', '27/', '27/1', '27/10', '27/10/', '27/10/2', '27/10/202']) {
+      await type(draft);
+      expect(model.control.value).withContext(draft).toBe('2026-12-14');
+      expect(model.errors?.['date']).withContext(draft).toBeTrue();
+    }
+    expect(host.changes).toEqual([]);
+    await type('27/10/2026');
+    expect(host.changes).toEqual(['2026-10-27']);
+  });
+
+  it('emits an empty value only when the field is explicitly cleared', async () => {
+    await type('14/12/2026');
+    await type('');
+    expect(fixture.componentInstance.day).toBe('');
+  });
+
+  it('leaves the model empty while the day is incomplete and flags it once left', async () => {
+    await type('01/12');
+    expect(fixture.componentInstance.day).toBe('');
+    expect(fixture.componentInstance.model.errors?.['date']).toBeTrue();
+    input.dispatchEvent(new Event('blur'));
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(fixture.nativeElement.querySelector('.invalid-field-msg')).not.toBeNull();
+    await type('01/12/2026');
+    expect(input.getAttribute('aria-invalid')).toBeNull();
+  });
+
+  it('applies min and max as validators', async () => {
+    fixture.componentInstance.min = '2026-12-10';
+    fixture.componentInstance.max = '2026-12-20';
+    fixture.detectChanges();
+    await type('05/12/2026');
+    expect(fixture.componentInstance.model.errors?.['min']).toBeDefined();
+    await type('25/12/2026');
+    expect(fixture.componentInstance.model.errors?.['max']).toBeDefined();
+    await type('15/12/2026');
+    expect(fixture.componentInstance.model.errors).toBeNull();
+  });
+
+  /** One real keystroke at the caret: edit the text, move the caret, fire a typed `input` event. */
+  async function key(char: string): Promise<void> {
+    const at = input.selectionStart ?? input.value.length;
+    const end = input.selectionEnd ?? at;
+    if (char === 'Backspace') {
+      const from = at === end ? Math.max(0, at - 1) : at;
+      input.value = input.value.slice(0, from) + input.value.slice(end);
+      input.setSelectionRange(from, from);
+    } else {
+      input.value = input.value.slice(0, at) + char + input.value.slice(end);
+      input.setSelectionRange(at + 1, at + 1);
+    }
+    input.dispatchEvent(
+      new InputEvent('input', {
+        inputType: char === 'Backspace' ? 'deleteContentBackward' : 'insertText',
+      }),
+    );
+    fixture.detectChanges();
+    await fixture.whenStable();
+  }
+
+  it('a digit-only keypad completes a date: separators are inserted, one model emit', async () => {
+    input.focus();
+    const seen: string[] = [];
+    for (const digit of '14122026') {
+      await key(digit);
+      seen.push(input.value);
+    }
+    expect(seen).toEqual([
+      '1',
+      '14/',
+      '14/1',
+      '14/12/',
+      '14/12/2',
+      '14/12/20',
+      '14/12/202',
+      '14/12/2026',
+    ]);
+    expect(fixture.componentInstance.changes).toEqual(['2026-12-14']);
+    expect(fixture.componentInstance.day).toBe('2026-12-14');
+  });
+
+  it('backspace over an inserted separator removes the digit before it', async () => {
+    input.focus();
+    for (const digit of '1412') await key(digit);
+    expect(input.value).toBe('14/12/');
+    await key('Backspace');
+    expect(input.value).toBe('14/1');
+    await key('Backspace');
+    expect(input.value).toBe('14');
+    await key('Backspace');
+    expect(input.value).toBe('1');
+    await key('4');
+    for (const digit of '12') await key(digit);
+    input.setSelectionRange(3, 3);
+    await key('Backspace');
+    expect(input.value).toBe('11/2');
+  });
+
+  it('keeps the caret right when a digit is edited in the middle', async () => {
+    input.focus();
+    for (const digit of '14122026') await key(digit);
+    input.setSelectionRange(2, 2);
+    await key('Backspace');
+    expect(input.value).toBe('11/22/026');
+    expect(input.selectionStart).toBe(1);
+  });
+
+  it('reads a pasted run of eight digits as ddmmyyyy', async () => {
+    input.focus();
+    input.value = '14122026';
+    input.dispatchEvent(new InputEvent('input', { inputType: 'insertFromPaste' }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(input.value).toBe('14/12/2026');
+    expect(fixture.componentInstance.changes).toEqual(['2026-12-14']);
+  });
+
+  it('keeps typed or pasted separators exactly as written', async () => {
+    for (const [text, iso] of [
+      ['14-12-2026', '2026-12-14'],
+      ['14.12.2026', '2026-12-14'],
+      ['1/2/2026', '2026-02-01'],
+    ] as const) {
+      input.value = '';
+      input.dispatchEvent(new InputEvent('input', { inputType: 'deleteContentBackward' }));
+      input.value = text;
+      input.dispatchEvent(new InputEvent('input', { inputType: 'insertFromPaste' }));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(input.value).toBe(text);
+      expect(fixture.componentInstance.day).toBe(iso);
+    }
+  });
+
+  it('typing the separators by hand never doubles the ones inserted for the reader', async () => {
+    for (const [typed, shown, iso] of [
+      ['14/12/2026', '14/12/2026', '2026-12-14'],
+      ['14-12-2026', '14/12/2026', '2026-12-14'],
+      ['14.12.2026', '14/12/2026', '2026-12-14'],
+      ['1/2/2026', '1/2/2026', '2026-02-01'],
+      ['14122026', '14/12/2026', '2026-12-14'],
+      ['14//12//2026', '14/12/2026', '2026-12-14'],
+    ] as const) {
+      input.value = '';
+      input.dispatchEvent(new InputEvent('input', { inputType: 'deleteContentBackward' }));
+      fixture.componentInstance.changes.length = 0;
+      input.focus();
+      for (const char of typed) await key(char);
+      expect(input.value).withContext(typed).toBe(shown);
+      expect(fixture.componentInstance.changes).withContext(typed).toEqual([iso]);
+      // Backspace all the way back: never a doubled separator.
+      for (let left = shown.replace(/\D/g, '').length - 1; left >= 0; left--) {
+        await key('Backspace');
+        expect(input.value).withContext(typed).not.toMatch(/\/\//);
+        expect(input.value.replace(/\D/g, '').length)
+          .withContext(typed)
+          .toBeLessThanOrEqual(left + 1);
+      }
+    }
+  });
+
+  it('a separator typed right after an inserted one is a no-op', async () => {
+    input.focus();
+    await key('1');
+    await key('4');
+    expect(input.value).toBe('14/');
+    for (const sep of ['/', '-', '.']) {
+      await key(sep);
+      expect(input.value).toBe('14/');
+    }
+  });
+
+  it('never drops or reinterprets a digit: overlong input stays as typed, invalid, model unchanged', async () => {
+    expect(input.hasAttribute('maxlength')).toBeFalse();
+    await type('14/12/2026');
+    const before = [...fixture.componentInstance.changes];
+    for (const pasted of ['141220026', '1412202612', '14/12/20266', '141/2/2026']) {
+      input.value = pasted;
+      input.dispatchEvent(new InputEvent('input', { inputType: 'insertFromPaste' }));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(input.value).withContext(pasted).toBe(pasted);
+      expect(fixture.componentInstance.changes).withContext(pasted).toEqual(before);
+      expect(fixture.componentInstance.day).withContext(pasted).toBe('2026-12-14');
+      expect(fixture.componentInstance.model.errors?.['date']).withContext(pasted).toBeTrue();
+      expect(input.getAttribute('aria-invalid')).withContext(pasted).toBe('true');
+      expect(fixture.nativeElement.querySelector('.invalid-field-msg')).not.toBeNull();
+    }
+  });
+
+  it('a ninth digit typed at the end does not change the year', async () => {
+    input.focus();
+    for (const digit of '14122026') await key(digit);
+    expect(fixture.componentInstance.changes).toEqual(['2026-12-14']);
+    await key('0');
+    expect(input.value).toBe('14/12/20260');
+    expect(fixture.componentInstance.changes).toEqual(['2026-12-14']);
+    expect(fixture.componentInstance.model.errors?.['date']).toBeTrue();
+    input.setSelectionRange(5, 5);
+    await key('9');
+    expect(fixture.componentInstance.day).toBe('2026-12-14');
+    expect(fixture.componentInstance.model.errors?.['date']).toBeTrue();
+  });
+});

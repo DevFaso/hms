@@ -85,7 +85,7 @@
             >
             <input
               appFormControl
-              type="date"
+              appDateField
               id="insurer-payment-date"
               name="receivedDate"
               required
@@ -380,7 +380,12 @@
                 >
                   {{ 'INSURER_CLAIMS.PAYMENTS.REVERSE' | translate }}
                 </button>
-                <button type="button" class="btn-secondary btn-sm" (click)="reversing.set(null)">
+                <button
+                  type="button"
+                  class="btn-secondary btn-sm"
+                  (click)="reversing.set(null)"
+                  data-date-guard="allow"
+                >
                   {{ 'COMMON.CANCEL' | translate }}
                 </button>
               </div>

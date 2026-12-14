@@ -349,7 +349,7 @@
       <label class="field">
         <span>{{ 'REGISTRIES.ENROLLED_ON' | translate }}</span>
         <input
-          type="date"
+          appDateField
           name="regEnrolledOn"
           [ngModel]="enrolledOn()"
           (ngModelChange)="enrolledOn.set($event)"
@@ -391,7 +391,12 @@
       </label>
 
       <div class="modal-actions">
-        <button type="button" class="btn-secondary" (click)="closeEnrollForm()">
+        <button
+          type="button"
+          class="btn-secondary"
+          (click)="closeEnrollForm()"
+          data-date-guard="allow"
+        >
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button
@@ -461,7 +466,12 @@
       }
 
       <div class="modal-actions">
-        <button type="button" class="btn-secondary" (click)="closeStatusModal()">
+        <button
+          type="button"
+          class="btn-secondary"
+          (click)="closeStatusModal()"
+          data-date-guard="allow"
+        >
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button

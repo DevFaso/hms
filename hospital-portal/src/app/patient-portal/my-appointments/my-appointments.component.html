@@ -46,6 +46,7 @@
             class="booking-close"
             (click)="closeBookingForm()"
             [attr.aria-label]="'PORTAL.APPOINTMENTS.BOOKING.CLOSE_LABEL' | translate"
+            data-date-guard="allow"
           >
             <span class="material-symbols-outlined">close</span>
           </button>
@@ -171,7 +172,7 @@
                 >
                 <input
                   required
-                  type="date"
+                  appDateField
                   id="apptDate"
                   [(ngModel)]="selectedDate"
                   (ngModelChange)="loadSlots()"
@@ -235,7 +236,11 @@
             </div>
 
             <div class="booking-actions">
-              <button class="booking-cancel-btn" (click)="closeBookingForm()">
+              <button
+                class="booking-cancel-btn"
+                (click)="closeBookingForm()"
+                data-date-guard="allow"
+              >
                 {{ 'COMMON.CANCEL' | translate }}
               </button>
               <button
@@ -519,6 +524,7 @@
             class="booking-close"
             (click)="closeCancel()"
             [attr.aria-label]="'PORTAL.APPOINTMENTS.BOOKING.CLOSE_LABEL' | translate"
+            data-date-guard="allow"
           >
             <span class="material-symbols-outlined">close</span>
           </button>
@@ -553,7 +559,7 @@
           </div>
 
           <div class="booking-actions">
-            <button class="booking-cancel-btn" (click)="closeCancel()">
+            <button class="booking-cancel-btn" (click)="closeCancel()" data-date-guard="allow">
               {{ 'PORTAL.APPOINTMENTS.CANCEL.KEEP' | translate }}
             </button>
             <button
@@ -602,6 +608,7 @@
             class="booking-close"
             (click)="closeReschedule()"
             [attr.aria-label]="'PORTAL.APPOINTMENTS.BOOKING.CLOSE_LABEL' | translate"
+            data-date-guard="allow"
           >
             <span class="material-symbols-outlined">close</span>
           </button>
@@ -629,7 +636,7 @@
               >
               <input
                 required
-                type="date"
+                appDateField
                 id="reschedDate"
                 [(ngModel)]="rescheduleDate"
                 (ngModelChange)="onRescheduleDateChange()"
@@ -681,7 +688,7 @@
           </div>
 
           <div class="booking-actions">
-            <button class="booking-cancel-btn" (click)="closeReschedule()">
+            <button class="booking-cancel-btn" (click)="closeReschedule()" data-date-guard="allow">
               {{ 'COMMON.CANCEL' | translate }}
             </button>
             <button

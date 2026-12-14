@@ -42,10 +42,12 @@ const RECENT_LOTS_SORT = ['receivedDate,desc', 'createdAt,desc'] as const;
 const GR_FIELD_IDS = ['grItem', 'grLot', 'grExpiry', 'grQty', 'grQtyIn', 'grWitness', 'grCost'];
 
 import { WitnessConfirmComponent } from './witness-confirm/witness-confirm.component';
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
 @Component({
   selector: 'app-goods-receipt',
   standalone: true,
   imports: [
+    DateFieldDirective,
     DateTimePipe,
     PharmacyEyebrowComponent,
     HospitalOfPipe,

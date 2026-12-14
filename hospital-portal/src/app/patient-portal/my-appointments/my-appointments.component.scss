@@ -337,7 +337,7 @@
   }
 
   select,
-  input[type='date'],
+  input[data-date-field],
   input[type='time'],
   input[type='text'],
   textarea {

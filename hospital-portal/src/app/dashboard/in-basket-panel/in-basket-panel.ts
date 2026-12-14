@@ -1,4 +1,6 @@
 import { displayDate } from '../../shared/pipes/date-time.pipe';
+import { serverInstant } from '../../shared/date-utils';
+import { hospitalNow } from '../../shared/hospital-clock';
 import { allRows } from '../../shared/all-pages';
 import {
   ChangeDetectionStrategy,
@@ -19,7 +21,6 @@ import { UrgentAlertsService } from '../../services/urgent-alerts.service';
 import { RoleContextService } from '../../core/role-context.service';
 import { RovingFocusDirective } from '../../shared/a11y/roving-focus.directive';
 import { currentLocale } from '../../shared/i18n/app-locale';
-import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { actionRoles } from '../../core/action-permissions';
 import { AllergyReviewDialogComponent } from '../../shared/allergy-acknowledgement/allergy-review-dialog.component';
 import { refusalReason } from '../../shared/refusal-reason';
@@ -52,8 +53,6 @@ const BLOOD_BANK_REFERENCE_PREFIXES = ['TRANSFUSION_', 'BLOOD_UNIT_'];
 
 /** QA D4100 (r81): the filter of the urgent items, beside the type filters. */
 export const CRITICAL_FILTER = 'CRITICAL';
-
-const SERVER_TIME = new ServerTimePipe();
 
 @Component({
   selector: 'app-in-basket-panel',
@@ -320,8 +319,8 @@ export class InBasketPanelComponent {
     if (!iso) return '';
     // QA D662 (D647): the server sends a zone-less UTC wall time; read raw,
     // the browser took it for local time and showed the UTC clock.
-    const d = new Date(SERVER_TIME.transform(iso));
-    return displayDate(d, currentLocale());
+    // r100 (R100-1): `serverInstant` marks it an instant, so it reads in the hospital's zone.
+    return displayDate(serverInstant(iso), currentLocale());
   }
 
   trackById(_index: number, item: InBasketItem): string {
@@ -339,7 +338,7 @@ export class InBasketPanelComponent {
       next: (items) => {
         if (request !== this.loadRequest) return;
         this.items.set(items);
-        this.lastUpdated.set(new Date().toISOString());
+        this.lastUpdated.set(hospitalNow().toISOString());
         this.loading.set(false);
       },
       error: () => {

@@ -39,6 +39,7 @@ import { refusalReason, refusedFieldReasons } from '../../shared/refusal-reason'
 import { saveResponse } from '../../shared/download-file';
 import { PriceListImportComponent } from './price-list-import.component';
 
+import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 const IMAGING_LINK_PREFIX =
   /^(XRAY|CT|MRI|ULTRASOUND|US|MAMMOGRAPHY|MAMMO|FLUOROSCOPY|PET|NUCLEAR_MEDICINE|INTERVENTIONAL_RADIOLOGY|DEXA|OTHER):\s*/i;
 
@@ -125,6 +126,7 @@ interface PriceForm {
   selector: 'app-price-list',
   standalone: true,
   imports: [
+    DateFieldDirective,
     DateTimePipe,
     CommonModule,
     FormsModule,

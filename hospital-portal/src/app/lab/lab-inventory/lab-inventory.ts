@@ -29,6 +29,7 @@ import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive'
 import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
 import { FormControlStyleDirective } from '../../shared/forms/form-control-style.directive';
 
+import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 /**
  * QA D1193 (round 22): a field the server refuses is named with its label, not
  * shown as the bare constraint ("ne doit pas être vide").
@@ -50,6 +51,7 @@ const LOT_FIELD_LABELS: Readonly<Record<string, string>> = {
   selector: 'app-lab-inventory',
   standalone: true,
   imports: [
+    DateFieldDirective,
     DateTimePipe,
     FormControlStyleDirective,
     SubmitGuardDirective,

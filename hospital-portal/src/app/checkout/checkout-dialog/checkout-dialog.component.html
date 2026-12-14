@@ -130,7 +130,7 @@
           <input
             id="checkout-fu-date"
             class="form-control"
-            type="date"
+            appDateField
             [ngModel]="followUpDate()"
             (ngModelChange)="followUpDate.set($event)"
             name="followUpDate"
@@ -138,7 +138,7 @@
         </fieldset>
 
         <footer class="dialog-footer">
-          <button type="button" class="btn-secondary" (click)="close()">
+          <button type="button" class="btn-secondary" (click)="close()" data-date-guard="allow">
             {{ 'CHECKOUT.CANCEL' | translate }}
           </button>
           <button
@@ -174,7 +174,7 @@
         </div>
 
         <footer class="dialog-footer">
-          <button type="button" class="btn-primary" (click)="close()">
+          <button type="button" class="btn-primary" (click)="close()" data-date-guard="allow">
             {{ 'CHECKOUT.DONE' | translate }}
           </button>
         </footer>

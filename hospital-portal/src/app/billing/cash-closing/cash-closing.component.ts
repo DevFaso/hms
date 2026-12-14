@@ -11,6 +11,7 @@ import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { KeyLabelPipe } from '../../shared/pipes/key-label.pipe';
 import { isMobileMoney, mobileMoneyOperatorLabelKey } from '../../shared/mobile-money-operator';
 
+import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 /** Today in the browser's calendar, as YYYY-MM-DD. */
 function today(): string {
   const d = new Date();
@@ -29,6 +30,7 @@ function today(): string {
   selector: 'app-cash-closing',
   standalone: true,
   imports: [
+    DateFieldDirective,
     KeyLabelPipe,
     CommonModule,
     FormsModule,
@@ -46,7 +48,7 @@ function today(): string {
           <label for="cash-closing-date">{{ 'BILLING.CASH_CLOSING.DATE' | translate }}</label>
           <input
             id="cash-closing-date"
-            type="date"
+            appDateField
             [max]="maxDate"
             [ngModel]="date()"
             (ngModelChange)="pick($event)"
@@ -295,6 +297,8 @@ export class CashClosingComponent {
   }
 
   pick(value: string): void {
+    // An explicit clear (the field emptied) goes back to today: these pages always need a day.
+    // Half-typed text never reaches here (the date field emits nothing until the day is real).
     this.date.set(value || today());
     this.load();
   }

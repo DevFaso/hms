@@ -54,7 +54,7 @@
           <div class="form-row">
             <div class="field">
               <label for="mc-start">{{ 'MEDICAL_CERTIFICATE.START' | translate }}</label>
-              <input id="mc-start" name="startDate" type="date" [(ngModel)]="startDate" />
+              <input id="mc-start" name="startDate" appDateField [(ngModel)]="startDate" />
             </div>
             <div class="field">
               <label for="mc-days">{{ 'MEDICAL_CERTIFICATE.DAYS' | translate }} *</label>

@@ -62,9 +62,9 @@
         <label>
           {{ 'PORTAL.DOCUMENTS.COLLECTION_DATE' | translate }}
           <input
-            type="date"
-            [value]="collectionDate()"
-            (change)="collectionDate.set($any($event.target).value)"
+            appDateField
+            [ngModel]="collectionDate()"
+            (ngModelChange)="collectionDate.set($event)"
           />
         </label>
         <label>

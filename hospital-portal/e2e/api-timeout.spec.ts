@@ -293,7 +293,7 @@ test('a late billing summary cannot replace the range the user most recently app
     await expect.poll(() => summaries).toBe(1);
     const total = page.locator('.summary-cards .card-value').first();
     await expect(total).toHaveText('—');
-    await page.locator('input[type="date"]').first().fill('2026-02-01');
+    await page.locator('input[data-date-field]').first().fill('01/02/2026');
     await page.locator('.server-filters button.btn-secondary').first().click();
     await expect.poll(() => summaries).toBe(2);
     await expect(total).toHaveText('2');

@@ -122,6 +122,22 @@ describe('MortalityComponent, QA D1488 / D1490', () => {
     expect(fixtureComponent.errorRecord()).toBeNull();
   });
 
+  it('R100 review: Record death opens although the register filter holds an impossible date', async () => {
+    const fixture = TestBed.createComponent(MortalityComponent);
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const host = fixture.nativeElement as HTMLElement;
+    const from = host.querySelector('#mort-from') as HTMLInputElement;
+    from.value = '31/02/2027';
+    from.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const record = host.querySelector('.page-actions button.btn-primary') as HTMLButtonElement;
+    record.click();
+    expect(fixture.componentInstance.showRecordModal()).toBeTrue();
+    fixture.nativeElement.remove();
+  });
+
   it('an empty reason is starred and marked, and nothing is sent', () => {
     const fixture = TestBed.createComponent(MortalityComponent);
     document.body.appendChild(fixture.nativeElement);

@@ -35,6 +35,7 @@ import { ReasonDialogComponent } from '../shared/reason-dialog/reason-dialog.com
 import { refusalReason, refusedFieldReasons } from '../shared/refusal-reason';
 import { joinReasons, missingRequiredMessage } from '../shared/required-fields';
 
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
 /** The dialog's fields, by the request field a 400 names. */
 const SIGN_FIELDS = {
   signerName: 'rule-signer-name',
@@ -68,6 +69,7 @@ interface SignDraft {
   selector: 'app-clinical-rules',
   standalone: true,
   imports: [
+    DateFieldDirective,
     RuleVersionPipe,
     FormsModule,
     TranslateModule,

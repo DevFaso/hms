@@ -156,10 +156,12 @@ const TYPED_REFUSAL_FIELD: Readonly<Record<string, string>> = {
 import { WitnessConfirmComponent } from './witness-confirm/witness-confirm.component';
 import { CatalogFormPipe } from './catalog-label';
 import { inHospitalZone } from '../shared/hospital-clock';
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
 @Component({
   selector: 'app-stock-adjustment',
   standalone: true,
   imports: [
+    DateFieldDirective,
     PharmacyEyebrowComponent,
     HospitalOfPipe,
     CatalogFormPipe,
