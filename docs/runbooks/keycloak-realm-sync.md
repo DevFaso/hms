@@ -240,6 +240,16 @@ user from the token's `amr` claim; the realm must (a) know
 it, but only the role reaches a running realm by Partial Import. The rest is
 done by hand, once per environment.
 
+The same flow serves the backend's whole MFA list. With `OIDC_ISSUER_URI`
+set, the backend accepts a Keycloak token for an account whose roles are in
+`app.mfa.required-roles` only with `otp` in `amr`; a role the realm does not
+ask for a code is locked out of the portal the day SSO is switched on. The
+realm therefore asks every role that includes the marker client role
+`hms-backend.second-factor-required` (steps 1b, 3 and 5), and that marker is
+on every realm role the default list names or expands to. **Do all of this
+section before `oidc.enabled` is turned on in the portal of the environment**
+(precondition of [keycloak-cutover-runbook.md](keycloak-cutover-runbook.md)).
+
 **When.** Dev first. Prod only after the PR is synced to `main`, and
 **before the first provider admin account is created on Keycloak**. Nothing
 below touches users or client secrets. Do **not** tick *Clients* in a Partial
@@ -248,37 +258,66 @@ Import for this: the export's `hms-backend` secret is a placeholder.
 | Part | Where in the export | How it reaches a running realm |
 |---|---|---|
 | `ROLE_PROVIDER_ADMIN` | `roles.realm` | Step 1 (Partial Import, *Realm Roles*, or by hand) |
+| `ROLE_ADMIN` (organisation administrator) | `roles.realm` | Step 1, as for `ROLE_PROVIDER_ADMIN` |
+| Marker `hms-backend.second-factor-required` and its seven composite memberships | `roles.client`, `roles.realm[].composites` | Step 1b, by hand |
 | `hms browser` flow and its five authenticator configs | `authenticationFlows`, `authenticatorConfig` | Steps 2–5, by hand |
 | Browser flow binding | `browserFlow` | Step 6, by hand |
-| `amr` mapper on `hms-profile` | `clientScopes` | Step 7, by hand |
+| `amr` and `auth_time` mappers on `hms-profile` | `clientScopes` | Step 7, by hand |
 | Backend `MFA_REQUIRED_ROLES` (prod) | `application.properties` default | Step 9, Railway |
 
 1. **Role.** *Realm roles* → *Create role*: `ROLE_PROVIDER_ADMIN`, description
    as in the export. (Or *Realm settings* → *Action* → *Partial import*, tick
-   **Realm Roles only**, strategy **Skip**.) `env-sync-verify.sh --full` check
-   A2 now expects 27 roles.
+   **Realm Roles only**, strategy **Skip**.) The same for `ROLE_ADMIN`
+   (organisation administrator). `env-sync-verify.sh --full` check A2 compares
+   the realm role names with the export.
+   - **1b. Marker.** *Clients* → `hms-backend` → *Roles* → *Create role*:
+     `second-factor-required`, description as in the export. Then, for each of
+     `ROLE_SUPER_ADMIN`, `ROLE_ADMIN`, `ROLE_HOSPITAL_ADMIN`, `ROLE_DOCTOR`,
+     `ROLE_SURGEON`, `ROLE_PHARMACIST`, `ROLE_PROVIDER_ADMIN`: *Realm roles* →
+     the role → *Associated roles* → *Assign role* → *Filter by clients* →
+     `hms-backend second-factor-required`. (A Partial Import with strategy
+     **Skip** does not add composites to a role that already exists.) With
+     `kcadm.sh`, once per role:
+     `kcadm.sh add-roles -r hms --rname ROLE_DOCTOR --cclientid hms-backend --rolename second-factor-required`.
+     An environment whose `MFA_REQUIRED_ROLES` names further roles adds the
+     marker to those too.
 2. **Flow.** *Authentication* → *Flows* → `browser` → *Action* → *Duplicate*,
    name `hms browser` (Keycloak names the copied subflows `hms browser forms`,
    `hms browser Browser - Conditional OTP`, … exactly as in the export).
 3. In `hms browser Browser - Conditional OTP`:
    - *Add condition* → **Condition - user role**, requirement **Required**,
-     then its settings (gear): alias `hms-not-provider-admin`, user role
-     `ROLE_PROVIDER_ADMIN`, **Negate output on**. Drag it above *OTP Form*.
+     then its settings (gear): alias `hms-not-second-factor-required`, user
+     role `hms-backend.second-factor-required` (pick the client role),
+     **Negate output on**. Drag it above *OTP Form*.
    - *OTP Form* → settings: alias `hms-amr-otp`, *Authenticator Reference*
      `otp`, *Authenticator Reference Max Age* `172800`.
 4. In `hms browser forms`: *Username Password Form* → settings: alias
    `hms-amr-pwd`, *Authenticator Reference* `pwd`, max age `172800`.
-5. In `hms browser forms`: *Add sub-flow* `hms browser Provider admin OTP`
+5. In `hms browser forms`: *Add sub-flow* `hms browser Required OTP`
    (generic), requirement **Conditional**. Inside it:
    - *Add condition* → **Condition - user role**, **Required**, settings:
-     alias `hms-provider-admin`, user role `ROLE_PROVIDER_ADMIN`, negate
-     **off**;
+     alias `hms-second-factor-required`, user role
+     `hms-backend.second-factor-required`, negate **off**;
    - *Add step* → **OTP Form**, **Required**, settings: alias
-     `hms-amr-otp-provider-admin`, reference `otp`, max age `172800`.
+     `hms-amr-otp-required`, reference `otp`, max age `172800`.
+
+   **A realm that already has the earlier flow** (subflow
+   `hms browser Provider admin OTP`, conditions on `ROLE_PROVIDER_ADMIN`):
+   after step 1b, open the two *Condition - user role* settings (step 3 and
+   this step) and change the user role to
+   `hms-backend.second-factor-required`; rename the aliases and the subflow
+   as above so the comparison in step 8 is clean. Nothing else moves.
 6. **Bind.** `hms browser` → *Action* → *Bind flow* → **Browser flow**.
 7. **AMR mapper.** *Client scopes* → `hms-profile` → *Mappers* → *Add mapper*
    → *By configuration* → **Authentication Method Reference (AMR)**: name
-   `amr`, add to access token, ID token and token introspection.
+   `amr`, add to access token, ID token and token introspection. Then *Add
+   mapper* → *By configuration* → **User Session Note**: name `auth_time`,
+   user session note `AUTH_TIME`, token claim name `auth_time`, claim JSON
+   type `long`, add to access token, ID token and token introspection. (A
+   realm whose clients carry Keycloak's built-in `basic` scope already has
+   the claim; decode an access token to check. Without it the backend judges
+   a force-logout-all on the token's issue time, and a locked screen opened
+   through the provider cannot be unlocked.)
 8. **Verify** (dev with test accounts; on prod with the first real provider
    admin, before any staff are created):
    - the flow matches the export:
@@ -287,16 +326,35 @@ Import for this: the export's `hms-backend` secret is a placeholder.
    - a provider admin with no OTP is sent to *Mobile Authenticator Setup* at
      login; a second login asks for the code; the access token then carries
      `"amr":["pwd","otp"]` (decode it, or *Client scopes* → *Evaluate*);
-   - a hospital doctor without OTP still logs in with a password only and gets
-     `"amr":["pwd"]`;
+   - a user with any of the seven roles of step 1b and no OTP (a hospital
+     doctor, an organisation administrator) is sent to *Mobile Authenticator
+     Setup* too; a nurse or a receptionist without OTP still logs in with a
+     password only and gets `"amr":["pwd"]`;
+   - the access token carries `auth_time`;
+   - in the portal, a listed role's first sign-in (the one that sets the
+     authenticator up, `"amr":["pwd"]`) is sent once more to Keycloak for the
+     password and the code, then works; it must not end on the sign-in page
+     with « sign-in was not accepted », which means the realm did not ask that
+     role for a code (step 1b);
    - `GET /api/auth/session/bootstrap` for that provider admin answers
      `"mfaEnrollmentRequired":false`, and for a provider pharmacist with no
      OTP answers `true` (every other call 403 `mfa.enrollment.required`).
 9. **Backend env (prod only).** Railway → backend service → Variables →
    `MFA_REQUIRED_ROLES`: append `,ROLE_PROVIDER_ADMIN`. The default in
-   `application.properties` never reaches prod, which overrides the list. The
+   `application.properties` never reaches an environment that sets the
+   variable, which replaces the whole list. The
    legacy login challenges every provider user whatever the list says; this
-   keeps the list honest.
+   keeps the list honest. The list must also name every administrator role:
+   `ROLE_SUPER_ADMIN`, `ROLE_ADMIN` (organisation) and `ROLE_HOSPITAL_ADMIN`.
+   **Any environment that sets `MFA_REQUIRED_ROLES` must include
+   `ROLE_ADMIN`**: the variable replaces the whole default, so a list written
+   before organisation administrators were added (dev lists
+   `ROLE_SUPER_ADMIN,ROLE_HOSPITAL_ADMIN` only) leaves them without a second
+   factor on the password path until `,ROLE_ADMIN` is appended. Every role on
+   the list must carry the realm marker of step 1b before SSO is switched on.
+   With `OIDC_ISSUER_URI` set, a Keycloak token for a listed role is accepted
+   only with `otp` in `amr`, and `OIDC_AUDIENCE` must be set (the service
+   refuses to start otherwise).
 
 **Behaviour to know** (verified on a local Keycloak 26.0.7, the prod image):
 
@@ -306,17 +364,22 @@ Import for this: the export's `hms-backend` secret is a placeholder.
   SSO cookie (`auth-cookie`, ALTERNATIVE): while the Keycloak session lives, a
   new authorization request is answered from the cookie, without the forms,
   and `amr` repeats the session's references, so a session that never ran the
-  OTP form keeps getting `["pwd"]` and the portal would loop. When the portal
-  handles `mfaEnrollmentRequired` on Keycloak (P1-T13) it must send the user
-  back with **`prompt=login`** (or `max_age=0`), which makes Keycloak run the
-  forms, OTP included; for a user with no OTP yet, first
-  `kc_action=CONFIGURE_TOTP`, then `prompt=login`. Until then: sign out of
-  Keycloak, then in. No realm-side fix is taken: making the cookie step skip
+  OTP form keeps getting `["pwd"]` (and the same `auth_time`). For a role on
+  the MFA list, and for a sign-in older than a force-logout-all, the backend
+  answers 401 with a `WWW-Authenticate` challenge
+  (`insufficient_user_authentication`, `session_revoked`) and the portal
+  sends the user back with **`prompt=login&max_age=0`**, which makes Keycloak
+  run the forms, OTP included, and stamp a new `auth_time`; refused a second
+  time, it ends the Keycloak session and says so on the sign-in page. The
+  portal does not yet do this for a provider's `mfaEnrollmentRequired`
+  (P1-T13): there, sign out of Keycloak, then in. The patient apps do not
+  handle the two challenges yet either (patients are on no MFA list; after a
+  force-logout-all they sign out and in). No realm-side fix is taken: making the cookie step skip
   for these users would need a custom authenticator, and changing the cookie
   step would weaken SSO for hospital users too.
-- Provider **staff** (a pharmacist or lab role at a provider) are not forced
-  into OTP by the realm, because hospitals share those roles; the backend gate
-  is their control. Set the *Configure OTP* required action on the account
+- Provider **lab staff** are not forced into OTP by the realm, because
+  hospitals share those roles; the backend gate is their control (a
+  pharmacist is asked everywhere: the role is on the MFA list). Set the *Configure OTP* required action on the account
   when creating it, or the user sets OTP up in the account console; the next
   login carries `otp`.
 - The max age (172800 s) is longer than `ssoSessionMaxLifespan` (43200 s,
@@ -332,8 +395,9 @@ Import for this: the export's `hms-backend` secret is a placeholder.
 
 **Rollback.** Rebind `browser` as the browser flow (step 6 with `browser`).
 The `hms browser` flow and the `amr` mapper are inert without the binding.
-The backend gate then refuses every provider user on Keycloak (no `otp`),
-which is acceptable while no provider is verified.
+The backend gate then refuses every provider user and every role on the MFA
+list on Keycloak (no `otp`): roll back only with the portal's `oidc.enabled`
+off, or with those users signing in by password.
 
 ## After the procedure
 

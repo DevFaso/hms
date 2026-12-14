@@ -32,6 +32,15 @@ expire (≤ 15 min) — no in-flight session is killed.
       before flipping the flag — a stale realm here is the most common
       cause of "cutover smoke green, real users get
       `invalid_redirect_uri`" the next morning.
+- [ ] **The realm asks every role on this env's MFA list for a code.**
+      The backend accepts a Keycloak token for an account whose roles are
+      in `app.mfa.required-roles` (`MFA_REQUIRED_ROLES` when the env sets
+      it) only with `otp` in `amr`. Steps 1b, 3, 5 and 7 of
+      [keycloak-realm-sync.md § Provider MFA](keycloak-realm-sync.md#provider-mfa-one-time-steps-per-environment-d5-p1-t11)
+      done, and its step 8 checked with a doctor and an organisation
+      administrator. If the env sets `MFA_REQUIRED_ROLES`, it includes
+      `ROLE_ADMIN`, and every role it names carries the marker
+      `hms-backend.second-factor-required` in the realm.
 - [ ] KC-4 user migration completed in this environment, dry-run +
       live both green (see
       [keycloak-migration-runbook.md](keycloak-migration-runbook.md)).

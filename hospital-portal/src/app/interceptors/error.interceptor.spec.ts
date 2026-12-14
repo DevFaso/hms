@@ -22,6 +22,7 @@ import {
   REFRESH_SUPERSEDED_RETRIES,
 } from './error.interceptor';
 import { AuthService } from '../auth/auth.service';
+import { OidcAuthService } from '../auth/oidc-auth.service';
 import { RoleContextService } from '../core/role-context.service';
 import { SessionScopeService } from '../core/session-scope.service';
 import { ImpersonationService } from '../services/impersonation.service';
@@ -40,6 +41,7 @@ describe('errorInterceptor', () => {
   let sessionScope: jasmine.SpyObj<SessionScopeService>;
   let selectedHospital: string | null;
   let noteRefusal: jasmine.Spy;
+  let signInAgain: jasmine.Spy;
 
   beforeEach(() => {
     clearReportedSilent403s();
@@ -67,6 +69,7 @@ describe('errorInterceptor', () => {
     auth.getUserProfile.and.returnValue(null);
     router = jasmine.createSpyObj('Router', ['navigate']);
     router.navigate.and.resolveTo(true);
+    signInAgain = jasmine.createSpy('signInAgain').and.returnValue(false);
     impersonation = jasmine.createSpyObj('ImpersonationService', ['isActive', 'forceStop']);
     impersonation.isActive.and.returnValue(false);
     sessionScope = jasmine.createSpyObj('SessionScopeService', ['hydrate', 'forgetHospital']);
@@ -78,6 +81,7 @@ describe('errorInterceptor', () => {
         provideHttpClient(withXhr(), withInterceptors([errorInterceptor])),
         provideHttpClientTesting(),
         { provide: AuthService, useValue: auth },
+        { provide: OidcAuthService, useValue: { signInAgain } },
         { provide: Router, useValue: router },
         { provide: ImpersonationService, useValue: impersonation },
         { provide: SessionScopeService, useValue: sessionScope },
@@ -278,6 +282,72 @@ describe('errorInterceptor', () => {
     expect(auth.logout).toHaveBeenCalledTimes(1);
     expect(router.navigate).toHaveBeenCalledOnceWith(['/login'], {
       queryParams: { reason: 'session-ended' },
+    });
+  });
+
+  describe('a 401 that asks for a new sign-in at the identity provider', () => {
+    const challenges = [
+      'Bearer error="insufficient_user_authentication", error_description="A second authentication factor is required"',
+      'Bearer error="invalid_token", error_description="session_revoked"',
+    ];
+    beforeEach(() => {
+      signInAgain.and.returnValue(true);
+    });
+
+    for (const challenge of challenges) {
+      it(`sends the holder to the provider, with no refresh and no second sign-out: ${challenge}`, () => {
+        const next = jasmine.createSpy('next');
+        const error = jasmine.createSpy('error');
+        const complete = jasmine.createSpy('complete');
+        http.get('/patients').subscribe({ next, error, complete });
+
+        httpMock.expectOne('/patients').flush(null, {
+          status: 401,
+          statusText: 'Unauthorized',
+          headers: { 'WWW-Authenticate': challenge },
+        });
+
+        expect(signInAgain).toHaveBeenCalledTimes(1);
+        // The ordinary handling (a refresh, or the sign-out and the sign-in page) is not run.
+        expect(auth.refreshTokenRequest).not.toHaveBeenCalled();
+        expect(auth.logout).not.toHaveBeenCalled();
+        expect(router.navigate).not.toHaveBeenCalled();
+        expect(next).not.toHaveBeenCalled();
+        expect(error).not.toHaveBeenCalled();
+        expect(complete).toHaveBeenCalled();
+      });
+    }
+
+    it('a tab that did not sign in through the provider keeps the ordinary handling', () => {
+      signInAgain.and.returnValue(false);
+      http.get('/patients').subscribe({ error: () => undefined });
+
+      httpMock.expectOne('/patients').flush(null, {
+        status: 401,
+        statusText: 'Unauthorized',
+        headers: { 'WWW-Authenticate': challenges[0] },
+      });
+
+      expect(signInAgain).toHaveBeenCalledTimes(1);
+      expect(auth.logout).toHaveBeenCalledTimes(1);
+      expect(router.navigate).toHaveBeenCalledWith(['/login']);
+    });
+
+    it('any other 401 never reaches the provider', () => {
+      http.get('/patients').subscribe({ error: () => undefined });
+
+      httpMock.expectOne('/patients').flush(null, {
+        status: 401,
+        statusText: 'Unauthorized',
+        headers: {
+          'WWW-Authenticate':
+            'Bearer realm="Hospital", error="invalid_token", error_description="idle_timeout"',
+        },
+      });
+
+      expect(signInAgain).not.toHaveBeenCalled();
+      expect(auth.logout).toHaveBeenCalledTimes(1);
+      expect(router.navigate).toHaveBeenCalledWith(['/login']);
     });
   });
 
