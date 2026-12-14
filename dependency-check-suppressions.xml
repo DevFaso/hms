@@ -10,16 +10,6 @@
         </suppress>
     -->
 
-    <!-- ═══════════════ iText 8.0.2 — CVE-2023-6298 (MEDIUM) ═══════════════
-         SSRF via SVG parsing in iText. Our usage is limited to PDF invoice
-         generation (PdfInvoiceService) — we do NOT process SVGs from untrusted
-         input. False positive for our threat model. Suppressed 2026-02-15. -->
-    <suppress>
-        <notes><![CDATA[ iText SSRF in SVG parsing — not applicable; we only generate PDF invoices ]]></notes>
-        <gav regex="true">com\.itextpdf:.*:8\.0\.2</gav>
-        <cve>CVE-2023-6298</cve>
-    </suppress>
-
     <!-- ═══════════════ Log4j-api 2.24.3 — CVE-2025-68161 (MEDIUM) ═══════════════
          Affects log4j-api only (not log4j-core). Spring Boot uses SLF4J/Logback
          by default; log4j-api is a transitive bridge dependency. The vulnerability

@@ -2317,6 +2317,22 @@ class LabTestDefinitionServiceImplTest {
     }
 
     @Test
+    void exportPdf_isReadableAndKeepsFrenchAccents() throws Exception {
+        HospitalContextHolder.setContext(HospitalContext.builder().superAdmin(true).build());
+        definition.setName("Numération globulaire à jeun");
+        when(repository.findAll()).thenReturn(List.of(definition));
+
+        byte[] result = service.exportPdf();
+
+        try (org.apache.pdfbox.pdmodel.PDDocument doc = org.apache.pdfbox.pdmodel.PDDocument.load(result)) {
+            String text = new org.apache.pdfbox.text.PDFTextStripper().getText(doc);
+            assertThat(text)
+                .contains("Lab Test Definitions Report", "Generated:", "Test Code", "TAT (min)")
+                .contains("Numération globulaire à jeun");
+        }
+    }
+
+    @Test
     void exportPdf_emptyDefinitions_returnsValidPdf() {
         HospitalContextHolder.setContext(HospitalContext.builder().superAdmin(true).build());
         when(repository.findAll()).thenReturn(List.of());
