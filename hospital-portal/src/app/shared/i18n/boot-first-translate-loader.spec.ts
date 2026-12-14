@@ -39,7 +39,13 @@ describe('BootFirstTranslateLoader (go-live O2, QA D4062)', () => {
   const guard = (url = '/dashboard') =>
     TestBed.runInInjectionContext(() => fullTranslationsGuard({} as never, { url } as never));
 
-  afterEach(() => backend.verify());
+  // Specs run in random order and the sign-in-address spec never calls setUp(): start every spec
+  // without the previous one's backend so verify() only runs where one was created.
+  beforeEach(() => {
+    backend = undefined as unknown as HttpTestingController;
+  });
+
+  afterEach(() => backend?.verify());
 
   it('knows the sign-in page by its address', () => {
     for (const path of ['/', '/login', '/login/']) expect(openedOnSignInPage(path)).toBeTrue();

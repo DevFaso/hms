@@ -1,7 +1,14 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
+import { FormsModule, NgModel } from '@angular/forms';
 import { TranslateModule } from '@ngx-translate/core';
 
 import { BillingService, CashClosing } from '../../services/billing.service';
@@ -296,10 +303,16 @@ export class CashClosingComponent {
     this.load();
   }
 
+  private readonly dayField = viewChild(NgModel);
+
   pick(value: string): void {
     // An explicit clear (the field emptied) goes back to today: these pages always need a day.
     // Half-typed text never reaches here (the date field emits nothing until the day is real).
-    this.date.set(value || today());
+    const day = value || today();
+    this.date.set(day);
+    // Clearing while the box is already on that day leaves the model unchanged, so the box would
+    // stay empty: write the day back into the field itself.
+    if (!value) this.dayField()?.control.setValue(day, { emitEvent: false });
     this.load();
   }
 

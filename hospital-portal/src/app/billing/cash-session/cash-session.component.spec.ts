@@ -58,6 +58,24 @@ function session(overrides: Partial<CashSession> = {}): CashSession {
   };
 }
 
+async function clearOnToday(
+  fixture: ComponentFixture<{ date: () => string; maxDate: string }>,
+  el: HTMLElement,
+  selector: string,
+): Promise<void> {
+  fixture.detectChanges();
+  await fixture.whenStable();
+  const input = el.querySelector<HTMLInputElement>(selector)!;
+  const shown = input.value;
+  expect(shown).not.toBe('');
+  input.value = '';
+  input.dispatchEvent(new Event('input'));
+  fixture.detectChanges();
+  await fixture.whenStable();
+  expect(fixture.componentInstance.date()).toBe(fixture.componentInstance.maxDate);
+  expect(input.value).toBe(shown);
+}
+
 async function clearHistoricalDate(
   fixture: ComponentFixture<{ date: () => string; maxDate: string }>,
   el: HTMLElement,
@@ -128,6 +146,11 @@ describe('CashSessionComponent (billing plan PR 10)', () => {
     fixture.detectChanges();
     return { fixture, api, toast, confirm, el: fixture.nativeElement as HTMLElement };
   }
+
+  it('clearing the box while already on today writes today back into the box', async () => {
+    const { fixture, el } = render([session({ status: 'OPEN' })]);
+    await clearOnToday(fixture as never, el, '#cash-session-date');
+  });
 
   it('clearing a historical date goes back to today and reloads (R100 review)', async () => {
     const { fixture, api, el } = render([session({ status: 'OPEN' })]);
@@ -341,6 +364,11 @@ describe('CashSupervisorComponent (billing plan PR 10, QA D2326)', () => {
     fixture.detectChanges();
     return { fixture, api, toast, el: fixture.nativeElement as HTMLElement };
   }
+
+  it('clearing the box while already on today writes today back into the box', async () => {
+    const { fixture, el } = render([]);
+    await clearOnToday(fixture as never, el, '#cash-supervisor-date');
+  });
 
   it('clearing a historical date goes back to today and reloads (R100 review)', async () => {
     const { fixture, api, el } = render([]);
