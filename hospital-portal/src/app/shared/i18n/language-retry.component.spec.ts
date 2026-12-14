@@ -1,0 +1,110 @@
+import { Component, signal } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
+import { TranslateService, provideTranslateService } from '@ngx-translate/core';
+
+import fr from '../../../assets/i18n/fr.json';
+import { BootFirstTranslateLoader } from './boot-first-translate-loader';
+import { LanguageRetryComponent } from './language-retry.component';
+
+@Component({
+  standalone: true,
+  imports: [LanguageRetryComponent],
+  template: `<main id="page"><button type="button">page</button></main>
+    <app-language-retry />`,
+})
+class HostComponent {}
+
+describe('LanguageRetryComponent (whole language file not downloaded)', () => {
+  let fixture: ComponentFixture<HostComponent>;
+  let refusedUrl: ReturnType<typeof signal<string | null>>;
+  let whenComplete: jasmine.Spy;
+  let navigateByUrl: jasmine.Spy;
+
+  const screen = () =>
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
+      '[data-testid="language-retry"]',
+    );
+  const button = () =>
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      '[data-testid="language-retry-button"]',
+    )!;
+  const page = () => (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('#page')!;
+
+  beforeEach(() => {
+    refusedUrl = signal<string | null>(null);
+    whenComplete = jasmine.createSpy('whenComplete');
+    navigateByUrl = jasmine.createSpy('navigateByUrl').and.resolveTo(true);
+    TestBed.configureTestingModule({
+      imports: [HostComponent],
+      providers: [
+        provideTranslateService({ fallbackLang: 'fr' }),
+        { provide: BootFirstTranslateLoader, useValue: { refusedUrl, whenComplete } },
+        { provide: Router, useValue: { navigateByUrl } },
+      ],
+    });
+    const translate = TestBed.inject(TranslateService);
+    // Only what the boot file holds for this screen: it must be worded from it alone.
+    translate.setTranslation('fr', { LOADING_SHELL: fr.LOADING_SHELL });
+    translate.use('fr');
+    fixture = TestBed.createComponent(HostComponent);
+    fixture.detectChanges();
+  });
+
+  it('shows nothing and leaves the page alone while no route was refused', () => {
+    expect(screen()).toBeNull();
+    expect(page().hasAttribute('inert')).toBeFalse();
+  });
+
+  it('covers the page with a worded retry screen, focused, the page behind inert', async () => {
+    refusedUrl.set('/dashboard');
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(screen()!.getAttribute('role')).toBe('alert');
+    expect(screen()!.querySelector('h1')!.textContent!.trim()).toBe(
+      fr.LOADING_SHELL.LANGUAGE_FAILED_TITLE,
+    );
+    expect(screen()!.textContent).toContain(fr.LOADING_SHELL.LANGUAGE_FAILED_MESSAGE);
+    expect(button().textContent!.trim()).toBe(fr.LOADING_SHELL.LANGUAGE_RETRY);
+    expect(screen()!.textContent).not.toMatch(/[A-Z_]+\.[A-Z_]+/);
+    expect(page().hasAttribute('inert')).toBeTrue();
+    expect(document.activeElement).toBe(button());
+  });
+
+  it('a retry that works opens the refused page and uncovers it', async () => {
+    refusedUrl.set('/dashboard?tab=2');
+    fixture.detectChanges();
+    whenComplete.and.resolveTo(true);
+
+    button().click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(navigateByUrl).toHaveBeenCalledOnceWith('/dashboard?tab=2');
+    expect(screen()).toBeNull();
+    expect(page().hasAttribute('inert')).toBeFalse();
+  });
+
+  it('a retry that fails keeps the screen and opens nothing; a second click while busy is ignored', async () => {
+    refusedUrl.set('/dashboard');
+    fixture.detectChanges();
+    let answer!: (complete: boolean) => void;
+    whenComplete.and.returnValue(new Promise<boolean>((resolve) => (answer = resolve)));
+
+    button().click();
+    button().click();
+    fixture.detectChanges();
+    expect(whenComplete).toHaveBeenCalledTimes(1);
+    expect(button().getAttribute('aria-disabled')).toBe('true');
+    expect(button().textContent!.trim()).toBe(fr.LOADING_SHELL.LANGUAGE_RETRYING);
+
+    answer(false);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(navigateByUrl).not.toHaveBeenCalled();
+    expect(screen()).not.toBeNull();
+    expect(button().getAttribute('aria-disabled')).toBe('false');
+    expect(page().hasAttribute('inert')).toBeTrue();
+  });
+});

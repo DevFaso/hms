@@ -323,6 +323,9 @@ test('automatic retry operators remain limited to reviewed refresh and keyed-pay
   }
   assert.deepEqual(actual.sort(), [
     'src/app/interceptors/error.interceptor.ts',
+    // Not an API call: the GET of a static language file (assets/i18n/<lang>.json),
+    // asked for again when its download fails. Nothing is written, nothing replayed.
+    'src/app/shared/i18n/boot-first-translate-loader.ts',
     'src/app/shared/payment-request-key.ts',
   ]);
   const sql = readFileSync(
