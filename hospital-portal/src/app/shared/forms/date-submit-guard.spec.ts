@@ -1,0 +1,85 @@
+import { Component } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { FormsModule } from '@angular/forms';
+import { TranslateModule } from '@ngx-translate/core';
+
+import { DateFieldDirective } from './date-field.directive';
+import { invalidDateInputs } from './date-submit-guard';
+
+@Component({
+  standalone: true,
+  imports: [FormsModule, DateFieldDirective],
+  template: `
+    <form (ngSubmit)="saved.push(day)">
+      <input id="d" appDateField name="d" [(ngModel)]="day" />
+      <button id="save" type="submit">Save</button>
+    </form>
+    <div id="region">
+      <input id="e" appDateField [(ngModel)]="other" />
+      <button id="apply" type="button" class="btn-primary" (click)="applied = applied + 1">
+        Apply
+      </button>
+      <button id="cancel" type="button" class="btn-secondary" (click)="cancelled = cancelled + 1">
+        Cancel
+      </button>
+    </div>
+  `,
+})
+class HostComponent {
+  day = '';
+  other = '';
+  saved: string[] = [];
+  applied = 0;
+  cancelled = 0;
+}
+
+/** The shared guard: a draft the field refuses blocks every committing button, whatever the handler reads. */
+describe('date submit guard (#1667 review)', () => {
+  let fixture: ComponentFixture<HostComponent>;
+  let el: HTMLElement;
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [HostComponent, TranslateModule.forRoot()],
+    }).compileComponents();
+    fixture = TestBed.createComponent(HostComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    el = fixture.nativeElement;
+  });
+
+  async function type(id: string, text: string): Promise<void> {
+    const input = el.querySelector<HTMLInputElement>(`#${id}`)!;
+    input.value = text;
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+  }
+
+  it('refuses a form submit while the draft is impossible, then lets a valid day through', async () => {
+    await type('d', '14/12/2026');
+    await type('d', '31/02/2027');
+    expect(invalidDateInputs(el).map((i) => i.id)).toEqual(['d']);
+    el.querySelector<HTMLButtonElement>('#save')!.click();
+    expect(fixture.componentInstance.saved).toEqual([]);
+    expect(el.querySelector('#d')?.getAttribute('aria-invalid')).toBe('true');
+    await type('d', '15/12/2026');
+    el.querySelector<HTMLButtonElement>('#save')!.click();
+    expect(fixture.componentInstance.saved).toEqual(['2026-12-15']);
+  });
+
+  it('refuses a primary click handler next to an invalid draft, never a cancel', async () => {
+    await type('e', '31/0');
+    el.querySelector<HTMLButtonElement>('#apply')!.click();
+    expect(fixture.componentInstance.applied).toBe(0);
+    el.querySelector<HTMLButtonElement>('#cancel')!.click();
+    expect(fixture.componentInstance.cancelled).toBe(1);
+    await type('e', '');
+    el.querySelector<HTMLButtonElement>('#apply')!.click();
+    expect(fixture.componentInstance.applied).toBe(1);
+  });
+
+  it('an empty field is not an invalid one', () => {
+    expect(invalidDateInputs(el)).toEqual([]);
+  });
+});

@@ -287,6 +287,11 @@ class DialogTextLimitGuardTest {
     }
 
     private static boolean isTypedTextInput(String control) {
+        // r100 (DT1): a date field is the portal's appDateField (a text input of fixed jj/mm/aaaa format,
+        // validated by the directive, which sets its own maxlength), the successor of type="date".
+        if (Pattern.compile("\\bappDateField\\b|\\bdata-date-field\\b").matcher(control).find()) {
+            return false;
+        }
         Matcher type = Pattern.compile("\\btype=\"([^\"]+)\"").matcher(control);
         return !type.find() || Set.of("text", "search", "email", "tel", "url").contains(type.group(1));
     }
