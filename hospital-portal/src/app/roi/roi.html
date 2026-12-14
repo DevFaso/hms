@@ -55,6 +55,7 @@
         <h2>{{ 'ROI.REQUEST_DIRECTORY' | translate }}</h2>
         <p>
           {{ (activeStatus() === 'ALL' ? 'ROI.ALL_ORDER_HELP' : 'ROI.QUEUE_HELP') | translate }}
+          {{ 'ROI.DUE_NOTE' | translate }}
         </p>
       </div>
       <span class="material-symbols-outlined directory-icon" aria-hidden="true">folder_shared</span>
@@ -91,7 +92,29 @@
           }
         </select></label
       >
-      @if (searchTerm() || requesterFilter()) {
+      <label class="requester-filter"
+        ><span class="sr-only">{{ 'ROI.DUE_FILTER_LABEL' | translate }}</span
+        ><select
+          class="filter-select"
+          data-testid="roi-due-filter"
+          [ngModel]="dueFilter()"
+          (ngModelChange)="dueFilter.set($event)"
+        >
+          <option value="">{{ 'ROI.DUE_FILTER_ALL' | translate }}</option>
+          <option value="OVERDUE">{{ 'ROI.DUE_FILTER_OVERDUE' | translate }}</option>
+          <option value="DUE_SOON">{{ 'ROI.DUE_FILTER_SOON' | translate }}</option>
+        </select></label
+      >
+      <label class="due-first"
+        ><input
+          type="checkbox"
+          data-testid="roi-due-first"
+          [ngModel]="dueFirst()"
+          (ngModelChange)="dueFirst.set($event)"
+        />
+        {{ 'ROI.DUE_FIRST' | translate }}</label
+      >
+      @if (searchTerm() || requesterFilter() || dueFilter() || dueFirst()) {
         <button type="button" class="btn-secondary" (click)="clearFilters()">
           {{ 'ROI.CLEAR_FILTERS' | translate }}
         </button>
@@ -171,7 +194,18 @@
                     }}</span>
                   </td>
                   <td>{{ row.requestedOn | serverTime | dateTime: 'date' }}</td>
-                  <td>{{ (row.dueOn | serverTime | dateTime: 'date') || '—' }}</td>
+                  <td>
+                    {{ (row.dueOn | serverTime | dateTime: 'date') || '—' }}
+                    @if (row.dueStatus === 'OVERDUE') {
+                      <span class="due-badge overdue" data-testid="roi-badge-overdue">{{
+                        'ROI.DUE_OVERDUE' | translate
+                      }}</span>
+                    } @else if (row.dueStatus === 'DUE_SOON') {
+                      <span class="due-badge soon" data-testid="roi-badge-soon">{{
+                        'ROI.DUE_SOON' | translate
+                      }}</span>
+                    }
+                  </td>
                   @if (activeStatus() !== 'PENDING') {
                     <td>
                       {{ row.decidedAt | serverTime | dateTime: 'date' }}

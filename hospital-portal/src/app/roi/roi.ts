@@ -94,11 +94,15 @@ export class RoiComponent implements OnInit, OnDestroy {
   loadFailed = signal(false);
   readonly searchTerm = signal('');
   readonly requesterFilter = signal<RoiRequesterType | ''>('');
+  readonly dueFilter = signal<'' | 'OVERDUE' | 'DUE_SOON'>('');
+  /** Late and due-soon requests first, then by target date; off keeps the server's oldest-first order. */
+  readonly dueFirst = signal(false);
   readonly visibleRows = computed(() => {
     const term = this.searchTerm().trim().toLocaleLowerCase();
-    return this.rows().filter(
+    const filtered = this.rows().filter(
       (row) =>
         (!this.requesterFilter() || row.requesterType === this.requesterFilter()) &&
+        (!this.dueFilter() || row.dueStatus === this.dueFilter()) &&
         (!term ||
           [
             row.patientName,
@@ -107,6 +111,15 @@ export class RoiComponent implements OnInit, OnDestroy {
             row.purpose,
             row.scopeDescription,
           ].some((value) => value?.toLocaleLowerCase().includes(term))),
+    );
+    if (!this.dueFirst()) {
+      return filtered;
+    }
+    const rank = (row: RoiRequest): number =>
+      row.dueStatus === 'OVERDUE' ? 0 : row.dueStatus === 'DUE_SOON' ? 1 : 2;
+    return [...filtered].sort(
+      (a, b) =>
+        rank(a) - rank(b) || (a.dueOn ?? '9999-12-31').localeCompare(b.dueOn ?? '9999-12-31'),
     );
   });
   readonly patientRequestsLoaded = computed(
@@ -119,6 +132,8 @@ export class RoiComponent implements OnInit, OnDestroy {
   clearFilters(): void {
     this.searchTerm.set('');
     this.requesterFilter.set('');
+    this.dueFilter.set('');
+    this.dueFirst.set(false);
   }
 
   /* ── intake modal ── */

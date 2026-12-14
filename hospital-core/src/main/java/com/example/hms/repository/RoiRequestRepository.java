@@ -19,6 +19,18 @@ public interface RoiRequestRepository extends JpaRepository<RoiRequest, UUID> {
     Page<RoiRequest> findByHospital_IdAndStatusOrderByRequestedOnAscCreatedAtAsc(
             UUID hospitalId, RoiRequestStatus status, Pageable pageable);
 
+    /**
+     * Open requests with a reminder still owed on {@code today}: the target is within the soon window and the
+     * J-7 reminder has not gone, or the target is reached and the due-day reminder has not gone.
+     * Cross-hospital by design (the sweep is a system actor); each row is notified to its own hospital only.
+     */
+    @org.springframework.data.jpa.repository.Query("SELECT r FROM RoiRequest r JOIN FETCH r.hospital WHERE r.status = "
+        + "com.example.hms.enums.RoiRequestStatus.PENDING AND r.dueOn IS NOT NULL AND "
+        + "((r.dueSoonRemindedOn IS NULL AND r.dueOn <= :soonCutoff) OR (r.dueRemindedOn IS NULL AND r.dueOn <= :today))")
+    List<RoiRequest> findAwaitingDueReminder(
+            @org.springframework.data.repository.query.Param("today") java.time.LocalDate today,
+            @org.springframework.data.repository.query.Param("soonCutoff") java.time.LocalDate soonCutoff);
+
     /** One patient's requests at the caller's hospital, newest first — the chart view. */
     @EntityGraph(attributePaths = {"decidedBy"})
     List<RoiRequest> findByPatientIdAndHospital_IdOrderByCreatedAtDesc(

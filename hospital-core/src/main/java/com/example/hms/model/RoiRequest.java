@@ -76,6 +76,14 @@ public class RoiRequest extends BaseEntity {
     @Column(name = "due_on")
     private LocalDate dueOn;
 
+    /** Day the "target within 7 days" reminder was sent; null until then. One reminder per threshold. */
+    @Column(name = "due_soon_reminded_on")
+    private LocalDate dueSoonRemindedOn;
+
+    /** Day the "target reached" reminder was sent; null until then. */
+    @Column(name = "due_reminded_on")
+    private LocalDate dueRemindedOn;
+
     @Column(name = "decision_actor_user_id")
     private UUID decisionActorUserId;
 

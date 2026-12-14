@@ -22,6 +22,11 @@ public class RoiRequestResponseDTO {
 
     private com.example.hms.enums.RoiRequestKind requestKind;
     private LocalDate dueOn;
+    /**
+     * Where an open request stands against its internal target (ON_TRACK, DUE_SOON, OVERDUE); null once it is
+     * closed. Staff surfaces only: the patient's own view carries none.
+     */
+    private com.example.hms.enums.RoiDueStatus dueStatus;
     private UUID decisionActorUserId;
 
     private UUID id;

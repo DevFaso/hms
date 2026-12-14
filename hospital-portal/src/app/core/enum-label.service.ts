@@ -1033,6 +1033,7 @@ export class EnumLabelService implements OnDestroy {
       PRO_CRITICAL_ITEM_ESCALATION: 'Critical PRO Item Escalation',
       PRO_SCREEN_POSITIVE: 'Positive PRO Screen',
       REORDER_ALERT: 'Reorder Alert',
+      ROI_DUE_REMINDER: 'Record request due',
       SEVERE_HYPERTENSION: 'Severe hypertension',
       PHARMACY_BILLING_DEFERRAL: 'Deferred pharmacy billing',
       PHARMACY_PRICE_NEEDED: 'Selling price to set',

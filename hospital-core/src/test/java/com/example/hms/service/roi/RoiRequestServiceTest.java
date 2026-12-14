@@ -626,6 +626,38 @@ class RoiRequestServiceTest {
     }
 
     @Test
+    @DisplayName("go-live D3: the worklist carries the server-computed due status, scoped to the caller's hospital")
+    void worklistCarriesDueStatus() {
+        asClinicianAtHospital();
+        RoiRequest late = pendingRequest();
+        late.setDueOn(TODAY.minusDays(1));
+        RoiRequest soon = pendingRequest();
+        soon.setDueOn(TODAY.plusDays(7));
+        RoiRequest fine = pendingRequest();
+        fine.setDueOn(TODAY.plusDays(8));
+        when(roiRepository.findByHospital_IdAndStatusOrderByRequestedOnAscCreatedAtAsc(
+                eq(hospitalId), eq(RoiRequestStatus.PENDING), any(PageRequest.class)))
+            .thenReturn(new PageImpl<>(List.of(late, soon, fine)));
+
+        var rows = service.worklist(null, 0, 50).getContent();
+
+        assertThat(rows).extracting(r -> r.getDueStatus()).containsExactly(
+            com.example.hms.enums.RoiDueStatus.OVERDUE, com.example.hms.enums.RoiDueStatus.DUE_SOON,
+            com.example.hms.enums.RoiDueStatus.ON_TRACK);
+    }
+
+    @Test
+    @DisplayName("go-live D3: the patient's own view carries no due status")
+    void patientViewHasNoDueStatus() {
+        RoiRequest late = pendingRequest();
+        late.setDueOn(TODAY.minusDays(1));
+        when(roiRepository.findByPatientIdOrderByCreatedAtDesc(patientId)).thenReturn(List.of(late));
+
+        assertThat(service.requestsForSelf(patient).get(0).getDueStatus()).isNull();
+        assertThat(service.requestsForSelf(patient).get(0).getDueOn()).isEqualTo(TODAY.minusDays(1));
+    }
+
+    @Test
     @DisplayName("patientRequests gates on the patient's registration at the caller's hospital")
     void patientRequestsGatesOnTenancy() {
         asClinicianAtHospital();
