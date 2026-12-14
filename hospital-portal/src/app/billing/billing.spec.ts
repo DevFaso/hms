@@ -1335,6 +1335,28 @@ describe('BillingComponent', () => {
     });
   });
 
+  it('QA R101-12: « Appliquer » sends nothing for a date the field refuses; « Effacer » empties it and reloads', async () => {
+    billingSpy.searchInvoices.and.returnValue(of(mockPage([])));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+    const filters = root.querySelector<HTMLElement>('.server-filters')!;
+    const from = filters.querySelector<HTMLInputElement>('input[data-date-field]')!;
+    const [apply, clear] = Array.from(filters.querySelectorAll<HTMLButtonElement>('button'));
+    from.value = '31/02/2026';
+    from.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const before = billingSpy.searchInvoices.calls.count();
+    apply.click();
+    expect(billingSpy.searchInvoices.calls.count()).toBe(before);
+    expect(from.getAttribute('aria-invalid')).toBe('true');
+    clear.click();
+    fixture.detectChanges();
+    expect(from.value).toBe('');
+    expect(from.hasAttribute('aria-invalid')).toBeFalse();
+    expect(billingSpy.searchInvoices.calls.count()).toBe(before + 1);
+  });
+
   it('QA D325: the All tab counts every invoice in scope, not the loaded page', () => {
     billingSpy.getSummary.and.returnValue(
       of({ total: 41, paid: 20, outstanding: 9, overdue: 2, totalRevenue: 0, balance: 0 }),

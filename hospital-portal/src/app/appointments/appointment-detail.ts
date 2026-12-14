@@ -30,7 +30,7 @@ import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
-import { serverDateOrInstant } from '../shared/date-utils';
+import { localDateString, serverDateOrInstant } from '../shared/date-utils';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 
 /** Roles permitted to update appointment status (confirm / complete / no-show). */
@@ -92,6 +92,8 @@ import { DateFieldDirective } from '../shared/forms/date-field.directive';
   styleUrl: './appointment-detail.scss',
 })
 export class AppointmentDetailComponent implements OnInit {
+  /** QA R101-14: a newly typed day is today or later, said at the field (not only on confirming). */
+  readonly today = localDateString();
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly appointmentService = inject(AppointmentService);

@@ -44,6 +44,7 @@ import { ToastService } from '../core/toast.service';
 import { labelledRefusalReason, refusalReason } from '../shared/refusal-reason';
 import { PatientPickerComponent } from '../shared/patient-picker/patient-picker.component';
 import {
+  localDateString,
   localInputInstant,
   nowLocalDatetime,
   withServerDateTimes,
@@ -204,6 +205,12 @@ type MaternityTab =
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MaternityComponent implements OnInit {
+  /**
+   * QA R101-14: a newly typed LMP is not in the future (the server refuses one). No floor here: a
+   * history is also recorded late (postpartum, a past pregnancy) and the server sets none; the
+   * 44-week floor belongs to the prenatal schedule, which dates a current pregnancy.
+   */
+  readonly today = localDateString();
   private readonly maternityService = inject(MaternityService);
   private readonly hostEl = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly authorship = inject(AuthorshipService);

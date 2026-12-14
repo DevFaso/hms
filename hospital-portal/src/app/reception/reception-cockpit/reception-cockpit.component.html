@@ -14,6 +14,7 @@
         id="reception-cockpit-date"
         appDateField
         class="date-picker"
+        [emptyDefault]="today"
         [attr.aria-label]="'RECEPTION.COCKPIT_DATE' | translate"
         [title]="'RECEPTION.COCKPIT_DATE' | translate"
         [ngModel]="selectedDate()"

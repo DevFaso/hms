@@ -8,6 +8,7 @@
         class="cash-session-day__input"
         appDateField
         [max]="maxDate"
+        [emptyDefault]="maxDate"
         [ngModel]="date()"
         (ngModelChange)="pick($event)"
       />

@@ -1,5 +1,6 @@
 import {
   dueDateFromLmp,
+  earliestPlausibleLmp,
   effectiveDueDate,
   gestationalAge,
   isDelivered,
@@ -43,5 +44,9 @@ describe('pregnancy dates (QA D1005)', () => {
     expect(isDelivered({ deliveredAt: null })).toBeFalse();
     expect(ongoingPregnancy(null, today)).toBeNull();
     expect(ongoingPregnancy({}, today)).toBeNull();
+  });
+
+  it("QA R101-14: the earliest LMP a field accepts is 44 weeks back, the server's plausibility bound", () => {
+    expect(earliestPlausibleLmp(new Date(2026, 11, 14))).toBe('2026-02-09');
   });
 });

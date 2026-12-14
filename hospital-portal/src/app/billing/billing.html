@@ -233,7 +233,8 @@
 
   <!-- Server-side search filters (status + invoice-date range) -->
   @if (activeTab() === 'all') {
-    <div class="server-filters">
+    <!-- QA R101-12: « Appliquer » waits for dates the fields accept; « Effacer » empties them. -->
+    <div class="server-filters" data-date-guard-region>
       <select
         [attr.aria-label]="'COMMON.STATUS' | translate"
         [title]="'COMMON.STATUS' | translate"
@@ -269,6 +270,7 @@
         type="button"
         class="btn-secondary"
         data-testid="billing-clear-filters"
+        data-date-guard="clear"
         (click)="clearServerFilters()"
       >
         {{ 'COMMON.CLEAR_FILTERS' | translate }}

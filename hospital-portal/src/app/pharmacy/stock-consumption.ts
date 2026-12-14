@@ -75,8 +75,11 @@ export class StockConsumptionComponent implements OnInit {
   readonly storesFailed = signal(false);
   selectedStoreId = '';
 
-  from = localIsoDate(new Date(Date.now() - 29 * 24 * 60 * 60 * 1000));
-  to = localIsoDate(new Date());
+  /** QA R101-18: the report always has a period; an emptied field takes its default back when left. */
+  readonly defaultFrom = localIsoDate(new Date(Date.now() - 29 * 24 * 60 * 60 * 1000));
+  readonly defaultTo = localIsoDate(new Date());
+  from = this.defaultFrom;
+  to = this.defaultTo;
   search = '';
 
   readonly report = signal<StockConsumptionReport | null>(null);

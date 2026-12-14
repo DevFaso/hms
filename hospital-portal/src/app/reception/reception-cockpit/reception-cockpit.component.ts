@@ -125,7 +125,12 @@ export class ReceptionCockpitComponent implements OnInit {
 
   /* ── State ─────────────────────────────── */
   loading = signal(false);
-  selectedDate = signal<string>(todayIso());
+  /**
+   * QA R101-18: the desk always shows a day. Emptied, the field waits (no reload without a date,
+   * then a second one for the day typed) and takes today back when it is left empty.
+   */
+  readonly today = todayIso();
+  selectedDate = signal<string>(this.today);
   activeTab = signal<Tab>('queue');
   statusFilter = signal<StatusFilter>('ALL');
   snapPatientId = signal<string | null>(null);

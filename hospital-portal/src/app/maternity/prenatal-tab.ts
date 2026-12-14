@@ -31,6 +31,7 @@ import { isFrontDeskOnly } from '../patients/patient-chart/chart-access';
 import { ToastService } from '../core/toast.service';
 import { refusalReason } from '../shared/refusal-reason';
 import { localDateString, serverLocalDate } from '../shared/date-utils';
+import { earliestPlausibleLmp } from './pregnancy-dates';
 import { PatientPickerComponent } from '../shared/patient-picker/patient-picker.component';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
@@ -103,6 +104,8 @@ export class PrenatalTabComponent implements OnInit {
   lmpDate = '';
   /** QA D746: the date picker refuses an LMP after today (the server does too). */
   readonly today = localDateString();
+  /** QA R101-14: nor one over 44 weeks old, which the server refuses as implausible (QA D164). */
+  readonly lmpEarliest = earliestPlausibleLmp();
   highRisk = false;
   supplementalWeeks = '';
   notes = '';

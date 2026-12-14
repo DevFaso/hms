@@ -322,6 +322,7 @@
             <input
               id="reschedDate"
               appDateField
+              [min]="today"
               [(ngModel)]="rescheduleDate"
               (ngModelChange)="checkRescheduleSlot()"
               name="reschedDate"

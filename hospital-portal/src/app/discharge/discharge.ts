@@ -193,8 +193,11 @@ export class DischargeComponent implements OnInit {
     this.activeTab() === 'approvals' ? this.approvalsLoading() : this.summariesLoading(),
   );
   summaryFilter = signal<SummaryFilter>('unfinalized');
-  rangeStart = this.isoDaysAgo(30);
-  rangeEnd = this.isoDaysAgo(0);
+  /** QA R101-12: the period a range field goes back to when it is left empty (never `startDate=`). */
+  readonly defaultRangeStart = this.isoDaysAgo(30);
+  readonly defaultRangeEnd = this.isoDaysAgo(0);
+  rangeStart = this.defaultRangeStart;
+  rangeEnd = this.defaultRangeEnd;
 
   showSummaryModal = signal(false);
   editingSummaryId = signal<string | null>(null);
