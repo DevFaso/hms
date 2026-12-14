@@ -29,9 +29,12 @@ class AccentInsensitiveSearchGuardTest {
 
     private static final Path REPOSITORIES = Paths.get("src/main/java/com/example/hms/repository");
 
-    /** A lower-cased column compared with LIKE, in any letter case, that is not inside the fold. */
-    private static final Pattern BARE_LOWER_LIKE =
-        Pattern.compile("(?i)(?<!TRANSLATE\\()\\bLOWER\\((?:[^()]|\\([^()]*\\))*\\)\\s*(?:\"\\s*\\+\\s*\\w+\\s*\\+\\s*\")?\\s*LIKE\\b");
+    /**
+     * A lower-cased column compared with LIKE, in any letter case, that is not inside the fold: the operator
+     * written out, or held in a constant whose name says LIKE ({@code LOWER(r.mrn)" + SEARCH_LIKE}).
+     */
+    private static final Pattern BARE_LOWER_LIKE = Pattern.compile(
+        "(?i)(?<!TRANSLATE\\()\\bLOWER\\((?:[^()]|\\([^()]*\\))*\\)\\s*(?:LIKE\\b|\"\\s*\\+\\s*(?:\\w+\\.)?\\w*LIKE\\w*)");
 
     /**
      * The comparisons left on a bare {@code LOWER}, by file: identifiers, codes and addresses carry no
@@ -49,6 +52,8 @@ class AccentInsensitiveSearchGuardTest {
             "record numbers carry no accent; names go through the blind index")),
         Map.entry("PatientRepository.java", new Allowed(3,
             "record numbers and e-mail addresses carry no accent; names go through the fold")),
+        Map.entry("PrescriptionRepository.java", new Allowed(2,
+            "record numbers carry no accent; names go through the fold")),
         Map.entry("PrescriptionRoutingDecisionRepository.java", new Allowed(1,
             "the prefix of an identifier (a UUID), no accent")),
         Map.entry("ProviderVerificationRepository.java", new Allowed(9,

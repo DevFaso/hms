@@ -38,7 +38,7 @@ class MedicationCatalogAccentSearchTest {
             .name("Hospital MCS").code("MCS-A").city("Ville").state("Region").country("Pays")
             .address("1 Main St").email("mcs-a@facility.test").active(true).build());
         hospitalId = hospital.getId();
-        item(hospital, "Artéméther + Luméfantrine 20/120 mg", "Artéméther-luméfantrine", "Coartem", "P01BF01");
+        item(hospital, "Artéméther + Luméfantrine 20/120 mg", "Artéméther-luméfantrine", "Riamet", "P01BF01");
         item(hospital, "Paracétamol 500 mg", "Paracétamol", "Doliprane", "N02BE01");
         item(hospital, "Amoxicilline 500 mg", "Amoxicilline", null, "J01CA04");
         item(null, "Céfixime 200 mg", "Céfixime", null, "J01DD08");
