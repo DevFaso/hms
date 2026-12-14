@@ -95,18 +95,20 @@ describe('CashClosingComponent (QA D1059)', () => {
   });
 
   it('clearing the box while the till is already on today writes today back into the box', async () => {
-    const { fixture, el } = render(closing);
+    const { fixture, billing, el } = render(closing);
     fixture.detectChanges();
     await fixture.whenStable();
     const input = el.querySelector<HTMLInputElement>('input[data-date-field]')!;
     const shown = input.value;
     expect(shown).not.toBe('');
+    const before = billing.getCashClosing.calls.count();
     input.value = '';
     input.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     await fixture.whenStable();
     expect(fixture.componentInstance.date()).toBe(fixture.componentInstance.maxDate);
     expect(input.value).toBe(shown);
+    expect(billing.getCashClosing.calls.count()).toBe(before + 1);
   });
 
   it('totals per till and method, lists every payment, and keeps a reversed one out of the total', () => {

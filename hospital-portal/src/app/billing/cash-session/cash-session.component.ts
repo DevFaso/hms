@@ -133,7 +133,8 @@ export class CashSessionComponent {
     this.date.set(day);
     // Clearing while the box is already on that day leaves the model unchanged, so the box would
     // stay empty: write the day back into the field itself.
-    if (!value) this.dayField()?.control.setValue(day, { emitEvent: false });
+    if (!value)
+      this.dayField()?.control.setValue(day, { emitEvent: false, emitViewToModelChange: false });
     this.load();
   }
 
