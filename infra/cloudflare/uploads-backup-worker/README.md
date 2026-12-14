@@ -5,6 +5,10 @@ bucket (90-day bucket lock) within seconds, from R2 event notifications.
 The GitHub job `.github/workflows/uploads-backup-copy.yml` stays as the daily
 safety net and the full check (`docs/runbooks/disaster-recovery.md` § 4.1).
 
+- **Two paths, one code base.** The **hourly Cron Trigger** (`17 * * * *`) is the
+  free-plan path: it lists both buckets and copies whatever the backup lacks
+  (RPO <= 1 h, no Workers Paid needed). The **event notification + queue** is
+  optional and gives seconds; buy Workers Paid only if that matters.
 - **No access keys.** Both buckets are Worker bindings.
 - **Never deletes, never overwrites.** An object already in the backup is
   skipped; different content under an existing key is counted as `changed`,
@@ -12,7 +16,29 @@ safety net and the full check (`docs/runbooks/disaster-recovery.md` § 4.1).
 - **No object key in any log.** Keys can carry a patient's words; the Worker
   logs counts only.
 
-## Set up (Cloudflare dashboard, once)
+## Free plan: hourly cron (the path in use)
+
+Dashboard steps to deploy this code (Workers & Pages):
+
+1. **Workers & Pages** -> `uploads-backup-worker` -> **Edit code** -> replace
+   with the whole of `src/index.js` -> **Deploy**.
+2. **Settings** -> **Triggers** -> **Cron Triggers** -> **Add** -> `17 * * * *`.
+3. Verify: **Logs** (observability on) shows `uploads-backup-sweep {...}` once
+   an hour; or upload a test file on dev and see `copied` >= 1 in the next
+   run, then the object in the backup bucket within the hour.
+
+Designed for the free-plan limits: 50 subrequests per invocation (the sweep
+spends at most 45: one per list page of up to 1000 keys per bucket, two per
+copy: read source, write backup) and 10 ms CPU (bodies are streamed, not read).
+It keeps no state: a run that stops on its budget (`stoppedOnBudget: 1`) is
+resumed by the next hour, because what it copied is no longer missing. Roughly
+20 new objects per hour fit when the buckets are small; a larger backlog
+drains over several hours, and the GitHub copy job stays the full check. The
+scan restarts from the first key each run, so with tens of thousands of
+objects the queue path (Workers Paid) or a higher `CRON_MAX_OPERATIONS`
+variable (paid plans allow 1000) is advised.
+
+## Set up the event notification (optional, Workers Paid; seconds instead of an hour)
 
 1. **Queues** → create `uploads-backup-events` and `uploads-backup-dlq`.
 2. **R2** → the uploads bucket → Settings → **Event notifications** → add:
@@ -40,6 +66,10 @@ npm test
 ```
 
 ## Operate
+
+The sweep line `uploads-backup-sweep` carries `scanned`, `copied`, `present`,
+`changed` (different size under the same key: logged, never overwritten),
+`failed`, `stoppedOnBudget`.
 
 Counts in each batch line: `copied`, `present` (already backed up, same MD5),
 `changed`, `unverified` (same size but no MD5 to compare: multipart uploads),

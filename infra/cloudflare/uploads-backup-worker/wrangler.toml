@@ -22,5 +22,9 @@ max_retries = 10
 retry_delay = 60
 dead_letter_queue = "uploads-backup-dlq"
 
+# Free-plan path: an hourly sweep copies whatever the backup lacks (RPO <= 1 h).
+[triggers]
+crons = ["17 * * * *"]
+
 [observability]
 enabled = true
