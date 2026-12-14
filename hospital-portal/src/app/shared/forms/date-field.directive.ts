@@ -198,6 +198,19 @@ export class DateFieldDirective implements ControlValueAccessor, Validator, OnDe
 
   private readonly releaseGuard = holdDateSubmitGuard();
 
+  constructor() {
+    // A native (change) handler (a filter that reloads on blur) must not run for a draft that is
+    // incomplete or impossible: it would reload for the last valid period. Captured at the field
+    // itself, ahead of the template's own listeners.
+    this.host.nativeElement.addEventListener(
+      'change',
+      (event) => {
+        if (this.problem()) event.stopImmediatePropagation();
+      },
+      true,
+    );
+  }
+
   ngOnDestroy(): void {
     this.releaseGuard();
     this.message()?.remove();

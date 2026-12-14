@@ -307,6 +307,8 @@ button {
 .invalid-field-msg {
   display: block;
   margin-top: 4px;
+  /* Room before whatever follows (the next label sat ~4px under it). */
+  margin-bottom: 8px;
   color: #b42318;
   font-size: 0.8rem;
 }

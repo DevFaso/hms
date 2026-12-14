@@ -284,4 +284,17 @@ describe('DateFieldDirective (QA DT1)', () => {
     expect(fixture.componentInstance.day).toBe('2026-12-14');
     expect(fixture.componentInstance.model.errors?.['date']).toBeTrue();
   });
+
+  it('a native change handler does not fire for an invalid or incomplete draft, once for a valid one', async () => {
+    let fired = 0;
+    input.addEventListener('change', () => fired++);
+    for (const draft of ['31/0', '31/02/2027', '14/12/20266']) {
+      await type(draft);
+      input.dispatchEvent(new Event('change'));
+    }
+    expect(fired).toBe(0);
+    await type('14/12/2026');
+    input.dispatchEvent(new Event('change'));
+    expect(fired).toBe(1);
+  });
 });
