@@ -190,7 +190,7 @@
         <label for="dob">{{ 'PATIENTS.DOB' | translate }} *</label>
         <input
           id="dob"
-          type="date"
+          appDateField
           [(ngModel)]="form.dateOfBirth"
           name="dateOfBirth"
           required

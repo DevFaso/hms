@@ -209,7 +209,7 @@
             required
             id="rc-due"
             class="form-input"
-            type="date"
+            appDateField
             [attr.min]="today()"
             [ngModel]="dueDate()"
             (ngModelChange)="dueDate.set($event)"

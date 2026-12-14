@@ -531,7 +531,7 @@
             <input
               id="pl-effective-from"
               name="effectiveFrom"
-              type="date"
+              appDateField
               required
               [min]="today"
               [ngModel]="itemForm.effectiveFrom"
@@ -629,7 +629,7 @@
           <input
             id="pp-effective-from"
             name="effectiveFrom"
-            type="date"
+            appDateField
             required
             [min]="today"
             [ngModel]="priceForm.effectiveFrom"

@@ -493,7 +493,7 @@
             <input
               id="us-date"
               data-server-field="scheduledDate"
-              type="date"
+              appDateField
               [min]="orderDateMin()"
               [(ngModel)]="orderForm.scheduledDate"
             />
@@ -595,7 +595,7 @@
               required
               id="rep-date"
               data-server-field="scanDate"
-              type="date"
+              appDateField
               [(ngModel)]="reportForm.scanDate"
             />
           </div>

@@ -41,10 +41,12 @@ import { AuthorshipService } from '../shared/authorship.service';
 
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { ListEscapeDirective } from '../shared/a11y/list-escape.directive';
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
 @Component({
   selector: 'app-treatment-plans',
   standalone: true,
   imports: [
+    DateFieldDirective,
     DateTimePipe,
     ListEscapeDirective,
     SubmitGuardDirective,

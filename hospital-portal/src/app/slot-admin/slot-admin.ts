@@ -36,6 +36,7 @@ import { refuseFields } from '../shared/forms/invalid-fields';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { RangePagerComponent } from '../shared/range-pager/range-pager.component';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
 type AdminSection = 'visit-types' | 'templates' | 'slots';
 
 /** QA D1306 (round 28): the fields each form may refuse, so a fixed one loses its mark. */
@@ -71,6 +72,7 @@ export function templateStateKey(tpl: Pick<SessionTemplateResponse, 'active' | '
   selector: 'app-slot-admin',
   standalone: true,
   imports: [
+    DateFieldDirective,
     DateTimePipe,
     SubmitGuardDirective,
     ModalDialogDirective,

@@ -320,7 +320,7 @@
             <label for="reschedDate">{{ 'APPOINTMENTS.NEW_DATE' | translate }} *</label>
             <input
               id="reschedDate"
-              type="date"
+              appDateField
               [(ngModel)]="rescheduleDate"
               (ngModelChange)="checkRescheduleSlot()"
               name="reschedDate"

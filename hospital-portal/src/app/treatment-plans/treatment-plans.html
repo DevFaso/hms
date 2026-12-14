@@ -520,11 +520,11 @@
         <div class="form-row">
           <div class="field">
             <label for="tp-startDate">{{ 'TREATMENT.START_DATE' | translate }}</label>
-            <input id="tp-startDate" type="date" [(ngModel)]="form.timelineStartDate" />
+            <input id="tp-startDate" appDateField [(ngModel)]="form.timelineStartDate" />
           </div>
           <div class="field">
             <label for="tp-reviewDate">{{ 'TREATMENT.REVIEW_DATE' | translate }}</label>
-            <input id="tp-reviewDate" type="date" [(ngModel)]="form.timelineReviewDate" />
+            <input id="tp-reviewDate" appDateField [(ngModel)]="form.timelineReviewDate" />
           </div>
         </div>
         <div class="form-row">

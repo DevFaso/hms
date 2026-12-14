@@ -38,6 +38,7 @@ import { ClockTimePipe } from '../shared/pipes/clock-time.pipe';
 
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { missingRequiredMessage } from '../shared/required-fields';
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
 /**
  * QA D1273 (round 26): the statuses a prenatal visit can be moved from — the
  * ones the server's state machine lets a reschedule leave
@@ -61,6 +62,7 @@ const REMINDABLE = new Set(['PENDING', 'SCHEDULED', 'CONFIRMED', 'RESCHEDULED'])
   selector: 'app-prenatal-tab',
   standalone: true,
   imports: [
+    DateFieldDirective,
     DateTimePipe,
     SubmitGuardDirective,
     ModalDialogDirective,

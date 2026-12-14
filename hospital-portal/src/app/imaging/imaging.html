@@ -197,7 +197,7 @@
         <label for="imaging-date-from">{{ 'IMAGING.DATE_FROM' | translate }}</label>
         <input
           id="imaging-date-from"
-          type="date"
+          appDateField
           [max]="dateTo || null"
           [(ngModel)]="dateFrom"
           (ngModelChange)="applyFilter()"
@@ -205,7 +205,7 @@
         <label for="imaging-date-to">{{ 'IMAGING.DATE_TO' | translate }}</label>
         <input
           id="imaging-date-to"
-          type="date"
+          appDateField
           [min]="dateFrom || null"
           [(ngModel)]="dateTo"
           (ngModelChange)="applyFilter()"
@@ -1962,7 +1962,7 @@
             <label for="img-scheduledDate">{{ 'IMAGING.SCHEDULED_DATE' | translate }}</label>
             <input
               id="img-scheduledDate"
-              type="date"
+              appDateField
               [min]="editing() ? null : today"
               [(ngModel)]="form.scheduledDate"
             />

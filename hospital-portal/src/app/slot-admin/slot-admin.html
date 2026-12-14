@@ -251,11 +251,11 @@
         <div class="generate-controls">
           <label for="gen-from"
             >{{ 'SLOT_ADMIN.FROM' | translate }}
-            <input id="gen-from" type="date" [(ngModel)]="genFrom" />
+            <input id="gen-from" appDateField [(ngModel)]="genFrom" />
           </label>
           <label for="gen-to"
             >{{ 'SLOT_ADMIN.TO' | translate }}
-            <input id="gen-to" type="date" [attr.min]="genFrom || null" [(ngModel)]="genTo" />
+            <input id="gen-to" appDateField [attr.min]="genFrom || null" [(ngModel)]="genTo" />
           </label>
           <button
             class="btn-primary"
@@ -303,11 +303,11 @@
         </label>
         <label for="slot-from"
           >{{ 'SLOT_ADMIN.FROM' | translate }}
-          <input id="slot-from" type="date" [(ngModel)]="slotFrom" />
+          <input id="slot-from" appDateField [(ngModel)]="slotFrom" />
         </label>
         <label for="slot-to"
           >{{ 'SLOT_ADMIN.TO' | translate }}
-          <input id="slot-to" type="date" [attr.min]="slotFrom || null" [(ngModel)]="slotTo" />
+          <input id="slot-to" appDateField [attr.min]="slotFrom || null" [(ngModel)]="slotTo" />
         </label>
         <button class="btn-secondary" (click)="searchSlots()" data-testid="slot-search">
           <span class="material-symbols-outlined">search</span>
@@ -611,7 +611,7 @@
               <input
                 required
                 id="tpl-effective-from"
-                type="date"
+                appDateField
                 [(ngModel)]="tplForm.effectiveFrom"
                 name="effectiveFrom"
               />
@@ -620,7 +620,7 @@
               >{{ 'SLOT_ADMIN.TPL_EFFECTIVE_TO' | translate }}
               <input
                 id="tpl-effective-to"
-                type="date"
+                appDateField
                 [(ngModel)]="tplForm.effectiveTo"
                 name="effectiveTo"
                 [min]="tplForm.effectiveFrom"

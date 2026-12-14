@@ -342,7 +342,7 @@
     <label class="field">
       <span>{{ 'PANEL.SINCE' | translate }}</span>
       <input
-        type="date"
+        appDateField
         name="panelAssignedOn"
         [ngModel]="formAssignedOn()"
         (ngModelChange)="formAssignedOn.set($event)"

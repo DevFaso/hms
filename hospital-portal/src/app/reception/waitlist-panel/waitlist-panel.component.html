@@ -282,7 +282,7 @@
           <input
             id="wl-from"
             class="form-input"
-            type="date"
+            appDateField
             [attr.max]="dateTo() || null"
             [ngModel]="dateFrom()"
             (ngModelChange)="dateFrom.set($event)"
@@ -293,7 +293,7 @@
           <input
             id="wl-to"
             class="form-input"
-            type="date"
+            appDateField
             [attr.min]="dateToMin()"
             [ngModel]="dateTo()"
             (ngModelChange)="dateTo.set($event)"

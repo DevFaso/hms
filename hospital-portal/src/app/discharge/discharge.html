@@ -272,13 +272,13 @@
         @if (summaryFilter() === 'range') {
           <div class="range-picker">
             <input
-              type="date"
+              appDateField
               [(ngModel)]="rangeStart"
               [attr.aria-label]="'DISCHARGE.START_DATE' | translate"
             />
             <span>—</span>
             <input
-              type="date"
+              appDateField
               [(ngModel)]="rangeEnd"
               [attr.min]="rangeStart || null"
               [attr.aria-label]="'DISCHARGE.END_DATE' | translate"
@@ -695,7 +695,12 @@
         <div class="form-row">
           <div class="field">
             <label for="summary-date">{{ 'DISCHARGE.DISCHARGE_DATE' | translate }} *</label>
-            <input required id="summary-date" type="date" [(ngModel)]="summaryForm.dischargeDate" />
+            <input
+              required
+              id="summary-date"
+              appDateField
+              [(ngModel)]="summaryForm.dischargeDate"
+            />
           </div>
           <div class="field">
             <label for="summary-disposition">{{ 'DISCHARGE.DISPOSITION' | translate }} *</label>
@@ -852,7 +857,7 @@
                 [(ngModel)]="t.testName"
               />
               <input
-                type="date"
+                appDateField
                 [(ngModel)]="t.expectedResultDate"
                 [attr.aria-label]="'DISCHARGE.EXPECTED_DATE' | translate"
               />
@@ -904,7 +909,7 @@
                 [(ngModel)]="f.providerName"
               />
               <input
-                type="date"
+                appDateField
                 [(ngModel)]="f.appointmentDate"
                 [attr.aria-label]="'DISCHARGE.FOLLOW_UP_DATE' | translate"
               />

@@ -91,8 +91,8 @@ describe('CostPanelComponent', () => {
       '[data-testid="cost-from"]',
     ) as HTMLInputElement;
     const to = fixture.nativeElement.querySelector('[data-testid="cost-to"]') as HTMLInputElement;
-    expect(from.value).toBe('2026-10-28');
-    expect(to.value).toBe('2026-11-27');
+    expect(from.value).toBe('28/10/2026');
+    expect(to.value).toBe('27/11/2026');
   });
 
   it('D4307: one total, the one the server computed', () => {

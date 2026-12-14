@@ -34,6 +34,7 @@ import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { ClockTimePipe } from '../../shared/pipes/clock-time.pipe';
 import { LiveRequiredMessage } from '../../shared/required-fields';
 
+import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 /** Sort key of a visit: its wire date and 24 h start time (QA D642). */
 function visitKey(a: PortalAppointment): string {
   return `${a.date ?? ''}T${a.rawStartTime ?? ''}`;
@@ -46,6 +47,7 @@ const RESCHEDULE_FIELD_IDS = ['reschedDate', 'reschedStart'];
   selector: 'app-my-appointments',
   standalone: true,
   imports: [
+    DateFieldDirective,
     DateTimePipe,
     PortalWriteDirective,
     ClockTimePipe,

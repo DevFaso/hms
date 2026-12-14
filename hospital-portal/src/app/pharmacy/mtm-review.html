@@ -95,7 +95,7 @@
             <label for="mtmFollowUp">{{ 'PHARMACY.MTM_FOLLOW_UP_DATE' | translate }}</label>
             <input
               id="mtmFollowUp"
-              type="date"
+              appDateField
               [min]="minFollowUp"
               [(ngModel)]="form.followUpDate"
               name="followUpDate"

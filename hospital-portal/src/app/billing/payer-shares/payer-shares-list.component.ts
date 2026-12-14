@@ -33,6 +33,7 @@ import { containsCardNumber } from '../../shared/mobile-money-operator';
 import { refuseFields } from '../../shared/forms/invalid-fields';
 import { ClaimsNavComponent } from '../insurer-claims/claims-nav.component';
 
+import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 /** The field id of a share's rejection reason. */
 export function payerShareReasonId(share: { id: string }): string {
   return `payer-share-list-reason-${share.id}`;
@@ -56,6 +57,7 @@ export function payerShareReasonId(share: { id: string }): string {
   selector: 'app-payer-shares-list',
   standalone: true,
   imports: [
+    DateFieldDirective,
     FormControlStyleDirective,
     CommonModule,
     FormsModule,

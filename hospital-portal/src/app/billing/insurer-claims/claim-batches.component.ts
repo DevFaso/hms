@@ -32,6 +32,7 @@ import { newPaymentRequestKey } from '../../shared/payment-request-key';
 import { localDateString } from '../../shared/date-utils';
 import { ClaimsNavComponent } from './claims-nav.component';
 
+import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 /** The first and last day of the month before {@code today}, as ISO dates: the usual claim period. */
 export function previousMonth(today: Date): { from: string; to: string } {
   const first = new Date(today.getFullYear(), today.getMonth() - 1, 1);
@@ -49,6 +50,7 @@ export function previousMonth(today: Date): { from: string; to: string } {
   selector: 'app-claim-batches',
   standalone: true,
   imports: [
+    DateFieldDirective,
     CommonModule,
     FormsModule,
     RouterLink,

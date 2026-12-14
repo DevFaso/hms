@@ -46,6 +46,7 @@ import { comboboxKey } from '../../shared/a11y/combobox-keys';
 import { ListEscapeDirective } from '../../shared/a11y/list-escape.directive';
 import { KeyLabelPipe } from '../../shared/pipes/key-label.pipe';
 import { DashPipe } from '../../shared/pipes/dash.pipe';
+import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 type WaitlistStatus = 'ALL' | 'WAITING' | 'OFFERED' | 'CLOSED';
 /** Every status a waitlist entry can hold (ReceptionServiceImpl WAITLIST_STATUS_*). */
 const WAITLIST_STATUSES: readonly Exclude<WaitlistStatus, 'ALL'>[] = [
@@ -63,6 +64,7 @@ const OFFER_SLOT_IDS = ['waitlist-offer-slots'];
   selector: 'app-waitlist-panel',
   standalone: true,
   imports: [
+    DateFieldDirective,
     DateTimePipe,
     DashPipe,
     KeyLabelPipe,

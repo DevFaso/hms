@@ -44,6 +44,7 @@ import { refusalReason } from '../shared/refusal-reason';
 import { AuthorshipService } from '../shared/authorship.service';
 
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
 type UltrasoundWorklist = 'all' | 'pending' | 'high-risk' | 'follow-up' | 'anomalies';
 
 /** The report form: the finding stays empty until the clinician picks one (QA D1150). */
@@ -287,6 +288,7 @@ export function noFetusContradictsObservation(
   selector: 'app-ultrasound-tab',
   standalone: true,
   imports: [
+    DateFieldDirective,
     DateTimePipe,
     RouterLink,
     InlineDiscardAskComponent,

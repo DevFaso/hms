@@ -274,7 +274,7 @@
               <label for="rxExpiry">{{ 'PHARMACY.EXPIRY_DATE' | translate }} *</label>
               <input
                 id="rxExpiry"
-                type="date"
+                appDateField
                 [(ngModel)]="receiptExpiryDate"
                 name="receiptExpiryDate"
                 required
@@ -746,7 +746,7 @@
       <input
         appFormControl
         id="txFilterFrom"
-        type="date"
+        appDateField
         name="txFilterFrom"
         [(ngModel)]="filterFrom"
       />
@@ -756,7 +756,7 @@
       <input
         appFormControl
         id="txFilterTo"
-        type="date"
+        appDateField
         name="txFilterTo"
         [attr.min]="filterFrom || null"
         [(ngModel)]="filterTo"

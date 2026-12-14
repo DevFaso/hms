@@ -19,7 +19,7 @@
         required
         id="pn-lmp"
         data-server-field="lastMenstrualPeriodDate"
-        type="date"
+        appDateField
         [max]="today"
         [(ngModel)]="lmpDate"
       />
@@ -242,7 +242,7 @@
               required
               id="pn-new-date"
               data-server-field="newAppointmentDate"
-              type="date"
+              appDateField
               [(ngModel)]="rescheduleDate"
             />
           </div>

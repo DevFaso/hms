@@ -365,7 +365,7 @@
     <label class="field">
       <span>{{ 'ROI.REQUESTED_ON' | translate }}</span>
       <input
-        type="date"
+        appDateField
         name="roiRequestedOn"
         [ngModel]="formRequestedOn()"
         (ngModelChange)="formRequestedOn.set($event)"

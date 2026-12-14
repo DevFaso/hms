@@ -36,6 +36,7 @@ import {
   CardSortComponent,
   CardSortDirection,
 } from '../shared/card-sort/card-sort.component';
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
 type SortField = 'patient' | 'doctor' | 'date' | 'status';
 type SortDir = 'asc' | 'desc';
 
@@ -43,6 +44,7 @@ type SortDir = 'asc' | 'desc';
   selector: 'app-appointment-list',
   standalone: true,
   imports: [
+    DateFieldDirective,
     DateTimePipe,
     ClockTimePipe,
     ServerTimePipe,

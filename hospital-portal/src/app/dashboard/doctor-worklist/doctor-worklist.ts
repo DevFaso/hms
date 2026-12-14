@@ -22,12 +22,22 @@ import { RoleContextService } from '../../core/role-context.service';
 import { UrgentAlertMarkComponent } from '../../shared/urgent-alerts/urgent-alert-mark.component';
 import { URGENT_ALERT_READER_ROLES } from '../../shared/urgent-alerts/urgent-alert-age';
 
+import { FormsModule } from '@angular/forms';
+import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 type WorklistTab = 'ALL' | 'WAITING' | 'IN_PROGRESS' | 'CONSULTS' | 'COMPLETED';
 
 @Component({
   selector: 'app-doctor-worklist',
   standalone: true,
-  imports: [CommonModule, RouterLink, TranslateModule, ElapsedPipe, UrgentAlertMarkComponent],
+  imports: [
+    FormsModule,
+    DateFieldDirective,
+    CommonModule,
+    RouterLink,
+    TranslateModule,
+    ElapsedPipe,
+    UrgentAlertMarkComponent,
+  ],
   templateUrl: './doctor-worklist.html',
   styleUrl: './doctor-worklist.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -66,6 +66,7 @@ import {
   SensitivityCategory,
   sensitivityLabelKey,
 } from '../../shared/sensitivity/sensitivity-category';
+import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 type ChartSection = 'allergies' | 'problems' | 'updates' | 'timeline' | 'labs';
 
 /** How many lab rows the section asks for; the backend caps `limit` at 100. */
@@ -82,6 +83,7 @@ const UNSCOPED_KEY = 'UNSCOPED';
   selector: 'app-patient-chart',
   standalone: true,
   imports: [
+    DateFieldDirective,
     FamilyReleaseComponent,
     SensitivitySelectComponent,
     DateTimePipe,

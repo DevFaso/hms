@@ -845,7 +845,7 @@
             <input
               id="history-lmp"
               data-server-field="lastMenstrualPeriod"
-              type="date"
+              appDateField
               [ngModel]="historyForm.menstrualHistory!.lastMenstrualPeriod"
               (ngModelChange)="onLmpChange($event)"
             />
@@ -855,7 +855,7 @@
             <input
               id="history-edd"
               data-server-field="estimatedDueDate"
-              type="date"
+              appDateField
               aria-describedby="history-ga"
               [(ngModel)]="historyForm.menstrualHistory!.estimatedDueDate"
             />

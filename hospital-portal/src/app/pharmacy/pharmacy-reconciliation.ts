@@ -30,6 +30,7 @@ import {
   PharmacyRefund,
 } from '../services/pharmacy-money.service';
 
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
 /** ISO date (YYYY-MM-DD) in the browser's calendar. */
 function localIsoDate(d: Date): string {
   const mm = String(d.getMonth() + 1).padStart(2, '0');
@@ -47,6 +48,7 @@ function localIsoDate(d: Date): string {
   selector: 'app-pharmacy-reconciliation',
   standalone: true,
   imports: [
+    DateFieldDirective,
     FormControlStyleDirective,
     CommonModule,
     FormsModule,

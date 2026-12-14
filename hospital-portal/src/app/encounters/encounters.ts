@@ -79,10 +79,12 @@ import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { SensitivitySelectComponent } from '../shared/sensitivity/sensitivity-select';
 import { SensitivityCategory, SensitivityTag } from '../shared/sensitivity/sensitivity-category';
 import { PatientSafetyHeaderComponent } from '../shared/patient-safety-header/patient-safety-header.component';
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
 @Component({
   selector: 'app-encounters',
   standalone: true,
   imports: [
+    DateFieldDirective,
     PatientSafetyHeaderComponent,
     SensitivitySelectComponent,
     NoteAddendaComponent,

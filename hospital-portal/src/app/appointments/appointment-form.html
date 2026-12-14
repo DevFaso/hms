@@ -23,7 +23,7 @@
               <label for="date">{{ 'APPOINTMENTS.APPOINTMENT_DATE' | translate }} *</label>
               <input
                 id="date"
-                type="date"
+                appDateField
                 [(ngModel)]="form.appointmentDate"
                 (ngModelChange)="checkSlot()"
                 name="appointmentDate"

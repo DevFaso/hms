@@ -62,7 +62,7 @@
       <input
         appFormControl
         id="mort-from"
-        type="date"
+        appDateField
         [(ngModel)]="from"
         (change)="loadRegister()"
       />
@@ -70,7 +70,7 @@
       <input
         appFormControl
         id="mort-to"
-        type="date"
+        appDateField
         [attr.min]="from || null"
         [(ngModel)]="to"
         (change)="loadRegister()"

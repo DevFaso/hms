@@ -22,6 +22,7 @@ import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { refusalReason } from '../../shared/refusal-reason';
 import { currentLocale } from '../../shared/i18n/app-locale';
 
+import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 interface WindowState {
   from: string;
   to: string;
@@ -41,6 +42,7 @@ interface WindowState {
   selector: 'app-cost-panel',
   standalone: true,
   imports: [
+    DateFieldDirective,
     DateTimePipe,
     FormControlStyleDirective,
     CommonModule,
@@ -69,7 +71,7 @@ interface WindowState {
             appFormControl
             id="cost-from"
             name="from"
-            type="date"
+            appDateField
             [(ngModel)]="window.from"
             data-testid="cost-from"
           />
@@ -80,7 +82,7 @@ interface WindowState {
             appFormControl
             id="cost-to"
             name="to"
-            type="date"
+            appDateField
             [attr.min]="window.from || null"
             [(ngModel)]="window.to"
             data-testid="cost-to"

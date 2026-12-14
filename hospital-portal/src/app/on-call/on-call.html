@@ -28,13 +28,13 @@
   <div class="filter-bar">
     <label for="oncall-from"
       >{{ 'ON_CALL.FROM' | translate }}
-      <input id="oncall-from" type="date" [(ngModel)]="filterFrom" (change)="load()" />
+      <input id="oncall-from" appDateField [(ngModel)]="filterFrom" (change)="load()" />
     </label>
     <label for="oncall-to"
       >{{ 'ON_CALL.TO' | translate }}
       <input
         id="oncall-to"
-        type="date"
+        appDateField
         [attr.min]="filterFrom || null"
         [(ngModel)]="filterTo"
         (change)="load()"

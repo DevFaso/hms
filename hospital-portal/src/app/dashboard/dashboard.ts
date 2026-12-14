@@ -111,7 +111,7 @@ import { ClockTimePipe } from '../shared/pipes/clock-time.pipe';
 import { MeasurePipe } from '../shared/pipes/measure.pipe';
 import { patientSearchState } from '../shared/patient-search-handoff';
 import { countLabOrdersIn, isOpenLabOrderState } from '../lab/shared/lab-order-state';
-import { inHospitalZone } from '../shared/hospital-clock';
+import { hospitalClock, inHospitalZone } from '../shared/hospital-clock';
 // ── Local interfaces ────────────────────────────────────────────────────────
 
 interface QuickAction {
@@ -609,8 +609,9 @@ export class DashboardComponent implements OnInit, OnDestroy {
   );
 
   scheduleSlots = computed<ScheduleSlot[]>(() => {
-    const now = new Date();
-    const nowMins = now.getHours() * 60 + now.getMinutes();
+    // r100: the slots are the hospital's wall times, so "now" is the hospital's clock too.
+    const now = hospitalClock();
+    const nowMins = now.hour * 60 + now.minute;
     return this.todayAppointments().map((appt) => {
       const [h, m] = appt.startTime.split(':').map(Number);
       const slotMins = h * 60 + (m || 0);
@@ -2659,7 +2660,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   // ────────────────────────────────────────────────────────────
 
   private initGreeting(): void {
-    const h = new Date().getHours();
+    const h = hospitalClock().hour;
     if (h < 12) this.greeting.set(this.t('DASHBOARD.GREETING_MORNING'));
     else if (h < 17) this.greeting.set(this.t('DASHBOARD.GREETING_AFTERNOON'));
     else this.greeting.set(this.t('DASHBOARD.GREETING_EVENING'));

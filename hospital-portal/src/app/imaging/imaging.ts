@@ -77,6 +77,7 @@ import {
 } from '../services/imaging-catalogue.service';
 import { catchError, forkJoin, map, of, Subscription } from 'rxjs';
 
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
 /** The cancellation reason's field (QA D1098), marked when it is refused. */
 const CANCEL_REASON_ID = 'imaging-cancel-reason';
 
@@ -223,6 +224,7 @@ const ORDER_FIELD_LABELS: Readonly<Record<string, string>> = {
   selector: 'app-imaging',
   standalone: true,
   imports: [
+    DateFieldDirective,
     FormControlStyleDirective,
     DateTimePipe,
     SubmitGuardDirective,

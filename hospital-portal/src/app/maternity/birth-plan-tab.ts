@@ -24,12 +24,14 @@ import { refusalReason } from '../shared/refusal-reason';
 import { ReasonDialogComponent } from '../shared/reason-dialog/reason-dialog.component';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { missingRequiredMessage } from '../shared/required-fields';
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
 type BirthPlanFilter = 'all' | 'pending-review' | 'reviewed';
 
 @Component({
   selector: 'app-birth-plan-tab',
   standalone: true,
   imports: [
+    DateFieldDirective,
     DateTimePipe,
     ReasonDialogComponent,
     SubmitGuardDirective,

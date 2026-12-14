@@ -36,10 +36,12 @@ import { refuseFields } from '../shared/forms/invalid-fields';
 import { missingRequiredMessage } from '../shared/required-fields';
 import { refusalReason, refusedFieldReasons } from '../shared/refusal-reason';
 import { ListEscapeDirective } from '../shared/a11y/list-escape.directive';
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
 @Component({
   selector: 'app-scheduling',
   standalone: true,
   imports: [
+    DateFieldDirective,
     ListEscapeDirective,
     SubmitGuardDirective,
     CommonModule,

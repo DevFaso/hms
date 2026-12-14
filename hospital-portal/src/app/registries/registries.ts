@@ -33,6 +33,7 @@ import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { joinReasons, missingRequiredMessage } from '../shared/required-fields';
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
 type StatusFilter = 'ALL' | ProgramEnrollmentStatus;
 
 interface RegistryLoad {
@@ -60,6 +61,7 @@ interface RegistryLoad {
   selector: 'app-registries',
   standalone: true,
   imports: [
+    DateFieldDirective,
     DateTimePipe,
     FormControlStyleDirective,
     SubmitGuardDirective,

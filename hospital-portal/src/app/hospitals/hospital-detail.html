@@ -226,7 +226,7 @@
             <label class="field">
               <span>{{ 'HOSPITAL_LIFECYCLE.DIALOG.SCHEDULED_FOR' | translate }}</span>
               <input
-                type="date"
+                appDateField
                 [min]="minPurgeDate"
                 [ngModel]="state.scheduledFor"
                 (ngModelChange)="patchDialog('scheduledFor', $event)"

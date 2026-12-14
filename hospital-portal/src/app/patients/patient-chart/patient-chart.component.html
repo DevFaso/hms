@@ -815,7 +815,7 @@
           </div>
           <div class="field">
             <label for="allergy-onset">{{ 'CHART.ONSET' | translate }}</label>
-            <input id="allergy-onset" type="date" [(ngModel)]="allergyForm.onsetDate" />
+            <input id="allergy-onset" appDateField [(ngModel)]="allergyForm.onsetDate" />
           </div>
         </div>
         <div class="field">
@@ -975,7 +975,7 @@
           </div>
           <div class="field">
             <label for="problem-onset">{{ 'CHART.ONSET' | translate }}</label>
-            <input id="problem-onset" type="date" [(ngModel)]="problemForm.onsetDate" />
+            <input id="problem-onset" appDateField [(ngModel)]="problemForm.onsetDate" />
           </div>
         </div>
         <div class="field">

@@ -17,6 +17,7 @@ import { ToastService } from '../../core/toast.service';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { ModalDialogDirective } from '../../shared/a11y/modal-dialog.directive';
 
+import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 /** The subset of a licence alert this dialog needs. */
 export interface CredentialRenewalTarget {
   staffId: string;
@@ -42,6 +43,7 @@ export interface CredentialRenewalTarget {
   selector: 'app-credential-renewal',
   standalone: true,
   imports: [
+    DateFieldDirective,
     DateTimePipe,
     ModalDialogDirective,
     ServerTimePipe,

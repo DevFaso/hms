@@ -5,6 +5,7 @@ import { TranslateModule } from '@ngx-translate/core';
 import { FacilityType, ProviderEvidence } from '../../../services/provider.model';
 import { PhoneFieldDirective } from '../../../shared/forms/phone-field.directive';
 
+import { DateFieldDirective } from '../../../shared/forms/date-field.directive';
 /** The text fields of the business identity layer (the address is edited on its own). */
 export type BusinessField =
   | 'legalName'
@@ -43,7 +44,7 @@ export type ProfessionalField =
 @Component({
   selector: 'app-provider-evidence-form',
   standalone: true,
-  imports: [PhoneFieldDirective, FormsModule, TranslateModule],
+  imports: [DateFieldDirective, PhoneFieldDirective, FormsModule, TranslateModule],
   templateUrl: './provider-evidence-form.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './provider-evidence-form.scss',

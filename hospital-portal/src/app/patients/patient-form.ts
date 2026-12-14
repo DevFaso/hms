@@ -56,6 +56,7 @@ import { NationalUniqueIdEditorComponent } from './national-unique-id-editor.com
 import { NationalUniqueIdChange } from './national-unique-id';
 import { ExistingAccountLinkComponent } from './existing-account-link/existing-account-link.component';
 
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
 /**
  * QA D1118: the card names what the match is really on. A record found by the
  * same name and date of birth (matchedOn IDENTITY) was described as "a record
@@ -91,6 +92,7 @@ export function matchBasisSuffix(matches: readonly Pick<RegistrationMatch, 'matc
   selector: 'app-patient-form',
   standalone: true,
   imports: [
+    DateFieldDirective,
     DateTimePipe,
     NationalUniqueIdEditorComponent,
     ExistingAccountLinkComponent,

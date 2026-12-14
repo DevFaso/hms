@@ -38,6 +38,7 @@ import { KeyLabelPipe } from '../../shared/pipes/key-label.pipe';
 import { DashPipe } from '../../shared/pipes/dash.pipe';
 import { missingRequiredMessage } from '../../shared/required-fields';
 
+import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 /** QA D1425: the vaccination form's fields checked before sending. */
 const IMMUNIZATION_CHECKED_IDS = ['im-display', 'im-date', 'im-dose', 'im-total', 'im-next-due'];
 
@@ -79,6 +80,7 @@ type FamilyFilter = 'all' | 'genetic' | 'screening-needed';
   selector: 'app-medical-history-tab',
   standalone: true,
   imports: [
+    DateFieldDirective,
     DateTimePipe,
     DashPipe,
     KeyLabelPipe,

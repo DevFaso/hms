@@ -248,7 +248,7 @@
       <label class="date-filter">
         <span>{{ 'BILLING.FROM_DATE' | translate }}</span>
         <input
-          type="date"
+          appDateField
           [ngModel]="filterFromDate()"
           (ngModelChange)="filterFromDate.set($event)"
         />
@@ -256,7 +256,7 @@
       <label class="date-filter">
         <span>{{ 'BILLING.TO_DATE' | translate }}</span>
         <input
-          type="date"
+          appDateField
           [attr.min]="filterFromDate() || null"
           [ngModel]="filterToDate()"
           (ngModelChange)="filterToDate.set($event)"
@@ -1449,7 +1449,7 @@
             <label for="bill-invoiceDate">{{ 'BILLING.INVOICE_DATE' | translate }} *</label>
             <input
               id="bill-invoiceDate"
-              type="date"
+              appDateField
               [(ngModel)]="form.invoiceDate"
               [max]="maxInvoiceDate()"
               [disabled]="issuedContentLocked()"
@@ -1460,7 +1460,7 @@
             <label for="bill-dueDate">{{ 'BILLING.DUE_DATE' | translate }} *</label>
             <input
               id="bill-dueDate"
-              type="date"
+              appDateField
               [(ngModel)]="form.dueDate"
               [min]="form.invoiceDate"
               [disabled]="issuedContentLocked()"

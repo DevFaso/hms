@@ -54,7 +54,7 @@
         <input
           appFormControl
           id="consumptionFrom"
-          type="date"
+          appDateField
           name="consumptionFrom"
           [max]="to"
           [(ngModel)]="from"
@@ -66,7 +66,7 @@
         <input
           appFormControl
           id="consumptionTo"
-          type="date"
+          appDateField
           name="consumptionTo"
           [min]="from"
           [(ngModel)]="to"

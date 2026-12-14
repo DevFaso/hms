@@ -65,6 +65,7 @@ import {
 } from '../shared/midwife-beds';
 import { RuleStatusComponent } from '../shared/rule-status/rule-status.component';
 
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
 /** The bed-release reason's field (QA D1100), marked when it is refused. */
 const UNASSIGN_REASON_ID = 'admission-unassign-bed-reason';
 /** QA D1381: the stay's cancellation reason (server key `reason`). */
@@ -92,6 +93,7 @@ const OPEN_STATUSES: ReadonlySet<string> = new Set([
   selector: 'app-admissions',
   standalone: true,
   imports: [
+    DateFieldDirective,
     DateTimePipe,
     RuleStatusComponent,
     ListEscapeDirective,

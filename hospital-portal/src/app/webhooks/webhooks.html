@@ -331,7 +331,7 @@
     <label class="field">
       <span>{{ 'WEBHOOKS.EXPIRES' | translate }}</span>
       <input
-        type="date"
+        appDateField
         name="keyExpiresOn"
         [ngModel]="formKeyExpiresOn()"
         (ngModelChange)="formKeyExpiresOn.set($event)"

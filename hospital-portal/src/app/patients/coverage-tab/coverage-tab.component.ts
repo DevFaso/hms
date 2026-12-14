@@ -44,6 +44,7 @@ import { ReasonDialogComponent } from '../../shared/reason-dialog/reason-dialog.
 import { focusWhenRendered } from '../../shared/a11y/focus-when-rendered';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { missingRequiredMessage } from '../../shared/required-fields';
+import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 /**
  * Coverage tab on patient detail (Phase 3 task 17): insurance policies and
  * hospital registrations for one patient. Insurance roles are HOSPITAL_ADMIN/
@@ -56,6 +57,7 @@ import { missingRequiredMessage } from '../../shared/required-fields';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    DateFieldDirective,
     DateTimePipe,
     PhoneFieldDirective,
     SubmitGuardDirective,

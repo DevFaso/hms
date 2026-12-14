@@ -35,6 +35,7 @@ import { refusalReason } from '../../shared/refusal-reason';
 import { saveResponse } from '../../shared/download-file';
 import { FieldRefusal, refuseFields } from '../../shared/forms/invalid-fields';
 
+import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 /** Today in the browser's calendar, as YYYY-MM-DD. */
 export function cashDay(): string {
   const d = new Date();
@@ -62,6 +63,7 @@ interface Typed {
   selector: 'app-cash-session',
   standalone: true,
   imports: [
+    DateFieldDirective,
     FormControlStyleDirective,
     CommonModule,
     FormsModule,

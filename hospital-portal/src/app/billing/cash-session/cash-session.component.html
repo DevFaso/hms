@@ -6,7 +6,7 @@
       <input
         id="cash-session-date"
         class="cash-session-day__input"
-        type="date"
+        appDateField
         [max]="maxDate"
         [ngModel]="date()"
         (ngModelChange)="pick($event)"

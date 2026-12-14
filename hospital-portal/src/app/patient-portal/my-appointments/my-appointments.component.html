@@ -171,7 +171,7 @@
                 >
                 <input
                   required
-                  type="date"
+                  appDateField
                   id="apptDate"
                   [(ngModel)]="selectedDate"
                   (ngModelChange)="loadSlots()"
@@ -629,7 +629,7 @@
               >
               <input
                 required
-                type="date"
+                appDateField
                 id="reschedDate"
                 [(ngModel)]="rescheduleDate"
                 (ngModelChange)="onRescheduleDateChange()"

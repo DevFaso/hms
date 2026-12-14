@@ -70,10 +70,12 @@ const RESCHEDULE_FIELDS = ['reschedDate', 'reschedStart'];
 
 import { CheckinDialogComponent } from '../reception/checkin-dialog/checkin-dialog.component';
 import type { ReceptionQueueItem } from '../reception/reception.service';
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
 @Component({
   selector: 'app-appointment-detail',
   standalone: true,
   imports: [
+    DateFieldDirective,
     CheckinDialogComponent,
     DateTimePipe,
     SubmitGuardDirective,

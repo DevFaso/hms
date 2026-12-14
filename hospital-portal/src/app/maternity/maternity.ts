@@ -69,6 +69,7 @@ import { focusWhenRendered } from '../shared/a11y/focus-when-rendered';
 import { refuseFields } from '../shared/forms/invalid-fields';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { missingRequiredMessage } from '../shared/required-fields';
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
 /** The history form's fields the server names under `fieldErrors`. */
 const HISTORY_LABELS: Record<string, string> = {
   recordedDate: 'MATERNITY.RECORDED',
@@ -180,6 +181,7 @@ type MaternityTab =
   selector: 'app-maternity',
   standalone: true,
   imports: [
+    DateFieldDirective,
     ElapsedPipe,
     DateTimePipe,
     InlineDiscardAskComponent,

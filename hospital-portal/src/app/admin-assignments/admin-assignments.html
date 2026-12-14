@@ -325,7 +325,7 @@
         <label class="form-field">
           <span>{{ 'ASSIGN_ADMIN.START_DATE' | translate }}</span>
           <input
-            type="date"
+            appDateField
             [ngModel]="formStartDate()"
             (ngModelChange)="formStartDate.set($event)"
           />
@@ -425,7 +425,7 @@
           <label class="form-field">
             <span>{{ 'ASSIGN_ADMIN.START_DATE' | translate }}</span>
             <input
-              type="date"
+              appDateField
               [ngModel]="formStartDate()"
               (ngModelChange)="formStartDate.set($event)"
             />

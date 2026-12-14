@@ -27,6 +27,7 @@ import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive'
 import { blankFields, refuseFields } from '../../shared/forms/invalid-fields';
 import { PortalRights, minorNoticeKey } from '../minor-rights';
 
+import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 /** QA D1281: the grant form's required fields, in reading order. */
 const GRANT_USERNAME_ID = 'family-proxy-username';
 const GRANT_RELATIONSHIP_ID = 'family-relationship';
@@ -42,6 +43,7 @@ const GUARDIAN_RELATIONSHIPS: ReadonlySet<string> = new Set(['PARENT', 'LEGAL_GU
   selector: 'app-my-family-access',
   standalone: true,
   imports: [
+    DateFieldDirective,
     ConfirmDialogComponent,
     SubmitGuardDirective,
     ServerTimePipe,

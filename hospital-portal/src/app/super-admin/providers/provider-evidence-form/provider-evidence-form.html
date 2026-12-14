@@ -50,7 +50,7 @@
       >
       <input
         [id]="id('b-startedOn')"
-        type="date"
+        appDateField
         required
         [ngModel]="evidence().business.startedOn"
         (ngModelChange)="setBusiness('startedOn', $event)"
@@ -303,7 +303,7 @@
       <label [for]="id('p-licenceIssuedOn')">{{ 'PROVIDER.EVIDENCE.ISSUED_ON' | translate }}</label>
       <input
         [id]="id('p-licenceIssuedOn')"
-        type="date"
+        appDateField
         [ngModel]="evidence().professional.licenceIssuedOn"
         (ngModelChange)="setProfessional('licenceIssuedOn', $event)"
       />
@@ -314,7 +314,7 @@
       }}</label>
       <input
         [id]="id('p-licenceExpiresOn')"
-        type="date"
+        appDateField
         [ngModel]="evidence().professional.licenceExpiresOn"
         (ngModelChange)="setProfessional('licenceExpiresOn', $event)"
       />

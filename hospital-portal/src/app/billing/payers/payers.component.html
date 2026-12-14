@@ -572,7 +572,7 @@
           <input
             id="pp-from"
             name="effectiveFrom"
-            type="date"
+            appDateField
             required
             [min]="today"
             [ngModel]="planForm.effectiveFrom"
@@ -584,7 +584,7 @@
           <input
             id="pp-to"
             name="effectiveTo"
-            type="date"
+            appDateField
             [attr.min]="planForm.effectiveFrom || null"
             [(ngModel)]="planForm.effectiveTo"
           />
@@ -681,7 +681,7 @@
           <input
             id="pt-from"
             name="effectiveFrom"
-            type="date"
+            appDateField
             required
             [min]="today"
             [ngModel]="termsForm.effectiveFrom"
@@ -861,7 +861,7 @@
           <input
             id="pr-from"
             name="effectiveFrom"
-            type="date"
+            appDateField
             required
             [min]="today"
             [ngModel]="ruleForm.effectiveFrom"

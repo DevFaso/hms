@@ -31,6 +31,7 @@ import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { ModalDialogDirective } from '../../shared/a11y/modal-dialog.directive';
 import { ReasonDialogComponent } from '../../shared/reason-dialog/reason-dialog.component';
 
+import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 /**
  * Advance-directives tab on the patient chart (P2 #13).
  *
@@ -85,6 +86,7 @@ const DIRECTIVE_LABEL_KEYS: Readonly<Record<string, string>> = {
   selector: 'app-advance-directives-tab',
   standalone: true,
   imports: [
+    DateFieldDirective,
     DateTimePipe,
     SubmitGuardDirective,
     ModalDialogDirective,

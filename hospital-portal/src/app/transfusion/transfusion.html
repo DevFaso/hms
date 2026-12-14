@@ -1289,14 +1289,14 @@
               <label for="u-collected">{{ 'TRANSFUSION.COLLECTED_ON' | translate }}</label>
               <input
                 id="u-collected"
-                type="date"
+                appDateField
                 [max]="maxCollectedOn"
                 [(ngModel)]="unitForm.collectedOn"
               />
             </div>
             <div class="field">
               <label for="u-expires">{{ 'TRANSFUSION.EXPIRES' | translate }} *</label>
-              <input required id="u-expires" type="date" [(ngModel)]="unitForm.expiresOn" />
+              <input required id="u-expires" appDateField [(ngModel)]="unitForm.expiresOn" />
             </div>
           </div>
           <div class="field">

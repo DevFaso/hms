@@ -772,7 +772,7 @@
               required
               id="im-date"
               data-server-field="administrationDate"
-              type="date"
+              appDateField
               [max]="immunizationDateMax()"
               [ngModel]="immunizationForm.administrationDate"
               (ngModelChange)="onImmunizationDateChange($event)"
@@ -853,7 +853,7 @@
           <input
             id="im-next-due"
             data-server-field="nextDoseDueDate"
-            type="date"
+            appDateField
             [(ngModel)]="immunizationForm.nextDoseDueDate"
           />
         </div>

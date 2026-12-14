@@ -249,7 +249,7 @@
         }}</label>
         <input
           appFormControl
-          type="date"
+          appDateField
           id="receivables-from"
           name="fromDate"
           [ngModel]="fromDate()"
@@ -260,7 +260,7 @@
         <label for="receivables-to">{{ 'INSURER_CLAIMS.RECEIVABLES.SENT_TO' | translate }}</label>
         <input
           appFormControl
-          type="date"
+          appDateField
           id="receivables-to"
           name="toDate"
           [attr.min]="fromDate() || null"

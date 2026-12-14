@@ -1041,7 +1041,7 @@
         <div class="form-row">
           <div class="field">
             <label for="enc-date">{{ 'ENCOUNTERS.DATE' | translate }} *</label>
-            <input id="enc-date" type="date" [(ngModel)]="form.encounterDate" required />
+            <input id="enc-date" appDateField [(ngModel)]="form.encounterDate" required />
           </div>
           <div class="field">
             <!--

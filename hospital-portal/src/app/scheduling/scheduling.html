@@ -502,7 +502,7 @@
             required
             id="bulk-startDate"
             class="form-input"
-            type="date"
+            appDateField
             [(ngModel)]="bulk.startDate"
           />
         </div>
@@ -516,7 +516,7 @@
               required
               id="bulk-endDate"
               class="form-input"
-              type="date"
+              appDateField
               [attr.min]="bulk.startDate || null"
               [(ngModel)]="bulk.endDate"
             />

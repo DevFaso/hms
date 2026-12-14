@@ -39,6 +39,7 @@ import { saveBlob } from '../shared/download-file';
 import { blobRefusalReason } from '../shared/blob-refusal';
 
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
 type WorklistStatus = RoiRequestStatus | 'ALL';
 type DecisionKind = 'fulfil' | 'deny' | 'cancel';
 
@@ -59,6 +60,7 @@ type DecisionKind = 'fulfil' | 'deny' | 'cancel';
   selector: 'app-roi',
   standalone: true,
   imports: [
+    DateFieldDirective,
     DateTimePipe,
     SubmitGuardDirective,
     ServerTimePipe,

@@ -12,7 +12,7 @@
       <input
         appFormControl
         id="cash-supervisor-date"
-        type="date"
+        appDateField
         [max]="maxDate"
         [ngModel]="date()"
         (ngModelChange)="pick($event)"
