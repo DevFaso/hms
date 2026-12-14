@@ -365,6 +365,89 @@ class KeycloakHospitalContextFilterTest {
         assertThat(run(new MockHttpServletRequest(), new MockHttpServletResponse())).isNotNull();
     }
 
+    // ── A refused token still signs out, and is told which sign-in to repeat ──
+
+    private static MockHttpServletRequest request(String method, String uri) {
+        MockHttpServletRequest request = new MockHttpServletRequest(method, uri);
+        request.setContextPath("/api");
+        return request;
+    }
+
+    /** What the chain saw: whether it ran, and with which authentication. */
+    private boolean[] runAnonymously(MockHttpServletRequest request, MockHttpServletResponse response)
+            throws Exception {
+        boolean[] ranWithoutIdentity = {false, false};
+        filter.doFilter(request, response, (req, resp) -> {
+            ranWithoutIdentity[0] = true;
+            ranWithoutIdentity[1] = SecurityContextHolder.getContext().getAuthentication() == null
+                && HospitalContextHolder.getContext().isEmpty();
+        });
+        return ranWithoutIdentity;
+    }
+
+    @Test
+    @DisplayName("a token without the required second factor still reaches the sign-out, with its identity dropped")
+    void aTokenWithoutTheSecondFactorStillSignsOut() throws Exception {
+        holds(assignment(HOSPITAL_A, "ROLE_HOSPITAL_ADMIN"));
+        hospitalAdministratorsNeedASecondFactor();
+        signInWithAmr(List.of("pwd"), "ROLE_HOSPITAL_ADMIN");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        boolean[] chain = runAnonymously(request("POST", "/api/auth/logout"), response);
+
+        assertThat(chain[0]).as("the sign-out is answered").isTrue();
+        assertThat(chain[1]).as("without the token's identity or scope").isTrue();
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+    }
+
+    @Test
+    @DisplayName("nothing else is open to it: the bootstrap, MFA enrolment and any other method on the sign-out path get the challenge")
+    void aTokenWithoutTheSecondFactorReachesNothingElse() throws Exception {
+        holds(assignment(HOSPITAL_A, "ROLE_HOSPITAL_ADMIN"));
+        hospitalAdministratorsNeedASecondFactor();
+        for (MockHttpServletRequest refused : List.of(
+                request("GET", "/api/auth/session/bootstrap"),
+                request("POST", "/api/auth/mfa/enroll"),
+                request("GET", "/api/auth/logout"),
+                request("POST", "/api/auth/logout/all"),
+                request("GET", "/api/patients"))) {
+            signInWithAmr(List.of("pwd"), "ROLE_HOSPITAL_ADMIN");
+            FilterChain chain = mock(FilterChain.class);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+
+            filter.doFilter(refused, response, chain);
+
+            assertThat(response.getStatus()).as(refused.getMethod() + " " + refused.getRequestURI())
+                .isEqualTo(HttpServletResponse.SC_UNAUTHORIZED);
+            assertThat(response.getHeader("WWW-Authenticate")).contains("insufficient_user_authentication");
+            verify(chain, never()).doFilter(any(), any());
+        }
+    }
+
+    @Test
+    @DisplayName("a sign-in the kill switch ended still reaches the sign-out; anything else is told the session was revoked")
+    void aRevokedSignInStillSignsOutAndIsToldWhy() throws Exception {
+        holds(assignment(HOSPITAL_A, "ROLE_DOCTOR"));
+        Instant cutOff = Instant.now().minusSeconds(30);
+        killSwitchPulledAt(cutOff);
+
+        signInAt("kc-subject", "kc-session", cutOff.minusSeconds(600));
+        MockHttpServletResponse signOut = new MockHttpServletResponse();
+        boolean[] chain = runAnonymously(request("POST", "/api/auth/logout"), signOut);
+        assertThat(chain[0]).as("the sign-out is answered").isTrue();
+        assertThat(chain[1]).as("without the token's identity or scope").isTrue();
+
+        signInAt("kc-subject", "kc-session", cutOff.minusSeconds(600));
+        FilterChain refusedChain = mock(FilterChain.class);
+        MockHttpServletResponse refused = new MockHttpServletResponse();
+        filter.doFilter(request("GET", "/api/auth/session/bootstrap"), refused, refusedChain);
+        assertThat(refused.getStatus()).isEqualTo(HttpServletResponse.SC_UNAUTHORIZED);
+        assertThat(refused.getHeader("WWW-Authenticate"))
+            .isEqualTo(KeycloakHospitalContextFilter.SESSION_REVOKED_CHALLENGE)
+            .contains("session_revoked");
+        verify(refusedChain, never()).doFilter(any(), any());
+    }
+
     // ── r81 D4262: a locked screen holds every token of its session signed in before the lock ──
 
     private void lockedSince(String lockKey, long lockedAt) {

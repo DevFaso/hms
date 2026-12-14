@@ -49,10 +49,18 @@ export const TAB_SESSION_KEY = 'hms.session.tab';
  */
 export const SSO_TAB_KEY = 'hms.session.sso';
 
+/**
+ * The server asked this SSO tab's holder to sign in again at the identity provider (see
+ * OidcAuthService.signInAgain): `sent` while the tab is there, `back:<ms>` once it returned, or
+ * `refused` when the new sign-in was refused too, for the sign-in page to say so.
+ */
+export const SSO_SIGN_IN_AGAIN_KEY = 'hms.sso.signin';
+
 /** Every `sessionStorage` key the portal writes; all belong to the signed-in user. */
 export const SESSION_SCOPED_KEYS: readonly string[] = [
   'hms.session.tab',
   'hms.session.sso',
+  'hms.sso.signin',
   'hms_idle_locked',
   'hms_lock_ts',
   'hms-chunk-reload',
@@ -168,6 +176,33 @@ export function ssoTabState(): SsoTabState | null {
     return state === 'bound' || state === 'restoring' || state === 'unlocking' ? state : null;
   } catch {
     return null;
+  }
+}
+
+export function markSsoSignInAgain(state: string): void {
+  try {
+    sessionStorage.setItem(SSO_SIGN_IN_AGAIN_KEY, state);
+  } catch {
+    /* storage not available: a refused sign-in is simply asked again */
+  }
+}
+
+export function ssoSignInAgain(): string | null {
+  try {
+    return sessionStorage.getItem(SSO_SIGN_IN_AGAIN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** Whether the sign-in page has a refused provider sign-in to report; read once. */
+export function takeSsoSignInRefused(): boolean {
+  try {
+    if (sessionStorage.getItem(SSO_SIGN_IN_AGAIN_KEY) !== 'refused') return false;
+    sessionStorage.removeItem(SSO_SIGN_IN_AGAIN_KEY);
+    return true;
+  } catch {
+    return false;
   }
 }
 

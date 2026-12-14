@@ -33,9 +33,11 @@ import java.io.IOException;
  * live computation the password path uses ({@link KeycloakHospitalContextResolver}
  * → {@link ActingScopeResolver#liveContext}), then applies the same gates in
  * the same order: the kill switch, local account, the second factor
- * ({@link OidcSecondFactorGate}), idle window, tenant lifecycle (423 — until
- * this filter enforced it a Keycloak user at a suspended hospital kept
- * working, D14), and a refused {@code X-Hospital-Id} (403).
+ * ({@link OidcSecondFactorGate}; both let the public sign-out through with the
+ * token's identity dropped, {@link OidcSecondFactorGate#admits}), idle window,
+ * tenant lifecycle (423 — until this filter enforced it a Keycloak user at a
+ * suspended hospital kept working, D14), and a refused {@code X-Hospital-Id}
+ * (403).
  *
  * <p>Wired in {@link com.example.hms.config.SecurityConfig} immediately
  * after Spring's {@code BearerTokenAuthenticationFilter} so the
@@ -52,6 +54,15 @@ import java.io.IOException;
 @Component
 @ConditionalOnExpression("'${app.auth.oidc.issuer-uri:}' != ''")
 public class KeycloakHospitalContextFilter extends OncePerRequestFilter {
+
+    /**
+     * The kill switch's refusal, told apart from any other 401: the provider's
+     * own session still answers a silent sign-in with the same {@code auth_time},
+     * so the client must send its holder to sign in again there
+     * ({@code prompt=login}) rather than ask for a new token.
+     */
+    public static final String SESSION_REVOKED_CHALLENGE =
+        "Bearer error=\"invalid_token\", error_description=\"session_revoked\"";
 
     private final KeycloakHospitalContextResolver resolver;
     private final ActingScopeResolver actingScopeResolver;
@@ -127,7 +138,13 @@ public class KeycloakHospitalContextFilter extends OncePerRequestFilter {
                 if (revokedByKillSwitch(jwtAuth.getToken())) {
                     log.debug("[OIDC] Refusing request: the sign-in predates the global revocation");
                     SecurityContextHolder.clearContext();
+                    if (OidcSecondFactorGate.admits(request)) {
+                        // The public sign-out, answered without the token's identity.
+                        filterChain.doFilter(request, response);
+                        return;
+                    }
                     response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                    response.setHeader("WWW-Authenticate", SESSION_REVOKED_CHALLENGE);
                     return;
                 }
                 // ── Local verification gate (option A, 2026-09-02) ────────
@@ -159,6 +176,11 @@ public class KeycloakHospitalContextFilter extends OncePerRequestFilter {
                     log.debug("[OIDC] Refusing request: a role requires a second factor the token does not carry");
                     HospitalContextHolder.clear();
                     SecurityContextHolder.clearContext();
+                    if (OidcSecondFactorGate.admits(request)) {
+                        // The public sign-out, answered without the token's identity.
+                        filterChain.doFilter(request, response);
+                        return;
+                    }
                     OidcSecondFactorGate.writeRefusal(response);
                     return;
                 }

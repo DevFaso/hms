@@ -5755,6 +5755,7 @@
     "LOGIN_FAILED": "Error al iniciar sesión. Inténtelo de nuevo.",
     "LOCKED_FROM_LOCK_SCREEN": "Demasiadas contraseñas incorrectas: se ha cerrado su sesión y la cuenta está bloqueada temporalmente. Vuelva a intentarlo más tarde.",
     "SESSION_LIFETIME_REACHED": "Su sesión ha alcanzado su duración máxima. Por su seguridad, vuelva a iniciar sesión.",
+    "SSO_SIGN_IN_REFUSED": "Su inicio de sesión con el proveedor de identidad no fue aceptado para esta cuenta. Vuelva a iniciar sesión. Si su función exige la verificación en dos pasos, configúrela primero con el proveedor de identidad o póngase en contacto con su administrador.",
     "ENTER_EMAIL": "Introduzca su dirección de correo electrónico.",
     "RESEND_ACTIVATION": "Reenviar la activación",
     "RA_TITLE": "Reenviar la activación",

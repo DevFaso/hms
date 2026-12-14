@@ -5755,6 +5755,7 @@
     "LOGIN_FAILED": "Échec de la connexion. Veuillez réessayer.",
     "LOCKED_FROM_LOCK_SCREEN": "Trop de mots de passe incorrects : vous avez été déconnecté et le compte est temporairement verrouillé. Réessayez plus tard.",
     "SESSION_LIFETIME_REACHED": "Votre session a atteint sa durée maximale. Pour votre sécurité, veuillez vous reconnecter.",
+    "SSO_SIGN_IN_REFUSED": "Votre connexion auprès du fournisseur d’identité n’a pas été acceptée pour ce compte. Reconnectez-vous. Si votre rôle exige la validation en deux étapes, configurez-la d’abord auprès du fournisseur d’identité ou contactez votre administrateur.",
     "ENTER_EMAIL": "Veuillez saisir votre adresse e-mail.",
     "RESEND_ACTIVATION": "Renvoyer l’activation",
     "RA_TITLE": "Renvoyer l’activation",

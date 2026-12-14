@@ -8,6 +8,7 @@ import com.example.hms.repository.UserRepository;
 import com.example.hms.repository.UserRoleHospitalAssignmentRepository;
 import com.example.hms.security.JwtTokenProvider;
 import com.example.hms.security.SecondFactorRule;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.security.core.GrantedAuthority;
@@ -15,6 +16,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import static com.example.hms.config.SecurityConstants.CLAIM_AMR;
@@ -41,7 +43,12 @@ import static com.example.hms.config.SecurityConstants.CLAIM_AMR;
  * <p>The refusal is the step-up challenge of RFC 9470: 401 with
  * {@code WWW-Authenticate: Bearer error="insufficient_user_authentication"}.
  * The remedy is at the identity provider (set up an authenticator there and
- * sign in again), so no endpoint of this application is exempt.
+ * sign in again), so the token opens nothing here. One request is still
+ * answered, as an anonymous one: the public sign-out ({@link #admits}), so the
+ * client can end its session before it sends its holder to the provider. The
+ * realm must ask every such role for a code (the {@code hms browser} flow of
+ * {@code keycloak/realm-export.json}; {@code DeployedSecondFactorDefaultsGuardTest}
+ * holds the two together), or its holder could never present one.
  *
  * <p>Created only with the rest of the Keycloak stack
  * ({@code app.auth.oidc.issuer-uri} set).
@@ -54,6 +61,13 @@ public class OidcSecondFactorGate {
     public static final String WWW_AUTHENTICATE_CHALLENGE =
         "Bearer error=\"insufficient_user_authentication\", "
             + "error_description=\"A second authentication factor is required\"";
+
+    /**
+     * What a refused token's holder may still call. Every entry is a public
+     * endpoint: the request goes on WITHOUT the token's identity, so the list
+     * grants nothing a caller with no token does not have.
+     */
+    private static final Set<String> ADMITTED = Set.of("POST /auth/logout");
 
     private final UserRepository userRepository;
     private final UserRoleHospitalAssignmentRepository assignmentRepository;
@@ -79,6 +93,24 @@ public class OidcSecondFactorGate {
             return false;
         }
         return claimedRolesRequireIt(authentication) || accountRequiresIt(localUserId);
+    }
+
+    /**
+     * Whether the request is one the holder of a refused token (no second
+     * factor, or a sign-in the kill switch ended) may still make: the sign-out.
+     * The filter lets it through with the security context cleared.
+     */
+    public static boolean admits(HttpServletRequest request) {
+        String uri = request.getRequestURI();
+        String method = request.getMethod();
+        if (uri == null || method == null) {
+            return false;
+        }
+        String contextPath = request.getContextPath() == null ? "" : request.getContextPath();
+        if (!uri.startsWith(contextPath)) {
+            return false;
+        }
+        return ADMITTED.contains(method + " " + uri.substring(contextPath.length()));
     }
 
     /** Answers the step-up challenge. Names no account and no role. */

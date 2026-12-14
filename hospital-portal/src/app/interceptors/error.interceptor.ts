@@ -11,7 +11,7 @@ import {
   HttpRequest,
   HttpEvent,
 } from '@angular/common/http';
-import { inject } from '@angular/core';
+import { Injector, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import {
   BehaviorSubject,
@@ -39,7 +39,9 @@ import {
   accountChangedError,
   isAccountChanged,
   navigateToSignIn,
+  requiresProviderSignIn,
 } from '../auth/session-lifetime';
+import { OidcAuthService } from '../auth/oidc-auth.service';
 import { RoleContextService } from '../core/role-context.service';
 import { SessionScopeService } from '../core/session-scope.service';
 import { ImpersonationService } from '../services/impersonation.service';
@@ -497,6 +499,8 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   const roleContext = inject(RoleContextService);
   const toast = inject(ToastService);
   const idle = inject(IdleService);
+  // Resolved only when a refusal asks for it: most sessions never touch the provider.
+  const injector = inject(Injector);
 
   return next(req).pipe(
     catchError((error: HttpErrorResponse) => {
@@ -519,6 +523,13 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
         }
         if (PRE_SESSION_CHECK_PATTERNS.some((p) => p.test(req.url))) {
           return throwError(() => error);
+        }
+        // The server wants a new authentication at the identity provider (a
+        // second factor, or a sign-in later than a force-logout-all). A refresh
+        // or a plain sign-in would bring the same token back, so the holder is
+        // sent to the provider to authenticate again; the page is leaving.
+        if (requiresProviderSignIn(error) && injector.get(OidcAuthService).signInAgain()) {
+          return EMPTY;
         }
         const isRefreshCall = req.url.includes('/auth/token/refresh');
         // Endpoints that check the password typed in the form answer a wrong
