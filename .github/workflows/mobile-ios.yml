@@ -72,6 +72,8 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       # Every dispatch input is validated here, in build, before the
       # testflight job (which holds the App Store Connect key) can start.
@@ -191,6 +193,8 @@ jobs:
     environment: mobile-release
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Install XcodeGen
         run: brew install xcodegen xcbeautify

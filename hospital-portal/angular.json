@@ -56,7 +56,6 @@
                 "fonts": false
               },
               "allowedCommonJsDependencies": [
-                "jspdf",
                 "sockjs-client",
                 "ua-parser-js"
               ],

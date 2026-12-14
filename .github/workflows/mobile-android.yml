@@ -74,6 +74,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       # Every dispatch input is validated here, in the BUILD job, before the
       # release job (which holds the signing and Play secrets) can start:
@@ -159,6 +161,8 @@ jobs:
     environment: mobile-release
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Plan the release
         # The ONE place the gates are decided. Every later step reads

@@ -6,7 +6,7 @@ Content-Type: application/json
 
 {
   "username": "superadmin",
-  "password": "TempPass123!"
+  "password": "{{password}}"
 }
 
 ###
@@ -14,11 +14,11 @@ Content-Type: application/json
 # curl -i http://localhost:8081/api/auth/ping
 #curl -i -X POST http://localhost:8081/api/auth/login
 #  -H "Content-Type: application/json"
-#  -d '{"username":"superadmin","password":"SecurePass123!"}
+#  -d '{"username":"superadmin","password":"{{password}}"}
 POST http://localhost:8081/api/auth/login
 Content-Type: application/json
 
-{"username":"superadmin","password":"SecurePass123!"}
+{"username":"superadmin","password":"{{password}}"}
 
 ###
 
@@ -31,7 +31,7 @@ Content-Type: application/json
 
 {
   "username": "minor_patient1",
-  "password": "Minor@123",
+  "password": "{{password}}",
   "email": "minor1@example.com",
   "firstName": "Aïcha",
   "lastName": "Nana",
@@ -59,7 +59,7 @@ Content-Type: application/json
 {
   "username": "superadmin",
   "email":    "superadmin@example.com",
-  "password": "TempPass123!123!",
+  "password": "{{password}}",
   "firstName": "Tiego",
   "lastName": "Ouedraogo",
   "roleNames": ["SUPER_ADMIN"],
@@ -77,7 +77,7 @@ Content-Type: application/json
 
 {
   "username": "hadmin3",
-  "password": "securePassword123!"
+  "password": "{{password}}"
 }
 
 ###
@@ -86,7 +86,7 @@ Content-Type: application/json
 
 {
   "username": "minor_patient1",
-  "password": "SecurePassword123!"
+  "password": "{{password}}"
 }
 
 ###Login user6
@@ -95,7 +95,7 @@ Content-Type: application/json
 
 {
   "username": "patient1",
-  "password": "SecurePassword123!"
+  "password": "{{password}}"
 }
 
 ###login Nurse
@@ -104,7 +104,7 @@ Content-Type: application/json
 
 {
 "username": "user3",
-"password": "SecurePassword123!"
+"password": "{{password}}"
 }
 
 
@@ -118,7 +118,7 @@ Content-Type: application/json
   "lastName": "Dudley",
   "phoneNumber": "(184)959-3103x4131",
   "email": "jamesmichael@munoz-roman.info",
-  "password": "SecurePass123!",
+  "password": "{{password}}",
   "dateOfBirth": "1992-07-13",
   "gender": "FEMALE",
   "address": "123 Main Street, Ouagadougou",
@@ -137,7 +137,7 @@ Content-Type: application/json
 
 {
   "username": "joshua35",
-  "password": "SecurePass123!"
+  "password": "{{password}}"
 }
 
 ### Register User (PATIENT)
@@ -150,7 +150,7 @@ Content-Type: application/json
   "lastName": "Sutton",
   "phoneNumber": "928-327-6483",
   "email": "mitchellclark@yahoo.com",
-  "password": "SecurePass123!",
+  "password": "{{password}}",
   "roles": ["PATIENT"]
 }
 
@@ -160,7 +160,7 @@ Content-Type: application/json
 
 {
   "username": "oramirez",
-  "password": "SecurePass123!"
+  "password": "{{password}}"
 }
 
 ### Register User (PATIENT)
@@ -173,7 +173,7 @@ Content-Type: application/json
   "lastName": "Day",
   "phoneNumber": "(423)884-9696",
   "email": "richard13@walter.biz",
-  "password": "SecurePass123!",
+  "password": "{{password}}",
   "roles": ["PATIENT"]
 }
 
@@ -187,7 +187,7 @@ Content-Type: application/json
   "lastName": "Conner",
   "phoneNumber": "(916)697-8480x18451",
   "email": "camposmichelle@gmail.com",
-  "password": "SecurePass123!",
+  "password": "{{password}}",
   "roles": ["PATIENT"]
 }
 
@@ -201,7 +201,7 @@ Content-Type: application/json
   "lastName": "Morgan",
   "phoneNumber": "202-555-0172",
   "email": "doc_tor2@example.com",
-  "password": "SecurePass123!",
+  "password": "{{password}}",
   "dateOfBirth": "1985-04-15",
   "gender": "MALE",
   "address": "123 Main Street, Ouagadougou"
@@ -214,7 +214,7 @@ Content-Type: application/json
 
 {
   "username": "doc_tor1",
-  "password": "SecurePass123!"
+  "password": "{{password}}"
 }
 
 ### Register User (DOCTOR)
@@ -227,7 +227,7 @@ Content-Type: application/json
   "lastName": "Stone",
   "phoneNumber": "202-555-0133",
   "email": "laurenstone@example.com",
-  "password": "SecurePass123!",
+  "password": "{{password}}",
   "roles": ["DOCTOR"]
 }
 
@@ -237,7 +237,7 @@ Content-Type: application/json
 
 {
   "username": "lauren99",
-  "password": "SecurePass123!"
+  "password": "{{password}}"
 }
 
 ### Register User (NURSE)
@@ -250,7 +250,7 @@ Content-Type: application/json
   "lastName": "Brown",
   "phoneNumber": "202-555-0199",
   "email": "angela.brown@example.com",
-  "password": "SecurePass123!",
+  "password": "{{password}}",
   "dateOfBirth": "1990-06-02",
   "gender": "F",
   "address": "123 Main Street, Ouagadougou",
@@ -263,7 +263,7 @@ Content-Type: application/json
 
 {
   "username": "angelabrown",
-  "password": "SecurePass123!"
+  "password": "{{password}}"
 }
 
 ### Register User (NURSE)
@@ -276,7 +276,7 @@ Content-Type: application/json
   "lastName": "Morris",
   "phoneNumber": "202-555-0158",
   "email": "kevin.morris@example.com",
-  "password": "SecurePass123!",
+  "password": "{{password}}",
   "roles": ["NURSE"]
 }
 
@@ -290,7 +290,7 @@ Content-Type: application/json
   "lastName": "Thomas",
   "phoneNumber": "202-555-0182",
   "email": "denise.thomas@example.com",
-  "password": "SecurePass123!",
+  "password": "{{password}}",
   "roles": ["PHYSICIAN"]
 }
 
@@ -304,7 +304,7 @@ Content-Type: application/json
   "lastName": "Ross",
   "phoneNumber": "202-555-0120",
   "email": "craig.ross@example.com",
-  "password": "SecurePass123!",
+  "password": "{{password}}",
   "roles": ["PHYSICIAN"]
 }
 
@@ -318,7 +318,7 @@ Content-Type: application/json
   "lastName": "Hudson",
   "phoneNumber": "202-555-0171",
   "email": "max.hudson@example.com",
-  "password": "SecurePass123!",
+  "password": "{{password}}",
   "roles": ["ADMIN"]
 }
 
@@ -332,7 +332,7 @@ Content-Type: application/json
   "lastName": "Klein",
   "phoneNumber": "202-555-0115",
   "email": "ella.klein@example.com",
-  "password": "SecurePass123!",
+  "password": "{{password}}",
   "roles": ["ADMIN"]
 }
 
@@ -346,7 +346,7 @@ Content-Type: application/json
   "lastName": "Wright",
   "phoneNumber": "001-146-881-9736x99356",
   "email": "mjames@example.com",
-  "password": "SecurePass123!",
+  "password": "{{password}}",
   "roles": ["LAB_SCIENTIST"]
 }
 
@@ -360,7 +360,7 @@ Content-Type: application/json
   "lastName": "Morgan",
   "phoneNumber": "001-817-560-4806x358",
   "email": "edwinguerrero@example.com",
-  "password": "SecurePass123!",
+  "password": "{{password}}",
   "roles": ["LAB_SCIENTIST"]
 }
 
@@ -374,7 +374,7 @@ Content-Type: application/json
   "lastName": "Davila",
   "phoneNumber": "(232)792-8201x027",
   "email": "murrayrachel@example.com",
-  "password": "SecurePass123!",
+  "password": "{{password}}",
   "roles": ["PHARMACIST"]
 }
 
@@ -388,7 +388,7 @@ Content-Type: application/json
   "lastName": "Thomas",
   "phoneNumber": "+1-065-286-3037x486",
   "email": "bmiller1@example.com",
-  "password": "SecurePass123!",
+  "password": "{{password}}",
   "dateOfBirth": "1995-08-20",
   "gender": "FEMALE",
   "address": "123 Main Street",
@@ -412,7 +412,7 @@ Content-Type: application/json
   "lastName": "Young",
   "phoneNumber": "152-184-0905x366",
   "email": "nicoleflores@example.com",
-  "password": "SecurePass123!",
+  "password": "{{password}}",
   "address": "123 Main Street",
   "dateOfBirth": "1990-05-15"
 }
@@ -424,7 +424,7 @@ Content-Type: application/json
 
 {
   "username": "nicoleflores",
-  "password": "SecurePass123!"
+  "password": "{{password}}"
 }
 
 ### Register User (ACCOUNTANT)
@@ -437,7 +437,7 @@ Content-Type: application/json
   "lastName": "Watson",
   "phoneNumber": "205-673-4341",
   "email": "lynn66@example.com",
-  "password": "SecurePass123!",
+  "password": "{{password}}",
   "roles": ["ACCOUNTANT"]
 }
 
@@ -451,7 +451,7 @@ Content-Type: application/json
   "lastName": "Walton",
   "phoneNumber": "764-184-5782",
   "email": "jeffery36@example.com",
-  "password": "SecurePass123!",
+  "password": "{{password}}",
   "roles": ["ACCOUNTANT"]
 }
 
@@ -465,7 +465,7 @@ Content-Type: application/json
   "lastName": "Mckenzie",
   "phoneNumber": "(469)973-6535",
   "email": "ryan46@example.com",
-  "password": "SecurePass123!",
+  "password": "{{password}}",
   "roles": ["TECHNICIAN"]
 }
 
@@ -479,7 +479,7 @@ Content-Type: application/json
   "lastName": "Lee",
   "phoneNumber": "+1-246-365-6018x83084",
   "email": "estradaheather@example.com",
-  "password": "SecurePass123!",
+  "password": "{{password}}",
   "roles": ["TECHNICIAN"]
 }
 
@@ -493,7 +493,7 @@ Content-Type: application/json
   "lastName": "Baker",
   "phoneNumber": "001-678-899-4301x4190",
   "email": "williamshaffer@example.com",
-  "password": "SecurePass123!",
+  "password": "{{password}}",
   "roles": ["RADIOLOGIST"]
 }
 
@@ -507,7 +507,7 @@ Content-Type: application/json
   "lastName": "Vaughan",
   "phoneNumber": "001-943-166-2475",
   "email": "butlermike@example.com",
-  "password": "SecurePass123!",
+  "password": "{{password}}",
   "roles": ["RADIOLOGIST"]
 }
 
@@ -521,7 +521,7 @@ Content-Type: application/json
   "lastName": "Neal",
   "phoneNumber": "(682)543-4796x2797",
   "email": "nataliewinters@example.com",
-  "password": "SecurePass123!",
+  "password": "{{password}}",
   "roles": ["SURGEON"]
 }
 
@@ -535,7 +535,7 @@ Content-Type: application/json
   "lastName": "Mills",
   "phoneNumber": "571-509-8409",
   "email": "tinaschmidt@example.com",
-  "password": "SecurePass123!",
+  "password": "{{password}}",
   "roles": ["SURGEON"]
 }
 
@@ -549,7 +549,7 @@ Content-Type: application/json
   "lastName": "Williams",
   "phoneNumber": "0583842706",
   "email": "robert22@example.com",
-  "password": "SecurePass123!",
+  "password": "{{password}}",
   "roles": ["CLEANER"]
 }
 
@@ -563,7 +563,7 @@ Content-Type: application/json
   "lastName": "Hill",
   "phoneNumber": "(183)825-8112x228",
   "email": "lindawilson@example.com",
-  "password": "SecurePass123!",
+  "password": "{{password}}",
   "roles": ["CLEANER"]
 }
 
@@ -577,7 +577,7 @@ Content-Type: application/json
   "lastName": "Gomez",
   "phoneNumber": "001-399-925-0563x421",
   "email": "johnsonwilliam@example.com",
-  "password": "SecurePass123!",
+  "password": "{{password}}",
   "roles": ["SECURITY"]
 }
 
@@ -591,7 +591,7 @@ Content-Type: application/json
   "lastName": "Smith",
   "phoneNumber": "(139)791-2275x4590",
   "email": "tylerlevy@example.com",
-  "password": "SecurePass123!",
+  "password": "{{password}}",
   "roles": ["SECURITY"]
 }
 
@@ -605,7 +605,7 @@ Content-Type: application/json
   "lastName": "Smith",
   "phoneNumber": "844-176-1052x9555",
   "email": "ksmith@example.com",
-  "password": "SecurePass123!",
+  "password": "{{password}}",
   "roles": ["SUPPORT"]
 }
 
@@ -619,7 +619,7 @@ Content-Type: application/json
   "lastName": "Hernandez",
   "phoneNumber": "+1-046-683-2860x33429",
   "email": "bennettjoseph@example.com",
-  "password": "SecurePass123!",
+  "password": "{{password}}",
   "roles": ["SUPPORT"]
 }
 
@@ -633,7 +633,7 @@ Content-Type: application/json
   "lastName": "Harris",
   "phoneNumber": "(404)296-2008",
   "email": "grahamariana@example.com",
-  "password": "SecurePass123!",
+  "password": "{{password}}",
   "roles": ["MANAGER"]
 }
 
@@ -647,7 +647,7 @@ Content-Type: application/json
   "lastName": "Chapman",
   "phoneNumber": "627-915-8239x73169",
   "email": "cgiles@example.com",
-  "password": "SecurePass123!",
+  "password": "{{password}}",
   "roles": ["MANAGER"]
 }
 
@@ -661,7 +661,7 @@ Content-Type: application/json
   "lastName": "Merritt",
   "phoneNumber": "(428)881-3383",
   "email": "rebeccathompson@example.com",
-  "password": "SecurePass123!",
+  "password": "{{password}}",
   "roles": ["MODERATOR"]
 }
 
@@ -675,7 +675,7 @@ Content-Type: application/json
   "lastName": "King",
   "phoneNumber": "001-957-310-0605x30424",
   "email": "jfoster@example.com",
-  "password": "SecurePass123!",
+  "password": "{{password}}",
   "roles": ["MODERATOR"]
 }
 
@@ -689,7 +689,7 @@ Content-Type: application/json
   "lastName": "Diaz",
   "phoneNumber": "(562)484-3700",
   "email": "alejandro84@example.com",
-  "password": "SecurePass123!",
+  "password": "{{password}}",
   "roles": ["USER"]
 }
 
@@ -703,7 +703,7 @@ Content-Type: application/json
   "lastName": "Gray",
   "phoneNumber": "(563)821-0023x359",
   "email": "jesse91@example.com",
-  "password": "SecurePass123!",
+  "password": "{{password}}",
   "roles": ["USER"]
 }
 
@@ -715,7 +715,7 @@ Content-Type: application/json
 
 {
     "username": "tchico",
-    "password": "securePassword123!"
+    "password": "{{password}}"
 }
 
 ### Refresh Token
@@ -747,7 +747,7 @@ Content-Type: application/json
 {
     "username": "adminuser1",
     "email": "adminuser1@example.com",
-    "password": "newSecurePass123!",
+    "password": "{{password}}",
     "firstName": "Updated",
     "lastName": "User",
     "phoneNumber": "1234567890",
@@ -779,7 +779,7 @@ Content-Type: application/json
 
 {
   "username": "john_doe",
-  "password": "P@ssw0rd!",
+  "password": "{{password}}",
   "email": "john.doe@example.com",
   "firstName": "John",
   "lastName": "Doe",
@@ -808,7 +808,7 @@ Content-Type: application/json
 
 {
   "username": "john_doe",
-  "password": "P@ssw0rd!"
+  "password": "{{password}}"
 }
 
 ###
@@ -832,7 +832,7 @@ Accept-Language: en
 {
   "username": "receptionist1",
   "email": "receptionist1@clinicsandoff.com",
-  "password": "StrongPass123!",
+  "password": "{{password}}",
   "firstName": "Reception",
   "lastName": "One",
   "phoneNumber": "+22670000001",
