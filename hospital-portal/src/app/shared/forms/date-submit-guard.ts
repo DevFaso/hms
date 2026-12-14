@@ -9,11 +9,14 @@ import { focusFirstInvalid } from './invalid-fields';
  * (`.invalid-field-msg`, `aria-invalid`) and takes the focus.
  */
 
-/** The date fields of `root` that are rendered, enabled and hold text that is not a real day (a bound is the form's own rule: a stored past day may sit under a `min`). */
+/** The date fields of `root` that are rendered, enabled and hold text the field refuses: not a real day, or (for a day typed this session) outside its `min`/`max`; a stored day under a bound is exempt. */
 export function invalidDateInputs(root: ParentNode | null | undefined): HTMLInputElement[] {
   if (!root) return [];
   return Array.from(root.querySelectorAll<HTMLInputElement>('input[data-date-field]')).filter(
-    (el) => !el.disabled && el.closest('[hidden]') === null && dateFieldProblem(el, false) !== null,
+    (el) =>
+      !el.disabled &&
+      el.closest('[hidden]') === null &&
+      dateFieldProblem(el, el.hasAttribute('data-date-edited')) !== null,
   );
 }
 
@@ -34,7 +37,8 @@ export function refuseInvalidDates(
   return true;
 }
 
-const CONTAINERS = 'form, dialog, [role="dialog"], [aria-modal="true"]';
+const CONTAINERS =
+  'form, dialog, [role="dialog"], [role="alertdialog"], [aria-modal="true"], .modal, [appModalDialog], [appDialogA11y], [appDialogFocus], [data-submit-scope], [data-date-guard-region]';
 
 /** A dismissal word: Annuler, Fermer, Retour, Cancel, Close, Back (also an i18n key's last segment). */
 const DISMISS_WORD =
@@ -72,17 +76,13 @@ export function isDismissal(button: HTMLElement): boolean {
 }
 
 /**
- * The part of the page the button commits: its form or dialog, else the nearest ancestor (up to
- * five levels) that holds a date field beside it.
+ * The part of the page a button commits: its form, its dialog, or a section marked
+ * `data-date-guard-region` (as `data-submit-scope` marks one for the submit guard). Never a guess
+ * from the surrounding markup: a header button must not be held by an unrelated filter field
+ * elsewhere on the page. A button outside every region commits nothing the guard knows of.
  */
 export function commitRegion(button: HTMLElement): HTMLElement | null {
-  const container = button.closest<HTMLElement>(CONTAINERS);
-  if (container) return container;
-  let node = button.parentElement;
-  for (let depth = 0; node && depth < 5; depth++, node = node.parentElement) {
-    if (node.querySelector('input[data-date-field]')) return node;
-  }
-  return null;
+  return button.closest<HTMLElement>(CONTAINERS);
 }
 
 let listeners = 0;

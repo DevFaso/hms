@@ -297,8 +297,9 @@ export class CashClosingComponent {
   }
 
   pick(value: string): void {
-    if (!value) return;
-    this.date.set(value);
+    // An explicit clear (the field emptied) goes back to today: these pages always need a day.
+    // Half-typed text never reaches here (the date field emits nothing until the day is real).
+    this.date.set(value || today());
     this.load();
   }
 

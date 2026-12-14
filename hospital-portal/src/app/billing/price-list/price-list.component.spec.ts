@@ -398,6 +398,26 @@ describe('PriceListComponent (billing-money plan PR 2)', () => {
     expect(el().querySelector('#pp-unit-price')).toBeNull();
   });
 
+  it('R100 review: an effective date typed before the minimum is refused, never sent', async () => {
+    setup(['ROLE_ACCOUNTANT']);
+    openDetail();
+    el().querySelector<HTMLButtonElement>('[data-testid="price-list-add-price"]')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    type('pp-unit-price', '3000');
+    type('pp-change-reason', 'Correction de la convention');
+    type('pp-effective-from', '01/01/2020');
+    el().querySelector<HTMLButtonElement>('[data-testid="price-list-price-save"]')!.click();
+    http.expectNone(`${BASE}/item-1/prices`);
+    expect(el().querySelector('#pp-effective-from')!.getAttribute('aria-invalid')).toBe('true');
+    type('pp-effective-from', '2027-01-01');
+    el().querySelector<HTMLButtonElement>('[data-testid="price-list-price-save"]')!.click();
+    const req = http.expectOne(`${BASE}/item-1/prices`);
+    expect(req.request.body.effectiveFrom).toBe('2027-01-01');
+    req.flush(CS_GEN_DETAIL);
+    http.expectOne((r) => r.method === 'GET' && r.url === BASE).flush([CS_GEN]);
+  });
+
   it('a date the user picks is sent, and picking another resets the replacement question', async () => {
     setup(['ROLE_ACCOUNTANT']);
     openDetail();

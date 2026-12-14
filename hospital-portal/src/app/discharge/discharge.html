@@ -787,7 +787,12 @@
 
         <div class="section-heading">
           {{ 'DISCHARGE.MEDICATIONS' | translate }}
-          <button type="button" class="btn-add-row" (click)="addMedication()">
+          <button
+            type="button"
+            class="btn-add-row"
+            (click)="addMedication()"
+            data-date-guard="allow"
+          >
             <span class="material-symbols-outlined" aria-hidden="true">add</span>
             {{ 'DISCHARGE.ADD_MEDICATION' | translate }}
           </button>
@@ -836,7 +841,12 @@
 
         <div class="section-heading">
           {{ 'DISCHARGE.PENDING_TESTS' | translate }}
-          <button type="button" class="btn-add-row" (click)="addPendingTest()">
+          <button
+            type="button"
+            class="btn-add-row"
+            (click)="addPendingTest()"
+            data-date-guard="allow"
+          >
             <span class="material-symbols-outlined" aria-hidden="true">add</span>
             {{ 'DISCHARGE.ADD_PENDING_TEST' | translate }}
           </button>

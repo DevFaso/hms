@@ -1,4 +1,4 @@
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 
@@ -58,6 +58,28 @@ function session(overrides: Partial<CashSession> = {}): CashSession {
   };
 }
 
+async function clearHistoricalDate(
+  fixture: ComponentFixture<{ date: () => string; maxDate: string }>,
+  el: HTMLElement,
+  selector: string,
+): Promise<string> {
+  const input = el.querySelector<HTMLInputElement>(selector)!;
+  const type = async (text: string) => {
+    input.value = text;
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+  };
+  await type('28/10/2026');
+  expect(fixture.componentInstance.date()).toBe('2026-10-28');
+  await type('');
+  expect(fixture.componentInstance.date()).toBe(fixture.componentInstance.maxDate);
+  fixture.detectChanges();
+  await fixture.whenStable();
+  expect(input.value).not.toBe('');
+  return fixture.componentInstance.maxDate;
+}
+
 describe('CashSessionComponent (billing plan PR 10)', () => {
   function render(rows: CashSession[], confirmed = true, leftOpen: CashSession[] = []) {
     const api = jasmine.createSpyObj<CashSessionService>('CashSessionService', [
@@ -106,6 +128,12 @@ describe('CashSessionComponent (billing plan PR 10)', () => {
     fixture.detectChanges();
     return { fixture, api, toast, confirm, el: fixture.nativeElement as HTMLElement };
   }
+
+  it('clearing a historical date goes back to today and reloads (R100 review)', async () => {
+    const { fixture, api, el } = render([session({ status: 'OPEN' })]);
+    const today = await clearHistoricalDate(fixture as never, el, '#cash-session-date');
+    expect(api.mine).toHaveBeenCalledWith(today);
+  });
 
   it('shows the cash to count on its own, never mixed with card or mobile money (QA D2714)', () => {
     const { el } = render([session()]);
@@ -313,6 +341,12 @@ describe('CashSupervisorComponent (billing plan PR 10, QA D2326)', () => {
     fixture.detectChanges();
     return { fixture, api, toast, el: fixture.nativeElement as HTMLElement };
   }
+
+  it('clearing a historical date goes back to today and reloads (R100 review)', async () => {
+    const { fixture, api, el } = render([]);
+    const today = await clearHistoricalDate(fixture as never, el, '#cash-supervisor-date');
+    expect(api.list).toHaveBeenCalledWith(today);
+  });
 
   it("lists every till of the day; reopen and review are offered on another cashier's closed till only", () => {
     const { el } = render([

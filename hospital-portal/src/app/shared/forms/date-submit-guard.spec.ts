@@ -10,11 +10,12 @@ import { invalidDateInputs } from './date-submit-guard';
   standalone: true,
   imports: [FormsModule, DateFieldDirective],
   template: `
+    <button id="open" class="btn-primary" (click)="opened = opened + 1">New</button>
     <form (ngSubmit)="saved.push(day)">
       <input id="d" appDateField name="d" [(ngModel)]="day" />
       <button id="save" type="submit">Save</button>
     </form>
-    <div id="region">
+    <div id="region" data-date-guard-region>
       <input id="e" appDateField [(ngModel)]="other" />
       <button id="apply" type="button" class="btn-primary" (click)="applied = applied + 1">
         Apply
@@ -40,6 +41,7 @@ class HostComponent {
   applied = 0;
   cancelled = 0;
   saves = 0;
+  opened = 0;
   tagged = 0;
 }
 
@@ -103,6 +105,12 @@ describe('date submit guard (#1667 review)', () => {
     await type('e', '');
     el.querySelector<HTMLButtonElement>('#save2')!.click();
     expect(host.saves).toBe(1);
+  });
+
+  it('a button outside every form, dialog and marked region is never held by a field elsewhere', async () => {
+    await type('e', '31/02/2027');
+    el.querySelector<HTMLButtonElement>('#open')!.click();
+    expect(fixture.componentInstance.opened).toBe(1);
   });
 
   it('an empty field is not an invalid one', () => {

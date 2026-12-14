@@ -72,6 +72,7 @@ export class DateFieldDirective implements ControlValueAccessor, Validator, OnDe
   writeValue(value: unknown): void {
     this.lastEmitted = null;
     this.edited = false;
+    this.host.nativeElement.removeAttribute('data-date-edited');
     this.host.nativeElement.value = typeof value === 'string' ? showDate(value) : '';
     if (this.touched) this.render();
   }
@@ -98,6 +99,7 @@ export class DateFieldDirective implements ControlValueAccessor, Validator, OnDe
 
   protected onInput(): void {
     this.edited = true;
+    this.host.nativeElement.setAttribute('data-date-edited', '');
     const text = this.host.nativeElement.value.trim();
     // The draft text is the field's own; the model only ever gets a real day or an explicit clear.
     // While the text is incomplete or impossible nothing is emitted (the model keeps its last

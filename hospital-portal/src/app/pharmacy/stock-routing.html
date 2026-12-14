@@ -411,7 +411,7 @@
 
   <!-- Back-order form (slide-in) -->
   @if (showBackOrderForm()) {
-    <div class="form-card form-card-accent slide-in">
+    <div class="form-card form-card-accent slide-in" data-date-guard-region>
       <h2>{{ 'PHARMACY.BACK_ORDER' | translate }}</h2>
       <div class="form-group">
         <label for="estimatedRestockDate">{{
