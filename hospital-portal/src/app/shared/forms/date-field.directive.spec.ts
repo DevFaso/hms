@@ -12,6 +12,7 @@ import { DateFieldDirective, parseTypedDate, showDate } from './date-field.direc
     id="d"
     appDateField
     [(ngModel)]="day"
+    (ngModelChange)="changes.push($event)"
     [attr.min]="min"
     [attr.max]="max"
     #model="ngModel"
@@ -19,6 +20,7 @@ import { DateFieldDirective, parseTypedDate, showDate } from './date-field.direc
 })
 class HostComponent {
   day = '';
+  changes: string[] = [];
   min: string | null = null;
   max: string | null = null;
   @ViewChild('model') model!: NgModel;
@@ -72,6 +74,27 @@ describe('DateFieldDirective (QA DT1)', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     expect(input.value).toBe('09/03/2026');
+  });
+
+  it('typing over a valid date emits nothing until the day is complete, then exactly once', async () => {
+    await type('14/12/2026');
+    const model = fixture.componentInstance.model;
+    const host = fixture.componentInstance;
+    host.changes = [];
+    for (const draft of ['2', '27', '27/', '27/1', '27/10', '27/10/', '27/10/2', '27/10/202']) {
+      await type(draft);
+      expect(model.control.value).withContext(draft).toBe('2026-12-14');
+      expect(model.errors?.['date']).withContext(draft).toBeTrue();
+    }
+    expect(host.changes).toEqual([]);
+    await type('27/10/2026');
+    expect(host.changes).toEqual(['2026-10-27']);
+  });
+
+  it('emits an empty value only when the field is explicitly cleared', async () => {
+    await type('14/12/2026');
+    await type('');
+    expect(fixture.componentInstance.day).toBe('');
   });
 
   it('leaves the model empty while the day is incomplete and flags it once left', async () => {

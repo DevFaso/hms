@@ -297,7 +297,8 @@ export class CashClosingComponent {
   }
 
   pick(value: string): void {
-    this.date.set(value || today());
+    if (!value) return;
+    this.date.set(value);
     this.load();
   }
 

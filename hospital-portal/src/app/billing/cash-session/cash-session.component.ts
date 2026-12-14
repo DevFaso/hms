@@ -124,7 +124,8 @@ export class CashSessionComponent {
   }
 
   pick(value: string): void {
-    this.date.set(value || cashDay());
+    if (!value) return;
+    this.date.set(value);
     this.load();
   }
 

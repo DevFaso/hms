@@ -84,6 +84,7 @@ export class DateFieldDirective implements ControlValueAccessor, Validator, OnDe
   private touched = false;
   private marked = false;
   private lastEmitted: string | null = null;
+  private onValidatorChange: () => void = () => undefined;
 
   protected placeholder(): string {
     return this.translate.instant('DATE_FIELD.PLACEHOLDER');
@@ -107,16 +108,25 @@ export class DateFieldDirective implements ControlValueAccessor, Validator, OnDe
     this.host.nativeElement.disabled = disabled;
   }
 
-  validate(control: AbstractControl): ValidationErrors | null {
-    return this.problem(control.value);
+  registerOnValidatorChange(fn: () => void): void {
+    this.onValidatorChange = fn;
+  }
+
+  validate(_control: AbstractControl): ValidationErrors | null {
+    return this.problem();
   }
 
   protected onInput(): void {
-    const iso = parseTypedDate(this.host.nativeElement.value) ?? '';
-    // Same model value as a native date input: '' until the typed day is a real one.
-    if (iso !== this.lastEmitted) {
+    const text = this.host.nativeElement.value.trim();
+    // The draft text is the field's own; the model only ever gets a real day or an explicit clear.
+    // While the text is incomplete or impossible nothing is emitted (the model keeps its last
+    // value, so a handler never sees a half-typed date as "no date") and the validator marks it.
+    const iso = text === '' ? '' : parseTypedDate(text);
+    if (iso !== null && iso !== this.lastEmitted) {
       this.lastEmitted = iso;
       this.onChange(iso);
+    } else if (iso === null) {
+      this.onValidatorChange();
     }
     if (this.touched) this.render();
   }
@@ -135,11 +145,11 @@ export class DateFieldDirective implements ControlValueAccessor, Validator, OnDe
   }
 
   /** Why the field's day is refused: not a day (`date`), before `min`, after `max`; else null. */
-  private problem(model: unknown): ValidationErrors | null {
+  private problem(): ValidationErrors | null {
     const input = this.host.nativeElement;
     const typed = input.value.trim();
     if (typed === '') return null;
-    const iso = parseTypedDate(typed) ?? (typeof model === 'string' ? parseTypedDate(model) : null);
+    const iso = parseTypedDate(typed);
     if (!iso) return { date: true };
     const min = input.getAttribute('min');
     const max = input.getAttribute('max');
@@ -166,7 +176,7 @@ export class DateFieldDirective implements ControlValueAccessor, Validator, OnDe
     const described = (input.getAttribute('aria-describedby') ?? '')
       .split(/\s+/)
       .filter((t) => t !== '' && t !== msgId);
-    const error = this.problem(null);
+    const error = this.problem();
     let msg = this.message();
     if (!error) {
       msg?.remove();
