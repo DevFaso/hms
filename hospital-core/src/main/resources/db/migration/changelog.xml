@@ -4568,4 +4568,11 @@
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 
+    <!-- V540: ROI response-target reminders (go-live D3): clinical.roi_requests.due_soon_reminded_on /
+         due_reminded_on, nullable DATE, so each reminder is sent once per request. Additive. -->
+    <changeSet id="V540-roi-due-reminders" author="hms-team" runOnChange="false">
+        <sqlFile path="V540__roi_due_reminders.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
 </databaseChangeLog>

@@ -217,7 +217,7 @@ public class RoiRequestService {
         int boundedSize = Math.clamp(size, 1, MAX_WORKLIST_PAGE);
         return roiRepository.findByHospital_IdAndStatusOrderByRequestedOnAscCreatedAtAsc(
                 hospitalId, effective, PageRequest.of(Math.max(page, 0), boundedSize))
-            .map(row -> withCopyAvailability(mapper.toDto(row), row));
+            .map(row -> withDueStatus(withCopyAvailability(mapper.toDto(row), row), row));
     }
 
     @Transactional(readOnly = true)
@@ -226,7 +226,7 @@ public class RoiRequestService {
         requirePatientInTenant(patientId, hospitalId);
         return roiRepository.findByPatientIdAndHospital_IdOrderByCreatedAtDesc(patientId, hospitalId)
             .stream()
-            .map(row -> withCopyAvailability(mapper.toDto(row), row))
+            .map(row -> withDueStatus(withCopyAvailability(mapper.toDto(row), row), row))
             .toList();
     }
 
@@ -366,6 +366,15 @@ public class RoiRequestService {
     }
 
     /** What the screens need to offer the download: an approved full copy, and until when. */
+    /** Staff surfaces only: the server clock decides late / due soon, so every client agrees. */
+    private RoiRequestResponseDTO withDueStatus(RoiRequestResponseDTO dto, RoiRequest request) {
+        if (dto != null) {
+            dto.setDueStatus(com.example.hms.enums.RoiDueStatus.of(
+                request.getStatus(), request.getDueOn(), LocalDate.now(clock)));
+        }
+        return dto;
+    }
+
     private RoiRequestResponseDTO withCopyAvailability(RoiRequestResponseDTO dto, RoiRequest request) {
         if (dto == null || !isApprovedFullCopy(request)) {
             return dto;
