@@ -26,6 +26,19 @@ public final class PatientNationalUniqueId {
         return value.toString();
     }
 
+    /**
+     * Whether a stored value is the IU {@code canonical} (a result of {@link #normalize}). A stored value
+     * that is absent or is not an IU matches nothing: an old row must not fail the check of another one.
+     */
+    public static boolean matches(String canonical, String stored) {
+        if (canonical == null || stored == null) return false;
+        try {
+            return canonical.equals(normalize(stored));
+        } catch (FieldBusinessException notAnIu) {
+            return false;
+        }
+    }
+
     public static String fingerprint(String input) {
         String value = normalize(input);
         if (value == null) return null;

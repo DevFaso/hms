@@ -38,7 +38,7 @@ public class PatientNationalIdCandidatesImpl implements PatientNationalIdCandida
                 "exclude", exclude == null ? ZERO : exclude, "hasAfter", after != null,
                 "after", after == null ? ZERO : after, "limit", PAGE),
                 (row, n) -> new Value(row.getObject(1, UUID.class), converter.readSearchCandidate(row.getString(2))));
-            for (Value value : page) if (canonical.equals(PatientNationalUniqueId.normalize(value.value()))) return true;
+            for (Value value : page) if (PatientNationalUniqueId.matches(canonical, value.value())) return true;
             if (page.size() < PAGE) return false;
             after = page.getLast().id();
         }

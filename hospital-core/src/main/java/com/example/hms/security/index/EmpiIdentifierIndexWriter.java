@@ -35,12 +35,20 @@ public final class EmpiIdentifierIndexWriter {
         + " AND national_unique_id_patient_id IS NOT DISTINCT FROM ?"
         + " AND (national_unique_id_patient_id IS NULL OR EXISTS (SELECT 1 FROM clinical.patients p"
         + " WHERE p.id = ? AND p.national_unique_id_hash IS NOT DISTINCT FROM ?))";
-    private static final String HELD_SELECT = "SELECT id, alias_value FROM empi.identity_aliases WHERE alias_type = ? AND id <> ?"
+    private static final String HELD_HEAD = "SELECT id, alias_value FROM empi.identity_aliases WHERE alias_type = ? AND id <> ?"
         + " AND national_unique_id_patient_id IS NULL"
-        + " AND (alias_value_bidx = ANY (?) OR (alias_value_bidx IS NULL AND (alias_value LIKE 'gcm1:%' OR alias_value LIKE 'gcm2:%'))"
-        + " OR UPPER(TRIM(alias_value)) = ?)";
-    private static final String HELD_FIRST = HELD_SELECT + " ORDER BY id LIMIT 200";
-    private static final String HELD_NEXT = HELD_SELECT + " AND id > ? ORDER BY id LIMIT 200";
+        + " AND (alias_value_bidx = ANY (?) OR UPPER(TRIM(alias_value)) = ?";
+    /** Every possible holder: entries, plain values, and encrypted values that have no entry yet. */
+    private static final String HELD_SELECT = HELD_HEAD
+        + " OR (alias_value_bidx IS NULL AND (alias_value LIKE 'gcm1:%' OR alias_value LIKE 'gcm2:%')))";
+    /** Holders that an index answers: entries and plain values. Read by the rebuild pass only. */
+    private static final String HELD_KEYED = HELD_HEAD + ")";
+    private static final String PAGED_FIRST = " ORDER BY id LIMIT 200";
+    private static final String PAGED_NEXT = " AND id > ? ORDER BY id LIMIT 200";
+    private static final String HELD_FIRST = HELD_SELECT + PAGED_FIRST;
+    private static final String HELD_NEXT = HELD_SELECT + PAGED_NEXT;
+    private static final String HELD_KEYED_FIRST = HELD_KEYED + PAGED_FIRST;
+    private static final String HELD_KEYED_NEXT = HELD_KEYED + PAGED_NEXT;
 
 
     private EmpiIdentifierIndexWriter() { }
@@ -103,6 +111,15 @@ public final class EmpiIdentifierIndexWriter {
     }
 
     public static boolean held(Connection connection, EmpiAliasType type, String value, UUID id) throws SQLException {
+        return held(connection, type, value, id, true);
+    }
+
+    /**
+     * {@code everyHolder} false leaves out the encrypted values that have no entry yet: the caller is the
+     * rebuild pass, which visits each of them itself, so it must not read them all again for every row.
+     */
+    private static boolean held(Connection connection, EmpiAliasType type, String value, UUID id,
+                                boolean everyHolder) throws SQLException {
         if (!BlindIndex.isConfigured()) return false;
         var entries = EmpiAliasIndex.candidates(type, value);
         if (entries.isEmpty()) return false;
@@ -114,17 +131,20 @@ public final class EmpiIdentifierIndexWriter {
         }
         var candidates = connection.createArrayOf("varchar", entries.toArray(String[]::new));
         try {
-            return held(connection, type, value, id, candidates);
+            return held(connection, type, value, id, candidates, everyHolder);
         } finally {
             candidates.free();
         }
     }
 
     private static boolean held(Connection connection, EmpiAliasType type, String value, UUID id,
-                                java.sql.Array candidates) throws SQLException {
+                                java.sql.Array candidates, boolean everyHolder) throws SQLException {
         UUID after = null;
         while (true) {
-            try (PreparedStatement select = connection.prepareStatement(after == null ? HELD_FIRST : HELD_NEXT)) {
+            String sql;
+            if (everyHolder) sql = after == null ? HELD_FIRST : HELD_NEXT;
+            else sql = after == null ? HELD_KEYED_FIRST : HELD_KEYED_NEXT;
+            try (PreparedStatement select = connection.prepareStatement(sql)) {
                 select.setString(1, type.name()); select.setObject(2, id);
                 select.setArray(3, candidates);
                 select.setString(4, BlindIndex.normalise(BlindIndex.Label.EMPI_ALIAS, value));
@@ -143,13 +163,25 @@ public final class EmpiIdentifierIndexWriter {
 
     /** A conflicting legacy alias stays unindexed with the switch off; encrypted writes refuse it. */
     public static Result write(Connection connection, Row row) throws SQLException {
-        return write(connection, row, false);
+        return write(connection, row, false, true);
     }
-    private static Result write(Connection connection, Row row, boolean existingIdentity) throws SQLException {
+
+    /**
+     * The write of the rebuild pass. Its conflict check reads only what an index answers (entries and
+     * plain values), so a pass costs one probe per row however many encrypted values still have no entry.
+     * Two such values that are the same alias are still told apart: the pass gives the first one its
+     * entry, and the second one then meets that entry and is reported as a conflict. A normal write keeps
+     * the complete check of {@link #write(Connection, Row)}.
+     */
+    public static Result rebuild(Connection connection, Row row) throws SQLException {
+        return write(connection, row, false, false);
+    }
+    private static Result write(Connection connection, Row row, boolean existingIdentity, boolean everyHolder)
+            throws SQLException {
         String entry = entry(row);
         String value = expectedValue(row);
         if (Objects.equals(row.entry(), entry) && Objects.equals(plain(row), value)) return Result.CURRENT;
-        boolean conflict = row.kind() == Kind.ALIAS && row.owner() == null && held(connection, row.type(), value, row.id());
+        boolean conflict = row.kind() == Kind.ALIAS && row.owner() == null && held(connection, row.type(), value, row.id(), everyHolder);
         if (conflict && existingIdentity) return Result.CONFLICT;
         if (conflict && IdentifierEncryptionSwitch.isOn()) throw new SQLException("Alias index conflict", "23505");
         if (conflict) entry = null;
@@ -174,6 +206,6 @@ public final class EmpiIdentifierIndexWriter {
     public static void reindex(Connection connection, Kind kind, UUID id, boolean existingIdentity) throws SQLException {
         if (!BlindIndex.isConfigured()) return;
         Row row = read(connection, kind, id);
-        if (row != null) write(connection, row, existingIdentity);
+        if (row != null) write(connection, row, existingIdentity, true);
     }
 }
