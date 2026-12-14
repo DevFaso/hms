@@ -27,10 +27,60 @@ public record OrderedRoute(String written, String code, String formulation) {
     private static final Set<String> SWALLOWED = Set.of(ORAL, "SL");
     private static final Set<String> INJECTED = Set.of("IV", "IM", "SC");
     private static final Set<String> RECTAL = Set.of("PR");
-    private static final List<String> SWALLOWED_FORMS =
-        List.of("tablet", "comprim", "capsule", "gelule", "syrup", "sirop", "sachet", "buvable");
-    private static final List<String> INJECTED_FORMS = List.of("inject", "perfus", "infus", "ampoule", "ampule");
-    private static final List<String> RECTAL_FORMS = List.of("suppos");
+    private static final List<String> SWALLOWED_FORMS = List.of("tablet", "comprim", "capsule", "capsula", "gelule",
+        "syrup", "sirop", "jarabe", "sachet", "buvable");
+    private static final List<String> INJECTED_FORMS =
+        List.of("inject", "inyec", "perfus", "infus", "ampoule", "ampule");
+    private static final List<String> RECTAL_FORMS = List.of("suppos", "suposit");
+
+    /** QA R101-02: how a product's form is given, where its name says so plainly. */
+    public enum FormFamily {
+        /** Tablets, capsules, syrups, sachets: by mouth (PO) or under the tongue (SL). */
+        SWALLOWED(SWALLOWED_FORMS, OrderedRoute.SWALLOWED),
+        /** Injections, infusions, ampoules: IV, IM or SC. */
+        INJECTED(INJECTED_FORMS, OrderedRoute.INJECTED),
+        /** Suppositories: PR. */
+        RECTAL(RECTAL_FORMS, OrderedRoute.RECTAL);
+
+        private final List<String> words;
+        private final Set<String> routes;
+
+        FormFamily(List<String> words, Set<String> routes) {
+            this.words = words;
+            this.routes = routes;
+        }
+
+        /** The folded words that name this family in a catalogue form. */
+        public List<String> words() {
+            return words;
+        }
+
+        /** The route codes this family is given by. */
+        public Set<String> routes() {
+            return routes;
+        }
+
+        /**
+         * The family {@code form} (a catalogue form, any case or accents) plainly names, or {@code null}: a form
+         * that names none (a cream, drops, a powder) or more than one (« ampoule buvable ») is not judged.
+         */
+        public static FormFamily of(String form) {
+            String folded = normalized(form);
+            if (folded == null) {
+                return null;
+            }
+            FormFamily found = null;
+            for (FormFamily family : values()) {
+                if (family.words.stream().anyMatch(folded::contains)) {
+                    if (found != null) {
+                        return null;
+                    }
+                    found = family;
+                }
+            }
+            return found;
+        }
+    }
 
     public static OrderedRoute of(String route, String formulation) {
         String written = route == null || route.isBlank() ? null : route.trim();
@@ -46,14 +96,19 @@ public record OrderedRoute(String written, String code, String formulation) {
      * a tablet ordered IV. Only names a form plainly fits; any other form is not judged.
      */
     public boolean contradictsFormulation() {
-        if (code == null || formulation == null) {
-            return false;
-        }
-        return mismatch(SWALLOWED_FORMS, SWALLOWED) || mismatch(INJECTED_FORMS, INJECTED) || mismatch(RECTAL_FORMS, RECTAL);
+        return contradictedFamily() != null;
     }
 
-    private boolean mismatch(List<String> forms, Set<String> routes) {
-        return forms.stream().anyMatch(formulation::contains) && !routes.contains(code);
+    /**
+     * QA R101-02: the family of the product's form when the ordered route is not one of its routes (an
+     * injectable ordered by mouth), else {@code null}. An unknown route or form is not judged.
+     */
+    public FormFamily contradictedFamily() {
+        if (code == null || formulation == null) {
+            return null;
+        }
+        FormFamily family = FormFamily.of(formulation);
+        return family == null || family.routes().contains(code) ? null : family;
     }
 
     private static String normalized(String formulation) {

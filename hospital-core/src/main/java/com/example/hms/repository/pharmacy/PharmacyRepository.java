@@ -17,6 +17,16 @@ import java.util.UUID;
 @Repository
 public interface PharmacyRepository extends JpaRepository<Pharmacy, UUID> {
 
+    /**
+     * QA R101-01: a typed search compares both sides folded as a patient name is (lower case, accents
+     * removed), so a word is found whatever its accents.
+     */
+    String FOLD_OPEN = com.example.hms.repository.PatientRepository.FOLD_OPEN;
+    /** Closes {@link #FOLD_OPEN}. */
+    String FOLD_CLOSE = com.example.hms.repository.PatientRepository.FOLD_CLOSE;
+    /** The typed text as a {@code %text%} pattern, folded. */
+    String TYPED = FOLD_OPEN + "CONCAT('%', CAST(:search AS string), '%')" + FOLD_CLOSE;
+
     Page<Pharmacy> findByHospitalIdAndActiveTrue(UUID hospitalId, Pageable pageable);
 
     /**
@@ -60,8 +70,8 @@ public interface PharmacyRepository extends JpaRepository<Pharmacy, UUID> {
     List<Pharmacy> findByHospitalIdAndActiveTrueOrderByNameAsc(UUID hospitalId);
 
     @Query("SELECT p FROM Pharmacy p WHERE p.hospital.id = :hospitalId AND p.active = true " +
-           "AND (LOWER(p.name) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')) " +
-           "OR LOWER(p.city) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))) ORDER BY LOWER(p.name)")
+           "AND (" + FOLD_OPEN + "p.name" + FOLD_CLOSE + " LIKE " + TYPED + " " +
+           "OR " + FOLD_OPEN + "p.city" + FOLD_CLOSE + " LIKE " + TYPED + ") ORDER BY LOWER(p.name)")
     Page<Pharmacy> searchByHospital(
             @Param("hospitalId") UUID hospitalId,
             @Param("search") String search,
@@ -69,8 +79,8 @@ public interface PharmacyRepository extends JpaRepository<Pharmacy, UUID> {
 
     /** Review of #975: the super-admin's global-view search, every tenant's active pharmacies. */
     @Query("SELECT p FROM Pharmacy p WHERE p.active = true " +
-           "AND (LOWER(p.name) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')) " +
-           "OR LOWER(p.city) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))) ORDER BY LOWER(p.name)")
+           "AND (" + FOLD_OPEN + "p.name" + FOLD_CLOSE + " LIKE " + TYPED + " " +
+           "OR " + FOLD_OPEN + "p.city" + FOLD_CLOSE + " LIKE " + TYPED + ") ORDER BY LOWER(p.name)")
     Page<Pharmacy> searchAllActive(@Param("search") String search, Pageable pageable);
 
     Optional<Pharmacy> findByIdAndHospital_Id(UUID id, UUID hospitalId);

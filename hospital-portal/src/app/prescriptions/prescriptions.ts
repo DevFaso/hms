@@ -63,6 +63,11 @@ import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { serverInstant } from '../shared/date-utils';
 import { PatientSublinePipe } from '../shared/patient-picker/patient-subline';
 import { canonicalRoute } from '../shared/pipes/medication-route.pipe';
+import {
+  defaultRouteForForm,
+  routeContradictsForm,
+  routesForForm,
+} from '../shared/medication-form-routes';
 import { PRN_MAX_INTERVAL_HOURS } from '../shared/as-needed-frequency';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { isStepUpRefusal } from '../services/step-up';
@@ -239,6 +244,7 @@ const RX_WORDING_FIELDS: ReadonlySet<string> = new Set([
 ]);
 const RX_PRN_INTERVAL_IDS = ['rx-prnMinIntervalHours'];
 const RX_FREQUENCY_IDS = ['rx-frequency'];
+const RX_ROUTE_IDS = ['rx-route'];
 
 @Component({
   selector: 'app-prescriptions',
@@ -857,12 +863,37 @@ export class PrescriptionsComponent implements OnInit {
   /** The picked catalogue item, when the field holds one option's text exactly. */
   readonly pickedCatalogItem = signal<MedicationCatalogItemResponse | null>(null);
 
+  /**
+   * QA R101-02: the routes the picked product's form is given by (IV, IM, SC
+   * for an injectable), offered first; null when no product is picked or its
+   * form is not judged.
+   */
+  readonly formRoutes = computed(() => routesForForm(this.pickedCatalogItem()?.form));
+
+  /** The other routes, still offered: the server then asks for the reason. */
+  readonly otherRoutes = computed(() => {
+    const fitting = this.formRoutes();
+    return fitting ? this.routes.filter((r) => !fitting.includes(r)) : this.routes;
+  });
+
+  /** The chosen route is not one the picked product's form can be given by. */
+  routeMismatch(): boolean {
+    return routeContradictsForm(this.form.route, this.pickedCatalogItem()?.form);
+  }
+
+  /** The picked product's form names its routes and none is chosen yet. */
+  routeChoiceMissing(): boolean {
+    return !!this.formRoutes() && !this.form.route;
+  }
+
   /** A visible catalogue result carries its own ID even when labels collide. */
   selectCatalogItem(id: string): void {
     const picked = this.catalogOptions().find((item) => item.id === id);
     if (!picked || this.editingSigned()) return;
     this.form.medicationName = this.catalogLabel(picked);
     this.form.medicationCatalogItemId = picked.id;
+    // QA R101-02: the route starts from the product's form, never on PO for an injectable.
+    this.form.route = defaultRouteForForm(picked.form, this.form.route);
     this.editingControlled.set(false);
     this.pickedCatalogItem.set(picked);
     this.catalogActiveIndex.set(-1);
@@ -1291,6 +1322,15 @@ export class PrescriptionsComponent implements OnInit {
       return;
     }
     refuseFields(this.host.nativeElement, [], RX_FREQUENCY_IDS, '');
+    // QA R101-02: a product whose form names its routes (an injectable: IV, IM
+    // or SC) is not saved with no route chosen.
+    if (!this.editingSigned() && this.routeChoiceMissing()) {
+      const message = this.translate.instant('PRESCRIPTIONS.ROUTE_REQUIRED_FOR_FORM');
+      refuseFields(this.host.nativeElement, RX_ROUTE_IDS, RX_ROUTE_IDS, message);
+      this.formError.set(message);
+      return;
+    }
+    refuseFields(this.host.nativeElement, [], RX_ROUTE_IDS, '');
     // QA D706: a new prescription states the quantity to hand over; the
     // pharmacy caps the dispense at it (the server refuses it too).
     const qty = this.form.quantity;
@@ -1830,7 +1870,24 @@ export class PrescriptionsComponent implements OnInit {
       this.openSignReauth(p);
       return;
     }
+    if (p.routeFormMismatch) {
+      this.openSignRouteNotice(p);
+      return;
+    }
     this.doSign(p);
+  }
+
+  /**
+   * QA R101-02: an order whose route does not fit the product's form is signed
+   * from the dialog, which shows the route and the warning first; no secret is
+   * asked for it.
+   */
+  private openSignRouteNotice(p: PrescriptionResponse): void {
+    this.actionError.set('');
+    this.signReauthSecret = '';
+    this.signReauthError.set('');
+    this.signNeedsSecret.set(false);
+    this.signReauthTarget.set(p);
   }
 
   openSignReauth(p: PrescriptionResponse): void {

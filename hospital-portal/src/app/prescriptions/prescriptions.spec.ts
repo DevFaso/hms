@@ -694,6 +694,76 @@ describe('PrescriptionsComponent — signing', () => {
     expect(component.form.medicationCatalogItemId).toBeNull();
   });
 
+  it('QA R101-02: an injectable never starts on PO; the prescriber chooses IV, IM or SC', () => {
+    component.openCreate();
+    expect(component.form.route).toBe('PO');
+    const injectable = {
+      id: 'cat-inj',
+      nameFr: 'Morphine',
+      genericName: 'morphine',
+      form: 'INJECTION',
+      strength: '10',
+      strengthUnit: 'mg/ml',
+    } as never;
+    component.catalogOptions.set([injectable]);
+    component.selectCatalogItem('cat-inj');
+
+    expect(component.form.route).toBe('');
+    expect(component.formRoutes()).toEqual(['IV', 'IM', 'SC']);
+    expect(component.otherRoutes()).not.toContain('IV');
+    expect(component.routeChoiceMissing()).toBeTrue();
+
+    component.form.route = 'PO';
+    expect(component.routeMismatch()).toBeTrue();
+    component.form.route = 'IV';
+    expect(component.routeMismatch()).toBeFalse();
+    expect(component.routeChoiceMissing()).toBeFalse();
+  });
+
+  it('QA R101-02: a tablet keeps PO, and a product whose form is not judged keeps the route', () => {
+    component.openCreate();
+    component.catalogOptions.set([
+      { id: 'cat-tab', nameFr: 'Paracétamol', form: 'TABLET' } as never,
+      { id: 'cat-cream', nameFr: 'Clotrimazole', form: 'CREAM' } as never,
+    ]);
+    component.selectCatalogItem('cat-tab');
+    expect(component.form.route).toBe('PO');
+    expect(component.routeMismatch()).toBeFalse();
+
+    component.form.route = 'TOP';
+    component.catalogOptions.set([
+      { id: 'cat-cream', nameFr: 'Clotrimazole', form: 'CREAM' } as never,
+    ]);
+    component.selectCatalogItem('cat-cream');
+    expect(component.form.route).toBe('TOP');
+    expect(component.formRoutes()).toBeNull();
+  });
+
+  it('QA R101-02: an order whose route does not fit its form is signed from the dialog, which shows the route', () => {
+    const mismatched = {
+      ...rx('rx-route', 'DRAFT'),
+      medicationName: 'Morphine 10 mg/mL',
+      route: 'PO',
+      routeFormMismatch: true,
+      overrideReason: 'Voie orale voulue, solution injectable bue',
+    } as PrescriptionResponse;
+
+    component.signPrescription(mismatched);
+    fixture.detectChanges();
+
+    expect(prescriptionService.sign).not.toHaveBeenCalled();
+    expect(component.signReauthTarget()?.id).toBe('rx-route');
+    expect(component.signNeedsSecret()).toBeFalse();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-testid="rx-sign-route-mismatch"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="rx-sign-route-reason"]')?.textContent).toContain(
+      'Voie orale voulue',
+    );
+
+    component.submitSignReauth();
+    expect(prescriptionService.sign).toHaveBeenCalledWith('rx-route', {});
+  });
+
   it('review of #975: a catalogue pick (and its controlled hint) does not carry into the next order', () => {
     component.openCreate();
     const morphine = {
@@ -2812,6 +2882,29 @@ describe('PrescriptionsComponent — pharmacist verification', () => {
       '[data-testid="rx-verify-override-reason"]',
     ) as HTMLElement;
     expect(inDialog.textContent).toContain('Severe malaria');
+  });
+
+  it('QA R101-02: the verification dialog shows the route, and the warning when the form cannot be given by it', () => {
+    const mismatched = rx('rx-route', 'SIGNED', {
+      requiresPharmacistVerification: true,
+      route: 'PO',
+      routeFormMismatch: true,
+    });
+    component.openVerifyModal(mismatched);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-testid="rx-verify-route"]')?.textContent).toContain(
+      'PRESCRIPTIONS.ROUTE',
+    );
+    expect(host.querySelector('[data-testid="rx-verify-route-mismatch"]')).not.toBeNull();
+
+    component.closeVerifyModal();
+    component.openVerifyModal(
+      rx('rx-ok', 'SIGNED', { requiresPharmacistVerification: true, route: 'IV' }),
+    );
+    fixture.detectChanges();
+    expect(host.querySelector('[data-testid="rx-verify-route"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="rx-verify-route-mismatch"]')).toBeNull();
   });
 
   it('renders the verification state in the detail panel, pending included', () => {

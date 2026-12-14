@@ -109,7 +109,18 @@
         {{ ' '
         }}<span class="rx-meta">
           {{ selectedPrescription?.dosage }} · {{ selectedPrescription?.frequency }}
+          @if (selectedPrescription?.route) {
+            ·
+            <span data-testid="dispense-rx-route">{{
+              selectedPrescription?.route | medicationRoute
+            }}</span>
+          }
         </span>
+        @if (selectedPrescription?.routeFormMismatch) {
+          <span class="rx-route-warning" role="alert" data-testid="dispense-rx-route-mismatch">
+            {{ 'PRESCRIPTIONS.ROUTE_FORM_MISMATCH_RECORDED' | translate }}
+          </span>
+        }
         {{ ' '
         }}<span class="rx-meta">
           {{ 'PHARMACY.PATIENT' | translate }}{{ 'COMMON.COLON' | translate }}
@@ -1050,7 +1061,22 @@
                     }}</span>
                   }
                 </td>
-                <td>{{ rx.dosage }}</td>
+                <td>
+                  {{ rx.dosage }}
+                  <!-- QA R101-02: the route beside the dose, flagged when the form cannot be given by it. -->
+                  @if (rx.route) {
+                    <span class="cell-sub" [attr.data-testid]="'rx-route-label-' + rx.id">{{
+                      rx.route | medicationRoute
+                    }}</span>
+                  }
+                  @if (rx.routeFormMismatch) {
+                    <span
+                      class="cell-sub rx-route-warning"
+                      [attr.data-testid]="'rx-route-mismatch-' + rx.id"
+                      >{{ 'PRESCRIPTIONS.ROUTE_FORM_MISMATCH_SHORT' | translate }}</span
+                    >
+                  }
+                </td>
                 <td>
                   {{ rx.quantity | countUnit: rx.quantityUnit }}
                   <!-- QA D1001: a partly filled order says what is still owed -->

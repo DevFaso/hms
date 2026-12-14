@@ -518,3 +518,9 @@ td.refill-cell > .cell-box {
     min-width: 9rem;
   }
 }
+
+// QA R101-02: the route does not fit the product's form.
+.rx-route-warning {
+  color: #991b1b;
+  font-weight: 600;
+}

@@ -840,6 +840,10 @@ export interface WorkQueuePrescription {
   id: string;
   medicationName: string;
   dosage?: string;
+  /** QA R101-02: the ordered route, shown beside the dose. */
+  route?: string | null;
+  /** QA R101-02: true when the route is not one the product's form can be given by. */
+  routeFormMismatch?: boolean | null;
   frequency?: string;
   quantity?: number;
   /**
