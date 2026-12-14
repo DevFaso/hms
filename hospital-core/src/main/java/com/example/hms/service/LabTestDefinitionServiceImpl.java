@@ -1381,6 +1381,7 @@ public class LabTestDefinitionServiceImpl implements LabTestDefinitionService {
         private final float[] widths = new float[RATIOS.length];
         private PDPageContentStream cs;
         private float y;
+        private String[] headers;
 
         DefinitionsPdfLayout(PDDocument doc) {
             this.doc = doc;
@@ -1395,15 +1396,16 @@ public class LabTestDefinitionServiceImpl implements LabTestDefinitionService {
         }
 
         void render(String[] headers, List<String[]> rows) throws java.io.IOException {
+            this.headers = headers;
             try {
                 newPage();
                 text(BOLD, 18, MARGIN, y - 18, "Lab Test Definitions Report");
                 y -= 28;
                 text(BODY, 10, MARGIN, y - 10, "Generated: " + java.time.LocalDate.now());
                 y -= 28;
-                row(headers, BOLD, 9);
+                row(headers, BOLD, 9, true);
                 for (String[] r : rows) {
-                    row(r, BODY, 8);
+                    row(r, BODY, 8, false);
                 }
             } finally {
                 if (cs != null) {
@@ -1412,7 +1414,7 @@ public class LabTestDefinitionServiceImpl implements LabTestDefinitionService {
             }
         }
 
-        private void row(String[] cells, PDFont font, float size) throws java.io.IOException {
+        private void row(String[] cells, PDFont font, float size, boolean header) throws java.io.IOException {
             float lead = size * 1.2f;
             List<List<String>> wrapped = new ArrayList<>();
             int maxLines = 1;
@@ -1423,9 +1425,10 @@ public class LabTestDefinitionServiceImpl implements LabTestDefinitionService {
                 maxLines = Math.max(maxLines, lines.size());
             }
             float height = maxLines * lead + 2 * PAD;
-            if (y - height < MARGIN) {
+            if (!header && y - height < MARGIN) {
                 cs.close();
                 newPage();
+                row(headers, BOLD, 9, true); // the column headings repeat on every page
             }
             float x = MARGIN;
             cs.setLineWidth(0.5f);

@@ -2333,6 +2333,24 @@ class LabTestDefinitionServiceImplTest {
     }
 
     @Test
+    void exportPdf_repeatsColumnHeadingsOnEveryPage() throws Exception {
+        HospitalContextHolder.setContext(HospitalContext.builder().superAdmin(true).build());
+        when(repository.findAll()).thenReturn(java.util.Collections.nCopies(150, definition));
+
+        byte[] result = service.exportPdf();
+
+        try (org.apache.pdfbox.pdmodel.PDDocument doc = org.apache.pdfbox.pdmodel.PDDocument.load(result)) {
+            assertThat(doc.getNumberOfPages()).isGreaterThan(1);
+            org.apache.pdfbox.text.PDFTextStripper stripper = new org.apache.pdfbox.text.PDFTextStripper();
+            for (int page = 1; page <= doc.getNumberOfPages(); page++) {
+                stripper.setStartPage(page);
+                stripper.setEndPage(page);
+                assertThat(stripper.getText(doc)).as("page %d", page).contains("Test Code", "TAT (min)");
+            }
+        }
+    }
+
+    @Test
     void exportPdf_emptyDefinitions_returnsValidPdf() {
         HospitalContextHolder.setContext(HospitalContext.builder().superAdmin(true).build());
         when(repository.findAll()).thenReturn(List.of());
