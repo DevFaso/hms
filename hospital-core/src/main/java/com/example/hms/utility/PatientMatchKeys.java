@@ -39,6 +39,14 @@ public final class PatientMatchKeys {
     /** The plain letter of each character of {@link #NAME_FOLD_FROM}, in order. */
     public static final String NAME_FOLD_TO = "aaaaaaaeeeeeiiiiioooooouuuuuyycn";
 
+    /**
+     * Review of #1675: the combining accents a decomposed stored text carries after its letter ("e" then
+     * U+0301 for "é"): grave, acute, circumflex, tilde, macron, diaeresis, ring above, cedilla. Listed after
+     * {@link #NAME_FOLD_FROM} in a TRANSLATE with no counterpart in {@link #NAME_FOLD_TO}, they are removed,
+     * so the stored side folds as the typed side does (it is read in NFC, then folded).
+     */
+    public static final String COMBINING_ACCENTS = "\u0300\u0301\u0302\u0303\u0304\u0308\u030A\u0327";
+
     /** Compact a folded family name for the same-family/DOB candidate block. */
     public static final String COMPACT_FAMILY_SQL_OPEN = "REPLACE(REPLACE(REPLACE(REPLACE(";
     public static final String COMPACT_FAMILY_SQL_CLOSE = ", ' ', ''), '-', ''), '''', ''), '’', '')";
@@ -90,9 +98,16 @@ public final class PatientMatchKeys {
         if (value == null || value.isBlank()) {
             return null;
         }
-        // Exactly the letters the SQL TRANSLATE folds, and no others: a name
-        // with another accented letter ("Şahin") stays as typed on both
-        // sides, so it is still found as written.
+        return SPACES.matcher(foldLetters(value)).replaceAll(" ");
+    }
+
+    /**
+     * Lower case and accents folded, trimmed, inner spaces as written. Exactly
+     * the letters the SQL TRANSLATE folds, and no others: a name with another
+     * accented letter ("Şahin") stays as typed on both sides, so it is still
+     * found as written.
+     */
+    private static String foldLetters(String value) {
         String lower = Normalizer.normalize(value.trim(), Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
         StringBuilder out = new StringBuilder(lower.length());
         for (int i = 0; i < lower.length(); i++) {
@@ -100,7 +115,7 @@ public final class PatientMatchKeys {
             int at = NAME_FOLD_FROM.indexOf(c);
             out.append(at >= 0 ? NAME_FOLD_TO.charAt(at) : c);
         }
-        return SPACES.matcher(out).replaceAll(" ");
+        return out.toString();
     }
 
     /**
@@ -110,6 +125,29 @@ public final class PatientMatchKeys {
     public static String nameContainsPattern(String value) {
         String folded = foldName(value);
         return folded == null ? null : "%" + escapeLike(folded) + "%";
+    }
+
+    /**
+     * Review of #1671: the same {@code %…%} pattern for a column the SQL side does not compact (a catalogue
+     * name, a stock item): case and accents folded as {@link #foldName}, the wildcards escaped, but the
+     * spaces kept as typed, so a name pasted with its two spaces still finds the row stored with them.
+     */
+    public static String textContainsPattern(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return "%" + escapeLike(foldLetters(value)) + "%";
+    }
+
+    /**
+     * {@link #textContainsPattern} anchored at the start ({@code …%}): for a prefix search an index on the
+     * folded column can serve (the hospital name, V683). {@code null} for a blank value.
+     */
+    public static String textStartsWithPattern(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return escapeLike(foldLetters(value)) + "%";
     }
 
     /**

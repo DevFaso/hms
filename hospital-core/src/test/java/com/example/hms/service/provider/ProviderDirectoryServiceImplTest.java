@@ -208,6 +208,8 @@ class ProviderDirectoryServiceImplTest {
         assertThat(ProviderDirectoryServiceImpl.namePattern("  ")).isNull();
         assertThat(ProviderDirectoryServiceImpl.namePattern(" Ph_ar%ma\\ ")).isEqualTo("%ph\\_ar\\%ma\\\\%");
         assertThat(ProviderDirectoryServiceImpl.namePattern("a".repeat(300))).hasSize(102);
+        // QA R101-01: folded as the query folds the name, so "HÉLÈNE" finds "Hélène".
+        assertThat(ProviderDirectoryServiceImpl.namePattern("Sainte-HÉLÈNE")).isEqualTo("%sainte-helene%");
 
         ActingScopeTestSupport.actingAt(callerId, hospital.getId());
         callerHolds(row("ROLE_PHARMACIST", hospital));

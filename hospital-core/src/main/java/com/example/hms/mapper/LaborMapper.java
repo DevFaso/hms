@@ -75,6 +75,15 @@ public class LaborMapper {
     }
 
     public PartographEntryResponseDTO toEntryResponse(LaborPartographEntry entry, LocalDateTime activePhaseStartAt) {
+        return toEntryResponse(entry, activePhaseStartAt, null);
+    }
+
+    /**
+     * QA R101-03: {@code fullDilationAt} is the first observation of 10 cm in the episode, which the
+     * second-stage alert counts from; without it that alert keeps the sentence it was stored with.
+     */
+    public PartographEntryResponseDTO toEntryResponse(LaborPartographEntry entry, LocalDateTime activePhaseStartAt,
+                                                      LocalDateTime fullDilationAt) {
         if (entry == null) {
             return null;
         }
@@ -104,7 +113,7 @@ public class LaborMapper {
             .urineProtein(entry.getUrineProtein())
             .urineAcetone(entry.getUrineAcetone())
             .notes(entry.getNotes())
-            .alerts(mapAlerts(entry.getAlerts(), code -> LaborAlertArgs.ofEntry(code, entry, activePhaseStartAt)))
+            .alerts(mapAlerts(entry.getAlerts(), code -> LaborAlertArgs.ofEntry(code, entry, activePhaseStartAt, fullDilationAt)))
             .hoursSinceActivePhaseStart(hoursSince(activePhaseStartAt, entry.getObservationTime()))
             .build();
     }

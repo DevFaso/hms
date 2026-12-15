@@ -38,6 +38,7 @@ public enum ClinicalRuleSetKey {
     DEFERRED_BILLING(ClinicalRuleArea.BILLING),
     CONSULTATION_FEE(ClinicalRuleArea.BILLING),
     EMERGENCY_EPISODE_CONSULTATION(ClinicalRuleArea.BILLING),
+    BED_DAYS_BY_BED_HELD(ClinicalRuleArea.BILLING),
     MATERNAL_EARLY_WARNING(ClinicalRuleArea.MATERNITY),
     MATERNAL_EWS_ESCALATION(ClinicalRuleArea.MATERNITY),
     CRADLE_SHOCK_INDEX(ClinicalRuleArea.MATERNITY),
@@ -90,6 +91,8 @@ public enum ClinicalRuleSetKey {
     DUPLICATE_MEDICATION_ORDER(ClinicalRuleArea.PRESCRIBING),
     /** Go-live C1: the name and the code of an ordered medicine must be the same medicine. */
     ORDERED_DRUG_IDENTITY(ClinicalRuleArea.PRESCRIBING),
+    /** QA R101-02: the ordered route must fit the product's form (an injectable is not ordered by mouth without a reason). */
+    ROUTE_FORM_CONSISTENCY(ClinicalRuleArea.PRESCRIBING),
     /** Go-live C1: the nurse station’s per-vital limits (a platform convention, not a published scale). */
     VITAL_SIGN_LIMITS(ClinicalRuleArea.VITALS),
     /** Owner decision 2026-11-06: routine vitals of a stable inpatient are due every 2 hours. */

@@ -55,6 +55,17 @@ class HospitalRepositoryCallerCoverageTest {
         "findByOrganizationIsNull", "findClinicalById", "findClinicalByNameIgnoreCase",
         "findClinicalByName", "findClinicalByCodeIgnoreCase", "findClinicalByNameOrCodeOrEmail");
 
+    /**
+     * QA R101-01: finders that fold the typed term before the query runs are default methods; each runs the
+     * {@code @Query} named here, which is what keeps HOSPITAL rows only. HospitalRepository's own call to it is
+     * that delegation, not a caller.
+     */
+    private static final Map<String, String> DELEGATES = Map.of(
+        "findAllForFilters", "findAllForFiltersByPattern",
+        "searchHospitals", "searchHospitalsByPattern",
+        "findAllWithDepartments", "findAllWithDepartmentsByPattern",
+        "findAllForFiltersByFacilityType", "findAllForFiltersByFacilityTypeAndPattern");
+
     /** Writes: not a read of a destination. */
     private static final Set<String> WRITES = Set.of(
         "save", "saveAndFlush", "saveAll", "deleteById", "delete", "flush");
@@ -206,7 +217,8 @@ class HospitalRepositoryCallerCoverageTest {
         TreeSet<String> seen = new TreeSet<>();
         calls.forEach((caller, methods) -> {
             for (String method : methods) {
-                if (CLINICAL_FINDERS.contains(method) || WRITES.contains(method) || BY_ID_READS.contains(method)) {
+                if (CLINICAL_FINDERS.contains(method) || WRITES.contains(method) || BY_ID_READS.contains(method)
+                        || ("HospitalRepository".equals(caller) && DELEGATES.containsValue(method))) {
                     continue;
                 }
                 String key = caller + "#" + method;
@@ -241,9 +253,10 @@ class HospitalRepositoryCallerCoverageTest {
     @DisplayName("every clinical finder's query keeps HOSPITAL rows only")
     void clinicalFindersFilterTheType() {
         for (String finder : CLINICAL_FINDERS) {
+            String queried = DELEGATES.getOrDefault(finder, finder);
             Method method = null;
             for (Method candidate : HospitalRepository.class.getDeclaredMethods()) {
-                if (candidate.getName().equals(finder)) {
+                if (candidate.getName().equals(queried)) {
                     method = candidate;
                 }
             }

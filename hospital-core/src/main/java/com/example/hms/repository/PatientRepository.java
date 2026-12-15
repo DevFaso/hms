@@ -91,6 +91,12 @@ public interface PatientRepository extends JpaRepository<Patient, UUID>, Patient
     String FOLD_OPEN = "TRANSLATE(LOWER(";
     /** Closes {@link #FOLD_OPEN}. */
     String FOLD_CLOSE = "), '" + PatientMatchKeys.NAME_FOLD_FROM + "', '" + PatientMatchKeys.NAME_FOLD_TO + "')";
+    /**
+     * {@link #FOLD_CLOSE} that also removes the combining accents of a decomposed stored text
+     * ({@link PatientMatchKeys#COMBINING_ACCENTS}): "Se&#x301;gou" folds to "segou" as "Ségou" does (review of #1675).
+     */
+    String FOLD_CLOSE_DECOMPOSED = "), '" + PatientMatchKeys.NAME_FOLD_FROM + PatientMatchKeys.COMBINING_ACCENTS
+        + "', '" + PatientMatchKeys.NAME_FOLD_TO + "')";
 
     /** {@code p.firstName}, folded. */
     String FOLDED_FIRST = FOLD_OPEN + "p.firstName" + FOLD_CLOSE;
@@ -124,6 +130,27 @@ public interface PatientRepository extends JpaRepository<Patient, UUID>, Patient
         + " OR " + FOLD_OPEN + "CONCAT(p.lastName, ' ', p.firstName, ' ', p.middleName)" + FOLD_CLOSE + LIKE_NAME
         + " OR " + FOLD_OPEN + "CONCAT(p.firstName, ' ', p.middleName)" + FOLD_CLOSE + LIKE_NAME
         + " OR " + FOLD_OPEN + "CONCAT(p.middleName, ' ', p.lastName)" + FOLD_CLOSE + LIKE_NAME
+        + ")))";
+
+    /** {@link #LIKE_NAME} with the escape character spelled out: a typed {@code %} or {@code _} matches as written. */
+    String LIKE_NAME_ESCAPED = LIKE_NAME + " ESCAPE '\\'";
+
+    /**
+     * {@link #NAME_MATCH} with {@link #LIKE_NAME_ESCAPED} (review of #1675): for a pattern built by
+     * {@link PatientMatchKeys#textContainsPattern}, whose {@code %} and {@code _} are escaped with a backslash.
+     * Without the ESCAPE clause the comparison does not read the backslash as an escape and a typed
+     * {@code _} matched nothing.
+     */
+    String NAME_MATCH_ESCAPED = "(" + FOLDED_FIRST + LIKE_NAME_ESCAPED
+        + " OR " + FOLDED_LAST + LIKE_NAME_ESCAPED
+        + " OR " + FOLDED_FIRST_LAST + LIKE_NAME_ESCAPED
+        + " OR " + FOLDED_LAST_FIRST + LIKE_NAME_ESCAPED
+        + " OR (p.middleName IS NOT NULL AND ("
+        + FOLDED_MIDDLE + LIKE_NAME_ESCAPED
+        + " OR " + FOLD_OPEN + "CONCAT(p.firstName, ' ', p.middleName, ' ', p.lastName)" + FOLD_CLOSE + LIKE_NAME_ESCAPED
+        + " OR " + FOLD_OPEN + "CONCAT(p.lastName, ' ', p.firstName, ' ', p.middleName)" + FOLD_CLOSE + LIKE_NAME_ESCAPED
+        + " OR " + FOLD_OPEN + "CONCAT(p.firstName, ' ', p.middleName)" + FOLD_CLOSE + LIKE_NAME_ESCAPED
+        + " OR " + FOLD_OPEN + "CONCAT(p.middleName, ' ', p.lastName)" + FOLD_CLOSE + LIKE_NAME_ESCAPED
         + ")))";
 
     /**

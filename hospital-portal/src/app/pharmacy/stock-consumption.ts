@@ -59,6 +59,7 @@ import { CatalogFormPipe, catalogFormLabel } from './catalog-label';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
 import { LocalDayService, shiftDay } from '../shared/local-day.service';
+import { textMatches } from '../shared/person-search';
 @Component({
   selector: 'app-stock-consumption',
   standalone: true,
@@ -197,9 +198,9 @@ export class StockConsumptionComponent implements OnInit {
 
   /** The lines the medicine search keeps. */
   visible(): StockConsumptionLine[] {
-    const query = this.search.trim().toLocaleLowerCase();
+    const query = this.search.trim();
     return (this.report()?.items ?? []).filter(
-      (line) => !query || (line.medicationName ?? '').toLocaleLowerCase().includes(query),
+      (line) => !query || textMatches(line.medicationName, query),
     );
   }
 

@@ -40,6 +40,7 @@ import { saveResponse } from '../../shared/download-file';
 import { PriceListImportComponent } from './price-list-import.component';
 
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
+import { textMatches } from '../../shared/person-search';
 const IMAGING_LINK_PREFIX =
   /^(XRAY|CT|MRI|ULTRASOUND|US|MAMMOGRAPHY|MAMMO|FLUOROSCOPY|PET|NUCLEAR_MEDICINE|INTERVENTIONAL_RADIOLOGY|DEXA|OTHER):\s*/i;
 
@@ -173,9 +174,7 @@ export class PriceListComponent implements OnInit {
   readonly visibleItems = computed(() => {
     const q = this.search().trim().toLowerCase();
     if (!q) return this.items();
-    return this.items().filter(
-      (i) => i.code.toLowerCase().includes(q) || i.label.toLowerCase().includes(q),
-    );
+    return this.items().filter((i) => textMatches(i.code, q) || textMatches(i.label, q));
   });
 
   /**

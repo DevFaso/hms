@@ -47,6 +47,15 @@ describe('GoodsReceiptComponent', () => {
     expect(component.recentLots().length).toBe(1);
   });
 
+  it('R102-01: the lot filter finds an accented medicine from unaccented letters', () => {
+    component.inventoryItems.set(items as any);
+    component.recentLots.set([
+      { id: 'lot-p', inventoryItemId: 'inv-pack', lotNumber: 'CDX-P' },
+    ] as any);
+    component.searchTerm = 'paracet';
+    expect(component.visibleLots().length).toBe(1);
+  });
+
   it('reports an inventory page failure and retries medication identification from the alert', () => {
     svc.listInventoryByPharmacy.and.callFake((_id, page) =>
       page === 0

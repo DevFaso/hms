@@ -20,6 +20,15 @@ import java.util.UUID;
 public interface EncounterRepository
     extends JpaRepository<Encounter, UUID>, JpaSpecificationExecutor<Encounter> {
 
+    /**
+     * Owner decision 2026-12-15 (one invoice per delivery episode): serialises the automatic charges of one visit
+     * (the birth charge and the checkout), row lock until the transaction ends, so two of them never each open an
+     * invoice for the same episode.
+     */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT e FROM Encounter e WHERE e.id = :id")
+    Optional<Encounter> lockById(@Param("id") UUID id);
+
     @org.springframework.data.jpa.repository.Query("""
         SELECT e FROM Encounter e
         JOIN FETCH e.patient p

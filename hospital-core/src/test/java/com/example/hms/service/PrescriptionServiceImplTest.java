@@ -6055,8 +6055,9 @@ class PrescriptionServiceImplTest {
 
         // Not tied to one strength: the dispense may still pick either.
         assertThat(request.getMedicationCatalogItemId()).isNull();
+        // QA R101-02 (review of #1671): the item kept for the dose limits is not the ordered product.
         verify(cdsRuleEngine).evaluateProposedPrescription(any(), any(), org.mockito.ArgumentMatchers.argThat(
-            o -> o.catalogItem() == syrup && o.excludedPrescriptionId() == null));
+            o -> o.catalogItem() == syrup && o.excludedPrescriptionId() == null && o.productAmbiguous()));
     }
 
     /** Review of #975: a code names this hospital's item; the order is linked to it. */
@@ -7327,6 +7328,203 @@ class PrescriptionServiceImplTest {
 
         verify(cdsRuleEngine).evaluateProposedPrescription(any(), any(), org.mockito.ArgumentMatchers.argThat(
             order -> "IV".equals(order.route())));
+    }
+
+    /** A linked injectable at the hospital of {@code rx}, found by its id. */
+    private com.example.hms.model.medication.MedicationCatalogItem r101_linkedInjection(Prescription rx) {
+        com.example.hms.model.medication.MedicationCatalogItem injection =
+            com.example.hms.model.medication.MedicationCatalogItem.builder()
+                .nameFr("Morphine 10 mg/mL").genericName("Morphine").form("INJECTION").build();
+        injection.setId(UUID.randomUUID());
+        rx.setMedicationName("Morphine 10 mg/mL");
+        rx.setMedicationCatalogItemId(injection.getId());
+        when(catalogRepo.findByIdAndHospital_Id(injection.getId(), rx.getHospital().getId()))
+            .thenReturn(Optional.of(injection));
+        return injection;
+    }
+
+    /**
+     * QA R101-02 (review of #1671, round 2): a reason written for another alert (an interaction) does not
+     * pass the route check at the signature; only the acknowledgement of this product, this form and this
+     * route does. A reason given at the signature records that acknowledgement.
+     */
+    @Test
+    void r101_aReasonForAnotherAlertDoesNotPassTheRouteCheckAtTheSignature() {
+        UUID user = UUID.randomUUID();
+        Prescription rx = signablePrescription(user);
+        rx.setRoute("PO");
+        rx.setOverrideReason("Interaction acceptée, INR surveillé deux fois par semaine");
+        com.example.hms.model.medication.MedicationCatalogItem injection = r101_linkedInjection(rx);
+        stubSignable(rx, user);
+        cr02_mapsTheSave();
+        cr02_findings(r101_routeMismatchCard());
+        UUID id = rx.getId();
+
+        assertThatThrownBy(() -> prescriptionService.signPrescription(id, null, Locale.ENGLISH))
+            .isInstanceOf(com.example.hms.cdshooks.CdsCriticalBlockException.class);
+        // Acknowledged for another route: not this mismatch.
+        rx.setRouteOverrideKey(PrescriptionServiceImpl.routeAcknowledgementKey(injection, "IV"));
+        assertThatThrownBy(() -> prescriptionService.signPrescription(id, null, Locale.ENGLISH))
+            .isInstanceOf(com.example.hms.cdshooks.CdsCriticalBlockException.class);
+
+        prescriptionService.signPrescription(id, cr02_exception("Solution injectable donnée par la bouche, voulu", null),
+            Locale.ENGLISH);
+        assertThat(rx.getStatus()).isEqualTo(com.example.hms.enums.PrescriptionStatus.SIGNED);
+        assertThat(rx.getRouteOverrideKey()).isEqualTo(PrescriptionServiceImpl.routeAcknowledgementKey(injection, "PO"));
+    }
+
+    /** QA R101-02 (review of #1671, round 2): the override of a route card at creation records what it answered. */
+    @Test
+    void r101_anOverrideOfTheRouteCardAtCreationRecordsWhatItAnswered() {
+        PrescriptionRequestDTO request = buildRequest();
+        request.setMedicationName("Morphine 10 mg/mL");
+        request.setMedicationCode(null);
+        request.setRoute("PO");
+        request.setForceOverride(true);
+        request.setOverrideReason("Solution injectable donnée par la bouche, voulu");
+        com.example.hms.model.medication.MedicationCatalogItem injection =
+            com.example.hms.model.medication.MedicationCatalogItem.builder()
+                .nameFr("Morphine 10 mg/mL").genericName("Morphine").form("INJECTION").build();
+        injection.setId(UUID.randomUUID());
+        request.setMedicationCatalogItemId(injection.getId());
+        Prescription mappedEntity = mappedOrder();
+        mappedEntity.setRoute("PO");
+        stubCreateContext(request, mappedEntity);
+        when(catalogRepo.findByIdAndHospital_Id(injection.getId(), hospitalId)).thenReturn(Optional.of(injection));
+        when(cdsRuleEngine.evaluateProposedPrescription(any(), any(), any(com.example.hms.cdshooks.rules.CdsRuleEngine.ProposedOrder.class)))
+            .thenReturn(List.of(r101_routeMismatchCard()));
+
+        prescriptionService.createPrescription(request, Locale.ENGLISH);
+
+        assertThat(mappedEntity.getRouteOverrideKey())
+            .isEqualTo(PrescriptionServiceImpl.routeAcknowledgementKey(injection, "PO"));
+    }
+
+    /**
+     * QA R101-02 (review of #1671, round 2): a legacy order identified by its hospital code names one product;
+     * an injectable ordered by mouth gets the route card at the signature.
+     */
+    @Test
+    void r101_aCodeOnlyOrderIsJudgedAsItsProductAtTheSignature() {
+        UUID user = UUID.randomUUID();
+        Prescription rx = signablePrescription(user);
+        rx.setMedicationName("Morphine 10 mg/mL");
+        rx.setMedicationCatalogItemId(null);
+        rx.setMedicationCode("N02AA01");
+        rx.setRoute("PO");
+        com.example.hms.model.medication.MedicationCatalogItem injection =
+            com.example.hms.model.medication.MedicationCatalogItem.builder()
+                .nameFr("Morphine 10 mg/mL").genericName("Morphine").form("INJECTION").code("N02AA01").build();
+        injection.setId(UUID.randomUUID());
+        stubSignable(rx, user);
+        cr02_mapsTheSave();
+        cr02_findings();
+        when(catalogRepo.findByHospitalIdAndCode(rx.getHospital().getId(), "N02AA01")).thenReturn(Optional.of(injection));
+
+        prescriptionService.signPrescription(rx.getId(), null, Locale.ENGLISH);
+
+        verify(cdsRuleEngine).evaluateProposedPrescription(any(), any(), org.mockito.ArgumentMatchers.argThat(
+            order -> order.catalogItem() == injection && !order.productAmbiguous()));
+    }
+
+    /** Review of #1671, round 2: a refused signature answers with every held card, not the first alone. */
+    @Test
+    void r101_aRefusedSignatureAnswersWithEveryHeldCard() {
+        UUID user = UUID.randomUUID();
+        Prescription rx = signablePrescription(user);
+        rx.setRoute("PO");
+        stubSignable(rx, user);
+        cr02_findings(r101_routeMismatchCard(), new com.example.hms.cdshooks.dto.CdsHookDtos.CdsCard("Contraindicated", "detail",
+            com.example.hms.cdshooks.dto.CdsHookDtos.CdsCard.Indicator.CRITICAL,
+            new com.example.hms.cdshooks.dto.CdsHookDtos.Source("Adult paracetamol", null, null),
+            null, null, null, UUID.randomUUID().toString(), null, null, Boolean.TRUE));
+
+        com.example.hms.cdshooks.CdsCriticalBlockException refused = catchThrowableOfType(
+            com.example.hms.cdshooks.CdsCriticalBlockException.class,
+            () -> prescriptionService.signPrescription(rx.getId(), null, Locale.ENGLISH));
+
+        assertThat(refused.getCards()).extracting(com.example.hms.cdshooks.dto.CdsHookDtos.CdsCard::summary)
+            .anyMatch(summary -> summary.contains("injectable"))
+            .contains("Contraindicated");
+    }
+
+    private static com.example.hms.cdshooks.dto.CdsHookDtos.CdsCard r101_routeMismatchCard() {
+        return new com.example.hms.cdshooks.rules.RouteFormConsistencyRule().evaluate(
+            new com.example.hms.cdshooks.rules.CdsRuleContext(null, UUID.randomUUID(), "Morphine 10 mg/mL", null, null,
+                null, null, null, List.of(), List.of()).withRoute("PO", "INJECTION")).get(0);
+    }
+
+    /**
+     * QA R101-02 (review of #1671): a draft saved before the route check, or before its product's form
+     * changed, carries a mismatch nobody answered. It is signed only with a reason given at the signature,
+     * which is written on the order and audited.
+     */
+    @Test
+    void r101_aRouteMismatchWithNoReasonOnTheOrderIsSignedOnlyWithOne() {
+        UUID user = UUID.randomUUID();
+        Prescription rx = signablePrescription(user);
+        rx.setRoute("PO");
+        stubSignable(rx, user);
+        cr02_mapsTheSave();
+        cr02_findings(r101_routeMismatchCard());
+        UUID id = rx.getId();
+
+        assertThatThrownBy(() -> prescriptionService.signPrescription(id, null, Locale.ENGLISH))
+            .isInstanceOf(com.example.hms.cdshooks.CdsCriticalBlockException.class);
+        assertThat(rx.getStatus()).isNotEqualTo(com.example.hms.enums.PrescriptionStatus.SIGNED);
+
+        prescriptionService.signPrescription(id, cr02_exception("Solution injectable donnée par la bouche, voulu", null),
+            Locale.ENGLISH);
+        assertThat(rx.getStatus()).isEqualTo(com.example.hms.enums.PrescriptionStatus.SIGNED);
+        assertThat(rx.getOverrideReason()).contains("Solution injectable donnée par la bouche");
+        verify(auditEventLogService).logEvent(org.mockito.ArgumentMatchers.argThat(e ->
+            "Critical decision-support alert overridden at signature".equals(e.getEventDescription())));
+    }
+
+    /** QA R101-02: a mismatch answered when the order was written is shown at the signature, not asked again. */
+    @Test
+    void r101_aRouteMismatchAnsweredOnTheOrderIsSignedAsItIs() {
+        UUID user = UUID.randomUUID();
+        Prescription rx = signablePrescription(user);
+        rx.setRoute("PO");
+        rx.setOverrideReason("Solution injectable donnée par la bouche, voulu");
+        rx.setRouteOverrideKey(PrescriptionServiceImpl.routeAcknowledgementKey(r101_linkedInjection(rx), "PO"));
+        stubSignable(rx, user);
+        cr02_mapsTheSave();
+        cr02_findings(r101_routeMismatchCard());
+
+        prescriptionService.signPrescription(rx.getId(), null, Locale.ENGLISH);
+
+        assertThat(rx.getStatus()).isEqualTo(com.example.hms.enums.PrescriptionStatus.SIGNED);
+    }
+
+    /**
+     * QA R101-02 (review of #1671): an unlinked order's item is one of several its name matches. The engine
+     * is told, so its form is not read as the ordered product's; a linked order's item is its product.
+     */
+    @Test
+    void r101_anUnlinkedOrdersItemIsNotItsProductAtTheSignature() {
+        UUID user = UUID.randomUUID();
+        Prescription rx = signablePrescription(user);
+        rx.setMedicationName("Paracétamol");
+        rx.setMedicationCatalogItemId(null);
+        com.example.hms.model.medication.MedicationCatalogItem tablet =
+            com.example.hms.model.medication.MedicationCatalogItem.builder()
+                .nameFr("Paracétamol").genericName("Paracetamol").form("TABLET").build();
+        com.example.hms.model.medication.MedicationCatalogItem injection =
+            com.example.hms.model.medication.MedicationCatalogItem.builder()
+                .nameFr("Paracétamol").genericName("Paracetamol").form("INJECTION")
+                .pediatricMaxDailyMg(new java.math.BigDecimal("4000")).build();
+        stubSignable(rx, user);
+        cr02_mapsTheSave();
+        cr02_findings();
+        when(catalogRepo.findByHospital_IdAndActiveTrue(eq(rx.getHospital().getId()), any()))
+            .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(tablet, injection)));
+
+        prescriptionService.signPrescription(rx.getId(), null, Locale.ENGLISH);
+
+        verify(cdsRuleEngine).evaluateProposedPrescription(any(), any(), org.mockito.ArgumentMatchers.argThat(
+            order -> order.catalogItem() == injection && order.productAmbiguous()));
     }
 
     @Test

@@ -214,10 +214,8 @@ public class ProviderOnboardingServiceImpl implements ProviderOnboardingService 
         if (trimmed.length() > MAX_SEARCH_LENGTH) {
             trimmed = trimmed.substring(0, MAX_SEARCH_LENGTH);
         }
-        return "%" + trimmed.toLowerCase(Locale.ROOT)
-            .replace("\\", "\\\\")
-            .replace("%", "\\%")
-            .replace("_", "\\_") + "%";
+        // QA R101-01: case and accents folded as the query folds the columns, the wildcards escaped.
+        return com.example.hms.utility.PatientMatchKeys.textContainsPattern(trimmed);
     }
 
     @Override

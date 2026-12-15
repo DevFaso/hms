@@ -274,6 +274,16 @@ public class Prescription extends BaseEntity {
     @Convert(converter = EncryptedStringConverter.class)
     private String overrideReason;
 
+    /**
+     * QA R101-02 (review of #1671): what the override reason answered when it passed the route check: the
+     * product, its form and the ordered route ({@code PrescriptionServiceImpl.routeAcknowledgementKey}).
+     * A reason given for another alert, or for another product, form or route, does not pass the check
+     * at the signature. Null when no route mismatch was overridden.
+     */
+    @Size(max = 160)
+    @Column(name = "route_override_key", length = 160)
+    private String routeOverrideKey;
+
     @Size(max = 40)
     @Column(name = "two_factor_method", length = 40)
     private String twoFactorMethod;

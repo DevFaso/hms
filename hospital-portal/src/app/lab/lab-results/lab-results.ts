@@ -959,7 +959,7 @@ export class LabResultsComponent implements OnInit {
         (r) =>
           (r.labOrderCode ?? '').toLowerCase().includes(term) ||
           textMatches(r.patientFullName, term) ||
-          (r.labTestName ?? '').toLowerCase().includes(term) ||
+          textMatches(r.labTestName, term) ||
           (r.resultValue ?? '').toLowerCase().includes(term),
       );
     }

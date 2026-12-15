@@ -15,6 +15,16 @@ import java.util.UUID;
 
 @Repository
 public interface LabTestDefinitionRepository extends JpaRepository<LabTestDefinition, UUID> {
+
+    /**
+     * QA R101-01: a typed search compares both sides folded as a patient name is (lower case, accents
+     * removed), so a word is found whatever its accents.
+     */
+    String FOLD_OPEN = PatientRepository.FOLD_OPEN;
+    /** Closes {@link #FOLD_OPEN}. */
+    String FOLD_CLOSE = PatientRepository.FOLD_CLOSE;
+    /** The typed text as a {@code %text%} pattern, folded. */
+    String TYPED = FOLD_OPEN + "CONCAT('%', CAST(:keyword AS string), '%')" + FOLD_CLOSE;
     boolean existsByName(String name);
 
     @Query("""
@@ -124,9 +134,9 @@ public interface LabTestDefinitionRepository extends JpaRepository<LabTestDefini
     @Query("""
         SELECT l FROM LabTestDefinition l
         WHERE (:keyword IS NULL OR (
-                 LOWER(l.name) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%'))
-                 OR LOWER(l.testCode) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%'))
-                 OR LOWER(COALESCE(l.description, '')) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%'))
+                 """ + " " + FOLD_OPEN + "l.name" + FOLD_CLOSE + " LIKE " + TYPED + " " + """
+                 OR """ + " " + FOLD_OPEN + "l.testCode" + FOLD_CLOSE + " LIKE " + TYPED + " " + """
+                 OR """ + " " + FOLD_OPEN + "COALESCE(l.description, '')" + FOLD_CLOSE + " LIKE " + TYPED + " " + """
               ))
           AND (:unit IS NULL OR LOWER(l.unit) = LOWER(CAST(:unit AS string)))
           AND (:category IS NULL OR LOWER(l.category) = LOWER(CAST(:category AS string)))

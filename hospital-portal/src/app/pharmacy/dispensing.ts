@@ -43,6 +43,7 @@ import {
 import { AuthService } from '../auth/auth.service';
 import { PrintLabelService } from '../services/print-label.service';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
+import { MedicationRoutePipe } from '../shared/pipes/medication-route.pipe';
 import { CountUnitPipe } from '../shared/pipes/count-unit.pipe';
 import { OfflineDispenseQueueService } from './offline-dispense-queue.service';
 import { PrescriptionClarificationComponent } from '../shared/prescription-clarification/prescription-clarification.component';
@@ -186,6 +187,7 @@ import { WitnessConfirmComponent } from './witness-confirm/witness-confirm.compo
   standalone: true,
   imports: [
     MedicationLabelPipe,
+    MedicationRoutePipe,
     PharmacyEyebrowComponent,
     HospitalOfPipe,
     WitnessConfirmComponent,

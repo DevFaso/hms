@@ -43,12 +43,15 @@ class BillingChargeCreatorGuardTest {
             + "BillingInvoiceServiceImplTest.aSecondCheckInOfTheSameVisitIsNotBilledAgain_D936",
         "service/DeliveryChargeService.java#chargeDelivery",
         "one delivery per labour episode: LaborServiceImpl refuses a second one (maternity.delivery.alreadyRecorded) "
-            + "before the charge is posted",
+            + "before the charge is posted; the line names its delivery and a delivery already on a live invoice is "
+            + "not charged again; the birth line joins the episode's draft (EpisodeInvoice, owner decision "
+            + "2026-12-15) - DeliveryChargeServiceTest *_oneInvoicePerEpisode",
         "service/billing/EncounterCheckoutChargeListener.java#chargeVisit",
         "QA D972: one visit invoice per visit - a visit that already has a live invoice other than its check-in "
             + "copay is left alone, the copay is folded in when the draft is issued (QA D210), and medicines are "
             + "not on it (paid at the pharmacy checkout); its lines come from the registry of billable order "
-            + "types, one charge source each (QA D972 round 18) - EncounterCheckoutChargeListenerTest, "
+            + "types, one charge source each (QA D972 round 18); a birth's draft on the visit takes the stay's "
+            + "lines (EpisodeInvoice, owner decision 2026-12-15) - EncounterCheckoutChargeListenerTest, "
             + "BillableOrderRegistryGuardTest, VisitCompletionBillingGuardTest");
 
     @Test
@@ -71,6 +74,39 @@ class BillingChargeCreatorGuardTest {
         assertThat(found.keySet())
             .as("every invoice creator, each with a rule in RULES")
             .containsExactlyInAnyOrderElementsOf(RULES.keySet());
+    }
+
+    /**
+     * Owner decision 2026-12-15, the class of "two invoices for one episode": every automatic creator that raises
+     * an invoice on a visit either adds its lines to the episode's draft ({@code EpisodeInvoice.openDraftOf}) or is
+     * listed here as deliberately separate, with the reason. A new automatic charge on a visit fails here until it
+     * says which.
+     */
+    private static final Map<String, String> EPISODE = Map.of(
+        "service/DeliveryChargeService.java#chargeDelivery", "REUSES",
+        "service/billing/EncounterCheckoutChargeListener.java#chargeVisit", "REUSES",
+        "service/BillingInvoiceServiceImpl.java#doRecordCheckInCopay",
+        "SEPARATE: money taken at the desk, issued and paid at once; folded into the visit invoice when issued",
+        "mapper/BillingInvoiceMapper.java#toBillingInvoice",
+        "SEPARATE: the cashier's own invoice; a second one on a visit needs the supplementary confirmation (D529)");
+
+    @Test
+    void everyAutomaticCreatorOnAVisitJoinsTheEpisodeDraftOrSaysWhyNot() throws IOException {
+        assertThat(EPISODE.keySet()).as("every creator states its episode rule")
+            .containsExactlyInAnyOrderElementsOf(RULES.keySet());
+        for (Map.Entry<String, String> entry : EPISODE.entrySet()) {
+            if (!"REUSES".equals(entry.getValue())) {
+                continue;
+            }
+            String file = entry.getKey().substring(0, entry.getKey().indexOf('#'));
+            String source = Files.readString(MAIN.resolve(file), StandardCharsets.UTF_8);
+            assertThat(source).as(entry.getKey() + " asks for the episode's draft before opening an invoice")
+                .contains("episodeInvoice.openDraftOf(");
+            int lock = source.indexOf("episodeInvoice.lockEpisode(");
+            assertThat(lock).as(entry.getKey() + " locks the visit (Rex review of #1678)").isNotNegative();
+            assertThat(lock).as(entry.getKey() + " locks the visit before it looks for its invoices")
+                .isLessThan(source.indexOf("episodeInvoice.openDraftOf("));
+        }
     }
 
     private static final Pattern METHOD = Pattern.compile(

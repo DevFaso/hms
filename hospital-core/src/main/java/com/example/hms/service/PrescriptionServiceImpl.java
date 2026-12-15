@@ -251,6 +251,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         recordAllergyOverride(entity, allergyOverride);
         String cdsOverride = cdsOverrideReason(request, advisories);
         recordCdsOverride(entity, cdsOverride);
+        recordRouteAcknowledgement(entity, cdsOverride, advisories, catalogItem);
         // QA D1096: a dose the check could not judge waits for a recorded review.
         entity.setPediatricDoseReviewRequired(requiresDoseReview(advisories));
         controlledSubstanceGuard.requireSafeguardsFor(entity, entity.getStatus());
@@ -550,7 +551,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         // absolute daily maximum (or with an override) is checked again at
         // the signature; a hard stop is never signed. Before the
         // re-authentication, so no code is spent on a refusal.
-        List<CdsCard> signingCards = refuseHardStopAtSigning(prescription);
+        List<CdsCard> signingCards = holdRouteMismatchNotAcknowledged(prescription, refuseHardStopAtSigning(prescription));
         // A contraindication is signed only with a reason given now. Recorded below, once every check has passed.
         String contraindicationReason = requireReasonAtSigning(prescription, signingCards, reauthentication, signer);
         // CR-02: read now: the order's version moves when this signature is written.
@@ -604,6 +605,11 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         logger.info("Prescription {} signed by staff {}", prescription.getId(), signer.getId());
         appendSignatureReason(prescription, contraindicationReason);
         appendSignatureReason(prescription, urgentReason);
+        if (contraindicationReason != null
+                && signingCards.stream().anyMatch(com.example.hms.cdshooks.rules.RouteFormConsistencyRule::isCard)) {
+            // QA R101-02: the reason given now answers this product, this form and this route.
+            prescription.setRouteOverrideKey(routeAcknowledgementKey(savedOrderItem(prescription).item(), prescription.getRoute()));
+        }
         if (allergyAcknowledgement != null) {
             recordSigningAllergyReview(prescription, signer, allergyAcknowledgement);
         }
@@ -709,7 +715,8 @@ public class PrescriptionServiceImpl implements PrescriptionService {
      */
     private List<CdsCard> refusedAtSignature(Prescription prescription, List<CdsCard> held, String token,
                                              Staff signer, List<CdsCard> cards) {
-        List<CdsCard> refused = new java.util.ArrayList<>(token == null ? held.subList(0, 1)
+        // Review of #1671: every held card, so the signer sees everything the one reason will answer.
+        List<CdsCard> refused = new java.util.ArrayList<>(token == null ? held
             : held.stream().map(c -> c.exceptionKey() == null ? c : c.withExceptionKey(token)).toList());
         allergyStopAtSigning(prescription).ifPresent(stop -> refused.add(stop.card().withExceptionKey(
             ALLERGY_KEY_PREFIX + (token != null ? token : doseExceptionToken(prescription, signer, cards)))));
@@ -860,7 +867,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         }
         UUID hospitalId = prescription.getHospital() != null ? prescription.getHospital().getId() : null;
         return allergyStop(prescription.getMedicationName(),
-            allergyItems(prescription.getMedicationName(), savedOrderItem(prescription), hospitalId),
+            allergyItems(prescription.getMedicationName(), savedOrderItem(prescription).item(), hospitalId),
             patientAllergyRepository.findByPatient_Id(prescription.getPatient().getId()));
     }
 
@@ -940,10 +947,58 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         return cards;
     }
 
+    /**
+     * QA R101-02: a route the product's form cannot be given by is passed at creation or edit with a written
+     * reason, and the order records what that reason answered ({@link #routeAcknowledgementKey}: the
+     * product, its form, the ordered route). At the signature the mismatch is passed only by that very
+     * acknowledgement (review of #1671): a reason written for another alert, a draft saved before the rule,
+     * or a product whose form changed since, is signed only with a reason given now, as a contraindication is.
+     */
+    private List<CdsCard> holdRouteMismatchNotAcknowledged(Prescription prescription, List<CdsCard> cards) {
+        if (cards.stream().noneMatch(com.example.hms.cdshooks.rules.RouteFormConsistencyRule::isCard)) {
+            return cards;
+        }
+        String answered = routeAcknowledgementKey(savedOrderItem(prescription).item(), prescription.getRoute());
+        if (answered != null && answered.equals(prescription.getRouteOverrideKey())) {
+            return cards;
+        }
+        return cards.stream()
+            .map(card -> com.example.hms.cdshooks.rules.RouteFormConsistencyRule.isCard(card) ? card.heldAtSignature() : card)
+            .toList();
+    }
+
+    /**
+     * QA R101-02: what an override of the route check answers: the product, its form as the check reads it
+     * and the ordered route as the check reads it. Null when the order names no catalogue product (then
+     * nothing is checked, and nothing is acknowledged).
+     */
+    static String routeAcknowledgementKey(com.example.hms.model.medication.MedicationCatalogItem item, String route) {
+        if (item == null || item.getId() == null) {
+            return null;
+        }
+        com.example.hms.cdshooks.rules.OrderedRoute ordered = com.example.hms.cdshooks.rules.OrderedRoute.of(route, item.getForm());
+        return item.getId() + "|" + java.util.Objects.toString(ordered.formulation(), "")
+            + "|" + java.util.Objects.toString(ordered.code(), "");
+    }
+
+    /**
+     * QA R101-02: the override of a route card recorded with what it answered. A save with no route card
+     * clears it (a critical card is saved only with a reason, so a route card on this save always carries
+     * one): an acknowledgement never outlives the save that stopped needing it.
+     */
+    private static void recordRouteAcknowledgement(Prescription prescription, String cdsOverride, List<CdsCard> advisories,
+                                                   com.example.hms.model.medication.MedicationCatalogItem item) {
+        boolean routeCard = advisories != null
+            && advisories.stream().anyMatch(com.example.hms.cdshooks.rules.RouteFormConsistencyRule::isCard);
+        prescription.setRouteOverrideKey(cdsOverride != null && routeCard
+            ? routeAcknowledgementKey(item, prescription.getRoute()) : null);
+    }
+
     /** The decision-support cards for an order already saved, against the catalogue item behind it. */
     private List<CdsCard> evaluateSavedOrder(Prescription prescription) {
         UUID hospitalId = prescription.getHospital() != null ? prescription.getHospital().getId() : null;
-        com.example.hms.model.medication.MedicationCatalogItem item = savedOrderItem(prescription);
+        SavedOrderItem saved = savedOrderItem(prescription);
+        com.example.hms.model.medication.MedicationCatalogItem item = saved.item();
         List<CdsCard> cards = cdsRuleEngine.evaluateProposedPrescription(prescription.getPatient(), hospitalId,
             new com.example.hms.cdshooks.rules.CdsRuleEngine.ProposedOrder(prescription.getMedicationName(),
                 prescription.getMedicationCode(), prescription.getDosage(), prescription.getFrequency(), item,
@@ -953,7 +1008,9 @@ public class PrescriptionServiceImpl implements PrescriptionService {
                     prescription.getPrnMinIntervalHours()),
                 prescription.getRoute(), item == null ? null : item.getForm(),
                 // QA D3303: an order for home is not added to the ward orders the discharge stops.
-                prescription.isTakeHome()));
+                prescription.isTakeHome(),
+                // QA R101-02: an item that stands for several products the name matches is not the product.
+                saved.ambiguous()));
         return cards == null ? List.of() : cards;
     }
 
@@ -1015,22 +1072,35 @@ public class PrescriptionServiceImpl implements PrescriptionService {
             : medicationCatalogItemRepository.findByHospitalIdAndCode(hospitalId, code.trim()).orElse(null);
     }
 
-    /** The catalogue item behind a saved order: its link, else the strictest item its name names. */
-    private com.example.hms.model.medication.MedicationCatalogItem savedOrderItem(Prescription prescription) {
+    /**
+     * The catalogue item behind a saved order, and whether it is the ordered product: the linked item, else
+     * the one the hospital code names (review of #1671: a legacy order identified by its code is one product),
+     * else the one item the name names, else the strictest of the several it names, which is not the product.
+     */
+    private SavedOrderItem savedOrderItem(Prescription prescription) {
         UUID hospitalId = prescription.getHospital() != null ? prescription.getHospital().getId() : null;
         if (medicationCatalogItemRepository == null || hospitalId == null) {
-            return null;
+            return SavedOrderItem.NONE;
         }
-        if (prescription.getMedicationCatalogItemId() != null) {
-            return medicationCatalogItemRepository
-                .findByIdAndHospital_Id(prescription.getMedicationCatalogItemId(), hospitalId).orElse(null);
+        com.example.hms.model.medication.MedicationCatalogItem identified = linkedOrCodedItem(prescription);
+        if (identified != null) {
+            return new SavedOrderItem(identified, false);
         }
         // Review round 3: an order left unlinked (its typed name matched
         // several uncontrolled items) is checked as creation checks it,
         // against the strictest of the items its name names.
         List<com.example.hms.model.medication.MedicationCatalogItem> named =
             catalogItemsNamed(prescription.getMedicationName(), hospitalId);
-        return named.isEmpty() ? null : strictestPediatricCeiling(named);
+        if (named.isEmpty()) {
+            return SavedOrderItem.NONE;
+        }
+        return named.size() == 1 ? new SavedOrderItem(named.get(0), false)
+            : new SavedOrderItem(strictestPediatricCeiling(named), true);
+    }
+
+    /** The item a saved order is judged against; {@code ambiguous} when it stands for several the name matches. */
+    private record SavedOrderItem(com.example.hms.model.medication.MedicationCatalogItem item, boolean ambiguous) {
+        static final SavedOrderItem NONE = new SavedOrderItem(null, false);
     }
 
     /* -- Paediatric manual dose review (round 19, QA D1096) ------------- */
@@ -2302,7 +2372,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         // QA D706: no quantity check on an edit - a legacy controlled row must
         // stay withdrawable; the dispense refuses it until a quantity is set.
         applyAllergyOverrideOnUpdate(existing, allergyOverride, overrideBefore, currentUserId);
-        applyCdsOverrideOnUpdate(existing, request, advisories, currentUserId);
+        applyCdsOverrideOnUpdate(existing, request, advisories, currentUserId, catalogItem);
         settleSignatureReasonOnEdit(existing, signedReason, orderChanges, currentUserId);
         applyDoseReviewOnUpdate(existing, advisories, orderChanged);
         closePartnerOffersOnWithdrawal(existing, statusBefore);
@@ -2418,11 +2488,13 @@ public class PrescriptionServiceImpl implements PrescriptionService {
      * logic's and is never overwritten). A critical override is audited.
      */
     private void applyCdsOverrideOnUpdate(Prescription existing, PrescriptionRequestDTO request,
-                                          List<CdsCard> advisories, UUID currentUserId) {
+                                          List<CdsCard> advisories, UUID currentUserId,
+                                          com.example.hms.model.medication.MedicationCatalogItem catalogItem) {
         String cdsOverride = cdsOverrideReason(request, advisories);
         if (!existing.isAllergiesReviewed()) {
             existing.setOverrideReason(cdsOverride);
         }
+        recordRouteAcknowledgement(existing, cdsOverride, advisories, catalogItem);
         if (cdsOverride != null) {
             auditCdsOverrideAfterCommit(existing, currentUserId, cdsOverride, advisories,
                 "Critical decision-support alert overridden on edit");
@@ -3594,7 +3666,10 @@ public class PrescriptionServiceImpl implements PrescriptionService {
                 routeOrderedBy(request, edited),
                 catalogItem == null ? null : catalogItem.getForm(),
                 // QA D3303: an order for home is not added to the ward orders the discharge stops.
-                request.getTakeHome() != null ? request.getTakeHome() : edited != null && edited.isTakeHome()));
+                request.getTakeHome() != null ? request.getTakeHome() : edited != null && edited.isTakeHome(),
+                // QA R101-02: a typed name that matches several products links none (applyCatalogPick): the
+                // item kept for the dose limits is not the ordered product, and its form is not the order's.
+                catalogItem != null && request.getMedicationCatalogItemId() == null));
         if (advisories.isEmpty()) {
             return advisories;
         }

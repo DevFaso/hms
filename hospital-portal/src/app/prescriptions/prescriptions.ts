@@ -63,6 +63,13 @@ import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { serverInstant } from '../shared/date-utils';
 import { PatientSublinePipe } from '../shared/patient-picker/patient-subline';
 import { canonicalRoute } from '../shared/pipes/medication-route.pipe';
+import {
+  defaultRouteForProduct,
+  formOtherRouteOffered,
+  productRoutes,
+  routeContradictsForm,
+  routeContradictsProduct,
+} from '../shared/medication-form-routes';
 import { PRN_MAX_INTERVAL_HOURS } from '../shared/as-needed-frequency';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { isStepUpRefusal } from '../services/step-up';
@@ -239,6 +246,7 @@ const RX_WORDING_FIELDS: ReadonlySet<string> = new Set([
 ]);
 const RX_PRN_INTERVAL_IDS = ['rx-prnMinIntervalHours'];
 const RX_FREQUENCY_IDS = ['rx-frequency'];
+const RX_ROUTE_IDS = ['rx-route'];
 
 @Component({
   selector: 'app-prescriptions',
@@ -857,14 +865,67 @@ export class PrescriptionsComponent implements OnInit {
   /** The picked catalogue item, when the field holds one option's text exactly. */
   readonly pickedCatalogItem = signal<MedicationCatalogItemResponse | null>(null);
 
+  /**
+   * QA R101-02: the form of the catalogue product the order names: the picked
+   * item's, or on an edit the saved order's own (`medicationForm`), so a draft
+   * reopened keeps its route guidance. Null once the medicine is typed again.
+   */
+  readonly productForm = signal<string | null>(null);
+
+  /** Review of #1671: the picked product's recorded route; it wins over its form. Unknown on an edit. */
+  readonly productRoute = signal<string | null>(null);
+
+  /**
+   * QA R101-02: the routes the product is given by (its recorded route, or
+   * IV, IM, SC for an injectable), offered first; an empty list for a form
+   * given by a route outside the families; null when the order names no
+   * catalogue product or nothing says.
+   */
+  readonly formRoutes = computed(() => productRoutes(this.productForm(), this.productRoute()));
+
+  /** The other routes, still offered: the server then asks for the reason. */
+  readonly otherRoutes = computed(() => {
+    const fitting = this.formRoutes();
+    return fitting ? this.routes.filter((r) => !fitting.includes(r)) : this.routes;
+  });
+
+  /** The chosen route is not one the picked product can be given by (its recorded route, or its form). */
+  routeMismatch(): boolean {
+    return routeContradictsProduct(this.form.route, this.productForm(), this.productRoute());
+  }
+
+  /**
+   * Review of #1671: the mismatch is one the server's alert raises (the form's
+   * family), so the save asks for a reason; otherwise the warning only asks to
+   * check the route.
+   */
+  routeMismatchAsksReason(): boolean {
+    return routeContradictsForm(this.form.route, this.productForm());
+  }
+
+  /** The picked product's form names its routes and none is chosen yet. */
+  routeChoiceMissing(): boolean {
+    const fitting = this.formRoutes();
+    if (!fitting || this.form.route) return false;
+    // A form given by a route the list does not offer (a vaginal tablet, eye drops) may stay
+    // unrecorded rather than be forced onto a wrong route (review of #1671 round 5).
+    return fitting.length > 0 || formOtherRouteOffered(this.productForm());
+  }
+
   /** A visible catalogue result carries its own ID even when labels collide. */
   selectCatalogItem(id: string): void {
     const picked = this.catalogOptions().find((item) => item.id === id);
     if (!picked || this.editingSigned()) return;
     this.form.medicationName = this.catalogLabel(picked);
     this.form.medicationCatalogItemId = picked.id;
+    // QA R101-02: the route starts from the product (its recorded route, else its form), never on PO
+    // for an injectable; an incompatible current route is cleared (review of #1671).
+    this.form.route = defaultRouteForProduct(picked.form, picked.route, this.form.route);
     this.editingControlled.set(false);
     this.pickedCatalogItem.set(picked);
+    this.productForm.set(picked.form ?? null);
+    // The code the server reads, never the stored text (QA D1025).
+    this.productRoute.set(canonicalRoute(picked.route));
     this.catalogActiveIndex.set(-1);
     this.catalogOptions.set([]);
     this.catalogSearch$.next('');
@@ -875,6 +936,8 @@ export class PrescriptionsComponent implements OnInit {
     // Cancel in-flight searches and remove stale choices at the keystroke, before the debounce.
     this.editingControlled.set(false);
     this.pickedCatalogItem.set(null);
+    this.productForm.set(null);
+    this.productRoute.set(null);
     this.form.medicationCatalogItemId = null;
     this.catalogActiveIndex.set(-1);
     this.catalogDismissed.set(false);
@@ -1068,6 +1131,9 @@ export class PrescriptionsComponent implements OnInit {
       smsSensitive: !!p.smsSensitive,
       medicationCatalogItemId: p.medicationCatalogItemId ?? null,
     };
+    // QA R101-02: the linked product's form, so the route warning and the
+    // required choice hold on a reopened draft as on a fresh pick.
+    this.productForm.set(p.medicationCatalogItemId ? (p.medicationForm ?? null) : null);
     this.selectedPatient.set({
       id: p.patientId ?? '',
       firstName: p.patientFullName?.split(' ')[0] ?? '',
@@ -1166,6 +1232,8 @@ export class PrescriptionsComponent implements OnInit {
   /** Drop the old form's pick, visible options and pending searches. */
   private resetCatalogPick(): void {
     this.pickedCatalogItem.set(null);
+    this.productForm.set(null);
+    this.productRoute.set(null);
     this.catalogOptions.set([]);
     this.catalogSearch$.next('');
   }
@@ -1291,6 +1359,15 @@ export class PrescriptionsComponent implements OnInit {
       return;
     }
     refuseFields(this.host.nativeElement, [], RX_FREQUENCY_IDS, '');
+    // QA R101-02: a product whose form names its routes (an injectable: IV, IM
+    // or SC) is not saved with no route chosen.
+    if (!this.editingSigned() && this.routeChoiceMissing()) {
+      const message = this.translate.instant('PRESCRIPTIONS.ROUTE_REQUIRED_FOR_FORM');
+      refuseFields(this.host.nativeElement, RX_ROUTE_IDS, RX_ROUTE_IDS, message);
+      this.formError.set(message);
+      return;
+    }
+    refuseFields(this.host.nativeElement, [], RX_ROUTE_IDS, '');
     // QA D706: a new prescription states the quantity to hand over; the
     // pharmacy caps the dispense at it (the server refuses it too).
     const qty = this.form.quantity;
@@ -1830,7 +1907,24 @@ export class PrescriptionsComponent implements OnInit {
       this.openSignReauth(p);
       return;
     }
+    if (p.routeFormMismatch) {
+      this.openSignRouteNotice(p);
+      return;
+    }
     this.doSign(p);
+  }
+
+  /**
+   * QA R101-02: an order whose route does not fit the product's form is signed
+   * from the dialog, which shows the route and the warning first; no secret is
+   * asked for it.
+   */
+  private openSignRouteNotice(p: PrescriptionResponse): void {
+    this.actionError.set('');
+    this.signReauthSecret = '';
+    this.signReauthError.set('');
+    this.signNeedsSecret.set(false);
+    this.signReauthTarget.set(p);
   }
 
   openSignReauth(p: PrescriptionResponse): void {
@@ -2439,7 +2533,7 @@ export class PrescriptionsComponent implements OnInit {
       ? inTab.filter(
           (p) =>
             textMatches(p.patientFullName, term) ||
-            (p.medicationName ?? '').toLowerCase().includes(term) ||
+            textMatches(p.medicationName, term) ||
             textMatches(p.staffFullName, term),
         )
       : inTab;

@@ -361,11 +361,21 @@ public interface UserRepository extends JpaRepository<User, UUID> {
      * only when it is typed whole (its blind-index entry). A fragment of an address or of a number no
      * longer finds an indexed account.
      */
+    /**
+     * QA R101-01: the staff name as a plain row's search compares it, folded as {@code PatientMatchKeys} folds a
+     * name (lower case, accents removed), so "kabore" finds "Kaboré" and "EMILIE" finds "Émilie". The typed
+     * side is {@code :namePattern} ({@link com.example.hms.utility.PatientMatchKeys#textContainsPattern}), its
+     * LIKE wildcards escaped. An indexed row's name tokens are folded already ({@code UserSearchIndex}).
+     */
+    String FOLDED_FIRST_NAME = PatientRepository.FOLD_OPEN + "COALESCE(u.firstName, '')" + PatientRepository.FOLD_CLOSE;
+    /** The last name, folded as {@link #FOLDED_FIRST_NAME}. */
+    String FOLDED_LAST_NAME = PatientRepository.FOLD_OPEN + "COALESCE(u.lastName, '')" + PatientRepository.FOLD_CLOSE;
+
     String DIRECTORY_SEARCH_FILTERS = """
           AND ( :name IS NULL
                 OR ( """ + DIRECTORY_ROW_PLAIN + """
-                     AND ( LOWER(COALESCE(u.firstName, '')) LIKE LOWER(CONCAT('%', cast(:name AS string), '%'))
-                           OR LOWER(COALESCE(u.lastName,  '')) LIKE LOWER(CONCAT('%', cast(:name AS string), '%')) ) )
+                     AND (""" + " " + FOLDED_FIRST_NAME + " LIKE :namePattern ESCAPE '\\'"
+        + " OR " + FOLDED_LAST_NAME + " LIKE :namePattern ESCAPE '\\' ) )" + """
                 OR ( """ + DIRECTORY_ROW_INDEXED + """
                      AND :#{#terms.words} > 0
                      AND EXISTS (SELECT 1 FROM UserSearchToken t1
@@ -418,6 +428,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
         countQuery = "SELECT COUNT(u) FROM User u " + DIRECTORY_VISIBLE + DIRECTORY_SEARCH_FILTERS)
     Page<User> searchUsersIndexed(@Param("terms") UserDirectoryTerms terms,
                                   @Param("name") String name,
+                                  @Param("namePattern") String namePattern,
                            @Param("phoneDigits") String phoneDigits,
                            @Param("role") String role,
                            @Param("email") String email,
@@ -433,8 +444,9 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     default Page<User> searchUsers(String name, String phoneDigits, String role, String email, boolean contactSearch,
             boolean includeDeleted, boolean onlyDeleted, boolean scoped, Collection<UUID> hospitalIds,
             Pageable pageable) {
-        return searchUsersIndexed(UserDirectoryTerms.of(name, email), name, phoneDigits, role, email, contactSearch,
-            includeDeleted, onlyDeleted, scoped, hospitalIds, pageable);
+        return searchUsersIndexed(UserDirectoryTerms.of(name, email), name,
+            com.example.hms.utility.PatientMatchKeys.textContainsPattern(name), phoneDigits, role, email,
+            contactSearch, includeDeleted, onlyDeleted, scoped, hospitalIds, pageable);
     }
 
     /**
@@ -522,6 +534,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @SuppressWarnings("java:S107") // JPQL search: one bind parameter per filter, mirrors searchUsers
     Page<User> searchStaffDirectoryIndexed(@Param("terms") UserDirectoryTerms terms,
                                            @Param("name") String name,
+                                           @Param("namePattern") String namePattern,
                                     @Param("phoneDigits") String phoneDigits,
                                     @Param("role") String role,
                                     @Param("email") String email,
@@ -537,7 +550,8 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     default Page<User> searchStaffDirectory(String name, String phoneDigits, String role, String email, boolean contactSearch,
             boolean includeDeleted, boolean onlyDeleted, boolean scoped, Collection<UUID> hospitalIds,
             Pageable pageable) {
-        return searchStaffDirectoryIndexed(UserDirectoryTerms.of(name, email), name, phoneDigits, role, email, contactSearch,
+        return searchStaffDirectoryIndexed(UserDirectoryTerms.of(name, email), name,
+            com.example.hms.utility.PatientMatchKeys.textContainsPattern(name), phoneDigits, role, email, contactSearch,
             includeDeleted, onlyDeleted, scoped, hospitalIds, pageable);
     }
 
@@ -600,6 +614,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @SuppressWarnings("java:S107") // JPQL search: one bind parameter per filter, mirrors searchUsers
     Page<User> searchUsersByStatusIndexed(@Param("terms") UserDirectoryTerms terms,
                                           @Param("name") String name,
+                                          @Param("namePattern") String namePattern,
                                    @Param("phoneDigits") String phoneDigits,
                                    @Param("role") String role,
                                    @Param("email") String email,
@@ -616,7 +631,8 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     default Page<User> searchUsersByStatus(String name, String phoneDigits, String role, String email, boolean contactSearch,
             boolean includeDeleted, boolean onlyDeleted, boolean scoped, Collection<UUID> hospitalIds,
             String directoryStatus, Pageable pageable) {
-        return searchUsersByStatusIndexed(UserDirectoryTerms.of(name, email), name, phoneDigits, role, email, contactSearch,
+        return searchUsersByStatusIndexed(UserDirectoryTerms.of(name, email), name,
+            com.example.hms.utility.PatientMatchKeys.textContainsPattern(name), phoneDigits, role, email, contactSearch,
             includeDeleted, onlyDeleted, scoped, hospitalIds, directoryStatus, pageable);
     }
 
@@ -629,6 +645,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @SuppressWarnings("java:S107") // JPQL search: one bind parameter per filter, mirrors searchUsers
     Page<User> searchStaffDirectoryByStatusIndexed(@Param("terms") UserDirectoryTerms terms,
                                                    @Param("name") String name,
+                                                   @Param("namePattern") String namePattern,
                                             @Param("phoneDigits") String phoneDigits,
                                             @Param("role") String role,
                                             @Param("email") String email,
@@ -645,7 +662,8 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     default Page<User> searchStaffDirectoryByStatus(String name, String phoneDigits, String role, String email, boolean contactSearch,
             boolean includeDeleted, boolean onlyDeleted, boolean scoped, Collection<UUID> hospitalIds,
             String directoryStatus, Pageable pageable) {
-        return searchStaffDirectoryByStatusIndexed(UserDirectoryTerms.of(name, email), name, phoneDigits, role, email, contactSearch,
+        return searchStaffDirectoryByStatusIndexed(UserDirectoryTerms.of(name, email), name,
+            com.example.hms.utility.PatientMatchKeys.textContainsPattern(name), phoneDigits, role, email, contactSearch,
             includeDeleted, onlyDeleted, scoped, hospitalIds, directoryStatus, pageable);
     }
 
