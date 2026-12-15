@@ -36,9 +36,35 @@ test('QA D1019: a raw phone compare is caught', () => {
 
 test('the shared helpers and non-person fields pass', () => {
   assert.deepEqual(
-    personSearchFindings(
-      "textMatches(a.patientName, term) || (o.labTestName ?? '').toLowerCase().includes(term) || h.name.toLowerCase().includes(term)",
-    ),
+    personSearchFindings('textMatches(a.patientName, term) || h.name.toLowerCase().includes(term)'),
+    [],
+  );
+});
+
+test('R102-01: a medicine, lot, supplier or lab-test name compared raw is caught', () => {
+  const hits = personSearchFindings(
+    "[i.medicationName, i.medicationCode].some((v) => v?.toLocaleLowerCase().includes(q)) || (o.labTestName ?? '').toLowerCase().includes(term) || lot.supplier?.toLocaleLowerCase().includes(q) || (line.lotNumber ?? '').toLocaleLowerCase().includes(q)",
+  );
+  assert.deepEqual(
+    hits.filter((h) => h.rule === 'raw-medicine').map((h) => h.anchor),
+    ['o.labTestName', 'lot.supplier', 'line.lotNumber', 'medicationName'],
+  );
+});
+
+test('R102-01: textMatches on a medicine name passes', () => {
+  assert.deepEqual(personSearchFindings('textMatches(i.medicationName, q)'), []);
+});
+
+test('R102-01: a medicine list compared through its loop variable is caught', () => {
+  const hits = personSearchFindings(
+    '[i.medicationName, i.medicationCode].some((v) => v?.toLocaleLowerCase().includes(query))',
+  );
+  assert.deepEqual(
+    hits.map((h) => [h.rule, h.anchor]),
+    [['raw-medicine', 'medicationName']],
+  );
+  assert.deepEqual(
+    personSearchFindings('[i.medicationName].some((v) => textMatches(v, query))'),
     [],
   );
 });

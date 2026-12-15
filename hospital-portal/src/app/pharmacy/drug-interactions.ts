@@ -21,6 +21,7 @@ import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { refuseFields } from '../shared/forms/invalid-fields';
+import { textMatches } from '../shared/person-search';
 
 /** The dialog's inputs its submit may refuse. */
 const DDI_FIELD_IDS = [
@@ -89,16 +90,16 @@ export class DrugInteractionsComponent implements OnInit {
   );
 
   filtered = computed(() => {
-    const term = this.searchTerm().trim().toLowerCase();
+    const term = this.searchTerm().trim();
     if (!term) {
       return this.items();
     }
     return this.items().filter(
       (i) =>
-        (i.displayDrug1Name || i.drug1Name).toLowerCase().includes(term) ||
-        i.drug1Name.toLowerCase().includes(term) ||
-        (i.displayDrug2Name || i.drug2Name).toLowerCase().includes(term) ||
-        i.drug2Name.toLowerCase().includes(term) ||
+        textMatches(i.displayDrug1Name || i.drug1Name, term) ||
+        textMatches(i.drug1Name, term) ||
+        textMatches(i.displayDrug2Name || i.drug2Name, term) ||
+        textMatches(i.drug2Name, term) ||
         i.drug1Code.includes(term) ||
         i.drug2Code.includes(term),
     );

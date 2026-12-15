@@ -266,6 +266,21 @@ class EncounterCheckoutChargeListenerTest {
             .contains(org.assertj.core.groups.Tuple.tuple("Hospitalisation salle commune", 4, new BigDecimal("20000.00")));
     }
 
+    /**
+     * QA R102-03: a visit that bills nothing (a newborn who shared the mother's bed has no bed days, no
+     * orders) opens no invoice and takes no invoice number: the cashier is not left an empty 0 F draft.
+     */
+    @Test
+    void aVisitWithNothingToBillOpensNoInvoiceAndTakesNoNumber_R102_03() {
+        when(labOrders.findIdsByEncounterIdAndStatusNotIn(eq(encounter.getId()), any())).thenReturn(List.of());
+        when(treatments.findByHospital_Id(hospitalId)).thenReturn(List.of());
+
+        assertThat(listener.chargeVisit(event())).isEmpty();
+
+        verify(invoices, never()).save(any(BillingInvoice.class));
+        verify(numbers, never()).next(any(), any());
+    }
+
     @Test
     void anOutpatientVisitHasNoBedDays_D972() {
         when(treatments.findByHospital_Id(hospitalId)).thenReturn(List.of(priced("Hospitalisation", "5000")));

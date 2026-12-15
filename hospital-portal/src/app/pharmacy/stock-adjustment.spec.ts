@@ -288,6 +288,14 @@ describe('StockAdjustmentComponent (D82 / D108)', () => {
       expect(el.querySelector('.reason-cell')!.hasAttribute('title')).toBeFalse();
     });
 
+    it('R102-01: the ledger medicine filter ignores accents', () => {
+      const { c } = withLedger();
+      c.filterMedicine = 'metronidazole';
+      expect(c.visibleTransactions().map((tx) => tx.id)).toContain('t-2');
+      c.filterMedicine = 'paracet';
+      expect(c.visibleTransactions().length).toBeGreaterThan(0);
+    });
+
     it('filters by medicine or lot and by period, and says when nothing matches', () => {
       const { c, fixture, el } = withLedger();
       c.filterMedicine = '500';

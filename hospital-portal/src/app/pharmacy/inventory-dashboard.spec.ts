@@ -373,6 +373,21 @@ describe('Inventory workspace scoped reads', () => {
     expect(c.stockCount('stock-out')).toBe(1);
     expect(c.inventoryItems()).toBe(rows);
   });
+  it('R102-01: the medicine filter ignores accents and case', () => {
+    const { c } = setup();
+    c.inventoryItems.set([
+      { id: 'p', medicationName: 'Paracétamol 500 mg', quantityOnHand: 9, reorderThreshold: 5 },
+      { id: 'a', medicationName: 'Artéméther', quantityOnHand: 9, reorderThreshold: 5 },
+    ] as InventoryItemResponse[]);
+    for (const [term, id] of [
+      ['paracet', 'p'],
+      ['PARACÉ', 'p'],
+      ['artem', 'a'],
+    ]) {
+      c.searchTerm = term;
+      expect(c.visibleStock().map((i) => i.id)).toEqual([id]);
+    }
+  });
   it('shows failure until a stock retry succeeds', () => {
     const { svc, c } = setup();
     svc.listInventoryByPharmacy.and.returnValues(

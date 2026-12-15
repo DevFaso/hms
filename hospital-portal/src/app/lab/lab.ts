@@ -1313,7 +1313,7 @@ export class LabComponent implements OnInit {
         (o) =>
           (o.labOrderCode ?? '').toLowerCase().includes(term) ||
           textMatches(o.patientFullName, term) ||
-          (o.labTestName ?? '').toLowerCase().includes(term) ||
+          textMatches(o.labTestName, term) ||
           (o.status ?? '').toLowerCase().includes(term),
       );
     }
