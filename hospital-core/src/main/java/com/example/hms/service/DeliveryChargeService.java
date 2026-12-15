@@ -98,6 +98,11 @@ public class DeliveryChargeService {
             return Optional.empty();
         }
         UUID hospitalId = delivery.getHospital().getId();
+        // QA R97-38: on the visit of her labour stay, when the episode names one.
+        Encounter stayVisit = labourStayLink.stayEncounterOf(delivery, stayAdmissionId).orElse(null);
+        // Owner decision 2026-12-15: the stay's visit is locked before any invoice is looked for, and held until this
+        // charge commits, so a checkout posted at the same moment cannot open a second invoice for the episode.
+        episodeInvoice.lockEpisode(stayVisit);
         // Owner decision 2026-12-15: idempotent per source. A delivery already billed on a live invoice is not
         // billed again (a re-posted charge, a retried call).
         if (delivery.getId() != null && !itemRepository.findLiveLineIdsOfOrder(
@@ -147,8 +152,6 @@ public class DeliveryChargeService {
         BillingText note = BillingText.of("maternity.delivery.charge.note", BillingText.code(modeCode),
             BillingText.date(delivery.getBirthDateTime() != null ? delivery.getBirthDateTime().toLocalDate() : today));
         BillingText label = BillingText.of(modeCode);
-        // QA R97-38: on the visit of her labour stay, when the episode names one.
-        Encounter stayVisit = labourStayLink.stayEncounterOf(delivery, stayAdmissionId).orElse(null);
         // Plan 3.7: a tariff line is named by the hospital's label as typed (no code, never translated).
         InvoiceItem.InvoiceItemBuilder builder = tariff.isPresent()
             ? InvoiceItem.builder().itemDescription(truncate(tariff.get().label()))

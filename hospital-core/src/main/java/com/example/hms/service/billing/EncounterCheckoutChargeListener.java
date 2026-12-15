@@ -91,7 +91,7 @@ public class EncounterCheckoutChargeListener {
         this.assignmentRepository = assignmentRepository;
         this.invoiceNumberAllocator = invoiceNumberAllocator;
         this.tariffResolver = tariffResolver;
-        this.episodeInvoice = new EpisodeInvoice(invoiceRepository);
+        this.episodeInvoice = new EpisodeInvoice(invoiceRepository, encounterRepository);
         this.sources = sources.stream()
             .sorted(java.util.Comparator.comparing(VisitChargeSource::type))
             .toList();
@@ -151,6 +151,9 @@ public class EncounterCheckoutChargeListener {
         if (encounter == null || encounter.getPatient() == null || encounter.getHospital() == null) {
             return Optional.empty();
         }
+        // Owner decision 2026-12-15: the visit is locked before its invoices are read, and held until this charge
+        // commits, so a birth charge posted at the same moment cannot open a second invoice beside this one.
+        episodeInvoice.lockEpisode(encounter);
         // One visit invoice per visit: the copay is folded into it when it is issued.
         boolean alreadyBilled = invoiceRepository
             .findByEncounter_IdAndStatusNot(encounter.getId(), InvoiceStatus.CANCELLED).stream()

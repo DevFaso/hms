@@ -257,6 +257,44 @@ class EncounterCheckoutChargeListenerTest {
         assertThat(invoice.getInvoiceItems()).hasSize(before);
     }
 
+    /**
+     * Rex review of #1678 (P2): the visit row is locked BEFORE its invoices are read, so a birth charge posted at the
+     * same moment waits and cannot open a second invoice for the episode.
+     */
+    @Test
+    void theVisitIsLockedBeforeItsInvoicesAreRead_oneInvoicePerEpisode() {
+        when(treatments.findByHospital_Id(hospitalId)).thenReturn(List.of());
+
+        listener.chargeVisit(event());
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(encounters, invoices);
+        order.verify(encounters).lockById(encounter.getId());
+        order.verify(invoices, org.mockito.Mockito.atLeastOnce())
+            .findByEncounter_IdAndStatusNot(encounter.getId(), InvoiceStatus.CANCELLED);
+    }
+
+    /**
+     * Rex review of #1678 (P1): a birth draft whose total is not the sum of its lines is never taken over (adding the
+     * stay's lines would recompute the total and lose the amount); checkout opens the visit invoice beside it.
+     */
+    @Test
+    void aBirthDraftWhoseTotalIsNotItsLinesIsNotTakenOver_oneInvoicePerEpisode() {
+        BillingInvoice birthDraft = BillingInvoice.builder().patient(encounter.getPatient()).encounter(encounter)
+            .status(InvoiceStatus.DRAFT).amountPaid(BigDecimal.ZERO).totalAmount(new BigDecimal("10000"))
+            .deliveryCharge(Boolean.TRUE).build();
+        birthDraft.setId(UUID.randomUUID());
+        when(invoices.findByEncounter_IdAndStatusNot(encounter.getId(), InvoiceStatus.CANCELLED))
+            .thenReturn(List.of(birthDraft));
+        when(invoices.findLockedById(birthDraft.getId())).thenReturn(Optional.of(birthDraft));
+        when(treatments.findByHospital_Id(hospitalId)).thenReturn(List.of());
+
+        BillingInvoice invoice = listener.chargeVisit(event()).orElseThrow();
+
+        assertThat(invoice).isNotSameAs(birthDraft);
+        assertThat(birthDraft.getTotalAmount()).isEqualByComparingTo("10000");
+        assertThat(birthDraft.getDeliveryCharge()).isTrue();
+    }
+
     /** A birth draft of ANOTHER patient on the visit (never expected) is not taken: checkout opens its own. */
     @Test
     void aDraftOfAnotherPatientIsNeverTakenOver_oneInvoicePerEpisode() {

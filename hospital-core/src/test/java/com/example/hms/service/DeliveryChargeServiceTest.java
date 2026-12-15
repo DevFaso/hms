@@ -342,6 +342,26 @@ class DeliveryChargeServiceTest {
             .containsExactly("DELIVERY", delivery.getId());
     }
 
+    /**
+     * Rex review of #1678 (P2): the stay's visit is locked BEFORE any invoice is looked for (the idempotency check and
+     * the episode's draft), so a checkout posted at the same moment cannot open a second invoice for the episode.
+     */
+    @Test
+    void theStayVisitIsLockedBeforeAnyInvoiceIsLookedFor_oneInvoicePerEpisode() {
+        recorderWorksHere();
+        when(treatmentRepository.findByHospital_Id(hospital.getId())).thenReturn(List.of());
+        delivery.setId(UUID.randomUUID());
+        UUID stayAdmissionId = UUID.randomUUID();
+        com.example.hms.model.Encounter stayVisit = linkedStayVisit(stayAdmissionId);
+
+        service.chargeDelivery(delivery, recorderId, stayAdmissionId);
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(episodeInvoice, itemRepository);
+        order.verify(episodeInvoice).lockEpisode(stayVisit);
+        order.verify(itemRepository).findLiveLineIdsOfOrder("DELIVERY", delivery.getId(), hospital.getId());
+        order.verify(episodeInvoice).openDraftOf(stayVisit);
+    }
+
     /** Posting the same delivery again (a retried call) never adds a second birth line. */
     @Test
     void theSameDeliveryIsNeverChargedTwice_oneInvoicePerEpisode() {

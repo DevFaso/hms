@@ -102,6 +102,10 @@ class BillingChargeCreatorGuardTest {
             String source = Files.readString(MAIN.resolve(file), StandardCharsets.UTF_8);
             assertThat(source).as(entry.getKey() + " asks for the episode's draft before opening an invoice")
                 .contains("episodeInvoice.openDraftOf(");
+            int lock = source.indexOf("episodeInvoice.lockEpisode(");
+            assertThat(lock).as(entry.getKey() + " locks the visit (Rex review of #1678)").isNotNegative();
+            assertThat(lock).as(entry.getKey() + " locks the visit before it looks for its invoices")
+                .isLessThan(source.indexOf("episodeInvoice.openDraftOf("));
         }
     }
 
