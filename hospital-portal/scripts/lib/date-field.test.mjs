@@ -26,6 +26,7 @@ const FIELD = /\bappDateField\b/;
 
 /** A `.ts` file without its block comments (docs quote the markup); an `.html` is returned whole. */
 function stripComments(text, file) {
+  text = text.replace(/\r\n?/g, '\n');
   return file.endsWith('.ts')
     ? text.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
     : text;
@@ -254,8 +255,9 @@ function calledMethods(handler) {
   return [...handler.matchAll(/(?<![.\w$])([a-zA-Z_]\w*)\s*\(/g)].map((m) => m[1]);
 }
 
-/** The body of a component method, or '' when the source has none of that name. */
+/** The body of a component method, or '' when the source has none of that name. Line endings are read as LF (a CRLF checkout must not run a body on to the end of the file). */
 function methodBody(source, method) {
+  source = source.replace(/\r\n?/g, '\n');
   const start = source.search(new RegExp(`^  (?:\\w+ )*${method}\\([^)]*\\)[^{\\n]*\\{`, 'm'));
   if (start < 0) return '';
   const end = source.indexOf('\n  }\n', start);
@@ -280,11 +282,35 @@ export function readsData(source, method, depth = 3) {
   return selfCallsOf(source, method).some((inner) => readsData(source, inner, depth - 1));
 }
 
+/**
+ * The data-reading methods a component method reaches (itself or through what it calls, three
+ * levels down): the methods whose body subscribes. Two handlers that reach the same one read the
+ * same data, whatever their own names (Apply through `loadSummaries`, Refresh through
+ * `reloadAfterChange`, both into `readSummaries`).
+ */
+export function readTargets(source, method, depth = 3, seen = new Set()) {
+  const out = new Set();
+  if (depth < 0 || seen.has(method)) return out;
+  seen.add(method);
+  // A method that subscribes itself is the read (a save, a delete, a list): what its callbacks
+  // reload afterwards is an after-change re-read, not what this button asks for.
+  if (/\.subscribe\(/.test(methodBody(source, method))) return out.add(method);
+  for (const inner of selfCallsOf(source, method)) {
+    for (const t of readTargets(source, inner, depth - 1, seen)) out.add(t);
+  }
+  return out;
+}
+
 export function loaderChecksDates(source, method) {
   if (/\brefuseInvalidDates\(/.test(methodBody(source, method))) return true;
   return selfCallsOf(source, method).some((inner) =>
     /\brefuseInvalidDates\(/.test(methodBody(source, inner)),
   );
+}
+
+/** `readTargets` with a fresh visited set per call. */
+function targetsOf(source, method) {
+  return readTargets(source, method, 3, new Set());
 }
 
 /** Every date field and button of a template with the region (by index) that holds it, or null. */
@@ -334,10 +360,15 @@ export function loadersReachableOutsideRegion(text, source = '') {
       }
     }
     for (const m of [...loaders]) for (const inner of selfCallsOf(source, m)) loaders.add(inner);
+    // What the field's loaders read, by the method that subscribes: a button whose own path reads
+    // the same data is a loader of the field too, whatever its handler is called.
+    const targets = new Set();
+    for (const m of loaders) for (const t of targetsOf(source, m)) targets.add(t);
+    const reaches = (m) => loaders.has(m) || [...targetsOf(source, m)].some((t) => targets.has(t));
     // A field in no region is held by no button: every button of the page stands outside.
     for (const b of buttons.filter((x) => field.region === null || x.region !== field.region)) {
       for (const m of calledMethods(b.handler)) {
-        if (loaders.has(m) && !found.some((f) => f.method === m && f.handler === b.handler)) {
+        if (reaches(m) && !found.some((f) => f.method === m && f.handler === b.handler)) {
           found.push({ method: m, handler: b.handler });
         }
       }
@@ -408,6 +439,20 @@ test('the guard is credited per path: a Refresh pointed at an unchecked reload i
   assert.equal(loaderChecksDates(source, 'refresh'), true);
   assert.equal(loaderChecksDates(source, 'reloadAfterChange'), false);
   assert.equal(loaderChecksDates(source, 'missing'), false);
+  // A CRLF checkout: each method still ends where it ends, a later method's check credits nobody else.
+  const crlf = source.replaceAll('\n', '\r\n');
+  assert.equal(loaderChecksDates(crlf, 'loadSummaries'), true);
+  assert.equal(loaderChecksDates(crlf, 'reloadAfterChange'), false);
+  assert.equal(
+    readsData(
+      crlf.replace(
+        '    this.readSummaries();\r\n  }\r\n\r\n  refresh',
+        '    this.api.x().subscribe();\r\n  }\r\n\r\n  refresh',
+      ),
+      'reloadAfterChange',
+    ),
+    true,
+  );
   // A method the field's handler calls that reads nothing (clearing filters) is not a loader.
   const desk = [
     '  onDateChange(): void {',
@@ -431,6 +476,48 @@ test('the guard is credited per path: a Refresh pointed at an unchecked reload i
   assert.equal(readsData(desk, 'loadAll'), true);
   assert.equal(readsData(desk, 'onDateChange'), true);
   assert.equal(readsData(desk, 'clearFilters'), false);
+  // Apply and Refresh under different names, into the same read: Refresh is found by what it
+  // reads, and reported as unguarded while Apply stays guarded.
+  const shared = [
+    '  loadSummaries(): void {',
+    '    if (refuseInvalidDates(this.host.nativeElement)) return;',
+    '    this.readSummaries();',
+    '  }',
+    '',
+    '  reloadAfterChange(): void {',
+    '    this.readSummaries();',
+    '  }',
+    '',
+    '  readSummaries(): void {',
+    '    this.api.list().subscribe();',
+    '  }',
+    '',
+    '  openForm(): void {',
+    '    this.open.set(true);',
+    '  }',
+    '',
+  ].join('\n');
+  assert.deepEqual([...readTargets(shared, 'reloadAfterChange')], ['readSummaries']);
+  // A save that re-reads the list in its callback is the save, not a read of the fields.
+  const saving = `${shared}  submit(): void {\n    this.api.save().subscribe(() => this.reloadAfterChange());\n  }\n`;
+  assert.deepEqual([...readTargets(saving, 'submit')], ['submit']);
+  assert.deepEqual(
+    loadersReachableOutsideRegion(
+      '<button (click)="submit()">S</button><div data-date-guard-region><input appDateField [(ngModel)]="from" /><button (click)="loadSummaries()">A</button></div>',
+      saving,
+    ),
+    [],
+  );
+  const page =
+    '<header><button (click)="reloadAfterChange()">R</button><button (click)="openForm()">O</button></header>' +
+    '<div data-date-guard-region><input appDateField [(ngModel)]="from" /><button (click)="loadSummaries()">Appliquer</button></div>';
+  const reported = loadersReachableOutsideRegion(page, shared);
+  assert.deepEqual(reported, [{ method: 'reloadAfterChange', handler: 'reloadAfterChange()' }]);
+  assert.deepEqual(
+    reported.filter((p) => readsData(shared, p.method) && !loaderChecksDates(shared, p.method)),
+    [{ method: 'reloadAfterChange', handler: 'reloadAfterChange()' }],
+  );
+  assert.equal(loaderChecksDates(shared, 'loadSummaries'), true);
   // Guarded Apply in the region, the header's Refresh pointed at the unchecked reload: the
   // unchecked path is reported although the component checks elsewhere.
   const viaField = '<input appDateField [ngModel]="d" (ngModelChange)="loadSummaries()" />';
@@ -446,35 +533,93 @@ test('the guard is credited per path: a Refresh pointed at an unchecked reload i
 });
 
 /**
- * `file` → why its outside-region loader may still skip the check. Each is a filter bar or pager
- * whose other buttons (a status, a page) reload beside the date fields with the last accepted
- * date while a refused draft is on screen: the same class, left for a follow-up PR (r101 follow-up
- * #2); an entry is removed once its loader checks the fields. No Refresh or Retry is listed here.
- * (A page whose filter buttons only set a signal that something else reads is not seen by this
- * scan: `readsData` follows `this.x()` calls to a `subscribe`, three levels down.)
+ * `file` → the handlers that may still skip the check, each with why. Every one is a filter bar,
+ * tab, pager or week switch that reloads beside the date fields (or around a form that holds one)
+ * with the last accepted date while a refused draft is on screen: the same class, left for a
+ * follow-up PR (r101 follow-up #2); a handler is removed once its path checks the fields. No
+ * Refresh or Retry is listed here. (A page whose buttons only set a signal that something else
+ * reads is not seen by this scan: `readsData` follows `this.x()` calls to a `subscribe`.)
  */
 const UNCHECKED_LOADER_ALLOWED = new Map([
-  ['admin-assignments/admin-assignments.html', 'pager buttons beside the filters'],
-  ['admissions/admissions.html', "the list's own reload button beside its filters"],
-  ['billing/billing.html', 'pager buttons beside the invoice filters'],
-  ['billing/payer-shares/payer-shares-list.component.html', 'a reload button beside the filters'],
-  ['encounters/encounters.html', 'a reload button beside the filters'],
-  ['maternity/birth-plan-tab.html', 'a reload button beside the filters'],
-  ['maternity/ultrasound-tab.html', 'a reload button beside the filters'],
-  ['medication-history/medication-history.html', 'a reload button beside the filters'],
-  ['on-call/on-call.html', 'a reload button beside the filters'],
-  ['panel/panel.html', 'a reload button beside the filters'],
-  ['pharmacy/stock-routing.html', 'a check button beside the date field'],
+  [
+    'admin-assignments/admin-assignments.html',
+    [['applyFilters', 'clearFilters', 'load'], 'filters and pager beside the date filters'],
+  ],
+  ['admissions/admissions.html', [['load'], "the list's own reload button beside its filters"]],
+  [
+    'billing/payer-shares/payer-shares-list.component.html',
+    [['load', 'setView', 'goTo'], 'reload, view tabs and pager beside the filters'],
+  ],
+  ['encounters/encounters.html', [['loadEncounters'], 'a reload button beside the filters']],
+  [
+    'lab/lab-inventory/lab-inventory.html',
+    [['loadItems', 'search', 'goToPage'], 'list reload, search and pager beside a lot form'],
+  ],
+  [
+    'maternity/birth-plan-tab.html',
+    [['load', 'setFilter', 'prev', 'next'], 'reload, filters and pager beside the date filters'],
+  ],
+  [
+    'maternity/maternity.html',
+    [
+      ['refreshWorkspace', 'setWorklist', 'boardPrev', 'boardNext'],
+      'workspace refresh, worklist tabs and board paging around the history form',
+    ],
+  ],
+  [
+    'maternity/ultrasound-tab.html',
+    [['load', 'setWorklist'], 'reload and worklist tabs beside the filters'],
+  ],
+  ['medication-history/medication-history.html', [['load'], 'a reload button beside the filters']],
+  ['on-call/on-call.html', [['load'], 'a reload button beside the filters']],
+  ['panel/panel.html', [['refresh', 'loadMyPanel'], 'reload buttons beside the filters']],
+  [
+    'patient-portal/my-appointments/my-appointments.component.html',
+    [['openReschedule'], 'the reschedule opener reads slots for the day field it opens with'],
+  ],
+  [
+    'patients/medical-history-tab/medical-history-tab.component.html',
+    [['setSection'], 'section tabs around the forms'],
+  ],
+  [
+    'patients/patient-chart/patient-chart.component.html',
+    [['setSection'], 'section tabs around the forms'],
+  ],
+  [
+    'pharmacy/stock-routing.html',
+    [
+      ['checkStock', 'pickPrescription'],
+      'a check button and a prescription pick beside the date field',
+    ],
+  ],
   [
     'reception/recalls-panel/recalls-panel.component.html',
-    'status filter buttons beside the fields',
+    [['loadRecalls'], 'status filter buttons beside the fields'],
   ],
   [
     'reception/waitlist-panel/waitlist-panel.component.html',
-    'status filter buttons beside the fields',
+    [['loadEntries'], 'status filter buttons beside the fields'],
   ],
-  ['slot-admin/slot-admin.html', 'a search button beside the fields'],
-  ['treatment-plans/treatment-plans.html', 'a reload button beside the filters'],
+  [
+    'scheduling/scheduling.html',
+    [['goToCurrentWeek', 'changeWeek'], 'week switches around the bulk form'],
+  ],
+  [
+    'slot-admin/slot-admin.html',
+    [
+      [
+        'setSection',
+        'searchSlots',
+        'openCreateVisitType',
+        'openEditVisitType',
+        'openCreateTemplate',
+        'openEditTemplate',
+      ],
+      'section tabs, a search and form openers around the fields',
+    ],
+  ],
+  ['transfusion/transfusion.html', [['setTab'], 'tabs around the unit and reaction forms']],
+  ['treatment-plans/treatment-plans.html', [['load'], 'a reload button beside the filters']],
 ]);
 
 test("a loader a button outside the date fields' region reaches checks the visible fields itself", () => {
@@ -491,14 +636,16 @@ test("a loader a button outside the date fields' region reaches checks the visib
     const unchecked = loadersReachableOutsideRegion(s.text, source).filter(
       (r) => readsData(source, r.method) && !loaderChecksDates(source, r.method),
     );
-    if (UNCHECKED_LOADER_ALLOWED.has(s.rel)) {
-      if (unchecked.length === 0)
-        bad.push(`${s.rel}: listed, but its loaders check the fields now`);
-      continue;
+    const allowed = new Set(UNCHECKED_LOADER_ALLOWED.get(s.rel)?.[0] ?? []);
+    const methods = new Set(unchecked.map((r) => r.method));
+    for (const m of allowed) {
+      if (!methods.has(m))
+        bad.push(`${s.rel}: ${m}() listed, but it checks the fields now (or is gone)`);
     }
-    if (unchecked.length > 0) {
+    const left = unchecked.filter((r) => !allowed.has(r.method));
+    if (left.length > 0) {
       bad.push(
-        `${s.rel}: ${unchecked.map((r) => `${r.method}() via (click)="${r.handler}"`).join(', ')}`,
+        `${s.rel}: ${left.map((r) => `${r.method}() via (click)="${r.handler}"`).join(', ')}`,
       );
     }
   }
@@ -542,15 +689,19 @@ export function fieldInitializers(source, member) {
 /** The bounds of a template's date fields set from a field that read the clock once: `[{ line, member }]`. */
 export function clockBoundsReadOnce(html, source) {
   const found = [];
+  const models = new Set(
+    [...html.matchAll(/\[\(?ngModel\)?\]="([A-Za-z_]\w*)"/g)].map((m) => m[1]),
+  );
   for (const t of inputTags(html).filter((x) => FIELD.test(x.tag))) {
     for (const b of t.tag.matchAll(BOUND)) {
       const member = boundMember(b[1]);
       if (!member) continue;
-      // `freshToday()` seeds a value the reader then edits (a period's start); it is not a bound read once.
-      const inits = fieldInitializers(source, member).map((init) =>
-        init.replace(/\bfreshToday\(\)/g, ''),
-      );
-      if (inits.some((init) => CLOCK_READ.test(init))) found.push({ line: t.line, member });
+      // A value the reader edits (the model of one of the template's date fields: a period's start
+      // bound as the end's floor) is a value, not a bound read once, however it was seeded.
+      if (models.has(member)) continue;
+      if (fieldInitializers(source, member).some((init) => CLOCK_READ.test(init))) {
+        found.push({ line: t.line, member });
+      }
     }
   }
   return found;
@@ -612,13 +763,16 @@ test('the scan tells a bound read from the clock once from a live one', () => {
     ),
     [{ line: 1, member: 'today' }],
   );
-  // A period's start the reader edits, seeded from the clock as the page opens, is a value, not a bound read once.
+  // A period's start the reader edits (a field's model), seeded from the clock as the page opens,
+  // is a value, not a bound read once; a limit seeded the same way is read once and is found.
+  const pair =
+    '<input appDateField [(ngModel)]="from" [max]="to" /><input appDateField [(ngModel)]="to" [min]="from" [max]="maxDate" />';
   assert.deepEqual(
     clockBoundsReadOnce(
-      '<input appDateField [min]="from" />',
-      '  from = shiftDay(this.clock.freshToday(), -29);\n',
+      pair,
+      '  from = shiftDay(this.clock.freshToday(), -29);\n  to = this.clock.today();\n  readonly maxDate = this.clock.freshToday();\n',
     ),
-    [],
+    [{ line: 1, member: 'maxDate' }],
   );
 });
 

@@ -104,6 +104,37 @@ describe('ReceptionCockpitComponent', () => {
     expect(queue.calls.count()).toBe(after + 1);
   });
 
+  it('review of 56976c7: a refused date in a panel below never vetoes a change of the desk day; the desk field itself still does', async () => {
+    const queue = spyOn(mockReceptionService, 'getQueue').and.callThrough();
+    const el = fixture.nativeElement as HTMLElement;
+    // A panel's date field (a recall's due day) holding a draft it refuses, outside the desk's header.
+    const foreign = document.createElement('input');
+    foreign.setAttribute('data-date-field', '');
+    foreign.setAttribute('data-date-edited', '');
+    foreign.id = 'rc-due';
+    foreign.value = '31/02/2026';
+    el.appendChild(foreign);
+    expect(foreign.closest('.cockpit-actions')).toBeNull();
+    const input = el.querySelector<HTMLInputElement>('#reception-cockpit-date')!;
+    const before = queue.calls.count();
+    input.value = '10/12/2026';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(queue.calls.count()).toBe(before + 1);
+    expect((queue.calls.mostRecent().args as unknown as [{ date: string }])[0].date).toBe(
+      '2026-12-10',
+    );
+    // The desk's own field, refused: Refresh is held.
+    input.value = '31/02/2026';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    component.loadAll();
+    expect(queue.calls.count()).toBe(before + 1);
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    foreign.remove();
+  });
+
   it('r101 review: a desk opened just after midnight, the clock built before it, opens on the new day', () => {
     jasmine.clock().install();
     try {

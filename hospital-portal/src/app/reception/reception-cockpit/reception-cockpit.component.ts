@@ -180,7 +180,9 @@ export class ReceptionCockpitComponent implements OnInit {
    * day it refuses (it would read the last accepted one).
    */
   loadAll(): void {
-    if (refuseInvalidDates(this.host.nativeElement)) return;
+    // The desk day's own container: a draft in a panel's field (a recall's due day) is that
+    // form's business, never a veto on the desk's day.
+    if (refuseInvalidDates(this.host.nativeElement.querySelector('.cockpit-actions'))) return;
     this.reloadAfterChange();
   }
 

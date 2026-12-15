@@ -87,6 +87,7 @@ import {
   mobileMoneyOperatorLabelKey,
 } from '../shared/mobile-money-operator';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
+import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
 type BillingTab = 'all' | 'draft' | 'cancelled' | 'outstanding' | 'paid' | 'overdue';
 
 /** QA D4223: an address as the server compares it (case and outer spaces ignored). */
@@ -891,7 +892,7 @@ export class BillingComponent implements OnInit {
         this.unpricedLines.set(null);
         this.closeModal();
         this.saving.set(false);
-        this.loadInvoices(this.page());
+        this.reloadInvoicesAfterChange(this.page());
       },
       error: (err: HttpErrorResponse) => {
         this.saving.set(false);
@@ -938,7 +939,7 @@ export class BillingComponent implements OnInit {
         this.toast.success(this.translate.instant('BILLING.DELETED'));
         this.cancelDelete();
         this.deleting.set(false);
-        this.loadInvoices(this.page());
+        this.reloadInvoicesAfterChange(this.page());
       },
       error: (err: unknown) => {
         this.toast.error(refusalReason(err) ?? this.translate.instant('BILLING.DELETE_FAILED'));
@@ -947,7 +948,19 @@ export class BillingComponent implements OnInit {
     });
   }
 
+  /**
+   * r101 follow-up (review of 56976c7): a read the reader asks for (a tab, Apply, Clear, the
+   * search, a page, the banner's Retry) never happens while a filter date on screen shows a day
+   * the field refuses (it would search with the last accepted one). Scoped to the filter bar: the
+   * invoice form's own dates are that form's business.
+   */
   loadInvoices(page = 0): void {
+    if (refuseInvalidDates(this.host.nativeElement.querySelector('.server-filters'))) return;
+    this.reloadInvoicesAfterChange(page);
+  }
+
+  /** The list re-read after an invoice was saved, deleted or paid: the filters it was read with, unchecked. */
+  reloadInvoicesAfterChange(page = 0): void {
     // Opening the page, Refresh and Retry also re-ask for the write capabilities after a failed load.
     this.capabilities.refresh();
     const requestId = ++this.listGeneration;
@@ -1936,7 +1949,7 @@ export class BillingComponent implements OnInit {
             );
           }
           // QA D1466: a refusal may have credited the copay: the row must say what stands now.
-          this.loadInvoices(this.page());
+          this.reloadInvoicesAfterChange(this.page());
           if (this.selectedInvoice()?.id === inv.id) this.loadPayments(inv.id);
         },
       });

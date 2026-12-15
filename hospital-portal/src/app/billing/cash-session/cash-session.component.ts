@@ -96,7 +96,8 @@ export class CashSessionComponent {
   }
   readonly isMobileMoney = isMobileMoney;
   readonly operatorLabelKey = mobileMoneyOperatorLabelKey;
-  readonly date = signal(cashDay());
+  /** The day shown: the clock read now (so it never passes the max the page draws), then the reader's. */
+  readonly date = signal(this.clock.freshToday());
   readonly all = signal<CashSession[]>([]);
   readonly loading = signal(false);
   readonly failed = signal(false);

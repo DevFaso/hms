@@ -45,6 +45,7 @@ import { systemFollowUpTypeKey } from './follow-up-type';
 import { PatientSafetyHeaderComponent } from '../shared/patient-safety-header/patient-safety-header.component';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
+import { endsBeforeStart } from '../shared/forms/date-rules';
 import { LocalDayService, shiftDay } from '../shared/local-day.service';
 type ApprovalFilter = DischargeStatus | 'ALL';
 type SummaryFilter = 'unfinalized' | 'pending-results' | 'range';
@@ -582,7 +583,17 @@ export class DischargeComponent implements OnInit {
    * checks the visible range first.
    */
   loadSummaries(): void {
-    if (this.summaryFilter() === 'range' && refuseInvalidDates(this.host.nativeElement)) return;
+    if (this.summaryFilter() === 'range') {
+      if (refuseInvalidDates(this.host.nativeElement)) return;
+      // A start typed past the end reached the model but never the list, and the picker that
+      // refused it is gone (a filter switch): the period comes back to the one the list was read
+      // for, never a reversed range sent to the server.
+      if (endsBeforeStart(this.rangeStart, this.rangeEnd)) {
+        if (!this.loadedRange) return;
+        this.rangeStart = this.loadedRange.start;
+        this.rangeEnd = this.loadedRange.end;
+      }
+    }
     this.readSummaries({ start: this.rangeStart, end: this.rangeEnd });
   }
 

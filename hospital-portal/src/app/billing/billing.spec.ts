@@ -492,6 +492,31 @@ describe('BillingComponent', () => {
     expect(component.loading()).toBeFalse();
   });
 
+  it('review of 56976c7: the failed-read Retry never searches while a filter date shows a day the field refuses', () => {
+    billingSpy.searchInvoices.and.returnValue(throwError(() => new Error('boom')));
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const from = host.querySelector<HTMLInputElement>('.server-filters input[data-date-field]')!;
+    from.value = '31/02/2026';
+    from.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const before = billingSpy.searchInvoices.calls.count();
+    billingSpy.searchInvoices.and.returnValue(of(mockPage([mockInvoice()])));
+    host.querySelector<HTMLButtonElement>('[data-testid="billing-load-failed"] button')!.click();
+    fixture.detectChanges();
+    expect(billingSpy.searchInvoices.calls.count()).toBe(before);
+    expect(from.getAttribute('aria-invalid')).toBe('true');
+    expect(host.querySelector('[data-testid="billing-load-failed"]')).not.toBeNull();
+    // A day the field accepts: Retry reads.
+    from.value = '01/02/2026';
+    from.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    host.querySelector<HTMLButtonElement>('[data-testid="billing-load-failed"] button')!.click();
+    fixture.detectChanges();
+    expect(billingSpy.searchInvoices.calls.count()).toBe(before + 1);
+    expect(billingSpy.searchInvoices.calls.mostRecent().args[0].fromDate).toBe('2026-02-01');
+  });
+
   // QA D1145 (round 21): after a language switch a refused search showed
   // "No invoices found" with zero totals, which reads as an empty ledger.
   it('a failed read says so with a retry, never "No invoices found" and zero totals', () => {
