@@ -109,20 +109,24 @@ public class BedDaysChargeSource implements VisitChargeSource {
     }
 
     /**
-     * The days a newborn held a cot of their own during the stay: the nights of every period in a
-     * structured bed, each counted once (a move between two cots on one day is one night), and one
-     * day when a cot was held without a night in it. Zero when the baby never held one. A period
-     * still open runs to the end of the stay.
+     * The days a newborn held a cot of their own during the stay. The cot periods are joined into
+     * occupancies (a move from one cot to the next, with no gap, is one occupancy); an occupancy is
+     * billed its nights, and one day when it has none (a cot used for an afternoon). Dates are
+     * counted once across occupancies. Zero when the baby never held a cot. A period still open
+     * runs to the end of the stay.
      *
      * <p>Review of #1672: a period counts only where it overlaps the stay, by the clock and not by
-     * the date (a cot recorded after the discharge, the same day, is not a day in a cot), and a
-     * night is a midnight of the hospital's calendar, not of the server's.
+     * the date (a cot recorded after the discharge, the same day, is not a day in a cot); a night
+     * is a midnight of the hospital's calendar, not of the server's; and the one-day minimum is
+     * per occupancy, so a cot used on Monday afternoon and again on Wednesday afternoon is two days.
      */
     private int cotDays(Admission admission, LocalDateTime stayEnd) {
         LocalDateTime stayStart = admission.getAdmissionDateTime();
         ZoneId hospitalZone = HospitalTime.zoneOf(admission.getHospital());
-        java.util.Set<LocalDate> nights = new java.util.HashSet<>();
+        java.util.Set<LocalDate> dates = new java.util.HashSet<>();
         boolean heldACot = false;
+        LocalDateTime occupiedFrom = null;
+        LocalDateTime occupiedTo = null;
         for (AdmissionBedStay period : bedStayRepository.findByAdmissionIdAndHospitalIdOrderByStartedAtAsc(
                 admission.getId(), admission.getHospital().getId())) {
             // A newborn's own bed is a cot assigned; a typed room is the mother's.
@@ -143,15 +147,37 @@ public class BedDaysChargeSource implements VisitChargeSource {
                 continue;
             }
             heldACot = true;
-            LocalDate last = hospitalDay(to, hospitalZone);
-            for (LocalDate night = hospitalDay(from, hospitalZone); night.isBefore(last); night = night.plusDays(1)) {
-                nights.add(night);
+            if (occupiedTo != null && !from.isAfter(occupiedTo)) {
+                // Continuous with the occupancy before it (a cot-to-cot move): one occupancy.
+                occupiedTo = to.isAfter(occupiedTo) ? to : occupiedTo;
+                continue;
             }
+            billOccupancy(dates, occupiedFrom, occupiedTo, hospitalZone);
+            occupiedFrom = from;
+            occupiedTo = to;
         }
+        billOccupancy(dates, occupiedFrom, occupiedTo, hospitalZone);
         if (!heldACot) {
             return 0;
         }
-        return Math.max(1, nights.size());
+        return Math.max(1, dates.size());
+    }
+
+    /** One occupancy's billable dates: its nights (each a date), else the day it was used. */
+    private static void billOccupancy(java.util.Set<LocalDate> dates, LocalDateTime from, LocalDateTime to,
+                                      ZoneId hospitalZone) {
+        if (from == null || to == null) {
+            return;
+        }
+        LocalDate first = hospitalDay(from, hospitalZone);
+        LocalDate last = hospitalDay(to, hospitalZone);
+        if (!first.isBefore(last)) {
+            dates.add(first);
+            return;
+        }
+        for (LocalDate night = first; night.isBefore(last); night = night.plusDays(1)) {
+            dates.add(night);
+        }
     }
 
     /** Whether the cot was held for some time inside the stay: a period that ends where it begins is none. */

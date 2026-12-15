@@ -17,10 +17,16 @@
 --   1. A stay with completed transfer orders (clinical.transfer_orders,
 --      V137) gets its periods from them: the bed it left from the
 --      admission to the first move, then each destination bed from the
---      time its move was completed to the next one. A newborn moved to a
---      cot on day 3 is so recorded in that cot from day 3, not from birth.
+--      time its move was completed to the next one.
 --   2. Every other stay that holds or held a bed (bed_id or a typed room)
 --      has no dated history: it gets one period for its whole length.
+--      Billing reads these for a newborn only, so this is harmless.
+-- A NEWBORN's stay never gets an inferred cot period (review of #1672,
+-- owner decision 2026-12-14): a cot period starts only at a dated event
+-- (a completed transfer) and ends only at a dated one (the next move, a
+-- recorded bed release, the discharge); a cot with no dated start, or
+-- left with no dated end, gets no period and is not billed. The live
+-- writer records every cot from the rollout on.
 -- A stay with neither gets none. No invoice is touched.
 --
 -- Additive; guarded so a re-run adds nothing. Forward-only.
@@ -61,9 +67,12 @@ INSERT INTO clinical.admission_bed_stays
     (id, hospital_id, admission_id, bed_id, bed_label, started_at, ended_at, created_at, updated_at)
 WITH stays AS (
     SELECT a.id, a.hospital_id, a.bed_id,
+           a.admission_type = 'NEWBORN' AS newborn,
            a.admission_date_time AS admitted_at,
            LEFT(NULLIF(BTRIM(a.room_bed), ''), 100) AS room,
            a.status IN ('PENDING', 'ACTIVE', 'ON_LEAVE', 'AWAITING_DISCHARGE') AS still_open,
+           -- A dated end of the stay: the discharge or the cancellation, never an edit.
+           COALESCE(a.actual_discharge_date_time, a.cancelled_at) AS dated_end,
            GREATEST(a.admission_date_time,
                     COALESCE(a.actual_discharge_date_time, a.cancelled_at, a.updated_at, a.admission_date_time))
                AS closed_at,
@@ -77,30 +86,49 @@ WITH stays AS (
     FROM clinical.transfer_orders t
     WHERE t.status = 'COMPLETED' AND t.completed_at IS NOT NULL
     WINDOW w AS (PARTITION BY t.admission_id ORDER BY t.completed_at, t.id)
+), dated AS (
+    -- The bed the stay lay in before its first move: its start is the admission, which is not a
+    -- dated placement, so a newborn gets no such period.
+    SELECT s.hospital_id, s.id AS admission_id, m.from_bed_id AS bed_id, NULL::VARCHAR AS bed_label,
+           s.admitted_at AS started_at, m.completed_at AS ended_at
+    FROM moves m
+    JOIN stays s ON s.id = m.admission_id
+    WHERE m.seq = 1 AND m.from_bed_id IS NOT NULL AND m.completed_at > s.admitted_at AND NOT s.newborn
+    UNION ALL
+    -- Each destination, from its move to the next one; the last one to the end of the stay
+    -- (still held when the stay is open and holds that bed).
+    SELECT s.hospital_id, s.id, m.to_bed_id,
+           CASE WHEN m.next_at IS NULL AND s.bed_id = m.to_bed_id THEN s.room END,
+           GREATEST(s.admitted_at, m.completed_at),
+           CASE
+               WHEN m.next_at IS NOT NULL THEN GREATEST(s.admitted_at, m.next_at)
+               WHEN s.still_open AND s.bed_id = m.to_bed_id THEN NULL
+               -- A newborn's cot ends only at a dated event: the recorded release of the bed
+               -- (ADMISSION_BED_RELEASED) after the move, else the dated end of the stay.
+               WHEN s.newborn THEN LEAST(
+                   (SELECT MIN(r.event_timestamp) FROM support.audit_event_logs r
+                     WHERE r.event_type = 'ADMISSION_BED_RELEASED'
+                       AND r.target_resource_id = s.id::text
+                       AND r.event_timestamp >= m.completed_at),
+                   -- (GREATEST ignores a NULL: a closed stay with no dated end must yield none, not the move.)
+                   CASE WHEN s.still_open OR s.dated_end IS NULL THEN NULL
+                        ELSE GREATEST(m.completed_at, s.dated_end) END)
+               WHEN s.still_open THEN GREATEST(s.admitted_at, m.completed_at, s.touched_at)
+               ELSE GREATEST(s.admitted_at, m.completed_at, s.closed_at)
+           END
+    FROM moves m
+    JOIN stays s ON s.id = m.admission_id
 )
--- The bed the stay lay in before its first move.
-SELECT gen_random_uuid(), s.hospital_id, s.id, m.from_bed_id, NULL,
-       s.admitted_at, m.completed_at, NOW(), NOW()
-FROM moves m
-JOIN stays s ON s.id = m.admission_id
-WHERE m.seq = 1 AND m.from_bed_id IS NOT NULL AND m.completed_at > s.admitted_at
-UNION ALL
--- Each destination, from its move to the next one; the last one to the end of the stay
--- (still held when the stay is open and holds a bed).
-SELECT gen_random_uuid(), s.hospital_id, s.id, m.to_bed_id,
-       CASE WHEN m.next_at IS NULL AND s.bed_id = m.to_bed_id THEN s.room END,
-       GREATEST(s.admitted_at, m.completed_at),
-       CASE
-           WHEN m.next_at IS NOT NULL THEN GREATEST(s.admitted_at, m.next_at)
-           WHEN s.still_open AND s.bed_id IS NOT NULL THEN NULL
-           WHEN s.still_open THEN GREATEST(s.admitted_at, m.completed_at, s.touched_at)
-           ELSE GREATEST(s.admitted_at, m.completed_at, s.closed_at)
-       END,
+SELECT gen_random_uuid(), d.hospital_id, d.admission_id, d.bed_id, d.bed_label, d.started_at, d.ended_at,
        NOW(), NOW()
-FROM moves m
-JOIN stays s ON s.id = m.admission_id;
+FROM dated d
+JOIN stays s ON s.id = d.admission_id
+-- A newborn's cot left with no dated end is not recorded (no line), rather than guessed.
+WHERE d.ended_at IS NOT NULL OR NOT s.newborn OR (s.still_open AND s.bed_id = d.bed_id);
 
--- 2. Every other stay with a bed or a typed room: one period for its whole length.
+-- 2. Every other stay with a bed or a typed room: one period for its whole length. Not a newborn's:
+--    its cot would start at the admission, which is not a dated placement, and its typed room is
+--    the mother's.
 INSERT INTO clinical.admission_bed_stays
     (id, hospital_id, admission_id, bed_id, bed_label, started_at, ended_at, created_at, updated_at)
 SELECT gen_random_uuid(), a.hospital_id, a.id, a.bed_id, LEFT(BTRIM(a.room_bed), 100),
@@ -113,4 +141,5 @@ SELECT gen_random_uuid(), a.hospital_id, a.id, a.bed_id, LEFT(BTRIM(a.room_bed),
        NOW(), NOW()
 FROM public.admissions a
 WHERE (a.bed_id IS NOT NULL OR NULLIF(BTRIM(a.room_bed), '') IS NOT NULL)
+  AND a.admission_type <> 'NEWBORN'
   AND NOT EXISTS (SELECT 1 FROM clinical.admission_bed_stays s WHERE s.admission_id = a.id);

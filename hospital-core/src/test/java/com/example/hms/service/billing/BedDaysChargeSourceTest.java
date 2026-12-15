@@ -188,6 +188,25 @@ class BedDaysChargeSourceTest {
     }
 
     @Test
+    @DisplayName("#1672 round 2: a cot used on Monday afternoon and again on Wednesday afternoon is two days")
+    void separateDaytimeCotUsesAreSeparateDays() {
+        // The stay runs from the 12th to the 14th here; two afternoons in a cot, with the mother in between.
+        periods(period(UUID.randomUUID(), LocalDateTime.of(2026, 12, 12, 14, 0), LocalDateTime.of(2026, 12, 12, 17, 0)),
+            period(UUID.randomUUID(), LocalDateTime.of(2026, 12, 14, 7, 0), LocalDateTime.of(2026, 12, 14, 8, 30)));
+
+        assertThat(billedDays()).containsExactly(2);
+    }
+
+    @Test
+    @DisplayName("#1672 round 2: a night in a cot and an afternoon in one the same date are one day")
+    void aNightAndADayUseOnTheSameDateAreCountedOnce() {
+        periods(period(UUID.randomUUID(), LocalDateTime.of(2026, 12, 12, 11, 0), LocalDateTime.of(2026, 12, 12, 12, 0)),
+            period(UUID.randomUUID(), LocalDateTime.of(2026, 12, 12, 20, 0), LocalDateTime.of(2026, 12, 13, 8, 0)));
+
+        assertThat(billedDays()).containsExactly(1);
+    }
+
+    @Test
     @DisplayName("R101-04: a bed held for some hours without a night is one day")
     void aBedHeldWithoutANightIsOneDay() {
         periods(period(UUID.randomUUID(), LocalDateTime.of(2026, 12, 13, 9, 0), LocalDateTime.of(2026, 12, 13, 15, 0)));
