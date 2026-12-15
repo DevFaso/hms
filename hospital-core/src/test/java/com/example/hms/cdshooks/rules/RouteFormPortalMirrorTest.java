@@ -63,6 +63,9 @@ class RouteFormPortalMirrorTest {
         assertThat(OrderedRoute.FormFamily.of("Subcutaneous injection")).isEqualTo(OrderedRoute.FormFamily.INJECTED);
         assertThat(OrderedRoute.FormFamily.of("Crème cutanée")).isNull();
         assertThat(OrderedRoute.FormFamily.of("Patch transdermique")).isNull();
+        // Round 4: a form naming another route as well stays unjudged.
+        assertThat(OrderedRoute.FormFamily.of("Solution for injection or inhalation")).isNull();
+        assertThat(OrderedRoute.FormFamily.of("Solution injectable intradermique")).isNull();
         assertThat(OrderedRoute.FormFamily.of("CAPSULE")).isEqualTo(OrderedRoute.FormFamily.SWALLOWED);
     }
 

@@ -72,6 +72,7 @@ describe('medication form routes', () => {
     expect(formFamilyOf('Subcutaneous injection')).toBe('INJECTED');
     expect(formFamilyOf('Crème cutanée')).toBeNull();
     expect(formFamilyOf('Patch transdermique')).toBeNull();
+    expect(formFamilyOf('Solution for injection or inhalation')).toBeNull();
     expect(routeContradictsForm('PO', 'Solution injectable sous-cutanée')).toBeTrue();
     expect(routeContradictsForm('SC', 'Solution injectable sous-cutanée')).toBeFalse();
   });

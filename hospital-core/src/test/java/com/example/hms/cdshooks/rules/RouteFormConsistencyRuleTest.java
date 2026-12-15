@@ -84,6 +84,7 @@ class RouteFormConsistencyRuleTest {
         "PO, Capsule ophtalmique",
         "PO, Ophthalmic ampoule",
         "IV, Comprimé pour solution cutanée",
+        "INH, Solution for injection or inhalation",
         // Not judged: two stated routes.
         "PO, Solution injectable ou buvable",
         // Not judged: nothing to compare.

@@ -58,6 +58,9 @@ export const FORM_FAMILY_ROUTES: Readonly<Record<FormFamily, readonly string[]>>
   RECTAL: ['PR'],
 };
 
+/** The subcutaneous words, read as injected before the skin word « cutan » is looked for. */
+const SUBCUTANEOUS = /sous[- ]?cut|sub-?cut/g;
+
 const FAMILIES: readonly FormFamily[] = ['SWALLOWED', 'INJECTED', 'RECTAL'];
 
 function fold(form: string): string {
@@ -79,10 +82,10 @@ function fold(form: string): string {
 export function formFamilyOf(form: string | null | undefined): FormFamily | null {
   if (!form?.trim()) return null;
   const folded = fold(form);
-  // Review of #1671: a stated injection wins over the words of other routes, so
-  // « injectable sous-cutanée » is injected, not a form applied to the skin (« cutan »).
-  const injected = FORM_FAMILY_QUALIFIERS.INJECTED.some((word) => folded.includes(word));
-  if (!injected && OTHER_ROUTE_QUALIFIERS.some((word) => folded.includes(word))) return null;
+  // Review of #1671: « sous-cutanée » is an injected route, not a form applied to the skin
+  // (« cutan »); only those words are set aside before the words of other routes are read.
+  const otherWords = folded.replace(SUBCUTANEOUS, ' ');
+  if (OTHER_ROUTE_QUALIFIERS.some((word) => otherWords.includes(word))) return null;
   const stated = FAMILIES.filter((family) =>
     FORM_FAMILY_QUALIFIERS[family].some((word) => folded.includes(word)),
   );

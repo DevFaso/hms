@@ -37,6 +37,9 @@ public record OrderedRoute(String written, String code, String formulation, bool
     private static final List<String> SWALLOWED_QUALIFIERS = List.of("oral", "buvable");
     private static final List<String> INJECTED_QUALIFIERS = List.of("inject", "inyec", "perfus", "infus",
         "sous-cut", "sous cut", "subcut", "sub-cut");
+    /** The subcutaneous words, read as injected before the skin word « cutan » is looked for. */
+    private static final java.util.regex.Pattern SUBCUTANEOUS =
+        java.util.regex.Pattern.compile("sous[- ]?cut|sub-?cut");
     private static final List<String> RECTAL_QUALIFIERS = List.of("rectal");
 
     /**
@@ -94,10 +97,10 @@ public record OrderedRoute(String written, String code, String formulation, bool
             if (folded == null) {
                 return null;
             }
-            // Review of #1671: a stated injection wins over the words of other routes, so
-            // « injectable sous-cutanée » is injected, not a form applied to the skin (« cutan »).
-            boolean injected = INJECTED.qualifiers.stream().anyMatch(folded::contains);
-            if (!injected && OTHER_ROUTE_QUALIFIERS.stream().anyMatch(folded::contains)) {
+            // Review of #1671: « sous-cutanée » is an injected route, not a form applied to the skin
+            // (« cutan »); only those words are set aside before the words of other routes are read.
+            String otherWords = SUBCUTANEOUS.matcher(folded).replaceAll(" ");
+            if (OTHER_ROUTE_QUALIFIERS.stream().anyMatch(otherWords::contains)) {
                 return null;
             }
             List<FormFamily> stated = java.util.Arrays.stream(values())
