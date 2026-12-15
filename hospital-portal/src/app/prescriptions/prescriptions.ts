@@ -2533,7 +2533,7 @@ export class PrescriptionsComponent implements OnInit {
       ? inTab.filter(
           (p) =>
             textMatches(p.patientFullName, term) ||
-            (p.medicationName ?? '').toLowerCase().includes(term) ||
+            textMatches(p.medicationName, term) ||
             textMatches(p.staffFullName, term),
         )
       : inTab;

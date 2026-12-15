@@ -162,6 +162,13 @@ describe('CounterSaleComponent', () => {
     expect(list.textContent).not.toContain('Ancien sirop');
   });
 
+  it('R102-01: the picker search finds an accented medicine from unaccented letters', () => {
+    component.searchTerm.set('paracet');
+    expect(component.matchingItems().map((i) => i.id)).toEqual(['inv-par']);
+    component.searchTerm.set('PARACÉ');
+    expect(component.matchingItems().map((i) => i.id)).toEqual(['inv-par']);
+  });
+
   it('preselects the first-expired lot and sends no unit price', () => {
     const line = addParacetamol();
     expect(line.stockLotId).toBe('lot-early');

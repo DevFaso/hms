@@ -74,6 +74,15 @@ describe('DrugInteractionsComponent', () => {
     expect(component.filtered()).toEqual([row]);
     component.searchTerm.set('aspirin');
     expect(component.filtered()).toEqual([row]);
+    // R102-01: accents fold, and a stored code is found whatever case is typed.
+    component.searchTerm.set('acetylsalicylique');
+    expect(component.filtered()).toEqual([row]);
+    const coded = entry({ id: 'i-9', drug1Code: 'amox-500', drug2Code: 'cla-125' });
+    component.items.set([coded]);
+    component.searchTerm.set('AMOX-500');
+    expect(component.filtered()).toEqual([coded]);
+    component.searchTerm.set('CLA-125');
+    expect(component.filtered()).toEqual([coded]);
     component.openEdit(row);
     expect(component.form.drug1Name).toBe('warfarin');
     expect(component.form.drug2Name).toBe('aspirin');

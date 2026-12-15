@@ -54,6 +54,7 @@ import { AllergyReviewStateComponent } from '../../shared/allergy-acknowledgemen
 import type { AllergyReviewState } from '../../shared/allergy-acknowledgement/allergy-acknowledgement';
 import { toServerDateTime } from '../../shared/date-utils';
 import { joinReasons } from '../../shared/required-fields';
+import { textMatches } from '../../shared/person-search';
 
 type LoadState = 'loading' | 'ready' | 'empty' | 'error';
 type ScanField = 'patient' | 'medication';
@@ -119,13 +120,9 @@ export class EmarComponent implements OnInit, OnDestroy {
   protected readonly tasks = signal<NurseMedicationTask[]>([]);
   protected readonly taskSearch = signal('');
   protected readonly visibleTasks = computed(() => {
-    const term = this.taskSearch().trim().toLocaleLowerCase();
+    const term = this.taskSearch().trim();
     return this.tasks().filter(
-      (task) =>
-        !term ||
-        [task.patientName, task.medication].some((value) =>
-          value?.toLocaleLowerCase().includes(term),
-        ),
+      (task) => !term || [task.patientName, task.medication].some((v) => textMatches(v, term)),
     );
   });
   protected readonly pendingPharmacyCount = computed(

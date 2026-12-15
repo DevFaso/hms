@@ -157,6 +157,7 @@ import { WitnessConfirmComponent } from './witness-confirm/witness-confirm.compo
 import { CatalogFormPipe } from './catalog-label';
 import { inHospitalZone } from '../shared/hospital-clock';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
+import { textMatches } from '../shared/person-search';
 @Component({
   selector: 'app-stock-adjustment',
   standalone: true,
@@ -469,12 +470,12 @@ export class StockAdjustmentComponent implements OnInit {
 
   /** The movements the filters keep: the medicine or lot typed, and the days chosen (the reader's days). */
   visibleTransactions(): StockTransactionResponse[] {
-    const query = this.filterMedicine.trim().toLocaleLowerCase();
+    const query = this.filterMedicine.trim();
     return this.transactions().filter((tx) => {
       if (
         query &&
-        !this.productOf(tx).toLocaleLowerCase().includes(query) &&
-        !(tx.stockLotNumber ?? tx.lotNumber ?? '').toLocaleLowerCase().includes(query)
+        !textMatches(this.productOf(tx), query) &&
+        !textMatches(tx.stockLotNumber ?? tx.lotNumber, query)
       ) {
         return false;
       }

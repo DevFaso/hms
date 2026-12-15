@@ -161,6 +161,22 @@ public class EncounterCheckoutChargeListener {
             tariffResolver.businessDayOf(checkedOutAt));
         VisitChargeSource.Visit visit = new VisitChargeSource.Visit(encounter, checkedOutAt, prices, tariffs);
 
+        // QA R102-03: the lines are asked for BEFORE the invoice is built, so a visit that bills nothing
+        // (a newborn who shared the mother's bed has no bed days) opens no invoice, and takes no number.
+        List<InvoiceItem> lines = new java.util.ArrayList<>();
+        for (VisitChargeSource source : sources) {
+            if (!source.type().onVisitInvoice()) {
+                continue;
+            }
+            for (VisitChargeSource.VisitCharge charge : source.charges(visit)) {
+                lines.add(line(charge, source.type(), owner.get()));
+            }
+        }
+        if (lines.isEmpty()) {
+            log.info("Visit {} checked out with nothing to bill; no invoice opened", encounter.getId());
+            return Optional.empty();
+        }
+
         LocalDate today = LocalDate.now(ZoneId.systemDefault());
         // QA D1901: the note is kept as its code and the visit's code, shown
         // in each reader's language; notes holds the French copy.
@@ -178,14 +194,8 @@ public class EncounterCheckoutChargeListener {
             .status(InvoiceStatus.DRAFT)
             .notes(note.french()).notesCode(note.code()).notesArgs(note.argsJson())
             .build();
-
-        for (VisitChargeSource source : sources) {
-            if (!source.type().onVisitInvoice()) {
-                continue;
-            }
-            for (VisitChargeSource.VisitCharge charge : source.charges(visit)) {
-                invoice = addLine(invoice, line(charge, source.type(), owner.get()));
-            }
+        for (InvoiceItem line : lines) {
+            invoice = addLine(invoice, line);
         }
         // addItem keeps a priced draft a DRAFT; the cashier issues it.
         invoice.setStatus(InvoiceStatus.DRAFT);

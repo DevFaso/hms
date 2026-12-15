@@ -266,6 +266,32 @@ class EncounterCheckoutChargeListenerTest {
             .contains(org.assertj.core.groups.Tuple.tuple("Hospitalisation salle commune", 4, new BigDecimal("20000.00")));
     }
 
+    /**
+     * QA R102-03: a visit that bills nothing (a newborn who shared the mother's bed has no bed days, no
+     * orders) opens no invoice and takes no invoice number: the cashier is not left an empty 0 F draft.
+     */
+    @Test
+    void aVisitWithNothingToBillOpensNoInvoiceAndTakesNoNumber_R102_03() {
+        when(labOrders.findIdsByEncounterIdAndStatusNotIn(eq(encounter.getId()), any())).thenReturn(List.of());
+        when(treatments.findByHospital_Id(hospitalId)).thenReturn(List.of());
+
+        // The visit owes no consultation (as a stay already billed on its episode), has no orders, and no
+        // bed days (a cot-less newborn): every source returns nothing.
+        ConsultationFeeDecision noFee = mock(ConsultationFeeDecision.class);
+        when(noFee.defaultConsultationDue(any())).thenReturn(false);
+        EncounterCheckoutChargeListener nothingDue = new EncounterCheckoutChargeListener(
+            encounters, invoices, treatments, assignments, numbers, mock(TariffResolver.class), List.of(
+                new ConsultationChargeSource(given, noFee), new LabOrderChargeSource(labOrders, null),
+                new ImagingOrderChargeSource(imaging), new ProcedureOrderChargeSource(procedures),
+                new TransfusionChargeSource(transfusions, units),
+                new BedDaysChargeSource(admissions, com.example.hms.service.billing.BedStayFixtures.inBedTheWholeStay())));
+
+        assertThat(nothingDue.chargeVisit(event())).isEmpty();
+
+        verify(invoices, never()).save(any(BillingInvoice.class));
+        verify(numbers, never()).next(any(), any());
+    }
+
     @Test
     void anOutpatientVisitHasNoBedDays_D972() {
         when(treatments.findByHospital_Id(hospitalId)).thenReturn(List.of(priced("Hospitalisation", "5000")));

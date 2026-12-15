@@ -50,6 +50,7 @@ import { CountUnitPipe } from '../shared/pipes/count-unit.pipe';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { refusalReason } from '../shared/refusal-reason';
 import { earlierLotWithStock, fefoFirstLot } from './fefo-lots';
+import { textMatches } from '../shared/person-search';
 
 /** How many matching items the picker lists at once (the search narrows the rest). */
 const PICKER_LIMIT = 12;
@@ -195,11 +196,9 @@ export class CounterSaleComponent implements OnInit {
   );
 
   readonly matchingItems = computed(() => {
-    const query = this.searchTerm().trim().toLocaleLowerCase();
+    const query = this.searchTerm().trim();
     return this.sellableItems().filter(
-      (i) =>
-        !query ||
-        [i.medicationName, i.medicationCode].some((v) => v?.toLocaleLowerCase().includes(query)),
+      (i) => !query || [i.medicationName, i.medicationCode].some((v) => textMatches(v, query)),
     );
   });
 

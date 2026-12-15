@@ -95,6 +95,7 @@ function newRequestId(): string {
  * Every write is offered to the roles its endpoint admits (action-permissions.ts); the accountant reads.
  */
 import { CatalogFormPipe } from './catalog-label';
+import { textMatches } from '../shared/person-search';
 @Component({
   selector: 'app-stock-count',
   standalone: true,
@@ -372,16 +373,14 @@ export class StockCountComponent implements OnInit {
 
   /** The lines shown: the search, and the empty lots only when asked for (or already typed). */
   visibleSheet(): CountSheetLine[] {
-    const query = this.sheetSearch.trim().toLocaleLowerCase();
+    const query = this.sheetSearch.trim();
     return (this.sheet() ?? []).filter(
       (line) =>
         (this.showEmptyLots ||
           line.book !== 0 ||
           line.stockLotId === null ||
           line.counted !== null) &&
-        (!query ||
-          line.medication.toLocaleLowerCase().includes(query) ||
-          (line.lotNumber ?? '').toLocaleLowerCase().includes(query)),
+        (!query || textMatches(line.medication, query) || textMatches(line.lotNumber, query)),
     );
   }
 
@@ -561,13 +560,11 @@ export class StockCountComponent implements OnInit {
   }
 
   visibleCounts(): StockCountResponse[] {
-    const query = this.countSearch.trim().toLocaleLowerCase();
+    const query = this.countSearch.trim();
     return this.counts().filter(
       (count) =>
         this.matchesFilter(count.status) &&
-        (!query ||
-          (count.medicationName ?? '').toLocaleLowerCase().includes(query) ||
-          (count.lotNumber ?? '').toLocaleLowerCase().includes(query)),
+        (!query || textMatches(count.medicationName, query) || textMatches(count.lotNumber, query)),
     );
   }
 
