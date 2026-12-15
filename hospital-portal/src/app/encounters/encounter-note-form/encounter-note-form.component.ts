@@ -22,6 +22,7 @@ import { toServerDateTime } from '../../shared/date-utils';
 import { refuseFields } from '../../shared/forms/invalid-fields';
 import { hasClinicalContent } from '../../shared/forms/clinical-content';
 import { stopEscapeAtOpenList } from '../../shared/a11y/list-escape.directive';
+import { DateTimeFieldComponent } from '../../shared/forms/date-time-field.component';
 
 type NoteFieldKey =
   | 'chiefComplaint'
@@ -76,7 +77,7 @@ interface SmartPhrasePopupState {
 @Component({
   selector: 'app-encounter-note-form',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule],
+  imports: [DateTimeFieldComponent, CommonModule, FormsModule, TranslateModule],
   templateUrl: './encounter-note-form.component.html',
   styleUrl: './encounter-note-form.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

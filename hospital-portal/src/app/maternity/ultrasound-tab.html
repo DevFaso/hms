@@ -508,9 +508,9 @@
           <div class="field">
             <label for="us-time">{{ 'ULTRASOUND.SCHEDULED_TIME' | translate }}</label>
             <input
+              appTimeField
               id="us-time"
               data-server-field="scheduledTime"
-              type="time"
               [(ngModel)]="orderForm.scheduledTime"
             />
           </div>

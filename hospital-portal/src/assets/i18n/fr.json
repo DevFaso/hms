@@ -5,6 +5,14 @@
     "TOO_EARLY": "Date trop ancienne : au plus tôt le {{date}}.",
     "TOO_LATE": "Date trop éloignée : au plus tard le {{date}}."
   },
+  "TIME_FIELD": {
+    "PLACEHOLDER": "hh:mm",
+    "PLACEHOLDER_SECONDS": "hh:mm:ss",
+    "LABEL": "Heure (hh:mm)",
+    "INVALID": "Heure invalide. Saisissez l’heure et les minutes sur 24 heures, par exemple 14:30.",
+    "TOO_EARLY": "Heure trop tôt : au plus tôt {{time}}.",
+    "TOO_LATE": "Heure trop tard : au plus tard {{time}}."
+  },
   "LOGIN_CHOICES": {
     "STAFF": "Les comptes du personnel peuvent déjà se connecter avec un e-mail ou un téléphone.",
     "TITLE": "Options de connexion",

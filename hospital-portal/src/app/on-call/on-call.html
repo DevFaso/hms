@@ -166,20 +166,18 @@
           <div class="form-row">
             <label for="oncall-start"
               >{{ 'ON_CALL.START' | translate }} *
-              <input
+              <app-date-time-field
                 required
                 id="oncall-start"
-                type="datetime-local"
                 [(ngModel)]="form.startLocal"
                 name="startLocal"
               />
             </label>
             <label for="oncall-end"
               >{{ 'ON_CALL.END' | translate }} *
-              <input
+              <app-date-time-field
                 required
                 id="oncall-end"
-                type="datetime-local"
                 [(ngModel)]="form.endLocal"
                 name="endLocal"
                 [min]="form.startLocal"

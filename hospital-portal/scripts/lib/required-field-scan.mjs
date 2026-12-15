@@ -33,7 +33,8 @@ import { closeIndexOf } from './dialog-scan.mjs';
 import { memberBody } from './disabled-control-scan.mjs';
 
 const FIELD = new Set(['input', 'select', 'textarea']);
-const PICKERS = new Set(['app-patient-picker']);
+/** Shared controls whose host tag says whether they are required (QA R101-06: the date-and-time pair too). */
+const PICKERS = new Set(['app-patient-picker', 'app-date-time-field']);
 const SELF_REFUSAL = /\brefuseFields\(|\bfocusFirstInvalid\(|\bblankFields\(/;
 
 const NONE = new Set();
@@ -51,7 +52,7 @@ const normalExpr = (expr) => expr.replaceAll('"', "'").replaceAll(/\s+/g, '');
  * was refused blank with no `required` and no star.
  */
 function staticId(tag) {
-  if (PICKERS.has(tag.name)) return unquote(tag.attrs.get('inputId'));
+  if (tag.name === 'app-patient-picker') return unquote(tag.attrs.get('inputId'));
   const id = unquote(tag.attrs.get('id'));
   if (id) return id;
   // The attribute's own quotes are already gone: `'x'` here is a string literal.

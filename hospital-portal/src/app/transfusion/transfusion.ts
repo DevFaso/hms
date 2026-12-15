@@ -63,6 +63,7 @@ import { OPositiveReleasesComponent } from './o-positive-releases/o-positive-rel
 import { IncompatibleReleasesComponent } from './incompatible-releases/incompatible-releases.component';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { LocalDayService } from '../shared/local-day.service';
+import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
 type Tab = 'requests' | 'units' | 'opositive' | 'incompatible';
 
 /**
@@ -77,6 +78,7 @@ type Tab = 'requests' | 'units' | 'opositive' | 'incompatible';
   selector: 'app-transfusion',
   standalone: true,
   imports: [
+    DateTimeFieldComponent,
     DateFieldDirective,
     FormControlStyleDirective,
     FocusOnRenderDirective,

@@ -1030,12 +1030,7 @@
         <div class="form-row">
           <div class="field">
             <label for="lr-resultDate">{{ 'LAB_RESULTS.RESULT_DATE' | translate }} *</label>
-            <input
-              id="lr-resultDate"
-              type="datetime-local"
-              [(ngModel)]="form.resultDate"
-              required
-            />
+            <app-date-time-field id="lr-resultDate" [(ngModel)]="form.resultDate" required />
           </div>
         </div>
         <div class="field">

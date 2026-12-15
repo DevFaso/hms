@@ -37,6 +37,9 @@ import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { RangePagerComponent } from '../shared/range-pager/range-pager.component';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
+import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
+import { TimeFieldDirective } from '../shared/forms/time-field.directive';
+import { FormControlStyleDirective } from '../shared/forms/form-control-style.directive';
 type AdminSection = 'visit-types' | 'templates' | 'slots';
 
 /** QA D1306 (round 28): the fields each form may refuse, so a fixed one loses its mark. */
@@ -72,6 +75,8 @@ export function templateStateKey(tpl: Pick<SessionTemplateResponse, 'active' | '
   selector: 'app-slot-admin',
   standalone: true,
   imports: [
+    FormControlStyleDirective,
+    TimeFieldDirective,
     DateFieldDirective,
     DateTimePipe,
     SubmitGuardDirective,
@@ -465,7 +470,7 @@ export class SlotAdminComponent implements OnInit {
           ),
         );
         if (this.section() === 'slots') {
-          this.searchSlots();
+          this.reloadSlotsAfterChange();
         }
       },
       error: (err) => {
@@ -481,7 +486,19 @@ export class SlotAdminComponent implements OnInit {
    * QA D1390 (D1347 class): one page of the window's open slots, with the
    * server's total on screen; the search button reads the first page again.
    */
+  /**
+   * r101 follow-up (Task 3 Part A): a read the admin asks for (the Search button, the pager, the
+   * section opening) never happens while a filter date on screen shows a day the field refuses
+   * (it would search with the last accepted one). Scoped to the slots filter bar: the generate
+   * panel and the template form have dates of their own.
+   */
   searchSlots(page = 0): void {
+    if (refuseInvalidDates(this.host.nativeElement.querySelector('.filter-bar'))) return;
+    this.reloadSlotsAfterChange(page);
+  }
+
+  /** The slots re-read after a generation, a block or a release: the window they were read with, unchecked. */
+  reloadSlotsAfterChange(page = 0): void {
     this.slotsLoading.set(true);
     this.slotService
       .searchOpenPage(
@@ -504,7 +521,7 @@ export class SlotAdminComponent implements OnInit {
           const total = slice?.totalElements ?? rows.length;
           if (rows.length === 0 && page > 0 && total > 0) {
             // The last page emptied (a slot was blocked): read the new last page.
-            this.searchSlots(Math.max(0, Math.ceil(total / this.slotPageSize()) - 1));
+            this.reloadSlotsAfterChange(Math.max(0, Math.ceil(total / this.slotPageSize()) - 1));
             return;
           }
           this.slots.set(rows);
@@ -544,7 +561,7 @@ export class SlotAdminComponent implements OnInit {
         this.toast.success(this.translate.instant('SLOT_ADMIN.BLOCKED'));
         this.blocking.set(false);
         this.blockTarget.set(null);
-        this.searchSlots(this.slotPage());
+        this.reloadSlotsAfterChange(this.slotPage());
       },
       error: (err) => {
         this.toast.error(err?.error?.message ?? this.translate.instant('SLOT_ADMIN.BLOCK_ERROR'));
@@ -562,7 +579,7 @@ export class SlotAdminComponent implements OnInit {
       next: () => {
         this.toast.success(this.translate.instant('SLOT_ADMIN.RELEASED'));
         this.releasingId.set(null);
-        this.searchSlots(this.slotPage());
+        this.reloadSlotsAfterChange(this.slotPage());
       },
       error: (err) => {
         this.toast.error(err?.error?.message ?? this.translate.instant('SLOT_ADMIN.RELEASE_ERROR'));

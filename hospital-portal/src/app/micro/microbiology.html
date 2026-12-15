@@ -575,10 +575,9 @@
 
         <div class="form-field">
           <label for="create-collected">{{ 'MICRO.COLLECTED_AT' | translate }}</label>
-          <input
+          <app-date-time-field
             id="create-collected"
             data-testid="create-collected"
-            type="datetime-local"
             [ngModel]="formCollectedAt()"
             (ngModelChange)="formCollectedAt.set($event)"
           />

@@ -419,13 +419,6 @@
     ],
     "control": "instructions"
   },
-  "src/app/encounters/encounter-note-form/encounter-note-form.component.html::input::a62e5fe8c040141598c7::0": {
-    "reason": "Existing module-specific control styling supplies padding via .enc-note-form__field textarea,\n.enc-note-form__field input[type=text],\n.enc-note-form__field input[type=datetime-local]. Preserve this established field layout rather than applying a second visual skin.",
-    "evidence": [
-      ".enc-note-form__field textarea,\n.enc-note-form__field input[type=text],\n.enc-note-form__field input[type=datetime-local]"
-    ],
-    "control": "eventOccurredAt"
-  },
   "src/app/encounters/encounters.html::select::eafdbdfede5635e2b462::0": {
     "reason": "Existing module-specific control styling supplies padding via select. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": ["select"],
@@ -656,11 +649,6 @@
     "evidence": [".release-field input,\n.release-field textarea"],
     "control": "release-critical-to"
   },
-  "src/app/lab/lab-release-worklist/lab-release-worklist.html::input::27878e48a34066f1f28c::0": {
-    "reason": "Existing module-specific control styling supplies padding via .release-field input,\n.release-field textarea. Preserve this established field layout rather than applying a second visual skin.",
-    "evidence": [".release-field input,\n.release-field textarea"],
-    "control": "release-critical-at"
-  },
   "src/app/lab/lab-release-worklist/lab-release-worklist.html::input::604ceefd14c0fa6d55e9::0": {
     "reason": "Existing module-specific control styling supplies padding via .release-field input,\n.release-field textarea. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".release-field input,\n.release-field textarea"],
@@ -774,11 +762,6 @@
     "reason": "Existing module-specific control styling supplies padding via .form-field input,\n.form-field select,\n.form-field textarea. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".form-field input,\n.form-field select,\n.form-field textarea"],
     "control": "create-source"
-  },
-  "src/app/micro/microbiology.html::input::a7a3b0768ef9000c34d1::0": {
-    "reason": "Existing module-specific control styling supplies padding via .form-field input,\n.form-field select,\n.form-field textarea. Preserve this established field layout rather than applying a second visual skin.",
-    "evidence": [".form-field input,\n.form-field select,\n.form-field textarea"],
-    "control": "create-collected"
   },
   "src/app/micro/microbiology.html::input::d6a3f55f4131821716de::0": {
     "reason": "Existing module-specific control styling supplies padding via .form-field input,\n.form-field select,\n.form-field textarea. Preserve this established field layout rather than applying a second visual skin.",
@@ -1030,16 +1013,6 @@
     "reason": "Existing module-specific control styling supplies padding via .form-card input,\n.form-card select,\n.form-card textarea. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".form-card input,\n.form-card select,\n.form-card textarea"],
     "control": "oncall-department"
-  },
-  "src/app/on-call/on-call.html::input::a104141bbaa7c1162577::0": {
-    "reason": "Existing module-specific control styling supplies padding via .form-card input,\n.form-card select,\n.form-card textarea. Preserve this established field layout rather than applying a second visual skin.",
-    "evidence": [".form-card input,\n.form-card select,\n.form-card textarea"],
-    "control": "oncall-start"
-  },
-  "src/app/on-call/on-call.html::input::86eda8a2bcd808a84fb4::0": {
-    "reason": "Existing module-specific control styling supplies padding via .form-card input,\n.form-card select,\n.form-card textarea. Preserve this established field layout rather than applying a second visual skin.",
-    "evidence": [".form-card input,\n.form-card select,\n.form-card textarea"],
-    "control": "oncall-end"
   },
   "src/app/on-call/on-call.html::textarea::155964d8dc0bc5028cd8::0": {
     "reason": "Existing module-specific control styling supplies padding via .form-card input,\n.form-card select,\n.form-card textarea. Preserve this established field layout rather than applying a second visual skin.",
@@ -1407,11 +1380,6 @@
     "reason": "Existing module-specific control styling supplies padding via .form-field input,\n.form-field select,\n.form-field textarea. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".form-field input,\n.form-field select,\n.form-field textarea"],
     "control": "io-volume"
-  },
-  "src/app/patients/fluid-balance/fluid-balance-tab.component.html::input::fcc8abf3726c13147389::0": {
-    "reason": "Existing module-specific control styling supplies padding via .form-field input,\n.form-field select,\n.form-field textarea. Preserve this established field layout rather than applying a second visual skin.",
-    "evidence": [".form-field input,\n.form-field select,\n.form-field textarea"],
-    "control": "io-time"
   },
   "src/app/patients/fluid-balance/fluid-balance-tab.component.html::textarea::594a472aa6c4dfd47383::0": {
     "reason": "Existing module-specific control styling supplies padding via .form-field input,\n.form-field select,\n.form-field textarea. Preserve this established field layout rather than applying a second visual skin.",
@@ -1945,16 +1913,6 @@
     "reason": "Existing module-specific control styling supplies padding via .form-card input,\n.form-card select,\n.form-card textarea. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".form-card input,\n.form-card select,\n.form-card textarea"],
     "control": "tpl-day"
-  },
-  "src/app/slot-admin/slot-admin.html::input::d2feb01d1806b98314a8::0": {
-    "reason": "Existing module-specific control styling supplies padding via .form-card input,\n.form-card select,\n.form-card textarea. Preserve this established field layout rather than applying a second visual skin.",
-    "evidence": [".form-card input,\n.form-card select,\n.form-card textarea"],
-    "control": "tpl-start"
-  },
-  "src/app/slot-admin/slot-admin.html::input::27f988c9dbcc6c7e0603::0": {
-    "reason": "Existing module-specific control styling supplies padding via .form-card input,\n.form-card select,\n.form-card textarea. Preserve this established field layout rather than applying a second visual skin.",
-    "evidence": [".form-card input,\n.form-card select,\n.form-card textarea"],
-    "control": "tpl-end"
   },
   "src/app/slot-admin/slot-admin.html::input::2521794fb67c16ea2c71::0": {
     "reason": "Existing module-specific control styling supplies padding via .form-card input,\n.form-card select,\n.form-card textarea. Preserve this established field layout rather than applying a second visual skin.",

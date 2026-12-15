@@ -30,6 +30,7 @@ import {
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { toServerDateTime } from '../shared/date-utils';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
+import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
 
 /** QA D794: how long the search box waits after the last keystroke before asking the server. */
 const SEARCH_DEBOUNCE_MS = 300;
@@ -38,6 +39,7 @@ const SEARCH_DEBOUNCE_MS = 300;
   selector: 'app-audit-logs',
   standalone: true,
   imports: [
+    DateTimeFieldComponent,
     PluralPipe,
     DateTimePipe,
     ServerTimePipe,

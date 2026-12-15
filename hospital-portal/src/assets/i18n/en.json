@@ -5,6 +5,14 @@
     "TOO_EARLY": "Date too early: the earliest is {{date}}.",
     "TOO_LATE": "Date too late: the latest is {{date}}."
   },
+  "TIME_FIELD": {
+    "PLACEHOLDER": "hh:mm",
+    "PLACEHOLDER_SECONDS": "hh:mm:ss",
+    "LABEL": "Time (hh:mm)",
+    "INVALID": "Invalid time. Enter the hour and the minutes on 24 hours, for example 14:30.",
+    "TOO_EARLY": "Time too early: {{time}} at the earliest.",
+    "TOO_LATE": "Time too late: {{time}} at the latest."
+  },
   "LOGIN_CHOICES": {
     "STAFF": "Staff accounts can already sign in with e-mail or phone.",
     "TITLE": "Sign-in options",

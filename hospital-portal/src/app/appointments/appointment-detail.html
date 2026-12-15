@@ -333,8 +333,8 @@
           <div class="field">
             <label for="reschedStart">{{ 'APPOINTMENTS.START_TIME' | translate }} *</label>
             <input
+              appTimeField
               id="reschedStart"
-              type="time"
               [(ngModel)]="rescheduleStart"
               (ngModelChange)="checkRescheduleSlot()"
               name="reschedStart"

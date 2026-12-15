@@ -82,8 +82,7 @@
 
     <label class="field">
       <span>{{ 'INTEGRATION_MESSAGES.FILTER.FROM' | translate }}</span>
-      <input
-        type="datetime-local"
+      <app-date-time-field
         [ngModel]="fromDate()"
         (ngModelChange)="fromDate.set($event)"
         name="fromDate"
@@ -92,9 +91,8 @@
 
     <label class="field">
       <span>{{ 'INTEGRATION_MESSAGES.FILTER.TO' | translate }}</span>
-      <input
-        type="datetime-local"
-        [attr.min]="fromDate() || null"
+      <app-date-time-field
+        [min]="fromDate() || null"
         [ngModel]="toDate()"
         (ngModelChange)="toDate.set($event)"
         name="toDate"

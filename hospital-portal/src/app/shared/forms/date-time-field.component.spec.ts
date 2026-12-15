@@ -1,0 +1,144 @@
+import { ChangeDetectionStrategy, Component, ViewChild } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { FormsModule, NgModel } from '@angular/forms';
+import { TranslateModule } from '@ngx-translate/core';
+
+import { DateTimeFieldComponent } from './date-time-field.component';
+import { invalidDateInputs } from './date-submit-guard';
+
+@Component({
+  standalone: true,
+  // The host's fields are set directly by the tests, as a page's are.
+  changeDetection: ChangeDetectionStrategy.Eager,
+  imports: [FormsModule, DateTimeFieldComponent],
+  template: `<form>
+    <label for="when">Quand</label>
+    <app-date-time-field
+      id="when"
+      name="when"
+      data-server-field="occurredAt"
+      [(ngModel)]="when"
+      (ngModelChange)="changes.push($event)"
+      [min]="min"
+      [max]="max"
+      [seconds]="seconds"
+      [required]="required"
+      #model="ngModel"
+    />
+    <button type="submit" id="save">Enregistrer</button>
+  </form>`,
+})
+class HostComponent {
+  when = '';
+  min: string | null = null;
+  max: string | null = null;
+  seconds = false;
+  required = false;
+  changes: string[] = [];
+  @ViewChild('model') model!: NgModel;
+}
+
+/** QA R101-06: a date-and-time is the date field and the 24-hour time field; the model stays `yyyy-MM-ddTHH:mm`. */
+describe('DateTimeFieldComponent (QA R101-06)', () => {
+  let fixture: ComponentFixture<HostComponent>;
+  let day: HTMLInputElement;
+  let time: HTMLInputElement;
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [HostComponent, TranslateModule.forRoot()],
+    }).compileComponents();
+    fixture = TestBed.createComponent(HostComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    day = el.querySelector<HTMLInputElement>('#when')!;
+    time = el.querySelector<HTMLInputElement>('#when-time')!;
+  });
+
+  /** Two rounds: the outer model reaches the pair, then the pair's halves reach their fields (NgModel writes asynchronously). */
+  async function settle(): Promise<void> {
+    for (let i = 0; i < 4; i++) {
+      fixture.detectChanges();
+      await fixture.whenStable();
+    }
+    fixture.detectChanges();
+  }
+
+  async function type(input: HTMLInputElement, value: string): Promise<void> {
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+    await settle();
+  }
+
+  it('is a date field and a time field, labelled; the host keeps no id or server field of its own', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    expect(day.hasAttribute('data-date-field')).toBeTrue();
+    expect(time.hasAttribute('data-time-field')).toBeTrue();
+    expect(el.querySelectorAll('#when').length).toBe(1);
+    expect(day.getAttribute('data-server-field')).toBe('occurredAt');
+    expect(el.querySelector('app-date-time-field')!.hasAttribute('id')).toBeFalse();
+    expect(el.querySelector('app-date-time-field')!.hasAttribute('data-server-field')).toBeFalse();
+    expect(time.getAttribute('aria-label')).toBe('TIME_FIELD.LABEL');
+    expect((el.querySelector('label[for="when"]') as HTMLLabelElement).control).toBe(day);
+  });
+
+  it('writes the model as yyyy-MM-ddTHH:mm, exactly what <input type="datetime-local"> gave, once both halves are there', async () => {
+    await type(day, '14/12/2026');
+    expect(fixture.componentInstance.changes).toEqual([]);
+    expect(fixture.componentInstance.model.errors?.['dateTime']).toBeTrue();
+    await type(time, '19:30');
+    expect(fixture.componentInstance.when).toBe('2026-12-14T19:30');
+    expect(fixture.componentInstance.changes).toEqual(['2026-12-14T19:30']);
+    expect(fixture.componentInstance.model.errors).toBeNull();
+  });
+
+  it('shows a model value in both halves, and a half emptied clears the model once', async () => {
+    fixture.componentInstance.when = '2026-03-09T07:05';
+    await settle();
+    expect(day.value).toBe('09/03/2026');
+    expect(time.value).toBe('07:05');
+    fixture.componentInstance.changes = [];
+    await type(time, '');
+    expect(fixture.componentInstance.when).toBe('');
+    expect(fixture.componentInstance.changes).toEqual(['']);
+    await type(time, '08:00');
+    expect(fixture.componentInstance.when).toBe('2026-03-09T08:00');
+  });
+
+  it('with seconds, carries HH:mm:ss as a step="1" input did', async () => {
+    fixture.componentInstance.seconds = true;
+    fixture.componentInstance.when = '2026-03-09T07:05:30';
+    await settle();
+    expect(time.value).toBe('07:05:30');
+    await type(time, '07:05:31');
+    expect(fixture.componentInstance.when).toBe('2026-03-09T07:05:31');
+  });
+
+  it('bounds the day on the date field and, on that day, the time on the time field', async () => {
+    fixture.componentInstance.min = '2026-12-10T08:00';
+    fixture.componentInstance.max = '2026-12-20T18:00';
+    await settle();
+    expect(day.getAttribute('min')).toBe('2026-12-10');
+    expect(day.getAttribute('max')).toBe('2026-12-20');
+    await type(day, '15/12/2026');
+    expect(time.getAttribute('min')).toBeNull();
+    await type(day, '10/12/2026');
+    expect(time.getAttribute('min')).toBe('08:00');
+    await type(time, '07:00');
+    expect(fixture.componentInstance.model.errors?.['min']).toBeDefined();
+    await type(time, '09:00');
+    expect(fixture.componentInstance.when).toBe('2026-12-10T09:00');
+    expect(fixture.componentInstance.model.errors).toBeNull();
+  });
+
+  it("a refused draft in either half holds the form's Save", async () => {
+    await type(day, '31/02/2026');
+    expect(invalidDateInputs(fixture.nativeElement)).toEqual([day]);
+    await type(day, '14/12/2026');
+    await type(time, '25:00');
+    expect(invalidDateInputs(fixture.nativeElement)).toEqual([time]);
+    expect(fixture.componentInstance.when).toBe('');
+  });
+});

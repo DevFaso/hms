@@ -182,19 +182,17 @@
         </label>
         <label class="filter-field">
           <span>{{ 'AUDIT_SEARCH.FILTER.FROM_DATE' | translate }}</span>
-          <input
-            type="datetime-local"
-            step="1"
+          <app-date-time-field
+            seconds
             [ngModel]="fromDate()"
             (ngModelChange)="fromDate.set($event)"
           />
         </label>
         <label class="filter-field">
           <span>{{ 'AUDIT_SEARCH.FILTER.TO_DATE' | translate }}</span>
-          <input
-            type="datetime-local"
-            step="1"
-            [attr.min]="fromDate() || null"
+          <app-date-time-field
+            seconds
+            [min]="fromDate() || null"
             [ngModel]="toDate()"
             (ngModelChange)="toDate.set($event)"
           />
@@ -357,19 +355,17 @@
       <div class="filter-grid">
         <label class="filter-field">
           <span>{{ 'AUDIT_SEARCH.FILTER.FROM_DATE' | translate }}</span>
-          <input
-            type="datetime-local"
-            step="1"
+          <app-date-time-field
+            seconds
             [ngModel]="fromDate()"
             (ngModelChange)="fromDate.set($event)"
           />
         </label>
         <label class="filter-field">
           <span>{{ 'AUDIT_SEARCH.FILTER.TO_DATE' | translate }}</span>
-          <input
-            type="datetime-local"
-            step="1"
-            [attr.min]="fromDate() || null"
+          <app-date-time-field
+            seconds
+            [min]="fromDate() || null"
             [ngModel]="toDate()"
             (ngModelChange)="toDate.set($event)"
           />

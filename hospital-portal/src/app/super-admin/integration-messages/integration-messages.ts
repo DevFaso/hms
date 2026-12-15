@@ -34,6 +34,7 @@ import { ToastService } from '../../core/toast.service';
 import { refusalReason } from '../../shared/refusal-reason';
 import { currentLocale } from '../../shared/i18n/app-locale';
 import { ModalDialogDirective } from '../../shared/a11y/modal-dialog.directive';
+import { DateTimeFieldComponent } from '../../shared/forms/date-time-field.component';
 
 const DEFAULT_PAGE_SIZE = 25;
 const STATUS_OPTIONS: IntegrationMessageStatus[] = ['SENT', 'RECEIVED', 'FAILED', 'REPLAYED'];
@@ -53,6 +54,7 @@ interface ReplayState {
   selector: 'app-super-admin-integration-messages',
   standalone: true,
   imports: [
+    DateTimeFieldComponent,
     DashPipe,
     KeyLabelPipe,
     DateTimePipe,

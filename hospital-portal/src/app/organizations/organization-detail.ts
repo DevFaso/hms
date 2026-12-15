@@ -30,6 +30,7 @@ import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { suspensionIsCurrent } from '../shared/lifecycle-suspension';
+import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
 type LifecycleAction = 'suspend' | 'restore' | 'archive' | 'schedule-purge' | 'cancel-purge';
 
 interface ActionConfig {
@@ -94,6 +95,7 @@ const ACTION_CONFIG: Record<LifecycleAction, ActionConfig> = {
   selector: 'app-organization-detail',
   standalone: true,
   imports: [
+    DateTimeFieldComponent,
     PhonePipe,
     DateTimePipe,
     SubmitGuardDirective,

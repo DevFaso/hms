@@ -7,6 +7,7 @@ import {
   computed,
   inject,
   signal,
+  ElementRef,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -36,6 +37,7 @@ import { refusalReason } from '../shared/refusal-reason';
 import { PhoneFieldDirective } from '../shared/forms/phone-field.directive';
 import { missingRequiredMessage } from '../shared/required-fields';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
+import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
 /**
  * Medication-history workspace (Phase 3 task 15): the /medication-history
  * timeline (prescriptions + external pharmacy fills with overlap/interaction
@@ -65,6 +67,8 @@ import { DateFieldDirective } from '../shared/forms/date-field.directive';
   styleUrl: './medication-history.scss',
 })
 export class MedicationHistoryComponent implements OnInit {
+  /** The page's element (absent when the class is built outside a template, as some specs do). */
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef, { optional: true });
   private readonly timelineService = inject(MedicationTimelineService);
   private readonly auth = inject(AuthService);
   private readonly roleContext = inject(RoleContextService);
@@ -141,11 +145,23 @@ export class MedicationHistoryComponent implements OnInit {
     this.timelineError.set(false);
     this.fills.set([]);
     if (p) {
-      this.load();
+      this.readTimeline();
     }
   }
 
+  /**
+   * r101 follow-up (date-guarded loaders): a read the reader asks for (Refresh, Retry, a filter, a
+   * tab, a page) never happens while a date field on screen shows a day the field refuses: it
+   * would read with the last accepted one. A re-read after a change (a save, a delete) stays
+   * unchecked and re-reads what was already loaded.
+   */
   load(): void {
+    if (refuseInvalidDates(this.host?.nativeElement.querySelector('.range-picker'))) return;
+    this.readTimeline();
+  }
+
+  /** The timeline of the patient picked, for the period held, unchecked: a draft never applied to the former patient's list is no reason to keep that list under the new patient. */
+  readTimeline(): void {
     const patient = this.patient();
     if (!patient || !this.hospitalId) return;
     const hospitalId = this.hospitalId;

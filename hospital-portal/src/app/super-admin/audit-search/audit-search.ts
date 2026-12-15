@@ -53,11 +53,13 @@ import { AuditDescriptionService } from '../../audit-logs/audit-description.serv
 import { toLocalInputValue, toServerDateTime } from '../../shared/date-utils';
 import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
 import { KeyLabelPipe } from '../../shared/pipes/key-label.pipe';
+import { DateTimeFieldComponent } from '../../shared/forms/date-time-field.component';
 
 @Component({
   selector: 'app-super-admin-audit-search',
   standalone: true,
   imports: [
+    DateTimeFieldComponent,
     DateTimePipe,
     KeyLabelPipe,
     ServerTimePipe,

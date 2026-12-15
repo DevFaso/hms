@@ -1,5 +1,6 @@
 import { dateFieldProblem } from './date-text';
 import { focusFirstInvalid } from './invalid-fields';
+import { timeFieldProblem } from './time-text';
 
 /**
  * r100 review (#1667): a date field keeps the last VALID day in the model while its text is half
@@ -9,14 +10,22 @@ import { focusFirstInvalid } from './invalid-fields';
  * (`.invalid-field-msg`, `aria-invalid`) and takes the focus.
  */
 
-/** The date fields of `root` that are rendered, enabled and hold text the field refuses: not a real day, or (for a day typed this session) outside its `min`/`max`; a stored day under a bound is exempt. */
+/**
+ * The date and time fields of `root` that are rendered, enabled and hold text the field refuses:
+ * not a real day or time, or (for a day typed this session) outside its `min`/`max`; a stored day
+ * under a bound is exempt. QA R101-06: a time field (`appTimeField`) holds a form as a date field does.
+ */
 export function invalidDateInputs(root: ParentNode | null | undefined): HTMLInputElement[] {
   if (!root) return [];
-  return Array.from(root.querySelectorAll<HTMLInputElement>('input[data-date-field]')).filter(
+  return Array.from(
+    root.querySelectorAll<HTMLInputElement>('input[data-date-field], input[data-time-field]'),
+  ).filter(
     (el) =>
       !el.disabled &&
       el.closest('[hidden]') === null &&
-      dateFieldProblem(el, el.hasAttribute('data-date-edited')) !== null,
+      (el.hasAttribute('data-time-field')
+        ? timeFieldProblem(el)
+        : dateFieldProblem(el, el.hasAttribute('data-date-edited'))) !== null,
   );
 }
 

@@ -459,6 +459,8 @@
     "SUPER_ADMIN.STAT.ACTIVE_F_ONE": "active",
     "SUPER_ADMIN.STAT.ADMISSIONS": "Admissions",
     "SUPER_ADMIN.STAT.PATIENTS": "Patients",
+    "TIME_FIELD.PLACEHOLDER": "hh:mm",
+    "TIME_FIELD.PLACEHOLDER_SECONDS": "hh:mm:ss",
     "TRACKER.COL_TRIAGE": "Triage",
     "TRACKER.MIN": "min",
     "TRACKER.PATIENTS_COUNT": "patients",

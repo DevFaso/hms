@@ -140,6 +140,7 @@ import type { AllergyReviewState } from '../shared/allergy-acknowledgement/aller
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { PatientSafetyHeaderComponent } from '../shared/patient-safety-header/patient-safety-header.component';
 import { hospitalNow } from '../shared/hospital-clock';
+import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
 type FilterMode = 'me' | 'unit' | 'all';
 type SectionType =
   | 'vitals'
@@ -172,6 +173,7 @@ const RECORD_RETURN_PATTERN =
   selector: 'app-nurse-station',
   standalone: true,
   imports: [
+    DateTimeFieldComponent,
     BloodGroupStatusComponent,
     FormControlStyleDirective,
     PatientSafetyHeaderComponent,

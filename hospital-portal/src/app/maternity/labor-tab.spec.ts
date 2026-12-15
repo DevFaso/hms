@@ -1,4 +1,5 @@
-import { nowLocalDatetime } from '../shared/date-utils';
+import { nowLocalDatetime, toServerDateTime } from '../shared/date-utils';
+import { enterDateTime } from '../testing/date-time-entry';
 import { TestBed } from '@angular/core/testing';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
@@ -537,6 +538,31 @@ describe('LaborTabComponent', () => {
     );
     expect(component.deliveryFormOpen()).toBeFalse();
     expect(toastSpy.success).toHaveBeenCalled();
+  });
+
+  it('QA R101-06: the birth date and time typed in the pair go out exactly as the native datetime-local input sent them', async () => {
+    const fixture = TestBed.createComponent(LaborTabComponent);
+    const cmp = fixture.componentInstance;
+    cmp.patient.set({ id: 'p1' } as PatientResponse);
+    cmp.episodes.set([episode('e1', 'ACTIVE')]);
+    laborSpy.recordDelivery.and.returnValue(of({ id: 'd1', alerts: [] }) as never);
+    laborSpy.episodes.and.returnValue(of([episode('e1', 'DELIVERED')]));
+    cmp.openDeliveryForm();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    cmp.deliveryForm.deliveryMode = 'SPONTANEOUS_VAGINAL';
+    await enterDateTime(fixture, 'dl-time', '2026-10-24T09:00');
+    expect(cmp.deliveryForm.birthDateTime).toBe('2026-10-24T09:00');
+    cmp.submitDelivery();
+    const viaFields = laborSpy.recordDelivery.calls.mostRecent().args[2];
+    expect(viaFields.birthDateTime).toBe(toServerDateTime('2026-10-24T09:00'));
+    // The same delivery with the model set as the native input set it: the same bytes.
+    cmp.openDeliveryForm();
+    cmp.deliveryForm.deliveryMode = 'SPONTANEOUS_VAGINAL';
+    cmp.deliveryForm.birthDateTime = '2026-10-24T09:00';
+    cmp.submitDelivery();
+    expect(laborSpy.recordDelivery.calls.mostRecent().args[2]).toEqual(viaFields);
   });
 
   it('load failure surfaces the load-error toast', () => {

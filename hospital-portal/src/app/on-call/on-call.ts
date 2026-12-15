@@ -32,6 +32,8 @@ import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
+import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
+import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
 /** Form model: datetime-local strings, converted to ISO with offset on submit. */
 interface OnCallFormModel {
   staffId: string;
@@ -85,6 +87,7 @@ export function isRosterable(staff: StaffResponse): boolean {
   selector: 'app-on-call',
   standalone: true,
   imports: [
+    DateTimeFieldComponent,
     DateFieldDirective,
     DateTimePipe,
     SubmitGuardDirective,
@@ -136,7 +139,18 @@ export class OnCallComponent implements OnInit {
     this.load();
   }
 
+  /**
+   * r101 follow-up (date-guarded loaders): a read the reader asks for (Refresh, Retry, a filter, a
+   * tab, a page) never happens while a date field on screen shows a day the field refuses: it
+   * would read with the last accepted one. A re-read after a change (a save, a delete) stays
+   * unchecked and re-reads what was already loaded.
+   */
   load(): void {
+    if (refuseInvalidDates(this.host.nativeElement.querySelector('.filter-bar'))) return;
+    this.reloadAfterChange();
+  }
+
+  reloadAfterChange(): void {
     this.loading.set(true);
     this.error.set(null);
     const from = this.filterFrom
@@ -235,7 +249,7 @@ export class OnCallComponent implements OnInit {
         this.toast.success(this.translate.instant('ON_CALL.SAVED'));
         this.saving.set(false);
         this.closeModal();
-        this.load();
+        this.reloadAfterChange();
       },
       error: (err) => {
         // The overlap refusal ("already on call over part of that window") is
@@ -266,7 +280,7 @@ export class OnCallComponent implements OnInit {
         this.toast.success(this.translate.instant('ON_CALL.DELETED'));
         this.deleting.set(false);
         this.deleteTarget.set(null);
-        this.load();
+        this.reloadAfterChange();
       },
       error: (err) => {
         this.toast.error(err?.error?.message ?? this.translate.instant('ON_CALL.DELETE_ERROR'));

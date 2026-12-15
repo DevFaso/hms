@@ -1385,10 +1385,9 @@
               </p>
               <div class="field">
                 <label for="xm-sample">{{ 'TRANSFUSION.XM_SAMPLE_AT' | translate }} *</label>
-                <input
+                <app-date-time-field
                   required
                   id="xm-sample"
-                  type="datetime-local"
                   data-server-field="sampleCollectedAt"
                   [(ngModel)]="crossmatchForm.sampleCollectedAt"
                 />
@@ -2193,10 +2192,9 @@
           </div>
           <div class="field">
             <label for="rx-onset">{{ 'TRANSFUSION.ONSET' | translate }} *</label>
-            <input
+            <app-date-time-field
               required
               id="rx-onset"
-              type="datetime-local"
               [max]="maxOnsetAt"
               [(ngModel)]="reactionForm.onsetAt"
             />

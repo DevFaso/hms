@@ -225,6 +225,38 @@ describe('SlotAdminComponent', () => {
     expect(toast.success).toHaveBeenCalled();
   });
 
+  it('r101 follow-up: the slot pager never searches while a filter date shows a day the field refuses; a block still re-reads', async () => {
+    setup();
+    component.setSection('slots');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const from = el.querySelector<HTMLInputElement>('#slot-from')!;
+    expect(from.closest('.filter-bar')).not.toBeNull();
+    from.value = '31/02/2026';
+    from.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const before = slotService.searchOpenPage.calls.count();
+    // The pager, outside the filter bar, asks for page 2.
+    component.searchSlots(1);
+    fixture.detectChanges();
+    expect(slotService.searchOpenPage.calls.count()).toBe(before);
+    expect(from.getAttribute('aria-invalid')).toBe('true');
+    // A re-read after a change (a block, a release) is not a read the admin asks for: it goes through.
+    component.reloadSlotsAfterChange(0);
+    expect(slotService.searchOpenPage.calls.count()).toBe(before + 1);
+    // A day the field accepts: the pager reads with it.
+    from.value = '01/09/2026';
+    from.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    component.searchSlots(1);
+    expect(slotService.searchOpenPage.calls.count()).toBe(before + 2);
+    const [filters, page] = slotService.searchOpenPage.calls.mostRecent().args;
+    expect(filters.from).toBe('2026-09-01');
+    expect(page).toBe(1);
+  });
+
   it('blocks an open slot only through the confirm modal, sending the reason', () => {
     const open = slot({ id: 'slot-1' });
     setup();

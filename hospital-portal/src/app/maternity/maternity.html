@@ -831,11 +831,10 @@
         <div class="form-row">
           <div class="field">
             <label for="history-recorded">{{ 'MATERNITY.RECORDED' | translate }} *</label>
-            <input
+            <app-date-time-field
               required
               id="history-recorded"
               data-server-field="recordedDate"
-              type="datetime-local"
               [(ngModel)]="historyForm.recordedDate"
             />
           </div>

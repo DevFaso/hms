@@ -694,7 +694,7 @@
           <div class="field-row">
             <div class="field">
               <label for="d-when">{{ 'MORTALITY.DIED_AT' | translate }} *</label>
-              <input required id="d-when" type="datetime-local" [(ngModel)]="form.diedAt" />
+              <app-date-time-field required id="d-when" [(ngModel)]="form.diedAt" />
             </div>
             <div class="field">
               <label for="d-place">{{ 'MORTALITY.PLACE' | translate }}</label>
@@ -798,7 +798,7 @@
             </div>
             <div class="field">
               <label for="d-born-at">{{ 'MORTALITY.BORN_AT' | translate }}</label>
-              <input id="d-born-at" type="datetime-local" [(ngModel)]="form.bornAt" />
+              <app-date-time-field id="d-born-at" [(ngModel)]="form.bornAt" />
               <small class="field-hint">{{ 'MORTALITY.BORN_AT_HINT' | translate }}</small>
             </div>
           }

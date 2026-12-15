@@ -946,12 +946,7 @@
         </p>
         <div class="field">
           <label for="sched-at">{{ 'CONSULTATIONS.SCHEDULED_DATE_TIME' | translate }} *</label>
-          <input
-            required
-            id="sched-at"
-            type="datetime-local"
-            [(ngModel)]="scheduleForm.scheduledAt"
-          />
+          <app-date-time-field required id="sched-at" [(ngModel)]="scheduleForm.scheduledAt" />
         </div>
         <div class="field">
           <label for="sched-note">{{ 'CONSULTATIONS.NOTE_OPTIONAL' | translate }}</label>

@@ -122,6 +122,32 @@ describe('UltrasoundTabComponent', () => {
     });
   });
 
+  it('r101 follow-up: a worklist tab never reads while the order form shows a day the field refuses; a re-read after a change still does', () => {
+    create(['ROLE_MIDWIFE']);
+    const c = fixture.componentInstance;
+    c.openCreateOrder();
+    fixture.detectChanges();
+    const input = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+      '#us-date',
+    )!;
+    const type = (input: HTMLInputElement, text: string) => {
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    type(input, '31/02/2026');
+    const before = service.pendingOrders.calls.count();
+    c.setWorklist('pending');
+    expect(service.pendingOrders.calls.count()).toBe(before);
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    c.reloadAfterChange(false);
+    expect(service.pendingOrders.calls.count()).toBe(before + 1);
+    // A day the field accepts (the scheduled day has a floor): the tab reads.
+    type(input, '01/02/2030');
+    c.setWorklist('pending');
+    expect(service.pendingOrders.calls.count()).toBe(before + 2);
+  });
+
   it('patient MRN and priority filters preserve the loaded order sequence', () => {
     create(
       ['ROLE_SUPER_ADMIN'],
@@ -161,7 +187,10 @@ describe('UltrasoundTabComponent', () => {
     (cmp as unknown as { hospitalId: string }).hospitalId = 'h1';
     cmp.openCreateOrder();
     fixture.detectChanges();
-    expect(host().querySelector<HTMLInputElement>('#us-time')?.type).toBe('time');
+    // QA R101-06: the 24-hour time field (HH:mm), not the browser's native time input.
+    expect(
+      host().querySelector<HTMLInputElement>('#us-time')?.hasAttribute('data-time-field'),
+    ).toBeTrue();
     expect(host().querySelector<HTMLInputElement>('#us-date')?.min).toBe(cmp.orderDateMin());
 
     cmp.orderForm.patientId = 'p1';

@@ -178,7 +178,9 @@ test('the scan tells a date field inside a guard region from one outside', () =>
 test('every date field is in a region the submit guard holds, or is a listed self-loading filter', () => {
   const counts = new Map();
   for (const s of sources()) {
-    if (s.rel.endsWith('date-field.directive.ts')) continue;
+    // The building blocks themselves: a field they draw is held by the region of the page that hosts them.
+    if (s.rel.endsWith('date-field.directive.ts') || s.rel.endsWith('date-time-field.component.ts'))
+      continue;
     const lines = dateFieldsOutsideRegion(s.text);
     if (lines.length > 0) counts.set(s.rel, lines);
   }
@@ -313,11 +315,16 @@ function targetsOf(source, method) {
   return readTargets(source, method, 3, new Set());
 }
 
-/** Every date field and button of a template with the region (by index) that holds it, or null. */
+/** A region that is a dialog: while it is open, a button outside it is behind its overlay and cannot be clicked. */
+const DIALOG =
+  /^<dialog(?=[\s/>])|\brole\s*=\s*"(?:dialog|alertdialog)"|\baria-modal\s*=\s*"true"|\bclass\s*=\s*"[^"]*(?<![\w-])modal(?![\w-])[^"]*"|\bappModalDialog\b|\bappDialogA11y\b|\bappDialogFocus\b/;
+
+/** Every date field and button of a template with the region (by index) that holds it, or null, and whether that region is a dialog. */
 function regionsOf(text) {
   const stack = [];
   const fields = [];
   const buttons = [];
+  const dialogs = new Set();
   let regions = 0;
   for (const m of text.matchAll(/<(\/?)([a-zA-Z][\w-]*)((?:"[^"]*"|'[^']*'|[^>"'])*)>/g)) {
     const [tag, closing, name, attrs] = m;
@@ -337,10 +344,12 @@ function regionsOf(text) {
       if (click) buttons.push({ region, handler: click[1] });
     }
     if (!VOID_TAGS.has(name) && !/\/\s*$/.test(attrs)) {
-      stack.push({ name, region: REGION.test(tag) ? regions++ : null });
+      const region = REGION.test(tag) ? regions++ : null;
+      if (region !== null && DIALOG.test(tag)) dialogs.add(region);
+      stack.push({ name, region });
     }
   }
-  return { fields, buttons };
+  return { fields, buttons, dialogs };
 }
 
 /**
@@ -349,9 +358,12 @@ function regionsOf(text) {
  * calls too: `[{ method, handler }]`. Empty when every reload of the fields goes through the region.
  */
 export function loadersReachableOutsideRegion(text, source = '') {
-  const { fields, buttons } = regionsOf(text);
+  const { fields, buttons, dialogs } = regionsOf(text);
   const found = [];
   for (const field of fields) {
+    // A field in a dialog: the page's buttons behind the overlay cannot be clicked while a
+    // draft is on screen; only the dialog's own buttons commit or dismiss it (the guard holds them).
+    if (field.region !== null && dialogs.has(field.region)) continue;
     const loaders = new Set();
     for (const handler of field.handlers) for (const m of calledMethods(handler)) loaders.add(m);
     if (field.region !== null) {
@@ -393,6 +405,15 @@ test('the scan finds a loader of the fields that a button outside their region r
   assert.deepEqual(
     loadersReachableOutsideRegion(
       `${region}<button data-date-guard="allow" (click)="load()">X</button>`,
+    ),
+    [],
+  );
+  // A field in a dialog region: the page's buttons behind it are not reachable, nothing is reported.
+  const dialog = `<div class="modal" appModalDialog>${field}<button (click)="save()">OK</button></div>`;
+  assert.deepEqual(
+    loadersReachableOutsideRegion(
+      `<button (click)="load()">R</button>${dialog}`,
+      '  save(): void {\n    this.api.save().subscribe(() => this.load());\n  }\n  load(): void {\n    this.api.list().subscribe();\n  }\n',
     ),
     [],
   );
@@ -533,93 +554,25 @@ test('the guard is credited per path: a Refresh pointed at an unchecked reload i
 });
 
 /**
- * `file` → the handlers that may still skip the check, each with why. Every one is a filter bar,
- * tab, pager or week switch that reloads beside the date fields (or around a form that holds one)
- * with the last accepted date while a refused draft is on screen: the same class, left for a
- * follow-up PR (r101 follow-up #2); a handler is removed once its path checks the fields. No
- * Refresh or Retry is listed here. (A page whose buttons only set a signal that something else
- * reads is not seen by this scan: `readsData` follows `this.x()` calls to a `subscribe`.)
+ * `file` → the handlers that may skip the check, each with why: the scan sees them reach a read the
+ * date fields' loader also reaches (through a shared subscribe), but they read nothing a date field
+ * filters. A handler that does read a field's date is never listed: its loader checks the fields.
  */
 const UNCHECKED_LOADER_ALLOWED = new Map([
-  [
-    'admin-assignments/admin-assignments.html',
-    [['applyFilters', 'clearFilters', 'load'], 'filters and pager beside the date filters'],
-  ],
-  ['admissions/admissions.html', [['load'], "the list's own reload button beside its filters"]],
-  [
-    'billing/payer-shares/payer-shares-list.component.html',
-    [['load', 'setView', 'goTo'], 'reload, view tabs and pager beside the filters'],
-  ],
-  ['encounters/encounters.html', [['loadEncounters'], 'a reload button beside the filters']],
-  [
-    'lab/lab-inventory/lab-inventory.html',
-    [['loadItems', 'search', 'goToPage'], 'list reload, search and pager beside a lot form'],
-  ],
-  [
-    'maternity/birth-plan-tab.html',
-    [['load', 'setFilter', 'prev', 'next'], 'reload, filters and pager beside the date filters'],
-  ],
-  [
-    'maternity/maternity.html',
-    [
-      ['refreshWorkspace', 'setWorklist', 'boardPrev', 'boardNext'],
-      'workspace refresh, worklist tabs and board paging around the history form',
-    ],
-  ],
-  [
-    'maternity/ultrasound-tab.html',
-    [['load', 'setWorklist'], 'reload and worklist tabs beside the filters'],
-  ],
-  ['medication-history/medication-history.html', [['load'], 'a reload button beside the filters']],
-  ['on-call/on-call.html', [['load'], 'a reload button beside the filters']],
-  ['panel/panel.html', [['refresh', 'loadMyPanel'], 'reload buttons beside the filters']],
-  [
-    'patient-portal/my-appointments/my-appointments.component.html',
-    [['openReschedule'], 'the reschedule opener reads slots for the day field it opens with'],
-  ],
-  [
-    'patients/medical-history-tab/medical-history-tab.component.html',
-    [['setSection'], 'section tabs around the forms'],
-  ],
-  [
-    'patients/patient-chart/patient-chart.component.html',
-    [['setSection'], 'section tabs around the forms'],
-  ],
   [
     'pharmacy/stock-routing.html',
     [
       ['checkStock', 'pickPrescription'],
-      'a check button and a prescription pick beside the date field',
+      'they read the prescription, not the back-order date; the back-order panel is its own guard region and its Save is held',
     ],
-  ],
-  [
-    'reception/recalls-panel/recalls-panel.component.html',
-    [['loadRecalls'], 'status filter buttons beside the fields'],
-  ],
-  [
-    'reception/waitlist-panel/waitlist-panel.component.html',
-    [['loadEntries'], 'status filter buttons beside the fields'],
-  ],
-  [
-    'scheduling/scheduling.html',
-    [['goToCurrentWeek', 'changeWeek'], 'week switches around the bulk form'],
   ],
   [
     'slot-admin/slot-admin.html',
     [
-      [
-        'setSection',
-        'searchSlots',
-        'openCreateVisitType',
-        'openEditVisitType',
-        'openCreateTemplate',
-        'openEditTemplate',
-      ],
-      'section tabs, a search and form openers around the fields',
+      ['setSection'],
+      'a tab re-renders its section (the draft goes with it); the slots read itself, searchSlots, checks the filter bar',
     ],
   ],
-  ['transfusion/transfusion.html', [['setTab'], 'tabs around the unit and reaction forms']],
-  ['treatment-plans/treatment-plans.html', [['load'], 'a reload button beside the filters']],
 ]);
 
 test("a loader a button outside the date fields' region reaches checks the visible fields itself", () => {

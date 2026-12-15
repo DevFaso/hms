@@ -72,10 +72,12 @@ import { CheckinDialogComponent } from '../reception/checkin-dialog/checkin-dial
 import type { ReceptionQueueItem } from '../reception/reception.service';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { LocalDayService } from '../shared/local-day.service';
+import { TimeFieldDirective } from '../shared/forms/time-field.directive';
 @Component({
   selector: 'app-appointment-detail',
   standalone: true,
   imports: [
+    TimeFieldDirective,
     DateFieldDirective,
     CheckinDialogComponent,
     DateTimePipe,

@@ -10,6 +10,7 @@ import {
   OnInit,
   signal,
   ChangeDetectionStrategy,
+  ElementRef,
 } from '@angular/core';
 
 import { RouterModule } from '@angular/router';
@@ -30,6 +31,7 @@ import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
 import { FormControlStyleDirective } from '../../shared/forms/form-control-style.directive';
 
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
+import { refuseInvalidDates } from '../../shared/forms/date-submit-guard';
 /**
  * QA D1193 (round 22): a field the server refuses is named with its label, not
  * shown as the bare constraint ("ne doit pas être vide").
@@ -68,6 +70,8 @@ const LOT_FIELD_LABELS: Readonly<Record<string, string>> = {
   styleUrl: './lab-inventory.scss',
 })
 export class LabInventoryComponent implements OnInit {
+  /** The page's element (absent when the class is built outside a template, as some specs do). */
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef, { optional: true });
   private readonly instrumentService = inject(LabInstrumentService);
   private readonly auth = inject(AuthService);
   private readonly toast = inject(ToastService);
@@ -154,7 +158,7 @@ export class LabInventoryComponent implements OnInit {
     this.editingLots.set((item.lots ?? []).map((lot) => ({ ...lot })));
     this.form = { ...this.form, quantity: item.quantity };
     this.newLot = this.emptyLot();
-    this.loadItems();
+    this.reloadItemsAfterChange();
   }
 
   private lotFailed(err: unknown): void {
@@ -173,7 +177,18 @@ export class LabInventoryComponent implements OnInit {
     this.loadItems();
   }
 
+  /**
+   * r101 follow-up (date-guarded loaders): a read the reader asks for (Refresh, Retry, a filter, a
+   * tab, a page) never happens while a date field on screen shows a day the field refuses: it
+   * would read with the last accepted one. A re-read after a change (a save, a delete) stays
+   * unchecked and re-reads what was already loaded.
+   */
   loadItems(): void {
+    if (refuseInvalidDates(this.host?.nativeElement)) return;
+    this.reloadItemsAfterChange();
+  }
+
+  reloadItemsAfterChange(): void {
     const hospitalId = this.auth.getHospitalId();
     if (!hospitalId) {
       this.error.set(this.translate.instant('LAB_INVENTORY.NO_HOSPITAL'));
@@ -262,7 +277,7 @@ export class LabInventoryComponent implements OnInit {
           this.translate.instant(id ? 'LAB_INVENTORY.UPDATED' : 'LAB_INVENTORY.CREATED'),
         );
         this.cancelForm();
-        this.loadItems();
+        this.reloadItemsAfterChange();
         this.saving.set(false);
       },
       error: (err) => {
@@ -282,7 +297,7 @@ export class LabInventoryComponent implements OnInit {
     this.instrumentService.deactivateInventoryItem(item.id).subscribe({
       next: () => {
         this.toast.success(this.translate.instant('LAB_INVENTORY.DEACTIVATED'));
-        this.loadItems();
+        this.reloadItemsAfterChange();
       },
       error: (err) => {
         console.error('Deactivate inventory item failed', err);

@@ -1534,9 +1534,8 @@
           <div class="form-row">
             <div class="form-group">
               <label for="relStartsAt">{{ 'PLATFORM.STARTS_AT' | translate }} *</label>
-              <input
+              <app-date-time-field
                 id="relStartsAt"
-                type="datetime-local"
                 class="form-input"
                 [ngModel]="releaseForm().startsAt"
                 (ngModelChange)="updateReleaseField('startsAt', $event)"
@@ -1546,10 +1545,9 @@
             </div>
             <div class="form-group">
               <label for="relEndsAt">{{ 'PLATFORM.ENDS_AT' | translate }} *</label>
-              <input
+              <app-date-time-field
                 id="relEndsAt"
-                [attr.min]="releaseForm().startsAt || null"
-                type="datetime-local"
+                [min]="releaseForm().startsAt || null"
                 class="form-input"
                 [ngModel]="releaseForm().endsAt"
                 (ngModelChange)="updateReleaseField('endsAt', $event)"

@@ -45,6 +45,8 @@ import { AuthorshipService } from '../shared/authorship.service';
 
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
+import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
+import { TimeFieldDirective } from '../shared/forms/time-field.directive';
 type UltrasoundWorklist = 'all' | 'pending' | 'high-risk' | 'follow-up' | 'anomalies';
 
 /** The report form: the finding stays empty until the clinician picks one (QA D1150). */
@@ -288,6 +290,7 @@ export function noFetusContradictsObservation(
   selector: 'app-ultrasound-tab',
   standalone: true,
   imports: [
+    TimeFieldDirective,
     DateFieldDirective,
     DateTimePipe,
     RouterLink,
@@ -468,7 +471,18 @@ export class UltrasoundTabComponent implements OnInit {
     });
   }
 
+  /**
+   * r101 follow-up (date-guarded loaders): a read the reader asks for (Refresh, Retry, a filter, a
+   * tab, a page) never happens while a date field on screen shows a day the field refuses: it
+   * would read with the last accepted one. A re-read after a change (a save, a delete) stays
+   * unchecked and re-reads what was already loaded.
+   */
   load(refreshCounts = true): void {
+    if (refuseInvalidDates(this.host.nativeElement)) return;
+    this.reloadAfterChange(refreshCounts);
+  }
+
+  reloadAfterChange(refreshCounts = true): void {
     if (!this.hospitalId) return;
     const hospitalId = this.hospitalId;
     if (refreshCounts) this.loadCounts(hospitalId);
@@ -674,7 +688,7 @@ export class UltrasoundTabComponent implements OnInit {
         );
         this.orderSaving.set(false);
         this.closeOrderModal();
-        this.load();
+        this.reloadAfterChange();
       },
       error: (err: unknown) => {
         this.toast.error(
@@ -965,7 +979,7 @@ export class UltrasoundTabComponent implements OnInit {
         this.toast.success(this.translate.instant('ULTRASOUND.REPORT_SAVED'));
         this.reportSaving.set(false);
         this.closeReportModal();
-        this.load();
+        this.reloadAfterChange();
       },
       error: (err: unknown) => {
         this.toast.error(
@@ -994,7 +1008,7 @@ export class UltrasoundTabComponent implements OnInit {
       next: () => {
         this.toast.success(this.translate.instant('ULTRASOUND.REPORT_REVIEWED'));
         this.reportActionBusy.set(false);
-        this.load();
+        this.reloadAfterChange();
         this.closeOrder();
       },
       error: (err: unknown) => {
@@ -1018,7 +1032,7 @@ export class UltrasoundTabComponent implements OnInit {
       next: () => {
         this.toast.success(this.translate.instant('ULTRASOUND.PATIENT_NOTIFIED'));
         this.reportActionBusy.set(false);
-        this.load();
+        this.reloadAfterChange();
         this.closeOrder();
       },
       error: (err: unknown) => {

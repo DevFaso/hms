@@ -40,6 +40,7 @@ import { ConfirmDialogComponent } from '../shared/confirm-dialog/confirm-dialog.
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { refuseFields } from '../shared/forms/invalid-fields';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
+import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
 
 /**
  * QA D4176 (r81): the culture form listed every lab order in scope (a potassium, a blood count, orders
@@ -63,6 +64,7 @@ export function takesNewCulture(order: LabOrderResponse): boolean {
   selector: 'app-microbiology',
   standalone: true,
   imports: [
+    DateTimeFieldComponent,
     ConfirmDialogComponent,
     ModalDialogDirective,
     SubmitGuardDirective,

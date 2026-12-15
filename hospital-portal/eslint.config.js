@@ -58,6 +58,11 @@ module.exports = tseslint.config(
     extends: [...angular.configs.templateRecommended, ...angular.configs.templateAccessibility],
     rules: {
       '@angular-eslint/template/no-negated-async': 'off',
+      // QA R101-06: the date-and-time pair is a form control a <label> wraps or names.
+      '@angular-eslint/template/label-has-associated-control': [
+        'error',
+        { controlComponents: ['app-date-time-field'] },
+      ],
     },
   },
   // The gate scripts CI runs (i18n parity/referenced/translated/enums/raw-enums,
@@ -95,7 +100,7 @@ module.exports = tseslint.config(
       'no-console': 'off',
       '@typescript-eslint/no-unused-vars': 'off',
       '@typescript-eslint/explicit-function-return-type': 'off',
-      'complexity': 'off',
+      complexity: 'off',
     },
   },
 );

@@ -40,8 +40,7 @@
       </select>
       <label class="filter-labelled">
         <span class="filter-label">{{ 'AUDIT.DATE_FROM' | translate }}</span>
-        <input
-          type="datetime-local"
+        <app-date-time-field
           [(ngModel)]="fromDate"
           class="filter-input"
           [title]="'AUDIT.DATE_FROM' | translate"
@@ -49,9 +48,8 @@
       </label>
       <label class="filter-labelled">
         <span class="filter-label">{{ 'AUDIT.DATE_TO' | translate }}</span>
-        <input
-          type="datetime-local"
-          [attr.min]="fromDate || null"
+        <app-date-time-field
+          [min]="fromDate || null"
           [(ngModel)]="toDate"
           class="filter-input"
           [title]="'AUDIT.DATE_TO' | translate"

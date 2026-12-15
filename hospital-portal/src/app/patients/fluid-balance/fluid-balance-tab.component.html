@@ -188,10 +188,9 @@
 
         <div class="form-field">
           <label for="io-time">{{ 'FLUID_BALANCE.FIELD_TIME' | translate }}</label>
-          <input
+          <app-date-time-field
             id="io-time"
             data-testid="io-time"
-            type="datetime-local"
             [ngModel]="formTime()"
             (ngModelChange)="formTime.set($event)"
           />

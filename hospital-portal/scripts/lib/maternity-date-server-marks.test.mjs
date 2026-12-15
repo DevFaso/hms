@@ -21,7 +21,7 @@ const maternityDir = join(
   'maternity',
 );
 const DATE_INPUT =
-  /<input\b[^>]*?(?:\btype="(?:date|datetime-local|time)"|\bappDateField\b)[^>]*>/g;
+  /<(?:input\b[^>]*?(?:\btype="(?:date|datetime-local|time)"|\bappDateField\b|\bappTimeField\b)|app-date-time-field\b)[^>]*>/g;
 const ID = /\bid="([^"]+)"/;
 
 export function unmarkableDateInputs(template, component) {

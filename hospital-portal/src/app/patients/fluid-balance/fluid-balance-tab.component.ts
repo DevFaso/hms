@@ -26,6 +26,7 @@ import { ModalDialogDirective } from '../../shared/a11y/modal-dialog.directive';
 import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive';
 import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
 import { refuseFields } from '../../shared/forms/invalid-fields';
+import { DateTimeFieldComponent } from '../../shared/forms/date-time-field.component';
 
 type WindowPreset = '24h' | '48h' | '7d';
 
@@ -46,6 +47,7 @@ const IO_FIELDS = [IO_ROUTE_ID, IO_VOLUME_ID];
   selector: 'app-fluid-balance-tab',
   standalone: true,
   imports: [
+    DateTimeFieldComponent,
     DateTimePipe,
     ModalDialogDirective,
     SubmitGuardDirective,

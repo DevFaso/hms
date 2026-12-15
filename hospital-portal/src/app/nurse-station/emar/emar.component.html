@@ -605,9 +605,8 @@
                   <label for="given-before-at">{{
                     'ORDER_REVIEW.GIVEN_BEFORE_AT' | translate
                   }}</label>
-                  <input
+                  <app-date-time-field
                     id="given-before-at"
-                    type="datetime-local"
                     data-testid="given-before-at"
                     [ngModel]="givenBeforeAt()"
                     (ngModelChange)="givenBeforeAt.set($event)"

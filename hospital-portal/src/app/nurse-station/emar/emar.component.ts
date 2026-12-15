@@ -54,6 +54,7 @@ import { AllergyReviewStateComponent } from '../../shared/allergy-acknowledgemen
 import type { AllergyReviewState } from '../../shared/allergy-acknowledgement/allergy-acknowledgement';
 import { toServerDateTime } from '../../shared/date-utils';
 import { joinReasons } from '../../shared/required-fields';
+import { DateTimeFieldComponent } from '../../shared/forms/date-time-field.component';
 
 type LoadState = 'loading' | 'ready' | 'empty' | 'error';
 type ScanField = 'patient' | 'medication';
@@ -91,6 +92,7 @@ const FIVE_RIGHTS_LABEL_KEYS: Record<FiveRightsCheck, string> = {
   selector: 'app-emar',
   standalone: true,
   imports: [
+    DateTimeFieldComponent,
     DateTimePipe,
     SubmitGuardDirective,
     CommonModule,

@@ -65,6 +65,7 @@ import { PatientSafetyHeaderComponent } from '../shared/patient-safety-header/pa
 import { BloodRequestLinkComponent } from '../shared/blood-request-link/blood-request-link.component';
 import { personName } from '../shared/pipes/person-name.pipe';
 import { RuleStatusComponent } from '../shared/rule-status/rule-status.component';
+import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
 /**
  * QA D808: the bounds PartographEntryRequestDTO puts on each number. The
  * server refused a dilation of 15 with a bare "≤ 10"; the form now refuses it
@@ -210,6 +211,7 @@ const DELIVERY_IDS = [
   selector: 'app-labor-tab',
   standalone: true,
   imports: [
+    DateTimeFieldComponent,
     RuleStatusComponent,
     DateTimePipe,
     SubmitGuardDirective,

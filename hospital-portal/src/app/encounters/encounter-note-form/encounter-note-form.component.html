@@ -234,11 +234,10 @@
     @if (form().lateEntry) {
       <label class="enc-note-form__field">
         <span>{{ 'ENCOUNTERS.NOTE_FORM_EVENT_OCCURRED_AT' | translate }}</span>
-        <input
-          type="datetime-local"
+        <app-date-time-field
           name="eventOccurredAt"
-          [value]="form().eventOccurredAt ?? ''"
-          (change)="setEventOccurredAt($any($event.target).value)"
+          [ngModel]="form().eventOccurredAt ?? ''"
+          (ngModelChange)="setEventOccurredAt($event)"
         />
       </label>
     }

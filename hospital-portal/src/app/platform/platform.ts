@@ -44,6 +44,7 @@ import { refusalReason } from '../shared/refusal-reason';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { missingRequiredMessage } from '../shared/required-fields';
 import { PluralPipe } from '../shared/i18n/plural';
+import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
 
 /* ── View state types ── */
 
@@ -185,6 +186,7 @@ const RELEASE_FIELD_IDS = ['relName', 'relEnvironment', 'relStartsAt', 'relEndsA
   selector: 'app-platform',
   standalone: true,
   imports: [
+    DateTimeFieldComponent,
     DateTimePipe,
     PluralPipe,
     InlineDiscardAskComponent,

@@ -2,7 +2,14 @@ import { map } from 'rxjs';
 import { worklistCounts } from './worklist-counts';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { personName } from '../shared/pipes/person-name.pipe';
-import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  inject,
+  OnInit,
+  signal,
+  ElementRef,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
@@ -25,6 +32,7 @@ import { ReasonDialogComponent } from '../shared/reason-dialog/reason-dialog.com
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { missingRequiredMessage } from '../shared/required-fields';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
+import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
 type BirthPlanFilter = 'all' | 'pending-review' | 'reviewed';
 
 @Component({
@@ -47,6 +55,8 @@ type BirthPlanFilter = 'all' | 'pending-review' | 'reviewed';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class BirthPlanTabComponent implements OnInit {
+  /** The page's element (absent when the class is built outside a template, as some specs do). */
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef, { optional: true });
   private readonly birthPlanService = inject(BirthPlanService);
   private readonly auth = inject(AuthService);
   private readonly roleContext = inject(RoleContextService);
@@ -162,7 +172,18 @@ export class BirthPlanTabComponent implements OnInit {
     );
   }
 
+  /**
+   * r101 follow-up (date-guarded loaders): a read the reader asks for (Refresh, Retry, a filter, a
+   * tab, a page) never happens while a date field on screen shows a day the field refuses: it
+   * would read with the last accepted one. A re-read after a change (a save, a delete) stays
+   * unchecked and re-reads what was already loaded.
+   */
   load(refreshCounts = true): void {
+    if (refuseInvalidDates(this.host?.nativeElement)) return;
+    this.reloadAfterChange(refreshCounts);
+  }
+
+  reloadAfterChange(refreshCounts = true): void {
     if (!this.hospitalId) return;
     if (refreshCounts) this.loadCounts(this.hospitalId);
     const filter = this.filter();
@@ -321,7 +342,7 @@ export class BirthPlanTabComponent implements OnInit {
         );
         this.planSaving.set(false);
         this.closePlanModal();
-        this.load();
+        this.reloadAfterChange();
       },
       error: (err: unknown) => {
         this.toast.error(refusalReason(err) ?? this.translate.instant('BIRTH_PLAN.SAVE_ERROR'));
@@ -366,7 +387,7 @@ export class BirthPlanTabComponent implements OnInit {
           this.toast.success(this.translate.instant('BIRTH_PLAN.REVIEWED_SUCCESS'));
           this.reviewBusy.set(false);
           this.closeReview();
-          this.load();
+          this.reloadAfterChange();
         },
         error: (err: unknown) => {
           this.toast.error(refusalReason(err) ?? this.translate.instant('BIRTH_PLAN.REVIEW_ERROR'));
@@ -424,6 +445,6 @@ export class BirthPlanTabComponent implements OnInit {
     this.toast.success(this.translate.instant(key));
     this.deleteBusy.set(false);
     this.closeDelete();
-    this.load();
+    this.reloadAfterChange();
   }
 }
