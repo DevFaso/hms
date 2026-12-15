@@ -211,15 +211,46 @@ public class BedAssignmentService {
                     || com.example.hms.utility.ObstetricEligibility.isRecordedChild(patient));
             case PEDIATRIC -> age != null && age >= 18;
             case NICU -> age != null && age >= 1;
+            // Owner decision 2026-12-15: a baby under one year is never put in an adult general ward; it is
+            // steered to a neonatal or maternity cot, then a paediatric or emergency bed (INFANT_WARD_ORDER).
+            case GENERAL -> isInfant(age);
             default -> false; // Every other ward takes any patient.
         };
         if (mismatch) {
             throw refusal(field, switch (type) {
                 case MATERNITY -> "bed.ward.maternityMismatch";
                 case PEDIATRIC -> "bed.ward.pediatricMismatch";
+                case GENERAL -> "bed.ward.generalInfantMismatch";
                 default -> "bed.ward.nicuMismatch";
             }, bedLabel(bed));
         }
+    }
+
+    /**
+     * Owner decision 2026-12-15: the wards a baby under one year is offered first, in this order (a neonatal or
+     * maternity rooming-in cot, then a paediatric or emergency bed). Every other ward it may take comes after them;
+     * an adult general ward is refused ({@link #requireWardFitsPatient}).
+     */
+    public static final java.util.List<com.example.hms.enums.WardType> INFANT_WARD_ORDER = java.util.List.of(
+        com.example.hms.enums.WardType.NICU, com.example.hms.enums.WardType.MATERNITY,
+        com.example.hms.enums.WardType.PEDIATRIC, com.example.hms.enums.WardType.EMERGENCY);
+
+    /** Whether the record says the patient is under one year (the NICU ward's own bound); unknown is not. */
+    public static boolean isInfant(com.example.hms.model.Patient patient) {
+        return patient != null && patient.getDateOfBirth() != null
+            && isInfant(java.time.Period.between(patient.getDateOfBirth(),
+                java.time.LocalDate.now(java.time.ZoneId.systemDefault())).getYears());
+    }
+
+    private static boolean isInfant(Integer age) {
+        return age != null && age < 1;
+    }
+
+    /** Where a bed's ward stands in {@link #INFANT_WARD_ORDER}; every other ward after them. */
+    public static int infantWardRank(Bed bed) {
+        com.example.hms.enums.WardType type = bed.getWard() != null ? bed.getWard().getWardType() : null;
+        int rank = type == null ? -1 : INFANT_WARD_ORDER.indexOf(type);
+        return rank < 0 ? INFANT_WARD_ORDER.size() : rank;
     }
 
     /**

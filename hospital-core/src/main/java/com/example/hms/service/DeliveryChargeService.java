@@ -4,6 +4,10 @@ import com.example.hms.enums.InvoiceLinePriceSource;
 import com.example.hms.enums.PriceListLinkType;
 import com.example.hms.enums.PriceListSystemKey;
 import com.example.hms.service.billing.TariffResolver;
+import com.example.hms.service.billing.BillableOrderType;
+import com.example.hms.service.billing.EpisodeInvoice;
+import com.example.hms.model.Encounter;
+import com.example.hms.repository.InvoiceItemRepository;
 import com.example.hms.enums.DeliveryMode;
 import com.example.hms.enums.InvoiceStatus;
 import com.example.hms.enums.ItemCategory;
@@ -42,6 +46,12 @@ import java.util.UUID;
  * billing clerk to price, so the charge is never lost. It runs in its own
  * transaction, after the delivery commits: a failed charge never rolls the
  * birth back. One delivery per labour episode, so one charge.
+ *
+ * <p>Owner decision 2026-12-15: ONE patient invoice per delivery episode. When the labour stay's visit already
+ * has a draft that can take a line ({@link EpisodeInvoice}: the visit invoice, or the draft of an earlier birth
+ * charge), the birth line is added to it; only otherwise does the birth open its own draft, which checkout then
+ * takes the stay's lines onto. The line names the delivery it bills ({@code DELIVERY} + the delivery's id), so
+ * posting the same delivery again never adds a second line.
  */
 @Slf4j
 @Service
@@ -64,6 +74,9 @@ public class DeliveryChargeService {
     private final TariffResolver tariffResolver;
     /** QA R97-38: the visit of the stay the delivery's labour episode was linked to. */
     private final com.example.hms.service.maternity.LabourStayLink labourStayLink;
+    /** Owner decision 2026-12-15: the episode's draft the birth line is added to. */
+    private final EpisodeInvoice episodeInvoice;
+    private final InvoiceItemRepository itemRepository;
 
     /**
      * Posts the delivery charge. {@code recorderUserId} is the clinician who
@@ -85,6 +98,13 @@ public class DeliveryChargeService {
             return Optional.empty();
         }
         UUID hospitalId = delivery.getHospital().getId();
+        // Owner decision 2026-12-15: idempotent per source. A delivery already billed on a live invoice is not
+        // billed again (a re-posted charge, a retried call).
+        if (delivery.getId() != null && !itemRepository.findLiveLineIdsOfOrder(
+                BillableOrderType.DELIVERY.name(), delivery.getId(), hospitalId).isEmpty()) {
+            log.info("Delivery {} is already on an invoice; not charged again", delivery.getId());
+            return Optional.empty();
+        }
         Optional<UserRoleHospitalAssignment> assignment =
             assignmentRepository.findFirstByUser_IdAndHospital_IdAndActiveTrue(recorderUserId, hospitalId);
         if (assignment.isEmpty()) {
@@ -127,26 +147,8 @@ public class DeliveryChargeService {
         BillingText note = BillingText.of("maternity.delivery.charge.note", BillingText.code(modeCode),
             BillingText.date(delivery.getBirthDateTime() != null ? delivery.getBirthDateTime().toLocalDate() : today));
         BillingText label = BillingText.of(modeCode);
-        BillingInvoice invoice = BillingInvoice.builder()
-            .patient(delivery.getPatient())
-            .hospital(delivery.getHospital())
-            // QA R97-38: on the visit of her labour stay, when the episode names one.
-            .encounter(labourStayLink.stayEncounterOf(delivery, stayAdmissionId).orElse(null))
-            // Its own invoice beside the stay's visit invoice: checkout still opens that one.
-            .deliveryCharge(Boolean.TRUE)
-            .invoiceNumber(invoiceNumberAllocator.next(delivery.getHospital(), today))
-            .invoiceDate(today)
-            .dueDate(today.plusDays(30))
-            .totalAmount(BigDecimal.ZERO)
-            .amountPaid(BigDecimal.ZERO)
-            .status(InvoiceStatus.DRAFT)
-            .createdBy(recorderUserId)
-            // QA D608: the draft said nothing (no notes, no total when the
-            // hospital has no priced delivery service), so billing could not
-            // tell it was the birth's charge. It names the delivery and its date.
-            // QA D1710 class: the day is written the reader's way when rendered.
-            .notes(note.french()).notesCode(note.code()).notesArgs(note.argsJson())
-            .build();
+        // QA R97-38: on the visit of her labour stay, when the episode names one.
+        Encounter stayVisit = labourStayLink.stayEncounterOf(delivery, stayAdmissionId).orElse(null);
         // Plan 3.7: a tariff line is named by the hospital's label as typed (no code, never translated).
         InvoiceItem.InvoiceItemBuilder builder = tariff.isPresent()
             ? InvoiceItem.builder().itemDescription(truncate(tariff.get().label()))
@@ -162,7 +164,41 @@ public class DeliveryChargeService {
             .priceListItemId(tariff.map(TariffResolver.Tariff::itemId).orElse(null))
             .priceListPriceId(tariff.map(TariffResolver.Tariff::priceId).orElse(null))
             // QA D3603 (r71): a delivery to a plan's category rule, however the line is priced.
-            .coverageCategory(com.example.hms.service.billing.BillableOrderType.DELIVERY.coverageCategory())
+            .coverageCategory(BillableOrderType.DELIVERY.coverageCategory())
+            // Owner decision 2026-12-15: the line names the delivery it bills (V383 columns), so it is never
+            // posted twice and can be traced on the episode's one invoice.
+            .sourceOrderType(delivery.getId() != null ? BillableOrderType.DELIVERY.name() : null)
+            .sourceOrderId(delivery.getId())
+            .build();
+        // Owner decision 2026-12-15: one invoice per delivery episode. The episode's draft takes the line.
+        Optional<BillingInvoice> episodeDraft = episodeInvoice.openDraftOf(stayVisit);
+        if (episodeDraft.isPresent()) {
+            BillingInvoice draft = episodeDraft.get();
+            draft.addItem(line);
+            draft.setStatus(InvoiceStatus.DRAFT);
+            BillingInvoice saved = invoiceRepository.save(draft);
+            log.info("Delivery {} charged on the episode's draft invoice {}", delivery.getId(), saved.getId());
+            return Optional.of(saved);
+        }
+        BillingInvoice invoice = BillingInvoice.builder()
+            .patient(delivery.getPatient())
+            .hospital(delivery.getHospital())
+            .encounter(stayVisit)
+            // Its own draft until checkout: the stay's lines are then added to it (owner decision 2026-12-15).
+            // Beside an issued visit invoice it stays its own invoice (QA R97-38).
+            .deliveryCharge(Boolean.TRUE)
+            .invoiceNumber(invoiceNumberAllocator.next(delivery.getHospital(), today))
+            .invoiceDate(today)
+            .dueDate(today.plusDays(30))
+            .totalAmount(BigDecimal.ZERO)
+            .amountPaid(BigDecimal.ZERO)
+            .status(InvoiceStatus.DRAFT)
+            .createdBy(recorderUserId)
+            // QA D608: the draft said nothing (no notes, no total when the
+            // hospital has no priced delivery service), so billing could not
+            // tell it was the birth's charge. It names the delivery and its date.
+            // QA D1710 class: the day is written the reader's way when rendered.
+            .notes(note.french()).notesCode(note.code()).notesArgs(note.argsJson())
             .build();
         invoice.addItem(line);
         // addItem keeps a priced draft a DRAFT; a zero line must stay one too.

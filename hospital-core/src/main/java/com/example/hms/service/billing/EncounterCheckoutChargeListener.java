@@ -52,6 +52,11 @@ import java.util.UUID;
  * visit that already has a live invoice other than its copay is left alone
  * (a re-delivered event, or a cashier who already billed it).
  *
+ * <p>Owner decision 2026-12-15: ONE patient invoice per delivery episode. A stay whose birth charge is still a
+ * draft ({@link EpisodeInvoice}) gets its lines on that draft, which then becomes the visit invoice
+ * ({@code deliveryCharge} FALSE: opened by the birth, taken over at checkout), instead of a second invoice. A birth
+ * charge already issued is never reopened: the stay then opens its own visit invoice, as before (QA R97-38).
+ *
  * <p>Runs after the checkout commits, in its own transaction, re-reading by id
  * what it prices: a failed charge never rolls the checkout back, and is logged
  * (ids only).
@@ -86,6 +91,7 @@ public class EncounterCheckoutChargeListener {
         this.assignmentRepository = assignmentRepository;
         this.invoiceNumberAllocator = invoiceNumberAllocator;
         this.tariffResolver = tariffResolver;
+        this.episodeInvoice = new EpisodeInvoice(invoiceRepository);
         this.sources = sources.stream()
             .sorted(java.util.Comparator.comparing(VisitChargeSource::type))
             .toList();
@@ -96,6 +102,14 @@ public class EncounterCheckoutChargeListener {
                 log.error("Billable order type {} has no charge source: its items are not billed at checkout", type);
             }
         }
+    }
+
+    /** Owner decision 2026-12-15: the episode's draft; the application's bean replaces this hand-built one. */
+    private EpisodeInvoice episodeInvoice;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setEpisodeInvoice(EpisodeInvoice episodeInvoice) {
+        this.episodeInvoice = episodeInvoice;
     }
 
     /** The charge's own transaction; null in a hand-built unit test (the charge then runs as called). */
@@ -175,6 +189,24 @@ public class EncounterCheckoutChargeListener {
         if (lines.isEmpty()) {
             log.info("Visit {} checked out with nothing to bill; no invoice opened", encounter.getId());
             return Optional.empty();
+        }
+
+        // Owner decision 2026-12-15: the stay of a birth whose charge is still a draft is billed on that draft.
+        Optional<BillingInvoice> birthDraft = episodeInvoice.openDraftOf(encounter)
+            .filter(draft -> Boolean.TRUE.equals(draft.getDeliveryCharge()));
+        if (birthDraft.isPresent()) {
+            BillingInvoice invoice = birthDraft.get();
+            // From now on it is the visit invoice: the copay folds into it, and a re-delivered checkout sees the
+            // visit billed. FALSE (not null) keeps that the birth opened it.
+            invoice.setDeliveryCharge(Boolean.FALSE);
+            for (InvoiceItem line : lines) {
+                invoice = addLine(invoice, line);
+            }
+            invoice.setStatus(InvoiceStatus.DRAFT);
+            BillingInvoice saved = invoiceRepository.save(invoice);
+            log.info("Visit {} checked out: {} line(s) added to the birth's draft invoice {}", encounter.getId(),
+                lines.size(), saved.getId());
+            return Optional.of(saved);
         }
 
         LocalDate today = LocalDate.now(ZoneId.systemDefault());

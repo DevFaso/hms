@@ -83,6 +83,9 @@ public class BedDaysChargeSource implements VisitChargeSource {
         if (days == 0) {
             return List.of();
         }
+        // Owner decision 2026-12-15: the bed-day line names the stay it bills (BED_DAYS + the admission's id), so
+        // on the one invoice of a delivery episode it is traced to its source beside the birth line.
+        java.util.UUID stayId = admission.getId();
         // PR 3: the hospital's bed-day tariff first, else its service named for a stay.
         // QA D4221 (class): a stay in observation of under 24 hours takes the hospital's observation tariff, once,
         // when its price list has one; else the bed-day tariff as before.
@@ -91,21 +94,24 @@ public class BedDaysChargeSource implements VisitChargeSource {
             Optional<TariffResolver.Tariff> observation =
                 visit.tariff(PriceListLinkType.SYSTEM, PriceListSystemKey.BED_DAY_OBSERVATION.name());
             if (observation.isPresent()) {
-                return List.of(VisitCharge.tariffed(observation.get(), ItemCategory.SERVICE, 1));
+                return List.of(VisitCharge.tariffed(observation.get(), ItemCategory.SERVICE, 1)
+                    .forOrder(stayId, null));
             }
         }
         Optional<TariffResolver.Tariff> tariff =
             visit.tariff(PriceListLinkType.SYSTEM, PriceListSystemKey.BED_DAY.name());
         if (tariff.isPresent()) {
-            return List.of(VisitCharge.tariffed(tariff.get(), ItemCategory.SERVICE, days));
+            return List.of(VisitCharge.tariffed(tariff.get(), ItemCategory.SERVICE, days).forOrder(stayId, null));
         }
         Optional<Treatment> stay = visit.prices().naming(STAY_WORDS);
         // QA D1901: the hospital's own service name as written; else the
         // server's words, shown in each reader's language.
         if (stay.isPresent()) {
-            return List.of(VisitCharge.of(stay.get().getName(), ItemCategory.SERVICE, days, stay));
+            return List.of(VisitCharge.of(stay.get().getName(), ItemCategory.SERVICE, days, stay)
+                .forOrder(stayId, null));
         }
-        return List.of(VisitCharge.worded(BillingText.of(BED_DAYS_CODE), ItemCategory.SERVICE, days, stay));
+        return List.of(VisitCharge.worded(BillingText.of(BED_DAYS_CODE), ItemCategory.SERVICE, days, stay)
+            .forOrder(stayId, null));
     }
 
     /**
