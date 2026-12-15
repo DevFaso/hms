@@ -413,7 +413,7 @@ export function loadersReachableOutsideRegion(text, source = '') {
       const text = pathText(source, m);
       if (!text || field.models.length === 0) return true;
       return field.models.some((model) =>
-        new RegExp(`\\b${model.replace(/[.$]/g, '\\$&')}\\b`).test(text),
+        new RegExp(`\\b${model.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(text),
       );
     };
     const reaches = (m) =>
