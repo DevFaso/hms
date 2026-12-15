@@ -38,7 +38,7 @@ public interface HospitalRepository extends JpaRepository<Hospital, UUID> {
      * LIKE wildcards escaped, so a typed {@code %} or {@code _} is matched as written.
      */
     String LIKE_ESCAPED = " ESCAPE '\\'";
-    /** The name as the typeahead compares it: exactly the expression the V683 index is built on. */
+    /** The name as the typeahead compares it: exactly the expression the V684 index is built on. */
     String FOLDED_NAME = PatientRepository.NFC_FOLD_OPEN + "h.name" + PatientRepository.NFC_FOLD_CLOSE;
     /** The city, folded; a missing city is compared as empty. */
     String FOLDED_CITY = PatientRepository.NFC_FOLD_OPEN + "COALESCE(CAST(h.city AS string), '')"
@@ -71,7 +71,7 @@ public interface HospitalRepository extends JpaRepository<Hospital, UUID> {
      * legacy "search hospitals" admin pages. The {@code name} clause uses
      * <b>prefix</b> match ({@code folded(name) LIKE 'memo%'}) so the
      * functional B-tree index from
-     * {@code V683__hospital_folded_name_index.sql} (on the folded name, QA R101-01;
+     * {@code V684__hospital_folded_name_index_nfc.sql} (on the folded name read in NFC, QA R101-01;
      * it takes over from V90's index on {@code LOWER(name)})
      * is load-bearing rather than decorative — substring match would
      * force a sequential scan on every keystroke at 10k+ tenants. See

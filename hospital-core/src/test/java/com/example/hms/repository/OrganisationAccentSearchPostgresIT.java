@@ -20,7 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * {@link OrganisationAccentSearchTest}, every case of it, on a real PostgreSQL built by the changelog, and the
- * index the typeahead's prefix match needs: V683 is built on the folded name, the same expression
+ * index the typeahead's prefix match needs: V684 rebuilds V683's index on the folded name read in composed form, the same expression
  * {@code HospitalRepository.FOLDED_NAME} compares, so the planner can answer the prefix with it.
  */
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
@@ -53,7 +53,7 @@ class OrganisationAccentSearchPostgresIT extends OrganisationAccentSearchTest {
     @Autowired private JdbcTemplate jdbc;
 
     @Test
-    @DisplayName("V683: the typeahead's folded-name prefix match is answered by the folded-name index")
+    @DisplayName("V684: the typeahead's folded-name prefix match is answered by the folded-name index")
     void theFoldedNamePrefixIsAnIndexScan() {
         // Few rows: without this the planner rightly prefers reading the table. The question is whether the
         // index CAN answer the comparison, which it only can when its expression is the query's.
@@ -68,7 +68,7 @@ class OrganisationAccentSearchPostgresIT extends OrganisationAccentSearchTest {
     }
 
     @Test
-    @DisplayName("V683: the typeahead's own query reads the folded-name index")
+    @DisplayName("V684: the typeahead's own query reads the folded-name index")
     void theTypeaheadQueryReadsTheFoldedNameIndex() {
         // Review of #1675: the repository's query itself, as Hibernate writes it, not a copy of its expression.
         // On a handful of rows the planner rightly walks the LOWER(name) index in the list's order; a register
@@ -86,6 +86,19 @@ class OrganisationAccentSearchPostgresIT extends OrganisationAccentSearchTest {
         assertThat(names(hospitals.searchHospitals("Hôpital", null, null, true, FIRST_PAGE).getContent()))
             .containsExactly("Hôpital Régional Fictif");
         assertThat(jdbc.queryForObject(scans, Long.class)).as("scans of the folded-name index").isGreaterThan(before);
+    }
+
+    @Test
+    @DisplayName("V684: after V683 ran, the folded-name index is rebuilt on the name read in composed form")
+    void theFoldedNameIndexIsRebuiltOnTheComposedName() {
+        // The changelog applies V683 as it ran on develop, then V684: the upgrade path of a database that has
+        // V683 already (review of #1679).
+        String definition = jdbc.queryForObject("SELECT indexdef FROM pg_indexes WHERE schemaname = 'hospital'"
+            + " AND indexname = 'idx_hospitals_folded_name'", String.class);
+        assertThat(definition).containsIgnoringCase("normalize(name, NFC)").doesNotContain("\u0301");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM databasechangelog WHERE id IN"
+            + " ('V683-hospital-folded-name-index', 'V684-hospital-folded-name-index-nfc')", Integer.class))
+            .as("both changesets ran, in order").isEqualTo(2);
     }
 
     // ── Stored decomposed (review of #1675) ────────────────────────────────
