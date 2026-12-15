@@ -45,6 +45,7 @@ class BedManagementServiceImplTest {
     @Mock private RoleValidator roleValidator;
     @Mock private com.example.hms.repository.AdmissionRepository admissionRepository;
     @Mock private com.example.hms.repository.TransferOrderRepository transferOrderRepository;
+    @Mock private com.example.hms.repository.AdmissionBedStayRepository bedStayRepository;
     @Mock private com.example.hms.repository.PatientRepository patientRepository;
 
     @InjectMocks private BedManagementServiceImpl service;
@@ -194,6 +195,23 @@ class BedManagementServiceImplTest {
 
         assertThatThrownBy(() -> service.deleteBed(bedId))
             .isInstanceOf(BusinessException.class);
+        verify(bedRepository, never()).delete(any(Bed.class));
+    }
+
+    @Test
+    void deleteBedRejectsFreeBedWithOnlyBedStayHistory_review1672F5() {
+        // Unassigned directly: no admission points at the bed any more and no transfer ever named it;
+        // the bed-stay history (V680) is its only trace, and its foreign key would refuse the delete.
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        Bed bed = Bed.builder().ward(ward).bedNumber("B10").status(BedStatus.AVAILABLE).build();
+        bed.setId(UUID.randomUUID());
+        UUID bedId = bed.getId();
+        when(bedRepository.findByIdAndWard_Hospital_Id(bedId, hospitalId)).thenReturn(Optional.of(bed));
+        when(bedStayRepository.existsByBedId(bedId)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.deleteBed(bedId))
+            .isInstanceOf(BusinessException.class)
+            .extracting("messageKey").isEqualTo("bed.delete.inUse");
         verify(bedRepository, never()).delete(any(Bed.class));
     }
 

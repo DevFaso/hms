@@ -89,7 +89,7 @@ class TariffAtCheckoutTest {
         encounters, invoices, treatments, assignments, numbers, resolver, List.of(
             new ConsultationChargeSource(given, new ConsultationFeeDecision(admissions, null, null, null, null, null)), new LabOrderChargeSource(labOrders, labDefinitions),
             new ImagingOrderChargeSource(imaging), new ProcedureOrderChargeSource(procedures),
-            new TransfusionChargeSource(transfusions, units), new BedDaysChargeSource(admissions)));
+            new TransfusionChargeSource(transfusions, units), new BedDaysChargeSource(admissions, com.example.hms.service.billing.BedStayFixtures.inBedTheWholeStay())));
 
     private final UUID hospitalId = UUID.randomUUID();
     private final UUID tdrId = UUID.randomUUID();

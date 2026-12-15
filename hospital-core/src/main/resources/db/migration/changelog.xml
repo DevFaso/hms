@@ -4592,4 +4592,14 @@
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 
+    <!-- V680: the days a stay held a bed (QA r101, R101-04): clinical.admission_bed_stays, one row per
+         period a stay held a bed, so a newborn's bed-day line counts the days in a cot of their own (rooming in
+         with the mother, none); every other stay is billed as before. Backfill: one whole-stay period for
+         every existing non-newborn stay (dated by its completed transfers, else one whole-stay period); a newborn gets no
+         historical period, only an open one from the rollout for a cot held now. Additive, no DO block. V681–V682 are reserved here and unused. -->
+    <changeSet id="V680-admission-bed-stays" author="hms-team" runOnChange="false">
+        <sqlFile path="V680__admission_bed_stays.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
 </databaseChangeLog>
