@@ -159,6 +159,9 @@ public interface EncounterRepository
                                                                @Param("completed") EncounterStatus completed,
                                                                @Param("since") java.time.LocalDateTime since);
 
+    Optional<Encounter> findFirstByPatient_IdAndHospital_IdAndStatusInOrderByEncounterDateDesc(
+        UUID patientId, UUID hospitalId, java.util.Collection<EncounterStatus> statuses);
+
     // Find the most recent encounter for a patient at a hospital in a given status
     Optional<Encounter> findFirstByPatient_IdAndHospital_IdAndStatusOrderByEncounterDateDesc(
         UUID patientId, UUID hospitalId, EncounterStatus status);

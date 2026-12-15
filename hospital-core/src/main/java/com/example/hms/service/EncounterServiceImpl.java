@@ -571,8 +571,8 @@ public class EncounterServiceImpl implements EncounterService {
         assertNoOpenSameDayVisit(ctx, request.getEncounterType(), encounterDate);
 
         var openVisit = ctx.appointment() == null
-            ? encounterRepository.findFirstByPatient_IdAndHospital_IdAndStatusOrderByEncounterDateDesc(
-                ctx.patient().getId(), ctx.hospitalId(), EncounterStatus.IN_PROGRESS)
+            ? encounterRepository.findFirstByPatient_IdAndHospital_IdAndStatusInOrderByEncounterDateDesc(
+                ctx.patient().getId(), ctx.hospitalId(), ReceptionServiceImpl.OPEN_VISIT_STATUSES)
             : java.util.Optional.<Encounter>empty();
 
         Encounter encounter = encounterMapper.mergeEncounter(

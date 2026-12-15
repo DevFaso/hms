@@ -61,6 +61,8 @@ export class WalkInDialogComponent implements OnInit {
   private readonly roleCtx = inject(RoleContextService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  private readonly dateTime = new DateTimePipe();
+  private readonly serverTime = new ServerTimePipe();
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   /* ── Patient search ─────────────────────── */
@@ -71,6 +73,7 @@ export class WalkInDialogComponent implements OnInit {
     null,
   );
   readonly openVisitCheckFailed = signal(false);
+  readonly loadingOpenVisit = signal(false);
   private openVisitRequest = 0;
   searchingPatients = signal(false);
   private patientSearch$ = new Subject<string>();
@@ -197,6 +200,8 @@ export class WalkInDialogComponent implements OnInit {
 
   onPatientQueryChange(value: string): void {
     this.patientQuery.set(value);
+    this.openVisitRequest++;
+    this.loadingOpenVisit.set(false);
     this.selectedPatient.set(null);
     this.patientSearch$.next(value);
   }
@@ -207,6 +212,7 @@ export class WalkInDialogComponent implements OnInit {
     this.patientResults.set([]);
     this.openVisit.set(null);
     this.openVisitCheckFailed.set(false);
+    this.loadingOpenVisit.set(true);
     const request = ++this.openVisitRequest;
     const hospitalId = this.roleCtx.effectiveHospitalIdForRequest();
     this.http
@@ -219,16 +225,20 @@ export class WalkInDialogComponent implements OnInit {
             this.openVisitRequest === request &&
             this.selectedPatient()?.id === p.id &&
             this.roleCtx.effectiveHospitalIdForRequest() === hospitalId
-          )
+          ) {
             this.openVisit.set(visit);
+            this.loadingOpenVisit.set(false);
+          }
         },
         error: () => {
           if (
             this.openVisitRequest === request &&
             this.selectedPatient()?.id === p.id &&
             this.roleCtx.effectiveHospitalIdForRequest() === hospitalId
-          )
+          ) {
             this.openVisitCheckFailed.set(true);
+            this.loadingOpenVisit.set(false);
+          }
         },
       });
   }
@@ -244,6 +254,7 @@ export class WalkInDialogComponent implements OnInit {
   }
 
   submit(): void {
+    if (this.loadingOpenVisit()) return;
     const patient = this.selectedPatient();
     const staff = this.selectedStaff();
     // The walk-in is registered where its patient was searched.
@@ -289,7 +300,7 @@ export class WalkInDialogComponent implements OnInit {
           const prior = response?.existingOpenVisit;
           if (prior && !this.openVisit()) {
             this.toast.warning(
-              `${this.translate.instant('RECEPTION.OPEN_VISIT_WARNING')} ${prior.encounterDate.slice(0, 10)} · ${prior.departmentName || this.translate.instant('RECEPTION.OPEN_VISIT_UNKNOWN_DEPARTMENT')}`,
+              `${this.translate.instant('RECEPTION.OPEN_VISIT_WARNING')} ${this.dateTime.transform(this.serverTime.transform(prior.encounterDate), 'date')} · ${prior.departmentName || this.translate.instant('RECEPTION.OPEN_VISIT_UNKNOWN_DEPARTMENT')}`,
             );
           }
           this.saving.set(false);

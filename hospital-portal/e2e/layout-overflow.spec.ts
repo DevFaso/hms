@@ -3721,8 +3721,10 @@ test.describe('r94 complete appointment read filters', () => {
         }),
       );
       await page.goto('/appointments');
-      await page.locator('.filter-toggle-btn').click();
+      const toggle = page.locator('.filter-toggle-btn');
+      await expect(toggle).toBeVisible();
       const status = page.locator('#apptStatus');
+      if (!(await status.isVisible())) await toggle.click();
       await expect(status.locator('option')).toHaveCount(12);
       for (const [value, name] of [
         ['CHECKED_IN', 'Awa Arrivée'],

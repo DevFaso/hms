@@ -16,6 +16,15 @@ final class ChatModelsTests: XCTestCase {
         XCTAssertEqual(dto.upcoming, false)
     }
 
+    func testAppointmentFallbackUsesFutureStatusAndRespectsExplicitFalse() throws {
+        let future = try decode(AppointmentDTO.self, #"{"status":"SCHEDULED","appointmentDate":"2099-12-15","startTime":"11:00:00"}"#)
+        XCTAssertTrue(future.isUpcoming)
+        let refused = try decode(AppointmentDTO.self, #"{"status":"SCHEDULED","appointmentDate":"2099-12-15","startTime":"11:00:00","upcoming":false}"#)
+        XCTAssertFalse(refused.isUpcoming)
+        let arrived = try decode(AppointmentDTO.self, #"{"status":"CHECKED_IN","appointmentDate":"2099-12-15","startTime":"11:00:00"}"#)
+        XCTAssertFalse(arrived.isUpcoming)
+    }
+
     private func decode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
         try JSONDecoder().decode(type, from: Data(json.utf8))
     }

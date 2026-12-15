@@ -206,11 +206,11 @@ final class AppointmentsViewModel: ObservableObject {
     private var providersTask: Task<Void, Never>?
 
     var upcoming: [AppointmentDTO] {
-        appointments.filter { $0.upcoming == true }
+        appointments.filter { $0.isUpcoming }
     }
 
     var past: [AppointmentDTO] {
-        appointments.filter { $0.upcoming != true }
+        appointments.filter { !$0.isUpcoming }
     }
 
     func load() async {

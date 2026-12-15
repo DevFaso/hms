@@ -259,8 +259,8 @@ public class ReceptionServiceImpl implements ReceptionService {
         if (!registrationRepo.existsByPatientIdAndHospitalId(patientId, hospitalId)) {
             throw new ResourceNotFoundException("patient.notfound", patientId);
         }
-        return encounterRepo.findFirstByPatient_IdAndHospital_IdAndStatusOrderByEncounterDateDesc(
-                patientId, hospitalId, EncounterStatus.IN_PROGRESS)
+        return encounterRepo.findFirstByPatient_IdAndHospital_IdAndStatusInOrderByEncounterDateDesc(
+                patientId, hospitalId, OPEN_VISIT_STATUSES)
             .map(visit -> new com.example.hms.payload.dto.ReceptionOpenVisitDTO(
                 visit.getEncounterDate(), visit.getDepartment() == null ? null : visit.getDepartment().getName()));
     }

@@ -27,7 +27,17 @@ data class AppointmentDto(
     @Json(name = "preCheckinTimestamp") val preCheckinTimestamp: String? = null
 ) : java.io.Serializable {
     val statusEnum: AppointmentStatus get() = AppointmentStatus.fromWire(status)
-    val isUpcoming: Boolean get() = upcoming == true
+    val isUpcoming: Boolean get() = isUpcomingAt(java.time.LocalDateTime.now())
+
+    fun isUpcomingAt(now: java.time.LocalDateTime): Boolean {
+        upcoming?.let { return it }
+        if (status.uppercase() !in setOf("SCHEDULED", "CONFIRMED", "PENDING", "RESCHEDULED")) return false
+        return runCatching {
+            val day = java.time.LocalDate.parse(appointmentDate.take(10))
+            val time = java.time.LocalTime.parse(startTime ?: return false)
+            java.time.LocalDateTime.of(day, time).isAfter(now)
+        }.getOrDefault(false)
+    }
     /** Display time range like "10:00 - 10:30" */
     /** Length of the booked slot; 30 minutes when the record carries no times. */
     val durationMinutes: Long get() {

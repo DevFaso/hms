@@ -3250,8 +3250,8 @@ class EncounterServiceImplTest {
             when(encounterMapper.mergeEncounter(any(com.example.hms.payload.dto.EncounterRequestDTO.class),
                     isNull(), any(Patient.class), any(Staff.class), any(Hospital.class),
                     org.mockito.ArgumentMatchers.<Appointment>isNull(), any())).thenReturn(fresh);
-            when(encounterRepository.findFirstByPatient_IdAndHospital_IdAndStatusOrderByEncounterDateDesc(
-                    any(), eq(hospitalId), eq(EncounterStatus.IN_PROGRESS))).thenReturn(Optional.of(previous));
+            when(encounterRepository.findFirstByPatient_IdAndHospital_IdAndStatusInOrderByEncounterDateDesc(
+                    any(), eq(hospitalId), eq(ReceptionServiceImpl.OPEN_VISIT_STATUSES))).thenReturn(Optional.of(previous));
             when(encounterMapper.toEncounterResponseDTO(any(Encounter.class)))
                 .thenReturn(new com.example.hms.payload.dto.EncounterResponseDTO());
             when(roleValidator.isEncounterProvider(userId, hospitalId)).thenReturn(true);

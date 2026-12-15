@@ -90,13 +90,15 @@ class ReceptionServiceImplTest {
 
     @Test
     void openVisitIsScopedToTheRegisteredHospitalAndReturnsDateAndDepartment() {
+        assertThat(ReceptionServiceImpl.OPEN_VISIT_STATUSES)
+            .contains(EncounterStatus.ARRIVED, EncounterStatus.TRIAGE, EncounterStatus.IN_PROGRESS);
         LocalDateTime earlier = LocalDateTime.now().minusDays(2);
         Encounter visit = new Encounter();
         visit.setEncounterDate(earlier);
         visit.setDepartment(department);
         when(registrationRepo.existsByPatientIdAndHospitalId(patientId, hospitalId)).thenReturn(true);
-        when(encounterRepo.findFirstByPatient_IdAndHospital_IdAndStatusOrderByEncounterDateDesc(
-            patientId, hospitalId, EncounterStatus.IN_PROGRESS)).thenReturn(Optional.of(visit));
+        when(encounterRepo.findFirstByPatient_IdAndHospital_IdAndStatusInOrderByEncounterDateDesc(
+            patientId, hospitalId, ReceptionServiceImpl.OPEN_VISIT_STATUSES)).thenReturn(Optional.of(visit));
 
         var result = service.getOpenVisit(patientId, hospitalId);
         assertThat(result).isPresent();
@@ -105,7 +107,7 @@ class ReceptionServiceImplTest {
         UUID otherHospital = UUID.randomUUID();
         assertThatThrownBy(() -> service.getOpenVisit(patientId, otherHospital))
             .isInstanceOf(ResourceNotFoundException.class);
-        verify(encounterRepo, never()).findFirstByPatient_IdAndHospital_IdAndStatusOrderByEncounterDateDesc(
+        verify(encounterRepo, never()).findFirstByPatient_IdAndHospital_IdAndStatusInOrderByEncounterDateDesc(
             eq(patientId), eq(otherHospital), any());
     }
 

@@ -238,7 +238,7 @@
     </button>
     <button
       class="btn-primary"
-      [disabled]="saving()"
+      [disabled]="saving() || loadingOpenVisit()"
       submitGuardRequired
       [appSubmitGuard]="!selectedPatient() || !selectedStaff() || !departmentId()"
       [submitGuardFields]="['patientSearch', 'staffSearch', 'walkinDept']"

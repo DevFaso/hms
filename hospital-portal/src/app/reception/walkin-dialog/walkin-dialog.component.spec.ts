@@ -9,6 +9,7 @@ import { StaffService } from '../../services/staff.service';
 import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
 import { of, throwError } from 'rxjs';
+import { displayTimeZone } from '../../shared/hospital-clock';
 
 describe('WalkInDialogComponent', () => {
   let component: WalkInDialogComponent;
@@ -46,6 +47,23 @@ describe('WalkInDialogComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('waits for the open visit lookup before submitting', () => {
+    const http = TestBed.inject(HttpTestingController);
+    component.selectPatient({ id: 'patient-1' } as never);
+    const lookup = http.expectOne('/reception/patients/patient-1/open-visit');
+    component.selectedStaff.set({ id: 'staff-1' } as never);
+    component.departmentId.set('department-1');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.btn-primary').disabled).toBeTrue();
+    component.submit();
+    http.expectNone('/encounters');
+    lookup.flush(null);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.btn-primary').disabled).toBeFalse();
+    component.submit();
+    http.expectOne('/encounters').flush({});
   });
 
   it('shows the server open visit and still permits a walk-in', () => {
@@ -92,6 +110,20 @@ describe('WalkInDialogComponent', () => {
       existingOpenVisit: { encounterDate: '2026-12-01T09:00:00', departmentName: 'Department A' },
     });
     expect(mockToastService.warning).toHaveBeenCalledWith(jasmine.stringMatching('Department A'));
+  });
+
+  it('formats the creation warning in the hospital zone', () => {
+    displayTimeZone.set('America/New_York');
+    const http = TestBed.inject(HttpTestingController);
+    component.selectedPatient.set({ id: 'patient-1' } as never);
+    component.selectedStaff.set({ id: 'staff-1' } as never);
+    component.departmentId.set('department-1');
+    component.submit();
+    http.expectOne('/encounters').flush({
+      existingOpenVisit: { encounterDate: '2026-12-02T01:00:00', departmentName: 'Department A' },
+    });
+    expect(mockToastService.warning).toHaveBeenCalledWith(jasmine.stringMatching('Dec 1, 2026'));
+    displayTimeZone.set('Africa/Ouagadougou');
   });
 
   it('does not show an earlier response after the same patient is selected again', () => {
