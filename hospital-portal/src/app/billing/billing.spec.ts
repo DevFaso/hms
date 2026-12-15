@@ -492,6 +492,29 @@ describe('BillingComponent', () => {
     expect(component.loading()).toBeFalse();
   });
 
+  it('review of #1674: an invoice tab refused for a draft filter date stays on the tab whose rows are shown', () => {
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const from = host.querySelector<HTMLInputElement>('.server-filters input[data-date-field]')!;
+    const type = (text: string) => {
+      from.value = text;
+      from.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    const tab = component.activeTab();
+    expect(tab).not.toBe('paid');
+    type('31/02/2026');
+    const before = billingSpy.searchInvoices.calls.count();
+    component.setTab('paid');
+    expect(component.activeTab()).toBe(tab);
+    expect(billingSpy.searchInvoices.calls.count()).toBe(before);
+    expect(from.getAttribute('aria-invalid')).toBe('true');
+    type('01/02/2026');
+    component.setTab('paid');
+    expect(component.activeTab()).toBe('paid');
+    expect(billingSpy.searchInvoices.calls.count()).toBe(before + 1);
+  });
+
   it('review of 56976c7: the failed-read Retry never searches while a filter date shows a day the field refuses', () => {
     billingSpy.searchInvoices.and.returnValue(throwError(() => new Error('boom')));
     fixture.detectChanges();

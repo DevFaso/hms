@@ -139,6 +139,8 @@ export class PayerSharesListComponent {
 
   setView(view: 'open' | 'closed'): void {
     if (this.view() === view) return;
+    // Review of #1674: refused before the tab moves, so the tab shown is the one whose rows are shown.
+    if (refuseInvalidDates(this.host?.nativeElement)) return;
     this.view.set(view);
     // Review of #1353: another tab starts from its first page.
     this.load(0);

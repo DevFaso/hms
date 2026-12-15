@@ -128,6 +128,29 @@ describe('PayerSharesListComponent (QA D2706)', () => {
     );
   });
 
+  it('review of #1674: a view tab refused for a draft date stays on the tab whose rows are shown', () => {
+    render(['ROLE_CLAIMS_REVIEWER']);
+    const el = fixture.nativeElement as HTMLElement;
+    const input = el.querySelector<HTMLInputElement>('#payer-shares-from')!;
+    const type = (text: string) => {
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    const c = fixture.componentInstance;
+    expect(c.view()).toBe('open');
+    type('31/02/2026');
+    const before = billing.searchHospitalPayerShares.calls.count();
+    c.setView('closed');
+    fixture.detectChanges();
+    expect(c.view()).toBe('open');
+    expect(billing.searchHospitalPayerShares.calls.count()).toBe(before);
+    type('01/02/2026');
+    c.setView('closed');
+    expect(c.view()).toBe('closed');
+    expect(billing.searchHospitalPayerShares.calls.count()).toBe(before + 1);
+  });
+
   it('lists the open and claimed shares with their invoice, patient and payer', () => {
     render(['ROLE_CLAIMS_REVIEWER']);
 

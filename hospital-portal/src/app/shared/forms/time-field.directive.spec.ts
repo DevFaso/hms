@@ -115,6 +115,18 @@ describe('TimeFieldDirective (QA R101-06)', () => {
     expect(fixture.componentInstance.changes).toEqual(['14:30']);
   });
 
+  it('review of #1674: a stored whole-minute time with seconds (17:30:00, as the API sends it) reads 17:30 and is valid, the model untouched', async () => {
+    fixture.componentInstance.time = '17:30:00';
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(input.value).toBe('17:30');
+    expect(fixture.componentInstance.model.errors).toBeNull();
+    expect(fixture.componentInstance.time).toBe('17:30:00');
+    expect(fixture.componentInstance.changes).toEqual([]);
+    expect(invalidDateInputs(fixture.nativeElement)).toEqual([]);
+  });
+
   it('a digit-only keypad completes a time: the separator is inserted, one model emit', async () => {
     input.focus();
     const seen: string[] = [];

@@ -7,6 +7,7 @@ import {
   inject,
   signal,
   ChangeDetectionStrategy,
+  ElementRef,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -35,6 +36,7 @@ import { refusalReason } from '../../shared/refusal-reason';
 import { currentLocale } from '../../shared/i18n/app-locale';
 import { ModalDialogDirective } from '../../shared/a11y/modal-dialog.directive';
 import { DateTimeFieldComponent } from '../../shared/forms/date-time-field.component';
+import { refuseInvalidDates } from '../../shared/forms/date-submit-guard';
 
 const DEFAULT_PAGE_SIZE = 25;
 const STATUS_OPTIONS: IntegrationMessageStatus[] = ['SENT', 'RECEIVED', 'FAILED', 'REPLAYED'];
@@ -71,6 +73,7 @@ interface ReplayState {
   styleUrl: './integration-messages.scss',
 })
 export class IntegrationMessagesComponent implements OnInit {
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly service = inject(IntegrationMessagesService);
   private readonly confirm = inject(ConfirmService);
   private readonly toast = inject(ToastService);
@@ -147,7 +150,13 @@ export class IntegrationMessagesComponent implements OnInit {
       );
   }
 
+  /** Review of #1674: no search or page while a date-time on screen is one the fields refuse. */
+  private datesRefused(): boolean {
+    return refuseInvalidDates(this.host.nativeElement.querySelector('form.filters'));
+  }
+
   search(): void {
+    if (this.datesRefused()) return;
     this.loading.set(true);
     this.errored.set(false);
     this.service
@@ -175,6 +184,7 @@ export class IntegrationMessagesComponent implements OnInit {
 
   /** DLQ-only filter — fast path operators reach for first. */
   showOnlyDeadLetters(): void {
+    if (this.datesRefused()) return;
     this.status.set('FAILED');
     this.pageNumber.set(0);
     this.search();
@@ -191,7 +201,7 @@ export class IntegrationMessagesComponent implements OnInit {
   }
 
   goToPage(target: number): void {
-    if (target < 0 || target >= this.totalPages()) {
+    if (target < 0 || target >= this.totalPages() || this.datesRefused()) {
       return;
     }
     this.pageNumber.set(target);

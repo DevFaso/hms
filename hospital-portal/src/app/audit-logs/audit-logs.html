@@ -23,7 +23,8 @@
       </div>
     </div>
   </div>
-  <div class="filter-bar">
+  <!-- Review of #1674: Apply and the pager wait for date-times the fields accept. -->
+  <div class="filter-bar" data-date-guard-region>
     <div class="filter-controls">
       <select
         [(ngModel)]="selectedEventType"
@@ -59,7 +60,7 @@
         {{ 'AUDIT.APPLY_FILTER' | translate }}
       </button>
       @if (fromDate || toDate) {
-        <button class="btn-secondary btn-sm" (click)="clearDateFilter()">
+        <button class="btn-secondary btn-sm" data-date-guard="clear" (click)="clearDateFilter()">
           {{ 'COMMON.CLEAR' | translate }}
         </button>
       }

@@ -242,4 +242,32 @@ describe('SuperAdminAuditSearchComponent — MVP-8c source toggles', () => {
     expect(label).not.toMatch(/configurée|activée/i);
     expect(label).toMatch(/commencée/);
   });
+
+  it('review of #1674: no search, page or export while a time on screen is one the field refuses', async () => {
+    auditSearch.exportCsv.and.returnValue(of(new Blob(['x'])) as never);
+    const c = setup();
+    const settle = async () => {
+      for (let i = 0; i < 4; i++) {
+        lastFixture.detectChanges();
+        await lastFixture.whenStable();
+      }
+    };
+    await settle();
+    const el = lastFixture.nativeElement as HTMLElement;
+    const time = el.querySelector<HTMLInputElement>(
+      'section.filter-card app-date-time-field input[data-time-field]',
+    )!;
+    time.value = '25:00';
+    time.dispatchEvent(new Event('input'));
+    await settle();
+    const before = auditSearch.search.calls.count();
+    c.applyFilters();
+    c.goToNext();
+    c.retrySearch();
+    c.exportCsv();
+    await settle();
+    expect(auditSearch.search.calls.count()).toBe(before);
+    expect(auditSearch.exportCsv).not.toHaveBeenCalled();
+    expect(time.getAttribute('aria-invalid')).toBe('true');
+  });
 });

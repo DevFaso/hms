@@ -133,9 +133,24 @@ describe('DateTimeFieldComponent (QA R101-06)', () => {
     expect(fixture.componentInstance.model.errors).toBeNull();
   });
 
+  it('review of #1674: one half filled and the other empty holds Save, marking the empty half; a wholly empty pair does not', async () => {
+    expect(invalidDateInputs(fixture.nativeElement)).toEqual([]);
+    await type(day, '14/12/2026');
+    expect(fixture.componentInstance.when).toBe('');
+    expect(invalidDateInputs(fixture.nativeElement)).toEqual([time]);
+    expect(fixture.componentInstance.model.errors?.['dateTime']).toBeTrue();
+    await type(day, '');
+    await type(time, '09:00');
+    expect(invalidDateInputs(fixture.nativeElement)).toEqual([day]);
+    await type(time, '');
+    expect(invalidDateInputs(fixture.nativeElement)).toEqual([]);
+    expect(fixture.componentInstance.model.errors).toBeNull();
+  });
+
   it("a refused draft in either half holds the form's Save", async () => {
     await type(day, '31/02/2026');
-    expect(invalidDateInputs(fixture.nativeElement)).toEqual([day]);
+    // The refused day, and (review of #1674) the empty time beside a typed day.
+    expect(invalidDateInputs(fixture.nativeElement)).toEqual([day, time]);
     await type(day, '14/12/2026');
     await type(time, '25:00');
     expect(invalidDateInputs(fixture.nativeElement)).toEqual([time]);

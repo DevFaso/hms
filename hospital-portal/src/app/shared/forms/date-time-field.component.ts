@@ -217,12 +217,20 @@ export class DateTimeFieldComponent implements ControlValueAccessor, Validator {
 
   validate(_control: AbstractControl): ValidationErrors | null {
     const value = this.value();
-    if (!value) return this.day() || this.time() ? { dateTime: true } : null;
+    if (!value) return this.halfFilled() ? { dateTime: true } : null;
     const min = this.min() ?? '';
     const max = this.max() ?? '';
     if (min && value < min) return { min: { min, actual: value } };
     if (max && value > max) return { max: { max, actual: value } };
     return null;
+  }
+
+  /** One half typed, the other empty (what the fields hold now, typed or not). */
+  private halfFilled(): boolean {
+    const [day, time] = Array.from(this.host.nativeElement.querySelectorAll('input')).map(
+      (el) => el.value.trim() !== '',
+    );
+    return day !== time;
   }
 
   /** The model value: both halves, or nothing. */

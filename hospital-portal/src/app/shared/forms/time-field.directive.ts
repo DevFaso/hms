@@ -80,7 +80,11 @@ export class TimeFieldDirective implements ControlValueAccessor, Validator, OnDe
 
   writeValue(value: unknown): void {
     this.lastEmitted = null;
-    this.host.nativeElement.value = typeof value === 'string' ? showTime(value) : '';
+    // A stored time with whole-minute seconds (`17:30:00`, as the API sends a start time) reads
+    // `17:30` in a minute field; the model keeps what it holds until the reader types a time.
+    const shown = typeof value === 'string' ? showTime(value) : '';
+    this.host.nativeElement.value =
+      !this.seconds() && /^\d{2}:\d{2}:00$/.test(shown) ? shown.slice(0, 5) : shown;
     this.lastText = this.host.nativeElement.value;
     if (this.touched) this.render();
   }

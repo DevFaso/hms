@@ -107,7 +107,13 @@
           {{ 'INTEGRATION_MESSAGES.SEARCH' | translate }}
         }
       </button>
-      <button type="button" class="reset-btn" (click)="resetFilters()" [disabled]="loading()">
+      <button
+        type="button"
+        class="reset-btn"
+        data-date-guard="clear"
+        (click)="resetFilters()"
+        [disabled]="loading()"
+      >
         {{ 'COMMON.CLEAR_FILTERS' | translate }}
       </button>
     </div>

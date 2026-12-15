@@ -257,6 +257,33 @@ describe('SlotAdminComponent', () => {
     expect(page).toBe(1);
   });
 
+  it('review of #1674: a block re-reads the search the list came from, never filters edited since without Search', async () => {
+    const open = slot({ id: 'slot-1' });
+    setup();
+    slotService.searchOpenPage.and.returnValue(
+      of({ content: [open], totalElements: 1, number: 0, size: 50 }),
+    );
+    slotService.block.and.returnValue(of({ ...open, status: 'BLOCKED' }));
+    component.setSection('slots');
+    fixture.detectChanges();
+    component.slotFrom = '2026-09-01';
+    component.slotTo = '2026-09-30';
+    component.searchSlots(0);
+    expect(slotService.searchOpenPage.calls.mostRecent().args[0]).toEqual(
+      jasmine.objectContaining({ from: '2026-09-01', to: '2026-09-30' }),
+    );
+    // The range is edited, Search not pressed: the list on screen is still September's.
+    component.slotFrom = '2026-10-01';
+    component.slotTo = '2026-10-31';
+    component.confirmBlock(open);
+    component.blockReason = 'Clinic cancelled';
+    component.executeBlock();
+    expect(slotService.block).toHaveBeenCalled();
+    expect(slotService.searchOpenPage.calls.mostRecent().args[0]).toEqual(
+      jasmine.objectContaining({ from: '2026-09-01', to: '2026-09-30' }),
+    );
+  });
+
   it('blocks an open slot only through the confirm modal, sending the reason', () => {
     const open = slot({ id: 'slot-1' });
     setup();

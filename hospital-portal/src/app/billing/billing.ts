@@ -1094,6 +1094,8 @@ export class BillingComponent implements OnInit {
   setTab(tab: BillingTab): void {
     // QA D6200 (r94): a role the overdue worklist refuses is never sent to it.
     if (tab === 'overdue' && !this.canSeeOverdue) return;
+    // Review of #1674: refused before the tab moves, so the tab shown is the one whose rows are shown.
+    if (refuseInvalidDates(this.host.nativeElement.querySelector('.server-filters'))) return;
     this.activeTab.set(tab);
     this.loadInvoices(0);
   }

@@ -492,17 +492,34 @@ export class SlotAdminComponent implements OnInit {
    * (it would search with the last accepted one). Scoped to the slots filter bar: the generate
    * panel and the template form have dates of their own.
    */
+  /** Review of #1674: the search the list on screen was read with; a re-read after a change reuses it. */
+  private appliedSlotSearch: {
+    staffId?: string;
+    departmentId?: string;
+    from?: string;
+    to?: string;
+  } | null = null;
+
   searchSlots(page = 0): void {
     if (refuseInvalidDates(this.host.nativeElement.querySelector('.filter-bar'))) return;
+    this.appliedSlotSearch = {
+      staffId: this.slotFilterStaffId || undefined,
+      departmentId: this.slotFilterDepartmentId || undefined,
+      from: this.slotFrom || undefined,
+      to: this.slotTo || undefined,
+    };
     this.reloadSlotsAfterChange(page);
   }
 
-  /** The slots re-read after a generation, a block or a release: the window they were read with, unchecked. */
+  /**
+   * The slots re-read after a generation, a block or a release: the search the list was read with
+   * (never filters edited since without pressing Search), unchecked.
+   */
   reloadSlotsAfterChange(page = 0): void {
     this.slotsLoading.set(true);
     this.slotService
       .searchOpenPage(
-        {
+        this.appliedSlotSearch ?? {
           staffId: this.slotFilterStaffId || undefined,
           departmentId: this.slotFilterDepartmentId || undefined,
           from: this.slotFrom || undefined,
