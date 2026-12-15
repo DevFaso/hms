@@ -33,6 +33,7 @@ import { labelledRefusalReason } from '../shared/refusal-reason';
 
 import { rankPeopleByName } from '../shared/person-search';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
+import { LocalDayService } from '../shared/local-day.service';
 /** QA D984: the label each refused field is reported under. */
 const APPOINTMENT_FIELD_LABELS: Readonly<Record<string, string>> = {
   appointmentDate: 'APPOINTMENTS.DATE',
@@ -70,7 +71,10 @@ interface DeptOption {
 })
 export class AppointmentFormComponent implements OnInit {
   /** QA R101-14: a newly typed appointment day is today or later (the server refuses a past one). */
-  readonly today = localDateString();
+  private readonly clock = inject(LocalDayService);
+  get today(): string {
+    return this.clock.today();
+  }
   private readonly appointmentService = inject(AppointmentService);
   private readonly patientService = inject(PatientService);
   private readonly staffService = inject(StaffService);

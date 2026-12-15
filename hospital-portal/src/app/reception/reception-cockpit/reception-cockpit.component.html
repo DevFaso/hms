@@ -398,7 +398,7 @@
           <app-payment-pending-panel
             [items]="paymentsPending()"
             (patientClicked)="openSnapshot($event)"
-            (paymentCollected)="loadAll()"
+            (paymentCollected)="reloadAfterChange()"
           />
         }
       </div>
@@ -449,7 +449,7 @@
   <app-patient-snapshot-drawer
     [patientId]="snapPatientId()"
     (panelClosed)="closeSnapshot()"
-    (selfPayChanged)="loadAll()"
+    (selfPayChanged)="reloadAfterChange()"
   />
 }
 

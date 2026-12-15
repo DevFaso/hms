@@ -1,4 +1,13 @@
-import { Directive, ElementRef, OnDestroy, forwardRef, inject, input } from '@angular/core';
+import {
+  Directive,
+  ElementRef,
+  Injector,
+  OnDestroy,
+  afterNextRender,
+  forwardRef,
+  inject,
+  input,
+} from '@angular/core';
 import {
   AbstractControl,
   ControlValueAccessor,
@@ -9,6 +18,7 @@ import {
 } from '@angular/forms';
 import { TranslateService } from '@ngx-translate/core';
 
+import { LocalDayService } from '../local-day.service';
 import { holdDateSubmitGuard } from './date-submit-guard';
 import { dateFieldProblem, parseTypedDate, showDate } from './date-text';
 
@@ -40,6 +50,11 @@ function dateMessageId(fieldId: string): string {
  * emptied, it stays empty while the reader is in it (so a new day can be typed) and emits nothing;
  * left empty, it takes that day back and emits it once. The day taken back always passes the
  * field's own `min`/`max`: when the default does not, the field goes back to the day it held.
+ *
+ * r101 follow-up: a default or a bound that is « today » must be today's, not the day the page was
+ * opened on. The field itself nudges the shared day clock (`LocalDayService`) when it is focused or
+ * edited, so a page bound to that clock has refreshed its defaults and limits before the field is
+ * left; the clock also moves on its own past midnight.
  */
 @Directive({
   selector: 'input[appDateField]',
@@ -54,6 +69,7 @@ function dateMessageId(fieldId: string): string {
     autocomplete: 'off',
     'data-date-field': '',
     '[attr.placeholder]': 'placeholder()',
+    '(focus)': 'onFocus()',
     '(input)': 'onInput($event)',
     '(blur)': 'onBlur()',
   },
@@ -61,13 +77,18 @@ function dateMessageId(fieldId: string): string {
 export class DateFieldDirective implements ControlValueAccessor, Validator, OnDestroy {
   private readonly host = inject<ElementRef<HTMLInputElement>>(ElementRef);
   private readonly translate = inject(TranslateService);
+  private readonly clock = inject(LocalDayService);
+  private readonly injector = inject(Injector);
   private onChange: (value: string) => void = () => undefined;
   private onTouched: () => void = () => undefined;
   private touched = false;
   private edited = false;
   private marked = false;
   private lastEmitted: string | null = null;
-  /** The last real day the model held (written or emitted): what an emptied field can go back to. */
+  /**
+   * The last real day the model held (written, emitted, or taken back when left empty): what an
+   * emptied field can go back to. Empty once the model is written with no day.
+   */
   private lastDay = '';
   private lastText = '';
   private onValidatorChange: () => void = () => undefined;
@@ -85,9 +106,9 @@ export class DateFieldDirective implements ControlValueAccessor, Validator, OnDe
 
   writeValue(value: unknown): void {
     this.lastEmitted = null;
-    if (typeof value === 'string' && parseTypedDate(value.slice(0, 10))) {
-      this.lastDay = value.slice(0, 10);
-    }
+    const written = typeof value === 'string' && parseTypedDate(value.slice(0, 10));
+    // r101 follow-up: a day the model no longer holds is not one the field can go back to.
+    this.lastDay = written ? (value as string).slice(0, 10) : '';
     this.edited = false;
     this.host.nativeElement.removeAttribute('data-date-edited');
     this.host.nativeElement.value = typeof value === 'string' ? showDate(value) : '';
@@ -115,7 +136,13 @@ export class DateFieldDirective implements ControlValueAccessor, Validator, OnDe
     return this.problem();
   }
 
+  /** The clock is read before anything is typed or taken back: a bound or default that is « today » is today's. */
+  protected onFocus(): void {
+    this.clock.refresh();
+  }
+
   protected onInput(event?: Event): void {
+    this.clock.refresh();
     this.edited = true;
     this.host.nativeElement.setAttribute('data-date-edited', '');
     this.autoFormat(event);
@@ -212,6 +239,19 @@ export class DateFieldDirective implements ControlValueAccessor, Validator, OnDe
   protected onBlur(): void {
     this.touched = true;
     const input = this.host.nativeElement;
+    // The day moved while the reader was in the field (emptied before midnight, left after it):
+    // the page is re-rendering its default and bounds; the restore waits for them, so the day
+    // taken back is never yesterday's binding (a Journal clicked right then would read it).
+    if (this.clock.refresh() && this.emptyDefault() && input.value.trim() === '') {
+      afterNextRender(() => this.leave(), { injector: this.injector });
+      return;
+    }
+    this.leave();
+  }
+
+  /** What leaving the field does: an emptied `[emptyDefault]` field takes a day back; the text is tidied; the message is drawn. */
+  private leave(): void {
+    const input = this.host.nativeElement;
     const fallback = this.emptyDefault() ? this.dayToRestore(this.emptyDefault() as string) : '';
     if (fallback && input.value.trim() === '') {
       input.value = showDate(fallback);
@@ -219,6 +259,9 @@ export class DateFieldDirective implements ControlValueAccessor, Validator, OnDe
       this.edited = false;
       input.removeAttribute('data-date-edited');
       this.lastEmitted = fallback;
+      // r101 follow-up: the day taken back is now the field's day; a later restore under other
+      // bounds goes back to it, never to the day held before the first one.
+      this.lastDay = fallback;
       this.onChange(fallback);
     }
     const iso = parseTypedDate(input.value);

@@ -1,6 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { EMPTY, of } from 'rxjs';
+import { LOCAL_DAY_CHECK_MS } from '../../shared/local-day.service';
+import { crossMidnight, pinCalendar } from '../../testing/local-day-clock';
 
 import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
 import { CashSessionComponent } from './cash-session.component';
@@ -364,6 +366,39 @@ describe('CashSupervisorComponent (billing plan PR 10, QA D2326)', () => {
     expect(api.dayReportPdf).not.toHaveBeenCalled();
     expect(api.journalCsv).not.toHaveBeenCalled();
     expect(input.getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('r101 follow-up: left open past midnight, an emptied day comes back as the new today and the journal reads that day', async () => {
+    pinCalendar('2026-12-15');
+    try {
+      const { fixture, api, el } = render([]);
+      api.journalCsv.and.returnValue(EMPTY);
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const input = el.querySelector<HTMLInputElement>('#cash-supervisor-date')!;
+      expect(input.value).toBe('15/12/2026');
+      expect(input.getAttribute('max')).toBe('2026-12-15');
+      expect(crossMidnight()).toBe('2026-12-16');
+      // The clock is read on its own within the minute; the day shown is left alone.
+      jasmine.clock().tick(LOCAL_DAY_CHECK_MS);
+      fixture.detectChanges();
+      expect(input.getAttribute('max')).toBe('2026-12-16');
+      expect(fixture.componentInstance.date()).toBe('2026-12-15');
+      expect(input.value).toBe('15/12/2026');
+      input.value = '';
+      input.dispatchEvent(new InputEvent('input', { inputType: 'deleteContentBackward' }));
+      fixture.detectChanges();
+      input.dispatchEvent(new Event('blur'));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(input.value).toBe('16/12/2026');
+      expect(fixture.componentInstance.date()).toBe('2026-12-16');
+      expect(api.list.calls.mostRecent().args[0]).toBe('2026-12-16');
+      el.querySelector<HTMLButtonElement>('[data-testid="cash-journal"]')!.click();
+      expect(api.journalCsv).toHaveBeenCalledOnceWith('2026-12-16');
+    } finally {
+      jasmine.clock().uninstall();
+    }
   });
 
   it('QA R101-13: the day field sits with its label, at the fixed width of the cash pickers', async () => {

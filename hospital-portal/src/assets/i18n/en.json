@@ -18528,6 +18528,7 @@
     "EMPTY": "Nothing was issued over this period.",
     "EMPTY_SEARCH": "No medicine matches this filter.",
     "EMPTY_HINT": "Change the period, the store or the filter.",
+    "FIX_PERIOD": "Correct the period to read the report.",
     "COUNT": "{{count}} lines, from {{from}} to {{to}}",
     "COUNT_ONE": "{{count}} line, from {{from}} to {{to}}",
     "COL": {

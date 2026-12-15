@@ -18528,6 +18528,7 @@
     "EMPTY": "Aucune sortie sur cette période.",
     "EMPTY_SEARCH": "Aucun médicament ne correspond à ce filtre.",
     "EMPTY_HINT": "Changez la période, le magasin ou le filtre.",
+    "FIX_PERIOD": "Corrigez la période pour lire le rapport.",
     "COUNT": "{{count}} lignes, du {{from}} au {{to}}",
     "COUNT_ONE": "{{count}} ligne, du {{from}} au {{to}}",
     "COL": {

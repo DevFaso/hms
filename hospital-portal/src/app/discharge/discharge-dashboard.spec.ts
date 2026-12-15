@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { TranslateModule } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 import { DischargeComponent } from './discharge';
+import { crossMidnight } from '../testing/local-day-clock';
 import {
   DischargeApproval,
   DischargeService,
@@ -30,6 +31,7 @@ describe('Discharge dashboard', () => {
       'unfinalizedSummaries',
       'summariesWithPendingResults',
       'summariesByHospital',
+      'deleteSummary',
     ]);
     service.approvalsByHospital.and.returnValue(of([row('a1', 'Cdx Patient')]));
     service.unfinalizedSummaries.and.returnValue(of([]));
@@ -155,6 +157,139 @@ describe('Discharge dashboard', () => {
       '2026-01-01',
       '2026-01-31',
     ]);
+  });
+  it("r101 follow-up: the header « Actualiser » and the banner's « Réessayer » respect the range as « Appliquer » does", async () => {
+    service.summariesByHospital.and.returnValue(of([]));
+    const fixture = TestBed.createComponent(DischargeComponent);
+    fixture.detectChanges();
+    const c = fixture.componentInstance;
+    c.setTab('summaries');
+    c.setSummaryFilter('range');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const el: HTMLElement = fixture.nativeElement;
+    const [start] = Array.from(el.querySelectorAll<HTMLInputElement>('.range-picker input'));
+    start.value = '31/02/2026';
+    start.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const before = service.summariesByHospital.calls.count();
+    const refresh = el.querySelector<HTMLButtonElement>('.page-actions button')!;
+    expect(refresh.closest('.range-picker')).toBeNull();
+    refresh.click();
+    fixture.detectChanges();
+    expect(service.summariesByHospital.calls.count()).toBe(before);
+    expect(start.getAttribute('aria-invalid')).toBe('true');
+    expect(c.summariesLoading()).toBeFalse();
+    // The banner's Retry, after a failed read, goes through the same path.
+    c.summariesFailed.set(true);
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('.dashboard-error button')!.click();
+    fixture.detectChanges();
+    expect(service.summariesByHospital.calls.count()).toBe(before);
+    // A start the field accepts: Refresh reads the range shown.
+    start.value = '01/02/2026';
+    start.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    refresh.click();
+    expect(service.summariesByHospital.calls.count()).toBe(before + 1);
+    expect(service.summariesByHospital.calls.mostRecent().args).toEqual([
+      'h2',
+      '2026-02-01',
+      c.defaultRangeEnd,
+    ]);
+  });
+  it('r101 review: a summary deleted while a range field shows a refused day leaves the list, which is re-read for the period shown', async () => {
+    const kept = { id: 's-2', patientName: 'Cdx Kept' } as DischargeSummary;
+    service.summariesByHospital.and.returnValue(
+      of([{ id: 's-1', patientName: 'Cdx Gone' } as DischargeSummary, kept]),
+    );
+    service.deleteSummary.and.returnValue(of(undefined));
+    const fixture = TestBed.createComponent(DischargeComponent);
+    fixture.detectChanges();
+    const c = fixture.componentInstance;
+    c.setTab('summaries');
+    c.setSummaryFilter('range');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const el: HTMLElement = fixture.nativeElement;
+    const [start] = Array.from(el.querySelectorAll<HTMLInputElement>('.range-picker input'));
+    start.value = '31/02/2026';
+    start.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const before = service.summariesByHospital.calls.count();
+    service.summariesByHospital.and.returnValue(of([kept]));
+    c.deleteTarget.set({ id: 's-1' } as DischargeSummary);
+    c.submitDelete();
+    fixture.detectChanges();
+    expect(service.deleteSummary).toHaveBeenCalledWith('s-1', 'cdx-staff');
+    // The period the list was loaded for is read again: the deleted row is gone.
+    expect(service.summariesByHospital.calls.count()).toBe(before + 1);
+    expect(service.summariesByHospital.calls.mostRecent().args.slice(1)).toEqual([
+      c.defaultRangeStart,
+      c.defaultRangeEnd,
+    ]);
+    expect(c.summaries().map((s) => s.id)).toEqual(['s-2']);
+    // The header's Refresh is still refused while the draft stands.
+    el.querySelector<HTMLButtonElement>('.page-actions button')!.click();
+    expect(service.summariesByHospital.calls.count()).toBe(before + 1);
+    expect(start.getAttribute('aria-invalid')).toBe('true');
+  });
+  it('r101 review: a summary deleted while the start is typed past the end re-reads the period the list was loaded for', async () => {
+    service.summariesByHospital.and.returnValue(of([]));
+    service.deleteSummary.and.returnValue(of(undefined));
+    const fixture = TestBed.createComponent(DischargeComponent);
+    fixture.detectChanges();
+    const c = fixture.componentInstance;
+    c.rangeStart = '2026-01-01';
+    c.rangeEnd = '2026-01-31';
+    c.setTab('summaries');
+    c.setSummaryFilter('range');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(service.summariesByHospital.calls.mostRecent().args).toEqual([
+      'h2',
+      '2026-01-01',
+      '2026-01-31',
+    ]);
+    const el: HTMLElement = fixture.nativeElement;
+    const [start] = Array.from(el.querySelectorAll<HTMLInputElement>('.range-picker input'));
+    // A real day past the end: it reaches the model, the field refuses it (max), Apply is held.
+    start.value = '01/02/2026';
+    start.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(c.rangeStart).toBe('2026-02-01');
+    const before = service.summariesByHospital.calls.count();
+    c.deleteTarget.set({ id: 's-1' } as DischargeSummary);
+    c.submitDelete();
+    fixture.detectChanges();
+    expect(service.summariesByHospital.calls.count()).toBe(before + 1);
+    // Never the reversed range the model holds: the period the shown list was read for.
+    expect(service.summariesByHospital.calls.mostRecent().args).toEqual([
+      'h2',
+      '2026-01-01',
+      '2026-01-31',
+    ]);
+    expect(c.rangeStart).toBe('2026-02-01');
+  });
+  it('r101 review: a page opened just after midnight, the clock built before it, ends its period on the new day', () => {
+    const first = TestBed.createComponent(DischargeComponent);
+    first.detectChanges();
+    jasmine.clock().install();
+    try {
+      const tomorrow = crossMidnight();
+      const late = TestBed.createComponent(DischargeComponent);
+      late.detectChanges();
+      expect(late.componentInstance.rangeEnd).toBe(tomorrow);
+      expect(first.componentInstance.rangeEnd).not.toBe(tomorrow);
+    } finally {
+      jasmine.clock().uninstall();
+    }
   });
   it('guards overlapping summary loads and offers search recovery', () => {
     const old = new Subject<DischargeSummary[]>();

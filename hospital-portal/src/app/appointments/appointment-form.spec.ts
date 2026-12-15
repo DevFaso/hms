@@ -13,6 +13,7 @@ import { HospitalResponse, HospitalService } from '../services/hospital.service'
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { localDateString } from '../shared/date-utils';
+import { crossMidnight } from '../testing/local-day-clock';
 import {
   EXPECTED_PICKER_SUBLINES,
   renderPickerSublines,
@@ -94,6 +95,23 @@ describe('AppointmentFormComponent — prefill from the prenatal calendar', () =
     d.setDate(d.getDate() + days);
     return localDateString(d);
   }
+
+  it("r101 follow-up: left open past midnight, the day field's floor is the new today once it is touched", () => {
+    const component = create({});
+    fixture.detectChanges();
+    jasmine.clock().install();
+    try {
+      const date = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>('#date')!;
+      expect(date.getAttribute('min')).toBe(localDateString());
+      const tomorrow = crossMidnight();
+      date.dispatchEvent(new Event('focus'));
+      fixture.detectChanges();
+      expect(component.today).toBe(tomorrow);
+      expect(date.getAttribute('min')).toBe(tomorrow);
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
 
   it('fills the patient, the day, the time and the antenatal reason', () => {
     const day = inDays(20);

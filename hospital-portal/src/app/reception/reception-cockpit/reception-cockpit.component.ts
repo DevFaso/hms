@@ -5,6 +5,7 @@ import { Observable } from 'rxjs';
 import {
   Component,
   DestroyRef,
+  ElementRef,
   WritableSignal,
   inject,
   signal,
@@ -37,12 +38,13 @@ import { WalkInDialogComponent } from '../walkin-dialog/walkin-dialog.component'
 import { WaitlistPanelComponent } from '../waitlist-panel/waitlist-panel.component';
 import { RecallsPanelComponent } from '../recalls-panel/recalls-panel.component';
 import { CheckinDialogComponent } from '../checkin-dialog/checkin-dialog.component';
-import { localDateString } from '../../shared/date-utils';
 import { KeyLabelPipe } from '../../shared/pipes/key-label.pipe';
 import { DashPipe } from '../../shared/pipes/dash.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
+import { refuseInvalidDates } from '../../shared/forms/date-submit-guard';
+import { LocalDayService } from '../../shared/local-day.service';
 type Tab = 'queue' | 'insurance' | 'payments' | 'flowboard' | 'waitlist' | 'recalls';
 type StatusFilter =
   | 'ALL'
@@ -53,10 +55,6 @@ type StatusFilter =
   | 'COMPLETED'
   | 'NO_SHOW'
   | 'WALK_IN';
-
-function todayIso(): string {
-  return localDateString();
-}
 
 @Component({
   selector: 'app-reception-cockpit',
@@ -95,6 +93,7 @@ export class ReceptionCockpitComponent implements OnInit {
   private readonly translate = inject(TranslateService);
 
   private readonly destroyRef = inject(DestroyRef);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readEpoch = 0;
   readonly searchTerm = signal('');
   readonly attentionFilter = signal<'all' | 'insurance' | 'balance'>('all');
@@ -129,8 +128,12 @@ export class ReceptionCockpitComponent implements OnInit {
    * QA R101-18: the desk always shows a day. Emptied, the field waits (no reload without a date,
    * then a second one for the day typed) and takes today back when it is left empty.
    */
-  readonly today = todayIso();
-  selectedDate = signal<string>(this.today);
+  private readonly clock = inject(LocalDayService);
+  get today(): string {
+    return this.clock.today();
+  }
+  /** The day the desk opens on: read from the clock now (r101 review), then the reader's. */
+  selectedDate = signal<string>(this.clock.freshToday());
   activeTab = signal<Tab>('queue');
   statusFilter = signal<StatusFilter>('ALL');
   snapPatientId = signal<string | null>(null);
@@ -168,10 +171,25 @@ export class ReceptionCockpitComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    this.loadAll();
+    this.reloadAfterChange();
   }
 
+  /**
+   * r101 follow-up: « Actualiser » (and each panel's « Réessayer ») stands beside the day field,
+   * outside any guard region; a read the reader asks for never happens while the field shows a
+   * day it refuses (it would read the last accepted one).
+   */
   loadAll(): void {
+    if (refuseInvalidDates(this.host.nativeElement)) return;
+    this.reloadAfterChange();
+  }
+
+  /**
+   * The desk re-read after a walk-in, a check-in, a payment or a closed visit: the day it was
+   * loaded for (the model's) is read again, so the change shows even while a refused draft sits
+   * in the day field (the draft never reached the model; nothing on screen is loaded for it).
+   */
+  reloadAfterChange(): void {
     // Opening the desk and Refresh also re-ask for the write capabilities after a failed load.
     this.capabilities.refresh();
     const date = this.selectedDate();
@@ -266,7 +284,7 @@ export class ReceptionCockpitComponent implements OnInit {
 
   onWalkInCreated(): void {
     this.showWalkIn.set(false);
-    this.loadAll();
+    this.reloadAfterChange();
     this.toast.success(this.translate.instant('RECEPTION.WALKIN_CREATED'));
   }
 
@@ -329,7 +347,7 @@ export class ReceptionCockpitComponent implements OnInit {
 
   onUnseenVisitClosed(): void {
     this.closeUnseenTarget.set(null);
-    this.loadAll();
+    this.reloadAfterChange();
   }
 
   private reloadFlowBoard(): void {
@@ -351,7 +369,7 @@ export class ReceptionCockpitComponent implements OnInit {
 
   onCheckedIn(): void {
     this.checkinQueueItem.set(null);
-    this.loadAll();
+    this.reloadAfterChange();
   }
 
   canCheckIn(item: ReceptionQueueItem): boolean {

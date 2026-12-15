@@ -33,6 +33,7 @@ import { cashDay, cashLineKey } from './cash-session.component';
 import { refuseFields } from '../../shared/forms/invalid-fields';
 
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
+import { LocalDayService } from '../../shared/local-day.service';
 /** The note field a reopen without a reason marks. */
 const NOTE_FIELD_ID = 'cash-supervisor-note';
 
@@ -76,7 +77,10 @@ export class CashSupervisorComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
-  readonly maxDate = cashDay();
+  private readonly clock = inject(LocalDayService);
+  get maxDate(): string {
+    return this.clock.today();
+  }
   readonly isMobileMoney = isMobileMoney;
   readonly operatorLabelKey = mobileMoneyOperatorLabelKey;
   readonly date = signal(cashDay());

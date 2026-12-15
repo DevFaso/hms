@@ -12,6 +12,7 @@ import { ToastService } from '../../core/toast.service';
 import { of, throwError } from 'rxjs';
 import { provideRouter } from '@angular/router';
 import { localDateString } from '../../shared/date-utils';
+import { crossMidnight } from '../../testing/local-day-clock';
 import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
 
 /** A due date the form accepts: a past one is refused since QA D1215. */
@@ -214,6 +215,22 @@ describe('RecallsPanelComponent', () => {
     });
     expect(component.showAddForm()).toBe(false);
     expect(mockToastService.success).toHaveBeenCalled();
+  });
+
+  it('r101 review: a recall due today, submitted just after midnight, is refused as past (the clock is read now)', () => {
+    jasmine.clock().install();
+    try {
+      component.openAddForm();
+      component.selectPatient({ id: 'p1', firstName: 'Awa', lastName: 'Traore' } as any);
+      component.dueDate.set(localDateString());
+      component.reason.set('Repeat HbA1c');
+      crossMidnight();
+      component.submitAdd();
+      expect(mockReceptionService.createRecall).not.toHaveBeenCalled();
+      expect(mockToastService.error).toHaveBeenCalled();
+    } finally {
+      jasmine.clock().uninstall();
+    }
   });
 
   it('surfaces the backend refusal verbatim when creation fails', () => {

@@ -36,6 +36,7 @@ import { ClaimsNavComponent } from './claims-nav.component';
 import { wholeFrancs } from './claim-batch-detail.component';
 
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
+import { LocalDayService } from '../../shared/local-day.service';
 /**
  * Spreads {@code amount} over the lines in the order given (the oldest bordereau first), each line taking at most
  * what it still expects: the allocation the screen proposes, which the accountant may change.
@@ -119,7 +120,10 @@ export class InsurerPaymentsComponent {
   readonly amount = signal('');
   readonly receivedDate = signal(localDateString());
   /** QA D4850: a payment is never received in the future (the server also refuses one before the sending). */
-  readonly today = localDateString();
+  private readonly clock = inject(LocalDayService);
+  get today(): string {
+    return this.clock.today();
+  }
   readonly method = signal<InsurerPaymentMethod>('BANK_TRANSFER');
   readonly reference = signal('');
   readonly note = signal('');
