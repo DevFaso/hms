@@ -131,7 +131,10 @@ class PartialUniqueReleaseFlushGuardTest {
         Map.entry("insurer_claim_batches", "InsurerClaimBatch"),
         Map.entry("insurer_claim_lines", "InsurerClaimLine"),
         // V456: one recorded payment per payer and reference; a reversed payment is saved and flushed on its own.
-        Map.entry("insurer_payments", "InsurerPayment"));
+        Map.entry("insurer_payments", "InsurerPayment"),
+        // V680 (QA R101-04): one open bed period per stay; leaving the bed ends it with saveAndFlush (in
+        // closeBedStay) before the next period is inserted.
+        Map.entry("admission_bed_stays", "AdmissionBedStay"));
 
     /** Indexes whose rows no setter can release: the slot is the row's own key, not its state. */
     private static final Set<String> KEY_ONLY_ENTITIES =

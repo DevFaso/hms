@@ -51,6 +51,7 @@ public class BedManagementServiceImpl implements BedManagementService {
     private final HospitalRepository hospitalRepository;
     private final AdmissionRepository admissionRepository;
     private final TransferOrderRepository transferOrderRepository;
+    private final com.example.hms.repository.AdmissionBedStayRepository bedStayRepository;
     private final RoleValidator roleValidator;
     private final com.example.hms.repository.PatientRepository patientRepository;
 
@@ -272,8 +273,10 @@ public class BedManagementServiceImpl implements BedManagementService {
         }
         // QA D601: a bed any admission or transfer ever used is part of the
         // chart (bed history), even once it is free again.
+        // Review of #1672: after an unassignment the bed-stay history (V680) can be the only trace.
         if (admissionRepository.existsByBed_Id(bedId)
-            || transferOrderRepository.existsByFromBed_IdOrToBed_Id(bedId, bedId)) {
+            || transferOrderRepository.existsByFromBed_IdOrToBed_Id(bedId, bedId)
+            || bedStayRepository.existsByBedId(bedId)) {
             throw new BusinessException("bed.delete.inUse", bed.getBedNumber());
         }
         bedRepository.delete(bed);

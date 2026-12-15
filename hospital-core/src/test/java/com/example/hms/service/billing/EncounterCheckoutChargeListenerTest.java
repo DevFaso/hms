@@ -70,7 +70,7 @@ class EncounterCheckoutChargeListenerTest {
         encounters, invoices, treatments, assignments, numbers, mock(TariffResolver.class), List.of(
             new ConsultationChargeSource(given, new ConsultationFeeDecision(null, null, null, null, null, null)), new LabOrderChargeSource(labOrders, null),
             new ImagingOrderChargeSource(imaging), new ProcedureOrderChargeSource(procedures),
-            new TransfusionChargeSource(transfusions, units), new BedDaysChargeSource(admissions)));
+            new TransfusionChargeSource(transfusions, units), new BedDaysChargeSource(admissions, com.example.hms.service.billing.BedStayFixtures.inBedTheWholeStay())));
 
     private final UUID hospitalId = UUID.randomUUID();
     private Encounter encounter;

@@ -260,6 +260,8 @@ public class AdmissionServiceImpl implements AdmissionService {
         }
 
         admission = admissionRepository.save(admission);
+        // QA R101-04: a room typed at admission is held from the admission's own time.
+        bedAssignmentService.followTypedRoom(admission, admission.getAdmissionDateTime());
         // QA D764: the registration's stay status follows the stay.
         syncRegistrationStayStatus(admission, com.example.hms.enums.PatientStayStatus.ADMITTED);
         // QA D98/D135: the stay opens its own INPATIENT encounter, so notes,
@@ -346,6 +348,8 @@ public class AdmissionServiceImpl implements AdmissionService {
         }
 
         admission = admissionRepository.save(admission);
+        // QA R101-04: a room typed (or cleared) on a stay with no structured bed is held from now.
+        bedAssignmentService.followTypedRoom(admission, null);
         return admissionMapper.toResponseDTO(admission);
     }
 
