@@ -1663,6 +1663,24 @@ test.describe('card mode: sortable lists keep their sort (#1247)', () => {
       ).toHaveCount(1);
     }
   });
+
+  test('/appointments date filters are visible on desktop and phone', async ({
+    page,
+  }, testInfo) => {
+    await page.route('**/api/appointments**', (r) => r.fulfill({ json: SORT_ROWS }));
+    await open(page, testInfo.project.use.baseURL as string, 'ROLE_RECEPTIONIST', '/appointments');
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: heightFor(width) });
+      for (const id of ['apptDateFrom', 'apptDateTo']) {
+        const field = page.locator(`#${id}`);
+        await expect(field).toBeVisible();
+        const box = await field.boundingBox();
+        expect(box).not.toBeNull();
+        expect(box!.x).toBeGreaterThanOrEqual(0);
+        expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+      }
+    }
+  });
 });
 
 test.describe('D3850: public login links have distinct phone-sized click targets', () => {
