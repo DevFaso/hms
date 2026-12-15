@@ -29,7 +29,7 @@ export const FORM_FAMILY_WORDS: Readonly<Record<FormFamily, readonly string[]>> 
 /** The words that state the family's route outright; they win over the kind of product. */
 export const FORM_FAMILY_QUALIFIERS: Readonly<Record<FormFamily, readonly string[]>> = {
   SWALLOWED: ['oral', 'buvable'],
-  INJECTED: ['inject', 'inyec', 'perfus', 'infus'],
+  INJECTED: ['inject', 'inyec', 'perfus', 'infus', 'sous-cut', 'sous cut', 'subcut', 'sub-cut'],
   RECTAL: ['rectal'],
 };
 
@@ -79,7 +79,10 @@ function fold(form: string): string {
 export function formFamilyOf(form: string | null | undefined): FormFamily | null {
   if (!form?.trim()) return null;
   const folded = fold(form);
-  if (OTHER_ROUTE_QUALIFIERS.some((word) => folded.includes(word))) return null;
+  // Review of #1671: a stated injection wins over the words of other routes, so
+  // « injectable sous-cutanée » is injected, not a form applied to the skin (« cutan »).
+  const injected = FORM_FAMILY_QUALIFIERS.INJECTED.some((word) => folded.includes(word));
+  if (!injected && OTHER_ROUTE_QUALIFIERS.some((word) => folded.includes(word))) return null;
   const stated = FAMILIES.filter((family) =>
     FORM_FAMILY_QUALIFIERS[family].some((word) => folded.includes(word)),
   );

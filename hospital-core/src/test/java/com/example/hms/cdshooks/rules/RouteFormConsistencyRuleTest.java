@@ -42,6 +42,9 @@ class RouteFormConsistencyRuleTest {
         "PO, Poudre pour solution injectable",
         "IV, Solution buvable",
         "PO, Capsule rectale",
+        // Review of #1671 round 3: a subcutaneous injectable is injected, not a skin form.
+        "PO, Solution injectable sous-cutanée",
+        "PO, Stylo prérempli sous-cutané",
     })
     void aRouteTheFormCannotBeGivenByIsCritical(String route, String form) {
         List<CdsCard> cards = rule.evaluate(order("Morphine 10 mg/mL", route, form));
@@ -59,6 +62,7 @@ class RouteFormConsistencyRuleTest {
         "IV, INJECTION",
         "IM, Solution injectable",
         "SC, INJECTION",
+        "SC, Solution injectable sous-cutanée",
         "PO, TABLET",
         "SL, Comprimé",
         "PO, SYRUP",

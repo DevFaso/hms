@@ -56,6 +56,13 @@ class RouteFormPortalMirrorTest {
         assertThat(OrderedRoute.FormFamily.of("Comprimé pour solution injectable"))
             .isEqualTo(OrderedRoute.FormFamily.INJECTED);
         assertThat(OrderedRoute.FormFamily.of("Capsule rectale")).isEqualTo(OrderedRoute.FormFamily.RECTAL);
+        // Review of #1671: a stated injection wins over « cutan » (skin) and « derm ».
+        assertThat(OrderedRoute.FormFamily.of("Solution injectable sous-cutanée"))
+            .isEqualTo(OrderedRoute.FormFamily.INJECTED);
+        assertThat(OrderedRoute.FormFamily.of("Stylo prérempli sous-cutané")).isEqualTo(OrderedRoute.FormFamily.INJECTED);
+        assertThat(OrderedRoute.FormFamily.of("Subcutaneous injection")).isEqualTo(OrderedRoute.FormFamily.INJECTED);
+        assertThat(OrderedRoute.FormFamily.of("Crème cutanée")).isNull();
+        assertThat(OrderedRoute.FormFamily.of("Patch transdermique")).isNull();
         assertThat(OrderedRoute.FormFamily.of("CAPSULE")).isEqualTo(OrderedRoute.FormFamily.SWALLOWED);
     }
 

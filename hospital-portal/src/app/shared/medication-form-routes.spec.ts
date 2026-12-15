@@ -66,6 +66,16 @@ describe('medication form routes', () => {
     expect(formFamilyOf('CAPSULE')).toBe('SWALLOWED');
   });
 
+  it('review of #1671 round 3: a subcutaneous injectable is injected, not a skin form', () => {
+    expect(formFamilyOf('Solution injectable sous-cutanée')).toBe('INJECTED');
+    expect(formFamilyOf('Stylo prérempli sous-cutané')).toBe('INJECTED');
+    expect(formFamilyOf('Subcutaneous injection')).toBe('INJECTED');
+    expect(formFamilyOf('Crème cutanée')).toBeNull();
+    expect(formFamilyOf('Patch transdermique')).toBeNull();
+    expect(routeContradictsForm('PO', 'Solution injectable sous-cutanée')).toBeTrue();
+    expect(routeContradictsForm('SC', 'Solution injectable sous-cutanée')).toBeFalse();
+  });
+
   it('offers IV, IM and SC for an injectable and leaves the choice to the prescriber', () => {
     expect(routesForForm('INJECTION')).toEqual(['IV', 'IM', 'SC']);
     expect(defaultRouteForForm('INJECTION', 'PO')).toBe('');

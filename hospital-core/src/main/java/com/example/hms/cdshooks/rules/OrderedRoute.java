@@ -35,7 +35,8 @@ public record OrderedRoute(String written, String code, String formulation, bool
     private static final List<String> INJECTED_FORMS = List.of("ampoule", "ampule");
     private static final List<String> RECTAL_FORMS = List.of("suppos", "suposit");
     private static final List<String> SWALLOWED_QUALIFIERS = List.of("oral", "buvable");
-    private static final List<String> INJECTED_QUALIFIERS = List.of("inject", "inyec", "perfus", "infus");
+    private static final List<String> INJECTED_QUALIFIERS = List.of("inject", "inyec", "perfus", "infus",
+        "sous-cut", "sous cut", "subcut", "sub-cut");
     private static final List<String> RECTAL_QUALIFIERS = List.of("rectal");
 
     /**
@@ -90,7 +91,13 @@ public record OrderedRoute(String written, String code, String formulation, bool
          */
         public static FormFamily of(String form) {
             String folded = normalized(form);
-            if (folded == null || OTHER_ROUTE_QUALIFIERS.stream().anyMatch(folded::contains)) {
+            if (folded == null) {
+                return null;
+            }
+            // Review of #1671: a stated injection wins over the words of other routes, so
+            // « injectable sous-cutanée » is injected, not a form applied to the skin (« cutan »).
+            boolean injected = INJECTED.qualifiers.stream().anyMatch(folded::contains);
+            if (!injected && OTHER_ROUTE_QUALIFIERS.stream().anyMatch(folded::contains)) {
                 return null;
             }
             List<FormFamily> stated = java.util.Arrays.stream(values())
