@@ -1,4 +1,5 @@
 import type { ValidationErrors } from '@angular/forms';
+import { pairHalfMissing } from './date-time-pair';
 
 /**
  * QA R101-06: `<input type="time">` is drawn by the browser in ITS language, so a French page on an
@@ -37,7 +38,8 @@ export function parseTypedTime(text: string, seconds = false): string | null {
  */
 export function timeFieldProblem(input: HTMLInputElement): ValidationErrors | null {
   const typed = input.value.trim();
-  if (typed === '') return null;
+  // An empty field is refused only as the missing half of a date-and-time pair.
+  if (typed === '') return pairHalfMissing(input) ? { missing: true } : null;
   const iso = parseTypedTime(typed, input.hasAttribute('data-time-seconds'));
   if (!iso) return { time: true };
   const min = input.getAttribute('min');

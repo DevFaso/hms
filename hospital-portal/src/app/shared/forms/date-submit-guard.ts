@@ -17,28 +17,14 @@ import { timeFieldProblem } from './time-text';
  */
 export function invalidDateInputs(root: ParentNode | null | undefined): HTMLInputElement[] {
   if (!root) return [];
-  return [...refusedDateTexts(root), ...halfFilledPairs(root)];
+  return refusedDateTexts(root);
 }
 
 /**
- * QA R101-06 review: a date-and-time pair with one half filled and the other empty holds no model
- * value (as the native input held none), so a form would send no time at all and the server would
- * take « now ». The empty half is refused, as a draft the field refuses is; a wholly empty
- * optional pair is not.
+ * Each text field whose draft the field refuses; the empty half of a date-and-time pair whose other
+ * half holds text is one (review of #1674: its model is empty, so a form would send no time and the
+ * server would take « now »; see `pairHalfMissing`). A wholly empty optional pair is not.
  */
-function halfFilledPairs(root: ParentNode): HTMLInputElement[] {
-  const out: HTMLInputElement[] = [];
-  for (const pair of Array.from(root.querySelectorAll<HTMLElement>('[data-date-time-field]'))) {
-    const halves = Array.from(pair.querySelectorAll<HTMLInputElement>('input')).filter(
-      (el) => !el.disabled,
-    );
-    if (pair.closest('[hidden]') !== null || halves.length !== 2) continue;
-    const empty = halves.filter((el) => el.value.trim() === '');
-    if (empty.length === 1) out.push(empty[0]);
-  }
-  return out;
-}
-
 function refusedDateTexts(root: ParentNode): HTMLInputElement[] {
   return Array.from(
     root.querySelectorAll<HTMLInputElement>('input[data-date-field], input[data-time-field]'),

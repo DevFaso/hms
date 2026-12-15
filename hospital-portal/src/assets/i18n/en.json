@@ -3,7 +3,8 @@
     "PLACEHOLDER": "dd/mm/yyyy",
     "INVALID": "Invalid date. Enter day, month and year, for example 14/12/2026.",
     "TOO_EARLY": "Date too early: the earliest is {{date}}.",
-    "TOO_LATE": "Date too late: the latest is {{date}}."
+    "TOO_LATE": "Date too late: the latest is {{date}}.",
+    "MISSING": "Enter the date."
   },
   "TIME_FIELD": {
     "PLACEHOLDER": "hh:mm",
@@ -11,7 +12,8 @@
     "LABEL": "Time (hh:mm)",
     "INVALID": "Invalid time. Enter the hour and the minutes on 24 hours, for example 14:30.",
     "TOO_EARLY": "Time too early: {{time}} at the earliest.",
-    "TOO_LATE": "Time too late: {{time}} at the latest."
+    "TOO_LATE": "Time too late: {{time}} at the latest.",
+    "MISSING": "Enter the time."
   },
   "LOGIN_CHOICES": {
     "STAFF": "Staff accounts can already sign in with e-mail or phone.",

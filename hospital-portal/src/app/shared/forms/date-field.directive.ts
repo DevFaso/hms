@@ -20,6 +20,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { LocalDayService } from '../local-day.service';
 import { holdDateSubmitGuard } from './date-submit-guard';
 import { dateFieldProblem, parseTypedDate, showDate } from './date-text';
+import { DATE_PAIR_CHANGE } from './date-time-pair';
 
 export { dateFieldProblem, parseTypedDate, showDate };
 
@@ -291,6 +292,11 @@ export class DateFieldDirective implements ControlValueAccessor, Validator, OnDe
   private readonly releaseGuard = holdDateSubmitGuard();
 
   constructor() {
+    // Review of #1674: the other half of a pair changed, so this half's « missing » message may
+    // come or go.
+    this.host.nativeElement.addEventListener(DATE_PAIR_CHANGE, () => {
+      if (this.touched) this.render();
+    });
     // A native (change) handler (a filter that reloads on blur) must not run for a draft that is
     // incomplete or impossible: it would reload for the last valid period. Captured at the field
     // itself, ahead of the template's own listeners.
@@ -345,7 +351,13 @@ export class DateFieldDirective implements ControlValueAccessor, Validator, OnDe
         msg.setAttribute('role', 'alert');
         input.insertAdjacentElement('afterend', msg);
       }
-      const key = error['date'] ? 'INVALID' : error['min'] ? 'TOO_EARLY' : 'TOO_LATE';
+      const key = error['missing']
+        ? 'MISSING'
+        : error['date']
+          ? 'INVALID'
+          : error['min']
+            ? 'TOO_EARLY'
+            : 'TOO_LATE';
       const bound = input.getAttribute(error['min'] ? 'min' : 'max');
       msg.textContent = this.translate.instant(`DATE_FIELD.${key}`, { date: showDate(bound) });
       input.setAttribute('aria-invalid', 'true');

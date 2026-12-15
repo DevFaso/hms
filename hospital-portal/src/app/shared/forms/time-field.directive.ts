@@ -19,6 +19,7 @@ import { TranslateService } from '@ngx-translate/core';
 
 import { holdDateSubmitGuard } from './date-submit-guard';
 import { parseTypedTime, showTime, timeFieldProblem } from './time-text';
+import { DATE_PAIR_CHANGE } from './date-time-pair';
 
 export { parseTypedTime, showTime, timeFieldProblem };
 
@@ -167,6 +168,11 @@ export class TimeFieldDirective implements ControlValueAccessor, Validator, OnDe
   private readonly releaseGuard = holdDateSubmitGuard();
 
   constructor() {
+    // Review of #1674: the other half of a pair changed, so this half's « missing » message may
+    // come or go.
+    this.host.nativeElement.addEventListener(DATE_PAIR_CHANGE, () => {
+      if (this.touched) this.render();
+    });
     // A native (change) handler must not run for a draft the field refuses (see the date field).
     this.host.nativeElement.addEventListener(
       'change',
@@ -217,7 +223,13 @@ export class TimeFieldDirective implements ControlValueAccessor, Validator, OnDe
         msg.setAttribute('role', 'alert');
         input.insertAdjacentElement('afterend', msg);
       }
-      const key = error['time'] ? 'INVALID' : error['min'] ? 'TOO_EARLY' : 'TOO_LATE';
+      const key = error['missing']
+        ? 'MISSING'
+        : error['time']
+          ? 'INVALID'
+          : error['min']
+            ? 'TOO_EARLY'
+            : 'TOO_LATE';
       const bound = input.getAttribute(error['min'] ? 'min' : 'max') ?? '';
       msg.textContent = this.translate.instant(`TIME_FIELD.${key}`, { time: showTime(bound) });
       input.setAttribute('aria-invalid', 'true');

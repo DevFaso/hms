@@ -1618,8 +1618,21 @@ describe('LaborTabComponent newborns (QA D1592)', () => {
     el.querySelector<HTMLButtonElement>('[data-testid="labor-delivery-submit"]')!.click();
     expect(laborSpy.recordDelivery).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(time);
+    // Round 2: the empty time says what is missing, and a screen reader is told.
+    await settle();
+    expect(time.getAttribute('aria-invalid')).toBe('true');
+    const said = () =>
+      document.getElementById(time.getAttribute('aria-describedby') ?? '')?.textContent ?? null;
+    expect(said()).toBe(TestBed.inject(TranslateService).instant('TIME_FIELD.MISSING'));
 
     cmp.submitDelivery();
     expect(laborSpy.recordDelivery).not.toHaveBeenCalled();
+
+    // The message goes once the pair is completed.
+    time.value = '09:30';
+    time.dispatchEvent(new Event('input'));
+    await settle();
+    expect(time.getAttribute('aria-invalid')).toBeNull();
+    expect(said()).toBeNull();
   });
 });

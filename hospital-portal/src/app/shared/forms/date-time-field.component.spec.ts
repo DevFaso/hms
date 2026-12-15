@@ -1,10 +1,10 @@
 import { ChangeDetectionStrategy, Component, ViewChild } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormsModule, NgModel } from '@angular/forms';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 
 import { DateTimeFieldComponent } from './date-time-field.component';
-import { clearRefusedDates, invalidDateInputs } from './date-submit-guard';
+import { clearRefusedDates, invalidDateInputs, refuseInvalidDates } from './date-submit-guard';
 
 @Component({
   standalone: true,
@@ -171,6 +171,31 @@ describe('DateTimeFieldComponent (QA R101-06)', () => {
     save.click();
     expect(submitted).toHaveBeenCalledTimes(1);
     expect(document.activeElement).toBe(time);
+  });
+
+  it('review of #1674, round 2: the empty half says what is missing, and the message goes when the pair is completed or emptied', async () => {
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('fr', {
+      TIME_FIELD: { MISSING: 'Saisissez l’heure.' },
+      DATE_FIELD: { MISSING: 'Saisissez la date.' },
+    });
+    translate.use('fr');
+    await type(day, '14/12/2026');
+    refuseInvalidDates(fixture.nativeElement);
+    await settle();
+    const said = () =>
+      document.getElementById(time.getAttribute('aria-describedby') ?? '')?.textContent;
+    expect(time.getAttribute('aria-invalid')).toBe('true');
+    expect(said()).toBe('Saisissez l’heure.');
+    await type(time, '09:00');
+    expect(time.getAttribute('aria-invalid')).toBeNull();
+    await type(time, '');
+    time.dispatchEvent(new Event('blur'));
+    await settle();
+    expect(time.getAttribute('aria-invalid')).toBe('true');
+    await type(day, '');
+    expect(time.getAttribute('aria-invalid')).toBeNull();
+    expect(said()).toBeUndefined();
   });
 
   it('review of #1674: the clear button empties both halves of a half-filled pair, though the model was already empty', async () => {

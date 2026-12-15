@@ -3,7 +3,8 @@
     "PLACEHOLDER": "jj/mm/aaaa",
     "INVALID": "Date invalide. Saisissez le jour, le mois et l’année, par exemple 14/12/2026.",
     "TOO_EARLY": "Date trop ancienne : au plus tôt le {{date}}.",
-    "TOO_LATE": "Date trop éloignée : au plus tard le {{date}}."
+    "TOO_LATE": "Date trop éloignée : au plus tard le {{date}}.",
+    "MISSING": "Saisissez la date."
   },
   "TIME_FIELD": {
     "PLACEHOLDER": "hh:mm",
@@ -11,7 +12,8 @@
     "LABEL": "Heure (hh:mm)",
     "INVALID": "Heure invalide. Saisissez l’heure et les minutes sur 24 heures, par exemple 14:30.",
     "TOO_EARLY": "Heure trop tôt : au plus tôt {{time}}.",
-    "TOO_LATE": "Heure trop tard : au plus tard {{time}}."
+    "TOO_LATE": "Heure trop tard : au plus tard {{time}}.",
+    "MISSING": "Saisissez l’heure."
   },
   "LOGIN_CHOICES": {
     "STAFF": "Les comptes du personnel peuvent déjà se connecter avec un e-mail ou un téléphone.",

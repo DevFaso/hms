@@ -24,6 +24,7 @@ import { TranslateModule } from '@ngx-translate/core';
 import { DateFieldDirective } from './date-field.directive';
 import { FormControlStyleDirective } from './form-control-style.directive';
 import { TimeFieldDirective } from './time-field.directive';
+import { DATE_PAIR_CHANGE } from './date-time-pair';
 
 let nextId = 0;
 
@@ -256,6 +257,10 @@ export class DateTimeFieldComponent implements ControlValueAccessor, Validator {
   }
 
   private emit(): void {
+    // Review of #1674: each half re-reads whether it is the missing half of the pair.
+    for (const el of Array.from(this.host.nativeElement.querySelectorAll('input'))) {
+      el.dispatchEvent(new Event(DATE_PAIR_CHANGE));
+    }
     const value = this.value();
     // A half typed while the other is empty changes no model, but the pair's validity (`dateTime`).
     if (value === this.lastEmitted) {
