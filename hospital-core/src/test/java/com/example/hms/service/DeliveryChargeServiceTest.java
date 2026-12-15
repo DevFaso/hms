@@ -41,6 +41,8 @@ class DeliveryChargeServiceTest {
     @Mock private InvoiceNumberAllocator invoiceNumberAllocator;
     @Mock private com.example.hms.service.billing.TariffResolver tariffResolver;
     @Mock private com.example.hms.service.maternity.LabourStayLink labourStayLink;
+    @Mock private com.example.hms.service.billing.EpisodeInvoice episodeInvoice;
+    @Mock private com.example.hms.repository.InvoiceItemRepository itemRepository;
     @InjectMocks private DeliveryChargeService service;
 
     private final UUID recorderId = UUID.randomUUID();
@@ -275,5 +277,101 @@ class DeliveryChargeServiceTest {
         assertThat(invoice.getEncounter()).isNull();
         verify(labourStayLink).stayEncounterOf(delivery, null);
         org.mockito.Mockito.verifyNoMoreInteractions(labourStayLink);
+    }
+
+    // ── Owner decision 2026-12-15: ONE patient invoice per delivery episode ──
+
+    private com.example.hms.model.Encounter linkedStayVisit(UUID stayAdmissionId) {
+        com.example.hms.model.Encounter stayVisit = new com.example.hms.model.Encounter();
+        stayVisit.setId(UUID.randomUUID());
+        stayVisit.setPatient(delivery.getPatient());
+        when(labourStayLink.stayEncounterOf(delivery, stayAdmissionId)).thenReturn(Optional.of(stayVisit));
+        return stayVisit;
+    }
+
+    /** The stay's visit already has a draft: the birth line joins it, labelled and traced, and no number is taken. */
+    @Test
+    void theBirthJoinsTheEpisodesDraft_oneInvoicePerEpisode() {
+        when(assignmentRepository.findFirstByUser_IdAndHospital_IdAndActiveTrue(recorderId, hospital.getId()))
+            .thenReturn(Optional.of(assignment));
+        when(invoiceRepository.save(any(BillingInvoice.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(treatmentRepository.findByHospital_Id(hospital.getId())).thenReturn(List.of(
+            service("Accouchement voie basse", "25000")));
+        delivery.setId(UUID.randomUUID());
+        UUID stayAdmissionId = UUID.randomUUID();
+        com.example.hms.model.Encounter stayVisit = linkedStayVisit(stayAdmissionId);
+        BillingInvoice visitDraft = BillingInvoice.builder().patient(delivery.getPatient()).hospital(hospital)
+            .encounter(stayVisit).invoiceNumber("GH-2026-000001").status(InvoiceStatus.DRAFT)
+            .amountPaid(BigDecimal.ZERO).totalAmount(BigDecimal.ZERO).build();
+        InvoiceItem bedDays = InvoiceItem.builder().itemDescription("Hospitalisation").quantity(2)
+            .unitPrice(new BigDecimal("5000")).totalPrice(new BigDecimal("10000"))
+            .sourceOrderType("BED_DAYS").sourceOrderId(stayAdmissionId).build();
+        bedDays.setId(UUID.randomUUID());
+        visitDraft.addItem(bedDays);
+        when(episodeInvoice.openDraftOf(stayVisit)).thenReturn(Optional.of(visitDraft));
+
+        BillingInvoice invoice = service.chargeDelivery(delivery, recorderId, stayAdmissionId).orElseThrow();
+
+        assertThat(invoice).isSameAs(visitDraft);
+        assertThat(invoice.getInvoiceNumber()).isEqualTo("GH-2026-000001");
+        assertThat(invoice.getStatus()).isEqualTo(InvoiceStatus.DRAFT);
+        assertThat(invoice.getInvoiceItems()).hasSize(2);
+        assertThat(invoice.getInvoiceItems()).extracting(InvoiceItem::getSourceOrderType, InvoiceItem::getSourceOrderId)
+            .containsExactlyInAnyOrder(org.assertj.core.groups.Tuple.tuple("BED_DAYS", stayAdmissionId),
+                org.assertj.core.groups.Tuple.tuple("DELIVERY", delivery.getId()));
+        assertThat(invoice.getTotalAmount()).isEqualByComparingTo("35000");
+        verify(invoiceNumberAllocator, never()).next(any(), any());
+    }
+
+    /** No draft on the stay's visit yet (or only an issued one): the birth opens its own draft, as before. */
+    @Test
+    void withNoEpisodeDraftTheBirthOpensItsOwnDraft_oneInvoicePerEpisode() {
+        recorderWorksHere();
+        when(treatmentRepository.findByHospital_Id(hospital.getId())).thenReturn(List.of());
+        delivery.setId(UUID.randomUUID());
+        UUID stayAdmissionId = UUID.randomUUID();
+        com.example.hms.model.Encounter stayVisit = linkedStayVisit(stayAdmissionId);
+        when(episodeInvoice.openDraftOf(stayVisit)).thenReturn(Optional.empty());
+
+        BillingInvoice invoice = service.chargeDelivery(delivery, recorderId, stayAdmissionId).orElseThrow();
+
+        assertThat(invoice.getEncounter()).isSameAs(stayVisit);
+        assertThat(invoice.getDeliveryCharge()).isTrue();
+        assertThat(invoice.getInvoiceItems()).singleElement()
+            .extracting(InvoiceItem::getSourceOrderType, InvoiceItem::getSourceOrderId)
+            .containsExactly("DELIVERY", delivery.getId());
+    }
+
+    /**
+     * Rex review of #1678 (P2): the stay's visit is locked BEFORE any invoice is looked for (the idempotency check and
+     * the episode's draft), so a checkout posted at the same moment cannot open a second invoice for the episode.
+     */
+    @Test
+    void theStayVisitIsLockedBeforeAnyInvoiceIsLookedFor_oneInvoicePerEpisode() {
+        recorderWorksHere();
+        when(treatmentRepository.findByHospital_Id(hospital.getId())).thenReturn(List.of());
+        delivery.setId(UUID.randomUUID());
+        UUID stayAdmissionId = UUID.randomUUID();
+        com.example.hms.model.Encounter stayVisit = linkedStayVisit(stayAdmissionId);
+
+        service.chargeDelivery(delivery, recorderId, stayAdmissionId);
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(episodeInvoice, itemRepository);
+        order.verify(episodeInvoice).lockEpisode(stayVisit);
+        order.verify(itemRepository).findLiveLineIdsOfOrder("DELIVERY", delivery.getId(), hospital.getId());
+        order.verify(episodeInvoice).openDraftOf(stayVisit);
+    }
+
+    /** Posting the same delivery again (a retried call) never adds a second birth line. */
+    @Test
+    void theSameDeliveryIsNeverChargedTwice_oneInvoicePerEpisode() {
+        delivery.setId(UUID.randomUUID());
+        when(itemRepository.findLiveLineIdsOfOrder("DELIVERY", delivery.getId(), hospital.getId()))
+            .thenReturn(List.of(UUID.randomUUID()));
+
+        assertThat(service.chargeDelivery(delivery, recorderId, UUID.randomUUID())).isEmpty();
+
+        verify(invoiceRepository, never()).save(any());
+        verify(invoiceNumberAllocator, never()).next(any(), any());
     }
 }

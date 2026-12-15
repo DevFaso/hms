@@ -175,6 +175,11 @@ public class BedManagementServiceImpl implements BedManagementService {
             .findByWard_Hospital_IdAndStatusAndActiveTrueOrderByBedNumberAsc(hospitalId, BedStatus.AVAILABLE)
             .stream()
             .filter(bed -> patient == null || fitsPatient(bed, patient))
+            // Owner decision 2026-12-15: a baby under one year sees the neonatal and maternity cots first, then the
+            // paediatric and emergency beds; the sort is stable, so each ward keeps its bed-number order.
+            .sorted(BedAssignmentService.isInfant(patient)
+                ? java.util.Comparator.comparingInt(BedAssignmentService::infantWardRank)
+                : (a, b) -> 0)
             .map(this::toBedDto)
             .toList();
     }

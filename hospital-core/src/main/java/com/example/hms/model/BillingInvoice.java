@@ -162,6 +162,8 @@ public class BillingInvoice extends BaseEntity {
     /**
      * QA R97-38 (V654): TRUE on the invoice the delivery charge opens. It is raised on the visit of the
      * labour stay but is its own invoice, beside the visit invoice opened at checkout. Null otherwise.
+     * Owner decision 2026-12-15 (one invoice per delivery episode): FALSE on a birth's draft that checkout took
+     * the stay's lines onto; it is then the visit invoice, and the birth line still names its delivery.
      */
     @Column(name = "delivery_charge")
     private Boolean deliveryCharge;

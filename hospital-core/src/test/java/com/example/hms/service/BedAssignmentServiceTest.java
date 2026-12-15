@@ -454,6 +454,30 @@ class BedAssignmentServiceTest {
         assertThat(paeds.getStatus()).isEqualTo(BedStatus.OCCUPIED);
     }
 
+    /** Owner decision 2026-12-15: a baby under one year is refused an adult general-ward bed, a cot is not. */
+    @Test
+    void aBabyIsRefusedAnAdultGeneralBed_newbornBedSteering() {
+        com.example.hms.model.Patient baby = new com.example.hms.model.Patient();
+        baby.setGender("FEMALE");
+        baby.setDateOfBirth(java.time.LocalDate.now().minusDays(3));
+        admission.setPatient(baby);
+        ward.setWardType(WardType.GENERAL);
+        Bed adultBed = bed("MED-01", BedStatus.AVAILABLE);
+        when(bedRepository.findByIdAndWard_Hospital_Id(adultBed.getId(), hospitalId)).thenReturn(Optional.of(adultBed));
+        UUID adultBedId = adultBed.getId();
+
+        assertThatThrownBy(() -> service.assignBed(admission, adultBedId))
+            .isInstanceOf(BusinessException.class)
+            .extracting(ex -> ((BusinessException) ex).getMessageKey())
+            .isEqualTo("bed.ward.generalInfantMismatch");
+        assertThat(adultBed.getStatus()).isEqualTo(BedStatus.AVAILABLE);
+
+        // Other ages are unchanged: a one-year-old and an adult still take a general bed.
+        admission.setPatient(patient("FEMALE", 1));
+        service.assignBed(admission, adultBedId);
+        assertThat(adultBed.getStatus()).isEqualTo(BedStatus.OCCUPIED);
+    }
+
     @Test
     void d431_aToddlerIsRefusedANicuBed() {
         ward.setWardType(WardType.NICU);
