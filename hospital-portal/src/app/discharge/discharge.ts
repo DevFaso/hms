@@ -45,7 +45,7 @@ import { systemFollowUpTypeKey } from './follow-up-type';
 import { PatientSafetyHeaderComponent } from '../shared/patient-safety-header/patient-safety-header.component';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
-import { LocalDayService } from '../shared/local-day.service';
+import { LocalDayService, shiftDay } from '../shared/local-day.service';
 type ApprovalFilter = DischargeStatus | 'ALL';
 type SummaryFilter = 'unfinalized' | 'pending-results' | 'range';
 
@@ -203,8 +203,11 @@ export class DischargeComponent implements OnInit {
   get defaultRangeEnd(): string {
     return this.clock.today();
   }
-  rangeStart = this.defaultRangeStart;
+  /** The period the page opens on: the clock read now (r101 review), then the defaults. */
+  rangeStart = shiftDay(this.clock.freshToday(), -30);
   rangeEnd = this.defaultRangeEnd;
+  /** r101 review: the range the shown list was read for; what a re-read after a change uses. */
+  private loadedRange: { start: string; end: string } | null = null;
 
   showSummaryModal = signal(false);
   editingSummaryId = signal<string | null>(null);
@@ -580,15 +583,19 @@ export class DischargeComponent implements OnInit {
    */
   loadSummaries(): void {
     if (this.summaryFilter() === 'range' && refuseInvalidDates(this.host.nativeElement)) return;
-    this.reloadSummariesAfterChange();
+    this.readSummaries({ start: this.rangeStart, end: this.rangeEnd });
   }
 
   /**
-   * The list re-read after a summary was saved, finalized or deleted: the period it was loaded
-   * for (the model's) is read again, so the change shows even while a refused draft sits in a
-   * range field (the draft never reached the model, so nothing on screen is loaded for it).
+   * The list re-read after a summary was saved, finalized or deleted: the period the shown list
+   * was read for, so the change shows even while a range field holds a draft the field refuses
+   * (a start typed past the end reaches the model but never the list).
    */
   reloadSummariesAfterChange(): void {
+    this.readSummaries(this.loadedRange ?? { start: this.rangeStart, end: this.rangeEnd });
+  }
+
+  private readSummaries(range: { start: string; end: string }): void {
     if (!this.hospitalId || !this.canViewSummaries) return;
     const filter = this.summaryFilter();
     if (filter === 'unfinalized' && !this.canEditSummaries) return;
@@ -600,11 +607,8 @@ export class DischargeComponent implements OnInit {
         ? this.dischargeService.unfinalizedSummaries(this.hospitalId)
         : filter === 'pending-results'
           ? this.dischargeService.summariesWithPendingResults(this.hospitalId)
-          : this.dischargeService.summariesByHospital(
-              this.hospitalId,
-              this.rangeStart,
-              this.rangeEnd,
-            );
+          : this.dischargeService.summariesByHospital(this.hospitalId, range.start, range.end);
+    if (filter === 'range') this.loadedRange = range;
     source.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (list) => {
         if (request !== this.summaryRequest) return;

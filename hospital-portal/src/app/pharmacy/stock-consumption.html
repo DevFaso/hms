@@ -60,6 +60,7 @@
           [emptyDefault]="restoreFrom"
           [(ngModel)]="from"
           (ngModelChange)="load()"
+          (change)="reloadIfRefused()"
         />
       </div>
       <div class="filter-field">
@@ -73,6 +74,7 @@
           [emptyDefault]="restoreTo"
           [(ngModel)]="to"
           (ngModelChange)="load()"
+          (change)="reloadIfRefused()"
         />
       </div>
       <div class="filter-field filter-search">
@@ -101,6 +103,12 @@
         <button type="button" class="btn-secondary" (click)="load()">
           {{ 'PHARMACY_DASH.RETRY' | translate }}
         </button>
+      </div>
+    } @else if (refused()) {
+      <!-- r101 review: nothing was read; the report is not empty, the period is to be corrected. -->
+      <div class="empty-state" role="status" data-testid="consumption-refused">
+        <span class="material-symbols-outlined empty-icon" aria-hidden="true">event_busy</span>
+        <h3>{{ 'STOCK_CONSUMPTION.FIX_PERIOD' | translate }}</h3>
       </div>
     } @else if (visible().length === 0) {
       <div class="empty-state" data-testid="consumption-empty">

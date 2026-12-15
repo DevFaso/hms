@@ -50,6 +50,17 @@ export class LocalDayService {
     return true;
   }
 
+  /**
+   * Today read from the clock NOW, for a page seeding its own selection (the day a desk opens on,
+   * the end of a report's period) as it is built: the signal alone could still hold yesterday for
+   * up to a minute when another page built this service before midnight. Not for a template
+   * binding (that reads {@link today}; a refresh during rendering is not allowed).
+   */
+  freshToday(): string {
+    this.refresh();
+    return this.today();
+  }
+
   /** The day `days` days before today (`0` is today), live like {@link today}. */
   daysAgo(days: number): string {
     return shiftDay(this.today(), -days);

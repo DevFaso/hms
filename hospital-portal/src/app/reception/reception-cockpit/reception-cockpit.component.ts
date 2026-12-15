@@ -132,7 +132,8 @@ export class ReceptionCockpitComponent implements OnInit {
   get today(): string {
     return this.clock.today();
   }
-  selectedDate = signal<string>(this.today);
+  /** The day the desk opens on: read from the clock now (r101 review), then the reader's. */
+  selectedDate = signal<string>(this.clock.freshToday());
   activeTab = signal<Tab>('queue');
   statusFilter = signal<StatusFilter>('ALL');
   snapPatientId = signal<string | null>(null);

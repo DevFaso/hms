@@ -10,6 +10,7 @@ import {
 } from './stock-consumption';
 import { shiftDay } from '../shared/local-day.service';
 import { localDateString } from '../shared/date-utils';
+import { crossMidnight } from '../testing/local-day-clock';
 import { clearTypeThenLeaveEmpty } from '../testing/day-picker-clear';
 import { StockConsumptionReport, StockCountService } from '../services/stock-count.service';
 import { ToastService } from '../core/toast.service';
@@ -180,6 +181,61 @@ describe('StockConsumptionComponent (QA D4183, D4192)', () => {
     expect(c.report()).toBeNull();
     expect(el.querySelector('[data-testid="consumption-row"]')).toBeNull();
     expect(from.getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('r101 review: a report opened just after midnight, the clock built before it, ends on the new day', () => {
+    render();
+    jasmine.clock().install();
+    try {
+      const tomorrow = crossMidnight();
+      const late = TestBed.createComponent(StockConsumptionComponent);
+      late.detectChanges();
+      expect(late.componentInstance.to).toBe(tomorrow);
+      expect(late.componentInstance.from).toBe(shiftDay(tomorrow, -29));
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
+
+  it('r101 review: a refused read says the period is to be corrected, not that nothing was issued, and a bound put back as it was reads again', async () => {
+    const c = render();
+    c.stores.set([
+      { pharmacyId: 'p-1', pharmacyName: 'Pharmacie principale' },
+      { pharmacyId: 'p-2', pharmacyName: 'Pharmacie annexe' },
+    ]);
+    // The page's first write into its fields (NgModel's, asynchronous) has settled.
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const from = el.querySelector<HTMLInputElement>('#consumptionFrom')!;
+    const type = (text: string) => {
+      from.value = text;
+      from.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    // A start the reader typed (so the field remembers it as its last emitted day).
+    type('10/11/2026');
+    expect(c.from).toBe('2026-11-10');
+    type('31/02/2026');
+    c.selectedStoreId = 'p-2';
+    c.load();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(c.refused()).toBeTrue();
+    expect(el.querySelector('[data-testid="consumption-refused"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="consumption-empty"]')).toBeNull();
+    // Put back exactly as it was: no model change is emitted, the field's own change still reads.
+    const before = api.consumption.calls.count();
+    type('10/11/2026');
+    expect(api.consumption.calls.count()).toBe(before);
+    from.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(api.consumption.calls.count()).toBe(before + 1);
+    expect(api.consumption.calls.mostRecent().args).toEqual(
+      ['p-1', '2026-11-10', c.to].map((v, i) => (i === 0 ? 'p-2' : v)),
+    );
+    expect(c.refused()).toBeFalse();
+    expect(el.querySelector('[data-testid="consumption-refused"]')).toBeNull();
   });
 
   it('counts the days of a period as the server does, reversed ones negative', () => {

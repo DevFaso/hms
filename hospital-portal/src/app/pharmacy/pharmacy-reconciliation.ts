@@ -76,7 +76,7 @@ export class PharmacyReconciliationComponent implements OnInit {
   get today(): string {
     return this.clock.today();
   }
-  readonly date = signal(this.today);
+  readonly date = signal(this.clock.freshToday());
   readonly day = signal<PharmacyReconciliation | null>(null);
   readonly loading = signal(false);
   readonly failed = signal(false);

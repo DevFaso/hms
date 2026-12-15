@@ -7,6 +7,7 @@ import { PharmacyMoneyService } from '../services/pharmacy-money.service';
 import { ToastService } from '../core/toast.service';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { clearTypeThenLeaveEmpty } from '../testing/day-picker-clear';
+import { crossMidnight } from '../testing/local-day-clock';
 
 /** QA R101-18 / r101 follow-up: the reconciliation's day picker always holds a day. */
 describe('PharmacyReconciliationComponent (QA R101-18)', () => {
@@ -38,6 +39,19 @@ describe('PharmacyReconciliationComponent (QA R101-18)', () => {
     }).compileComponents();
     fixture = TestBed.createComponent(PharmacyReconciliationComponent);
     fixture.detectChanges();
+  });
+
+  it('r101 review: a page opened just after midnight, the clock built before it, opens on the new day', () => {
+    jasmine.clock().install();
+    try {
+      const tomorrow = crossMidnight();
+      const late = TestBed.createComponent(PharmacyReconciliationComponent);
+      late.detectChanges();
+      expect(late.componentInstance.date()).toBe(tomorrow);
+      expect(money.reconciliation.calls.mostRecent().args[1]).toBe(tomorrow);
+    } finally {
+      jasmine.clock().uninstall();
+    }
   });
 
   it('emptied, the day reads nothing; another day typed reads once; emptied and left, today reads once', async () => {

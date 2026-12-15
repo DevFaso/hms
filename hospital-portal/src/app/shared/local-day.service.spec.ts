@@ -37,6 +37,15 @@ describe('LocalDayService (r101 follow-up)', () => {
     expect(clock.today()).toBe('2027-01-02');
   });
 
+  it('r101 review: a page seeding its selection reads the clock now, not the last tick', () => {
+    pinCalendar('2026-12-15', 23);
+    const clock = build();
+    crossMidnight();
+    expect(clock.today()).toBe('2026-12-15');
+    expect(clock.freshToday()).toBe('2026-12-16');
+    expect(clock.today()).toBe('2026-12-16');
+  });
+
   it('derives the earlier days and the midnight Date from the live day', () => {
     pinCalendar('2026-03-01');
     const clock = build();

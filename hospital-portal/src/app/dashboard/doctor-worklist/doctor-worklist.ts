@@ -78,7 +78,7 @@ export class DoctorWorklistComponent implements OnInit, OnDestroy {
   activeTab = signal<WorklistTab>('ALL');
   urgencyFilter = signal<string>('');
   locationFilter = signal<string>('');
-  dateFilter = signal<string>(this.today);
+  dateFilter = signal<string>(this.clock.freshToday());
 
   uniqueLocations = computed(() => [
     ...new Set(

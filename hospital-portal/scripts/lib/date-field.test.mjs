@@ -254,13 +254,37 @@ function calledMethods(handler) {
   return [...handler.matchAll(/(?<![.\w$])([a-zA-Z_]\w*)\s*\(/g)].map((m) => m[1]);
 }
 
+/** The body of a component method, or '' when the source has none of that name. */
+function methodBody(source, method) {
+  const start = source.search(new RegExp(`^  (?:\\w+ )*${method}\\([^)]*\\)[^{\\n]*\\{`, 'm'));
+  if (start < 0) return '';
+  const end = source.indexOf('\n  }\n', start);
+  return source.slice(start, end < 0 ? undefined : end);
+}
+
 /** Method names a component method calls on itself (`this.load()`), one level down. */
 function selfCallsOf(source, method) {
-  const start = source.search(new RegExp(`^  (?:\\w+ )*${method}\\([^)]*\\)[^{\\n]*\\{`, 'm'));
-  if (start < 0) return [];
-  const end = source.indexOf('\n  }\n', start);
-  const body = source.slice(start, end < 0 ? undefined : end);
-  return [...body.matchAll(/\bthis\.([a-zA-Z_]\w*)\s*\(/g)].map((m) => m[1]);
+  return [...methodBody(source, method).matchAll(/\bthis\.([a-zA-Z_]\w*)\s*\(/g)].map((m) => m[1]);
+}
+
+/**
+ * r101 review: whether the loader a button names checks the visible date fields itself
+ * (`refuseInvalidDates(`), in its own body or in one it calls directly. Credited per path, never
+ * for a check elsewhere in the component: a Refresh pointed at the unchecked after-change reload
+ * is found.
+ */
+/** Whether a component method reads data (subscribes), itself or through what it calls, three levels down. */
+export function readsData(source, method, depth = 3) {
+  if (depth < 0) return false;
+  if (/\.subscribe\(/.test(methodBody(source, method))) return true;
+  return selfCallsOf(source, method).some((inner) => readsData(source, inner, depth - 1));
+}
+
+export function loaderChecksDates(source, method) {
+  if (/\brefuseInvalidDates\(/.test(methodBody(source, method))) return true;
+  return selfCallsOf(source, method).some((inner) =>
+    /\brefuseInvalidDates\(/.test(methodBody(source, inner)),
+  );
 }
 
 /** Every date field and button of a template with the region (by index) that holds it, or null. */
@@ -364,16 +388,74 @@ test('the scan finds a loader of the fields that a button outside their region r
   );
 });
 
+test('the guard is credited per path: a Refresh pointed at an unchecked reload is found', () => {
+  const source = [
+    '  loadSummaries(): void {',
+    '    if (refuseInvalidDates(this.host.nativeElement)) return;',
+    '    this.readSummaries();',
+    '  }',
+    '',
+    '  reloadAfterChange(): void {',
+    '    this.readSummaries();',
+    '  }',
+    '',
+    '  refresh(): void {',
+    '    this.loadSummaries();',
+    '  }',
+    '',
+  ].join('\n');
+  assert.equal(loaderChecksDates(source, 'loadSummaries'), true);
+  assert.equal(loaderChecksDates(source, 'refresh'), true);
+  assert.equal(loaderChecksDates(source, 'reloadAfterChange'), false);
+  assert.equal(loaderChecksDates(source, 'missing'), false);
+  // A method the field's handler calls that reads nothing (clearing filters) is not a loader.
+  const desk = [
+    '  onDateChange(): void {',
+    '    this.clearFilters();',
+    '    this.loadAll();',
+    '  }',
+    '',
+    '  clearFilters(): void {',
+    "    this.filter.set('');",
+    '  }',
+    '',
+    '  loadAll(): void {',
+    '    this.part(this.api.queue());',
+    '  }',
+    '',
+    '  part(source: Observable<unknown>): void {',
+    '    source.subscribe();',
+    '  }',
+    '',
+  ].join('\n');
+  assert.equal(readsData(desk, 'loadAll'), true);
+  assert.equal(readsData(desk, 'onDateChange'), true);
+  assert.equal(readsData(desk, 'clearFilters'), false);
+  // Guarded Apply in the region, the header's Refresh pointed at the unchecked reload: the
+  // unchecked path is reported although the component checks elsewhere.
+  const viaField = '<input appDateField [ngModel]="d" (ngModelChange)="loadSummaries()" />';
+  const header = '<header><button (click)="reloadAfterChange()">R</button></header>';
+  const checked = '<button (click)="loadSummaries()">Appliquer</button>';
+  const paths = loadersReachableOutsideRegion(`${header}${viaField}${checked}`, source);
+  assert.deepEqual(paths, [{ method: 'loadSummaries', handler: 'loadSummaries()' }]);
+  const broken = '<input appDateField [ngModel]="d" (ngModelChange)="reloadAfterChange()" />';
+  const unchecked = loadersReachableOutsideRegion(`${header}${broken}`, source).filter(
+    (p) => !loaderChecksDates(source, p.method),
+  );
+  assert.deepEqual(unchecked, [{ method: 'reloadAfterChange', handler: 'reloadAfterChange()' }]);
+});
+
 /**
  * `file` → why its outside-region loader may still skip the check. Each is a filter bar or pager
  * whose other buttons (a status, a page) reload beside the date fields with the last accepted
  * date while a refused draft is on screen: the same class, left for a follow-up PR (r101 follow-up
  * #2); an entry is removed once its loader checks the fields. No Refresh or Retry is listed here.
+ * (A page whose filter buttons only set a signal that something else reads is not seen by this
+ * scan: `readsData` follows `this.x()` calls to a `subscribe`, three levels down.)
  */
 const UNCHECKED_LOADER_ALLOWED = new Map([
   ['admin-assignments/admin-assignments.html', 'pager buttons beside the filters'],
   ['admissions/admissions.html', "the list's own reload button beside its filters"],
-  ['appointments/appointment-list.html', 'status filter buttons beside the date filters'],
   ['billing/billing.html', 'pager buttons beside the invoice filters'],
   ['billing/payer-shares/payer-shares-list.component.html', 'a reload button beside the filters'],
   ['encounters/encounters.html', 'a reload button beside the filters'],
@@ -391,8 +473,6 @@ const UNCHECKED_LOADER_ALLOWED = new Map([
     'reception/waitlist-panel/waitlist-panel.component.html',
     'status filter buttons beside the fields',
   ],
-  ['registries/registries.html', 'a reload button beside the filters'],
-  ['roi/roi.html', 'status filter buttons beside the fields'],
   ['slot-admin/slot-admin.html', 'a search button beside the fields'],
   ['treatment-plans/treatment-plans.html', 'a reload button beside the filters'],
 ]);
@@ -407,16 +487,18 @@ test("a loader a button outside the date fields' region reaches checks the visib
         dirname(t.file) === dirname(s.file) &&
         t.text.includes(`templateUrl: './${basename(s.file)}'`),
     );
-    const reached = loadersReachableOutsideRegion(s.text, owner?.text ?? '');
-    const checks = !!owner && /\brefuseInvalidDates\(/.test(owner.text);
+    const source = owner?.text ?? '';
+    const unchecked = loadersReachableOutsideRegion(s.text, source).filter(
+      (r) => readsData(source, r.method) && !loaderChecksDates(source, r.method),
+    );
     if (UNCHECKED_LOADER_ALLOWED.has(s.rel)) {
-      if (reached.length === 0 || checks)
-        bad.push(`${s.rel}: listed, but its loader checks the fields now`);
+      if (unchecked.length === 0)
+        bad.push(`${s.rel}: listed, but its loaders check the fields now`);
       continue;
     }
-    if (reached.length > 0 && !checks) {
+    if (unchecked.length > 0) {
       bad.push(
-        `${s.rel}: ${reached.map((r) => `${r.method}() via (click)="${r.handler}"`).join(', ')}`,
+        `${s.rel}: ${unchecked.map((r) => `${r.method}() via (click)="${r.handler}"`).join(', ')}`,
       );
     }
   }
@@ -464,9 +546,11 @@ export function clockBoundsReadOnce(html, source) {
     for (const b of t.tag.matchAll(BOUND)) {
       const member = boundMember(b[1]);
       if (!member) continue;
-      if (fieldInitializers(source, member).some((init) => CLOCK_READ.test(init))) {
-        found.push({ line: t.line, member });
-      }
+      // `freshToday()` seeds a value the reader then edits (a period's start); it is not a bound read once.
+      const inits = fieldInitializers(source, member).map((init) =>
+        init.replace(/\bfreshToday\(\)/g, ''),
+      );
+      if (inits.some((init) => CLOCK_READ.test(init))) found.push({ line: t.line, member });
     }
   }
   return found;
@@ -527,6 +611,14 @@ test('the scan tells a bound read from the clock once from a live one', () => {
       '  readonly today = latestBirthDate();\n',
     ),
     [{ line: 1, member: 'today' }],
+  );
+  // A period's start the reader edits, seeded from the clock as the page opens, is a value, not a bound read once.
+  assert.deepEqual(
+    clockBoundsReadOnce(
+      '<input appDateField [min]="from" />',
+      '  from = shiftDay(this.clock.freshToday(), -29);\n',
+    ),
+    [],
   );
 });
 

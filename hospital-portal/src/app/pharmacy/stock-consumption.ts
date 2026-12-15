@@ -58,7 +58,7 @@ export function csvCell(value: string | number | null | undefined): string {
 import { CatalogFormPipe, catalogFormLabel } from './catalog-label';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
-import { LocalDayService } from '../shared/local-day.service';
+import { LocalDayService, shiftDay } from '../shared/local-day.service';
 @Component({
   selector: 'app-stock-consumption',
   standalone: true,
@@ -98,7 +98,8 @@ export class StockConsumptionComponent implements OnInit {
   get defaultTo(): string {
     return this.clock.today();
   }
-  from = this.defaultFrom;
+  /** The period the page opens on: the clock read now (r101 review), then the defaults. */
+  from = shiftDay(this.clock.freshToday(), -29);
   to = this.defaultTo;
 
   /**
@@ -124,6 +125,8 @@ export class StockConsumptionComponent implements OnInit {
   readonly loading = signal(false);
   /** The server's refusal (a period it does not take), or the generic failure. */
   readonly failure = signal<string | null>(null);
+  /** r101 review: a read refused because a bound on screen shows a day the field refuses; the page asks for the period to be corrected. */
+  readonly refused = signal(false);
   private loadSeq = 0;
 
   ngOnInit(): void {
@@ -158,8 +161,10 @@ export class StockConsumptionComponent implements OnInit {
       this.loadSeq++;
       this.report.set(null);
       this.loading.set(false);
+      this.refused.set(true);
       return;
     }
+    this.refused.set(false);
     const seq = ++this.loadSeq;
     this.loading.set(true);
     this.failure.set(null);
@@ -178,6 +183,15 @@ export class StockConsumptionComponent implements OnInit {
         );
       },
     });
+  }
+
+  /**
+   * A bound corrected back to the very day it held emits no model change (the field never emits
+   * the same day twice), so the refused read is retried on the field's own `change` (which a
+   * refused draft never fires).
+   */
+  reloadIfRefused(): void {
+    if (this.refused()) this.load();
   }
 
   /** The lines the medicine search keeps. */

@@ -104,6 +104,25 @@ describe('ReceptionCockpitComponent', () => {
     expect(queue.calls.count()).toBe(after + 1);
   });
 
+  it('r101 review: a desk opened just after midnight, the clock built before it, opens on the new day', () => {
+    jasmine.clock().install();
+    try {
+      const queue = spyOn(mockReceptionService, 'getQueue').and.callThrough();
+      const tomorrow = crossMidnight();
+      // No minute tick yet: the shared clock (built by the first desk) still holds yesterday.
+      const late = TestBed.createComponent(ReceptionCockpitComponent);
+      late.detectChanges();
+      expect(late.componentInstance.selectedDate()).toBe(tomorrow);
+      expect((queue.calls.mostRecent().args as unknown as [{ date: string }])[0].date).toBe(
+        tomorrow,
+      );
+      // The desk already open keeps the day it opened on.
+      expect(component.selectedDate()).not.toBe(tomorrow);
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
+
   it('r101 review: a check-in made while the day field shows a refused day still re-reads the queue for the day shown', async () => {
     const queue = spyOn(mockReceptionService, 'getQueue').and.callThrough();
     const input = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
