@@ -11,6 +11,11 @@ import XCTest
 /// either side fails here rather than silently blanking the screen again.
 final class ChatModelsTests: XCTestCase {
 
+    func testAppointmentDecodesServerUpcomingFlag() throws {
+        let dto = try decode(AppointmentDTO.self, #"{"status":"CHECKED_IN","upcoming":false}"#)
+        XCTAssertEqual(dto.upcoming, false)
+    }
+
     private func decode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
         try JSONDecoder().decode(type, from: Data(json.utf8))
     }

@@ -722,6 +722,27 @@ class PatientPortalServiceImplPhase1Test {
     class GetMyAppointments {
 
         @Test
+        void marksFutureBookingsButNotArrivedAppointmentsForPortalAndMobile() {
+            stubPatientResolution();
+            when(auth.getName()).thenReturn("patient");
+            var future = new AppointmentResponseDTO();
+            future.setAppointmentDate(java.time.LocalDate.now().plusDays(30));
+            future.setStartTime(java.time.LocalTime.NOON);
+            future.setStatus(com.example.hms.enums.AppointmentStatus.SCHEDULED);
+            var arrived = new AppointmentResponseDTO();
+            arrived.setAppointmentDate(java.time.LocalDate.now().plusDays(30));
+            arrived.setStartTime(java.time.LocalTime.NOON);
+            arrived.setStatus(com.example.hms.enums.AppointmentStatus.CHECKED_IN);
+            when(appointmentService.getAppointmentsByPatientId(patientId, Locale.ENGLISH, "patient"))
+                .thenReturn(List.of(future, arrived));
+
+            var result = service.getMyAppointments(auth, Locale.ENGLISH);
+            assertThat(result).hasSize(2);
+            assertThat(future.getUpcoming()).isTrue();
+            assertThat(arrived.getUpcoming()).isFalse();
+        }
+
+        @Test
         @DisplayName("should delegate with patientId, locale and username from auth")
         void getMyAppointments_delegates() {
             stubPatientResolution();

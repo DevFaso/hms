@@ -64,6 +64,8 @@ public class EncounterResponseDTO {
     private EncounterType encounterType;
     private EncounterStatus status;
     private LocalDateTime encounterDate;
+    /** A prior in-progress visit, returned on walk-in creation so the desk can show it. */
+    private ReceptionOpenVisitDTO existingOpenVisit;
     private String notes;
 
     /** Timestamp when the patient physically arrived / was checked in (MVP 1). */

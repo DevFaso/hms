@@ -206,17 +206,11 @@ final class AppointmentsViewModel: ObservableObject {
     private var providersTask: Task<Void, Never>?
 
     var upcoming: [AppointmentDTO] {
-        appointments.filter {
-            let s = $0.status?.uppercased() ?? ""
-            return s != "CANCELLED" && s != "COMPLETED" && s != "NO_SHOW"
-        }
+        appointments.filter { $0.upcoming == true }
     }
 
     var past: [AppointmentDTO] {
-        appointments.filter {
-            let s = $0.status?.uppercased() ?? ""
-            return s == "COMPLETED" || s == "CANCELLED" || s == "NO_SHOW"
-        }
+        appointments.filter { $0.upcoming != true }
     }
 
     func load() async {

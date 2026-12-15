@@ -49,7 +49,7 @@ class DashboardViewModel @Inject constructor(
                 _uiState.value = DashboardUiState(
                     isLoading = false,
                     healthSummary = health,
-                    upcomingAppointments = appointments,
+                    upcomingAppointments = appointments.filter { it.isUpcoming }.take(3),
                     recentLabResults = labs,
                     unreadNotificationCount = unreadCount.coerceAtLeast(0)
                 )

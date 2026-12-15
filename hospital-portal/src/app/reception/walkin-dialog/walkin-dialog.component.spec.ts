@@ -22,6 +22,7 @@ describe('WalkInDialogComponent', () => {
   const mockToastService = {
     success: jasmine.createSpy('success'),
     error: jasmine.createSpy('error'),
+    warning: jasmine.createSpy('warning'),
   };
 
   beforeEach(async () => {
@@ -79,6 +80,18 @@ describe('WalkInDialogComponent', () => {
     ).not.toBeNull();
     component.submit();
     http.expectOne('/encounters').flush({});
+  });
+
+  it('shows the server warning returned on creation if the earlier check was not completed', () => {
+    const http = TestBed.inject(HttpTestingController);
+    component.selectedPatient.set({ id: 'patient-1' } as never);
+    component.selectedStaff.set({ id: 'staff-1' } as never);
+    component.departmentId.set('department-1');
+    component.submit();
+    http.expectOne('/encounters').flush({
+      existingOpenVisit: { encounterDate: '2026-12-01T09:00:00', departmentName: 'Department A' },
+    });
+    expect(mockToastService.warning).toHaveBeenCalledWith(jasmine.stringMatching('Department A'));
   });
 
   it('does not show an earlier response after the same patient is selected again', () => {

@@ -279,16 +279,27 @@ export class WalkInDialogComponent implements OnInit {
       status: 'ARRIVED',
     };
 
-    this.http.post('/encounters', body).subscribe({
-      next: () => {
-        this.saving.set(false);
-        this.created.emit();
-      },
-      error: (err) => {
-        this.saving.set(false);
-        const msg = refusalReason(err) ?? this.translate.instant('RECEPTION.WALKIN_FAILED');
-        this.toast.error(msg);
-      },
-    });
+    this.http
+      .post<{ existingOpenVisit?: { encounterDate: string; departmentName: string | null } }>(
+        '/encounters',
+        body,
+      )
+      .subscribe({
+        next: (response) => {
+          const prior = response?.existingOpenVisit;
+          if (prior && !this.openVisit()) {
+            this.toast.warning(
+              `${this.translate.instant('RECEPTION.OPEN_VISIT_WARNING')} ${prior.encounterDate.slice(0, 10)} · ${prior.departmentName || this.translate.instant('RECEPTION.OPEN_VISIT_UNKNOWN_DEPARTMENT')}`,
+            );
+          }
+          this.saving.set(false);
+          this.created.emit();
+        },
+        error: (err) => {
+          this.saving.set(false);
+          const msg = refusalReason(err) ?? this.translate.instant('RECEPTION.WALKIN_FAILED');
+          this.toast.error(msg);
+        },
+      });
   }
 }

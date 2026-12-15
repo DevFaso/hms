@@ -31,6 +31,7 @@ struct AppointmentDTO: Codable, Identifiable, Hashable {
     let endTime: String?
     let departmentId: String?
     let status: String?
+    var upcoming: Bool? = nil
     let createdAt: String?
     let updatedAt: String?
     // Pre-check-in state, set by POST /me/patient/appointments/{id}/pre-checkin.
