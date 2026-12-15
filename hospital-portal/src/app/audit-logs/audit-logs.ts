@@ -201,6 +201,8 @@ export class AuditLogsComponent implements OnInit {
   }
 
   onEventTypeChange(): void {
+    // Review of #1674: refused before the page moves back to the first.
+    if (this.datesRefused()) return;
     this.currentPage.set(0);
     this.load();
   }

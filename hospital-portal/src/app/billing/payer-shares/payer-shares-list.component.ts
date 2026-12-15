@@ -182,8 +182,22 @@ export class PayerSharesListComponent {
    */
   load(page = this.page()): void {
     if (refuseInvalidDates(this.host.nativeElement)) return;
+    this.applied = {
+      payerId: this.payerId() || null,
+      planId: this.planId() || null,
+      fromDate: this.fromDate() || null,
+      toDate: this.toDate() || null,
+    };
     this.reloadAfterChange(page);
   }
+
+  /** Review of #1674: the filters the list was read with; a re-read after a settlement reuses them. */
+  private applied: {
+    payerId: string | null;
+    planId: string | null;
+    fromDate: string | null;
+    toDate: string | null;
+  } | null = null;
 
   reloadAfterChange(page = this.page()): void {
     const seq = ++this.request;
@@ -196,10 +210,12 @@ export class PayerSharesListComponent {
     this.billing
       .searchHospitalPayerShares({
         statuses,
-        payerId: this.payerId() || null,
-        planId: this.planId() || null,
-        fromDate: this.fromDate() || null,
-        toDate: this.toDate() || null,
+        ...(this.applied ?? {
+          payerId: this.payerId() || null,
+          planId: this.planId() || null,
+          fromDate: this.fromDate() || null,
+          toDate: this.toDate() || null,
+        }),
         page,
         size: PayerSharesListComponent.PAGE_SIZE,
       })

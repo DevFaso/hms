@@ -430,5 +430,10 @@ describe('AuditLogsComponent date-time filters (review of #1674)', () => {
     expect(list.calls.count()).toBe(before);
     expect(time.getAttribute('aria-invalid')).toBe('true');
     expect(c.currentPage()).toBe(0);
+    // Review of #1674: a refused event-type change leaves the page on the one shown.
+    c.currentPage.set(1);
+    c.onEventTypeChange();
+    expect(c.currentPage()).toBe(1);
+    expect(list.calls.count()).toBe(before);
   });
 });

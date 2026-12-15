@@ -956,8 +956,25 @@ export class BillingComponent implements OnInit {
    */
   loadInvoices(page = 0): void {
     if (refuseInvalidDates(this.host.nativeElement.querySelector('.server-filters'))) return;
+    this.appliedFilters = {
+      status: this.filterStatus(),
+      fromDate: this.filterFromDate(),
+      toDate: this.filterToDate(),
+      query: this.searchTerm,
+    };
     this.reloadInvoicesAfterChange(page);
   }
+
+  /**
+   * Review of #1674: the filters the list on screen was read with. A re-read after a change reuses
+   * them, never a status or a period edited since without pressing Apply.
+   */
+  private appliedFilters: {
+    status: string;
+    fromDate: string;
+    toDate: string;
+    query: string;
+  } | null = null;
 
   /** The list re-read after an invoice was saved, deleted or paid: the filters it was read with, unchecked. */
   reloadInvoicesAfterChange(page = 0): void {
@@ -986,6 +1003,12 @@ export class BillingComponent implements OnInit {
       return;
     }
     const tab = this.activeTab();
+    const applied = this.appliedFilters ?? {
+      status: this.filterStatus(),
+      fromDate: this.filterFromDate(),
+      toDate: this.filterToDate(),
+      query: this.searchTerm,
+    };
     const statuses: InvoiceStatus[] | undefined =
       tab === 'cancelled'
         ? ['CANCELLED']
@@ -995,13 +1018,13 @@ export class BillingComponent implements OnInit {
             ? ['PAID']
             : tab === 'outstanding'
               ? ['SENT', 'PARTIALLY_PAID']
-              : this.filterStatus()
-                ? [this.filterStatus() as InvoiceStatus]
+              : applied.status
+                ? [applied.status as InvoiceStatus]
                 : undefined;
     // QA D1059: the tiles follow the range of the search actually run (an
     // inverted one is not a range: the tiles then cover every invoice).
-    const fromDate = this.filterFromDate() || undefined;
-    const toDate = this.filterToDate() || undefined;
+    const fromDate = applied.fromDate || undefined;
+    const toDate = applied.toDate || undefined;
     this.appliedRange = fromDate && toDate && fromDate > toDate ? {} : { fromDate, toDate };
     this.billingService
       .searchInvoices(
@@ -1009,7 +1032,7 @@ export class BillingComponent implements OnInit {
           statuses,
           fromDate,
           toDate,
-          query: this.searchTerm.trim() || undefined,
+          query: applied.query.trim() || undefined,
         },
         page,
         this.pageSize,

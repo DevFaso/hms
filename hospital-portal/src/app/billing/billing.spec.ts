@@ -515,6 +515,17 @@ describe('BillingComponent', () => {
     expect(billingSpy.searchInvoices.calls.count()).toBe(before + 1);
   });
 
+  it('review of #1674: a re-read after a change uses the filters the list was read with, never a status edited since', () => {
+    fixture.detectChanges();
+    component.filterStatus.set('SENT');
+    component.applyServerFilters();
+    component.filterStatus.set('PAID');
+    component.reloadInvoicesAfterChange(0);
+    expect(billingSpy.searchInvoices.calls.mostRecent().args[0]).toEqual(
+      jasmine.objectContaining({ statuses: ['SENT'] }),
+    );
+  });
+
   it('review of 56976c7: the failed-read Retry never searches while a filter date shows a day the field refuses', () => {
     billingSpy.searchInvoices.and.returnValue(throwError(() => new Error('boom')));
     fixture.detectChanges();

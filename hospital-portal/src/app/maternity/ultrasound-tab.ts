@@ -452,6 +452,8 @@ export class UltrasoundTabComponent implements OnInit {
   }
 
   setWorklist(w: UltrasoundWorklist): void {
+    // Review of #1674: refused before the selection moves, so it keeps naming the rows shown.
+    if (refuseInvalidDates(this.host.nativeElement)) return;
     this.worklist.set(w);
     this.load(false);
   }

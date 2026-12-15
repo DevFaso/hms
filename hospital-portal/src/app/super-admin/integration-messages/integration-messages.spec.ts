@@ -479,6 +479,22 @@ describe('IntegrationMessagesComponent (MVP-c3)', () => {
       expect(time.getAttribute('aria-invalid')).toBe('true');
     });
 
+    it('a replay re-reads the search the list came from, never a filter edited since', async () => {
+      service.search.and.returnValue(of(fakePage([])));
+      service.replay.and.returnValue(of(fakeEvent({ status: 'REPLAYED' })));
+      const fixture = setupFixture();
+      await settle(fixture);
+      const c = fixture.componentInstance;
+      c.integrationId.set('applied');
+      c.search();
+      c.integrationId.set('edited, never searched');
+      await c.replay('m1');
+      await settle(fixture);
+      expect(service.search.calls.mostRecent().args[0]).toEqual(
+        jasmine.objectContaining({ integrationId: 'applied' }),
+      );
+    });
+
     it('Clear filters is never held by the draft it clears: the filters reset and the list is read', async () => {
       service.search.and.returnValue(of(fakePage([])));
       const fixture = setupFixture();

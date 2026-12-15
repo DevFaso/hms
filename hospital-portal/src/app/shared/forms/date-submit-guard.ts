@@ -126,7 +126,17 @@ export function commitRegion(button: HTMLElement): HTMLElement | null {
  * field of the region is emptied through the field itself, as if the reader had cleared it.
  */
 export function clearRefusedDates(root: ParentNode | null | undefined): void {
+  // Review of #1674: a refused half of a date-and-time pair empties the whole pair. Its model is
+  // already '' (a pair holds both halves or nothing), so the reset writes no new value and the
+  // other half, typed but never sent, would stay on screen over the cleared filter.
+  const fields = new Set<HTMLInputElement>();
   for (const el of invalidDateInputs(root)) {
+    const pair = el.closest<HTMLElement>('[data-date-time-field]');
+    const halves = pair ? Array.from(pair.querySelectorAll<HTMLInputElement>('input')) : [el];
+    for (const half of halves) fields.add(half);
+  }
+  for (const el of fields) {
+    if (el.value === '') continue;
     el.value = '';
     el.dispatchEvent(new Event('input', { bubbles: true }));
   }

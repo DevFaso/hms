@@ -726,4 +726,48 @@ describe('AdminAssignmentsComponent — date-guarded loaders', () => {
     c.load(0);
     expect(service.list.calls.count()).toBe(before + 2);
   });
+
+  it('review of #1674: a re-read after a change uses the filters the list was read with, never one edited since', () => {
+    const service = jasmine.createSpyObj<AssignmentAdminService>('AssignmentAdminService', [
+      'list',
+    ]);
+    service.list.and.returnValue(
+      of({ content: [], totalElements: 0, totalPages: 0, number: 0 }) as never,
+    );
+    TestBed.configureTestingModule({
+      imports: [AdminAssignmentsComponent, TranslateModule.forRoot()],
+      providers: [
+        { provide: AuthService, useValue: { getUserProfile: () => null, getUserId: () => null } },
+        { provide: AssignmentAdminService, useValue: service },
+        { provide: HospitalService, useValue: { list: () => of([]) } },
+        { provide: RoleService, useValue: { list: () => of([]) } },
+        {
+          provide: RoleContextService,
+          useValue: {
+            isSuperAdmin: () => true,
+            hasAnyActiveRole: () => true,
+            activeHospitalId: 'hosp-a',
+          },
+        },
+        {
+          provide: ToastService,
+          useValue: jasmine.createSpyObj('ToastService', ['success', 'error']),
+        },
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { queryParamMap: convertToParamMap({}) } },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(AdminAssignmentsComponent);
+    fixture.detectChanges();
+    const c = fixture.componentInstance;
+    c.filterSearch.set('alpha');
+    c.applyFilters();
+    c.filterSearch.set('edited, never applied');
+    c.reloadAfterChange(0);
+    expect(service.list.calls.mostRecent().args[2]).toEqual(
+      jasmine.objectContaining({ search: 'alpha' }),
+    );
+  });
 });

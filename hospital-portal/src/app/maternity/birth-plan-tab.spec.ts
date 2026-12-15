@@ -114,6 +114,16 @@ describe('BirthPlanTabComponent', () => {
     c.setFilter('reviewed');
     expect(service.search.calls.count()).toBe(before);
     expect(input.getAttribute('aria-invalid')).toBe('true');
+    // Review of #1674: the refused tab and page do not move; they still name the rows on screen.
+    expect(c.filter()).toBe('all');
+    c.totalPages.set(3);
+    c.next();
+    expect(c.page()).toBe(0);
+    c.page.set(1);
+    c.prev();
+    expect(c.page()).toBe(1);
+    c.page.set(0);
+    expect(service.search.calls.count()).toBe(before);
     c.reloadAfterChange(false);
     expect(service.search.calls.count()).toBe(before + 1);
     type(input, '01/02/2026');

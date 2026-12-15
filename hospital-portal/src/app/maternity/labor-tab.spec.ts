@@ -1592,4 +1592,34 @@ describe('LaborTabComponent newborns (QA D1592)', () => {
     expect(outcomes).toContain('Bébé 2 : Mort-né(e) (sans signe de vie)');
     expect(page.querySelector('[data-testid="delivery-fetal-death-event"]')).not.toBeNull();
   });
+  it('review of #1674: a birth day without its time is refused, by the Save button and by submitDelivery, so the server never records the birth at « now »', async () => {
+    laborSpy.episodes.and.returnValue(of([episode('e1', 'ACTIVE')]));
+    const fixture = TestBed.createComponent(LaborTabComponent);
+    const cmp = fixture.componentInstance;
+    cmp.onPatientChange({ id: 'p1' } as PatientResponse);
+    fixture.detectChanges();
+    cmp.openDeliveryForm();
+    cmp.deliveryForm.deliveryMode = 'SPONTANEOUS_VAGINAL';
+    const settle = async (): Promise<void> => {
+      for (let i = 0; i < 4; i++) {
+        fixture.detectChanges();
+        await fixture.whenStable();
+      }
+    };
+    await settle();
+    const el = fixture.nativeElement as HTMLElement;
+    const day = el.querySelector<HTMLInputElement>('#dl-time')!;
+    const time = el.querySelector<HTMLInputElement>('#dl-time-time')!;
+    day.value = '14/12/2026';
+    day.dispatchEvent(new Event('input'));
+    await settle();
+    expect(cmp.deliveryForm.birthDateTime ?? '').toBe('');
+
+    el.querySelector<HTMLButtonElement>('[data-testid="labor-delivery-submit"]')!.click();
+    expect(laborSpy.recordDelivery).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(time);
+
+    cmp.submitDelivery();
+    expect(laborSpy.recordDelivery).not.toHaveBeenCalled();
+  });
 });

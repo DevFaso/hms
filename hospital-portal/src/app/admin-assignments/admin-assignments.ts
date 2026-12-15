@@ -267,33 +267,44 @@ export class AdminAssignmentsComponent implements OnInit {
    */
   load(page = 0): void {
     if (refuseInvalidDates(this.host?.nativeElement)) return;
+    this.applied = this.currentFilters();
     this.reloadAfterChange(page);
+  }
+
+  /** Review of #1674: the filters the list was read with; a re-read after a change reuses them. */
+  private applied: ReturnType<AdminAssignmentsComponent['currentFilters']> | null = null;
+
+  private currentFilters(): {
+    hospitalId?: string;
+    active?: boolean;
+    search?: string;
+    assignmentCode?: string;
+  } {
+    const active = this.filterActive();
+    return {
+      hospitalId: this.filterHospitalId() || undefined,
+      active: active === '' ? undefined : active === 'true',
+      search: this.filterSearch().trim() || undefined,
+      assignmentCode: this.filterCode().trim() || undefined,
+    };
   }
 
   reloadAfterChange(page = 0): void {
     this.loading.set(true);
     this.loadError.set(false);
-    const active = this.filterActive();
-    this.service
-      .list(page, this.pageSize, {
-        hospitalId: this.filterHospitalId() || undefined,
-        active: active === '' ? undefined : active === 'true',
-        search: this.filterSearch().trim() || undefined,
-        assignmentCode: this.filterCode().trim() || undefined,
-      })
-      .subscribe({
-        next: (res) => {
-          this.rows.set(res.content ?? []);
-          this.page.set(res.number ?? page);
-          this.totalPages.set(res.totalPages ?? 0);
-          this.totalElements.set(res.totalElements ?? 0);
-          this.loading.set(false);
-        },
-        error: () => {
-          this.loading.set(false);
-          this.loadError.set(true);
-        },
-      });
+    this.service.list(page, this.pageSize, this.applied ?? this.currentFilters()).subscribe({
+      next: (res) => {
+        this.rows.set(res.content ?? []);
+        this.page.set(res.number ?? page);
+        this.totalPages.set(res.totalPages ?? 0);
+        this.totalElements.set(res.totalElements ?? 0);
+        this.loading.set(false);
+      },
+      error: () => {
+        this.loading.set(false);
+        this.loadError.set(true);
+      },
+    });
   }
 
   applyFilters(): void {

@@ -218,6 +218,8 @@ export class LabInventoryComponent implements OnInit {
 
   search(): void {
     if (this.loading()) return;
+    // Review of #1674: refused before the applied search and the page move.
+    if (refuseInvalidDates(this.host?.nativeElement)) return;
     this.activeSearch.set(this.searchText.trim());
     this.pageIndex.set(0);
     this.loadItems();
@@ -225,6 +227,7 @@ export class LabInventoryComponent implements OnInit {
 
   goToPage(page: number): void {
     if (this.loading() || page < 0 || page >= this.totalPages()) return;
+    if (refuseInvalidDates(this.host?.nativeElement)) return;
     this.pageIndex.set(page);
     this.loadItems();
   }

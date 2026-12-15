@@ -87,6 +87,8 @@ describe('TimeFieldDirective (QA R101-06)', () => {
     expect(parseTypedTime('7:30 PM')).toBeNull();
     expect(parseTypedTime('09:3')).toBeNull();
     expect(parseTypedTime('09:30:15')).toBeNull();
+    // Review of #1674: a whole-minute time with seconds is that minute in a minute field.
+    expect(parseTypedTime('17:30:00')).toBe('17:30');
     expect(parseTypedTime('09:30:15', true)).toBe('09:30:15');
     expect(parseTypedTime('093015', true)).toBe('09:30:15');
     expect(parseTypedTime('09:30', true)).toBe('09:30');

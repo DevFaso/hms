@@ -157,16 +157,33 @@ export class IntegrationMessagesComponent implements OnInit {
 
   search(): void {
     if (this.datesRefused()) return;
+    this.applied = {
+      integrationId: this.integrationId().trim() || undefined,
+      organizationId: this.organizationId().trim() || undefined,
+      status: this.status() || undefined,
+      // QA D777/D784: the picker gives local wall time; the server keeps UTC.
+      fromDate: this.fromDate() ? toServerDateTime(this.fromDate()) : undefined,
+      toDate: this.toDate() ? toServerDateTime(this.toDate()) : undefined,
+    };
+    this.reloadAfterChange();
+  }
+
+  /** Review of #1674: the search the list was read with; a re-read after a replay reuses it. */
+  private applied: {
+    integrationId?: string;
+    organizationId?: string;
+    status?: IntegrationMessageStatus;
+    fromDate?: string;
+    toDate?: string;
+  } = {};
+
+  /** The page re-read after a replay: the search it was read with, never filters edited since. */
+  private reloadAfterChange(): void {
     this.loading.set(true);
     this.errored.set(false);
     this.service
       .search({
-        integrationId: this.integrationId().trim() || undefined,
-        organizationId: this.organizationId().trim() || undefined,
-        status: this.status() || undefined,
-        // QA D777/D784: the picker gives local wall time; the server keeps UTC.
-        fromDate: this.fromDate() ? toServerDateTime(this.fromDate()) : undefined,
-        toDate: this.toDate() ? toServerDateTime(this.toDate()) : undefined,
+        ...this.applied,
         page: this.pageNumber(),
         size: DEFAULT_PAGE_SIZE,
       })
@@ -320,7 +337,7 @@ export class IntegrationMessagesComponent implements OnInit {
             return next;
           });
           if (purged) {
-            this.search();
+            this.reloadAfterChange();
           }
           return of(null);
         }),
@@ -337,7 +354,7 @@ export class IntegrationMessagesComponent implements OnInit {
         });
         this.toast.success(this.translate.instant('INTEGRATION_MESSAGES.REPLAY_DONE'));
         if (this.detail()?.id === messageId) this.closeDetail();
-        this.search();
+        this.reloadAfterChange();
       });
   }
 

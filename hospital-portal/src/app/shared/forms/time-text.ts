@@ -24,7 +24,9 @@ export function parseTypedTime(text: string, seconds = false): string | null {
   const minutes = Number(m[2]);
   const secs = m[3] === undefined ? null : Number(m[3]);
   if (hours > 23 || minutes > 59 || (secs !== null && secs > 59)) return null;
-  if (secs !== null && !seconds) return null;
+  // Review of #1674: a minute field reads a whole-minute stored time (`17:30:00`, as the API sends a
+  // start time) as `17:30`; other seconds are not a minute time.
+  if (secs !== null && !seconds && secs !== 0) return null;
   const pad = (n: number): string => String(n).padStart(2, '0');
   return `${pad(hours)}:${pad(minutes)}${seconds && secs !== null ? `:${pad(secs)}` : ''}`;
 }

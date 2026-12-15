@@ -136,15 +136,22 @@ describe('UltrasoundTabComponent', () => {
       fixture.detectChanges();
     };
     type(input, '31/02/2026');
+    const shown = c.worklist();
+    expect(shown).not.toBe('pending');
     const before = service.pendingOrders.calls.count();
     c.setWorklist('pending');
     expect(service.pendingOrders.calls.count()).toBe(before);
     expect(input.getAttribute('aria-invalid')).toBe('true');
-    c.reloadAfterChange(false);
-    expect(service.pendingOrders.calls.count()).toBe(before + 1);
-    // A day the field accepts (the scheduled day has a floor): the tab reads.
+    // Review of #1674: the refused tab is not selected; it still names the rows on screen.
+    expect(c.worklist()).toBe(shown);
+    // A day the field accepts (the scheduled day has a floor): the tab moves and reads, and a
+    // re-read after a change reads it again unchecked.
     type(input, '01/02/2030');
     c.setWorklist('pending');
+    expect(c.worklist()).toBe('pending');
+    expect(service.pendingOrders.calls.count()).toBe(before + 1);
+    type(input, '31/02/2026');
+    c.reloadAfterChange(false);
     expect(service.pendingOrders.calls.count()).toBe(before + 2);
   });
 

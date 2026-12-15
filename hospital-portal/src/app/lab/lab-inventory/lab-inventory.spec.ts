@@ -109,6 +109,14 @@ describe('LabInventoryComponent', () => {
     type(input, '31/02/2026');
     component.loadItems();
     httpMock.expectNone((r) => r.url.includes('/lab/inventory/hospital/h-1'));
+    // Review of #1674: a refused search or page changes neither the applied search nor the page.
+    component.searchText = 'pipette';
+    component.search();
+    expect(component.activeSearch()).toBe('');
+    component.totalPages.set(3);
+    component.goToPage(1);
+    expect(component.pageIndex()).toBe(0);
+    httpMock.expectNone((r) => r.url.includes('/lab/inventory/hospital/h-1'));
     expect(input.getAttribute('aria-invalid')).toBe('true');
     component.reloadItemsAfterChange();
     flushItems();

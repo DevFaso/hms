@@ -4,7 +4,7 @@ import { FormsModule, NgModel } from '@angular/forms';
 import { TranslateModule } from '@ngx-translate/core';
 
 import { DateTimeFieldComponent } from './date-time-field.component';
-import { invalidDateInputs } from './date-submit-guard';
+import { clearRefusedDates, invalidDateInputs } from './date-submit-guard';
 
 @Component({
   standalone: true,
@@ -26,6 +26,7 @@ import { invalidDateInputs } from './date-submit-guard';
       #model="ngModel"
     />
     <button type="submit" id="save">Enregistrer</button>
+    <button type="button" id="reset" data-date-guard="clear">Effacer les filtres</button>
   </form>`,
 })
 class HostComponent {
@@ -155,5 +156,34 @@ describe('DateTimeFieldComponent (QA R101-06)', () => {
     await type(time, '25:00');
     expect(invalidDateInputs(fixture.nativeElement)).toEqual([time]);
     expect(fixture.componentInstance.when).toBe('');
+  });
+  it('review of #1674: Save with the time left empty beside a day is refused and focuses the empty time; an empty pair submits', async () => {
+    const form = (fixture.nativeElement as HTMLElement).querySelector('form')!;
+    const submitted = jasmine.createSpy('submit');
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      submitted();
+    });
+    const save = fixture.nativeElement.querySelector('#save') as HTMLButtonElement;
+    save.click();
+    expect(submitted).toHaveBeenCalledTimes(1);
+    await type(day, '14/12/2026');
+    save.click();
+    expect(submitted).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(time);
+  });
+
+  it('review of #1674: the clear button empties both halves of a half-filled pair, though the model was already empty', async () => {
+    await type(day, '14/12/2026');
+    expect(fixture.componentInstance.when).toBe('');
+    clearRefusedDates(fixture.nativeElement);
+    await settle();
+    expect(day.value).toBe('');
+    expect(time.value).toBe('');
+    expect(invalidDateInputs(fixture.nativeElement)).toEqual([]);
+    await type(day, '14/12/2026');
+    (fixture.nativeElement.querySelector('#reset') as HTMLButtonElement).click();
+    await settle();
+    expect(day.value).toBe('');
   });
 });

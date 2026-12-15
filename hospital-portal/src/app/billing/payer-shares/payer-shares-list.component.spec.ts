@@ -151,6 +151,18 @@ describe('PayerSharesListComponent (QA D2706)', () => {
     expect(billing.searchHospitalPayerShares.calls.count()).toBe(before + 1);
   });
 
+  it('review of #1674: a re-read after a settlement uses the filters the list was read with, never one edited since', () => {
+    render(['ROLE_CLAIMS_REVIEWER']);
+    const c = fixture.componentInstance;
+    c.fromDate.set('2026-02-01');
+    c.applyFilters();
+    c.fromDate.set('2026-03-01');
+    c.reloadAfterChange();
+    expect(billing.searchHospitalPayerShares.calls.mostRecent().args[0]).toEqual(
+      jasmine.objectContaining({ fromDate: '2026-02-01' }),
+    );
+  });
+
   it('lists the open and claimed shares with their invoice, patient and payer', () => {
     render(['ROLE_CLAIMS_REVIEWER']);
 

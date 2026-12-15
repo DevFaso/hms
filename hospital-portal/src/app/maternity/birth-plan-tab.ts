@@ -115,18 +115,22 @@ export class BirthPlanTabComponent implements OnInit {
   }
 
   setFilter(filter: BirthPlanFilter): void {
+    // Review of #1674: refused before the selection moves, so it keeps naming the rows shown.
+    if (refuseInvalidDates(this.host?.nativeElement)) return;
     this.filter.set(filter);
     this.page.set(0);
     this.load(false);
   }
 
   onFilterPatientPicked(p: PatientResponse | null): void {
+    if (refuseInvalidDates(this.host?.nativeElement)) return;
     this.filterPatient.set(p);
     this.page.set(0);
     this.load();
   }
 
   prev(): void {
+    if (refuseInvalidDates(this.host?.nativeElement)) return;
     if (this.page() > 0) {
       this.page.update((p) => p - 1);
       this.load(false);
@@ -134,6 +138,7 @@ export class BirthPlanTabComponent implements OnInit {
   }
 
   next(): void {
+    if (refuseInvalidDates(this.host?.nativeElement)) return;
     if (this.page() + 1 < this.totalPages()) {
       this.page.update((p) => p + 1);
       this.load(false);
