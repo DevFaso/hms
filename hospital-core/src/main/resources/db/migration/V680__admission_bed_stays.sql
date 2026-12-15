@@ -13,9 +13,15 @@
 -- stay takes a bed and closes when it leaves it (a move, an
 -- unassignment, the discharge). At most one period is open per stay.
 --
--- BACKFILL: the past has no dated history. Every existing stay that
--- holds or held a bed (bed_id or a typed room) gets one period for its
--- whole length; a stay with neither gets none. No invoice is touched.
+-- BACKFILL, from the dated history that exists:
+--   1. A stay with completed transfer orders (clinical.transfer_orders,
+--      V137) gets its periods from them: the bed it left from the
+--      admission to the first move, then each destination bed from the
+--      time its move was completed to the next one. A newborn moved to a
+--      cot on day 3 is so recorded in that cot from day 3, not from birth.
+--   2. Every other stay that holds or held a bed (bed_id or a typed room)
+--      has no dated history: it gets one period for its whole length.
+-- A stay with neither gets none. No invoice is touched.
 --
 -- Additive; guarded so a re-run adds nothing. Forward-only.
 -- No DO block. V681–V682 are reserved for the same branch and unused.
@@ -50,6 +56,51 @@ CREATE UNIQUE INDEX IF NOT EXISTS uk_bed_stay_open_per_admission
     ON clinical.admission_bed_stays (admission_id)
     WHERE ended_at IS NULL;
 
+-- 1. Stays with completed transfers: one period per bed, dated by the moves.
+INSERT INTO clinical.admission_bed_stays
+    (id, hospital_id, admission_id, bed_id, bed_label, started_at, ended_at, created_at, updated_at)
+WITH stays AS (
+    SELECT a.id, a.hospital_id, a.bed_id,
+           a.admission_date_time AS admitted_at,
+           LEFT(NULLIF(BTRIM(a.room_bed), ''), 100) AS room,
+           a.status IN ('PENDING', 'ACTIVE', 'ON_LEAVE', 'AWAITING_DISCHARGE') AS still_open,
+           GREATEST(a.admission_date_time,
+                    COALESCE(a.actual_discharge_date_time, a.cancelled_at, a.updated_at, a.admission_date_time))
+               AS closed_at,
+           GREATEST(a.admission_date_time, COALESCE(a.updated_at, a.admission_date_time)) AS touched_at
+    FROM public.admissions a
+    WHERE NOT EXISTS (SELECT 1 FROM clinical.admission_bed_stays s WHERE s.admission_id = a.id)
+), moves AS (
+    SELECT t.admission_id, t.from_bed_id, t.to_bed_id, t.completed_at,
+           ROW_NUMBER() OVER w AS seq,
+           LEAD(t.completed_at) OVER w AS next_at
+    FROM clinical.transfer_orders t
+    WHERE t.status = 'COMPLETED' AND t.completed_at IS NOT NULL
+    WINDOW w AS (PARTITION BY t.admission_id ORDER BY t.completed_at, t.id)
+)
+-- The bed the stay lay in before its first move.
+SELECT gen_random_uuid(), s.hospital_id, s.id, m.from_bed_id, NULL,
+       s.admitted_at, m.completed_at, NOW(), NOW()
+FROM moves m
+JOIN stays s ON s.id = m.admission_id
+WHERE m.seq = 1 AND m.from_bed_id IS NOT NULL AND m.completed_at > s.admitted_at
+UNION ALL
+-- Each destination, from its move to the next one; the last one to the end of the stay
+-- (still held when the stay is open and holds a bed).
+SELECT gen_random_uuid(), s.hospital_id, s.id, m.to_bed_id,
+       CASE WHEN m.next_at IS NULL AND s.bed_id = m.to_bed_id THEN s.room END,
+       GREATEST(s.admitted_at, m.completed_at),
+       CASE
+           WHEN m.next_at IS NOT NULL THEN GREATEST(s.admitted_at, m.next_at)
+           WHEN s.still_open AND s.bed_id IS NOT NULL THEN NULL
+           WHEN s.still_open THEN GREATEST(s.admitted_at, m.completed_at, s.touched_at)
+           ELSE GREATEST(s.admitted_at, m.completed_at, s.closed_at)
+       END,
+       NOW(), NOW()
+FROM moves m
+JOIN stays s ON s.id = m.admission_id;
+
+-- 2. Every other stay with a bed or a typed room: one period for its whole length.
 INSERT INTO clinical.admission_bed_stays
     (id, hospital_id, admission_id, bed_id, bed_label, started_at, ended_at, created_at, updated_at)
 SELECT gen_random_uuid(), a.hospital_id, a.id, a.bed_id, LEFT(BTRIM(a.room_bed), 100),

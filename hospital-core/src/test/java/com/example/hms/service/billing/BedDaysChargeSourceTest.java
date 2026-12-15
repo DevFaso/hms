@@ -162,6 +162,32 @@ class BedDaysChargeSourceTest {
     }
 
     @Test
+    @DisplayName("#1672 F3: a cot recorded after the discharge, the same day, is no day in a cot")
+    void aCotRecordedAfterTheDischargeIsNotCharged() {
+        // Discharged on the 14th at 09:00 (a late ADT message); the first cot is recorded at 11:00 that day.
+        periods(period(UUID.randomUUID(), LocalDateTime.of(2026, 12, 14, 11, 0), null));
+
+        assertThat(source.charges(visit)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("#1672 F2: nights are the hospital's midnights, not the server's")
+    void nightsAreCountedOnTheHospitalsCalendar() {
+        // The hospital's clock is one hour ahead of the server's. At the hospital the baby lies in a cot from
+        // the 13th at 00:30 to the 14th at 01:30: one night. On the server's clock that is the 12th at 23:30 to
+        // the 14th at 00:30: two of its midnights.
+        java.time.ZoneOffset server = java.time.ZoneId.systemDefault().getRules().getOffset(ADMITTED);
+        java.time.ZoneId hospitalZone = java.time.ZoneOffset.ofTotalSeconds(server.getTotalSeconds() + 3600);
+        hospital.setTimeZone(hospitalZone.getId());
+        LocalDateTime from = com.example.hms.utility.HospitalTime.toServer(LocalDateTime.of(2026, 12, 13, 0, 30), hospitalZone);
+        LocalDateTime to = com.example.hms.utility.HospitalTime.toServer(LocalDateTime.of(2026, 12, 14, 1, 30), hospitalZone);
+        assertThat(from.toLocalDate()).as("the server's date differs").isEqualTo(java.time.LocalDate.of(2026, 12, 12));
+        periods(period(UUID.randomUUID(), from, to));
+
+        assertThat(billedDays()).containsExactly(1);
+    }
+
+    @Test
     @DisplayName("R101-04: a bed held for some hours without a night is one day")
     void aBedHeldWithoutANightIsOneDay() {
         periods(period(UUID.randomUUID(), LocalDateTime.of(2026, 12, 13, 9, 0), LocalDateTime.of(2026, 12, 13, 15, 0)));

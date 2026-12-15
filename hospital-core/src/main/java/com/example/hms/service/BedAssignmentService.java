@@ -274,7 +274,8 @@ public class BedAssignmentService {
     /**
      * QA R101-04: a stay with no structured bed whose room is typed as free text (a hospital with no
      * bed plan) holds that room from {@code since} (the admission's own time when it is created with
-     * one; null means now), and stops holding it when the text is cleared. A stay in a structured bed
+     * one; null means now), stops holding it when the text is cleared, and changes rooms when another
+     * room is typed. A stay in a structured bed
      * is recorded by the assignment itself. The caller has saved the admission.
      */
     @Transactional
@@ -293,9 +294,27 @@ public class BedAssignmentService {
             }
             return;
         }
-        if (open.isEmpty() && BED_HOLDING_STATUSES.contains(admission.getStatus())) {
-            openBedStay(admission, null, typed, since != null ? since : now);
+        if (!BED_HOLDING_STATUSES.contains(admission.getStatus())) {
+            return;
         }
+        if (open.isEmpty()) {
+            openBedStay(admission, null, typed, since != null ? since : now);
+            return;
+        }
+        // Review of #1672: another room typed. The old room ends and the new one begins at the same time.
+        if (open.get().getBedId() == null && !sameRoom(open.get().getBedLabel(), typed)) {
+            closeBedStay(admission, now);
+            openBedStay(admission, null, typed, now);
+        }
+    }
+
+    /** Two typed rooms are one when they differ only by case or by the spaces around or inside them. */
+    private static boolean sameRoom(String held, String typed) {
+        return roomKey(held).equals(roomKey(typed));
+    }
+
+    private static String roomKey(String room) {
+        return room == null ? "" : room.strip().replaceAll("\\s+", " ").toLowerCase(java.util.Locale.ROOT);
     }
 
     private void openBedStay(Admission admission, Bed bed, String label, LocalDateTime at) {

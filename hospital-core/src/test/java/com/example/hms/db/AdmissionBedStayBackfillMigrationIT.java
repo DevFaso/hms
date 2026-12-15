@@ -1,0 +1,210 @@
+package com.example.hms.db;
+
+import liquibase.Liquibase;
+import liquibase.database.Database;
+import liquibase.database.DatabaseFactory;
+import liquibase.database.jvm.JdbcConnection;
+import liquibase.resource.ClassLoaderResourceAccessor;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * QA R101-04, review of #1672 (F1): V680's backfill on a real PostgreSQL. A stay that already holds
+ * a bed when the migration runs has no dated bed history, except the transfer orders completed on
+ * it. The backfill reads them, so a newborn moved to a cot on day 3 is recorded in that cot from
+ * day 3 and is not billed the two nights spent with the mother; only a stay with no such history
+ * gets one period for its whole length.
+ */
+@Testcontainers
+class AdmissionBedStayBackfillMigrationIT {
+
+    @Container
+    @SuppressWarnings("resource")
+    private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine")
+        .withDatabaseName("hms_v680")
+        .withUsername("hms_test_user")
+        .withPassword("hms_test_pass");
+
+    private static final String V680 = "db/migration/V680__admission_bed_stays.sql";
+    private static final String HOSPITAL = "bbbbbbbb-0000-0000-0000-000000000001";
+    private static final String PATIENT = "cccccccc-0000-0000-0000-000000000001";
+    private static final String STAFF = "dddddddd-0000-0000-0000-000000000001";
+
+    private static final String ADMITTED = "2026-12-10 08:00:00";
+    private static final String DAY_3 = "2026-12-12 09:00:00";
+    private static final String DAY_4 = "2026-12-13 10:00:00";
+    private static final String DISCHARGED = "2026-12-14 09:00:00";
+
+    @BeforeAll
+    static void migrate() throws Exception {
+        try (Connection conn = newConnection()) {
+            Database database = DatabaseFactory.getInstance()
+                .findCorrectDatabaseImplementation(new JdbcConnection(conn));
+            try (Liquibase liquibase = new Liquibase("db/migration/changelog.xml",
+                    new ClassLoaderResourceAccessor(), database)) {
+                liquibase.update("");
+            }
+        }
+    }
+
+    @BeforeEach
+    void noRows() throws Exception {
+        try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {
+            stmt.execute("SET session_replication_role = replica");
+            stmt.execute("DELETE FROM clinical.admission_bed_stays");
+            stmt.execute("DELETE FROM clinical.transfer_orders");
+            stmt.execute("DELETE FROM public.admissions");
+            stmt.execute("SET session_replication_role = origin");
+        }
+    }
+
+    @Test
+    void aNewbornMovedToACotOnDayThreeIsInThatCotFromDayThree() throws Exception {
+        try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {
+            // With the mother (no bed) until the transfer completed on day 3; still in the cot.
+            plantAdmission(stmt, 1, "NEWBORN", "ACTIVE", bed(1), null);
+            plantTransfer(stmt, 1, 1, null, bed(1), "COMPLETED", DAY_3);
+
+            runV680(stmt);
+
+            assertThat(periods(stmt, 1)).containsExactly(bed(1) + " 2026-12-12 09:00:00 -> null");
+        }
+    }
+
+    @Test
+    void eachBedOfAStayThatMovedIsDatedByItsMoves() throws Exception {
+        try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {
+            // Bed 1 from the admission, bed 2 from day 3, bed 3 from day 4, discharged.
+            plantAdmission(stmt, 1, "NEWBORN", "DISCHARGED", bed(3), DISCHARGED);
+            plantTransfer(stmt, 1, 1, bed(1), bed(2), "COMPLETED", DAY_3);
+            plantTransfer(stmt, 2, 1, bed(2), bed(3), "COMPLETED", DAY_4);
+            // An order that was cancelled moved nobody.
+            plantTransfer(stmt, 3, 1, bed(3), bed(4), "CANCELLED", null);
+
+            runV680(stmt);
+
+            assertThat(periods(stmt, 1)).containsExactly(
+                bed(1) + " 2026-12-10 08:00:00 -> 2026-12-12 09:00:00",
+                bed(2) + " 2026-12-12 09:00:00 -> 2026-12-13 10:00:00",
+                bed(3) + " 2026-12-13 10:00:00 -> 2026-12-14 09:00:00");
+        }
+    }
+
+    @Test
+    void aStayWithNoTransferKeepsTheWholeStayFallback_andOneWithNoBedGetsNothing() throws Exception {
+        try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {
+            plantAdmission(stmt, 1, "EMERGENCY", "ACTIVE", bed(1), null);
+            plantAdmission(stmt, 2, "EMERGENCY", "DISCHARGED", bed(2), DISCHARGED);
+            plantAdmission(stmt, 3, "NEWBORN", "ACTIVE", null, null);
+
+            runV680(stmt);
+
+            assertThat(periods(stmt, 1)).containsExactly(bed(1) + " 2026-12-10 08:00:00 -> null");
+            assertThat(periods(stmt, 2)).containsExactly(bed(2) + " 2026-12-10 08:00:00 -> 2026-12-14 09:00:00");
+            assertThat(periods(stmt, 3)).isEmpty();
+        }
+    }
+
+    @Test
+    void aSecondRunAddsNothing() throws Exception {
+        try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {
+            plantAdmission(stmt, 1, "NEWBORN", "ACTIVE", bed(1), null);
+            plantTransfer(stmt, 1, 1, null, bed(1), "COMPLETED", DAY_3);
+            plantAdmission(stmt, 2, "EMERGENCY", "ACTIVE", bed(2), null);
+
+            runV680(stmt);
+            runV680(stmt);
+
+            assertThat(periods(stmt, 1)).hasSize(1);
+            assertThat(periods(stmt, 2)).hasSize(1);
+        }
+    }
+
+    private static String id(int n, String prefix) {
+        return prefix + prefix + "-0000-0000-0000-" + String.format("%012d", n);
+    }
+
+    private static String bed(int n) {
+        return id(n, "bed0");
+    }
+
+    private static String quoted(String value) {
+        return value == null ? "NULL" : "'" + value + "'";
+    }
+
+    private static void replica(Statement stmt, String sql) throws SQLException {
+        stmt.execute("SET session_replication_role = replica");
+        try {
+            stmt.executeUpdate(sql);
+        } finally {
+            stmt.execute("SET session_replication_role = origin");
+        }
+    }
+
+    /** One patient per stay: a patient has one open admission at a time. */
+    private static void plantAdmission(Statement stmt, int n, String type, String status, String bedId,
+                                       String dischargedAt) throws SQLException {
+        replica(stmt, "INSERT INTO public.admissions (id, patient_id, hospital_id, admitting_provider_id, "
+            + "admission_date_time, chief_complaint, acuity_level, admission_type, status, bed_id, "
+            + "actual_discharge_date_time, created_at, updated_at) VALUES ('" + id(n, "aaaa") + "', '" + id(n, "cccc")
+            + "', '" + HOSPITAL + "', '" + STAFF + "', '" + ADMITTED + "', 'test', 'LEVEL_3_MAJOR', '" + type + "', '"
+            + status + "', " + quoted(bedId) + ", " + quoted(dischargedAt) + ", now(), now())");
+    }
+
+    private static void plantTransfer(Statement stmt, int n, int admission, String fromBed, String toBed,
+                                      String status, String completedAt) throws SQLException {
+        replica(stmt, "INSERT INTO clinical.transfer_orders (id, hospital_id, admission_id, patient_id, from_bed_id, "
+            + "to_bed_id, to_ward_id, transfer_type, status, reason, requested_at, completed_at, created_at, "
+            + "updated_at) VALUES ('" + id(n, "7777") + "', '" + HOSPITAL + "', '" + id(admission, "aaaa") + "', '"
+            + PATIENT + "', " + quoted(fromBed) + ", '" + toBed + "', '" + id(1, "3333") + "', 'BED_TO_BED', '"
+            + status + "', 'test', '" + ADMITTED + "', " + quoted(completedAt) + ", now(), now())");
+    }
+
+    /** The stay's periods, oldest first, as "bed start -> end". */
+    private static List<String> periods(Statement stmt, int admission) throws SQLException {
+        List<String> rows = new ArrayList<>();
+        try (ResultSet rs = stmt.executeQuery("SELECT bed_id, to_char(started_at, 'YYYY-MM-DD HH24:MI:SS'), "
+                + "to_char(ended_at, 'YYYY-MM-DD HH24:MI:SS') FROM clinical.admission_bed_stays "
+                + "WHERE admission_id = '" + id(admission, "aaaa") + "' ORDER BY started_at")) {
+            while (rs.next()) {
+                rows.add(rs.getString(1) + " " + rs.getString(2) + " -> " + rs.getString(3));
+            }
+        }
+        return rows;
+    }
+
+    private static void runV680(Statement stmt) throws Exception {
+        String sql;
+        try (InputStream in = AdmissionBedStayBackfillMigrationIT.class.getClassLoader().getResourceAsStream(V680)) {
+            assertThat(in).as(V680).isNotNull();
+            sql = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        // The planted rows name no real hospital, patient or bed, so the keys are off.
+        stmt.execute("SET session_replication_role = replica");
+        try {
+            stmt.execute(sql);
+        } finally {
+            stmt.execute("SET session_replication_role = origin");
+        }
+    }
+
+    private static Connection newConnection() throws SQLException {
+        return DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+    }
+}

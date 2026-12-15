@@ -670,6 +670,7 @@ class BedAssignmentServiceTest {
     private com.example.hms.model.AdmissionBedStay openPeriod(Bed bed) {
         com.example.hms.model.AdmissionBedStay open = com.example.hms.model.AdmissionBedStay.builder()
             .admissionId(admission.getId()).hospitalId(hospitalId).bedId(bed != null ? bed.getId() : null)
+            .bedLabel(bed == null && admission.getRoomBed() != null ? admission.getRoomBed().strip() : null)
             .startedAt(java.time.LocalDateTime.now().minusDays(1)).build();
         when(bedStayRepository.findFirstByAdmissionIdAndEndedAtIsNull(admission.getId())).thenReturn(Optional.of(open));
         return open;
@@ -768,6 +769,31 @@ class BedAssignmentServiceTest {
         com.example.hms.model.AdmissionBedStay typed = openPeriod(null);
         service.releaseBed(admission);
         assertThat(typed.getEndedAt()).isNotNull();
+    }
+
+    @Test
+    void review1672F4_anotherTypedRoomEndsTheOldOneAndOpensTheNewAtTheSameTime() {
+        admission.setRoomBed("Salle 2");
+        com.example.hms.model.AdmissionBedStay roomTwo = openPeriod(null);
+
+        // The same room, typed with other case and spaces: nothing moves.
+        admission.setRoomBed("  salle   2 ");
+        service.followTypedRoom(admission, null);
+        assertThat(roomTwo.getEndedAt()).isNull();
+        verify(bedStayRepository, never()).save(any());
+
+        admission.setRoomBed("Salle 3");
+        service.followTypedRoom(admission, null);
+
+        assertThat(roomTwo.getEndedAt()).isNotNull();
+        verify(bedStayRepository).saveAndFlush(roomTwo);
+        org.mockito.ArgumentCaptor<com.example.hms.model.AdmissionBedStay> opened =
+            org.mockito.ArgumentCaptor.forClass(com.example.hms.model.AdmissionBedStay.class);
+        verify(bedStayRepository).save(opened.capture());
+        assertThat(opened.getValue().getBedId()).isNull();
+        assertThat(opened.getValue().getBedLabel()).isEqualTo("Salle 3");
+        assertThat(opened.getValue().getStartedAt()).isEqualTo(roomTwo.getEndedAt());
+        assertThat(opened.getValue().getEndedAt()).isNull();
     }
 
     @Test

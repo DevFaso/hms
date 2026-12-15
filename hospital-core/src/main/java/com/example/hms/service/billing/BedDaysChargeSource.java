@@ -10,10 +10,13 @@ import com.example.hms.repository.AdmissionBedStayRepository;
 import com.example.hms.repository.AdmissionRepository;
 import com.example.hms.service.clinicalrules.ClinicalRuleSetKey;
 import com.example.hms.service.clinicalrules.ProvisionalRule;
+import com.example.hms.utility.HospitalTime;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
@@ -75,7 +78,8 @@ public class BedDaysChargeSource implements VisitChargeSource {
         // QA R101-04: a newborn is billed the nights in a cot of their own, none without one; every other
         // stay the nights of the stay, as before, bed recorded or not.
         boolean newborn = admission.getAdmissionType() == com.example.hms.enums.AdmissionType.NEWBORN;
-        int days = newborn ? cotDays(admission, in, out) : (int) Math.max(1, ChronoUnit.DAYS.between(in, out));
+        int days = newborn ? cotDays(admission, stayEnd(admission, visit))
+            : (int) Math.max(1, ChronoUnit.DAYS.between(in, out));
         if (days == 0) {
             return List.of();
         }
@@ -105,41 +109,65 @@ public class BedDaysChargeSource implements VisitChargeSource {
     }
 
     /**
-     * The days a newborn held a cot of their own between the admission day and the last day: the
-     * nights of every period in a structured bed, each counted once (a move between two cots on one
-     * day is one night), and one day when a cot was held without a night in it. Zero when the baby
-     * never held one. A period still open runs to the end of the stay.
+     * The days a newborn held a cot of their own during the stay: the nights of every period in a
+     * structured bed, each counted once (a move between two cots on one day is one night), and one
+     * day when a cot was held without a night in it. Zero when the baby never held one. A period
+     * still open runs to the end of the stay.
+     *
+     * <p>Review of #1672: a period counts only where it overlaps the stay, by the clock and not by
+     * the date (a cot recorded after the discharge, the same day, is not a day in a cot), and a
+     * night is a midnight of the hospital's calendar, not of the server's.
      */
-    private int cotDays(Admission admission, LocalDate in, LocalDate out) {
-        LocalDate last = out.isBefore(in) ? in : out;
+    private int cotDays(Admission admission, LocalDateTime stayEnd) {
+        LocalDateTime stayStart = admission.getAdmissionDateTime();
+        ZoneId hospitalZone = HospitalTime.zoneOf(admission.getHospital());
         java.util.Set<LocalDate> nights = new java.util.HashSet<>();
-        boolean heldABed = false;
+        boolean heldACot = false;
         for (AdmissionBedStay period : bedStayRepository.findByAdmissionIdAndHospitalIdOrderByStartedAtAsc(
                 admission.getId(), admission.getHospital().getId())) {
             // A newborn's own bed is a cot assigned; a typed room is the mother's.
             if (period.getStartedAt() == null || period.getBedId() == null) {
                 continue;
             }
-            LocalDate from = period.getStartedAt().toLocalDate();
-            LocalDate to = period.getEndedAt() != null ? period.getEndedAt().toLocalDate() : last;
-            if (from.isBefore(in)) {
-                from = in;
+            LocalDateTime from = period.getStartedAt().isBefore(stayStart) ? stayStart : period.getStartedAt();
+            LocalDateTime to = period.getEndedAt() != null ? period.getEndedAt() : stayEnd;
+            if (to != null && stayEnd != null && to.isAfter(stayEnd)) {
+                to = stayEnd;
             }
-            if (to.isAfter(last)) {
-                to = last;
-            }
-            if (to.isBefore(from)) {
+            if (to == null) {
+                // No end of stay is known at all: the cot is held, no night can be counted.
+                heldACot = true;
                 continue;
             }
-            heldABed = true;
-            for (LocalDate night = from; night.isBefore(to); night = night.plusDays(1)) {
+            if (!overlaps(from, to)) {
+                continue;
+            }
+            heldACot = true;
+            LocalDate last = hospitalDay(to, hospitalZone);
+            for (LocalDate night = hospitalDay(from, hospitalZone); night.isBefore(last); night = night.plusDays(1)) {
                 nights.add(night);
             }
         }
-        if (!heldABed) {
+        if (!heldACot) {
             return 0;
         }
         return Math.max(1, nights.size());
+    }
+
+    /** Whether the cot was held for some time inside the stay: a period that ends where it begins is none. */
+    private static boolean overlaps(LocalDateTime from, LocalDateTime to) {
+        return from.isBefore(to);
+    }
+
+    /** The calendar day, at the hospital, of a time the server stored on its own clock. */
+    private static LocalDate hospitalDay(LocalDateTime serverTime, ZoneId hospitalZone) {
+        return HospitalTime.at(serverTime, hospitalZone).toLocalDate();
+    }
+
+    /** When the stay ended: its recorded discharge, else the checkout; null when neither is known. */
+    private static LocalDateTime stayEnd(Admission admission, Visit visit) {
+        return admission.getActualDischargeDateTime() != null
+            ? admission.getActualDischargeDateTime() : visit.checkedOutAt();
     }
 
     /** Whether the stay lasted under 24 hours, from the admission to the discharge (else to the checkout). */
