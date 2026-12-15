@@ -2,13 +2,14 @@ import { canonicalRoute } from './pipes/medication-route.pipe';
 
 /**
  * QA R101-02: how a product's form is given, where its name says so plainly.
- * Mirrors `OrderedRoute.FormFamily` on the server (the words and the routes),
- * which raises the critical alert; `RouteFormPortalMirrorTest` keeps the two
- * equal. Here it only picks the route offered first and shows the warning
+ * Mirrors `OrderedRoute.FormFamily` on the server (the words, the qualifiers
+ * and the routes), which raises the critical alert; `RouteFormPortalMirrorTest`
+ * keeps the two equal. Here it only picks the route offered first and shows the warning
  * before the save.
  */
 export type FormFamily = 'SWALLOWED' | 'INJECTED' | 'RECTAL';
 
+/** The words that name the family's kind of product (a tablet, an ampoule, a suppository). */
 export const FORM_FAMILY_WORDS: Readonly<Record<FormFamily, readonly string[]>> = {
   SWALLOWED: [
     'tablet',
@@ -20,11 +21,36 @@ export const FORM_FAMILY_WORDS: Readonly<Record<FormFamily, readonly string[]>> 
     'sirop',
     'jarabe',
     'sachet',
-    'buvable',
   ],
-  INJECTED: ['inject', 'inyec', 'perfus', 'infus', 'ampoule', 'ampule'],
+  INJECTED: ['ampoule', 'ampule'],
   RECTAL: ['suppos', 'suposit'],
 };
+
+/** The words that state the family's route outright; they win over the kind of product. */
+export const FORM_FAMILY_QUALIFIERS: Readonly<Record<FormFamily, readonly string[]>> = {
+  SWALLOWED: ['oral', 'buvable'],
+  INJECTED: ['inject', 'inyec', 'perfus', 'infus'],
+  RECTAL: ['rectal'],
+};
+
+/**
+ * Words that say the form is given by a route no family covers (inhaled,
+ * vaginal, in the eye, the nose or the ear, on the skin): a form that carries
+ * one is not judged, whatever else it says.
+ */
+export const OTHER_ROUTE_QUALIFIERS: readonly string[] = [
+  'inhal',
+  'nebul',
+  'vagin',
+  'ophtalm',
+  'ophthalm',
+  'oftalm',
+  'nasal',
+  'auricul',
+  'cutan',
+  'topi',
+  'derm',
+];
 
 export const FORM_FAMILY_ROUTES: Readonly<Record<FormFamily, readonly string[]>> = {
   SWALLOWED: ['PO', 'SL'],
@@ -43,16 +69,25 @@ function fold(form: string): string {
 }
 
 /**
- * The family a catalogue form plainly names, or null: a form that names none
- * (a cream, drops) or more than one (« ampoule buvable ») is not judged.
+ * The family a catalogue form plainly names, or null. What the form says about
+ * its route wins over the kind of product: a route outside the families
+ * (« capsule for inhalation ») is not judged, and a stated route decides
+ * (« ampoule buvable » is taken by mouth). With no such word the kind of
+ * product decides. A form that names no family (a cream, drops), or two at the
+ * same level, is not judged.
  */
 export function formFamilyOf(form: string | null | undefined): FormFamily | null {
   if (!form?.trim()) return null;
   const folded = fold(form);
-  const found = FAMILIES.filter((family) =>
+  if (OTHER_ROUTE_QUALIFIERS.some((word) => folded.includes(word))) return null;
+  const stated = FAMILIES.filter((family) =>
+    FORM_FAMILY_QUALIFIERS[family].some((word) => folded.includes(word)),
+  );
+  if (stated.length > 0) return stated.length === 1 ? stated[0] : null;
+  const named = FAMILIES.filter((family) =>
     FORM_FAMILY_WORDS[family].some((word) => folded.includes(word)),
   );
-  return found.length === 1 ? found[0] : null;
+  return named.length === 1 ? named[0] : null;
 }
 
 /** The route codes this form is given by, or null when the form is not judged. */

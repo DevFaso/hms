@@ -20,12 +20,12 @@ public interface LaborPartographEntryRepository extends JpaRepository<LaborParto
     List<Object[]> latestObservations(@Param("episodeIds") List<UUID> episodeIds);
 
     /**
-     * QA R101-03: when full dilatation (10 cm) was first observed in the episode, the start of the second stage;
-     * null when it never was.
+     * QA R101-03: when full dilatation (10 cm) was first observed on the episodes of one labour (the episode
+     * and those it continues), the start of the second stage; null when it never was.
      */
     @Query("select min(e.observationTime) from LaborPartographEntry e "
-        + "where e.episode.id = :episodeId and e.cervicalDilationCm >= 10")
-    java.time.LocalDateTime fullDilationFirstObservedAt(@Param("episodeId") UUID episodeId);
+        + "where e.episode.id in :episodeIds and e.cervicalDilationCm >= 10")
+    java.time.LocalDateTime fullDilationFirstObservedAtIn(@Param("episodeIds") java.util.Collection<UUID> episodeIds);
 
     /** QA D605: the latest charted entry of an episode, to tell whether an urgent alert still stands. */
     java.util.Optional<LaborPartographEntry> findFirstByEpisode_IdOrderByObservationTimeDesc(UUID episodeId);

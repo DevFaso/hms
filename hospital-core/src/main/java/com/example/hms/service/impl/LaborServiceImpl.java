@@ -1011,7 +1011,8 @@ public class LaborServiceImpl implements LaborService {
         anchorActivePhase(episode, entry);
         evaluateFetalCondition(entry);
         evaluateLaborProgress(episode, entry);
-        LocalDateTime fullDilationAt = fullDilationAt(episode, entry);
+        LocalDateTime chartedFullDilationAt = chartedFullDilationAt(episode);
+        LocalDateTime fullDilationAt = fullDilationAt(chartedFullDilationAt, entry);
         evaluateSecondStage(episode, entry, fullDilationAt);
         evaluateMaternalCondition(entry);
 
@@ -1019,6 +1020,9 @@ public class LaborServiceImpl implements LaborService {
         maternityVitalCharting.chartLaborPartographEntry(saved);
         publishUrgentAlerts(saved.getAlerts(), episode, documentedBy,
             com.example.hms.service.maternity.ObstetricAlertEscalationService.SOURCE_PARTOGRAPH, saved.getId());
+        if (fullDilationAt != null && !fullDilationAt.equals(chartedFullDilationAt)) {
+            reassessSecondStageAfterEarlierStart(episode, saved, fullDilationAt, documentedBy);
+        }
         return laborMapper.toEntryResponse(saved, episode.getActivePhaseStartAt(), fullDilationAt);
     }
 
@@ -1027,11 +1031,14 @@ public class LaborServiceImpl implements LaborService {
     public List<PartographEntryResponseDTO> getEntries(UUID patientId, UUID episodeId, UUID hospitalId) {
         LaborEpisode episode = loadEpisodeForRead(patientId, episodeId, hospitalId);
         List<LaborPartographEntry> entries = entryRepository.findByEpisode_IdOrderByObservationTimeAsc(episode.getId());
-        // QA R101-03: the second stage starts at the first observation of full dilatation.
-        LocalDateTime fullDilationAt = entries.stream()
+        // QA R101-03: the second stage starts at the first observation of full dilatation, in this episode or
+        // in the episode this one continues (a labour handed over at 10 cm keeps its clock).
+        LocalDateTime ownFullDilationAt = entries.stream()
             .filter(entry -> entry.getCervicalDilationCm() != null && entry.getObservationTime() != null
                 && entry.getCervicalDilationCm() >= com.example.hms.service.maternity.LaborAlertArgs.FULL_DILATION_CM)
             .map(LaborPartographEntry::getObservationTime).min(java.util.Comparator.naturalOrder()).orElse(null);
+        LocalDateTime fullDilationAt = episode.getTransferredFrom() == null
+            ? ownFullDilationAt : earlier(ownFullDilationAt, chartedFullDilationAt(episode));
         return entries.stream()
             .map(entry -> laborMapper.toEntryResponse(entry, episode.getActivePhaseStartAt(), fullDilationAt))
             .toList();
@@ -1556,18 +1563,67 @@ public class LaborServiceImpl implements LaborService {
     }
 
     /**
-     * QA R101-03: when full dilatation was first observed in this episode, this entry included: the start of
-     * the second stage. Null while 10 cm was never recorded.
+     * QA R101-03: when full dilatation was first charted in this labour: on this episode or on any episode it
+     * continues (a transfer, an arrival without handover). The receiving team's clock is the labour's, not
+     * the one that would start again at her arrival. Null while 10 cm was never recorded.
      */
-    private LocalDateTime fullDilationAt(LaborEpisode episode, LaborPartographEntry entry) {
-        LocalDateTime stored = episode.getId() == null ? null : entryRepository.fullDilationFirstObservedAt(episode.getId());
+    private LocalDateTime chartedFullDilationAt(LaborEpisode episode) {
+        List<UUID> chain = labourChain(episode);
+        return chain.isEmpty() ? null : entryRepository.fullDilationFirstObservedAtIn(chain);
+    }
+
+    /** The start of the second stage once this entry is charted: the earlier of what was charted and this entry. */
+    private static LocalDateTime fullDilationAt(LocalDateTime charted, LaborPartographEntry entry) {
         Integer dilation = entry.getCervicalDilationCm();
         boolean full = dilation != null && entry.getObservationTime() != null
             && dilation >= com.example.hms.service.maternity.LaborAlertArgs.FULL_DILATION_CM;
-        if (full && (stored == null || entry.getObservationTime().isBefore(stored))) {
-            return entry.getObservationTime();
+        return full ? earlier(charted, entry.getObservationTime()) : charted;
+    }
+
+    private static LocalDateTime earlier(LocalDateTime first, LocalDateTime second) {
+        if (first == null) {
+            return second;
         }
-        return stored;
+        return second == null || first.isBefore(second) ? first : second;
+    }
+
+    /**
+     * QA R101-03: an observation of 10 cm charted late moves the start of the second stage earlier, after the
+     * observations that followed it were judged against a later start, or against none. The latest observation
+     * of the episode is judged again with the new start, and raises the alert it would have raised; one that
+     * already carries it is left alone, so the team is called once.
+     */
+    private void reassessSecondStageAfterEarlierStart(LaborEpisode episode, LaborPartographEntry charted,
+                                                      LocalDateTime fullDilationAt, User documentedBy) {
+        if (episode.getId() == null || charted.getObservationTime() == null) {
+            return;
+        }
+        LaborPartographEntry latest = entryRepository.findFirstByEpisode_IdOrderByObservationTimeDesc(episode.getId())
+            .orElse(null);
+        if (latest == null || latest.getObservationTime() == null
+            || java.util.Objects.equals(latest.getId(), charted.getId())
+            || !latest.getObservationTime().isAfter(charted.getObservationTime())
+            || carriesSecondStageAlert(latest)) {
+            return;
+        }
+        evaluateSecondStage(episode, latest, fullDilationAt);
+        List<com.example.hms.model.labor.LaborAlert> raised = latest.getAlerts() == null ? List.of()
+            : latest.getAlerts().stream().filter(LaborServiceImpl::isSecondStageAlert).toList();
+        if (raised.isEmpty()) {
+            return;
+        }
+        // The row is managed in this transaction: its alerts (an element collection) are written at the commit.
+        publishUrgentAlerts(raised, episode, documentedBy,
+            com.example.hms.service.maternity.ObstetricAlertEscalationService.SOURCE_PARTOGRAPH, latest.getId());
+    }
+
+    private static boolean carriesSecondStageAlert(LaborPartographEntry entry) {
+        return entry.getAlerts() != null && entry.getAlerts().stream().anyMatch(LaborServiceImpl::isSecondStageAlert);
+    }
+
+    private static boolean isSecondStageAlert(com.example.hms.model.labor.LaborAlert alert) {
+        return alert != null && alert.getCode() != null
+            && alert.getCode().startsWith(com.example.hms.service.maternity.LaborAlertArgs.SECOND_STAGE_CODE_PREFIX);
     }
 
     /**

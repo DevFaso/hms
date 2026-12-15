@@ -36,6 +36,12 @@ class RouteFormConsistencyRuleTest {
         "PO, SUPPOSITORY",
         "IV, Suppositoire",
         "PO, Solución inyectable",
+        // What the form says about its route wins over the kind of product.
+        "IV, Ampoule buvable",
+        "PO, Comprimé pour solution injectable",
+        "PO, Poudre pour solution injectable",
+        "IV, Solution buvable",
+        "PO, Capsule rectale",
     })
     void aRouteTheFormCannotBeGivenByIsCritical(String route, String form) {
         List<CdsCard> cards = rule.evaluate(order("Morphine 10 mg/mL", route, form));
@@ -62,6 +68,20 @@ class RouteFormConsistencyRuleTest {
         "IV, SUSPENSION",
         "PO, DROPS",
         "PO, Ampoule buvable",
+        "IV, Comprimé pour solution injectable",
+        "PR, Capsule rectale",
+        // Not judged: the form states a route no family covers (review of #1671).
+        "INH, Capsule for inhalation",
+        "PO, Capsule for inhalation",
+        "INH, Gélule pour inhalation",
+        "PO, INHALER",
+        "PV, Comprimé vaginal",
+        "PO, Vaginal tablet",
+        "PO, Capsule ophtalmique",
+        "PO, Ophthalmic ampoule",
+        "IV, Comprimé pour solution cutanée",
+        // Not judged: two stated routes.
+        "PO, Solution injectable ou buvable",
         // Not judged: nothing to compare.
         "PO, none",
         "none, INJECTION",
@@ -96,6 +116,43 @@ class RouteFormConsistencyRuleTest {
             .extracting(CdsCard::indicator).containsExactly(CdsCard.Indicator.CRITICAL);
         assertThat(engine.evaluateProposedPrescription(patient, hospitalId, "Morphine 10 mg/mL", null, "10 mg",
             morphine, null, "IV")).isEmpty();
+    }
+
+    /**
+     * Review of #1671: a typed name that matches a tablet and an injection links neither; the item the dose
+     * rules keep (the strictest) is not the ordered product, and its form raises no route card.
+     */
+    @Test
+    void aFormOfOneOfSeveralProductsATypedNameMatchesIsNotJudged() {
+        CdsRuleEngine engine = new CdsRuleEngine(List.of(rule),
+            org.mockito.Mockito.mock(com.example.hms.repository.PrescriptionRepository.class),
+            org.mockito.Mockito.mock(com.example.hms.repository.MedicationCatalogItemRepository.class),
+            org.mockito.Mockito.mock(com.example.hms.repository.PatientVitalSignRepository.class));
+        com.example.hms.model.Patient patient = new com.example.hms.model.Patient();
+        patient.setId(UUID.randomUUID());
+        com.example.hms.model.medication.MedicationCatalogItem injection =
+            new com.example.hms.model.medication.MedicationCatalogItem();
+        injection.setNameFr("Paracétamol");
+        injection.setGenericName("Paracetamol");
+        injection.setForm("INJECTION");
+        CdsRuleEngine.ProposedOrder linked = new CdsRuleEngine.ProposedOrder("Paracétamol", null, "500 mg", null,
+            injection, null, null, "PO", "INJECTION", false, false);
+        CdsRuleEngine.ProposedOrder oneOfSeveral = new CdsRuleEngine.ProposedOrder("Paracétamol", null, "500 mg", null,
+            injection, null, null, "PO", "INJECTION", false, true);
+
+        assertThat(engine.evaluateProposedPrescription(patient, UUID.randomUUID(), linked)).hasSize(1);
+        assertThat(engine.evaluateProposedPrescription(patient, UUID.randomUUID(), oneOfSeveral)).isEmpty();
+    }
+
+    /** The signature tells this rule's card from the others, to ask its reason when the order has none. */
+    @Test
+    void theCardIsRecognisedAsTheRoutesCard() {
+        CdsCard card = rule.evaluate(order("Morphine 10 mg/mL", "PO", "INJECTION")).get(0);
+
+        assertThat(RouteFormConsistencyRule.isCard(card)).isTrue();
+        assertThat(card.needsReasonAtSignature()).isFalse();
+        assertThat(card.heldAtSignature().needsReasonAtSignature()).isTrue();
+        assertThat(RouteFormConsistencyRule.isCard(card.withUuid(UUID.randomUUID().toString()))).isFalse();
     }
 
     @Test

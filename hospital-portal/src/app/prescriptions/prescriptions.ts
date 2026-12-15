@@ -864,11 +864,18 @@ export class PrescriptionsComponent implements OnInit {
   readonly pickedCatalogItem = signal<MedicationCatalogItemResponse | null>(null);
 
   /**
-   * QA R101-02: the routes the picked product's form is given by (IV, IM, SC
-   * for an injectable), offered first; null when no product is picked or its
-   * form is not judged.
+   * QA R101-02: the form of the catalogue product the order names: the picked
+   * item's, or on an edit the saved order's own (`medicationForm`), so a draft
+   * reopened keeps its route guidance. Null once the medicine is typed again.
    */
-  readonly formRoutes = computed(() => routesForForm(this.pickedCatalogItem()?.form));
+  readonly productForm = signal<string | null>(null);
+
+  /**
+   * QA R101-02: the routes the product's form is given by (IV, IM, SC for an
+   * injectable), offered first; null when the order names no catalogue
+   * product or its form is not judged.
+   */
+  readonly formRoutes = computed(() => routesForForm(this.productForm()));
 
   /** The other routes, still offered: the server then asks for the reason. */
   readonly otherRoutes = computed(() => {
@@ -878,7 +885,7 @@ export class PrescriptionsComponent implements OnInit {
 
   /** The chosen route is not one the picked product's form can be given by. */
   routeMismatch(): boolean {
-    return routeContradictsForm(this.form.route, this.pickedCatalogItem()?.form);
+    return routeContradictsForm(this.form.route, this.productForm());
   }
 
   /** The picked product's form names its routes and none is chosen yet. */
@@ -896,6 +903,7 @@ export class PrescriptionsComponent implements OnInit {
     this.form.route = defaultRouteForForm(picked.form, this.form.route);
     this.editingControlled.set(false);
     this.pickedCatalogItem.set(picked);
+    this.productForm.set(picked.form ?? null);
     this.catalogActiveIndex.set(-1);
     this.catalogOptions.set([]);
     this.catalogSearch$.next('');
@@ -906,6 +914,7 @@ export class PrescriptionsComponent implements OnInit {
     // Cancel in-flight searches and remove stale choices at the keystroke, before the debounce.
     this.editingControlled.set(false);
     this.pickedCatalogItem.set(null);
+    this.productForm.set(null);
     this.form.medicationCatalogItemId = null;
     this.catalogActiveIndex.set(-1);
     this.catalogDismissed.set(false);
@@ -1099,6 +1108,9 @@ export class PrescriptionsComponent implements OnInit {
       smsSensitive: !!p.smsSensitive,
       medicationCatalogItemId: p.medicationCatalogItemId ?? null,
     };
+    // QA R101-02: the linked product's form, so the route warning and the
+    // required choice hold on a reopened draft as on a fresh pick.
+    this.productForm.set(p.medicationCatalogItemId ? (p.medicationForm ?? null) : null);
     this.selectedPatient.set({
       id: p.patientId ?? '',
       firstName: p.patientFullName?.split(' ')[0] ?? '',
@@ -1197,6 +1209,7 @@ export class PrescriptionsComponent implements OnInit {
   /** Drop the old form's pick, visible options and pending searches. */
   private resetCatalogPick(): void {
     this.pickedCatalogItem.set(null);
+    this.productForm.set(null);
     this.catalogOptions.set([]);
     this.catalogSearch$.next('');
   }

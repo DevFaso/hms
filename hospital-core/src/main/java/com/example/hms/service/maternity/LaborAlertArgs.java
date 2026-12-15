@@ -35,6 +35,8 @@ public final class LaborAlertArgs {
      */
     public static final double SECOND_STAGE_LIMIT_HOURS_NULLIPARA = 3.0;
     public static final double SECOND_STAGE_LIMIT_HOURS_MULTIPARA = 2.0;
+    /** What every second-stage code starts with: one alert of the family is enough on an observation. */
+    public static final String SECOND_STAGE_CODE_PREFIX = "labor-second-stage-";
     public static final String SECOND_STAGE_NULLIPARA = "labor-second-stage-nullipara";
     public static final String SECOND_STAGE_MULTIPARA = "labor-second-stage-multipara";
     public static final String SECOND_STAGE_PARITY_UNKNOWN = "labor-second-stage-parity-unknown";

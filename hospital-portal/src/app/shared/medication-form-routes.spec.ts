@@ -19,10 +19,45 @@ describe('medication form routes', () => {
   });
 
   it('does not judge a form that names no way of giving it, or more than one', () => {
-    for (const form of ['CREAM', 'DROPS', 'SUSPENSION', 'POWDER', 'Ampoule buvable', '', null]) {
+    for (const form of [
+      'CREAM',
+      'DROPS',
+      'SUSPENSION',
+      'POWDER',
+      'Solution injectable ou buvable',
+      '',
+      null,
+    ]) {
       expect(formFamilyOf(form)).toBeNull();
       expect(routesForForm(form)).toBeNull();
     }
+  });
+
+  it('review of #1671: a route the form states wins over the kind of product', () => {
+    // A route no family covers: not judged, so nothing defaults to PO and INH raises no warning.
+    for (const form of [
+      'Capsule for inhalation',
+      'Gélule pour inhalation',
+      'INHALER',
+      'Comprimé vaginal',
+      'Vaginal tablet',
+      'Capsule ophtalmique',
+      'Ophthalmic ampoule',
+      'Comprimé pour solution cutanée',
+    ]) {
+      expect(formFamilyOf(form)).toBeNull();
+      expect(defaultRouteForForm(form, 'INH')).toBe('INH');
+      expect(routeContradictsForm('INH', form)).toBeFalse();
+      expect(routeContradictsForm('PO', form)).toBeFalse();
+    }
+    // A stated route decides.
+    expect(formFamilyOf('Ampoule buvable')).toBe('SWALLOWED');
+    expect(formFamilyOf('Comprimé pour solution injectable')).toBe('INJECTED');
+    expect(formFamilyOf('Poudre pour solution injectable')).toBe('INJECTED');
+    expect(formFamilyOf('Capsule rectale')).toBe('RECTAL');
+    expect(defaultRouteForForm('Comprimé pour solution injectable', 'PO')).toBe('');
+    // With no such word, the kind of product still decides.
+    expect(formFamilyOf('CAPSULE')).toBe('SWALLOWED');
   });
 
   it('offers IV, IM and SC for an injectable and leaves the choice to the prescriber', () => {

@@ -550,7 +550,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         // absolute daily maximum (or with an override) is checked again at
         // the signature; a hard stop is never signed. Before the
         // re-authentication, so no code is spent on a refusal.
-        List<CdsCard> signingCards = refuseHardStopAtSigning(prescription);
+        List<CdsCard> signingCards = holdRouteMismatchWithoutReason(prescription, refuseHardStopAtSigning(prescription));
         // A contraindication is signed only with a reason given now. Recorded below, once every check has passed.
         String contraindicationReason = requireReasonAtSigning(prescription, signingCards, reauthentication, signer);
         // CR-02: read now: the order's version moves when this signature is written.
@@ -940,6 +940,21 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         return cards;
     }
 
+    /**
+     * QA R101-02: a route the product's form cannot be given by is passed at creation with a written reason.
+     * A draft saved before the rule, or before its product's form changed, carries none: its mismatch is
+     * signed only with a reason given at the signature, as a contraindication is. With a reason on the
+     * order the card is shown and the signature goes on.
+     */
+    private static List<CdsCard> holdRouteMismatchWithoutReason(Prescription prescription, List<CdsCard> cards) {
+        if (com.example.hms.service.clinicalrules.ClinicalOverrideReason.isSufficient(prescription.getOverrideReason())) {
+            return cards;
+        }
+        return cards.stream()
+            .map(card -> com.example.hms.cdshooks.rules.RouteFormConsistencyRule.isCard(card) ? card.heldAtSignature() : card)
+            .toList();
+    }
+
     /** The decision-support cards for an order already saved, against the catalogue item behind it. */
     private List<CdsCard> evaluateSavedOrder(Prescription prescription) {
         UUID hospitalId = prescription.getHospital() != null ? prescription.getHospital().getId() : null;
@@ -953,7 +968,9 @@ public class PrescriptionServiceImpl implements PrescriptionService {
                     prescription.getPrnMinIntervalHours()),
                 prescription.getRoute(), item == null ? null : item.getForm(),
                 // QA D3303: an order for home is not added to the ward orders the discharge stops.
-                prescription.isTakeHome()));
+                prescription.isTakeHome(),
+                // QA R101-02: an unlinked order's item is one of several its name matches, not its product.
+                item != null && prescription.getMedicationCatalogItemId() == null));
         return cards == null ? List.of() : cards;
     }
 
@@ -3594,7 +3611,10 @@ public class PrescriptionServiceImpl implements PrescriptionService {
                 routeOrderedBy(request, edited),
                 catalogItem == null ? null : catalogItem.getForm(),
                 // QA D3303: an order for home is not added to the ward orders the discharge stops.
-                request.getTakeHome() != null ? request.getTakeHome() : edited != null && edited.isTakeHome()));
+                request.getTakeHome() != null ? request.getTakeHome() : edited != null && edited.isTakeHome(),
+                // QA R101-02: a typed name that matches several products links none (applyCatalogPick): the
+                // item kept for the dose limits is not the ordered product, and its form is not the order's.
+                catalogItem != null && request.getMedicationCatalogItemId() == null));
         if (advisories.isEmpty()) {
             return advisories;
         }

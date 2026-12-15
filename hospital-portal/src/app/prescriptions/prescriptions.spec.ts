@@ -739,6 +739,47 @@ describe('PrescriptionsComponent — signing', () => {
     expect(component.formRoutes()).toBeNull();
   });
 
+  it('review of #1671: a linked draft reopened keeps its route warning and its required choice', () => {
+    const draft = {
+      ...rx('rx-inj', 'DRAFT'),
+      medicationName: 'Morphine 10 mg/mL',
+      medicationCatalogItemId: 'cat-inj',
+      medicationForm: 'INJECTION',
+      route: 'IV',
+    } as PrescriptionResponse;
+
+    component.openEdit(draft);
+
+    expect(component.pickedCatalogItem()).toBeNull();
+    expect(component.formRoutes()).toEqual(['IV', 'IM', 'SC']);
+    expect(component.routeMismatch()).toBeFalse();
+    component.form.route = 'PO';
+    expect(component.routeMismatch()).toBeTrue();
+    component.form.route = '';
+    expect(component.routeChoiceMissing()).toBeTrue();
+
+    // Another medicine typed: the saved product's form no longer speaks for the order.
+    component.onMedicationNameChange('Paracétamol');
+    expect(component.productForm()).toBeNull();
+    expect(component.formRoutes()).toBeNull();
+    expect(component.routeChoiceMissing()).toBeFalse();
+  });
+
+  it('review of #1671: an unlinked draft reopened is not judged on a form nobody picked', () => {
+    const draft = {
+      ...rx('rx-free', 'DRAFT'),
+      medicationName: 'Paracétamol',
+      medicationCatalogItemId: null,
+      medicationForm: 'INJECTION',
+      route: 'PO',
+    } as PrescriptionResponse;
+
+    component.openEdit(draft);
+
+    expect(component.formRoutes()).toBeNull();
+    expect(component.routeMismatch()).toBeFalse();
+  });
+
   it('QA R101-02: an order whose route does not fit its form is signed from the dialog, which shows the route', () => {
     const mismatched = {
       ...rx('rx-route', 'DRAFT'),

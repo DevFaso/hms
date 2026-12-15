@@ -155,7 +155,7 @@ public class CdsRuleEngine {
                                        String proposedDosage,
                                        String proposedRoute) {
         return buildContext(patient, hospitalId, new ProposedOrder(proposedMedicationName, proposedMedicationCode,
-            proposedDosage, null, null, null, null, proposedRoute, null, false));
+            proposedDosage, null, null, null, null, proposedRoute, null, false, false));
     }
 
     /**
@@ -177,7 +177,7 @@ public class CdsRuleEngine {
                                        UUID excludedPrescriptionId,
                                        String proposedRoute) {
         return buildContext(patient, hospitalId, new ProposedOrder(proposedMedicationName, proposedMedicationCode,
-            proposedDosage, null, proposedCatalogItem, excludedPrescriptionId, null, proposedRoute, null, false));
+            proposedDosage, null, proposedCatalogItem, excludedPrescriptionId, null, proposedRoute, null, false, false));
     }
 
     /**
@@ -189,10 +189,14 @@ public class CdsRuleEngine {
      * ordered product's, the catalogue item's form when none is given.
      * QA D3303: {@code takeHome} is whether the order is marked for home; such an
      * order is not added to the ward orders the discharge stops (and the reverse).
+     * QA R101-02: {@code productAmbiguous} is true when {@code catalogItem} stands for several products the
+     * typed name matches (the strictest, for the dose limits) and the order links none of them: its form is
+     * then not the ordered product's, and the route check leaves it alone.
      */
     public record ProposedOrder(String medicationName, String medicationCode, String dosage, String frequency,
                                 MedicationCatalogItem catalogItem, UUID excludedPrescriptionId,
-                                Double prnDosesPerDay, String route, String formulation, boolean takeHome) {
+                                Double prnDosesPerDay, String route, String formulation, boolean takeHome,
+                                boolean productAmbiguous) {
     }
 
     /**
@@ -252,9 +256,14 @@ public class CdsRuleEngine {
             order.prnDosesPerDay(),
             factsRead != null ? factsRead
                 : readParacetamolFacts(patient, hospitalId, proposedMedicationName, catalogItem, excludedPrescriptionId, order.takeHome()),
-            OrderedRoute.of(order.route(),
-                order.formulation() != null || catalogItem == null ? order.formulation() : catalogItem.getForm())
+            orderedRoute(order, catalogItem)
         );
+    }
+
+    private static OrderedRoute orderedRoute(ProposedOrder order, MedicationCatalogItem catalogItem) {
+        OrderedRoute route = OrderedRoute.of(order.route(),
+            order.formulation() != null || catalogItem == null ? order.formulation() : catalogItem.getForm());
+        return order.productAmbiguous() ? route.withFormOfAnUnidentifiedProduct() : route;
     }
 
     /** QA D1121: as a rule that throws, a failed read costs its cards, never the order. */

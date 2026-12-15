@@ -33,7 +33,30 @@ class RouteFormPortalMirrorTest {
                 .containsExactlyInAnyOrderElementsOf(family.words());
             assertThat(listOf(routes, family.name())).as(family + " routes")
                 .containsExactlyInAnyOrderElementsOf(family.routes());
+            assertThat(listOf(block(source, "FORM_FAMILY_QUALIFIERS"), family.name())).as(family + " qualifiers")
+                .containsExactlyInAnyOrderElementsOf(family.qualifiers());
         }
+        String other = source.substring(source.indexOf("export const OTHER_ROUTE_QUALIFIERS"));
+        other = other.substring(other.indexOf("= [") + 1, other.indexOf("];"));
+        List<String> otherWords = new ArrayList<>();
+        Matcher word = Pattern.compile("'([^']+)'").matcher(other);
+        while (word.find()) {
+            otherWords.add(word.group(1));
+        }
+        assertThat(otherWords).as("words of a route no family covers")
+            .containsExactlyInAnyOrderElementsOf(OrderedRoute.OTHER_ROUTE_QUALIFIERS);
+    }
+
+    /** Both sides read the same forms the same way: the cases of the portal spec, on the server. */
+    @Test
+    void theServerReadsTheFormsOfThePortalSpec() {
+        assertThat(OrderedRoute.FormFamily.of("Capsule for inhalation")).isNull();
+        assertThat(OrderedRoute.FormFamily.of("Comprimé vaginal")).isNull();
+        assertThat(OrderedRoute.FormFamily.of("Ampoule buvable")).isEqualTo(OrderedRoute.FormFamily.SWALLOWED);
+        assertThat(OrderedRoute.FormFamily.of("Comprimé pour solution injectable"))
+            .isEqualTo(OrderedRoute.FormFamily.INJECTED);
+        assertThat(OrderedRoute.FormFamily.of("Capsule rectale")).isEqualTo(OrderedRoute.FormFamily.RECTAL);
+        assertThat(OrderedRoute.FormFamily.of("CAPSULE")).isEqualTo(OrderedRoute.FormFamily.SWALLOWED);
     }
 
     private static String block(String source, String constant) {
