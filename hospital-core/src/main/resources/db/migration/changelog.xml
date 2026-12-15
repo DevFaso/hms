@@ -4602,4 +4602,11 @@
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 
+    <!-- V683: QA R101-01. The hospital typeahead compares the name folded (lower case, accents removed) with a
+         prefix pattern; an index on that exact expression keeps it an index range scan. Additive. -->
+    <changeSet id="V683-hospital-folded-name-index" author="hms-team" runOnChange="false">
+        <sqlFile path="V683__hospital_folded_name_index.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
 </databaseChangeLog>

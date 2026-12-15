@@ -3,6 +3,7 @@ package com.example.hms.repository.provider;
 import com.example.hms.enums.FacilityType;
 import com.example.hms.enums.ProviderVerificationStatus;
 import com.example.hms.model.provider.ProviderVerification;
+import com.example.hms.repository.PatientRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -118,18 +119,31 @@ public interface ProviderVerificationRepository extends JpaRepository<ProviderVe
                                           @Param("licence") String licence);
 
     /**
+     * QA R101-01: what an organisation search compares, each side folded as {@code PatientMatchKeys} folds a
+     * name (lower case, accents removed), so "segou" finds "Ségou" and "clinique sainte" finds "Clinique
+     * Sainte-Émilie". The typed side is bound by {@code PatientMatchKeys.textContainsPattern}, its LIKE
+     * wildcards escaped.
+     */
+    String FOLDED_NAME = PatientRepository.FOLD_OPEN + "CAST(h.name AS string)" + PatientRepository.FOLD_CLOSE_DECOMPOSED;
+    /** The facility, its code, the business's legal name and its city, each folded, against {@code :pattern}. */
+    String SEARCH_MATCH = "(" + FOLDED_NAME + " LIKE :pattern ESCAPE '\\'"
+        + " OR " + PatientRepository.FOLD_OPEN + "CAST(h.code AS string)" + PatientRepository.FOLD_CLOSE_DECOMPOSED
+        + " LIKE :pattern ESCAPE '\\'"
+        + " OR " + PatientRepository.FOLD_OPEN + "v.legalName" + PatientRepository.FOLD_CLOSE_DECOMPOSED
+        + " LIKE :pattern ESCAPE '\\'"
+        + " OR " + PatientRepository.FOLD_OPEN + "v.addressCity" + PatientRepository.FOLD_CLOSE_DECOMPOSED
+        + " LIKE :pattern ESCAPE '\\')";
+
+    /**
      * QA D4075: {@link #findLatestByFacilityTypes} narrowed to a pattern
-     * (lower-case, LIKE-escaped with a backslash, wrapped in {@code %}) on
+     * ({@code PatientMatchKeys.textContainsPattern}: folded, LIKE-escaped, wrapped in {@code %}) on
      * the facility's name or code, the business's legal name or its city.
      */
     @Query(value = """
         SELECT v FROM ProviderVerification v JOIN FETCH v.hospital h
         WHERE h.facilityType IN :types
           AND (:status IS NULL OR v.status = :status)
-          AND (LOWER(CAST(h.name AS string)) LIKE :pattern ESCAPE '\\'
-               OR LOWER(CAST(h.code AS string)) LIKE :pattern ESCAPE '\\'
-               OR LOWER(v.legalName) LIKE :pattern ESCAPE '\\'
-               OR LOWER(v.addressCity) LIKE :pattern ESCAPE '\\')
+          AND """ + SEARCH_MATCH + """
           AND NOT EXISTS (
               SELECT 1 FROM ProviderVerification newer
               WHERE newer.hospital = v.hospital
@@ -141,10 +155,7 @@ public interface ProviderVerificationRepository extends JpaRepository<ProviderVe
         SELECT COUNT(v) FROM ProviderVerification v JOIN v.hospital h
         WHERE h.facilityType IN :types
           AND (:status IS NULL OR v.status = :status)
-          AND (LOWER(CAST(h.name AS string)) LIKE :pattern ESCAPE '\\'
-               OR LOWER(CAST(h.code AS string)) LIKE :pattern ESCAPE '\\'
-               OR LOWER(v.legalName) LIKE :pattern ESCAPE '\\'
-               OR LOWER(v.addressCity) LIKE :pattern ESCAPE '\\')
+          AND """ + SEARCH_MATCH + """
           AND NOT EXISTS (
               SELECT 1 FROM ProviderVerification newer
               WHERE newer.hospital = v.hospital
@@ -191,8 +202,9 @@ public interface ProviderVerificationRepository extends JpaRepository<ProviderVe
     /**
      * The provider directory (plan §6.5, AC-14): facilities of these types
      * whose CURRENT verification is VERIFIED and that are active and ACTIVE in
-     * their lifecycle, optionally narrowed to a name pattern (already lower-case,
-     * LIKE-escaped with a backslash, wrapped in {@code %}). V180's partial
+     * their lifecycle, optionally narrowed to a name pattern (folded by
+     * {@code PatientMatchKeys.textContainsPattern}, LIKE-escaped with a backslash, wrapped in {@code %};
+     * the name is folded the same way, QA R101-01). V180's partial
      * unique index keeps at most one SUBMITTED-or-VERIFIED row per facility,
      * so a VERIFIED row is the current one. Ordered by name, then id.
      */
@@ -202,7 +214,7 @@ public interface ProviderVerificationRepository extends JpaRepository<ProviderVe
           AND h.facilityType IN :types
           AND h.active = TRUE
           AND h.lifecycleState = com.example.hms.enums.HospitalLifecycleState.ACTIVE
-          AND (:namePattern IS NULL OR LOWER(CAST(h.name AS string)) LIKE :namePattern ESCAPE '\\')
+          AND (:namePattern IS NULL OR""" + " " + FOLDED_NAME + " LIKE :namePattern ESCAPE '\\') " + """
         ORDER BY LOWER(CAST(h.name AS string)), h.id
         """)
     List<ProviderVerification> findDirectory(@Param("types") Collection<FacilityType> types,

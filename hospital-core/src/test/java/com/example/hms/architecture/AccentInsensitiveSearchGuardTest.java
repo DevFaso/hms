@@ -38,14 +38,11 @@ class AccentInsensitiveSearchGuardTest {
 
     /**
      * The comparisons left on a bare {@code LOWER}, by file: identifiers, codes and addresses carry no
-     * accent to fold, and the remaining name searches are listed as known debt (R101-01 siblings).
+     * accent to fold; every name search is folded (the R101-01 siblings were folded after #1671).
      */
     private static final Map<String, Allowed> ALLOWED = Map.ofEntries(
-        Map.entry("BillingInvoiceRepository.java", new Allowed(13,
-            "invoice numbers, visit codes, record numbers and e-mail carry no accent; DEBT: the patient-name "
-                + "terms of the invoice search are not folded yet")),
-        Map.entry("HospitalRepository.java", new Allowed(5,
-            "DEBT: hospital name, city and state; the name prefix match rides the V90 index on LOWER(name)")),
+        Map.entry("BillingInvoiceRepository.java", new Allowed(7,
+            "invoice numbers, visit codes, record numbers and e-mail carry no accent; names go through the fold")),
         Map.entry("LabResultRepository.java", new Allowed(2,
             "a fixed pattern over test names and codes ('%atinin%', 'crea%'), not a typed search")),
         Map.entry("PatientIndexCandidatesImpl.java", new Allowed(1,
@@ -56,10 +53,8 @@ class AccentInsensitiveSearchGuardTest {
             "record numbers carry no accent; names go through the fold")),
         Map.entry("PrescriptionRoutingDecisionRepository.java", new Allowed(1,
             "the prefix of an identifier (a UUID), no accent")),
-        Map.entry("ProviderVerificationRepository.java", new Allowed(9,
-            "DEBT: the super-admin's search of organisations by legal name, city and hospital name")),
-        Map.entry("UserRepository.java", new Allowed(6,
-            "usernames and e-mail carry no accent; DEBT: the staff first and last name terms are not folded yet")));
+        Map.entry("UserRepository.java", new Allowed(4,
+            "usernames and e-mail carry no accent; staff names go through the fold")));
 
     private record Allowed(int comparisons, String why) {
     }
@@ -102,9 +97,13 @@ class AccentInsensitiveSearchGuardTest {
     void theCatalogueSearchesAreFolded() throws IOException {
         for (String name : List.of("MedicationCatalogItemRepository.java", "LabTestDefinitionRepository.java",
             "LabInventoryItemRepository.java", "pharmacy/PharmacyRepository.java", "DepartmentRepository.java",
-            "AdmissionOrderSetRepository.java", "EducationResourceRepository.java")) {
+            "AdmissionOrderSetRepository.java", "EducationResourceRepository.java", "UserRepository.java",
+            "HospitalRepository.java", "provider/ProviderVerificationRepository.java")) {
             String source = Files.readString(REPOSITORIES.resolve(name), StandardCharsets.UTF_8);
             assertThat(source).as(name).contains("FOLD_OPEN").contains("FOLD_CLOSE");
         }
+        // The invoice search matches a patient's name as the patient search does, through its folded name match.
+        assertThat(Files.readString(REPOSITORIES.resolve("BillingInvoiceRepository.java"), StandardCharsets.UTF_8))
+            .as("BillingInvoiceRepository.java").contains("PatientRepository.NAME_MATCH_ESCAPED");
     }
 }

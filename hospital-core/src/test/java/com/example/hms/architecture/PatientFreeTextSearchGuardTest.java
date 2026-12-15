@@ -10,8 +10,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -101,8 +103,16 @@ class PatientFreeTextSearchGuardTest {
             .isEmpty();
     }
 
-    /** The region with the text of every {@code String} constant of the file it names appended. */
-    private static String withConstants(String source, String region) {
+    private static final Path PATIENT_REPOSITORY = MAIN.resolve("repository/PatientRepository.java");
+    private static final Pattern PATIENT_CONSTANT_USE = Pattern.compile("\\bPatientRepository\\.([A-Z][A-Z0-9_]++)\\b");
+
+    /**
+     * The region with the text of every {@code String} constant of the file it names appended. A
+     * {@code PatientRepository.X} it reaches that way is read from PatientRepository, with the constants that
+     * one names in turn (QA R101-01: the invoice search matches the name through
+     * {@code PatientRepository.NAME_MATCH}, the patient search's own fold).
+     */
+    private static String withConstants(String source, String region) throws IOException {
         StringBuilder out = new StringBuilder(region);
         Matcher use = CONSTANT_USE.matcher(region);
         while (use.find()) {
@@ -111,7 +121,28 @@ class PatientFreeTextSearchGuardTest {
                 out.append('\n').append(source, declared.end(), source.indexOf(';', declared.end()));
             }
         }
+        String patient = SourceScan.stripComments(Files.readString(PATIENT_REPOSITORY, StandardCharsets.UTF_8));
+        Set<String> seen = new HashSet<>();
+        Matcher qualified = PATIENT_CONSTANT_USE.matcher(out.toString());
+        while (qualified.find()) {
+            appendPatientConstant(patient, qualified.group(1), out, seen);
+        }
         return out.toString();
+    }
+
+    private static void appendPatientConstant(String patient, String name, StringBuilder out, Set<String> seen) {
+        if (!seen.add(name)) {
+            return;
+        }
+        Matcher declared = Pattern.compile("\\bString\\s++" + name + "\\s*+=").matcher(patient);
+        if (declared.find()) {
+            String value = patient.substring(declared.end(), patient.indexOf(';', declared.end()));
+            out.append('\n').append(value);
+            Matcher use = CONSTANT_USE.matcher(value);
+            while (use.find()) {
+                appendPatientConstant(patient, use.group(1), out, seen);
+            }
+        }
     }
 
     private static List<Path> files(Path root) throws IOException {

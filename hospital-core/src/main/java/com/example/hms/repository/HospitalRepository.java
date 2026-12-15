@@ -3,6 +3,7 @@ package com.example.hms.repository;
 import com.example.hms.enums.FacilityType;
 import com.example.hms.enums.HospitalLifecycleState;
 import com.example.hms.model.Hospital;
+import com.example.hms.utility.PatientMatchKeys;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
@@ -29,6 +30,23 @@ public interface HospitalRepository extends JpaRepository<Hospital, UUID> {
      */
     String CLINICAL_ONLY = " h.facilityType = com.example.hms.enums.FacilityType.HOSPITAL ";
 
+    /**
+     * QA R101-01: a typed hospital search finds a name, a city or a state whatever its accents ("segou" finds
+     * "Ségou", "BOBO" finds "Bobo-Dioulasso"). Each column is folded as {@code PatientMatchKeys} folds a name
+     * (lower case, accents removed) and compared with a pattern bound by
+     * {@link PatientMatchKeys#textContainsPattern} or {@link PatientMatchKeys#textStartsWithPattern}, its
+     * LIKE wildcards escaped, so a typed {@code %} or {@code _} is matched as written.
+     */
+    String LIKE_ESCAPED = " ESCAPE '\\'";
+    /** The name as the typeahead compares it: exactly the expression the V683 index is built on. */
+    String FOLDED_NAME = PatientRepository.FOLD_OPEN + "h.name" + PatientRepository.FOLD_CLOSE_DECOMPOSED;
+    /** The city, folded; a missing city is compared as empty. */
+    String FOLDED_CITY = PatientRepository.FOLD_OPEN + "COALESCE(CAST(h.city AS string), '')"
+        + PatientRepository.FOLD_CLOSE_DECOMPOSED;
+    /** The state, folded; a missing state is compared as empty. */
+    String FOLDED_STATE = PatientRepository.FOLD_OPEN + "COALESCE(CAST(h.state AS string), '')"
+        + PatientRepository.FOLD_CLOSE_DECOMPOSED;
+
     @Query("SELECT h FROM Hospital h WHERE LOWER(h.name) = LOWER(CAST(:identifier AS string)) OR LOWER(h.code) = LOWER(CAST(:identifier AS string)) OR LOWER(h.email) = LOWER(CAST(:identifier AS string))")
     java.util.Optional<Hospital> findByNameOrCodeOrEmail(@Param("identifier") String identifier);
 
@@ -51,9 +69,10 @@ public interface HospitalRepository extends JpaRepository<Hospital, UUID> {
     /**
      * Hospital search backing the super-admin scope-chip typeahead and the
      * legacy "search hospitals" admin pages. The {@code name} clause uses
-     * <b>prefix</b> match ({@code LOWER(name) LIKE 'memo%'}) so the
+     * <b>prefix</b> match ({@code folded(name) LIKE 'memo%'}) so the
      * functional B-tree index from
-     * {@code V90__hospital_name_search_index.sql} (on {@code LOWER(name)})
+     * {@code V683__hospital_folded_name_index.sql} (on the folded name, QA R101-01;
+     * it takes over from V90's index on {@code LOWER(name)})
      * is load-bearing rather than decorative — substring match would
      * force a sequential scan on every keystroke at 10k+ tenants. See
      * design call #3 / F2 in {@code docs/super-admin-cross-tenant-design.md}.
@@ -76,18 +95,28 @@ public interface HospitalRepository extends JpaRepository<Hospital, UUID> {
      * <p>Clinical hospitals only (provider plan AC-11): a pharmacy or
      * laboratory is not a scope a hospital page picks.</p>
      */
-    @Query("SELECT h FROM Hospital h LEFT JOIN FETCH h.organization WHERE " +
-            "(:name IS NULL OR LOWER(h.name) LIKE LOWER(CONCAT(CAST(:name AS string), '%'))) AND " +
-            "(:city IS NULL OR LOWER(h.city) LIKE LOWER(CONCAT('%', CAST(:city AS string), '%'))) AND " +
-            "(:state IS NULL OR LOWER(h.state) LIKE LOWER(CONCAT('%', CAST(:state AS string), '%'))) AND " +
-            "(:active IS NULL OR h.active = :active) AND" +
-            CLINICAL_ONLY +
-            "ORDER BY LOWER(h.name)")
-    Slice<Hospital> searchHospitals(@Param("name") String name,
-                                   @Param("city") String city,
-                                   @Param("state") String state,
-                                   @Param("active") Boolean active,
-                                   Pageable pageable);
+    default Slice<Hospital> searchHospitals(String name, String city, String state, Boolean active,
+                                            Pageable pageable) {
+        return searchHospitalsByPattern(PatientMatchKeys.textStartsWithPattern(name),
+            PatientMatchKeys.textContainsPattern(city), PatientMatchKeys.textContainsPattern(state), active,
+            pageable);
+    }
+
+    /** {@link #searchHospitals}, the typed name as a prefix pattern and the city and state as contains patterns. */
+    @Query("SELECT h FROM Hospital h LEFT JOIN FETCH h.organization WHERE "
+            + "(CAST(:namePattern AS string) IS NULL OR " + FOLDED_NAME + " LIKE :namePattern" + LIKE_ESCAPED + ") AND "
+            + "(CAST(:cityPattern AS string) IS NULL OR " + FOLDED_CITY
+            + " LIKE :cityPattern" + LIKE_ESCAPED + ") AND "
+            + "(CAST(:statePattern AS string) IS NULL OR " + FOLDED_STATE
+            + " LIKE :statePattern" + LIKE_ESCAPED + ") AND "
+            + "(:active IS NULL OR h.active = :active) AND"
+            + CLINICAL_ONLY
+            + "ORDER BY LOWER(h.name)")
+    Slice<Hospital> searchHospitalsByPattern(@Param("namePattern") String namePattern,
+                                             @Param("cityPattern") String cityPattern,
+                                             @Param("statePattern") String statePattern,
+                                             @Param("active") Boolean active,
+                                             Pageable pageable);
 
     Optional<Hospital> findByCodeIgnoreCase(String code);
 
@@ -227,14 +256,18 @@ public interface HospitalRepository extends JpaRepository<Hospital, UUID> {
       WHERE (:activeOnly IS NULL OR h.active = :activeOnly)
     AND""" + CLINICAL_ONLY + """
     AND (
-      :hospitalQuery IS NULL OR :hospitalQuery = '' OR
-      LOWER(CAST(h.name AS string)) LIKE LOWER(CONCAT('%', CAST(:hospitalQuery AS string), '%')) OR
-      LOWER(CAST(h.code AS string)) LIKE LOWER(CONCAT('%', CAST(:hospitalQuery AS string), '%')) OR
-      LOWER(COALESCE(CAST(h.city AS string), '')) LIKE LOWER(CONCAT('%', CAST(:hospitalQuery AS string), '%'))
-    )
-    """)
-    List<Hospital> findAllWithDepartments(@Param("hospitalQuery") String hospitalQuery,
-                            @Param("activeOnly") Boolean activeOnly);
+      CAST(:hospitalPattern AS string) IS NULL OR
+    """ + FOLDED_NAME + " LIKE :hospitalPattern" + LIKE_ESCAPED
+        + " OR " + PatientRepository.FOLD_OPEN + "CAST(h.code AS string)" + PatientRepository.FOLD_CLOSE_DECOMPOSED
+        + " LIKE :hospitalPattern" + LIKE_ESCAPED
+        + " OR " + FOLDED_CITY + " LIKE :hospitalPattern" + LIKE_ESCAPED + ")")
+    List<Hospital> findAllWithDepartmentsByPattern(@Param("hospitalPattern") String hospitalPattern,
+                                                   @Param("activeOnly") Boolean activeOnly);
+
+    /** The hospitals with their departments, narrowed to a typed name, code or city (accents ignored). */
+    default List<Hospital> findAllWithDepartments(String hospitalQuery, Boolean activeOnly) {
+        return findAllWithDepartmentsByPattern(PatientMatchKeys.textContainsPattern(hospitalQuery), activeOnly);
+    }
 
     /**
      * The hospital list's filters (organisation, unassigned, city, state) and
@@ -242,25 +275,26 @@ public interface HospitalRepository extends JpaRepository<Hospital, UUID> {
      * {@link #findAllForFilters} (clinical) and
      * {@link #findAllForFiltersByFacilityType} (the super-admin's filter).
      */
-    String HOSPITAL_LIST_FILTERS = """
+    String HOSPITAL_LIST_FILTERS = " " + """
         AND (:organizationId IS NULL OR h.organization.id = :organizationId)
         AND (:unassignedOnly IS NULL OR :unassignedOnly = false OR h.organization IS NULL)
-        AND (
-            :city IS NULL
-            OR LOWER(COALESCE(CAST(h.city AS string), '')) LIKE LOWER(CONCAT('%', CAST(:city AS string), '%'))
-        )
-        AND (
-            :state IS NULL
-            OR LOWER(COALESCE(CAST(h.state AS string), '')) LIKE LOWER(CONCAT('%', CAST(:state AS string), '%'))
-        )
-      ORDER BY LOWER(CAST(h.name AS string))
-    """;
+        """
+        // Plain strings: a text block strips the trailing space of "OR ".
+        + " AND (CAST(:cityPattern AS string) IS NULL OR " + FOLDED_CITY + " LIKE :cityPattern" + LIKE_ESCAPED + ")"
+        + " AND (CAST(:statePattern AS string) IS NULL OR " + FOLDED_STATE + " LIKE :statePattern" + LIKE_ESCAPED + ")"
+        + " ORDER BY LOWER(CAST(h.name AS string))";
 
     @Query("SELECT h FROM Hospital h WHERE" + CLINICAL_ONLY + HOSPITAL_LIST_FILTERS)
-    List<Hospital> findAllForFilters(@Param("organizationId") UUID organizationId,
-                                     @Param("unassignedOnly") Boolean unassignedOnly,
-                                     @Param("city") String city,
-                                     @Param("state") String state);
+    List<Hospital> findAllForFiltersByPattern(@Param("organizationId") UUID organizationId,
+                                              @Param("unassignedOnly") Boolean unassignedOnly,
+                                              @Param("cityPattern") String cityPattern,
+                                              @Param("statePattern") String statePattern);
+
+    /** The clinical hospital list, narrowed to a typed city and state (accents ignored). */
+    default List<Hospital> findAllForFilters(UUID organizationId, Boolean unassignedOnly, String city, String state) {
+        return findAllForFiltersByPattern(organizationId, unassignedOnly, PatientMatchKeys.textContainsPattern(city),
+            PatientMatchKeys.textContainsPattern(state));
+    }
 
     /**
      * {@link #findAllForFilters} for one facility type the caller names: the
@@ -270,10 +304,17 @@ public interface HospitalRepository extends JpaRepository<Hospital, UUID> {
      * asked. Its only caller refuses anyone but a verified super-admin first.
      */
     @Query("SELECT h FROM Hospital h WHERE h.facilityType = :facilityType" + HOSPITAL_LIST_FILTERS)
-    List<Hospital> findAllForFiltersByFacilityType(@Param("facilityType") FacilityType facilityType,
-                                                   @Param("organizationId") UUID organizationId,
-                                                   @Param("unassignedOnly") Boolean unassignedOnly,
-                                                   @Param("city") String city,
-                                                   @Param("state") String state);
+    List<Hospital> findAllForFiltersByFacilityTypeAndPattern(@Param("facilityType") FacilityType facilityType,
+                                                             @Param("organizationId") UUID organizationId,
+                                                             @Param("unassignedOnly") Boolean unassignedOnly,
+                                                             @Param("cityPattern") String cityPattern,
+                                                             @Param("statePattern") String statePattern);
+
+    /** {@link #findAllForFilters} for one facility type, as the super-admin's filter asks. */
+    default List<Hospital> findAllForFiltersByFacilityType(FacilityType facilityType, UUID organizationId,
+                                                           Boolean unassignedOnly, String city, String state) {
+        return findAllForFiltersByFacilityTypeAndPattern(facilityType, organizationId, unassignedOnly,
+            PatientMatchKeys.textContainsPattern(city), PatientMatchKeys.textContainsPattern(state));
+    }
 }
 
