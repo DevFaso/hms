@@ -108,7 +108,7 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
   dateFrom = '';
   dateTo = '';
   hospitalFilter = '';
-  showFilters = signal(false);
+  showFilters = signal(true);
 
   /* Sort */
   sortField = signal<SortField>('date');

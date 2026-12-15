@@ -108,6 +108,7 @@
       <div class="filter-selects">
         <select
           [ngModel]="categoryFilter()"
+          [attr.aria-label]="'EDUCATION.CATEGORY' | translate"
           (ngModelChange)="categoryFilter.set($event)"
           [title]="'EDUCATION.CATEGORY' | translate"
         >
@@ -118,6 +119,7 @@
         </select>
         <select
           [ngModel]="typeFilter()"
+          [attr.aria-label]="'EDUCATION.TYPE' | translate"
           (ngModelChange)="typeFilter.set($event)"
           [title]="'EDUCATION.TYPE' | translate"
         >

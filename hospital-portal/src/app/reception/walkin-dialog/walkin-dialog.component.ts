@@ -28,6 +28,8 @@ import { PatientSublinePipe } from '../../shared/patient-picker/patient-subline'
 import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive';
 import { rankPeopleByName } from '../../shared/person-search';
 import { ListEscapeDirective } from '../../shared/a11y/list-escape.directive';
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
+import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 type EncounterType = 'CONSULTATION' | 'FOLLOW_UP' | 'EMERGENCY' | 'OUTPATIENT' | 'INPATIENT';
 
 @Component({
@@ -42,6 +44,8 @@ type EncounterType = 'CONSULTATION' | 'FOLLOW_UP' | 'EMERGENCY' | 'OUTPATIENT' |
     FormsModule,
     TranslateModule,
     PatientSearchNoticeComponent,
+    DateTimePipe,
+    ServerTimePipe,
   ],
   templateUrl: './walkin-dialog.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -57,12 +61,20 @@ export class WalkInDialogComponent implements OnInit {
   private readonly roleCtx = inject(RoleContextService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  private readonly dateTime = new DateTimePipe();
+  private readonly serverTime = new ServerTimePipe();
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   /* ── Patient search ─────────────────────── */
   patientQuery = signal('');
   patientResults = signal<PatientResponse[]>([]);
   selectedPatient = signal<PatientResponse | null>(null);
+  readonly openVisit = signal<{ encounterDate: string; departmentName: string | null } | null>(
+    null,
+  );
+  readonly openVisitCheckFailed = signal(false);
+  readonly loadingOpenVisit = signal(false);
+  private openVisitRequest = 0;
   searchingPatients = signal(false);
   private patientSearch$ = new Subject<string>();
 
@@ -188,6 +200,8 @@ export class WalkInDialogComponent implements OnInit {
 
   onPatientQueryChange(value: string): void {
     this.patientQuery.set(value);
+    this.openVisitRequest++;
+    this.loadingOpenVisit.set(false);
     this.selectedPatient.set(null);
     this.patientSearch$.next(value);
   }
@@ -196,6 +210,37 @@ export class WalkInDialogComponent implements OnInit {
     this.selectedPatient.set(p);
     this.patientQuery.set(personName(p));
     this.patientResults.set([]);
+    this.openVisit.set(null);
+    this.openVisitCheckFailed.set(false);
+    this.loadingOpenVisit.set(true);
+    const request = ++this.openVisitRequest;
+    const hospitalId = this.roleCtx.effectiveHospitalIdForRequest();
+    this.http
+      .get<{ encounterDate: string; departmentName: string | null } | null>(
+        `/reception/patients/${p.id}/open-visit`,
+      )
+      .subscribe({
+        next: (visit) => {
+          if (
+            this.openVisitRequest === request &&
+            this.selectedPatient()?.id === p.id &&
+            this.roleCtx.effectiveHospitalIdForRequest() === hospitalId
+          ) {
+            this.openVisit.set(visit);
+            this.loadingOpenVisit.set(false);
+          }
+        },
+        error: () => {
+          if (
+            this.openVisitRequest === request &&
+            this.selectedPatient()?.id === p.id &&
+            this.roleCtx.effectiveHospitalIdForRequest() === hospitalId
+          ) {
+            this.openVisitCheckFailed.set(true);
+            this.loadingOpenVisit.set(false);
+          }
+        },
+      });
   }
 
   selectStaff(s: StaffResponse): void {
@@ -209,6 +254,7 @@ export class WalkInDialogComponent implements OnInit {
   }
 
   submit(): void {
+    if (this.loadingOpenVisit()) return;
     const patient = this.selectedPatient();
     const staff = this.selectedStaff();
     // The walk-in is registered where its patient was searched.
@@ -244,16 +290,27 @@ export class WalkInDialogComponent implements OnInit {
       status: 'ARRIVED',
     };
 
-    this.http.post('/encounters', body).subscribe({
-      next: () => {
-        this.saving.set(false);
-        this.created.emit();
-      },
-      error: (err) => {
-        this.saving.set(false);
-        const msg = refusalReason(err) ?? this.translate.instant('RECEPTION.WALKIN_FAILED');
-        this.toast.error(msg);
-      },
-    });
+    this.http
+      .post<{ existingOpenVisit?: { encounterDate: string; departmentName: string | null } }>(
+        '/encounters',
+        body,
+      )
+      .subscribe({
+        next: (response) => {
+          const prior = response?.existingOpenVisit;
+          if (prior && !this.openVisit()) {
+            this.toast.warning(
+              `${this.translate.instant('RECEPTION.OPEN_VISIT_WARNING')} ${this.dateTime.transform(this.serverTime.transform(prior.encounterDate), 'date')} · ${prior.departmentName || this.translate.instant('RECEPTION.OPEN_VISIT_UNKNOWN_DEPARTMENT')}`,
+            );
+          }
+          this.saving.set(false);
+          this.created.emit();
+        },
+        error: (err) => {
+          this.saving.set(false);
+          const msg = refusalReason(err) ?? this.translate.instant('RECEPTION.WALKIN_FAILED');
+          this.toast.error(msg);
+        },
+      });
   }
 }

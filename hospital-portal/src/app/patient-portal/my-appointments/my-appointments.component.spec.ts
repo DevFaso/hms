@@ -422,9 +422,10 @@ describe('MyAppointmentsComponent', () => {
       const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
       portalService.getMyAppointments.and.returnValue(
         of([
-          appt('today', iso(now)),
+          { ...appt('today', iso(now)), upcoming: true },
           appt('old', iso(yesterday)),
           appt('done', iso(now), 'COMPLETED'),
+          { ...appt('arrived', iso(now), 'CHECKED_IN'), upcoming: false },
         ]),
       );
 
@@ -432,7 +433,7 @@ describe('MyAppointmentsComponent', () => {
 
       expect(component.upcoming().map((a) => a.id)).toEqual(['today']);
       // Newest first (QA D642).
-      expect(component.past().map((a) => a.id)).toEqual(['done', 'old']);
+      expect(component.past().map((a) => a.id)).toEqual(['done', 'arrived', 'old']);
     });
 
     it('QA D642: lists upcoming visits soonest first, whatever order the server sent', () => {

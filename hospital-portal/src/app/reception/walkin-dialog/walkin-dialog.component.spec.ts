@@ -9,6 +9,7 @@ import { StaffService } from '../../services/staff.service';
 import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
 import { of, throwError } from 'rxjs';
+import { displayTimeZone } from '../../shared/hospital-clock';
 
 describe('WalkInDialogComponent', () => {
   let component: WalkInDialogComponent;
@@ -22,6 +23,7 @@ describe('WalkInDialogComponent', () => {
   const mockToastService = {
     success: jasmine.createSpy('success'),
     error: jasmine.createSpy('error'),
+    warning: jasmine.createSpy('warning'),
   };
 
   beforeEach(async () => {
@@ -45,6 +47,94 @@ describe('WalkInDialogComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('waits for the open visit lookup before submitting', () => {
+    const http = TestBed.inject(HttpTestingController);
+    component.selectPatient({ id: 'patient-1' } as never);
+    const lookup = http.expectOne('/reception/patients/patient-1/open-visit');
+    component.selectedStaff.set({ id: 'staff-1' } as never);
+    component.departmentId.set('department-1');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.btn-primary').disabled).toBeTrue();
+    component.submit();
+    http.expectNone('/encounters');
+    lookup.flush(null);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.btn-primary').disabled).toBeFalse();
+    component.submit();
+    http.expectOne('/encounters').flush({});
+  });
+
+  it('shows the server open visit and still permits a walk-in', () => {
+    const http = TestBed.inject(HttpTestingController);
+    component.selectPatient({ id: 'patient-1' } as never);
+    http.expectOne('/reception/patients/patient-1/open-visit').flush({
+      encounterDate: '2026-12-01T09:00:00',
+      departmentName: 'Department A',
+    });
+    component.selectedStaff.set({ id: 'staff-1' } as never);
+    component.departmentId.set('department-1');
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="walkin-open-visit"]').textContent,
+    ).toContain('Department A');
+    component.submit();
+    http.expectOne('/encounters').flush({});
+  });
+
+  it('says when the visit check fails and still permits a walk-in', () => {
+    const http = TestBed.inject(HttpTestingController);
+    component.selectPatient({ id: 'patient-1' } as never);
+    http.expectOne('/reception/patients/patient-1/open-visit').flush(null, {
+      status: 503,
+      statusText: 'Unavailable',
+    });
+    component.selectedStaff.set({ id: 'staff-1' } as never);
+    component.departmentId.set('department-1');
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="walkin-open-visit-error"]'),
+    ).not.toBeNull();
+    component.submit();
+    http.expectOne('/encounters').flush({});
+  });
+
+  it('shows the server warning returned on creation if the earlier check was not completed', () => {
+    const http = TestBed.inject(HttpTestingController);
+    component.selectedPatient.set({ id: 'patient-1' } as never);
+    component.selectedStaff.set({ id: 'staff-1' } as never);
+    component.departmentId.set('department-1');
+    component.submit();
+    http.expectOne('/encounters').flush({
+      existingOpenVisit: { encounterDate: '2026-12-01T09:00:00', departmentName: 'Department A' },
+    });
+    expect(mockToastService.warning).toHaveBeenCalledWith(jasmine.stringMatching('Department A'));
+  });
+
+  it('formats the creation warning in the hospital zone', () => {
+    displayTimeZone.set('America/New_York');
+    const http = TestBed.inject(HttpTestingController);
+    component.selectedPatient.set({ id: 'patient-1' } as never);
+    component.selectedStaff.set({ id: 'staff-1' } as never);
+    component.departmentId.set('department-1');
+    component.submit();
+    http.expectOne('/encounters').flush({
+      existingOpenVisit: { encounterDate: '2026-12-02T01:00:00', departmentName: 'Department A' },
+    });
+    expect(mockToastService.warning).toHaveBeenCalledWith(jasmine.stringMatching('Dec 1, 2026'));
+    displayTimeZone.set('Africa/Ouagadougou');
+  });
+
+  it('does not show an earlier response after the same patient is selected again', () => {
+    const http = TestBed.inject(HttpTestingController);
+    component.selectPatient({ id: 'patient-1' } as never);
+    const oldRequest = http.expectOne('/reception/patients/patient-1/open-visit');
+    component.selectPatient({ id: 'patient-1' } as never);
+    const currentRequest = http.expectOne('/reception/patients/patient-1/open-visit');
+    currentRequest.flush(null, { status: 204, statusText: 'No Content' });
+    oldRequest.flush({ encounterDate: '2026-12-01T09:00:00', departmentName: 'Department A' });
+    expect(component.openVisit()).toBeNull();
   });
 
   it('describes patient search with the word-prefix hint', () => {

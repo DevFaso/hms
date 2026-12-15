@@ -63,6 +63,11 @@ describe('AppointmentListComponent — QA D1322 (round 29): the search asks the 
     fixture.detectChanges();
   });
 
+  it('shows both date filters when the list first opens', () => {
+    expect(fixture.nativeElement.querySelector('#apptDateFrom')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('#apptDateTo')).not.toBeNull();
+  });
+
   it('offers and applies every appointment status, including arrived and pending', () => {
     const rows = component.filterStatuses.map((status, i) => ({
       ...appt('status-' + i, 'Demo'),

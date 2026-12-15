@@ -210,6 +210,25 @@ describe('PatientPortalService appointments (QA D642)', () => {
 
   afterEach(() => httpMock.verify());
 
+  it('preserves the server classification for an arrived appointment', () => {
+    let upcoming: boolean | undefined;
+    service.getMyAppointments().subscribe((appointments) => (upcoming = appointments[0].upcoming));
+    httpMock
+      .expectOne((req) => req.url === '/me/patient/appointments')
+      .flush({
+        data: [
+          {
+            id: 'appointment',
+            appointmentDate: '2099-01-01',
+            startTime: '09:00',
+            status: 'CHECKED_IN',
+            upcoming: false,
+          },
+        ],
+      });
+    expect(upcoming).toBeFalse();
+  });
+
   it('returns my appointments in date and time order', () => {
     let ids: string[] = [];
     service.getMyAppointments().subscribe((a) => (ids = a.map((x) => x.id)));

@@ -87,6 +87,7 @@
                     appFocusOnRender
                     [focusOnRenderReturn]="'.btn-edit'"
                     [attr.title]="'LAB_STAFF.SELECT_ROLE' | translate"
+                    [attr.aria-label]="'LAB_STAFF.SELECT_ROLE' | translate"
                     [ngModel]="editRoleCode()"
                     (ngModelChange)="editRoleCode.set($event)"
                     [disabled]="saving()"

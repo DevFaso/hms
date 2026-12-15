@@ -3243,6 +3243,28 @@ class EncounterServiceImplTest {
         }
 
         @Test
+        void walkInCreationReturnsTheEarlierOpenVisit() {
+            Encounter fresh = encounter();
+            Encounter previous = encounter();
+            previous.setEncounterDate(LocalDateTime.now().minusDays(2));
+            when(encounterMapper.mergeEncounter(any(com.example.hms.payload.dto.EncounterRequestDTO.class),
+                    isNull(), any(Patient.class), any(Staff.class), any(Hospital.class),
+                    org.mockito.ArgumentMatchers.<Appointment>isNull(), any())).thenReturn(fresh);
+            when(encounterRepository.findFirstByPatient_IdAndHospital_IdAndStatusInOrderByEncounterDateDesc(
+                    any(), eq(hospitalId), eq(ReceptionServiceImpl.OPEN_VISIT_STATUSES))).thenReturn(Optional.of(previous));
+            when(encounterMapper.toEncounterResponseDTO(any(Encounter.class)))
+                .thenReturn(new com.example.hms.payload.dto.EncounterResponseDTO());
+            when(roleValidator.isEncounterProvider(userId, hospitalId)).thenReturn(true);
+            var request = request(null, LocalDateTime.now());
+            request.setEncounterType(com.example.hms.enums.EncounterType.EMERGENCY);
+            request.setStatus(EncounterStatus.ARRIVED);
+
+            var response = service.createEncounter(request, locale);
+            assertThat(response.getExistingOpenVisit()).isNotNull();
+            assertThat(response.getExistingOpenVisit().encounterDate()).isEqualTo(previous.getEncounterDate());
+        }
+
+        @Test
         void r81_d4115_aSecondQueuedWalkInTheSameDayInTheSameDepartmentIsRefused() {
             // QA r81 D4115: the queue listed the patient twice. Only a visit still in the queue counts.
             when(encounterRepository

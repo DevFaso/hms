@@ -92,6 +92,17 @@
             <span class="material-symbols-outlined" aria-hidden="true">close</span>
           </button>
         </div>
+        @if (openVisit(); as visit) {
+          <p role="status" class="open-visit-warning" data-testid="walkin-open-visit">
+            {{ 'RECEPTION.OPEN_VISIT_WARNING' | translate }}
+            {{ visit.encounterDate | serverTime | dateTime: 'date' }} ·
+            {{ visit.departmentName || ('RECEPTION.OPEN_VISIT_UNKNOWN_DEPARTMENT' | translate) }}
+          </p>
+        } @else if (openVisitCheckFailed()) {
+          <p role="status" class="open-visit-warning" data-testid="walkin-open-visit-error">
+            {{ 'RECEPTION.OPEN_VISIT_CHECK_FAILED' | translate }}
+          </p>
+        }
       }
     </div>
 
@@ -227,7 +238,7 @@
     </button>
     <button
       class="btn-primary"
-      [disabled]="saving()"
+      [disabled]="saving() || loadingOpenVisit()"
       submitGuardRequired
       [appSubmitGuard]="!selectedPatient() || !selectedStaff() || !departmentId()"
       [submitGuardFields]="['patientSearch', 'staffSearch', 'walkinDept']"

@@ -1332,14 +1332,14 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
     }
 
     /**
-     * QA D4712: what became of the latest activation SMS of the patient's pending invitation at the acting
-     * hospital. Same scope and refusals as {@link #revealPatientActivationCode}; empty when none was tracked.
+     * QA D4712: what became of the latest activation SMS of the patient's invitation at the acting
+     * hospital. The status remains readable after confirmation; empty when none was tracked.
      */
     @Override
     @Transactional(readOnly = true)
     public java.util.Optional<com.example.hms.payload.dto.PortalActivationSmsStatusDTO> patientActivationSmsStatus(
             UUID patientId, UUID hospitalId) {
-        UserRoleHospitalAssignment assignment = pendingPatientInvitation(patientId, hospitalId);
+        UserRoleHospitalAssignment assignment = pendingPatientInvitation(patientId, hospitalId, false);
         if (smsDeliveryReceipts == null) {
             return java.util.Optional.empty();
         }
@@ -1356,6 +1356,10 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
      * role here all answer as a missing invitation, so the endpoint names no patient it does not serve.
      */
     private UserRoleHospitalAssignment pendingPatientInvitation(UUID patientId, UUID hospitalId) {
+        return pendingPatientInvitation(patientId, hospitalId, true);
+    }
+
+    private UserRoleHospitalAssignment pendingPatientInvitation(UUID patientId, UUID hospitalId, boolean requirePending) {
         if (patientId == null || hospitalId == null) {
             throw new ResourceNotFoundException(MSG_PATIENT_INVITATION_NOT_FOUND);
         }
@@ -1379,7 +1383,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
             .filter(a -> a.getHospital() != null && hospitalId.equals(a.getHospital().getId()))
             .findFirst()
             .orElseThrow(() -> new ResourceNotFoundException(MSG_PATIENT_INVITATION_NOT_FOUND));
-        if (assignment.getConfirmationVerifiedAt() != null) {
+        if (requirePending && assignment.getConfirmationVerifiedAt() != null) {
             throw new BusinessException(MSG_ASSIGNMENT_ALREADY_CONFIRMED);
         }
         return assignment;

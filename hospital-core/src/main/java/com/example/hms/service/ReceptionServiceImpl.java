@@ -249,6 +249,23 @@ public class ReceptionServiceImpl implements ReceptionService {
     // ── MVP 9: Patient Snapshot ───────────────────────────────────────────────
 
     @Override
+    @Transactional(readOnly = true)
+    public java.util.Optional<com.example.hms.payload.dto.ReceptionOpenVisitDTO> getOpenVisit(UUID patientId,
+                                                                                           UUID hospitalId) {
+        if (hospitalId == null) {
+            throw new com.example.hms.exception.HospitalScopeRefusedException(
+                "Select a hospital: this action needs one hospital and the request is in global view.");
+        }
+        if (!registrationRepo.existsByPatientIdAndHospitalId(patientId, hospitalId)) {
+            throw new ResourceNotFoundException("patient.notfound", patientId);
+        }
+        return encounterRepo.findFirstByPatient_IdAndHospital_IdAndStatusInOrderByEncounterDateDesc(
+                patientId, hospitalId, OPEN_VISIT_STATUSES)
+            .map(visit -> new com.example.hms.payload.dto.ReceptionOpenVisitDTO(
+                visit.getEncounterDate(), visit.getDepartment() == null ? null : visit.getDepartment().getName()));
+    }
+
+    @Override
     public FrontDeskPatientSnapshotDTO getPatientSnapshot(UUID patientId, UUID hospitalId) {
         return getPatientSnapshot(patientId, hospitalId, null);
     }

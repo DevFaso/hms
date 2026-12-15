@@ -18,12 +18,7 @@ const appDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'src', 
 /** D993 (round 16): unnamed controls left in files this branch does not own. */
 const KNOWN = {
   'admin-assignments/admin-assignments.html': 1,
-  'admin-governance/matrix-tab.html': 3,
-  'admin-governance/users-tab.html': 1,
-  'chat/chat.html': 1,
   'consultations/consultations.html': 1,
-  'departments/department-list.html': 2,
-  'discharge/discharge.html': 7,
 };
 
 function offendersByFile() {
@@ -66,4 +61,10 @@ test('QA D993 guard: the scan sees the shape the defect had', () => {
   assert.equal(unlabelledControls(wrapped).length, 0);
   const bound = '<label [for]="\'min-\' + i">Min</label><input [id]="\'min-\' + i" />';
   assert.equal(unlabelledControls(bound).length, 0);
+});
+
+test('R101-09: the eMAR override reason has an explicitly linked label', () => {
+  const html = readFileSync(join(appDir, 'nurse-station/emar/emar.component.html'), 'utf8');
+  assert.match(html, /<label\b[^>]*\bfor="emar-override-reason"/);
+  assert.match(html, /<textarea\b[^>]*\bid="emar-override-reason"/);
 });

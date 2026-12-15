@@ -683,6 +683,13 @@ public class PatientPortalServiceImpl implements PatientPortalService {
         // date then start time (the web portal and the apps both list them as sent).
         List<AppointmentResponseDTO> appointments =
             new java.util.ArrayList<>(appointmentService.getAppointmentsByPatientId(patientId, locale, username));
+        var hospitalIds = appointments.stream().map(AppointmentResponseDTO::getHospitalId)
+            .filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.toSet());
+        var hospitals = new java.util.HashMap<UUID, Hospital>();
+        hospitalRepository.findAllById(hospitalIds).forEach(h -> hospitals.put(h.getId(), h));
+        var clock = java.time.Clock.systemDefaultZone();
+        appointments.forEach(a -> a.setUpcoming(com.example.hms.service.PortalAppointmentTiming.isUpcoming(
+            a, hospitals.get(a.getHospitalId()), clock)));
         appointments.sort(java.util.Comparator
             .comparing(AppointmentResponseDTO::getAppointmentDate,
                 java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder()))

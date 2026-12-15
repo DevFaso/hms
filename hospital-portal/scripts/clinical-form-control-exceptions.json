@@ -215,11 +215,6 @@
     "evidence": [".new-conv-search input"],
     "control": "input"
   },
-  "src/app/chat/chat.html::input::6c25c7607d2bad0b5b95::0": {
-    "reason": "Existing module-specific control styling supplies padding via .msg-input-area input. Preserve this established field layout rather than applying a second visual skin.",
-    "evidence": [".msg-input-area input"],
-    "control": "input"
-  },
   "src/app/dashboard/credential-renewal/credential-renewal.component.html::input::b841c90b3194308e084e::0": {
     "reason": "Existing module-specific control styling supplies padding via .cred-field input,\n.cred-field textarea. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".cred-field input,\n.cred-field textarea"],
@@ -469,11 +464,6 @@
     "evidence": [".date-filters input[data-date-field]"],
     "control": "imaging-date-to"
   },
-  "src/app/imaging/imaging.html::select::02a2ed679b31bd1899a5::0": {
-    "reason": "Existing module-specific control styling supplies padding via .results-filters select. Preserve this established field layout rather than applying a second visual skin.",
-    "evidence": [".results-filters select"],
-    "control": "select"
-  },
   "src/app/imaging/pacs-settings/pacs-settings.component.html::select::75328615273042e725c7::0": {
     "reason": "Existing module-specific control styling supplies padding via .pacs-field input[type=url],\n.pacs-field input[type=text],\n.pacs-field input[type=password],\n.pacs-field select. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [
@@ -664,11 +654,6 @@
     "evidence": [".diagnostics-workspace .results-pagination select"],
     "control": "select"
   },
-  "src/app/lab/lab-staff-list/lab-staff-list.html::select::4b72c612a26c7d91c97c::0": {
-    "reason": "Existing module-specific control styling supplies padding via .role-select. Preserve this established field layout rather than applying a second visual skin.",
-    "evidence": [".role-select"],
-    "control": "select"
-  },
   "src/app/lab/lab-test-config/lab-test-config.html::input::a1f5d42b623d62de6821::0": {
     "reason": "Existing module-specific control styling supplies padding via .search-bar input, .search-input, .diagnostics-workspace .search-box input,\n.diagnostics-workspace .search-bar input. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [
@@ -842,11 +827,6 @@
     "reason": "Existing eMAR scan controls use emar__input with 0.5rem 0.75rem padding, border and focus styling; its search uses the padded care-workspace search wrapper. Preserve those specialized layouts.",
     "evidence": [".emar__input"],
     "control": "emar-route"
-  },
-  "src/app/nurse-station/emar/emar.component.html::textarea::46b3df0c7a53deb92dbf::0": {
-    "reason": "Existing eMAR scan controls use emar__input with 0.5rem 0.75rem padding, border and focus styling; its search uses the padded care-workspace search wrapper. Preserve those specialized layouts.",
-    "evidence": [".emar__input"],
-    "control": "emar-override-reason"
   },
   "src/app/nurse-station/emar/emar.component.html::textarea::0f74868dbc318c7fe0a3::0": {
     "reason": "Existing eMAR scan controls use emar__input with 0.5rem 0.75rem padding, border and focus styling; its search uses the padded care-workspace search wrapper. Preserve those specialized layouts.",
@@ -1037,16 +1017,6 @@
   "src/app/panel/panel.html::select::41ccbdbb4ec32d76e9db::0": {
     "reason": "Existing module-specific control styling supplies padding via .care-toolbar select. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".care-toolbar select"],
-    "control": "select"
-  },
-  "src/app/patient-education/patient-education.html::select::e7a7fdd4123ef85bcf89::0": {
-    "reason": "Existing module-specific control styling supplies padding via .filter-selects select, .filter-selects select. Preserve this established field layout rather than applying a second visual skin.",
-    "evidence": [".filter-selects select", ".filter-selects select"],
-    "control": "select"
-  },
-  "src/app/patient-education/patient-education.html::select::1f969967127ec34789b0::0": {
-    "reason": "Existing module-specific control styling supplies padding via .filter-selects select, .filter-selects select. Preserve this established field layout rather than applying a second visual skin.",
-    "evidence": [".filter-selects select", ".filter-selects select"],
     "control": "select"
   },
   "src/app/patient-notifications/patient-notifications.html::select::f094575d2734dc5b50e0::0": {
@@ -1991,6 +1961,36 @@
   "src/app/shared/sensitivity/sensitivity-select.ts::SensitivitySelectComponent::select::64cfa54826ed5cf60909::0": {
     "reason": "Existing module-specific control styling supplies padding via .sensitivity-select__control. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".sensitivity-select__control"],
+    "control": "select"
+  },
+  "src/app/chat/chat.html::input::dd9034abfd45e33e45d6::0": {
+    "reason": "Existing module-specific control styling supplies padding via .msg-input-area input. Preserve this established field layout rather than applying a second visual skin.",
+    "evidence": [".msg-input-area input"],
+    "control": "input"
+  },
+  "src/app/imaging/imaging.html::select::64cc57faa780d7385a8e::0": {
+    "reason": "Existing module-specific control styling supplies padding via .results-filters select. Preserve this established field layout rather than applying a second visual skin.",
+    "evidence": [".results-filters select"],
+    "control": "select"
+  },
+  "src/app/lab/lab-staff-list/lab-staff-list.html::select::631abd65d11b1bd495d3::0": {
+    "reason": "Existing module-specific control styling supplies padding via .role-select. Preserve this established field layout rather than applying a second visual skin.",
+    "evidence": [".role-select"],
+    "control": "select"
+  },
+  "src/app/nurse-station/emar/emar.component.html::textarea::0b503b70f385eec44f58::0": {
+    "reason": "Existing eMAR scan controls use emar__input with 0.5rem 0.75rem padding, border and focus styling; its search uses the padded care-workspace search wrapper. Preserve those specialized layouts.",
+    "evidence": [".emar__input"],
+    "control": "emar-override-reason"
+  },
+  "src/app/patient-education/patient-education.html::select::e1c493206eaa3e375c7b::0": {
+    "reason": "Existing module-specific control styling supplies padding via .filter-selects select, .filter-selects select. Preserve this established field layout rather than applying a second visual skin.",
+    "evidence": [".filter-selects select", ".filter-selects select"],
+    "control": "select"
+  },
+  "src/app/patient-education/patient-education.html::select::ff10945eb54b05975261::0": {
+    "reason": "Existing module-specific control styling supplies padding via .filter-selects select, .filter-selects select. Preserve this established field layout rather than applying a second visual skin.",
+    "evidence": [".filter-selects select", ".filter-selects select"],
     "control": "select"
   }
 }

@@ -8,6 +8,7 @@ import { LabValuePipe, LabRangePipe } from '../shared/pipes/lab-value.pipe';
 import { DayMonthPipe } from '../shared/pipes/day-month.pipe';
 import { PersonNamePipe, personName } from '../shared/pipes/person-name.pipe';
 import { currentMedications } from '../patient-portal/current-medications';
+import { isUpcomingAppointment } from '../patient-portal/upcoming-appointment';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -2416,12 +2417,9 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   // ── Upcoming appointments for patient (computed from portal data) ────
   upcomingAppointments = computed(() => {
-    // QA D642: the NEXT three, in date order (the service sorts), counted in
-    // the patient's own calendar days (D433): new Date('yyyy-MM-dd') is UTC
-    // midnight, so today's visit used to drop off the card.
-    const today = localDateString();
+    // The API classifies against the hospital's clock; the next three remain sorted by date.
     return this.myAppointments()
-      .filter((a) => a.status !== 'CANCELLED' && a.status !== 'COMPLETED' && a.date >= today)
+      .filter((a) => isUpcomingAppointment(a))
       .sort((a, b) =>
         `${a.date}T${a.rawStartTime ?? ''}`.localeCompare(`${b.date}T${b.rawStartTime ?? ''}`),
       )

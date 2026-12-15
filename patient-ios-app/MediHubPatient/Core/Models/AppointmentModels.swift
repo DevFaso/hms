@@ -31,11 +31,26 @@ struct AppointmentDTO: Codable, Identifiable, Hashable {
     let endTime: String?
     let departmentId: String?
     let status: String?
+    var upcoming: Bool? = nil
     let createdAt: String?
     let updatedAt: String?
     // Pre-check-in state, set by POST /me/patient/appointments/{id}/pre-checkin.
     let preCheckedIn: Bool?
     let preCheckinTimestamp: String?
+
+    var isUpcoming: Bool { isUpcoming(at: Date()) }
+
+    func isUpcoming(at now: Date) -> Bool {
+        if let upcoming { return upcoming }
+        guard let status, ["SCHEDULED", "CONFIRMED", "PENDING", "RESCHEDULED"].contains(status.uppercased()),
+              let appointmentDate, let startTime else { return false }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm"
+        formatter.isLenient = false
+        guard let start = formatter.date(from: String(appointmentDate.prefix(10)) + " " + String(startTime.prefix(5))) else { return false }
+        return start > now
+    }
 
     /// Convenience: display name of the doctor/staff
     var doctorName: String? {

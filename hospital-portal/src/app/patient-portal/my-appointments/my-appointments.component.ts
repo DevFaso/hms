@@ -33,6 +33,7 @@ import { PreCheckinFormComponent } from './pre-checkin-form/pre-checkin-form.com
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { ClockTimePipe } from '../../shared/pipes/clock-time.pipe';
 import { LiveRequiredMessage } from '../../shared/required-fields';
+import { isUpcomingAppointment } from '../upcoming-appointment';
 
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 /** Sort key of a visit: its wire date and 24 h start time (QA D642). */
@@ -196,12 +197,10 @@ export class MyAppointmentsComponent implements OnInit {
         // new Date('yyyy-MM-dd') is UTC midnight, which is already behind
         // "now" on the day itself, so today's visit was listed as past.
         const today = localDateString();
-        const isClosed = (a: PortalAppointment) =>
-          a.status === 'COMPLETED' || a.status === 'CANCELLED';
         // QA D642: "À venir" listed 30 Oct before 28 Oct — soonest first.
         this.upcoming.set(
           appts
-            .filter((a) => !isClosed(a) && a.date >= today)
+            .filter((a) => isUpcomingAppointment(a))
             .sort((a, b) => visitKey(a).localeCompare(visitKey(b))),
         );
         // QA D542: a cancelled visit still ahead is listed under "Cancelled",
@@ -214,7 +213,7 @@ export class MyAppointmentsComponent implements OnInit {
         // QA D642: "past" reads newest first.
         this.past.set(
           appts
-            .filter((a) => !cancelledAhead(a) && (isClosed(a) || a.date < today))
+            .filter((a) => !cancelledAhead(a) && !isUpcomingAppointment(a))
             .sort((a, b) => visitKey(b).localeCompare(visitKey(a))),
         );
         this.loading.set(false);
