@@ -500,10 +500,11 @@ class CrossEntityPatientSearchTest {
         return page.getContent().stream().map(BillingInvoice::getId).toList();
     }
 
-    @Test
+    @ParameterizedTest
+    @EnumSource(State.class)
     @DisplayName("review of #1675: the invoice list matches a name as typed: its spaces kept, a typed _ a letter")
-    void invoiceListMatchesTheNameAsTyped() {
-        given(State.NO_KEY);
+    void invoiceListMatchesTheNameAsTyped(State state) {
+        given(state);
         UUID spaced = fixture.patient(here, "Ana", null, "Van  Fictif", "+22670000101", "ana@exemple.test");
         UUID underscored = fixture.patient(here, "Bintou", null, "Ki_Fictif", "+22670000102", "bintou@exemple.test");
         UUID[] rows = new UUID[2];
@@ -512,10 +513,31 @@ class CrossEntityPatientSearchTest {
             rows[1] = invoice(here, underscored);
         });
 
+        assertThat(invoiceSearchAsTyped(here, "_")).as("a typed _ alone never lists every invoice")
+            .doesNotContain(awaInvoice, salifInvoice, rows[0]);
+        if (throughTheIndexes(state)) {
+            return; // the indexes read whole words of the name: a space or a _ inside one is not searched
+        }
         assertThat(invoiceSearchAsTyped(here, "Van  Fictif")).as("two spaces, as stored").containsExactly(rows[0]);
         assertThat(invoiceSearchAsTyped(here, "ki_f")).as("a typed _ is a letter").containsExactly(rows[1]);
         assertThat(invoiceSearchAsTyped(here, "_")).as("a typed _ alone still filters").containsExactly(rows[1]);
         assertThat(invoiceSearchAsTyped(here, "kabore")).containsExactly(awaInvoice);
+    }
+
+    @ParameterizedTest
+    @EnumSource(State.class)
+    @DisplayName("review of #1675: a blank staff name is no filter, as no name is")
+    void aBlankStaffNameIsNoFilter(State state) {
+        given(state);
+        List<UUID> unfiltered = staffIds(null);
+        assertThat(unfiltered).isNotEmpty();
+        assertThat(staffIds("")).containsExactlyElementsOf(unfiltered);
+        assertThat(staffIds("   ")).containsExactlyElementsOf(unfiltered);
+    }
+
+    private List<UUID> staffIds(String name) {
+        return users.searchUsers(name, null, null, null, false, false, false, false,
+            UserRepository.DIRECTORY_UNSCOPED, FIRST_PAGE).getContent().stream().map(User::getId).toList();
     }
 
     /**

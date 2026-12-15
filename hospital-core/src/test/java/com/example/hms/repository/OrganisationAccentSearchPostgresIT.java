@@ -67,6 +67,27 @@ class OrganisationAccentSearchPostgresIT extends OrganisationAccentSearchTest {
         assertThat(String.join("\n", plan)).contains("idx_hospitals_folded_name");
     }
 
+    @Test
+    @DisplayName("V683: the typeahead's own query reads the folded-name index")
+    void theTypeaheadQueryReadsTheFoldedNameIndex() {
+        // Review of #1675: the repository's query itself, as Hibernate writes it, not a copy of its expression.
+        // On a handful of rows the planner rightly walks the LOWER(name) index in the list's order; a register
+        // of some size (fictitious centres, analysed) is what a selective typed prefix is answered on.
+        jdbc.update("""
+            INSERT INTO hospital.hospitals
+            SELECT (jsonb_populate_record(NULL::hospital.hospitals, to_jsonb(h) || jsonb_build_object(
+                'id', gen_random_uuid(), 'name', 'Centre de remplissage ' || g, 'code', 'FILL-' || g,
+                'tenant_schema_name', NULL))).*
+            FROM hospital.hospitals h, generate_series(1, 5000) g
+            WHERE h.code = 'CPF-03'""");
+        jdbc.execute("ANALYZE hospital.hospitals");
+        String scans = "SELECT pg_stat_get_xact_numscans('hospital.idx_hospitals_folded_name'::regclass)";
+        Long before = jdbc.queryForObject(scans, Long.class);
+        assertThat(names(hospitals.searchHospitals("Hôpital", null, null, true, FIRST_PAGE).getContent()))
+            .containsExactly("Hôpital Régional Fictif");
+        assertThat(jdbc.queryForObject(scans, Long.class)).as("scans of the folded-name index").isGreaterThan(before);
+    }
+
     // ── Stored decomposed (review of #1675) ────────────────────────────────
     // PostgreSQL only: the stored text is read in composed form (normalize(…, NFC)); H2 has no such
     // function, so nfc() leaves the text as it is there.
