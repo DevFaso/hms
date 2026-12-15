@@ -131,17 +131,17 @@ public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, 
      * QA D1310 (round 28): the list's search box. A term matches the invoice
      * number, the visit code, the patient's name parts, MRN at the invoicing
      * hospital and e-mail (whole or a piece); the name as the patient search
-     * matches it ({@link PatientRepository#NAME_MATCH}: every name order, accents
+     * matches it ({@link PatientRepository#NAME_MATCH_ESCAPED}: every name order, accents
      * ignored on both sides, QA R101-01), against {@code :namePattern}; a birth date ({@code :dob},
      * yyyy-mm-dd) and a phone number ({@code :phonePattern}, digits) come
      * through the patient-search router, as on every patient search. Tenant
      * scope stays {@code :hospitalId}.
      */
     String TERM_MATCH = """
-           AND ((CAST(:query AS String) IS NULL AND CAST(:dob AS String) IS NULL
-                 AND CAST(:phonePattern AS String) IS NULL)
+           AND ((CAST(:query AS String) IS NULL AND CAST(:namePattern AS String) IS NULL
+                 AND CAST(:dob AS String) IS NULL AND CAST(:phonePattern AS String) IS NULL)
                 OR LOWER(bi.invoiceNumber) LIKE :query
-                OR""" + " " + PatientRepository.NAME_MATCH + """
+                OR""" + " " + PatientRepository.NAME_MATCH_ESCAPED + """
                 OR LOWER(p.email) LIKE :query
                 OR LOWER(enc.code) LIKE :query
                 OR EXISTS (SELECT 1 FROM PatientHospitalRegistration r
@@ -247,6 +247,19 @@ public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, 
     default Page<BillingInvoice> findAllWithFilters(UUID patientId, UUID hospitalId, List<InvoiceStatus> statuses,
                                                     LocalDate fromDate, LocalDate toDate, String query, String dob,
                                                     String phonePattern, Pageable pageable) {
+        return findAllWithFilters(patientId, hospitalId, statuses, fromDate, toDate, query,
+            PatientMatchKeys.containsPatternTerm(query), dob, phonePattern, pageable);
+    }
+
+    /**
+     * {@link #findAllWithFilters(UUID, UUID, List, LocalDate, LocalDate, String, String, String, Pageable)} with
+     * the term as it was typed ({@code typed}), which the patient's name is matched with: its spaces kept and
+     * its {@code %} and {@code _} matched as letters (review of #1675). {@code query} has them removed (QA D203).
+     */
+    @SuppressWarnings("java:S107")
+    default Page<BillingInvoice> findAllWithFilters(UUID patientId, UUID hospitalId, List<InvoiceStatus> statuses,
+                                                    LocalDate fromDate, LocalDate toDate, String query, String typed,
+                                                    String dob, String phonePattern, Pageable pageable) {
         if (PatientIndexReads.on()) {
             String term = PatientMatchKeys.containsPatternTerm(query);
             PatientSearchTerms terms = PatientSearchTerms.of(term, term,
@@ -256,8 +269,9 @@ public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, 
             return indexedFindAllWithFilters(patientId, hospitalId, statuses, fromDate, toDate, query, dob,
                 phonePattern, terms, pageable);
         }
-        // QA R101-01: the name compared as the patient search compares it, folded and its wildcards escaped.
-        String namePattern = PatientMatchKeys.nameContainsPattern(PatientMatchKeys.containsPatternTerm(query));
+        // QA R101-01: the name compared as the patient search compares it, folded; built from what was typed,
+        // its spaces kept and its wildcards escaped (review of #1675).
+        String namePattern = PatientMatchKeys.textContainsPattern(typed);
         return plainFindAllWithFilters(patientId, hospitalId, statuses, fromDate, toDate, query, namePattern, dob,
             phonePattern, pageable);
     }

@@ -124,14 +124,14 @@ public interface ProviderVerificationRepository extends JpaRepository<ProviderVe
      * Sainte-Émilie". The typed side is bound by {@code PatientMatchKeys.textContainsPattern}, its LIKE
      * wildcards escaped.
      */
-    String FOLDED_NAME = PatientRepository.FOLD_OPEN + "CAST(h.name AS string)" + PatientRepository.FOLD_CLOSE;
+    String FOLDED_NAME = PatientRepository.FOLD_OPEN + "CAST(h.name AS string)" + PatientRepository.FOLD_CLOSE_DECOMPOSED;
     /** The facility, its code, the business's legal name and its city, each folded, against {@code :pattern}. */
     String SEARCH_MATCH = "(" + FOLDED_NAME + " LIKE :pattern ESCAPE '\\'"
-        + " OR " + PatientRepository.FOLD_OPEN + "CAST(h.code AS string)" + PatientRepository.FOLD_CLOSE
+        + " OR " + PatientRepository.FOLD_OPEN + "CAST(h.code AS string)" + PatientRepository.FOLD_CLOSE_DECOMPOSED
         + " LIKE :pattern ESCAPE '\\'"
-        + " OR " + PatientRepository.FOLD_OPEN + "v.legalName" + PatientRepository.FOLD_CLOSE
+        + " OR " + PatientRepository.FOLD_OPEN + "v.legalName" + PatientRepository.FOLD_CLOSE_DECOMPOSED
         + " LIKE :pattern ESCAPE '\\'"
-        + " OR " + PatientRepository.FOLD_OPEN + "v.addressCity" + PatientRepository.FOLD_CLOSE
+        + " OR " + PatientRepository.FOLD_OPEN + "v.addressCity" + PatientRepository.FOLD_CLOSE_DECOMPOSED
         + " LIKE :pattern ESCAPE '\\')";
 
     /**

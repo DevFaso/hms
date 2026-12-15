@@ -31,6 +31,7 @@ import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -488,6 +489,33 @@ class CrossEntityPatientSearchTest {
             assertThat(invoiceSearch(here, "edraog")).as("a piece of the name, its accent left out")
                 .containsExactly(salifInvoice);
         }
+    }
+
+    /** The invoice search as the service runs it: {@code query} with its wildcards removed (QA D203), the typed text beside it. */
+    private List<UUID> invoiceSearchAsTyped(Hospital hospital, String typed) {
+        String stripped = typed.trim().toLowerCase(java.util.Locale.ROOT).replace("%", "").replace("_", "");
+        Page<BillingInvoice> page = invoices.findAllWithFilters(null, hospital.getId(), null, null, null,
+            stripped.isEmpty() ? null : "%" + stripped + "%", typed, null, null, FIRST_PAGE);
+        assertThat(page.getTotalElements()).as("the count query agrees").isEqualTo(page.getContent().size());
+        return page.getContent().stream().map(BillingInvoice::getId).toList();
+    }
+
+    @Test
+    @DisplayName("review of #1675: the invoice list matches a name as typed: its spaces kept, a typed _ a letter")
+    void invoiceListMatchesTheNameAsTyped() {
+        given(State.NO_KEY);
+        UUID spaced = fixture.patient(here, "Ana", null, "Van  Fictif", "+22670000101", "ana@exemple.test");
+        UUID underscored = fixture.patient(here, "Bintou", null, "Ki_Fictif", "+22670000102", "bintou@exemple.test");
+        UUID[] rows = new UUID[2];
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            rows[0] = invoice(here, spaced);
+            rows[1] = invoice(here, underscored);
+        });
+
+        assertThat(invoiceSearchAsTyped(here, "Van  Fictif")).as("two spaces, as stored").containsExactly(rows[0]);
+        assertThat(invoiceSearchAsTyped(here, "ki_f")).as("a typed _ is a letter").containsExactly(rows[1]);
+        assertThat(invoiceSearchAsTyped(here, "_")).as("a typed _ alone still filters").containsExactly(rows[1]);
+        assertThat(invoiceSearchAsTyped(here, "kabore")).containsExactly(awaInvoice);
     }
 
     @ParameterizedTest

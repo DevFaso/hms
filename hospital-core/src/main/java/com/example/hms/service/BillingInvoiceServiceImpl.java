@@ -1716,6 +1716,7 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
             searchRequest != null ? searchRequest.getFromDate() : null,
             searchRequest != null ? searchRequest.getToDate() : null,
             likePattern(typed),
+            typed,
             typedBirthDate(typed),
             typedPhonePattern(typed),
             stableOrder(pageable)

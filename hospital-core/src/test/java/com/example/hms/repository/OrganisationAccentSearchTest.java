@@ -34,11 +34,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("Hospitals and provider organisations found whatever their accents")
 class OrganisationAccentSearchTest {
 
-    private static final PageRequest FIRST_PAGE = PageRequest.of(0, 20);
-    private static final Set<FacilityType> PROVIDERS = EnumSet.of(FacilityType.PHARMACY, FacilityType.LABORATORY);
+    protected static final PageRequest FIRST_PAGE = PageRequest.of(0, 20);
+    protected static final Set<FacilityType> PROVIDERS = EnumSet.of(FacilityType.PHARMACY, FacilityType.LABORATORY);
 
     @Autowired protected HospitalRepository hospitals;
-    @Autowired private ProviderVerificationRepository verifications;
+    @Autowired protected ProviderVerificationRepository verifications;
     @Autowired protected TestEntityManager em;
 
     @BeforeEach
@@ -55,7 +55,7 @@ class OrganisationAccentSearchTest {
         em.clear();
     }
 
-    private Hospital hospital(String name, String code, String city, String state, FacilityType type) {
+    protected Hospital hospital(String name, String code, String city, String state, FacilityType type) {
         Hospital hospital = HospitalFixtures.hospital(null, name, code);
         hospital.setCity(city);
         hospital.setState(state);
@@ -65,7 +65,7 @@ class OrganisationAccentSearchTest {
         return em.persist(hospital);
     }
 
-    private void verification(Hospital facility, String legalName, String city, ProviderVerificationStatus status) {
+    protected void verification(Hospital facility, String legalName, String city, ProviderVerificationStatus status) {
         ProviderVerification v = new ProviderVerification();
         v.setHospital(facility);
         v.setStatus(status);
@@ -89,7 +89,7 @@ class OrganisationAccentSearchTest {
         em.persist(v);
     }
 
-    private static List<String> names(List<Hospital> found) {
+    protected static List<String> names(List<Hospital> found) {
         return found.stream().map(Hospital::getName).toList();
     }
 

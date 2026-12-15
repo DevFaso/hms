@@ -104,6 +104,6 @@ class AccentInsensitiveSearchGuardTest {
         }
         // The invoice search matches a patient's name as the patient search does, through its folded name match.
         assertThat(Files.readString(REPOSITORIES.resolve("BillingInvoiceRepository.java"), StandardCharsets.UTF_8))
-            .as("BillingInvoiceRepository.java").contains("PatientRepository.NAME_MATCH");
+            .as("BillingInvoiceRepository.java").contains("PatientRepository.NAME_MATCH_ESCAPED");
     }
 }

@@ -483,6 +483,7 @@ class BillingInvoiceServiceImplTest {
             any(),
             any(),
             any(),
+            any(),
             any(Pageable.class)
         )).thenReturn(page);
 
@@ -499,6 +500,7 @@ class BillingInvoiceServiceImplTest {
             statusesCaptor.capture(),
             eq(fromDate),
             eq(toDate),
+            any(),
             any(),
             any(),
             any(),
@@ -1902,7 +1904,7 @@ class BillingInvoiceServiceImplTest {
         "15/06/1990|1990-06-15|null", "1990-06-15|1990-06-15|null", "15-06-1990|1990-06-15|null",
         "70284317|null|%70284317%", "Sawadogo|null|null", "inoussa.sawadogo.r28@example.com|null|null"})
     void searchInvoices_routesABirthDateAndAPhone_D1310(String typed, String dob, String phonePresent) {
-        when(invoiceRepository.findAllWithFilters(any(), any(), any(), any(), any(), any(), any(), any(), any(Pageable.class)))
+        when(invoiceRepository.findAllWithFilters(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(Pageable.class)))
             .thenReturn(new PageImpl<>(List.of()));
 
         billingInvoiceService.searchInvoices(
@@ -1911,8 +1913,11 @@ class BillingInvoiceServiceImplTest {
         ArgumentCaptor<String> query = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> birth = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> phone = ArgumentCaptor.forClass(String.class);
-        verify(invoiceRepository).findAllWithFilters(any(), any(), any(), any(), any(), query.capture(), birth.capture(),
-            phone.capture(), any(Pageable.class));
+        ArgumentCaptor<String> asTyped = ArgumentCaptor.forClass(String.class);
+        verify(invoiceRepository).findAllWithFilters(any(), any(), any(), any(), any(), query.capture(), asTyped.capture(),
+            birth.capture(), phone.capture(), any(Pageable.class));
+        // Review of #1675: the name is matched with the term as typed.
+        assertEquals(typed, asTyped.getValue());
         assertEquals(dob, birth.getValue());
         assertEquals(phonePresent == null, phone.getValue() == null, typed);
         assertEquals("%" + typed.toLowerCase(Locale.ROOT).replace("_", "") + "%", query.getValue());
@@ -1920,7 +1925,7 @@ class BillingInvoiceServiceImplTest {
 
     @Test
     void searchInvoices_sendsTheTermToTheServerQueryAndAStableOrder_D203() {
-        when(invoiceRepository.findAllWithFilters(any(), any(), any(), any(), any(), any(), any(), any(), any(Pageable.class)))
+        when(invoiceRepository.findAllWithFilters(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(Pageable.class)))
             .thenReturn(new PageImpl<>(List.of()));
 
         billingInvoiceService.searchInvoices(
@@ -1929,7 +1934,7 @@ class BillingInvoiceServiceImplTest {
         ArgumentCaptor<String> query = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Pageable> paging = ArgumentCaptor.forClass(Pageable.class);
         verify(invoiceRepository).findAllWithFilters(any(), any(), any(), any(), any(), query.capture(), any(), any(),
-            paging.capture());
+            any(), paging.capture());
         assertEquals("%gh-20260024%", query.getValue());
         assertEquals(1, paging.getValue().getPageNumber());
         // A unique last key: equal dates can no longer swap rows between pages.
