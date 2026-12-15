@@ -677,3 +677,13 @@ td:has(> .action-group) {
   outline: 2px solid #0e7c6b;
   outline-offset: -2px;
 }
+
+// QA R101-02: the route does not fit the product's form (an injectable ordered by mouth).
+.route-form-warning {
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  background: #fef2f2;
+  color: #991b1b;
+}

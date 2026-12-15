@@ -61,7 +61,7 @@ public class ParacetamolExposureCheck {
                 rx.getFrequency(), engine.itemOf(rx, scope), rx.getId(),
                 PrnMinInterval.highestDosesPerDay(PrnMinInterval.isAsNeeded(rx), rx.getPrnMinIntervalHours()),
                 // QA D3303: a dose given on the ward runs with the ward orders, whatever the order is marked.
-                rx.getRoute(), null, false),
+                rx.getRoute(), null, false, false),
             doseJustRecorded);
     }
 

@@ -18,18 +18,18 @@ public interface LabInventoryItemRepository extends JpaRepository<LabInventoryIt
     Page<LabInventoryItem> findByHospitalIdAndActiveTrue(UUID hospitalId, Pageable pageable);
 
     /**
-     * Active items whose name or code contains the term, case-insensitively.
+     * Active items whose name or code contains the term, whatever its case or accents.
      * A {@code %} or {@code _} typed by the user is matched literally.
      */
     default Page<LabInventoryItem> searchActive(UUID hospitalId, String term, Pageable pageable) {
-        String escaped = term.toLowerCase(java.util.Locale.ROOT)
-            .replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
-        return searchActiveByPattern(hospitalId, "%" + escaped + "%", pageable);
+        // QA R101-01: folded like a patient name (lower case, accents removed), on both sides.
+        String pattern = com.example.hms.utility.PatientMatchKeys.textContainsPattern(term);
+        return searchActiveByPattern(hospitalId, pattern == null ? "%" : pattern, pageable);
     }
 
     @Query("SELECT i FROM LabInventoryItem i WHERE i.hospital.id = :hospitalId AND i.active = true "
-         + "AND (LOWER(i.name) LIKE :pattern ESCAPE '\\' "
-         + "OR LOWER(i.itemCode) LIKE :pattern ESCAPE '\\')")
+         + "AND (" + PatientRepository.FOLD_OPEN + "i.name" + PatientRepository.FOLD_CLOSE + " LIKE :pattern ESCAPE '\\' "
+         + "OR " + PatientRepository.FOLD_OPEN + "i.itemCode" + PatientRepository.FOLD_CLOSE + " LIKE :pattern ESCAPE '\\')")
     Page<LabInventoryItem> searchActiveByPattern(@Param("hospitalId") UUID hospitalId, @Param("pattern") String pattern,
             Pageable pageable);
 

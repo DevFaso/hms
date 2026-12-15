@@ -62,6 +62,10 @@ export interface PrescriptionResponse {
   frequencyUnread?: boolean;
   /** Administration route code (PO, IV, ...); null on orders that never recorded one. */
   route?: string | null;
+  /** QA R101-02: the form of the catalogue product the order names; absent for a free-text order. */
+  medicationForm?: string | null;
+  /** QA R101-02: the route is not one this form can be given by (an injectable ordered by mouth). */
+  routeFormMismatch?: boolean;
   duration: string;
   notes: string;
   /**

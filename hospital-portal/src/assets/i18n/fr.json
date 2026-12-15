@@ -9638,6 +9638,17 @@
     "REFILLS_VALUE": "{{remaining}} sur {{allowed}} restant(s)",
     "LIST_TRUNCATED": "Seules les ordonnances les plus récentes sont affichées : ces totaux sont donc un minimum. Utilisez la recherche pour en retrouver une plus ancienne.",
     "ROUTE_NOT_RECORDED": "Non renseignée",
+    "ROUTE_GROUP_FITS": "Voies adaptées à cette forme",
+    "ROUTE_GROUP_OTHER": "Autres voies",
+    "ROUTE_FORM_MISMATCH": "Cette voie ne correspond pas à la forme du produit choisi. Choisissez une voie adaptée à cette forme, ou gardez-la : l’enregistrement vous demandera alors votre motif.",
+    "ROUTE_PRODUCT_MISMATCH": "Cette voie n’est pas celle enregistrée pour le produit choisi. Vérifiez-la avant d’enregistrer.",
+    "ROUTE_PICK_FOR_FORM": "Choisissez la voie adaptée à cette forme.",
+    "ROUTE_REQUIRED_FOR_FORM": "Choisissez la voie : la forme de ce produit se donne par des voies précises.",
+    "ROUTE_FORM_MISMATCH_RECORDED": "Attention : la voie prescrite ne correspond pas à la forme de ce produit. Contrôlez la voie et le motif du prescripteur avant de continuer.",
+    "ROUTE_FORM_MISMATCH_SHORT": "Voie inadaptée à la forme",
+    "SIGN_ROUTE": {
+      "TITLE": "Contrôlez la voie avant de signer"
+    },
     "SIGNED_EDIT_HINT": "Cette ordonnance est signée : elle peut seulement être annulée ou interrompue, avec un motif. Pour modifier autre chose, rédigez une nouvelle ordonnance.",
     "CHOOSE_WITHDRAWAL": "Choisissez « Annulée » ou « Interrompue »",
     "WITHDRAWAL_REASON": "Motif du retrait",

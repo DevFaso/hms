@@ -4584,4 +4584,12 @@
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 
+    <!-- V677: QA r101 R101-02 (review of #1671): clinical.prescriptions.route_override_key, nullable. What the
+         override reason answered when it passed the route check (product, form, ordered route), so a reason
+         written for another alert does not pass it at the signature. Additive, no backfill. -->
+    <changeSet id="V677-prescription-route-override-key" author="hms-team" runOnChange="false">
+        <sqlFile path="V677__prescription_route_override_key.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
 </databaseChangeLog>

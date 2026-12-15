@@ -2362,12 +2362,19 @@ public class DispenseServiceImpl implements DispenseService {
                 com.example.hms.enums.OrderReviewType.PRESCRIPTION, hospitalId, rows.stream().map(Prescription::getId).toList());
         LocalDateTime uncollectedBefore = LocalDateTime.now(clock).minus(uncollectedAfter);
         Map<UUID, com.example.hms.service.allergy.CurrentAllergyRecheck.Reading> allergyAlerts = allergyAlertsFor(rows, hospitalId);
+        Map<UUID, String> forms = catalogueFormsOf(rows);
         return page.map(p -> {
             Dispense prepared = preparedFills.get(p.getId());
             WorkQueuePrescriptionDTO dto = toWorkQueueDTO(p, latestRefills.get(p.getId()),
                     latestDecisions.get(p.getId()), lastActions.get(p.getId()),
                     outstandingBackOrders.contains(p.getId()));
             dto.setHeldForReview(heldForReview.contains(p.getId()));
+            // QA R101-02: an injectable ordered by mouth reached the counter unflagged.
+            if (com.example.hms.cdshooks.rules.OrderedRoute.of(p.getRoute(),
+                    p.getMedicationCatalogItemId() == null ? null : forms.get(p.getMedicationCatalogItemId()))
+                    .contradictsFormulation()) {
+                dto.setRouteFormMismatch(Boolean.TRUE);
+            }
             dto.setClaim(claims.get(p.getId()));
             withAllergyAlerts(dto, allergyAlerts.get(p.getId()));
             // QA D1001: the same remainder requireWithinPrescribedQuantity caps a fill at.
@@ -2764,6 +2771,27 @@ public class DispenseServiceImpl implements DispenseService {
         }
     }
 
+    /** QA R101-02: the form of each catalogue product these orders name, by item id, in one statement. */
+    private Map<UUID, String> catalogueFormsOf(List<Prescription> rows) {
+        Set<UUID> ids = new java.util.HashSet<>();
+        for (Prescription p : rows) {
+            if (p.getMedicationCatalogItemId() != null) {
+                ids.add(p.getMedicationCatalogItemId());
+            }
+        }
+        Map<UUID, String> forms = new java.util.HashMap<>();
+        if (ids.isEmpty()) {
+            return forms;
+        }
+        List<Object[]> read = medicationCatalogItemRepository.findFormsByIdIn(ids);
+        if (read != null) {
+            for (Object[] row : read) {
+                forms.put((UUID) row[0], (String) row[1]);
+            }
+        }
+        return forms;
+    }
+
     private WorkQueuePrescriptionDTO toWorkQueueDTO(Prescription p, RefillRequest latestRefill,
                                                     PrescriptionRoutingDecision latestDecision,
                                                     LocalDateTime lastPharmacyAction,
@@ -2802,6 +2830,7 @@ public class DispenseServiceImpl implements DispenseService {
                 .id(p.getId())
                 .medicationName(p.getMedicationName())
                 .dosage(p.getDosage())
+                .route(p.getRoute())
                 .quantity(p.getQuantity())
                 .quantityUnit(p.getQuantityUnit())
                 .status(p.getStatus() != null ? p.getStatus().name() : null)

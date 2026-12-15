@@ -17,6 +17,16 @@ import java.util.UUID;
 public interface AdmissionOrderSetRepository extends JpaRepository<AdmissionOrderSet, UUID> {
 
     /**
+     * QA R101-01: a typed search compares both sides folded as a patient name is (lower case, accents
+     * removed), so a word is found whatever its accents.
+     */
+    String FOLD_OPEN = PatientRepository.FOLD_OPEN;
+    /** Closes {@link #FOLD_OPEN}. */
+    String FOLD_CLOSE = PatientRepository.FOLD_CLOSE;
+    /** The typed text as a {@code %text%} pattern, folded. */
+    String TYPED = FOLD_OPEN + "CONCAT('%', CAST(:searchTerm AS string), '%')" + FOLD_CLOSE;
+
+    /**
      * Find active order sets by hospital
      */
     List<AdmissionOrderSet> findByHospitalIdAndActiveOrderByNameAsc(UUID hospitalId, Boolean active);
@@ -39,7 +49,7 @@ public interface AdmissionOrderSetRepository extends JpaRepository<AdmissionOrde
      * Find order sets by name (search)
      */
     @Query("SELECT aos FROM AdmissionOrderSet aos WHERE aos.hospital.id = :hospitalId " +
-           "AND LOWER(aos.name) LIKE LOWER(CONCAT('%', CAST(:searchTerm AS string), '%')) " +
+           "AND " + FOLD_OPEN + "aos.name" + FOLD_CLOSE + " LIKE " + TYPED + " " +
            "AND aos.active = true ORDER BY aos.name ASC")
     List<AdmissionOrderSet> searchByName(@Param("hospitalId") UUID hospitalId, @Param("searchTerm") String searchTerm);
 

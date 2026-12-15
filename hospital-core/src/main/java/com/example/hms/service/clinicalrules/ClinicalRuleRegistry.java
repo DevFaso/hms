@@ -244,6 +244,8 @@ public final class ClinicalRuleRegistry {
             "cdshooks.rules.DuplicateMedicationOrderRule"),
         rule(ClinicalRuleSetKey.ORDERED_DRUG_IDENTITY, DATE_2026_12_05,
             "cdshooks.rules.OrderedDrugIdentityRule"),
+        rule(ClinicalRuleSetKey.ROUTE_FORM_CONSISTENCY, "2026-12-14.1",
+            "cdshooks.rules.RouteFormConsistencyRule"),
         rule(ClinicalRuleSetKey.VITAL_SIGN_LIMITS, DATE_2026_12_05,
             "service.vitals.VitalSignJudgement"),
         rule(ClinicalRuleSetKey.ROUTINE_VITALS_INTERVAL, DATE_2026_12_05,
