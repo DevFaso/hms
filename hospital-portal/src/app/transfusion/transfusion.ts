@@ -48,7 +48,7 @@ import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { PatientPickerComponent } from '../shared/patient-picker/patient-picker.component';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
-import { localDateString, nowLocalDatetime, toServerDateTime } from '../shared/date-utils';
+import { nowLocalDatetime, toServerDateTime } from '../shared/date-utils';
 import { refusalReason } from '../shared/refusal-reason';
 import { BackdropCloseDirective } from '../shared/a11y/backdrop-close.directive';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
@@ -62,6 +62,7 @@ import { FocusOnRenderDirective } from '../shared/a11y/focus-on-render.directive
 import { OPositiveReleasesComponent } from './o-positive-releases/o-positive-releases.component';
 import { IncompatibleReleasesComponent } from './incompatible-releases/incompatible-releases.component';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
+import { LocalDayService } from '../shared/local-day.service';
 type Tab = 'requests' | 'units' | 'opositive' | 'incompatible';
 
 /**
@@ -786,11 +787,13 @@ export class TransfusionComponent implements OnInit {
    */
   readonly maxUnitsPerRequest = 20;
   readonly maxUnitVolumeMl = 1000;
-  maxCollectedOn = localDateString();
+  private readonly clock = inject(LocalDayService);
+  get maxCollectedOn(): string {
+    return this.clock.today();
+  }
   maxOnsetAt = nowLocalDatetime();
 
   openUnitModal(): void {
-    this.maxCollectedOn = localDateString();
     this.unitForm = this.emptyUnitForm();
     this.showUnitModal.set(true);
   }

@@ -1,9 +1,11 @@
-import { Component, ViewChild } from '@angular/core';
+import { Component, ViewChild, inject } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormsModule, NgModel } from '@angular/forms';
 import { TranslateModule } from '@ngx-translate/core';
 
 import { DateFieldDirective, parseTypedDate, showDate } from './date-field.directive';
+import { LocalDayService } from '../local-day.service';
+import { crossMidnight, pinCalendar } from '../../testing/local-day-clock';
 
 @Component({
   standalone: true,
@@ -452,6 +454,37 @@ describe('DateFieldDirective [emptyDefault] (QA R101-05)', () => {
     expect(fixture.componentInstance.changes).toEqual(['2026-12-14']);
   });
 
+  it('r101 follow-up: a second restore under other bounds goes back to the day taken back, not the day before it', async () => {
+    // The stored day is past the max: the first restore brings the default to the bound.
+    await leaveEmptyOn('2026-11-20', null, '2026-10-31');
+    expect(input.value).toBe('31/10/2026');
+    expect(fixture.componentInstance.changes).toEqual(['2026-10-31']);
+    // The max moves, the default (14/12) is still past it: the field goes back to ITS day, which
+    // is now 31/10, never to the 20/11 it held before the first restore.
+    fixture.componentInstance.max = '2026-12-01';
+    await settle();
+    await clear();
+    input.dispatchEvent(new Event('blur'));
+    await settle();
+    expect(input.value).toBe('31/10/2026');
+    expect(fixture.componentInstance.changes).toEqual(['2026-10-31', '2026-10-31']);
+  });
+
+  it('r101 follow-up: a model written with no day leaves the field no day of its own to go back to', async () => {
+    await leaveEmptyOn('2026-10-01', null, '2026-10-31');
+    expect(input.value).toBe('01/10/2026');
+    const host = fixture.componentInstance;
+    host.day = '';
+    await settle();
+    host.changes.length = 0;
+    await clear();
+    input.dispatchEvent(new Event('blur'));
+    await settle();
+    // The default is past the max and the field holds no day: the nearest bound, not 01/10.
+    expect(input.value).toBe('31/10/2026');
+    expect(host.changes).toEqual(['2026-10-31']);
+  });
+
   it('without a default, an emptied field is an explicit clear, as before', async () => {
     fixture.componentInstance.fallback = null;
     await settle();
@@ -461,5 +494,94 @@ describe('DateFieldDirective [emptyDefault] (QA R101-05)', () => {
     await settle();
     expect(input.value).toBe('');
     expect(fixture.componentInstance.changes).toEqual(['']);
+  });
+});
+
+@Component({
+  standalone: true,
+  imports: [FormsModule, DateFieldDirective],
+  template: `<input
+    id="day"
+    appDateField
+    [emptyDefault]="today"
+    [max]="today"
+    [ngModel]="day"
+    (ngModelChange)="pick($event)"
+  />`,
+})
+class ClockPickerHostComponent {
+  private readonly clock = inject(LocalDayService);
+  /** As the pages bind it: a getter on the live clock, never a field read once. */
+  get today(): string {
+    return this.clock.today();
+  }
+  day = this.today;
+  changes: string[] = [];
+  pick(value: string): void {
+    this.changes.push(value);
+    this.day = value;
+  }
+}
+
+/**
+ * r101 follow-up: a page left open overnight. Its « today » default and limits must be today's
+ * when the field is next used, without a reload; a day the reader picked is never moved.
+ */
+describe('DateFieldDirective with a live « today » (r101 follow-up)', () => {
+  let fixture: ComponentFixture<ClockPickerHostComponent>;
+  let input: HTMLInputElement;
+
+  beforeEach(async () => {
+    pinCalendar('2026-12-15', 22);
+    await TestBed.configureTestingModule({
+      imports: [ClockPickerHostComponent, TranslateModule.forRoot()],
+    }).compileComponents();
+    fixture = TestBed.createComponent(ClockPickerHostComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    input = (fixture.nativeElement as HTMLElement).querySelector('input')!;
+  });
+
+  afterEach(() => jasmine.clock().uninstall());
+
+  async function settle(): Promise<void> {
+    fixture.detectChanges();
+    await fixture.whenStable();
+  }
+
+  async function clearAndLeave(): Promise<void> {
+    input.value = '';
+    input.dispatchEvent(new InputEvent('input', { inputType: 'deleteContentBackward' }));
+    await settle();
+    input.dispatchEvent(new Event('blur'));
+    await settle();
+  }
+
+  it('touching the field past midnight refreshes the default and the limit: today comes back, not yesterday', async () => {
+    expect(input.value).toBe('15/12/2026');
+    expect(input.getAttribute('max')).toBe('2026-12-15');
+    expect(crossMidnight()).toBe('2026-12-16');
+    input.dispatchEvent(new Event('focus'));
+    await settle();
+    expect(input.getAttribute('max')).toBe('2026-12-16');
+    await clearAndLeave();
+    expect(input.value).toBe('16/12/2026');
+    expect(fixture.componentInstance.changes).toEqual(['2026-12-16']);
+  });
+
+  it('a day the reader chose stays; typing the new today is not refused as « too late »', async () => {
+    input.value = '10/12/2026';
+    input.dispatchEvent(new Event('input'));
+    await settle();
+    crossMidnight();
+    input.dispatchEvent(new Event('focus'));
+    await settle();
+    expect(fixture.componentInstance.day).toBe('2026-12-10');
+    expect(input.value).toBe('10/12/2026');
+    input.value = '16/12/2026';
+    input.dispatchEvent(new Event('input'));
+    await settle();
+    expect(fixture.componentInstance.day).toBe('2026-12-16');
+    expect(input.classList.contains('ng-invalid')).toBeFalse();
   });
 });

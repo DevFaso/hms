@@ -36,6 +36,7 @@ import { saveResponse } from '../../shared/download-file';
 import { FieldRefusal, refuseFields } from '../../shared/forms/invalid-fields';
 
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
+import { LocalDayService } from '../../shared/local-day.service';
 /** Today in the browser's calendar, as YYYY-MM-DD. */
 export function cashDay(): string {
   const d = new Date();
@@ -89,7 +90,10 @@ export class CashSessionComponent {
   /** Only this till (the pharmacy page shows the PHARMACY till); every till when empty. */
   readonly till = input<CashTill | null>(null);
 
-  readonly maxDate = cashDay();
+  private readonly clock = inject(LocalDayService);
+  get maxDate(): string {
+    return this.clock.today();
+  }
   readonly isMobileMoney = isMobileMoney;
   readonly operatorLabelKey = mobileMoneyOperatorLabelKey;
   readonly date = signal(cashDay());

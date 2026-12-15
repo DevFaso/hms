@@ -5,6 +5,7 @@ import { Observable } from 'rxjs';
 import {
   Component,
   DestroyRef,
+  ElementRef,
   WritableSignal,
   inject,
   signal,
@@ -37,12 +38,13 @@ import { WalkInDialogComponent } from '../walkin-dialog/walkin-dialog.component'
 import { WaitlistPanelComponent } from '../waitlist-panel/waitlist-panel.component';
 import { RecallsPanelComponent } from '../recalls-panel/recalls-panel.component';
 import { CheckinDialogComponent } from '../checkin-dialog/checkin-dialog.component';
-import { localDateString } from '../../shared/date-utils';
 import { KeyLabelPipe } from '../../shared/pipes/key-label.pipe';
 import { DashPipe } from '../../shared/pipes/dash.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
+import { refuseInvalidDates } from '../../shared/forms/date-submit-guard';
+import { LocalDayService } from '../../shared/local-day.service';
 type Tab = 'queue' | 'insurance' | 'payments' | 'flowboard' | 'waitlist' | 'recalls';
 type StatusFilter =
   | 'ALL'
@@ -53,10 +55,6 @@ type StatusFilter =
   | 'COMPLETED'
   | 'NO_SHOW'
   | 'WALK_IN';
-
-function todayIso(): string {
-  return localDateString();
-}
 
 @Component({
   selector: 'app-reception-cockpit',
@@ -95,6 +93,7 @@ export class ReceptionCockpitComponent implements OnInit {
   private readonly translate = inject(TranslateService);
 
   private readonly destroyRef = inject(DestroyRef);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readEpoch = 0;
   readonly searchTerm = signal('');
   readonly attentionFilter = signal<'all' | 'insurance' | 'balance'>('all');
@@ -129,7 +128,10 @@ export class ReceptionCockpitComponent implements OnInit {
    * QA R101-18: the desk always shows a day. Emptied, the field waits (no reload without a date,
    * then a second one for the day typed) and takes today back when it is left empty.
    */
-  readonly today = todayIso();
+  private readonly clock = inject(LocalDayService);
+  get today(): string {
+    return this.clock.today();
+  }
   selectedDate = signal<string>(this.today);
   activeTab = signal<Tab>('queue');
   statusFilter = signal<StatusFilter>('ALL');
@@ -172,6 +174,9 @@ export class ReceptionCockpitComponent implements OnInit {
   }
 
   loadAll(): void {
+    // r101 follow-up: « Actualiser » stands beside the day field, outside any guard region; it
+    // never re-reads the desk while the field shows a day it refuses (it would read the last one).
+    if (refuseInvalidDates(this.host.nativeElement)) return;
     // Opening the desk and Refresh also re-ask for the write capabilities after a failed load.
     this.capabilities.refresh();
     const date = this.selectedDate();

@@ -30,7 +30,7 @@ import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
-import { localDateString, serverDateOrInstant } from '../shared/date-utils';
+import { serverDateOrInstant } from '../shared/date-utils';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 
 /** Roles permitted to update appointment status (confirm / complete / no-show). */
@@ -71,6 +71,7 @@ const RESCHEDULE_FIELDS = ['reschedDate', 'reschedStart'];
 import { CheckinDialogComponent } from '../reception/checkin-dialog/checkin-dialog.component';
 import type { ReceptionQueueItem } from '../reception/reception.service';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
+import { LocalDayService } from '../shared/local-day.service';
 @Component({
   selector: 'app-appointment-detail',
   standalone: true,
@@ -93,7 +94,10 @@ import { DateFieldDirective } from '../shared/forms/date-field.directive';
 })
 export class AppointmentDetailComponent implements OnInit {
   /** QA R101-14: a newly typed day is today or later, said at the field (not only on confirming). */
-  readonly today = localDateString();
+  private readonly clock = inject(LocalDayService);
+  get today(): string {
+    return this.clock.today();
+  }
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly appointmentService = inject(AppointmentService);

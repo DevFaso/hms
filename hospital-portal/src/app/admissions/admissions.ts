@@ -50,7 +50,6 @@ import { fromServerDateTime, serverInstant } from '../shared/date-utils';
 import { BedService, BedResponse } from '../services/bed.service';
 import { DischargeService, DischargeSummary } from '../services/discharge.service';
 import { PrescriptionService, PrescriptionResponse } from '../services/prescription.service';
-import { localDateString } from '../shared/date-utils';
 import { PatientSublinePipe } from '../shared/patient-picker/patient-subline';
 import { BackdropCloseDirective } from '../shared/a11y/backdrop-close.directive';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
@@ -66,6 +65,7 @@ import {
 import { RuleStatusComponent } from '../shared/rule-status/rule-status.component';
 
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
+import { LocalDayService } from '../shared/local-day.service';
 /** The bed-release reason's field (QA D1100), marked when it is refused. */
 const UNASSIGN_REASON_ID = 'admission-unassign-bed-reason';
 /** QA D1381: the stay's cancellation reason (server key `reason`). */
@@ -491,7 +491,10 @@ export class AdmissionsComponent implements OnInit {
   takeHomeUnsigned = signal<PrescriptionResponse[]>([]);
   takeHomeLoading = signal(false);
   /** The earliest follow-up date the dialog offers. */
-  readonly today = localDateString();
+  private readonly clock = inject(LocalDayService);
+  get today(): string {
+    return this.clock.today();
+  }
   dischargeForm = {
     dischargeDisposition: 'HOME' as string,
     dischargeSummary: '',

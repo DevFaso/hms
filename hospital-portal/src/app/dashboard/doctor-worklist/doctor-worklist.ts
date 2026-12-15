@@ -24,6 +24,7 @@ import { URGENT_ALERT_READER_ROLES } from '../../shared/urgent-alerts/urgent-ale
 
 import { FormsModule } from '@angular/forms';
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
+import { LocalDayService } from '../../shared/local-day.service';
 type WorklistTab = 'ALL' | 'WAITING' | 'IN_PROGRESS' | 'CONSULTS' | 'COMPLETED';
 
 @Component({
@@ -68,10 +69,11 @@ export class DoctorWorklistComponent implements OnInit, OnDestroy {
   encounterStarted = output<string>();
   dateChanged = output<string>();
 
-  readonly today = (() => {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  })();
+  private readonly clock = inject(LocalDayService);
+  /** Today in the reader's calendar, live past midnight (r101 follow-up). */
+  get today(): string {
+    return this.clock.today();
+  }
 
   activeTab = signal<WorklistTab>('ALL');
   urgencyFilter = signal<string>('');

@@ -156,6 +156,48 @@ describe('Discharge dashboard', () => {
       '2026-01-31',
     ]);
   });
+  it("r101 follow-up: the header « Actualiser » and the banner's « Réessayer » respect the range as « Appliquer » does", async () => {
+    service.summariesByHospital.and.returnValue(of([]));
+    const fixture = TestBed.createComponent(DischargeComponent);
+    fixture.detectChanges();
+    const c = fixture.componentInstance;
+    c.setTab('summaries');
+    c.setSummaryFilter('range');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const el: HTMLElement = fixture.nativeElement;
+    const [start] = Array.from(el.querySelectorAll<HTMLInputElement>('.range-picker input'));
+    start.value = '31/02/2026';
+    start.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const before = service.summariesByHospital.calls.count();
+    const refresh = el.querySelector<HTMLButtonElement>('.page-actions button')!;
+    expect(refresh.closest('.range-picker')).toBeNull();
+    refresh.click();
+    fixture.detectChanges();
+    expect(service.summariesByHospital.calls.count()).toBe(before);
+    expect(start.getAttribute('aria-invalid')).toBe('true');
+    expect(c.summariesLoading()).toBeFalse();
+    // The banner's Retry, after a failed read, goes through the same path.
+    c.summariesFailed.set(true);
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('.dashboard-error button')!.click();
+    fixture.detectChanges();
+    expect(service.summariesByHospital.calls.count()).toBe(before);
+    // A start the field accepts: Refresh reads the range shown.
+    start.value = '01/02/2026';
+    start.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    refresh.click();
+    expect(service.summariesByHospital.calls.count()).toBe(before + 1);
+    expect(service.summariesByHospital.calls.mostRecent().args).toEqual([
+      'h2',
+      '2026-02-01',
+      c.defaultRangeEnd,
+    ]);
+  });
   it('guards overlapping summary loads and offers search recovery', () => {
     const old = new Subject<DischargeSummary[]>();
     service.unfinalizedSummaries.and.returnValue(old);

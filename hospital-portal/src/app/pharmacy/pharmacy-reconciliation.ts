@@ -31,13 +31,7 @@ import {
 } from '../services/pharmacy-money.service';
 
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
-/** ISO date (YYYY-MM-DD) in the browser's calendar. */
-function localIsoDate(d: Date): string {
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return `${d.getFullYear()}-${mm}-${dd}`;
-}
-
+import { LocalDayService } from '../shared/local-day.service';
 /**
  * QA D2673 (r65, billing plan PR 13, scorecard M4): a pharmacy's day, money against stock. The server lists
  * every line that does not reconcile; this page shows the money, the stock per medication and lot with the
@@ -78,7 +72,10 @@ export class PharmacyReconciliationComponent implements OnInit {
   readonly pharmaciesLoaded = signal(false);
   readonly selectedPharmacyId = signal('');
   /** QA R101-18: the page always shows a day; the emptied field takes today back when left. */
-  readonly today = localIsoDate(new Date());
+  private readonly clock = inject(LocalDayService);
+  get today(): string {
+    return this.clock.today();
+  }
   readonly date = signal(this.today);
   readonly day = signal<PharmacyReconciliation | null>(null);
   readonly loading = signal(false);

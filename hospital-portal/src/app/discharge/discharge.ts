@@ -44,6 +44,8 @@ import { missingRequiredMessage } from '../shared/required-fields';
 import { systemFollowUpTypeKey } from './follow-up-type';
 import { PatientSafetyHeaderComponent } from '../shared/patient-safety-header/patient-safety-header.component';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
+import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
+import { LocalDayService } from '../shared/local-day.service';
 type ApprovalFilter = DischargeStatus | 'ALL';
 type SummaryFilter = 'unfinalized' | 'pending-results' | 'range';
 
@@ -194,8 +196,13 @@ export class DischargeComponent implements OnInit {
   );
   summaryFilter = signal<SummaryFilter>('unfinalized');
   /** QA R101-12: the period a range field goes back to when it is left empty (never `startDate=`). */
-  readonly defaultRangeStart = this.isoDaysAgo(30);
-  readonly defaultRangeEnd = this.isoDaysAgo(0);
+  private readonly clock = inject(LocalDayService);
+  get defaultRangeStart(): string {
+    return this.clock.daysAgo(30);
+  }
+  get defaultRangeEnd(): string {
+    return this.clock.today();
+  }
   rangeStart = this.defaultRangeStart;
   rangeEnd = this.defaultRangeEnd;
 
@@ -569,6 +576,10 @@ export class DischargeComponent implements OnInit {
     if (!this.hospitalId || !this.canViewSummaries) return;
     const filter = this.summaryFilter();
     if (filter === 'unfinalized' && !this.canEditSummaries) return;
+    // r101 follow-up: the header « Actualiser » and the banner's « Réessayer » stand outside the
+    // range's guard region, so they reached here with a start the field refuses on screen and
+    // loaded the previous one. The shared path checks the visible range for every caller.
+    if (filter === 'range' && refuseInvalidDates(this.host.nativeElement)) return;
     const request = ++this.summaryRequest;
     this.summariesFailed.set(false);
     this.summariesLoading.set(true);

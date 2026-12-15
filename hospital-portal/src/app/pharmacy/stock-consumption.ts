@@ -1,6 +1,13 @@
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { PharmacyEyebrowComponent } from '../shared/pharmacy-eyebrow/pharmacy-eyebrow.component';
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  OnInit,
+  inject,
+  signal,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
@@ -19,11 +26,16 @@ import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { PluralKeyPipe } from '../shared/i18n/plural-key';
 import { FormControlStyleDirective } from '../shared/forms/form-control-style.directive';
 
-/** ISO date (YYYY-MM-DD) in the reader's calendar. */
-function localIsoDate(d: Date): string {
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return `${d.getFullYear()}-${mm}-${dd}`;
+/** The longest period the server reports on (`PharmacyConsumptionService`: `DAYS.between(from, to) > 365` is refused). */
+export const MAX_PERIOD_DAYS = 365;
+
+/** Whole calendar days from `from` to `to` in the reader's calendar (negative when reversed). */
+export function periodDays(from: string, to: string): number {
+  const day = (iso: string): number => {
+    const [y, m, d] = iso.split('-').map(Number);
+    return Date.UTC(y, m - 1, d);
+  };
+  return Math.round((day(to) - day(from)) / 86_400_000);
 }
 
 /** One cell of a CSV line: quoted when it holds a separator, a quote or a line break. */
@@ -45,6 +57,8 @@ export function csvCell(value: string | number | null | undefined): string {
  */
 import { CatalogFormPipe, catalogFormLabel } from './catalog-label';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
+import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
+import { LocalDayService } from '../shared/local-day.service';
 @Component({
   selector: 'app-stock-consumption',
   standalone: true,
@@ -67,6 +81,7 @@ import { DateFieldDirective } from '../shared/forms/date-field.directive';
 })
 export class StockConsumptionComponent implements OnInit {
   private readonly api = inject(StockCountService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
 
@@ -75,11 +90,34 @@ export class StockConsumptionComponent implements OnInit {
   readonly storesFailed = signal(false);
   selectedStoreId = '';
 
+  private readonly clock = inject(LocalDayService);
   /** QA R101-18: the report always has a period; an emptied field takes its default back when left. */
-  readonly defaultFrom = localIsoDate(new Date(Date.now() - 29 * 24 * 60 * 60 * 1000));
-  readonly defaultTo = localIsoDate(new Date());
+  get defaultFrom(): string {
+    return this.clock.daysAgo(29);
+  }
+  get defaultTo(): string {
+    return this.clock.today();
+  }
   from = this.defaultFrom;
   to = this.defaultTo;
+
+  /**
+   * r101 follow-up: the day an emptied bound takes back when left. The default (29 days ago, today)
+   * only when the period it makes with the other bound is one the server reports on: in order and
+   * at most a year long. Emptying « To » on a month more than a year back brought back today, and
+   * the server's refusal replaced the report; the bound now keeps the day it held.
+   */
+  get restoreFrom(): string {
+    return this.reportable(this.defaultFrom, this.to) ? this.defaultFrom : this.from;
+  }
+  get restoreTo(): string {
+    return this.reportable(this.from, this.defaultTo) ? this.defaultTo : this.to;
+  }
+
+  private reportable(from: string, to: string): boolean {
+    const days = periodDays(from, to);
+    return days >= 0 && days <= MAX_PERIOD_DAYS;
+  }
   search = '';
 
   readonly report = signal<StockConsumptionReport | null>(null);
@@ -112,6 +150,9 @@ export class StockConsumptionComponent implements OnInit {
 
   load(): void {
     if (!this.selectedStoreId || !this.from || !this.to) return;
+    // r101 follow-up: « Réessayer » stands outside the fields' region; like the fields' own reload
+    // it never reads a period while a bound on screen shows a day the field refuses.
+    if (refuseInvalidDates(this.host.nativeElement)) return;
     const seq = ++this.loadSeq;
     this.loading.set(true);
     this.failure.set(null);
