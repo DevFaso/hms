@@ -23,7 +23,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -135,11 +134,8 @@ public class ProviderDirectoryServiceImpl implements ProviderDirectoryService {
         if (trimmed.length() > MAX_QUERY_LENGTH) {
             trimmed = trimmed.substring(0, MAX_QUERY_LENGTH);
         }
-        String escaped = trimmed.toLowerCase(Locale.ROOT)
-            .replace("\\", "\\\\")
-            .replace("%", "\\%")
-            .replace("_", "\\_");
-        return "%" + escaped + "%";
+        // QA R101-01: case and accents folded as the query folds the columns, the wildcards escaped.
+        return com.example.hms.utility.PatientMatchKeys.textContainsPattern(trimmed);
     }
 
     private static ProviderDirectoryEntryDTO toEntry(ProviderVerification verification) {

@@ -476,6 +476,51 @@ class CrossEntityPatientSearchTest {
 
     @ParameterizedTest
     @EnumSource(State.class)
+    @DisplayName("QA R101-01: the invoice list finds a patient's name whatever its accents and letter case")
+    void invoiceListIgnoresAccents(State state) {
+        given(state);
+
+        assertThat(invoiceSearch(here, "kabore")).containsExactly(awaInvoice);
+        assertThat(invoiceSearch(here, "KABORE")).containsExactly(awaInvoice);
+        assertThat(invoiceSearch(here, "Ouedraogo")).containsExactly(salifInvoice);
+        assertThat(invoiceSearch(here, "salif ouedraogo")).containsExactly(salifInvoice);
+        if (!throughTheIndexes(state)) {
+            assertThat(invoiceSearch(here, "edraog")).as("a piece of the name, its accent left out")
+                .containsExactly(salifInvoice);
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(State.class)
+    @DisplayName("QA R101-01: the staff directory finds a first or last name whatever its accents and letter case")
+    void staffDirectoryIgnoresAccents(State state) {
+        given(state);
+        new TransactionTemplate(transactionManager).executeWithoutResult(status ->
+            save("\"security\".users", account("Éléonore", "Fictive")));
+
+        for (String typed : List.of("eleonore", "ELEONORE", "Éléonore")) {
+            assertThat(users.searchUsers(typed, null, null, null, false, false, false, false,
+                UserRepository.DIRECTORY_UNSCOPED, FIRST_PAGE).getContent())
+                .as(typed).extracting(User::getFirstName).containsExactly("Éléonore");
+        }
+
+        for (String typed : List.of("compaore", "COMPAORE", "Compaoré")) {
+            assertThat(users.searchUsers(typed, null, null, null, false, false, false, false,
+                UserRepository.DIRECTORY_UNSCOPED, FIRST_PAGE).getContent())
+                .as(typed).extracting(User::getLastName).containsExactly("Compaoré");
+        }
+        if (!throughTheIndexes(state)) {
+            assertThat(users.searchUsers("mpaor", null, null, null, false, false, false, false,
+                UserRepository.DIRECTORY_UNSCOPED, FIRST_PAGE).getContent())
+                .as("a piece of the name").extracting(User::getLastName).containsExactly("Compaoré");
+            assertThat(users.searchUsers("comp%", null, null, null, false, false, false, false,
+                UserRepository.DIRECTORY_UNSCOPED, FIRST_PAGE).getContent())
+                .as("a typed % is a letter, not a wildcard").isEmpty();
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(State.class)
     @DisplayName("invoices by the patient's e-mail address")
     void invoicesByEmail(State state) {
         given(state);

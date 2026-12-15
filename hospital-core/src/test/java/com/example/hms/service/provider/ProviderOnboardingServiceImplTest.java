@@ -723,6 +723,8 @@ class ProviderOnboardingServiceImplTest {
         assertThat(pattern).isEqualTo("%" + "a".repeat(100) + "%");
         assertThat(ProviderOnboardingServiceImpl.searchPattern("50%_x\\")).isEqualTo("%50\\%\\_x\\\\%");
         assertThat(ProviderOnboardingServiceImpl.searchPattern("  ")).isNull();
+        // QA R101-01: folded as the query folds the columns, so "DÉDOUGOU" finds "Dédougou".
+        assertThat(ProviderOnboardingServiceImpl.searchPattern("DÉDOUGOU")).isEqualTo("%dedougou%");
     }
 
     // ---------------------------------------------------------------- QA r81
