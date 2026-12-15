@@ -25,11 +25,13 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * QA R101-04, review of #1672 (F1): V680's backfill on a real PostgreSQL. A stay that already holds
- * a bed when the migration runs has no dated bed history, except the transfer orders completed on
- * it. The backfill reads them, so a newborn moved to a cot on day 3 is recorded in that cot from
- * day 3 and is not billed the two nights spent with the mother; only a stay with no such history
- * gets one period for its whole length.
+ * QA R101-04, review of #1672: V680's backfill on a real PostgreSQL.
+ *
+ * <p>Billing reads the bed periods for a newborn only, and the backfill reconstructs no newborn
+ * history (owner decision 2026-12-15): a newborn stay gets no historical period, whatever its
+ * transfers or recorded releases say; a newborn who holds a structured cot at the rollout gets one
+ * open period from the rollout. Every other stay keeps its history: dated by its completed
+ * transfers, else one period for its whole length.
  */
 @Testcontainers
 class AdmissionBedStayBackfillMigrationIT {
@@ -77,28 +79,65 @@ class AdmissionBedStayBackfillMigrationIT {
     }
 
     @Test
-    void aNewbornMovedToACotOnDayThreeIsInThatCotFromDayThree() throws Exception {
+    void aNewbornGetsNoHistoricalPeriod_onlyTheCotHeldAtTheRolloutFromTheRollout() throws Exception {
         try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {
-            // With the mother (no bed) until the transfer completed on day 3; still in the cot.
+            // 1: directly assigned cot, still held.
             plantAdmission(stmt, 1, "NEWBORN", "ACTIVE", bed(1), null);
-            plantTransfer(stmt, 1, 1, null, bed(1), "COMPLETED", DAY_3);
+            // 2: moved to a cot by a completed transfer on day 3, still held: the transfer dates nothing here.
+            plantAdmission(stmt, 2, "NEWBORN", "ACTIVE", bed(2), null);
+            plantTransfer(stmt, 1, 2, null, bed(2), "COMPLETED", DAY_3);
+            // 3: cot A by transfer, a recorded release, cot B by transfer, still held.
+            plantAdmission(stmt, 3, "NEWBORN", "ACTIVE", bed(4), null);
+            plantTransfer(stmt, 2, 3, null, bed(3), "COMPLETED", DAY_3);
+            plantRelease(stmt, 3, DAY_4);
+            plantTransfer(stmt, 3, 3, null, bed(4), "COMPLETED", DAY_4_EVENING);
+            // 4: was in a cot (transfer), no longer holds one.
+            plantAdmission(stmt, 4, "NEWBORN", "ACTIVE", null, null);
+            plantTransfer(stmt, 4, 4, null, bed(5), "COMPLETED", DAY_3);
+            // 5 and 6: discharged, with a cot and with a transfer into one.
+            plantAdmission(stmt, 5, "NEWBORN", "DISCHARGED", bed(6), DISCHARGED);
+            plantAdmission(stmt, 6, "NEWBORN", "DISCHARGED", bed(7), DISCHARGED);
+            plantTransfer(stmt, 5, 6, null, bed(7), "COMPLETED", DAY_3);
+            // 7: rooming in, no cot.
+            plantAdmission(stmt, 7, "NEWBORN", "ACTIVE", null, null);
 
             runV680(stmt);
+            runV680(stmt);
 
-            assertThat(periods(stmt, 1)).containsExactly(bed(1) + " 2026-12-12 09:00:00 -> null");
+            // A cot held now: exactly one period, open, from the rollout; nothing historical, also after a re-run.
+            assertThat(periods(stmt, 1)).hasSize(1);
+            assertThat(heldSinceRollout(stmt, 1, bed(1))).isTrue();
+            assertThat(periods(stmt, 2)).hasSize(1);
+            assertThat(heldSinceRollout(stmt, 2, bed(2))).isTrue();
+            assertThat(periods(stmt, 3)).hasSize(1);
+            assertThat(heldSinceRollout(stmt, 3, bed(4))).isTrue();
+            // No cot now, or discharged: nothing at all.
+            assertThat(periods(stmt, 4)).isEmpty();
+            assertThat(periods(stmt, 5)).isEmpty();
+            assertThat(periods(stmt, 6)).isEmpty();
+            assertThat(periods(stmt, 7)).isEmpty();
         }
     }
 
     @Test
-    void eachBedOfAStayThatMovedIsDatedByItsMoves() throws Exception {
+    void eachBedOfAnAdultStayThatMovedIsDatedByItsMoves() throws Exception {
         try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {
-            // An adult: bed 1 from the admission, bed 2 from day 3, bed 3 from day 4, discharged. (A newborn's
-            // first bed, whose start is the admission, is not backfilled: see round2_aNewbornsCotWithNoDatedPlacement.)
+            // An adult: bed 1 from the admission, bed 2 from day 3, bed 3 from day 4, discharged.
             plantAdmission(stmt, 1, "EMERGENCY", "DISCHARGED", bed(3), DISCHARGED);
             plantTransfer(stmt, 1, 1, bed(1), bed(2), "COMPLETED", DAY_3);
             plantTransfer(stmt, 2, 1, bed(2), bed(3), "COMPLETED", DAY_4);
             // An order that was cancelled moved nobody.
             plantTransfer(stmt, 3, 1, bed(3), bed(4), "CANCELLED", null);
+            // An adult moved from no bed into one on day 3, still there.
+            plantAdmission(stmt, 2, "EMERGENCY", "ACTIVE", bed(5), null);
+            plantTransfer(stmt, 4, 2, null, bed(5), "COMPLETED", DAY_3);
+            // An adult moved from bed 1 to bed 2 on day 3, still there: the bed left from the admission is kept.
+            plantAdmission(stmt, 3, "EMERGENCY", "ACTIVE", bed(2), null);
+            plantTransfer(stmt, 5, 3, bed(1), bed(2), "COMPLETED", DAY_3);
+            // An adult moved into a bed on day 3, no longer holds one, edited on day 4: ends at the last edit.
+            plantAdmission(stmt, 4, "EMERGENCY", "ACTIVE", null, null);
+            plantTransfer(stmt, 6, 4, null, bed(1), "COMPLETED", DAY_3);
+            stmt.executeUpdate("UPDATE public.admissions SET updated_at = '" + DAY_4 + "' WHERE id = '" + id(4, "aaaa") + "'");
 
             runV680(stmt);
 
@@ -106,111 +145,11 @@ class AdmissionBedStayBackfillMigrationIT {
                 bed(1) + " 2026-12-10 08:00:00 -> 2026-12-12 09:00:00",
                 bed(2) + " 2026-12-12 09:00:00 -> 2026-12-13 10:00:00",
                 bed(3) + " 2026-12-13 10:00:00 -> 2026-12-14 09:00:00");
-        }
-    }
-
-    @Test
-    void round2_aNewbornsCotWithNoDatedPlacementGetsNoPeriod() throws Exception {
-        try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {
-            // Directly assigned, no transfer: the start would be inferred at the admission.
-            plantAdmission(stmt, 1, "NEWBORN", "ACTIVE", bed(1), null);
-            // Discharged with a cot and no transfer: the same.
-            plantAdmission(stmt, 2, "NEWBORN", "DISCHARGED", bed(2), DISCHARGED);
-            // Moved from cot 1 to cot 2 on day 3: cot 1's start is inferred, cot 2's is dated.
-            plantAdmission(stmt, 3, "NEWBORN", "ACTIVE", bed(2), null);
-            plantTransfer(stmt, 1, 3, bed(1), bed(2), "COMPLETED", DAY_3);
-            // The same shapes for an adult keep the whole-stay fallback and the bed left from the admission.
-            plantAdmission(stmt, 4, "EMERGENCY", "ACTIVE", bed(3), null);
-            plantAdmission(stmt, 5, "EMERGENCY", "ACTIVE", bed(2), null);
-            plantTransfer(stmt, 2, 5, bed(1), bed(2), "COMPLETED", DAY_3);
-
-            runV680(stmt);
-
-            // No past night is inferred: the cot still held is recorded from the rollout only (round 3).
-            assertThat(periods(stmt, 1)).hasSize(1);
-            assertThat(heldSinceRollout(stmt, 1, bed(1))).isTrue();
-            assertThat(periods(stmt, 2)).isEmpty();
-            assertThat(periods(stmt, 3)).containsExactly(bed(2) + " 2026-12-12 09:00:00 -> null");
-            assertThat(periods(stmt, 4)).containsExactly(bed(3) + " 2026-12-10 08:00:00 -> null");
-            assertThat(periods(stmt, 5)).containsExactly(
+            assertThat(periods(stmt, 2)).containsExactly(bed(5) + " 2026-12-12 09:00:00 -> null");
+            assertThat(periods(stmt, 3)).containsExactly(
                 bed(1) + " 2026-12-10 08:00:00 -> 2026-12-12 09:00:00",
                 bed(2) + " 2026-12-12 09:00:00 -> null");
-        }
-    }
-
-    @Test
-    void round2_aNewbornsCotLeftWithoutADatedReleaseIsNotRecorded_aDatedReleaseEndsIt() throws Exception {
-        try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {
-            // Moved to a cot on day 3, no longer holds it, the admission edited on day 4: no dated end.
-            plantAdmission(stmt, 1, "NEWBORN", "ACTIVE", null, null);
-            plantTransfer(stmt, 1, 1, null, bed(1), "COMPLETED", DAY_3);
-            stmt.executeUpdate("UPDATE public.admissions SET updated_at = '" + DAY_4 + "' WHERE id = '" + id(1, "aaaa") + "'");
-            // The same, with the release recorded on day 4.
-            plantAdmission(stmt, 2, "NEWBORN", "ACTIVE", null, null);
-            plantTransfer(stmt, 2, 2, null, bed(1), "COMPLETED", DAY_3);
-            plantRelease(stmt, 2, DAY_4);
-            // Discharged, still holding the cot: the discharge ends it.
-            plantAdmission(stmt, 3, "NEWBORN", "DISCHARGED", bed(1), DISCHARGED);
-            plantTransfer(stmt, 3, 3, null, bed(1), "COMPLETED", DAY_3);
-            // Closed with no dated end at all (no discharge time): not recorded.
-            plantAdmission(stmt, 4, "NEWBORN", "DISCHARGED", null, null);
-            plantTransfer(stmt, 4, 4, null, bed(1), "COMPLETED", DAY_3);
-            // An adult in the first shape keeps the old end (the last edit), unchanged by this round.
-            plantAdmission(stmt, 5, "EMERGENCY", "ACTIVE", null, null);
-            plantTransfer(stmt, 5, 5, null, bed(1), "COMPLETED", DAY_3);
-            stmt.executeUpdate("UPDATE public.admissions SET updated_at = '" + DAY_4 + "' WHERE id = '" + id(5, "aaaa") + "'");
-
-            runV680(stmt);
-
-            assertThat(periods(stmt, 1)).isEmpty();
-            assertThat(periods(stmt, 2)).containsExactly(bed(1) + " 2026-12-12 09:00:00 -> 2026-12-13 10:00:00");
-            assertThat(periods(stmt, 3)).containsExactly(bed(1) + " 2026-12-12 09:00:00 -> 2026-12-14 09:00:00");
-            assertThat(periods(stmt, 4)).isEmpty();
-            assertThat(periods(stmt, 5)).containsExactly(bed(1) + " 2026-12-12 09:00:00 -> 2026-12-13 10:00:00");
-        }
-    }
-
-    @Test
-    void round3_aRecordedReleaseEndsTheCotBeforeTheNextMoveOrALaterReassignment() throws Exception {
-        try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {
-            // Cot A by transfer on day 3, released to the mother on day 4, cot B by transfer that evening.
-            plantAdmission(stmt, 1, "NEWBORN", "ACTIVE", bed(2), null);
-            plantTransfer(stmt, 1, 1, null, bed(1), "COMPLETED", DAY_3);
-            plantRelease(stmt, 1, DAY_4);
-            plantTransfer(stmt, 2, 1, null, bed(2), "COMPLETED", DAY_4_EVENING);
-            // Cot A by transfer on day 3, released on day 4, then the same cot assigned again directly.
-            plantAdmission(stmt, 2, "NEWBORN", "ACTIVE", bed(1), null);
-            plantTransfer(stmt, 3, 2, null, bed(1), "COMPLETED", DAY_3);
-            plantRelease(stmt, 2, DAY_4);
-
-            runV680(stmt);
-
-            // The gap with the mother is in no period.
-            assertThat(periods(stmt, 1)).containsExactly(
-                bed(1) + " 2026-12-12 09:00:00 -> 2026-12-13 10:00:00",
-                bed(2) + " 2026-12-13 20:00:00 -> null");
-            // The release is not bypassed; the cot held again is recorded from the rollout only.
-            assertThat(periods(stmt, 2)).hasSize(2)
-                .contains(bed(1) + " 2026-12-12 09:00:00 -> 2026-12-13 10:00:00");
-            assertThat(heldSinceRollout(stmt, 2, bed(1))).isTrue();
-        }
-    }
-
-    @Test
-    void round3_aCotHeldAcrossTheRolloutIsRecordedFromTheRollout_neverEarlier() throws Exception {
-        try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {
-            plantAdmission(stmt, 1, "NEWBORN", "ACTIVE", bed(1), null);
-            // Not a newborn that holds no cot, nor one already discharged.
-            plantAdmission(stmt, 2, "NEWBORN", "ACTIVE", null, null);
-            plantAdmission(stmt, 3, "NEWBORN", "DISCHARGED", bed(2), DISCHARGED);
-
-            runV680(stmt);
-            runV680(stmt);
-
-            assertThat(periods(stmt, 1)).as("one period, also after a second run").hasSize(1);
-            assertThat(heldSinceRollout(stmt, 1, bed(1))).isTrue();
-            assertThat(periods(stmt, 2)).isEmpty();
-            assertThat(periods(stmt, 3)).isEmpty();
+            assertThat(periods(stmt, 4)).containsExactly(bed(1) + " 2026-12-12 09:00:00 -> 2026-12-13 10:00:00");
         }
     }
 
@@ -232,15 +171,17 @@ class AdmissionBedStayBackfillMigrationIT {
     @Test
     void aSecondRunAddsNothing() throws Exception {
         try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {
-            plantAdmission(stmt, 1, "NEWBORN", "ACTIVE", bed(1), null);
+            plantAdmission(stmt, 1, "EMERGENCY", "ACTIVE", bed(1), null);
             plantTransfer(stmt, 1, 1, null, bed(1), "COMPLETED", DAY_3);
             plantAdmission(stmt, 2, "EMERGENCY", "ACTIVE", bed(2), null);
+            plantAdmission(stmt, 3, "NEWBORN", "ACTIVE", bed(3), null);
 
             runV680(stmt);
             runV680(stmt);
 
             assertThat(periods(stmt, 1)).hasSize(1);
             assertThat(periods(stmt, 2)).hasSize(1);
+            assertThat(periods(stmt, 3)).hasSize(1);
         }
     }
 
