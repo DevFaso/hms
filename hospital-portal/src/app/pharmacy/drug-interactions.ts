@@ -100,8 +100,8 @@ export class DrugInteractionsComponent implements OnInit {
         textMatches(i.drug1Name, term) ||
         textMatches(i.displayDrug2Name || i.drug2Name, term) ||
         textMatches(i.drug2Name, term) ||
-        i.drug1Code.includes(term) ||
-        i.drug2Code.includes(term),
+        textMatches(i.drug1Code, term) ||
+        textMatches(i.drug2Code, term),
     );
   });
 

@@ -47,7 +47,7 @@ test('R102-01: a medicine, lot, supplier or lab-test name compared raw is caught
   );
   assert.deepEqual(
     hits.filter((h) => h.rule === 'raw-medicine').map((h) => h.anchor),
-    ['o.labTestName', 'lot.supplier', 'line.lotNumber', 'medicationName'],
+    ['o.labTestName', 'lot.supplier', 'line.lotNumber', 'i.medicationName'],
   );
 });
 
@@ -61,10 +61,20 @@ test('R102-01: a medicine list compared through its loop variable is caught', ()
   );
   assert.deepEqual(
     hits.map((h) => [h.rule, h.anchor]),
-    [['raw-medicine', 'medicationName']],
+    [['raw-medicine', 'i.medicationName']],
   );
   assert.deepEqual(
     personSearchFindings('[i.medicationName].some((v) => textMatches(v, query))'),
     [],
+  );
+});
+
+test('R102-01: a test name and code list compared through its loop variable is caught', () => {
+  const hits = personSearchFindings(
+    '[d.testName, d.testCode].some((v) => v?.toLowerCase().includes(q))',
+  );
+  assert.deepEqual(
+    hits.map((h) => [h.rule, h.anchor]),
+    [['raw-medicine', 'd.testName']],
   );
 });

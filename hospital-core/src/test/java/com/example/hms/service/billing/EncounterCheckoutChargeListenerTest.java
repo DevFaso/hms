@@ -275,7 +275,18 @@ class EncounterCheckoutChargeListenerTest {
         when(labOrders.findIdsByEncounterIdAndStatusNotIn(eq(encounter.getId()), any())).thenReturn(List.of());
         when(treatments.findByHospital_Id(hospitalId)).thenReturn(List.of());
 
-        assertThat(listener.chargeVisit(event())).isEmpty();
+        // The visit owes no consultation (as a stay already billed on its episode), has no orders, and no
+        // bed days (a cot-less newborn): every source returns nothing.
+        ConsultationFeeDecision noFee = mock(ConsultationFeeDecision.class);
+        when(noFee.defaultConsultationDue(any())).thenReturn(false);
+        EncounterCheckoutChargeListener nothingDue = new EncounterCheckoutChargeListener(
+            encounters, invoices, treatments, assignments, numbers, mock(TariffResolver.class), List.of(
+                new ConsultationChargeSource(given, noFee), new LabOrderChargeSource(labOrders, null),
+                new ImagingOrderChargeSource(imaging), new ProcedureOrderChargeSource(procedures),
+                new TransfusionChargeSource(transfusions, units),
+                new BedDaysChargeSource(admissions, com.example.hms.service.billing.BedStayFixtures.inBedTheWholeStay())));
+
+        assertThat(nothingDue.chargeVisit(event())).isEmpty();
 
         verify(invoices, never()).save(any(BillingInvoice.class));
         verify(numbers, never()).next(any(), any());

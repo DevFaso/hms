@@ -31,8 +31,10 @@ const RAW_MEDICINE = new RegExp(
 );
 // `[a.medicationName, a.medicationCode].some((v) => v?.toLocaleLowerCase().includes(q))`: the field
 // is named in the list, the compare is on its loop variable.
-const RAW_MEDICINE_LIST =
-  /\b(medication\w*|drug\w*|lotNumber|supplier)\b[^;]*?\.some\(\(\s*(\w+)\s*\)\s*=>\s*\2\s*[?!]?\.(?:toLowerCase|toLocaleLowerCase)\(\)\s*[?!]?\.includes\(/g;
+const RAW_MEDICINE_LIST = new RegExp(
+  String.raw`\[[^\]]*?(${MEDICINE_FIELD})\b[^\]]*\]\s*\.some\(\(\s*(\w+)\s*\)\s*=>\s*\2\s*[?!]?\.(?:toLowerCase|toLocaleLowerCase)\(\)\s*[?!]?\.includes\(`,
+  'g',
+);
 const RAW_PHONE = new RegExp(String.raw`([\w$.?!]*?[pP]hone\w*)\s*[?!]?\.includes\(`, 'g');
 
 /**
