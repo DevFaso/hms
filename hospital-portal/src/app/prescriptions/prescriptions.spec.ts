@@ -783,6 +783,23 @@ describe('PrescriptionsComponent — signing', () => {
     expect(component.routeMismatch()).toBeFalse();
   });
 
+  it('review of #1671 round 5: a form given by a route the list does not offer can be saved unrecorded', () => {
+    component.openCreate();
+    component.catalogOptions.set([
+      { id: 'cat-vag', nameFr: 'Clotrimazole', form: 'Comprimé vaginal' } as never,
+      { id: 'cat-eye', nameFr: 'Chloramphénicol', form: 'Collyre ophtalmique' } as never,
+    ]);
+    component.selectCatalogItem('cat-vag');
+    expect(component.form.route).toBe('');
+    expect(component.routeChoiceMissing()).toBeFalse();
+    component.form.route = 'PO';
+    expect(component.routeMismatch()).toBeTrue();
+
+    component.form.route = '';
+    component.selectCatalogItem('cat-eye');
+    expect(component.routeChoiceMissing()).toBeFalse();
+  });
+
   it('review of #1671: a linked draft reopened keeps its route warning and its required choice', () => {
     const draft = {
       ...rx('rx-inj', 'DRAFT'),

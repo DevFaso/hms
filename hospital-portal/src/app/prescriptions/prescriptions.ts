@@ -65,6 +65,7 @@ import { PatientSublinePipe } from '../shared/patient-picker/patient-subline';
 import { canonicalRoute } from '../shared/pipes/medication-route.pipe';
 import {
   defaultRouteForProduct,
+  formOtherRouteOffered,
   productRoutes,
   routeContradictsForm,
   routeContradictsProduct,
@@ -904,7 +905,11 @@ export class PrescriptionsComponent implements OnInit {
 
   /** The picked product's form names its routes and none is chosen yet. */
   routeChoiceMissing(): boolean {
-    return !!this.formRoutes() && !this.form.route;
+    const fitting = this.formRoutes();
+    if (!fitting || this.form.route) return false;
+    // A form given by a route the list does not offer (a vaginal tablet, eye drops) may stay
+    // unrecorded rather than be forced onto a wrong route (review of #1671 round 5).
+    return fitting.length > 0 || formOtherRouteOffered(this.productForm());
   }
 
   /** A visible catalogue result carries its own ID even when labels collide. */

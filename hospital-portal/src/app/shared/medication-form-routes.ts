@@ -223,3 +223,18 @@ export function defaultRouteForForm(
 ): string {
   return defaultRouteForProduct(form, null, current);
 }
+
+/**
+ * Review of #1671 round 5: the words of the other routes the prescription form
+ * offers (inhaled, nebulised, on the skin). A form given by a route it does not
+ * offer (vaginal, in the eye, the nose or the ear) may be saved with no route
+ * recorded rather than forced onto a wrong one.
+ */
+const OFFERED_OTHER_ROUTE_WORDS: readonly string[] = ['inhal', 'nebul', 'cutan', 'topi', 'derm'];
+
+/** True when the form names another route the route list offers, so a choice is asked for. */
+export function formOtherRouteOffered(form: string | null | undefined): boolean {
+  if (!form?.trim()) return false;
+  const otherWords = fold(form).replace(SUBCUTANEOUS, ' ');
+  return OFFERED_OTHER_ROUTE_WORDS.some((word) => otherWords.includes(word));
+}
