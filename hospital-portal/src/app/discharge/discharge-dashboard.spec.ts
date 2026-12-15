@@ -30,6 +30,7 @@ describe('Discharge dashboard', () => {
       'unfinalizedSummaries',
       'summariesWithPendingResults',
       'summariesByHospital',
+      'deleteSummary',
     ]);
     service.approvalsByHospital.and.returnValue(of([row('a1', 'Cdx Patient')]));
     service.unfinalizedSummaries.and.returnValue(of([]));
@@ -197,6 +198,43 @@ describe('Discharge dashboard', () => {
       '2026-02-01',
       c.defaultRangeEnd,
     ]);
+  });
+  it('r101 review: a summary deleted while a range field shows a refused day leaves the list, which is re-read for the period shown', async () => {
+    const kept = { id: 's-2', patientName: 'Cdx Kept' } as DischargeSummary;
+    service.summariesByHospital.and.returnValue(
+      of([{ id: 's-1', patientName: 'Cdx Gone' } as DischargeSummary, kept]),
+    );
+    service.deleteSummary.and.returnValue(of(undefined));
+    const fixture = TestBed.createComponent(DischargeComponent);
+    fixture.detectChanges();
+    const c = fixture.componentInstance;
+    c.setTab('summaries');
+    c.setSummaryFilter('range');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const el: HTMLElement = fixture.nativeElement;
+    const [start] = Array.from(el.querySelectorAll<HTMLInputElement>('.range-picker input'));
+    start.value = '31/02/2026';
+    start.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const before = service.summariesByHospital.calls.count();
+    service.summariesByHospital.and.returnValue(of([kept]));
+    c.deleteTarget.set({ id: 's-1' } as DischargeSummary);
+    c.submitDelete();
+    fixture.detectChanges();
+    expect(service.deleteSummary).toHaveBeenCalledWith('s-1', 'cdx-staff');
+    // The period the list was loaded for is read again: the deleted row is gone.
+    expect(service.summariesByHospital.calls.count()).toBe(before + 1);
+    expect(service.summariesByHospital.calls.mostRecent().args.slice(1)).toEqual([
+      c.defaultRangeStart,
+      c.defaultRangeEnd,
+    ]);
+    expect(c.summaries().map((s) => s.id)).toEqual(['s-2']);
+    // The header's Refresh is still refused while the draft stands.
+    el.querySelector<HTMLButtonElement>('.page-actions button')!.click();
+    expect(service.summariesByHospital.calls.count()).toBe(before + 1);
+    expect(start.getAttribute('aria-invalid')).toBe('true');
   });
   it('guards overlapping summary loads and offers search recovery', () => {
     const old = new Subject<DischargeSummary[]>();

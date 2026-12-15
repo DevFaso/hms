@@ -572,14 +572,26 @@ export class DischargeComponent implements OnInit {
     this.loadSummaries();
   }
 
+  /**
+   * r101 follow-up: the header « Actualiser » and the banner's « Réessayer » stand outside the
+   * range's guard region, so they reached the loader with a start the field refuses on screen and
+   * loaded the previous one. Every read the reader asks for (Apply, Refresh, Retry, a filter)
+   * checks the visible range first.
+   */
   loadSummaries(): void {
+    if (this.summaryFilter() === 'range' && refuseInvalidDates(this.host.nativeElement)) return;
+    this.reloadSummariesAfterChange();
+  }
+
+  /**
+   * The list re-read after a summary was saved, finalized or deleted: the period it was loaded
+   * for (the model's) is read again, so the change shows even while a refused draft sits in a
+   * range field (the draft never reached the model, so nothing on screen is loaded for it).
+   */
+  reloadSummariesAfterChange(): void {
     if (!this.hospitalId || !this.canViewSummaries) return;
     const filter = this.summaryFilter();
     if (filter === 'unfinalized' && !this.canEditSummaries) return;
-    // r101 follow-up: the header « Actualiser » and the banner's « Réessayer » stand outside the
-    // range's guard region, so they reached here with a start the field refuses on screen and
-    // loaded the previous one. The shared path checks the visible range for every caller.
-    if (filter === 'range' && refuseInvalidDates(this.host.nativeElement)) return;
     const request = ++this.summaryRequest;
     this.summariesFailed.set(false);
     this.summariesLoading.set(true);
@@ -728,7 +740,7 @@ export class DischargeComponent implements OnInit {
         );
         this.summarySaving.set(false);
         this.closeSummaryModal();
-        this.loadSummaries();
+        this.reloadSummariesAfterChange();
       },
       error: (err: unknown) => {
         // QA D1111: the server's localized reason (a second request, a colleague's
@@ -785,7 +797,7 @@ export class DischargeComponent implements OnInit {
           this.toast.success(this.translate.instant('DISCHARGE.FINALIZED_SUCCESS'));
           this.finalizeSubmitting.set(false);
           this.closeFinalize();
-          this.loadSummaries();
+          this.reloadSummariesAfterChange();
         },
         error: (err: unknown) => {
           // QA D1111: the server's localized reason (a second request, a colleague's
@@ -818,7 +830,7 @@ export class DischargeComponent implements OnInit {
         this.toast.success(this.translate.instant('DISCHARGE.SUMMARY_DELETED'));
         this.deleteSubmitting.set(false);
         this.closeDelete();
-        this.loadSummaries();
+        this.reloadSummariesAfterChange();
       },
       error: (err: unknown) => {
         // QA D1111: the server's localized reason (a second request, a colleague's

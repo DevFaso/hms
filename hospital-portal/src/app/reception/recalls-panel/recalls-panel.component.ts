@@ -178,6 +178,7 @@ export class RecallsPanelComponent implements OnInit {
 
   openAddForm(): void {
     if (!this.capabilities.canWrite('appointmentWrite')) return;
+    this.clock.refresh();
     this.selectedPatient.set(null);
     this.patientQuery.set('');
     this.selectedDeptId.set('');
@@ -214,7 +215,9 @@ export class RecallsPanelComponent implements OnInit {
     }
     // QA D1215 (round 23): a recall due in 2020 sat at the top of the list as
     // overdue the moment it was made. The picker starts at today; a typed past
-    // date is refused here, on the field, with the reason.
+    // date is refused here, on the field, with the reason. r101 follow-up: the clock is read now,
+    // not at its last tick (a form submitted just after midnight).
+    this.clock.refresh();
     if (isBeforeToday(this.dueDate(), this.today())) {
       const message = this.translate.instant('DATE_RULES.NOT_IN_PAST');
       refuseFields(this.host.nativeElement, ['rc-due'], RECALL_FIELDS, message);

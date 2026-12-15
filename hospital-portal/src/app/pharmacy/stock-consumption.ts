@@ -151,8 +151,15 @@ export class StockConsumptionComponent implements OnInit {
   load(): void {
     if (!this.selectedStoreId || !this.from || !this.to) return;
     // r101 follow-up: « Réessayer » stands outside the fields' region; like the fields' own reload
-    // it never reads a period while a bound on screen shows a day the field refuses.
-    if (refuseInvalidDates(this.host.nativeElement)) return;
+    // it never reads a period while a bound on screen shows a day the field refuses. The report
+    // shown (another store's, or another period's) goes, and a read in flight is dropped: the
+    // export must never label one store's quantities with another's name.
+    if (refuseInvalidDates(this.host.nativeElement)) {
+      this.loadSeq++;
+      this.report.set(null);
+      this.loading.set(false);
+      return;
+    }
     const seq = ++this.loadSeq;
     this.loading.set(true);
     this.failure.set(null);

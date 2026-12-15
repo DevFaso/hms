@@ -170,13 +170,25 @@ export class ReceptionCockpitComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    this.loadAll();
+    this.reloadAfterChange();
   }
 
+  /**
+   * r101 follow-up: « Actualiser » (and each panel's « Réessayer ») stands beside the day field,
+   * outside any guard region; a read the reader asks for never happens while the field shows a
+   * day it refuses (it would read the last accepted one).
+   */
   loadAll(): void {
-    // r101 follow-up: « Actualiser » stands beside the day field, outside any guard region; it
-    // never re-reads the desk while the field shows a day it refuses (it would read the last one).
     if (refuseInvalidDates(this.host.nativeElement)) return;
+    this.reloadAfterChange();
+  }
+
+  /**
+   * The desk re-read after a walk-in, a check-in, a payment or a closed visit: the day it was
+   * loaded for (the model's) is read again, so the change shows even while a refused draft sits
+   * in the day field (the draft never reached the model; nothing on screen is loaded for it).
+   */
+  reloadAfterChange(): void {
     // Opening the desk and Refresh also re-ask for the write capabilities after a failed load.
     this.capabilities.refresh();
     const date = this.selectedDate();
@@ -271,7 +283,7 @@ export class ReceptionCockpitComponent implements OnInit {
 
   onWalkInCreated(): void {
     this.showWalkIn.set(false);
-    this.loadAll();
+    this.reloadAfterChange();
     this.toast.success(this.translate.instant('RECEPTION.WALKIN_CREATED'));
   }
 
@@ -334,7 +346,7 @@ export class ReceptionCockpitComponent implements OnInit {
 
   onUnseenVisitClosed(): void {
     this.closeUnseenTarget.set(null);
-    this.loadAll();
+    this.reloadAfterChange();
   }
 
   private reloadFlowBoard(): void {
@@ -356,7 +368,7 @@ export class ReceptionCockpitComponent implements OnInit {
 
   onCheckedIn(): void {
     this.checkinQueueItem.set(null);
-    this.loadAll();
+    this.reloadAfterChange();
   }
 
   canCheckIn(item: ReceptionQueueItem): boolean {

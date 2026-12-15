@@ -104,6 +104,25 @@ describe('ReceptionCockpitComponent', () => {
     expect(queue.calls.count()).toBe(after + 1);
   });
 
+  it('r101 review: a check-in made while the day field shows a refused day still re-reads the queue for the day shown', async () => {
+    const queue = spyOn(mockReceptionService, 'getQueue').and.callThrough();
+    const input = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+      '#reception-cockpit-date',
+    )!;
+    input.value = '31/02/2026';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const before = queue.calls.count();
+    component.onCheckedIn();
+    expect(queue.calls.count()).toBe(before + 1);
+    expect((queue.calls.mostRecent().args as unknown as [{ date: string }])[0].date).toBe(
+      component.selectedDate(),
+    );
+    component.onWalkInCreated();
+    expect(queue.calls.count()).toBe(before + 2);
+  });
+
   it('r101 follow-up: left open past midnight, the emptied day field takes the new today back, not yesterday', async () => {
     jasmine.clock().install();
     try {

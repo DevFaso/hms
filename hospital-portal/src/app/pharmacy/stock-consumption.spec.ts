@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateModule } from '@ngx-translate/core';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import {
   MAX_PERIOD_DAYS,
   StockConsumptionComponent,
@@ -145,6 +145,41 @@ describe('StockConsumptionComponent (QA D4183, D4192)', () => {
     expect(c.from).toBe(from);
     expect(c.to).toBe(to);
     expect(reads).toBe(1);
+  });
+
+  it("r101 review: a store picked while a bound shows a refused day reads nothing, and the other store's report goes", async () => {
+    const c = render();
+    api.stores.and.returnValue(
+      of([
+        { pharmacyId: 'p-1', pharmacyName: 'Pharmacie principale' },
+        { pharmacyId: 'p-2', pharmacyName: 'Pharmacie annexe' },
+      ]),
+    );
+    c.stores.set([
+      { pharmacyId: 'p-1', pharmacyName: 'Pharmacie principale' },
+      { pharmacyId: 'p-2', pharmacyName: 'Pharmacie annexe' },
+    ]);
+    // A read of store A still in flight when the store changes.
+    const pending = new Subject<StockConsumptionReport>();
+    api.consumption.and.returnValue(pending);
+    c.load();
+    expect(c.report()).not.toBeNull();
+    const from = el.querySelector<HTMLInputElement>('#consumptionFrom')!;
+    from.value = '31/02/2026';
+    from.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const before = api.consumption.calls.count();
+    c.selectedStoreId = 'p-2';
+    c.load();
+    fixture.detectChanges();
+    expect(api.consumption.calls.count()).toBe(before);
+    expect(c.report()).toBeNull();
+    expect(c.loading()).toBeFalse();
+    // Store A's late answer is dropped: nothing of A is ever shown under B's name.
+    pending.next(report);
+    expect(c.report()).toBeNull();
+    expect(el.querySelector('[data-testid="consumption-row"]')).toBeNull();
+    expect(from.getAttribute('aria-invalid')).toBe('true');
   });
 
   it('counts the days of a period as the server does, reversed ones negative', () => {

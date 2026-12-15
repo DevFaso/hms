@@ -794,6 +794,7 @@ export class TransfusionComponent implements OnInit {
   maxOnsetAt = nowLocalDatetime();
 
   openUnitModal(): void {
+    this.clock.refresh();
     this.unitForm = this.emptyUnitForm();
     this.showUnitModal.set(true);
   }

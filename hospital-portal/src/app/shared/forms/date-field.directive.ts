@@ -1,4 +1,13 @@
-import { Directive, ElementRef, OnDestroy, forwardRef, inject, input } from '@angular/core';
+import {
+  Directive,
+  ElementRef,
+  Injector,
+  OnDestroy,
+  afterNextRender,
+  forwardRef,
+  inject,
+  input,
+} from '@angular/core';
 import {
   AbstractControl,
   ControlValueAccessor,
@@ -69,6 +78,7 @@ export class DateFieldDirective implements ControlValueAccessor, Validator, OnDe
   private readonly host = inject<ElementRef<HTMLInputElement>>(ElementRef);
   private readonly translate = inject(TranslateService);
   private readonly clock = inject(LocalDayService);
+  private readonly injector = inject(Injector);
   private onChange: (value: string) => void = () => undefined;
   private onTouched: () => void = () => undefined;
   private touched = false;
@@ -228,6 +238,19 @@ export class DateFieldDirective implements ControlValueAccessor, Validator, OnDe
 
   protected onBlur(): void {
     this.touched = true;
+    const input = this.host.nativeElement;
+    // The day moved while the reader was in the field (emptied before midnight, left after it):
+    // the page is re-rendering its default and bounds; the restore waits for them, so the day
+    // taken back is never yesterday's binding (a Journal clicked right then would read it).
+    if (this.clock.refresh() && this.emptyDefault() && input.value.trim() === '') {
+      afterNextRender(() => this.leave(), { injector: this.injector });
+      return;
+    }
+    this.leave();
+  }
+
+  /** What leaving the field does: an emptied `[emptyDefault]` field takes a day back; the text is tidied; the message is drawn. */
+  private leave(): void {
     const input = this.host.nativeElement;
     const fallback = this.emptyDefault() ? this.dayToRestore(this.emptyDefault() as string) : '';
     if (fallback && input.value.trim() === '') {
