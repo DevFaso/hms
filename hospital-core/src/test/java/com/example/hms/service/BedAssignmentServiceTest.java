@@ -38,6 +38,7 @@ class BedAssignmentServiceTest {
     @Mock private BedRepository bedRepository;
     @Mock private AdmissionRepository admissionRepository;
     @Mock private com.example.hms.repository.TransferOrderRepository transferOrderRepository;
+    @Mock private com.example.hms.repository.AdmissionBedStayRepository bedStayRepository;
 
     @InjectMocks private BedAssignmentService service;
 
@@ -662,5 +663,119 @@ class BedAssignmentServiceTest {
         admission.setBed(cotIn(WardType.MATERNITY, "M8"));
         service.unassignBed(admission);
         verify(care, times(2)).withdrawPhysicianTask(any());
+    }
+
+    // ── QA R101-04 (r101): the dated periods a stay held a bed, which billing counts bed days from ──
+
+    private com.example.hms.model.AdmissionBedStay openPeriod(Bed bed) {
+        com.example.hms.model.AdmissionBedStay open = com.example.hms.model.AdmissionBedStay.builder()
+            .admissionId(admission.getId()).hospitalId(hospitalId).bedId(bed != null ? bed.getId() : null)
+            .startedAt(java.time.LocalDateTime.now().minusDays(1)).build();
+        when(bedStayRepository.findFirstByAdmissionIdAndEndedAtIsNull(admission.getId())).thenReturn(Optional.of(open));
+        return open;
+    }
+
+    @Test
+    void r10104_takingABedOpensItsPeriod_andAMoveEndsTheOneBefore() {
+        Bed cot = bed("C1", BedStatus.AVAILABLE);
+        when(bedRepository.findByIdAndWard_Hospital_Id(cot.getId(), hospitalId)).thenReturn(Optional.of(cot));
+
+        service.assignBed(admission, cot.getId());
+
+        org.mockito.ArgumentCaptor<com.example.hms.model.AdmissionBedStay> opened =
+            org.mockito.ArgumentCaptor.forClass(com.example.hms.model.AdmissionBedStay.class);
+        verify(bedStayRepository).save(opened.capture());
+        assertThat(opened.getValue().getAdmissionId()).isEqualTo(admission.getId());
+        assertThat(opened.getValue().getHospitalId()).isEqualTo(hospitalId);
+        assertThat(opened.getValue().getBedId()).isEqualTo(cot.getId());
+        assertThat(opened.getValue().getStartedAt()).isNotNull();
+        assertThat(opened.getValue().getEndedAt()).isNull();
+        verify(bedStayRepository, never()).saveAndFlush(any());
+
+        // A move: the period in the first cot ends, one opens in the second.
+        com.example.hms.model.AdmissionBedStay first = openPeriod(cot);
+        Bed next = bed("C2", BedStatus.AVAILABLE);
+        when(bedRepository.findByIdAndWard_Hospital_Id(next.getId(), hospitalId)).thenReturn(Optional.of(next));
+
+        service.assignBed(admission, next.getId());
+
+        assertThat(first.getEndedAt()).isNotNull();
+        verify(bedStayRepository).saveAndFlush(first);
+        verify(bedStayRepository, times(2)).save(opened.capture());
+        assertThat(opened.getValue().getBedId()).isEqualTo(next.getId());
+    }
+
+    @Test
+    void r10104_theSameBedPostedAgainOpensNoSecondPeriod() {
+        Bed cot = bed("C1", BedStatus.OCCUPIED);
+        admission.setBed(cot);
+        when(bedRepository.findByIdAndWard_Hospital_Id(cot.getId(), hospitalId)).thenReturn(Optional.of(cot));
+
+        service.assignBed(admission, cot.getId());
+
+        verifyNoInteractions(bedStayRepository);
+    }
+
+    @Test
+    void r10104_leavingTheBedEndsItsPeriod_unassignedOrDischarged() {
+        Bed cot = bed("C1", BedStatus.OCCUPIED);
+        admission.setBed(cot);
+        com.example.hms.model.AdmissionBedStay open = openPeriod(cot);
+
+        service.unassignBed(admission);
+
+        assertThat(open.getEndedAt()).isNotNull();
+        verify(bedStayRepository).saveAndFlush(open);
+
+        // At discharge: the period ends at the recorded discharge, bed kept as history.
+        admission.setBed(cot);
+        com.example.hms.model.AdmissionBedStay last = openPeriod(cot);
+        java.time.LocalDateTime discharged = java.time.LocalDateTime.now().minusHours(2);
+        admission.setActualDischargeDateTime(discharged);
+
+        service.releaseBed(admission);
+
+        assertThat(last.getEndedAt()).isEqualTo(discharged);
+        assertThat(admission.getBed()).isSameAs(cot);
+    }
+
+    @Test
+    void r10104_aTypedRoomIsHeldFromTheAdmission_andEndsWhenClearedOrAtDischarge() {
+        java.time.LocalDateTime admitted = java.time.LocalDateTime.now().minusDays(3);
+        admission.setRoomBed(" Salle 2 ");
+
+        service.followTypedRoom(admission, admitted);
+
+        org.mockito.ArgumentCaptor<com.example.hms.model.AdmissionBedStay> opened =
+            org.mockito.ArgumentCaptor.forClass(com.example.hms.model.AdmissionBedStay.class);
+        verify(bedStayRepository).save(opened.capture());
+        assertThat(opened.getValue().getBedId()).isNull();
+        assertThat(opened.getValue().getBedLabel()).isEqualTo("Salle 2");
+        assertThat(opened.getValue().getStartedAt()).isEqualTo(admitted);
+
+        // Typed again while held: no second period.
+        com.example.hms.model.AdmissionBedStay open = openPeriod(null);
+        service.followTypedRoom(admission, null);
+        verify(bedStayRepository, times(1)).save(any());
+
+        // Cleared: the period ends.
+        admission.setRoomBed("  ");
+        service.followTypedRoom(admission, null);
+        assertThat(open.getEndedAt()).isNotNull();
+
+        // A stay with no structured bed that is discharged stops holding its typed room.
+        admission.setRoomBed("Salle 2");
+        com.example.hms.model.AdmissionBedStay typed = openPeriod(null);
+        service.releaseBed(admission);
+        assertThat(typed.getEndedAt()).isNotNull();
+    }
+
+    @Test
+    void r10104_aStayWithNoBedAndNoTypedRoomHoldsNothing() {
+        service.followTypedRoom(admission, java.time.LocalDateTime.now());
+        service.releaseBed(admission);
+
+        verify(bedStayRepository, never()).save(any());
+        verify(bedStayRepository, never()).saveAndFlush(any());
     }
 }

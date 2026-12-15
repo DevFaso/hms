@@ -4,13 +4,16 @@ import com.example.hms.enums.PriceListSystemKey;
 import com.example.hms.enums.PriceListLinkType;
 import com.example.hms.enums.ItemCategory;
 import com.example.hms.model.Admission;
+import com.example.hms.model.AdmissionBedStay;
 import com.example.hms.model.Treatment;
+import com.example.hms.repository.AdmissionBedStayRepository;
 import com.example.hms.repository.AdmissionRepository;
+import com.example.hms.service.clinicalrules.ClinicalRuleSetKey;
+import com.example.hms.service.clinicalrules.ProvisionalRule;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 
@@ -21,9 +24,18 @@ import java.util.Optional;
  * admission day), and a stay that begins and ends the same day is one day.
  * Priced by the hospital's single active service named for a hospital stay,
  * else at zero for the cashier.
+ *
+ * <p>QA R101-04 (provisional rule): only the days the stay held a bed are
+ * bed days ({@link AdmissionBedStay}, V680). A stay that never held one has
+ * no bed-day line, whatever its admission type: a healthy newborn rooming in
+ * with the mother, with no cot of their own, was billed two hospital days.
+ * A newborn's bed is a structured bed (a cot assigned); the room typed as
+ * free text on a newborn's stay is the mother's. No admission type bills
+ * bed days without a bed.
  */
 @Component
 @RequiredArgsConstructor
+@ProvisionalRule(ClinicalRuleSetKey.BED_DAYS_BY_BED_HELD)
 public class BedDaysChargeSource implements VisitChargeSource {
 
     /** Words a hospital's priced-service name uses for a day of stay (EN/FR/ES, folded). */
@@ -32,6 +44,7 @@ public class BedDaysChargeSource implements VisitChargeSource {
     static final String BED_DAYS_CODE = "billing.checkout.bedDays";
 
     private final AdmissionRepository admissionRepository;
+    private final AdmissionBedStayRepository bedStayRepository;
 
     @Override
     public BillableOrderType type() {
@@ -57,7 +70,11 @@ public class BedDaysChargeSource implements VisitChargeSource {
         } else {
             out = visit.checkedOutAt() != null ? visit.checkedOutAt().toLocalDate() : in;
         }
-        int days = (int) Math.max(1, ChronoUnit.DAYS.between(in, out));
+        // QA R101-04: the nights spent in a bed, not the nights of the stay; none without a bed.
+        int days = bedDays(admission, in, out);
+        if (days == 0) {
+            return List.of();
+        }
         // PR 3: the hospital's bed-day tariff first, else its service named for a stay.
         // QA D4221 (class): a stay in observation of under 24 hours takes the hospital's observation tariff, once,
         // when its price list has one; else the bed-day tariff as before.
@@ -81,6 +98,45 @@ public class BedDaysChargeSource implements VisitChargeSource {
             return List.of(VisitCharge.of(stay.get().getName(), ItemCategory.SERVICE, days, stay));
         }
         return List.of(VisitCharge.worded(BillingText.of(BED_DAYS_CODE), ItemCategory.SERVICE, days, stay));
+    }
+
+    /**
+     * The days the stay held a bed between its admission day and its last day: the nights of every
+     * period, each counted once (a move between two beds on one day is one night), and one day when
+     * the stay held a bed without spending a night in it. Zero when it never held one. A period
+     * still open runs to the end of the stay.
+     */
+    private int bedDays(Admission admission, LocalDate in, LocalDate out) {
+        boolean newborn = admission.getAdmissionType() == com.example.hms.enums.AdmissionType.NEWBORN;
+        LocalDate last = out.isBefore(in) ? in : out;
+        java.util.Set<LocalDate> nights = new java.util.HashSet<>();
+        boolean heldABed = false;
+        for (AdmissionBedStay period : bedStayRepository.findByAdmissionIdAndHospitalIdOrderByStartedAtAsc(
+                admission.getId(), admission.getHospital().getId())) {
+            // A newborn's own bed is a cot assigned; a typed room is the mother's.
+            if (period.getStartedAt() == null || (newborn && period.getBedId() == null)) {
+                continue;
+            }
+            LocalDate from = period.getStartedAt().toLocalDate();
+            LocalDate to = period.getEndedAt() != null ? period.getEndedAt().toLocalDate() : last;
+            if (from.isBefore(in)) {
+                from = in;
+            }
+            if (to.isAfter(last)) {
+                to = last;
+            }
+            if (to.isBefore(from)) {
+                continue;
+            }
+            heldABed = true;
+            for (LocalDate night = from; night.isBefore(to); night = night.plusDays(1)) {
+                nights.add(night);
+            }
+        }
+        if (!heldABed) {
+            return 0;
+        }
+        return Math.max(1, nights.size());
     }
 
     /** Whether the stay lasted under 24 hours, from the admission to the discharge (else to the checkout). */

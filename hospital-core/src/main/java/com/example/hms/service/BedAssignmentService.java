@@ -17,6 +17,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -49,6 +51,8 @@ public class BedAssignmentService {
     private final BedRepository bedRepository;
     private final AdmissionRepository admissionRepository;
     private final TransferOrderRepository transferOrderRepository;
+    /** QA R101-04 (V680): the dated periods a stay held a bed; billing counts bed days from them. */
+    private final com.example.hms.repository.AdmissionBedStayRepository bedStayRepository;
     /**
      * QA D804: the stay's encounter follows the admission's department. Set
      * after construction through an ObjectProvider, so the callers that build
@@ -161,6 +165,10 @@ public class BedAssignmentService {
         // Keep the legacy free-text field in the "room/bed" shape the
         // worklists parse (DoctorWorklistServiceImpl splits on '/').
         admission.setRoomBed(bedLabel(bed));
+        // QA R101-04: the stay holds this bed from now (billing counts bed days from these periods).
+        LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
+        closeBedStay(admission, now);
+        openBedStay(admission, bed, bedLabel(bed), now);
         // QA D237: a bed in another department's ward moves the stay there; the
         // admission kept the first department and every worklist kept showing it.
         if (bed.getWard() != null && bed.getWard().getDepartment() != null) {
@@ -241,6 +249,7 @@ public class BedAssignmentService {
         leftBed(admission, bed, null);
         admission.setBed(null);
         admission.setRoomBed(null);
+        closeBedStay(admission, LocalDateTime.now(ZoneId.systemDefault()));
         log.info("Bed {} unassigned from admission {}", bedLabel(bed), admission.getId());
     }
 
@@ -251,6 +260,8 @@ public class BedAssignmentService {
     @Transactional
     public void releaseBed(Admission admission) {
         cancelPendingTransfer(admission);
+        // QA R101-04: the stay stops holding its bed (or its typed room) when it closes.
+        closeBedStay(admission, closedAt(admission));
         Bed bed = admission.getBed();
         if (bed == null) {
             return;
@@ -258,6 +269,67 @@ public class BedAssignmentService {
         markAvailable(bed);
         leftBed(admission, bed, null);
         log.info("Bed {} released by admission {}", bedLabel(bed), admission.getId());
+    }
+
+    /**
+     * QA R101-04: a stay with no structured bed whose room is typed as free text (a hospital with no
+     * bed plan) holds that room from {@code since} (the admission's own time when it is created with
+     * one; null means now), and stops holding it when the text is cleared. A stay in a structured bed
+     * is recorded by the assignment itself. The caller has saved the admission.
+     */
+    @Transactional
+    public void followTypedRoom(Admission admission, LocalDateTime since) {
+        if (admission == null || admission.getId() == null || admission.getHospital() == null
+                || admission.getBed() != null) {
+            return;
+        }
+        String typed = admission.getRoomBed() == null ? "" : admission.getRoomBed().strip();
+        java.util.Optional<com.example.hms.model.AdmissionBedStay> open =
+            bedStayRepository.findFirstByAdmissionIdAndEndedAtIsNull(admission.getId());
+        LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
+        if (typed.isEmpty()) {
+            if (open.isPresent() && open.get().getBedId() == null) {
+                closeBedStay(admission, now);
+            }
+            return;
+        }
+        if (open.isEmpty() && BED_HOLDING_STATUSES.contains(admission.getStatus())) {
+            openBedStay(admission, null, typed, since != null ? since : now);
+        }
+    }
+
+    private void openBedStay(Admission admission, Bed bed, String label, LocalDateTime at) {
+        if (admission.getId() == null || admission.getHospital() == null) {
+            return;
+        }
+        bedStayRepository.save(com.example.hms.model.AdmissionBedStay.builder()
+            .hospitalId(admission.getHospital().getId())
+            .admissionId(admission.getId())
+            .bedId(bed != null ? bed.getId() : null)
+            .bedLabel(label != null && label.length() > 100 ? label.substring(0, 100) : label)
+            .startedAt(at)
+            .build());
+    }
+
+    /**
+     * Ends the stay's open period, if it has one. Flushed: at most one period is open per stay (a
+     * unique index), and the next one is inserted in the same transaction.
+     */
+    private void closeBedStay(Admission admission, LocalDateTime at) {
+        if (admission == null || admission.getId() == null) {
+            return;
+        }
+        bedStayRepository.findFirstByAdmissionIdAndEndedAtIsNull(admission.getId()).ifPresent(open -> {
+            open.setEndedAt(at.isBefore(open.getStartedAt()) ? open.getStartedAt() : at);
+            bedStayRepository.saveAndFlush(open);
+        });
+    }
+
+    /** When a closing stay left its bed: its recorded discharge when that is past, else now. */
+    private static LocalDateTime closedAt(Admission admission) {
+        LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
+        LocalDateTime discharged = admission != null ? admission.getActualDischargeDateTime() : null;
+        return discharged != null && discharged.isBefore(now) ? discharged : now;
     }
 
     /**
