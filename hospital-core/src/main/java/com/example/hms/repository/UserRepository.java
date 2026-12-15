@@ -367,9 +367,9 @@ public interface UserRepository extends JpaRepository<User, UUID> {
      * side is {@code :namePattern} ({@link com.example.hms.utility.PatientMatchKeys#textContainsPattern}), its
      * LIKE wildcards escaped. An indexed row's name tokens are folded already ({@code UserSearchIndex}).
      */
-    String FOLDED_FIRST_NAME = PatientRepository.FOLD_OPEN + "COALESCE(u.firstName, '')" + PatientRepository.FOLD_CLOSE;
+    String FOLDED_FIRST_NAME = PatientRepository.NFC_FOLD_OPEN + "COALESCE(u.firstName, '')" + PatientRepository.NFC_FOLD_CLOSE;
     /** The last name, folded as {@link #FOLDED_FIRST_NAME}. */
-    String FOLDED_LAST_NAME = PatientRepository.FOLD_OPEN + "COALESCE(u.lastName, '')" + PatientRepository.FOLD_CLOSE;
+    String FOLDED_LAST_NAME = PatientRepository.NFC_FOLD_OPEN + "COALESCE(u.lastName, '')" + PatientRepository.NFC_FOLD_CLOSE;
 
     String DIRECTORY_SEARCH_FILTERS = """
           AND ( :name IS NULL

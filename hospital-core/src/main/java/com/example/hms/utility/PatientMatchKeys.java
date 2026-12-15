@@ -39,14 +39,6 @@ public final class PatientMatchKeys {
     /** The plain letter of each character of {@link #NAME_FOLD_FROM}, in order. */
     public static final String NAME_FOLD_TO = "aaaaaaaeeeeeiiiiioooooouuuuuyycn";
 
-    /**
-     * Review of #1675: the combining accents a decomposed stored text carries after its letter ("e" then
-     * U+0301 for "é"): grave, acute, circumflex, tilde, macron, diaeresis, ring above, cedilla. Listed after
-     * {@link #NAME_FOLD_FROM} in a TRANSLATE with no counterpart in {@link #NAME_FOLD_TO}, they are removed,
-     * so the stored side folds as the typed side does (it is read in NFC, then folded).
-     */
-    public static final String COMBINING_ACCENTS = "\u0300\u0301\u0302\u0303\u0304\u0308\u030A\u0327";
-
     /** Compact a folded family name for the same-family/DOB candidate block. */
     public static final String COMPACT_FAMILY_SQL_OPEN = "REPLACE(REPLACE(REPLACE(REPLACE(";
     public static final String COMPACT_FAMILY_SQL_CLOSE = ", ' ', ''), '-', ''), '''', ''), '’', '')";

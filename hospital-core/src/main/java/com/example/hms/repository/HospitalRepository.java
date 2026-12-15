@@ -39,13 +39,13 @@ public interface HospitalRepository extends JpaRepository<Hospital, UUID> {
      */
     String LIKE_ESCAPED = " ESCAPE '\\'";
     /** The name as the typeahead compares it: exactly the expression the V683 index is built on. */
-    String FOLDED_NAME = PatientRepository.FOLD_OPEN + "h.name" + PatientRepository.FOLD_CLOSE_DECOMPOSED;
+    String FOLDED_NAME = PatientRepository.NFC_FOLD_OPEN + "h.name" + PatientRepository.NFC_FOLD_CLOSE;
     /** The city, folded; a missing city is compared as empty. */
-    String FOLDED_CITY = PatientRepository.FOLD_OPEN + "COALESCE(CAST(h.city AS string), '')"
-        + PatientRepository.FOLD_CLOSE_DECOMPOSED;
+    String FOLDED_CITY = PatientRepository.NFC_FOLD_OPEN + "COALESCE(CAST(h.city AS string), '')"
+        + PatientRepository.NFC_FOLD_CLOSE;
     /** The state, folded; a missing state is compared as empty. */
-    String FOLDED_STATE = PatientRepository.FOLD_OPEN + "COALESCE(CAST(h.state AS string), '')"
-        + PatientRepository.FOLD_CLOSE_DECOMPOSED;
+    String FOLDED_STATE = PatientRepository.NFC_FOLD_OPEN + "COALESCE(CAST(h.state AS string), '')"
+        + PatientRepository.NFC_FOLD_CLOSE;
 
     @Query("SELECT h FROM Hospital h WHERE LOWER(h.name) = LOWER(CAST(:identifier AS string)) OR LOWER(h.code) = LOWER(CAST(:identifier AS string)) OR LOWER(h.email) = LOWER(CAST(:identifier AS string))")
     java.util.Optional<Hospital> findByNameOrCodeOrEmail(@Param("identifier") String identifier);
@@ -258,7 +258,7 @@ public interface HospitalRepository extends JpaRepository<Hospital, UUID> {
     AND (
       CAST(:hospitalPattern AS string) IS NULL OR
     """ + FOLDED_NAME + " LIKE :hospitalPattern" + LIKE_ESCAPED
-        + " OR " + PatientRepository.FOLD_OPEN + "CAST(h.code AS string)" + PatientRepository.FOLD_CLOSE_DECOMPOSED
+        + " OR " + PatientRepository.NFC_FOLD_OPEN + "CAST(h.code AS string)" + PatientRepository.NFC_FOLD_CLOSE
         + " LIKE :hospitalPattern" + LIKE_ESCAPED
         + " OR " + FOLDED_CITY + " LIKE :hospitalPattern" + LIKE_ESCAPED + ")")
     List<Hospital> findAllWithDepartmentsByPattern(@Param("hospitalPattern") String hospitalPattern,

@@ -58,8 +58,8 @@ class OrganisationAccentSearchPostgresIT extends OrganisationAccentSearchTest {
         // Few rows: without this the planner rightly prefers reading the table. The question is whether the
         // index CAN answer the comparison, which it only can when its expression is the query's.
         jdbc.execute("SET LOCAL enable_seqscan = off");
-        String folded = "translate(lower(h.name), '" + PatientMatchKeys.NAME_FOLD_FROM
-            + PatientMatchKeys.COMBINING_ACCENTS + "', '" + PatientMatchKeys.NAME_FOLD_TO + "')";
+        String folded = "translate(lower(normalize(h.name, NFC)), '" + PatientMatchKeys.NAME_FOLD_FROM + "', '"
+            + PatientMatchKeys.NAME_FOLD_TO + "')";
         // The comparison as Hibernate writes it (the typed prefix bound, as the repository binds it).
         List<String> plan = jdbc.queryForList("EXPLAIN SELECT h.id FROM hospital.hospitals h WHERE " + folded
             + " LIKE ? ESCAPE '\\'", String.class, PatientMatchKeys.textStartsWithPattern("Hôpital"));
@@ -68,8 +68,8 @@ class OrganisationAccentSearchPostgresIT extends OrganisationAccentSearchTest {
     }
 
     // ── Stored decomposed (review of #1675) ────────────────────────────────
-    // PostgreSQL only: its TRANSLATE removes a character of the first list with no counterpart in the second,
-    // which is how the combining accents are removed; H2's TRANSLATE leaves them.
+    // PostgreSQL only: the stored text is read in composed form (normalize(…, NFC)); H2 has no such
+    // function, so nfc() leaves the text as it is there.
 
     /** "é" written as "e" then U+0301, as a name pasted from some sources is stored. */
     private static final String E_ACUTE = "e\u0301";
@@ -87,6 +87,19 @@ class OrganisationAccentSearchPostgresIT extends OrganisationAccentSearchTest {
         }
         assertThat(names(hospitals.findAllForFilters(null, null, "Ténado", null))).containsExactly(stored);
         assertThat(names(hospitals.findAllWithDepartments("decompose", null))).containsExactly(stored);
+    }
+
+    @Test
+    void aNameWithALetterTheFoldKeepsIsFoundAsTypedWhenStoredDecomposed() {
+        // "Ş" written as "S" then U+0327: composed, it is a letter the fold keeps, so it is matched as typed.
+        String stored = "Clinique S\u0327ahin Fictive";
+        hospital(stored, "DEC-08", "Ville", "Région", FacilityType.HOSPITAL);
+        em.flush();
+        em.clear();
+        for (String typed : List.of("clinique şahin", "Clinique Şahin", "Clinique S\u0327ahin")) {
+            assertThat(names(hospitals.searchHospitals(typed, null, null, true, FIRST_PAGE).getContent()))
+                .as("the typeahead: %s", typed).containsExactly(stored);
+        }
     }
 
     @Test

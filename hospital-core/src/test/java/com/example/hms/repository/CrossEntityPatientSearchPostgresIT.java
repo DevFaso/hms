@@ -40,4 +40,9 @@ class CrossEntityPatientSearchPostgresIT extends CrossEntityPatientSearchTest {
         registry.add("spring.liquibase.enabled", () -> "true");
         registry.add("spring.sql.init.mode", () -> "never");
     }
+
+    @Override
+    protected boolean readsStoredTextComposed() {
+        return true;
+    }
 }

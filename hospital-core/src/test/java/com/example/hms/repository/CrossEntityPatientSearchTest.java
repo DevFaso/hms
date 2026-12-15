@@ -518,6 +518,34 @@ class CrossEntityPatientSearchTest {
         assertThat(invoiceSearchAsTyped(here, "kabore")).containsExactly(awaInvoice);
     }
 
+    /**
+     * Whether the database reads a stored text in composed form ({@code nfc}): PostgreSQL does
+     * ({@code normalize(…, NFC)}); H2 has no such function, so a name stored decomposed stays so there.
+     */
+    protected boolean readsStoredTextComposed() {
+        return false;
+    }
+
+    @Test
+    @DisplayName("review of #1675: a patient name and a staff name stored decomposed are found by their composed spelling")
+    void namesStoredDecomposedAreFound() {
+        org.junit.jupiter.api.Assumptions.assumeTrue(readsStoredTextComposed(), "PostgreSQL only");
+        given(State.NO_KEY);
+        String decomposed = "Me\u0301dard";
+        UUID patient = fixture.patient(here, decomposed, null, "Fictif", "+22670000103", "medard@exemple.test");
+        UUID[] row = new UUID[1];
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            row[0] = invoice(here, patient);
+            save("\"security\".users", account(decomposed, "Fictive"));
+        });
+        for (String typed : List.of("medard", "Médard", decomposed, "medard fictif")) {
+            assertThat(invoiceSearchAsTyped(here, typed)).as("the invoice list: %s", typed).containsExactly(row[0]);
+            assertThat(users.searchUsers(typed.split(" ")[0], null, null, null, false, false, false, false,
+                UserRepository.DIRECTORY_UNSCOPED, FIRST_PAGE).getContent())
+                .as("the staff directory: %s", typed).extracting(User::getLastName).containsExactly("Fictive");
+        }
+    }
+
     @ParameterizedTest
     @EnumSource(State.class)
     @DisplayName("QA R101-01: the staff directory finds a first or last name whatever its accents and letter case")
