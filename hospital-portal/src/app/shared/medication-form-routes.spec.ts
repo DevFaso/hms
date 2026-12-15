@@ -1,7 +1,11 @@
 import {
   defaultRouteForForm,
+  defaultRouteForProduct,
   formFamilyOf,
+  formStatedRoutes,
+  productRoutes,
   routeContradictsForm,
+  routeContradictsProduct,
   routesForForm,
 } from './medication-form-routes';
 
@@ -48,7 +52,9 @@ describe('medication form routes', () => {
       expect(formFamilyOf(form)).toBeNull();
       expect(defaultRouteForForm(form, 'INH')).toBe('INH');
       expect(routeContradictsForm('INH', form)).toBeFalse();
+      // The server's alert does not judge it; the product check does (round 2).
       expect(routeContradictsForm('PO', form)).toBeFalse();
+      expect(routeContradictsProduct('PO', form, null)).toBeTrue();
     }
     // A stated route decides.
     expect(formFamilyOf('Ampoule buvable')).toBe('SWALLOWED');
@@ -75,6 +81,40 @@ describe('medication form routes', () => {
   it('keeps the route of a form it does not judge', () => {
     expect(defaultRouteForForm('CREAM', 'TOP')).toBe('TOP');
     expect(defaultRouteForForm(undefined, 'PO')).toBe('PO');
+  });
+
+  it("review of #1671 round 2: the product's recorded route wins over its form", () => {
+    expect(productRoutes('Solution pour perfusion', 'IV')).toEqual(['IV']);
+    expect(defaultRouteForProduct('Solution pour perfusion', 'IV', 'PO')).toBe('IV');
+    expect(defaultRouteForProduct('Solution pour perfusion', 'IV', 'IV')).toBe('IV');
+    expect(routeContradictsProduct('IM', 'Solution pour perfusion', 'IV')).toBeTrue();
+    expect(routeContradictsProduct('IV', 'Solution pour perfusion', 'IV')).toBeFalse();
+    // A recorded route the server does not read says nothing: the form decides.
+    expect(productRoutes('INJECTION', 'par la sonde')).toEqual(['IV', 'IM', 'SC']);
+  });
+
+  it('review of #1671 round 2: a form that names its injected route offers that route only', () => {
+    expect(formStatedRoutes('Solution pour perfusion IV')).toEqual(['IV']);
+    expect(productRoutes('Solution pour perfusion intraveineuse', null)).toEqual(['IV']);
+    expect(productRoutes('Solution injectable IM/IV', null)).toEqual(['IV', 'IM']);
+    // « sous-cutanée » is an injected route, not a form for the skin.
+    expect(productRoutes('Solution injectable sous-cutanée', null)).toEqual(['SC']);
+    expect(routeContradictsProduct('SC', 'Solution injectable sous-cutanée', null)).toBeFalse();
+    expect(defaultRouteForProduct('Solution pour perfusion IV', null, 'PO')).toBe('IV');
+    expect(routeContradictsProduct('IM', 'Solution pour perfusion IV', null)).toBeTrue();
+    // Words that merely contain the letters do not name a route.
+    expect(formStatedRoutes('Comprimé')).toEqual([]);
+    expect(formStatedRoutes('Vial')).toEqual([]);
+  });
+
+  it('review of #1671 round 2: a form given by another route clears PO and leaves the choice', () => {
+    expect(productRoutes('Capsule for inhalation', null)).toEqual([]);
+    expect(defaultRouteForProduct('Capsule for inhalation', null, 'PO')).toBe('');
+    expect(defaultRouteForProduct('Capsule for inhalation', null, 'INH')).toBe('INH');
+    expect(routeContradictsProduct('PO', 'Capsule for inhalation', null)).toBeTrue();
+    expect(routeContradictsProduct('IV', 'Comprimé vaginal', null)).toBeTrue();
+    expect(routeContradictsProduct('INH', 'Capsule for inhalation', null)).toBeFalse();
+    expect(routeContradictsProduct('', 'Capsule for inhalation', null)).toBeFalse();
   });
 
   it('flags a route the form cannot be given by, whatever way the route is written', () => {

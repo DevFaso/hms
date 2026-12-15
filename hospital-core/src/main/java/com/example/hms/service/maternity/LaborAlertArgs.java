@@ -88,12 +88,14 @@ public final class LaborAlertArgs {
 
     /**
      * QA R101-03: the second-stage alert this observation raises, or empty. {@code fullDilationAt} is the
-     * first observation of 10 cm in the episode; the limit is reached at exactly 2 h (3 h for a first birth).
-     * An observation that records a dilatation under 10 cm is not in the second stage and raises nothing.
+     * first observation of 10 cm in the labour; the limit is reached at exactly 2 h (3 h for a first birth).
+     * Review of #1671: once 10 cm is charted the clock runs for every later observation, whatever dilatation
+     * it records: a later lower reading (an oedematous lip, a different examiner) neither resets nor
+     * silences it. A 10 cm charted in error is not corrected by charting a lower value after it.
      */
     public static Optional<String> prolongedSecondStage(Integer para, LocalDateTime fullDilationAt,
-                                                        LocalDateTime observationTime, Integer dilation) {
-        if (fullDilationAt == null || observationTime == null || (dilation != null && dilation < FULL_DILATION_CM)) {
+                                                        LocalDateTime observationTime) {
+        if (fullDilationAt == null || observationTime == null) {
             return Optional.empty();
         }
         String code = secondStageCode(para);

@@ -1636,7 +1636,7 @@ public class LaborServiceImpl implements LaborService {
      */
     private void evaluateSecondStage(LaborEpisode episode, LaborPartographEntry entry, LocalDateTime fullDilationAt) {
         String code = com.example.hms.service.maternity.LaborAlertArgs.prolongedSecondStage(
-            episode.getPara(), fullDilationAt, entry.getObservationTime(), entry.getCervicalDilationCm()).orElse(null);
+            episode.getPara(), fullDilationAt, entry.getObservationTime()).orElse(null);
         if (code == null) {
             return;
         }

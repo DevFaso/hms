@@ -9641,6 +9641,7 @@
     "ROUTE_GROUP_FITS": "Vías adecuadas para esta forma",
     "ROUTE_GROUP_OTHER": "Otras vías",
     "ROUTE_FORM_MISMATCH": "Esta vía no corresponde a la forma del producto elegido. Elija una vía adecuada para esta forma, o manténgala: al guardar se le pedirá el motivo.",
+    "ROUTE_PRODUCT_MISMATCH": "Esta vía no es la registrada para el producto elegido. Compruébela antes de guardar.",
     "ROUTE_PICK_FOR_FORM": "Elija la vía adecuada para esta forma.",
     "ROUTE_REQUIRED_FOR_FORM": "Elija la vía: la forma de este producto se administra por vías concretas.",
     "ROUTE_FORM_MISMATCH_RECORDED": "Atención: la vía prescrita no corresponde a la forma de este producto. Compruebe la vía y el motivo del prescriptor antes de continuar.",

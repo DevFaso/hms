@@ -96,7 +96,88 @@ export function routesForForm(form: string | null | undefined): readonly string[
   return family ? FORM_FAMILY_ROUTES[family] : null;
 }
 
-/** True when the route is one the server reads and the form cannot be given by it. */
+/**
+ * Review of #1671: the words by which a form names one injected route outright
+ * (« solution pour perfusion intraveineuse », « IV infusion », « injectable
+ * sous-cutanée »). Read before the words of a route no family covers, so
+ * « sous-cutanée » is not taken for a form applied to the skin. Portal only:
+ * the server's alert still judges the family of the form.
+ */
+export const FORM_STATED_ROUTES: Readonly<Record<string, readonly string[]>> = {
+  IV: ['intraven', 'intravein'],
+  IM: ['intramusc'],
+  SC: ['sous-cut', 'sous cut', 'subcut', 'sub-cut'],
+};
+
+/** The route abbreviations a form may carry as a word of its own (« Perfusion IV », « Solution IM/IV »). */
+const FORM_STATED_ABBREVIATIONS: Readonly<Record<string, RegExp>> = {
+  IV: /(^|[^a-z])i\.?v\.?([^a-z]|$)/,
+  IM: /(^|[^a-z])i\.?m\.?([^a-z]|$)/,
+  SC: /(^|[^a-z])s\.?c\.?([^a-z]|$)/,
+};
+
+/** The injected routes the form names outright, in IV, IM, SC order; empty when it names none. */
+export function formStatedRoutes(form: string | null | undefined): readonly string[] {
+  if (!form?.trim()) return [];
+  const folded = fold(form);
+  return Object.keys(FORM_STATED_ROUTES).filter(
+    (code) =>
+      FORM_STATED_ROUTES[code].some((word) => folded.includes(word)) ||
+      FORM_STATED_ABBREVIATIONS[code].test(folded),
+  );
+}
+
+/** True when the form states a route none of the families covers (inhaled, vaginal, in the eye...). */
+export function formNamesAnotherRoute(form: string | null | undefined): boolean {
+  if (!form?.trim()) return false;
+  const folded = fold(form);
+  return OTHER_ROUTE_QUALIFIERS.some((word) => folded.includes(word));
+}
+
+/**
+ * Review of #1671: the routes a catalogue product is given by. Its recorded
+ * route, when it reads as one route, wins; then the injected routes its form
+ * names outright (an IV-labelled infusion offers IV only); a form that states
+ * a route outside the families offers none of the families' routes (an empty
+ * list: the prescriber chooses); else the routes of the form's family; null
+ * when nothing says.
+ */
+export function productRoutes(
+  form: string | null | undefined,
+  productRoute: string | null | undefined,
+): readonly string[] | null {
+  const recorded = canonicalRoute(productRoute);
+  if (recorded) return [recorded];
+  const stated = formStatedRoutes(form);
+  if (stated.length > 0) return stated;
+  if (formNamesAnotherRoute(form)) return [];
+  return routesForForm(form);
+}
+
+/**
+ * True when the route is one the server reads and the product cannot be given
+ * by it (its recorded route, the route its form names, or its form's family).
+ */
+export function routeContradictsProduct(
+  route: string | null | undefined,
+  form: string | null | undefined,
+  productRoute: string | null | undefined,
+): boolean {
+  const routes = productRoutes(form, productRoute);
+  const code = canonicalRoute(route);
+  if (!routes || !code) return false;
+  if (routes.length === 0) {
+    // A form given by another route: none of the families' routes fits it.
+    return FAMILIES.some((family) => FORM_FAMILY_ROUTES[family].includes(code));
+  }
+  return !routes.includes(code);
+}
+
+/**
+ * True when the route is one the server reads and the form's family cannot be
+ * given by it: the mismatch the server's critical alert raises, for which the
+ * save asks for a reason.
+ */
 export function routeContradictsForm(
   route: string | null | undefined,
   form: string | null | undefined,
@@ -107,18 +188,32 @@ export function routeContradictsForm(
 }
 
 /**
- * The route the form starts with when a product is picked: the current one
- * when it fits, the only usual one for a form taken by mouth (PO) or a
- * suppository (PR), and none for an injectable, where the prescriber chooses
- * between IV, IM and SC. A form that is not judged keeps the current route.
+ * The route the order starts with when a product is picked: the current one
+ * when it fits, the product's only route when it has one (its recorded route,
+ * PO for a form taken by mouth, PR for a suppository), and none when the
+ * prescriber must choose (an injectable: IV, IM or SC; a form given by another
+ * route). A product nothing is known about keeps the current route; an
+ * incompatible current route (the initial PO) is cleared.
  */
+export function defaultRouteForProduct(
+  form: string | null | undefined,
+  productRoute: string | null | undefined,
+  current: string | null | undefined,
+): string {
+  const routes = productRoutes(form, productRoute);
+  if (!routes) return current ?? '';
+  const code = canonicalRoute(current);
+  if (code && !routeContradictsProduct(current, form, productRoute)) return current ?? '';
+  if (routes.length === 1) return routes[0];
+  // A form taken by mouth starts on PO (SL is the exception); an injectable or a form given by
+  // another route leaves the choice to the prescriber.
+  return !canonicalRoute(productRoute) && formFamilyOf(form) === 'SWALLOWED' ? routes[0] : '';
+}
+
+/** `defaultRouteForProduct` for a product whose recorded route is not known. */
 export function defaultRouteForForm(
   form: string | null | undefined,
   current: string | null | undefined,
 ): string {
-  const family = formFamilyOf(form);
-  if (!family) return current ?? '';
-  const code = canonicalRoute(current);
-  if (code && FORM_FAMILY_ROUTES[family].includes(code)) return current ?? '';
-  return family === 'INJECTED' ? '' : FORM_FAMILY_ROUTES[family][0];
+  return defaultRouteForProduct(form, null, current);
 }

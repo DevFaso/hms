@@ -739,6 +739,50 @@ describe('PrescriptionsComponent — signing', () => {
     expect(component.formRoutes()).toBeNull();
   });
 
+  it("review of #1671 round 2: the picker offers the product's recorded route only, and clears PO for a form given another way", () => {
+    component.openCreate();
+    expect(component.form.route).toBe('PO');
+    component.catalogOptions.set([
+      {
+        id: 'cat-inf',
+        nameFr: 'Paracétamol',
+        form: 'Solution pour perfusion',
+        route: 'IV',
+      } as never,
+    ]);
+    component.selectCatalogItem('cat-inf');
+    expect(component.form.route).toBe('IV');
+    expect(component.formRoutes()).toEqual(['IV']);
+    expect(component.otherRoutes()).toContain('IM');
+    component.form.route = 'IM';
+    expect(component.routeMismatch()).toBeTrue();
+    // Not the server's form alert: the warning asks to check, not for a reason.
+    expect(component.routeMismatchAsksReason()).toBeFalse();
+
+    // An IV-labelled infusion with no recorded route: its form names IV.
+    component.openCreate();
+    component.catalogOptions.set([
+      { id: 'cat-iv', nameFr: 'Métronidazole', form: 'Solution pour perfusion IV' } as never,
+    ]);
+    component.selectCatalogItem('cat-iv');
+    expect(component.form.route).toBe('IV');
+    expect(component.formRoutes()).toEqual(['IV']);
+    component.form.route = 'SC';
+    expect(component.routeMismatch()).toBeTrue();
+
+    component.openCreate();
+    component.catalogOptions.set([
+      { id: 'cat-inh', nameFr: 'Tiotropium', form: 'Capsule for inhalation' } as never,
+    ]);
+    component.selectCatalogItem('cat-inh');
+    expect(component.form.route).toBe('');
+    expect(component.routeChoiceMissing()).toBeTrue();
+    component.form.route = 'PO';
+    expect(component.routeMismatch()).toBeTrue();
+    component.form.route = 'INH';
+    expect(component.routeMismatch()).toBeFalse();
+  });
+
   it('review of #1671: a linked draft reopened keeps its route warning and its required choice', () => {
     const draft = {
       ...rx('rx-inj', 'DRAFT'),

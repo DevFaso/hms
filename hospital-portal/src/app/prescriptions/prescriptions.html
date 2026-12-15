@@ -1300,11 +1300,13 @@
                      (IV, IM, SC for an injectable); the others stay, and the server then asks
                      for the reason. -->
                 @if (formRoutes(); as fitting) {
-                  <optgroup [label]="'PRESCRIPTIONS.ROUTE_GROUP_FITS' | translate">
-                    @for (r of fitting; track r) {
-                      <option [value]="r">{{ 'PRESCRIPTIONS.ROUTES.' + r | translate }}</option>
-                    }
-                  </optgroup>
+                  @if (fitting.length > 0) {
+                    <optgroup [label]="'PRESCRIPTIONS.ROUTE_GROUP_FITS' | translate">
+                      @for (r of fitting; track r) {
+                        <option [value]="r">{{ 'PRESCRIPTIONS.ROUTES.' + r | translate }}</option>
+                      }
+                    </optgroup>
+                  }
                   <optgroup [label]="'PRESCRIPTIONS.ROUTE_GROUP_OTHER' | translate">
                     @for (r of otherRoutes(); track r) {
                       <option [value]="r">{{ 'PRESCRIPTIONS.ROUTES.' + r | translate }}</option>
@@ -1323,7 +1325,12 @@
                   role="alert"
                   data-testid="rx-route-mismatch"
                 >
-                  {{ 'PRESCRIPTIONS.ROUTE_FORM_MISMATCH' | translate }}
+                  {{
+                    (routeMismatchAsksReason()
+                      ? 'PRESCRIPTIONS.ROUTE_FORM_MISMATCH'
+                      : 'PRESCRIPTIONS.ROUTE_PRODUCT_MISMATCH'
+                    ) | translate
+                  }}
                 </p>
               } @else if (routeChoiceMissing()) {
                 <p id="rx-route-form-hint" class="field-hint" data-testid="rx-route-pick">

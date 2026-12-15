@@ -23,7 +23,7 @@ public interface LabInventoryItemRepository extends JpaRepository<LabInventoryIt
      */
     default Page<LabInventoryItem> searchActive(UUID hospitalId, String term, Pageable pageable) {
         // QA R101-01: folded like a patient name (lower case, accents removed), on both sides.
-        String pattern = com.example.hms.utility.PatientMatchKeys.nameContainsPattern(term);
+        String pattern = com.example.hms.utility.PatientMatchKeys.textContainsPattern(term);
         return searchActiveByPattern(hospitalId, pattern == null ? "%" : pattern, pageable);
     }
 

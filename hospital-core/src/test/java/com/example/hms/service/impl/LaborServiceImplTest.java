@@ -703,6 +703,27 @@ class LaborServiceImplTest {
             .satisfies(alert -> assertThat(alert.getMessage()).contains("depuis 18 h").contains("2 h"));
     }
 
+    /**
+     * QA R101-03 (review of #1671, round 2): once 10 cm is charted the clock runs for every later observation.
+     * A lower reading afterwards (an oedematous lip, another examiner) neither resets nor silences it.
+     */
+    @Test
+    void aLowerReadingAfterFullDilatationDoesNotStopTheSecondStageClock_R101_03() {
+        LocalDateTime now = LocalDateTime.now();
+        episode.setPara(1);
+        when(entryRepository.fullDilationFirstObservedAtIn(List.of(episodeId))).thenReturn(now.minusHours(3));
+        PartographEntryRequestDTO request = entryRequest();
+        request.setObservationTime(now);
+        request.setCervicalDilationCm(9);
+
+        PartographEntryResponseDTO response = service.addEntry(patientId, episodeId, recorderUserId, request);
+
+        assertThat(response.getAlerts())
+            .filteredOn(alert -> "labor-second-stage-multipara".equals(alert.getCode()))
+            .singleElement()
+            .satisfies(alert -> assertThat(alert.getMessage()).contains("depuis 3 h"));
+    }
+
     /** QA R101-03: the entry that first records 10 cm starts the clock; it raises nothing itself. */
     @Test
     void theFirstObservationOfFullDilatationStartsTheSecondStage_R101_03() {

@@ -3,6 +3,7 @@ package com.example.hms.repository;
 import com.example.hms.model.Hospital;
 import com.example.hms.model.medication.MedicationCatalogItem;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,6 +43,8 @@ class MedicationCatalogAccentSearchTest {
         item(hospital, "Paracétamol 500 mg", "Paracétamol", "Doliprane", "N02BE01");
         item(hospital, "Amoxicilline 500 mg", "Amoxicilline", null, "J01CA04");
         item(null, "Céfixime 200 mg", "Céfixime", null, "J01DD08");
+        // Review of #1671: a stored name with two spaces, as a supplier's list sometimes has it.
+        item(hospital, "Co-trimoxazole  480 mg", "Sulfaméthoxazole + triméthoprime", null, "J01EE01");
         entityManager.flush();
         entityManager.clear();
     }
@@ -72,6 +75,15 @@ class MedicationCatalogAccentSearchTest {
             .containsExactly(found);
         assertThat(names(repository.searchActiveByOwner(hospitalId, "HOSPITAL", typed, PageRequest.of(0, 20))
             .getContent())).containsExactly(found);
+    }
+
+    /** Review of #1671: an exact name pasted with its two spaces finds the row stored with them, as before the fold. */
+    @Test
+    void anExactNamePastedWithItsSpacesStillFindsTheRow() {
+        assertThat(names(repository.searchByHospital(hospitalId, "Co-trimoxazole  480", PageRequest.of(0, 20)).getContent()))
+            .containsExactly("Co-trimoxazole  480 mg");
+        assertThat(names(repository.searchByHospital(hospitalId, "CO-TRIMOXAZOLE  480 MG", PageRequest.of(0, 20)).getContent()))
+            .containsExactly("Co-trimoxazole  480 mg");
     }
 
     @ParameterizedTest(name = "the national list: « {0} »")

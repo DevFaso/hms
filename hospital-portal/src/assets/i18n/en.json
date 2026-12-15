@@ -9641,6 +9641,7 @@
     "ROUTE_GROUP_FITS": "Routes for this form",
     "ROUTE_GROUP_OTHER": "Other routes",
     "ROUTE_FORM_MISMATCH": "This route does not fit the form of the chosen product. Pick a route for this form, or keep it: saving will then ask for your reason.",
+    "ROUTE_PRODUCT_MISMATCH": "This route is not the one recorded for the chosen product. Check it before saving.",
     "ROUTE_PICK_FOR_FORM": "Choose the route for this form.",
     "ROUTE_REQUIRED_FOR_FORM": "Choose the route: the form of this product is given by specific routes.",
     "ROUTE_FORM_MISMATCH_RECORDED": "Warning: the ordered route does not fit the form of this product. Check the route against the prescriber’s reason before going on.",

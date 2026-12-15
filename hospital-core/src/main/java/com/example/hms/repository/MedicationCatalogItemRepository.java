@@ -106,7 +106,7 @@ public interface MedicationCatalogItemRepository extends JpaRepository<Medicatio
     /**
      * QA R101-01: what a catalogue search compares. Each side is folded as {@code PatientMatchKeys} folds a name
      * (lower case, accents removed), so "artem" finds "Artéméther" and "PARACET" finds "Paracétamol"; the typed
-     * side is bound as {@code :pattern} by {@link PatientMatchKeys#nameContainsPattern}, its LIKE wildcards
+     * side is bound as {@code :pattern} by {@link PatientMatchKeys#textContainsPattern}, its LIKE wildcards
      * escaped. {@code AccentInsensitiveSearchGuardTest} fails the build when a search here compares a bare
      * {@code LOWER(column)}.
      */
@@ -151,9 +151,13 @@ public interface MedicationCatalogItemRepository extends JpaRepository<Medicatio
          + " ORDER BY LOWER(m.nameFr)")
     Page<MedicationCatalogItem> searchAllActiveByPattern(@Param("pattern") String pattern, Pageable pageable);
 
-    /** The folded {@code %text%} pattern of a typed search; a blank search matches every row, as it did. */
+    /**
+     * The folded {@code %text%} pattern of a typed search; a blank search matches every row, as it did. The
+     * spaces are kept as typed (review of #1671): the stored name keeps its own, so an exact name pasted with
+     * two spaces finds the row that has them.
+     */
     private static String searchPattern(String search) {
-        String pattern = PatientMatchKeys.nameContainsPattern(search);
+        String pattern = PatientMatchKeys.textContainsPattern(search);
         return pattern == null ? "%" : pattern;
     }
 

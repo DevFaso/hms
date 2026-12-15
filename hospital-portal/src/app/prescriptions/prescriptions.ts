@@ -64,9 +64,10 @@ import { serverInstant } from '../shared/date-utils';
 import { PatientSublinePipe } from '../shared/patient-picker/patient-subline';
 import { canonicalRoute } from '../shared/pipes/medication-route.pipe';
 import {
-  defaultRouteForForm,
+  defaultRouteForProduct,
+  productRoutes,
   routeContradictsForm,
-  routesForForm,
+  routeContradictsProduct,
 } from '../shared/medication-form-routes';
 import { PRN_MAX_INTERVAL_HOURS } from '../shared/as-needed-frequency';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
@@ -870,12 +871,16 @@ export class PrescriptionsComponent implements OnInit {
    */
   readonly productForm = signal<string | null>(null);
 
+  /** Review of #1671: the picked product's recorded route; it wins over its form. Unknown on an edit. */
+  readonly productRoute = signal<string | null>(null);
+
   /**
-   * QA R101-02: the routes the product's form is given by (IV, IM, SC for an
-   * injectable), offered first; null when the order names no catalogue
-   * product or its form is not judged.
+   * QA R101-02: the routes the product is given by (its recorded route, or
+   * IV, IM, SC for an injectable), offered first; an empty list for a form
+   * given by a route outside the families; null when the order names no
+   * catalogue product or nothing says.
    */
-  readonly formRoutes = computed(() => routesForForm(this.productForm()));
+  readonly formRoutes = computed(() => productRoutes(this.productForm(), this.productRoute()));
 
   /** The other routes, still offered: the server then asks for the reason. */
   readonly otherRoutes = computed(() => {
@@ -883,8 +888,17 @@ export class PrescriptionsComponent implements OnInit {
     return fitting ? this.routes.filter((r) => !fitting.includes(r)) : this.routes;
   });
 
-  /** The chosen route is not one the picked product's form can be given by. */
+  /** The chosen route is not one the picked product can be given by (its recorded route, or its form). */
   routeMismatch(): boolean {
+    return routeContradictsProduct(this.form.route, this.productForm(), this.productRoute());
+  }
+
+  /**
+   * Review of #1671: the mismatch is one the server's alert raises (the form's
+   * family), so the save asks for a reason; otherwise the warning only asks to
+   * check the route.
+   */
+  routeMismatchAsksReason(): boolean {
     return routeContradictsForm(this.form.route, this.productForm());
   }
 
@@ -899,11 +913,14 @@ export class PrescriptionsComponent implements OnInit {
     if (!picked || this.editingSigned()) return;
     this.form.medicationName = this.catalogLabel(picked);
     this.form.medicationCatalogItemId = picked.id;
-    // QA R101-02: the route starts from the product's form, never on PO for an injectable.
-    this.form.route = defaultRouteForForm(picked.form, this.form.route);
+    // QA R101-02: the route starts from the product (its recorded route, else its form), never on PO
+    // for an injectable; an incompatible current route is cleared (review of #1671).
+    this.form.route = defaultRouteForProduct(picked.form, picked.route, this.form.route);
     this.editingControlled.set(false);
     this.pickedCatalogItem.set(picked);
     this.productForm.set(picked.form ?? null);
+    // The code the server reads, never the stored text (QA D1025).
+    this.productRoute.set(canonicalRoute(picked.route));
     this.catalogActiveIndex.set(-1);
     this.catalogOptions.set([]);
     this.catalogSearch$.next('');
@@ -915,6 +932,7 @@ export class PrescriptionsComponent implements OnInit {
     this.editingControlled.set(false);
     this.pickedCatalogItem.set(null);
     this.productForm.set(null);
+    this.productRoute.set(null);
     this.form.medicationCatalogItemId = null;
     this.catalogActiveIndex.set(-1);
     this.catalogDismissed.set(false);
@@ -1210,6 +1228,7 @@ export class PrescriptionsComponent implements OnInit {
   private resetCatalogPick(): void {
     this.pickedCatalogItem.set(null);
     this.productForm.set(null);
+    this.productRoute.set(null);
     this.catalogOptions.set([]);
     this.catalogSearch$.next('');
   }
