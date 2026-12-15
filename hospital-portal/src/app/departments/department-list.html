@@ -225,11 +225,21 @@
               <div class="field">
                 <label for="dHead">{{ 'DEPARTMENTS.HEAD' | translate }}</label>
                 @if (!form.hospitalId) {
-                  <select id="dHead-empty" disabled class="select-placeholder">
+                  <select
+                    id="dHead-empty"
+                    disabled
+                    class="select-placeholder"
+                    [attr.aria-label]="'DEPARTMENTS.HEAD' | translate"
+                  >
                     <option value="">{{ 'DEPARTMENTS.SELECT_HOSPITAL_FIRST' | translate }}</option>
                   </select>
                 } @else if (staffLoading()) {
-                  <select id="dHead-loading" disabled class="select-loading">
+                  <select
+                    id="dHead-loading"
+                    disabled
+                    class="select-loading"
+                    [attr.aria-label]="'DEPARTMENTS.HEAD' | translate"
+                  >
                     <option value="">{{ 'COMMON.LOADING' | translate }}</option>
                   </select>
                 } @else {

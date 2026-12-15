@@ -2531,6 +2531,28 @@ class UserRoleHospitalAssignmentServiceImplTest {
     }
 
     @Test
+    void confirmedPatientInvitationStillHasReadableSmsStatusWithoutSending() {
+        var receipts = org.mockito.Mockito.mock(com.example.hms.service.sms.SmsDeliveryReceiptService.class);
+        service.setSmsDeliveryReceipts(receipts);
+        try {
+            deskCaller("ROLE_RECEPTIONIST");
+            UUID patientId = pendingPatientInvitation();
+            assignment.setConfirmationVerifiedAt(LocalDateTime.now());
+            var status = new com.example.hms.payload.dto.PortalActivationSmsStatusDTO(
+                "ACCEPTED", LocalDateTime.now(), "masked", true, false, true);
+            when(receipts.latestActivationSms(assignment.getId(), hospital.getId())).thenReturn(Optional.of(status));
+
+            assertThat(service.patientActivationSmsStatus(patientId, hospital.getId())).contains(status);
+            verify(smsService, never()).sendTracked(any(), any());
+            verify(smsService, never()).send(any(), any());
+            assertThatThrownBy(() -> service.revealPatientActivationCode(patientId, hospital.getId()))
+                .isInstanceOf(BusinessException.class);
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
     void revealPatientActivationCode_isRefusedForAPatientRecordedAsDeceased() {
         try {
             deskCaller("ROLE_RECEPTIONIST");

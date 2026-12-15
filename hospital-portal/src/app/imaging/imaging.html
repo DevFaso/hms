@@ -477,6 +477,7 @@
       <div class="results-filters">
         <select
           [ngModel]="reportModalityFilter()"
+          [attr.aria-label]="'IMAGING.MODALITY' | translate"
           (ngModelChange)="onReportModalityChange($event)"
           [title]="'IMAGING.MODALITY' | translate"
         >

@@ -18,6 +18,7 @@
     <h3>{{ 'ADMIN_GOV.ROTATION_TITLE' | translate }}</h3>
     <select
       class="filter-select"
+      [attr.aria-label]="'ADMIN_GOV.ROTATION_TITLE' | translate"
       [ngModel]="rotationFilter()"
       (ngModelChange)="rotationFilter.set($event)"
     >

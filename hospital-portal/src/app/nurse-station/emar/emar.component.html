@@ -468,10 +468,11 @@
                     </ul>
 
                     @if (needsOverride()) {
-                      <label class="emar__override">
+                      <label class="emar__override" for="emar-override-reason">
                         <span>{{ 'EMAR.OVERRIDE_REASON_LABEL' | translate }}</span>
                         <small>{{ 'CLINICAL_OVERRIDE.MIN_REASON_HINT' | translate }}</small>
                         <textarea
+                          id="emar-override-reason"
                           data-testid="emar-override-reason"
                           class="emar__input emar__input--multiline"
                           [value]="overrideReason()"

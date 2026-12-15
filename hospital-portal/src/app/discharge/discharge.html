@@ -808,16 +808,19 @@
               <input
                 type="text"
                 [placeholder]="'DISCHARGE.MED_NAME' | translate"
+                [attr.aria-label]="'DISCHARGE.MED_NAME' | translate"
                 [(ngModel)]="m.medicationName"
               />
               <input
                 type="text"
                 [placeholder]="'DISCHARGE.MED_DOSAGE' | translate"
+                [attr.aria-label]="'DISCHARGE.MED_DOSAGE' | translate"
                 [(ngModel)]="m.dosage"
               />
               <input
                 type="text"
                 [placeholder]="'DISCHARGE.MED_FREQUENCY' | translate"
+                [attr.aria-label]="'DISCHARGE.MED_FREQUENCY' | translate"
                 [(ngModel)]="m.frequency"
               />
               <select
@@ -873,6 +876,7 @@
               <input
                 type="text"
                 [placeholder]="'DISCHARGE.TEST_NAME' | translate"
+                [attr.aria-label]="'DISCHARGE.TEST_NAME' | translate"
                 [(ngModel)]="t.testName"
               />
               <input
@@ -919,12 +923,14 @@
                 <input
                   type="text"
                   [placeholder]="'DISCHARGE.FOLLOW_UP_TYPE' | translate"
+                  [attr.aria-label]="'DISCHARGE.FOLLOW_UP_TYPE' | translate"
                   [(ngModel)]="f.appointmentType"
                 />
               }
               <input
                 type="text"
                 [placeholder]="'DISCHARGE.PROVIDER' | translate"
+                [attr.aria-label]="'DISCHARGE.PROVIDER' | translate"
                 [(ngModel)]="f.providerName"
               />
               <input
@@ -935,6 +941,7 @@
               <input
                 type="text"
                 [placeholder]="'DISCHARGE.LOCATION' | translate"
+                [attr.aria-label]="'DISCHARGE.LOCATION' | translate"
                 [(ngModel)]="f.location"
               />
               <button

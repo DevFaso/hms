@@ -69,7 +69,7 @@ public class PatientPortalActivationController {
     }
 
     @Operation(summary = "What became of the patient's latest activation SMS",
-        description = "QA D4712: the provider's delivery state for the pending invitation at the acting hospital, "
+        description = "QA D4712: the provider's delivery state for the invitation at the acting hospital, "
             + "with the number masked. 204 when no SMS was tracked.",
         security = @SecurityRequirement(name = "bearerAuth"))
     @PreAuthorize(DESK)
