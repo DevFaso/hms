@@ -1070,7 +1070,8 @@
                     }}</span>
                   }
                   @if (rx.routeFormMismatch) {
-                    <span
+                    {{ ' '
+                    }}<span
                       class="cell-sub rx-route-warning"
                       [attr.data-testid]="'rx-route-mismatch-' + rx.id"
                       >{{ 'PRESCRIPTIONS.ROUTE_FORM_MISMATCH_SHORT' | translate }}</span
