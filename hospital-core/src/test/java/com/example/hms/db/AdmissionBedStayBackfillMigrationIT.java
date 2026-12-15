@@ -49,6 +49,7 @@ class AdmissionBedStayBackfillMigrationIT {
     private static final String ADMITTED = "2026-12-10 08:00:00";
     private static final String DAY_3 = "2026-12-12 09:00:00";
     private static final String DAY_4 = "2026-12-13 10:00:00";
+    private static final String DAY_4_EVENING = "2026-12-13 20:00:00";
     private static final String DISCHARGED = "2026-12-14 09:00:00";
 
     @BeforeAll
@@ -125,7 +126,9 @@ class AdmissionBedStayBackfillMigrationIT {
 
             runV680(stmt);
 
-            assertThat(periods(stmt, 1)).isEmpty();
+            // No past night is inferred: the cot still held is recorded from the rollout only (round 3).
+            assertThat(periods(stmt, 1)).hasSize(1);
+            assertThat(heldSinceRollout(stmt, 1, bed(1))).isTrue();
             assertThat(periods(stmt, 2)).isEmpty();
             assertThat(periods(stmt, 3)).containsExactly(bed(2) + " 2026-12-12 09:00:00 -> null");
             assertThat(periods(stmt, 4)).containsExactly(bed(3) + " 2026-12-10 08:00:00 -> null");
@@ -164,6 +167,50 @@ class AdmissionBedStayBackfillMigrationIT {
             assertThat(periods(stmt, 3)).containsExactly(bed(1) + " 2026-12-12 09:00:00 -> 2026-12-14 09:00:00");
             assertThat(periods(stmt, 4)).isEmpty();
             assertThat(periods(stmt, 5)).containsExactly(bed(1) + " 2026-12-12 09:00:00 -> 2026-12-13 10:00:00");
+        }
+    }
+
+    @Test
+    void round3_aRecordedReleaseEndsTheCotBeforeTheNextMoveOrALaterReassignment() throws Exception {
+        try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {
+            // Cot A by transfer on day 3, released to the mother on day 4, cot B by transfer that evening.
+            plantAdmission(stmt, 1, "NEWBORN", "ACTIVE", bed(2), null);
+            plantTransfer(stmt, 1, 1, null, bed(1), "COMPLETED", DAY_3);
+            plantRelease(stmt, 1, DAY_4);
+            plantTransfer(stmt, 2, 1, null, bed(2), "COMPLETED", DAY_4_EVENING);
+            // Cot A by transfer on day 3, released on day 4, then the same cot assigned again directly.
+            plantAdmission(stmt, 2, "NEWBORN", "ACTIVE", bed(1), null);
+            plantTransfer(stmt, 3, 2, null, bed(1), "COMPLETED", DAY_3);
+            plantRelease(stmt, 2, DAY_4);
+
+            runV680(stmt);
+
+            // The gap with the mother is in no period.
+            assertThat(periods(stmt, 1)).containsExactly(
+                bed(1) + " 2026-12-12 09:00:00 -> 2026-12-13 10:00:00",
+                bed(2) + " 2026-12-13 20:00:00 -> null");
+            // The release is not bypassed; the cot held again is recorded from the rollout only.
+            assertThat(periods(stmt, 2)).hasSize(2)
+                .contains(bed(1) + " 2026-12-12 09:00:00 -> 2026-12-13 10:00:00");
+            assertThat(heldSinceRollout(stmt, 2, bed(1))).isTrue();
+        }
+    }
+
+    @Test
+    void round3_aCotHeldAcrossTheRolloutIsRecordedFromTheRollout_neverEarlier() throws Exception {
+        try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {
+            plantAdmission(stmt, 1, "NEWBORN", "ACTIVE", bed(1), null);
+            // Not a newborn that holds no cot, nor one already discharged.
+            plantAdmission(stmt, 2, "NEWBORN", "ACTIVE", null, null);
+            plantAdmission(stmt, 3, "NEWBORN", "DISCHARGED", bed(2), DISCHARGED);
+
+            runV680(stmt);
+            runV680(stmt);
+
+            assertThat(periods(stmt, 1)).as("one period, also after a second run").hasSize(1);
+            assertThat(heldSinceRollout(stmt, 1, bed(1))).isTrue();
+            assertThat(periods(stmt, 2)).isEmpty();
+            assertThat(periods(stmt, 3)).isEmpty();
         }
     }
 
@@ -256,6 +303,17 @@ class AdmissionBedStayBackfillMigrationIT {
             }
         }
         return rows;
+    }
+
+    /** Whether the stay has an open period in this bed that began at the migration (the last minutes), not before. */
+    private static boolean heldSinceRollout(Statement stmt, int admission, String bedId) throws SQLException {
+        try (ResultSet rs = stmt.executeQuery("SELECT count(*) FROM clinical.admission_bed_stays "
+                + "WHERE admission_id = '" + id(admission, "aaaa") + "' AND bed_id = '" + bedId + "' "
+                + "AND ended_at IS NULL AND started_at > LOCALTIMESTAMP - INTERVAL '10 minutes' "
+                + "AND started_at <= LOCALTIMESTAMP")) {
+            rs.next();
+            return rs.getInt(1) == 1;
+        }
     }
 
     private static void runV680(Statement stmt) throws Exception {

@@ -207,6 +207,17 @@ class BedDaysChargeSourceTest {
     }
 
     @Test
+    @DisplayName("#1672 round 3: a cot recorded from the rollout and held two more nights is two days")
+    void aCotRecordedFromTheRolloutBillsItsLaterNights() {
+        // Admitted long before; the period opens at the rollout (the 12th at 10:30) and is still open at the
+        // discharge on the 14th: two nights, none of the nights before the rollout.
+        stay.setAdmissionDateTime(LocalDateTime.of(2026, 12, 8, 10, 0));
+        periods(period(UUID.randomUUID(), LocalDateTime.of(2026, 12, 12, 10, 30), null));
+
+        assertThat(billedDays()).containsExactly(2);
+    }
+
+    @Test
     @DisplayName("R101-04: a bed held for some hours without a night is one day")
     void aBedHeldWithoutANightIsOneDay() {
         periods(period(UUID.randomUUID(), LocalDateTime.of(2026, 12, 13, 9, 0), LocalDateTime.of(2026, 12, 13, 15, 0)));

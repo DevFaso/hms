@@ -25,7 +25,9 @@
 -- owner decision 2026-12-14): a cot period starts only at a dated event
 -- (a completed transfer) and ends only at a dated one (the next move, a
 -- recorded bed release, the discharge); a cot with no dated start, or
--- left with no dated end, gets no period and is not billed. The live
+-- left with no dated end, gets no period and is not billed. A cot a
+-- newborn still holds at the rollout with no open period is recorded
+-- from the rollout (step 3), so its later nights are billed. The live
 -- writer records every cot from the rollout on.
 -- A stay with neither gets none. No invoice is touched.
 --
@@ -101,18 +103,22 @@ WITH stays AS (
            CASE WHEN m.next_at IS NULL AND s.bed_id = m.to_bed_id THEN s.room END,
            GREATEST(s.admitted_at, m.completed_at),
            CASE
-               WHEN m.next_at IS NOT NULL THEN GREATEST(s.admitted_at, m.next_at)
-               WHEN s.still_open AND s.bed_id = m.to_bed_id THEN NULL
-               -- A newborn's cot ends only at a dated event: the recorded release of the bed
-               -- (ADMISSION_BED_RELEASED) after the move, else the dated end of the stay.
+               -- A newborn's cot ends only at a dated event, the earliest of: the recorded release of
+               -- the bed (ADMISSION_BED_RELEASED) after the move, the next move, the dated end of the
+               -- stay. Decided before anything else: a release is not bypassed by a later move or by
+               -- the same cot being assigned again. With none, the period is open (kept only when the
+               -- stay still holds that cot, below).
                WHEN s.newborn THEN LEAST(
                    (SELECT MIN(r.event_timestamp) FROM support.audit_event_logs r
                      WHERE r.event_type = 'ADMISSION_BED_RELEASED'
                        AND r.target_resource_id = s.id::text
                        AND r.event_timestamp >= m.completed_at),
-                   -- (GREATEST ignores a NULL: a closed stay with no dated end must yield none, not the move.)
+                   -- (LEAST and GREATEST ignore a NULL: each bound is NULL when it does not exist.)
+                   CASE WHEN m.next_at IS NOT NULL THEN GREATEST(s.admitted_at, m.next_at) END,
                    CASE WHEN s.still_open OR s.dated_end IS NULL THEN NULL
                         ELSE GREATEST(m.completed_at, s.dated_end) END)
+               WHEN m.next_at IS NOT NULL THEN GREATEST(s.admitted_at, m.next_at)
+               WHEN s.still_open AND s.bed_id = m.to_bed_id THEN NULL
                WHEN s.still_open THEN GREATEST(s.admitted_at, m.completed_at, s.touched_at)
                ELSE GREATEST(s.admitted_at, m.completed_at, s.closed_at)
            END
@@ -143,3 +149,18 @@ FROM public.admissions a
 WHERE (a.bed_id IS NOT NULL OR NULLIF(BTRIM(a.room_bed), '') IS NOT NULL)
   AND a.admission_type <> 'NEWBORN'
   AND NOT EXISTS (SELECT 1 FROM clinical.admission_bed_stays s WHERE s.admission_id = a.id);
+
+-- 3. A cot held across the rollout (review of #1672): an open newborn stay that holds a structured
+--    cot and has no open period after the backfill (a direct assignment, or a cot assigned again
+--    after a release) is in that cot from now, never earlier. Its nights from the rollout on are
+--    billed; no past night is inferred.
+INSERT INTO clinical.admission_bed_stays
+    (id, hospital_id, admission_id, bed_id, bed_label, started_at, ended_at, created_at, updated_at)
+SELECT gen_random_uuid(), a.hospital_id, a.id, a.bed_id, LEFT(NULLIF(BTRIM(a.room_bed), ''), 100),
+       GREATEST(a.admission_date_time, LOCALTIMESTAMP), NULL, NOW(), NOW()
+FROM public.admissions a
+WHERE a.admission_type = 'NEWBORN'
+  AND a.bed_id IS NOT NULL
+  AND a.status IN ('PENDING', 'ACTIVE', 'ON_LEAVE', 'AWAITING_DISCHARGE')
+  AND NOT EXISTS (SELECT 1 FROM clinical.admission_bed_stays s
+                   WHERE s.admission_id = a.id AND s.ended_at IS NULL);
