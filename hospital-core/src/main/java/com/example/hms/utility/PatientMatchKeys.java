@@ -90,9 +90,16 @@ public final class PatientMatchKeys {
         if (value == null || value.isBlank()) {
             return null;
         }
-        // Exactly the letters the SQL TRANSLATE folds, and no others: a name
-        // with another accented letter ("Şahin") stays as typed on both
-        // sides, so it is still found as written.
+        return SPACES.matcher(foldLetters(value)).replaceAll(" ");
+    }
+
+    /**
+     * Lower case and accents folded, trimmed, inner spaces as written. Exactly
+     * the letters the SQL TRANSLATE folds, and no others: a name with another
+     * accented letter ("Şahin") stays as typed on both sides, so it is still
+     * found as written.
+     */
+    private static String foldLetters(String value) {
         String lower = Normalizer.normalize(value.trim(), Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
         StringBuilder out = new StringBuilder(lower.length());
         for (int i = 0; i < lower.length(); i++) {
@@ -100,7 +107,7 @@ public final class PatientMatchKeys {
             int at = NAME_FOLD_FROM.indexOf(c);
             out.append(at >= 0 ? NAME_FOLD_TO.charAt(at) : c);
         }
-        return SPACES.matcher(out).replaceAll(" ");
+        return out.toString();
     }
 
     /**
@@ -110,6 +117,18 @@ public final class PatientMatchKeys {
     public static String nameContainsPattern(String value) {
         String folded = foldName(value);
         return folded == null ? null : "%" + escapeLike(folded) + "%";
+    }
+
+    /**
+     * Review of #1671: the same {@code %…%} pattern for a column the SQL side does not compact (a catalogue
+     * name, a stock item): case and accents folded as {@link #foldName}, the wildcards escaped, but the
+     * spaces kept as typed, so a name pasted with its two spaces still finds the row stored with them.
+     */
+    public static String textContainsPattern(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return "%" + escapeLike(foldLetters(value)) + "%";
     }
 
     /**

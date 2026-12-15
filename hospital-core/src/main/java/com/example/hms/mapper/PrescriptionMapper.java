@@ -83,7 +83,32 @@ public class PrescriptionMapper {
         // PrescriptionControlledResolver applies for verification, chart and history).
         return toResponseDTO(p, ticked(p)
             || catalogControlled(resolveHospitalId(hospital, enc),
-                p.getMedicationCatalogItemId(), p.getMedicationCode()), new java.util.HashMap<>());
+                p.getMedicationCatalogItemId(), p.getMedicationCode()), new java.util.HashMap<>(),
+            formsOf(java.util.List.of(p)));
+    }
+
+    /**
+     * QA R101-02: the form of each catalogue product these orders name, by item id, in one statement (none when
+     * no order names a product). What the route of each order is compared with.
+     */
+    private java.util.Map<java.util.UUID, String> formsOf(java.util.List<Prescription> rows) {
+        java.util.Set<java.util.UUID> ids = new java.util.HashSet<>();
+        for (Prescription p : rows) {
+            if (p.getMedicationCatalogItemId() != null) {
+                ids.add(p.getMedicationCatalogItemId());
+            }
+        }
+        java.util.Map<java.util.UUID, String> forms = new java.util.HashMap<>();
+        if (catalogRepository == null || ids.isEmpty()) {
+            return forms;
+        }
+        java.util.List<Object[]> read = catalogRepository.findFormsByIdIn(ids);
+        if (read != null) {
+            for (Object[] row : read) {
+                forms.put((java.util.UUID) row[0], (String) row[1]);
+            }
+        }
+        return forms;
     }
 
     /**
@@ -103,9 +128,11 @@ public class PrescriptionMapper {
         CatalogControlledIndex index = catalogRepository == null
             ? CatalogControlledIndex.EMPTY : CatalogControlledIndex.read(catalogRepository, keys);
         java.util.Map<String, Boolean> drafters = new java.util.HashMap<>();
+        java.util.Map<java.util.UUID, String> forms = formsOf(rows);
         return rows.stream()
             .map(p -> toResponseDTO(p, ticked(p)
-                || index.controlled(hospitalIdOf(p), p.getMedicationCatalogItemId(), p.getMedicationCode()), drafters))
+                || index.controlled(hospitalIdOf(p), p.getMedicationCatalogItemId(), p.getMedicationCode()), drafters,
+                forms))
             .toList();
     }
 
@@ -119,7 +146,9 @@ public class PrescriptionMapper {
     }
 
     private PrescriptionResponseDTO toResponseDTO(Prescription p, boolean controlled,
-                                                  java.util.Map<String, Boolean> drafters) {
+                                                  java.util.Map<String, Boolean> drafters,
+                                                  java.util.Map<java.util.UUID, String> forms) {
+        String form = p.getMedicationCatalogItemId() == null ? null : forms.get(p.getMedicationCatalogItemId());
         // Defensive: if a parent row was hard-deleted while a Prescription
         // still references it (dangling FK), `safeInit` returns null instead
         // of letting the lazy proxy throw EntityNotFoundException — which
@@ -157,6 +186,8 @@ public class PrescriptionMapper {
                 == com.example.hms.service.impl.MarDoseSchedule.Kind.UNREAD)
             .duration(p.getDuration())
             .route(p.getRoute())
+            .medicationForm(form)
+            .routeFormMismatch(com.example.hms.cdshooks.rules.OrderedRoute.of(p.getRoute(), form).contradictsFormulation())
             .instructions(p.getInstructions())
             .notes(p.getNotes())
 

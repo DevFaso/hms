@@ -132,6 +132,12 @@ public final class CdsHookDtos {
                 hardStop, reviewRequired, reasonAtSignature, newKey);
         }
 
+        /** This card, signed only with a reason given at the signature; every other field is kept. */
+        public CdsCard heldAtSignature() {
+            return new CdsCard(summary, detail, indicator, source, links, suggestions, selectionBehavior, uuid,
+                hardStop, reviewRequired, Boolean.TRUE, exceptionKey);
+        }
+
         /** Whether the signature needs a reason on record for this card. */
         public boolean needsReasonAtSignature() {
             return Boolean.TRUE.equals(reasonAtSignature);

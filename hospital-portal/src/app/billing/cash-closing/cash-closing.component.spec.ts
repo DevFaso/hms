@@ -4,6 +4,11 @@ import { of } from 'rxjs';
 
 import { CashClosingComponent } from './cash-closing.component';
 import { BillingService, CashClosing } from '../../services/billing.service';
+import {
+  clearEarlierDayThenLeave,
+  clearOnTodayThenLeave,
+  clearThenTypeADay,
+} from '../../testing/day-picker-clear';
 
 /** QA D1059: the cashier's daily cash closing. */
 describe('CashClosingComponent (QA D1059)', () => {
@@ -74,41 +79,24 @@ describe('CashClosingComponent (QA D1059)', () => {
     expect(billing.getCashClosing.calls.mostRecent().args[0]).toBe('2026-10-27');
   });
 
-  it('clearing a historical date goes back to today and reloads, shown in the field (R100 review)', async () => {
+  it('QA R101-05: the emptied box stays empty; another day typed there is that day, loaded once', async () => {
     const { fixture, billing, el } = render(closing);
-    const input = el.querySelector<HTMLInputElement>('input[data-date-field]')!;
-    const type = async (text: string) => {
-      input.value = text;
-      input.dispatchEvent(new Event('input'));
-      fixture.detectChanges();
-      await fixture.whenStable();
-    };
-    await type('28/10/2026');
-    expect(fixture.componentInstance.date()).toBe('2026-10-28');
-    await type('');
-    const today = fixture.componentInstance.maxDate;
-    expect(fixture.componentInstance.date()).toBe(today);
-    expect(billing.getCashClosing).toHaveBeenCalledWith(today);
-    fixture.detectChanges();
-    await fixture.whenStable();
-    expect(input.value).not.toBe('');
+    await clearThenTypeADay(fixture as never, el, '#cash-closing-date', billing.getCashClosing);
   });
 
-  it('clearing the box while the till is already on today writes today back into the box', async () => {
+  it('clearing a historical date, then leaving the box, goes back to today and reloads once (R100 review)', async () => {
     const { fixture, billing, el } = render(closing);
-    fixture.detectChanges();
-    await fixture.whenStable();
-    const input = el.querySelector<HTMLInputElement>('input[data-date-field]')!;
-    const shown = input.value;
-    expect(shown).not.toBe('');
-    const before = billing.getCashClosing.calls.count();
-    input.value = '';
-    input.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
-    await fixture.whenStable();
-    expect(fixture.componentInstance.date()).toBe(fixture.componentInstance.maxDate);
-    expect(input.value).toBe(shown);
-    expect(billing.getCashClosing.calls.count()).toBe(before + 1);
+    await clearEarlierDayThenLeave(
+      fixture as never,
+      el,
+      '#cash-closing-date',
+      billing.getCashClosing,
+    );
+  });
+
+  it('clearing the box while the till is already on today, then leaving it, writes today back: one load', async () => {
+    const { fixture, billing, el } = render(closing);
+    await clearOnTodayThenLeave(fixture as never, el, '#cash-closing-date', billing.getCashClosing);
   });
 
   it('totals per till and method, lists every payment, and keeps a reversed one out of the total', () => {

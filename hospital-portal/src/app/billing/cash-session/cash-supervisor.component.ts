@@ -7,11 +7,10 @@ import {
   ElementRef,
   inject,
   signal,
-  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
-import { FormsModule, NgModel } from '@angular/forms';
+import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 
@@ -34,6 +33,7 @@ import { cashDay, cashLineKey } from './cash-session.component';
 import { refuseFields } from '../../shared/forms/invalid-fields';
 
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
+import { LocalDayService } from '../../shared/local-day.service';
 /** The note field a reopen without a reason marks. */
 const NOTE_FIELD_ID = 'cash-supervisor-note';
 
@@ -77,7 +77,10 @@ export class CashSupervisorComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
-  readonly maxDate = cashDay();
+  private readonly clock = inject(LocalDayService);
+  get maxDate(): string {
+    return this.clock.today();
+  }
   readonly isMobileMoney = isMobileMoney;
   readonly operatorLabelKey = mobileMoneyOperatorLabelKey;
   readonly date = signal(cashDay());
@@ -99,17 +102,10 @@ export class CashSupervisorComponent {
     this.load();
   }
 
-  private readonly dayField = viewChild(NgModel);
-
   pick(value: string): void {
-    // An explicit clear (the field emptied) goes back to today: these pages always need a day.
-    // Half-typed text never reaches here (the date field emits nothing until the day is real).
-    const day = value || cashDay();
-    this.date.set(day);
-    // Clearing while the box is already on that day leaves the model unchanged, so the box would
-    // stay empty: write the day back into the field itself.
-    if (!value)
-      this.dayField()?.control.setValue(day, { emitEvent: false, emitViewToModelChange: false });
+    // These pages always need a day. The field never hands over an empty or half-typed one: it
+    // emits nothing while emptied or incomplete, and today (`emptyDefault`) when left empty.
+    this.date.set(value || cashDay());
     this.load();
   }
 

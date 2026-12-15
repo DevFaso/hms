@@ -1,8 +1,17 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateModule } from '@ngx-translate/core';
-import { of, throwError } from 'rxjs';
-import { StockConsumptionComponent, csvCell } from './stock-consumption';
+import { Subject, of, throwError } from 'rxjs';
+import {
+  MAX_PERIOD_DAYS,
+  StockConsumptionComponent,
+  csvCell,
+  periodDays,
+} from './stock-consumption';
+import { shiftDay } from '../shared/local-day.service';
+import { localDateString } from '../shared/date-utils';
+import { crossMidnight } from '../testing/local-day-clock';
+import { clearTypeThenLeaveEmpty } from '../testing/day-picker-clear';
 import { StockConsumptionReport, StockCountService } from '../services/stock-count.service';
 import { ToastService } from '../core/toast.service';
 
@@ -66,6 +75,203 @@ describe('StockConsumptionComponent (QA D4183, D4192)', () => {
     el = fixture.nativeElement as HTMLElement;
     return fixture.componentInstance;
   }
+
+  it('QA R101-18: an emptied bound reads nothing; typed or left empty, the report is read once', async () => {
+    const c = render();
+    const to = el.querySelector<HTMLInputElement>('#consumptionTo')!;
+    const day = await clearTypeThenLeaveEmpty(fixture, to, () => api.consumption.calls.count());
+    const asked = api.consumption.calls.allArgs().map((args) => args[2]);
+    expect(asked.slice(-2)).toEqual([day, c.defaultTo]);
+    expect(c.to).toBe(c.defaultTo);
+  });
+
+  /** A period other than the default is on screen; one bound is emptied and left. Returns the reads it cost. */
+  async function clearBoundOfPeriod(
+    id: string,
+    from: string,
+    to: string,
+  ): Promise<{
+    c: StockConsumptionComponent;
+    reads: number;
+  }> {
+    const c = render();
+    c.from = from;
+    c.to = to;
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const before = api.consumption.calls.count();
+    const input = el.querySelector<HTMLInputElement>(id)!;
+    input.value = '';
+    input.dispatchEvent(new InputEvent('input', { inputType: 'deleteContentBackward' }));
+    fixture.detectChanges();
+    input.dispatchEvent(new Event('blur'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    return { c, reads: api.consumption.calls.count() - before };
+  }
+
+  /** A whole month ending `days` days before the default start (29 days ago), whatever day the spec runs on. */
+  function olderMonth(days: number): { from: string; to: string } {
+    const to = shiftDay(localDateString(), -29 - days);
+    return { from: shiftDay(to, -30), to };
+  }
+
+  it('review of #1670: the start of an older period, emptied and left, never lands after the end', async () => {
+    // r101 follow-up: the period is taken from the default start, not written for one month of the year.
+    const { from, to } = olderMonth(31);
+    const { c, reads } = await clearBoundOfPeriod('#consumptionFrom', from, to);
+    // The default start (29 days ago) is after the end: the start goes back to the day it held.
+    expect(c.from).toBe(from);
+    expect(c.to).toBe(to);
+    expect(reads).toBe(1);
+    expect(api.consumption.calls.mostRecent().args).toEqual(['p-1', from, to]);
+  });
+
+  it("r101 follow-up: the end of a month over a year back, emptied and left, keeps its day: today would stretch the period past the server's year", async () => {
+    const { from, to } = olderMonth(400);
+    const { c, reads } = await clearBoundOfPeriod('#consumptionTo', from, to);
+    expect(periodDays(from, c.defaultTo)).toBeGreaterThan(MAX_PERIOD_DAYS);
+    expect(c.from).toBe(from);
+    expect(c.to).toBe(to);
+    expect(reads).toBe(1);
+    expect(api.consumption.calls.mostRecent().args).toEqual(['p-1', from, to]);
+  });
+
+  it('r101 follow-up: the start, emptied and left, keeps its day when the default start would make the period longer than a year', async () => {
+    const from = shiftDay(localDateString(), 1);
+    const to = shiftDay(localDateString(), 400);
+    const { c, reads } = await clearBoundOfPeriod('#consumptionFrom', from, to);
+    expect(c.from).toBe(from);
+    expect(c.to).toBe(to);
+    expect(reads).toBe(1);
+  });
+
+  it("r101 review: a store picked while a bound shows a refused day reads nothing, and the other store's report goes", async () => {
+    const c = render();
+    api.stores.and.returnValue(
+      of([
+        { pharmacyId: 'p-1', pharmacyName: 'Pharmacie principale' },
+        { pharmacyId: 'p-2', pharmacyName: 'Pharmacie annexe' },
+      ]),
+    );
+    c.stores.set([
+      { pharmacyId: 'p-1', pharmacyName: 'Pharmacie principale' },
+      { pharmacyId: 'p-2', pharmacyName: 'Pharmacie annexe' },
+    ]);
+    // A read of store A still in flight when the store changes.
+    const pending = new Subject<StockConsumptionReport>();
+    api.consumption.and.returnValue(pending);
+    c.load();
+    expect(c.report()).not.toBeNull();
+    const from = el.querySelector<HTMLInputElement>('#consumptionFrom')!;
+    from.value = '31/02/2026';
+    from.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const before = api.consumption.calls.count();
+    c.selectedStoreId = 'p-2';
+    c.load();
+    fixture.detectChanges();
+    expect(api.consumption.calls.count()).toBe(before);
+    expect(c.report()).toBeNull();
+    expect(c.loading()).toBeFalse();
+    // Store A's late answer is dropped: nothing of A is ever shown under B's name.
+    pending.next(report);
+    expect(c.report()).toBeNull();
+    expect(el.querySelector('[data-testid="consumption-row"]')).toBeNull();
+    expect(from.getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('r101 review: a report opened just after midnight, the clock built before it, ends on the new day', () => {
+    render();
+    jasmine.clock().install();
+    try {
+      const tomorrow = crossMidnight();
+      const late = TestBed.createComponent(StockConsumptionComponent);
+      late.detectChanges();
+      expect(late.componentInstance.to).toBe(tomorrow);
+      expect(late.componentInstance.from).toBe(shiftDay(tomorrow, -29));
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
+
+  it('r101 review: a refused read says the period is to be corrected, not that nothing was issued, and a bound put back as it was reads again', async () => {
+    const c = render();
+    c.stores.set([
+      { pharmacyId: 'p-1', pharmacyName: 'Pharmacie principale' },
+      { pharmacyId: 'p-2', pharmacyName: 'Pharmacie annexe' },
+    ]);
+    // The page's first write into its fields (NgModel's, asynchronous) has settled.
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const from = el.querySelector<HTMLInputElement>('#consumptionFrom')!;
+    const type = (text: string) => {
+      from.value = text;
+      from.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    // A start the reader typed (so the field remembers it as its last emitted day).
+    type('10/11/2026');
+    expect(c.from).toBe('2026-11-10');
+    type('31/02/2026');
+    c.selectedStoreId = 'p-2';
+    c.load();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(c.refused()).toBeTrue();
+    expect(el.querySelector('[data-testid="consumption-refused"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="consumption-empty"]')).toBeNull();
+    // Put back exactly as it was: no model change is emitted, the field's own change still reads.
+    const before = api.consumption.calls.count();
+    type('10/11/2026');
+    expect(api.consumption.calls.count()).toBe(before);
+    from.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(api.consumption.calls.count()).toBe(before + 1);
+    expect(api.consumption.calls.mostRecent().args).toEqual(
+      ['p-1', '2026-11-10', c.to].map((v, i) => (i === 0 ? 'p-2' : v)),
+    );
+    expect(c.refused()).toBeFalse();
+    expect(el.querySelector('[data-testid="consumption-refused"]')).toBeNull();
+  });
+
+  it('counts the days of a period as the server does, reversed ones negative', () => {
+    expect(periodDays('2026-01-01', '2026-01-01')).toBe(0);
+    expect(periodDays('2025-12-15', '2026-12-15')).toBe(365);
+    expect(periodDays('2026-03-29', '2026-03-30')).toBe(1);
+    expect(periodDays('2026-02-01', '2026-01-31')).toBe(-1);
+  });
+
+  it('r101 follow-up: « Réessayer » outside the fields never reads a period while a bound shows a day the field refuses', async () => {
+    const c = render();
+    api.consumption.and.returnValue(
+      throwError(() => new HttpErrorResponse({ status: 500, error: {} })),
+    );
+    c.load();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const from = el.querySelector<HTMLInputElement>('#consumptionFrom')!;
+    from.value = '31/02/2026';
+    from.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const before = api.consumption.calls.count();
+    el.querySelector<HTMLButtonElement>('[data-testid="consumption-error"] button')!.click();
+    fixture.detectChanges();
+    expect(api.consumption.calls.count()).toBe(before);
+    expect(from.getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('review of #1670: the end of a later period, emptied and left, never lands before the start', async () => {
+    const { c, reads } = await clearBoundOfPeriod('#consumptionTo', '2099-01-01', '2099-01-31');
+    // The default end (today) is before 01/01/2099: the end goes back to the day it held.
+    expect(c.from).toBe('2099-01-01');
+    expect(c.to).toBe('2099-01-31');
+    expect(reads).toBe(1);
+    expect(api.consumption.calls.mostRecent().args).toEqual(['p-1', '2099-01-01', '2099-01-31']);
+  });
 
   it('reads the last thirty days of the first store, and lists each medicine with its unit', () => {
     const c = render();

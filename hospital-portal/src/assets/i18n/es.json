@@ -9638,6 +9638,17 @@
     "REFILLS_VALUE": "{{remaining}} de {{allowed}} restantes",
     "LIST_TRUNCATED": "Solo se muestran las recetas más recientes, por lo que estos totales son un mínimo. Use el buscador para encontrar una más antigua.",
     "ROUTE_NOT_RECORDED": "No registrada",
+    "ROUTE_GROUP_FITS": "Vías adecuadas para esta forma",
+    "ROUTE_GROUP_OTHER": "Otras vías",
+    "ROUTE_FORM_MISMATCH": "Esta vía no corresponde a la forma del producto elegido. Elija una vía adecuada para esta forma, o manténgala: al guardar se le pedirá el motivo.",
+    "ROUTE_PRODUCT_MISMATCH": "Esta vía no es la registrada para el producto elegido. Compruébela antes de guardar.",
+    "ROUTE_PICK_FOR_FORM": "Elija la vía adecuada para esta forma.",
+    "ROUTE_REQUIRED_FOR_FORM": "Elija la vía: la forma de este producto se administra por vías concretas.",
+    "ROUTE_FORM_MISMATCH_RECORDED": "Atención: la vía prescrita no corresponde a la forma de este producto. Compruebe la vía y el motivo del prescriptor antes de continuar.",
+    "ROUTE_FORM_MISMATCH_SHORT": "Vía inadecuada para la forma",
+    "SIGN_ROUTE": {
+      "TITLE": "Compruebe la vía antes de firmar"
+    },
     "SIGNED_EDIT_HINT": "Esta receta está firmada: solo puede cancelarse o suspenderse, con un motivo. Para cambiar cualquier otra cosa, redacte una receta nueva.",
     "CHOOSE_WITHDRAWAL": "Elija «Cancelada» o «Suspendida»",
     "WITHDRAWAL_REASON": "Motivo de la retirada",
@@ -18528,6 +18539,7 @@
     "EMPTY": "Nothing was issued over this period.",
     "EMPTY_SEARCH": "No medicine matches this filter.",
     "EMPTY_HINT": "Change the period, the store or the filter.",
+    "FIX_PERIOD": "Corrija el periodo para leer el informe.",
     "COUNT": "{{count}} lines, from {{from}} to {{to}}",
     "COUNT_ONE": "{{count}} line, from {{from}} to {{to}}",
     "COL": {

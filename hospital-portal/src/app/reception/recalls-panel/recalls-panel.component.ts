@@ -42,6 +42,7 @@ import { ListEscapeDirective } from '../../shared/a11y/list-escape.directive';
 import { DashPipe } from '../../shared/pipes/dash.pipe';
 import { missingRequiredMessage } from '../../shared/required-fields';
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
+import { LocalDayService } from '../../shared/local-day.service';
 type RecallFilter = 'ALL' | RecallStatus;
 
 /**
@@ -115,7 +116,9 @@ export class RecallsPanelComponent implements OnInit {
   readonly recallTypes: RecallType[] = ['FOLLOW_UP', 'PREVENTIVE', 'RESULT_FOLLOW_UP', 'OTHER'];
   dueDate = signal('');
   /** QA D1215: the earliest due date the picker offers (a recall is never due in the past). */
-  readonly today = signal(localDateString());
+  private readonly clock = inject(LocalDayService);
+  /** Today, live past midnight (r101 follow-up): the floor of a recall's due day. */
+  readonly today = this.clock.today;
   reason = signal('');
   notes = signal('');
 
@@ -175,7 +178,7 @@ export class RecallsPanelComponent implements OnInit {
 
   openAddForm(): void {
     if (!this.capabilities.canWrite('appointmentWrite')) return;
-    this.today.set(localDateString());
+    this.clock.refresh();
     this.selectedPatient.set(null);
     this.patientQuery.set('');
     this.selectedDeptId.set('');
@@ -212,8 +215,9 @@ export class RecallsPanelComponent implements OnInit {
     }
     // QA D1215 (round 23): a recall due in 2020 sat at the top of the list as
     // overdue the moment it was made. The picker starts at today; a typed past
-    // date is refused here, on the field, with the reason.
-    this.today.set(localDateString());
+    // date is refused here, on the field, with the reason. r101 follow-up: the clock is read now,
+    // not at its last tick (a form submitted just after midnight).
+    this.clock.refresh();
     if (isBeforeToday(this.dueDate(), this.today())) {
       const message = this.translate.instant('DATE_RULES.NOT_IN_PAST');
       refuseFields(this.host.nativeElement, ['rc-due'], RECALL_FIELDS, message);

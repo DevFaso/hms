@@ -57,6 +57,13 @@ public class PrescriptionResponseDTO {
     private boolean frequencyUnread;
     private String duration;
     private String route;
+    /** QA R101-02: the form of the catalogue product the order names ("INJECTION"); null for a free-text order. */
+    private String medicationForm;
+    /**
+     * QA R101-02: the route is not one this form can be given by (an injectable ordered by mouth). Shown at the
+     * signature, to the verifying pharmacist and at dispensing, with the prescriber's reason ({@code overrideReason}).
+     */
+    private boolean routeFormMismatch;
     private String instructions;
     private String notes;
 

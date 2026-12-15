@@ -9638,6 +9638,17 @@
     "REFILLS_VALUE": "{{remaining}} of {{allowed}} remaining",
     "LIST_TRUNCATED": "Only the most recent prescriptions are listed, so these counts are a minimum. Use the search box to find an older one.",
     "ROUTE_NOT_RECORDED": "Not recorded",
+    "ROUTE_GROUP_FITS": "Routes for this form",
+    "ROUTE_GROUP_OTHER": "Other routes",
+    "ROUTE_FORM_MISMATCH": "This route does not fit the form of the chosen product. Pick a route for this form, or keep it: saving will then ask for your reason.",
+    "ROUTE_PRODUCT_MISMATCH": "This route is not the one recorded for the chosen product. Check it before saving.",
+    "ROUTE_PICK_FOR_FORM": "Choose the route for this form.",
+    "ROUTE_REQUIRED_FOR_FORM": "Choose the route: the form of this product is given by specific routes.",
+    "ROUTE_FORM_MISMATCH_RECORDED": "Warning: the ordered route does not fit the form of this product. Check the route against the prescriber’s reason before going on.",
+    "ROUTE_FORM_MISMATCH_SHORT": "Route does not fit the form",
+    "SIGN_ROUTE": {
+      "TITLE": "Check the route before signing"
+    },
     "SIGNED_EDIT_HINT": "This prescription is signed: it can only be cancelled or discontinued, with a reason. To change anything else, write a new prescription.",
     "CHOOSE_WITHDRAWAL": "Choose Cancelled or Discontinued",
     "WITHDRAWAL_REASON": "Reason for withdrawal",
@@ -18528,6 +18539,7 @@
     "EMPTY": "Nothing was issued over this period.",
     "EMPTY_SEARCH": "No medicine matches this filter.",
     "EMPTY_HINT": "Change the period, the store or the filter.",
+    "FIX_PERIOD": "Correct the period to read the report.",
     "COUNT": "{{count}} lines, from {{from}} to {{to}}",
     "COUNT_ONE": "{{count}} line, from {{from}} to {{to}}",
     "COL": {

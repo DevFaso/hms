@@ -25,7 +25,7 @@
       />
     </div>
     @if (patient()) {
-      <div class="range-picker">
+      <div class="range-picker" data-date-guard-region>
         <input
           appDateField
           [(ngModel)]="startDate"

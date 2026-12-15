@@ -24,6 +24,7 @@
               <input
                 id="date"
                 appDateField
+                [min]="today"
                 [(ngModel)]="form.appointmentDate"
                 (ngModelChange)="checkSlot()"
                 name="appointmentDate"

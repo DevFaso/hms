@@ -171,7 +171,8 @@ class StoredAlertReaderLanguageGuardTest {
         delivery.setApgarFiveMinute(3);
 
         for (String code : codes) {
-            Optional<List<Object>> args = LaborAlertArgs.ofEntry(code, entry, observed.minusHours(8))
+            // QA R101-03: a second-stage alert counts from the first observation of full dilatation.
+            Optional<List<Object>> args = LaborAlertArgs.ofEntry(code, entry, observed.minusHours(8), observed.minusHours(3))
                 .or(() -> LaborAlertArgs.ofDelivery(code, delivery));
             assertThat(args).as("%s has no way back to its arguments", code).isPresent();
             for (Locale locale : List.of(Locale.ENGLISH, Locale.FRENCH, Locale.forLanguageTag("es"))) {

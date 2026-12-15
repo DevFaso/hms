@@ -1,9 +1,11 @@
-import { Component, ViewChild } from '@angular/core';
+import { Component, ViewChild, inject } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormsModule, NgModel } from '@angular/forms';
 import { TranslateModule } from '@ngx-translate/core';
 
 import { DateFieldDirective, parseTypedDate, showDate } from './date-field.directive';
+import { LocalDayService } from '../local-day.service';
+import { crossMidnight, pinCalendar } from '../../testing/local-day-clock';
 
 @Component({
   standalone: true,
@@ -296,5 +298,306 @@ describe('DateFieldDirective (QA DT1)', () => {
     await type('14/12/2026');
     input.dispatchEvent(new Event('change'));
     expect(fired).toBe(1);
+  });
+});
+
+@Component({
+  standalone: true,
+  imports: [FormsModule, DateFieldDirective],
+  template: `<input
+    id="day"
+    appDateField
+    [emptyDefault]="fallback"
+    [attr.min]="min"
+    [attr.max]="max"
+    [ngModel]="day"
+    (ngModelChange)="pick($event)"
+  />`,
+})
+class DayPickerHostComponent {
+  fallback: string | null = '2026-12-14';
+  min: string | null = null;
+  max: string | null = null;
+  day = '2026-12-14';
+  changes: string[] = [];
+  pick(value: string): void {
+    this.changes.push(value);
+    this.day = value;
+  }
+}
+
+/**
+ * QA R101-05 (a regression of #1669): a picker that always holds a day wrote today back the moment
+ * it was emptied, the reader still in it, so the next keystrokes were appended to today
+ * (« 14/12/202613122026 »). `[emptyDefault]`: emptied, the field stays empty and emits nothing;
+ * the default comes back only when the field is left empty.
+ */
+describe('DateFieldDirective [emptyDefault] (QA R101-05)', () => {
+  let fixture: ComponentFixture<DayPickerHostComponent>;
+  let input: HTMLInputElement;
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [DayPickerHostComponent, TranslateModule.forRoot()],
+    }).compileComponents();
+    fixture = TestBed.createComponent(DayPickerHostComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    input = (fixture.nativeElement as HTMLElement).querySelector('input')!;
+  });
+
+  async function settle(): Promise<void> {
+    fixture.detectChanges();
+    await fixture.whenStable();
+  }
+
+  async function clear(): Promise<void> {
+    input.value = '';
+    input.dispatchEvent(new InputEvent('input', { inputType: 'deleteContentBackward' }));
+    await settle();
+  }
+
+  async function keys(digits: string): Promise<void> {
+    for (const digit of digits) {
+      input.value += digit;
+      input.setSelectionRange(input.value.length, input.value.length);
+      input.dispatchEvent(new InputEvent('input', { inputType: 'insertText' }));
+      await settle();
+    }
+  }
+
+  it('emptied, the field stays empty and emits nothing; a day typed there is emitted once', async () => {
+    expect(input.value).toBe('14/12/2026');
+    await clear();
+    expect(input.value).toBe('');
+    expect(fixture.componentInstance.changes).toEqual([]);
+    await keys('13122026');
+    expect(input.value).toBe('13/12/2026');
+    expect(fixture.componentInstance.changes).toEqual(['2026-12-13']);
+  });
+
+  it('left empty, the field takes its default back and emits it once', async () => {
+    await clear();
+    input.dispatchEvent(new Event('blur'));
+    await settle();
+    expect(input.value).toBe('14/12/2026');
+    expect(fixture.componentInstance.changes).toEqual(['2026-12-14']);
+    expect(input.hasAttribute('aria-invalid')).toBeFalse();
+    // Leaving it again, a day in it, emits nothing more.
+    input.dispatchEvent(new Event('blur'));
+    await settle();
+    expect(fixture.componentInstance.changes).toEqual(['2026-12-14']);
+  });
+
+  it('left empty on another day, the default replaces that day in the model', async () => {
+    input.value = '28/10/2026';
+    input.dispatchEvent(new Event('input'));
+    await settle();
+    expect(fixture.componentInstance.day).toBe('2026-10-28');
+    await clear();
+    expect(fixture.componentInstance.day).toBe('2026-10-28');
+    input.dispatchEvent(new Event('blur'));
+    await settle();
+    expect(fixture.componentInstance.day).toBe('2026-12-14');
+    expect(input.value).toBe('14/12/2026');
+    expect(fixture.componentInstance.changes).toEqual(['2026-10-28', '2026-12-14']);
+  });
+
+  it('a refused draft that is then emptied leaves the control valid, with nothing emitted', async () => {
+    input.value = '31/02/2026';
+    input.dispatchEvent(new Event('input'));
+    await settle();
+    expect(input.classList.contains('ng-invalid')).toBeTrue();
+    await clear();
+    expect(input.classList.contains('ng-invalid')).toBeFalse();
+    expect(fixture.componentInstance.changes).toEqual([]);
+  });
+
+  /** The field holds `day` under the given bounds, is emptied, then left. */
+  async function leaveEmptyOn(day: string, min: string | null, max: string | null): Promise<void> {
+    const host = fixture.componentInstance;
+    host.day = day;
+    host.min = min;
+    host.max = max;
+    await settle();
+    await settle();
+    host.changes.length = 0;
+    await clear();
+    input.dispatchEvent(new Event('blur'));
+    await settle();
+  }
+
+  it('review of #1670: a default past the max is never taken back; the field returns to its day', async () => {
+    // The start of an older period (01/10 to 31/10): today as the start would reverse the period.
+    await leaveEmptyOn('2026-10-01', null, '2026-10-31');
+    expect(input.value).toBe('01/10/2026');
+    expect(fixture.componentInstance.changes).toEqual(['2026-10-01']);
+    expect(input.hasAttribute('aria-invalid')).toBeFalse();
+  });
+
+  it('review of #1670: a default before the min is never taken back either', async () => {
+    await leaveEmptyOn('2027-02-10', '2027-01-01', null);
+    expect(input.value).toBe('10/02/2027');
+    expect(fixture.componentInstance.changes).toEqual(['2027-02-10']);
+  });
+
+  it('review of #1670: with no day of its own inside the bounds, the default is brought to the bound', async () => {
+    // The stored day is itself past the max (a bound that moved since): the nearest allowed day.
+    await leaveEmptyOn('2026-11-20', null, '2026-10-31');
+    expect(input.value).toBe('31/10/2026');
+    expect(fixture.componentInstance.changes).toEqual(['2026-10-31']);
+  });
+
+  it('a default inside the bounds is taken back as before', async () => {
+    await leaveEmptyOn('2026-10-01', '2026-09-01', '2026-12-31');
+    expect(input.value).toBe('14/12/2026');
+    expect(fixture.componentInstance.changes).toEqual(['2026-12-14']);
+  });
+
+  it('r101 follow-up: a second restore under other bounds goes back to the day taken back, not the day before it', async () => {
+    // The stored day is past the max: the first restore brings the default to the bound.
+    await leaveEmptyOn('2026-11-20', null, '2026-10-31');
+    expect(input.value).toBe('31/10/2026');
+    expect(fixture.componentInstance.changes).toEqual(['2026-10-31']);
+    // The max moves, the default (14/12) is still past it: the field goes back to ITS day, which
+    // is now 31/10, never to the 20/11 it held before the first restore.
+    fixture.componentInstance.max = '2026-12-01';
+    await settle();
+    await clear();
+    input.dispatchEvent(new Event('blur'));
+    await settle();
+    expect(input.value).toBe('31/10/2026');
+    expect(fixture.componentInstance.changes).toEqual(['2026-10-31', '2026-10-31']);
+  });
+
+  it('r101 follow-up: a model written with no day leaves the field no day of its own to go back to', async () => {
+    await leaveEmptyOn('2026-10-01', null, '2026-10-31');
+    expect(input.value).toBe('01/10/2026');
+    const host = fixture.componentInstance;
+    host.day = '';
+    await settle();
+    host.changes.length = 0;
+    await clear();
+    input.dispatchEvent(new Event('blur'));
+    await settle();
+    // The default is past the max and the field holds no day: the nearest bound, not 01/10.
+    expect(input.value).toBe('31/10/2026');
+    expect(host.changes).toEqual(['2026-10-31']);
+  });
+
+  it('without a default, an emptied field is an explicit clear, as before', async () => {
+    fixture.componentInstance.fallback = null;
+    await settle();
+    await clear();
+    expect(fixture.componentInstance.changes).toEqual(['']);
+    input.dispatchEvent(new Event('blur'));
+    await settle();
+    expect(input.value).toBe('');
+    expect(fixture.componentInstance.changes).toEqual(['']);
+  });
+});
+
+@Component({
+  standalone: true,
+  imports: [FormsModule, DateFieldDirective],
+  template: `<input
+    id="day"
+    appDateField
+    [emptyDefault]="today"
+    [max]="today"
+    [ngModel]="day"
+    (ngModelChange)="pick($event)"
+  />`,
+})
+class ClockPickerHostComponent {
+  private readonly clock = inject(LocalDayService);
+  /** As the pages bind it: a getter on the live clock, never a field read once. */
+  get today(): string {
+    return this.clock.today();
+  }
+  day = this.today;
+  changes: string[] = [];
+  pick(value: string): void {
+    this.changes.push(value);
+    this.day = value;
+  }
+}
+
+/**
+ * r101 follow-up: a page left open overnight. Its « today » default and limits must be today's
+ * when the field is next used, without a reload; a day the reader picked is never moved.
+ */
+describe('DateFieldDirective with a live « today » (r101 follow-up)', () => {
+  let fixture: ComponentFixture<ClockPickerHostComponent>;
+  let input: HTMLInputElement;
+
+  beforeEach(async () => {
+    pinCalendar('2026-12-15', 22);
+    await TestBed.configureTestingModule({
+      imports: [ClockPickerHostComponent, TranslateModule.forRoot()],
+    }).compileComponents();
+    fixture = TestBed.createComponent(ClockPickerHostComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    input = (fixture.nativeElement as HTMLElement).querySelector('input')!;
+  });
+
+  afterEach(() => jasmine.clock().uninstall());
+
+  async function settle(): Promise<void> {
+    fixture.detectChanges();
+    await fixture.whenStable();
+  }
+
+  async function clearAndLeave(): Promise<void> {
+    input.value = '';
+    input.dispatchEvent(new InputEvent('input', { inputType: 'deleteContentBackward' }));
+    await settle();
+    input.dispatchEvent(new Event('blur'));
+    await settle();
+  }
+
+  it('touching the field past midnight refreshes the default and the limit: today comes back, not yesterday', async () => {
+    expect(input.value).toBe('15/12/2026');
+    expect(input.getAttribute('max')).toBe('2026-12-15');
+    expect(crossMidnight()).toBe('2026-12-16');
+    input.dispatchEvent(new Event('focus'));
+    await settle();
+    expect(input.getAttribute('max')).toBe('2026-12-16');
+    await clearAndLeave();
+    expect(input.value).toBe('16/12/2026');
+    expect(fixture.componentInstance.changes).toEqual(['2026-12-16']);
+  });
+
+  it('r101 review: emptied before midnight and left after it, the field takes the NEW today back', async () => {
+    input.dispatchEvent(new Event('focus'));
+    input.value = '';
+    input.dispatchEvent(new InputEvent('input', { inputType: 'deleteContentBackward' }));
+    await settle();
+    expect(crossMidnight()).toBe('2026-12-16');
+    // Nothing ticked yet: the page still binds yesterday. Leaving the field reads the clock and
+    // waits for the page's new default before taking a day back.
+    input.dispatchEvent(new Event('blur'));
+    await settle();
+    expect(input.value).toBe('16/12/2026');
+    expect(fixture.componentInstance.changes).toEqual(['2026-12-16']);
+    expect(fixture.componentInstance.day).toBe('2026-12-16');
+    expect(input.getAttribute('max')).toBe('2026-12-16');
+  });
+
+  it('a day the reader chose stays; typing the new today is not refused as « too late »', async () => {
+    input.value = '10/12/2026';
+    input.dispatchEvent(new Event('input'));
+    await settle();
+    crossMidnight();
+    input.dispatchEvent(new Event('focus'));
+    await settle();
+    expect(fixture.componentInstance.day).toBe('2026-12-10');
+    expect(input.value).toBe('10/12/2026');
+    input.value = '16/12/2026';
+    input.dispatchEvent(new Event('input'));
+    await settle();
+    expect(fixture.componentInstance.day).toBe('2026-12-16');
+    expect(input.classList.contains('ng-invalid')).toBeFalse();
   });
 });

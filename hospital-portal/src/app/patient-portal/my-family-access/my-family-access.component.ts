@@ -20,7 +20,7 @@ import { ToastService } from '../../core/toast.service';
 import { EnumLabelPipe } from '../../shared/pipes/enum-label.pipe';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
-import { localDateString, toServerDateTime } from '../../shared/date-utils';
+import { toServerDateTime } from '../../shared/date-utils';
 import { ConfirmDialogComponent } from '../../shared/confirm-dialog/confirm-dialog.component';
 import { refusalReason } from '../../shared/refusal-reason';
 import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive';
@@ -28,6 +28,7 @@ import { blankFields, refuseFields } from '../../shared/forms/invalid-fields';
 import { PortalRights, minorNoticeKey } from '../minor-rights';
 
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
+import { LocalDayService } from '../../shared/local-day.service';
 /** QA D1281: the grant form's required fields, in reading order. */
 const GRANT_USERNAME_ID = 'family-proxy-username';
 const GRANT_RELATIONSHIP_ID = 'family-relationship';
@@ -106,7 +107,10 @@ export class MyFamilyAccessComponent implements OnInit {
    */
   expiresOn = '';
   /** Earliest selectable expiry — a grant that expires in the past is a revoke. */
-  readonly minExpiry = localDateString();
+  private readonly clock = inject(LocalDayService);
+  get minExpiry(): string {
+    return this.clock.today();
+  }
 
   /** QA D4269: what the account may do alone, by the patient's age; null until known (the server decides). */
   readonly rights = signal<PortalRights | null>(null);

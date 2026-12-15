@@ -1,6 +1,8 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { TestBed } from '@angular/core/testing';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { of } from 'rxjs';
+import { EMPTY, of } from 'rxjs';
+import { LOCAL_DAY_CHECK_MS } from '../../shared/local-day.service';
+import { crossMidnight, pinCalendar } from '../../testing/local-day-clock';
 
 import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
 import { CashSessionComponent } from './cash-session.component';
@@ -12,6 +14,11 @@ import {
 } from '../../services/cash-session.service';
 import { ToastService } from '../../core/toast.service';
 import { provideRouter } from '@angular/router';
+import {
+  clearEarlierDayThenLeave,
+  clearOnTodayThenLeave,
+  clearThenTypeADay,
+} from '../../testing/day-picker-clear';
 
 /**
  * Billing-money plan PR 10 (QA r65 D2325, D2714, D2326): the cashier's counted close and the supervisor's view.
@@ -56,50 +63,6 @@ function session(overrides: Partial<CashSession> = {}): CashSession {
     movements: [],
     ...overrides,
   };
-}
-
-async function clearOnToday(
-  fixture: ComponentFixture<{ date: () => string; maxDate: string }>,
-  el: HTMLElement,
-  selector: string,
-  loads: jasmine.Spy,
-): Promise<void> {
-  fixture.detectChanges();
-  await fixture.whenStable();
-  const input = el.querySelector<HTMLInputElement>(selector)!;
-  const shown = input.value;
-  expect(shown).not.toBe('');
-  const before = loads.calls.count();
-  input.value = '';
-  input.dispatchEvent(new Event('input'));
-  fixture.detectChanges();
-  await fixture.whenStable();
-  expect(fixture.componentInstance.date()).toBe(fixture.componentInstance.maxDate);
-  expect(input.value).toBe(shown);
-  // One clear is one load, not a second one from the field being rewritten.
-  expect(loads.calls.count()).toBe(before + 1);
-}
-
-async function clearHistoricalDate(
-  fixture: ComponentFixture<{ date: () => string; maxDate: string }>,
-  el: HTMLElement,
-  selector: string,
-): Promise<string> {
-  const input = el.querySelector<HTMLInputElement>(selector)!;
-  const type = async (text: string) => {
-    input.value = text;
-    input.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
-    await fixture.whenStable();
-  };
-  await type('28/10/2026');
-  expect(fixture.componentInstance.date()).toBe('2026-10-28');
-  await type('');
-  expect(fixture.componentInstance.date()).toBe(fixture.componentInstance.maxDate);
-  fixture.detectChanges();
-  await fixture.whenStable();
-  expect(input.value).not.toBe('');
-  return fixture.componentInstance.maxDate;
 }
 
 describe('CashSessionComponent (billing plan PR 10)', () => {
@@ -151,15 +114,19 @@ describe('CashSessionComponent (billing plan PR 10)', () => {
     return { fixture, api, toast, confirm, el: fixture.nativeElement as HTMLElement };
   }
 
-  it('clearing the box while already on today writes today back into the box', async () => {
+  it('QA R101-05: the emptied box stays empty; another day typed there is that day, loaded once', async () => {
     const { fixture, api, el } = render([session({ status: 'OPEN' })]);
-    await clearOnToday(fixture as never, el, '#cash-session-date', api.mine);
+    await clearThenTypeADay(fixture as never, el, '#cash-session-date', api.mine);
   });
 
-  it('clearing a historical date goes back to today and reloads (R100 review)', async () => {
+  it('clearing the box while already on today, then leaving it, writes today back: one load', async () => {
     const { fixture, api, el } = render([session({ status: 'OPEN' })]);
-    const today = await clearHistoricalDate(fixture as never, el, '#cash-session-date');
-    expect(api.mine).toHaveBeenCalledWith(today);
+    await clearOnTodayThenLeave(fixture as never, el, '#cash-session-date', api.mine);
+  });
+
+  it('clearing a historical date, then leaving the box, goes back to today and reloads once (R100 review)', async () => {
+    const { fixture, api, el } = render([session({ status: 'OPEN' })]);
+    await clearEarlierDayThenLeave(fixture as never, el, '#cash-session-date', api.mine);
   });
 
   it('shows the cash to count on its own, never mixed with card or mobile money (QA D2714)', () => {
@@ -369,15 +336,80 @@ describe('CashSupervisorComponent (billing plan PR 10, QA D2326)', () => {
     return { fixture, api, toast, el: fixture.nativeElement as HTMLElement };
   }
 
-  it('clearing the box while already on today writes today back into the box', async () => {
+  it('QA R101-05: the emptied box stays empty; another day typed there is that day, loaded once', async () => {
     const { fixture, api, el } = render([]);
-    await clearOnToday(fixture as never, el, '#cash-supervisor-date', api.list);
+    await clearThenTypeADay(fixture as never, el, '#cash-supervisor-date', api.list);
   });
 
-  it('clearing a historical date goes back to today and reloads (R100 review)', async () => {
+  it('clearing the box while already on today, then leaving it, writes today back: one load', async () => {
     const { fixture, api, el } = render([]);
-    const today = await clearHistoricalDate(fixture as never, el, '#cash-supervisor-date');
-    expect(api.list).toHaveBeenCalledWith(today);
+    await clearOnTodayThenLeave(fixture as never, el, '#cash-supervisor-date', api.list);
+  });
+
+  it('clearing a historical date, then leaving the box, goes back to today and reloads once (R100 review)', async () => {
+    const { fixture, api, el } = render([]);
+    await clearEarlierDayThenLeave(fixture as never, el, '#cash-supervisor-date', api.list);
+  });
+
+  it('QA R101-12: the day report and the journal wait for a day the field accepts', async () => {
+    const { fixture, api, el } = render([]);
+    api.dayReportPdf.and.returnValue(EMPTY);
+    api.journalCsv.and.returnValue(EMPTY);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const input = el.querySelector<HTMLInputElement>('#cash-supervisor-date')!;
+    input.value = '31/02/2026';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('[data-testid="cash-day-report"]')!.click();
+    el.querySelector<HTMLButtonElement>('[data-testid="cash-journal"]')!.click();
+    expect(api.dayReportPdf).not.toHaveBeenCalled();
+    expect(api.journalCsv).not.toHaveBeenCalled();
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('r101 follow-up: left open past midnight, an emptied day comes back as the new today and the journal reads that day', async () => {
+    pinCalendar('2026-12-15');
+    try {
+      const { fixture, api, el } = render([]);
+      api.journalCsv.and.returnValue(EMPTY);
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const input = el.querySelector<HTMLInputElement>('#cash-supervisor-date')!;
+      expect(input.value).toBe('15/12/2026');
+      expect(input.getAttribute('max')).toBe('2026-12-15');
+      expect(crossMidnight()).toBe('2026-12-16');
+      // The clock is read on its own within the minute; the day shown is left alone.
+      jasmine.clock().tick(LOCAL_DAY_CHECK_MS);
+      fixture.detectChanges();
+      expect(input.getAttribute('max')).toBe('2026-12-16');
+      expect(fixture.componentInstance.date()).toBe('2026-12-15');
+      expect(input.value).toBe('15/12/2026');
+      input.value = '';
+      input.dispatchEvent(new InputEvent('input', { inputType: 'deleteContentBackward' }));
+      fixture.detectChanges();
+      input.dispatchEvent(new Event('blur'));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(input.value).toBe('16/12/2026');
+      expect(fixture.componentInstance.date()).toBe('2026-12-16');
+      expect(api.list.calls.mostRecent().args[0]).toBe('2026-12-16');
+      el.querySelector<HTMLButtonElement>('[data-testid="cash-journal"]')!.click();
+      expect(api.journalCsv).toHaveBeenCalledOnceWith('2026-12-16');
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
+
+  it('QA R101-13: the day field sits with its label, at the fixed width of the cash pickers', async () => {
+    const { fixture, el } = render([]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const input = el.querySelector<HTMLInputElement>('#cash-supervisor-date')!;
+    const group = input.closest('.cash-session-day')!;
+    expect(group.querySelector('label[for="cash-supervisor-date"]')).not.toBeNull();
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    expect(input.getBoundingClientRect().width).toBeCloseTo(11 * rem, 0);
   });
 
   it("lists every till of the day; reopen and review are offered on another cashier's closed till only", () => {

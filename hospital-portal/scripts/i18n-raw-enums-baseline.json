@@ -320,7 +320,12 @@
     "src/app/billing/insurer-claims/claim-batch-detail.component.html::b.sendDateCorrectionReason",
     "src/app/billing/insurer-claims/insurer-payments.component.html::row.reversalReason",
     "src/app/billing/insurer-claims/insurer-receivables.component.html::row.reason",
-    "src/app/billing/payer-shares/payer-shares-list.component.html::row.rejectionReason"
+    "src/app/billing/payer-shares/payer-shares-list.component.html::row.rejectionReason",
+    "src/app/pharmacy/dispensing.html::selectedPrescription?.route",
+    "src/app/pharmacy/dispensing.html::rx.route",
+    "src/app/prescriptions/prescriptions.html::verifyTarget()?.route",
+    "src/app/prescriptions/prescriptions.html::reauthRx.route",
+    "src/app/prescriptions/prescriptions.html::reauthRx.overrideReason"
   ],
   "reasons": {
     "src/app/prescriptions/prescriptions.html::review.reason": "The signed-dose-review panel copies PrescriptionResponseDTO.pediatricDoseReviewReason from the signed response; Prescription.pediatricDoseReviewReason is the encrypted clinical narrative typed by the reviewer, not an enum. Preserve it as typed.",
@@ -372,6 +377,11 @@
     "src/app/billing/insurer-claims/claim-batch-detail.component.html::b.sendDateCorrectionReason": "QA D4850 (r82): InsurerClaimBatchDTO.sendDateCorrectionReason is the free text (500 characters) finance typed when correcting the send date (InsurerClaimSendDateRequestDTO.reason); not a wire token.",
     "src/app/billing/insurer-claims/insurer-payments.component.html::row.reversalReason": "Insurer claims PR 3: InsurerPaymentDTO.reversalReason is the free text the hospital admin or accountant typed when reversing an insurer payment; not a wire token.",
     "src/app/billing/insurer-claims/insurer-receivables.component.html::row.reason": "Insurer claims PR 4: InsurerClaimWriteOffDTO.reason is the free text typed with a write-off request (its reason code beside it goes through keyLabel); not a wire token.",
-    "src/app/billing/payer-shares/payer-shares-list.component.html::row.rejectionReason": "Insurer claims PR 3 (QA D3983): OpenPayerShareDTO.rejectionReason is InvoicePayerShare.rejectionReason, the payer’s reason as typed, already shown as typed on the invoice drawer (share.rejectionReason); not a wire token."
+    "src/app/billing/payer-shares/payer-shares-list.component.html::row.rejectionReason": "Insurer claims PR 3 (QA D3983): OpenPayerShareDTO.rejectionReason is InvoicePayerShare.rejectionReason, the payer’s reason as typed, already shown as typed on the invoice drawer (share.rejectionReason); not a wire token.",
+    "src/app/pharmacy/dispensing.html::selectedPrescription?.route": "QA R101-02: WorkQueuePrescriptionDTO.route is rendered through | medicationRoute (MedicationRoutePipe, the portal’s shared route vocabulary, QA D950), which the scan does not read as a label pipe. Not a raw render.",
+    "src/app/pharmacy/dispensing.html::rx.route": "QA R101-02: WorkQueuePrescriptionDTO.route is rendered through | medicationRoute (MedicationRoutePipe, the portal’s shared route vocabulary, QA D950), which the scan does not read as a label pipe. Not a raw render.",
+    "src/app/prescriptions/prescriptions.html::verifyTarget()?.route": "QA R101-02: PrescriptionResponseDTO.route is rendered through | medicationRoute (MedicationRoutePipe, the portal’s shared route vocabulary, QA D950), which the scan does not read as a label pipe; as on the prescription detail row. Not a raw render.",
+    "src/app/prescriptions/prescriptions.html::reauthRx.route": "QA R101-02: PrescriptionResponseDTO.route is rendered through | medicationRoute (MedicationRoutePipe, the portal’s shared route vocabulary, QA D950), which the scan does not read as a label pipe; as on the prescription detail row. Not a raw render.",
+    "src/app/prescriptions/prescriptions.html::reauthRx.overrideReason": "QA R101-02: PrescriptionResponseDTO.overrideReason is the free-text clinical reason the prescriber typed in prescriptions.html (form.overrideReason, at least 10 characters) when overriding a critical alert; the signature dialog shows it as typed, as the detail row (rx.overrideReason) and the verification dialog already do. Not a wire token."
   }
 }

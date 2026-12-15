@@ -67,7 +67,7 @@ import { refuseFields } from '../shared/forms/invalid-fields';
 import { joinReasons } from '../shared/required-fields';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
-import { localDateString, serverLocalDate } from '../shared/date-utils';
+import { serverLocalDate } from '../shared/date-utils';
 import { ActivatedRoute } from '@angular/router';
 import { ImagingStudyViewerComponent } from './study-viewer/imaging-study-viewer.component';
 import { ImagingCatalogueComponent } from './catalogue/imaging-catalogue.component';
@@ -78,6 +78,7 @@ import {
 import { catchError, forkJoin, map, of, Subscription } from 'rxjs';
 
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
+import { LocalDayService } from '../shared/local-day.service';
 /** The cancellation reason's field (QA D1098), marked when it is refused. */
 const CANCEL_REASON_ID = 'imaging-cancel-reason';
 
@@ -317,7 +318,10 @@ export class ImagingComponent implements OnInit {
     actionRoles('imagingCatalogueUpdate'),
   );
   /** QA D1922: the earliest exam day the form offers (the server refuses a past one). */
-  readonly today = localDateString();
+  private readonly clock = inject(LocalDayService);
+  get today(): string {
+    return this.clock.today();
+  }
 
   /**
    * QA D1921 (r53): the warning shown before a new order is sent, when the

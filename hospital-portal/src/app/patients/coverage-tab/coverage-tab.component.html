@@ -620,11 +620,22 @@
         <div class="form-row">
           <div class="field">
             <label for="cov-effective">{{ 'COVERAGE.EFFECTIVE' | translate }}</label>
-            <input id="cov-effective" appDateField [(ngModel)]="editForm.effectiveDate" />
+            <input
+              id="cov-effective"
+              appDateField
+              [max]="editForm.expirationDate || null"
+              [(ngModel)]="editForm.effectiveDate"
+            />
           </div>
           <div class="field">
             <label for="cov-expiration">{{ 'COVERAGE.EXPIRATION' | translate }}</label>
-            <input id="cov-expiration" appDateField [(ngModel)]="editForm.expirationDate" />
+            <!-- QA R101-14: a cover does not end before it starts. -->
+            <input
+              id="cov-expiration"
+              appDateField
+              [min]="editForm.effectiveDate || null"
+              [(ngModel)]="editForm.expirationDate"
+            />
           </div>
         </div>
         <p class="muted">{{ 'COVERAGE.PRIMARY_HINT' | translate }}</p>
