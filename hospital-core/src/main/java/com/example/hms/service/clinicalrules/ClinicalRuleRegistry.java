@@ -135,8 +135,8 @@ public final class ClinicalRuleRegistry {
         // consultation still open when the patient is admitted; its fee is not repeated on the stay.
         rule(ClinicalRuleSetKey.EMERGENCY_EPISODE_CONSULTATION, "2026-12-12.1",
             "service.billing.EmergencyEpisodeConsultation", "service.billing.ConsultationFeeDecision"),
-        // 2026-12-14, QA R101-04 (owner decision): bed days are the days a stay held a bed; a newborn rooming
-        // in with the mother, with no cot of their own, has none.
+        // 2026-12-14, QA R101-04 (owner decision): a newborn is billed bed days only for the days in a cot of
+        // their own; rooming in with the mother, none. Every other stay is billed as before.
         rule(ClinicalRuleSetKey.BED_DAYS_BY_BED_HELD, "2026-12-14", "service.billing.BedDaysChargeSource"),
         rule(ClinicalRuleSetKey.MATERNAL_EARLY_WARNING, DATE_2026_11_20,
             MEWS_RULES, "service.vitals.MaternalEarlyWarning", "service.vitals.News2Applicability"),

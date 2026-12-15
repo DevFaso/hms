@@ -6,7 +6,8 @@
 -- healthy newborn rooming in with the mother, with no cot of their own,
 -- was billed hospital days. This table records each period a stay held
 -- a bed (a structured bed, or the room typed as free text where the
--- hospital has no bed plan), so the bed-day line counts those days only.
+-- hospital has no bed plan), so a newborn's bed-day line counts the
+-- days in a cot of their own. Every other stay is billed as before.
 --
 -- BedAssignmentService stays the single writer: a period opens when the
 -- stay takes a bed and closes when it leaves it (a move, an
@@ -14,8 +15,7 @@
 --
 -- BACKFILL: the past has no dated history. Every existing stay that
 -- holds or held a bed (bed_id or a typed room) gets one period for its
--- whole length, which is exactly what billing counted before; a stay
--- with neither gets none. No invoice is touched.
+-- whole length; a stay with neither gets none. No invoice is touched.
 --
 -- Additive; guarded so a re-run adds nothing. Forward-only.
 -- No DO block. V681–V682 are reserved for the same branch and unused.

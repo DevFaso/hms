@@ -14,6 +14,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 
@@ -25,13 +26,14 @@ import java.util.Optional;
  * Priced by the hospital's single active service named for a hospital stay,
  * else at zero for the cashier.
  *
- * <p>QA R101-04 (provisional rule): only the days the stay held a bed are
- * bed days ({@link AdmissionBedStay}, V680). A stay that never held one has
- * no bed-day line, whatever its admission type: a healthy newborn rooming in
- * with the mother, with no cot of their own, was billed two hospital days.
- * A newborn's bed is a structured bed (a cot assigned); the room typed as
- * free text on a newborn's stay is the mother's. No admission type bills
- * bed days without a bed.
+ * <p>QA R101-04 (provisional rule): a newborn's stay
+ * ({@link com.example.hms.enums.AdmissionType#NEWBORN}) is billed only the
+ * days the baby held a cot of their own ({@link AdmissionBedStay}, V680): a
+ * healthy newborn rooming in with the mother, with no cot, was billed two
+ * hospital days. A newborn's own bed is a structured bed (a cot assigned);
+ * the room typed as free text on a newborn's stay is the mother's. Every
+ * other admission is billed the nights of its stay as before, whether or not
+ * a bed is recorded.
  */
 @Component
 @RequiredArgsConstructor
@@ -70,8 +72,10 @@ public class BedDaysChargeSource implements VisitChargeSource {
         } else {
             out = visit.checkedOutAt() != null ? visit.checkedOutAt().toLocalDate() : in;
         }
-        // QA R101-04: the nights spent in a bed, not the nights of the stay; none without a bed.
-        int days = bedDays(admission, in, out);
+        // QA R101-04: a newborn is billed the nights in a cot of their own, none without one; every other
+        // stay the nights of the stay, as before, bed recorded or not.
+        boolean newborn = admission.getAdmissionType() == com.example.hms.enums.AdmissionType.NEWBORN;
+        int days = newborn ? cotDays(admission, in, out) : (int) Math.max(1, ChronoUnit.DAYS.between(in, out));
         if (days == 0) {
             return List.of();
         }
@@ -101,20 +105,19 @@ public class BedDaysChargeSource implements VisitChargeSource {
     }
 
     /**
-     * The days the stay held a bed between its admission day and its last day: the nights of every
-     * period, each counted once (a move between two beds on one day is one night), and one day when
-     * the stay held a bed without spending a night in it. Zero when it never held one. A period
-     * still open runs to the end of the stay.
+     * The days a newborn held a cot of their own between the admission day and the last day: the
+     * nights of every period in a structured bed, each counted once (a move between two cots on one
+     * day is one night), and one day when a cot was held without a night in it. Zero when the baby
+     * never held one. A period still open runs to the end of the stay.
      */
-    private int bedDays(Admission admission, LocalDate in, LocalDate out) {
-        boolean newborn = admission.getAdmissionType() == com.example.hms.enums.AdmissionType.NEWBORN;
+    private int cotDays(Admission admission, LocalDate in, LocalDate out) {
         LocalDate last = out.isBefore(in) ? in : out;
         java.util.Set<LocalDate> nights = new java.util.HashSet<>();
         boolean heldABed = false;
         for (AdmissionBedStay period : bedStayRepository.findByAdmissionIdAndHospitalIdOrderByStartedAtAsc(
                 admission.getId(), admission.getHospital().getId())) {
             // A newborn's own bed is a cot assigned; a typed room is the mother's.
-            if (period.getStartedAt() == null || (newborn && period.getBedId() == null)) {
+            if (period.getStartedAt() == null || period.getBedId() == null) {
                 continue;
             }
             LocalDate from = period.getStartedAt().toLocalDate();

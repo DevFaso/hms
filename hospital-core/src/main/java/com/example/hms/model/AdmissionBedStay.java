@@ -18,8 +18,9 @@ import java.util.UUID;
  * One period a stay held a bed (QA r101, R101-04; V680).
  *
  * <p>An admission keeps only the bed it holds now; this is the dated history billing needs to count
- * bed days: a stay is charged the days it held a bed, and a stay that never held one (a newborn
- * rooming in with the mother) is charged none. {@code BedAssignmentService} is the only writer.
+ * a newborn's bed days: the days in a cot of their own, and none for a newborn rooming in with the
+ * mother. Every other stay is billed the nights of the stay. {@code BedAssignmentService} is the
+ * only writer.
  *
  * <p>{@link #bedId} is null when the room was typed as free text on a stay with no structured bed
  * (a hospital with no bed plan). Ids, not associations: the checkout charge reads these rows after

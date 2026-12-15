@@ -24,8 +24,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * QA R101-04 (r101, provisional rule): bed days are the days a stay held a bed. A healthy newborn
- * rooming in with the mother, with no cot of their own, was billed two hospital days (10 000 F).
+ * QA R101-04 (r101, provisional rule): a newborn is billed bed days only for the days in a cot of
+ * their own; a healthy newborn rooming in with the mother, with no cot, was billed two hospital days
+ * (10 000 F). Every other admission is billed the nights of its stay as before.
  */
 class BedDaysChargeSourceTest {
 
@@ -108,19 +109,42 @@ class BedDaysChargeSourceTest {
     }
 
     @Test
-    @DisplayName("R101-04 (class): no admission type bills bed days without a bed")
-    void noAdmissionTypeBillsBedDaysWithoutABed() {
+    @DisplayName("R101-04: an adult with no bed and no typed room is billed the nights of the stay, as before")
+    void anAdultWithoutABedIsBilledTheWholeStay() {
         periods();
         for (AdmissionType type : AdmissionType.values()) {
+            if (type == AdmissionType.NEWBORN) {
+                continue;
+            }
             stay.setAdmissionType(type);
 
-            assertThat(source.charges(visit)).as("%s with no bed", type).isEmpty();
+            assertThat(billedDays()).as("%s with no bed", type).containsExactly(2);
         }
     }
 
     @Test
-    @DisplayName("R101-04: a hospital with no bed plan types the room; an adult's typed room is a bed for the whole stay")
-    void anAdultsTypedRoomIsABed() {
+    @DisplayName("R101-04: a stay received over HL7 (no bed, no room, an external visit number) is billed the whole stay")
+    void aStayReceivedOverHl7IsBilledTheWholeStay() {
+        stay.setAdmissionType(AdmissionType.EMERGENCY);
+        stay.setExternalVisitNumber("V-0001");
+        stay.setExternalSendingApplication("ADT");
+        periods();
+
+        assertThat(billedDays()).containsExactly(2);
+    }
+
+    @Test
+    @DisplayName("R101-04: an adult whose bed is recorded on day 2 is still billed from the admission")
+    void anAdultWithABedFromDayTwoIsBilledTheWholeStay() {
+        stay.setAdmissionType(AdmissionType.URGENT);
+        periods(period(UUID.randomUUID(), LocalDateTime.of(2026, 12, 13, 8, 0), null));
+
+        assertThat(billedDays()).containsExactly(2);
+    }
+
+    @Test
+    @DisplayName("R101-04: an adult's typed room changes nothing: the whole stay")
+    void anAdultsTypedRoomIsBilledTheWholeStay() {
         stay.setAdmissionType(AdmissionType.URGENT);
         periods(period(null, ADMITTED, null));
 
