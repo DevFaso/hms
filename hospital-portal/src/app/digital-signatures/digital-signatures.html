@@ -626,9 +626,8 @@
           </div>
           <div class="form-group">
             <label for="sign-expires">{{ 'SIGNATURES.EXPIRES_AT' | translate }}</label>
-            <input
+            <app-date-time-field
               id="sign-expires"
-              type="datetime-local"
               [ngModel]="signExpiresAt()"
               (ngModelChange)="signExpiresAt.set($event)"
             />

@@ -1,5 +1,6 @@
 import { dateFieldProblem } from './date-text';
 import { focusFirstInvalid } from './invalid-fields';
+import { timeFieldProblem } from './time-text';
 
 /**
  * r100 review (#1667): a date field keeps the last VALID day in the model while its text is half
@@ -9,18 +10,35 @@ import { focusFirstInvalid } from './invalid-fields';
  * (`.invalid-field-msg`, `aria-invalid`) and takes the focus.
  */
 
-/** The date fields of `root` that are rendered, enabled and hold text the field refuses: not a real day, or (for a day typed this session) outside its `min`/`max`; a stored day under a bound is exempt. */
+/**
+ * The date and time fields of `root` that are rendered, enabled and hold text the field refuses:
+ * not a real day or time, or (for a day typed this session) outside its `min`/`max`; a stored day
+ * under a bound is exempt. QA R101-06: a time field (`appTimeField`) holds a form as a date field does.
+ */
 export function invalidDateInputs(root: ParentNode | null | undefined): HTMLInputElement[] {
   if (!root) return [];
-  return Array.from(root.querySelectorAll<HTMLInputElement>('input[data-date-field]')).filter(
+  return refusedDateTexts(root);
+}
+
+/**
+ * Each text field whose draft the field refuses; the empty half of a date-and-time pair whose other
+ * half holds text is one (review of #1674: its model is empty, so a form would send no time and the
+ * server would take « now »; see `pairHalfMissing`). A wholly empty optional pair is not.
+ */
+function refusedDateTexts(root: ParentNode): HTMLInputElement[] {
+  return Array.from(
+    root.querySelectorAll<HTMLInputElement>('input[data-date-field], input[data-time-field]'),
+  ).filter(
     (el) =>
       !el.disabled &&
       el.closest('[hidden]') === null &&
-      dateFieldProblem(el, el.hasAttribute('data-date-edited')) !== null,
+      (el.hasAttribute('data-time-field')
+        ? timeFieldProblem(el)
+        : dateFieldProblem(el, el.hasAttribute('data-date-edited'))) !== null,
   );
 }
 
-/** Shows each refused field's message (as when it is left) and focuses the first. True when any. */
+/** Shows each refused field's message (as when it is left) and focuses the first. True when any. An empty half of a pair is marked by its pair. */
 export function refuseInvalidDates(
   root: ParentNode | null | undefined,
   bad: readonly HTMLInputElement[] = invalidDateInputs(root),
@@ -94,7 +112,17 @@ export function commitRegion(button: HTMLElement): HTMLElement | null {
  * field of the region is emptied through the field itself, as if the reader had cleared it.
  */
 export function clearRefusedDates(root: ParentNode | null | undefined): void {
+  // Review of #1674: a refused half of a date-and-time pair empties the whole pair. Its model is
+  // already '' (a pair holds both halves or nothing), so the reset writes no new value and the
+  // other half, typed but never sent, would stay on screen over the cleared filter.
+  const fields = new Set<HTMLInputElement>();
   for (const el of invalidDateInputs(root)) {
+    const pair = el.closest<HTMLElement>('[data-date-time-field]');
+    const halves = pair ? Array.from(pair.querySelectorAll<HTMLInputElement>('input')) : [el];
+    for (const half of halves) fields.add(half);
+  }
+  for (const el of fields) {
+    if (el.value === '') continue;
     el.value = '';
     el.dispatchEvent(new Event('input', { bubbles: true }));
   }

@@ -578,9 +578,10 @@
             <label for="tpl-start"
               >{{ 'SLOT_ADMIN.TPL_START' | translate }} *
               <input
+                appFormControl
+                appTimeField
                 required
                 id="tpl-start"
-                type="time"
                 [(ngModel)]="tplForm.startTime"
                 name="startTime"
               />
@@ -588,9 +589,10 @@
             <label for="tpl-end"
               >{{ 'SLOT_ADMIN.TPL_END' | translate }} *
               <input
+                appFormControl
+                appTimeField
                 required
                 id="tpl-end"
-                type="time"
                 [(ngModel)]="tplForm.endTime"
                 name="endTime"
               />

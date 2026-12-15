@@ -251,10 +251,10 @@
           <div class="field">
             <label for="pn-new-time">{{ 'PRENATAL.NEW_TIME' | translate }} *</label>
             <input
+              appTimeField
               required
               id="pn-new-time"
               data-server-field="newStartTime"
-              type="time"
               [(ngModel)]="rescheduleTime"
             />
           </div>

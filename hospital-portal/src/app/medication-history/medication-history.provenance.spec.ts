@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideHttpClient, withXhr } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import en from '../../assets/i18n/en.json';
 import fr from '../../assets/i18n/fr.json';
@@ -57,6 +57,37 @@ describe('MedicationHistoryComponent — row provenance', () => {
     fixture = TestBed.createComponent(MedicationHistoryComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
+  });
+
+  it('r101 follow-up: Apply and Retry never read the timeline while a range field shows a day it refuses; a new patient reads', () => {
+    const httpMock = TestBed.inject(HttpTestingController);
+    const drain = (): number => {
+      const pending = httpMock.match(() => true);
+      pending.forEach((req) => req.flush(req.request.url.includes('fills') ? [] : null));
+      return pending.length;
+    };
+    component.onPatientPicked({ id: 'p-1', firstName: 'A', lastName: 'B' } as never);
+    fixture.detectChanges();
+    expect(drain()).toBeGreaterThan(0);
+    const input = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+      '.range-picker input[data-date-field]',
+    )!;
+    const type = (input: HTMLInputElement, text: string) => {
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    type(input, '31/02/2026');
+    component.load();
+    expect(drain()).toBe(0);
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    // Another patient picked: their timeline is read for the period held, the draft never applied.
+    component.onPatientPicked({ id: 'p-2', firstName: 'C', lastName: 'D' } as never);
+    fixture.detectChanges();
+    expect(drain()).toBeGreaterThan(0);
+    type(input, '01/02/2026');
+    component.load();
+    expect(drain()).toBeGreaterThan(0);
   });
 
   it('marks an entry from another hospital as foreign, by id', () => {

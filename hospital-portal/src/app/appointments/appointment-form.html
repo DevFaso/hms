@@ -36,8 +36,8 @@
             <div class="field">
               <label for="start">{{ 'APPOINTMENTS.START_TIME' | translate }} *</label>
               <input
+                appTimeField
                 id="start"
-                type="time"
                 [(ngModel)]="form.startTime"
                 (ngModelChange)="checkSlot()"
                 name="startTime"

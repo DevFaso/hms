@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { EMPTY, of } from 'rxjs';
-import { LOCAL_DAY_CHECK_MS } from '../../shared/local-day.service';
+import { LOCAL_DAY_CHECK_MS, LocalDayService } from '../../shared/local-day.service';
 import { crossMidnight, pinCalendar } from '../../testing/local-day-clock';
 
 import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
@@ -298,6 +298,41 @@ describe('CashSessionComponent (billing plan PR 10)', () => {
   });
 });
 
+describe('CashSessionComponent: the day shown just after midnight (review of 56976c7)', () => {
+  afterEach(() => jasmine.clock().uninstall());
+
+  it('opened after midnight with the clock built before it, the till shows the new day, within its max', async () => {
+    pinCalendar('2026-12-15', 23);
+    const api = jasmine.createSpyObj<CashSessionService>('CashSessionService', [
+      'mine',
+      'close',
+      'leftOpen',
+    ]);
+    api.mine.and.returnValue(of([]));
+    api.leftOpen.and.returnValue(of([]));
+    TestBed.configureTestingModule({
+      imports: [CashSessionComponent, TranslateModule.forRoot()],
+      providers: [
+        provideRouter([]),
+        { provide: CashSessionService, useValue: api },
+        {
+          provide: ToastService,
+          useValue: jasmine.createSpyObj<ToastService>('ToastService', ['error']),
+        },
+        { provide: ConfirmService, useValue: {} },
+      ],
+    });
+    TestBed.inject(LocalDayService);
+    crossMidnight();
+    const fixture = TestBed.createComponent(CashSessionComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.date()).toBe('2026-12-16');
+    expect(fixture.componentInstance.maxDate).toBe('2026-12-16');
+  });
+});
+
 describe('CashSupervisorComponent (billing plan PR 10, QA D2326)', () => {
   function render(
     rows: CashSession[],
@@ -396,6 +431,77 @@ describe('CashSupervisorComponent (billing plan PR 10, QA D2326)', () => {
       expect(api.list.calls.mostRecent().args[0]).toBe('2026-12-16');
       el.querySelector<HTMLButtonElement>('[data-testid="cash-journal"]')!.click();
       expect(api.journalCsv).toHaveBeenCalledOnceWith('2026-12-16');
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
+
+  it('review of 56976c7: emptied before midnight, left after it by the Journal click itself: the CSV is for the new day', async () => {
+    pinCalendar('2026-12-15', 23);
+    try {
+      const { fixture, api, el } = render([]);
+      api.journalCsv.and.returnValue(EMPTY);
+      // Attached to the application as the page is: the field re-renders the page itself on blur.
+      fixture.autoDetectChanges();
+      await fixture.whenStable();
+      const input = el.querySelector<HTMLInputElement>('#cash-supervisor-date')!;
+      input.dispatchEvent(new Event('focus'));
+      input.value = '';
+      input.dispatchEvent(new InputEvent('input', { inputType: 'deleteContentBackward' }));
+      fixture.detectChanges();
+      expect(crossMidnight()).toBe('2026-12-16');
+      // The mousedown on Journal blurs the field; the click follows with no render in between.
+      input.dispatchEvent(new Event('blur'));
+      el.querySelector<HTMLButtonElement>('[data-testid="cash-journal"]')!.click();
+      expect(api.journalCsv).toHaveBeenCalledOnceWith('2026-12-16');
+      expect(fixture.componentInstance.date()).toBe('2026-12-16');
+      expect(input.value).toBe('16/12/2026');
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
+
+  it('review of 56976c7: opened just after midnight, the clock built before it, the day shown and its max are both the new day before any touch', async () => {
+    pinCalendar('2026-12-15', 23);
+    try {
+      const api = jasmine.createSpyObj<CashSessionService>('CashSessionService', [
+        'list',
+        'leftOpen',
+        'removedLines',
+        'reopen',
+        'review',
+        'dayReportPdf',
+        'journalCsv',
+      ]);
+      api.list.and.returnValue(of([]));
+      api.removedLines.and.returnValue(of([]));
+      api.leftOpen.and.returnValue(of([]));
+      TestBed.configureTestingModule({
+        imports: [CashSupervisorComponent, TranslateModule.forRoot()],
+        providers: [
+          provideRouter([]),
+          { provide: CashSessionService, useValue: api },
+          {
+            provide: ToastService,
+            useValue: jasmine.createSpyObj<ToastService>('ToastService', ['error']),
+          },
+        ],
+      });
+      // The clock is built (by another page) before midnight; this page opens after it, before any tick.
+      const clock = TestBed.inject(LocalDayService);
+      expect(clock.today()).toBe('2026-12-15');
+      crossMidnight();
+      const fixture = TestBed.createComponent(CashSupervisorComponent);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const input = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+        '#cash-supervisor-date',
+      )!;
+      expect(fixture.componentInstance.date()).toBe('2026-12-16');
+      expect(input.getAttribute('max')).toBe('2026-12-16');
+      expect(input.value).toBe('16/12/2026');
+      expect(api.list).toHaveBeenCalledWith('2026-12-16');
     } finally {
       jasmine.clock().uninstall();
     }

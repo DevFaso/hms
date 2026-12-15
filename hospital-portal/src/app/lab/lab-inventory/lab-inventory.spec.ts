@@ -93,6 +93,38 @@ describe('LabInventoryComponent', () => {
     req.flush(data);
   }
 
+  it('r101 follow-up: a search or a page never reads while the lot form shows a day the field refuses; a re-read after a change still does', () => {
+    fixture.detectChanges();
+    flushItems();
+    component.openCreate();
+    fixture.detectChanges();
+    const input = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+      'input[name="expirationDate"]',
+    )!;
+    const type = (input: HTMLInputElement, text: string) => {
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    type(input, '31/02/2026');
+    component.loadItems();
+    httpMock.expectNone((r) => r.url.includes('/lab/inventory/hospital/h-1'));
+    // Review of #1674: a refused search or page changes neither the applied search nor the page.
+    component.searchText = 'pipette';
+    component.search();
+    expect(component.activeSearch()).toBe('');
+    component.totalPages.set(3);
+    component.goToPage(1);
+    expect(component.pageIndex()).toBe(0);
+    httpMock.expectNone((r) => r.url.includes('/lab/inventory/hospital/h-1'));
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    component.reloadItemsAfterChange();
+    flushItems();
+    type(input, '01/02/2026');
+    component.loadItems();
+    flushItems();
+  });
+
   it('r94: a laboratory reader gets an explanation and no inventory-write invitation', () => {
     authSpy.getRoles.and.returnValue(['ROLE_LAB_SCIENTIST']);
     fixture = TestBed.createComponent(LabInventoryComponent);

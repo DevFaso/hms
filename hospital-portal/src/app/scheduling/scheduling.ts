@@ -37,10 +37,12 @@ import { missingRequiredMessage } from '../shared/required-fields';
 import { refusalReason, refusedFieldReasons } from '../shared/refusal-reason';
 import { ListEscapeDirective } from '../shared/a11y/list-escape.directive';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
+import { TimeFieldDirective } from '../shared/forms/time-field.directive';
 @Component({
   selector: 'app-scheduling',
   standalone: true,
   imports: [
+    TimeFieldDirective,
     DateFieldDirective,
     ListEscapeDirective,
     SubmitGuardDirective,

@@ -1040,12 +1040,7 @@
         </p>
         <div class="field">
           <label for="schedule-time">{{ 'REFERRALS.APPOINTMENT_DATETIME' | translate }} *</label>
-          <input
-            required
-            id="schedule-time"
-            type="datetime-local"
-            [(ngModel)]="scheduleAppointmentTime"
-          />
+          <app-date-time-field required id="schedule-time" [(ngModel)]="scheduleAppointmentTime" />
         </div>
         <div class="field">
           <label for="schedule-location">{{ 'APPOINTMENTS.LOCATION' | translate }}</label>

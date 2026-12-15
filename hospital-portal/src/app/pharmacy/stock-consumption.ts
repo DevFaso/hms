@@ -162,6 +162,7 @@ export class StockConsumptionComponent implements OnInit {
       this.loadSeq++;
       this.report.set(null);
       this.loading.set(false);
+      this.failure.set(null);
       this.refused.set(true);
       return;
     }

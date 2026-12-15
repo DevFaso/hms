@@ -212,9 +212,11 @@ describe('StockConsumptionComponent (QA D4183, D4192)', () => {
       from.dispatchEvent(new Event('input'));
       fixture.detectChanges();
     };
-    // A start the reader typed (so the field remembers it as its last emitted day).
-    type('10/11/2026');
-    expect(c.from).toBe('2026-11-10');
+    // A start the reader typed (so the field remembers it as its last emitted day), inside the period.
+    const startIso = shiftDay(c.to, -5);
+    const start = startIso.split('-').reverse().join('/');
+    type(start);
+    expect(c.from).toBe(startIso);
     type('31/02/2026');
     c.selectedStoreId = 'p-2';
     c.load();
@@ -226,14 +228,12 @@ describe('StockConsumptionComponent (QA D4183, D4192)', () => {
     expect(el.querySelector('[data-testid="consumption-empty"]')).toBeNull();
     // Put back exactly as it was: no model change is emitted, the field's own change still reads.
     const before = api.consumption.calls.count();
-    type('10/11/2026');
+    type(start);
     expect(api.consumption.calls.count()).toBe(before);
     from.dispatchEvent(new Event('change'));
     fixture.detectChanges();
     expect(api.consumption.calls.count()).toBe(before + 1);
-    expect(api.consumption.calls.mostRecent().args).toEqual(
-      ['p-1', '2026-11-10', c.to].map((v, i) => (i === 0 ? 'p-2' : v)),
-    );
+    expect(api.consumption.calls.mostRecent().args).toEqual(['p-2', startIso, c.to]);
     expect(c.refused()).toBeFalse();
     expect(el.querySelector('[data-testid="consumption-refused"]')).toBeNull();
   });
@@ -262,6 +262,9 @@ describe('StockConsumptionComponent (QA D4183, D4192)', () => {
     fixture.detectChanges();
     expect(api.consumption.calls.count()).toBe(before);
     expect(from.getAttribute('aria-invalid')).toBe('true');
+    // Review of 56976c7: the server's error gives way to the correction notice (nothing was asked).
+    expect(el.querySelector('[data-testid="consumption-error"]')).toBeNull();
+    expect(el.querySelector('[data-testid="consumption-refused"]')).not.toBeNull();
   });
 
   it('review of #1670: the end of a later period, emptied and left, never lands before the start', async () => {

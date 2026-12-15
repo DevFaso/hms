@@ -225,6 +225,65 @@ describe('SlotAdminComponent', () => {
     expect(toast.success).toHaveBeenCalled();
   });
 
+  it('r101 follow-up: the slot pager never searches while a filter date shows a day the field refuses; a block still re-reads', async () => {
+    setup();
+    component.setSection('slots');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const from = el.querySelector<HTMLInputElement>('#slot-from')!;
+    expect(from.closest('.filter-bar')).not.toBeNull();
+    from.value = '31/02/2026';
+    from.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const before = slotService.searchOpenPage.calls.count();
+    // The pager, outside the filter bar, asks for page 2.
+    component.searchSlots(1);
+    fixture.detectChanges();
+    expect(slotService.searchOpenPage.calls.count()).toBe(before);
+    expect(from.getAttribute('aria-invalid')).toBe('true');
+    // A re-read after a change (a block, a release) is not a read the admin asks for: it goes through.
+    component.reloadSlotsAfterChange(0);
+    expect(slotService.searchOpenPage.calls.count()).toBe(before + 1);
+    // A day the field accepts: the pager reads with it.
+    from.value = '01/09/2026';
+    from.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    component.searchSlots(1);
+    expect(slotService.searchOpenPage.calls.count()).toBe(before + 2);
+    const [filters, page] = slotService.searchOpenPage.calls.mostRecent().args;
+    expect(filters.from).toBe('2026-09-01');
+    expect(page).toBe(1);
+  });
+
+  it('review of #1674: a block re-reads the search the list came from, never filters edited since without Search', async () => {
+    const open = slot({ id: 'slot-1' });
+    setup();
+    slotService.searchOpenPage.and.returnValue(
+      of({ content: [open], totalElements: 1, number: 0, size: 50 }),
+    );
+    slotService.block.and.returnValue(of({ ...open, status: 'BLOCKED' }));
+    component.setSection('slots');
+    fixture.detectChanges();
+    component.slotFrom = '2026-09-01';
+    component.slotTo = '2026-09-30';
+    component.searchSlots(0);
+    expect(slotService.searchOpenPage.calls.mostRecent().args[0]).toEqual(
+      jasmine.objectContaining({ from: '2026-09-01', to: '2026-09-30' }),
+    );
+    // The range is edited, Search not pressed: the list on screen is still September's.
+    component.slotFrom = '2026-10-01';
+    component.slotTo = '2026-10-31';
+    component.confirmBlock(open);
+    component.blockReason = 'Clinic cancelled';
+    component.executeBlock();
+    expect(slotService.block).toHaveBeenCalled();
+    expect(slotService.searchOpenPage.calls.mostRecent().args[0]).toEqual(
+      jasmine.objectContaining({ from: '2026-09-01', to: '2026-09-30' }),
+    );
+  });
+
   it('blocks an open slot only through the confirm modal, sending the reason', () => {
     const open = slot({ id: 'slot-1' });
     setup();

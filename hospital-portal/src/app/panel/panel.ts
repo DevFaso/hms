@@ -34,6 +34,7 @@ import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { bareRole } from '../core/role-token';
 
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
+import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
 /**
  * QA D1612 (round 44): the roles `PatientPanelController` lets write an
  * empanelment (assign and end). The hospital admin opens `/panels` for the
@@ -98,6 +99,8 @@ export function canOwnPanel(staff: StaffResponse): boolean {
   styleUrl: './panel.scss',
 })
 export class PanelComponent implements OnInit {
+  /** The page's element (absent when the class is built outside a template, as some specs do). */
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef, { optional: true });
   private readonly panelService = inject(PanelService);
   private readonly staffService = inject(StaffService);
   private readonly roleCtx = inject(RoleContextService);
@@ -134,10 +137,17 @@ export class PanelComponent implements OnInit {
   readonly activeAssignments = computed(() =>
     this.overviewRows().reduce((sum, row) => sum + row.activeCount, 0),
   );
+  /**
+   * r101 follow-up (date-guarded loaders): a read the reader asks for (Refresh, Retry, a filter, a
+   * tab, a page) never happens while a date field on screen shows a day the field refuses: it
+   * would read with the last accepted one. A re-read after a change (a save, a delete) stays
+   * unchecked and re-reads what was already loaded.
+   */
   refresh(): void {
+    if (refuseInvalidDates(this.host?.nativeElement)) return;
     // Refresh also re-asks for the write capabilities after a failed load.
     this.capabilities.refresh();
-    this.loadMyPanel();
+    this.reloadMyPanelAfterChange();
     if (this.isAdmin()) this.loadOverview();
     const selected = this.drilldownProvider();
     if (selected) this.openDrilldown(selected);
@@ -210,6 +220,11 @@ export class PanelComponent implements OnInit {
   }
 
   loadMyPanel(): void {
+    if (refuseInvalidDates(this.host?.nativeElement)) return;
+    this.reloadMyPanelAfterChange();
+  }
+
+  reloadMyPanelAfterChange(): void {
     this.myPanelLoading.set(true);
     this.myPanelFailed.set(false);
     this.panelService.myPanel(0, PanelComponent.PAGE_SIZE).subscribe({
@@ -298,7 +313,7 @@ export class PanelComponent implements OnInit {
           this.saving.set(false);
           this.closeAssign();
           this.toast.success(this.translate.instant('PANEL.ASSIGNED'));
-          this.loadMyPanel();
+          this.reloadMyPanelAfterChange();
           if (this.isAdmin()) this.loadOverview();
         },
         error: (err: HttpErrorResponse) => {
@@ -349,7 +364,7 @@ export class PanelComponent implements OnInit {
         this.saving.set(false);
         this.closeEnd();
         this.toast.success(this.translate.instant('PANEL.ENDED'));
-        this.loadMyPanel();
+        this.reloadMyPanelAfterChange();
         const drill = this.drilldownProvider();
         if (drill) this.openDrilldown(drill);
         if (this.isAdmin()) this.loadOverview();

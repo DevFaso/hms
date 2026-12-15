@@ -570,16 +570,18 @@ describe('DateFieldDirective with a live « today » (r101 follow-up)', () => {
   });
 
   it('r101 review: emptied before midnight and left after it, the field takes the NEW today back', async () => {
+    // Attached to the application as a page is: the field re-renders the page itself on such a blur.
+    fixture.autoDetectChanges();
     input.dispatchEvent(new Event('focus'));
     input.value = '';
     input.dispatchEvent(new InputEvent('input', { inputType: 'deleteContentBackward' }));
     await settle();
     expect(crossMidnight()).toBe('2026-12-16');
     // Nothing ticked yet: the page still binds yesterday. Leaving the field reads the clock and
-    // waits for the page's new default before taking a day back.
+    // re-renders the page before taking a day back: no render of the test's own in between.
     input.dispatchEvent(new Event('blur'));
-    await settle();
     expect(input.value).toBe('16/12/2026');
+    await settle();
     expect(fixture.componentInstance.changes).toEqual(['2026-12-16']);
     expect(fixture.componentInstance.day).toBe('2026-12-16');
     expect(input.getAttribute('max')).toBe('2026-12-16');

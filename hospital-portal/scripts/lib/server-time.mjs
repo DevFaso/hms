@@ -240,7 +240,9 @@ export const DATETIME_LOCAL_EXEMPT = new Map([
   ],
 ]);
 
-const DATETIME_LOCAL_INPUT = /<input\b[^>]*?type="datetime-local"[^>]*>/gs;
+/** A `datetime-local` input, or the pair that replaced it with the same model value (QA R101-06). */
+const DATETIME_LOCAL_INPUT =
+  /<(?:input\b[^>]*?type="datetime-local"|app-date-time-field\b)[^>]*>/gs;
 const BINDING =
   /\[\(ngModel\)\]="([^"]+)"|\[ngModel\]="([^"]+)"|formControlName="([^"]+)"|\[value\]="([^"]+)"/;
 
@@ -310,6 +312,10 @@ export const BUILT_DATE_TIME_EXEMPT = new Map([
   [
     "patient-portal/my-appointments/my-appointments.component.ts:`${a.date ?? ''}T${a.rawStartTime ?? ''}`",
     'sort key of a visit (wall-clock date and start time), never sent',
+  ],
+  [
+    'shared/forms/date-time-field.component.ts:`${this.day()}T${this.time()}`',
+    'QA R101-06: the pair\'s model value, the wall clock a datetime-local input gave; each form converts it before sending (checked by "every datetime-local input reaches the API as UTC")',
   ],
 ]);
 

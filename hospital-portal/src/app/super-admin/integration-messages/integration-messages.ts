@@ -7,6 +7,7 @@ import {
   inject,
   signal,
   ChangeDetectionStrategy,
+  ElementRef,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -34,6 +35,8 @@ import { ToastService } from '../../core/toast.service';
 import { refusalReason } from '../../shared/refusal-reason';
 import { currentLocale } from '../../shared/i18n/app-locale';
 import { ModalDialogDirective } from '../../shared/a11y/modal-dialog.directive';
+import { DateTimeFieldComponent } from '../../shared/forms/date-time-field.component';
+import { refuseInvalidDates } from '../../shared/forms/date-submit-guard';
 
 const DEFAULT_PAGE_SIZE = 25;
 const STATUS_OPTIONS: IntegrationMessageStatus[] = ['SENT', 'RECEIVED', 'FAILED', 'REPLAYED'];
@@ -53,6 +56,7 @@ interface ReplayState {
   selector: 'app-super-admin-integration-messages',
   standalone: true,
   imports: [
+    DateTimeFieldComponent,
     DashPipe,
     KeyLabelPipe,
     DateTimePipe,
@@ -69,6 +73,7 @@ interface ReplayState {
   styleUrl: './integration-messages.scss',
 })
 export class IntegrationMessagesComponent implements OnInit {
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly service = inject(IntegrationMessagesService);
   private readonly confirm = inject(ConfirmService);
   private readonly toast = inject(ToastService);
@@ -145,17 +150,40 @@ export class IntegrationMessagesComponent implements OnInit {
       );
   }
 
+  /** Review of #1674: no search or page while a date-time on screen is one the fields refuse. */
+  private datesRefused(): boolean {
+    return refuseInvalidDates(this.host.nativeElement.querySelector('form.filters'));
+  }
+
   search(): void {
+    if (this.datesRefused()) return;
+    this.applied = {
+      integrationId: this.integrationId().trim() || undefined,
+      organizationId: this.organizationId().trim() || undefined,
+      status: this.status() || undefined,
+      // QA D777/D784: the picker gives local wall time; the server keeps UTC.
+      fromDate: this.fromDate() ? toServerDateTime(this.fromDate()) : undefined,
+      toDate: this.toDate() ? toServerDateTime(this.toDate()) : undefined,
+    };
+    this.reloadAfterChange();
+  }
+
+  /** Review of #1674: the search the list was read with; a re-read after a replay reuses it. */
+  private applied: {
+    integrationId?: string;
+    organizationId?: string;
+    status?: IntegrationMessageStatus;
+    fromDate?: string;
+    toDate?: string;
+  } = {};
+
+  /** The page re-read after a replay: the search it was read with, never filters edited since. */
+  private reloadAfterChange(): void {
     this.loading.set(true);
     this.errored.set(false);
     this.service
       .search({
-        integrationId: this.integrationId().trim() || undefined,
-        organizationId: this.organizationId().trim() || undefined,
-        status: this.status() || undefined,
-        // QA D777/D784: the picker gives local wall time; the server keeps UTC.
-        fromDate: this.fromDate() ? toServerDateTime(this.fromDate()) : undefined,
-        toDate: this.toDate() ? toServerDateTime(this.toDate()) : undefined,
+        ...this.applied,
         page: this.pageNumber(),
         size: DEFAULT_PAGE_SIZE,
       })
@@ -173,6 +201,7 @@ export class IntegrationMessagesComponent implements OnInit {
 
   /** DLQ-only filter — fast path operators reach for first. */
   showOnlyDeadLetters(): void {
+    if (this.datesRefused()) return;
     this.status.set('FAILED');
     this.pageNumber.set(0);
     this.search();
@@ -189,7 +218,7 @@ export class IntegrationMessagesComponent implements OnInit {
   }
 
   goToPage(target: number): void {
-    if (target < 0 || target >= this.totalPages()) {
+    if (target < 0 || target >= this.totalPages() || this.datesRefused()) {
       return;
     }
     this.pageNumber.set(target);
@@ -308,7 +337,7 @@ export class IntegrationMessagesComponent implements OnInit {
             return next;
           });
           if (purged) {
-            this.search();
+            this.reloadAfterChange();
           }
           return of(null);
         }),
@@ -325,7 +354,7 @@ export class IntegrationMessagesComponent implements OnInit {
         });
         this.toast.success(this.translate.instant('INTEGRATION_MESSAGES.REPLAY_DONE'));
         if (this.detail()?.id === messageId) this.closeDetail();
-        this.search();
+        this.reloadAfterChange();
       });
   }
 

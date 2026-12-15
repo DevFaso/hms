@@ -106,6 +106,27 @@ describe('MaternityComponent — tabs', () => {
     });
   });
 
+  it('r101 follow-up: a worklist tab never reads the board while the history form shows a day the field refuses', () => {
+    create(['ROLE_MIDWIFE']);
+    const c = fixture.componentInstance;
+    c.openCreateHistory();
+    fixture.detectChanges();
+    const input = host().querySelector<HTMLInputElement>('#history-lmp')!;
+    const type = (input: HTMLInputElement, text: string) => {
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    type(input, '31/02/2026');
+    const before = maternity.highRisk.calls.count();
+    c.setWorklist('high-risk');
+    expect(maternity.highRisk.calls.count()).toBe(before);
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    type(input, '01/02/2026');
+    c.setWorklist('high-risk');
+    expect(maternity.highRisk.calls.count()).toBe(before + 1);
+  });
+
   it('r94: the default board shows all histories rather than an empty risk subset', () => {
     create(['ROLE_NURSE']);
     expect(fixture.componentInstance.worklist()).toBe('all');

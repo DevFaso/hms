@@ -277,6 +277,43 @@ describe('Discharge dashboard', () => {
     ]);
     expect(c.rangeStart).toBe('2026-02-01');
   });
+  it('review of 56976c7: a start typed past the end, then the filter switched away and back, never reaches the server reversed', async () => {
+    service.summariesByHospital.and.returnValue(of([]));
+    const fixture = TestBed.createComponent(DischargeComponent);
+    fixture.detectChanges();
+    const c = fixture.componentInstance;
+    c.rangeStart = '2026-01-01';
+    c.rangeEnd = '2026-01-31';
+    c.setTab('summaries');
+    c.setSummaryFilter('range');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const el: HTMLElement = fixture.nativeElement;
+    const [start] = Array.from(el.querySelectorAll<HTMLInputElement>('.range-picker input'));
+    start.value = '01/02/2026';
+    start.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(c.rangeStart).toBe('2026-02-01');
+    // The picker goes (another filter) and comes back: the loader runs before its fields exist.
+    c.setSummaryFilter('pending-results');
+    fixture.detectChanges();
+    const before = service.summariesByHospital.calls.count();
+    c.setSummaryFilter('range');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(service.summariesByHospital.calls.count()).toBe(before + 1);
+    expect(service.summariesByHospital.calls.mostRecent().args).toEqual([
+      'h2',
+      '2026-01-01',
+      '2026-01-31',
+    ]);
+    expect(c.rangeStart).toBe('2026-01-01');
+    const [startAgain] = Array.from(el.querySelectorAll<HTMLInputElement>('.range-picker input'));
+    expect(startAgain.value).toBe('01/01/2026');
+  });
   it('r101 review: a page opened just after midnight, the clock built before it, ends its period on the new day', () => {
     const first = TestBed.createComponent(DischargeComponent);
     first.detectChanges();

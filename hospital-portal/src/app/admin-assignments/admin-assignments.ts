@@ -5,6 +5,7 @@ import {
   computed,
   inject,
   signal,
+  ElementRef,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -54,6 +55,7 @@ import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
+import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
 type ModalKind = 'create' | 'multi' | 'edit' | 'detail' | 'regen' | 'import' | 'reactivate' | null;
 
 /**
@@ -82,6 +84,8 @@ type ModalKind = 'create' | 'multi' | 'edit' | 'detail' | 'regen' | 'import' | '
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AdminAssignmentsComponent implements OnInit {
+  /** The page's element (absent when the class is built outside a template, as some specs do). */
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef, { optional: true });
   private readonly service = inject(AssignmentAdminService);
   private readonly hospitalService = inject(HospitalService);
   private readonly roleService = inject(RoleService);
@@ -255,30 +259,52 @@ export class AdminAssignmentsComponent implements OnInit {
     });
   }
 
+  /**
+   * r101 follow-up (date-guarded loaders): a read the reader asks for (Refresh, Retry, a filter, a
+   * tab, a page) never happens while a date field on screen shows a day the field refuses: it
+   * would read with the last accepted one. A re-read after a change (a save, a delete) stays
+   * unchecked and re-reads what was already loaded.
+   */
   load(page = 0): void {
+    if (refuseInvalidDates(this.host?.nativeElement)) return;
+    this.applied = this.currentFilters();
+    this.reloadAfterChange(page);
+  }
+
+  /** Review of #1674: the filters the list was read with; a re-read after a change reuses them. */
+  private applied: ReturnType<AdminAssignmentsComponent['currentFilters']> | null = null;
+
+  private currentFilters(): {
+    hospitalId?: string;
+    active?: boolean;
+    search?: string;
+    assignmentCode?: string;
+  } {
+    const active = this.filterActive();
+    return {
+      hospitalId: this.filterHospitalId() || undefined,
+      active: active === '' ? undefined : active === 'true',
+      search: this.filterSearch().trim() || undefined,
+      assignmentCode: this.filterCode().trim() || undefined,
+    };
+  }
+
+  reloadAfterChange(page = 0): void {
     this.loading.set(true);
     this.loadError.set(false);
-    const active = this.filterActive();
-    this.service
-      .list(page, this.pageSize, {
-        hospitalId: this.filterHospitalId() || undefined,
-        active: active === '' ? undefined : active === 'true',
-        search: this.filterSearch().trim() || undefined,
-        assignmentCode: this.filterCode().trim() || undefined,
-      })
-      .subscribe({
-        next: (res) => {
-          this.rows.set(res.content ?? []);
-          this.page.set(res.number ?? page);
-          this.totalPages.set(res.totalPages ?? 0);
-          this.totalElements.set(res.totalElements ?? 0);
-          this.loading.set(false);
-        },
-        error: () => {
-          this.loading.set(false);
-          this.loadError.set(true);
-        },
-      });
+    this.service.list(page, this.pageSize, this.applied ?? this.currentFilters()).subscribe({
+      next: (res) => {
+        this.rows.set(res.content ?? []);
+        this.page.set(res.number ?? page);
+        this.totalPages.set(res.totalPages ?? 0);
+        this.totalElements.set(res.totalElements ?? 0);
+        this.loading.set(false);
+      },
+      error: () => {
+        this.loading.set(false);
+        this.loadError.set(true);
+      },
+    });
   }
 
   applyFilters(): void {
@@ -504,7 +530,7 @@ export class AdminAssignmentsComponent implements OnInit {
         next: (res) => {
           this.saving.set(false);
           this.multiResult.set(res);
-          this.load(this.page());
+          this.reloadAfterChange(this.page());
         },
         error: (err: HttpErrorResponse) => {
           this.saving.set(false);
@@ -674,7 +700,7 @@ export class AdminAssignmentsComponent implements OnInit {
         next: (res) => {
           this.saving.set(false);
           this.importResult.set(res);
-          this.load(this.page());
+          this.reloadAfterChange(this.page());
         },
         error: (err: HttpErrorResponse) => {
           this.saving.set(false);

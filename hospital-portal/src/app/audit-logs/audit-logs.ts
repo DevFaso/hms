@@ -7,6 +7,7 @@ import {
   signal,
   computed,
   ChangeDetectionStrategy,
+  ElementRef,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { Subject, Subscription, debounceTime, distinctUntilChanged, map } from 'rxjs';
@@ -30,6 +31,8 @@ import {
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { toServerDateTime } from '../shared/date-utils';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
+import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
+import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
 
 /** QA D794: how long the search box waits after the last keystroke before asking the server. */
 const SEARCH_DEBOUNCE_MS = 300;
@@ -38,6 +41,7 @@ const SEARCH_DEBOUNCE_MS = 300;
   selector: 'app-audit-logs',
   standalone: true,
   imports: [
+    DateTimeFieldComponent,
     PluralPipe,
     DateTimePipe,
     ServerTimePipe,
@@ -53,6 +57,7 @@ const SEARCH_DEBOUNCE_MS = 300;
   styleUrl: './audit-logs.scss',
 })
 export class AuditLogsComponent implements OnInit {
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly auditService = inject(AuditLogService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
@@ -137,7 +142,13 @@ export class AuditLogsComponent implements OnInit {
     this.loadEventTypes();
   }
 
+  /** Review of #1674: no read while a date-time on screen is one the fields refuse (it would read the last accepted one). */
+  private datesRefused(): boolean {
+    return refuseInvalidDates(this.host.nativeElement.querySelector('.filter-bar'));
+  }
+
   load(): void {
+    if (this.datesRefused()) return;
     this.loading.set(true);
     const search = this.searchTerm.trim();
     // A newer query replaces an older one still in flight, so a slow page
@@ -177,6 +188,7 @@ export class AuditLogsComponent implements OnInit {
   }
 
   applyDateFilter(): void {
+    if (this.datesRefused()) return;
     this.currentPage.set(0);
     this.load();
   }
@@ -189,6 +201,8 @@ export class AuditLogsComponent implements OnInit {
   }
 
   onEventTypeChange(): void {
+    // Review of #1674: refused before the page moves back to the first.
+    if (this.datesRefused()) return;
     this.currentPage.set(0);
     this.load();
   }
@@ -198,6 +212,7 @@ export class AuditLogsComponent implements OnInit {
   }
 
   prevPage(): void {
+    if (this.datesRefused()) return;
     if (this.currentPage() > 0) {
       this.currentPage.update((p) => p - 1);
       this.load();
@@ -205,6 +220,7 @@ export class AuditLogsComponent implements OnInit {
   }
 
   nextPage(): void {
+    if (this.datesRefused()) return;
     if (this.currentPage() < this.totalPages() - 1) {
       this.currentPage.update((p) => p + 1);
       this.load();

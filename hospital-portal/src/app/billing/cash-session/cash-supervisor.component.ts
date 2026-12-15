@@ -83,7 +83,8 @@ export class CashSupervisorComponent {
   }
   readonly isMobileMoney = isMobileMoney;
   readonly operatorLabelKey = mobileMoneyOperatorLabelKey;
-  readonly date = signal(cashDay());
+  /** The day shown: the clock read now (so it never passes the max the page draws), then the reader's. */
+  readonly date = signal(this.clock.freshToday());
   readonly sessions = signal<CashSession[]>([]);
   /** PR 10 review (QA D2703): the lines taken off draft invoices that day, each with its reason. */
   readonly removed = signal<RemovedInvoiceLine[]>([]);

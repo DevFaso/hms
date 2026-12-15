@@ -1,4 +1,5 @@
 import type { ValidationErrors } from '@angular/forms';
+import { pairHalfMissing } from './date-time-pair';
 
 /**
  * Parse what a reader typed into a calendar day, as `yyyy-MM-dd`. Day first, as the French page
@@ -30,7 +31,7 @@ export function dateFieldProblem(
   checkRange = true,
 ): ValidationErrors | null {
   const typed = input.value.trim();
-  if (typed === '') return null;
+  if (typed === '') return pairHalfMissing(input) ? { missing: true } : null;
   const iso = parseTypedDate(typed);
   if (!iso) return { date: true };
   if (!checkRange) return null;

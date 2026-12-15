@@ -26,6 +26,8 @@ import { ModalDialogDirective } from '../../shared/a11y/modal-dialog.directive';
 import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive';
 import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
 import { refuseFields } from '../../shared/forms/invalid-fields';
+import { DateTimeFieldComponent } from '../../shared/forms/date-time-field.component';
+import { refuseInvalidDates } from '../../shared/forms/date-submit-guard';
 
 type WindowPreset = '24h' | '48h' | '7d';
 
@@ -46,6 +48,7 @@ const IO_FIELDS = [IO_ROUTE_ID, IO_VOLUME_ID];
   selector: 'app-fluid-balance-tab',
   standalone: true,
   imports: [
+    DateTimeFieldComponent,
     DateTimePipe,
     ModalDialogDirective,
     SubmitGuardDirective,
@@ -141,6 +144,9 @@ export class FluidBalanceTabComponent implements OnInit {
 
   submit(): void {
     if (!this.capabilities.canWrite('clinicalWrite')) return;
+    // Review of #1674: a day without its time is refused (the server would take « now »).
+    if (refuseInvalidDates(this.host.nativeElement.querySelector('#io-time')?.closest('.modal')))
+      return;
     const route = this.formRoute();
     const volume = this.formVolume();
     // QA D1279 (D1256 class): every blank required field is named and marked

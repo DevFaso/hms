@@ -34,6 +34,7 @@ import { labelledRefusalReason } from '../shared/refusal-reason';
 import { rankPeopleByName } from '../shared/person-search';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { LocalDayService } from '../shared/local-day.service';
+import { TimeFieldDirective } from '../shared/forms/time-field.directive';
 /** QA D984: the label each refused field is reported under. */
 const APPOINTMENT_FIELD_LABELS: Readonly<Record<string, string>> = {
   appointmentDate: 'APPOINTMENTS.DATE',
@@ -56,6 +57,7 @@ interface DeptOption {
   selector: 'app-appointment-form',
   standalone: true,
   imports: [
+    TimeFieldDirective,
     DateFieldDirective,
     PersonNamePipe,
     PatientSublinePipe,

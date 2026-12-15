@@ -14,6 +14,7 @@ import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { localDateString } from '../shared/date-utils';
 import { crossMidnight } from '../testing/local-day-clock';
+import { enterTime } from '../testing/date-time-entry';
 import {
   EXPECTED_PICKER_SUBLINES,
   renderPickerSublines,
@@ -281,6 +282,28 @@ describe('AppointmentFormComponent — prefill from the prenatal calendar', () =
     );
     component.submit();
     expect(component.form.recallId).toBe('11111111-2222-3333-4444-555555555555');
+  });
+
+  it('QA R101-06: the start time typed in the 24-hour field goes out exactly as the native time input sent it', async () => {
+    const component = create({ date: inDays(5) });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const service = TestBed.inject(AppointmentService) as jasmine.SpyObj<AppointmentService>;
+    service.create.and.returnValue(of({}) as never);
+    component.form.patientId = 'p-1';
+    component.form.staffId = 's-1';
+    // A digit-only keypad: 1930 reads 19:30.
+    await enterTime(fixture, 'start', '1930');
+    expect(component.form.startTime).toBe('19:30');
+    component.submit();
+    const viaField = { ...service.create.calls.mostRecent().args[0], bookingRequestId: '' };
+    // The same booking with the model set as the native input set it: the same bytes.
+    component.form.startTime = '19:30';
+    component.submit();
+    const viaModel = { ...service.create.calls.mostRecent().args[0], bookingRequestId: '' };
+    expect(viaField.startTime).toBe('19:30');
+    expect(viaField).toEqual(viaModel);
   });
 
   it('X2: double submit sends once and a retry retains the request identity', () => {

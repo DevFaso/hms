@@ -7,6 +7,7 @@ import {
   inject,
   signal,
   ChangeDetectionStrategy,
+  ElementRef,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
@@ -53,11 +54,14 @@ import { AuditDescriptionService } from '../../audit-logs/audit-description.serv
 import { toLocalInputValue, toServerDateTime } from '../../shared/date-utils';
 import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
 import { KeyLabelPipe } from '../../shared/pipes/key-label.pipe';
+import { DateTimeFieldComponent } from '../../shared/forms/date-time-field.component';
+import { refuseInvalidDates } from '../../shared/forms/date-submit-guard';
 
 @Component({
   selector: 'app-super-admin-audit-search',
   standalone: true,
   imports: [
+    DateTimeFieldComponent,
     DateTimePipe,
     KeyLabelPipe,
     ServerTimePipe,
@@ -74,6 +78,7 @@ import { KeyLabelPipe } from '../../shared/pipes/key-label.pipe';
   styleUrl: './audit-search.scss',
 })
 export class SuperAdminAuditSearchComponent implements OnInit {
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly service = inject(AuditSearchService);
   private readonly destroyRef = inject(DestroyRef);
   private searchRequest = 0;
@@ -224,7 +229,13 @@ export class SuperAdminAuditSearchComponent implements OnInit {
     this.runSearch();
   }
 
+  /** Review of #1674: no search, page or export while a date-time on screen is one the fields refuse. */
+  private datesRefused(): boolean {
+    return refuseInvalidDates(this.host.nativeElement);
+  }
+
   applyFilters(): void {
+    if (this.datesRefused()) return;
     this.pageNumber.set(0);
     this.runSearch();
   }
@@ -245,6 +256,7 @@ export class SuperAdminAuditSearchComponent implements OnInit {
   }
 
   goToPrev(): void {
+    if (this.datesRefused()) return;
     if (this.hasPrev()) {
       this.pageNumber.update((n) => n - 1);
       this.runSearch();
@@ -252,10 +264,17 @@ export class SuperAdminAuditSearchComponent implements OnInit {
   }
 
   goToNext(): void {
+    if (this.datesRefused()) return;
     if (this.hasNext()) {
       this.pageNumber.update((n) => n + 1);
       this.runSearch();
     }
+  }
+
+  /** The failed-search Retry: it reads the filters on screen, so a refused date-time holds it. */
+  retrySearch(): void {
+    if (this.datesRefused()) return;
+    this.runSearch();
   }
 
   runSearch(): void {
@@ -316,11 +335,13 @@ export class SuperAdminAuditSearchComponent implements OnInit {
   }
 
   applyAggregatedFilters(): void {
+    if (this.datesRefused()) return;
     this.aggregatedPageNumber.set(0);
     this.runAggregatedSearch();
   }
 
   goToAggregatedPrev(): void {
+    if (this.datesRefused()) return;
     if (this.aggregatedHasPrev()) {
       this.aggregatedPageNumber.update((n) => n - 1);
       this.runAggregatedSearch();
@@ -328,10 +349,17 @@ export class SuperAdminAuditSearchComponent implements OnInit {
   }
 
   goToAggregatedNext(): void {
+    if (this.datesRefused()) return;
     if (this.aggregatedHasNext()) {
       this.aggregatedPageNumber.update((n) => n + 1);
       this.runAggregatedSearch();
     }
+  }
+
+  /** The aggregated tab's Retry: it reads the filters on screen, so a refused date-time holds it. */
+  retryAggregatedSearch(): void {
+    if (this.datesRefused()) return;
+    this.runAggregatedSearch();
   }
 
   runAggregatedSearch(): void {
@@ -372,7 +400,7 @@ export class SuperAdminAuditSearchComponent implements OnInit {
   }
 
   exportCsv(): void {
-    if (this.exporting()) return;
+    if (this.exporting() || this.datesRefused()) return;
     this.exporting.set(true);
     this.exportError.set(null);
     this.service

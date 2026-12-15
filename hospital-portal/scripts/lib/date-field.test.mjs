@@ -23,9 +23,13 @@ const NATIVE_ALLOWED = new Map([]);
 
 const NATIVE = /\btype\s*=\s*["']date["']/;
 const FIELD = /\bappDateField\b/;
+/** A date field of a template for the region and loader scans: the date field, or the date-and-time pair that holds one (QA R101-06). */
+const isDateField = (name, attrs) =>
+  (name === 'input' && FIELD.test(attrs)) || name === 'app-date-time-field';
 
 /** A `.ts` file without its block comments (docs quote the markup); an `.html` is returned whole. */
 function stripComments(text, file) {
+  text = text.replace(/\r\n?/g, '\n');
   return file.endsWith('.ts')
     ? text.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
     : text;
@@ -102,8 +106,11 @@ test('every component that uses appDateField imports DateFieldDirective', () => 
 // here with why no button can commit it. A new filter bar with a button gets
 // `data-date-guard-region` on the element that wraps its fields and its button.
 // r101 follow-up: the tag name is matched whole: `<form-row>` and `<dialog-content>` are not regions.
+// QA R101-06 review: a shared dialog component (its template wraps the projected content in
+// appModalDialog) is a dialog region at every use; DIALOG_COMPONENTS is checked against its template below.
+const DIALOG_COMPONENTS = ['app-reason-dialog'];
 const REGION =
-  /^<(?:form|dialog)(?=[\s/>])|\brole\s*=\s*"(?:dialog|alertdialog)"|\baria-modal\s*=\s*"true"|\bclass\s*=\s*"[^"]*(?<![\w-])modal(?![\w-])[^"]*"|\bappModalDialog\b|\bappDialogA11y\b|\bappDialogFocus\b|\bdata-submit-scope\b|\bdata-date-guard-region\b/;
+  /^<(?:form|dialog|app-reason-dialog)(?=[\s/>])|\brole\s*=\s*"(?:dialog|alertdialog)"|\baria-modal\s*=\s*"true"|\bclass\s*=\s*"[^"]*(?<![\w-])modal(?![\w-])[^"]*"|\bappModalDialog\b|\bappDialogA11y\b|\bappDialogFocus\b|\bdata-submit-scope\b|\bdata-date-guard-region\b/;
 
 const VOID_TAGS = new Set(['input', 'br', 'hr', 'img', 'meta', 'link', 'col', 'source', 'wbr']);
 
@@ -142,7 +149,7 @@ export function dateFieldsOutsideRegion(text) {
       if (at >= 0) stack.length = at;
       continue;
     }
-    if (name === 'input' && FIELD.test(attrs) && !stack.some((s) => REGION.test(s.tag))) {
+    if (isDateField(name, attrs) && !stack.some((s) => REGION.test(s.tag))) {
       found.push(text.slice(0, m.index).split('\n').length);
     }
     if (!VOID_TAGS.has(name) && !/\/\s*$/.test(attrs)) stack.push({ name, tag });
@@ -165,6 +172,16 @@ test('the scan tells a date field inside a guard region from one outside', () =>
     0,
   );
   assert.equal(dateFieldsOutsideRegion(`<div class="modal-body">${field}</div>`).length, 1);
+  // QA R101-06: the date-and-time pair is a date field for the scan.
+  assert.equal(
+    dateFieldsOutsideRegion('<div class="filters"><app-date-time-field [(ngModel)]="x" /></div>')
+      .length,
+    1,
+  );
+  assert.equal(
+    dateFieldsOutsideRegion('<form><app-date-time-field [(ngModel)]="x" /></form>').length,
+    0,
+  );
   // A region that closed before the field does not hold it.
   assert.equal(dateFieldsOutsideRegion(`<form><br /></form><div>${field}</div>`).length, 1);
   // r101 follow-up: a custom element whose name only starts like one is no region.
@@ -177,7 +194,9 @@ test('the scan tells a date field inside a guard region from one outside', () =>
 test('every date field is in a region the submit guard holds, or is a listed self-loading filter', () => {
   const counts = new Map();
   for (const s of sources()) {
-    if (s.rel.endsWith('date-field.directive.ts')) continue;
+    // The building blocks themselves: a field they draw is held by the region of the page that hosts them.
+    if (s.rel.endsWith('date-field.directive.ts') || s.rel.endsWith('date-time-field.component.ts'))
+      continue;
     const lines = dateFieldsOutsideRegion(s.text);
     if (lines.length > 0) counts.set(s.rel, lines);
   }
@@ -254,8 +273,9 @@ function calledMethods(handler) {
   return [...handler.matchAll(/(?<![.\w$])([a-zA-Z_]\w*)\s*\(/g)].map((m) => m[1]);
 }
 
-/** The body of a component method, or '' when the source has none of that name. */
+/** The body of a component method, or '' when the source has none of that name. Line endings are read as LF (a CRLF checkout must not run a body on to the end of the file). */
 function methodBody(source, method) {
+  source = source.replace(/\r\n?/g, '\n');
   const start = source.search(new RegExp(`^  (?:\\w+ )*${method}\\([^)]*\\)[^{\\n]*\\{`, 'm'));
   if (start < 0) return '';
   const end = source.indexOf('\n  }\n', start);
@@ -280,6 +300,25 @@ export function readsData(source, method, depth = 3) {
   return selfCallsOf(source, method).some((inner) => readsData(source, inner, depth - 1));
 }
 
+/**
+ * The data-reading methods a component method reaches (itself or through what it calls, three
+ * levels down): the methods whose body subscribes. Two handlers that reach the same one read the
+ * same data, whatever their own names (Apply through `loadSummaries`, Refresh through
+ * `reloadAfterChange`, both into `readSummaries`).
+ */
+export function readTargets(source, method, depth = 3, seen = new Set()) {
+  const out = new Set();
+  if (depth < 0 || seen.has(method)) return out;
+  seen.add(method);
+  // A method that subscribes itself is the read (a save, a delete, a list): what its callbacks
+  // reload afterwards is an after-change re-read, not what this button asks for.
+  if (/\.subscribe\(/.test(methodBody(source, method))) return out.add(method);
+  for (const inner of selfCallsOf(source, method)) {
+    for (const t of readTargets(source, inner, depth - 1, seen)) out.add(t);
+  }
+  return out;
+}
+
 export function loaderChecksDates(source, method) {
   if (/\brefuseInvalidDates\(/.test(methodBody(source, method))) return true;
   return selfCallsOf(source, method).some((inner) =>
@@ -287,11 +326,33 @@ export function loaderChecksDates(source, method) {
   );
 }
 
-/** Every date field and button of a template with the region (by index) that holds it, or null. */
+/** The bodies of a method and of what it calls on itself, three levels down ('' when the source has none of it). */
+function pathText(source, method, depth = 3, seen = new Set()) {
+  if (depth < 0 || seen.has(method)) return '';
+  seen.add(method);
+  const body = methodBody(source, method);
+  if (!body) return '';
+  return [
+    body,
+    ...selfCallsOf(source, method).map((m) => pathText(source, m, depth - 1, seen)),
+  ].join('\n');
+}
+
+/** `readTargets` with a fresh visited set per call. */
+function targetsOf(source, method) {
+  return readTargets(source, method, 3, new Set());
+}
+
+/** A region that is a dialog: while it is open, a button outside it is behind its overlay and cannot be clicked. */
+const DIALOG =
+  /^<(?:dialog|app-reason-dialog)(?=[\s/>])|\brole\s*=\s*"(?:dialog|alertdialog)"|\baria-modal\s*=\s*"true"|\bclass\s*=\s*"[^"]*(?<![\w-])modal(?![\w-])[^"]*"|\bappModalDialog\b|\bappDialogA11y\b|\bappDialogFocus\b/;
+
+/** Every date field and button of a template with the region (by index) that holds it, or null, and whether that region is a dialog. */
 function regionsOf(text) {
   const stack = [];
   const fields = [];
   const buttons = [];
+  const dialogs = new Set();
   let regions = 0;
   for (const m of text.matchAll(/<(\/?)([a-zA-Z][\w-]*)((?:"[^"]*"|'[^']*'|[^>"'])*)>/g)) {
     const [tag, closing, name, attrs] = m;
@@ -301,20 +362,25 @@ function regionsOf(text) {
       continue;
     }
     const region = stack.findLast((s) => s.region !== null)?.region ?? null;
-    if (name === 'input' && FIELD.test(attrs)) {
+    if (isDateField(name, attrs)) {
       const handlers = [...attrs.matchAll(/\((?:ngModelChange|change)\)="([^"]*)"/g)].map(
         (h) => h[1],
       );
-      fields.push({ region, handlers });
+      const models = [...attrs.matchAll(/\[\(?ngModel\)?\]="([^"]+)"/g)].map((b) =>
+        b[1].trim().replace(/\(\)$/, ''),
+      );
+      fields.push({ region, handlers, models });
     } else if (name === 'button' && !/\bdata-date-guard\s*=/.test(attrs)) {
       const click = /\(click\)="([^"]*)"/.exec(attrs);
       if (click) buttons.push({ region, handler: click[1] });
     }
     if (!VOID_TAGS.has(name) && !/\/\s*$/.test(attrs)) {
-      stack.push({ name, region: REGION.test(tag) ? regions++ : null });
+      const region = REGION.test(tag) ? regions++ : null;
+      if (region !== null && DIALOG.test(tag)) dialogs.add(region);
+      stack.push({ name, region });
     }
   }
-  return { fields, buttons };
+  return { fields, buttons, dialogs };
 }
 
 /**
@@ -323,9 +389,12 @@ function regionsOf(text) {
  * calls too: `[{ method, handler }]`. Empty when every reload of the fields goes through the region.
  */
 export function loadersReachableOutsideRegion(text, source = '') {
-  const { fields, buttons } = regionsOf(text);
+  const { fields, buttons, dialogs } = regionsOf(text);
   const found = [];
   for (const field of fields) {
+    // A field in a dialog: the page's buttons behind the overlay cannot be clicked while a
+    // draft is on screen; only the dialog's own buttons commit or dismiss it (the guard holds them).
+    if (field.region !== null && dialogs.has(field.region)) continue;
     const loaders = new Set();
     for (const handler of field.handlers) for (const m of calledMethods(handler)) loaders.add(m);
     if (field.region !== null) {
@@ -334,10 +403,25 @@ export function loadersReachableOutsideRegion(text, source = '') {
       }
     }
     for (const m of [...loaders]) for (const inner of selfCallsOf(source, m)) loaders.add(inner);
+    // What the field's loaders read, by the method that subscribes: a button whose own path reads
+    // the same data is a loader of the field too, whatever its handler is called.
+    const targets = new Set();
+    for (const m of loaders) for (const t of targetsOf(source, m)) targets.add(t);
+    // A button counts when its path reads the field's model: a save another button shares (an
+    // update that reads no date of this field) is not a loader of it. Unknown code: counted.
+    const readsModel = (m) => {
+      const text = pathText(source, m);
+      if (!text || field.models.length === 0) return true;
+      return field.models.some((model) =>
+        new RegExp(`\\b${model.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(text),
+      );
+    };
+    const reaches = (m) =>
+      (loaders.has(m) || [...targetsOf(source, m)].some((t) => targets.has(t))) && readsModel(m);
     // A field in no region is held by no button: every button of the page stands outside.
     for (const b of buttons.filter((x) => field.region === null || x.region !== field.region)) {
       for (const m of calledMethods(b.handler)) {
-        if (loaders.has(m) && !found.some((f) => f.method === m && f.handler === b.handler)) {
+        if (reaches(m) && !found.some((f) => f.method === m && f.handler === b.handler)) {
           found.push({ method: m, handler: b.handler });
         }
       }
@@ -362,6 +446,44 @@ test('the scan finds a loader of the fields that a button outside their region r
   assert.deepEqual(
     loadersReachableOutsideRegion(
       `${region}<button data-date-guard="allow" (click)="load()">X</button>`,
+    ),
+    [],
+  );
+  // A field in a dialog region: the page's buttons behind it are not reachable, nothing is reported.
+  const dialog = `<div class="modal" appModalDialog>${field}<button (click)="save()">OK</button></div>`;
+  assert.deepEqual(
+    loadersReachableOutsideRegion(
+      `<button (click)="load()">R</button>${dialog}`,
+      '  save(): void {\n    this.api.save().subscribe(() => this.load());\n  }\n  load(): void {\n    this.api.list().subscribe();\n  }\n',
+    ),
+    [],
+  );
+  // A save another button shares, reading no date of the field: not a loader of it.
+  const saves = [
+    '  schedule(): void {',
+    '    this.update({ at: this.scheduledAt });',
+    '  }',
+    '',
+    '  complete(): void {',
+    "    this.update({ status: 'DONE' });",
+    '  }',
+    '',
+    '  update(payload: object): void {',
+    '    this.api.update(payload).subscribe();',
+    '  }',
+    '',
+  ].join('\n');
+  assert.deepEqual(
+    loadersReachableOutsideRegion(
+      '<button (click)="complete()">Done</button><div data-submit-scope><app-date-time-field [(ngModel)]="scheduledAt" /><button (click)="schedule()">OK</button></div>',
+      saves,
+    ),
+    [],
+  );
+  // A field inside a shared dialog component is held by that dialog.
+  assert.deepEqual(
+    loadersReachableOutsideRegion(
+      `<button (click)="load()">R</button><app-reason-dialog (confirmed)="save()">${field}</app-reason-dialog>`,
     ),
     [],
   );
@@ -403,11 +525,29 @@ test('the guard is credited per path: a Refresh pointed at an unchecked reload i
     '    this.loadSummaries();',
     '  }',
     '',
+    '  readSummaries(): void {',
+    '    this.api.list(this.d).subscribe();',
+    '  }',
+    '',
   ].join('\n');
   assert.equal(loaderChecksDates(source, 'loadSummaries'), true);
   assert.equal(loaderChecksDates(source, 'refresh'), true);
   assert.equal(loaderChecksDates(source, 'reloadAfterChange'), false);
   assert.equal(loaderChecksDates(source, 'missing'), false);
+  // A CRLF checkout: each method still ends where it ends, a later method's check credits nobody else.
+  const crlf = source.replaceAll('\n', '\r\n');
+  assert.equal(loaderChecksDates(crlf, 'loadSummaries'), true);
+  assert.equal(loaderChecksDates(crlf, 'reloadAfterChange'), false);
+  assert.equal(
+    readsData(
+      crlf.replace(
+        '    this.readSummaries();\r\n  }\r\n\r\n  refresh',
+        '    this.api.x().subscribe();\r\n  }\r\n\r\n  refresh',
+      ),
+      'reloadAfterChange',
+    ),
+    true,
+  );
   // A method the field's handler calls that reads nothing (clearing filters) is not a loader.
   const desk = [
     '  onDateChange(): void {',
@@ -431,13 +571,63 @@ test('the guard is credited per path: a Refresh pointed at an unchecked reload i
   assert.equal(readsData(desk, 'loadAll'), true);
   assert.equal(readsData(desk, 'onDateChange'), true);
   assert.equal(readsData(desk, 'clearFilters'), false);
+  // Apply and Refresh under different names, into the same read: Refresh is found by what it
+  // reads, and reported as unguarded while Apply stays guarded.
+  const shared = [
+    '  loadSummaries(): void {',
+    '    if (refuseInvalidDates(this.host.nativeElement)) return;',
+    '    this.readSummaries();',
+    '  }',
+    '',
+    '  reloadAfterChange(): void {',
+    '    this.readSummaries();',
+    '  }',
+    '',
+    '  readSummaries(): void {',
+    '    this.api.list(this.from).subscribe();',
+    '  }',
+    '',
+    '  openForm(): void {',
+    '    this.open.set(true);',
+    '  }',
+    '',
+  ].join('\n');
+  assert.deepEqual([...readTargets(shared, 'reloadAfterChange')], ['readSummaries']);
+  // A save that re-reads the list in its callback is the save, not a read of the fields.
+  const saving = `${shared}  submit(): void {\n    this.api.save().subscribe(() => this.reloadAfterChange());\n  }\n`;
+  assert.deepEqual([...readTargets(saving, 'submit')], ['submit']);
+  assert.deepEqual(
+    loadersReachableOutsideRegion(
+      '<button (click)="submit()">S</button><div data-date-guard-region><input appDateField [(ngModel)]="from" /><button (click)="loadSummaries()">A</button></div>',
+      saving,
+    ),
+    [],
+  );
+  const page =
+    '<header><button (click)="reloadAfterChange()">R</button><button (click)="openForm()">O</button></header>' +
+    '<div data-date-guard-region><input appDateField [(ngModel)]="from" /><button (click)="loadSummaries()">Appliquer</button></div>';
+  const reported = loadersReachableOutsideRegion(page, shared);
+  assert.deepEqual(reported, [{ method: 'reloadAfterChange', handler: 'reloadAfterChange()' }]);
+  assert.deepEqual(
+    reported.filter((p) => readsData(shared, p.method) && !loaderChecksDates(shared, p.method)),
+    [{ method: 'reloadAfterChange', handler: 'reloadAfterChange()' }],
+  );
+  assert.equal(loaderChecksDates(shared, 'loadSummaries'), true);
   // Guarded Apply in the region, the header's Refresh pointed at the unchecked reload: the
   // unchecked path is reported although the component checks elsewhere.
   const viaField = '<input appDateField [ngModel]="d" (ngModelChange)="loadSummaries()" />';
   const header = '<header><button (click)="reloadAfterChange()">R</button></header>';
   const checked = '<button (click)="loadSummaries()">Appliquer</button>';
   const paths = loadersReachableOutsideRegion(`${header}${viaField}${checked}`, source);
-  assert.deepEqual(paths, [{ method: 'loadSummaries', handler: 'loadSummaries()' }]);
+  // Both reach the field's read (readSummaries reads `d`); only Refresh's path skips the check.
+  assert.deepEqual(paths, [
+    { method: 'reloadAfterChange', handler: 'reloadAfterChange()' },
+    { method: 'loadSummaries', handler: 'loadSummaries()' },
+  ]);
+  assert.deepEqual(
+    paths.filter((p) => !loaderChecksDates(source, p.method)),
+    [{ method: 'reloadAfterChange', handler: 'reloadAfterChange()' }],
+  );
   const broken = '<input appDateField [ngModel]="d" (ngModelChange)="reloadAfterChange()" />';
   const unchecked = loadersReachableOutsideRegion(`${header}${broken}`, source).filter(
     (p) => !loaderChecksDates(source, p.method),
@@ -446,41 +636,34 @@ test('the guard is credited per path: a Refresh pointed at an unchecked reload i
 });
 
 /**
- * `file` → why its outside-region loader may still skip the check. Each is a filter bar or pager
- * whose other buttons (a status, a page) reload beside the date fields with the last accepted
- * date while a refused draft is on screen: the same class, left for a follow-up PR (r101 follow-up
- * #2); an entry is removed once its loader checks the fields. No Refresh or Retry is listed here.
- * (A page whose filter buttons only set a signal that something else reads is not seen by this
- * scan: `readsData` follows `this.x()` calls to a `subscribe`, three levels down.)
+ * `file` → the handlers that may skip the check, each with why: the scan sees them reach a read the
+ * date fields' loader also reaches (through a shared subscribe), but they read nothing a date field
+ * filters. A handler that does read a field's date is never listed: its loader checks the fields.
  */
 const UNCHECKED_LOADER_ALLOWED = new Map([
-  ['admin-assignments/admin-assignments.html', 'pager buttons beside the filters'],
-  ['admissions/admissions.html', "the list's own reload button beside its filters"],
-  ['billing/billing.html', 'pager buttons beside the invoice filters'],
-  ['billing/payer-shares/payer-shares-list.component.html', 'a reload button beside the filters'],
-  ['encounters/encounters.html', 'a reload button beside the filters'],
-  ['maternity/birth-plan-tab.html', 'a reload button beside the filters'],
-  ['maternity/ultrasound-tab.html', 'a reload button beside the filters'],
-  ['medication-history/medication-history.html', 'a reload button beside the filters'],
-  ['on-call/on-call.html', 'a reload button beside the filters'],
-  ['panel/panel.html', 'a reload button beside the filters'],
-  ['pharmacy/stock-routing.html', 'a check button beside the date field'],
   [
-    'reception/recalls-panel/recalls-panel.component.html',
-    'status filter buttons beside the fields',
+    'super-admin/audit-search/audit-search.html',
+    [
+      ['applySaved', 'selectTab'],
+      'applySaved reads the saved search it has just written into the fields, never a draft; selectTab loads the aggregated tab on its first visit only, before its fields can hold one',
+    ],
   ],
   [
-    'reception/waitlist-panel/waitlist-panel.component.html',
-    'status filter buttons beside the fields',
+    'slot-admin/slot-admin.html',
+    [
+      ['setSection'],
+      'a tab re-renders its section (the draft goes with it); the slots read itself, searchSlots, checks the filter bar',
+    ],
   ],
-  ['slot-admin/slot-admin.html', 'a search button beside the fields'],
-  ['treatment-plans/treatment-plans.html', 'a reload button beside the filters'],
 ]);
 
 test("a loader a button outside the date fields' region reaches checks the visible fields itself", () => {
   const all = sources();
   const bad = [];
-  for (const s of all.filter((x) => x.file.endsWith('.html') && FIELD.test(x.text))) {
+  for (const s of all.filter(
+    (x) =>
+      x.file.endsWith('.html') && (FIELD.test(x.text) || /<app-date-time-field\b/.test(x.text)),
+  )) {
     const owner = all.find(
       (t) =>
         t.file.endsWith('.ts') &&
@@ -491,14 +674,16 @@ test("a loader a button outside the date fields' region reaches checks the visib
     const unchecked = loadersReachableOutsideRegion(s.text, source).filter(
       (r) => readsData(source, r.method) && !loaderChecksDates(source, r.method),
     );
-    if (UNCHECKED_LOADER_ALLOWED.has(s.rel)) {
-      if (unchecked.length === 0)
-        bad.push(`${s.rel}: listed, but its loaders check the fields now`);
-      continue;
+    const allowed = new Set(UNCHECKED_LOADER_ALLOWED.get(s.rel)?.[0] ?? []);
+    const methods = new Set(unchecked.map((r) => r.method));
+    for (const m of allowed) {
+      if (!methods.has(m))
+        bad.push(`${s.rel}: ${m}() listed, but it checks the fields now (or is gone)`);
     }
-    if (unchecked.length > 0) {
+    const left = unchecked.filter((r) => !allowed.has(r.method));
+    if (left.length > 0) {
       bad.push(
-        `${s.rel}: ${unchecked.map((r) => `${r.method}() via (click)="${r.handler}"`).join(', ')}`,
+        `${s.rel}: ${left.map((r) => `${r.method}() via (click)="${r.handler}"`).join(', ')}`,
       );
     }
   }
@@ -542,15 +727,19 @@ export function fieldInitializers(source, member) {
 /** The bounds of a template's date fields set from a field that read the clock once: `[{ line, member }]`. */
 export function clockBoundsReadOnce(html, source) {
   const found = [];
+  const models = new Set(
+    [...html.matchAll(/\[\(?ngModel\)?\]="([A-Za-z_]\w*)"/g)].map((m) => m[1]),
+  );
   for (const t of inputTags(html).filter((x) => FIELD.test(x.tag))) {
     for (const b of t.tag.matchAll(BOUND)) {
       const member = boundMember(b[1]);
       if (!member) continue;
-      // `freshToday()` seeds a value the reader then edits (a period's start); it is not a bound read once.
-      const inits = fieldInitializers(source, member).map((init) =>
-        init.replace(/\bfreshToday\(\)/g, ''),
-      );
-      if (inits.some((init) => CLOCK_READ.test(init))) found.push({ line: t.line, member });
+      // A value the reader edits (the model of one of the template's date fields: a period's start
+      // bound as the end's floor) is a value, not a bound read once, however it was seeded.
+      if (models.has(member)) continue;
+      if (fieldInitializers(source, member).some((init) => CLOCK_READ.test(init))) {
+        found.push({ line: t.line, member });
+      }
     }
   }
   return found;
@@ -612,13 +801,16 @@ test('the scan tells a bound read from the clock once from a live one', () => {
     ),
     [{ line: 1, member: 'today' }],
   );
-  // A period's start the reader edits, seeded from the clock as the page opens, is a value, not a bound read once.
+  // A period's start the reader edits (a field's model), seeded from the clock as the page opens,
+  // is a value, not a bound read once; a limit seeded the same way is read once and is found.
+  const pair =
+    '<input appDateField [(ngModel)]="from" [max]="to" /><input appDateField [(ngModel)]="to" [min]="from" [max]="maxDate" />';
   assert.deepEqual(
     clockBoundsReadOnce(
-      '<input appDateField [min]="from" />',
-      '  from = shiftDay(this.clock.freshToday(), -29);\n',
+      pair,
+      '  from = shiftDay(this.clock.freshToday(), -29);\n  to = this.clock.today();\n  readonly maxDate = this.clock.freshToday();\n',
     ),
-    [],
+    [{ line: 1, member: 'maxDate' }],
   );
 });
 
@@ -659,4 +851,20 @@ test('no date field bound (min, max, emptyDefault) is a field that read the cloc
     [],
     'bind a getter that reads LocalDayService.today() (shared/local-day.service.ts), so the default and the limits follow the calendar past midnight',
   );
+});
+
+test('a listed dialog component wraps its projected content in a modal', () => {
+  const all = sources();
+  for (const selector of DIALOG_COMPONENTS) {
+    const owner = all.find(
+      (s) => s.file.endsWith('.ts') && s.text.includes(`selector: '${selector}'`),
+    );
+    assert.ok(owner, `${selector}: no component`);
+    const template = /template:\s*`([\s\S]*?)`/.exec(owner.text)?.[1] ?? '';
+    assert.match(
+      template,
+      /appModalDialog[\s\S]*<ng-content/,
+      `${selector}: no appModalDialog around <ng-content>`,
+    );
+  }
 });

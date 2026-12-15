@@ -31,7 +31,6 @@ import { refuseFields } from '../../shared/forms/invalid-fields';
 import { containsCardNumber } from '../../shared/mobile-money-operator';
 import { newPaymentRequestKey } from '../../shared/payment-request-key';
 import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive';
-import { localDateString } from '../../shared/date-utils';
 import { ClaimsNavComponent } from './claims-nav.component';
 import { wholeFrancs } from './claim-batch-detail.component';
 
@@ -118,9 +117,9 @@ export class InsurerPaymentsComponent {
   readonly target = signal<InsurerPayment | null>(null);
   readonly payerId = signal('');
   readonly amount = signal('');
-  readonly receivedDate = signal(localDateString());
-  /** QA D4850: a payment is never received in the future (the server also refuses one before the sending). */
   private readonly clock = inject(LocalDayService);
+  readonly receivedDate = signal(this.clock.freshToday());
+  /** QA D4850: a payment is never received in the future (the server also refuses one before the sending). */
   get today(): string {
     return this.clock.today();
   }
@@ -198,7 +197,7 @@ export class InsurerPaymentsComponent {
     this.reference.set('');
     this.note.set('');
     this.method.set('BANK_TRANSFER');
-    this.receivedDate.set(localDateString());
+    this.receivedDate.set(this.clock.freshToday());
     this.openLines.set([]);
     this.allocation.set({});
     this.requestKey = newPaymentRequestKey();

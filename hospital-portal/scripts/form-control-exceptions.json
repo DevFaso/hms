@@ -298,26 +298,6 @@
     "evidence": [".filter-card .filter-field input,\n.filter-card .filter-field select"],
     "control": "select"
   },
-  "src/app/super-admin/audit-search/audit-search.html::input::f58072d182ad69a7f27f::0": {
-    "reason": "Existing module-specific control styling sets padding via .filter-card .filter-field input,\n.filter-card .filter-field select. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [".filter-card .filter-field input,\n.filter-card .filter-field select"],
-    "control": "input"
-  },
-  "src/app/super-admin/audit-search/audit-search.html::input::b75f83b8d3884e9a6e53::0": {
-    "reason": "Existing module-specific control styling sets padding via .filter-card .filter-field input,\n.filter-card .filter-field select. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [".filter-card .filter-field input,\n.filter-card .filter-field select"],
-    "control": "input"
-  },
-  "src/app/super-admin/audit-search/audit-search.html::input::f58072d182ad69a7f27f::1": {
-    "reason": "Existing module-specific control styling sets padding via .filter-card .filter-field input,\n.filter-card .filter-field select. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [".filter-card .filter-field input,\n.filter-card .filter-field select"],
-    "control": "input"
-  },
-  "src/app/super-admin/audit-search/audit-search.html::input::b75f83b8d3884e9a6e53::1": {
-    "reason": "Existing module-specific control styling sets padding via .filter-card .filter-field input,\n.filter-card .filter-field select. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [".filter-card .filter-field input,\n.filter-card .filter-field select"],
-    "control": "input"
-  },
   "src/app/super-admin/data-residency/data-residency.html::select::11a8930982c4d3efb877::0": {
     "reason": "Existing module-specific control styling sets padding via .grid label input,\n.grid label select,\n.grid label textarea. Preserve that styled layout instead of adding a second form-control skin.",
     "evidence": [".grid label input,\n.grid label select,\n.grid label textarea"],

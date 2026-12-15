@@ -666,3 +666,108 @@ describe('D4021 rendered recovery dialog hand-off', () => {
     expect(host.querySelector('[role="dialog"]')).toBeNull();
   });
 });
+
+/** r101 follow-up (date-guarded loaders): a page, a filter or Retry never reads while a date field shows a day it refuses. */
+describe('AdminAssignmentsComponent — date-guarded loaders', () => {
+  it('a page asked for while the form shows a refused start date reads nothing; a re-read after a change still does', () => {
+    const service = jasmine.createSpyObj<AssignmentAdminService>('AssignmentAdminService', [
+      'list',
+    ]);
+    service.list.and.returnValue(
+      of({ content: [], totalElements: 0, totalPages: 0, number: 0 }) as never,
+    );
+    TestBed.configureTestingModule({
+      imports: [AdminAssignmentsComponent, TranslateModule.forRoot()],
+      providers: [
+        { provide: AuthService, useValue: { getUserProfile: () => null, getUserId: () => null } },
+        { provide: AssignmentAdminService, useValue: service },
+        { provide: HospitalService, useValue: { list: () => of([]) } },
+        { provide: RoleService, useValue: { list: () => of([]) } },
+        {
+          provide: RoleContextService,
+          useValue: {
+            isSuperAdmin: () => true,
+            hasAnyActiveRole: () => true,
+            activeHospitalId: 'hosp-a',
+          },
+        },
+        {
+          provide: ToastService,
+          useValue: jasmine.createSpyObj('ToastService', ['success', 'error']),
+        },
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { queryParamMap: convertToParamMap({}) } },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(AdminAssignmentsComponent);
+    fixture.detectChanges();
+    const c = fixture.componentInstance;
+    c.openCreate();
+    fixture.detectChanges();
+    const input = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+      '[role="dialog"] input[data-date-field]',
+    )!;
+    const type = (input: HTMLInputElement, text: string) => {
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    type(input, '31/02/2026');
+    const before = service.list.calls.count();
+    c.load(0);
+    expect(service.list.calls.count()).toBe(before);
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    // A save's re-read is unchecked: the list it re-reads was never loaded for the draft.
+    c.reloadAfterChange(0);
+    expect(service.list.calls.count()).toBe(before + 1);
+    type(input, '01/02/2026');
+    c.load(0);
+    expect(service.list.calls.count()).toBe(before + 2);
+  });
+
+  it('review of #1674: a re-read after a change uses the filters the list was read with, never one edited since', () => {
+    const service = jasmine.createSpyObj<AssignmentAdminService>('AssignmentAdminService', [
+      'list',
+    ]);
+    service.list.and.returnValue(
+      of({ content: [], totalElements: 0, totalPages: 0, number: 0 }) as never,
+    );
+    TestBed.configureTestingModule({
+      imports: [AdminAssignmentsComponent, TranslateModule.forRoot()],
+      providers: [
+        { provide: AuthService, useValue: { getUserProfile: () => null, getUserId: () => null } },
+        { provide: AssignmentAdminService, useValue: service },
+        { provide: HospitalService, useValue: { list: () => of([]) } },
+        { provide: RoleService, useValue: { list: () => of([]) } },
+        {
+          provide: RoleContextService,
+          useValue: {
+            isSuperAdmin: () => true,
+            hasAnyActiveRole: () => true,
+            activeHospitalId: 'hosp-a',
+          },
+        },
+        {
+          provide: ToastService,
+          useValue: jasmine.createSpyObj('ToastService', ['success', 'error']),
+        },
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { queryParamMap: convertToParamMap({}) } },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(AdminAssignmentsComponent);
+    fixture.detectChanges();
+    const c = fixture.componentInstance;
+    c.filterSearch.set('alpha');
+    c.applyFilters();
+    c.filterSearch.set('edited, never applied');
+    c.reloadAfterChange(0);
+    expect(service.list.calls.mostRecent().args[2]).toEqual(
+      jasmine.objectContaining({ search: 'alpha' }),
+    );
+  });
+});

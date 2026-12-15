@@ -34,6 +34,7 @@ import { refuseFields } from '../../shared/forms/invalid-fields';
 import { ClaimsNavComponent } from '../insurer-claims/claims-nav.component';
 
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
+import { refuseInvalidDates } from '../../shared/forms/date-submit-guard';
 /** The field id of a share's rejection reason. */
 export function payerShareReasonId(share: { id: string }): string {
   return `payer-share-list-reason-${share.id}`;
@@ -138,6 +139,8 @@ export class PayerSharesListComponent {
 
   setView(view: 'open' | 'closed'): void {
     if (this.view() === view) return;
+    // Review of #1674: refused before the tab moves, so the tab shown is the one whose rows are shown.
+    if (refuseInvalidDates(this.host?.nativeElement)) return;
     this.view.set(view);
     // Review of #1353: another tab starts from its first page.
     this.load(0);
@@ -171,7 +174,32 @@ export class PayerSharesListComponent {
     this.load(page);
   }
 
+  /**
+   * r101 follow-up (date-guarded loaders): a read the reader asks for (Refresh, Retry, a filter, a
+   * tab, a page) never happens while a date field on screen shows a day the field refuses: it
+   * would read with the last accepted one. A re-read after a change (a save, a delete) stays
+   * unchecked and re-reads what was already loaded.
+   */
   load(page = this.page()): void {
+    if (refuseInvalidDates(this.host.nativeElement)) return;
+    this.applied = {
+      payerId: this.payerId() || null,
+      planId: this.planId() || null,
+      fromDate: this.fromDate() || null,
+      toDate: this.toDate() || null,
+    };
+    this.reloadAfterChange(page);
+  }
+
+  /** Review of #1674: the filters the list was read with; a re-read after a settlement reuses them. */
+  private applied: {
+    payerId: string | null;
+    planId: string | null;
+    fromDate: string | null;
+    toDate: string | null;
+  } | null = null;
+
+  reloadAfterChange(page = this.page()): void {
     const seq = ++this.request;
     const statuses: PayerShareStatus[] =
       this.view() === 'open'
@@ -182,10 +210,12 @@ export class PayerSharesListComponent {
     this.billing
       .searchHospitalPayerShares({
         statuses,
-        payerId: this.payerId() || null,
-        planId: this.planId() || null,
-        fromDate: this.fromDate() || null,
-        toDate: this.toDate() || null,
+        ...(this.applied ?? {
+          payerId: this.payerId() || null,
+          planId: this.planId() || null,
+          fromDate: this.fromDate() || null,
+          toDate: this.toDate() || null,
+        }),
         page,
         size: PayerSharesListComponent.PAGE_SIZE,
       })
@@ -197,7 +227,7 @@ export class PayerSharesListComponent {
           // Review of #1353: the list shrank under this page (the last row of the final page was settled, or
           // another desk settled shares): read the last page that still exists.
           if (!result?.content?.length && page > 0 && pages > 0 && page >= pages) {
-            this.load(pages - 1);
+            this.reloadAfterChange(pages - 1);
             return;
           }
           this.rows.set(result?.content ?? []);
@@ -262,7 +292,7 @@ export class PayerSharesListComponent {
           this.toast.success(
             this.translate.instant('R70_MONEY.SHARES.DONE.' + decision.toUpperCase()),
           );
-          this.load();
+          this.reloadAfterChange();
         },
         error: (err: unknown) => {
           this.busy.set(null);

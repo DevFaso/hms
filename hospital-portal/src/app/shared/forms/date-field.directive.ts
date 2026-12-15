@@ -1,9 +1,8 @@
 import {
+  ApplicationRef,
   Directive,
   ElementRef,
-  Injector,
   OnDestroy,
-  afterNextRender,
   forwardRef,
   inject,
   input,
@@ -21,6 +20,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { LocalDayService } from '../local-day.service';
 import { holdDateSubmitGuard } from './date-submit-guard';
 import { dateFieldProblem, parseTypedDate, showDate } from './date-text';
+import { DATE_PAIR_CHANGE } from './date-time-pair';
 
 export { dateFieldProblem, parseTypedDate, showDate };
 
@@ -78,7 +78,7 @@ export class DateFieldDirective implements ControlValueAccessor, Validator, OnDe
   private readonly host = inject<ElementRef<HTMLInputElement>>(ElementRef);
   private readonly translate = inject(TranslateService);
   private readonly clock = inject(LocalDayService);
-  private readonly injector = inject(Injector);
+  private readonly appRef = inject(ApplicationRef);
   private onChange: (value: string) => void = () => undefined;
   private onTouched: () => void = () => undefined;
   private touched = false;
@@ -240,11 +240,10 @@ export class DateFieldDirective implements ControlValueAccessor, Validator, OnDe
     this.touched = true;
     const input = this.host.nativeElement;
     // The day moved while the reader was in the field (emptied before midnight, left after it):
-    // the page is re-rendering its default and bounds; the restore waits for them, so the day
-    // taken back is never yesterday's binding (a Journal clicked right then would read it).
+    // the page re-renders its default and bounds NOW, before the day is taken back, so the day
+    // is today's and a click that follows this blur (a Journal) already reads it.
     if (this.clock.refresh() && this.emptyDefault() && input.value.trim() === '') {
-      afterNextRender(() => this.leave(), { injector: this.injector });
-      return;
+      this.appRef.tick();
     }
     this.leave();
   }
@@ -293,6 +292,11 @@ export class DateFieldDirective implements ControlValueAccessor, Validator, OnDe
   private readonly releaseGuard = holdDateSubmitGuard();
 
   constructor() {
+    // Review of #1674: the other half of a pair changed, so this half's « missing » message may
+    // come or go.
+    this.host.nativeElement.addEventListener(DATE_PAIR_CHANGE, () => {
+      if (this.touched) this.render();
+    });
     // A native (change) handler (a filter that reloads on blur) must not run for a draft that is
     // incomplete or impossible: it would reload for the last valid period. Captured at the field
     // itself, ahead of the template's own listeners.
@@ -347,7 +351,13 @@ export class DateFieldDirective implements ControlValueAccessor, Validator, OnDe
         msg.setAttribute('role', 'alert');
         input.insertAdjacentElement('afterend', msg);
       }
-      const key = error['date'] ? 'INVALID' : error['min'] ? 'TOO_EARLY' : 'TOO_LATE';
+      const key = error['missing']
+        ? 'MISSING'
+        : error['date']
+          ? 'INVALID'
+          : error['min']
+            ? 'TOO_EARLY'
+            : 'TOO_LATE';
       const bound = input.getAttribute(error['min'] ? 'min' : 'max');
       msg.textContent = this.translate.instant(`DATE_FIELD.${key}`, { date: showDate(bound) });
       input.setAttribute('aria-invalid', 'true');

@@ -52,6 +52,7 @@ import { formatDecimal } from '../../shared/i18n/app-locale';
 import { deltaPrecision, previousObservation } from '../shared/result-evolution';
 import { criticalAtEntry, CriticalEntryVerdict } from '../shared/lab-critical-entry';
 import { LabPanelValuesComponent } from '../shared/lab-panel-values.component';
+import { DateTimeFieldComponent } from '../../shared/forms/date-time-field.component';
 /**
  * D49: the order code the API sends is the order's UUID. Readers get its first
  * eight characters, enough to tell two orders apart on one screen.
@@ -95,6 +96,7 @@ export const ORDER_STATUSES_AWAITING_SPECIMEN: ReadonlySet<string> = new Set([
   selector: 'app-lab-results',
   standalone: true,
   imports: [
+    DateTimeFieldComponent,
     LabPanelValuesComponent,
     ResultEvolutionComponent,
     ResultRangeComponent,

@@ -533,10 +533,10 @@
             {{ 'SCHEDULING.START_TIME' | translate }} <span class="required">*</span>
           </label>
           <input
+            appTimeField
             required
             id="bulk-startTime"
             class="form-input"
-            type="time"
             [(ngModel)]="bulk.startTime"
           />
         </div>
@@ -546,10 +546,10 @@
             {{ 'SCHEDULING.END_TIME' | translate }} <span class="required">*</span>
           </label>
           <input
+            appTimeField
             required
             id="bulk-endTime"
             class="form-input"
-            type="time"
             aria-describedby="bulk-endTime-hint"
             [(ngModel)]="bulk.endTime"
           />
