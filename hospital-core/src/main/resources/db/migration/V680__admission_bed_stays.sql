@@ -123,13 +123,30 @@ WHERE (a.bed_id IS NOT NULL OR NULLIF(BTRIM(a.room_bed), '') IS NOT NULL)
   AND a.admission_type <> 'NEWBORN'
   AND NOT EXISTS (SELECT 1 FROM clinical.admission_bed_stays s WHERE s.admission_id = a.id);
 
+-- 2b. An open stay (never a newborn's) whose current structured bed has no open period, e.g. moved
+--     by a transfer and then directly assigned another bed: that bed is held from the end of its last
+--     recorded period (or the admission), so the bed stays linked to the stay's history.
+INSERT INTO clinical.admission_bed_stays
+    (id, hospital_id, admission_id, bed_id, bed_label, started_at, ended_at, created_at, updated_at)
+SELECT gen_random_uuid(), a.hospital_id, a.id, a.bed_id, LEFT(NULLIF(BTRIM(a.room_bed), ''), 100),
+       GREATEST(a.admission_date_time,
+                COALESCE((SELECT MAX(p.ended_at) FROM clinical.admission_bed_stays p WHERE p.admission_id = a.id),
+                         a.admission_date_time)),
+       NULL, NOW(), NOW()
+FROM public.admissions a
+WHERE a.admission_type <> 'NEWBORN'
+  AND a.bed_id IS NOT NULL
+  AND a.status IN ('PENDING', 'ACTIVE', 'ON_LEAVE', 'AWAITING_DISCHARGE')
+  AND NOT EXISTS (SELECT 1 FROM clinical.admission_bed_stays s
+                   WHERE s.admission_id = a.id AND s.ended_at IS NULL);
+
 -- 3. A cot held across the rollout: the only period a newborn's stay gets here. An open newborn
 --    stay that holds a structured cot is in that cot from now, never earlier. Its nights from the
 --    rollout on are billed; no past night is recorded.
 INSERT INTO clinical.admission_bed_stays
     (id, hospital_id, admission_id, bed_id, bed_label, started_at, ended_at, created_at, updated_at)
 SELECT gen_random_uuid(), a.hospital_id, a.id, a.bed_id, LEFT(NULLIF(BTRIM(a.room_bed), ''), 100),
-       GREATEST(a.admission_date_time, LOCALTIMESTAMP), NULL, NOW(), NOW()
+       GREATEST(a.admission_date_time, (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')), NULL, NOW(), NOW()
 FROM public.admissions a
 WHERE a.admission_type = 'NEWBORN'
   AND a.bed_id IS NOT NULL

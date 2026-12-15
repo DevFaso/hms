@@ -169,6 +169,39 @@ class AdmissionBedStayBackfillMigrationIT {
     }
 
     @Test
+    void theRolloutInstantIsUtc_whateverTheMigrationSessionZone() throws Exception {
+        try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {
+            plantAdmission(stmt, 1, "NEWBORN", "ACTIVE", bed(1), null);
+            // Stored instants are UTC (hibernate.jdbc.time_zone=UTC); a UTC-5 migration session must not
+            // date the cot five hours early and bill a night the newborn never spent there.
+            stmt.execute("SET TIME ZONE 'America/New_York'");
+            try {
+                runV680(stmt);
+            } finally {
+                stmt.execute("RESET TIME ZONE");
+            }
+            assertThat(heldSinceRollout(stmt, 1, bed(1))).isTrue();
+        }
+    }
+
+    @Test
+    void aBedAssignedDirectlyAfterATransferIsHeldFromTheEndOfTheTransferredBed() throws Exception {
+        try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {
+            // Moved into bed 2 on day 3, then directly assigned bed 3 (last edit day 4), still open.
+            plantAdmission(stmt, 1, "EMERGENCY", "ACTIVE", bed(3), null);
+            plantTransfer(stmt, 1, 1, null, bed(2), "COMPLETED", DAY_3);
+            stmt.executeUpdate("UPDATE public.admissions SET updated_at = '" + DAY_4 + "' WHERE id = '" + id(1, "aaaa") + "'");
+
+            runV680(stmt);
+            runV680(stmt);
+
+            assertThat(periods(stmt, 1)).containsExactly(
+                bed(2) + " 2026-12-12 09:00:00 -> 2026-12-13 10:00:00",
+                bed(3) + " 2026-12-13 10:00:00 -> null");
+        }
+    }
+
+    @Test
     void aSecondRunAddsNothing() throws Exception {
         try (Connection conn = newConnection(); Statement stmt = conn.createStatement()) {
             plantAdmission(stmt, 1, "EMERGENCY", "ACTIVE", bed(1), null);
@@ -250,8 +283,8 @@ class AdmissionBedStayBackfillMigrationIT {
     private static boolean heldSinceRollout(Statement stmt, int admission, String bedId) throws SQLException {
         try (ResultSet rs = stmt.executeQuery("SELECT count(*) FROM clinical.admission_bed_stays "
                 + "WHERE admission_id = '" + id(admission, "aaaa") + "' AND bed_id = '" + bedId + "' "
-                + "AND ended_at IS NULL AND started_at > LOCALTIMESTAMP - INTERVAL '10 minutes' "
-                + "AND started_at <= LOCALTIMESTAMP")) {
+                + "AND ended_at IS NULL AND started_at > (CURRENT_TIMESTAMP AT TIME ZONE 'UTC') - INTERVAL '10 minutes' "
+                + "AND started_at <= (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')")) {
             rs.next();
             return rs.getInt(1) == 1;
         }
