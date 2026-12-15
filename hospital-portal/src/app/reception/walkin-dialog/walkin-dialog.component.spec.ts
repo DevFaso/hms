@@ -47,6 +47,51 @@ describe('WalkInDialogComponent', () => {
     expect(component).toBeTruthy();
   });
 
+  it('shows the server open visit and still permits a walk-in', () => {
+    const http = TestBed.inject(HttpTestingController);
+    component.selectPatient({ id: 'patient-1' } as never);
+    http.expectOne('/reception/patients/patient-1/open-visit').flush({
+      encounterDate: '2026-12-01T09:00:00',
+      departmentName: 'Department A',
+    });
+    component.selectedStaff.set({ id: 'staff-1' } as never);
+    component.departmentId.set('department-1');
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="walkin-open-visit"]').textContent,
+    ).toContain('Department A');
+    component.submit();
+    http.expectOne('/encounters').flush({});
+  });
+
+  it('says when the visit check fails and still permits a walk-in', () => {
+    const http = TestBed.inject(HttpTestingController);
+    component.selectPatient({ id: 'patient-1' } as never);
+    http.expectOne('/reception/patients/patient-1/open-visit').flush(null, {
+      status: 503,
+      statusText: 'Unavailable',
+    });
+    component.selectedStaff.set({ id: 'staff-1' } as never);
+    component.departmentId.set('department-1');
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="walkin-open-visit-error"]'),
+    ).not.toBeNull();
+    component.submit();
+    http.expectOne('/encounters').flush({});
+  });
+
+  it('does not show an earlier response after the same patient is selected again', () => {
+    const http = TestBed.inject(HttpTestingController);
+    component.selectPatient({ id: 'patient-1' } as never);
+    const oldRequest = http.expectOne('/reception/patients/patient-1/open-visit');
+    component.selectPatient({ id: 'patient-1' } as never);
+    const currentRequest = http.expectOne('/reception/patients/patient-1/open-visit');
+    currentRequest.flush(null, { status: 204, statusText: 'No Content' });
+    oldRequest.flush({ encounterDate: '2026-12-01T09:00:00', departmentName: 'Department A' });
+    expect(component.openVisit()).toBeNull();
+  });
+
   it('describes patient search with the word-prefix hint', () => {
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('#walkin-patient-search-help')?.textContent).toContain(

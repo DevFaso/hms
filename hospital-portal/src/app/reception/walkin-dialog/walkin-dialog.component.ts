@@ -28,6 +28,8 @@ import { PatientSublinePipe } from '../../shared/patient-picker/patient-subline'
 import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive';
 import { rankPeopleByName } from '../../shared/person-search';
 import { ListEscapeDirective } from '../../shared/a11y/list-escape.directive';
+import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
+import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 type EncounterType = 'CONSULTATION' | 'FOLLOW_UP' | 'EMERGENCY' | 'OUTPATIENT' | 'INPATIENT';
 
 @Component({
@@ -42,6 +44,8 @@ type EncounterType = 'CONSULTATION' | 'FOLLOW_UP' | 'EMERGENCY' | 'OUTPATIENT' |
     FormsModule,
     TranslateModule,
     PatientSearchNoticeComponent,
+    DateTimePipe,
+    ServerTimePipe,
   ],
   templateUrl: './walkin-dialog.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -63,6 +67,11 @@ export class WalkInDialogComponent implements OnInit {
   patientQuery = signal('');
   patientResults = signal<PatientResponse[]>([]);
   selectedPatient = signal<PatientResponse | null>(null);
+  readonly openVisit = signal<{ encounterDate: string; departmentName: string | null } | null>(
+    null,
+  );
+  readonly openVisitCheckFailed = signal(false);
+  private openVisitRequest = 0;
   searchingPatients = signal(false);
   private patientSearch$ = new Subject<string>();
 
@@ -196,6 +205,32 @@ export class WalkInDialogComponent implements OnInit {
     this.selectedPatient.set(p);
     this.patientQuery.set(personName(p));
     this.patientResults.set([]);
+    this.openVisit.set(null);
+    this.openVisitCheckFailed.set(false);
+    const request = ++this.openVisitRequest;
+    const hospitalId = this.roleCtx.effectiveHospitalIdForRequest();
+    this.http
+      .get<{ encounterDate: string; departmentName: string | null } | null>(
+        `/reception/patients/${p.id}/open-visit`,
+      )
+      .subscribe({
+        next: (visit) => {
+          if (
+            this.openVisitRequest === request &&
+            this.selectedPatient()?.id === p.id &&
+            this.roleCtx.effectiveHospitalIdForRequest() === hospitalId
+          )
+            this.openVisit.set(visit);
+        },
+        error: () => {
+          if (
+            this.openVisitRequest === request &&
+            this.selectedPatient()?.id === p.id &&
+            this.roleCtx.effectiveHospitalIdForRequest() === hospitalId
+          )
+            this.openVisitCheckFailed.set(true);
+        },
+      });
   }
 
   selectStaff(s: StaffResponse): void {

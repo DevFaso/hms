@@ -88,6 +88,27 @@ import static org.mockito.Mockito.when;
 @org.junit.jupiter.api.extension.ExtendWith(com.example.hms.i18n.EnglishMessageBundles.class)
 class ReceptionServiceImplTest {
 
+    @Test
+    void openVisitIsScopedToTheRegisteredHospitalAndReturnsDateAndDepartment() {
+        LocalDateTime earlier = LocalDateTime.now().minusDays(2);
+        Encounter visit = new Encounter();
+        visit.setEncounterDate(earlier);
+        visit.setDepartment(department);
+        when(registrationRepo.existsByPatientIdAndHospitalId(patientId, hospitalId)).thenReturn(true);
+        when(encounterRepo.findFirstByPatient_IdAndHospital_IdAndStatusOrderByEncounterDateDesc(
+            patientId, hospitalId, EncounterStatus.IN_PROGRESS)).thenReturn(Optional.of(visit));
+
+        var result = service.getOpenVisit(patientId, hospitalId);
+        assertThat(result).isPresent();
+        assertThat(result.orElseThrow().encounterDate()).isEqualTo(earlier);
+        assertThat(result.orElseThrow().departmentName()).isEqualTo(department.getName());
+        UUID otherHospital = UUID.randomUUID();
+        assertThatThrownBy(() -> service.getOpenVisit(patientId, otherHospital))
+            .isInstanceOf(ResourceNotFoundException.class);
+        verify(encounterRepo, never()).findFirstByPatient_IdAndHospital_IdAndStatusOrderByEncounterDateDesc(
+            eq(patientId), eq(otherHospital), any());
+    }
+
     @Mock private AppointmentRepository appointmentRepo;
     @Mock private EncounterRepository encounterRepo;
     @Mock private PatientInsuranceRepository insuranceRepo;

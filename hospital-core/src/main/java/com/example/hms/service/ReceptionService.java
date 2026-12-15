@@ -27,6 +27,8 @@ public interface ReceptionService {
 
     FrontDeskPatientSnapshotDTO getPatientSnapshot(UUID patientId, UUID hospitalId);
 
+    java.util.Optional<com.example.hms.payload.dto.ReceptionOpenVisitDTO> getOpenVisit(UUID patientId, UUID hospitalId);
+
     /**
      * The snapshot for the check-in of {@code appointmentId} (null: none): the suggested copay is the patient's share
      * of the consultation tariff that visit will be billed.
