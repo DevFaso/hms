@@ -167,8 +167,8 @@ public class EncounterAutoCompletionService {
             LocalDateTime began = enc.getEncounterDate();
             enc.setCheckoutTimestamp(began != null && began.isAfter(admittedAt) ? cutoff : admittedAt);
         }
+        linkOriginatingVisits(admission, open, recordedAt);
         encounterRepository.saveAll(open);
-        linkOriginatingVisit(admission, open);
         for (int i = 0; i < open.size(); i++) {
             trackerEventPublisher.publishStatusTransition(open.get(i),
                     previousStatuses.get(i), EncounterStatus.COMPLETED.name());
@@ -182,19 +182,38 @@ public class EncounterAutoCompletionService {
     }
 
     /**
-     * QA R97-31 (V675, owner decision 2026-12-12): one episode. The visit that was still open when the admission
-     * ended it is the visit the admission came from: the admission keeps its id (the latest begun when it ended
-     * several), and never replaces a link it already has. The visits are those of the admission's own patient and
-     * hospital (the query above), so the link never crosses a hospital. A visit already checked out before the
-     * admission is not linked: that episode was over.
+     * QA R97-31 (V675, owner decision 2026-12-12): one episode. The visits that were still open when the admission
+     * ended them are the visits the admission came from. Each of them records the admission (V690), so the one
+     * consultation fee of the episode is found whichever visit carries it; the admission keeps the latest begun
+     * (V675, the chart's link) and never replaces a link it already has. The visits are those of the admission's own
+     * patient and hospital (the query above), so a link never crosses a hospital. A visit already checked out
+     * before the admission is not linked: that episode was over.
+     *
+     * <p>A visit entered after the admission was recorded never led to it, whatever date it carries: the discharge
+     * pass (QA D760) runs this again, and a back-dated visit typed in during the stay is closed there but never
+     * linked. A visit already linked to an admission is never re-linked.
      */
-    private void linkOriginatingVisit(com.example.hms.model.Admission admission, List<Encounter> endedByAdmission) {
+    private void linkOriginatingVisits(com.example.hms.model.Admission admission, List<Encounter> endedByAdmission,
+                                       LocalDateTime recordedAt) {
+        List<Encounter> origins = endedByAdmission.stream()
+            .filter(visit -> visit.getId() != null)
+            .filter(visit -> visit.getCreatedAt() == null || !visit.getCreatedAt().isAfter(recordedAt))
+            .toList();
+        if (origins.isEmpty()) {
+            return;
+        }
+        // Saved with the closure by the caller.
+        for (Encounter visit : origins) {
+            if (visit.getLedToAdmissionId() == null) {
+                visit.setLedToAdmissionId(admission.getId());
+            }
+        }
         if (admission.getOriginatingEncounterId() != null) {
             return;
         }
         Encounter origin = null;
-        for (Encounter visit : endedByAdmission) {
-            if (visit.getId() == null) {
+        for (Encounter visit : origins) {
+            if (!admission.getId().equals(visit.getLedToAdmissionId())) {
                 continue;
             }
             if (origin == null || (visit.getEncounterDate() != null && (origin.getEncounterDate() == null

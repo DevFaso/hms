@@ -293,4 +293,63 @@ class ConsultationFeeDecisionTest {
 
         assertThat(stayLines(stay(AdmissionType.EMERGENCY, walkIn))).isEmpty();
     }
+
+    /** Owner decision 2026-12-12 (V690): every visit the admission ended records it. */
+    private void endedBy(Admission stay, Encounter... visits) {
+        for (Encounter visit : visits) {
+            visit.setLedToAdmissionId(stay.getId());
+        }
+        when(encounters.findByLedToAdmissionIdAndHospital_Id(stay.getId(), hospitalId)).thenReturn(List.of(visits));
+    }
+
+    @Test
+    @DisplayName("two visits ended by one admission, the fee on the earlier one: no second fee at the stay's checkout")
+    void theFeeOnAnEarlierVisitOfTheEpisodeIsSeen() {
+        Encounter earlier = walkIn();
+        earlier.setEncounterDate(ADMITTED.minusHours(3));
+        Encounter later = walkIn();
+        later.setEncounterDate(ADMITTED.minusHours(1));
+        billed(earlier, invoiceWith(PriceListCategory.CONSULTATION));
+        billed(later, invoiceWith(PriceListCategory.LAB_TEST));
+        // The admission keeps the latest begun as its own link (V675); the fee sits on the other one.
+        Admission stay = stay(AdmissionType.EMERGENCY, later);
+        endedBy(stay, earlier, later);
+        Encounter stayVisit = stayVisit(stay);
+
+        assertThat(decision.defaultConsultationDue(stayVisit)).isFalse();
+        ArgumentCaptor<AuditEventRequestDTO> row = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
+        verify(audit).logEvent(row.capture());
+        assertThat(row.getValue().getEventDescription()).endsWith("already billed on visit " + earlier.getId());
+    }
+
+    @Test
+    @DisplayName("a visit entered after the admission was recorded never takes the stay's consultation away")
+    void aBackDatedVisitEnteredDuringTheStayHasNoFeeEffect() {
+        Admission stay = stay(AdmissionType.EMERGENCY, null);
+        stay.setCreatedAt(ADMITTED);
+        Encounter backDated = walkIn();
+        backDated.setEncounterDate(ADMITTED.minusHours(2));
+        backDated.setCreatedAt(ADMITTED.plusDays(1));
+        billed(backDated, invoiceWith(PriceListCategory.CONSULTATION));
+        // Even a link made before the rule (V675 written by the discharge pass) is read through it.
+        stay.setOriginatingEncounterId(backDated.getId());
+        endedBy(stay, backDated);
+
+        assertThat(stayLines(stay)).hasSize(1);
+        verify(audit, never()).logEvent(any());
+    }
+
+    @Test
+    @DisplayName("one visit ended by the admission, linked both ways: still one fee, read once")
+    void theSingleVisitPathIsUnchanged() {
+        Encounter walkIn = walkIn();
+        walkIn.setCreatedAt(ADMITTED.minusHours(1));
+        billed(walkIn, invoiceWith(PriceListCategory.CONSULTATION));
+        Admission stay = stay(AdmissionType.EMERGENCY, walkIn);
+        stay.setCreatedAt(ADMITTED);
+        endedBy(stay, walkIn);
+
+        assertThat(stayLines(stay)).isEmpty();
+        verify(invoices).findByEncounter_IdAndStatusNot(walkIn.getId(), InvoiceStatus.CANCELLED);
+    }
 }

@@ -35,14 +35,15 @@ import java.util.UUID;
  *   <li>the admission is of a kind that does not begin with a consultation (QA D2701, unless the hospital chose
  *       otherwise, V345);</li>
  *   <li>the emergency visit of the same episode was already billed ({@link EmergencyEpisodeConsultation});</li>
- *   <li><b>the visit the admission came from already carries the fee</b> (this decision): the admission ended a
- *       visit that was still open (a walk-in or an outpatient consultation, recorded on the admission as its
- *       originating visit, V675), and that visit's invoice carries a consultation line. The patient was seen once;
- *       the episode is billed one consultation.</li>
+ *   <li><b>a visit the admission came from already carries the fee</b> (this decision): the admission ended one
+ *       or more visits that were still open (a walk-in or an outpatient consultation; each records the admission,
+ *       V690, and the admission the latest, V675), and one of those visits' invoices carries a consultation line.
+ *       The patient was seen once; the episode is billed one consultation.</li>
  * </ul>
  *
  * <p><b>Not a duplicate</b>, so the stay bills as before: a visit already checked out before the admission (it is
- * never the originating visit); a visit cancelled or left unseen; a visit whose invoice was cancelled or whose
+ * never the originating visit); a visit entered after the admission was recorded (a back-dated entry never led to
+ * it); a visit cancelled or left unseen; a visit whose invoice was cancelled or whose
  * consultation line was removed; a visit of another hospital or another patient (the link is read inside the
  * admission's own hospital and patient, never across).
  *
@@ -150,26 +151,54 @@ public class ConsultationFeeDecision {
     }
 
     /**
-     * Owner decision 2026-12-12: the visit the admission ended while it was still open (V675), when it is a real
-     * visit of the same patient at the same hospital and its invoice carries a live consultation line.
+     * Owner decision 2026-12-12: one consultation fee per care episode. The visits the admission ended while they
+     * were still open (each records the admission, V690; the admission also keeps the latest, V675), when one of
+     * them is a real visit of the same patient at the same hospital, entered no later than the admission was
+     * recorded, and its invoice carries a live consultation line. The fee may sit on any of them, not only the
+     * latest.
      */
     Optional<UUID> originatingVisitCarryingTheFee(Admission stay) {
-        UUID originId = stay.getOriginatingEncounterId();
-        if (originId == null || encounterRepository == null || invoiceRepository == null
+        if (stay.getId() == null || encounterRepository == null || invoiceRepository == null
             || stay.getHospital() == null || stay.getHospital().getId() == null
             || stay.getPatient() == null || stay.getPatient().getId() == null) {
             return Optional.empty();
         }
+        UUID hospitalId = stay.getHospital().getId();
         // Read inside the stay's own hospital: a link to a visit elsewhere finds nothing.
-        Encounter origin = encounterRepository.findByIdAndHospital_Id(originId, stay.getHospital().getId())
-            .orElse(null);
-        if (origin == null || origin.getPatient() == null
-            || !stay.getPatient().getId().equals(origin.getPatient().getId())
-            || origin.getAdmissionId() != null || origin.isPrescriptionAnchor()
-            || EncounterStatus.ENDED_UNSEEN.contains(origin.getStatus())) {
-            return Optional.empty();
+        java.util.Map<UUID, Encounter> origins = new java.util.LinkedHashMap<>();
+        if (stay.getOriginatingEncounterId() != null) {
+            encounterRepository.findByIdAndHospital_Id(stay.getOriginatingEncounterId(), hospitalId)
+                .ifPresent(visit -> origins.put(visit.getId(), visit));
         }
-        return carriesAConsultationFee(origin.getId()) ? Optional.of(origin.getId()) : Optional.empty();
+        java.util.List<Encounter> ended = encounterRepository.findByLedToAdmissionIdAndHospital_Id(stay.getId(),
+            hospitalId);
+        if (ended != null) {
+            for (Encounter visit : ended) {
+                if (visit != null && visit.getId() != null) {
+                    origins.putIfAbsent(visit.getId(), visit);
+                }
+            }
+        }
+        for (Encounter origin : origins.values()) {
+            if (isOriginOf(origin, stay) && carriesAConsultationFee(origin.getId())) {
+                return Optional.of(origin.getId());
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * A real visit of the stay's patient, not a stay, not ended unseen, and entered no later than the admission was
+     * recorded: a back-dated visit typed in during the stay never led to it (a link made before that rule is read
+     * through it too).
+     */
+    private static boolean isOriginOf(Encounter origin, Admission stay) {
+        return origin.getPatient() != null
+            && stay.getPatient().getId().equals(origin.getPatient().getId())
+            && origin.getAdmissionId() == null && !origin.isPrescriptionAnchor()
+            && !EncounterStatus.ENDED_UNSEEN.contains(origin.getStatus())
+            && (origin.getCreatedAt() == null || stay.getCreatedAt() == null
+                || !origin.getCreatedAt().isAfter(stay.getCreatedAt()));
     }
 
     /**

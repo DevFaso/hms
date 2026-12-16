@@ -123,6 +123,9 @@ public interface EncounterRepository
 
     Optional<Encounter> findByIdAndHospital_Id(@org.springframework.lang.NonNull UUID id, UUID hospitalId);
 
+    /** Owner decision 2026-12-12 (V690): the visits an admission ended when it began, read inside its hospital. */
+    List<Encounter> findByLedToAdmissionIdAndHospital_Id(UUID ledToAdmissionId, UUID hospitalId);
+
     Optional<Encounter> findByCode(String code);
 
     // Find active (in-progress) encounters for a specific doctor — used for "roomed patients"
