@@ -1013,6 +1013,13 @@ public class LaborServiceImpl implements LaborService {
         evaluateLaborProgress(episode, entry);
         LocalDateTime chartedFullDilationAt = chartedFullDilationAt(episode);
         LocalDateTime fullDilationAt = fullDilationAt(chartedFullDilationAt, entry);
+        if (chartedFullDilationAt != null && entry.getObservationTime().isAfter(chartedFullDilationAt)
+            && entry.getCervicalDilationCm() != null
+            && entry.getCervicalDilationCm() < com.example.hms.service.maternity.LaborAlertArgs.FULL_DILATION_CM) {
+            entry.addAlert(LaborAlertType.LABOR_PROGRESS, LaborAlertSeverity.CAUTION,
+                "labor-check-dilation", alertText("labor-check-dilation", entry.getCervicalDilationCm()),
+                "cervicalDilationCm", new Object[]{entry.getCervicalDilationCm()});
+        }
         evaluateSecondStage(episode, entry, fullDilationAt);
         evaluateMaternalCondition(entry);
 

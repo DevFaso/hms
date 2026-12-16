@@ -1,7 +1,13 @@
-import { HttpEvent, HttpHandlerFn, HttpInterceptorFn, HttpRequest } from '@angular/common/http';
+import {
+  HttpErrorResponse,
+  HttpEvent,
+  HttpHandlerFn,
+  HttpInterceptorFn,
+  HttpRequest,
+} from '@angular/common/http';
 import { inject } from '@angular/core';
 import { Router } from '@angular/router';
-import { EMPTY, Observable } from 'rxjs';
+import { EMPTY, Observable, throwError } from 'rxjs';
 
 import { environment } from '../../environments/environment';
 import { AuthService } from '../auth/auth.service';
@@ -107,9 +113,13 @@ export const apiPrefixInterceptor: HttpInterceptorFn = (req, next) => {
     );
     // « Tous les hôpitaux » (PR #1163): a super-admin's explicit all-hospitals read.
     const allHospitals = modified.context.get(ALL_HOSPITALS_REQUEST) && roleCtx.isSuperAdmin();
-    // A staff session without an active hospital must not retain a caller-supplied target.
-    if (modified.context.get(TARGET_HOSPITAL_REQUEST) && !roleCtx.isSuperAdmin() && !hid) {
-      modified = modified.clone({ headers: modified.headers.delete('X-Hospital-Id') });
+    // Never silently retarget a staff write after the active hospital changes.
+    if (
+      modified.context.get(TARGET_HOSPITAL_REQUEST) &&
+      !roleCtx.isSuperAdmin() &&
+      (!hid || modified.headers.get('X-Hospital-Id') !== hid)
+    ) {
+      return throwError(() => new HttpErrorResponse({ status: 403, url: modified.url }));
     }
     const explicitTarget =
       roleCtx.isSuperAdmin() &&

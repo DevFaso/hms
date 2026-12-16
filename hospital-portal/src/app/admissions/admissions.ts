@@ -471,6 +471,13 @@ export class AdmissionsComponent implements OnInit {
       });
   }
 
+  onAdmissionTypeChange(type: AdmissionType): void {
+    this.form.admissionType = type;
+    if (!this.availableNewAdmissionBeds().some((bed) => bed.id === this.newAdmissionBedId())) {
+      this.newAdmissionBedId.set('');
+    }
+  }
+
   availableNewAdmissionBeds(): BedResponse[] {
     const beds = this.newAdmissionBeds();
     return this.midwifeBedsOnly()
@@ -888,12 +895,13 @@ export class AdmissionsComponent implements OnInit {
       admissionType: a.admissionType ?? 'ELECTIVE',
       acuityLevel: a.acuityLevel ?? 'MODERATE',
       // The stored UTC instant is displayed in the admission hospital's zone.
-      admissionDateTime: a.admissionDateTime
-        ? hospitalDateTimeInput(
-            serverInstant(a.admissionDateTime),
-            this.selectedHospitalTimeZone(a.hospitalId),
-          )
-        : '',
+      admissionDateTime:
+        a.admissionDateTime && this.hospitals().some((h) => h.id === a.hospitalId)
+          ? hospitalDateTimeInput(
+              serverInstant(a.admissionDateTime),
+              this.selectedHospitalTimeZone(a.hospitalId),
+            )
+          : '',
       chiefComplaint: a.chiefComplaint ?? '',
       admissionNotes: a.admissionNotes,
     };

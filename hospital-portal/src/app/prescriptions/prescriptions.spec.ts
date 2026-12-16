@@ -1705,11 +1705,25 @@ describe('PrescriptionsComponent — signing', () => {
     expect(toast.warning).toHaveBeenCalledWith('Critical stop');
   });
 
+  it('keeps the signed review timestamp without a matching card', () => {
+    prescriptionService.sign.and.returnValue(
+      of({
+        ...rx('reviewed', 'SIGNED'),
+        pediatricDoseReviewedAt: '2026-12-12T10:00:00',
+        cdsAdvisories: [],
+      }),
+    );
+    component.signPrescription(rx('reviewed', 'DRAFT'));
+    expect(component.signedDoseReview()?.reviewedAt).toBe('2026-12-12T10:00:00');
+    expect(component.signedDoseReview()?.cards).toEqual([]);
+  });
+
   it('does not show a signed review from a hospital scope that has been left', () => {
     const response = new Subject<PrescriptionResponse>();
     prescriptionService.sign.and.returnValue(response);
     component.signPrescription(rx('rx-old', 'DRAFT'));
     component.onScopeChange('hospital-b');
+    component.signingId.set('new-signature');
     response.next({
       ...rx('rx-old', 'SIGNED'),
       pediatricDoseReviewedAt: '2026-12-12T10:00:00',
@@ -1722,6 +1736,7 @@ describe('PrescriptionsComponent — signing', () => {
         },
       ],
     } as PrescriptionResponse);
+    expect(component.signingId()).toBe('new-signature');
     expect(component.signedDoseReview()).toBeNull();
     expect(toast.warning).not.toHaveBeenCalled();
   });

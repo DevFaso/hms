@@ -323,6 +323,7 @@ export class PrescriptionsComponent implements OnInit {
   );
   /** QA D677: a refused row action, shown translated inside the page. */
   private signingScopeVersion = 0;
+  private formSession = 0;
   readonly actionError = signal('');
   readonly signedDoseReview = signal<{
     patientName: string | null;
@@ -1075,6 +1076,7 @@ export class PrescriptionsComponent implements OnInit {
   }
 
   openCreate(): void {
+    this.formSession++;
     this.encounterRequestId++;
     this.resetWordingAnswer();
     this.frequencyBeforeEdit = undefined;
@@ -1105,6 +1107,7 @@ export class PrescriptionsComponent implements OnInit {
     // refuses any edit of it, so no form is opened on one.
     if (isWithdrawnStatus(p.status)) return;
     this.resetCatalogPick();
+    this.formSession++;
     this.createdWithAdvisories.set(false);
     // A ticked order: unticking it writes its frequency as a fixed schedule, so the hint speaks.
     this.frequencyBeforeEdit = p.asNeeded ? undefined : (p.frequency ?? '');
@@ -1192,14 +1195,19 @@ export class PrescriptionsComponent implements OnInit {
       withdrawalReason: this.form.withdrawalReason,
     };
     this.saving.set(true);
+    const scope = this.signingScopeVersion;
+    const session = this.formSession;
+    const current = () => scope === this.signingScopeVersion && session === this.formSession;
     this.prescriptionService.update(this.editingId()!, body).subscribe({
       next: () => {
+        if (!current()) return;
         this.saving.set(false);
         this.toast.success(this.translate.instant('PRESCRIPTIONS.TOAST.UPDATED'));
         this.load();
         this.closeModal();
       },
       error: (err: unknown) => {
+        if (!current()) return;
         this.saving.set(false);
         const reason =
           this.extractErrorMessage(err) || this.refusalText(err, 'PRESCRIPTIONS.TOAST.SAVE_FAILED');
@@ -1221,6 +1229,8 @@ export class PrescriptionsComponent implements OnInit {
   }
 
   closeModal(): void {
+    if (this.withdrawalSource) this.saving.set(false);
+    this.formSession++;
     this.resetWordingAnswer();
     this.showModal.set(false);
     this.createdWithAdvisories.set(false);
@@ -2000,10 +2010,7 @@ export class PrescriptionsComponent implements OnInit {
       : this.prescriptionService.sign(p.id);
     signed$.subscribe({
       next: (signed) => {
-        if (scopeVersion !== this.signingScopeVersion) {
-          this.signingId.set(null);
-          return;
-        }
+        if (scopeVersion !== this.signingScopeVersion || this.signingId() !== p.id) return;
         this.toast.success(this.translate.instant('PRESCRIPTIONS.TOAST.SIGNED'));
         this.closeSignReauth();
         // QA D793: the signature repeats the non-blocking advisories (a
@@ -2017,7 +2024,7 @@ export class PrescriptionsComponent implements OnInit {
                 !card.reasonAtSignature,
             )
           : [];
-        if (signed?.pediatricDoseReviewedAt && reviewedCards.length > 0) {
+        if (signed?.pediatricDoseReviewedAt) {
           this.signedDoseReview.set({
             patientName: signed.patientFullName?.trim() || null,
             medicationName:
@@ -2037,10 +2044,7 @@ export class PrescriptionsComponent implements OnInit {
         this.load();
       },
       error: (err: unknown) => {
-        if (scopeVersion !== this.signingScopeVersion) {
-          this.signingId.set(null);
-          return;
-        }
+        if (scopeVersion !== this.signingScopeVersion || this.signingId() !== p.id) return;
         // The backend refuses for reasons the user needs to see verbatim — not
         // your prescription, controlled substance missing two-factor, co-sign
         // outstanding. Collapsing those into one generic string would leave a
@@ -2101,6 +2105,9 @@ export class PrescriptionsComponent implements OnInit {
    */
   onScopeChange(_hospitalId: string | null): void {
     this.signingScopeVersion++;
+    this.signingId.set(null);
+    this.closeSignReauth();
+    if (this.withdrawalSource) this.closeModal();
     this.signedDoseReview.set(null);
     this.searchPatient = null;
     this.listPage.set(0);

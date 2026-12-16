@@ -1976,6 +1976,11 @@ describe('LabResultsComponent — rendered delete gate and order picker', () => 
       '[data-testid="qualitative-result-choices"]',
     );
     expect(select).not.toBeNull();
+    component.form.resultValue = '<5';
+    fixture.detectChanges();
+    expect(select!.getAttribute('aria-describedby')).toBe('lr-resultValue-hint');
+    component.form.resultValue = '';
+    fixture.detectChanges();
     expect(Array.from(select!.options).map((option) => option.value)).toEqual([
       '',
       'Positive',

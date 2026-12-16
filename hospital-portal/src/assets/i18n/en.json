@@ -4913,6 +4913,8 @@
       "ADDITIONAL": "Additional tests",
       "EXPLAIN": "Each test creates a separate order. Duplicate checks apply to each.",
       "CREATED": "Orders created: {{count}}.",
+      "SKIP_TEST": "Skip this test",
+      "CHECK_ORDERS": "A previous batch may have created orders. Check the order list before trying again.",
       "PARTIAL_OR_UNKNOWN": "Orders confirmed: {{count}}. Another order may have been created; check the order list before trying again."
     },
     "SPECIMEN_SCROLL_HINT": "Scroll horizontally to see the specimen status and all actions.",

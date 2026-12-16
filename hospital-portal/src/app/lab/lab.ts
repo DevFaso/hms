@@ -234,11 +234,14 @@ export class LabComponent implements OnInit {
   readonly additionalTestIds = signal<string[]>([]);
   readonly batchRunning = signal(false);
   readonly batchOutcomeError = signal('');
+  private readonly batchMarker = 'lab.pendingBatch';
+  private decisionIndex = -1;
   private batchPlan: { request: LabOrderRequest; matches: LabOrderDuplicateMatch[] }[] | null =
     null;
   private batchSnapshot = '';
 
   toggleAdditionalTest(id: string, checked: boolean): void {
+    if (this.saving()) return;
     this.additionalTestIds.update((ids) =>
       checked ? [...new Set([...ids, id])] : ids.filter((value) => value !== id),
     );
@@ -512,6 +515,12 @@ export class LabComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    try {
+      if (sessionStorage.getItem(this.batchMarker))
+        this.batchOutcomeError.set(this.translate.instant('LAB.MULTI.CHECK_ORDERS'));
+    } catch {
+      /* Storage may be unavailable. */
+    }
     this.linkedOrderId = this.activatedRoute.snapshot.queryParamMap.get('order');
     this.loadOrders();
     this.loadAssignedHospitals();
@@ -950,7 +959,7 @@ export class LabComponent implements OnInit {
         this.batchPlan = null;
         this.submitForm();
       } else {
-        this.sendMultipleOrders(this.batchPlan);
+        this.nextBatchDecision();
       }
       return;
     }
@@ -962,7 +971,53 @@ export class LabComponent implements OnInit {
     this.saveOrder(shown.map((d) => d.orderId));
   }
 
+  canSkipDuplicate(): boolean {
+    return !!this.batchPlan;
+  }
+
+  skipDuplicate(): void {
+    if (!this.batchPlan || this.saving()) return;
+    if (this.batchSnapshot !== this.currentBatchSnapshot()) {
+      this.dismissDuplicateWarning();
+      return;
+    }
+    this.batchPlan.splice(this.decisionIndex, 1);
+    this.decisionIndex--;
+    this.nextBatchDecision();
+  }
+
+  private nextBatchDecision(): void {
+    if (!this.batchPlan) return;
+    const plan = this.batchPlan;
+    this.decisionIndex = plan.findIndex(
+      (item, index) => index > this.decisionIndex && item.matches.length > 0,
+    );
+    if (this.decisionIndex >= 0) {
+      this.duplicateMatches.set(plan[this.decisionIndex].matches);
+      return;
+    }
+    this.dismissDuplicateWarning();
+    if (plan.length) this.sendMultipleOrders(plan);
+    else this.closeModal();
+  }
+
+  dismissBatchOutcome(): void {
+    this.batchOutcomeError.set('');
+    if (!this.batchRunning()) this.markBatch(false);
+  }
+
+  private markBatch(pending: boolean): void {
+    // Store only a flag, never identifiers or order details.
+    try {
+      if (pending) sessionStorage.setItem(this.batchMarker, '1');
+      else if (!this.batchOutcomeError()) sessionStorage.removeItem(this.batchMarker);
+    } catch {
+      /* Keep the in-page warning when storage is disabled. */
+    }
+  }
+
   private prepareMultipleOrders(): void {
+    if (this.saving()) return;
     const selected = [this.form.labTestDefinitionId, ...this.additionalTestIds()];
     const definitions = selected.map((id) => this.orderableTestDefs().find((d) => d.id === id));
     if (definitions.some((definition) => !definition) || new Set(selected).size !== selected.length)
@@ -976,7 +1031,8 @@ export class LabComponent implements OnInit {
       testCode: definition!.testCode,
       performingHospitalId: this.form.performingHospitalId || null,
     }));
-    this.batchRunning.set(true);
+    const session = this.orderSession.capture();
+    const seq = this.duplicateCheckSeq;
     this.saving.set(true);
     forkJoin(
       requests.map((request) =>
@@ -992,14 +1048,13 @@ export class LabComponent implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (matches) => {
-          this.batchRunning.set(false);
+          if (!this.orderSession.isCurrent(session) || seq !== this.duplicateCheckSeq) return;
           this.saving.set(false);
           if (snapshot !== this.currentBatchSnapshot() || !this.showModal()) return;
           this.batchPlan = requests.map((request, index) => ({ request, matches: matches[index] }));
           this.batchSnapshot = snapshot;
-          const warnings = matches.flat();
-          if (warnings.length) this.duplicateMatches.set(warnings);
-          else this.sendMultipleOrders(this.batchPlan);
+          this.decisionIndex = -1;
+          this.nextBatchDecision();
         },
       });
   }
@@ -1011,6 +1066,7 @@ export class LabComponent implements OnInit {
     this.batchRunning.set(true);
     this.writeInFlight = true;
     this.saving.set(true);
+    this.markBatch(true);
     let created = 0;
     from(plan)
       .pipe(
@@ -1033,6 +1089,12 @@ export class LabComponent implements OnInit {
           this.batchRunning.set(false);
           this.writeInFlight = false;
           this.saving.set(false);
+          const status = (err as { status?: number } | null)?.status;
+          if (!created && status && [400, 401, 403, 404, 409, 422].includes(status)) {
+            this.markBatch(false);
+            this.toast.error(refusalReason(err) ?? this.translate.instant('LAB.TOAST.SAVE_FAILED'));
+            return;
+          }
           const summary = this.translate.instant('LAB.MULTI.PARTIAL_OR_UNKNOWN', {
             count: created,
           });
@@ -1053,6 +1115,7 @@ export class LabComponent implements OnInit {
             );
             return;
           }
+          this.markBatch(false);
           this.toast.success(this.translate.instant('LAB.MULTI.CREATED', { count: created }));
           this.closeModal();
           this.loadOrders();

@@ -282,6 +282,17 @@
   color: #111827;
 }
 
+.signed-review {
+  background: #f0fdfa;
+  border-inline-start: 4px solid #0f766e;
+  padding: 1rem;
+  overflow-wrap: anywhere;
+  h2 {
+    font-size: 1.05rem;
+    margin: 0;
+  }
+}
+
 .detail-notes {
   margin-top: 1.5rem;
   p {

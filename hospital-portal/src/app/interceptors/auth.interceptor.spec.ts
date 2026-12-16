@@ -105,15 +105,15 @@ describe('apiPrefixInterceptor', () => {
     expect(next.request.headers.get('X-Hospital-Id')).toBe('h1');
     next.flush([]);
     superAdmin = false;
-    http.post('/admissions/a/assign-bed', {}, targetHospitalRequestOptions('h2')).subscribe();
-    const staff = httpMock.expectOne('/api/admissions/a/assign-bed');
-    expect(staff.request.headers.get('X-Hospital-Id')).toBe('h1');
-    staff.flush({});
-    effectiveHospitalId = null;
-    http.post('/admissions/a/assign-bed', {}, targetHospitalRequestOptions('h2')).subscribe();
-    const unscopedStaff = httpMock.expectOne('/api/admissions/a/assign-bed');
-    expect(unscopedStaff.request.headers.has('X-Hospital-Id')).toBeFalse();
-    unscopedStaff.flush({});
+    for (const hospital of ['h1', null]) {
+      effectiveHospitalId = hospital;
+      const refused = jasmine.createSpy('refused');
+      http
+        .post('/admissions/a/assign-bed', {}, targetHospitalRequestOptions('h2'))
+        .subscribe({ error: refused });
+      expect(refused).toHaveBeenCalledWith(jasmine.objectContaining({ status: 403 }));
+      httpMock.expectNone('/api/admissions/a/assign-bed');
+    }
   });
 
   it('leaves absolute URLs untouched', () => {

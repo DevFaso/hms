@@ -643,6 +643,17 @@ class LaborServiceImplTest {
             });
     }
 
+    @Test
+    void flagsLowerMeasurementAfterFullDilation() {
+        LocalDateTime now = LocalDateTime.now();
+        when(entryRepository.fullDilationFirstObservedAtIn(List.of(episodeId))).thenReturn(now.minusMinutes(30));
+        PartographEntryRequestDTO request = entryRequest();
+        request.setObservationTime(now);
+        request.setCervicalDilationCm(9);
+        assertThat(service.addEntry(patientId, episodeId, recorderUserId, request).getAlerts())
+            .anyMatch(alert -> "labor-check-dilation".equals(alert.getCode()));
+    }
+
     /**
      * QA R101-03: the duration of the second stage, at the limits of the WHO Labour Care Guide: 3 h for a
      * first birth, 2 h after a previous birth, and the stricter 2 h when parity is not recorded.
