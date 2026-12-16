@@ -216,8 +216,9 @@ public class IncompatibleReleaseNotices {
         reminders.forEach(inBasketService::createRecurringItem);
         // Anchor to the due slot so scheduler jitter cannot add a whole sweep to each interval.
         long interval = Math.max(1, reminderMinutes);
-        long elapsed = java.time.Duration.between(last, LocalDateTime.now(clock)).toMinutes();
-        decision.setMonitoringRemindedAt(last.plusMinutes((elapsed / interval) * interval));
+        var anchor = last.atZone(clock.getZone());
+        long elapsed = java.time.Duration.between(anchor.toInstant(), clock.instant()).toMinutes();
+        decision.setMonitoringRemindedAt(anchor.plusMinutes((elapsed / interval) * interval).toLocalDateTime());
         return reminders.size();
     }
 

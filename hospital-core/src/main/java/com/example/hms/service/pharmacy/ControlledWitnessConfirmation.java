@@ -18,6 +18,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Locale;
@@ -70,6 +71,7 @@ public class ControlledWitnessConfirmation {
     private final PasswordEncoder passwordEncoder;
     private final LoginAttemptService loginAttemptService;
     private final AuditEventLogService auditEventLogService;
+    private final Clock clock;
 
     /** How this colleague would confirm: what the picker asks them for. */
     public String methodFor(User witness) {
@@ -101,7 +103,7 @@ public class ControlledWitnessConfirmation {
     /** Consume all outstanding approvals for this pair atomically, in the dose transaction. */
     public boolean consumeAdministration(UUID witnessId, UUID performerId, UUID hospitalId) {
         return witnessId != null && performerId != null && hospitalId != null
-            && confirmationRepository.consumeAdministration(witnessId, performerId, hospitalId, LocalDateTime.now()) > 0;
+            && confirmationRepository.consumeAdministration(witnessId, performerId, hospitalId, LocalDateTime.now(clock)) > 0;
     }
 
     private boolean standsFor(WitnessConfirmationPurpose purpose, UUID witnessId, UUID performerId, UUID hospitalId) {
@@ -109,7 +111,7 @@ public class ControlledWitnessConfirmation {
             return false;
         }
         return confirmationRepository.existsByWitnessUserIdAndPerformedByUserIdAndHospitalIdAndPurposeAndExpiresAtAfter(
-            witnessId, performerId, hospitalId, purpose, LocalDateTime.now());
+            witnessId, performerId, hospitalId, purpose, LocalDateTime.now(clock));
     }
 
     /**
@@ -153,7 +155,7 @@ public class ControlledWitnessConfirmation {
         } else {
             requirePassword(witness, performer, hospitalId, secret);
         }
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
         StockWitnessConfirmation saved = confirmationRepository.save(StockWitnessConfirmation.builder()
             .witnessUserId(witness.getId())
             .performedByUserId(performer.getId())

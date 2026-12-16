@@ -17,7 +17,10 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
@@ -47,8 +50,10 @@ class ControlledWitnessConfirmationTest {
     private final LoginAttemptService loginAttempts = mock(LoginAttemptService.class);
     private final AuditEventLogService audit = mock(AuditEventLogService.class);
 
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-16T08:00:00Z"), ZoneOffset.ofHours(2));
+
     private final ControlledWitnessConfirmation confirmation =
-        new ControlledWitnessConfirmation(confirmations, mfaService, passwordEncoder, loginAttempts, audit);
+        new ControlledWitnessConfirmation(confirmations, mfaService, passwordEncoder, loginAttempts, audit, CLOCK);
 
     private final UUID hospitalId = UUID.randomUUID();
     private User witness;
@@ -85,6 +90,7 @@ class ControlledWitnessConfirmationTest {
         assertThat(saved.getPerformedByUserId()).isEqualTo(performer.getId());
         assertThat(saved.getHospitalId()).isEqualTo(hospitalId);
         assertThat(saved.getMethod()).isEqualTo(ControlledWitnessConfirmation.METHOD_PASSWORD);
+        assertThat(saved.getConfirmedAt()).isEqualTo(LocalDateTime.now(CLOCK));
         assertThat(saved.getExpiresAt()).isEqualTo(saved.getConfirmedAt().plus(ControlledWitnessConfirmation.VALIDITY));
         AuditEventRequestDTO event = audited();
         assertThat(event.getStatus()).isEqualTo(AuditStatus.SUCCESS);
