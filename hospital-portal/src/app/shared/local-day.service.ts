@@ -96,7 +96,9 @@ export class LocalDayService {
 
 /** Today (`yyyy-MM-dd`) in UTC. */
 export function utcDateString(now = new Date()): string {
-  return now.toISOString().slice(0, 10);
+  // Deliberately the UTC calendar day (the server's day for the walk-in rule), built from its parts.
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${now.getUTCFullYear()}-${pad(now.getUTCMonth() + 1)}-${pad(now.getUTCDate())}`;
 }
 
 /**
