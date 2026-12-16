@@ -116,6 +116,32 @@ describe('WalkInDialogComponent', () => {
     expect(component.openVisitMessageKey()).toBe('RECEPTION.OPEN_VISIT_ADMISSION_WARNING');
   });
 
+  it('R103-02: the same-day rule is the UTC calendar day, either side of 00:00 UTC', () => {
+    jasmine.clock().install();
+    try {
+      // The message is a computed: a fresh visit object makes it read the mocked clock again.
+      const visit = () => ({
+        encounterDate: '2026-12-16T00:05:00',
+        departmentName: 'Department A',
+        departmentId: 'department-1',
+        encounterType: 'OUTPATIENT',
+        status: 'ARRIVED',
+      });
+      component.departmentId.set('department-1');
+      component.encounterType.set('OUTPATIENT');
+
+      jasmine.clock().mockDate(new Date('2026-12-15T23:55:00Z'));
+      component.openVisit.set(visit());
+      expect(component.openVisitMessageKey()).toBe('RECEPTION.OPEN_VISIT_WARNING');
+
+      jasmine.clock().mockDate(new Date('2026-12-16T00:10:00Z'));
+      component.openVisit.set(visit());
+      expect(component.openVisitMessageKey()).toBe('RECEPTION.OPEN_VISIT_DUPLICATE_WARNING');
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
+
   it('R103-01: the provider list finds "Médecin" typed without the accent', () => {
     component.allStaff.set([
       { id: 's1', name: 'Dr Médecin Traoré' },

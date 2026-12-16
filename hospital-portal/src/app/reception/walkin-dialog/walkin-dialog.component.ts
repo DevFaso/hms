@@ -112,9 +112,15 @@ export class WalkInDialogComponent implements OnInit {
   readonly openVisitMessageKey = computed(() => {
     const visit = this.openVisit();
     if (!visit) return null;
+    // The server reads the submitted ISO timestamp as UTC and compares calendar days (EncounterServiceImpl,
+    // assertNoOpenSameDayVisit), and stores the visit's date as UTC: compare the UTC day on both sides.
+    const visitDay = visit.encounterDate ? serverInstant(visit.encounterDate) : null;
+    const now = new Date();
     const sameDay =
-      !!visit.encounterDate &&
-      serverInstant(visit.encounterDate).toDateString() === new Date().toDateString();
+      !!visitDay &&
+      visitDay.getUTCFullYear() === now.getUTCFullYear() &&
+      visitDay.getUTCMonth() === now.getUTCMonth() &&
+      visitDay.getUTCDate() === now.getUTCDate();
     const refused =
       sameDay &&
       this.encounterType() !== 'EMERGENCY' &&

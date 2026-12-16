@@ -66,11 +66,6 @@ import { ReasonDialogComponent } from '../shared/reason-dialog/reason-dialog.com
 /** QA R103-04: the wards a baby under one year may take, in the order the picker offers them. */
 const INFANT_WARD_TYPES: readonly string[] = ['NICU', 'MATERNITY', 'PEDIATRIC', 'EMERGENCY'];
 
-function infantWardRank(wardType: string | null | undefined): number {
-  const rank = wardType ? INFANT_WARD_TYPES.indexOf(wardType) : -1;
-  return rank < 0 ? INFANT_WARD_TYPES.length : rank;
-}
-
 @Component({
   selector: 'app-bed-board',
   standalone: true,
@@ -394,14 +389,15 @@ export class BedBoardComponent implements OnInit {
           label: `${w.wardName} — ${b.bedNumber}`,
           isolation: w.isolationCapable,
           maternity: w.wardType === 'MATERNITY',
-          rank: infantWardRank(w.wardType),
         })),
     );
-    // Stable sort: each ward keeps the board's order.
-    if (this.infantWardOrder()) {
-      options.sort((a, b) => a.rank - b.rank);
+    // The server already ordered the eligible beds for a baby (NICU, maternity cots, maternity, paediatric,
+    // emergency): keep its order instead of the board's ward order.
+    if (this.infantWardOrder() && eligible) {
+      const position = new Map([...eligible].map((id, index) => [id, index]));
+      options.sort((a, b) => (position.get(a.bedId) ?? 0) - (position.get(b.bedId) ?? 0));
     }
-    return options.map(({ rank: _rank, ...option }) => option);
+    return options;
   });
 
   /**
