@@ -65,6 +65,23 @@ describe('HospitalListComponent (QA D36)', () => {
     return fixture.nativeElement as HTMLElement;
   }
 
+  it('QA R104-01: the search finds a hospital typed with or without its accents, in any case', () => {
+    render(true);
+    const fixture = TestBed.createComponent(HospitalListComponent);
+    fixture.detectChanges();
+    const c = fixture.componentInstance;
+    for (const typed of ['hôpital a', 'HOPITAL A', 'Hôpital', 'ouaga']) {
+      c.searchTerm = typed;
+      c.applyFilter();
+      expect(c.filtered().map((h) => h.id))
+        .withContext(typed)
+        .toEqual(['h-1']);
+    }
+    c.searchTerm = 'hôpital b';
+    c.applyFilter();
+    expect(c.filtered()).toEqual([]);
+  });
+
   it('links a hospital admin to the reading overview without management actions', () => {
     const el = render(false, true);
     expect(el.querySelector('a.hospital-name')?.getAttribute('href')).toBe(
