@@ -320,6 +320,40 @@ describe('Dashboard navigation & RBAC', () => {
     }
   });
 
+  it('a load begun before midnight that lands after the new-day refresh changes nothing (Rex on #1686)', () => {
+    const patient = createComponent(['ROLE_PATIENT'], []);
+    jasmine.clock().install();
+    const original = displayTimeZone();
+    try {
+      displayTimeZone.set('Africa/Ouagadougou');
+      jasmine.clock().mockDate(new Date('2026-12-16T23:58:00Z'));
+      const appt = (id: string, upcoming: boolean) =>
+        ({ id, date: '2026-12-16', rawStartTime: '20:00', status: 'SCHEDULED', upcoming }) as any;
+      const service = TestBed.inject(PatientPortalService);
+      spyOn(service, 'getMyAppointments').and.returnValue(of([]));
+      TestBed.tick();
+
+      // The Refresh button's load, slow to answer, then the hospital's new day.
+      const slow = new Subject<any[]>();
+      (service.getMyAppointments as jasmine.Spy).and.returnValue(slow);
+      (patient as any).loadDashboardData();
+      spyOn(service, 'readMyAppointments').and.returnValue(
+        of([appt('here', false), appt('ny', true)]),
+      );
+      jasmine.clock().mockDate(new Date('2026-12-17T00:15:00Z'));
+      expect(TestBed.inject(HospitalDayService).refresh()).toBeTrue();
+      TestBed.tick();
+      expect(patient.upcomingAppointments().map((a: any) => a.id)).toEqual(['ny']);
+
+      slow.next([appt('here', true), appt('ny', true)]);
+      slow.complete();
+      expect(patient.upcomingAppointments().map((a: any) => a.id)).toEqual(['ny']);
+    } finally {
+      displayTimeZone.set(original);
+      jasmine.clock().uninstall();
+    }
+  });
+
   // ── Doctor quick actions include Lab and Referrals ───────────
 
   it('doctor quick actions should include Lab Orders', () => {

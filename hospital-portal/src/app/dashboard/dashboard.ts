@@ -2428,6 +2428,13 @@ export class DashboardComponent implements OnInit, OnDestroy {
    * fetched again, quietly. The server judges each booking on its own hospital's clock, which the
    * portal cannot (Rex on #1686). The first run is the dashboard's own load.
    */
+  /**
+   * Numbers each read of a patient's bookings (the dashboard's load, the new-day refresh): only the
+   * latest one's answer is shown, so a load begun before midnight that lands after the refresh does
+   * not put yesterday's classifications back (Rex on #1686).
+   */
+  private appointmentReadSeq = 0;
+
   private readonly refetchPatientAppointmentsOnNewDay = (() => {
     let seen: string | null = null;
     return effect(() => {
@@ -2436,8 +2443,11 @@ export class DashboardComponent implements OnInit, OnDestroy {
         untracked(() => {
           if (!this.isPatient()) return;
           // A failed read keeps the bookings on screen (an outage must not show none, Rex on #1686).
+          const seq = ++this.appointmentReadSeq;
           this.portalService.readMyAppointments().subscribe({
-            next: (appts) => this.myAppointments.set(appts),
+            next: (appts) => {
+              if (seq === this.appointmentReadSeq) this.myAppointments.set(appts);
+            },
             error: () => undefined,
           });
         });
@@ -3124,9 +3134,11 @@ export class DashboardComponent implements OnInit, OnDestroy {
       });
 
       pending++;
+      const appointmentSeq = ++this.appointmentReadSeq;
       this.portalService.getMyAppointments().subscribe({
         next: (appts) => {
-          this.myAppointments.set(appts);
+          // A newer read (the new-day refresh) has answered: its classifications stand.
+          if (appointmentSeq === this.appointmentReadSeq) this.myAppointments.set(appts);
           this.scheduleLoading.set(false);
           done();
         },
