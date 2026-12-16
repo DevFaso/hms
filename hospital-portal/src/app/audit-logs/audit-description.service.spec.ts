@@ -54,6 +54,22 @@ describe('AuditDescriptionService (QA D894)', () => {
     }
   });
 
+  it('describes a pending consultation without claiming that it was billed', () => {
+    const event =
+      'Consultation fee not repeated on admission adm-1: billing pending on visit visit-2';
+    for (const [lang, wording] of [
+      ['en', 'pending'],
+      ['fr', 'en attente'],
+      ['es', 'pendiente'],
+    ]) {
+      const result = describeIn(lang, event);
+      expect(result).not.toBe(event);
+      expect(result).toContain(wording);
+      expect(result).toContain('adm-1');
+      expect(result).toContain('visit-2');
+    }
+  });
+
   it('reads own contact verification and login choices in every reader language', () => {
     for (const language of ['en', 'fr', 'es']) {
       const verified = describeIn(language, 'Own email address verified');

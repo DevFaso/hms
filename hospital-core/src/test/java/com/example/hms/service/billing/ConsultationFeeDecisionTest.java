@@ -779,6 +779,26 @@ class ConsultationFeeDecisionTest {
         assertThat(stayLines(stay)).as("the stay's consultation").hasSize(1);
     }
 
+    @Test
+    void pendingConsultationIsNotAuditedAsAlreadyBilled() {
+        decision.setEncounterTreatmentRepository(treatments);
+        java.util.Map<UUID, List<BillingInvoice>> store = new java.util.HashMap<>();
+        Admission stay = episode();
+        Encounter origin = episodeVisit(stay, store);
+        Encounter sibling = episodeVisit(stay, store);
+        when(encounters.findByLedToAdmissionIdAndHospital_Id(stay.getId(), hospitalId))
+            .thenReturn(List.of(origin, sibling));
+        prepare(origin, Member.RECORDED_UNBILLED, store);
+
+        assertThat(stayLines(stay)).isEmpty();
+        assertThat(decision.defaultConsultationDue(sibling)).isFalse();
+        ArgumentCaptor<AuditEventRequestDTO> rows = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
+        verify(audit, org.mockito.Mockito.times(2)).logEvent(rows.capture());
+        assertThat(rows.getAllValues()).extracting(AuditEventRequestDTO::getEventDescription)
+            .containsOnly("Consultation fee not repeated on admission " + stay.getId()
+                + ": billing pending on visit " + origin.getId());
+    }
+
     private void prepare(Encounter member, Member state, java.util.Map<UUID, List<BillingInvoice>> store) {
         switch (state) {
             case BILLED -> store.get(member.getId()).add(invoiceWith(PriceListCategory.CONSULTATION));

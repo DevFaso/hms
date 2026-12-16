@@ -139,7 +139,7 @@ public class ConsultationFeeDecision {
                 return true;
             }
             lockEpisode(visit.getLedToAdmissionId());
-            Optional<UUID> carriedBy = otherMemberCarriesTheFee(visit, visit.getLedToAdmissionId(), null, true);
+            Optional<EpisodeFee> carriedBy = otherMemberCarriesTheFee(visit, visit.getLedToAdmissionId(), null, true);
             carriedBy.ifPresent(member -> auditNotRepeatedOnTheEpisode(visit, visit.getLedToAdmissionId(), member));
             return carriedBy.isEmpty();
         }
@@ -151,12 +151,12 @@ public class ConsultationFeeDecision {
         if (plannedAdmission(stay, visit)) {
             return false;
         }
-        Optional<UUID> billedOn = otherMemberCarriesTheFee(visit, admissionId, stay, true);
+        Optional<EpisodeFee> billedOn = otherMemberCarriesTheFee(visit, admissionId, stay, true);
         if (billedOn.isEmpty() && emergencyEpisode != null) {
-            billedOn = emergencyEpisode.billedEmergencyVisit(stay);
+            billedOn = emergencyEpisode.billedEmergencyVisit(stay).map(id -> new EpisodeFee(id, true));
         }
         if (billedOn.isPresent()) {
-            auditNotRepeated(visit, stay, billedOn.get());
+            auditNotRepeatedOnTheEpisode(visit, admissionId, billedOn.get());
             return false;
         }
         return true;
@@ -181,7 +181,7 @@ public class ConsultationFeeDecision {
         lockEpisode(episodeId);
         // A repeat only of a fee already billed: the first recorded consultation billed is the episode's fee.
         otherMemberCarriesTheFee(visit, episodeId, null, false)
-            .ifPresent(member -> auditRecordedRepeat(visit, episodeId, member));
+            .ifPresent(member -> auditRecordedRepeat(visit, episodeId, member.visitId()));
     }
 
     /**
@@ -223,7 +223,7 @@ public class ConsultationFeeDecision {
      * (a visit's own checkout, which never loads it) the V690 link itself is that guarantee, since only the
      * admission makes it, under the same rule.
      */
-    private Optional<UUID> otherMemberCarriesTheFee(Encounter visit, UUID episodeId, Admission stay,
+    private Optional<EpisodeFee> otherMemberCarriesTheFee(Encounter visit, UUID episodeId, Admission stay,
                                                     boolean orWillBill) {
         if (episodeId == null || visit.getId() == null || encounterRepository == null || invoiceRepository == null
             || visit.getHospital() == null || visit.getHospital().getId() == null
@@ -262,9 +262,11 @@ public class ConsultationFeeDecision {
             if (origins.contains(member.getId()) && !isVisitOfThePatient(member, patientId)) {
                 continue;
             }
-            if (carriesAConsultationFee(member.getId(), hospitalId)
-                || (orWillBill && consultationRecordedNotYetBilled(member, hospitalId))) {
-                return Optional.of(member.getId());
+            if (carriesAConsultationFee(member.getId(), hospitalId)) {
+                return Optional.of(new EpisodeFee(member.getId(), true));
+            }
+            if (orWillBill && consultationRecordedNotYetBilled(member, hospitalId)) {
+                return Optional.of(new EpisodeFee(member.getId(), false));
             }
         }
         return Optional.empty();
@@ -373,13 +375,18 @@ public class ConsultationFeeDecision {
             + " although visit " + carriedByVisitId + " of the episode already carries one");
     }
 
-    /** The visit of an episode whose fee another visit of it carries: ids only, from the visit itself. */
-    private void auditNotRepeatedOnTheEpisode(Encounter visit, UUID admissionId, UUID billedOnVisitId) {
-        auditEpisode(visit, "Consultation fee not repeated on admission " + admissionId
-            + ": already billed on visit " + billedOnVisitId);
+    private record EpisodeFee(UUID visitId, boolean billed) { }
+
+    private void auditNotRepeatedOnTheEpisode(Encounter visit, UUID admissionId, EpisodeFee fee) {
+        if (fee.billed()) {
+            auditEpisode(visit, "Consultation fee not repeated on admission " + admissionId
+                + ": already billed on visit " + fee.visitId());
+        } else {
+            auditEpisode(visit, "Consultation fee not repeated on admission " + admissionId
+                + ": billing pending on visit " + fee.visitId());
+        }
     }
 
-    /** Ids only, from the visit itself; the audit never fails the invoice. */
     private void auditEpisode(Encounter visit, String description) {
         if (auditEventLogService == null) {
             return;
@@ -397,28 +404,6 @@ public class ConsultationFeeDecision {
         } catch (RuntimeException ex) {
             log.warn("audit emission failed for the consultation fee of encounter {}: {}",
                 visit.getId(), ex.getClass().getSimpleName());
-        }
-    }
-
-    /** Ids only: no name, no amount. The audit never fails the invoice. */
-    private void auditNotRepeated(Encounter stayVisit, Admission stay, UUID billedOnVisitId) {
-        if (auditEventLogService == null) {
-            return;
-        }
-        try {
-            auditEventLogService.logEvent(AuditEventRequestDTO.builder()
-                .eventType(AuditEventType.ENCOUNTER_UPDATE)
-                .status(AuditStatus.SUCCESS)
-                .entityType(AUDIT_ENTITY_TYPE)
-                .resourceId(stayVisit.getId() == null ? null : stayVisit.getId().toString())
-                .hospitalId(stay.getHospital() != null ? stay.getHospital().getId() : null)
-                .patientId(stay.getPatient() != null ? stay.getPatient().getId() : null)
-                .eventDescription("Consultation fee not repeated on admission " + stay.getId()
-                    + ": already billed on visit " + billedOnVisitId)
-                .build());
-        } catch (RuntimeException ex) {
-            log.warn("audit emission failed for the consultation fee not repeated on encounter {}: {}",
-                stayVisit.getId(), ex.getClass().getSimpleName());
         }
     }
 }

@@ -1080,6 +1080,11 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     params: ['admission', 'visit'],
   },
   {
+    key: 'AUDIT.DESC.CONSULTATION_BILLING_PENDING',
+    re: /^Consultation fee not repeated on admission (\S+): billing pending on visit (\S+)$/,
+    params: ['admission', 'visit'],
+  },
+  {
     key: 'AUDIT.DESC.CONSULTATION_FEE_NOT_REPEATED',
     re: /^Consultation fee not repeated on admission (\S+): already billed on visit (\S+)$/,
     params: ['admission', 'visit'],
