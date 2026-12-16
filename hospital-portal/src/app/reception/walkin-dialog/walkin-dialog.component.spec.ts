@@ -83,6 +83,74 @@ describe('WalkInDialogComponent', () => {
     http.expectOne('/encounters').flush({});
   });
 
+  it('R103-02: says the same type, department and day will be refused, and words an admission as one', () => {
+    const http = TestBed.inject(HttpTestingController);
+    component.selectPatient({ id: 'patient-1' } as never);
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const today = `${now.getUTCFullYear()}-${pad(now.getUTCMonth() + 1)}-${pad(now.getUTCDate())}T${pad(now.getUTCHours())}:00:00`;
+    http.expectOne('/reception/patients/patient-1/open-visit').flush({
+      encounterDate: today,
+      departmentName: 'Department A',
+      departmentId: 'department-1',
+      encounterType: 'OUTPATIENT',
+      status: 'ARRIVED',
+    });
+    component.departmentId.set('department-1');
+    component.encounterType.set('OUTPATIENT');
+    expect(component.openVisitMessageKey()).toBe('RECEPTION.OPEN_VISIT_DUPLICATE_WARNING');
+
+    component.encounterType.set('CONSULTATION');
+    expect(component.openVisitMessageKey()).toBe('RECEPTION.OPEN_VISIT_WARNING');
+    component.encounterType.set('OUTPATIENT');
+    component.departmentId.set('department-2');
+    expect(component.openVisitMessageKey()).toBe('RECEPTION.OPEN_VISIT_WARNING');
+
+    component.openVisit.set({
+      encounterDate: today,
+      departmentName: 'Ward',
+      departmentId: 'department-9',
+      encounterType: 'INPATIENT',
+      status: 'IN_PROGRESS',
+    });
+    expect(component.openVisitMessageKey()).toBe('RECEPTION.OPEN_VISIT_ADMISSION_WARNING');
+  });
+
+  it('R103-02: the same-day rule is the UTC calendar day, either side of 00:00 UTC', () => {
+    jasmine.clock().install();
+    try {
+      // The message is a computed: a fresh visit object makes it read the mocked clock again.
+      const visit = () => ({
+        encounterDate: '2026-12-16T00:05:00',
+        departmentName: 'Department A',
+        departmentId: 'department-1',
+        encounterType: 'OUTPATIENT',
+        status: 'ARRIVED',
+      });
+      component.departmentId.set('department-1');
+      component.encounterType.set('OUTPATIENT');
+
+      jasmine.clock().mockDate(new Date('2026-12-15T23:55:00Z'));
+      component.openVisit.set(visit());
+      expect(component.openVisitMessageKey()).toBe('RECEPTION.OPEN_VISIT_WARNING');
+
+      jasmine.clock().mockDate(new Date('2026-12-16T00:10:00Z'));
+      component.openVisit.set(visit());
+      expect(component.openVisitMessageKey()).toBe('RECEPTION.OPEN_VISIT_DUPLICATE_WARNING');
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
+
+  it('R103-01: the provider list finds "Médecin" typed without the accent', () => {
+    component.allStaff.set([
+      { id: 's1', name: 'Dr Médecin Traoré' },
+      { id: 's2', name: 'Other' },
+    ] as never);
+    component.staffQuery.set('medecin');
+    expect(component.filteredStaff().map((s) => s.id)).toEqual(['s1']);
+  });
+
   it('says when the visit check fails and still permits a walk-in', () => {
     const http = TestBed.inject(HttpTestingController);
     component.selectPatient({ id: 'patient-1' } as never);

@@ -972,6 +972,56 @@ describe('BedBoardComponent', () => {
     expect(offered).toEqual(['g1']);
   });
 
+  it('R103-04: a baby is offered the server order, a maternity cot before an adult maternity bed', () => {
+    boardSpy.getBoard.and.returnValue(
+      of(
+        board({
+          wards: [
+            ward({
+              wardId: 'w3',
+              wardName: 'Paediatrics',
+              wardType: 'PEDIATRIC',
+              rooms: [{ roomNumber: '3', beds: [bed({ bedId: 'p1', bedNumber: 'P1' })] }],
+            }),
+            ward({
+              wardId: 'w1',
+              wardName: 'Maternity A',
+              wardType: 'MATERNITY',
+              rooms: [
+                {
+                  roomNumber: '1',
+                  beds: [
+                    bed({ bedId: 'm-adult', bedNumber: 'A1' }),
+                    bed({ bedId: 'm-cot', bedNumber: 'C1', bedType: 'Cot' }),
+                  ],
+                },
+              ],
+            }),
+          ],
+        }),
+      ),
+    );
+    bedSpy.getAvailableBeds.and.returnValue(
+      of([
+        { id: 'm-cot', wardType: 'MATERNITY' },
+        { id: 'm-adult', wardType: 'MATERNITY' },
+        { id: 'p1', wardType: 'PEDIATRIC' },
+      ] as BedResponse[]),
+    );
+    const fixture = TestBed.createComponent(BedBoardComponent);
+    fixture.detectChanges();
+    fixture.componentInstance.openTransfer(occupant({ patientId: 'baby-1' }));
+    fixture.detectChanges();
+
+    const select = (fixture.nativeElement as HTMLElement).querySelector(
+      '#transfer-destination',
+    ) as HTMLSelectElement;
+    const offered = Array.from(select.options)
+      .map((o) => o.value)
+      .filter((v) => v !== '');
+    expect(offered).toEqual(['m-cot', 'm-adult', 'p1']);
+  });
+
   it('excludes a bed another transfer is already on its way to', () => {
     // The backend refuses it, so offering it would be an error waiting.
     boardSpy.getBoard.and.returnValue(

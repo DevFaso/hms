@@ -10188,6 +10188,8 @@
     "REGISTERING": "Registrando...",
     "REGISTER_WALKIN": "Registrar sin cita",
     "OPEN_VISIT_WARNING": "Hay una visita en curso. Puede continuar:",
+    "OPEN_VISIT_ADMISSION_WARNING": "Hay una hospitalización en curso. Puede continuar:",
+    "OPEN_VISIT_DUPLICATE_WARNING": "Ya hay una visita del mismo tipo en espera en este servicio hoy, por lo que este registro será rechazado. Elija otro tipo de visita u otro servicio, o utilice la visita existente:",
     "OPEN_VISIT_UNKNOWN_DEPARTMENT": "Servicio no registrado",
     "OPEN_VISIT_CHECK_FAILED": "No se pudieron comprobar las visitas en curso. Puede continuar.",
     "REMOVE_FROM_LIST": "Quitar de la lista",

@@ -97,6 +97,30 @@ class DeliveryChargeServiceTest {
         assertThat(invoice.getTotalAmount()).isEqualByComparingTo("25000");
     }
 
+    /** QA R103-03: "to be priced" is never written on an invoice whose delivery line has a price. */
+    @Test
+    void pricedLine_doesNotCarryTheToBePricedNote_R103_03() {
+        com.example.hms.utility.MessageUtil.setMessageSource(com.example.hms.i18n.TestMessageSources.bundles());
+        org.springframework.context.i18n.LocaleContextHolder.setLocale(java.util.Locale.FRENCH);
+        try {
+            recorderWorksHere();
+            when(treatmentRepository.findByHospital_Id(hospital.getId())).thenReturn(List.of(
+                service("Accouchement voie basse", "25000")));
+
+            BillingInvoice priced = service.chargeDelivery(delivery, recorderId, null).orElseThrow();
+
+            assertThat(priced.getNotesCode()).isEqualTo("maternity.delivery.charge.notePriced");
+            assertThat(priced.getNotes()).startsWith("Frais de naissance").doesNotContain("tarifer");
+
+            when(treatmentRepository.findByHospital_Id(hospital.getId())).thenReturn(List.of());
+            BillingInvoice unpriced = service.chargeDelivery(delivery, recorderId, null).orElseThrow();
+            assertThat(unpriced.getNotesCode()).isEqualTo("maternity.delivery.charge.note");
+            assertThat(unpriced.getNotes()).contains("tarifer");
+        } finally {
+            org.springframework.context.i18n.LocaleContextHolder.resetLocaleContext();
+        }
+    }
+
     @Test
     void caesarean_isChargedAtTheCaesareanPrice() {
         recorderWorksHere();

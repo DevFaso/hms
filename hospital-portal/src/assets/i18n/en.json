@@ -10188,6 +10188,8 @@
     "REGISTERING": "Registering...",
     "REGISTER_WALKIN": "Register Walk-in",
     "OPEN_VISIT_WARNING": "A visit is still in progress. You may continue:",
+    "OPEN_VISIT_ADMISSION_WARNING": "A patient admission (hospital stay) is still in progress. You may continue:",
+    "OPEN_VISIT_DUPLICATE_WARNING": "The same type of visit is already waiting in this department today, so this registration will be refused. Choose another visit type or department, or use the existing visit:",
     "OPEN_VISIT_UNKNOWN_DEPARTMENT": "Department not recorded",
     "OPEN_VISIT_CHECK_FAILED": "Could not check for ongoing visits. You may continue.",
     "REMOVE_FROM_LIST": "Remove from List",

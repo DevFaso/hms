@@ -602,13 +602,13 @@ export class ConsultationsComponent implements OnInit {
   }
 
   filteredAssignStaff(): StaffResponse[] {
-    const filter = this.assignSpecialtyFilter().toLowerCase().trim();
+    const filter = this.assignSpecialtyFilter().trim();
     if (!filter) return this.assignStaff();
     return this.assignStaff().filter(
       (s) =>
-        (s.specialization ?? '').toLowerCase().includes(filter) ||
-        (s.roleName ?? '').toLowerCase().includes(filter) ||
-        (s.departmentName ?? '').toLowerCase().includes(filter),
+        textMatches(s.specialization, filter) ||
+        textMatches(s.roleName, filter) ||
+        textMatches(s.departmentName, filter),
     );
   }
 

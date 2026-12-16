@@ -94,7 +94,7 @@
         </div>
         @if (openVisit(); as visit) {
           <p role="status" class="open-visit-warning" data-testid="walkin-open-visit">
-            {{ 'RECEPTION.OPEN_VISIT_WARNING' | translate }}
+            {{ openVisitMessageKey() ?? 'RECEPTION.OPEN_VISIT_WARNING' | translate }}
             {{ visit.encounterDate | serverTime | dateTime: 'date' }} ·
             {{ visit.departmentName || ('RECEPTION.OPEN_VISIT_UNKNOWN_DEPARTMENT' | translate) }}
           </p>

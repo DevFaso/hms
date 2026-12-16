@@ -612,7 +612,10 @@ public class EncounterServiceImpl implements EncounterService {
 
         EncounterResponseDTO response = encounterMapper.toEncounterResponseDTO(saved);
         openVisit.ifPresent(visit -> response.setExistingOpenVisit(new com.example.hms.payload.dto.ReceptionOpenVisitDTO(
-            visit.getEncounterDate(), visit.getDepartment() == null ? null : visit.getDepartment().getName())));
+            visit.getEncounterDate(), visit.getDepartment() == null ? null : visit.getDepartment().getName(),
+            visit.getDepartment() == null ? null : visit.getDepartment().getId(),
+            visit.getEncounterType() == null ? null : visit.getEncounterType().name(),
+            visit.getStatus() == null ? null : visit.getStatus().name())));
         return response;
     }
 

@@ -153,7 +153,7 @@ export class DigitalSignaturesComponent implements OnInit {
       list = list.filter(
         (s) =>
           textMatches(s.signedByName, q) ||
-          s.hospitalName?.toLowerCase().includes(q) ||
+          textMatches(s.hospitalName, q) ||
           s.reportType?.toLowerCase().includes(q) ||
           s.reportId?.toLowerCase().includes(q),
       );

@@ -1,3 +1,4 @@
+import { textMatches } from '../shared/person-search';
 import {
   Component,
   ElementRef,
@@ -140,15 +141,15 @@ export class SchedulingComponent implements OnInit {
       .pipe(
         debounceTime(220),
         switchMap((q) => {
-          const query = q.trim().toLowerCase();
+          const query = q.trim();
           if (!query) return of([]);
           return of(
             this.allStaff.filter(
               (s) =>
-                s.name.toLowerCase().includes(query) ||
-                (s.jobTitle ?? '').toLowerCase().includes(query) ||
-                (s.hospitalName ?? '').toLowerCase().includes(query) ||
-                (s.departmentName ?? '').toLowerCase().includes(query),
+                textMatches(s.name, query) ||
+                textMatches(s.jobTitle, query) ||
+                textMatches(s.hospitalName, query) ||
+                textMatches(s.departmentName, query),
             ),
           );
         }),
