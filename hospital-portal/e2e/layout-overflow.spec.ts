@@ -4410,9 +4410,12 @@ const R104_PAGES: {
   path: string;
   seed: (page: Page) => Promise<void>;
   ready: string;
+  /** Text of a seeded row: the page is measured once its rows are on screen, not before. */
+  seeded?: string;
 }[] = [
   {
     name: 'mortality register (R104-02)',
+    seeded: 'Patient Démo 1',
     role: 'ROLE_DOCTOR',
     path: '/mortality',
     ready: 'table',
@@ -4444,6 +4447,7 @@ const R104_PAGES: {
   },
   {
     name: 'on-call rota (R104-03)',
+    seeded: 'Dr Démo Garde Numéro 1',
     role: 'ROLE_DOCTOR',
     path: '/on-call',
     ready: 'table',
@@ -4464,6 +4468,7 @@ const R104_PAGES: {
   },
   {
     name: 'audit search (R104-04)',
+    seeded: 'utilisateur.demonstration.1@example.invalid',
     role: 'ROLE_SUPER_ADMIN',
     path: '/super-admin/audit-search',
     ready: 'table',
@@ -4502,6 +4507,7 @@ const R104_PAGES: {
   },
   {
     name: 'in-basket (inbox)',
+    seeded: 'Résultat de numération formule sanguine disponible 1',
     role: 'ROLE_DOCTOR',
     path: '/in-basket',
     ready: 'h1',
@@ -4542,6 +4548,7 @@ const R104_PAGES: {
   // The sweep of the other admin lists (R104-02/-03/-04 class): seeded, as the routed pass sees them empty.
   {
     name: 'staff list (admin sweep)',
+    seeded: 'Personnel Démo Numéro 1',
     role: 'ROLE_HOSPITAL_ADMIN',
     path: '/staff',
     ready: 'h1',
@@ -4566,6 +4573,7 @@ const R104_PAGES: {
   },
   {
     name: 'user list (admin sweep)',
+    seeded: 'utilisateur.demonstration.1',
     role: 'ROLE_HOSPITAL_ADMIN',
     path: '/users',
     ready: 'h1',
@@ -4608,12 +4616,32 @@ test.describe('QA r104: list pages at a phone width and on a desktop', () => {
         await screen.seed(page);
         await page.goto(screen.path, { waitUntil: 'domcontentloaded' });
         await expect(page.locator(`${screen.ready}:visible`).first()).toBeVisible();
+        // Review of #1699: measured with its rows on screen; a heading alone renders before them.
+        if (screen.seeded) {
+          await expect(page.getByText(screen.seeded, { exact: false }).first()).toBeVisible();
+        }
         await page.evaluate(() => document.fonts.ready.then(() => undefined));
         if (process.env['R104_SHOTS']) {
           await page.screenshot({ path: info.outputPath(`${width}.png`), fullPage: true });
         }
         const found = await auditLayout(page);
         expect(found, JSON.stringify(found, null, 2)).toEqual([]);
+        // Review of #1699: on a phone each period bound's label sits above its own field, from the
+        // same left edge (the staggered row, « Au » beside the first field, overflowed nothing).
+        if (screen.path === '/mortality' && width === 390) {
+          const groups = await page.locator('.period-picker .filter-group').evaluateAll((els) =>
+            els.map((g) => {
+              const label = g.querySelector('label')!.getBoundingClientRect();
+              const field = g.querySelector('input')!.getBoundingClientRect();
+              return { label: [label.left, label.bottom], field: [field.left, field.top] };
+            }),
+          );
+          expect(groups.length).toBe(2);
+          for (const g of groups) {
+            expect(Math.abs(g.label[0] - g.field[0])).toBeLessThanOrEqual(2);
+            expect(g.label[1]).toBeLessThanOrEqual(g.field[1] + 1);
+          }
+        }
         // QA r104: at a phone width every tab is in sight, none behind its strip's edge.
         const cutTabs = await page.evaluate(() =>
           [...document.querySelectorAll<HTMLElement>('[role="tablist"]')]
