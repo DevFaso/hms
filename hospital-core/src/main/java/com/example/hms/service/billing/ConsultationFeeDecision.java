@@ -171,20 +171,20 @@ public class ConsultationFeeDecision {
             || visit.getHospital() == null || visit.getHospital().getId() == null) {
             return false;
         }
-        lockEpisode(episodeId);
-        Admission stay = stayOf(visit, episodeId);
-        if (stay == null || stay.getPatient() == null || stay.getPatient().getId() == null
-            || !EpisodeOrigin.enteredByTheAdmission(visit, stay)) {
+        if (visit.getPatient() == null || visit.getPatient().getId() == null) {
             return false;
         }
+        lockEpisode(episodeId);
+        // The link (V690) is made only by the admission, under EpisodeOrigin, on visits of its own patient and
+        // hospital; the episode is read inside this visit's hospital and patient, never across.
         for (Encounter other : encounterRepository.findByLedToAdmissionIdAndHospital_Id(episodeId,
                 visit.getHospital().getId())) {
             if (other == null || other.getId() == null || other.getId().equals(visit.getId())
-                || !isOriginOf(other, stay)) {
+                || !isVisitOfThePatient(other, visit.getPatient().getId())) {
                 continue;
             }
             if (carriesAConsultationFee(other.getId()) || consultationRecordedNotYetBilled(other.getId())) {
-                auditNotRepeated(visit, stay, other.getId());
+                auditNotRepeatedOnTheEpisode(visit, episodeId, other.getId());
                 return true;
             }
         }
@@ -269,11 +269,15 @@ public class ConsultationFeeDecision {
      * through it too).
      */
     private static boolean isOriginOf(Encounter origin, Admission stay) {
-        return origin.getPatient() != null
-            && stay.getPatient().getId().equals(origin.getPatient().getId())
-            && origin.getAdmissionId() == null && !origin.isPrescriptionAnchor()
-            && !EncounterStatus.ENDED_UNSEEN.contains(origin.getStatus())
+        return isVisitOfThePatient(origin, stay.getPatient().getId())
             && EpisodeOrigin.enteredByTheAdmission(origin, stay);
+    }
+
+    /** A real visit (not a stay, not a prescription anchor, not ended unseen) of this patient. */
+    private static boolean isVisitOfThePatient(Encounter visit, UUID patientId) {
+        return visit.getPatient() != null && patientId.equals(visit.getPatient().getId())
+            && visit.getAdmissionId() == null && !visit.isPrescriptionAnchor()
+            && !EncounterStatus.ENDED_UNSEEN.contains(visit.getStatus());
     }
 
     /**
@@ -293,6 +297,28 @@ public class ConsultationFeeDecision {
             }
         }
         return false;
+    }
+
+    /** The visit of an episode whose fee another visit of it carries: ids only, from the visit itself. */
+    private void auditNotRepeatedOnTheEpisode(Encounter visit, UUID admissionId, UUID billedOnVisitId) {
+        if (auditEventLogService == null) {
+            return;
+        }
+        try {
+            auditEventLogService.logEvent(AuditEventRequestDTO.builder()
+                .eventType(AuditEventType.ENCOUNTER_UPDATE)
+                .status(AuditStatus.SUCCESS)
+                .entityType(AUDIT_ENTITY_TYPE)
+                .resourceId(visit.getId() == null ? null : visit.getId().toString())
+                .hospitalId(visit.getHospital() != null ? visit.getHospital().getId() : null)
+                .patientId(visit.getPatient() != null ? visit.getPatient().getId() : null)
+                .eventDescription("Consultation fee not repeated on admission " + admissionId
+                    + ": already billed on visit " + billedOnVisitId)
+                .build());
+        } catch (RuntimeException ex) {
+            log.warn("audit emission failed for the consultation fee not repeated on encounter {}: {}",
+                visit.getId(), ex.getClass().getSimpleName());
+        }
     }
 
     /** Ids only: no name, no amount. The audit never fails the invoice. */

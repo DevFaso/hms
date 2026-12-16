@@ -23,11 +23,11 @@ public interface AdmissionRepository extends JpaRepository<Admission, UUID> {
     /**
      * Owner decision 2026-12-12: the episode lock. Locks the admission row until the caller's transaction ends, so
      * the checkouts of the visits that led to it (and of the stay) decide its one consultation fee one at a time.
-     * Taken after the visit's own lock ({@code EpisodeInvoice#lockEpisode}), never before, in every caller.
+     * Taken after the visit's own lock ({@code EpisodeInvoice#lockEpisode}), never before, in every caller. The row is
+     * locked, not loaded: nothing of the admission is read here.
      */
-    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT a FROM Admission a WHERE a.id = :id")
-    Optional<Admission> lockById(@Param("id") UUID id);
+    @Query(value = "SELECT CAST(id AS VARCHAR) FROM public.admissions WHERE id = :id FOR UPDATE", nativeQuery = true)
+    Optional<String> lockById(@Param("id") UUID id);
 
     org.springframework.data.domain.Page<Admission> findByHospital_Id(
         UUID hospitalId, org.springframework.data.domain.Pageable pageable);
