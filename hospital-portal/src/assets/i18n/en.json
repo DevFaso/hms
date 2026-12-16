@@ -5694,7 +5694,6 @@
     "VERIFYING": "Verifying..."
   },
   "LOGIN": {
-    "REMEMBER_SHORT": "Remember me",
     "BRAND_HEADLINE": "Simple management for health facilities",
     "BRAND_LEAD": "Hospitals, clinics, health centres, pharmacies and laboratories: one tool for reception, care, pharmacy, laboratory and billing.",
     "BRAND_B1_TITLE": "Complete patient record",
@@ -5714,6 +5713,7 @@
     "COPYRIGHT_COMPANY": "© {{year}} e-Keneya — BITNEST TECH SARL",
     "LANGUAGE_NAV": "Language",
     "IDENTIFIER": "Username, e-mail or phone",
+    "IDENTIFIER_PLACEHOLDER": "Username, e-mail or phone",
     "BOOTSTRAP_SUBTITLE": "Create your Super Admin account to get started",
     "BOOTSTRAP_TITLE": "Initial Setup",
     "CONFIRM_PASSWORD": "Confirm Password",
@@ -5738,7 +5738,7 @@
     "LAST_NAME_PLACEHOLDER": "Last name",
     "USERNAME_CHOOSE_PLACEHOLDER": "Choose a username",
     "PASSWORD_MIN_PLACEHOLDER": "Min 8 characters",
-    "PHONE_PLACEHOLDER": "e.g. 70202020 or +226 70 20 20 20",
+    "PHONE_PLACEHOLDER": "e.g. +226 70 20 20 20",
     "CONFIRM_PASSWORD_PLACEHOLDER": "Re-enter password",
     "USERNAME_PLACEHOLDER": "Enter your username",
     "PASSWORD_PLACEHOLDER": "Enter your password",
@@ -16685,6 +16685,7 @@
     "SKIPPED_REASONS": "Reasons notifications were not sent",
     "SHOW_SKIPPED": "Show unsent notifications",
     "VERIFY_CONTACT": "Verify the patient's contact details",
+    "VERIFY_CONTACT_HANDOFF": "A receptionist or hospital administrator verifies the patient's contact details from the patient record.",
     "TITLE": "Patient notifications",
     "SUBTITLE": "SMS and e-mails sent to your patients: appointments, results, pharmacy and invoices. A failed send can be retried. « Not sent » with the reason “The patient turned this channel off” is a patient’s choice.",
     "FILTER_STATUS": "Status",
@@ -17865,6 +17866,7 @@
     "RESENT": "Activation sent again. Check below whether the SMS was received.",
     "RESENT_NOWHERE": "The activation was not delivered: show the code and give it in person.",
     "RESEND_FAILED": "The activation could not be sent again.",
+    "RESEND_WAIT": "You can send the activation again in {{time}}.",
     "SMS": {
       "LAST": "Last activation SMS ({{to}}): {{state}}",
       "STATE": {

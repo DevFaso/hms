@@ -370,12 +370,24 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     String FOLDED_FIRST_NAME = PatientRepository.NFC_FOLD_OPEN + "COALESCE(u.firstName, '')" + PatientRepository.NFC_FOLD_CLOSE;
     /** The last name, folded as {@link #FOLDED_FIRST_NAME}. */
     String FOLDED_LAST_NAME = PatientRepository.NFC_FOLD_OPEN + "COALESCE(u.lastName, '')" + PatientRepository.NFC_FOLD_CLOSE;
+    /**
+     * QA (2026-12-16 Lows): the full name, first then last, folded as {@link #FOLDED_FIRST_NAME}. "Awa Traoré"
+     * found nobody: it is in neither name alone. The patient search compares both orders too
+     * ({@code PatientRepository.NAME_MATCH_ESCAPED}).
+     */
+    String FOLDED_FIRST_LAST_NAME = PatientRepository.NFC_FOLD_OPEN
+        + "CONCAT(COALESCE(u.firstName, ''), ' ', COALESCE(u.lastName, ''))" + PatientRepository.NFC_FOLD_CLOSE;
+    /** The full name, last then first, folded as {@link #FOLDED_FIRST_NAME}. */
+    String FOLDED_LAST_FIRST_NAME = PatientRepository.NFC_FOLD_OPEN
+        + "CONCAT(COALESCE(u.lastName, ''), ' ', COALESCE(u.firstName, ''))" + PatientRepository.NFC_FOLD_CLOSE;
 
     String DIRECTORY_SEARCH_FILTERS = """
           AND ( :name IS NULL
                 OR ( """ + DIRECTORY_ROW_PLAIN + """
                      AND (""" + " " + FOLDED_FIRST_NAME + " LIKE :namePattern ESCAPE '\\'"
-        + " OR " + FOLDED_LAST_NAME + " LIKE :namePattern ESCAPE '\\' ) )" + """
+        + " OR " + FOLDED_LAST_NAME + " LIKE :namePattern ESCAPE '\\'"
+        + " OR " + FOLDED_FIRST_LAST_NAME + " LIKE :namePattern ESCAPE '\\'"
+        + " OR " + FOLDED_LAST_FIRST_NAME + " LIKE :namePattern ESCAPE '\\' ) )" + """
                 OR ( """ + DIRECTORY_ROW_INDEXED + """
                      AND :#{#terms.words} > 0
                      AND EXISTS (SELECT 1 FROM UserSearchToken t1

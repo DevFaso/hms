@@ -86,7 +86,11 @@ import { PatientSnapshotDrawerComponent } from './patient-snapshot-drawer/patien
 import { InBasketPanelComponent } from './in-basket-panel/in-basket-panel';
 import { UrgentAlertsBannerComponent } from '../shared/urgent-alerts/urgent-alerts-banner.component';
 import { UrgentAlertsService } from '../services/urgent-alerts.service';
-import { EncounterService, EncounterResponse } from '../services/encounter.service';
+import {
+  EncounterService,
+  EncounterResponse,
+  isInpatientStay,
+} from '../services/encounter.service';
 import { InventoryItemResponse, PharmacyService } from '../services/pharmacy.service';
 import { countUnit } from '../shared/pipes/count-unit.pipe';
 import { PluralKeyPipe } from '../shared/i18n/plural-key';
@@ -107,13 +111,14 @@ import {
   CredentialRenewalTarget,
 } from './credential-renewal/credential-renewal.component';
 
-import { currentLocale, formatCfa } from '../shared/i18n/app-locale';
+import { clockTimeOptions, currentLocale, formatCfa } from '../shared/i18n/app-locale';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { ClockTimePipe } from '../shared/pipes/clock-time.pipe';
 import { MeasurePipe } from '../shared/pipes/measure.pipe';
 import { patientSearchState } from '../shared/patient-search-handoff';
 import { countLabOrdersIn, isOpenLabOrderState } from '../lab/shared/lab-order-state';
-import { hospitalClock, inHospitalZone } from '../shared/hospital-clock';
+import { displayTimeZone, hospitalClock, inHospitalZone } from '../shared/hospital-clock';
+import { HospitalDayService } from '../shared/hospital-day.service';
 // ── Local interfaces ────────────────────────────────────────────────────────
 
 interface QuickAction {
@@ -243,6 +248,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   // ── DI ───────────────────────────────────────────────────────
   private readonly auth = inject(AuthService);
+  private readonly hospitalDay = inject(HospitalDayService);
   private readonly enumLabels = inject(EnumLabelService);
   private readonly hospitalService = inject(HospitalService);
   readonly permissions = inject(PermissionService);
@@ -2417,9 +2423,50 @@ export class DashboardComponent implements OnInit, OnDestroy {
     ];
   });
 
+  /**
+   * On the hospital's new day the server's « upcoming » flags are a day old: a patient's bookings are
+   * fetched again, quietly. The server judges each booking on its own hospital's clock, which the
+   * portal cannot (Rex on #1686). The first run is the dashboard's own load.
+   */
+  /**
+   * Numbers each read of a patient's bookings (the dashboard's load, the new-day refresh). A read's
+   * answer is shown when it is newer than the last one shown: a load begun before midnight that lands
+   * after the refresh does not put yesterday's classifications back, and a failed refresh changes
+   * nothing, so a load still pending when it fails still lands (Rex on #1686).
+   */
+  private appointmentReadSeq = 0;
+  private appointmentShownSeq = 0;
+
+  /** Shows a read's bookings unless a newer read's are already shown. */
+  private showAppointmentRead(seq: number, appts: PortalAppointment[]): void {
+    if (seq < this.appointmentShownSeq) return;
+    this.appointmentShownSeq = seq;
+    this.myAppointments.set(appts);
+  }
+
+  private readonly refetchPatientAppointmentsOnNewDay = (() => {
+    let seen: string | null = null;
+    return effect(() => {
+      const day = this.hospitalDay.today();
+      if (seen !== null && seen !== day)
+        untracked(() => {
+          if (!this.isPatient()) return;
+          // A failed read keeps the bookings on screen (an outage must not show none, Rex on #1686).
+          const seq = ++this.appointmentReadSeq;
+          this.portalService.readMyAppointments().subscribe({
+            next: (appts) => this.showAppointmentRead(seq, appts),
+            error: () => undefined,
+          });
+        });
+      seen = day;
+    });
+  })();
+
   // ── Upcoming appointments for patient (computed from portal data) ────
   upcomingAppointments = computed(() => {
-    // The API classifies against the hospital's clock; the next three remain sorted by date.
+    // The API classifies each booking against its hospital's clock (fetched again on the hospital's
+    // new day, above); the next three remain sorted by date.
+    this.hospitalDay.today();
     const now = new Date();
     return this.myAppointments()
       .filter((a) => isUpcomingAppointment(a, now))
@@ -2457,6 +2504,16 @@ export class DashboardComponent implements OnInit, OnDestroy {
       this.lastScopeHospitalId = hospitalId;
       if (previous === undefined || previous === hospitalId) return;
       untracked(() => this.onHospitalScopeChanged());
+    });
+    // QA Low 2026-12-16: the clock, the date and the greeting are read on the hospital's clock;
+    // its zone can arrive after the page was built, and they follow it then, not a minute later.
+    effect(() => {
+      displayTimeZone();
+      untracked(() => {
+        this.currentTime.set(this.formatTime(new Date()));
+        this.todayLabel.set(this.formatTodayLabel(this.translate.currentLang));
+        this.initGreeting();
+      });
     });
   }
 
@@ -3084,9 +3141,11 @@ export class DashboardComponent implements OnInit, OnDestroy {
       });
 
       pending++;
+      const appointmentSeq = ++this.appointmentReadSeq;
       this.portalService.getMyAppointments().subscribe({
         next: (appts) => {
-          this.myAppointments.set(appts);
+          // A newer read (the new-day refresh) already shown: its classifications stand.
+          this.showAppointmentRead(appointmentSeq, appts);
           this.scheduleLoading.set(false);
           done();
         },
@@ -3185,7 +3244,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           [...arrived, ...triage].filter((e) => {
             if (
               e.hospitalId !== hospitalId ||
-              e.encounterType === 'INPATIENT' ||
+              isInpatientStay(e) ||
               e.appointmentId ||
               seen.has(e.id)
             )
@@ -3620,20 +3679,13 @@ export class DashboardComponent implements OnInit, OnDestroy {
     const [h, m] = time.split(':').map(Number);
     const sample = new Date();
     sample.setHours(h ?? 0, m ?? 0, 0, 0);
-    return sample.toLocaleTimeString(this.toBrowserLocaleTag(this.translate.currentLang), {
-      hour: 'numeric',
-      minute: '2-digit',
-    });
+    const locale = this.toBrowserLocaleTag(this.translate.currentLang);
+    return sample.toLocaleTimeString(locale, clockTimeOptions(locale));
   }
 
   private formatTime(d: Date): string {
-    return d.toLocaleTimeString(
-      this.toBrowserLocaleTag(this.translate.currentLang),
-      inHospitalZone({
-        hour: 'numeric',
-        minute: '2-digit',
-      }),
-    );
+    const locale = this.toBrowserLocaleTag(this.translate.currentLang);
+    return d.toLocaleTimeString(locale, inHospitalZone(clockTimeOptions(locale)));
   }
 
   getIntegrationStatusClass(status: string): string {

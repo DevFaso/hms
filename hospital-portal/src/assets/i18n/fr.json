@@ -5694,7 +5694,6 @@
     "VERIFYING": "Vérification…"
   },
   "LOGIN": {
-    "REMEMBER_SHORT": "Mémoriser",
     "BRAND_HEADLINE": "La gestion simple des établissements de santé",
     "BRAND_LEAD": "Hôpitaux, cliniques, centres de santé, pharmacies et laboratoires : un seul outil pour l’accueil, les soins, la pharmacie, le laboratoire et la facturation.",
     "BRAND_B1_TITLE": "Dossier patient complet",
@@ -5714,6 +5713,7 @@
     "COPYRIGHT_COMPANY": "© {{year}} e-Keneya — BITNEST TECH SARL",
     "LANGUAGE_NAV": "Langue",
     "IDENTIFIER": "Nom d’utilisateur, e-mail ou téléphone",
+    "IDENTIFIER_PLACEHOLDER": "Identifiant, e-mail ou téléphone",
     "BOOTSTRAP_SUBTITLE": "Créez votre compte super-administrateur pour commencer",
     "BOOTSTRAP_TITLE": "Configuration initiale",
     "CONFIRM_PASSWORD": "Confirmer le mot de passe",
@@ -5738,7 +5738,7 @@
     "LAST_NAME_PLACEHOLDER": "Nom",
     "USERNAME_CHOOSE_PLACEHOLDER": "Choisissez un nom d’utilisateur",
     "PASSWORD_MIN_PLACEHOLDER": "8 caractères minimum",
-    "PHONE_PLACEHOLDER": "ex. 70202020 ou +226 70 20 20 20",
+    "PHONE_PLACEHOLDER": "ex. +226 70 20 20 20",
     "CONFIRM_PASSWORD_PLACEHOLDER": "Ressaisir le mot de passe",
     "USERNAME_PLACEHOLDER": "Saisissez votre nom d’utilisateur",
     "PASSWORD_PLACEHOLDER": "Saisissez votre mot de passe",
@@ -16685,6 +16685,7 @@
     "SKIPPED_REASONS": "Motifs des notifications non envoyées",
     "SHOW_SKIPPED": "Afficher les notifications non envoyées",
     "VERIFY_CONTACT": "Vérifier les coordonnées du patient",
+    "VERIFY_CONTACT_HANDOFF": "La vérification des coordonnées se fait depuis le dossier du patient, par l’accueil ou l’administration de l’hôpital.",
     "TITLE": "Notifications aux patients",
     "SUBTITLE": "SMS et e-mails envoyés à vos patients : rendez-vous, résultats, pharmacie et factures. Un envoi en échec peut être relancé. « Non envoyé » avec le motif « Le patient a désactivé ce canal » est un choix du patient.",
     "FILTER_STATUS": "Statut",
@@ -17865,6 +17866,7 @@
     "RESENT": "Activation renvoyée. Vérifiez ci-dessous si le SMS a bien été reçu.",
     "RESENT_NOWHERE": "L’activation n’a pas pu être envoyée : affichez le code et remettez-le en main propre.",
     "RESEND_FAILED": "L’activation n’a pas pu être renvoyée.",
+    "RESEND_WAIT": "Vous pourrez renvoyer l’activation dans {{time}}.",
     "SMS": {
       "LAST": "Dernier SMS d’activation ({{to}}) : {{state}}",
       "STATE": {

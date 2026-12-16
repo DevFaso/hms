@@ -13,7 +13,7 @@ import {
   InBasketSummary,
   InBasketItem,
 } from '../../services/in-basket.service';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { RoleContextService } from '../../core/role-context.service';
 import { Router, provideRouter } from '@angular/router';
 
@@ -273,6 +273,36 @@ describe('InBasketPanelComponent', () => {
     fixture.detectChanges();
 
     component.acknowledgeItem(component.items()[0]);
+    expect(toast.error).toHaveBeenCalledWith(reason);
+  });
+
+  it('QA Low 2026-12-16: an acknowledgement that fails without a reason reads the translation, in French', () => {
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('fr', {
+      inBasket: { error: { acknowledge: 'Échec de l’accusé de réception' } },
+    });
+    translate.use('fr');
+    const toast = TestBed.inject(ToastService);
+    spyOn(toast, 'error');
+    inBasketSpy.acknowledge.and.returnValue(
+      throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'boom' } })),
+    );
+    fixture.detectChanges();
+
+    component.acknowledgeItem(component.items()[0]);
+    expect(toast.error).toHaveBeenCalledWith('Échec de l’accusé de réception');
+  });
+
+  it('QA Low 2026-12-16: a refused mark-as-read shows the server reason, not the generic text', () => {
+    const toast = TestBed.inject(ToastService);
+    spyOn(toast, 'error');
+    const reason = 'Cet élément de la boîte de réception ne concerne pas votre compte.';
+    inBasketSpy.markAsRead.and.returnValue(
+      throwError(() => new HttpErrorResponse({ status: 400, error: { message: reason } })),
+    );
+    fixture.detectChanges();
+
+    component.markRead(component.items()[0]);
     expect(toast.error).toHaveBeenCalledWith(reason);
   });
 

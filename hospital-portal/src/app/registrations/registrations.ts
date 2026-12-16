@@ -46,6 +46,7 @@ import { refusalReason } from '../shared/refusal-reason';
 import { refuseFields } from '../shared/forms/invalid-fields';
 import { ReasonDialogComponent } from '../shared/reason-dialog/reason-dialog.component';
 import { isFrontDeskOnly } from '../patients/patient-chart/chart-access';
+import { textMatches } from '../shared/person-search';
 type ActiveFilter = 'all' | 'active' | 'inactive';
 
 /** QA D1430: the reason box of the edit form. */
@@ -113,7 +114,7 @@ export class RegistrationsComponent implements OnInit {
               r.attendingPhysicianName,
               r.patientEmail,
               r.patientPhone,
-            ].some((v) => v?.toLowerCase().includes(term))),
+            ].some((v) => textMatches(v, term))),
       )
       .sort((a, b) =>
         this.sortOrder() === 'newest'

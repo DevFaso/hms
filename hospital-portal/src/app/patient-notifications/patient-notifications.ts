@@ -23,6 +23,8 @@ import { ToastService } from '../core/toast.service';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { refusalReason } from '../shared/refusal-reason';
 import { consentRecorderKey } from '../shared/notification-channel-choices';
+import { RoleContextService } from '../core/role-context.service';
+import { actionRoles } from '../core/action-permissions';
 
 /**
  * Codes after which the patient may already have the message: the provider gave no answer, or every
@@ -113,6 +115,16 @@ export class PatientNotificationsComponent implements OnInit {
   private readonly service = inject(PatientNotificationDeliveryService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  private readonly roleContext = inject(RoleContextService);
+
+  /**
+   * The verification card on the patient record answers only an active hospital
+   * administrator or receptionist (patientRecipientVerify). Anyone else on this page
+   * (a scoped super-admin) is told who verifies, instead of a link to a card that never shows.
+   */
+  readonly canVerifyContact = this.roleContext.hasAnyActiveRole(
+    actionRoles('patientRecipientVerify'),
+  );
 
   readonly statuses = DELIVERY_STATUSES;
   readonly pageSize = 25;
@@ -194,6 +206,16 @@ export class PatientNotificationsComponent implements OnInit {
 
   eventKey(event: DeliveryEvent): string {
     return EVENT_KEYS[event] ?? 'PATIENT_NOTIFICATIONS.UNKNOWN';
+  }
+
+  /**
+   * The patient record's administration tab, at the recipient-verification card, with the
+   * channel that failed highlighted (« Envoyer un code » is the next step).
+   */
+  verifyContactQuery(row: PatientNotificationDelivery): Record<string, string> {
+    const query: Record<string, string> = { tab: 'administration', focus: 'verify' };
+    if (row.channel === 'SMS' || row.channel === 'EMAIL') query['channel'] = row.channel;
+    return query;
   }
 
   channelKey(channel: string): string {

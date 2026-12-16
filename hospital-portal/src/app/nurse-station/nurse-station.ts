@@ -92,6 +92,7 @@ import {
   EncounterService,
   EncounterResponse,
   isClosedEncounterStatus,
+  isInpatientStay,
 } from '../services/encounter.service';
 import { PatientTrackerWsService } from '../services/patient-tracker-ws.service';
 import { AuthService } from '../auth/auth.service';
@@ -141,6 +142,7 @@ import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { PatientSafetyHeaderComponent } from '../shared/patient-safety-header/patient-safety-header.component';
 import { hospitalNow } from '../shared/hospital-clock';
 import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
+import { textMatches } from '../shared/person-search';
 type FilterMode = 'me' | 'unit' | 'all';
 type SectionType =
   | 'vitals'
@@ -270,7 +272,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
         (!this.boardClinician() || p.attendingDoctor === this.boardClinician()) &&
         (!term ||
           [p.patientName, p.mrn, p.roomBed, p.departmentName, p.attendingDoctor].some((value) =>
-            value?.toLocaleLowerCase().includes(term),
+            textMatches(value, term),
           )),
     );
   });
@@ -325,7 +327,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
   };
   private matchesTask(patient: string, detail: string): boolean {
     const term = this.searchTerm().trim().toLocaleLowerCase();
-    return !term || [patient, detail].some((v) => v?.toLocaleLowerCase().includes(term));
+    return !term || [patient, detail].some((v) => textMatches(v, term));
   }
   clearTaskFilters(): void {
     this.searchTerm.set('');
@@ -1830,9 +1832,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
         .list({ status, fromDate })
         .pipe(catchError(() => of([] as EncounterResponse[])));
     return forkJoin([byStatus('ARRIVED'), byStatus('TRIAGE')]).pipe(
-      map(([arrived, triage]) =>
-        [...arrived, ...triage].filter((e) => e.encounterType !== 'INPATIENT'),
-      ),
+      map(([arrived, triage]) => [...arrived, ...triage].filter((e) => !isInpatientStay(e))),
     );
   }
 

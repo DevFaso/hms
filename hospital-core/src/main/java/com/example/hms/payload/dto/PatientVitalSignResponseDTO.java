@@ -19,7 +19,9 @@ public class PatientVitalSignResponseDTO {
     private UUID registrationId;
     private UUID hospitalId;
     private String hospitalName;
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     private UUID recordedByStaffId;
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     private UUID recordedByAssignmentId;
     private String recordedByName;
     private String source;

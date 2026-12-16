@@ -184,6 +184,8 @@ public class PatientVitalSignServiceImpl implements PatientVitalSignService {
         return vitalSignRepository.findByPatient_IdOrderByRecordedAtDesc(patient.getId(), PageRequest.of(0, Math.max(1, limit)))
             .stream()
             .map(responder(null))
+            // QA 2026-12-16 Lows: the patient's copy names the recorder, without the staff and assignment ids.
+            .map(com.example.hms.service.support.PatientSafeView::vitalSign)
             .toList();
     }
 
@@ -210,6 +212,7 @@ public class PatientVitalSignServiceImpl implements PatientVitalSignService {
                 .filter(vital -> proxyRecordFilter.admits(vital, sensitiveVisits))
                 .limit((long) wanted - shown.size())
                 .map(vitalSignMapper::toResponse)
+                .map(com.example.hms.service.support.PatientSafeView::vitalSign)
                 .forEach(shown::add);
             if (rows.size() < window) {
                 break;
@@ -230,7 +233,8 @@ public class PatientVitalSignServiceImpl implements PatientVitalSignService {
         int pageSize = Math.clamp(size, 1, PORTAL_PAGE_MAX);
         return vitalSignRepository.findPageByPatient_IdOrderByRecordedAtDesc(patient.getId(),
                 PageRequest.of(Math.max(page, 0), pageSize))
-            .map(responder(null));
+            .map(responder(null))
+            .map(com.example.hms.service.support.PatientSafeView::vitalSign);
     }
 
     /**

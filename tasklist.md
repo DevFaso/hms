@@ -2205,6 +2205,23 @@ off develop, drafted until `/code-review` + `/security-review`, never stacked.
 
 ## Standing platform debt — owed, not parity
 
+- **Portal Lows 2026-12-16 residuals (fix/portal-lows-2026-12-16, #1686), noted, not fixed there.**
+  (1) Rex round 3: « Mes rendez-vous » and the dashboard's upcoming visits now re-judge at the hospital's
+  midnight (`HospitalDayService`), but `isUpcomingAppointment` returns the server's `upcoming` flag
+  (`PatientPortalServiceImpl` sets it at fetch time) before reading the clock, so a visit fetched as
+  upcoming stays upcoming the next day until the list is re-read. Fix: re-read the appointments when
+  the hospital's day moves (or drop the cached flag once its day has passed), with a rollover test on a
+  row carrying `upcoming: true`. Before #1686 these lists never re-judged at all.
+  (2) In-basket acknowledge refusal shown in English: not reproduced (every caller shows the server's
+  localised reason; every key on the path has French); needs the screen and the message.
+  (3) Patient views still sending withheld keys as null, pinned in `NULL_KEYS_PENDING`
+  (`PatientReachableStaffFieldGuardTest`): imaging order/report, procedure, ultrasound order/report,
+  referral, consultation, consent.
+  (4) `maternity.ts:350` filters a patient name raw through a method call (person-search guard blind spot);
+  `organization-list.html:102` contact e-mail on phones not checked; /billing and the /prescriptions
+  drawer at 1024 px hide « Statut » (red on develop too in the agent container); the `aria-controls`
+  allowlist entries (waitlist-panel, appointment-form, medication-catalog); `HospitalScopeResponses.java:96`
+  English literal; `dashboard.ts` `acknowledgeAlert` hides the server's reason.
 - **SMS session 2026-12-12 residuals (fix/sms-session-2026-12-12), noted, not fixed there.**
   (1) D-SMS-5 sibling: the two native patient apps (`patient-android-app` `AccountRepository.fromLink`,
   and its iOS twin) accept a pasted reset or activation link and take whatever follows `token=` as the

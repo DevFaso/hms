@@ -124,9 +124,9 @@
       font-size: 0.8125rem;
       font-weight: 600;
       color: #111827;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      /* QA Low 2026-12-16: a patient's name is shown whole, wrapped, never cut with « … ». */
+      white-space: normal;
+      overflow-wrap: anywhere;
     }
 
     .opt-meta {

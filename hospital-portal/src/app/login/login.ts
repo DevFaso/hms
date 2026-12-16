@@ -87,8 +87,8 @@ export class Login implements OnInit, AfterViewInit {
 
   /** The « Besoin d'aide » section: forgotten username, resend activation, activation code. */
   readonly helpOpen = signal(false);
-  /** FR | EN switch in the top-right corner. */
-  readonly switchableLangs = SUPPORTED_LANGS.filter((l) => l !== 'es');
+  /** FR | EN | ES switch in the top-right corner: every language the portal ships. */
+  readonly switchableLangs = SUPPORTED_LANGS;
   readonly currentLang = signal<string>(storedLang());
   /** Store badges are links only when the environment configures a URL; otherwise a « soon » label. */
   readonly appStoreUrl: string = environment.appStoreUrl;

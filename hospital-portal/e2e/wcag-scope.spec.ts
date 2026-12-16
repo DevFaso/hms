@@ -93,6 +93,17 @@ async function keyboardSmoke(page: Page, signedIn: boolean): Promise<string[]> {
       if (!el || el === document.body) return null;
       const style = getComputedStyle(el);
       const box = el.getBoundingClientRect();
+      // A field inside a bordered search box gives its ring to the box (styles.scss,
+      // nested-border): the box's outline is then the indicator. Only an outline counts
+      // here, and only on the field's own box (two levels up at most): boxes draw none at rest.
+      const ringedBox = (() => {
+        let node = el.parentElement;
+        for (let depth = 0; node && depth < 2; depth++, node = node.parentElement) {
+          const s = getComputedStyle(node);
+          if (s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0) return true;
+        }
+        return false;
+      })();
       const name = `${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''}${
         el.className && typeof el.className === 'string'
           ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.')
@@ -106,6 +117,7 @@ async function keyboardSmoke(page: Page, signedIn: boolean): Promise<string[]> {
         indicator:
           (style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0) ||
           style.boxShadow !== 'none' ||
+          (el instanceof HTMLInputElement || el instanceof HTMLSelectElement ? ringedBox : false) ||
           // The last Tab stop inside a native date or time field is Chromium's
           // own calendar button: it draws its own ring in the field's shadow
           // tree, where the field itself no longer matches :focus-visible.

@@ -45,6 +45,7 @@ import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 import { refuseInvalidDates } from '../../shared/forms/date-submit-guard';
 import { LocalDayService, followingToday } from '../../shared/local-day.service';
+import { textMatches } from '../../shared/person-search';
 type Tab = 'queue' | 'insurance' | 'payments' | 'flowboard' | 'waitlist' | 'recalls';
 type StatusFilter =
   | 'ALL'
@@ -167,7 +168,7 @@ export class ReceptionCockpitComponent implements OnInit {
             item.providerName,
             item.departmentName,
             item.appointmentReason,
-          ].some((v) => v?.toLocaleLowerCase().includes(term))),
+          ].some((v) => textMatches(v, term))),
     );
   });
 

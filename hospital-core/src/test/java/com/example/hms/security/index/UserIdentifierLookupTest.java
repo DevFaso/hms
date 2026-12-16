@@ -318,9 +318,13 @@ class UserIdentifierLookupTest {
         assertThat(ids(search("zerb", null))).containsExactly(mariam);
         assertThat(ids(search("nobody" + tag, null))).isEmpty();
         if (state == State.NO_KEY) {
-            // As today: any fragment of one column, and no accent folding.
+            // Any fragment of a name, or of the full name in either order, accents aside
+            // (QA 2026-12-16 Lows: "Awa Traoré" found nobody; PersonNamePredicates).
             assertThat(ids(search("abor", null))).containsExactly(awa);
-            assertThat(ids(search("kabore awa", null))).isEmpty();
+            assertThat(ids(search("kabore awa", null))).as("full name, last then first, accents aside")
+                .containsExactly(awa);
+            assertThat(ids(search("awa kaboré", null))).as("full name, first then last").containsExactly(awa);
+            assertThat(ids(search("awa zerbo", null))).as("not one person's name").isEmpty();
         } else {
             assertThat(ids(search("Kabore", null))).as("accents aside").containsExactly(awa);
             assertThat(ids(search("kabore awa", null))).as("two words, either order").containsExactly(awa);

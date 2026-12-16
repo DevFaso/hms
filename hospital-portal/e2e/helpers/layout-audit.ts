@@ -47,6 +47,15 @@ import type { Page } from '@playwright/test';
  *  box, so nothing above saw the organisation's name run past its card.
  *  - `card-overflow`      under 600 px, something a card holds (a name, a
  *                         description, a badge) reaches past the card's edge.
+ *
+ *  r104 (Lows) adds two:
+ *  - `toast-over-dialog`  a toast shown now would cover a button of the open
+ *                         dialog's action bar (a refusal toast hid « Enregistrer »
+ *                         on a phone). Measured with a toast-sized probe in the
+ *                         shell's `.toast-container`, removed at once;
+ *  - `nested-border`      (auditNestedBorders, every routed page) a field inside a
+ *                         bordered box draws a second border at rest, or a ring of
+ *                         its own when focused, or its box shows no focus at all.
  */
 export interface LayoutOffender {
   kind:
@@ -60,7 +69,9 @@ export interface LayoutOffender {
     | 'squeezed-text'
     | 'no-card-mode'
     | 'hidden-last-column'
-    | 'card-overflow';
+    | 'card-overflow'
+    | 'toast-over-dialog'
+    | 'nested-border';
   selector: string;
   detail: string;
 }
@@ -462,11 +473,143 @@ export async function auditLayout(page: Page): Promise<LayoutOffender[]> {
       });
     }
 
+    // (h) r104: a toast never covers the open dialog's action bar. A toast-sized probe goes into
+    // the shell's toast stack where a real toast would, is measured, and is removed.
+    const stack = document.querySelector<HTMLElement>('.toast-container');
+    const dialogs = Array.from(
+      document.querySelectorAll<HTMLElement>('[aria-modal="true"], dialog[open]'),
+    ).filter((d) => visible(d) && !d.classList.contains('sidebar'));
+    if (stack && dialogs.length) {
+      const probe = document.createElement('div');
+      probe.style.cssText = 'width: 320px; max-width: 100%; height: 56px; flex: none;';
+      stack.appendChild(probe);
+      const toast = probe.getBoundingClientRect();
+      probe.remove();
+      const BAR =
+        '.modal-actions, .modal-footer, .dialog-actions, .dialog-footer, .form-actions, ' +
+        '.drawer-actions, .drawer-footer, footer';
+      for (const dialog of dialogs) {
+        let buttons = Array.from(dialog.querySelectorAll<HTMLElement>(`:is(${BAR}) button`));
+        if (!buttons.length) {
+          // No named action bar: the dialog's last button and the buttons beside it, outside its
+          // title bar (a read-only drawer's only button is its close button, in the header).
+          const all = Array.from(dialog.querySelectorAll<HTMLElement>('button')).filter(
+            (b) => visible(b) && !b.closest('header, [class*="header"]'),
+          );
+          const last = all.at(-1);
+          buttons = last ? all.filter((b) => b.parentElement === last.parentElement) : [];
+        }
+        for (const button of buttons.filter(visible)) {
+          const r = button.getBoundingClientRect();
+          const x = Math.min(r.right, toast.right) - Math.max(r.left, toast.left);
+          const y = Math.min(r.bottom, toast.bottom) - Math.max(r.top, toast.top);
+          if (x > 1 && y > 1) {
+            push(
+              'toast-over-dialog',
+              button,
+              `a toast at ${Math.round(toast.left)}–${Math.round(toast.right)} × ` +
+                `${Math.round(toast.top)}–${Math.round(toast.bottom)}px covers this dialog action`,
+            );
+          }
+        }
+      }
+    }
+
+    return out as LayoutOffender[];
+  });
+}
+
+/**
+ * r104 (Low): a field inside a bordered box (a search box: icon, then field) shows ONE border and ONE
+ * focus ring. Every visible field whose parent or grandparent is a box drawn with a border all round
+ * and hugging the field is focused in turn: the field must not be boxed itself (a box in a box), must
+ * draw no outline or shadow of its own when focused (a ring inside the box), and the box must show
+ * that it holds the focus. Focus moves, so this runs apart from auditLayout, after it.
+ */
+export async function auditNestedBorders(page: Page): Promise<LayoutOffender[]> {
+  return page.evaluate(() => {
+    const out: { kind: string; selector: string; detail: string }[] = [];
+    const drawn = (s: CSSStyleDeclaration, side: string) =>
+      Number.parseFloat(s.getPropertyValue(`border-${side}-width`)) > 0 &&
+      s.getPropertyValue(`border-${side}-style`) !== 'none' &&
+      !/rgba\(0, 0, 0, 0\)|transparent/.test(s.getPropertyValue(`border-${side}-color`));
+    const boxed = (s: CSSStyleDeclaration) =>
+      ['top', 'right', 'bottom', 'left'].every((side) => drawn(s, side));
+    const name = (el: Element) =>
+      [el.tagName.toLowerCase(), ...Array.from(el.classList).filter((c) => !c.startsWith('ng-'))]
+        .slice(0, 3)
+        .join('.');
+    const fields = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        "input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='hidden'], [type='color']), select, textarea",
+      ),
+    ).filter((f) => {
+      const r = f.getBoundingClientRect();
+      return r.width > 2 && r.height > 2 && !f.closest('[hidden], [aria-hidden="true"]');
+    });
+    const before = document.activeElement as HTMLElement | null;
+    for (const field of fields) {
+      const own = field.getBoundingClientRect();
+      let box: Element | null = null;
+      for (
+        let up = field.parentElement, depth = 0;
+        up && depth < 2;
+        up = up.parentElement, depth++
+      ) {
+        const r = up.getBoundingClientRect();
+        if (boxed(getComputedStyle(up)) && r.height < own.height + 28) {
+          box = up;
+          break;
+        }
+      }
+      if (!box) continue;
+      const where = `${name(box)} > ${name(field)}`;
+      if (boxed(getComputedStyle(field))) {
+        out.push({
+          kind: 'nested-border',
+          selector: where,
+          detail: 'a bordered field in a bordered box',
+        });
+        continue;
+      }
+      const look = (s: CSSStyleDeclaration) =>
+        `${s.outlineStyle} ${s.outlineWidth}|${s.boxShadow}|${s.borderTopColor}`;
+      const rest = look(getComputedStyle(box));
+      field.focus({ preventScroll: true });
+      const f = getComputedStyle(field);
+      if (
+        (f.outlineStyle !== 'none' && Number.parseFloat(f.outlineWidth) > 0) ||
+        f.boxShadow !== 'none'
+      ) {
+        out.push({
+          kind: 'nested-border',
+          selector: where,
+          detail: `focused, the field draws its own ring (outline ${f.outlineStyle}, shadow ${f.boxShadow}) inside its box`,
+        });
+      }
+      if (look(getComputedStyle(box)) === rest) {
+        out.push({
+          kind: 'nested-border',
+          selector: where,
+          detail: 'focused, the box shows no focus',
+        });
+      }
+      field.blur();
+    }
+    before?.focus?.({ preventScroll: true });
     return out as LayoutOffender[];
   });
 }
 
 export const LAYOUT_WIDTHS = [1366, 1024, 768, 390] as const;
+
+/**
+ * r104 (Low): a populated list is also measured at 1440 and 1280 px. A page's desktop-only rules
+ * (a column's min-width, a button label kept on one line) start at 1280 or 1440, and the pinned
+ * « Actions » column covered « Prescripteur » on /pharmacy/dispensing at 1440 while 1366 and 1024
+ * were measured clean.
+ */
+export const TABLE_WIDTHS = [1440, 1366, 1280, 1024, 768, 390] as const;
 
 /**
  * The screen height each width is measured at. QA D2938 (r66): 1366 is the
@@ -483,9 +626,10 @@ export function heightFor(width: number): number {
 export async function auditAtWidths(
   page: Page,
   where: string,
+  widths: readonly number[] = LAYOUT_WIDTHS,
 ): Promise<{ where: string; width: number; offender: LayoutOffender }[]> {
   const found: { where: string; width: number; offender: LayoutOffender }[] = [];
-  for (const width of LAYOUT_WIDTHS) {
+  for (const width of widths) {
     await page.setViewportSize({ width, height: heightFor(width) });
     // A phone opens with the navigation drawer closed; resizing a desktop page
     // down leaves it open over the content. Close it as a phone user would.

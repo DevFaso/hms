@@ -28,7 +28,11 @@ import java.util.UUID;
  *
  * <p>One reminder per request per threshold: the day each was sent is stored on the row. A request whose
  * target is already reached when first seen gets the due-day reminder only (the J-7 one would be stale), and
- * both are then marked. A hospital with no administrator is marked too, so the sweep does not retry it daily.
+ * both are then marked. A hospital with no active administrator is NOT marked (#1664 follow-up): nobody was
+ * told, so the reminder is still owed, and the request stays on the candidate list. The sweep runs once a day
+ * (the cron below, one instance at a time through ShedLock), so such a request is retried once a day, at the
+ * cost of one administrator lookup, until an administrator is active or the request leaves PENDING; the
+ * administrator activated later gets the reminder then. Marking it unsent, as before, meant no one ever did.
  *
  * <p>The sweep itself is NOT transactional: each request runs in its own {@code REQUIRES_NEW} transaction in
  * which that request's notifications and its reminded-on mark commit together (or not at all). A bad row
@@ -100,6 +104,12 @@ public class RoiDueReminderService {
         }
         String key = reached ? DUE_KEY : SOON_KEY;
         List<String> recipients = assignmentRepository.findHospitalAdminUsernamesAt(hospitalId);
+        if (recipients.isEmpty()) {
+            // No one to tell: leave both marks as they are, so tomorrow's sweep tries again.
+            log.info("ROI due reminder for request {} not sent: hospital {} has no active administrator; retried"
+                + " on the next daily sweep", requestId, hospitalId);
+            return 0;
+        }
         for (String username : recipients) {
             // A LocalDate is stored as a date argument and written the READER's way when read (20/12/2026 in French).
             notificationService.createNotification(key, new Object[] {NotificationLocalizer.date(request.getDueOn())}, username, TYPE,

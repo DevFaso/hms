@@ -26,6 +26,7 @@ import com.example.hms.security.index.RegistrationMrnIndex;
 import com.example.hms.security.index.UserIndexFixture;
 import com.example.hms.security.index.UserIndexFixture.State;
 import com.example.hms.specification.AppointmentSpecification;
+import com.example.hms.specification.UserRoleHospitalAssignmentSpecification;
 import com.example.hms.utility.PatientMatchKeys;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.AfterEach;
@@ -84,6 +85,7 @@ class CrossEntityPatientSearchTest {
     @Autowired private AppointmentRepository appointments;
     @Autowired private BillingInvoiceRepository invoices;
     @Autowired private PrescriptionRepository prescriptions;
+    @Autowired private UserRoleHospitalAssignmentRepository assignments;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private EntityManager em;
     @Autowired private PlatformTransactionManager transactionManager;
@@ -408,6 +410,46 @@ class CrossEntityPatientSearchTest {
             assertThat(appointmentsAt(here, AppointmentFilterDTO.builder().patientName("édrao")))
                 .containsExactly(salifAppointment);
         }
+    }
+
+    @ParameterizedTest
+    @EnumSource(State.class)
+    @DisplayName("QA 2026-12-16 Lows: the appointment list finds a full name, either order, whatever its accents")
+    void appointmentListFindsAFullName(State state) {
+        given(state);
+
+        for (String typed : List.of("Awa Kaboré", "awa kabore", "Kaboré Awa", "KABORE AWA")) {
+            assertThat(appointmentSearch(typed)).as("the patient: %s", typed).containsExactly(awaAppointmentHere);
+        }
+        for (String typed : List.of("Salif Wendkouni Ouédraogo", "salif ouedraogo", "ouedraogo salif")) {
+            assertThat(appointmentSearch(typed)).as("the patient: %s", typed).containsExactly(salifAppointment);
+            assertThat(appointmentsAt(here, AppointmentFilterDTO.builder().patientName(typed)))
+                .as("the patient-name filter: %s", typed).containsExactly(salifAppointment);
+        }
+        for (String typed : List.of("Issa Compaoré", "compaore issa")) {
+            assertThat(appointmentSearch(typed)).as("the doctor: %s", typed)
+                .containsExactlyInAnyOrder(awaAppointmentHere, salifAppointment);
+            assertThat(appointmentsAt(here, AppointmentFilterDTO.builder().staffName(typed)))
+                .as("the doctor-name filter: %s", typed)
+                .containsExactlyInAnyOrder(awaAppointmentHere, salifAppointment);
+        }
+        assertThat(appointmentSearch("Awa Ouédraogo")).as("two names of two people are no one's full name").isEmpty();
+    }
+
+    @ParameterizedTest
+    @EnumSource(State.class)
+    @DisplayName("QA 2026-12-16 Lows: the staff directory and the assignment search find a full name, either order")
+    void staffDirectoryAndAssignmentsFindAFullName(State state) {
+        given(state);
+
+        for (String typed : List.of("Issa Compaoré", "issa compaore", "Compaoré Issa")) {
+            assertThat(staffIds(typed)).as("the staff directory: %s", typed).hasSize(1);
+            assertThat(assignments.findAll(UserRoleHospitalAssignmentSpecification.matchesSearch(typed)))
+                .as("the assignment search: %s", typed)
+                .extracting(a -> a.getHospital().getId()).containsExactly(here.getId());
+        }
+        assertThat(staffIds("Issa Zongo")).as("a first and a last name of two people").isEmpty();
+        assertThat(assignments.findAll(UserRoleHospitalAssignmentSpecification.matchesSearch("Issa Zongo"))).isEmpty();
     }
 
     // ── Invoices ─────────────────────────────────────────────────────────

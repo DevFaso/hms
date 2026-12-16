@@ -12,6 +12,7 @@ import { AuthService, SessionBootstrapResponse } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
 import { environment } from '../../environments/environment';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
+import es from '../../assets/i18n/es.json';
 
 describe('Login — KC-2b SSO entry point', () => {
   let component: Login;
@@ -958,6 +959,54 @@ describe('Login — split-screen page', () => {
     const active = el.querySelectorAll('.lang-option[aria-current="true"]');
     expect(active.length).toBe(1);
     expect(active[0].classList).toContain('active');
+  });
+
+  it('says what « remember » keeps: the username, in the visible label itself', () => {
+    translate.setTranslation('fr', {
+      LOGIN: { REMEMBER_ME: 'Mémoriser mon nom d’utilisateur' },
+    });
+    translate.use('fr');
+    const el = render();
+    const label = el.querySelector<HTMLLabelElement>('.form-options .remember-me')!;
+    expect(label.textContent!.trim()).toBe('Mémoriser mon nom d’utilisateur');
+    // Said on screen, not only in a tooltip a touch screen never shows.
+    expect(label.hasAttribute('title')).toBeFalse();
+  });
+
+  it('names the help panel in aria-controls only while the panel is in the page', () => {
+    const el = render();
+    const toggle = el.querySelector<HTMLButtonElement>('[data-testid="login-help-toggle"]')!;
+    expect(toggle.hasAttribute('aria-controls')).toBeFalse();
+    toggle.click();
+    fixture.detectChanges();
+    const id = toggle.getAttribute('aria-controls')!;
+    expect(id).toBe('login-help-actions');
+    expect(el.querySelector(`#${id}`)).not.toBeNull();
+    toggle.click();
+    fixture.detectChanges();
+    expect(toggle.hasAttribute('aria-controls')).toBeFalse();
+  });
+
+  it('offers French, English and Spanish in the language switch', () => {
+    const el = render();
+    for (const lang of ['fr', 'en', 'es']) {
+      const option = el.querySelector<HTMLButtonElement>(`[data-testid="login-lang-${lang}"]`);
+      expect(option).withContext(lang).not.toBeNull();
+      expect(option!.getAttribute('lang')).toBe(lang);
+      expect(option!.textContent!.trim()).toBe(lang.toUpperCase());
+    }
+  });
+
+  it('says « pago por terceros » (tiers payant) in Spanish, not « pago a terceros »', () => {
+    expect(es.LOGIN.BRAND_B3_TEXT).toContain('pago por terceros');
+    expect(es.LOGIN.BRAND_B3_TEXT).not.toContain('pago a terceros');
+  });
+
+  it('places the brand panel after the form: under it on a phone, in reading and Tab order', () => {
+    const el = render();
+    const side = el.querySelector('.login-side')!;
+    const panel = el.querySelector('.brand-panel')!;
+    expect(side.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('the language switch goes through the language service', async () => {

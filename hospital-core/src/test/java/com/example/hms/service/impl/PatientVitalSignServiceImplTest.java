@@ -585,6 +585,52 @@ class PatientVitalSignServiceImplTest {
     }
 
     @Test
+    void patientReadsOfVitals_nameTheRecorderWithoutTheStaffOrAssignmentIds() throws Exception {
+        // QA 2026-12-16 Lows: the health summary's recentVitals sent recordedByStaffId and
+        // recordedByAssignmentId, the hospital's internal keys, to the patient.
+        UUID patientId = UUID.randomUUID();
+        com.example.hms.model.Staff nurse = new com.example.hms.model.Staff();
+        nurse.setId(UUID.randomUUID());
+        nurse.setName("Infirmière Exemplé");
+        com.example.hms.model.UserRoleHospitalAssignment assignment = new com.example.hms.model.UserRoleHospitalAssignment();
+        assignment.setId(UUID.randomUUID());
+        PatientVitalSign vitalSign = PatientVitalSign.builder()
+            .patient(minimalPatient(patientId))
+            .recordedByStaff(nurse)
+            .recordedByAssignment(assignment)
+            .notes("Mesure au repos")
+            .heartRateBpm(72)
+            .recordedAt(LocalDateTime.now())
+            .build();
+        vitalSign.setId(UUID.randomUUID());
+        when(patientChartAccess.requireOwnRecord(patientId)).thenReturn(minimalPatient(patientId));
+        when(vitalSignRepository.findByPatient_IdOrderByRecordedAtDesc(patientId, PageRequest.of(0, 5)))
+            .thenReturn(List.of(vitalSign));
+        when(vitalSignRepository.findPageByPatient_IdOrderByRecordedAtDesc(patientId, PageRequest.of(0, 10)))
+            .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(vitalSign), PageRequest.of(0, 10), 1));
+
+        com.fasterxml.jackson.databind.ObjectMapper json = new com.fasterxml.jackson.databind.ObjectMapper()
+            .findAndRegisterModules();
+        List<PatientVitalSignResponseDTO> patientReads = new java.util.ArrayList<>();
+        patientReads.addAll(service.getRecentVitalsForPatientPortal(patientId, 5));
+        patientReads.addAll(service.getVitalsPageForPatientPortal(patientId, 0, 10).getContent());
+        assertThat(patientReads).hasSize(2);
+        for (PatientVitalSignResponseDTO read : patientReads) {
+            com.fasterxml.jackson.databind.JsonNode row = json.valueToTree(read);
+            assertThat(row.has("recordedByStaffId")).as("no staff id key").isFalse();
+            assertThat(row.has("recordedByAssignmentId")).as("no assignment id key").isFalse();
+            assertThat(row.get("recordedByName").asText()).isEqualTo("Infirmière Exemplé");
+            assertThat(row.get("notes").asText()).contains("Mesure au repos");
+            assertThat(row.get("heartRateBpm").asInt()).isEqualTo(72);
+        }
+        // The staff read keeps both ids.
+        PatientVitalSignResponseDTO staffRead = mapper.toResponse(vitalSign);
+        assertThat(staffRead.getRecordedByStaffId()).isEqualTo(nurse.getId());
+        assertThat(staffRead.getRecordedByAssignmentId()).isEqualTo(assignment.getId());
+        assertThat(json.valueToTree(staffRead).has("recordedByStaffId")).isTrue();
+    }
+
+    @Test
     void getRecentVitalsForProxy_withholdsAVitalTakenDuringASensitiveVisit_D2730() {
         UUID patientId = UUID.randomUUID();
         com.example.hms.model.Hospital clinic = new com.example.hms.model.Hospital();

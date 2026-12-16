@@ -52,7 +52,16 @@ import { TranslateModule } from '@ngx-translate/core';
         font-size: 0.72rem;
       }
     }
+    .legal-links {
+      align-items: center;
+    }
+    /* A 44 px tap target (the portal's minimum on the public pages), the text unchanged. */
     .legal-links a {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 44px;
+      min-height: 44px;
       color: var(--text-secondary);
       text-decoration: underline;
     }
