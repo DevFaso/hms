@@ -7,6 +7,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class PatientDoseTest {
     @Test
+    void showsBothEndsOfThePrescribedRangeWithoutCalculatingASingleIntake() {
+        Prescription rx = new Prescription();
+        rx.setMedicationName("Produit 500 mg Comprimé");
+        rx.setDosage("1-2");
+        assertThat(PatientDose.display(rx)).isEqualTo("1-2");
+        rx.setDoseUnit("comprimés");
+        assertThat(PatientDose.display(rx)).isEqualTo("1-2 comprimés");
+        assertThat(rx.getDosage()).isEqualTo("1-2");
+        rx.setDosage("1–2 comprimés si besoin");
+        assertThat(PatientDose.display(rx)).isEqualTo("1–2 comprimés si besoin");
+    }
+
+    @Test
     void usesTheProductStrengthForEitherConvention() {
         String label = "Produit 20/120 mg Comprimé";
         for (String dose : new String[]{"4 comprimés (80/480 mg)", "4 comprimés (20/120 mg)", "4 comprimés"}) {

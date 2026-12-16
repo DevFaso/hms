@@ -13,6 +13,8 @@ import java.util.regex.Pattern;
  */
 public final class PatientDose {
     private static final String NUMBER = "\\d{1,6}(?:[.,]\\d{1,4})?";
+    private static final Pattern BARE_RANGE = Pattern.compile(
+        NUMBER + "\\s*+[-\\u2010-\\u2015\\u2212]\\s*+" + NUMBER);
     private static final String AMOUNTS = "(" + NUMBER + "(?:/" + NUMBER + "){0,3})";
     private static final String UNIT = "(mg|g|mcg|µg|μg)";
     private static final String FORM = "(?iu:(comprimés?|comprimes?|comprimidos?|tablets?|tabs?|cp|capsules?|gélules?|cápsulas?))";
@@ -33,8 +35,14 @@ public final class PatientDose {
         String name = rx.getMedicationName();
         String label = rx.getMedicationDisplayName();
         String dose = rx.getDosage();
-        if (rx.getDoseUnit() != null && !rx.getDoseUnit().isBlank() && dose != null && dose.matches(NUMBER)) {
-            dose += " " + rx.getDoseUnit();
+        if (dose != null && rx.getDoseUnit() != null && !rx.getDoseUnit().isBlank()) {
+            // Patients need both endpoints. Restore a separately stored unit without choosing a count.
+            if (BARE_RANGE.matcher(dose.strip()).matches()) {
+                return dose.strip() + " " + rx.getDoseUnit();
+            }
+            if (dose.matches(NUMBER)) {
+                dose += " " + rx.getDoseUnit();
+            }
         }
         if (label != null && !label.isBlank() && name != null && !name.isBlank() && !name.equals(label)) {
             return dose;
@@ -47,6 +55,7 @@ public final class PatientDose {
             return dose;
         }
         var product = PRODUCT.matcher(name.strip());
+        // Only a single whole intake matches. Ranges with units or instructions stay verbatim.
         var intake = INTAKE.matcher(dose.strip());
         if (!product.matches() || !intake.matches()) {
             return dose;

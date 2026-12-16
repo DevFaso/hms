@@ -49,6 +49,21 @@ describe('MyMedicationsComponent', () => {
     fixture.detectChanges();
   });
 
+  it('shows both ends of a dose range on medication and prescription rows', () => {
+    const row = {
+      id: 'range',
+      medicationName: 'Produit 500 mg',
+      dosage: '1-2 comprimés',
+      frequency: 'si besoin',
+    };
+    component.medications.set([{ ...row, status: 'ACTIVE' } as MedicationSummary]);
+    component.prescriptions.set([{ ...row, status: 'SIGNED' } as never]);
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    const labels = Array.from(root.querySelectorAll('.pli-sub'), (el) => el.textContent?.trim());
+    expect(labels.filter((label) => label === '1-2 comprimés · si besoin').length).toBe(2);
+  });
+
   it('shows recorded prescription metadata before expansion and never invents an end date', () => {
     const translate = TestBed.inject(TranslateService);
     translate.setTranslation('fr', fr);
