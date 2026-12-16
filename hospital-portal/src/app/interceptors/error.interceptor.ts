@@ -42,6 +42,7 @@ import {
   requiresProviderSignIn,
 } from '../auth/session-lifetime';
 import { OidcAuthService } from '../auth/oidc-auth.service';
+import { staffTargetChanged } from '../core/request-scope';
 import { RoleContextService } from '../core/role-context.service';
 import { SessionScopeService } from '../core/session-scope.service';
 import { ImpersonationService } from '../services/impersonation.service';
@@ -402,11 +403,17 @@ function tryRefreshAndRetry(
   auth: AuthService,
   router: Router,
   idle: IdleService,
+  roleContext: RoleContextService,
   credentialCheck = false,
 ): Observable<HttpEvent<unknown>> {
   const isSilentBackground = SILENT_401_PATTERNS.some((p) => p.test(req.url));
   const fail = (error: unknown): Observable<never> =>
     isSilentBackground ? EMPTY : throwError(() => error);
+
+  const replay = (token: string) =>
+    staffTargetChanged(req, roleContext)
+      ? throwError(() => new HttpErrorResponse({ status: 403, url: req.url }))
+      : next(cloneWithToken(req, token));
 
   if (!isRefreshing) {
     isRefreshing = true;
@@ -453,7 +460,7 @@ function tryRefreshAndRetry(
     );
     return sharedRefresh.pipe(
       switchMap((tokens) =>
-        next(cloneWithToken(req, tokens.accessToken)).pipe(
+        replay(tokens.accessToken).pipe(
           catchError((error) => {
             // A business refusal or transport failure does not invalidate fresh credentials.
             if (!credentialCheck && error instanceof HttpErrorResponse && error.status === 401) {
@@ -474,7 +481,7 @@ function tryRefreshAndRetry(
     switchMap((result) => {
       if ('ended' in result) return EMPTY;
       if ('error' in result) return fail(result.error);
-      return next(cloneWithToken(req, result.token)).pipe(
+      return replay(result.token).pipe(
         catchError((error) => {
           if (!credentialCheck && error instanceof HttpErrorResponse && error.status === 401) {
             auth.logout();
@@ -569,7 +576,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
           // A credential check is refreshed and retried once too (the access
           // token may have expired while the form was open); a 401 on the
           // retry is the wrong-password answer and reaches the form (D87).
-          return tryRefreshAndRetry(req, next, auth, router, idle, isVerifyPassword);
+          return tryRefreshAndRetry(req, next, auth, router, idle, roleContext, isVerifyPassword);
         }
 
         const isSilentBackground = SILENT_401_PATTERNS.some((p) => p.test(req.url));

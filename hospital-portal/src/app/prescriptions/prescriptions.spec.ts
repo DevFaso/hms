@@ -1291,6 +1291,32 @@ describe('PrescriptionsComponent — signing', () => {
     });
   });
 
+  it('ignores late ordinary edits after closing and reopening, including advisory and error responses', () => {
+    for (const outcome of ['success', 'advisory', 'error']) {
+      const pending = new Subject<PrescriptionResponse>();
+      prescriptionService.update.and.returnValue(pending);
+      component.openEdit(rx('old', 'DRAFT'));
+      component.form.frequency = 'daily';
+      component.submitForm();
+      expect(component.saving()).toBeTrue();
+      component.closeModal();
+      component.openCreate();
+      component.saving.set(true);
+      if (outcome === 'error') pending.error({ status: 400, error: { message: 'old refusal' } });
+      else
+        pending.next({
+          ...rx('old', 'DRAFT'),
+          cdsAdvisories: outcome === 'advisory' ? [{} as never] : [],
+        });
+      expect(component.showModal()).toBeTrue();
+      expect(component.saving()).toBeTrue();
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('[data-testid="rx-form-error"]')).toBeNull();
+      expect(component.cdsAdvisories()).toEqual([]);
+      component.closeModal();
+    }
+  });
+
   it('QA D660: a refused edit of a signed prescription is reported inside the open modal', () => {
     prescriptionService.update.and.returnValue(
       throwError(() => ({ status: 403, error: { message: 'Access denied' } })),

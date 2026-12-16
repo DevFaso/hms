@@ -218,6 +218,19 @@ describe('apiPrefixInterceptor', () => {
     req.flush([]);
   });
 
+  it('rejects a stale staff target before forwarding an expired bearer', () => {
+    superAdmin = false;
+    auth.getToken.and.returnValue('expired');
+    auth.isExpired.and.returnValue(true);
+    auth.getRefreshToken.and.returnValue('refresh');
+    const refused = jasmine.createSpy('refused');
+    http
+      .post('/admissions/a/assign-bed', {}, targetHospitalRequestOptions('h2'))
+      .subscribe({ error: refused });
+    expect(refused).toHaveBeenCalledWith(jasmine.objectContaining({ status: 403 }));
+    httpMock.expectNone('/api/admissions/a/assign-bed');
+  });
+
   it('hard-logs-out on an expired token with no refresh evidence', () => {
     auth.getToken.and.returnValue('expired');
     auth.isExpired.and.returnValue(true);

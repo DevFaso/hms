@@ -816,6 +816,40 @@ describe('LabComponent — performing laboratory', () => {
       ]);
     });
 
+    for (const skipFirst of [true, false]) {
+      it(
+        'keeps a skipped ' +
+          (skipFirst ? 'primary' : 'additional') +
+          ' test out of a refused retry',
+        async () => {
+          await setup(['ROLE_DOCTOR'], []);
+          chooseTwo();
+          const match = {
+            orderId: 'earlier',
+            labOrderCode: 'LAB-1',
+            labTestName: 'Test',
+            status: 'ORDERED',
+          };
+          labService.checkDuplicates.and.returnValues(
+            of(skipFirst ? [match] : []),
+            of(skipFirst ? [] : [match]),
+            throwError(() => ({ status: 0 })),
+          );
+          labService.createOrder.and.returnValues(
+            throwError(() => ({ status: 400 })),
+            of(order({})),
+          );
+          component.submitForm();
+          component.skipDuplicate();
+          expect(component.showModal()).toBeTrue();
+          component.submitForm();
+          expect(
+            labService.createOrder.calls.allArgs().map((args) => args[0].labTestDefinitionId),
+          ).toEqual(Array(2).fill(skipFirst ? 'test-2' : 'test-1'));
+        },
+      );
+    }
+
     it('keeps a refused first order editable', async () => {
       await setup(['ROLE_DOCTOR'], []);
       chooseTwo();

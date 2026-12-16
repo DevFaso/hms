@@ -981,7 +981,17 @@ export class LabComponent implements OnInit {
       this.dismissDuplicateWarning();
       return;
     }
-    this.batchPlan.splice(this.decisionIndex, 1);
+    // Keep the visible selection and retry payload in sync, even if the first write is refused.
+    const [skipped] = this.batchPlan.splice(this.decisionIndex, 1);
+    const remaining = this.batchPlan.map((item) => item.request);
+    if (skipped.request.labTestDefinitionId === this.form.labTestDefinitionId && remaining.length) {
+      const first = remaining[0];
+      this.form.labTestDefinitionId = first.labTestDefinitionId;
+      this.form.testName = first.testName;
+      this.form.testCode = first.testCode;
+    }
+    this.additionalTestIds.set(remaining.slice(1).map((item) => item.labTestDefinitionId));
+    this.batchSnapshot = this.currentBatchSnapshot();
     this.decisionIndex--;
     this.nextBatchDecision();
   }

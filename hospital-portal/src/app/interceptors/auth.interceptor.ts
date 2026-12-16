@@ -12,7 +12,11 @@ import { EMPTY, Observable, throwError } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { AuthService } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
-import { ALL_HOSPITALS_REQUEST, TARGET_HOSPITAL_REQUEST } from '../core/request-scope';
+import {
+  ALL_HOSPITALS_REQUEST,
+  TARGET_HOSPITAL_REQUEST,
+  staffTargetChanged,
+} from '../core/request-scope';
 
 function handleExpiredToken(
   auth: AuthService,
@@ -90,6 +94,9 @@ export const apiPrefixInterceptor: HttpInterceptorFn = (req, next) => {
     /\/assignments\/public\//i.test(modified.url);
 
   if (!isPublicAuth) {
+    if (staffTargetChanged(modified, roleCtx)) {
+      return throwError(() => new HttpErrorResponse({ status: 403, url: modified.url }));
+    }
     const token = auth.getToken();
 
     if (token && auth.isExpired(token)) {
@@ -113,14 +120,6 @@ export const apiPrefixInterceptor: HttpInterceptorFn = (req, next) => {
     );
     // « Tous les hôpitaux » (PR #1163): a super-admin's explicit all-hospitals read.
     const allHospitals = modified.context.get(ALL_HOSPITALS_REQUEST) && roleCtx.isSuperAdmin();
-    // Never silently retarget a staff write after the active hospital changes.
-    if (
-      modified.context.get(TARGET_HOSPITAL_REQUEST) &&
-      !roleCtx.isSuperAdmin() &&
-      (!hid || modified.headers.get('X-Hospital-Id') !== hid)
-    ) {
-      return throwError(() => new HttpErrorResponse({ status: 403, url: modified.url }));
-    }
     const explicitTarget =
       roleCtx.isSuperAdmin() &&
       modified.context.get(TARGET_HOSPITAL_REQUEST) &&

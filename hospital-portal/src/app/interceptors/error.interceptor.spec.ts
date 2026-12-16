@@ -23,6 +23,7 @@ import {
 } from './error.interceptor';
 import { AuthService } from '../auth/auth.service';
 import { OidcAuthService } from '../auth/oidc-auth.service';
+import { targetHospitalRequestOptions } from '../core/request-scope';
 import { RoleContextService } from '../core/role-context.service';
 import { SessionScopeService } from '../core/session-scope.service';
 import { ImpersonationService } from '../services/impersonation.service';
@@ -88,6 +89,7 @@ describe('errorInterceptor', () => {
         {
           provide: RoleContextService,
           useValue: {
+            isSuperAdmin: () => false,
             effectiveHospitalIdForRequest: () => selectedHospital,
             noteRefusal: (noteRefusal = jasmine.createSpy('noteRefusal')),
           },
@@ -99,6 +101,26 @@ describe('errorInterceptor', () => {
   });
 
   afterEach(() => httpMock.verify());
+
+  it('rechecks both the initiating and queued staff writes after successful refresh', () => {
+    auth.getToken.and.returnValue('expired');
+    auth.getRefreshToken.and.returnValue('r1');
+    const refresh = new Subject<{ accessToken: string; refreshToken: string }>();
+    auth.refreshTokenRequest.and.returnValue(refresh);
+    const refused = jasmine.createSpy('refused');
+    for (const path of ['/first', '/queued']) {
+      http.post(path, {}, targetHospitalRequestOptions('hospital-a')).subscribe({ error: refused });
+      httpMock.expectOne(path).flush(null, { status: 401, statusText: 'Unauthorized' });
+    }
+    selectedHospital = 'hospital-b';
+    refresh.next({ accessToken: 'fresh', refreshToken: 'r2' });
+    refresh.complete();
+    expect(auth.setToken).toHaveBeenCalled();
+    expect(refused).toHaveBeenCalledTimes(2);
+    expect(refused.calls.allArgs().map((args) => args[0].status)).toEqual([403, 403]);
+    httpMock.expectNone('/first');
+    httpMock.expectNone('/queued');
+  });
 
   it('navigation away does not cancel the shared refresh or fail queued requests', () => {
     auth.getRefreshToken.and.returnValue('r1');

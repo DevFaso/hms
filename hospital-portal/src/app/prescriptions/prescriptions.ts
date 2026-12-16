@@ -1077,6 +1077,7 @@ export class PrescriptionsComponent implements OnInit {
 
   openCreate(): void {
     this.formSession++;
+    this.saving.set(false);
     this.encounterRequestId++;
     this.resetWordingAnswer();
     this.frequencyBeforeEdit = undefined;
@@ -1108,6 +1109,7 @@ export class PrescriptionsComponent implements OnInit {
     if (isWithdrawnStatus(p.status)) return;
     this.resetCatalogPick();
     this.formSession++;
+    this.saving.set(false);
     this.createdWithAdvisories.set(false);
     // A ticked order: unticking it writes its frequency as a fixed schedule, so the hint speaks.
     this.frequencyBeforeEdit = p.asNeeded ? undefined : (p.frequency ?? '');
@@ -1229,8 +1231,8 @@ export class PrescriptionsComponent implements OnInit {
   }
 
   closeModal(): void {
-    if (this.withdrawalSource) this.saving.set(false);
     this.formSession++;
+    this.saving.set(false);
     this.resetWordingAnswer();
     this.showModal.set(false);
     this.createdWithAdvisories.set(false);
@@ -1356,7 +1358,7 @@ export class PrescriptionsComponent implements OnInit {
 
   submitForm(): void {
     // QA D1345: a created order is never posted again from the same dialog.
-    if (this.createdWithAdvisories()) return;
+    if (this.saving() || this.createdWithAdvisories()) return;
     this.formError.set('');
     if (this.isWithdrawing() && this.withdrawalSource) {
       this.saveWithdrawal();
@@ -1422,8 +1424,12 @@ export class PrescriptionsComponent implements OnInit {
     const op = this.editing()
       ? this.prescriptionService.update(this.editingId()!, body)
       : this.prescriptionService.create(body);
+    const session = this.formSession;
+    const scope = this.signingScopeVersion;
+    const current = () => session === this.formSession && scope === this.signingScopeVersion;
     op.subscribe({
       next: (saved) => {
+        if (!current()) return;
         const advisories = saved?.cdsAdvisories ?? [];
         this.cdsAdvisories.set(advisories);
         this.cdsCriticalBlocked.set(false);
@@ -1448,6 +1454,7 @@ export class PrescriptionsComponent implements OnInit {
         }
       },
       error: (err) => {
+        if (!current()) return;
         const cards = this.extractCdsCards(err);
         if (cards.length === 0 && this.answerWordingRefusal(err)) {
           this.saving.set(false);
@@ -2107,7 +2114,7 @@ export class PrescriptionsComponent implements OnInit {
     this.signingScopeVersion++;
     this.signingId.set(null);
     this.closeSignReauth();
-    if (this.withdrawalSource) this.closeModal();
+    if (this.withdrawalSource || this.saving()) this.closeModal();
     this.signedDoseReview.set(null);
     this.searchPatient = null;
     this.listPage.set(0);
