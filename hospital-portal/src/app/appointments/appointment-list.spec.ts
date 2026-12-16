@@ -284,6 +284,32 @@ describe('AppointmentListComponent — QA D1322 (round 29): the search asks the 
     expect(component.filtered().length).toBeGreaterThan(0);
   }));
 
+  it('review of #1687: a start changed while the end is refused applies once the end is typed back unchanged', async () => {
+    component.showFilters.set(true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const host = fixture.nativeElement as HTMLElement;
+    const from = host.querySelector<HTMLInputElement>('#apptDateFrom')!;
+    const to = host.querySelector<HTMLInputElement>('#apptDateTo')!;
+    const type = async (input: HTMLInputElement, text: string) => {
+      input.value = text;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      fixture.detectChanges();
+      await fixture.whenStable();
+    };
+    await type(from, '01/01/2026');
+    await type(to, '31/12/2026');
+    expect(component.dateTo).toBe('2026-12-31');
+    await type(to, '31/02/2026');
+    const filter = spyOn(component as unknown as { applyFilter(): void }, 'applyFilter');
+    await type(from, '01/03/2026');
+    expect(component.dateFrom).toBe('2026-03-01');
+    expect(filter).not.toHaveBeenCalled();
+    // The end typed back to the day the model holds: no model change, yet the start is applied.
+    await type(to, '31/12/2026');
+    expect(filter).toHaveBeenCalledTimes(1);
+  });
+
   it('review of #1687: a status chosen while a date is refused is not taken, by pill or select', async () => {
     component.showFilters.set(true);
     fixture.detectChanges();

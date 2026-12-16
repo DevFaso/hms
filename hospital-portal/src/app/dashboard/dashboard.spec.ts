@@ -1938,6 +1938,17 @@ describe('dashboard - review queue and snapshot follow the hospital scope', () =
     expect(component.worklistItems()).toEqual(picked);
   });
 
+  it("review of #1687: a new day empties the worklist at once; no earlier day's rows wait under it", () => {
+    build('h1');
+    const next = new Subject<DoctorWorklistItem[]>();
+    dashboardService.getWorklist.and.returnValue(next);
+    component.worklistItems.set([{ encounterId: 'e-yesterday' } as DoctorWorklistItem]);
+    component.reloadWorklistForDate('2026-12-16');
+    expect(component.worklistItems()).toEqual([]);
+    next.next([{ encounterId: 'e-today' } as DoctorWorklistItem]);
+    expect(component.worklistItems().map((i) => i.encounterId)).toEqual(['e-today']);
+  });
+
   it('reads the queue once on load and again when the hospital changes', () => {
     build('h-a');
     expect(dashboardService.getResultReviewQueue).toHaveBeenCalledTimes(1);

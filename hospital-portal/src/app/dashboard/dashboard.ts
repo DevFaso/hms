@@ -3292,6 +3292,9 @@ export class DashboardComponent implements OnInit, OnDestroy {
   private worklistRead = 0;
 
   reloadWorklistForDate(date: string): void {
+    // Review of #1687: another day's rows (and their actions) are never shown under this day while
+    // its read is in flight: the list empties at once.
+    if (date !== this.worklistDay) this.worklistItems.set([]);
     this.worklistDay = date;
     const read = ++this.worklistRead;
     this.dashboardService.getWorklist(undefined, undefined, date).subscribe({

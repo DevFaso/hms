@@ -89,6 +89,8 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   /** Loader guards: a search typed while a filter date is refused, run once the dates are fixed. */
   private searchHeld = false;
+  /** A filter change taken by its field while another date was refused: applied once they are fixed. */
+  private filterHeld = false;
   /**
    * Review of #1687: every edit of the search, the last one included, numbers it; an answer for an
    * earlier number (a search still in flight when the reader typed another) is dropped, so one
@@ -244,10 +246,7 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
   toggleFilters(): void {
     const closing = this.showFilters();
     this.showFilters.set(!closing);
-    if (closing && this.searchHeld) {
-      this.searchHeld = false;
-      this.runSearch(this.searchTerm);
-    }
+    if (closing) this.runHeld();
   }
 
   /**
@@ -256,10 +255,22 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
    * (the field emits only a new day), so this listens to the row's typing itself.
    */
   onDateDraft(): void {
-    if (!this.searchHeld) return;
+    if (!this.searchHeld && !this.filterHeld) return;
     if (invalidDateInputs(this.host.nativeElement.querySelector('.filter-row')).length > 0) return;
-    this.searchHeld = false;
-    this.runSearch(this.searchTerm);
+    this.runHeld();
+  }
+
+  /** What waited for the row's dates: the held search, and the held filter change. */
+  private runHeld(): void {
+    if (this.filterHeld) {
+      this.filterHeld = false;
+      this.currentPage.set(0);
+      this.applyFilter();
+    }
+    if (this.searchHeld) {
+      this.searchHeld = false;
+      this.runSearch(this.searchTerm);
+    }
   }
 
   loadAppointments(): void {
@@ -416,7 +427,13 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
   }
 
   onFilterChange(): void {
-    if (this.datesRefused()) return;
+    if (this.datesRefused()) {
+      // Review of #1687: a change the field did take (the start, while the end is refused) is
+      // applied once the row's dates are accepted, see onDateDraft.
+      this.filterHeld = true;
+      return;
+    }
+    this.filterHeld = false;
     if (this.searchHeld) {
       this.searchHeld = false;
       this.runSearch(this.searchTerm);
@@ -429,6 +446,7 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
     // A refused draft never reached the model: the field itself is emptied, not just the model.
     clearRefusedDates(this.host.nativeElement.querySelector('.filter-row'));
     this.searchHeld = false;
+    this.filterHeld = false;
     this.searchEdit++;
     this.statusFilter = '';
     this.dateFrom = '';
