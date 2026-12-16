@@ -162,7 +162,7 @@ class CrossHospitalInsurancePostgresIT extends CrossHospitalPostgresSupport {
 
         JsonNode list = coverageList(deskB);
         assertThat(list).hasSize(1);
-        assertThat(list.get(0).path("verifiedAt").isNull()).isFalse();
+        assertThat(list.get(0).hasNonNull("verifiedAt")).isTrue();
         JsonNode insurance = snapshot(deskB).path("insurance");
         assertThat(insurance.path("insuranceId").asText()).isEqualTo(own.toString());
         assertThat(insurance.path("verifiedAt").isNull() || insurance.path("verifiedAt").isMissingNode()).isFalse();
@@ -301,7 +301,7 @@ class CrossHospitalInsurancePostgresIT extends CrossHospitalPostgresSupport {
         attest(deskA, id);
         JsonNode list = coverageList(deskA);
         assertThat(list).hasSize(1);
-        assertThat(list.get(0).path("verifiedAt").isNull()).as("verified at A").isFalse();
+        assertThat(list.get(0).hasNonNull("verifiedAt")).as("verified at A").isTrue();
         return id;
     }
 
