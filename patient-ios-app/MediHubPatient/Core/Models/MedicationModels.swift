@@ -327,9 +327,16 @@ protocol PatientRegimen {
 }
 
 extension PatientRegimen {
+    private func nonBlank(_ value: String?) -> String? {
+        guard let text = value?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+        return text
+    }
+
+    var doseText: String? { nonBlank(dosage) }
+    var frequencyText: String? { nonBlank(frequency) }
+
     var regimen: String? {
-        let parts = [dosage, frequency].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
+        let parts = [doseText, frequencyText].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }

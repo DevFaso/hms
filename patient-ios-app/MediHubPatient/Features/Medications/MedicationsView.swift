@@ -313,8 +313,11 @@ struct RefillRequestSheet: View {
             Form {
                 Section("prescription".localized) {
                     HStack { Text("medication".localized).foregroundColor(.secondary); Spacer(); Text(prescription.displayName) }
-                    if let dosage = prescription.regimen {
+                    if let dosage = prescription.doseText {
                         HStack { Text("dosage".localized).foregroundColor(.secondary); Spacer(); Text(dosage) }
+                    }
+                    if let frequency = prescription.frequencyText {
+                        HStack { Text("frequency".localized).foregroundColor(.secondary); Spacer(); Text(frequency) }
                     }
                     HStack {
                         Text("status".localized).foregroundColor(.secondary)
@@ -385,8 +388,11 @@ struct MedicationDetailSheet: View {
                 }
 
                 Section("dosage_and_administration".localized) {
-                    if let dosage = medication.regimen {
+                    if let dosage = medication.doseText {
                         detailRow("dosage".localized, dosage)
+                    }
+                    if let frequency = medication.frequencyText {
+                        detailRow("frequency".localized, frequency)
                     }
                     MedicationSafetyText(medication: medication)
                     if let route = medication.route {
@@ -464,11 +470,14 @@ struct PrescriptionDetailSheet: View {
                     PrintedPrescriptionButton(id: id)
                 }
 
-                if prescription.regimen != nil
+                if prescription.doseText != nil || prescription.frequencyText != nil
                     || prescription.duration != nil || prescription.route != nil {
                     Section("dosage_and_administration".localized) {
-                        if let dosage = prescription.regimen {
+                        if let dosage = prescription.doseText {
                             detailRow("dosage".localized, dosage)
+                        }
+                        if let frequency = prescription.frequencyText {
+                            detailRow("frequency".localized, frequency)
                         }
                         if let duration = prescription.duration {
                             detailRow("duration".localized, duration)

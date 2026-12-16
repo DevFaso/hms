@@ -17,11 +17,13 @@ public final class PatientDose {
         NUMBER + "\\s*+[-\\u2010-\\u2015\\u2212]\\s*+" + NUMBER);
     private static final String AMOUNTS = "(" + NUMBER + "(?:/" + NUMBER + "){0,3})";
     private static final String UNIT = "(mg|g|mcg|µg|μg)";
-    private static final String FORM = "(?iu:(comprimés?|comprimes?|comprimidos?|tablets?|tabs?|cp|capsules?|gélules?|cápsulas?))";
+    private static final String FORM = "((?:comprim[ée]|comprimido|tablet|tab|capsule|gélule|cápsula)s{0,1}|cp)";
     private static final Pattern PRODUCT = Pattern.compile(
-        "[^\\d]+?\\s+" + AMOUNTS + "\\s*" + UNIT + "(?:\\s+\\(?" + FORM + "\\)?)?");
+        "[^\\d]+?\\s+" + AMOUNTS + "\\s*" + UNIT + "(?:\\s+\\(?" + FORM + "\\)?)?",
+        Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern INTAKE = Pattern.compile(
-        "([1-9]\\d{0,2})\\s+" + FORM + "(?:\\s*\\(" + AMOUNTS + "\\s*" + UNIT + "\\))?");
+        "([1-9]\\d{0,2})\\s+" + FORM + "(?:\\s*\\(" + AMOUNTS + "\\s*" + UNIT + "\\))?",
+        Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     private PatientDose() {
     }

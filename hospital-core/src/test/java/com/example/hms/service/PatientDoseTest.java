@@ -26,6 +26,7 @@ class PatientDoseTest {
             assertThat(PatientDose.display(label, dose)).isEqualTo("4 comprimés de 20/120 mg");
         }
         assertThat(PatientDose.display("Produit 500mg", "1 comprimé")).isEqualTo("1 comprimé de 500 mg");
+        assertThat(PatientDose.display("Produit 500 mg GÉLULE", "2 GÉLULES")).isEqualTo("2 GÉLULES de 500 mg");
         assertThat(PatientDose.display("Product 500 mg tablet", "2 tablets")).isEqualTo("2 tablets of 500 mg");
         assertThat(PatientDose.display("Producto 500 mg", "1 comprimido")).isEqualTo("1 comprimido de 500 mg");
     }

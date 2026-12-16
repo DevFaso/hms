@@ -21,6 +21,19 @@ final class ChatModelsTests: XCTestCase {
         XCTAssertEqual(med.regimen, "4 comprimés de 20/120 mg · 2 fois par jour")
         let rx = try decode(PrescriptionDTO.self, #"{"dosage":"1 tablet of 500 mg"}"#)
         XCTAssertEqual(rx.regimen, "1 tablet of 500 mg")
+        XCTAssertEqual(med.doseText, "4 comprimés de 20/120 mg")
+        XCTAssertEqual(med.frequencyText, "2 fois par jour")
+        XCTAssertNil(rx.frequencyText)
+    }
+
+    func testFrequencyOnlyIsNeverShownAsADose() throws {
+        let med = try decode(MedicationDTO.self, #"{"dosage":" ","frequency":"weekly"}"#)
+        let rx = try decode(PrescriptionDTO.self, #"{"frequency":"weekly"}"#)
+        XCTAssertNil(med.doseText)
+        XCTAssertNil(rx.doseText)
+        XCTAssertEqual(med.frequencyText, "weekly")
+        XCTAssertEqual(rx.frequencyText, "weekly")
+        XCTAssertEqual(rx.regimen, "weekly")
     }
 
     func testHospitalMidnightOnAWesternDevice() throws {

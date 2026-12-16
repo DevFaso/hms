@@ -346,12 +346,18 @@ data class RefillRequest(
 )
 
 // The portal API formats the per-unit dose. Never reconstruct it from quantity or the product name.
-internal fun regimenText(dose: String?, frequency: String?): String? =
-    listOfNotNull(dose, frequency).map { it.trim() }.filter { it.isNotEmpty() }
-        .joinToString(" · ").ifEmpty { null }
+internal class RegimenDetails(dose: String?, frequency: String?) {
+    val dose = dose?.trim()?.ifEmpty { null }
+    val frequency = frequency?.trim()?.ifEmpty { null }
+    val summary: String? get() = listOfNotNull(dose, frequency).joinToString(" · ").ifEmpty { null }
+}
 
-val MedicationDto.regimen: String? get() = regimenText(dosage, frequency)
-val PrescriptionDto.regimen: String? get() = regimenText(dosage, frequency)
-val MedicationReconciliationDto.regimen: String? get() = regimenText(dosage, frequency)
-val VisitMedication.regimen: String? get() = regimenText(dosage, frequency)
-val CurrentMedicationDto.regimen: String? get() = regimenText(dosage, frequency)
+internal val MedicationDto.regimenDetails get() = RegimenDetails(dosage, frequency)
+internal val PrescriptionDto.regimenDetails get() = RegimenDetails(dosage, frequency)
+internal val CurrentMedicationDto.regimenDetails get() = RegimenDetails(dosage, frequency)
+
+val MedicationDto.regimen: String? get() = regimenDetails.summary
+val PrescriptionDto.regimen: String? get() = regimenDetails.summary
+val MedicationReconciliationDto.regimen: String? get() = RegimenDetails(dosage, frequency).summary
+val VisitMedication.regimen: String? get() = RegimenDetails(dosage, frequency).summary
+val CurrentMedicationDto.regimen: String? get() = regimenDetails.summary

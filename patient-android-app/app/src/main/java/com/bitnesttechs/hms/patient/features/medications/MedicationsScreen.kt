@@ -1,6 +1,7 @@
 package com.bitnesttechs.hms.patient.features.medications
 
 import com.bitnesttechs.hms.patient.core.models.regimen
+import com.bitnesttechs.hms.patient.core.models.regimenDetails
 import androidx.annotation.StringRes
 import com.bitnesttechs.hms.patient.core.time.PatientDates
 import androidx.compose.animation.AnimatedVisibility
@@ -487,7 +488,10 @@ private fun MedicationDetailDialog(med: MedicationDto, onDismiss: () -> Unit) {
                     style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 MedicationSafetyText(med)
                 med.refillsRemaining?.let { MedDetailRow(stringResource(R.string.refills_remaining), it.toString()) }
-                med.regimen?.let { MedDetailRow(stringResource(R.string.dosage), it) }
+                med.regimenDetails.let { details ->
+                    details.dose?.let { MedDetailRow(stringResource(R.string.dosage), it) }
+                    details.frequency?.let { MedDetailRow(stringResource(R.string.frequency), it) }
+                }
                 med.route?.let { MedDetailRow(stringResource(R.string.route), it) }
 
                 if (med.startDate != null || med.endDate != null) {
@@ -532,7 +536,10 @@ private fun PrescriptionDetailDialog(rx: PrescriptionDto, download: suspend (Str
 
                 Text(stringResource(R.string.dosage_and_administration),
                     style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                rx.regimen?.let { MedDetailRow(stringResource(R.string.dosage), it) }
+                rx.regimenDetails.let { details ->
+                    details.dose?.let { MedDetailRow(stringResource(R.string.dosage), it) }
+                    details.frequency?.let { MedDetailRow(stringResource(R.string.frequency), it) }
+                }
                 rx.duration?.let { MedDetailRow(stringResource(R.string.duration), it) }
                 rx.route?.let { MedDetailRow(stringResource(R.string.route), it) }
                 HorizontalDivider()
