@@ -197,6 +197,27 @@ describe('active medications (QA R96-N5)', () => {
       }
     });
 
+    it('review of #1686: drops a finished course at the hospital midnight, no reload or zone change', () => {
+      // Dec 16, 23:59 at the hospital (UTC): a one-day course begun on Dec 15 is on its last day.
+      jasmine.clock().mockDate(new Date('2026-12-16T23:59:00Z'));
+      displayTimeZone.set('UTC');
+      try {
+        service.getChartReview.and.returnValue(
+          of(chart([med({ duration: '1 jour', createdAt: '2026-12-15T20:00:00' })])),
+        );
+        const page = render(['ROLE_DOCTOR']);
+        expect(page.querySelectorAll('[data-testid="active-medication"]').length).toBe(1);
+
+        // Two minutes later it is Dec 17 at the hospital: the minute check moves the day.
+        jasmine.clock().tick(120_000);
+        fixture.detectChanges();
+        expect(page.querySelectorAll('[data-testid="active-medication"]').length).toBe(0);
+        expect(service.getChartReview).toHaveBeenCalledTimes(1);
+      } finally {
+        displayTimeZone.set(DEFAULT_HOSPITAL_TIME_ZONE);
+      }
+    });
+
     it('says in one sentence that there is no current medication', () => {
       service.getChartReview.and.returnValue(of(chart([med({ status: 'DISCONTINUED' })])));
       const page = render(['ROLE_NURSE']);

@@ -118,6 +118,7 @@ import { MeasurePipe } from '../shared/pipes/measure.pipe';
 import { patientSearchState } from '../shared/patient-search-handoff';
 import { countLabOrdersIn, isOpenLabOrderState } from '../lab/shared/lab-order-state';
 import { displayTimeZone, hospitalClock, inHospitalZone } from '../shared/hospital-clock';
+import { HospitalDayService } from '../shared/hospital-day.service';
 // ── Local interfaces ────────────────────────────────────────────────────────
 
 interface QuickAction {
@@ -247,6 +248,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   // ── DI ───────────────────────────────────────────────────────
   private readonly auth = inject(AuthService);
+  private readonly hospitalDay = inject(HospitalDayService);
   private readonly enumLabels = inject(EnumLabelService);
   private readonly hospitalService = inject(HospitalService);
   readonly permissions = inject(PermissionService);
@@ -2424,6 +2426,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
   // ── Upcoming appointments for patient (computed from portal data) ────
   upcomingAppointments = computed(() => {
     // The API classifies against the hospital's clock; the next three remain sorted by date.
+    // Re-judged on the hospital's new day without a reload (review of #1686).
+    this.hospitalDay.today();
     const now = new Date();
     return this.myAppointments()
       .filter((a) => isUpcomingAppointment(a, now))

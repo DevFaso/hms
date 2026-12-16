@@ -22,6 +22,7 @@ import { csvCell } from '../pharmacy/stock-consumption';
 import { saveBlob } from '../shared/download-file';
 import { PluralPipe } from '../shared/i18n/plural';
 import { localDateString } from '../shared/date-utils';
+import { LocalDayService } from '../shared/local-day.service';
 
 /**
  * Disease surveillance: the diagnoses recorded most in a given month.
@@ -51,6 +52,7 @@ export class MorbidityComponent implements OnInit {
   private readonly morbidityService = inject(MorbidityService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
+  private readonly localDay = inject(LocalDayService);
 
   /** Oldest month the backend will serve (it rejects beyond 36 months). */
   private static readonly MAX_MONTHS_BACK = 36;
@@ -81,11 +83,13 @@ export class MorbidityComponent implements OnInit {
   readonly hasBreakdown = computed(() => (this.data()?.byHospital?.length ?? 0) > 0);
 
   /** Disable "next" once the selected month (or week) reaches the current one. */
-  readonly atLatestMonth = computed(() =>
-    this.periodType() === 'WEEK'
+  readonly atLatestMonth = computed(() => {
+    // The reader's today, live: open past midnight on the 1st, « next » opens the new month.
+    this.localDay.today();
+    return this.periodType() === 'WEEK'
       ? this.weekStart() >= MorbidityComponent.mondayOf(new Date())
-      : this.month() >= MorbidityComponent.currentMonth(),
-  );
+      : this.month() >= MorbidityComponent.currentMonth();
+  });
   readonly atEarliestMonth = computed(() =>
     this.periodType() === 'WEEK'
       ? this.weekStart() <= MorbidityComponent.earliestWeek()

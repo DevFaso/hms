@@ -35,6 +35,7 @@ import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { ClockTimePipe } from '../../shared/pipes/clock-time.pipe';
 import { LiveRequiredMessage } from '../../shared/required-fields';
 import { isUpcomingAppointment } from '../upcoming-appointment';
+import { HospitalDayService } from '../../shared/hospital-day.service';
 
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 /** Sort key of a visit: its wire date and 24 h start time (QA D642). */
@@ -70,6 +71,7 @@ export class MyAppointmentsComponent implements OnInit {
   private readonly translate = inject(TranslateService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly route = inject(ActivatedRoute);
+  private readonly hospitalDay = inject(HospitalDayService);
   appointments = signal<PortalAppointment[]>([]);
   loading = signal(true);
   expandedId = signal<string | null>(null);
@@ -77,9 +79,12 @@ export class MyAppointmentsComponent implements OnInit {
   /**
    * The three lists, from one hospital-clock snapshot (even across midnight). `computed`, not
    * filled once on arrival (QA Low 2026-12-16): "today" is the hospital's (`displayTimeZone`), and
-   * the hospital's zone can arrive after the appointments did; the lists follow it.
+   * the hospital's zone can arrive after the appointments did; the lists follow it. They also
+   * follow the hospital's day (review of #1686): left open past midnight, yesterday's cancelled
+   * visit moves to « Passés ».
    */
   private readonly split = computed(() => {
+    this.hospitalDay.today();
     const appts = this.appointments();
     const now = new Date();
     const today = hospitalDateTimeInput(now, displayTimeZone()).slice(0, 10);

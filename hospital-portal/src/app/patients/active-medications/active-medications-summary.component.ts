@@ -19,6 +19,7 @@ import { MedicationLinePipe } from '../../shared/pipes/medication-line.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { CHART_REVIEW_VIEW_ROLES, isFrontDeskOnly } from '../patient-chart/chart-access';
 import { isActiveMedication } from './active-medications';
+import { HospitalDayService } from '../../shared/hospital-day.service';
 
 /** The largest page the chart review serves (ChartReviewServiceImpl.MAX_LIMIT). */
 const PAGE = 100;
@@ -46,6 +47,7 @@ export class ActiveMedicationsSummaryComponent implements OnChanges {
   private readonly service = inject(ChartReviewService);
   private readonly roleContext = inject(RoleContextService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly hospitalDay = inject(HospitalDayService);
 
   readonly canRead =
     this.roleContext.hasAnyActiveRole(CHART_REVIEW_VIEW_ROLES) &&
@@ -58,9 +60,13 @@ export class ActiveMedicationsSummaryComponent implements OnChanges {
    * The ones the patient is on now. A `computed`, not a list filtered once on arrival:
    * `isActiveMedication` judges the treatment's end on the hospital's calendar
    * (`displayTimeZone`), and the hospital's zone can arrive after the chart review did
-   * (QA Low 2026-12-16); the summary follows it.
+   * (QA Low 2026-12-16); the summary follows it. It also reads the hospital's day (review of
+   * #1686): a chart left open past the hospital's midnight drops a course that ended yesterday.
    */
-  readonly medications = computed(() => this.read().filter((m) => isActiveMedication(m)));
+  readonly medications = computed(() => {
+    this.hospitalDay.today();
+    return this.read().filter((m) => isActiveMedication(m));
+  });
   /** The patient has more prescriptions than one page: older ones were not looked at. */
   readonly partial = signal(false);
 

@@ -4,6 +4,8 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 import { MyAppointmentsComponent } from './my-appointments.component';
 import { PatientPortalService, PortalAppointment } from '../../services/patient-portal.service';
+import { DEFAULT_HOSPITAL_TIME_ZONE, displayTimeZone } from '../../shared/hospital-clock';
+import { HospitalDayService } from '../../shared/hospital-day.service';
 
 describe('MyAppointmentsComponent', () => {
   let component: MyAppointmentsComponent;
@@ -594,6 +596,30 @@ describe('MyAppointmentsComponent — cancel and reschedule', () => {
     expect(component.closedGroups().map((g) => g.titleKey)).toEqual([
       'PORTAL.APPOINTMENTS.CANCELLED_SECTION',
     ]);
+  });
+
+  it("review of #1686: at the hospital's midnight, yesterday's cancelled visit moves to past", () => {
+    jasmine.clock().install();
+    displayTimeZone.set('UTC');
+    try {
+      jasmine.clock().mockDate(new Date('2026-12-16T23:58:00Z'));
+      portal.getMyAppointments.and.returnValue(
+        of([appt({ id: 'gone-1', date: '2026-12-16', status: 'CANCELLED' })]),
+      );
+      fixture.detectChanges();
+      expect(component.cancelled().map((a) => a.id)).toEqual(['gone-1']);
+
+      // Dec 17 at the hospital: no reload and no zone change, only the clock moved.
+      jasmine.clock().mockDate(new Date('2026-12-17T00:01:00Z'));
+      expect(TestBed.inject(HospitalDayService).refresh()).toBeTrue();
+      fixture.detectChanges();
+      expect(component.cancelled()).toEqual([]);
+      expect(component.past().map((a) => a.id)).toEqual(['gone-1']);
+      expect(portal.getMyAppointments).toHaveBeenCalledTimes(1);
+    } finally {
+      displayTimeZone.set(DEFAULT_HOSPITAL_TIME_ZONE);
+      jasmine.clock().uninstall();
+    }
   });
 
   describe('pre-check-in window (QA D940)', () => {

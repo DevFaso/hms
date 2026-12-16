@@ -184,7 +184,11 @@ test('patient recipient code field uses the native design without a real gateway
   await expect(page).toHaveURL((url) => url.pathname === '/notification-settings');
   await page
     .getByTestId('verify-SMS')
-    .getByRole('button', { name: fr.RECIPIENT_VERIFICATION.SEND, exact: true })
+    .getByRole('button', {
+      // Each send names its channel after the visible text (label in name).
+      name: `${fr.RECIPIENT_VERIFICATION.SEND} — ${fr.NOTIFICATIONS.CHANNEL_SMS}`,
+      exact: true,
+    })
     .click();
   await capture(page, info, 'recipient-verification', page.locator('#recipient-code-SMS'));
 });
