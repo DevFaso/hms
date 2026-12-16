@@ -155,7 +155,8 @@ class ServerComposedTextNoRawEnumGuardTest {
         var user = new User();
         user.setId(UUID.randomUUID());
         when(assignments.findLiveUsersAtHospitalWithRoleCodes(eq(hospital), anySet())).thenReturn(List.of(user));
-        new BloodStockAlertScheduler(stock, assignments, inbox, clock, occurrences).sweep();
+        new BloodStockAlertScheduler(stock, assignments, inbox, clock, occurrences,
+            org.springframework.transaction.support.TransactionOperations.withoutTransaction()).sweep();
         var captor = ArgumentCaptor.forClass(CreateInBasketItemRequest.class);
         verify(inbox, times(1)).createItem(captor.capture());
         return captor.getValue();

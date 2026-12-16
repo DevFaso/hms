@@ -9738,6 +9738,8 @@
     "REFILLS_ALLOWED_INVALID": "El número de renovaciones es un número entero, de 0 a {{max}}.",
     "PRINT_ORDONNANCE": "Imprimir la receta",
     "ORDONNANCE_FAILED": "No se pudo imprimir la receta. Inténtelo de nuevo.",
+    "SMS_UNAVAILABLE": "El envío por SMS no está disponible para esta receta. Utilice una copia en papel.",
+    "SMS_RECALL_CONFIRM": "¿Bloquear definitivamente las nuevas ofertas por SMS a farmacias asociadas para esta receta y retirar las ofertas en curso? El paciente podrá seguir recibiendo avisos de dispensación.",
     "SMS_SENSITIVE": "Sensible: no enviar nunca a una farmacia por SMS",
     "CREATED_DATE": "Fecha de creación"
   },
@@ -15239,6 +15241,9 @@
     "PLATELET_O_TO_B": "Pendiente de confirmación",
     "PLATELET_O_TO_B_DETAIL": "Plaquetas de grupo O para un receptor de grupo B. Permitido por el protocolo de este centro: esta transfusión no está bloqueada ni cuestionada. El protocolo excluye las plaquetas O para receptores A y AB pero no para receptores B, y aún no se ha confirmado con hematología si esa diferencia es intencionada. Plantéelo en la próxima revisión.",
     "CANCEL_REQUEST_CONFIRM": "Cancelar la solicitud",
+    "TESTED_GROUP": "Grupo determinado en el laboratorio",
+    "ON_HAND": "Unidades disponibles",
+    "EXPIRING_SOON": "Próximas a caducar",
     "DECLARED_LABEL": "Grupo en la historia",
     "DECLARED_VALUE": "{{group}} (declarado, no verificado)",
     "DECLARED_GROUP": "Historia: {{group}} (no verificado)",

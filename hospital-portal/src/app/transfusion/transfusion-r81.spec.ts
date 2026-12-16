@@ -70,6 +70,7 @@ describe('TransfusionComponent — r81 (D4141 second check, D4178 return of an i
       'listRequests',
       'getRequest',
       'cancelRequest',
+      'stockLevels',
       'listUnits',
       'listAssignableUnits',
       'discardUnit',
@@ -82,6 +83,7 @@ describe('TransfusionComponent — r81 (D4141 second check, D4178 return of an i
     ]);
     tx.listRequests.and.returnValue(of([request()]));
     tx.getRequest.and.returnValue(of(request()));
+    tx.stockLevels.and.returnValue(of([]));
     tx.listUnits.and.returnValue(of(units));
     tx.listAssignableUnits.and.returnValue(of([]));
     tx.listAdministrationsForPatient.and.returnValue(of([]));

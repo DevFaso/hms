@@ -443,7 +443,8 @@ export interface ControlledRegisterEntry {
   /** Signed: in positive, out negative. */
   quantity: number;
   lotNumber?: string;
-  balanceAfter: number;
+  unitSnapshot?: string | null;
+  balanceAfter: number | null;
   patientName?: string;
   prescriberName?: string;
   recordedBy?: string;
@@ -463,8 +464,8 @@ export interface ControlledRegisterDrug {
   inventoryItemId: string;
   medicationName?: string;
   unit?: string;
-  openingBalance: number;
-  closingBalance: number;
+  openingBalance: number | null;
+  closingBalance: number | null;
   quantityOnHand?: number;
   entries: ControlledRegisterEntry[];
   /** QA D3415 (r70): units set aside at the end of the period, waiting to be destroyed. */

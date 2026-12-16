@@ -203,9 +203,22 @@ public class IncompatibleReleaseNotices {
             return 0;
         }
         var reminders = monitoringItems(decision, recipients);
+        var release = decision.getRelease();
+        // ISSUED also covers a transfusion still running. Check the bedside record itself.
+        if (release.getBloodUnit().getStatus() == com.example.hms.enums.BloodUnitStatus.ISSUED
+            && incompatibleRows.countAdministrations(release.getBloodUnit().getId(), release.getRequest().getId()) == 0) {
+            reminders.forEach(item -> {
+                item.setTitleKey("transfusion.incompatible.unrecorded.inBasketTitle");
+                item.setBodyKey("transfusion.incompatible.unrecorded.inBasketBody");
+            });
+        }
         inBasketService.removeOpenItemsForReference(decisionId, MONITORING_REFERENCE_TYPE);
         reminders.forEach(inBasketService::createRecurringItem);
-        decision.setMonitoringRemindedAt(LocalDateTime.now(clock));
+        // Anchor to the due slot so scheduler jitter cannot add a whole sweep to each interval.
+        long interval = Math.max(1, reminderMinutes);
+        var anchor = last.atZone(clock.getZone());
+        long elapsed = java.time.Duration.between(anchor.toInstant(), clock.instant()).toMinutes();
+        decision.setMonitoringRemindedAt(anchor.plusMinutes((elapsed / interval) * interval).toLocalDateTime());
         return reminders.size();
     }
 

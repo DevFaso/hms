@@ -452,6 +452,16 @@ public class TransfusionServiceImpl implements TransfusionService {
 
     @Override
     @Transactional(readOnly = true)
+    public List<com.example.hms.repository.BloodUnitRepository.StockLevel> stockLevels() {
+        LocalDate today = LocalDate.now(clock);
+        return unitRepository.findHospitalStockLevels(requireHospital(), today, today.plusDays(expiryWarningDays));
+    }
+
+    @org.springframework.beans.factory.annotation.Value("${hms.transfusion.stock.expiry-warning-days:7}")
+    private int expiryWarningDays = 7;
+
+    @Override
+    @Transactional(readOnly = true)
     public List<BloodUnitResponseDTO> listUnits(String status) {
         UUID hospitalId = requireHospital();
         List<BloodUnit> units = StringUtils.hasText(status)
