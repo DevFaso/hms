@@ -198,6 +198,8 @@ public class EncounterAutoCompletionService {
         List<Encounter> origins = endedByAdmission.stream()
             .filter(visit -> visit.getId() != null)
             .filter(visit -> visit.getCreatedAt() == null || !visit.getCreatedAt().isAfter(recordedAt))
+            // The same rule the fee reads (EpisodeOrigin); recordedAt also covers an admission not yet stamped.
+            .filter(visit -> com.example.hms.service.billing.EpisodeOrigin.enteredByTheAdmission(visit, admission))
             .toList();
         if (origins.isEmpty()) {
             return;

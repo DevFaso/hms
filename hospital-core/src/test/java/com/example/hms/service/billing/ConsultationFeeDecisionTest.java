@@ -352,4 +352,28 @@ class ConsultationFeeDecisionTest {
         assertThat(stayLines(stay)).isEmpty();
         verify(invoices).findByEncounter_IdAndStatusNot(walkIn.getId(), InvoiceStatus.CANCELLED);
     }
+
+    @Test
+    @DisplayName("an emergency visit entered after the admission, back-dated and checked out that day: the real "
+        + "emergency fallback leaves the stay's consultation on")
+    void aBackDatedEmergencyVisitDoesNotSuppressTheFeeThroughTheEmergencyFallback() {
+        // A direct emergency admission: it ended no visit, so the decision falls back to the emergency episode rule
+        // (the real EmergencyEpisodeConsultation this decision is built with, not a mock).
+        Admission stay = stay(AdmissionType.EMERGENCY, null);
+        stay.setCreatedAt(ADMITTED);
+        Encounter emergency = walkIn();
+        emergency.setEncounterType(EncounterType.EMERGENCY);
+        emergency.setEncounterDate(ADMITTED.minusHours(2));
+        emergency.setCheckoutTimestamp(ADMITTED.plusHours(1));
+        emergency.setCreatedAt(ADMITTED.plusHours(6));
+        billed(emergency, invoiceWith(PriceListCategory.CONSULTATION));
+        when(encounters.findByPatient_IdAndHospital_Id(patientId, hospitalId)).thenReturn(List.of(emergency));
+
+        assertThat(stayLines(stay)).as("entered after the admission").hasSize(1);
+        verify(audit, never()).logEvent(any());
+
+        // The same visit entered before the admission was recorded is the episode's: no second fee.
+        emergency.setCreatedAt(ADMITTED.minusHours(2));
+        assertThat(stayLines(stay)).as("entered before the admission").isEmpty();
+    }
 }

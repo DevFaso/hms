@@ -28,7 +28,8 @@ import java.util.UUID;
  * <p><b>The same episode.</b> The emergency visit of the same patient at the same hospital that led to the stay: not
  * a stay visit itself, begun no later than the admission, and ended on the day of the admission (the admission closes
  * the open emergency visit, {@code EncounterAutoCompletionService#completeVisitsThatLedToAdmission}; a visit checked
- * out by hand that day counts too). <b>Already billed:</b> that visit has a visit invoice that is not cancelled (its
+ * out by hand that day counts too), and entered no later than the admission was recorded ({@link EpisodeOrigin}: a
+ * visit typed in during the stay and back-dated before it never led to it). <b>Already billed:</b> that visit has a visit invoice that is not cancelled (its
  * check-in copay alone is not one); the visit invoice always carries the visit's recorded services or its default
  * consultation line ({@link ConsultationChargeSource}).
  *
@@ -67,6 +68,8 @@ public class EmergencyEpisodeConsultation {
         // A prescription written outside a visit hangs on an anchor row: never a visit, never a consultation.
         return encounterRepository.findByPatient_IdAndHospital_Id(patientId, hospitalId).stream()
             .filter(visit -> !visit.isPrescriptionAnchor())
+            // Owner decision 2026-12-12: a visit entered after the admission was recorded never led to it.
+            .filter(visit -> EpisodeOrigin.enteredByTheAdmission(visit, stay))
             .filter(visit -> ledToTheStay(visit, admittedAt, cutoff) && billed(visit))
             .map(Encounter::getId)
             .filter(java.util.Objects::nonNull)

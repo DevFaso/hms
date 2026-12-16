@@ -197,8 +197,7 @@ public class ConsultationFeeDecision {
             && stay.getPatient().getId().equals(origin.getPatient().getId())
             && origin.getAdmissionId() == null && !origin.isPrescriptionAnchor()
             && !EncounterStatus.ENDED_UNSEEN.contains(origin.getStatus())
-            && (origin.getCreatedAt() == null || stay.getCreatedAt() == null
-                || !origin.getCreatedAt().isAfter(stay.getCreatedAt()));
+            && EpisodeOrigin.enteredByTheAdmission(origin, stay);
     }
 
     /**

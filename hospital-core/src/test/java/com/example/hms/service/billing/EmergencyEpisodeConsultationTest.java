@@ -165,4 +165,18 @@ class EmergencyEpisodeConsultationTest {
         assertThat(rule.alreadyBilledOnTheEmergencyVisit(stay(AdmissionType.ELECTIVE))).isFalse();
         assertThat(rule.alreadyBilledOnTheEmergencyVisit(null)).isFalse();
     }
+
+    @Test
+    @DisplayName("an emergency visit typed in after the admission and back-dated before it never led to the stay")
+    void aVisitEnteredAfterTheAdmissionIsNotTheEpisode() {
+        Admission stay = stay(AdmissionType.EMERGENCY);
+        stay.setCreatedAt(ADMITTED);
+        Encounter backDated = emergencyVisit(ADMITTED.minusHours(3), ADMITTED, true);
+        backDated.setCreatedAt(ADMITTED.plusHours(4));
+
+        assertThat(rule.alreadyBilledOnTheEmergencyVisit(stay)).isFalse();
+
+        backDated.setCreatedAt(ADMITTED.minusHours(3));
+        assertThat(rule.alreadyBilledOnTheEmergencyVisit(stay)).isTrue();
+    }
 }
