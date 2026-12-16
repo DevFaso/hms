@@ -109,9 +109,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *       rows, read off A's identifying values (ids, MRN, invoice number, lot number...).</li>
  * </ul>
  *
- * <p>A row that answers otherwise is a bug, listed with its reason in {@link #KNOWN_LEAKS} (2xx with A's id or
- * A's rows), {@link #KNOWN_ORACLES} (a refusal that differs from the unknown id's) or {@link #KNOWN_DEVIATIONS}
- * (any other answer). Those rows are reported as aborted with their {@code bug:} text and still assert: a
+ * <p>A row that answers otherwise is a bug, listed with its reason in {@link #KNOWN_LEAKS} (2xx with A's id
+ * that differs from the unknown id's answer, or A's rows in a list), {@link #KNOWN_UNGATED} (2xx identical to
+ * the unknown id's: no gate on the id, nothing of A's shown), {@link #KNOWN_ORACLES} (a refusal that differs
+ * from the unknown id's) or {@link #KNOWN_DEVIATIONS} (any other answer, including a 5xx or a thrown request).
+ * An ungated row that starts showing A's data becomes a LEAK and fails. Those rows are reported as aborted with their {@code bug:} text and still assert: a
  * listed row that now behaves fails until it is removed from its list, and a new deviation fails.
  */
 @DisplayName("Cross-hospital isolation: every hospital-scoped GET refuses B's staff the ids only A holds")
@@ -279,8 +281,10 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
 
     // ── the known bugs (asserted exactly) ─────────────────────────────────
 
-    /** 2xx with A's id, or A's rows in an unfiltered list. */
+    /** 2xx with A's id that differs from the unknown id's answer, or A's rows in an unfiltered list. */
     static final Map<String, String> KNOWN_LEAKS = new TreeMap<>();
+    /** 2xx with A's id, identical to the unknown id's answer: the id is not checked, nothing of A's shows. */
+    static final Map<String, String> KNOWN_UNGATED = new TreeMap<>();
     /** A refusal that differs from the unknown id's answer: an existence oracle. */
     static final Map<String, String> KNOWN_ORACLES = new TreeMap<>();
     /** Neither 2xx nor a refusal (5xx, 400...). */
@@ -306,11 +310,11 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
             StaffRole.LAB, StaffRole.ADMIN);
 
         // ── 2xx, empty and identical to an unknown id's answer: no gate on the id, nothing of A's shown ──
-        known(KNOWN_LEAKS, "GET /billing-invoices/patient/{patientId}", "GET /billing-invoices/patient/{patientId} "
+        known(KNOWN_UNGATED, "GET /billing-invoices/patient/{patientId}", "GET /billing-invoices/patient/{patientId} "
                 + "filters out A's invoice for the patient only A holds but answers 200 (an empty page) instead of "
                 + "the unknown patient's 404",
             StaffRole.RECEPTIONIST, StaffRole.DOCTOR, StaffRole.BILLING, StaffRole.ADMIN);
-        known(KNOWN_LEAKS, "GET /lab-instrument-outbox/orders/{id}", "GET /lab-instrument-outbox/orders/{id} "
+        known(KNOWN_UNGATED, "GET /lab-instrument-outbox/orders/{id}", "GET /lab-instrument-outbox/orders/{id} "
                 + "answers 200 (no messages) for A's lab order instead of 404; A's order has no outbox message "
                 + "here, so whether A's messages would show is not proven", StaffRole.LAB, StaffRole.ADMIN);
         String[][] ungated = {
@@ -375,7 +379,7 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
             {"/audit-logs/user/{userId}", "account", "ADMIN"},
         };
         for (String[] row : ungated) {
-            known(KNOWN_LEAKS, "GET " + row[0], "GET " + row[0] + " answers 2xx (empty, identical to an unknown "
+            known(KNOWN_UNGATED, "GET " + row[0], "GET " + row[0] + " answers 2xx (empty, identical to an unknown "
                     + "id) for the " + row[1] + " only A holds, instead of 404: the read does not check the id "
                     + "against the acting hospital; A holds no row of this kind here, so whether A's rows would "
                     + "show is not proven", roles(row[2]));
@@ -569,7 +573,7 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
                 rows.addAll(rowNames(endpoint, role));
             }
         }
-        for (Map<String, String> known : List.of(KNOWN_LEAKS, KNOWN_ORACLES, KNOWN_DEVIATIONS)) {
+        for (Map<String, String> known : List.of(KNOWN_LEAKS, KNOWN_UNGATED, KNOWN_ORACLES, KNOWN_DEVIATIONS)) {
             assertThat(new TreeSet<>(known.keySet())).as("known-bug rows that no longer exist")
                 .allSatisfy(row -> assertThat(rows).contains(row));
         }
@@ -629,7 +633,7 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
 
     // ── the judgement ─────────────────────────────────────────────────────
 
-    private enum Verdict { OK, LEAK, ORACLE, DEVIATION }
+    private enum Verdict { OK, LEAK, UNGATED, ORACLE, DEVIATION }
 
     private record Answer(int status, String body) {
         boolean ok() {
@@ -662,11 +666,14 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
             if (queryParam != null && sameAsUnknown) {
                 verdict = Verdict.OK;
                 found = "";
+            } else if (sameAsUnknown) {
+                // No gate on the id, but nothing of A's in the answer. Kept apart from LEAK so a known
+                // ungated row that starts returning A's data fails instead of staying an expected abort.
+                verdict = Verdict.UNGATED;
+                found = "answers " + forA.excerpt() + " (the same as an unknown id: no data, but no refusal either)";
             } else {
                 verdict = Verdict.LEAK;
-                found = "answers " + forA.excerpt() + (sameAsUnknown
-                    ? " (the same as an unknown id: no data, but no refusal either)"
-                    : " (an unknown id gets " + forUnknown.excerpt() + ")");
+                found = "answers " + forA.excerpt() + " (an unknown id gets " + forUnknown.excerpt() + ")";
             }
         } else if (forA.status() == 403 || forA.status() == 404) {
             if (forUnknown.status() == forA.status() && maskedA.equals(maskedUnknown)) {
@@ -691,6 +698,13 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
 
     private void sweep(String row, Endpoint endpoint, StaffRole role) {
         Answer answer = send(endpoint, atB.get(role), null, endpoint.fillers(), kind -> UUID.randomUUID());
+        TALLY.merge(answer.ok() ? "list answered 2xx" : "list answered " + answer.status(), 1, Integer::sum);
+        if (answer.status() < 0 || answer.status() >= 500) {
+            // A list that throws or errors is not checked for A's rows at all: it would lose its coverage silently.
+            TALLY.merge("list " + Verdict.DEVIATION.name(), 1, Integer::sum);
+            settle(row, Verdict.DEVIATION, "answers " + answer.excerpt());
+            return;
+        }
         List<String> carried = new ArrayList<>();
         if (answer.ok()) {
             markersOfA.forEach((value, what) -> {
@@ -699,7 +713,6 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
                 }
             });
         }
-        TALLY.merge(answer.ok() ? "list answered 2xx" : "list answered " + answer.status(), 1, Integer::sum);
         Verdict verdict = carried.isEmpty() ? Verdict.OK : Verdict.LEAK;
         TALLY.merge("list " + verdict.name(), 1, Integer::sum);
         settle(row, verdict, carried.isEmpty() ? "" : "carries " + carried + ": " + answer.excerpt());
@@ -708,7 +721,8 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
     /** The row's verdict against the known-bug lists: a listed row is aborted with its bug, and still asserted. */
     private static void settle(String row, Verdict verdict, String found) {
         Map<Verdict, Map<String, String>> lists = Map.of(
-            Verdict.LEAK, KNOWN_LEAKS, Verdict.ORACLE, KNOWN_ORACLES, Verdict.DEVIATION, KNOWN_DEVIATIONS);
+            Verdict.LEAK, KNOWN_LEAKS, Verdict.UNGATED, KNOWN_UNGATED, Verdict.ORACLE, KNOWN_ORACLES,
+            Verdict.DEVIATION, KNOWN_DEVIATIONS);
         for (Map.Entry<Verdict, Map<String, String>> list : lists.entrySet()) {
             String bug = list.getValue().get(row);
             if (bug == null) {
