@@ -4,6 +4,9 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideRouter, Router } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { DashboardComponent, currentMedications, safetyAlertsCard } from './dashboard';
+import { PatientPortalService } from '../services/patient-portal.service';
+import { HospitalDayService } from '../shared/hospital-day.service';
+import { displayTimeZone } from '../shared/hospital-clock';
 import type { MedicationSummary, PortalInvoice } from '../services/patient-portal.service';
 import { routes as appRoutes } from '../app.routes';
 import { AuthService } from '../auth/auth.service';
@@ -249,6 +252,36 @@ describe('Dashboard navigation & RBAC', () => {
         'later',
       ]);
     } finally {
+      jasmine.clock().uninstall();
+    }
+  });
+
+  it("asks the server again on the hospital's new day; its per-hospital flag stands (Rex on #1686)", () => {
+    const patient = createComponent(['ROLE_PATIENT'], []);
+    jasmine.clock().install();
+    const original = displayTimeZone();
+    try {
+      displayTimeZone.set('Africa/Ouagadougou');
+      jasmine.clock().mockDate(new Date('2026-12-16T23:58:00Z'));
+      const appt = (id: string, upcoming: boolean) =>
+        ({ id, date: '2026-12-16', rawStartTime: '20:00', status: 'SCHEDULED', upcoming }) as any;
+      const fetch = spyOn(
+        TestBed.inject(PatientPortalService),
+        'getMyAppointments',
+      ).and.returnValue(of([appt('here', true), appt('ny', true)]));
+      TestBed.tick();
+      expect(patient.upcomingAppointments().map((a: any) => a.id)).toEqual(['here', 'ny']);
+      const before = fetch.calls.count();
+
+      // Dec 17 in Ouagadougou, still Dec 16 in New York: the server answers per hospital.
+      fetch.and.returnValue(of([appt('here', false), appt('ny', true)]));
+      jasmine.clock().mockDate(new Date('2026-12-17T00:15:00Z'));
+      expect(TestBed.inject(HospitalDayService).refresh()).toBeTrue();
+      TestBed.tick();
+      expect(fetch.calls.count()).toBe(before + 1);
+      expect(patient.upcomingAppointments().map((a: any) => a.id)).toEqual(['ny']);
+    } finally {
+      displayTimeZone.set(original);
       jasmine.clock().uninstall();
     }
   });

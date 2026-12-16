@@ -2423,10 +2423,31 @@ export class DashboardComponent implements OnInit, OnDestroy {
     ];
   });
 
+  /**
+   * On the hospital's new day the server's « upcoming » flags are a day old: a patient's bookings are
+   * fetched again, quietly. The server judges each booking on its own hospital's clock, which the
+   * portal cannot (Rex on #1686). The first run is the dashboard's own load.
+   */
+  private readonly refetchPatientAppointmentsOnNewDay = (() => {
+    let seen: string | null = null;
+    return effect(() => {
+      const day = this.hospitalDay.today();
+      if (seen !== null && seen !== day)
+        untracked(() => {
+          if (!this.isPatient()) return;
+          this.portalService.getMyAppointments().subscribe({
+            next: (appts) => this.myAppointments.set(appts),
+            error: () => undefined,
+          });
+        });
+      seen = day;
+    });
+  })();
+
   // ── Upcoming appointments for patient (computed from portal data) ────
   upcomingAppointments = computed(() => {
-    // The API classifies against the hospital's clock; the next three remain sorted by date.
-    // Re-judged on the hospital's new day without a reload (review of #1686).
+    // The API classifies each booking against its hospital's clock (fetched again on the hospital's
+    // new day, above); the next three remain sorted by date.
     this.hospitalDay.today();
     const now = new Date();
     return this.myAppointments()

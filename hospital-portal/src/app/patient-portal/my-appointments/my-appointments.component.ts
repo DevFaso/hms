@@ -9,6 +9,8 @@ import {
   computed,
   inject,
   signal,
+  effect,
+  untracked,
   ChangeDetectionStrategy,
   ElementRef,
 } from '@angular/core';
@@ -75,6 +77,20 @@ export class MyAppointmentsComponent implements OnInit {
   appointments = signal<PortalAppointment[]>([]);
   loading = signal(true);
   expandedId = signal<string | null>(null);
+
+  /**
+   * On the hospital's new day the server's « upcoming » flags are a day old: fetch them again, quietly
+   * (the lists stay on screen). The server judges each booking on its own hospital's clock, which the
+   * portal cannot (Rex on #1686). The first run is the page's own load (`ngOnInit`).
+   */
+  private readonly refetchOnNewDay = (() => {
+    let seen: string | null = null;
+    return effect(() => {
+      const day = this.hospitalDay.today();
+      if (seen !== null && seen !== day) untracked(() => this.loadAppointments(true));
+      seen = day;
+    });
+  })();
 
   /**
    * The three lists, from one hospital-clock snapshot (even across midnight). `computed`, not
@@ -220,8 +236,8 @@ export class MyAppointmentsComponent implements OnInit {
     }
   }
 
-  private loadAppointments(): void {
-    this.loading.set(true);
+  private loadAppointments(quiet = false): void {
+    if (!quiet) this.loading.set(true);
     this.portal.getMyAppointments().subscribe({
       next: (appts) => {
         // The upcoming, cancelled and past lists derive from it (`split`).

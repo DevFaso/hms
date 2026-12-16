@@ -619,19 +619,30 @@ describe('MyAppointmentsComponent — cancel and reschedule', () => {
       expect(component.cancelled().map((a) => a.id)).toEqual(['gone-1']);
 
       expect(component.upcoming().map((a) => a.id)).toEqual(['booked']);
-      // Dec 17 at the hospital: no reload and no zone change, only the clock moved.
+      // Dec 17 at the hospital: no zone change, only the clock moved. The server's flags are a day
+      // old: the page asks again and takes the server's answer, which judges each booking on its own
+      // hospital's clock (Rex on #1686): 'ny' is at a hospital still on Dec 16 and stays upcoming.
+      portal.getMyAppointments.and.returnValue(
+        of([
+          appt({ id: 'gone-1', date: '2026-12-16', status: 'CANCELLED' }),
+          appt({ id: 'booked', date: '2026-12-16', rawStartTime: '23:59', upcoming: false }),
+          appt({ id: 'ny', date: '2026-12-16', rawStartTime: '20:00', upcoming: true }),
+        ]),
+      );
       jasmine.clock().mockDate(new Date('2026-12-17T00:01:00Z'));
       expect(TestBed.inject(HospitalDayService).refresh()).toBeTrue();
+      TestBed.tick();
       fixture.detectChanges();
+      expect(portal.getMyAppointments).toHaveBeenCalledTimes(2);
+      expect(component.loading()).toBeFalse();
       expect(component.cancelled()).toEqual([]);
-      expect(component.upcoming()).toEqual([]);
+      expect(component.upcoming().map((a) => a.id)).toEqual(['ny']);
       expect(
         component
           .past()
           .map((a) => a.id)
           .sort(),
       ).toEqual(['booked', 'gone-1']);
-      expect(portal.getMyAppointments).toHaveBeenCalledTimes(1);
     } finally {
       displayTimeZone.set(DEFAULT_HOSPITAL_TIME_ZONE);
       jasmine.clock().uninstall();
