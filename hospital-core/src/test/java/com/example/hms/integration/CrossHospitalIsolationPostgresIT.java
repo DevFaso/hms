@@ -660,11 +660,14 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
         String maskedA = masked(forA.body(), masks);
         String maskedUnknown = masked(forUnknown.body(), masks);
 
-        Verdict verdict = verdictOf(forA, forUnknown, maskedA, maskedUnknown, queryParam != null);
+        Verdict verdict = verdictOf(forA, forUnknown, maskedA, maskedUnknown, queryParam != null,
+            !carriedBy(forUnknown).isEmpty());
         String found = switch (verdict) {
             case OK -> "";
             case UNGATED -> "answers " + forA.excerpt() + " (the same as an unknown id: no data, but no refusal either)";
-            case LEAK -> "answers " + forA.excerpt() + " (an unknown id gets " + forUnknown.excerpt() + ")";
+            case LEAK -> "answers " + forA.excerpt() + (carriedBy(forUnknown).isEmpty()
+                ? " (an unknown id gets " + forUnknown.excerpt() + ")"
+                : " and an unknown id gets the same, carrying A's " + carriedBy(forUnknown));
             case ORACLE -> "A's id gets " + forA.excerpt() + " but an unknown id gets " + forUnknown.excerpt();
             case DEVIATION -> "A's id gets " + forA.excerpt() + "; an unknown id gets " + forUnknown.excerpt();
         };
@@ -682,11 +685,17 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
      * when it differs but carries nothing (an empty list or page: it only tells A's id exists), and a LEAK when
      * it carries something. Keeping the empty and the populated answers apart is what makes a known empty row
      * that starts carrying A's records fail, instead of staying an expected abort under the same verdict.
+     * {@code unknownAnswerCarriesA}: the unknown id's 2xx holds one of A's marker values. That request never
+     * named A, so A's values in it are A's rows, even when A's id gets the very same answer.
      */
-    Verdict verdictOf(Answer forA, Answer forUnknown, String maskedA, String maskedUnknown, boolean queryRow) {
+    Verdict verdictOf(Answer forA, Answer forUnknown, String maskedA, String maskedUnknown, boolean queryRow,
+                      boolean unknownAnswerCarriesA) {
         boolean sameAsUnknown = forUnknown.status() == forA.status() && maskedA.equals(maskedUnknown);
         if (forA.ok()) {
             if (sameAsUnknown) {
+                if (unknownAnswerCarriesA) {
+                    return Verdict.LEAK;
+                }
                 return queryRow ? Verdict.OK : Verdict.UNGATED;
             }
             return carriesNothing(forA.body()) ? Verdict.ORACLE : Verdict.LEAK;
@@ -695,6 +704,19 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
             return sameAsUnknown ? Verdict.OK : Verdict.ORACLE;
         }
         return Verdict.DEVIATION;
+    }
+
+    /** Which of A's identifying values a 2xx answer carries (none for a refusal). */
+    private List<String> carriedBy(Answer answer) {
+        List<String> carried = new ArrayList<>();
+        if (answer.ok()) {
+            markersOfA.forEach((value, what) -> {
+                if (answer.body().contains(value)) {
+                    carried.add(what);
+                }
+            });
+        }
+        return carried;
     }
 
     /** An empty body, an empty JSON array or object, or a page whose content is empty. */
@@ -720,12 +742,20 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
         Answer unknown = new Answer(404, "{\"message\":\"introuvable\"}");
         Answer empty = new Answer(200, "[]");
         Answer populated = new Answer(200, "[{\"id\":\"<id>\",\"name\":\"Hospital A\"}]");
-        assertThat(verdictOf(empty, unknown, "[]", unknown.body(), false)).isEqualTo(Verdict.ORACLE);
+        assertThat(verdictOf(empty, unknown, "[]", unknown.body(), false, false)).isEqualTo(Verdict.ORACLE);
         assertThat(verdictOf(new Answer(200, "{\"content\":[],\"totalElements\":0}"), unknown,
-            "{}", unknown.body(), false)).isEqualTo(Verdict.ORACLE);
-        assertThat(verdictOf(populated, unknown, populated.body(), unknown.body(), false)).isEqualTo(Verdict.LEAK);
-        assertThat(verdictOf(empty, new Answer(200, "[]"), "[]", "[]", false)).isEqualTo(Verdict.UNGATED);
-        assertThat(verdictOf(populated, empty, populated.body(), "[]", false)).isEqualTo(Verdict.LEAK);
+            "{}", unknown.body(), false, false)).isEqualTo(Verdict.ORACLE);
+        assertThat(verdictOf(populated, unknown, populated.body(), unknown.body(), false, false)).isEqualTo(Verdict.LEAK);
+        assertThat(verdictOf(empty, new Answer(200, "[]"), "[]", "[]", false, false)).isEqualTo(Verdict.UNGATED);
+        assertThat(verdictOf(populated, empty, populated.body(), "[]", false, false)).isEqualTo(Verdict.LEAK);
+        // the same populated page for A's id and for an unknown id, carrying A's invoice: a leak, not "ungated"
+        Answer samePage = new Answer(200, "{\"content\":[{\"invoiceNumber\":\"A-2026-000001\"}]}");
+        assertThat(verdictOf(samePage, samePage, samePage.body(), samePage.body(), false, true))
+            .isEqualTo(Verdict.LEAK);
+        assertThat(verdictOf(samePage, samePage, samePage.body(), samePage.body(), true, true))
+            .isEqualTo(Verdict.LEAK);
+        assertThat(verdictOf(samePage, samePage, samePage.body(), samePage.body(), false, false))
+            .isEqualTo(Verdict.UNGATED);
 
         String knownEmptyRow = KNOWN_ORACLES.keySet().stream()
             .filter(row -> row.startsWith("GET /hospitals/organization/{organizationId} as ")).findFirst().orElseThrow();
@@ -745,14 +775,7 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
             settle(row, Verdict.DEVIATION, "answers " + answer.excerpt());
             return;
         }
-        List<String> carried = new ArrayList<>();
-        if (answer.ok()) {
-            markersOfA.forEach((value, what) -> {
-                if (answer.body().contains(value)) {
-                    carried.add(what);
-                }
-            });
-        }
+        List<String> carried = carriedBy(answer);
         Verdict verdict = carried.isEmpty() ? Verdict.OK : Verdict.LEAK;
         TALLY.merge("list " + verdict.name(), 1, Integer::sum);
         settle(row, verdict, carried.isEmpty() ? "" : "carries " + carried + ": " + answer.excerpt());
