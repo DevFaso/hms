@@ -618,12 +618,29 @@ td:has(> .action-group) {
 }
 .action-group {
   flex-direction: row;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   width: max-content;
-  // Keep the status column visible beside the sticky actions at compact desktop widths.
-  max-width: clamp(7.5rem, 25vw - 9rem, 16rem);
+}
+// The inline privacy confirmation includes prose and two labelled buttons.
+.action-group:has(> .btn-primary) {
+  flex-wrap: wrap;
+  max-width: min(16rem, 65vw);
   white-space: normal;
   overflow-wrap: anywhere;
+}
+@media (max-width: 1200px) {
+  .pharmacy-workspace div.data-table > table {
+    thead th,
+    tbody td {
+      padding-inline: 4px;
+    }
+    thead th {
+      white-space: normal;
+    }
+    tbody td {
+      overflow-wrap: anywhere;
+    }
+  }
 }
 .action-group .action-link {
   flex: 0 0 32px;
