@@ -132,6 +132,8 @@ export class AuditLogsComponent implements OnInit {
     this.searchChanges
       .pipe(debounceTime(SEARCH_DEBOUNCE_MS), distinctUntilChanged(), takeUntilDestroyed())
       .subscribe(() => {
+        // Review of #1674: refused before the page moves back to the first.
+        if (this.datesRefused()) return;
         this.currentPage.set(0);
         this.load();
       });

@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateModule } from '@ngx-translate/core';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 
 import { MortalityComponent } from './mortality';
 import {
@@ -240,6 +240,59 @@ describe('MortalityComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('follow-up to #1674: « Du » moved past « Au » is refused on « Au », not sent; a re-read after a change keeps the period shown', async () => {
+    const fixture = TestBed.createComponent(MortalityComponent);
+    const c = fixture.componentInstance;
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const applied = mortalitySpy.getRegister.calls.mostRecent().args;
+    const before = mortalitySpy.getRegister.calls.count();
+    const el = fixture.nativeElement as HTMLElement;
+    const from = el.querySelector<HTMLInputElement>('#mort-from')!;
+    const [y, m] = applied[1].split('-');
+    from.value = `28/${m}/${Number(y) + 1}`;
+    from.dispatchEvent(new Event('input'));
+    from.dispatchEvent(new Event('blur'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    c.loadRegister();
+    fixture.detectChanges();
+    expect(mortalitySpy.getRegister.calls.count()).toBe(before);
+    expect(el.querySelector('#mort-to')?.getAttribute('aria-invalid')).toBe('true');
+    c.reloadRegisterAfterChange();
+    expect(mortalitySpy.getRegister.calls.mostRecent().args).toEqual(applied);
+  });
+
+  it('review of #1682: an earlier answer arriving last is dropped; a failed period clears its rows and is the one a save re-reads', () => {
+    const first = new Subject<MortalityRegister>();
+    const second = new Subject<MortalityRegister>();
+    mortalitySpy.getRegister.and.returnValues(first, second);
+    component.from = '2026-02-01';
+    component.to = '2026-02-10';
+    component.loadRegister();
+    component.from = '2026-03-01';
+    component.to = '2026-03-10';
+    component.loadRegister();
+    const march = mockRegister();
+    second.next(march);
+    first.next(mockRegister());
+    expect(component.register()).toBe(march);
+    mortalitySpy.getRegister.and.returnValue(of(mockRegister()));
+    component.reloadRegisterAfterChange();
+    expect(mortalitySpy.getRegister.calls.mostRecent().args).toEqual(['2026-03-01', '2026-03-10']);
+
+    mortalitySpy.getRegister.and.returnValue(throwError(() => new Error('500')));
+    component.from = '2026-04-01';
+    component.to = '2026-04-10';
+    component.loadRegister();
+    expect(component.register()).toBeNull();
+    mortalitySpy.getRegister.and.returnValue(of(mockRegister()));
+    component.reloadRegisterAfterChange();
+    expect(mortalitySpy.getRegister.calls.mostRecent().args).toEqual(['2026-04-01', '2026-04-10']);
   });
 
   it('defaults the period to the current month and loads the register', () => {

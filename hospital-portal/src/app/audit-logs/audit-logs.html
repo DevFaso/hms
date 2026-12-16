@@ -50,6 +50,7 @@
       <label class="filter-labelled">
         <span class="filter-label">{{ 'AUDIT.DATE_TO' | translate }}</span>
         <app-date-time-field
+          data-range-bound
           [min]="fromDate || null"
           [(ngModel)]="toDate"
           class="filter-input"

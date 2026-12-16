@@ -131,6 +131,16 @@ export class TimeFieldDirective implements ControlValueAccessor, Validator, OnDe
     const input = this.host.nativeElement;
     const raw = input.value;
     const inputType = (event as InputEvent | undefined)?.inputType ?? '';
+    // Follow-up to #1674: a pasted (or dropped) time is read whole and shown as the field writes
+    // it, hh:mm or hh:mm:ss; « 09:30 » pasted into a field with seconds stays a valid 09:30.
+    if (inputType === 'insertFromPaste' || inputType === 'insertFromDrop') {
+      const iso = parseTypedTime(raw, this.seconds());
+      if (iso && iso !== raw) {
+        input.value = iso;
+        input.setSelectionRange(iso.length, iso.length);
+      }
+      return;
+    }
     const deleting =
       inputType.startsWith('delete') || (inputType === '' && raw.length < this.lastText.length);
     // Digits alone, or digits in the field's own layout (`09:3`, `09:30:1`): the separators are
@@ -141,9 +151,9 @@ export class TimeFieldDirective implements ControlValueAccessor, Validator, OnDe
     if (digits.length < 2 || digits.length > most) return;
     let text = digits.slice(0, 2) + ':' + digits.slice(2, 4);
     if (this.seconds() && digits.length > 4) text += ':' + digits.slice(4);
-    // Two digits typed: the separator follows them, so the next digit starts the minutes.
+    // Two digits typed: the separator follows them, so the next digit starts the minutes. The
+    // seconds' separator comes with the first seconds digit: « 09:30 » is a whole time as it is.
     if (digits.length === 2) text = digits + ':';
-    if (this.seconds() && digits.length === 4) text += ':';
     if (text === raw) return;
     input.value = text;
     input.setSelectionRange(text.length, text.length);

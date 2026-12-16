@@ -19,7 +19,7 @@ import { TranslateService } from '@ngx-translate/core';
 
 import { LocalDayService } from '../local-day.service';
 import { holdDateSubmitGuard } from './date-submit-guard';
-import { dateFieldProblem, parseTypedDate, showDate } from './date-text';
+import { dateFieldProblem, parseTypedDate, rangeBound, showDate } from './date-text';
 import { DATE_PAIR_CHANGE } from './date-time-pair';
 
 export { dateFieldProblem, parseTypedDate, showDate };
@@ -316,7 +316,10 @@ export class DateFieldDirective implements ControlValueAccessor, Validator, OnDe
 
   private problem(): ValidationErrors | null {
     // A bound applies to what the reader typed, not to a stored day written into the field.
-    return dateFieldProblem(this.host.nativeElement, this.edited);
+    return dateFieldProblem(
+      this.host.nativeElement,
+      this.edited || rangeBound(this.host.nativeElement),
+    );
   }
 
   private fieldId(): string {

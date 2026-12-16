@@ -191,6 +191,7 @@
         <label class="filter-field">
           <span>{{ 'AUDIT_SEARCH.FILTER.TO_DATE' | translate }}</span>
           <app-date-time-field
+            data-range-bound
             seconds
             [min]="fromDate() || null"
             [ngModel]="toDate()"
@@ -369,6 +370,7 @@
         <label class="filter-field">
           <span>{{ 'AUDIT_SEARCH.FILTER.TO_DATE' | translate }}</span>
           <app-date-time-field
+            data-range-bound
             seconds
             [min]="fromDate() || null"
             [ngModel]="toDate()"
