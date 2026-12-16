@@ -24,7 +24,7 @@ import { URGENT_ALERT_READER_ROLES } from '../../shared/urgent-alerts/urgent-ale
 
 import { FormsModule } from '@angular/forms';
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
-import { LocalDayService } from '../../shared/local-day.service';
+import { LocalDayService, followingToday } from '../../shared/local-day.service';
 type WorklistTab = 'ALL' | 'WAITING' | 'IN_PROGRESS' | 'CONSULTS' | 'COMPLETED';
 
 @Component({
@@ -78,7 +78,8 @@ export class DoctorWorklistComponent implements OnInit, OnDestroy {
   activeTab = signal<WorklistTab>('ALL');
   urgencyFilter = signal<string>('');
   locationFilter = signal<string>('');
-  dateFilter = signal<string>(this.clock.freshToday());
+  // Follow-up to #1674 (day change): the day shown follows the calendar past midnight until the reader picks one.
+  dateFilter = followingToday((day) => this.dateChanged.emit(day));
 
   uniqueLocations = computed(() => [
     ...new Set(

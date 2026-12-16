@@ -46,7 +46,7 @@ import { localDateString } from '../../shared/date-utils';
 import { ClaimsNavComponent } from './claims-nav.component';
 
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
-import { LocalDayService } from '../../shared/local-day.service';
+import { LocalDayService, followingToday } from '../../shared/local-day.service';
 /** The calendar day after {@code day} (yyyy-MM-dd), or null when there is none. */
 export function dayAfter(day: string | null | undefined): string | null {
   const parts = /^(\d{4})-(\d{2})-(\d{2})/.exec(day ?? '');
@@ -186,7 +186,8 @@ export class ClaimBatchDetailComponent {
   readonly documents = signal<Record<string, string>>({});
 
   /* Sending. */
-  readonly submittedOn = signal(localDateString());
+  // Follow-up to #1674 (day change): the defaults follow the calendar until the reader types a day.
+  readonly submittedOn = followingToday();
   readonly payerReference = signal('');
   readonly receivedOn = signal('');
   /** QA D4852: a recorded receipt is shown; its form opens only to correct it. */
@@ -244,7 +245,7 @@ export class ClaimBatchDetailComponent {
   readonly resolution = signal<ClaimRefusalResolution>('RESUBMIT');
   readonly reason = signal('');
   /** QA D4851: the day of the payer's decision, as on its statement. */
-  readonly decidedOn = signal(localDateString());
+  readonly decidedOn = followingToday();
   readonly writeOffReason = signal<ClaimWriteOffReason>('COMMERCIAL_WAIVER');
   readonly supportingDocument = signal('');
   private requestKey = newPaymentRequestKey();

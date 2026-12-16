@@ -14,6 +14,7 @@ import { of } from 'rxjs';
 import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
 import { clearTypeThenLeaveEmpty } from '../../testing/day-picker-clear';
 import { crossMidnight } from '../../testing/local-day-clock';
+import { LocalDayService } from '../../shared/local-day.service';
 
 describe('ReceptionCockpitComponent', () => {
   let component: ReceptionCockpitComponent;
@@ -147,8 +148,8 @@ describe('ReceptionCockpitComponent', () => {
       expect((queue.calls.mostRecent().args as unknown as [{ date: string }])[0].date).toBe(
         tomorrow,
       );
-      // The desk already open keeps the day it opened on.
-      expect(component.selectedDate()).not.toBe(tomorrow);
+      // Day change: the desk already open, its day never picked, follows the clock the late desk read.
+      expect(component.selectedDate()).toBe(tomorrow);
     } finally {
       jasmine.clock().uninstall();
     }
@@ -186,8 +187,12 @@ describe('ReceptionCockpitComponent', () => {
       input.dispatchEvent(new Event('focus'));
       fixture.detectChanges();
       expect(component.today).toBe(tomorrow);
-      // The day on screen is the one the desk opened on: nothing moves until the reader asks.
-      expect(component.selectedDate()).toBe(opened);
+      // Day change: never picked, the desk day follows the calendar and the desk is read for it.
+      await fixture.whenStable();
+      expect(component.selectedDate()).toBe(tomorrow);
+      expect((queue.calls.mostRecent().args as unknown as [{ date: string }])[0].date).toBe(
+        tomorrow,
+      );
       input.value = '';
       input.dispatchEvent(new InputEvent('input', { inputType: 'deleteContentBackward' }));
       fixture.detectChanges();
@@ -199,6 +204,22 @@ describe('ReceptionCockpitComponent', () => {
       expect((queue.calls.mostRecent().args as unknown as [{ date: string }])[0].date).toBe(
         tomorrow,
       );
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
+
+  it('day change: a day the receptionist picked stays on screen past midnight', async () => {
+    jasmine.clock().install();
+    try {
+      component.selectedDate.set('2020-01-02');
+      const queue = spyOn(mockReceptionService, 'getQueue').and.callThrough();
+      crossMidnight();
+      TestBed.inject(LocalDayService).refresh();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(component.selectedDate()).toBe('2020-01-02');
+      expect(queue).not.toHaveBeenCalled();
     } finally {
       jasmine.clock().uninstall();
     }

@@ -46,7 +46,7 @@ import { PatientSafetyHeaderComponent } from '../shared/patient-safety-header/pa
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
 import { endsBeforeStart } from '../shared/forms/date-rules';
-import { LocalDayService, shiftDay } from '../shared/local-day.service';
+import { LocalDayService, followingToday } from '../shared/local-day.service';
 type ApprovalFilter = DischargeStatus | 'ALL';
 type SummaryFilter = 'unfinalized' | 'pending-results' | 'range';
 
@@ -204,9 +204,34 @@ export class DischargeComponent implements OnInit {
   get defaultRangeEnd(): string {
     return this.clock.today();
   }
-  /** The period the page opens on: the clock read now (r101 review), then the defaults. */
-  rangeStart = shiftDay(this.clock.freshToday(), -30);
-  rangeEnd = this.defaultRangeEnd;
+  /**
+   * The period the page opens on: the last 30 days, following the calendar past midnight while the
+   * reader has not picked either end (follow-up to #1674, day change), then the reader's.
+   */
+  private readonly periodStart = followingToday(() => this.periodMoved(), 30);
+  private readonly periodEnd = followingToday(() => this.periodMoved());
+  get rangeStart(): string {
+    return this.periodStart();
+  }
+  set rangeStart(day: string) {
+    this.periodStart.set(day);
+  }
+  get rangeEnd(): string {
+    return this.periodEnd();
+  }
+  set rangeEnd(day: string) {
+    this.periodEnd.set(day);
+  }
+  private periodMoving = false;
+  /** Both ends move at midnight: one read of the new period. */
+  private periodMoved(): void {
+    if (this.periodMoving) return;
+    this.periodMoving = true;
+    queueMicrotask(() => {
+      this.periodMoving = false;
+      if (this.summaryFilter() === 'range') this.loadSummaries();
+    });
+  }
   /** r101 review: the range the shown list was read for; what a re-read after a change uses. */
   private loadedRange: { start: string; end: string } | null = null;
 

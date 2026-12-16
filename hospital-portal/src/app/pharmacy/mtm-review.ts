@@ -91,7 +91,8 @@ export class MtmReviewComponent implements OnInit {
   readonly pickedPatient = signal<PatientResponse | null>(null);
   editingPatientLabel: string | null = null;
   /** QA D886: a follow-up is in the future; the picker stops before today. */
-  minFollowUp = localDateString();
+  /** The earliest follow-up day the form offers: set when the form opens (today, or a kept earlier day). */
+  minFollowUp = '';
 
   ngOnInit(): void {
     this.loadReviews();

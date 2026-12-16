@@ -2,7 +2,8 @@ import { TestBed } from '@angular/core/testing';
 import { TranslateModule } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 import { DischargeComponent } from './discharge';
-import { crossMidnight } from '../testing/local-day-clock';
+import { crossMidnight, pinCalendar } from '../testing/local-day-clock';
+import { LocalDayService } from '../shared/local-day.service';
 import {
   DischargeApproval,
   DischargeService,
@@ -323,7 +324,47 @@ describe('Discharge dashboard', () => {
       const late = TestBed.createComponent(DischargeComponent);
       late.detectChanges();
       expect(late.componentInstance.rangeEnd).toBe(tomorrow);
-      expect(first.componentInstance.rangeEnd).not.toBe(tomorrow);
+      // Day change: the page already open, its period never picked, follows the clock the late page read.
+      expect(first.componentInstance.rangeEnd).toBe(tomorrow);
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
+  it('day change: an untouched period moves at midnight and the range list is read once for it', async () => {
+    pinCalendar('2026-12-15', 23);
+    try {
+      service.summariesByHospital.and.returnValue(of([]));
+      const fixture = TestBed.createComponent(DischargeComponent);
+      fixture.detectChanges();
+      const c = fixture.componentInstance;
+      c.setSummaryFilter('range');
+      expect(c.rangeStart).toBe('2026-11-15');
+      expect(c.rangeEnd).toBe('2026-12-15');
+      const reads = service.summariesByHospital.calls.count();
+      crossMidnight();
+      TestBed.inject(LocalDayService).refresh();
+      TestBed.tick();
+      await Promise.resolve();
+      expect(c.rangeStart).toBe('2026-11-16');
+      expect(c.rangeEnd).toBe('2026-12-16');
+      expect(service.summariesByHospital.calls.count()).toBe(reads + 1);
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
+  it('day change: a period the reader picked stays put past midnight', () => {
+    pinCalendar('2026-12-15', 23);
+    try {
+      const fixture = TestBed.createComponent(DischargeComponent);
+      fixture.detectChanges();
+      const c = fixture.componentInstance;
+      c.rangeStart = '2026-01-01';
+      c.rangeEnd = '2026-01-31';
+      crossMidnight();
+      TestBed.inject(LocalDayService).refresh();
+      TestBed.tick();
+      expect(c.rangeStart).toBe('2026-01-01');
+      expect(c.rangeEnd).toBe('2026-01-31');
     } finally {
       jasmine.clock().uninstall();
     }

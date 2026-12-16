@@ -31,6 +31,7 @@ import { rankPeopleByName, textMatches } from '../../shared/person-search';
 import { ListEscapeDirective } from '../../shared/a11y/list-escape.directive';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
+import { LocalDayService, utcDateString } from '../../shared/local-day.service';
 /** The patient's latest open visit, as the desk's check returns it. */
 interface OpenVisit {
   encounterDate: string;
@@ -109,18 +110,19 @@ export class WalkInDialogComponent implements OnInit {
    * continue. An open inpatient visit is worded as an admission, not a consultation. Only the patient's latest open
    * visit is known here, so a refusal on an older one still comes back from the server.
    */
+  private readonly clock = inject(LocalDayService);
+
   readonly openVisitMessageKey = computed(() => {
     const visit = this.openVisit();
     if (!visit) return null;
     // The server reads the submitted ISO timestamp as UTC and compares calendar days (EncounterServiceImpl,
     // assertNoOpenSameDayVisit), and stores the visit's date as UTC: compare the UTC day on both sides.
+    // Follow-up to #1674 (day change): reading the shared UTC day makes it a dependency, so a dialog
+    // left open across 00:00 UTC re-judges the warning; the clock itself is read now, so a visit
+    // loaded in the minute before that signal moves is judged against the right day too.
+    this.clock.utcToday();
     const visitDay = visit.encounterDate ? serverInstant(visit.encounterDate) : null;
-    const now = new Date();
-    const sameDay =
-      !!visitDay &&
-      visitDay.getUTCFullYear() === now.getUTCFullYear() &&
-      visitDay.getUTCMonth() === now.getUTCMonth() &&
-      visitDay.getUTCDate() === now.getUTCDate();
+    const sameDay = !!visitDay && utcDateString(visitDay) === utcDateString();
     const refused =
       sameDay &&
       this.encounterType() !== 'EMERGENCY' &&

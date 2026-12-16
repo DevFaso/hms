@@ -58,7 +58,7 @@ export function csvCell(value: string | number | null | undefined): string {
 import { CatalogFormPipe, catalogFormLabel } from './catalog-label';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
-import { LocalDayService, shiftDay } from '../shared/local-day.service';
+import { LocalDayService, followingToday } from '../shared/local-day.service';
 import { textMatches } from '../shared/person-search';
 @Component({
   selector: 'app-stock-consumption',
@@ -99,9 +99,34 @@ export class StockConsumptionComponent implements OnInit {
   get defaultTo(): string {
     return this.clock.today();
   }
-  /** The period the page opens on: the clock read now (r101 review), then the defaults. */
-  from = shiftDay(this.clock.freshToday(), -29);
-  to = this.defaultTo;
+  /**
+   * The period the page opens on: the last 30 days, following the calendar past midnight while the
+   * reader has not picked either end (follow-up to #1674, day change), then the reader's.
+   */
+  private readonly periodFrom = followingToday(() => this.periodMoved(), 29);
+  private readonly periodTo = followingToday(() => this.periodMoved());
+  get from(): string {
+    return this.periodFrom();
+  }
+  set from(day: string) {
+    this.periodFrom.set(day);
+  }
+  get to(): string {
+    return this.periodTo();
+  }
+  set to(day: string) {
+    this.periodTo.set(day);
+  }
+  private periodMoving = false;
+  /** Both ends move at midnight: one read of the new period. */
+  private periodMoved(): void {
+    if (this.periodMoving) return;
+    this.periodMoving = true;
+    queueMicrotask(() => {
+      this.periodMoving = false;
+      this.load();
+    });
+  }
 
   /**
    * r101 follow-up: the day an emptied bound takes back when left. The default (29 days ago, today)

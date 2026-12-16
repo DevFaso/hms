@@ -414,12 +414,15 @@ describe('CashSupervisorComponent (billing plan PR 10, QA D2326)', () => {
       expect(input.value).toBe('15/12/2026');
       expect(input.getAttribute('max')).toBe('2026-12-15');
       expect(crossMidnight()).toBe('2026-12-16');
-      // The clock is read on its own within the minute; the day shown is left alone.
+      // The clock is read on its own within the minute; the day shown, never picked, follows it and reloads.
       jasmine.clock().tick(LOCAL_DAY_CHECK_MS);
       fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
       expect(input.getAttribute('max')).toBe('2026-12-16');
-      expect(fixture.componentInstance.date()).toBe('2026-12-15');
-      expect(input.value).toBe('15/12/2026');
+      expect(fixture.componentInstance.date()).toBe('2026-12-16');
+      expect(input.value).toBe('16/12/2026');
+      expect(api.list.calls.mostRecent().args[0]).toBe('2026-12-16');
       input.value = '';
       input.dispatchEvent(new InputEvent('input', { inputType: 'deleteContentBackward' }));
       fixture.detectChanges();
@@ -431,6 +434,32 @@ describe('CashSupervisorComponent (billing plan PR 10, QA D2326)', () => {
       expect(api.list.calls.mostRecent().args[0]).toBe('2026-12-16');
       el.querySelector<HTMLButtonElement>('[data-testid="cash-journal"]')!.click();
       expect(api.journalCsv).toHaveBeenCalledOnceWith('2026-12-16');
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
+
+  it('day change: a day the supervisor picked stays put past midnight; only the max moves', async () => {
+    pinCalendar('2026-12-15', 23);
+    try {
+      const { fixture, api, el } = render([]);
+      api.journalCsv.and.returnValue(EMPTY);
+      await fixture.whenStable();
+      fixture.componentInstance.pick('2026-12-10');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const loads = api.list.calls.count();
+      crossMidnight();
+      jasmine.clock().tick(LOCAL_DAY_CHECK_MS);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const input = el.querySelector<HTMLInputElement>('#cash-supervisor-date')!;
+      expect(input.getAttribute('max')).toBe('2026-12-16');
+      expect(fixture.componentInstance.date()).toBe('2026-12-10');
+      expect(api.list.calls.count()).toBe(loads);
+      el.querySelector<HTMLButtonElement>('[data-testid="cash-journal"]')!.click();
+      expect(api.journalCsv).toHaveBeenCalledOnceWith('2026-12-10');
     } finally {
       jasmine.clock().uninstall();
     }

@@ -36,13 +36,7 @@ import { saveResponse } from '../../shared/download-file';
 import { FieldRefusal, refuseFields } from '../../shared/forms/invalid-fields';
 
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
-import { LocalDayService } from '../../shared/local-day.service';
-/** Today in the browser's calendar, as YYYY-MM-DD. */
-export function cashDay(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
+import { LocalDayService, followingToday } from '../../shared/local-day.service';
 /** The key of a method line: the method, and the operator for mobile money. */
 export function cashLineKey(method: string, operator?: string | null): string {
   return `${method}|${method === 'MOBILE_MONEY' ? (operator ?? '') : ''}`;
@@ -97,7 +91,8 @@ export class CashSessionComponent {
   readonly isMobileMoney = isMobileMoney;
   readonly operatorLabelKey = mobileMoneyOperatorLabelKey;
   /** The day shown: the clock read now (so it never passes the max the page draws), then the reader's. */
-  readonly date = signal(this.clock.freshToday());
+  // Follow-up to #1674 (day change): the day shown follows the calendar past midnight until the reader picks one.
+  readonly date = followingToday(() => this.load());
   readonly all = signal<CashSession[]>([]);
   readonly loading = signal(false);
   readonly failed = signal(false);
@@ -131,7 +126,7 @@ export class CashSessionComponent {
   pick(value: string): void {
     // These pages always need a day. The field never hands over an empty or half-typed one: it
     // emits nothing while emptied or incomplete, and today (`emptyDefault`) when left empty.
-    this.date.set(value || cashDay());
+    this.date.set(value || this.clock.freshToday());
     this.load();
   }
 

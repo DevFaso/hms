@@ -1,4 +1,16 @@
-import { DestroyRef, Injectable, NgZone, Signal, inject, signal } from '@angular/core';
+import {
+  DestroyRef,
+  Injectable,
+  NgZone,
+  Signal,
+  WritableSignal,
+  computed,
+  effect,
+  inject,
+  linkedSignal,
+  signal,
+  untracked,
+} from '@angular/core';
 
 import { localDateString } from './date-utils';
 
@@ -21,9 +33,16 @@ export const LOCAL_DAY_CHECK_MS = 60_000;
 export class LocalDayService {
   private readonly zone = inject(NgZone);
   private readonly day = signal(localDateString());
+  private readonly utcDay = signal(utcDateString());
 
   /** Today (`yyyy-MM-dd`) in the reader's calendar; moves past midnight without a reload. */
   readonly today: Signal<string> = this.day.asReadonly();
+
+  /**
+   * Today (`yyyy-MM-dd`) in UTC, for a comparison the server makes on UTC days (a walk-in refused on
+   * the same UTC day as an open visit). Moves at 00:00 UTC, on the same checks as {@link today}.
+   */
+  readonly utcToday: Signal<string> = this.utcDay.asReadonly();
 
   constructor() {
     const check = (): void => {
@@ -45,6 +64,8 @@ export class LocalDayService {
   /** Re-reads the clock now. True when the day moved (the signal is then set, inside the zone). */
   refresh(): boolean {
     const now = localDateString();
+    const utc = utcDateString();
+    if (utc !== this.utcDay()) this.zone.run(() => this.utcDay.set(utc));
     if (now === this.day()) return false;
     this.zone.run(() => this.day.set(now));
     return true;
@@ -71,6 +92,47 @@ export class LocalDayService {
     const [year, month, day] = this.today().split('-').map(Number);
     return new Date(year, month - 1, day);
   }
+}
+
+/** Today (`yyyy-MM-dd`) in UTC. */
+export function utcDateString(now = new Date()): string {
+  return now.toISOString().slice(0, 10);
+}
+
+/**
+ * The day a page shows (a desk's day, a till's day, a form's default date): today, following the
+ * calendar past midnight while the reader has not picked another, then the day the reader picked.
+ * Read from the clock now when the page is built, so a page opened just after midnight never starts
+ * on yesterday. With `daysAgo`, the day followed is that many days before today (the start of a
+ * period that ends today). Call it in a field initializer (an injection context). With `onNewDay`, the page is
+ * told when the day it shows moved by itself (to read the new day's rows); a day the reader picks
+ * goes through the page's own handler, as before.
+ */
+export function followingToday(
+  onNewDay?: (day: string) => void,
+  daysAgo = 0,
+): WritableSignal<string> {
+  const clock = inject(LocalDayService);
+  clock.refresh();
+  const followed = daysAgo === 0 ? clock.today : computed(() => clock.daysAgo(daysAgo));
+  const day = linkedSignal<string, string>({
+    source: followed,
+    // A day the reader picked (one that was not the day it followed) is kept past midnight.
+    computation: (today, previous) =>
+      previous && previous.value !== previous.source ? previous.value : today,
+  });
+  if (onNewDay) {
+    let seen = followed();
+    effect(() => {
+      const next = followed();
+      if (next === seen) return;
+      seen = next;
+      untracked(() => {
+        if (day() === next) onNewDay(next);
+      });
+    });
+  }
+  return day;
 }
 
 /** `iso` (`yyyy-MM-dd`) moved by `days` calendar days in the reader's calendar. */
