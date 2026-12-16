@@ -31,7 +31,7 @@ import { PatientSublinePipe } from '../shared/patient-picker/patient-subline';
 import { comboboxKey } from '../shared/a11y/combobox-keys';
 import { labelledRefusalReason } from '../shared/refusal-reason';
 
-import { rankPeopleByName } from '../shared/person-search';
+import { rankPeopleByName, textMatches } from '../shared/person-search';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { LocalDayService } from '../shared/local-day.service';
 import { TimeFieldDirective } from '../shared/forms/time-field.directive';
@@ -409,14 +409,14 @@ export class AppointmentFormComponent implements OnInit {
             this.allStaff = list;
             this.staffLoaded = true;
           }
-          const q = this.staffQuery().toLowerCase();
+          const q = this.staffQuery().trim();
           const filtered = q
             ? this.allStaff.filter(
                 (s) =>
-                  s.name?.toLowerCase().includes(q) ||
-                  s.jobTitle?.toLowerCase().includes(q) ||
-                  s.email?.toLowerCase().includes(q) ||
-                  s.hospitalName?.toLowerCase().includes(q),
+                  textMatches(s.name, q) ||
+                  textMatches(s.jobTitle, q) ||
+                  textMatches(s.email, q) ||
+                  textMatches(s.hospitalName, q),
               )
             : this.allStaff;
           this.staffSuggestions.set(filtered.slice(0, 8));

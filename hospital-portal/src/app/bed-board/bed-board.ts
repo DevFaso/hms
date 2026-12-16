@@ -63,6 +63,14 @@ import { ReasonDialogComponent } from '../shared/reason-dialog/reason-dialog.com
  * choose where a patient goes by looking at which beds are free, not by typing
  * an identifier into a separate screen.
  */
+/** QA R103-04: the wards a baby under one year may take, in the order the picker offers them. */
+const INFANT_WARD_TYPES: readonly string[] = ['NICU', 'MATERNITY', 'PEDIATRIC', 'EMERGENCY'];
+
+function infantWardRank(wardType: string | null | undefined): number {
+  const rank = wardType ? INFANT_WARD_TYPES.indexOf(wardType) : -1;
+  return rank < 0 ? INFANT_WARD_TYPES.length : rank;
+}
+
 @Component({
   selector: 'app-bed-board',
   standalone: true,
@@ -308,6 +316,11 @@ export class BedBoardComponent implements OnInit {
    * lookup failed, and the server's own refusal is then the backstop.
    */
   readonly eligibleBedIds = signal<Set<string> | null>(null);
+  /**
+   * QA R103-04: true when every bed offered to this patient is in a ward a baby under one year may take
+   * (the server refuses the others), so the picker lists them NICU, then maternity, paediatric, emergency.
+   */
+  private readonly infantWardOrder = signal(false);
 
   /** Transfer modal state. */
   showTransferModal = signal(false);
@@ -371,7 +384,7 @@ export class BedBoardComponent implements OnInit {
     }
     const spokenFor = new Set(this.pendingTransfers().map((t) => t.toBedId));
     const eligible = this.eligibleBedIds();
-    return current.wards.flatMap((w) =>
+    const options = current.wards.flatMap((w) =>
       w.rooms
         .flatMap((r) => r.beds)
         .filter((b) => b.status === 'AVAILABLE' && !spokenFor.has(b.bedId))
@@ -381,8 +394,14 @@ export class BedBoardComponent implements OnInit {
           label: `${w.wardName} — ${b.bedNumber}`,
           isolation: w.isolationCapable,
           maternity: w.wardType === 'MATERNITY',
+          rank: infantWardRank(w.wardType),
         })),
     );
+    // Stable sort: each ward keeps the board's order.
+    if (this.infantWardOrder()) {
+      options.sort((a, b) => a.rank - b.rank);
+    }
+    return options.map(({ rank: _rank, ...option }) => option);
   });
 
   /**
@@ -644,6 +663,7 @@ export class BedBoardComponent implements OnInit {
       laborAcknowledged: false,
     };
     this.eligibleBedIds.set(new Set());
+    this.infantWardOrder.set(false);
     this.beds
       .getAvailableBeds(occupant.patientId)
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -651,6 +671,10 @@ export class BedBoardComponent implements OnInit {
         next: (list) => {
           if (this.transferTarget() === occupant) {
             this.eligibleBedIds.set(new Set(list.map((b) => b.id)));
+            this.infantWardOrder.set(
+              list.length > 0 &&
+                list.every((b) => !!b.wardType && INFANT_WARD_TYPES.includes(b.wardType)),
+            );
           }
         },
         error: () => {

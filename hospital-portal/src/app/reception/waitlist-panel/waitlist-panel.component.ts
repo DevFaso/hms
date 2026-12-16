@@ -41,7 +41,7 @@ import { endsBeforeStart, isBeforeToday } from '../../shared/forms/date-rules';
 import { PatientSublinePipe } from '../../shared/patient-picker/patient-subline';
 
 import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive';
-import { rankPeopleByName } from '../../shared/person-search';
+import { rankPeopleByName, textMatches } from '../../shared/person-search';
 import { comboboxKey } from '../../shared/a11y/combobox-keys';
 import { ListEscapeDirective } from '../../shared/a11y/list-escape.directive';
 import { KeyLabelPipe } from '../../shared/pipes/key-label.pipe';
@@ -118,8 +118,8 @@ export class WaitlistPanelComponent implements OnInit {
   departments = signal<DepartmentMinimal[]>([]);
   allStaff = signal<StaffResponse[]>([]);
   filteredStaff = computed(() => {
-    const q = this.staffQuery().toLowerCase();
-    return q ? this.allStaff().filter((s) => s.name.toLowerCase().includes(q)) : this.allStaff();
+    const q = this.staffQuery();
+    return q ? this.allStaff().filter((s) => textMatches(s.name, q)) : this.allStaff();
   });
   staffQuery = signal('');
   selectedStaff = signal<StaffResponse | null>(null);

@@ -10188,6 +10188,8 @@
     "REGISTERING": "Enregistrement en cours...",
     "REGISTER_WALKIN": "Enregistrer un sans rendez-vous",
     "OPEN_VISIT_WARNING": "Une consultation est encore en cours. Vous pouvez continuer :",
+    "OPEN_VISIT_ADMISSION_WARNING": "Une hospitalisation est encore en cours. Vous pouvez continuer :",
+    "OPEN_VISIT_DUPLICATE_WARNING": "Une consultation du même type attend déjà dans ce service aujourd’hui : cet enregistrement sera refusé. Choisissez un autre type de visite ou un autre service, ou utilisez la visite existante :",
     "OPEN_VISIT_UNKNOWN_DEPARTMENT": "Service non renseigné",
     "OPEN_VISIT_CHECK_FAILED": "Impossible de vérifier les consultations en cours. Vous pouvez continuer.",
     "REMOVE_FROM_LIST": "Retirer de la liste",

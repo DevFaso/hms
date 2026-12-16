@@ -1,3 +1,4 @@
+import { textMatches } from '../shared/person-search';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import {
   Component,
@@ -193,11 +194,11 @@ export class PanelComponent implements OnInit {
 
   /** The staff select filtered client-side; see the ceiling note in openAssign. */
   readonly filteredStaff = computed(() => {
-    const term = this.staffFilter().trim().toLowerCase();
+    const term = this.staffFilter().trim();
     // QA D1614: only clinical staff can own a panel; the server refuses the others.
     const options = this.staffOptions().filter(canOwnPanel);
     if (!term) return options;
-    return options.filter((s) => (s.name ?? '').toLowerCase().includes(term));
+    return options.filter((s) => textMatches(s.name, term));
   });
 
   readonly myPanelTruncated = computed(() => this.myPanelTotal() > this.myPanelRows().length);

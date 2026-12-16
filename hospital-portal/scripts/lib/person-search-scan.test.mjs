@@ -78,3 +78,20 @@ test('R102-01: a test name and code list compared through its loop variable is c
     [['raw-medicine', 'd.testName']],
   );
 });
+
+test('R103-01: a staff picker compared on s.name / s.jobTitle is caught', () => {
+  const hits = personSearchFindings(
+    "allStaff().filter((s) => s.name.toLowerCase().includes(q) || (s.jobTitle ?? '').toLowerCase().includes(q))",
+  );
+  assert.deepEqual(
+    hits.map((h) => [h.rule, h.anchor]),
+    [
+      ['raw-picker', 's.name'],
+      ['raw-picker', 's.jobTitle'],
+    ],
+  );
+  assert.deepEqual(
+    personSearchFindings('textMatches(s.name, q) || textMatches(s.jobTitle, q)'),
+    [],
+  );
+});

@@ -211,16 +211,18 @@ public class BedAssignmentService {
                     || com.example.hms.utility.ObstetricEligibility.isRecordedChild(patient));
             case PEDIATRIC -> age != null && age >= 18;
             case NICU -> age != null && age >= 1;
-            // Owner decision 2026-12-15: a baby under one year is never put in an adult general ward; it is
-            // steered to a neonatal or maternity cot, then a paediatric or emergency bed (INFANT_WARD_ORDER).
-            case GENERAL -> isInfant(age);
             default -> false; // Every other ward takes any patient.
         };
+        // Owner decision 2026-12-15 (QA R103-04): a baby under one year may only be placed in a neonatal,
+        // maternity, paediatric or emergency ward (INFANT_WARD_ORDER); every other ward type is refused.
+        boolean infantElsewhere = isInfant(age) && !INFANT_WARD_ORDER.contains(type);
+        if (infantElsewhere) {
+            throw refusal(field, "bed.ward.generalInfantMismatch", bedLabel(bed));
+        }
         if (mismatch) {
             throw refusal(field, switch (type) {
                 case MATERNITY -> "bed.ward.maternityMismatch";
                 case PEDIATRIC -> "bed.ward.pediatricMismatch";
-                case GENERAL -> "bed.ward.generalInfantMismatch";
                 default -> "bed.ward.nicuMismatch";
             }, bedLabel(bed));
         }
@@ -229,7 +231,7 @@ public class BedAssignmentService {
     /**
      * Owner decision 2026-12-15: the wards a baby under one year is offered first, in this order (a neonatal or
      * maternity rooming-in cot, then a paediatric or emergency bed). Every other ward it may take comes after them;
-     * an adult general ward is refused ({@link #requireWardFitsPatient}).
+     * every other ward type is refused ({@link #requireWardFitsPatient}).
      */
     public static final java.util.List<com.example.hms.enums.WardType> INFANT_WARD_ORDER = java.util.List.of(
         com.example.hms.enums.WardType.NICU, com.example.hms.enums.WardType.MATERNITY,
@@ -246,11 +248,25 @@ public class BedAssignmentService {
         return age != null && age < 1;
     }
 
-    /** Where a bed's ward stands in {@link #INFANT_WARD_ORDER}; every other ward after them. */
+    /**
+     * Where a bed stands for a baby under one year: its ward's place in {@link #INFANT_WARD_ORDER}, every other
+     * ward after them; inside a maternity ward the cot / infant beds come before the adult beds. The model has no
+     * cot flag, only the free-text {@code Bed.bedType}, so a cot is recognised by its wording (cot, crib, bassinet,
+     * berceau, cuna, nursery, neonatal, infant, nourrisson): a hospital that types its cots otherwise sees the
+     * ward's bed-number order inside the maternity ward.
+     */
     public static int infantWardRank(Bed bed) {
         com.example.hms.enums.WardType type = bed.getWard() != null ? bed.getWard().getWardType() : null;
         int rank = type == null ? -1 : INFANT_WARD_ORDER.indexOf(type);
-        return rank < 0 ? INFANT_WARD_ORDER.size() : rank;
+        if (rank < 0) {
+            return INFANT_WARD_ORDER.size() * 2;
+        }
+        return rank * 2 + (type == com.example.hms.enums.WardType.MATERNITY && !isCot(bed) ? 1 : 0);
+    }
+
+    private static boolean isCot(Bed bed) {
+        String bedType = bed.getBedType() == null ? "" : bed.getBedType().toLowerCase(java.util.Locale.ROOT);
+        return bedType.matches(".*(cot|crib|bassinet|berceau|cuna|nursery|neonat|infant|nourrisson).*");
     }
 
     /**

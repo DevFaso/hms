@@ -26,10 +26,23 @@ import { ToastService } from '../../core/toast.service';
 import { PatientSublinePipe } from '../../shared/patient-picker/patient-subline';
 
 import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive';
-import { rankPeopleByName } from '../../shared/person-search';
+import { serverInstant } from '../../shared/date-utils';
+import { rankPeopleByName, textMatches } from '../../shared/person-search';
 import { ListEscapeDirective } from '../../shared/a11y/list-escape.directive';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
+/** The patient's latest open visit, as the desk's check returns it. */
+interface OpenVisit {
+  encounterDate: string;
+  departmentName: string | null;
+  departmentId?: string | null;
+  encounterType?: string | null;
+  status?: string | null;
+}
+
+/** The statuses in which the server refuses a second walk-in of the same type, department and day (D4115). */
+const QUEUED_VISIT_STATUSES = ['ARRIVED', 'TRIAGE', 'WAITING_FOR_PHYSICIAN'];
+
 type EncounterType = 'CONSULTATION' | 'FOLLOW_UP' | 'EMERGENCY' | 'OUTPATIENT' | 'INPATIENT';
 
 @Component({
@@ -69,9 +82,7 @@ export class WalkInDialogComponent implements OnInit {
   patientQuery = signal('');
   patientResults = signal<PatientResponse[]>([]);
   selectedPatient = signal<PatientResponse | null>(null);
-  readonly openVisit = signal<{ encounterDate: string; departmentName: string | null } | null>(
-    null,
-  );
+  readonly openVisit = signal<OpenVisit | null>(null);
   readonly openVisitCheckFailed = signal(false);
   readonly loadingOpenVisit = signal(false);
   private openVisitRequest = 0;
@@ -82,8 +93,8 @@ export class WalkInDialogComponent implements OnInit {
   allStaff = signal<StaffResponse[]>([]);
   staffQuery = signal('');
   filteredStaff = computed(() => {
-    const q = this.staffQuery().toLowerCase();
-    return q ? this.allStaff().filter((s) => s.name.toLowerCase().includes(q)) : this.allStaff();
+    const q = this.staffQuery();
+    return q ? this.allStaff().filter((s) => textMatches(s.name, q)) : this.allStaff();
   });
   selectedStaff = signal<StaffResponse | null>(null);
   /** QA D1259: Escape closed the provider list (typing opens it again). */
@@ -91,6 +102,31 @@ export class WalkInDialogComponent implements OnInit {
   readonly staffListShown = computed(
     () => this.filteredStaff().length > 0 && !this.selectedStaff() && !this.staffListDismissed(),
   );
+
+  /**
+   * QA R103-02: what the open-visit notice says. The server refuses a walk-in of the same type, in the
+   * same department, on the same day as a visit still in the queue (never an EMERGENCY one); anything else may
+   * continue. An open inpatient visit is worded as an admission, not a consultation. Only the patient's latest open
+   * visit is known here, so a refusal on an older one still comes back from the server.
+   */
+  readonly openVisitMessageKey = computed(() => {
+    const visit = this.openVisit();
+    if (!visit) return null;
+    const sameDay =
+      !!visit.encounterDate &&
+      serverInstant(visit.encounterDate).toDateString() === new Date().toDateString();
+    const refused =
+      sameDay &&
+      this.encounterType() !== 'EMERGENCY' &&
+      visit.encounterType === this.encounterType() &&
+      !!visit.departmentId &&
+      visit.departmentId === this.departmentId() &&
+      QUEUED_VISIT_STATUSES.includes(visit.status ?? '');
+    if (refused) return 'RECEPTION.OPEN_VISIT_DUPLICATE_WARNING';
+    return visit.encounterType === 'INPATIENT'
+      ? 'RECEPTION.OPEN_VISIT_ADMISSION_WARNING'
+      : 'RECEPTION.OPEN_VISIT_WARNING';
+  });
 
   onStaffQueryChange(value: string): void {
     this.staffQuery.set(value);
@@ -215,32 +251,28 @@ export class WalkInDialogComponent implements OnInit {
     this.loadingOpenVisit.set(true);
     const request = ++this.openVisitRequest;
     const hospitalId = this.roleCtx.effectiveHospitalIdForRequest();
-    this.http
-      .get<{ encounterDate: string; departmentName: string | null } | null>(
-        `/reception/patients/${p.id}/open-visit`,
-      )
-      .subscribe({
-        next: (visit) => {
-          if (
-            this.openVisitRequest === request &&
-            this.selectedPatient()?.id === p.id &&
-            this.roleCtx.effectiveHospitalIdForRequest() === hospitalId
-          ) {
-            this.openVisit.set(visit);
-            this.loadingOpenVisit.set(false);
-          }
-        },
-        error: () => {
-          if (
-            this.openVisitRequest === request &&
-            this.selectedPatient()?.id === p.id &&
-            this.roleCtx.effectiveHospitalIdForRequest() === hospitalId
-          ) {
-            this.openVisitCheckFailed.set(true);
-            this.loadingOpenVisit.set(false);
-          }
-        },
-      });
+    this.http.get<OpenVisit | null>(`/reception/patients/${p.id}/open-visit`).subscribe({
+      next: (visit) => {
+        if (
+          this.openVisitRequest === request &&
+          this.selectedPatient()?.id === p.id &&
+          this.roleCtx.effectiveHospitalIdForRequest() === hospitalId
+        ) {
+          this.openVisit.set(visit);
+          this.loadingOpenVisit.set(false);
+        }
+      },
+      error: () => {
+        if (
+          this.openVisitRequest === request &&
+          this.selectedPatient()?.id === p.id &&
+          this.roleCtx.effectiveHospitalIdForRequest() === hospitalId
+        ) {
+          this.openVisitCheckFailed.set(true);
+          this.loadingOpenVisit.set(false);
+        }
+      },
+    });
   }
 
   selectStaff(s: StaffResponse): void {

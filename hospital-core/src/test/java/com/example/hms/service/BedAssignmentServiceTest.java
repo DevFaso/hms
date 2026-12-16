@@ -478,6 +478,64 @@ class BedAssignmentServiceTest {
         assertThat(adultBed.getStatus()).isEqualTo(BedStatus.OCCUPIED);
     }
 
+    /** QA R103-04: a baby under one year is refused every ward type except NICU, maternity, paediatric, emergency. */
+    @Test
+    void aBabyIsRefusedEveryWardTypeOutsideTheInfantSet() {
+        com.example.hms.model.Patient baby = new com.example.hms.model.Patient();
+        baby.setGender("FEMALE");
+        baby.setDateOfBirth(java.time.LocalDate.now().minusDays(3));
+        admission.setPatient(baby);
+        java.util.Set<WardType> allowed = java.util.EnumSet.of(
+            WardType.NICU, WardType.MATERNITY, WardType.PEDIATRIC, WardType.EMERGENCY);
+        for (WardType type : WardType.values()) {
+            ward.setWardType(type);
+            Bed bed = bed("B-" + type, BedStatus.AVAILABLE);
+            if (allowed.contains(type)) {
+                org.assertj.core.api.Assertions.assertThatCode(
+                    () -> BedAssignmentService.requireWardFitsPatient(bed, baby, "bedId"))
+                    .as(type.name()).doesNotThrowAnyException();
+            } else {
+                assertThatThrownBy(() -> BedAssignmentService.requireWardFitsPatient(bed, baby, "bedId"))
+                    .as(type.name())
+                    .isInstanceOf(BusinessException.class)
+                    .extracting(ex -> ((BusinessException) ex).getMessageKey())
+                    .isEqualTo("bed.ward.generalInfantMismatch");
+            }
+        }
+    }
+
+    /** QA R103-04: NICU, then maternity cots, then the other maternity beds, then paediatric, then emergency. */
+    @Test
+    void infantWardRankOrdersNicuMaternityCotsMaternityPaediatricEmergency() {
+        ward.setWardType(WardType.NICU);
+        Bed nicu = bed("N1", BedStatus.AVAILABLE);
+        ward.setWardType(WardType.MATERNITY);
+        Bed cot = bed("M1", BedStatus.AVAILABLE);
+        cot.setBedType("Berceau");
+        Bed adultMaternity = bed("M2", BedStatus.AVAILABLE);
+        adultMaternity.setBedType("Lit");
+        ward.setWardType(WardType.PEDIATRIC);
+        Bed paeds = bed("P1", BedStatus.AVAILABLE);
+        ward.setWardType(WardType.EMERGENCY);
+        Bed er = bed("E1", BedStatus.AVAILABLE);
+        // bed() shares one ward object: rebuild each bed's own ward so the types stay distinct.
+        nicu.setWard(wardOf(WardType.NICU));
+        cot.setWard(wardOf(WardType.MATERNITY));
+        adultMaternity.setWard(wardOf(WardType.MATERNITY));
+        paeds.setWard(wardOf(WardType.PEDIATRIC));
+        er.setWard(wardOf(WardType.EMERGENCY));
+
+        java.util.List<Bed> sorted = java.util.stream.Stream.of(er, paeds, adultMaternity, cot, nicu)
+            .sorted(java.util.Comparator.comparingInt(BedAssignmentService::infantWardRank)).toList();
+        assertThat(sorted).containsExactly(nicu, cot, adultMaternity, paeds, er);
+    }
+
+    private static com.example.hms.model.Ward wardOf(WardType type) {
+        com.example.hms.model.Ward w = new com.example.hms.model.Ward();
+        w.setWardType(type);
+        return w;
+    }
+
     @Test
     void d431_aToddlerIsRefusedANicuBed() {
         ward.setWardType(WardType.NICU);

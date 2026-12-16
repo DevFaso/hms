@@ -149,7 +149,10 @@ public class DeliveryChargeService {
         // birth day as an ISO date), shown in each reader's language; the text
         // columns hold the French copy, never the recorder's language.
         String modeCode = caesarean ? "maternity.delivery.charge.caesarean" : "maternity.delivery.charge.vaginal";
-        BillingText note = BillingText.of("maternity.delivery.charge.note", BillingText.code(modeCode),
+        // QA R103-03: "price it" is said only of a line that has no price; a priced line keeps the plain birth note.
+        String noteCode = priceSource == InvoiceLinePriceSource.UNPRICED
+            ? "maternity.delivery.charge.note" : "maternity.delivery.charge.notePriced";
+        BillingText note = BillingText.of(noteCode, BillingText.code(modeCode),
             BillingText.date(delivery.getBirthDateTime() != null ? delivery.getBirthDateTime().toLocalDate() : today));
         BillingText label = BillingText.of(modeCode);
         // Plan 3.7: a tariff line is named by the hospital's label as typed (no code, never translated).

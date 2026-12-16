@@ -262,7 +262,10 @@ public class ReceptionServiceImpl implements ReceptionService {
         return encounterRepo.findFirstByPatient_IdAndHospital_IdAndStatusInOrderByEncounterDateDesc(
                 patientId, hospitalId, OPEN_VISIT_STATUSES)
             .map(visit -> new com.example.hms.payload.dto.ReceptionOpenVisitDTO(
-                visit.getEncounterDate(), visit.getDepartment() == null ? null : visit.getDepartment().getName()));
+                visit.getEncounterDate(), visit.getDepartment() == null ? null : visit.getDepartment().getName(),
+                visit.getDepartment() == null ? null : visit.getDepartment().getId(),
+                visit.getEncounterType() == null ? null : visit.getEncounterType().name(),
+                visit.getStatus() == null ? null : visit.getStatus().name()));
     }
 
     @Override

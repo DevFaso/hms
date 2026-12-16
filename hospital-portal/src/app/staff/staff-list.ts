@@ -1,3 +1,4 @@
+import { textMatches } from '../shared/person-search';
 import { EmailAddressComponent } from '../shared/email-address.component';
 import { assignmentReactivationHref } from '../shared/assignment-reactivation';
 import { allRows } from '../shared/all-pages';
@@ -418,11 +419,11 @@ export class StaffListComponent implements OnInit {
     if (term) {
       result = result.filter(
         (s) =>
-          s.name.toLowerCase().includes(term) ||
-          s.email.toLowerCase().includes(term) ||
-          (s.departmentName?.toLowerCase().includes(term) ?? false) ||
-          (s.jobTitle?.toLowerCase().includes(term) ?? false) ||
-          (s.roleName?.toLowerCase().includes(term) ?? false),
+          textMatches(s.name, term) ||
+          textMatches(s.email, term) ||
+          textMatches(s.departmentName, term) ||
+          textMatches(s.jobTitle, term) ||
+          textMatches(s.roleName, term),
       );
     }
     this.filtered.set(result);
