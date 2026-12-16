@@ -500,10 +500,11 @@ class CrossEntityPatientSearchTest {
         return page.getContent().stream().map(BillingInvoice::getId).toList();
     }
 
-    @Test
+    @ParameterizedTest
+    @EnumSource(State.class)
     @DisplayName("review of #1675: the invoice list matches a name as typed: its spaces kept, a typed _ a letter")
-    void invoiceListMatchesTheNameAsTyped() {
-        given(State.NO_KEY);
+    void invoiceListMatchesTheNameAsTyped(State state) {
+        given(state);
         UUID spaced = fixture.patient(here, "Ana", null, "Van  Fictif", "+22670000101", "ana@exemple.test");
         UUID underscored = fixture.patient(here, "Bintou", null, "Ki_Fictif", "+22670000102", "bintou@exemple.test");
         UUID[] rows = new UUID[2];
@@ -512,10 +513,59 @@ class CrossEntityPatientSearchTest {
             rows[1] = invoice(here, underscored);
         });
 
+        assertThat(invoiceSearchAsTyped(here, "_")).as("a typed _ alone never lists every invoice")
+            .doesNotContain(awaInvoice, salifInvoice, rows[0]);
+        if (throughTheIndexes(state)) {
+            return; // the indexes read whole words of the name: a space or a _ inside one is not searched
+        }
         assertThat(invoiceSearchAsTyped(here, "Van  Fictif")).as("two spaces, as stored").containsExactly(rows[0]);
         assertThat(invoiceSearchAsTyped(here, "ki_f")).as("a typed _ is a letter").containsExactly(rows[1]);
         assertThat(invoiceSearchAsTyped(here, "_")).as("a typed _ alone still filters").containsExactly(rows[1]);
         assertThat(invoiceSearchAsTyped(here, "kabore")).containsExactly(awaInvoice);
+    }
+
+    @ParameterizedTest
+    @EnumSource(State.class)
+    @DisplayName("review of #1675: a blank staff name is no filter, as no name is")
+    void aBlankStaffNameIsNoFilter(State state) {
+        given(state);
+        List<UUID> unfiltered = staffIds(null);
+        assertThat(unfiltered).isNotEmpty();
+        assertThat(staffIds("")).containsExactlyElementsOf(unfiltered);
+        assertThat(staffIds("   ")).containsExactlyElementsOf(unfiltered);
+    }
+
+    private List<UUID> staffIds(String name) {
+        return users.searchUsers(name, null, null, null, false, false, false, false,
+            UserRepository.DIRECTORY_UNSCOPED, FIRST_PAGE).getContent().stream().map(User::getId).toList();
+    }
+
+    /**
+     * Whether the database reads a stored text in composed form ({@code nfc}): PostgreSQL does
+     * ({@code normalize(…, NFC)}); H2 has no such function, so a name stored decomposed stays so there.
+     */
+    protected boolean readsStoredTextComposed() {
+        return false;
+    }
+
+    @Test
+    @DisplayName("review of #1675: a patient name and a staff name stored decomposed are found by their composed spelling")
+    void namesStoredDecomposedAreFound() {
+        org.junit.jupiter.api.Assumptions.assumeTrue(readsStoredTextComposed(), "PostgreSQL only");
+        given(State.NO_KEY);
+        String decomposed = "Me\u0301dard";
+        UUID patient = fixture.patient(here, decomposed, null, "Fictif", "+22670000103", "medard@exemple.test");
+        UUID[] row = new UUID[1];
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            row[0] = invoice(here, patient);
+            save("\"security\".users", account(decomposed, "Fictive"));
+        });
+        for (String typed : List.of("medard", "Médard", decomposed, "medard fictif")) {
+            assertThat(invoiceSearchAsTyped(here, typed)).as("the invoice list: %s", typed).containsExactly(row[0]);
+            assertThat(users.searchUsers(typed.split(" ")[0], null, null, null, false, false, false, false,
+                UserRepository.DIRECTORY_UNSCOPED, FIRST_PAGE).getContent())
+                .as("the staff directory: %s", typed).extracting(User::getLastName).containsExactly("Fictive");
+        }
     }
 
     @ParameterizedTest

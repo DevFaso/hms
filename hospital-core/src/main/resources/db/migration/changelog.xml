@@ -4609,4 +4609,12 @@
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 
+    <!-- V684: follow-up to V683 (QA R101-01). The typeahead now reads the name in composed form
+         (normalize(name, NFC)) before folding; the folded-name index is rebuilt on that expression under the
+         same name. V683 is left as it ran. -->
+    <changeSet id="V684-hospital-folded-name-index-nfc" author="hms-team" runOnChange="false">
+        <sqlFile path="V684__hospital_folded_name_index_nfc.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
 </databaseChangeLog>

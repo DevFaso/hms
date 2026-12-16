@@ -38,14 +38,14 @@ public interface HospitalRepository extends JpaRepository<Hospital, UUID> {
      * LIKE wildcards escaped, so a typed {@code %} or {@code _} is matched as written.
      */
     String LIKE_ESCAPED = " ESCAPE '\\'";
-    /** The name as the typeahead compares it: exactly the expression the V683 index is built on. */
-    String FOLDED_NAME = PatientRepository.FOLD_OPEN + "h.name" + PatientRepository.FOLD_CLOSE_DECOMPOSED;
+    /** The name as the typeahead compares it: exactly the expression the V684 index is built on. */
+    String FOLDED_NAME = PatientRepository.NFC_FOLD_OPEN + "h.name" + PatientRepository.NFC_FOLD_CLOSE;
     /** The city, folded; a missing city is compared as empty. */
-    String FOLDED_CITY = PatientRepository.FOLD_OPEN + "COALESCE(CAST(h.city AS string), '')"
-        + PatientRepository.FOLD_CLOSE_DECOMPOSED;
+    String FOLDED_CITY = PatientRepository.NFC_FOLD_OPEN + "COALESCE(CAST(h.city AS string), '')"
+        + PatientRepository.NFC_FOLD_CLOSE;
     /** The state, folded; a missing state is compared as empty. */
-    String FOLDED_STATE = PatientRepository.FOLD_OPEN + "COALESCE(CAST(h.state AS string), '')"
-        + PatientRepository.FOLD_CLOSE_DECOMPOSED;
+    String FOLDED_STATE = PatientRepository.NFC_FOLD_OPEN + "COALESCE(CAST(h.state AS string), '')"
+        + PatientRepository.NFC_FOLD_CLOSE;
 
     @Query("SELECT h FROM Hospital h WHERE LOWER(h.name) = LOWER(CAST(:identifier AS string)) OR LOWER(h.code) = LOWER(CAST(:identifier AS string)) OR LOWER(h.email) = LOWER(CAST(:identifier AS string))")
     java.util.Optional<Hospital> findByNameOrCodeOrEmail(@Param("identifier") String identifier);
@@ -71,7 +71,7 @@ public interface HospitalRepository extends JpaRepository<Hospital, UUID> {
      * legacy "search hospitals" admin pages. The {@code name} clause uses
      * <b>prefix</b> match ({@code folded(name) LIKE 'memo%'}) so the
      * functional B-tree index from
-     * {@code V683__hospital_folded_name_index.sql} (on the folded name, QA R101-01;
+     * {@code V684__hospital_folded_name_index_nfc.sql} (on the folded name read in NFC, QA R101-01;
      * it takes over from V90's index on {@code LOWER(name)})
      * is load-bearing rather than decorative — substring match would
      * force a sequential scan on every keystroke at 10k+ tenants. See
@@ -258,7 +258,7 @@ public interface HospitalRepository extends JpaRepository<Hospital, UUID> {
     AND (
       CAST(:hospitalPattern AS string) IS NULL OR
     """ + FOLDED_NAME + " LIKE :hospitalPattern" + LIKE_ESCAPED
-        + " OR " + PatientRepository.FOLD_OPEN + "CAST(h.code AS string)" + PatientRepository.FOLD_CLOSE_DECOMPOSED
+        + " OR " + PatientRepository.NFC_FOLD_OPEN + "CAST(h.code AS string)" + PatientRepository.NFC_FOLD_CLOSE
         + " LIKE :hospitalPattern" + LIKE_ESCAPED
         + " OR " + FOLDED_CITY + " LIKE :hospitalPattern" + LIKE_ESCAPED + ")")
     List<Hospital> findAllWithDepartmentsByPattern(@Param("hospitalPattern") String hospitalPattern,

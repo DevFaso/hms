@@ -261,6 +261,11 @@ public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, 
                                                     LocalDate fromDate, LocalDate toDate, String query, String typed,
                                                     String dob, String phonePattern, Pageable pageable) {
         if (PatientIndexReads.on()) {
+            // Review of #1675: something was typed but nothing in it can be searched through the indexes (a
+            // lone "_", whose wildcards the query term drops): no invoice matches it, never every invoice.
+            if (typed != null && !typed.isBlank() && query == null && dob == null && phonePattern == null) {
+                return Page.empty(pageable);
+            }
             String term = PatientMatchKeys.containsPatternTerm(query);
             PatientSearchTerms terms = PatientSearchTerms.of(term, term,
                 PatientMatchKeys.containsPatternTerm(phonePattern))

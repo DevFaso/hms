@@ -367,9 +367,9 @@ public interface UserRepository extends JpaRepository<User, UUID> {
      * side is {@code :namePattern} ({@link com.example.hms.utility.PatientMatchKeys#textContainsPattern}), its
      * LIKE wildcards escaped. An indexed row's name tokens are folded already ({@code UserSearchIndex}).
      */
-    String FOLDED_FIRST_NAME = PatientRepository.FOLD_OPEN + "COALESCE(u.firstName, '')" + PatientRepository.FOLD_CLOSE;
+    String FOLDED_FIRST_NAME = PatientRepository.NFC_FOLD_OPEN + "COALESCE(u.firstName, '')" + PatientRepository.NFC_FOLD_CLOSE;
     /** The last name, folded as {@link #FOLDED_FIRST_NAME}. */
-    String FOLDED_LAST_NAME = PatientRepository.FOLD_OPEN + "COALESCE(u.lastName, '')" + PatientRepository.FOLD_CLOSE;
+    String FOLDED_LAST_NAME = PatientRepository.NFC_FOLD_OPEN + "COALESCE(u.lastName, '')" + PatientRepository.NFC_FOLD_CLOSE;
 
     String DIRECTORY_SEARCH_FILTERS = """
           AND ( :name IS NULL
@@ -439,13 +439,22 @@ public interface UserRepository extends JpaRepository<User, UUID> {
                            @Param("hospitalIds") Collection<UUID> hospitalIds,
                            Pageable pageable);
 
+    /**
+     * The typed name, or {@code null} when nothing but spaces was typed: a blank name is no filter on any row
+     * (review of #1675; the plain rows compared it with a {@code null} pattern and were all left out).
+     */
+    static String directoryName(String name) {
+        return name == null || name.isBlank() ? null : name;
+    }
+
     /** {@link #searchUsersIndexed} with what the typed name and e-mail filter are looked up by. */
     @SuppressWarnings("java:S107")
     default Page<User> searchUsers(String name, String phoneDigits, String role, String email, boolean contactSearch,
             boolean includeDeleted, boolean onlyDeleted, boolean scoped, Collection<UUID> hospitalIds,
             Pageable pageable) {
-        return searchUsersIndexed(UserDirectoryTerms.of(name, email), name,
-            com.example.hms.utility.PatientMatchKeys.textContainsPattern(name), phoneDigits, role, email,
+        String typedName = directoryName(name);
+        return searchUsersIndexed(UserDirectoryTerms.of(typedName, email), typedName,
+            com.example.hms.utility.PatientMatchKeys.textContainsPattern(typedName), phoneDigits, role, email,
             contactSearch, includeDeleted, onlyDeleted, scoped, hospitalIds, pageable);
     }
 
@@ -550,8 +559,9 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     default Page<User> searchStaffDirectory(String name, String phoneDigits, String role, String email, boolean contactSearch,
             boolean includeDeleted, boolean onlyDeleted, boolean scoped, Collection<UUID> hospitalIds,
             Pageable pageable) {
-        return searchStaffDirectoryIndexed(UserDirectoryTerms.of(name, email), name,
-            com.example.hms.utility.PatientMatchKeys.textContainsPattern(name), phoneDigits, role, email, contactSearch,
+        String typedName = directoryName(name);
+        return searchStaffDirectoryIndexed(UserDirectoryTerms.of(typedName, email), typedName,
+            com.example.hms.utility.PatientMatchKeys.textContainsPattern(typedName), phoneDigits, role, email, contactSearch,
             includeDeleted, onlyDeleted, scoped, hospitalIds, pageable);
     }
 
@@ -631,8 +641,9 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     default Page<User> searchUsersByStatus(String name, String phoneDigits, String role, String email, boolean contactSearch,
             boolean includeDeleted, boolean onlyDeleted, boolean scoped, Collection<UUID> hospitalIds,
             String directoryStatus, Pageable pageable) {
-        return searchUsersByStatusIndexed(UserDirectoryTerms.of(name, email), name,
-            com.example.hms.utility.PatientMatchKeys.textContainsPattern(name), phoneDigits, role, email, contactSearch,
+        String typedName = directoryName(name);
+        return searchUsersByStatusIndexed(UserDirectoryTerms.of(typedName, email), typedName,
+            com.example.hms.utility.PatientMatchKeys.textContainsPattern(typedName), phoneDigits, role, email, contactSearch,
             includeDeleted, onlyDeleted, scoped, hospitalIds, directoryStatus, pageable);
     }
 
@@ -662,8 +673,9 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     default Page<User> searchStaffDirectoryByStatus(String name, String phoneDigits, String role, String email, boolean contactSearch,
             boolean includeDeleted, boolean onlyDeleted, boolean scoped, Collection<UUID> hospitalIds,
             String directoryStatus, Pageable pageable) {
-        return searchStaffDirectoryByStatusIndexed(UserDirectoryTerms.of(name, email), name,
-            com.example.hms.utility.PatientMatchKeys.textContainsPattern(name), phoneDigits, role, email, contactSearch,
+        String typedName = directoryName(name);
+        return searchStaffDirectoryByStatusIndexed(UserDirectoryTerms.of(typedName, email), typedName,
+            com.example.hms.utility.PatientMatchKeys.textContainsPattern(typedName), phoneDigits, role, email, contactSearch,
             includeDeleted, onlyDeleted, scoped, hospitalIds, directoryStatus, pageable);
     }
 
