@@ -106,6 +106,38 @@ describe('OnCallComponent', () => {
     );
   });
 
+  it('follow-up to #1674: « Du » moved past a stored « Au » is refused on « Au » and never sent; a save re-reads the rota it shows', async () => {
+    setup(['ROLE_HOSPITAL_ADMIN'], [entry({})]);
+    const el = fixture.nativeElement as HTMLElement;
+    component.filterFrom = '2026-02-01';
+    component.filterTo = '2026-02-10';
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    component.load();
+    const applied = onCallService.list.calls.mostRecent().args;
+    const before = onCallService.list.calls.count();
+
+    const from = el.querySelector<HTMLInputElement>('#oncall-from')!;
+    from.value = '20/02/2026';
+    from.dispatchEvent(new Event('input'));
+    from.dispatchEvent(new Event('blur'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(component.filterFrom).toBe('2026-02-20');
+    component.load();
+    fixture.detectChanges();
+    const to = el.querySelector<HTMLInputElement>('#oncall-to')!;
+    expect(onCallService.list.calls.count()).toBe(before);
+    expect(to.getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById(to.getAttribute('aria-describedby') ?? '')).not.toBeNull();
+
+    component.reloadAfterChange();
+    expect(onCallService.list.calls.count()).toBe(before + 1);
+    expect(onCallService.list.calls.mostRecent().args).toEqual(applied);
+  });
+
   it('loads the rota and marks who is on call right now', () => {
     setup(['ROLE_DOCTOR'], [entry({ id: 'oc-1', currentlyOnCall: true }), entry({ id: 'oc-2' })]);
 

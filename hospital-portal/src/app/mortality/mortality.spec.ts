@@ -242,6 +242,31 @@ describe('MortalityComponent', () => {
     expect(component).toBeTruthy();
   });
 
+  it('follow-up to #1674: « Du » moved past « Au » is refused on « Au », not sent; a re-read after a change keeps the period shown', async () => {
+    const fixture = TestBed.createComponent(MortalityComponent);
+    const c = fixture.componentInstance;
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const applied = mortalitySpy.getRegister.calls.mostRecent().args;
+    const before = mortalitySpy.getRegister.calls.count();
+    const el = fixture.nativeElement as HTMLElement;
+    const from = el.querySelector<HTMLInputElement>('#mort-from')!;
+    const [y, m] = applied[1].split('-');
+    from.value = `28/${m}/${Number(y) + 1}`;
+    from.dispatchEvent(new Event('input'));
+    from.dispatchEvent(new Event('blur'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    c.loadRegister();
+    fixture.detectChanges();
+    expect(mortalitySpy.getRegister.calls.count()).toBe(before);
+    expect(el.querySelector('#mort-to')?.getAttribute('aria-invalid')).toBe('true');
+    c.reloadRegisterAfterChange();
+    expect(mortalitySpy.getRegister.calls.mostRecent().args).toEqual(applied);
+  });
+
   it('defaults the period to the current month and loads the register', () => {
     component.ngOnInit();
     expect(mortalitySpy.getRegister).toHaveBeenCalled();

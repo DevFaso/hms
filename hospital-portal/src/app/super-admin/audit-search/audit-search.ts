@@ -301,6 +301,9 @@ export class SuperAdminAuditSearchComponent implements OnInit {
   // ── MVP-8c aggregation tab ──────────────────────────────────────────
 
   selectTab(tab: ActiveTab): void {
+    // Review of #1674: both tabs read the same period, so a refused date-time holds the switch (and
+    // the aggregated tab's first read) instead of reading without it.
+    if (this.datesRefused()) return;
     this.activeTab.set(tab);
     if (tab === 'aggregated' && this.aggregatedPage() === null) {
       this.runAggregatedSearch();
@@ -443,6 +446,8 @@ export class SuperAdminAuditSearchComponent implements OnInit {
   }
 
   saveCurrent(): void {
+    // Review of #1674: a saved search keeps the period on screen, never the last one accepted.
+    if (this.datesRefused()) return;
     const name = this.newSavedSearchName().trim();
     if (!name) {
       this.saveError.set('AUDIT_SEARCH.SAVED.NAME_REQUIRED');

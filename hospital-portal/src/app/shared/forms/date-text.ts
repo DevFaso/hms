@@ -42,6 +42,16 @@ export function dateFieldProblem(
   return null;
 }
 
+/**
+ * Follow-up to #1674: a day bounded by the other end of a range (« Au » after « Du », marked
+ * `data-range-bound` on the field or on its date-and-time pair) has its bound checked whether it
+ * was typed or stored. Otherwise moving « Du » past an untouched « Au » read, or saved, a period
+ * that ends before it starts. Any other stored day under a bound stays exempt.
+ */
+export function rangeBound(input: HTMLInputElement): boolean {
+  return input.closest('[data-range-bound]') !== null;
+}
+
 /** `2026-12-14` as the reader types and reads it: `14/12/2026`. Anything else is returned as is. */
 export function showDate(iso: string | null | undefined): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? '');

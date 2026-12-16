@@ -108,6 +108,28 @@ test('QA D1215: every range-end date input in the portal binds a lower bound', (
   assert.deepEqual(problems, [], 'bind the end to its start: [attr.min]="start || null"');
 });
 
+test('follow-up to #1674: every range-end text date field has its bound checked whether typed or stored', () => {
+  // A day bounded by the start of its range is refused once it falls before it, even untouched:
+  // moving « Du » past a stored « Au » read (or saved) a period that ends before it starts.
+  // `data-range-bound` (shared/forms/date-text.ts rangeBound) makes the guard check the bound.
+  const problems = [];
+  let ends = 0;
+  for (const file of walk(appDir, ['.html', '.ts'])) {
+    if (file.endsWith('.spec.ts')) continue;
+    const rel = relative(appDir, file).replaceAll('\\', '/');
+    for (const { tag, line } of dateInputs(readFileSync(file, 'utf8'))) {
+      const textField = /\bappDateField\b/.test(tag) || tag.startsWith('<app-date-time-field');
+      if (!textField || !isRangeEnd(tag) || !hasLowerBound(tag)) continue;
+      ends++;
+      if (!/\bdata-range-bound\b/.test(tag)) {
+        problems.push(`${rel}:${line} ${idOf(tag)}: a range end without data-range-bound`);
+      }
+    }
+  }
+  assert.ok(ends > 20, `every range end must be read, saw ${ends}`);
+  assert.deepEqual(problems, [], 'mark the end of a range data-range-bound');
+});
+
 test('QA D1215: every front-desk date input is bounded below or pinned with why it may be past', () => {
   const problems = [];
   const seen = new Set();

@@ -1546,6 +1546,7 @@
             <div class="form-group">
               <label for="relEndsAt">{{ 'PLATFORM.ENDS_AT' | translate }} *</label>
               <app-date-time-field
+                data-range-bound
                 id="relEndsAt"
                 [min]="releaseForm().startsAt || null"
                 class="form-input"

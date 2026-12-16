@@ -150,6 +150,50 @@ describe('TimeFieldDirective (QA R101-06)', () => {
     expect(input.getAttribute('placeholder')).toBe('TIME_FIELD.PLACEHOLDER_SECONDS');
   });
 
+  async function paste(text: string): Promise<void> {
+    input.value = text;
+    input.setSelectionRange(text.length, text.length);
+    input.dispatchEvent(new InputEvent('input', { inputType: 'insertFromPaste' }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+  }
+
+  it('follow-up to #1674: a time pasted into a field with seconds reads hh:mm or hh:mm:ss, never a trailing « : »', async () => {
+    fixture.componentInstance.seconds = true;
+    fixture.detectChanges();
+    input.focus();
+    await paste('09:30');
+    expect(input.value).toBe('09:30');
+    expect(fixture.componentInstance.time).toBe('09:30');
+    expect(invalidDateInputs(fixture.nativeElement)).toEqual([]);
+    await paste('0930');
+    expect(input.value).toBe('09:30');
+    await paste('9h30');
+    expect(input.value).toBe('09:30');
+    await paste('093015');
+    expect(input.value).toBe('09:30:15');
+    expect(fixture.componentInstance.time).toBe('09:30:15');
+  });
+
+  it('follow-up to #1674: typing a time with seconds inserts the seconds separator with the first seconds digit', async () => {
+    fixture.componentInstance.seconds = true;
+    fixture.detectChanges();
+    input.focus();
+    const seen: string[] = [];
+    for (const digit of '09301') {
+      await key(digit);
+      seen.push(input.value);
+    }
+    expect(seen).toEqual(['0', '09:', '09:3', '09:30', '09:30:1']);
+  });
+
+  it('follow-up to #1674: a time pasted into a minute field reads hh:mm', async () => {
+    input.focus();
+    await paste('9h30');
+    expect(input.value).toBe('09:30');
+    expect(fixture.componentInstance.time).toBe('09:30');
+  });
+
   it("an impossible time is said once the field is left, and the form's Save is held while Cancel is not", async () => {
     await type('25:10');
     expect(fixture.componentInstance.model.errors?.['time']).toBeTrue();

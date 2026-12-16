@@ -33,6 +33,7 @@
     <label for="oncall-to"
       >{{ 'ON_CALL.TO' | translate }}
       <input
+        data-range-bound
         id="oncall-to"
         appDateField
         [attr.min]="filterFrom || null"
@@ -176,6 +177,7 @@
             <label for="oncall-end"
               >{{ 'ON_CALL.END' | translate }} *
               <app-date-time-field
+                data-range-bound
                 required
                 id="oncall-end"
                 [(ngModel)]="form.endLocal"

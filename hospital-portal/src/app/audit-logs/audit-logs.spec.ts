@@ -414,6 +414,21 @@ describe('AuditLogsComponent date-time filters (review of #1674)', () => {
     await settle();
   });
 
+  it('follow-up to #1674: a date filter applied or cleared reads from the first page', async () => {
+    const c = fixture.componentInstance;
+    c.currentPage.set(2);
+    c.fromDate = '2026-02-01T08:00';
+    c.toDate = '2026-02-10T18:00';
+    await settle();
+    c.applyDateFilter();
+    expect(c.currentPage()).toBe(0);
+    expect(list.calls.mostRecent().args[0]).toEqual(jasmine.objectContaining({ page: 0 }));
+    c.currentPage.set(2);
+    c.clearDateFilter();
+    expect(c.currentPage()).toBe(0);
+    expect(list.calls.mostRecent().args[0]).toEqual(jasmine.objectContaining({ page: 0 }));
+  });
+
   it('Apply and the pager never read while a time on screen is one the field refuses', async () => {
     const el = fixture.nativeElement as HTMLElement;
     const time = el.querySelector<HTMLInputElement>(
@@ -433,6 +448,17 @@ describe('AuditLogsComponent date-time filters (review of #1674)', () => {
     // Review of #1674: a refused event-type change leaves the page on the one shown.
     c.currentPage.set(1);
     c.onEventTypeChange();
+    expect(c.currentPage()).toBe(1);
+    expect(list.calls.count()).toBe(before);
+    // Review of #1674, round 2: so does a search typed while the time is refused.
+    jasmine.clock().install();
+    jasmine.clock().mockDate(new Date());
+    try {
+      (c as unknown as { searchChanges: { next(v: string): void } }).searchChanges.next('fictif');
+      jasmine.clock().tick(1000);
+    } finally {
+      jasmine.clock().uninstall();
+    }
     expect(c.currentPage()).toBe(1);
     expect(list.calls.count()).toBe(before);
   });

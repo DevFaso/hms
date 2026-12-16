@@ -146,17 +146,22 @@ export class OnCallComponent implements OnInit {
    * unchecked and re-reads what was already loaded.
    */
   load(): void {
+    // Follow-up to #1674: « Au » before « Du » is refused on the field (data-range-bound), so a
+    // reversed rota window is never sent; the server's windowInverted is no longer the first word.
     if (refuseInvalidDates(this.host.nativeElement.querySelector('.filter-bar'))) return;
+    this.rotaWindow = { from: this.filterFrom, to: this.filterTo };
     this.reloadAfterChange();
   }
+
+  /** The window the rota on screen was read for; a re-read after a save or a delete reuses it. */
+  private rotaWindow: { from: string; to: string } | null = null;
 
   reloadAfterChange(): void {
     this.loading.set(true);
     this.error.set(null);
-    const from = this.filterFrom
-      ? new Date(`${this.filterFrom}T00:00:00`).toISOString()
-      : undefined;
-    const to = this.filterTo ? new Date(`${this.filterTo}T23:59:59`).toISOString() : undefined;
+    const window = this.rotaWindow ?? { from: this.filterFrom, to: this.filterTo };
+    const from = window.from ? new Date(`${window.from}T00:00:00`).toISOString() : undefined;
+    const to = window.to ? new Date(`${window.to}T23:59:59`).toISOString() : undefined;
     this.onCallService
       .list(from, to)
       .pipe(

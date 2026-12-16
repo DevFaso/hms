@@ -204,6 +204,7 @@
         />
         <label for="imaging-date-to">{{ 'IMAGING.DATE_TO' | translate }}</label>
         <input
+          data-range-bound
           id="imaging-date-to"
           appDateField
           [min]="dateFrom || null"

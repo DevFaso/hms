@@ -257,6 +257,7 @@
       <label class="date-filter">
         <span>{{ 'BILLING.TO_DATE' | translate }}</span>
         <input
+          data-range-bound
           appDateField
           [attr.min]="filterFromDate() || null"
           [ngModel]="filterToDate()"

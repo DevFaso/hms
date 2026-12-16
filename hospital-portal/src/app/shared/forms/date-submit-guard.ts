@@ -1,4 +1,4 @@
-import { dateFieldProblem } from './date-text';
+import { dateFieldProblem, rangeBound } from './date-text';
 import { focusFirstInvalid } from './invalid-fields';
 import { timeFieldProblem } from './time-text';
 
@@ -34,7 +34,7 @@ function refusedDateTexts(root: ParentNode): HTMLInputElement[] {
       el.closest('[hidden]') === null &&
       (el.hasAttribute('data-time-field')
         ? timeFieldProblem(el)
-        : dateFieldProblem(el, el.hasAttribute('data-date-edited'))) !== null,
+        : dateFieldProblem(el, el.hasAttribute('data-date-edited') || rangeBound(el))) !== null,
   );
 }
 

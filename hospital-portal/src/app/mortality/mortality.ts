@@ -2,6 +2,7 @@ import { PluralPipe } from '../shared/i18n/plural';
 import { FormControlStyleDirective } from '../shared/forms/form-control-style.directive';
 import {
   Component,
+  ElementRef,
   computed,
   inject,
   OnInit,
@@ -45,6 +46,7 @@ import { isRecordedMale } from '../shared/patient-measures';
 import { RuleStatusComponent } from '../shared/rule-status/rule-status.component';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
+import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
 /**
  * The mortality register (Tier 2 item 29) — the first and only caller of every
  * `/mortality` endpoint.
@@ -80,6 +82,7 @@ import { DateTimeFieldComponent } from '../shared/forms/date-time-field.componen
   styleUrl: './mortality.scss',
 })
 export class MortalityComponent implements OnInit {
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly mortality = inject(MortalityService);
   private readonly toast = inject(ToastService);
   private readonly roleContext = inject(RoleContextService);
@@ -240,7 +243,7 @@ export class MortalityComponent implements OnInit {
         this.upholding.set(false);
         this.upholdTarget.set(null);
         this.loadDisputes();
-        this.loadRegister();
+        this.reloadRegisterAfterChange();
       },
       error: (err: unknown) => {
         this.toast.error(refusalReason(err) ?? this.translate.instant('MORTALITY.UPHOLD_FAILED'));
@@ -266,10 +269,27 @@ export class MortalityComponent implements OnInit {
     });
   }
 
+  /**
+   * Follow-up to #1674: the register the reader asks for is read only while the period on screen is
+   * one the fields accept (« Au » before « Du » is refused on the field, not sent); it is the period
+   * a re-read after a change reuses.
+   */
   loadRegister(): void {
+    if (refuseInvalidDates(this.host.nativeElement.querySelector('.filter-bar'))) return;
     if (!this.from || !this.to) return;
+    this.registerPeriod = { from: this.from, to: this.to };
+    this.reloadRegisterAfterChange();
+  }
+
+  /** The period the register on screen was read for. */
+  private registerPeriod: { from: string; to: string } | null = null;
+
+  /** The register re-read after a record, a dispute or an uphold: the period it was read for. */
+  reloadRegisterAfterChange(): void {
+    const period = this.registerPeriod;
+    if (!period) return;
     this.loading.set(true);
-    this.mortality.getRegister(this.from, this.to).subscribe({
+    this.mortality.getRegister(period.from, period.to).subscribe({
       next: (r) => {
         this.register.set(r);
         this.loading.set(false);
@@ -348,7 +368,7 @@ export class MortalityComponent implements OnInit {
           // Surface the cascade rather than letting it happen unseen.
           this.lastClosure.set(result.closure);
           this.selected.set(result.deathRecord);
-          this.loadRegister();
+          this.reloadRegisterAfterChange();
         },
         error: (err: unknown) => {
           this.toast.error(refusalReason(err) ?? this.translate.instant('MORTALITY.RECORD_ERROR'));
@@ -406,7 +426,7 @@ export class MortalityComponent implements OnInit {
           this.amending.set(false);
           this.showAmendModal.set(false);
           this.selected.set(updated);
-          this.loadRegister();
+          this.reloadRegisterAfterChange();
         },
         error: (err: unknown) => {
           this.toast.error(refusalReason(err) ?? this.translate.instant('MORTALITY.AMEND_ERROR'));
@@ -442,7 +462,7 @@ export class MortalityComponent implements OnInit {
         this.errorSubmitting.set(false);
         this.errorRecord.set(null);
         this.selected.set(null);
-        this.loadRegister();
+        this.reloadRegisterAfterChange();
         this.loadDisputes();
       },
       error: (err: unknown) => {

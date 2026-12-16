@@ -3,6 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormsModule, NgModel } from '@angular/forms';
 import { TranslateModule } from '@ngx-translate/core';
 
+import { invalidDateInputs } from './date-submit-guard';
 import { DateFieldDirective, parseTypedDate, showDate } from './date-field.directive';
 import { LocalDayService } from '../local-day.service';
 import { crossMidnight, pinCalendar } from '../../testing/local-day-clock';
@@ -601,5 +602,27 @@ describe('DateFieldDirective with a live « today » (r101 follow-up)', () => {
     await settle();
     expect(fixture.componentInstance.day).toBe('2026-12-16');
     expect(input.classList.contains('ng-invalid')).toBeFalse();
+  });
+});
+
+describe('range bound (follow-up to #1674)', () => {
+  function storedDay(attrs: Record<string, string>): HTMLElement {
+    const root = document.createElement('div');
+    const input = document.createElement('input');
+    input.setAttribute('data-date-field', '');
+    input.value = '05/02/2026';
+    input.setAttribute('min', '2026-02-10');
+    for (const [k, v] of Object.entries(attrs)) input.setAttribute(k, v);
+    root.appendChild(input);
+    return root;
+  }
+
+  it('a stored day before its range start is refused when the field is a range bound', () => {
+    expect(invalidDateInputs(storedDay({ 'data-range-bound': '' })).length).toBe(1);
+  });
+
+  it('any other stored day under a bound stays exempt; a typed one is checked', () => {
+    expect(invalidDateInputs(storedDay({}))).toEqual([]);
+    expect(invalidDateInputs(storedDay({ 'data-date-edited': '' })).length).toBe(1);
   });
 });

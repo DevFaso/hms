@@ -644,8 +644,8 @@ const UNCHECKED_LOADER_ALLOWED = new Map([
   [
     'super-admin/audit-search/audit-search.html',
     [
-      ['applySaved', 'selectTab'],
-      'applySaved reads the saved search it has just written into the fields, never a draft; selectTab loads the aggregated tab on its first visit only, before its fields can hold one',
+      ['applySaved'],
+      'applySaved reads the saved search it has just written into the fields, never a draft',
     ],
   ],
   [

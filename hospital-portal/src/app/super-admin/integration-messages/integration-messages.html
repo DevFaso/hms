@@ -92,6 +92,7 @@
     <label class="field">
       <span>{{ 'INTEGRATION_MESSAGES.FILTER.TO' | translate }}</span>
       <app-date-time-field
+        data-range-bound
         [min]="fromDate() || null"
         [ngModel]="toDate()"
         (ngModelChange)="toDate.set($event)"

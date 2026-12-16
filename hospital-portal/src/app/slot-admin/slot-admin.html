@@ -255,7 +255,13 @@
           </label>
           <label for="gen-to"
             >{{ 'SLOT_ADMIN.TO' | translate }}
-            <input id="gen-to" appDateField [attr.min]="genFrom || null" [(ngModel)]="genTo" />
+            <input
+              data-range-bound
+              id="gen-to"
+              appDateField
+              [attr.min]="genFrom || null"
+              [(ngModel)]="genTo"
+            />
           </label>
           <button
             class="btn-primary"
@@ -307,7 +313,13 @@
         </label>
         <label for="slot-to"
           >{{ 'SLOT_ADMIN.TO' | translate }}
-          <input id="slot-to" appDateField [attr.min]="slotFrom || null" [(ngModel)]="slotTo" />
+          <input
+            data-range-bound
+            id="slot-to"
+            appDateField
+            [attr.min]="slotFrom || null"
+            [(ngModel)]="slotTo"
+          />
         </label>
         <button class="btn-secondary" (click)="searchSlots()" data-testid="slot-search">
           <span class="material-symbols-outlined">search</span>
@@ -626,6 +638,7 @@
             <label for="tpl-effective-to"
               >{{ 'SLOT_ADMIN.TPL_EFFECTIVE_TO' | translate }}
               <input
+                data-range-bound
                 id="tpl-effective-to"
                 appDateField
                 [(ngModel)]="tplForm.effectiveTo"

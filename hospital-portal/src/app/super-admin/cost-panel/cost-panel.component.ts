@@ -79,6 +79,7 @@ interface WindowState {
         <div class="form-row form-group">
           <label for="cost-to">{{ 'COST_PANEL.TO' | translate }}</label>
           <input
+            data-range-bound
             appFormControl
             id="cost-to"
             name="to"
