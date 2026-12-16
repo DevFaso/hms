@@ -145,9 +145,10 @@ class ConsultationFeeDecisionTest {
     }
 
     @Test
-    @DisplayName("the fee left off is audited with ids only")
-    void theSkipIsAuditedWithIdsOnly() {
+    @DisplayName("the omitted fee names the visit by code, without internal identifiers")
+    void theSkipIsAuditedWithVisitCode() {
         Encounter walkIn = walkIn();
+        walkIn.setCode("ENC-20261216-ABC123");
         billed(walkIn, invoiceWith(PriceListCategory.CONSULTATION));
         Admission stay = stay(AdmissionType.EMERGENCY, walkIn);
         Encounter stayVisit = stayVisit(stay);
@@ -156,8 +157,9 @@ class ConsultationFeeDecisionTest {
 
         ArgumentCaptor<AuditEventRequestDTO> row = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
         verify(audit).logEvent(row.capture());
-        assertThat(row.getValue().getEventDescription()).isEqualTo("Consultation fee not repeated on admission "
-            + stay.getId() + ": already billed on visit " + walkIn.getId());
+        assertThat(row.getValue().getEventType()).isEqualTo(com.example.hms.enums.AuditEventType.CONSULTATION_FEE_NOT_REPEATED);
+        assertThat(row.getValue().getEventDescription())
+            .isEqualTo("Consultation fee not repeated: already billed on visit ENC-20261216-ABC123");
         assertThat(row.getValue().getResourceId()).isEqualTo(stayVisit.getId().toString());
         assertThat(row.getValue().getHospitalId()).isEqualTo(hospitalId);
         assertThat(row.getValue().getPatientId()).isEqualTo(patientId);
@@ -309,6 +311,7 @@ class ConsultationFeeDecisionTest {
     void theFeeOnAnEarlierVisitOfTheEpisodeIsSeen() {
         Encounter earlier = walkIn();
         earlier.setEncounterDate(ADMITTED.minusHours(3));
+        earlier.setCode("ENC-20261216-ABC789");
         Encounter later = walkIn();
         later.setEncounterDate(ADMITTED.minusHours(1));
         billed(earlier, invoiceWith(PriceListCategory.CONSULTATION));
@@ -321,7 +324,7 @@ class ConsultationFeeDecisionTest {
         assertThat(decision.defaultConsultationDue(stayVisit)).isFalse();
         ArgumentCaptor<AuditEventRequestDTO> row = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
         verify(audit).logEvent(row.capture());
-        assertThat(row.getValue().getEventDescription()).endsWith("already billed on visit " + earlier.getId());
+        assertThat(row.getValue().getEventDescription()).endsWith("already billed on visit " + earlier.getCode());
     }
 
     @Test
@@ -455,13 +458,14 @@ class ConsultationFeeDecisionTest {
         when(encounters.findByLedToAdmissionIdAndHospital_Id(stay.getId(), hospitalId))
             .thenReturn(List.of(first, second));
 
+        first.setCode("ENC-20261216-DEF123");
         long fees = consultations(checkOut(first, store)) + consultations(checkOut(second, store));
 
         assertThat(fees).isEqualTo(1);
         ArgumentCaptor<AuditEventRequestDTO> row = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
         verify(audit).logEvent(row.capture());
         assertThat(row.getValue().getResourceId()).isEqualTo(second.getId().toString());
-        assertThat(row.getValue().getEventDescription()).endsWith("already billed on visit " + first.getId());
+        assertThat(row.getValue().getEventDescription()).endsWith("already billed on visit " + first.getCode());
         // The stay then bills none either: the episode has its one fee.
         assertThat(stayLines(stay)).isEmpty();
     }
@@ -819,6 +823,7 @@ class ConsultationFeeDecisionTest {
         Encounter sibling = episodeVisit(stay, store);
         when(encounters.findByLedToAdmissionIdAndHospital_Id(stay.getId(), hospitalId))
             .thenReturn(List.of(origin, sibling));
+        origin.setCode("ENC-20261216-ABC456");
         prepare(origin, Member.RECORDED_UNBILLED, store);
 
         assertThat(stayLines(stay)).isEmpty();
@@ -826,8 +831,9 @@ class ConsultationFeeDecisionTest {
         ArgumentCaptor<AuditEventRequestDTO> rows = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
         verify(audit, org.mockito.Mockito.times(2)).logEvent(rows.capture());
         assertThat(rows.getAllValues()).extracting(AuditEventRequestDTO::getEventDescription)
-            .containsOnly("Consultation fee not repeated on admission " + stay.getId()
-                + ": billing pending on visit " + origin.getId());
+            .containsOnly("Consultation fee not repeated: billing pending on visit ENC-20261216-ABC456");
+        assertThat(rows.getAllValues()).extracting(AuditEventRequestDTO::getEventType)
+            .containsOnly(com.example.hms.enums.AuditEventType.CONSULTATION_FEE_NOT_REPEATED);
     }
 
     private void prepare(Encounter member, Member state, java.util.Map<UUID, List<BillingInvoice>> store) {

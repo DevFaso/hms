@@ -23,10 +23,31 @@ import static org.mockito.Mockito.mock;
 @DisplayName("AuditEventLogMapper role name")
 class AuditEventLogMapperRoleTest {
 
+    private final com.example.hms.repository.EncounterRepository encounters = mock(com.example.hms.repository.EncounterRepository.class);
     private final AuditEventLogMapper mapper = new AuditEventLogMapper(
         new com.example.hms.security.audit.AuditSubjectNames(mock(PatientRepository.class), mock(com.example.hms.repository.UserRepository.class),
             mock(com.example.hms.repository.UserRoleHospitalAssignmentRepository.class),
-            mock(com.example.hms.repository.PatientProxyRepository.class)));
+            mock(com.example.hms.repository.PatientProxyRepository.class)),
+            encounters);
+
+    @Test
+    void legacyFeeCodesRequireTheOriginalHospitalAndPatient() {
+        var hospital = java.util.UUID.randomUUID();
+        var patient = java.util.UUID.randomUUID();
+        var visit = java.util.UUID.randomUUID();
+        var event = AuditEventLog.builder().eventType(com.example.hms.enums.AuditEventType.ENCOUNTER_UPDATE)
+            .displayEventType(com.example.hms.enums.AuditEventType.CONSULTATION_FEE_NOT_REPEATED)
+            .eventDescription("Consultation fee not repeated on admission " + java.util.UUID.randomUUID()
+                + ": already billed on visit " + visit)
+            .hospitalId(hospital).patientId(patient).build();
+        org.mockito.Mockito.when(encounters.auditVisitCode(visit, hospital, patient))
+            .thenReturn(java.util.Optional.of("ENC-20261216-ABC123"));
+        assertThat(mapper.toDto(event).getEventDescription())
+            .isEqualTo("Consultation fee not repeated: already billed on visit ENC-20261216-ABC123");
+        event.setHospitalId(java.util.UUID.randomUUID());
+        assertThat(mapper.toDto(event).getEventDescription())
+            .isEqualTo("Consultation fee not repeated: already billed on visit —");
+    }
 
     @ParameterizedTest(name = "stored \"{0}\" -> {1}")
     @CsvSource({

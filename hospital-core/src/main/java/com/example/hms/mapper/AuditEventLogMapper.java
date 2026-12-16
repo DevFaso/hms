@@ -1,6 +1,9 @@
 package com.example.hms.mapper;
 
+import com.example.hms.enums.AuditEventType;
 import com.example.hms.model.AuditEventLog;
+import com.example.hms.repository.EncounterRepository;
+import java.util.UUID;
 import com.example.hms.model.User;
 import com.example.hms.model.UserRoleHospitalAssignment;
 import com.example.hms.payload.dto.AuditEventLogResponseDTO;
@@ -15,6 +18,27 @@ import java.util.List;
 @RequiredArgsConstructor
 public class AuditEventLogMapper {
     private final AuditSubjectNames subjectNames;
+    private final EncounterRepository encounters;
+    private static final java.util.regex.Pattern LEGACY_FEE = java.util.regex.Pattern.compile(
+        "^Consultation fee not repeated on admission [0-9a-f-]{36}: (billing pending|already billed) on visit "
+            + "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$");
+
+    private String description(AuditEventLog event, AuditSubjectNames.Names names) {
+        if (event.getDisplayEventType() != AuditEventType.CONSULTATION_FEE_NOT_REPEATED
+                || event.getEventType() != AuditEventType.ENCOUNTER_UPDATE || event.getEventDescription() == null) {
+            return names.text(event, event.getEventDescription());
+        }
+        var old = LEGACY_FEE.matcher(event.getEventDescription());
+        if (!old.matches()) {
+            return names.text(event, event.getEventDescription());
+        }
+        String code = event.getHospitalId() == null || event.getPatientId() == null ? "—"
+            : encounters.auditVisitCode(UUID.fromString(old.group(2)), event.getHospitalId(), event.getPatientId())
+                .filter(value -> !value.isBlank()).orElse("—");
+        return "billing pending".equals(old.group(1))
+            ? "Consultation fee not repeated: billing pending on visit " + code
+            : "Consultation fee not repeated: already billed on visit " + code;
+    }
 
     public AuditEventLogResponseDTO toDto(AuditEventLog event) {
         return toDtoInternal(event, true, subjectNames.of(event));
@@ -59,8 +83,8 @@ public class AuditEventLogMapper {
             .userName(getUserFullName(user))
             .hospitalName(hospitalName)
             .roleName(roleName)
-            .eventType(event.getEventType() != null ? event.getEventType().name() : null)
-            .eventDescription(names.text(event, event.getEventDescription()))
+            .eventType(event.getDisplayEventType() != null ? event.getDisplayEventType().name() : null)
+            .eventDescription(description(event, names))
             .details(names.details(event, event.getDetails()))
             .eventTimestamp(event.getEventTimestamp())
             .ipAddress(event.getIpAddress())

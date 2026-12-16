@@ -181,7 +181,7 @@ public class SuperAdminAuditSearchServiceImpl implements SuperAdminAuditSearchSe
         List<Predicate> predicates, Root<AuditEventLog> root, CriteriaBuilder cb, AuditSearchFilter f
     ) {
         if (f.eventTypes() != null && !f.eventTypes().isEmpty()) {
-            predicates.add(root.get("eventType").in(f.eventTypes()));
+            predicates.add(root.get("displayEventType").in(f.eventTypes()));
         }
         if (f.status() != null) {
             predicates.add(cb.equal(root.get("status"), f.status()));

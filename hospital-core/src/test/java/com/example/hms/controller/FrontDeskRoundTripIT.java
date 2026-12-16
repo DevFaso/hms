@@ -1150,10 +1150,10 @@ class FrontDeskRoundTripIT extends BaseIT {
             Integer.class, stayVisitId)).as("the stay has its own invoice").isEqualTo(1);
         assertThat(consultationLinesOf(jdbc, stayVisitId)).as("no second consultation on the stay").isZero();
         assertThat(consultationLinesOf(jdbc, walkInId)).as("the one consultation of the episode").isEqualTo(1);
-        // The fee left off is audited, ids only.
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM support.audit_event_logs WHERE event_description = ?",
-            Integer.class, "Consultation fee not repeated on admission " + admissionId
-                + ": already billed on visit " + walkInId)).isEqualTo(1);
+        String code = jdbc.queryForObject("SELECT code FROM clinical.encounters WHERE id = ?", String.class, walkInId);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM support.audit_event_logs WHERE event_description = ? "
+            + "AND event_type = 'CONSULTATION_FEE_NOT_REPEATED'",
+            Integer.class, "Consultation fee not repeated: already billed on visit " + code)).isEqualTo(1);
     }
 
     private static Integer consultationLinesOf(org.springframework.jdbc.core.JdbcTemplate jdbc, UUID visitId) {

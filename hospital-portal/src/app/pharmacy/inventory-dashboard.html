@@ -448,7 +448,7 @@
                         >
                       }
                     }
-                    @if (canSetPrice()) {
+                    @if (canSetFreeOfCharge()) {
                       <button
                         type="button"
                         class="btn-icon"
@@ -775,7 +775,6 @@
                   min="0"
                 />
               </div>
-              <!-- QA D3407 (r70): only the store manager or the hospital admin sets a price. -->
               @if (canSetPrice()) {
                 <div class="field">
                   <label for="ciUnitPrice">{{ 'PHARMACY.UNIT_PRICE' | translate }}</label>
@@ -814,7 +813,7 @@
 <!-- QA D4181 (r81): declaring an item free of charge, or withdrawing it, asks its reason (kept in the
      price history). Store manager or hospital administrator; the server refuses anybody else. -->
 @if (freeOfChargeFor(); as item) {
-  @if (canSetPrice()) {
+  @if (canSetFreeOfCharge()) {
     <app-reason-dialog
       data-testid="free-of-charge-dialog"
       [titleKey]="

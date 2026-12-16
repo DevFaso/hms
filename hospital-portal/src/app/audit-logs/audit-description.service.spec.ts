@@ -55,8 +55,7 @@ describe('AuditDescriptionService (QA D894)', () => {
   });
 
   it('describes a pending consultation without claiming that it was billed', () => {
-    const event =
-      'Consultation fee not repeated on admission adm-1: billing pending on visit visit-2';
+    const event = 'Consultation fee not repeated: billing pending on visit ENC-20261216-ABC123';
     for (const [lang, wording] of [
       ['en', 'pending'],
       ['fr', 'en attente'],
@@ -65,8 +64,23 @@ describe('AuditDescriptionService (QA D894)', () => {
       const result = describeIn(lang, event);
       expect(result).not.toBe(event);
       expect(result).toContain(wording);
-      expect(result).toContain('adm-1');
-      expect(result).toContain('visit-2');
+      expect(result).toContain('ENC-20261216-ABC123');
+      expect(result.endsWith('.')).toBeTrue();
+      const billed = describeIn(
+        lang,
+        'Consultation fee not repeated: already billed on visit ENC-20261216-ABC123',
+      );
+      expect(billed).toContain('ENC-20261216-ABC123');
+      expect(billed.endsWith('.')).toBeTrue();
+      for (const reason of ['billing pending', 'already billed']) {
+        const legacy = describeIn(
+          lang,
+          'Consultation fee not repeated on admission adm-1: ' + reason + ' on visit visit-2',
+        );
+        expect(legacy).not.toContain('adm-1');
+        expect(legacy).not.toContain('visit-2');
+        expect(legacy.endsWith('.')).toBeTrue();
+      }
     }
   });
 

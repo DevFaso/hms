@@ -114,6 +114,7 @@ class InventoryServiceImplTest {
         hospital.setName("Test Hospital");
 
         pharmacy = Pharmacy.builder()
+                .pharmacyType(com.example.hms.enums.PharmacyType.HOSPITAL_DISPENSARY)
                 .hospital(hospital)
                 .name("Main Pharmacy")
                 .build();
@@ -1554,11 +1555,23 @@ class InventoryServiceImplTest {
         when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
         org.mockito.Mockito.lenient().when(roleValidator.getCurrentUserId()).thenReturn(userId);
         org.mockito.Mockito.lenient().when(roleValidator.canSetPharmacyPrice(userId, hospitalId)).thenReturn(maySetPrice);
+        org.mockito.Mockito.lenient().when(roleValidator.canSetFreeOfCharge(userId, hospitalId)).thenReturn(maySetPrice);
     }
 
     @org.junit.jupiter.api.Test
-    @org.junit.jupiter.api.DisplayName("review of #1239: a pharmacist cannot change the selling price; nothing is saved or kept")
-    void aPharmacistCannotChangeThePrice() {
+    void evenAPriceSetterCannotRepriceAPartnerStore() {
+        stubPricedItem(true);
+        pharmacy.setPharmacyType(com.example.hms.enums.PharmacyType.PARTNER_PHARMACY);
+        InventoryItemRequestDTO request = priceRequest("990", "Price review");
+        assertThatThrownBy(() -> service.updateInventoryItem(inventoryItemId, request))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class);
+        verify(inventoryItemRepository, never()).save(any());
+        verify(priceHistory, never()).keep(any(), any(), any(), any(), any(), any());
+    }
+
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("R107-08: without pricing rights nothing is saved or kept")
+    void anActorWithoutPricingRightsCannotChangeThePrice() {
         stubPricedItem(false);
         InventoryItemRequestDTO dto = priceRequest("1", "promotion");
 
@@ -1756,7 +1769,7 @@ class InventoryServiceImplTest {
 
         assertThatThrownBy(() -> service.updateInventoryItem(inventoryItemId, dto))
                 .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
-                .extracting("field", "messageKey").containsExactly("freeOfCharge", "pharmacy.price.roleRequired");
+                .extracting("field", "messageKey").containsExactly("freeOfCharge", "pharmacy.free.roleRequired");
         verify(inventoryItemRepository, never()).save(any());
         verify(priceHistory, never()).keep(any(), any(), any(), any(), any(), any());
         assertThat(inventoryItem.getFreeOfChargeReason()).isNull();

@@ -2299,6 +2299,8 @@ class LaborServiceImplTest {
         assertThat(taken.getHospitalId()).isEqualTo(destinationId);
         assertThat(taken.getTransferredFromEpisodeId()).isEqualTo(episodeId);
         assertThat(taken.getTransferredFromHospitalName()).isEqualTo("Hôpital B");
+        assertThat(taken.getIncomingTransferReason()).isEqualTo("Plateau technique");
+        assertThat(taken.getTransferReason()).isNull();
         assertThat(taken.getActivePhaseStartAt()).as("the WHO lines keep the original clock").isEqualTo(anchor);
         assertThat(taken.getGestationalAgeWeeks()).isEqualTo(39);
 
@@ -2485,6 +2487,7 @@ class LaborServiceImplTest {
         assertThat(opened.getStatus()).isEqualTo("ACTIVE");
         assertThat(opened.getHospitalId()).isEqualTo(hospitalId);
         assertThat(opened.getTransferredFromEpisodeId()).isEqualTo(atB.getId());
+        assertThat(opened.getIncomingTransferReason()).isEqualTo("Arrivée par ses propres moyens");
         verify(patientRegistrationGuard).requireRegisteredAt(patientId, hospitalId);
 
         var notice = ArgumentCaptor.forClass(com.example.hms.service.maternity.ObstetricAlertEscalationService.UrgentAlert.class);

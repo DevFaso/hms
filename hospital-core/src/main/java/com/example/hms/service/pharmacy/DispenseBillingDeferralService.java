@@ -54,7 +54,7 @@ import java.util.function.BiPredicate;
  *
  * <p><b>The flow.</b> Somebody at the counter or a desk ASKS ({@link #request}); ANOTHER person APPROVES or rejects
  * ({@link #approve}, {@link #reject}): billing, finance or a hospital admin checks a third-party cover against its
- * claim or voucher, and finance or a hospital admin grants an outpatient credit, with a reason and an optional
+ * claim or voucher, and billing, finance or a hospital admin grants an outpatient credit, with a reason and an optional
  * limit. The pharmacist then EXECUTES it: the hand-over names the approved deferral ({@link #admit}). Never the same
  * person: whoever approves did not ask, and whoever hands the fill over did not approve (the V345 CHECKs hold both
  * in the database too).
@@ -174,7 +174,7 @@ public class DispenseBillingDeferralService {
 
     /**
      * Another person approves a requested deferral: billing, finance or a hospital admin for a third-party cover
-     * (the claim or voucher reference is recorded), finance or a hospital admin for an outpatient credit (their
+     * (the claim or voucher reference is recorded), billing, finance or a hospital admin for an outpatient credit (their
      * reason, and a limit when they set one).
      */
     @Transactional
@@ -757,7 +757,7 @@ public class DispenseBillingDeferralService {
                 || roleValidator.canApproveOutpatientCredit(userId, hospitalId);
     }
 
-    /** Whether the actor approves deferrals of this kind: never the pharmacist, and credit never billing alone. */
+    /** Whether the actor approves deferrals of this kind: never the pharmacist alone. */
     private boolean approves(DispenseBillingDeferralKind kind, Actor actor) {
         return switch (kind) {
             case THIRD_PARTY_COVER -> roleValidator.canApproveThirdPartyCover(actor.userId(), actor.hospitalId());

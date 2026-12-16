@@ -10,7 +10,7 @@
 // This scans every component template (.html, and inline templates in .ts).
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -133,7 +133,8 @@ test('no static aria-controls names an element that is not always in the page', 
   const found = [];
   for (const path of files(appDir)) {
     for (const template of templates(path)) {
-      for (const id of findViolations(template)) found.push(`${relative(portal, path)}#${id}`);
+      for (const id of findViolations(template))
+        found.push(`${relative(portal, path).split(sep).join('/')}#${id}`);
     }
   }
   const unexpected = found.filter((entry) => !ALLOWLIST.has(entry));

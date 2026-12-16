@@ -51,7 +51,8 @@ class SuperAdminAuditSearchServiceImplTest {
         // the service uses toDtoLite, but we still need a non-null PatientRepository.
         AuditEventLogMapper mapper = new AuditEventLogMapper(
             new com.example.hms.security.audit.AuditSubjectNames(mock(PatientRepository.class), mock(com.example.hms.repository.UserRepository.class),
-            mock(com.example.hms.repository.UserRoleHospitalAssignmentRepository.class), mock(com.example.hms.repository.PatientProxyRepository.class)));
+            mock(com.example.hms.repository.UserRoleHospitalAssignmentRepository.class), mock(com.example.hms.repository.PatientProxyRepository.class)),
+            org.mockito.Mockito.mock(com.example.hms.repository.EncounterRepository.class));
         service = new SuperAdminAuditSearchServiceImpl(repository, mapper);
     }
 
