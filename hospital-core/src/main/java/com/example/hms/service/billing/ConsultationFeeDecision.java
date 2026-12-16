@@ -78,6 +78,13 @@ public class ConsultationFeeDecision {
     private final HospitalBillingPolicyService billingPolicy;
     private final EmergencyEpisodeConsultation emergencyEpisode;
     private final AuditEventLogService auditEventLogService;
+    /** The services recorded on a visit of the episode; setter-injected, null in a hand-built unit test. */
+    private com.example.hms.repository.EncounterTreatmentRepository encounterTreatmentRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setEncounterTreatmentRepository(com.example.hms.repository.EncounterTreatmentRepository repository) {
+        this.encounterTreatmentRepository = repository;
+    }
 
     /**
      * The application wires every collaborator. A decision built by hand in a unit test may pass null for the ones
@@ -107,17 +114,13 @@ public class ConsultationFeeDecision {
         }
         UUID admissionId = visit.getAdmissionId();
         if (admissionId == null || admissionRepository == null) {
-            // Not a stay: one consultation per visit where it took place.
-            return true;
+            // Not a stay: one consultation per visit where it took place, except that the visits one admission
+            // ended are one episode and share one fee.
+            return admissionRepository == null || !otherVisitOfTheEpisodeCarriesTheFee(visit);
         }
-        Admission stay = admissionRepository.findById(admissionId).orElse(null);
-        // The id is the visit's own; the stay is used only when it is the visit's hospital and patient. This runs
-        // while the invoice is built (after the commit, no acting hospital), so the visit itself is the scope: a
-        // stay of another hospital or another patient decides nothing here.
-        if (stay == null || (visit.getHospital() != null && stay.getHospital() != null
-                && !visit.getHospital().getId().equals(stay.getHospital().getId()))
-            || (visit.getPatient() != null && stay.getPatient() != null
-                && !java.util.Objects.equals(visit.getPatient().getId(), stay.getPatient().getId()))) {
+        lockEpisode(admissionId);
+        Admission stay = stayOf(visit, admissionId);
+        if (stay == null) {
             return true;
         }
         if (plannedAdmission(stay, visit)) {
@@ -129,6 +132,79 @@ public class ConsultationFeeDecision {
             return false;
         }
         return true;
+    }
+
+    /**
+     * The admission, when it is the visit's hospital and patient. The id is the visit's own; this runs while the
+     * invoice is built (after the commit, no acting hospital), so the visit itself is the scope: a stay of another
+     * hospital or another patient decides nothing here.
+     */
+    private Admission stayOf(Encounter visit, UUID admissionId) {
+        Admission stay = admissionRepository.findById(admissionId).orElse(null);
+        if (stay == null || (visit.getHospital() != null && stay.getHospital() != null
+                && !visit.getHospital().getId().equals(stay.getHospital().getId()))
+            || (visit.getPatient() != null && stay.getPatient() != null
+                && !java.util.Objects.equals(visit.getPatient().getId(), stay.getPatient().getId()))) {
+            return null;
+        }
+        return stay;
+    }
+
+    /**
+     * The episode lock: the admission row, held until the charge commits. Every checkout of the episode (each visit
+     * the admission ended, and the stay) takes it after its visit's own lock, so two of them never decide the fee at
+     * the same moment and the second sees the first one's invoice.
+     */
+    private void lockEpisode(UUID admissionId) {
+        admissionRepository.lockById(admissionId);
+    }
+
+    /**
+     * Owner decision 2026-12-12: when one admission ended several open visits (V690), the first of them billed
+     * carries the episode's consultation; another visit of the episode with no service recorded gets none. A visit
+     * of the episode with a consultation service recorded but not yet billed carries it too, so the empty visit
+     * never adds a second one whichever is checked out first. Decided under the episode lock.
+     */
+    private boolean otherVisitOfTheEpisodeCarriesTheFee(Encounter visit) {
+        UUID episodeId = visit.getLedToAdmissionId();
+        if (episodeId == null || visit.getId() == null || encounterRepository == null || invoiceRepository == null
+            || visit.getHospital() == null || visit.getHospital().getId() == null) {
+            return false;
+        }
+        lockEpisode(episodeId);
+        Admission stay = stayOf(visit, episodeId);
+        if (stay == null || stay.getPatient() == null || stay.getPatient().getId() == null
+            || !EpisodeOrigin.enteredByTheAdmission(visit, stay)) {
+            return false;
+        }
+        for (Encounter other : encounterRepository.findByLedToAdmissionIdAndHospital_Id(episodeId,
+                visit.getHospital().getId())) {
+            if (other == null || other.getId() == null || other.getId().equals(visit.getId())
+                || !isOriginOf(other, stay)) {
+                continue;
+            }
+            if (carriesAConsultationFee(other.getId()) || consultationRecordedNotYetBilled(other.getId())) {
+                auditNotRepeated(visit, stay, other.getId());
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** A consultation service recorded on a visit that has no live visit invoice yet: its checkout will bill it. */
+    private boolean consultationRecordedNotYetBilled(UUID visitId) {
+        if (encounterTreatmentRepository == null) {
+            return false;
+        }
+        boolean invoiced = invoiceRepository.findByEncounter_IdAndStatusNot(visitId, InvoiceStatus.CANCELLED)
+            .stream().anyMatch(invoice -> !invoice.isBesideTheVisitInvoice());
+        if (invoiced) {
+            return false;
+        }
+        return encounterTreatmentRepository.findByEncounter_Id(visitId).stream()
+            .map(com.example.hms.model.EncounterTreatment::getTreatment)
+            .anyMatch(treatment -> treatment != null && treatment.getName() != null
+                && ConsultationChargeSource.serviceCategoryOf(treatment) == PriceListCategory.CONSULTATION);
     }
 
     /** QA D2701: whether the stay is of a kind that does not begin with a consultation, at this hospital. */
