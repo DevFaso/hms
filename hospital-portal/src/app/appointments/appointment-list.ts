@@ -229,10 +229,25 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
     // the term before are no longer this search's.
     this.searchHeld = this.datesRefused(false);
     if (this.searchHeld) {
+      // Review of #1687: the rows on screen are the previous term's; none are shown under this one.
       this.serverMatches.set(null);
+      this.filtered.set([]);
       return;
     }
     this.runSearch(value);
+  }
+
+  /**
+   * Review of #1687: folding the filter row away takes its refused draft with it (the model keeps
+   * the last accepted days), so a search held for that draft runs then.
+   */
+  toggleFilters(): void {
+    const closing = this.showFilters();
+    this.showFilters.set(!closing);
+    if (closing && this.searchHeld) {
+      this.searchHeld = false;
+      this.runSearch(this.searchTerm);
+    }
   }
 
   /**

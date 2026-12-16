@@ -24,6 +24,7 @@ import {
   ClinicalDashboard,
   DashboardService,
   DoctorResultQueueItem,
+  DoctorWorklistItem,
   PatientSnapshot,
 } from '../services/dashboard.service';
 import { currentLocale } from '../shared/i18n/app-locale';
@@ -1922,6 +1923,20 @@ describe('dashboard - review queue and snapshot follow the hospital scope', () =
     roleContext.scopeToHospital(id);
     fixture.detectChanges();
   }
+
+  it('review of #1687: a late midnight reload never replaces the day the doctor picked after it', () => {
+    build('h1');
+    const midnight = new Subject<DoctorWorklistItem[]>();
+    const picked = [{ encounterId: 'e-picked' } as DoctorWorklistItem];
+    dashboardService.getWorklist.and.callFake((_s?: string, _u?: string, date?: string) =>
+      date === '2026-12-16' ? midnight : of(picked),
+    );
+    component.reloadWorklistForDate('2026-12-16');
+    component.reloadWorklistForDate('2026-12-10');
+    midnight.next([{ encounterId: 'e-new-day' } as DoctorWorklistItem]);
+    midnight.complete();
+    expect(component.worklistItems()).toEqual(picked);
+  });
 
   it('reads the queue once on load and again when the hospital changes', () => {
     build('h-a');

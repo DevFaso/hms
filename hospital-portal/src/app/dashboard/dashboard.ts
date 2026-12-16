@@ -2633,8 +2633,11 @@ export class DashboardComponent implements OnInit, OnDestroy {
       error: () => undefined,
     });
     if (this.isDoctor()) {
-      this.dashboardService.getWorklist().subscribe({
-        next: (items) => this.worklistItems.set(items),
+      const read = ++this.worklistRead;
+      this.dashboardService.getWorklist(undefined, undefined, this.worklistDay).subscribe({
+        next: (items) => {
+          if (read === this.worklistRead) this.worklistItems.set(items);
+        },
         error: () => undefined,
       });
       this.dashboardService.getPatientFlow().subscribe({
@@ -2918,9 +2921,10 @@ export class DashboardComponent implements OnInit, OnDestroy {
       });
 
       pending++;
-      this.dashboardService.getWorklist().subscribe({
+      const read = ++this.worklistRead;
+      this.dashboardService.getWorklist(undefined, undefined, this.worklistDay).subscribe({
         next: (items) => {
-          this.worklistItems.set(items);
+          if (read === this.worklistRead) this.worklistItems.set(items);
           done();
         },
         error: () => done(),
@@ -3278,9 +3282,22 @@ export class DashboardComponent implements OnInit, OnDestroy {
     }
   }
 
+  /**
+   * Review of #1687: the day the worklist shows (unset: the server's today) and the number of the
+   * latest read. The worklist moves to the new day by itself at midnight while the doctor picks
+   * another; whichever read answers last, only the latest one asked is shown, and a refresh reads
+   * the day on screen, never today in its place.
+   */
+  private worklistDay: string | undefined;
+  private worklistRead = 0;
+
   reloadWorklistForDate(date: string): void {
+    this.worklistDay = date;
+    const read = ++this.worklistRead;
     this.dashboardService.getWorklist(undefined, undefined, date).subscribe({
-      next: (items) => this.worklistItems.set(items),
+      next: (items) => {
+        if (read === this.worklistRead) this.worklistItems.set(items);
+      },
     });
   }
 

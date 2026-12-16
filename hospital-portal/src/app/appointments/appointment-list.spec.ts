@@ -263,6 +263,27 @@ describe('AppointmentListComponent — QA D1322 (round 29): the search asks the 
     expect(list).not.toHaveBeenCalledWith({ search: 'alpha' });
   }));
 
+  it('review of #1687: a held search shows no earlier rows, and runs when the filter row is folded away', fakeAsync(() => {
+    component.showFilters.set(true);
+    fixture.detectChanges();
+    tick();
+    const host = fixture.nativeElement as HTMLElement;
+    const from = host.querySelector<HTMLInputElement>('#apptDateFrom')!;
+    from.value = '31/02/2026';
+    from.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(component.filtered().length).toBeGreaterThan(0);
+    component.onSearchChange('beta');
+    expect(component.filtered()).toEqual([]);
+    expect(list).not.toHaveBeenCalledWith({ search: 'beta' });
+    component.toggleFilters();
+    fixture.detectChanges();
+    tick(350);
+    expect(host.querySelector('#apptDateFrom')).toBeNull();
+    expect(list.calls.allArgs().filter(([f]) => f?.search === 'beta').length).toBe(1);
+    expect(component.filtered().length).toBeGreaterThan(0);
+  }));
+
   it('review of #1687: a status chosen while a date is refused is not taken, by pill or select', async () => {
     component.showFilters.set(true);
     fixture.detectChanges();

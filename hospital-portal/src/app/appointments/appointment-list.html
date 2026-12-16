@@ -112,7 +112,7 @@
     <button
       class="filter-toggle-btn"
       [class.has-filters]="activeFilterCount > 0"
-      (click)="showFilters.set(!showFilters())"
+      (click)="toggleFilters()"
       [title]="'COMMON.MORE_FILTERS' | translate"
     >
       <span class="material-symbols-outlined">tune</span>
