@@ -53,24 +53,20 @@
 
     <!-- Quick status filter pills -->
     <div class="status-pills">
-      <button
-        class="status-pill"
-        [class.active]="!statusFilter"
-        (click)="statusFilter = ''; onFilterChange()"
-      >
+      <button class="status-pill" [class.active]="!statusFilter" (click)="setStatus('')">
         {{ 'COMMON.ALL' | translate }}
       </button>
       <button
         class="status-pill scheduled"
         [class.active]="statusFilter === 'SCHEDULED'"
-        (click)="statusFilter = 'SCHEDULED'; onFilterChange()"
+        (click)="setStatus('SCHEDULED')"
       >
         {{ 'APPOINTMENTS.SCHEDULED' | translate }}
       </button>
       <button
         class="status-pill confirmed"
         [class.active]="statusFilter === 'CONFIRMED'"
-        (click)="statusFilter = 'CONFIRMED'; onFilterChange()"
+        (click)="setStatus('CONFIRMED')"
       >
         {{ 'APPOINTMENTS.CONFIRMED' | translate }}
       </button>
@@ -78,7 +74,7 @@
         class="status-pill"
         [class.active]="statusFilter === 'CHECKED_IN'"
         data-testid="appointment-filter-arrived"
-        (click)="statusFilter = 'CHECKED_IN'; onFilterChange()"
+        (click)="setStatus('CHECKED_IN')"
       >
         {{ 'CHECKED_IN' | enumLabel: 'appointmentStatus' }}
       </button>
@@ -86,28 +82,28 @@
         class="status-pill"
         [class.active]="statusFilter === 'PENDING'"
         data-testid="appointment-filter-pending"
-        (click)="statusFilter = 'PENDING'; onFilterChange()"
+        (click)="setStatus('PENDING')"
       >
         {{ 'PENDING' | enumLabel: 'appointmentStatus' }}
       </button>
       <button
         class="status-pill in-progress"
         [class.active]="statusFilter === 'IN_PROGRESS'"
-        (click)="statusFilter = 'IN_PROGRESS'; onFilterChange()"
+        (click)="setStatus('IN_PROGRESS')"
       >
         {{ 'ENCOUNTERS.IN_PROGRESS' | translate }}
       </button>
       <button
         class="status-pill completed"
         [class.active]="statusFilter === 'COMPLETED'"
-        (click)="statusFilter = 'COMPLETED'; onFilterChange()"
+        (click)="setStatus('COMPLETED')"
       >
         {{ 'APPOINTMENTS.COMPLETED' | translate }}
       </button>
       <button
         class="status-pill cancelled"
         [class.active]="statusFilter === 'CANCELLED'"
-        (click)="statusFilter = 'CANCELLED'; onFilterChange()"
+        (click)="setStatus('CANCELLED')"
       >
         {{ 'APPOINTMENTS.CANCELLED' | translate }}
       </button>
@@ -170,8 +166,8 @@
             id="apptHospital"
             class="filter-select"
             [title]="'HOSPITAL_SCOPE.FILTER_BY_HOSPITAL' | translate"
-            [(ngModel)]="hospitalFilter"
-            (ngModelChange)="onFilterChange()"
+            [ngModel]="hospitalFilter"
+            (ngModelChange)="setHospital($event)"
           >
             <option value="">{{ 'COMMON.ALL_HOSPITALS' | translate }}</option>
             @for (h of hospitals(); track h.id) {
@@ -186,8 +182,8 @@
         <select
           id="apptStatus"
           class="filter-select"
-          [(ngModel)]="statusFilter"
-          (ngModelChange)="onFilterChange()"
+          [ngModel]="statusFilter"
+          (ngModelChange)="setStatus($event)"
         >
           <option value="">{{ 'COMMON.ALL' | translate }}</option>
           @for (status of filterStatuses; track status) {

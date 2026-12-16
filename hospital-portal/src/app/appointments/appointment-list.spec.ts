@@ -262,6 +262,38 @@ describe('AppointmentListComponent — QA D1322 (round 29): the search asks the 
     expect(list.calls.allArgs().filter(([f]) => f?.search === 'beta').length).toBe(1);
     expect(list).not.toHaveBeenCalledWith({ search: 'alpha' });
   }));
+
+  it('review of #1687: a status chosen while a date is refused is not taken, by pill or select', async () => {
+    component.showFilters.set(true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const host = fixture.nativeElement as HTMLElement;
+    const from = host.querySelector<HTMLInputElement>('#apptDateFrom')!;
+    from.value = '31/02/2026';
+    from.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const filter = spyOn(component as unknown as { applyFilter(): void }, 'applyFilter');
+    component.setStatus('CANCELLED');
+    fixture.detectChanges();
+    expect(component.statusFilter).toBe('');
+    // The « All » pill, the status the list is filtered with, stays the lit one.
+    expect(host.querySelector('.status-pill')!.classList.contains('active')).toBeTrue();
+    expect(host.querySelectorAll('.status-pill.active').length).toBe(1);
+    const select = host.querySelector<HTMLSelectElement>('#apptStatus')!;
+    select.value = select.options[select.options.length - 1].value;
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(component.statusFilter).toBe('');
+    expect(select.value).toBe('');
+    expect(filter).not.toHaveBeenCalled();
+    // Accepted dates: the choice is taken and filters.
+    from.value = '01/02/2026';
+    from.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    component.setStatus('CANCELLED');
+    expect(component.statusFilter).toBe('CANCELLED');
+    expect(filter).toHaveBeenCalled();
+  });
 });
 
 describe('AppointmentListComponent — #1247: the card-mode sort', () => {

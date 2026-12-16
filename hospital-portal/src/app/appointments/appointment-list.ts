@@ -376,6 +376,30 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
     return this.sortDir() === 'asc' ? 'arrow_upward' : 'arrow_downward';
   }
 
+  /**
+   * Review of #1687: a status (pill or select) or a hospital chosen while a date of the row is
+   * refused is not taken: the choice stays the one the list on screen was filtered with (the pill
+   * stays lit, the select shows it again), so no filter is shown as applied that is not.
+   */
+  setStatus(status: string): void {
+    if (this.choiceRefused('#apptStatus', this.statusFilter)) return;
+    this.statusFilter = status;
+    this.onFilterChange();
+  }
+
+  setHospital(hospitalId: string): void {
+    if (this.choiceRefused('#apptHospital', this.hospitalFilter)) return;
+    this.hospitalFilter = hospitalId;
+    this.onFilterChange();
+  }
+
+  private choiceRefused(selectId: string, kept: string): boolean {
+    if (!this.datesRefused()) return false;
+    const select = this.host.nativeElement.querySelector<HTMLSelectElement>(selectId);
+    if (select) select.value = kept;
+    return true;
+  }
+
   onFilterChange(): void {
     if (this.datesRefused()) return;
     if (this.searchHeld) {
