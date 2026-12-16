@@ -44,7 +44,7 @@ import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 import { refuseInvalidDates } from '../../shared/forms/date-submit-guard';
-import { LocalDayService } from '../../shared/local-day.service';
+import { LocalDayService, followingToday } from '../../shared/local-day.service';
 type Tab = 'queue' | 'insurance' | 'payments' | 'flowboard' | 'waitlist' | 'recalls';
 type StatusFilter =
   | 'ALL'
@@ -133,7 +133,8 @@ export class ReceptionCockpitComponent implements OnInit {
     return this.clock.today();
   }
   /** The day the desk opens on: read from the clock now (r101 review), then the reader's. */
-  selectedDate = signal<string>(this.clock.freshToday());
+  // Follow-up to #1674 (day change): the day shown follows the calendar past midnight until the reader picks one.
+  selectedDate = followingToday(() => this.loadAll());
   activeTab = signal<Tab>('queue');
   statusFilter = signal<StatusFilter>('ALL');
   snapPatientId = signal<string | null>(null);

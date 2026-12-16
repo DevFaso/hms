@@ -30,8 +30,9 @@ import {
   PharmacyRefund,
 } from '../services/pharmacy-money.service';
 
+import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
-import { LocalDayService } from '../shared/local-day.service';
+import { LocalDayService, followingToday } from '../shared/local-day.service';
 /**
  * QA D2673 (r65, billing plan PR 13, scorecard M4): a pharmacy's day, money against stock. The server lists
  * every line that does not reconcile; this page shows the money, the stock per medication and lot with the
@@ -76,7 +77,8 @@ export class PharmacyReconciliationComponent implements OnInit {
   get today(): string {
     return this.clock.today();
   }
-  readonly date = signal(this.clock.freshToday());
+  // Follow-up to #1674 (day change): the day shown follows the calendar past midnight until the reader picks one.
+  readonly date = followingToday((day) => this.onDateChange(day));
   readonly day = signal<PharmacyReconciliation | null>(null);
   readonly loading = signal(false);
   readonly failed = signal(false);
@@ -114,6 +116,16 @@ export class PharmacyReconciliationComponent implements OnInit {
   }
 
   onPharmacyChange(id: string): void {
+    // Review of #1687: refused while the day shows one the field refuses, and the select goes back
+    // to the pharmacy whose report is on screen (and whose read may be in flight); the export and
+    // the totals never name one pharmacy with another's figures.
+    if (this.dateRefused()) {
+      const select = this.host.nativeElement.querySelector<HTMLSelectElement>(
+        '[data-testid="recon-pharmacy"]',
+      );
+      if (select) select.value = this.selectedPharmacyId();
+      return;
+    }
     this.selectedPharmacyId.set(id);
     this.load();
   }
@@ -145,7 +157,16 @@ export class PharmacyReconciliationComponent implements OnInit {
     });
   }
 
+  /**
+   * Loader guards (follow-up to #1674): a read the reader asks for (another pharmacy, the CSV
+   * export) never uses the last accepted day while the day field shows one it refuses.
+   */
+  private dateRefused(): boolean {
+    return refuseInvalidDates(this.host.nativeElement.querySelector('.recon-filters'));
+  }
+
   exportCsv(): void {
+    if (this.dateRefused()) return;
     const pharmacyId = this.selectedPharmacyId();
     const date = this.date();
     if (!pharmacyId || !date) return;

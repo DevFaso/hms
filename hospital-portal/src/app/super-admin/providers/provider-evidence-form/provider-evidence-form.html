@@ -1,4 +1,5 @@
-<fieldset class="evidence-section">
+<!-- Loader guards (follow-up to #1674): a region of its own, whichever host mounts it. -->
+<fieldset class="evidence-section" data-date-guard-region>
   <legend>{{ 'PROVIDER.EVIDENCE.BUSINESS_TITLE' | translate }}</legend>
   <p class="section-help">{{ 'PROVIDER.EVIDENCE.BUSINESS_HELP' | translate }}</p>
   <div class="form-row">
@@ -221,7 +222,8 @@
   </div>
 </fieldset>
 
-<fieldset class="evidence-section">
+<!-- Loader guards (follow-up to #1674): a region of its own, whichever host mounts it. -->
+<fieldset class="evidence-section" data-date-guard-region>
   <legend>
     @if (isLaboratory()) {
       {{ 'PROVIDER.EVIDENCE.PROFESSIONAL_TITLE_LAB' | translate }}

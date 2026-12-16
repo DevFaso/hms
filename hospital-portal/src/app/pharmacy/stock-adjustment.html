@@ -725,7 +725,7 @@
   </div>
   <!-- Filter -->
   <!-- QA D4184 (r81): by medicine (or lot), by type and by period; there was only the type. -->
-  <div class="filter-bar" data-testid="ledger-filters">
+  <div class="filter-bar" data-testid="ledger-filters" data-date-guard-region>
     <div class="filter-field">
       <label for="txFilterMedicine">{{ 'PHARMACY.LEDGER.FILTER_MEDICINE' | translate }}</label>
       <input
@@ -742,8 +742,8 @@
       <select
         appFormControl
         id="txFilterType"
-        [(ngModel)]="filterType"
-        (ngModelChange)="onFilterChange()"
+        [ngModel]="filterType"
+        (ngModelChange)="onFilterChange($event)"
       >
         <option value="">{{ 'COMMON.ALL' | translate }}</option>
         @for (t of transactionTypes; track t) {
@@ -778,6 +778,7 @@
         type="button"
         class="btn-secondary"
         data-testid="ledger-clear-filters"
+        data-date-guard="clear"
         (click)="clearLedgerFilters()"
       >
         {{ 'PHARMACY.LEDGER.CLEAR_FILTERS' | translate }}

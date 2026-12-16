@@ -4,6 +4,7 @@ import { appointmentNeedsReview } from '../shared/work-ageing';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import {
   Component,
+  ElementRef,
   computed,
   inject,
   OnDestroy,
@@ -14,7 +15,17 @@ import {
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { Subject, catchError, debounceTime, of, switchMap, takeUntil, tap } from 'rxjs';
+import {
+  Subject,
+  catchError,
+  debounceTime,
+  filter,
+  map,
+  of,
+  switchMap,
+  takeUntil,
+  tap,
+} from 'rxjs';
 import {
   AppointmentService,
   AppointmentResponse,
@@ -37,6 +48,11 @@ import {
   CardSortDirection,
 } from '../shared/card-sort/card-sort.component';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
+import {
+  clearRefusedDates,
+  invalidDateInputs,
+  refuseInvalidDates,
+} from '../shared/forms/date-submit-guard';
 type SortField = 'patient' | 'doctor' | 'date' | 'status';
 type SortDir = 'asc' | 'desc';
 
@@ -69,7 +85,31 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
   private readonly capabilities = inject(ActingCapabilitiesService);
   private readonly translate = inject(TranslateService);
   private readonly destroy$ = new Subject<void>();
-  private readonly searchInput$ = new Subject<string>();
+  private readonly searchInput$ = new Subject<{ term: string; edit: number }>();
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  /** Loader guards: a search typed while a filter date is refused, run once the dates are fixed. */
+  private searchHeld = false;
+  /** A filter change taken by its field while another date was refused: applied once they are fixed. */
+  private filterHeld = false;
+  /**
+   * Review of #1687: every edit of the search, the last one included, numbers it; an answer for an
+   * earlier number (a search still in flight when the reader typed another) is dropped, so one
+   * term's matches never show under another.
+   */
+  private searchEdit = 0;
+
+  /**
+   * Loader guards (follow-up to #1674): the list is never filtered while a date of the filter row
+   * shows a day the field refuses (it would filter with the last accepted one). The row is folded
+   * away with its fields: nothing on screen then, nothing refused.
+   */
+  private datesRefused(focus = true): boolean {
+    return refuseInvalidDates(
+      this.host.nativeElement.querySelector('.filter-row'),
+      undefined,
+      focus,
+    );
+  }
 
   appointments = signal<AppointmentResponse[]>([]);
   /**
@@ -145,20 +185,27 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
     this.searchInput$
       .pipe(
         debounceTime(300),
+        // Review of #1687: a term queued in the debounce carries the edit it was typed at; one the
+        // reader has typed past (a held search after it included) is dropped before any request.
+        filter(({ edit }) => edit === this.searchEdit),
         tap(() => {
           this.currentPage.set(0);
           this.serverMatches.set(null);
           this.applyFilter();
         }),
-        switchMap((value) => {
+        switchMap(({ term: value, edit }) => {
           const term = value.trim();
-          if (!term) return of(null);
+          if (!term) return of({ edit, rows: null });
           // A failed search keeps the names the page holds; it never empties the list.
-          return this.appointmentService.list({ search: term }).pipe(catchError(() => of(null)));
+          return this.appointmentService.list({ search: term }).pipe(
+            catchError(() => of(null)),
+            map((rows) => ({ edit, rows })),
+          );
         }),
         takeUntil(this.destroy$),
       )
-      .subscribe((rows) => {
+      .subscribe(({ edit, rows }) => {
+        if (edit !== this.searchEdit) return;
         this.serverMatches.set(rows);
         this.applyFilter();
       });
@@ -172,9 +219,58 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
     this.destroy$.complete();
   }
 
+  /** The search term, numbered with the edit it belongs to (see `searchEdit`). */
+  private runSearch(term: string): void {
+    this.searchInput$.next({ term, edit: this.searchEdit });
+  }
+
   onSearchChange(value: string): void {
     this.searchTerm = value;
-    this.searchInput$.next(value);
+    this.searchEdit++;
+    // The field keeps the focus: the refused date says why, the search waits for it. The matches of
+    // the term before are no longer this search's.
+    this.searchHeld = this.datesRefused(false);
+    if (this.searchHeld) {
+      // Review of #1687: the rows on screen are the previous term's; none are shown under this one.
+      this.serverMatches.set(null);
+      this.filtered.set([]);
+      return;
+    }
+    this.runSearch(value);
+  }
+
+  /**
+   * Review of #1687: folding the filter row away takes its refused draft with it (the model keeps
+   * the last accepted days), so a search held for that draft runs then.
+   */
+  toggleFilters(): void {
+    const closing = this.showFilters();
+    this.showFilters.set(!closing);
+    if (closing) this.runHeld();
+  }
+
+  /**
+   * Review of #1687: a held search runs as soon as the row's dates are ones the fields accept,
+   * however they got there. A date typed back to the day the model already holds emits no change
+   * (the field emits only a new day), so this listens to the row's typing itself.
+   */
+  onDateDraft(): void {
+    if (!this.searchHeld && !this.filterHeld) return;
+    if (invalidDateInputs(this.host.nativeElement.querySelector('.filter-row')).length > 0) return;
+    this.runHeld();
+  }
+
+  /** What waited for the row's dates: the held search, and the held filter change. */
+  private runHeld(): void {
+    if (this.filterHeld) {
+      this.filterHeld = false;
+      this.currentPage.set(0);
+      this.applyFilter();
+    }
+    if (this.searchHeld) {
+      this.searchHeld = false;
+      this.runSearch(this.searchTerm);
+    }
   }
 
   loadAppointments(): void {
@@ -212,6 +308,17 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
   }
 
   applyFilter(): void {
+    // Review of #1687: whoever asks (a late read of the list, a sort, a search answering), nothing
+    // is filtered with a row date the field refuses on screen: the list stays empty and the filter
+    // waits for the dates (onDateDraft). Folded away, the row holds no draft.
+    // The row's drafts count only while it is shown: folded away (toggleFilters), its fields are
+    // going and the model holds the last accepted days, even before Angular removes them.
+    const row = this.showFilters() ? this.host.nativeElement.querySelector('.filter-row') : null;
+    if (invalidDateInputs(row).length > 0) {
+      this.filterHeld = true;
+      this.filtered.set([]);
+      return;
+    }
     const term = this.searchTerm.toLowerCase().trim();
     const server = term ? this.serverMatches() : null;
     const serverIds = new Set((server ?? []).map((a) => a.id));
@@ -306,23 +413,64 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
     return this.sortDir() === 'asc' ? 'arrow_upward' : 'arrow_downward';
   }
 
+  /**
+   * Review of #1687: a status (pill or select) or a hospital chosen while a date of the row is
+   * refused is not taken: the choice stays the one the list on screen was filtered with (the pill
+   * stays lit, the select shows it again), so no filter is shown as applied that is not.
+   */
+  setStatus(status: string): void {
+    if (this.choiceRefused('#apptStatus', this.statusFilter)) return;
+    this.statusFilter = status;
+    this.onFilterChange();
+  }
+
+  setHospital(hospitalId: string): void {
+    if (this.choiceRefused('#apptHospital', this.hospitalFilter)) return;
+    this.hospitalFilter = hospitalId;
+    this.onFilterChange();
+  }
+
+  private choiceRefused(selectId: string, kept: string): boolean {
+    if (!this.datesRefused()) return false;
+    const select = this.host.nativeElement.querySelector<HTMLSelectElement>(selectId);
+    if (select) select.value = kept;
+    return true;
+  }
+
   onFilterChange(): void {
+    if (this.datesRefused()) {
+      // Review of #1687: a change the field did take (the start, while the end is refused) is
+      // applied once the row's dates are accepted, see onDateDraft.
+      this.filterHeld = true;
+      return;
+    }
+    this.filterHeld = false;
+    if (this.searchHeld) {
+      this.searchHeld = false;
+      this.runSearch(this.searchTerm);
+    }
     this.currentPage.set(0);
     this.applyFilter();
   }
 
   clearFilters(): void {
+    // A refused draft never reached the model: the field itself is emptied, not just the model.
+    clearRefusedDates(this.host.nativeElement.querySelector('.filter-row'));
+    this.searchHeld = false;
+    this.filterHeld = false;
+    this.searchEdit++;
     this.statusFilter = '';
     this.dateFrom = '';
     this.dateTo = '';
     this.hospitalFilter = '';
     this.searchTerm = '';
-    this.searchInput$.next('');
+    this.runSearch('');
     this.currentPage.set(0);
     this.applyFilter();
   }
 
   removeFilter(key: 'status' | 'dateFrom' | 'dateTo' | 'hospital'): void {
+    if (this.datesRefused()) return;
     if (key === 'status') this.statusFilter = '';
     if (key === 'dateFrom') this.dateFrom = '';
     if (key === 'dateTo') this.dateTo = '';

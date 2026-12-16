@@ -291,27 +291,32 @@ export class DateFieldDirective implements ControlValueAccessor, Validator, OnDe
 
   private readonly releaseGuard = holdDateSubmitGuard();
 
+  /** Review of #1674: the other half of a pair changed, so this half's « missing » message may come or go. */
+  private readonly onPairChange = (): void => {
+    if (this.touched) this.render();
+  };
+
+  /**
+   * A native (change) handler (a filter that reloads on blur) must not run for a draft the field
+   * refuses: it would reload for the last valid value. Captured at the field itself, ahead of the
+   * template's own listeners.
+   */
+  private readonly onNativeChange = (event: Event): void => {
+    if (this.problem()) event.stopImmediatePropagation();
+  };
+
   constructor() {
-    // Review of #1674: the other half of a pair changed, so this half's « missing » message may
-    // come or go.
-    this.host.nativeElement.addEventListener(DATE_PAIR_CHANGE, () => {
-      if (this.touched) this.render();
-    });
-    // A native (change) handler (a filter that reloads on blur) must not run for a draft that is
-    // incomplete or impossible: it would reload for the last valid period. Captured at the field
-    // itself, ahead of the template's own listeners.
-    this.host.nativeElement.addEventListener(
-      'change',
-      (event) => {
-        if (this.problem()) event.stopImmediatePropagation();
-      },
-      true,
-    );
+    this.host.nativeElement.addEventListener(DATE_PAIR_CHANGE, this.onPairChange);
+    this.host.nativeElement.addEventListener('change', this.onNativeChange, true);
   }
 
   ngOnDestroy(): void {
     this.releaseGuard();
     this.message()?.remove();
+    // Follow-up to #1674 (day change): the listeners go with the field, not with its element (an
+    // element can outlive the directive: a field re-rendered in place, a node kept by a test).
+    this.host.nativeElement.removeEventListener(DATE_PAIR_CHANGE, this.onPairChange);
+    this.host.nativeElement.removeEventListener('change', this.onNativeChange, true);
   }
 
   private problem(): ValidationErrors | null {

@@ -33,6 +33,21 @@ export function inHospitalZone(
   return { ...options, timeZone: displayTimeZone() };
 }
 
+/**
+ * Review of #1687: today's calendar day (`yyyy-MM-dd`) at the hospital, the day the server judges a
+ * date by (`HospitalCalendar.today(hospital)`), which is not the reader's day in every zone.
+ */
+export function hospitalDateString(now: Date = new Date(), timeZone = displayTimeZone()): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(now);
+  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  return `${part('year')}-${part('month')}-${part('day')}`;
+}
+
 /** "Now", as an instant displayed in the hospital's zone (an "updated at" stamp). */
 export function hospitalNow(): Date {
   return markInstant(new Date());

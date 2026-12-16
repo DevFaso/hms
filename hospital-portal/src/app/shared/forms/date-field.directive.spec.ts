@@ -51,6 +51,16 @@ describe('DateFieldDirective (QA DT1)', () => {
     await fixture.whenStable();
   }
 
+  it('day change: takes its listeners off the element when the field goes, the capture change included', () => {
+    const directive = fixture.debugElement
+      .query((d) => d.nativeElement === input)
+      .injector.get(DateFieldDirective) as unknown as Record<string, EventListener>;
+    const removed = spyOn(input, 'removeEventListener').and.callThrough();
+    fixture.destroy();
+    expect(removed).toHaveBeenCalledWith('change', directive['onNativeChange'], true);
+    expect(removed.calls.allArgs().some(([, fn]) => fn === directive['onPairChange'])).toBeTrue();
+  });
+
   it('is a day-first text field, never a native date input', () => {
     expect(input.type).toBe('text');
     expect(input.hasAttribute('data-date-field')).toBeTrue();

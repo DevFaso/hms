@@ -116,26 +116,8 @@ const VOID_TAGS = new Set(['input', 'br', 'hr', 'img', 'meta', 'link', 'col', 's
 
 /** `file` → how many of its date fields stand outside every region, and why that is safe. */
 const OUTSIDE_REGION_ALLOWED = new Map([
-  ['appointments/appointment-list.html', [2, 'filters the loaded list on change; no button']],
-  ['billing/cash-session/cash-session.component.html', [1, 'reloads on change; no button']],
-  ['dashboard/doctor-worklist/doctor-worklist.html', [1, 'filters on change; no button']],
-  ['imaging/imaging.html', [2, 'filters on change; the only button clears the dates']],
-  ['mortality/mortality.html', [2, 'reloads on (change), which a refused draft never fires']],
-  ['on-call/on-call.html', [2, 'reloads on (change), which a refused draft never fires']],
-  ['pharmacy/pharmacy-reconciliation.html', [1, 'reloads on change; no button']],
-  ['pharmacy/stock-adjustment.html', [2, 'filters on change; the only button clears the filters']],
-  [
-    'pharmacy/stock-consumption.html',
-    [2, "reloads on change; the error banner's Retry checks the fields itself (see below)"],
-  ],
-  [
-    'reception/reception-cockpit/reception-cockpit.component.html',
-    [1, 'reloads on change; Refresh checks the field itself (see below)'],
-  ],
-  [
-    'super-admin/providers/provider-evidence-form/provider-evidence-form.html',
-    [3, 'a child form: both hosts mount it inside a data-submit-scope card or a dialog'],
-  ],
+  // Loader guards (follow-up to #1674): empty. Every filter bar is a data-date-guard-region and
+  // its loaders check it; a field added outside a region needs an entry here with its reason.
 ]);
 
 /** The line of each `appDateField` input of a template that no guard region contains. */
@@ -641,20 +623,7 @@ test('the guard is credited per path: a Refresh pointed at an unchecked reload i
  * filters. A handler that does read a field's date is never listed: its loader checks the fields.
  */
 const UNCHECKED_LOADER_ALLOWED = new Map([
-  [
-    'super-admin/audit-search/audit-search.html',
-    [
-      ['applySaved'],
-      'applySaved reads the saved search it has just written into the fields, never a draft',
-    ],
-  ],
-  [
-    'slot-admin/slot-admin.html',
-    [
-      ['setSection'],
-      'a tab re-renders its section (the draft goes with it); the slots read itself, searchSlots, checks the filter bar',
-    ],
-  ],
+  // Loader guards (follow-up to #1674): empty; see audit-search applySaved and slot-admin setSection.
 ]);
 
 test("a loader a button outside the date fields' region reaches checks the visible fields itself", () => {
@@ -819,10 +788,6 @@ const CLOCK_BOUND_ALLOWED = new Map([
   [
     'billing/insurer-claims/claim-batches.component.html#periodFrom',
     "the reader's own « from », seeded with last month: a value they edit, not a limit",
-  ],
-  [
-    'pharmacy/mtm-review.html#minFollowUp',
-    'set again each time the form opens; a kept follow-up date that has passed stays valid',
   ],
 ]);
 

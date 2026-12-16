@@ -53,6 +53,16 @@ describe('TimeFieldDirective (QA R101-06)', () => {
     input = (fixture.nativeElement as HTMLElement).querySelector('input')!;
   });
 
+  it('day change: takes its listeners off the element when the field goes, the capture change included', () => {
+    const directive = fixture.debugElement
+      .query((d) => d.nativeElement === input)
+      .injector.get(TimeFieldDirective) as unknown as Record<string, EventListener>;
+    const removed = spyOn(input, 'removeEventListener').and.callThrough();
+    fixture.destroy();
+    expect(removed).toHaveBeenCalledWith('change', directive['onNativeChange'], true);
+    expect(removed.calls.allArgs().some(([, fn]) => fn === directive['onPairChange'])).toBeTrue();
+  });
+
   async function type(value: string): Promise<void> {
     input.value = value;
     input.dispatchEvent(new Event('input'));

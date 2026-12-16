@@ -58,7 +58,7 @@ export function csvCell(value: string | number | null | undefined): string {
 import { CatalogFormPipe, catalogFormLabel } from './catalog-label';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
-import { LocalDayService, shiftDay } from '../shared/local-day.service';
+import { LocalDayService, followingPeriod } from '../shared/local-day.service';
 import { textMatches } from '../shared/person-search';
 @Component({
   selector: 'app-stock-consumption',
@@ -99,10 +99,24 @@ export class StockConsumptionComponent implements OnInit {
   get defaultTo(): string {
     return this.clock.today();
   }
-  /** The period the page opens on: the clock read now (r101 review), then the defaults. */
-  from = shiftDay(this.clock.freshToday(), -29);
-  to = this.defaultTo;
-
+  /**
+   * The period the page opens on: the last 30 days (29 back and today), following the calendar past midnight while the
+   * reader has changed neither end (follow-up to #1674, day change), then the reader's, both ends
+   * kept together (review of #1687: an end moved alone is a period the reader chose).
+   */
+  private readonly period = followingPeriod(29, () => this.load());
+  get from(): string {
+    return this.period().start;
+  }
+  set from(day: string) {
+    this.period.update((p) => ({ ...p, start: day }));
+  }
+  get to(): string {
+    return this.period().end;
+  }
+  set to(day: string) {
+    this.period.update((p) => ({ ...p, end: day }));
+  }
   /**
    * r101 follow-up: the day an emptied bound takes back when left. The default (29 days ago, today)
    * only when the period it makes with the other bound is one the server reports on: in order and

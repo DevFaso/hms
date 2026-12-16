@@ -46,7 +46,7 @@ import { PatientSafetyHeaderComponent } from '../shared/patient-safety-header/pa
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
 import { endsBeforeStart } from '../shared/forms/date-rules';
-import { LocalDayService, shiftDay } from '../shared/local-day.service';
+import { LocalDayService, followingPeriod } from '../shared/local-day.service';
 type ApprovalFilter = DischargeStatus | 'ALL';
 type SummaryFilter = 'unfinalized' | 'pending-results' | 'range';
 
@@ -204,9 +204,26 @@ export class DischargeComponent implements OnInit {
   get defaultRangeEnd(): string {
     return this.clock.today();
   }
-  /** The period the page opens on: the clock read now (r101 review), then the defaults. */
-  rangeStart = shiftDay(this.clock.freshToday(), -30);
-  rangeEnd = this.defaultRangeEnd;
+  /**
+   * The period the page opens on: the last 30 days, following the calendar past midnight while the
+   * reader has changed neither end (follow-up to #1674, day change), then the reader's, both ends
+   * kept together (review of #1687: an end moved alone is a period the reader chose).
+   */
+  private readonly period = followingPeriod(30, () => {
+    if (this.summaryFilter() === 'range') this.loadSummaries();
+  });
+  get rangeStart(): string {
+    return this.period().start;
+  }
+  set rangeStart(day: string) {
+    this.period.update((p) => ({ ...p, start: day }));
+  }
+  get rangeEnd(): string {
+    return this.period().end;
+  }
+  set rangeEnd(day: string) {
+    this.period.update((p) => ({ ...p, end: day }));
+  }
   /** r101 review: the range the shown list was read for; what a re-read after a change uses. */
   private loadedRange: { start: string; end: string } | null = null;
 

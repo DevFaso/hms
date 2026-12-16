@@ -52,6 +52,27 @@ describe('DoctorWorklistComponent', () => {
     }
   });
 
+  it('review of #1687: re-created by a dashboard refresh, it opens on the day the page reads, not today', async () => {
+    const asked: string[] = [];
+    component.dateChanged.subscribe((date) => asked.push(date));
+    componentRef.setInput('shownDay', '2026-01-10');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const input = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+      'input[data-date-field]',
+    )!;
+    expect(component.dateFilter()).toBe('2026-01-10');
+    expect(input.value).toBe('10/01/2026');
+    // The page already reads that day: nothing more is asked for.
+    expect(asked).toEqual([]);
+  });
+
+  it('review of #1687: with no day given by the page, it opens on today', () => {
+    fixture.detectChanges();
+    expect(component.dateFilter()).toBe(component.today);
+  });
+
   it('QA R101-18: emptying the day then typing another asks for the worklist once, never without a date', async () => {
     const asked: string[] = [];
     component.dateChanged.subscribe((date) => asked.push(date));

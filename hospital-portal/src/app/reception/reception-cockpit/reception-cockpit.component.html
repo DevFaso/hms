@@ -9,7 +9,7 @@
       </div>
       <p class="page-subtitle">{{ 'RECEPTION.WORKSPACE_HELP' | translate }}</p>
     </div>
-    <div class="cockpit-actions">
+    <div class="cockpit-actions" data-date-guard-region>
       <input
         id="reception-cockpit-date"
         appDateField
@@ -26,7 +26,8 @@
       </button>
       <!-- r96: a platform administrator holding no role at the hospital reads the desk. -->
       @if (capabilities.canWrite('appointmentWrite')) {
-        <button class="btn-primary" (click)="openWalkIn()">
+        <!-- Opens the walk-in dialog, which reads no desk day: never held by a refused one. -->
+        <button class="btn-primary" data-date-guard="allow" (click)="openWalkIn()">
           <span class="material-symbols-outlined">person_add</span>
           {{ 'RECEPTION.WALKIN' | translate }}
         </button>

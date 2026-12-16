@@ -332,4 +332,25 @@ describe('SuperAdminAuditSearchComponent — MVP-8c source toggles', () => {
     expect(c.activeTab()).not.toBe('aggregated');
     expect(auditSearch.searchAggregated).not.toHaveBeenCalled();
   });
+
+  it('loader guards: a saved search applied over a refused date writes its own day there and searches it', async () => {
+    const component = setup();
+    const el = lastFixture.nativeElement as HTMLElement;
+    const day = el.querySelector<HTMLInputElement>('.filter-card input[data-date-field]')!;
+    day.value = '31/02/2026';
+    day.dispatchEvent(new Event('input'));
+    lastFixture.detectChanges();
+    const fromUtc = new Date(2026, 9, 24, 8, 30).toISOString().slice(0, 19);
+    const searches = auditSearch.search.calls.count();
+    component.applySaved({ id: 's1', name: 'Morning', filter: { fromDate: fromUtc } } as never);
+    // The pair writes its halves through their own models: two rounds.
+    for (let i = 0; i < 2; i++) {
+      lastFixture.detectChanges();
+      await lastFixture.whenStable();
+    }
+    expect(auditSearch.search.calls.count()).toBe(searches + 1);
+    expect(auditSearch.search.calls.mostRecent().args[0].fromDate).toBe(fromUtc);
+    expect(day.value).toBe('24/10/2026');
+    expect(day.getAttribute('aria-invalid')).not.toBe('true');
+  });
 });

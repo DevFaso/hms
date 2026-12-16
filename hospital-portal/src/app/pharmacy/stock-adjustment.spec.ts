@@ -828,4 +828,49 @@ describe('StockAdjustmentComponent (D82 / D108)', () => {
       );
     });
   });
+
+  it('loader guards: another movement type is never read while a ledger date shows a refused day', () => {
+    create();
+    const fixture = TestBed.createComponent(StockAdjustmentComponent);
+    const c = fixture.componentInstance;
+    c.selectedPharmacyId = 'store-1';
+    svc.listTransactionsByType.and.returnValue(of({ data: { content: [] } }) as never);
+    svc.listTransactionsByPharmacy.and.returnValue(of({ data: { content: [] } }) as never);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const from = el.querySelector<HTMLInputElement>('#txFilterFrom')!;
+    from.value = '31/02/2026';
+    from.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const reads =
+      svc.listTransactionsByType.calls.count() + svc.listTransactionsByPharmacy.calls.count();
+    const type = el.querySelector<HTMLSelectElement>('#txFilterType')!;
+    type.value = 'ADJUSTMENT';
+    type.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(
+      svc.listTransactionsByType.calls.count() + svc.listTransactionsByPharmacy.calls.count(),
+    ).toBe(reads);
+    expect(from.getAttribute('aria-invalid')).toBe('true');
+    // Review of #1687: the refused choice is not half taken; the select shows the rows' type again.
+    expect(c.filterType).toBe('');
+    expect(type.value).toBe('');
+    // A day the field accepts: the type chosen now is the type read, and its rows are shown.
+    from.value = '01/02/2026';
+    from.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    svc.listTransactionsByType.and.returnValue(
+      of({
+        data: {
+          content: [{ id: 't-1', transactionType: 'ADJUSTMENT', createdAt: '2026-02-01T09:00:00' }],
+        },
+      }) as never,
+    );
+    type.value = 'ADJUSTMENT';
+    type.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(c.filterType).toBe('ADJUSTMENT');
+    expect(svc.listTransactionsByType.calls.mostRecent().args[1]).toBe('ADJUSTMENT');
+    expect(c.transactions().every((tx) => tx.transactionType === 'ADJUSTMENT')).toBeTrue();
+  });
 });

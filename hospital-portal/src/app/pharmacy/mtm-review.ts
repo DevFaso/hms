@@ -21,7 +21,8 @@ import { PatientPickerComponent } from '../shared/patient-picker/patient-picker.
 import { PatientResponse } from '../services/patient.service';
 import { RoleContextService } from '../core/role-context.service';
 import { finalize } from 'rxjs';
-import { localDateString } from '../shared/date-utils';
+import { hospitalDateString } from '../shared/hospital-clock';
+import { LocalDayService } from '../shared/local-day.service';
 import { refusalReason } from '../shared/refusal-reason';
 import { InlineSubFormDirective } from '../shared/a11y/inline-sub-form.directive';
 import { InlineDiscardAskComponent } from '../shared/a11y/inline-discard-ask.component';
@@ -64,6 +65,7 @@ export class MtmReviewComponent implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly roleContext = inject(RoleContextService);
   private readonly translate = inject(TranslateService);
+  private readonly clock = inject(LocalDayService);
 
   /**
    * QA D2120: a medication therapy review is the pharmacist's clinical act
@@ -90,8 +92,19 @@ export class MtmReviewComponent implements OnInit {
    */
   readonly pickedPatient = signal<PatientResponse | null>(null);
   editingPatientLabel: string | null = null;
-  /** QA D886: a follow-up is in the future; the picker stops before today. */
-  minFollowUp = localDateString();
+  /** The follow-up day the review held when its edit opened: the server lets it stand, even past. */
+  private keptFollowUp = '';
+  /**
+   * QA D886: a follow-up is in the future; the picker stops before today. Review of #1687: read
+   * live, at the hospital's day as the server judges it (`requireFollowUpNotInPast`), so a form
+   * left open past midnight no longer offers yesterday; a kept earlier day stays allowed on edit.
+   */
+  get minFollowUp(): string {
+    // A dependency on the shared clock: the page re-reads the bound when the day moves.
+    this.clock.today();
+    const today = hospitalDateString();
+    return this.keptFollowUp && this.keptFollowUp < today ? this.keptFollowUp : today;
+  }
 
   ngOnInit(): void {
     this.loadReviews();
@@ -128,7 +141,7 @@ export class MtmReviewComponent implements OnInit {
   openCreate(): void {
     this.selectedReviewId = null;
     this.editingStatus = null;
-    this.minFollowUp = localDateString();
+    this.keptFollowUp = '';
     this.form = this.emptyForm();
     this.form.hospitalId = this.roleContext.effectiveHospitalIdForRequest() ?? '';
     this.pickedPatient.set(null);
@@ -169,9 +182,7 @@ export class MtmReviewComponent implements OnInit {
     this.pickedPatient.set(null);
     this.editingPatientLabel = this.patientLabel(review);
     // A kept follow-up date that has since passed stays valid (the server does not re-judge it).
-    const today = localDateString();
-    this.minFollowUp =
-      review.followUpDate && review.followUpDate < today ? review.followUpDate : today;
+    this.keptFollowUp = review.followUpDate ?? '';
     this.form = {
       patientId: review.patientId,
       hospitalId: review.hospitalId,
