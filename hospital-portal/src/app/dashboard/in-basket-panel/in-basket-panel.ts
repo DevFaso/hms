@@ -260,10 +260,9 @@ export class InBasketPanelComponent {
         this.patchItem(updated);
         this.loadSummary();
       },
-      error: () =>
-        this.toast.error(
-          this.translate.instant('inBasket.error.markRead') || 'Failed to mark as read',
-        ),
+      // A refused write says why (QA D1111); the fallback is the translated text, never English.
+      error: (err: unknown) =>
+        this.toast.error(refusalReason(err) ?? this.translate.instant('inBasket.error.markRead')),
     });
   }
 
@@ -276,14 +275,13 @@ export class InBasketPanelComponent {
         // QA D4101: the dashboards' count and the patients' marks follow the acknowledgement.
         this.urgentAlerts.refreshMine();
         this.urgentAlerts.refreshMarks();
-        this.toast.success(this.translate.instant('inBasket.acknowledged') || 'Item acknowledged');
+        this.toast.success(this.translate.instant('inBasket.acknowledged'));
       },
       // K4: the server says why an acknowledgement is refused (a critical result needs its
       // read-back; an urgent clinical item needs a clinician), so the reason is shown.
       error: (err: unknown) =>
         this.toast.error(
-          refusalReason(err) ??
-            (this.translate.instant('inBasket.error.acknowledge') || 'Failed to acknowledge'),
+          refusalReason(err) ?? this.translate.instant('inBasket.error.acknowledge'),
         ),
     });
   }

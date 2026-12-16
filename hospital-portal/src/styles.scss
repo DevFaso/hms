@@ -833,7 +833,54 @@ textarea {
   font: inherit;
   font-size: 0.9rem;
 }
-:where(.filter-input, .filter-select) {
+/* r104 (Low, nested border): a field inside a bordered search box draws no border and no focus ring of
+   its own; the box draws the one border and, on focus, the one ring (above, or the page's own
+   :focus-within rule). The house rule above says `outline: none`, but at zero specificity it lost to
+   the global `input:focus-visible` outline and halo, so a focused field showed a second ring inside
+   the box (/prescriptions, /audit-logs, the shell's module search, the worklists' queue searches).
+   !important: page sheets give the field its own focus outline (`input:focus-visible`) at a higher
+   specificity than any shared rule can know. Guarded by e2e/layout-overflow.spec.ts (`nested-border`,
+   every routed page). A new bordered search box joins this list. */
+:is(
+    .search-box,
+    .search-bar,
+    .nav-search,
+    .dashboard-search,
+    .queue-search,
+    .task-search,
+    .board-search,
+    .workspace-search,
+    .network-search
+  )
+  :is(input:not([type='checkbox'], [type='radio']), select):focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+/* r104 (Low, toast over a dialog): the shell's toasts sit at the bottom of the screen (full width on a
+   phone), exactly where an open dialog keeps its action bar (sticky at its foot on a phone): a refusal
+   toast covered « Enregistrer » / « Annuler » for its 5 to 8 seconds. While any modal dialog or drawer
+   is open, the toasts sit at the top of the screen instead (top left on a wide screen; across the top
+   on a phone, where a full-screen dialog's title bar is under them until they close). Specificity
+   (0,3,0) outranks the shell's own scoped rules (0,2,0). Guarded by e2e/layout-overflow.spec.ts (`toast-over-dialog`,
+   every dialog the file opens, at every width). */
+:root:has(:is([aria-modal='true'], dialog[open])) .toast-container {
+  top: 1rem;
+  bottom: auto;
+  /* Top LEFT on a wide screen: a side drawer keeps its close button at the top right. */
+  right: auto;
+  left: 1.5rem;
+  flex-direction: column;
+}
+@media (max-width: 768px) {
+  :root:has(:is([aria-modal='true'], dialog[open])) .toast-container {
+    right: 1rem;
+    left: 1rem;
+  }
+}
+/* A composite field (a date and time pair) that carries .filter-input on its host is a group of
+   fields, each with its own border: the group itself draws none (r104: /audit-logs « Date de début »
+   showed a box around two boxes). */
+:where(.filter-input:not(:has(input, select, textarea)), .filter-select) {
   box-sizing: border-box;
   max-width: 100%;
   padding: 0.5rem 0.75rem;

@@ -1,4 +1,4 @@
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 import { ActiveMedicationsSummaryComponent } from './active-medications-summary.component';
@@ -115,6 +115,7 @@ describe('active medications (QA R96-N5)', () => {
 
   describe('the summary section', () => {
     let service: jasmine.SpyObj<ChartReviewService>;
+    let fixture: ComponentFixture<ActiveMedicationsSummaryComponent>;
 
     function chart(medications: ChartReviewMedication[], total = medications.length): ChartReview {
       return { patientId: 'p1', medications, totals: { medications: total } } as ChartReview;
@@ -134,7 +135,7 @@ describe('active medications (QA R96-N5)', () => {
       const translate = TestBed.inject(TranslateService);
       translate.setTranslation('fr', fr);
       translate.use('fr');
-      const fixture = TestBed.createComponent(ActiveMedicationsSummaryComponent);
+      fixture = TestBed.createComponent(ActiveMedicationsSummaryComponent);
       fixture.componentRef.setInput('patientId', 'p1');
       fixture.componentRef.setInput('hospitalId', hospitalId);
       fixture.detectChanges();
@@ -173,6 +174,27 @@ describe('active medications (QA R96-N5)', () => {
       expect(text).toContain('Début :');
       expect(text).toContain('2026');
       expect(page.querySelector('h4')?.textContent).toContain('Médicaments en cours');
+    });
+
+    it('QA Low 2026-12-16: follows the hospital zone that arrives after the medications', () => {
+      // 03:00 UTC on Dec 17 is still Dec 16, 19:00 in Los Angeles. A one-day treatment begun on
+      // Dec 15 at 20:00 UTC (Dec 15 in both zones) ran out on Dec 16: over in UTC, today in LA.
+      jasmine.clock().mockDate(new Date('2026-12-17T03:00:00Z'));
+      displayTimeZone.set('UTC');
+      try {
+        service.getChartReview.and.returnValue(
+          of(chart([med({ duration: '1 jour', createdAt: '2026-12-15T20:00:00' })])),
+        );
+        const page = render(['ROLE_DOCTOR']);
+        expect(page.querySelectorAll('[data-testid="active-medication"]').length).toBe(0);
+
+        // The hospital's zone answers after the chart review did.
+        displayTimeZone.set('America/Los_Angeles');
+        fixture.detectChanges();
+        expect(page.querySelectorAll('[data-testid="active-medication"]').length).toBe(1);
+      } finally {
+        displayTimeZone.set(DEFAULT_HOSPITAL_TIME_ZONE);
+      }
     });
 
     it('says in one sentence that there is no current medication', () => {

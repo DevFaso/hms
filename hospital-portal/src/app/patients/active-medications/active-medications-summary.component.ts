@@ -4,6 +4,7 @@ import {
   DestroyRef,
   Input,
   OnChanges,
+  computed,
   inject,
   signal,
 } from '@angular/core';
@@ -51,7 +52,15 @@ export class ActiveMedicationsSummaryComponent implements OnChanges {
     !isFrontDeskOnly((roles) => this.roleContext.hasAnyActiveRole(roles));
 
   readonly state = signal<'loading' | 'ready' | 'failed'>('loading');
-  readonly medications = signal<ChartReviewMedication[]>([]);
+  /** Every medication the chart review answered, in force or not. */
+  private readonly read = signal<ChartReviewMedication[]>([]);
+  /**
+   * The ones the patient is on now. A `computed`, not a list filtered once on arrival:
+   * `isActiveMedication` judges the treatment's end on the hospital's calendar
+   * (`displayTimeZone`), and the hospital's zone can arrive after the chart review did
+   * (QA Low 2026-12-16); the summary follows it.
+   */
+  readonly medications = computed(() => this.read().filter((m) => isActiveMedication(m)));
   /** The patient has more prescriptions than one page: older ones were not looked at. */
   readonly partial = signal(false);
 
@@ -63,7 +72,7 @@ export class ActiveMedicationsSummaryComponent implements OnChanges {
 
   load(): void {
     this.request?.unsubscribe();
-    this.medications.set([]);
+    this.read.set([]);
     this.partial.set(false);
     if (!this.canRead || !this.patientId) return;
     this.state.set('loading');
@@ -73,7 +82,7 @@ export class ActiveMedicationsSummaryComponent implements OnChanges {
       .subscribe({
         next: (chart) => {
           const all = chart?.medications ?? [];
-          this.medications.set(all.filter((m) => isActiveMedication(m)));
+          this.read.set(all);
           this.partial.set((chart?.totals?.medications ?? all.length) > all.length);
           this.state.set('ready');
         },

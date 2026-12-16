@@ -235,9 +235,9 @@
   font-size: 12px;
   font-weight: 600;
   color: #0f172a;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  /* QA Low 2026-12-16: the whole name, wrapped, never cut with « … ». */
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .rp-test-name {

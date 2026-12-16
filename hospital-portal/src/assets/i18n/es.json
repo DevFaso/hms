@@ -5690,7 +5690,6 @@
     "VERIFYING": "Verificando…"
   },
   "LOGIN": {
-    "REMEMBER_SHORT": "Recordarme",
     "BRAND_HEADLINE": "La gestión sencilla de los establecimientos de salud",
     "BRAND_LEAD": "Hospitales, clínicas, centros de salud, farmacias y laboratorios: una sola herramienta para recepción, atención, farmacia, laboratorio y facturación.",
     "BRAND_B1_TITLE": "Historia clínica completa",
@@ -5698,7 +5697,7 @@
     "BRAND_B2_TITLE": "Farmacia, laboratorio e imagen",
     "BRAND_B2_TEXT": "Existencias, muestras e informes en tiempo real",
     "BRAND_B3_TITLE": "Facturación y seguros",
-    "BRAND_B3_TEXT": "Caja, pago a terceros y reembolsos sin reintroducir datos",
+    "BRAND_B3_TEXT": "Caja, pago por terceros y reembolsos sin reintroducir datos",
     "BRAND_COMPANY": "BITNEST TECH SARL",
     "STORE_APPLE": "Descargar en el App Store",
     "STORE_GOOGLE": "Disponible en Google Play",
@@ -5710,6 +5709,7 @@
     "COPYRIGHT_COMPANY": "© {{year}} e-Keneya — BITNEST TECH SARL",
     "LANGUAGE_NAV": "Idioma",
     "IDENTIFIER": "Nombre de usuario, correo electrónico o teléfono",
+    "IDENTIFIER_PLACEHOLDER": "Usuario, correo o teléfono",
     "BOOTSTRAP_SUBTITLE": "Cree su cuenta de superadministrador para comenzar",
     "BOOTSTRAP_TITLE": "Configuración inicial",
     "CONFIRM_PASSWORD": "Confirmar contraseña",
@@ -5734,7 +5734,7 @@
     "LAST_NAME_PLACEHOLDER": "Apellido",
     "USERNAME_CHOOSE_PLACEHOLDER": "Elija un nombre de usuario",
     "PASSWORD_MIN_PLACEHOLDER": "Mínimo 8 caracteres",
-    "PHONE_PLACEHOLDER": "p. ej. 70202020 o +226 70 20 20 20",
+    "PHONE_PLACEHOLDER": "p. ej. +226 70 20 20 20",
     "CONFIRM_PASSWORD_PLACEHOLDER": "Vuelva a introducir la contraseña",
     "USERNAME_PLACEHOLDER": "Introduzca su nombre de usuario",
     "PASSWORD_PLACEHOLDER": "Introduzca su contraseña",
@@ -17862,6 +17862,7 @@
     "RESENT": "Activación enviada de nuevo. Compruebe abajo si el SMS se recibió.",
     "RESENT_NOWHERE": "La activación no se pudo enviar: muestre el código y entréguelo en persona.",
     "RESEND_FAILED": "No se pudo volver a enviar la activación.",
+    "RESEND_WAIT": "Podrá volver a enviar la activación dentro de {{time}}.",
     "SMS": {
       "LAST": "Último SMS de activación ({{to}}): {{state}}",
       "STATE": {

@@ -1,11 +1,14 @@
 import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
+import { NavigationEnd, NavigationStart, Router, type Event as RouterEvent } from '@angular/router';
 import { TranslateService, provideTranslateService } from '@ngx-translate/core';
+import { Subject } from 'rxjs';
 
+import en from '../../../assets/i18n/en.json';
+import es from '../../../assets/i18n/es.json';
 import fr from '../../../assets/i18n/fr.json';
 import { BootFirstTranslateLoader } from './boot-first-translate-loader';
-import { LanguageRetryComponent } from './language-retry.component';
+import { LanguageRetryComponent, RETRY_LABELS } from './language-retry.component';
 
 @Component({
   standalone: true,
@@ -20,6 +23,7 @@ describe('LanguageRetryComponent (whole language file not downloaded)', () => {
   let refusedUrl: ReturnType<typeof signal<string | null>>;
   let whenComplete: jasmine.Spy;
   let navigateByUrl: jasmine.Spy;
+  let routerEvents: Subject<RouterEvent>;
 
   const screen = () =>
     (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
@@ -35,12 +39,13 @@ describe('LanguageRetryComponent (whole language file not downloaded)', () => {
     refusedUrl = signal<string | null>(null);
     whenComplete = jasmine.createSpy('whenComplete');
     navigateByUrl = jasmine.createSpy('navigateByUrl').and.resolveTo(true);
+    routerEvents = new Subject<RouterEvent>();
     TestBed.configureTestingModule({
       imports: [HostComponent],
       providers: [
         provideTranslateService({ fallbackLang: 'fr' }),
         { provide: BootFirstTranslateLoader, useValue: { refusedUrl, whenComplete } },
-        { provide: Router, useValue: { navigateByUrl } },
+        { provide: Router, useValue: { navigateByUrl, events: routerEvents } },
       ],
     });
     const translate = TestBed.inject(TranslateService);
@@ -107,4 +112,73 @@ describe('LanguageRetryComponent (whole language file not downloaded)', () => {
     expect(button().getAttribute('aria-disabled')).toBe('false');
     expect(page().hasAttribute('inert')).toBeTrue();
   });
+  it('a page opened after the refusal (Back to /login) is not covered by it', () => {
+    refusedUrl.set('/dashboard');
+    fixture.detectChanges();
+    expect(screen()).not.toBeNull();
+
+    // A navigation that starts is not enough: it may be refused too.
+    routerEvents.next(new NavigationStart(2, '/login'));
+    expect(refusedUrl()).toBe('/dashboard');
+    routerEvents.next(new NavigationEnd(2, '/login', '/login'));
+    fixture.detectChanges();
+    expect(refusedUrl()).toBeNull();
+    expect(screen()).toBeNull();
+    expect(page().hasAttribute('inert')).toBeFalse();
+  });
+});
+
+describe('LanguageRetryComponent: worded without any language file', () => {
+  const FILES = { fr, en, es } as const;
+
+  it('holds the same words as each language file', () => {
+    for (const lang of ['fr', 'en', 'es'] as const) {
+      for (const [key, label] of Object.entries(RETRY_LABELS[lang])) {
+        const name = key.split('.')[1] as keyof typeof fr.LOADING_SHELL;
+        expect(label).withContext(`${lang} ${key}`).toBe(FILES[lang].LOADING_SHELL[name]);
+      }
+    }
+  });
+
+  for (const [lang, expected] of [
+    ['fr', 'fr'],
+    ['en', 'en'],
+    ['es', 'es'],
+    // Not a portal language: the portal's default.
+    ['de', 'fr'],
+  ] as const) {
+    it(`both ${lang} files failed: the screen reads in ${expected}, no raw key`, async () => {
+      TestBed.configureTestingModule({
+        imports: [HostComponent],
+        providers: [
+          provideTranslateService({ fallbackLang: 'fr' }),
+          {
+            provide: BootFirstTranslateLoader,
+            useValue: {
+              refusedUrl: signal<string | null>('/dashboard'),
+              whenComplete: () => Promise.resolve(false),
+            },
+          },
+          {
+            provide: Router,
+            useValue: { navigateByUrl: () => Promise.resolve(true), events: new Subject() },
+          },
+        ],
+      });
+      // No translation at all: the boot file and the whole file both failed.
+      TestBed.inject(TranslateService).use(lang);
+      const fixture = TestBed.createComponent(HostComponent);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const section = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
+        '[data-testid="language-retry"]',
+      )!;
+      const words = FILES[expected].LOADING_SHELL;
+      expect(section.querySelector('h1')!.textContent!.trim()).toBe(words.LANGUAGE_FAILED_TITLE);
+      expect(section.textContent).toContain(words.LANGUAGE_FAILED_MESSAGE);
+      expect(section.querySelector('button')!.textContent!.trim()).toBe(words.LANGUAGE_RETRY);
+      expect(section.textContent).not.toMatch(/[A-Z_]+\.[A-Z_]+/);
+      expect(section.getAttribute('lang')).toBe(expected);
+    });
+  }
 });

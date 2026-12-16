@@ -86,7 +86,11 @@ import { PatientSnapshotDrawerComponent } from './patient-snapshot-drawer/patien
 import { InBasketPanelComponent } from './in-basket-panel/in-basket-panel';
 import { UrgentAlertsBannerComponent } from '../shared/urgent-alerts/urgent-alerts-banner.component';
 import { UrgentAlertsService } from '../services/urgent-alerts.service';
-import { EncounterService, EncounterResponse } from '../services/encounter.service';
+import {
+  EncounterService,
+  EncounterResponse,
+  isInpatientStay,
+} from '../services/encounter.service';
 import { InventoryItemResponse, PharmacyService } from '../services/pharmacy.service';
 import { countUnit } from '../shared/pipes/count-unit.pipe';
 import { PluralKeyPipe } from '../shared/i18n/plural-key';
@@ -107,13 +111,13 @@ import {
   CredentialRenewalTarget,
 } from './credential-renewal/credential-renewal.component';
 
-import { currentLocale, formatCfa } from '../shared/i18n/app-locale';
+import { clockTimeOptions, currentLocale, formatCfa } from '../shared/i18n/app-locale';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { ClockTimePipe } from '../shared/pipes/clock-time.pipe';
 import { MeasurePipe } from '../shared/pipes/measure.pipe';
 import { patientSearchState } from '../shared/patient-search-handoff';
 import { countLabOrdersIn, isOpenLabOrderState } from '../lab/shared/lab-order-state';
-import { hospitalClock, inHospitalZone } from '../shared/hospital-clock';
+import { displayTimeZone, hospitalClock, inHospitalZone } from '../shared/hospital-clock';
 // ── Local interfaces ────────────────────────────────────────────────────────
 
 interface QuickAction {
@@ -2458,6 +2462,16 @@ export class DashboardComponent implements OnInit, OnDestroy {
       if (previous === undefined || previous === hospitalId) return;
       untracked(() => this.onHospitalScopeChanged());
     });
+    // QA Low 2026-12-16: the clock, the date and the greeting are read on the hospital's clock;
+    // its zone can arrive after the page was built, and they follow it then, not a minute later.
+    effect(() => {
+      displayTimeZone();
+      untracked(() => {
+        this.currentTime.set(this.formatTime(new Date()));
+        this.todayLabel.set(this.formatTodayLabel(this.translate.currentLang));
+        this.initGreeting();
+      });
+    });
   }
 
   /**
@@ -3181,7 +3195,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           [...arrived, ...triage].filter((e) => {
             if (
               e.hospitalId !== hospitalId ||
-              e.encounterType === 'INPATIENT' ||
+              isInpatientStay(e) ||
               e.appointmentId ||
               seen.has(e.id)
             )
@@ -3600,20 +3614,13 @@ export class DashboardComponent implements OnInit, OnDestroy {
     const [h, m] = time.split(':').map(Number);
     const sample = new Date();
     sample.setHours(h ?? 0, m ?? 0, 0, 0);
-    return sample.toLocaleTimeString(this.toBrowserLocaleTag(this.translate.currentLang), {
-      hour: 'numeric',
-      minute: '2-digit',
-    });
+    const locale = this.toBrowserLocaleTag(this.translate.currentLang);
+    return sample.toLocaleTimeString(locale, clockTimeOptions(locale));
   }
 
   private formatTime(d: Date): string {
-    return d.toLocaleTimeString(
-      this.toBrowserLocaleTag(this.translate.currentLang),
-      inHospitalZone({
-        hour: 'numeric',
-        minute: '2-digit',
-      }),
-    );
+    const locale = this.toBrowserLocaleTag(this.translate.currentLang);
+    return d.toLocaleTimeString(locale, inHospitalZone(clockTimeOptions(locale)));
   }
 
   getIntegrationStatusClass(status: string): string {

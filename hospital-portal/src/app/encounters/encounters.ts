@@ -25,6 +25,7 @@ import {
   EncounterRequest,
   EncounterResponse,
   isClosedEncounterStatus,
+  isInpatientStay,
   EncounterType,
   EncounterStatus,
   EncounterNoteResponse,
@@ -442,6 +443,20 @@ export class EncountersComponent implements OnInit {
     'LAB',
     'TELEHEALTH',
   ];
+  /** QA Low 2026-12-16: the list holds no inpatient stay, so its type filter offers none. */
+  readonly listEncounterTypes: EncounterType[] = this.encounterTypes.filter(
+    (t) => t !== 'INPATIENT',
+  );
+
+  /**
+   * The types the form offers: a stay is opened by an admission, not here; an INPATIENT encounter
+   * reached by its link keeps its own type when edited.
+   */
+  formEncounterTypes(): EncounterType[] {
+    return this.editing() && this.form.encounterType === 'INPATIENT'
+      ? this.encounterTypes
+      : this.listEncounterTypes;
+  }
 
   // Delete
   showDeleteConfirm = signal(false);
@@ -833,7 +848,10 @@ export class EncountersComponent implements OnInit {
     this.encounterService.list(hospitalId ? { hospitalId } : undefined).subscribe({
       next: (data) => {
         if (request !== this.listRequest) return;
-        const list = Array.isArray(data) ? data : [];
+        // QA Low 2026-12-16: « Consultations » lists visits; an inpatient stay belongs to the
+        // admissions screens. GET /encounters has no type filter, and every page is read here
+        // (allRows), so leaving stays out before the counts and the paging keeps both right.
+        const list = (Array.isArray(data) ? data : []).filter((e) => !isInpatientStay(e));
         this.encounters.set(list);
         this.applyFilter();
         this.loading.set(false);

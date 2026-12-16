@@ -65,15 +65,26 @@ export function currentLocale(): string {
 }
 
 /**
+ * THE hour-and-minute options of a clock time: "08:30" in French and Spanish, "8:30 AM" in English
+ * (QA D348). `hour: 'numeric'` alone printed « 2:04 » on a French screen (QA Low 2026-12-16, the
+ * results panel); scripts/lib/clock-time-format.test.mjs keeps every formatter on this rule.
+ * Pass the result through `inHospitalZone(...)` for an instant.
+ */
+export function clockTimeOptions(locale: string = currentLocale()): Intl.DateTimeFormatOptions {
+  // English keeps its 12-hour "8:30 AM"; French and Spanish read "08:30" on a 24-hour clock.
+  return locale.startsWith('en')
+    ? { hour: 'numeric', minute: '2-digit', hour12: true }
+    : { hour: '2-digit', minute: '2-digit', hour12: false };
+}
+
+/**
  * A wall-clock "HH:mm[:ss]" time in the active locale: "08:30" in French and
  * Spanish, "8:30 AM" in English (QA D348). Unparseable input is returned as is.
  */
 export function formatClockTime(time: string, locale: string = currentLocale()): string {
   const [h, m] = time.split(':').map(Number);
   if (!Number.isFinite(h) || !Number.isFinite(m)) return time;
-  // English keeps its 12-hour "8:30 AM"; French and Spanish read "08:30".
-  const hour = locale.startsWith('en') ? 'numeric' : '2-digit';
-  return new Date(2000, 0, 1, h, m).toLocaleTimeString(locale, { hour, minute: '2-digit' });
+  return new Date(2000, 0, 1, h, m).toLocaleTimeString(locale, clockTimeOptions(locale));
 }
 
 /**

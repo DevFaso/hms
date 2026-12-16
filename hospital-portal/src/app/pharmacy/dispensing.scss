@@ -164,8 +164,9 @@
   min-width: 11rem;
 
   /* QA D2462 (r64): at a 1024 laptop the refill notes wrap narrower so
-     Prescripteur stays out from under the sticky actions column. */
-  @media (max-width: 1279px) {
+     Prescripteur stays out from under the sticky actions column; r104: up to
+     1439 px (the D4199 minimums below start at 1440). */
+  @media (max-width: 1439px) {
     min-width: 0;
   }
 }
@@ -505,7 +506,20 @@ td.refill-cell > .cell-box {
     padding-left: 10px;
     padding-right: 10px;
   }
+}
 
+/* r104 (Low): at 1440 the pinned « Actions » column covered « Prescripteur ». A drug name joined by a
+   slash (« Sulfaméthoxazole/Triméthoprime ») has no break, so it set the medication column's minimum
+   (about 200 px); with the D4199 minimums the queue was 1119 px in a 1028 px box. And from 1280 to
+   1439 px the D4199 minimums alone (patient 11.5rem, refill 9rem, « Annuler la préparation » on one
+   line) made it 992 px in 868–954 px. A drug name now breaks where it must, and the D4199 minimums
+   start where they fit: 1440 px. Guarded by e2e/layout-overflow.spec.ts (`hidden-columns` on the
+   populated queue at 1440, 1366, 1280 and 1024 px). */
+.queue-table td.medication-cell {
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 1440px) {
   .patient-cell {
     min-width: 11.5rem;
   }
