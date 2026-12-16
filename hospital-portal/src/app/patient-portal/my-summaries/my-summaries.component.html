@@ -124,8 +124,8 @@
                       @for (m of s.medications; track m.name) {
                         <tr>
                           <td>{{ m.name }}</td>
-                          <td>{{ m.dosage }}</td>
-                          <td>{{ m.frequency }}</td>
+                          <td>{{ m | patientRegimen: 'dose' }}</td>
+                          <td>{{ m | patientRegimen: 'frequency' }}</td>
                         </tr>
                       }
                     </tbody>

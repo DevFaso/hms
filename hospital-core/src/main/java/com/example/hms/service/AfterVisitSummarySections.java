@@ -459,7 +459,7 @@ public class AfterVisitSummarySections {
             LocalDateTime started = rx.getSignedAt() != null ? rx.getSignedAt() : rx.getCreatedAt();
             lines.add(AfterVisitSummaryDTO.CurrentMedication.builder()
                 .name(firstNonBlank(rx.getMedicationDisplayName(), rx.getMedicationName()))
-                .dosage(trimToNull(rx.getDosage()))
+                .dosage(trimToNull(PatientDose.display(rx)))
                 .frequency(trimToNull(rx.getFrequency()))
                 .startDate(started != null ? started.toLocalDate() : null)
                 .prescriberName(staffName(rx.getSignedBy() != null ? rx.getSignedBy() : rx.getStaff()))

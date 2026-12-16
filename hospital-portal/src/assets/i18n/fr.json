@@ -17852,6 +17852,7 @@
     "CONFIRMED_ON_RECORD": "Confirmé par le laboratoire : {{group}}"
   },
   "PORTAL_ACTIVATION": {
+    "CONFIRMED": "Invitation confirmée",
     "TITLE": "Accès au portail patient",
     "HELP": "Si le SMS d’activation n’est pas arrivé, affichez le code et remettez-le au patient en main propre, ou renvoyez l’activation.",
     "SHOW": "Afficher le code d’activation",

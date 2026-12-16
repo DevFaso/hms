@@ -57,10 +57,10 @@
           <li class="rxdoc-item" [attr.data-testid]="'rx-doc-item-' + item.id">
             <p class="rxdoc-med">{{ item.medicationName }}</p>
             <dl class="rxdoc-fields">
-              @if (item.dosage) {
+              @if (item | patientRegimen: 'dose') {
                 <div>
                   <dt>{{ 'PORTAL.MEDICATIONS.DOSAGE' | translate }}</dt>
-                  <dd>{{ item.dosage }}</dd>
+                  <dd>{{ item | patientRegimen: 'dose' }}</dd>
                 </div>
               }
               @if (item.route) {
@@ -69,11 +69,11 @@
                   <dd>{{ item.route | medicationRoute }}</dd>
                 </div>
               }
-              @if (item.frequency) {
+              @if (item | patientRegimen: 'frequency') {
                 <div>
                   <dt>{{ 'PORTAL.MEDICATIONS.FREQUENCY' | translate }}</dt>
                   <dd>
-                    {{ item.frequency }}
+                    {{ item | patientRegimen: 'frequency' }}
                     @if (item.asNeeded) {
                       ·
                       {{

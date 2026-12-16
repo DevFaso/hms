@@ -18,6 +18,7 @@ export interface PortalActivationCode {
 
 /** QA D4712: what became of the latest activation SMS (the provider's delivery receipts). */
 export interface PortalActivationSmsStatus {
+  invitationConfirmed?: boolean;
   /** ACCEPTED, MESSAGE_WAITING, DELIVERED_TO_NETWORK, DELIVERY_UNCERTAIN, DELIVERED_TO_TERMINAL, DELIVERY_IMPOSSIBLE, NO_RECEIPT. */
   state: string;
   acceptedAt?: string | null;

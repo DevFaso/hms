@@ -1,5 +1,6 @@
 package com.example.hms.service.impl;
 
+import com.example.hms.service.PatientDose;
 import com.example.hms.service.recordaccess.RestrictedVisitScope;
 import com.example.hms.service.recordaccess.NeverSentRule;
 import com.example.hms.enums.RefillStatus;
@@ -295,7 +296,7 @@ public class PatientMedicationServiceImpl implements PatientMedicationService {
         return PatientMedicationResponseDTO.builder()
             .id(prescription.getId())
             .medicationName(resolveMedicationName(prescription))
-            .dosage(prescription.getDosage())
+            .dosage(PatientDose.display(prescription))
             .frequency(prescription.getFrequency())
             .route(prescription.getRoute())
             .status(status)

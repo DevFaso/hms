@@ -27,7 +27,8 @@ import {
 } from '../../services/patient-portal.service';
 import { EnumLabelPipe } from '../../shared/pipes/enum-label.pipe';
 import { DialogA11yDirective } from '../../shared/a11y/dialog-a11y.directive';
-import { localDateString } from '../../shared/date-utils';
+import { displayTimeZone } from '../../shared/hospital-clock';
+import { hospitalDateTimeInput } from '../../shared/hospital-wall-time';
 import { currentLocale } from '../../shared/i18n/app-locale';
 import { PreCheckinFormComponent } from './pre-checkin-form/pre-checkin-form.component';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
@@ -193,14 +194,13 @@ export class MyAppointmentsComponent implements OnInit {
     this.portal.getMyAppointments().subscribe({
       next: (appts) => {
         this.appointments.set(appts);
-        // QA D433: compare calendar days in the patient's own time zone.
-        // new Date('yyyy-MM-dd') is UTC midnight, which is already behind
-        // "now" on the day itself, so today's visit was listed as past.
-        const today = localDateString();
+        // Use one hospital-clock snapshot for all three lists, even across midnight.
+        const now = new Date();
+        const today = hospitalDateTimeInput(now, displayTimeZone()).slice(0, 10);
         // QA D642: "À venir" listed 30 Oct before 28 Oct — soonest first.
         this.upcoming.set(
           appts
-            .filter((a) => isUpcomingAppointment(a))
+            .filter((a) => isUpcomingAppointment(a, now))
             .sort((a, b) => visitKey(a).localeCompare(visitKey(b))),
         );
         // QA D542: a cancelled visit still ahead is listed under "Cancelled",
@@ -213,7 +213,7 @@ export class MyAppointmentsComponent implements OnInit {
         // QA D642: "past" reads newest first.
         this.past.set(
           appts
-            .filter((a) => !cancelledAhead(a) && !isUpcomingAppointment(a))
+            .filter((a) => !cancelledAhead(a) && !isUpcomingAppointment(a, now))
             .sort((a, b) => visitKey(b).localeCompare(visitKey(a))),
         );
         this.loading.set(false);
@@ -622,6 +622,6 @@ export class MyAppointmentsComponent implements OnInit {
   }
 
   get todayDate(): string {
-    return localDateString();
+    return hospitalDateTimeInput(new Date(), displayTimeZone()).slice(0, 10);
   }
 }

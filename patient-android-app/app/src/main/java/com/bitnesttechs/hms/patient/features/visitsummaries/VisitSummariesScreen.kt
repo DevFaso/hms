@@ -1,5 +1,6 @@
 package com.bitnesttechs.hms.patient.features.visitsummaries
 
+import com.bitnesttechs.hms.patient.core.models.regimen
 import com.bitnesttechs.hms.patient.core.models.DischargeDisposition
 import com.bitnesttechs.hms.patient.core.time.PatientDates
 import com.bitnesttechs.hms.patient.core.models.EncounterType
@@ -433,8 +434,7 @@ private fun MedicationsSection(meds: List<MedicationReconciliationDto>) {
                                 med.medicationName ?: stringResource(R.string.medication),
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium)
                             )
-                            val details = listOfNotNull(med.dosage, med.frequency)
-                                .joinToString(" | ")
+                            val details = med.regimen.orEmpty()
                             if (details.isNotEmpty()) {
                                 Text(
                                     details,
@@ -599,7 +599,7 @@ private fun VisitDocumentSheet(id: String, vm: VisitSummariesViewModel, dismiss:
                     items(groups) { lines ->
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             for (line in lines) {
-                                Text(listOfNotNull(line.name, line.dosage, line.frequency).joinToString(" · "))
+                                Text(listOfNotNull(line.name, line.regimen).joinToString(" · "))
                                 line.startDate?.let { Text(stringResource(R.string.visit_document_since, PatientDates.date(it))) }
                                 line.prescriberName?.let { Text(stringResource(R.string.visit_document_prescribed_by, it)) }
                             }

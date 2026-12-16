@@ -1,3 +1,4 @@
+import { PatientRegimenPipe } from '../shared/pipes/patient-regimen.pipe';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { personInitials } from '../shared/person-initials';
 import { CollectionValuesComponent } from './collection-values/collection-values.component';
@@ -199,6 +200,7 @@ export function safetyAlertsCard(
   selector: 'app-dashboard',
   standalone: true,
   imports: [
+    PatientRegimenPipe,
     DateTimePipe,
     CollectionValuesComponent,
     PortalWriteDirective,
@@ -2418,8 +2420,9 @@ export class DashboardComponent implements OnInit, OnDestroy {
   // ── Upcoming appointments for patient (computed from portal data) ────
   upcomingAppointments = computed(() => {
     // The API classifies against the hospital's clock; the next three remain sorted by date.
+    const now = new Date();
     return this.myAppointments()
-      .filter((a) => isUpcomingAppointment(a))
+      .filter((a) => isUpcomingAppointment(a, now))
       .sort((a, b) =>
         `${a.date}T${a.rawStartTime ?? ''}`.localeCompare(`${b.date}T${b.rawStartTime ?? ''}`),
       )

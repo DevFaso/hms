@@ -106,7 +106,7 @@ struct AfterVisitSummaryDTO: Codable, Identifiable {
     }
     var medications: [String]? {
         medicationReconciliation?.compactMap {
-            [$0.medicationName, $0.dosage, $0.frequency].compactMap { $0 }.joined(separator: " ")
+            [$0.medicationName, $0.regimen].compactMap { $0 }.joined(separator: " ")
         }
     }
     var status: String? {

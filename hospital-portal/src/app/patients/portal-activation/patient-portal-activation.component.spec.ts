@@ -104,6 +104,22 @@ describe('PatientPortalActivationComponent', () => {
     fixture.componentRef.setInput('patientId', 'p-2');
     fixture.detectChanges();
   };
+  it('does not offer handover before the first status response', () => {
+    const pending = new Subject<PortalActivationSmsStatus>();
+    patients.getPortalActivationSmsStatus.and.returnValue(pending);
+    fixture.componentRef.setInput('patientId', 'p-loading');
+    fixture.detectChanges();
+    expect(el().querySelector('button')).toBeNull();
+    pending.next(status({ invitationConfirmed: true }));
+    fixture.detectChanges();
+    expect(el().querySelector('button')).toBeNull();
+  });
+
+  it('hides handover and resend once confirmed, even with an undelivered SMS', () => {
+    reload(status({ invitationConfirmed: true, unconfirmed: true }));
+    expect(el().querySelector('[data-testid="portal-activation-confirmed"]')).not.toBeNull();
+    expect(el().querySelector('button, code, .portal-activation-sms')).toBeNull();
+  });
   const text = (id: string) =>
     el().querySelector(`[data-testid="${id}"]`)?.textContent?.trim() ?? null;
 
@@ -185,12 +201,12 @@ describe('PatientPortalActivationComponent', () => {
 
   it('QA D4712: a newer read cancels the one in flight, so polls never double up', fakeAsync(() => {
     const first = new Subject<PortalActivationSmsStatus | null>();
-    patients.getPortalActivationSmsStatus.and.returnValue(first);
+    patients.getPortalActivationSmsStatus.and.returnValues(of(status({ awaiting: true })), first);
     fixture = TestBed.createComponent(PatientPortalActivationComponent);
     fixture.componentRef.setInput('patientId', 'p-7');
     fixture.detectChanges();
-    tick();
-    // The re-send starts a new read while the first is still in flight.
+    tick(SMS_POLL_MS);
+    // The re-send starts a new read while a poll is still in flight.
     patients.resendPortalActivation.and.returnValue(
       of([
         { channel: 'SMS', purpose: 'ACTIVATION', outcome: 'SENT' },

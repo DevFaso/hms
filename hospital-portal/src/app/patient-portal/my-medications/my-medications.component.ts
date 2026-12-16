@@ -1,6 +1,6 @@
+import { PatientRegimenPipe } from '../../shared/pipes/patient-regimen.pipe';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { CountUnitPipe } from '../../shared/pipes/count-unit.pipe';
-import { FrequencyLabelPipe } from '../../shared/pipes/frequency-label.pipe';
 import { PortalWriteDirective } from '../portal-write.directive';
 import {
   Component,
@@ -37,9 +37,9 @@ import {
   selector: 'app-my-medications',
   standalone: true,
   imports: [
+    PatientRegimenPipe,
     DateTimePipe,
     CountUnitPipe,
-    FrequencyLabelPipe,
     PortalWriteDirective,
     ServerTimePipe,
     CommonModule,

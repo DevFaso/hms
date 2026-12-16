@@ -23,6 +23,15 @@ public record PortalActivationSmsStatusDTO(
     String recipient,
     boolean receiptsTracked,
     boolean unconfirmed,
-    boolean awaiting
+    boolean awaiting,
+    boolean invitationConfirmed
 ) {
+    public PortalActivationSmsStatusDTO(String state, LocalDateTime acceptedAt, String recipient,
+                                        boolean receiptsTracked, boolean unconfirmed, boolean awaiting) {
+        this(state, acceptedAt, recipient, receiptsTracked, unconfirmed, awaiting, false);
+    }
+
+    public PortalActivationSmsStatusDTO confirmed() {
+        return new PortalActivationSmsStatusDTO(state, acceptedAt, recipient, receiptsTracked, unconfirmed, awaiting, true);
+    }
 }

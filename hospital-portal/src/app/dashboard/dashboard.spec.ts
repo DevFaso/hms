@@ -231,24 +231,26 @@ describe('Dashboard navigation & RBAC', () => {
 
   it('upcoming card lists the next visits soonest first, today included, completed left out (D642)', () => {
     const patient = createComponent(['ROLE_PATIENT'], []);
-    const d = new Date();
-    const iso = (offset: number) => {
-      const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() + offset);
-      return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
-    };
-    const appt = (id: string, date: string, time: string, status: string) =>
-      ({ id, date, rawStartTime: time, status }) as any;
-    patient.myAppointments.set([
-      appt('later', iso(5), '09:00', 'SCHEDULED'),
-      appt('done', iso(1), '08:00', 'COMPLETED'),
-      appt('tomorrow', iso(1), '10:00', 'CONFIRMED'),
-      appt('today', iso(0), '23:30', 'SCHEDULED'),
-    ]);
-    expect(patient.upcomingAppointments().map((a: any) => a.id)).toEqual([
-      'today',
-      'tomorrow',
-      'later',
-    ]);
+    jasmine.clock().install();
+    try {
+      jasmine.clock().mockDate(new Date('2026-12-15T00:05:00Z'));
+      const appt = (id: string, date: string, time: string, status: string) =>
+        ({ id, date, rawStartTime: time, status }) as any;
+      patient.myAppointments.set([
+        appt('elapsed', '2026-12-15', '00:04', 'SCHEDULED'),
+        appt('later', '2026-12-20', '09:00', 'SCHEDULED'),
+        appt('done', '2026-12-16', '08:00', 'COMPLETED'),
+        appt('tomorrow', '2026-12-16', '10:00', 'CONFIRMED'),
+        appt('today', '2026-12-15', '23:30', 'SCHEDULED'),
+      ]);
+      expect(patient.upcomingAppointments().map((a: any) => a.id)).toEqual([
+        'today',
+        'tomorrow',
+        'later',
+      ]);
+    } finally {
+      jasmine.clock().uninstall();
+    }
   });
 
   // ── Doctor quick actions include Lab and Referrals ───────────
