@@ -22,12 +22,17 @@ public final class EpisodeOrigin {
      * hand in a unit test; both columns are NOT NULL in the database) does not exclude the visit.
      */
     public static boolean enteredByTheAdmission(Encounter visit, Admission stay) {
+        return enteredBy(visit, stay == null ? null : stay.getCreatedAt());
+    }
+
+    /** The same rule against the admission's recording time ({@code AdmissionEpisodeRow#recordedAt}). */
+    public static boolean enteredBy(Encounter visit, java.time.LocalDateTime admissionRecordedAt) {
         if (visit == null) {
             return false;
         }
-        if (stay == null || visit.getCreatedAt() == null || stay.getCreatedAt() == null) {
+        if (visit.getCreatedAt() == null || admissionRecordedAt == null) {
             return true;
         }
-        return !visit.getCreatedAt().isAfter(stay.getCreatedAt());
+        return !visit.getCreatedAt().isAfter(admissionRecordedAt);
     }
 }

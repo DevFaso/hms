@@ -12,6 +12,7 @@ import com.example.hms.model.BillingInvoice;
 import com.example.hms.model.Encounter;
 import com.example.hms.model.Treatment;
 import com.example.hms.payload.dto.AuditEventRequestDTO;
+import com.example.hms.repository.AdmissionEpisodeRow;
 import com.example.hms.repository.AdmissionRepository;
 import com.example.hms.repository.BillingInvoiceRepository;
 import com.example.hms.repository.EncounterRepository;
@@ -22,6 +23,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -132,34 +134,30 @@ public class ConsultationFeeDecision {
             return false;
         }
         UUID admissionId = visit.getAdmissionId();
-        if (admissionId == null || admissionRepository == null) {
-            // Not a stay: one consultation per visit where it took place, except that the visits one admission
-            // ended are members of its episode and share one fee with it.
-            if (admissionRepository == null || visit.getLedToAdmissionId() == null) {
-                return true;
-            }
-            lockEpisode(visit.getLedToAdmissionId());
-            Optional<EpisodeFee> carriedBy = otherMemberCarriesTheFee(visit, visit.getLedToAdmissionId(), null, true);
-            carriedBy.ifPresent(member -> auditNotRepeatedOnTheEpisode(visit, visit.getLedToAdmissionId(), member));
-            return carriedBy.isEmpty();
-        }
-        lockEpisode(admissionId);
-        Admission stay = stayOf(visit, admissionId);
-        if (stay == null) {
+        // A stay's own visit, or a visit an admission ended (V690): a member of that admission's episode. Any other
+        // visit gets its one consultation, where it took place.
+        UUID episodeId = admissionId != null ? admissionId : visit.getLedToAdmissionId();
+        if (episodeId == null || admissionRepository == null) {
             return true;
         }
-        if (plannedAdmission(stay, visit)) {
-            return false;
+        lockEpisode(episodeId);
+        Admission stay = null;
+        if (admissionId != null) {
+            stay = stayOf(visit, admissionId);
+            if (stay == null) {
+                return true;
+            }
+            if (plannedAdmission(stay, visit)) {
+                return false;
+            }
         }
-        Optional<EpisodeFee> billedOn = otherMemberCarriesTheFee(visit, admissionId, stay, true);
-        if (billedOn.isEmpty() && emergencyEpisode != null) {
-            billedOn = emergencyEpisode.billedEmergencyVisit(stay).map(id -> new EpisodeFee(id, true));
+        AdmissionEpisodeRow episode = episodeOf(visit, episodeId, stay);
+        if (episode == null) {
+            return true;
         }
-        if (billedOn.isPresent()) {
-            auditNotRepeatedOnTheEpisode(visit, admissionId, billedOn.get());
-            return false;
-        }
-        return true;
+        Optional<EpisodeFee> carriedBy = otherMemberCarriesTheFee(visit, episode, true);
+        carriedBy.ifPresent(member -> auditNotRepeatedOnTheEpisode(visit, episodeId, member));
+        return carriedBy.isEmpty();
     }
 
     /**
@@ -179,8 +177,12 @@ public class ConsultationFeeDecision {
             return;
         }
         lockEpisode(episodeId);
+        AdmissionEpisodeRow episode = episodeOf(visit, episodeId, null);
+        if (episode == null) {
+            return;
+        }
         // A repeat only of a fee already billed: the first recorded consultation billed is the episode's fee.
-        otherMemberCarriesTheFee(visit, episodeId, null, false)
+        otherMemberCarriesTheFee(visit, episode, false)
             .ifPresent(member -> auditRecordedRepeat(visit, episodeId, member.visitId()));
     }
 
@@ -211,62 +213,115 @@ public class ConsultationFeeDecision {
     }
 
     /**
-     * Owner decision 2026-12-12: THE one question of the episode, asked by every member of it (the stay's own
-     * visits, and every visit the admission ended, V675/V690): does any OTHER member already carry a live
-     * consultation line, or ({@code orWillBill}) have a consultation recorded and not billed yet (its checkout will
-     * bill it)? Lines and
-     * services are read by {@link BillingLineCategory}. Asked under the episode lock, so whichever member is checked
-     * out first carries the fee, and the others never add a default one.
-     *
-     * <p>Read inside the visit's hospital and patient, never across. A visit the admission ended counts only if it
-     * was entered no later than the admission was recorded ({@link EpisodeOrigin}); without the admission at hand
-     * (a visit's own checkout, which never loads it) the V690 link itself is that guarantee, since only the
-     * admission makes it, under the same rule.
+     * The episode's admission, as a lean row (a visit's checkout never loads the admission itself); null when it is
+     * not this visit's hospital and patient. An admission the row cannot be read for (a hand-built unit test) is
+     * still the episode of the visits linked to it, with no emergency visit found by the fallback.
      */
-    private Optional<EpisodeFee> otherMemberCarriesTheFee(Encounter visit, UUID episodeId, Admission stay,
-                                                    boolean orWillBill) {
-        if (episodeId == null || visit.getId() == null || encounterRepository == null || invoiceRepository == null
-            || visit.getHospital() == null || visit.getHospital().getId() == null
-            || visit.getPatient() == null || visit.getPatient().getId() == null) {
+    private AdmissionEpisodeRow episodeOf(Encounter visit, UUID episodeId, Admission stay) {
+        UUID visitHospital = visit.getHospital() != null ? visit.getHospital().getId() : null;
+        UUID visitPatient = visit.getPatient() != null ? visit.getPatient().getId() : null;
+        AdmissionEpisodeRow row = stay != null ? AdmissionEpisodeRow.of(stay)
+            : admissionRepository.findEpisodeRow(episodeId).orElse(null);
+        if (row == null) {
+            return visitHospital == null || visitPatient == null ? null
+                : new AdmissionEpisodeRow(episodeId, visitHospital, visitPatient, null, null, null, null);
+        }
+        if ((row.hospitalId() != null && visitHospital != null && !row.hospitalId().equals(visitHospital))
+            || (row.patientId() != null && visitPatient != null && !row.patientId().equals(visitPatient))) {
+            return null;
+        }
+        UUID hospitalId = visitHospital != null ? visitHospital : row.hospitalId();
+        UUID patientId = visitPatient != null ? visitPatient : row.patientId();
+        if (hospitalId == null || patientId == null) {
+            return null;
+        }
+        return new AdmissionEpisodeRow(row.id(), hospitalId, patientId, row.admissionType(), row.admittedAt(),
+            row.recordedAt(), row.originatingEncounterId());
+    }
+
+    /** How a visit belongs to an admission's episode. */
+    enum MemberKind {
+        /** The stay's own visit ({@code Encounter.admissionId}). */
+        STAY,
+        /** A visit the admission ended: its V675 link, or a V690 link. */
+        LINKED,
+        /** A same-day emergency visit that led to the stay, found by {@link EmergencyEpisodeConsultation}. */
+        EMERGENCY_FALLBACK
+    }
+
+    record Member(Encounter visit, MemberKind kind) { }
+
+    /**
+     * Owner decision 2026-12-12: THE one place the members of an admission's episode are assembled, whoever asks
+     * (the stay, a visit the admission ended): the stay's own visits, every visit the admission ended (V675, V690,
+     * entered no later than the admission was recorded, {@link EpisodeOrigin}), and every same-day emergency visit
+     * the emergency-episode rule finds. Read inside the episode's hospital and patient, never across. Called under
+     * the episode lock. {@code EpisodeMemberSetGuardTest} fails any other code that assembles members itself.
+     */
+    List<Member> episodeMembers(AdmissionEpisodeRow episode) {
+        java.util.Map<UUID, Member> members = new java.util.LinkedHashMap<>();
+        if (episode == null || episode.id() == null || episode.hospitalId() == null || episode.patientId() == null) {
+            return List.of();
+        }
+        UUID hospitalId = episode.hospitalId();
+        UUID patientId = episode.patientId();
+        java.util.List<Encounter> linked = new java.util.ArrayList<>();
+        java.util.List<Encounter> stayVisits = List.of();
+        if (encounterRepository != null && episode.originatingEncounterId() != null) {
+            encounterRepository.findByIdAndHospital_Id(episode.originatingEncounterId(), hospitalId)
+                .ifPresent(linked::add);
+        }
+        if (encounterRepository != null) {
+            linked.addAll(nullSafe(encounterRepository.findByLedToAdmissionIdAndHospital_Id(episode.id(),
+                hospitalId)));
+            stayVisits = nullSafe(encounterRepository.findByAdmissionIdAndHospital_Id(episode.id(), hospitalId));
+        }
+        for (Encounter visit : linked) {
+            if (visit != null && visit.getId() != null && isVisitOfThePatient(visit, patientId)
+                && EpisodeOrigin.enteredBy(visit, episode.recordedAt())) {
+                members.putIfAbsent(visit.getId(), new Member(visit, MemberKind.LINKED));
+            }
+        }
+        for (Encounter stayVisit : stayVisits) {
+            if (stayVisit != null && stayVisit.getId() != null && stayVisit.getPatient() != null
+                && patientId.equals(stayVisit.getPatient().getId())) {
+                members.putIfAbsent(stayVisit.getId(), new Member(stayVisit, MemberKind.STAY));
+            }
+        }
+        if (emergencyEpisode != null) {
+            // Read by the episode's patient and hospital already.
+            for (Encounter visit : emergencyEpisode.visitsThatLedToTheStay(episode)) {
+                members.putIfAbsent(visit.getId(), new Member(visit, MemberKind.EMERGENCY_FALLBACK));
+            }
+        }
+        return List.copyOf(members.values());
+    }
+
+    /**
+     * Owner decision 2026-12-12: THE one question of the episode, asked by every member over the same member set
+     * ({@link #episodeMembers}): does any OTHER member already carry a live consultation line, or ({@code orWillBill})
+     * have a consultation recorded and not billed yet (its checkout will bill it)? Lines and services are read by
+     * {@link BillingLineCategory}; an emergency visit found by the fallback counts as billed when it has a visit
+     * invoice (policy rule 6). Asked under the episode lock, so whichever member is checked out first carries the
+     * fee, and the others never add a default one.
+     */
+    private Optional<EpisodeFee> otherMemberCarriesTheFee(Encounter visit, AdmissionEpisodeRow episode,
+                                                          boolean orWillBill) {
+        if (visit.getId() == null) {
             return Optional.empty();
         }
-        UUID hospitalId = visit.getHospital().getId();
-        UUID patientId = visit.getPatient().getId();
-        java.util.Map<UUID, Encounter> members = new java.util.LinkedHashMap<>();
-        // The visits the admission ended (the V675 link on the admission, then every V690 link).
-        if (stay != null && stay.getOriginatingEncounterId() != null) {
-            encounterRepository.findByIdAndHospital_Id(stay.getOriginatingEncounterId(), hospitalId)
-                .filter(origin -> EpisodeOrigin.enteredByTheAdmission(origin, stay))
-                .ifPresent(origin -> members.put(origin.getId(), origin));
-        }
-        for (Encounter origin : nullSafe(encounterRepository.findByLedToAdmissionIdAndHospital_Id(episodeId,
-                hospitalId))) {
-            if (origin != null && origin.getId() != null && (stay == null
-                    || EpisodeOrigin.enteredByTheAdmission(origin, stay))) {
-                members.putIfAbsent(origin.getId(), origin);
-            }
-        }
-        java.util.Set<UUID> origins = new java.util.HashSet<>(members.keySet());
-        // The stay's own visits.
-        for (Encounter stayVisit : nullSafe(encounterRepository.findByAdmissionIdAndHospital_Id(episodeId,
-                hospitalId))) {
-            if (stayVisit != null && stayVisit.getId() != null) {
-                members.putIfAbsent(stayVisit.getId(), stayVisit);
-            }
-        }
-        for (Encounter member : members.values()) {
-            if (member.getId().equals(visit.getId()) || member.getPatient() == null
-                || !patientId.equals(member.getPatient().getId())) {
+        UUID hospitalId = episode.hospitalId();
+        for (Member member : episodeMembers(episode)) {
+            Encounter other = member.visit();
+            if (other.getId().equals(visit.getId())) {
                 continue;
             }
-            if (origins.contains(member.getId()) && !isVisitOfThePatient(member, patientId)) {
-                continue;
+            if ((invoiceRepository != null && carriesAConsultationFee(other.getId(), hospitalId))
+                || (member.kind() == MemberKind.EMERGENCY_FALLBACK && emergencyEpisode.billed(other))) {
+                return Optional.of(new EpisodeFee(other.getId(), true));
             }
-            if (carriesAConsultationFee(member.getId(), hospitalId)) {
-                return Optional.of(new EpisodeFee(member.getId(), true));
-            }
-            if (orWillBill && consultationRecordedNotYetBilled(member, hospitalId)) {
-                return Optional.of(new EpisodeFee(member.getId(), false));
+            if (orWillBill && invoiceRepository != null && consultationRecordedNotYetBilled(other, hospitalId)) {
+                return Optional.of(new EpisodeFee(other.getId(), false));
             }
         }
         return Optional.empty();

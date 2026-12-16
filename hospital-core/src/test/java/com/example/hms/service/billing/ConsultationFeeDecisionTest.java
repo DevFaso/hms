@@ -404,7 +404,29 @@ class ConsultationFeeDecisionTest {
         Admission stay = stay(AdmissionType.EMERGENCY, null);
         stay.setCreatedAt(ADMITTED);
         when(admissions.findById(stay.getId())).thenReturn(Optional.of(stay));
+        when(admissions.findEpisodeRow(stay.getId()))
+            .thenAnswer(call -> Optional.of(com.example.hms.repository.AdmissionEpisodeRow.of(stay)));
         return stay;
+    }
+
+    /**
+     * EMERGENCY_FALLBACK member: a same-day emergency visit checked out by hand before the admission, its fee billed.
+     * No V675/V690 link: the emergency-episode rule finds it ({@link EmergencyEpisodeConsultation}).
+     */
+    private Encounter emergencyVisitCheckedOutByHand(java.util.Map<UUID, List<BillingInvoice>> store) {
+        Encounter er = new Encounter();
+        er.setId(UUID.randomUUID());
+        er.setEncounterType(EncounterType.EMERGENCY);
+        er.setStatus(EncounterStatus.COMPLETED);
+        er.setEncounterDate(ADMITTED.minusHours(3));
+        er.setCheckoutTimestamp(ADMITTED.minusHours(1));
+        er.setCreatedAt(ADMITTED.minusHours(3));
+        er.setPatient(patient);
+        er.setHospital(hospital);
+        stored(er.getId(), store);
+        store.get(er.getId()).add(invoiceWith(PriceListCategory.CONSULTATION));
+        when(encounters.findByPatient_IdAndHospital_Id(patientId, hospitalId)).thenReturn(List.of(er));
+        return er;
     }
 
     /** One checkout: the visit's lines, then its draft invoice as the listener saves it. */
@@ -695,19 +717,24 @@ class ConsultationFeeDecisionTest {
                 if (stay == Member.BILLED && origin == Member.BILLED) {
                     continue;
                 }
-                for (boolean stayFirst : new boolean[] {true, false}) {
-                    cells.add(org.junit.jupiter.params.provider.Arguments.of(stay, origin, stayFirst));
+                for (boolean fallback : new boolean[] {false, true}) {
+                    if (fallback && (stay == Member.BILLED || origin == Member.BILLED)) {
+                        continue;
+                    }
+                    for (boolean stayFirst : new boolean[] {true, false}) {
+                        cells.add(org.junit.jupiter.params.provider.Arguments.of(stay, origin, fallback, stayFirst));
+                    }
                 }
             }
         }
         return cells.stream();
     }
 
-    @ParameterizedTest(name = "stay {0}, visit it ended {1}, stay first: {2}")
+    @ParameterizedTest(name = "stay {0}, visit it ended {1}, emergency visit billed by hand: {2}, stay first: {3}")
     @org.junit.jupiter.params.provider.MethodSource("episodeMatrix")
     @DisplayName("one consultation fee per admission episode, whatever each member holds and whichever is checked "
         + "out first; a recorded consultation always bills, and a repeat is audited")
-    void oneFeePerEpisode(Member stayState, Member originState, boolean stayFirst) {
+    void oneFeePerEpisode(Member stayState, Member originState, boolean fallback, boolean stayFirst) {
         decision.setEncounterTreatmentRepository(treatments);
         java.util.Map<UUID, List<BillingInvoice>> store = new java.util.HashMap<>();
         Admission stay = episode();
@@ -723,6 +750,9 @@ class ConsultationFeeDecisionTest {
         when(encounters.findByAdmissionIdAndHospital_Id(stay.getId(), hospitalId)).thenReturn(List.of(stayVisit));
         prepare(stayVisit, stayState, store);
         prepare(origin, originState, store);
+        if (fallback) {
+            emergencyVisitCheckedOutByHand(store);
+        }
 
         List<Encounter> toCheckOut = new java.util.ArrayList<>();
         for (Encounter member : stayFirst ? List.of(stayVisit, origin) : List.of(origin, stayVisit)) {
@@ -741,10 +771,11 @@ class ConsultationFeeDecisionTest {
             .filter(line -> line.getCoverageCategory() == PriceListCategory.CONSULTATION).count();
         long recorded = java.util.stream.Stream.of(stayState, originState).filter(m -> m == Member.RECORDED_UNBILLED)
             .count();
-        long billed = java.util.stream.Stream.of(stayState, originState).filter(m -> m == Member.BILLED).count();
+        long billed = java.util.stream.Stream.of(stayState, originState).filter(m -> m == Member.BILLED).count()
+            + (fallback ? 1 : 0);
         // One fee per episode. The only cells above one are those where a member's own recorded consultation meets
         // a fee already in the episode: a documented service is never dropped; its repeat is audited instead.
-        boolean anyLive = stayState != Member.CANCELLED || originState != Member.CANCELLED;
+        boolean anyLive = fallback || stayState != Member.CANCELLED || originState != Member.CANCELLED;
         long expected = anyLive ? Math.max(1, recorded + billed) : 0;
         assertThat(fees).isEqualTo(expected);
         ArgumentCaptor<AuditEventRequestDTO> rows = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
@@ -810,6 +841,39 @@ class ConsultationFeeDecisionTest {
                 store.get(member.getId()).add(cancelled);
             }
             case EMPTY -> { }
+        }
+    }
+
+    @Test
+    @DisplayName("an emergency visit checked out by hand with its fee, an empty visit the admission ended, and the "
+        + "stay: one fee, whichever is checked out first")
+    void anEmergencyVisitFoundByTheFallbackIsAMemberForEveryone() {
+        decision.setEncounterTreatmentRepository(treatments);
+        for (boolean stayFirst : new boolean[] {true, false}) {
+            java.util.Map<UUID, List<BillingInvoice>> store = new java.util.HashMap<>();
+            Admission stay = episode();
+            Encounter er = emergencyVisitCheckedOutByHand(store);
+            Encounter outpatient = episodeVisit(stay, store);
+            when(encounters.findByLedToAdmissionIdAndHospital_Id(stay.getId(), hospitalId))
+                .thenReturn(List.of(outpatient));
+            Encounter stayVisit = new Encounter();
+            stayVisit.setId(UUID.randomUUID());
+            stayVisit.setHospital(hospital);
+            stayVisit.setPatient(patient);
+            stayVisit.setAdmissionId(stay.getId());
+            stored(stayVisit.getId(), store);
+            when(treatments.findByEncounter_Id(stayVisit.getId())).thenReturn(List.of());
+            when(encounters.findByAdmissionIdAndHospital_Id(stay.getId(), hospitalId)).thenReturn(List.of(stayVisit));
+
+            for (Encounter member : stayFirst ? List.of(stayVisit, outpatient) : List.of(outpatient, stayVisit)) {
+                checkOut(member, store);
+            }
+
+            long fees = store.values().stream().flatMap(List::stream)
+                .flatMap(invoice -> invoice.getInvoiceItems().stream())
+                .filter(line -> line.getCoverageCategory() == PriceListCategory.CONSULTATION).count();
+            assertThat(fees).as(stayFirst ? "stay first" : "visit first").isEqualTo(1);
+            assertThat(store.get(er.getId())).hasSize(1);
         }
     }
 }

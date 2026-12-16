@@ -100,7 +100,8 @@ class ConsultationFeeDecisionGuardTest {
         String decision = Files.readString(MAIN.resolve("service/billing/ConsultationFeeDecision.java"),
             StandardCharsets.UTF_8);
         assertThat(decision).contains("@Component").contains("public boolean " + DECISION_CALL)
-            .contains("getOriginatingEncounterId()").contains("findByIdAndHospital_Id(");
+            // The V675 link, read through the episode's one member set (#1683).
+            .contains("originatingEncounterId()").contains("findByIdAndHospital_Id(");
         String source = Files.readString(MAIN.resolve("service/billing/ConsultationChargeSource.java"),
             StandardCharsets.UTF_8);
         assertThat(source).contains("private final ConsultationFeeDecision consultationFee;");

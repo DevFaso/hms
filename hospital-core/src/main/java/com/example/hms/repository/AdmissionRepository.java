@@ -29,6 +29,12 @@ public interface AdmissionRepository extends JpaRepository<Admission, UUID> {
     @Query(value = "SELECT CAST(id AS VARCHAR) FROM public.admissions WHERE id = :id FOR UPDATE", nativeQuery = true)
     Optional<String> lockById(@Param("id") UUID id);
 
+    /** Owner decision 2026-12-12 (#1683): the admission's episode row, without its entity graph. */
+    @Query("SELECT new com.example.hms.repository.AdmissionEpisodeRow(a.id, a.hospital.id, a.patient.id,"
+        + " a.admissionType, a.admissionDateTime, a.createdAt, a.originatingEncounterId)"
+        + " FROM Admission a WHERE a.id = :id")
+    Optional<AdmissionEpisodeRow> findEpisodeRow(@Param("id") UUID id);
+
     org.springframework.data.domain.Page<Admission> findByHospital_Id(
         UUID hospitalId, org.springframework.data.domain.Pageable pageable);
 

@@ -52,28 +52,39 @@ public class EmergencyEpisodeConsultation {
         return billedEmergencyVisit(stay).isPresent();
     }
 
-    /** The billed emergency visit that led to this stay, if there is one ({@link ConsultationFeeDecision}). */
+    /** The billed emergency visit that led to this stay, if there is one. */
     public java.util.Optional<UUID> billedEmergencyVisit(Admission stay) {
-        if (stay == null || stay.getAdmissionType() == null
-            || !AFTER_AN_EMERGENCY_VISIT.contains(stay.getAdmissionType())
-            || stay.getPatient() == null || stay.getHospital() == null || stay.getAdmissionDateTime() == null) {
+        if (stay == null) {
             return java.util.Optional.empty();
         }
-        LocalDateTime admittedAt = stay.getAdmissionDateTime();
-        // The admission time is the one the physician enters; it may be a little earlier than its recording (D760).
-        LocalDateTime recordedAt = stay.getCreatedAt() != null ? stay.getCreatedAt() : admittedAt;
-        LocalDateTime cutoff = admittedAt.isAfter(recordedAt) ? admittedAt : recordedAt;
-        UUID patientId = stay.getPatient().getId();
-        UUID hospitalId = stay.getHospital().getId();
-        // A prescription written outside a visit hangs on an anchor row: never a visit, never a consultation.
-        return encounterRepository.findByPatient_IdAndHospital_Id(patientId, hospitalId).stream()
-            .filter(visit -> !visit.isPrescriptionAnchor())
-            // Owner decision 2026-12-12: a visit entered after the admission was recorded never led to it.
-            .filter(visit -> EpisodeOrigin.enteredByTheAdmission(visit, stay))
-            .filter(visit -> ledToTheStay(visit, admittedAt, cutoff) && billed(visit))
+        return visitsThatLedToTheStay(com.example.hms.repository.AdmissionEpisodeRow.of(stay)).stream()
+            .filter(this::billed)
             .map(Encounter::getId)
-            .filter(java.util.Objects::nonNull)
             .findFirst();
+    }
+
+    /**
+     * The emergency visits that led to the stay, billed or not: members of the admission's episode found by this
+     * rule (never linked, V690). Read only by {@link ConsultationFeeDecision}'s one member set, and by
+     * {@link #billedEmergencyVisit}.
+     */
+    java.util.List<Encounter> visitsThatLedToTheStay(com.example.hms.repository.AdmissionEpisodeRow stay) {
+        if (stay == null || stay.admissionType() == null
+            || !AFTER_AN_EMERGENCY_VISIT.contains(stay.admissionType())
+            || stay.patientId() == null || stay.hospitalId() == null || stay.admittedAt() == null) {
+            return java.util.List.of();
+        }
+        LocalDateTime admittedAt = stay.admittedAt();
+        // The admission time is the one the physician enters; it may be a little earlier than its recording (D760).
+        LocalDateTime recordedAt = stay.recordedAt() != null ? stay.recordedAt() : admittedAt;
+        LocalDateTime cutoff = admittedAt.isAfter(recordedAt) ? admittedAt : recordedAt;
+        // A prescription written outside a visit hangs on an anchor row: never a visit, never a consultation.
+        return encounterRepository.findByPatient_IdAndHospital_Id(stay.patientId(), stay.hospitalId()).stream()
+            .filter(visit -> visit != null && visit.getId() != null && !visit.isPrescriptionAnchor())
+            // Owner decision 2026-12-12: a visit entered after the admission was recorded never led to it.
+            .filter(visit -> EpisodeOrigin.enteredBy(visit, stay.recordedAt()))
+            .filter(visit -> ledToTheStay(visit, admittedAt, cutoff))
+            .toList();
     }
 
     /**
@@ -94,7 +105,8 @@ public class EmergencyEpisodeConsultation {
         return day.equals(admittedAt.toLocalDate()) || day.equals(cutoff.toLocalDate());
     }
 
-    private boolean billed(Encounter visit) {
+    /** Whether the visit has a visit invoice that is not cancelled (its check-in copay alone is not one). */
+    boolean billed(Encounter visit) {
         return invoiceRepository.findByEncounter_IdAndStatusNot(visit.getId(), InvoiceStatus.CANCELLED).stream()
             .anyMatch(invoice -> !invoice.isBesideTheVisitInvoice());
     }
