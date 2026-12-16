@@ -164,6 +164,16 @@ public class PrescriptionSmsDispatchServiceImpl implements PrescriptionSmsDispat
      * including the validation refusals thrown before anything is written.
      */
     @Override
+    @Transactional(readOnly = true)
+    public boolean mayOffer(Authentication auth, UUID prescriptionId) {
+        authUtils.requireAuth(auth);
+        Prescription rx = prescriptionRepository.findById(prescriptionId)
+            .orElseThrow(() -> new ResourceNotFoundException("prescription.notFound", prescriptionId));
+        requireCallerHospital(auth, rx);
+        return privacyGate.sensitiveCheck(rx) == com.example.hms.service.pharmacy.partner.PartnerSmsSensitiveCatalogue.Trigger.NONE;
+    }
+
+    @Override
     @Transactional(noRollbackFor = PrescriptionDispatchFailedException.class)
     public PrescriptionSmsDispatchResponseDTO dispatch(Authentication auth,
                                                         UUID prescriptionId,

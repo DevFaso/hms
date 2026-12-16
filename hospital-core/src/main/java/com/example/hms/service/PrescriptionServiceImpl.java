@@ -2443,6 +2443,22 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         return changes;
     }
 
+    /** Tighten privacy without resubmitting or changing the signed clinical fields. */
+    @Override
+    @Transactional
+    public void markSmsSensitive(UUID id) {
+        Prescription rx = lockForUpdateInActingHospital(id, roleValidator.requireActiveHospitalId());
+        resolveSigningPrescriber(rx);
+        if (!isSignedOrder(rx.getStatus())) {
+            throw new BusinessException("prescription.status.notAssertable");
+        }
+        if (!rx.isSmsSensitive()) {
+            rx.setSmsSensitive(true);
+            withdrawnOrders.recallForReview(rx);
+            prescriptionRepository.save(rx);
+        }
+    }
+
     /**
      * The prescription locked for an edit (G15 rule 1), in the caller's
      * hospital. Hospital scope enforcement: the row's own hospital, as on

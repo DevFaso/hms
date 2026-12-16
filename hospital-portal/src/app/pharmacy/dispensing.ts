@@ -1,3 +1,4 @@
+import { serverDateOrInstant } from '../shared/date-utils';
 import { MedicationLabelPipe } from './catalog-label';
 import { PharmacyEyebrowComponent } from '../shared/pharmacy-eyebrow/pharmacy-eyebrow.component';
 import { HospitalOfPipe } from '../shared/hospital-names/hospital-of.pipe';
@@ -287,12 +288,28 @@ export class DispensingComponent implements OnInit, OnDestroy {
   readonly selectedLotId = signal('');
 
   /** QA r99: the witness who confirmed themselves for this fill (from the confirmation), or null. */
-  readonly confirmedWitnessId = signal<string | null>(null);
+  private readonly confirmedWitness = signal<{ witnessedBy: string; expiresAt: string } | null>(
+    null,
+  );
+
+  changeWitness(id: string | undefined): void {
+    this.form.witnessedBy = id;
+    this.confirmedWitness.set(null);
+  }
+
+  confirmWitness(value: { witnessedBy: string; expiresAt: string } | null): void {
+    if (!value || value.witnessedBy === this.form.witnessedBy) this.confirmedWitness.set(value);
+  }
 
   /** QA r99: the witness now selected is the one who confirmed; any other choice is unconfirmed. */
   dispWitnessConfirmed(): boolean {
     const named = this.form.witnessedBy;
-    return !!named && this.confirmedWitnessId() === named;
+    const confirmation = this.confirmedWitness();
+    return (
+      !!named &&
+      confirmation?.witnessedBy === named &&
+      serverDateOrInstant(confirmation.expiresAt).getTime() > Date.now()
+    );
   }
   /** QA D654: colleagues who may witness a controlled substance leaving or coming back. */
   witnessCandidates = signal<StockWitnessCandidate[]>([]);
@@ -1193,7 +1210,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
     this.form.quantityDispensed = owed;
     this.form.dispensedBy = this.auth.currentProfile()?.id ?? '';
     this.verifyAttested.set(false);
-    this.confirmedWitnessId.set(null);
+    this.confirmedWitness.set(null);
     this.cdsAlerts.set([]);
     this.deferReasonAsked.set(false);
     this.unpricedAsked.set(false);
@@ -1284,7 +1301,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
     // QA r99: named is not confirmed; the server refuses it, so the form says so first.
     if (this.lotIsControlled() && !this.dispWitnessConfirmed()) {
       const message = this.translate.instant('SUBMIT_GUARD.WITNESS_CONFIRM');
-      refuseFields(this.host.nativeElement, ['dispWitness'], ['dispWitness'], message);
+      refuseFields(this.host.nativeElement, ['dispWitnessSecret'], ['dispWitnessSecret'], message);
       this.toast.error(message);
       return true;
     }

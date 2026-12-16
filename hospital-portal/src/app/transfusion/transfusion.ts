@@ -120,6 +120,8 @@ export class TransfusionComponent implements OnInit {
   selectedRequest = signal<TransfusionRequestResponse | null>(null);
 
   units = signal<BloodUnitResponse[]>([]);
+  readonly levels = signal<import('../services/transfusion.service').BloodStockLevel[]>([]);
+  private unitRequest = 0;
   /** "Fetched for the current scope" — an empty list is a valid answer, not "not loaded yet". */
   readonly requestsLoaded = signal(false);
   readonly unitsLoaded = signal(false);
@@ -410,6 +412,10 @@ export class TransfusionComponent implements OnInit {
   stopBusy = signal(false);
 
   ngOnInit(): void {
+    if (new URLSearchParams(location.search).get('tab') === 'units') {
+      this.setTab('units');
+      return;
+    }
     this.loadRequests();
     this.openRequestHandedOver();
   }
@@ -756,6 +762,20 @@ export class TransfusionComponent implements OnInit {
   /* ── Units ── */
 
   loadUnits(): void {
+    const request = ++this.unitRequest;
+    this.levels.set([]);
+    this.transfusion
+      .stockLevels()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (levels) => {
+          if (request === this.unitRequest) this.levels.set(levels);
+        },
+        error: () => {
+          if (request === this.unitRequest)
+            this.toast.error(this.translate.instant('TRANSFUSION.LOAD_ERROR'));
+        },
+      });
     this.loading.set(true);
     const filter = this.unitStatusFilter();
     this.transfusion
@@ -766,6 +786,7 @@ export class TransfusionComponent implements OnInit {
       )
       .subscribe({
         next: (list) => {
+          if (request !== this.unitRequest) return;
           this.units.set(list ?? []);
           this.unitsLoaded.set(true);
           this.loading.set(false);

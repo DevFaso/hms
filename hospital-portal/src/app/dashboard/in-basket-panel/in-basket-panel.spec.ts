@@ -408,6 +408,7 @@ describe('InBasketPanelComponent', () => {
             referenceId: 'order-7',
           }),
           mockItem({ id: 'bb-1', referenceType: 'BLOOD_UNIT_TO_RECOVER', referenceId: 'unit-3' }),
+          mockItem({ id: 'bb-2', referenceType: 'BLOOD_STOCK_ALERT', referenceId: 'stock-1' }),
           mockItem({ id: 'lab-1' }),
         ]),
       ),
@@ -417,13 +418,17 @@ describe('InBasketPanelComponent', () => {
     fixture.detectChanges();
 
     const buttons = fixture.nativeElement.querySelectorAll('[data-testid="in-basket-open-work"]');
-    expect(buttons.length).toBe(2);
+    expect(buttons.length).toBe(3);
     (buttons[0] as HTMLButtonElement).click();
     expect(router.navigate).toHaveBeenCalledWith(['/imaging'], {
       queryParams: { order: 'order-7' },
     });
     (buttons[1] as HTMLButtonElement).click();
     expect(router.navigate).toHaveBeenCalledWith(['/transfusions'], undefined);
+    (buttons[2] as HTMLButtonElement).click();
+    expect(router.navigate).toHaveBeenCalledWith(['/transfusions'], {
+      queryParams: { tab: 'units' },
+    });
   });
 
   it('r100 (R100-1): an alert time reads in the hospital zone whatever the browser zone is', () => {

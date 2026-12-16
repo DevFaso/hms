@@ -63,7 +63,7 @@ class ControlledWitnessConfirmationTest {
         performer.setId(UUID.randomUUID());
         when(confirmations.save(any(StockWitnessConfirmation.class))).thenAnswer(call -> call.getArgument(0));
         // The bucket runs the comparison it is handed, as the real one does.
-        when(loginAttempts.checkPassword(eq(witness.getId()), any(BooleanSupplier.class))).thenAnswer(call ->
+        when(loginAttempts.checkColleaguePassword(eq(witness.getId()), any(BooleanSupplier.class))).thenAnswer(call ->
             ((BooleanSupplier) call.getArgument(1)).getAsBoolean()
                 ? LoginAttemptService.PasswordCheck.ACCEPTED : LoginAttemptService.PasswordCheck.REJECTED);
     }
@@ -105,7 +105,7 @@ class ControlledWitnessConfirmationTest {
             .satisfies(ex -> assertThat(((FieldBusinessException) ex).getField())
                 .isEqualTo(ControlledWitnessConfirmation.FIELD_SECRET));
 
-        verify(loginAttempts).checkPassword(eq(witness.getId()), any(BooleanSupplier.class));
+        verify(loginAttempts).checkColleaguePassword(eq(witness.getId()), any(BooleanSupplier.class));
         verify(confirmations, never()).save(any());
         AuditEventRequestDTO event = audited();
         assertThat(event.getStatus()).isEqualTo(AuditStatus.FAILURE);
@@ -116,7 +116,7 @@ class ControlledWitnessConfirmationTest {
     @Test
     @DisplayName("a locked witness account confirms nothing")
     void lockedRefused() {
-        when(loginAttempts.checkPassword(eq(witness.getId()), any(BooleanSupplier.class)))
+        when(loginAttempts.checkColleaguePassword(eq(witness.getId()), any(BooleanSupplier.class)))
             .thenReturn(LoginAttemptService.PasswordCheck.LOCKED);
 
         assertThatThrownBy(() -> confirmation.confirm(witness, performer, hospitalId, "s3cret"))
@@ -128,13 +128,13 @@ class ControlledWitnessConfirmationTest {
     @DisplayName("a witness with an authenticator confirms with its code, never with a password")
     void authenticatorCodeConfirms() {
         when(mfaService.isMfaEnabled(witness.getId())).thenReturn(true);
-        when(mfaService.requireStepUp(witness.getId(), "123456", ControlledWitnessConfirmation.ACTION, true))
+        when(mfaService.requireWitnessStepUp(witness.getId(), "123456", ControlledWitnessConfirmation.ACTION))
             .thenReturn(true);
 
         StockWitnessConfirmation saved = confirmation.confirm(witness, performer, hospitalId, " 123456 ");
 
         assertThat(saved.getMethod()).isEqualTo(ControlledWitnessConfirmation.METHOD_TOTP);
-        verify(loginAttempts, never()).checkPassword(any(), any());
+        verify(loginAttempts, never()).checkColleaguePassword(any(), any());
         verify(passwordEncoder, never()).matches(anyString(), anyString());
     }
 
@@ -143,7 +143,7 @@ class ControlledWitnessConfirmationTest {
     void authenticatorCodeRefused() {
         when(mfaService.isMfaEnabled(witness.getId())).thenReturn(true);
         doThrow(new MfaStepUpRefusedException(MfaStepUpRefusedException.Reason.INVALID))
-            .when(mfaService).requireStepUp(any(), anyString(), anyString(), anyBoolean());
+            .when(mfaService).requireWitnessStepUp(any(), anyString(), anyString());
 
         assertThatThrownBy(() -> confirmation.confirm(witness, performer, hospitalId, "000000"))
             .isInstanceOf(FieldBusinessException.class);
@@ -156,7 +156,7 @@ class ControlledWitnessConfirmationTest {
     void blankRefused() {
         assertThatThrownBy(() -> confirmation.confirm(witness, performer, hospitalId, "  "))
             .isInstanceOf(FieldBusinessException.class);
-        verify(loginAttempts, never()).checkPassword(any(), any());
+        verify(loginAttempts, never()).checkColleaguePassword(any(), any());
         verify(confirmations, never()).save(any());
     }
 

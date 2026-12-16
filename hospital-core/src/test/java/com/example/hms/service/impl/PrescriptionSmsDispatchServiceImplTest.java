@@ -311,6 +311,14 @@ class PrescriptionSmsDispatchServiceImplTest {
     }
 
     @Test
+    void preflightUsesTheSamePrivacyGateBeforeConsent() {
+        when(prescriptionRepository.findById(prescriptionId)).thenReturn(Optional.of(rx));
+        when(privacyGate.sensitiveCheck(rx)).thenReturn(
+            com.example.hms.service.pharmacy.partner.PartnerSmsSensitiveCatalogue.Trigger.SUBSTANCE_NAME);
+        assertThat(service.mayOffer(auth, prescriptionId)).isFalse();
+    }
+
+    @Test
     @DisplayName("K4-M3: the privacy gate runs with the request's consent before anything is written or sent")
     void dispatch_refusedByThePrivacyGate() {
         when(prescriptionRepository.findByIdForUpdate(prescriptionId)).thenReturn(Optional.of(rx));

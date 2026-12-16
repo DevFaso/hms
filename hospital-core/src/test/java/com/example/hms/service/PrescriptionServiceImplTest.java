@@ -226,6 +226,23 @@ class PrescriptionServiceImplTest {
         lenient().when(roleValidator.canCreatePrescription(user.getId(), hospitalId)).thenReturn(true);
     }
 
+    @Test
+    void prescriberCanTightenPrivacyAfterSignatureAndRecallOffersOnce() {
+        Prescription order = new Prescription();
+        order.setId(UUID.randomUUID());
+        order.setStaff(staff);
+        order.setHospital(staff.getHospital());
+        order.setStatus(com.example.hms.enums.PrescriptionStatus.SIGNED);
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(roleValidator.getCurrentUserId()).thenReturn(staff.getUser().getId());
+        when(prescriptionRepository.findByIdAndHospitalIdForUpdate(order.getId(), hospitalId))
+            .thenReturn(java.util.Optional.of(order));
+        prescriptionService.markSmsSensitive(order.getId());
+        prescriptionService.markSmsSensitive(order.getId());
+        org.assertj.core.api.Assertions.assertThat(order.isSmsSensitive()).isTrue();
+        org.mockito.Mockito.verify(withdrawnOrders).recallForReview(order);
+    }
+
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({"true,false", "true,true", "false,false", "false,true"})
     @org.junit.jupiter.api.DisplayName("QA D1314: the search box asks the query of its scope and tab, with the typed text folded")

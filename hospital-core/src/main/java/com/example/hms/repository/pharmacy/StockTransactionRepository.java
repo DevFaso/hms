@@ -165,6 +165,17 @@ public interface StockTransactionRepository extends JpaRepository<StockTransacti
     BigDecimal sumQuantityForReferenceAndItem(@Param("referenceId") UUID referenceId, @Param("itemId") UUID itemId,
                                               @Param("types") Collection<StockTransactionType> types);
 
+    /** The first subsequent conversion supplies the unit in use at the close of a historical day. */
+    @Query("""
+        SELECT t FROM StockTransaction t JOIN FETCH t.inventoryItem i
+        WHERE i.pharmacy.id = :pharmacyId AND t.createdAt >= :end
+          AND (t.transactionType = com.example.hms.enums.StockTransactionType.CONVERSION OR
+            (t.transactionType = com.example.hms.enums.StockTransactionType.ADJUSTMENT AND t.reason LIKE 'Conversion: 1 %'))
+        ORDER BY t.createdAt, t.id
+        """)
+    java.util.List<StockTransaction> findLaterConversions(@Param("pharmacyId") UUID pharmacyId,
+                                                        @Param("end") java.time.LocalDateTime end);
+
     /** QA D2673 (r65): every movement of one pharmacy in [from, to), oldest first, with its lot and item. */
     @Query("SELECT t FROM StockTransaction t JOIN FETCH t.inventoryItem i LEFT JOIN FETCH t.stockLot "
          + "WHERE i.pharmacy.id = :pharmacyId AND t.createdAt >= :from AND t.createdAt < :to ORDER BY t.createdAt")
@@ -187,8 +198,10 @@ public interface StockTransactionRepository extends JpaRepository<StockTransacti
      * witnessed each and the lot.
      */
     @Query("SELECT t FROM StockTransaction t LEFT JOIN FETCH t.performedByUser LEFT JOIN FETCH t.witnessedByUser "
-         + "LEFT JOIN FETCH t.stockLot WHERE t.inventoryItem.id IN :itemIds "
-         + "AND t.createdAt >= :from AND t.createdAt < :to ORDER BY t.createdAt ASC, t.id ASC")
+         + "LEFT JOIN FETCH t.stockLot LEFT JOIN MedicationAdministrationRecord m ON m.id = t.referenceId "
+         + "AND t.transactionType = com.example.hms.enums.StockTransactionType.ADMINISTRATION_WASTE "
+         + "WHERE t.inventoryItem.id IN :itemIds AND coalesce(m.administeredAt, t.createdAt) >= :from "
+         + "AND coalesce(m.administeredAt, t.createdAt) < :to ORDER BY coalesce(m.administeredAt, t.createdAt), t.id")
     java.util.List<StockTransaction> findRegisterRows(@Param("itemIds") Collection<UUID> itemIds,
                                                      @Param("from") LocalDateTime from,
                                                      @Param("to") LocalDateTime to,

@@ -168,7 +168,11 @@
                       <td>{{ e.occurredAt | serverTime | dateTime }}</td>
                       <td>{{ e.movementType | enumLabel: 'stockTransactionType' }}</td>
                       <td [class.qty-in]="e.quantity > 0" [class.qty-out]="e.quantity < 0">
-                        {{ signed(e.quantity) }}
+                        @if (e.movementType === 'ADMINISTRATION_WASTE') {
+                          {{ e.quantity | number }} {{ drug.unit }}
+                        } @else {
+                          {{ signed(e.quantity) }}
+                        }
                         @if (e.quarantineQuantity) {
                           <small class="quarantine-move">{{
                             'PHARMACY.REGISTER_QUARANTINE_MOVE'

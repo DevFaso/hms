@@ -258,6 +258,39 @@ class PharmacyReconciliationServiceTest {
     }
 
     @Test
+    void historicalReceiptKeepsItsOriginalUnit() {
+        movement(StockTransactionType.RECEIPT, "30", "Receipt", DAY.atTime(8, 0));
+        movement(StockTransactionType.CONVERSION, "690",
+            PackConversionMovement.reasonOf("box", 24, "tablet", "Conversion"), DAY.plusDays(1).atTime(9, 0));
+        StockTransaction later = movements.removeLast();
+        when(stockTransactionRepository.findLaterConversions(eq(pharmacy.getId()), any())).thenReturn(List.of(later));
+        assertThat(service.daily(pharmacy.getId(), DAY).getStock()).singleElement().satisfies(line -> {
+            assertThat(line.getUnit()).isEqualTo("box");
+            assertThat(line.getReceived()).isEqualByComparingTo("30");
+        });
+    }
+
+    @Test
+    void aFillBeforeTwoConversionsUsesBothFactors() {
+        Dispense early = fill("2", true, true);
+        early.setCreatedAt(DAY.atTime(8, 30));
+        movements.get(movements.size() - 1).setCreatedAt(DAY.atTime(8, 30));
+        movement(StockTransactionType.CONVERSION, "882",
+                PackConversionMovement.reasonOf("plaquette", 10, "comprimé", "Stock en plaquettes"), DAY.atTime(9, 0));
+
+        movement(StockTransactionType.CONVERSION, "980",
+                PackConversionMovement.reasonOf("comprimé", 2, "demi", "Conversion"), DAY.atTime(10, 0));
+        PharmacyReconciliationDTO day = service.daily(pharmacy.getId(), DAY);
+
+        assertThat(day.getDifferences()).isEmpty();
+        assertThat(day.getStock()).singleElement().satisfies(line -> {
+            assertThat(line.getDispensedMoved()).isEqualByComparingTo("40");
+            assertThat(line.getDispensedRecorded()).isEqualByComparingTo("40");
+            assertThat(line.getAdjusted()).isEqualByComparingTo("0");
+        });
+    }
+
+    @Test
     @DisplayName("QA R97-35: an adjustment somebody typed stays an adjustment")
     void aTypedAdjustmentStaysAnAdjustment() {
         movement(StockTransactionType.ADJUSTMENT, "900", "COUNT_CORRECTION", DAY.atTime(9, 0));

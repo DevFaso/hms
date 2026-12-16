@@ -9734,6 +9734,8 @@
     "REFILLS_ALLOWED_INVALID": "Le nombre de renouvellements est un nombre entier, de 0 à {{max}}.",
     "PRINT_ORDONNANCE": "Imprimer l’ordonnance",
     "ORDONNANCE_FAILED": "L’ordonnance n’a pas pu être imprimée. Réessayez.",
+    "SMS_UNAVAILABLE": "Envoi par SMS indisponible pour cette ordonnance. Utilisez une copie papier.",
+    "SMS_RECALL_CONFIRM": "Bloquer définitivement les SMS pour cette ordonnance et rappeler toute offre en cours auprès des pharmacies ?",
     "SMS_SENSITIVE": "Sensible : ne jamais envoyer à une pharmacie par SMS",
     "CREATED_DATE": "Date de création"
   },
@@ -15235,6 +15237,9 @@
     "PLATELET_O_TO_B": "Confirmation attendue",
     "PLATELET_O_TO_B_DETAIL": "Plaquettes de groupe O pour un receveur de groupe B. Autorisé par le protocole de cet établissement — cette transfusion n’est ni bloquée ni remise en cause. Le protocole exclut les plaquettes O pour les receveurs A et AB mais pas pour les receveurs B ; le caractère intentionnel de cette différence n’a pas encore été confirmé avec l’hématologie. À soulever lors de la prochaine revue.",
     "CANCEL_REQUEST_CONFIRM": "Annuler la demande",
+    "TESTED_GROUP": "Groupe déterminé au laboratoire",
+    "ON_HAND": "Unités disponibles",
+    "EXPIRING_SOON": "Péremption proche",
     "DECLARED_LABEL": "Groupe au dossier",
     "DECLARED_VALUE": "{{group}} (déclaré, non vérifié)",
     "DECLARED_GROUP": "Dossier : {{group}} (non vérifié)",
