@@ -56,6 +56,7 @@ class CrossHospitalFollowsPatientPostgresIT extends CrossHospitalPostgresSupport
 
         for (StaffRole role : List.of(StaffRole.DOCTOR, StaffRole.NURSE, StaffRole.PHARMACIST)) {
             Staff reader = atB.get(role);
+            long before = countRecordShares(reader.user().getId(), ALLERGY_REACH);
             JsonNode list = read(mvc.perform(get("/patients/{id}/allergies", patient.getId()).with(as(reader)))
                 .andExpect(status().isOk())
                 .andExpect(header().doesNotExist("X-Records-Withheld"))
@@ -68,10 +69,10 @@ class CrossHospitalFollowsPatientPostgresIT extends CrossHospitalPostgresSupport
             assertThat(row.path("hospitalId").asText()).as("labelled with the hospital that recorded it")
                 .isEqualTo(hospitalA.getId().toString());
             assertThat(row.path("hospitalName").asText()).isEqualTo(hospitalA.getName());
+            assertThat(recordSharesAbove(reader.user().getId(), ALLERGY_REACH, before))
+                .as("B's %s read of A's allergy is accounted as a cross-hospital read by that reader", role)
+                .isEqualTo(before + 1);
         }
-
-        assertThat(recordShares(atB.get(StaffRole.DOCTOR).user().getId(), ALLERGY_REACH))
-            .as("B's doctor's read of A's allergy is accounted as a cross-hospital read").isPositive();
     }
 
     @Test
@@ -83,7 +84,8 @@ class CrossHospitalFollowsPatientPostgresIT extends CrossHospitalPostgresSupport
         JsonNode chart = read(mvc.perform(get("/patients/{id}", patient.getId()).with(as(atB.get(StaffRole.DOCTOR))))
             .andExpect(status().isOk()).andReturn());
         assertThat(chart.path("allergies").asText()).contains("Amoxicilline");
-        assertThat(chart.path("allergiesWithheld").asBoolean()).isFalse();
+        assertThat(chart.path("allergiesWithheld").isBoolean()).as("allergiesWithheld is present").isTrue();
+        assertThat(chart.path("allergiesWithheld").booleanValue()).isFalse();
     }
 
     @Test
@@ -161,16 +163,19 @@ class CrossHospitalFollowsPatientPostgresIT extends CrossHospitalPostgresSupport
         registerAtB();
 
         for (StaffRole role : List.of(StaffRole.DOCTOR, StaffRole.NURSE, StaffRole.LAB)) {
+            UUID reader = atB.get(role).user().getId();
+            long before = countRecordShares(reader, PositiveAntibodyScreenService.REACH_DESCRIPTION);
             JsonNode statusAtB = antibodyStatusAt(atB.get(role));
             assertThat(statusAtB.path("alloImmunised").asBoolean()).as("flag as %s reads it at B", role).isTrue();
-            assertThat(statusAtB.path("identified").asBoolean()).isFalse();
-            assertThat(statusAtB.path("positiveScreenAt").isNull()).isFalse();
+            assertThat(statusAtB.path("identified").isBoolean()).as("identified is present (%s)", role).isTrue();
+            assertThat(statusAtB.path("identified").booleanValue()).isFalse();
+            assertThat(statusAtB.hasNonNull("positiveScreenAt")).as("positiveScreenAt is present (%s)", role).isTrue();
             assertThat(statusAtB.path("positiveScreenHospitalName").asText()).isEqualTo(hospitalA.getName());
             assertThat(texts(statusAtB.path("otherHospitalNames"))).containsExactly(hospitalA.getName());
+            assertThat(recordSharesAbove(reader, PositiveAntibodyScreenService.REACH_DESCRIPTION, before))
+                .as("B's %s read of A's screen is accounted as a cross-hospital read by that reader", role)
+                .isEqualTo(before + 1);
         }
-
-        assertThat(recordShares(atB.get(StaffRole.DOCTOR).user().getId(), PositiveAntibodyScreenService.REACH_DESCRIPTION))
-            .as("B's read of A's screen is accounted as a cross-hospital read").isPositive();
     }
 
     @Test
@@ -448,18 +453,20 @@ class CrossHospitalFollowsPatientPostgresIT extends CrossHospitalPostgresSupport
         return out;
     }
 
-    /** RECORD_SHARE audit rows for this patient by this reader with this description (written after the read). */
-    private long recordShares(UUID readerUserId, String description) throws InterruptedException {
-        long count = 0;
-        for (int attempt = 0; attempt < 50 && count == 0; attempt++) {
-            count = jdbc.queryForObject("""
-                SELECT count(*) FROM support.audit_event_logs
-                WHERE event_type = 'RECORD_SHARE' AND patient_id = ? AND user_id = ? AND event_description = ?
-                """, Long.class, patient.getId(), readerUserId, description);
-            if (count == 0) {
-                Thread.sleep(100);
-            }
+    /** RECORD_SHARE audit rows for this patient by this reader with this description: the count once it rises above {@code floor} (the audit row is written after the read), or as it stands after 5 s. */
+    private long recordSharesAbove(UUID readerUserId, String description, long floor) throws InterruptedException {
+        long count = countRecordShares(readerUserId, description);
+        for (int attempt = 0; attempt < 50 && count <= floor; attempt++) {
+            Thread.sleep(100);
+            count = countRecordShares(readerUserId, description);
         }
         return count;
+    }
+
+    private long countRecordShares(UUID readerUserId, String description) {
+        return jdbc.queryForObject("""
+            SELECT count(*) FROM support.audit_event_logs
+            WHERE event_type = 'RECORD_SHARE' AND patient_id = ? AND user_id = ? AND event_description = ?
+            """, Long.class, patient.getId(), readerUserId, description);
     }
 }

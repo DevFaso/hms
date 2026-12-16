@@ -80,7 +80,8 @@ class CrossHospitalInsurancePostgresIT extends CrossHospitalPostgresSupport {
         assertThat(insurance.path("verifiedAt").isNull() || insurance.path("verifiedAt").isMissingNode()).isTrue();
         assertThat(insurance.path("verifiedBy").isNull() || insurance.path("verifiedBy").isMissingNode()).isTrue();
         assertThat(insurance.path("insuranceId").isNull() || insurance.path("insuranceId").isMissingNode()).isTrue();
-        assertThat(insurance.path("hasActiveCoverage").asBoolean()).isFalse();
+        assertThat(insurance.path("hasActiveCoverage").isBoolean()).as("hasActiveCoverage is present").isTrue();
+        assertThat(insurance.path("hasActiveCoverage").booleanValue()).isFalse();
 
         mvc.perform(get("/patient-insurances/" + atAId).with(as(atB.get(StaffRole.RECEPTIONIST))))
             .andExpect(status().isNotFound());

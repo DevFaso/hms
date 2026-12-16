@@ -80,6 +80,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
 import static org.junit.jupiter.api.Assumptions.abort;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -110,9 +111,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * </ul>
  *
  * <p>A row that answers otherwise is a bug, listed with its reason in {@link #KNOWN_LEAKS} (2xx with A's id
- * that differs from the unknown id's answer, or A's rows in a list), {@link #KNOWN_UNGATED} (2xx identical to
- * the unknown id's: no gate on the id, nothing of A's shown), {@link #KNOWN_ORACLES} (a refusal that differs
- * from the unknown id's) or {@link #KNOWN_DEVIATIONS} (any other answer, including a 5xx or a thrown request).
+ * that carries something and differs from the unknown id's answer, or A's rows in a list), {@link #KNOWN_UNGATED} (2xx identical to
+ * the unknown id's: no gate on the id, nothing of A's shown), {@link #KNOWN_ORACLES} (a refusal, or an empty
+ * 2xx, that differs from the unknown id's) or {@link #KNOWN_DEVIATIONS} (any other answer, including a 5xx or a thrown request).
  * An ungated row that starts showing A's data becomes a LEAK and fails. Those rows are reported as aborted with their {@code bug:} text and still assert: a
  * listed row that now behaves fails until it is removed from its list, and a new deviation fails.
  */
@@ -300,7 +301,7 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
             "GET /availability/check?staffId= answers 200 true for A's staff row and false for an unknown id, so "
                 + "B reads which staff ids exist at A and when they are free; it should answer an id outside the "
                 + "acting hospital as it answers an unknown id");
-        known(KNOWN_LEAKS, "GET /hospitals/organization/{organizationId}",
+        known(KNOWN_ORACLES, "GET /hospitals/organization/{organizationId}",
             "GET /hospitals/organization/{organizationId} answers 200 [] for A's organisation but 404 for an "
                 + "unknown id, so B learns which organisation ids exist; it should answer the unknown id's 404",
             StaffRole.DOCTOR, StaffRole.NURSE, StaffRole.ADMIN);
@@ -633,9 +634,9 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
 
     // ── the judgement ─────────────────────────────────────────────────────
 
-    private enum Verdict { OK, LEAK, UNGATED, ORACLE, DEVIATION }
+    enum Verdict { OK, LEAK, UNGATED, ORACLE, DEVIATION }
 
-    private record Answer(int status, String body) {
+    record Answer(int status, String body) {
         boolean ok() {
             return status >= 200 && status < 300;
         }
@@ -659,34 +660,14 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
         String maskedA = masked(forA.body(), masks);
         String maskedUnknown = masked(forUnknown.body(), masks);
 
-        Verdict verdict;
-        String found;
-        if (forA.ok()) {
-            boolean sameAsUnknown = forUnknown.status() == forA.status() && maskedA.equals(maskedUnknown);
-            if (queryParam != null && sameAsUnknown) {
-                verdict = Verdict.OK;
-                found = "";
-            } else if (sameAsUnknown) {
-                // No gate on the id, but nothing of A's in the answer. Kept apart from LEAK so a known
-                // ungated row that starts returning A's data fails instead of staying an expected abort.
-                verdict = Verdict.UNGATED;
-                found = "answers " + forA.excerpt() + " (the same as an unknown id: no data, but no refusal either)";
-            } else {
-                verdict = Verdict.LEAK;
-                found = "answers " + forA.excerpt() + " (an unknown id gets " + forUnknown.excerpt() + ")";
-            }
-        } else if (forA.status() == 403 || forA.status() == 404) {
-            if (forUnknown.status() == forA.status() && maskedA.equals(maskedUnknown)) {
-                verdict = Verdict.OK;
-                found = "";
-            } else {
-                verdict = Verdict.ORACLE;
-                found = "A's id gets " + forA.excerpt() + " but an unknown id gets " + forUnknown.excerpt();
-            }
-        } else {
-            verdict = Verdict.DEVIATION;
-            found = "A's id gets " + forA.excerpt() + "; an unknown id gets " + forUnknown.excerpt();
-        }
+        Verdict verdict = verdictOf(forA, forUnknown, maskedA, maskedUnknown, queryParam != null);
+        String found = switch (verdict) {
+            case OK -> "";
+            case UNGATED -> "answers " + forA.excerpt() + " (the same as an unknown id: no data, but no refusal either)";
+            case LEAK -> "answers " + forA.excerpt() + " (an unknown id gets " + forUnknown.excerpt() + ")";
+            case ORACLE -> "A's id gets " + forA.excerpt() + " but an unknown id gets " + forUnknown.excerpt();
+            case DEVIATION -> "A's id gets " + forA.excerpt() + "; an unknown id gets " + forUnknown.excerpt();
+        };
         if (queryParam == null && verdict == Verdict.OK) {
             // How many refusals are of a row A's own staff of the same role can reach (not a lookup miss).
             Answer atHome = send(endpoint, atA.get(role), null, sideValues, kind -> ownedByA.get(kind));
@@ -694,6 +675,65 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
         }
         TALLY.merge(verdict.name(), 1, Integer::sum);
         settle(row, verdict, found);
+    }
+
+    /**
+     * The verdict on one row. A 2xx for A's id is UNGATED when it is the unknown id's answer exactly, an ORACLE
+     * when it differs but carries nothing (an empty list or page: it only tells A's id exists), and a LEAK when
+     * it carries something. Keeping the empty and the populated answers apart is what makes a known empty row
+     * that starts carrying A's records fail, instead of staying an expected abort under the same verdict.
+     */
+    Verdict verdictOf(Answer forA, Answer forUnknown, String maskedA, String maskedUnknown, boolean queryRow) {
+        boolean sameAsUnknown = forUnknown.status() == forA.status() && maskedA.equals(maskedUnknown);
+        if (forA.ok()) {
+            if (sameAsUnknown) {
+                return queryRow ? Verdict.OK : Verdict.UNGATED;
+            }
+            return carriesNothing(forA.body()) ? Verdict.ORACLE : Verdict.LEAK;
+        }
+        if (forA.status() == 403 || forA.status() == 404) {
+            return sameAsUnknown ? Verdict.OK : Verdict.ORACLE;
+        }
+        return Verdict.DEVIATION;
+    }
+
+    /** An empty body, an empty JSON array or object, or a page whose content is empty. */
+    boolean carriesNothing(String body) {
+        String text = body == null ? "" : body.strip();
+        if (text.isEmpty()) {
+            return true;
+        }
+        try {
+            tools.jackson.databind.JsonNode node = json.readTree(text);
+            if (node.isArray() || node.isObject() && !node.has("content")) {
+                return node.isEmpty();
+            }
+            return node.isObject() && node.path("content").isArray() && node.path("content").isEmpty();
+        } catch (RuntimeException notJson) {
+            return false;
+        }
+    }
+
+    @Test
+    @DisplayName("the verdict: a known empty 2xx row that starts carrying A's records fails instead of aborting")
+    void aPopulatedAnswerOnAKnownEmptyRowFails() {
+        Answer unknown = new Answer(404, "{\"message\":\"introuvable\"}");
+        Answer empty = new Answer(200, "[]");
+        Answer populated = new Answer(200, "[{\"id\":\"<id>\",\"name\":\"Hospital A\"}]");
+        assertThat(verdictOf(empty, unknown, "[]", unknown.body(), false)).isEqualTo(Verdict.ORACLE);
+        assertThat(verdictOf(new Answer(200, "{\"content\":[],\"totalElements\":0}"), unknown,
+            "{}", unknown.body(), false)).isEqualTo(Verdict.ORACLE);
+        assertThat(verdictOf(populated, unknown, populated.body(), unknown.body(), false)).isEqualTo(Verdict.LEAK);
+        assertThat(verdictOf(empty, new Answer(200, "[]"), "[]", "[]", false)).isEqualTo(Verdict.UNGATED);
+        assertThat(verdictOf(populated, empty, populated.body(), "[]", false)).isEqualTo(Verdict.LEAK);
+
+        String knownEmptyRow = KNOWN_ORACLES.keySet().stream()
+            .filter(row -> row.startsWith("GET /hospitals/organization/{organizationId} as ")).findFirst().orElseThrow();
+        assertThatThrownBy(() -> settle(knownEmptyRow, Verdict.LEAK, "answers " + populated.excerpt()))
+            .isInstanceOf(AssertionError.class).hasMessageContaining("FIXED-OR-CHANGED");
+        String knownUngatedRow = KNOWN_UNGATED.keySet().iterator().next();
+        assertThatThrownBy(() -> settle(knownUngatedRow, Verdict.LEAK, "answers " + populated.excerpt()))
+            .isInstanceOf(AssertionError.class).hasMessageContaining("FIXED-OR-CHANGED");
     }
 
     private void sweep(String row, Endpoint endpoint, StaffRole role) {
