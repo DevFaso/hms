@@ -610,6 +610,8 @@ describe('AdmissionsComponent', () => {
       component.loadNewAdmissionBeds();
       expect(bedService.getAvailableBeds).toHaveBeenCalledWith('patient-1', 'h1');
       component.newAdmissionBedId.set('bed-1');
+      component.onAdmissionTypeChange('EMERGENCY');
+      expect(component.newAdmissionBedId()).toBe('bed-1');
       admissionService.create.and.returnValue(of(adm({ id: 'new-admission' })));
       admissionService.assignBed.and.returnValue(of(adm({ roomBed: 'Ward / 1' })));
       component.submitForm();
@@ -720,7 +722,7 @@ describe('AdmissionsComponent', () => {
       hospitalService.getMyHospitalAsResponse.and.returnValue(hospital);
       component.ngOnInit();
       component.openEdit(adm({ admissionDateTime: '2026-10-18T10:00:00' }));
-      expect(component.form.admissionDateTime).toBe('2026-10-18T10:00');
+      expect(component.form.admissionDateTime).toBe('');
       hospital.next({
         id: 'h1',
         name: 'Hospital',

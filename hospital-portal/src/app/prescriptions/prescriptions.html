@@ -137,7 +137,12 @@
     </div>
   }
   @if (signedDoseReview(); as review) {
-    <section class="detail-notes" role="status" aria-live="polite" data-testid="signed-dose-review">
+    <section
+      class="detail-notes signed-review"
+      role="status"
+      aria-live="polite"
+      data-testid="signed-dose-review"
+    >
       <h2>{{ 'PRESCRIPTIONS.DOSE_REVIEW.SIGN_RECORDED' | translate }}</h2>
       @if (review.patientName) {
         <p>
@@ -168,8 +173,10 @@
           {{ review.reason }}
         </p>
       }
-      <p>{{ 'PRESCRIPTIONS.DOSE_REVIEW.SIGN_ORIGINAL_WARNING' | translate }}</p>
-      <app-cds-card-list [cards]="review.cards" />
+      @if (review.cards.length) {
+        <p>{{ 'PRESCRIPTIONS.DOSE_REVIEW.SIGN_ORIGINAL_WARNING' | translate }}</p>
+        <app-cds-card-list [cards]="review.cards" />
+      }
     </section>
   }
   <!-- QA D1412: a move of the pager keeps the rows and the button in place until the page lands. -->
@@ -312,7 +319,7 @@
                       <button
                         class="action-link sign-link"
                         (click)="signPrescription(p)"
-                        [disabled]="signingId() === p.id"
+                        [disabled]="!!signingId()"
                         [title]="'PRESCRIPTIONS.SIGN' | translate"
                         [attr.aria-label]="'PRESCRIPTIONS.SIGN' | translate"
                         [attr.data-testid]="'rx-sign-' + p.id"
@@ -324,7 +331,7 @@
                       <button
                         class="action-link sign-link"
                         (click)="signUrgently(p)"
-                        [disabled]="signingId() === p.id"
+                        [disabled]="!!signingId()"
                         [title]="'PRESCRIPTIONS.SIGN_EXCEPTION.URGENT' | translate"
                         [attr.aria-label]="'PRESCRIPTIONS.SIGN_EXCEPTION.URGENT' | translate"
                         [attr.data-testid]="'rx-sign-urgent-' + p.id"
@@ -336,7 +343,7 @@
                       <button
                         class="action-link sign-link"
                         (click)="cosignPrescription(p)"
-                        [disabled]="signingId() === p.id"
+                        [disabled]="!!signingId()"
                         [title]="'PRESCRIPTIONS.COSIGN' | translate"
                         [attr.aria-label]="'PRESCRIPTIONS.COSIGN' | translate"
                         [attr.data-testid]="'rx-cosign-' + p.id"
@@ -587,7 +594,8 @@
             rx.controlledSubstance ||
             rx.requiresPharmacistVerification ||
             rx.overrideReason ||
-            rx.pediatricDoseReviewRequired
+            rx.pediatricDoseReviewRequired ||
+            rx.pediatricDoseReviewedAt
           ) {
             <div class="detail-notes" data-testid="rx-evidence">
               @if (rx.signedAt) {
@@ -672,7 +680,7 @@
                 </div>
               }
               <!-- QA D1096: the paediatric dose review, due or recorded. -->
-              @if (rx.pediatricDoseReviewRequired) {
+              @if (rx.pediatricDoseReviewRequired || rx.pediatricDoseReviewedAt) {
                 <div class="detail-field" data-testid="rx-dose-review-state">
                   <span class="field-label">{{
                     'PRESCRIPTIONS.DOSE_REVIEW.STATE' | translate
