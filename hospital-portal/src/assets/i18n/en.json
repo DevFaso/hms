@@ -9735,7 +9735,7 @@
     "PRINT_ORDONNANCE": "Print the prescription",
     "ORDONNANCE_FAILED": "The prescription could not be printed. Try again.",
     "SMS_UNAVAILABLE": "SMS is unavailable for this prescription. Use a paper copy.",
-    "SMS_RECALL_CONFIRM": "Permanently block SMS for this prescription and recall any open pharmacy offer?",
+    "SMS_RECALL_CONFIRM": "Permanently block new SMS offers to partner pharmacies for this prescription and recall any open offers? Patients may still receive dispensing notifications.",
     "SMS_SENSITIVE": "Sensitive: never send to a pharmacy by SMS",
     "CREATED_DATE": "Created on"
   },

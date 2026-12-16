@@ -283,7 +283,7 @@ class GuardDriftRatchetTest {
         listed.put("PrescriptionController.allergyReview", PRESCRIPTIONCONTROLLER_REASON);
         listed.put("PrescriptionController.cosign", PRESCRIPTIONCONTROLLER_REASON);
         listed.put("PrescriptionController.markSmsSensitive",
-            "The signing prescriber restricts sharing of their signed order (resolveSigningPrescriber), as for signing");
+            "Only the recorded prescriber or signer may restrict sharing of a signed order");
         listed.put("PrescriptionController.pediatricDoseReview",
             "QA D1096: the paediatric dose review the decision support asks of 'a pharmacist or physician'; a nurse does not judge a dose");
         listed.put("PrescriptionController.ordonnance",

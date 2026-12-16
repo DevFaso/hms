@@ -226,6 +226,41 @@ class PrescriptionServiceImplTest {
         lenient().when(roleValidator.canCreatePrescription(user.getId(), hospitalId)).thenReturn(true);
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void onlyTheActualSignerMayActForAnotherDrafter(boolean actualSigner) {
+        Staff signer = new Staff();
+        signer.setUser(new User());
+        signer.getUser().setId(UUID.randomUUID());
+        signer.setHospital(staff.getHospital());
+        Prescription order = new Prescription();
+        order.setId(UUID.randomUUID());
+        order.setStaff(staff);
+        order.setSignedBy(signer);
+        order.setHospital(staff.getHospital());
+        order.setStatus(com.example.hms.enums.PrescriptionStatus.SIGNED);
+        UUID caller = actualSigner ? signer.getUser().getId() : UUID.randomUUID();
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(roleValidator.getCurrentUserId()).thenReturn(caller);
+        when(prescriptionRepository.findByIdAndHospitalIdForUpdate(order.getId(), hospitalId))
+            .thenReturn(java.util.Optional.of(order));
+        org.mockito.Mockito.lenient().when(roleValidator.draftsForPhysicianSignature(staff.getUser().getId(), hospitalId)).thenReturn(true);
+        org.mockito.Mockito.lenient().when(roleValidator.isSigningPhysician(caller, hospitalId)).thenReturn(true);
+        org.mockito.Mockito.lenient().when(staffRepository.findByUserIdAndHospitalId(caller, hospitalId))
+            .thenReturn(java.util.Optional.of(new Staff()));
+        if (actualSigner) {
+            prescriptionService.markSmsSensitive(order.getId());
+            org.assertj.core.api.Assertions.assertThat(order.isSmsSensitive()).isTrue();
+            org.mockito.Mockito.verify(withdrawnOrders).recallForReview(order);
+        } else {
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> prescriptionService.markSmsSensitive(order.getId()))
+                .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
+            org.assertj.core.api.Assertions.assertThat(order.isSmsSensitive()).isFalse();
+            org.mockito.Mockito.verifyNoInteractions(withdrawnOrders);
+            org.mockito.Mockito.verify(prescriptionRepository, org.mockito.Mockito.never()).save(order);
+        }
+    }
+
     @Test
     void prescriberCanTightenPrivacyAfterSignatureAndRecallOffersOnce() {
         Prescription order = new Prescription();

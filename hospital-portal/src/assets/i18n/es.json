@@ -9735,7 +9735,7 @@
     "PRINT_ORDONNANCE": "Imprimir la receta",
     "ORDONNANCE_FAILED": "No se pudo imprimir la receta. Inténtelo de nuevo.",
     "SMS_UNAVAILABLE": "El envío por SMS no está disponible para esta receta. Utilice una copia en papel.",
-    "SMS_RECALL_CONFIRM": "¿Bloquear definitivamente los SMS para esta receta y retirar las ofertas en curso a las farmacias?",
+    "SMS_RECALL_CONFIRM": "¿Bloquear definitivamente las nuevas ofertas por SMS a farmacias asociadas para esta receta y retirar las ofertas en curso? El paciente podrá seguir recibiendo avisos de dispensación.",
     "SMS_SENSITIVE": "Sensible: no enviar nunca a una farmacia por SMS",
     "CREATED_DATE": "Fecha de creación"
   },

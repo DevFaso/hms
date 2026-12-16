@@ -2448,7 +2448,11 @@ public class PrescriptionServiceImpl implements PrescriptionService {
     @Transactional
     public void markSmsSensitive(UUID id) {
         Prescription rx = lockForUpdateInActingHospital(id, roleValidator.requireActiveHospitalId());
-        resolveSigningPrescriber(rx);
+        UUID callerId = roleValidator.getCurrentUserId();
+        if (!isPrescriptionActor(callerId, rx.getStaff()) && !isPrescriptionActor(callerId, rx.getSignedBy())) {
+            throw new com.example.hms.exception.ClientSafeAccessDeniedException(
+                com.example.hms.utility.MessageUtil.resolveOrRaw("prescription.sign.prescriberOnly"));
+        }
         if (!isSignedOrder(rx.getStatus())) {
             throw new BusinessException("prescription.status.notAssertable");
         }
@@ -2457,6 +2461,10 @@ public class PrescriptionServiceImpl implements PrescriptionService {
             withdrawnOrders.recallForReview(rx);
             prescriptionRepository.save(rx);
         }
+    }
+
+    private static boolean isPrescriptionActor(UUID callerId, Staff actor) {
+        return callerId != null && actor != null && actor.getUser() != null && callerId.equals(actor.getUser().getId());
     }
 
     /**

@@ -618,9 +618,12 @@ td:has(> .action-group) {
 }
 .action-group {
   flex-direction: row;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   width: max-content;
-  max-width: none;
+  // Keep the status column visible beside the sticky actions at compact desktop widths.
+  max-width: clamp(7.5rem, 25vw - 9rem, 16rem);
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .action-group .action-link {
   flex: 0 0 32px;
