@@ -1,6 +1,11 @@
 package com.example.hms.mapper;
 
 import com.example.hms.model.AuditEventLog;
+import com.example.hms.payload.dto.AuditEventLogResponseDTO;
+import com.example.hms.repository.EncounterRepository;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.data.domain.PageImpl;
 import com.example.hms.model.Role;
 import com.example.hms.model.User;
 import com.example.hms.model.UserRole;
@@ -13,6 +18,10 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.when;
 
 /**
  * The admin audit surface ({@code /audit-logs}, super-admin audit search)
@@ -32,21 +41,35 @@ class AuditEventLogMapperRoleTest {
 
     @Test
     void legacyFeeCodesRequireTheOriginalHospitalAndPatient() {
-        var hospital = java.util.UUID.randomUUID();
-        var patient = java.util.UUID.randomUUID();
-        var visit = java.util.UUID.randomUUID();
-        var event = AuditEventLog.builder().eventType(com.example.hms.enums.AuditEventType.ENCOUNTER_UPDATE)
+        var hospital = UUID.randomUUID();
+        var patient = UUID.randomUUID();
+        var visit = UUID.randomUUID();
+        var otherHospital = UUID.randomUUID();
+        var otherPatient = UUID.randomUUID();
+        var rows = List.of(legacyFee(visit, hospital, patient), legacyFee(visit, otherHospital, patient),
+            legacyFee(visit, hospital, otherPatient), legacyFee(visit, null, patient));
+        var code = mock(EncounterRepository.AuditVisitCode.class);
+        when(code.getVisitId()).thenReturn(visit);
+        when(code.getHospitalId()).thenReturn(hospital);
+        when(code.getPatientId()).thenReturn(patient);
+        when(code.getCode()).thenReturn("ENC-20261216-ABC123");
+        when(encounters.auditVisitCodes(any(), any(), any())).thenReturn(List.of(code));
+
+        String prefix = "Consultation fee not repeated: already billed on visit ";
+        assertThat(mapper.toDtosLite(rows)).extracting(AuditEventLogResponseDTO::getEventDescription)
+            .containsExactly(prefix + "ENC-20261216-ABC123", prefix + "—", prefix + "—", prefix + "—");
+        verify(encounters).auditVisitCodes(any(), any(), any());
+        assertThat(mapper.toPage(new PageImpl<>(rows)).getContent()).extracting(AuditEventLogResponseDTO::getEventDescription)
+            .containsExactly(prefix + "ENC-20261216-ABC123", prefix + "—", prefix + "—", prefix + "—");
+        verify(encounters, times(2)).auditVisitCodes(any(), any(), any());
+    }
+
+    private static AuditEventLog legacyFee(UUID visit, UUID hospital, UUID patient) {
+        return AuditEventLog.builder().eventType(com.example.hms.enums.AuditEventType.ENCOUNTER_UPDATE)
             .displayEventType(com.example.hms.enums.AuditEventType.CONSULTATION_FEE_NOT_REPEATED)
-            .eventDescription("Consultation fee not repeated on admission " + java.util.UUID.randomUUID()
+            .eventDescription("Consultation fee not repeated on admission " + UUID.randomUUID()
                 + ": already billed on visit " + visit)
             .hospitalId(hospital).patientId(patient).build();
-        org.mockito.Mockito.when(encounters.auditVisitCode(visit, hospital, patient))
-            .thenReturn(java.util.Optional.of("ENC-20261216-ABC123"));
-        assertThat(mapper.toDto(event).getEventDescription())
-            .isEqualTo("Consultation fee not repeated: already billed on visit ENC-20261216-ABC123");
-        event.setHospitalId(java.util.UUID.randomUUID());
-        assertThat(mapper.toDto(event).getEventDescription())
-            .isEqualTo("Consultation fee not repeated: already billed on visit —");
     }
 
     @ParameterizedTest(name = "stored \"{0}\" -> {1}")

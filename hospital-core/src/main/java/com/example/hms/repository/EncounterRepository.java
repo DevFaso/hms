@@ -121,8 +121,20 @@ public interface EncounterRepository
         UUID hospitalId, UUID patientId, UUID appointmentId, LocalDateTime encounterDate
     );
 
-    @Query("select e.code from Encounter e where e.id = :id and e.hospital.id = :hospital and e.patient.id = :patient")
-    Optional<String> auditVisitCode(@Param("id") UUID id, @Param("hospital") UUID hospital, @Param("patient") UUID patient);
+    interface AuditVisitCode {
+        UUID getVisitId();
+        UUID getHospitalId();
+        UUID getPatientId();
+        String getCode();
+    }
+
+    @Query("""
+        select e.id as visitId, e.hospital.id as hospitalId, e.patient.id as patientId, e.code as code
+        from Encounter e where e.id in :visits and e.hospital.id in :hospitals and e.patient.id in :patients
+        """)
+    List<AuditVisitCode> auditVisitCodes(@Param("visits") Collection<UUID> visits,
+                                        @Param("hospitals") Collection<UUID> hospitals,
+                                        @Param("patients") Collection<UUID> patients);
 
     Optional<Encounter> findByIdAndHospital_Id(@org.springframework.lang.NonNull UUID id, UUID hospitalId);
 
