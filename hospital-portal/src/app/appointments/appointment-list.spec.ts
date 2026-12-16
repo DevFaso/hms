@@ -353,6 +353,28 @@ describe('AppointmentListComponent — QA D1322 (round 29): the search asks the 
     expect(component.filtered().length).toBeGreaterThan(0);
   });
 
+  it("review of #1687: a completed search's server matches never show under the next term, even within its debounce", fakeAsync(() => {
+    list.and.callFake((filters?: { search?: string }) =>
+      of(
+        filters?.search === 'alpha'
+          ? [appt('s1', 'Patient Alpha Server')]
+          : filters?.search
+            ? []
+            : [appt('a1', 'Patient One'), appt('a2', 'Patient Two')],
+      ),
+    );
+    component.loadAppointments();
+    component.onSearchChange('alpha');
+    tick(350);
+    expect(component.filtered().map((r) => r.id)).toContain('s1');
+    // B typed, and a status chosen before B's debounce ends.
+    component.onSearchChange('beta');
+    component.setStatus('');
+    expect(component.filtered().map((r) => r.id)).not.toContain('s1');
+    tick(350);
+    expect(component.filtered().map((r) => r.id)).not.toContain('s1');
+  }));
+
   it('review of #1687: a status chosen while a date is refused is not taken, by pill or select', async () => {
     component.showFilters.set(true);
     fixture.detectChanges();

@@ -35,6 +35,7 @@ test('no component field captures today when it is built: it follows LocalDaySer
 });
 
 test('the scan sees the shapes that went stale overnight and passes the fixes', () => {
+  const field = (body) => capturedDays(`class A {\n${body}\n}`).length;
   const stale = [
     '  readonly date = signal(this.clock.freshToday());',
     '  readonly maxDate = today();',
@@ -42,14 +43,21 @@ test('the scan sees the shapes that went stale overnight and passes the fixes', 
     '  selectedDate = signal<string>(localDateString());',
     '  rangeStart = shiftDay(this.clock.freshToday(), -30);',
     '  private readonly day = new Date().toISOString().slice(0, 10);',
+    // Review of #1687: the newer readers, and a capture split over lines.
+    '  readonly day = this.clock.utcToday();',
+    '  readonly min = this.clock.hospitalToday();',
+    '  readonly date = signal(\n    localDateString(),\n  );',
   ];
-  for (const line of stale) assert.equal(capturedDays(`class A {\n${line}\n}`).length, 1, line);
+  for (const body of stale) assert.equal(field(body), 1, body);
   const fixed = [
     '  readonly date = followingToday(() => this.load());',
+    '  readonly period = followingPeriod(30, () => this.load());',
     '  readonly today = inject(LocalDayService).today;',
-    '  get maxDate(): string {',
-    '    const today = localDateString();',
-    '    this.date.set(value || this.clock.today());',
+    '  get maxDate(): string {\n    return this.clock.today();\n  }',
+    '  load(): void {\n    const today = localDateString();\n  }',
+    '  pick(value: string): void {\n    this.date.set(value || this.clock.today());\n  }',
+    // Review of #1687: a computed reads the day when it is read, not when the field is built.
+    '  readonly max = computed(() => this.clock.today());',
   ];
-  for (const line of fixed) assert.deepEqual(capturedDays(`class A {\n${line}\n}`), [], line);
+  for (const body of fixed) assert.equal(field(body), 0, body);
 });

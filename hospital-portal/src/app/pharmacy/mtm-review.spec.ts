@@ -111,28 +111,39 @@ describe('MtmReviewComponent (QA D886)', () => {
     expect(component.minFollowUp).toBe('2026-01-05');
   });
 
-  it('review of #1687: a form left open past midnight stops at the new day; an edit keeps its stored day', () => {
-    // The hospital's midnight, as instants in its own zone, whatever zone the test browser runs in.
+  it("review of #1687: the open form's minimum moves at the hospital's midnight, not the browser's or UTC's; an edit keeps its stored day", () => {
+    // A hospital at UTC+9: its midnight is 15:00 UTC, when neither the UTC day nor (in a UTC test
+    // browser) the reader's day changes.
     const zone = displayTimeZone();
-    displayTimeZone.set('Africa/Abidjan');
+    const clock = TestBed.inject(LocalDayService);
     jasmine.clock().install();
-    jasmine.clock().mockDate(new Date(Date.UTC(2026, 11, 15, 23, 55)));
+    jasmine.clock().mockDate(new Date(Date.UTC(2026, 11, 15, 14, 55)));
+    displayTimeZone.set('Asia/Tokyo');
     try {
+      clock.refresh();
+      TestBed.tick();
       component.openCreate();
-      const before = component.minFollowUp;
-      expect(before).toBe('2026-12-15');
-      jasmine.clock().mockDate(new Date(Date.UTC(2026, 11, 16, 0, 5)));
-      TestBed.inject(LocalDayService).refresh();
-      expect(component.minFollowUp).toBe('2026-12-16');
+      fixture.detectChanges();
+      const input = () =>
+        (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>('#mtmFollowUp')!;
+      expect(input().getAttribute('min')).toBe('2026-12-15');
+      jasmine.clock().mockDate(new Date(Date.UTC(2026, 11, 15, 15, 5)));
+      clock.refresh();
+      fixture.detectChanges();
+      expect(clock.utcToday()).toBe('2026-12-15');
+      expect(input().getAttribute('min')).toBe('2026-12-16');
 
-      component.openEdit(review('r-draft', 'DRAFT', before));
+      component.openEdit(review('r-draft', 'DRAFT', '2026-12-15'));
+      fixture.detectChanges();
       // The stored day, now past, is still the server's to keep; nothing earlier is offered.
-      expect(component.minFollowUp).toBe(before);
+      expect(input().getAttribute('min')).toBe('2026-12-15');
       component.openEdit(review('r-draft-2', 'DRAFT', '2027-03-01'));
-      expect(component.minFollowUp).toBe('2026-12-16');
+      fixture.detectChanges();
+      expect(input().getAttribute('min')).toBe('2026-12-16');
     } finally {
       jasmine.clock().uninstall();
       displayTimeZone.set(zone);
+      TestBed.tick();
     }
   });
 

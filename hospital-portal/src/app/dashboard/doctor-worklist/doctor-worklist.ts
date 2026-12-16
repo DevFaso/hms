@@ -70,9 +70,21 @@ export class DoctorWorklistComponent implements OnInit, OnDestroy {
    * re-creates this list on a refresh; it opens on that day again, never on today over its rows.
    */
   shownDay = input<string | undefined>(undefined);
+  /** Review of #1687: the page's read of the day shown failed: said so, with a retry, never "no patients". */
+  failed = input(false);
+
+  retry(): void {
+    this.dateChanged.emit(this.dateFilter());
+  }
   patientSelected = output<string>();
   encounterStarted = output<string>();
   dateChanged = output<string>();
+  /**
+   * Review of #1687: the day moved by itself at midnight (the reader picked nothing). Told apart
+   * from a pick (dateChanged) so the page keeps following the calendar, and a list it re-creates
+   * opens on today again, not on the day it last followed.
+   */
+  dayFollowed = output<string>();
 
   private readonly clock = inject(LocalDayService);
   /** Today in the reader's calendar, live past midnight (r101 follow-up). */
@@ -84,7 +96,7 @@ export class DoctorWorklistComponent implements OnInit, OnDestroy {
   urgencyFilter = signal<string>('');
   locationFilter = signal<string>('');
   // Follow-up to #1674 (day change): the day shown follows the calendar past midnight until the reader picks one.
-  dateFilter = followingToday((day) => this.dateChanged.emit(day));
+  dateFilter = followingToday((day) => this.dayFollowed.emit(day));
 
   uniqueLocations = computed(() => [
     ...new Set(

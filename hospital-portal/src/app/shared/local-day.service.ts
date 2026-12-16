@@ -14,6 +14,7 @@ import {
 } from '@angular/core';
 
 import { localDateString } from './date-utils';
+import { displayTimeZone, hospitalDateString } from './hospital-clock';
 
 /** How often the clock is re-read while the page sits open, besides each interaction with it. */
 export const LOCAL_DAY_CHECK_MS = 60_000;
@@ -35,6 +36,7 @@ export class LocalDayService {
   private readonly zone = inject(NgZone);
   private readonly day = signal(localDateString());
   private readonly utcDay = signal(utcDateString());
+  private readonly hospitalDay = signal(hospitalDateString());
 
   /** Today (`yyyy-MM-dd`) in the reader's calendar; moves past midnight without a reload. */
   readonly today: Signal<string> = this.day.asReadonly();
@@ -45,10 +47,21 @@ export class LocalDayService {
    */
   readonly utcToday: Signal<string> = this.utcDay.asReadonly();
 
+  /**
+   * Review of #1687: today (`yyyy-MM-dd`) at the hospital, the day the server judges a date by
+   * (`HospitalCalendar.today`). Moves at the hospital's midnight, which need not be the reader's
+   * or UTC's, on the same checks as {@link today}, and when the hospital's zone is known or changes.
+   */
+  readonly hospitalToday: Signal<string> = this.hospitalDay.asReadonly();
+
   constructor() {
     const check = (): void => {
       this.refresh();
     };
+    effect(() => {
+      const hospital = hospitalDateString(new Date(), displayTimeZone());
+      untracked(() => this.hospitalDay.set(hospital));
+    });
     // Outside the zone: a minute tick must not run change detection on every page for nothing;
     // a real change of day is set inside it (see `refresh`).
     const timer = this.zone.runOutsideAngular(() => setInterval(check, LOCAL_DAY_CHECK_MS));
@@ -67,6 +80,9 @@ export class LocalDayService {
     const now = localDateString();
     const utc = utcDateString();
     if (utc !== this.utcDay()) this.zone.run(() => this.utcDay.set(utc));
+    const hospital = hospitalDateString();
+    if (hospital !== untracked(this.hospitalDay))
+      this.zone.run(() => this.hospitalDay.set(hospital));
     if (now === this.day()) return false;
     this.zone.run(() => this.day.set(now));
     return true;
@@ -115,24 +131,46 @@ export function followingToday(onNewDay?: (day: string) => void): WritableSignal
   const injector = inject(Injector);
   clock.refresh();
   const followed = clock.today;
+  // Review of #1687: whether the reader picked the day is recorded when the day is written, never
+  // inferred from the values on a later tick (a day picked ahead was taken for "following" once
+  // the calendar reached it, and moved on the next midnight). Writing today itself follows again.
+  let picked = false;
   const day = linkedSignal<string, string>({
     source: followed,
-    // A day the reader picked (one that was not the day it followed) is kept past midnight.
-    computation: (today, previous) =>
-      previous && previous.value !== previous.source ? previous.value : today,
+    computation: (today, previous) => (previous && picked ? previous.value : today),
   });
+  pickedOnWrite(
+    day,
+    (value) => value !== untracked(followed),
+    (next) => (picked = next),
+  );
   if (onNewDay) {
-    let seen = followed();
+    let seen = untracked(followed);
     effect(() => {
       const next = followed();
       if (next === seen) return;
       seen = next;
-      untracked(() => {
-        if (day() === next) whenShown(injector, () => onNewDay(next));
-      });
+      if (!picked) whenShown(injector, () => onNewDay(next));
     });
   }
   return day;
+}
+
+/**
+ * The writes of a following signal (the reader's pick, through `set` or `update`) record whether
+ * the value written is a pick (`isPick`) before it is stored.
+ */
+function pickedOnWrite<T>(
+  target: WritableSignal<T>,
+  isPick: (value: T) => boolean,
+  record: (picked: boolean) => void,
+): void {
+  const store = target.set.bind(target);
+  target.set = (value: T) => {
+    record(isPick(value));
+    store(value);
+  };
+  target.update = (fn: (value: T) => T) => target.set(fn(untracked(target)));
 }
 
 /** `iso` (`yyyy-MM-dd`) moved by `days` calendar days in the reader's calendar. */
@@ -172,21 +210,24 @@ export function followingPeriod(
     const fresh = byDefault(today);
     return period.start === fresh.start && period.end === fresh.end;
   };
+  // As for followingToday: a period the reader wrote (either end) is theirs, recorded at the write.
+  let picked = false;
   const period = linkedSignal<string, DayPeriod>({
     source: clock.today,
-    computation: (today, previous) =>
-      previous && !isDefault(previous.value, previous.source) ? previous.value : byDefault(today),
+    computation: (today, previous) => (previous && picked ? previous.value : byDefault(today)),
   });
+  pickedOnWrite(
+    period,
+    (value) => !isDefault(value, untracked(clock.today)),
+    (next) => (picked = next),
+  );
   if (onNewDay) {
-    let seen = clock.today();
+    let seen = untracked(clock.today);
     effect(() => {
       const next = clock.today();
       if (next === seen) return;
       seen = next;
-      untracked(() => {
-        const now = period();
-        if (isDefault(now, next)) whenShown(injector, () => onNewDay(now));
-      });
+      if (!picked) whenShown(injector, () => onNewDay(untracked(period)));
     });
   }
   return period;

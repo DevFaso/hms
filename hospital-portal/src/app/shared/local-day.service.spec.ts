@@ -109,6 +109,21 @@ describe('LocalDayService (r101 follow-up)', () => {
       expect(days).toEqual([]);
     });
 
+    it('review of #1687: a day picked ahead stays picked when the calendar reaches it, and past it', () => {
+      pinCalendar('2026-12-15', 23);
+      const { day, days, clock } = follow();
+      day.set('2026-12-16');
+      crossMidnight();
+      clock.refresh();
+      TestBed.tick();
+      expect(day()).toBe('2026-12-16');
+      crossMidnight();
+      clock.refresh();
+      TestBed.tick();
+      expect(day()).toBe('2026-12-16');
+      expect(days).toEqual([]);
+    });
+
     it('a reader who picked today again follows the next midnight', () => {
       pinCalendar('2026-12-15', 23);
       const { day, clock } = follow();
@@ -161,6 +176,17 @@ describe('LocalDayService (r101 follow-up)', () => {
       p.update((x) => ({ ...x, end: '2026-11-15' }));
       pastMidnight(clock);
       expect(p()).toEqual({ start: '2026-11-15', end: '2026-11-15' });
+      expect(moves).toEqual([]);
+    });
+
+    it('review of #1687: a period picked ahead stays picked when the calendar makes it the default', () => {
+      pinCalendar('2026-12-15', 23);
+      const { p, moves, clock } = period();
+      p.set({ start: '2026-11-16', end: '2026-12-16' });
+      pastMidnight(clock);
+      expect(p()).toEqual({ start: '2026-11-16', end: '2026-12-16' });
+      pastMidnight(clock);
+      expect(p()).toEqual({ start: '2026-11-16', end: '2026-12-16' });
       expect(moves).toEqual([]);
     });
 

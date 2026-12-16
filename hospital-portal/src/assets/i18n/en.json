@@ -3812,6 +3812,7 @@
     "MESSAGES": "Messages",
     "MY_CARE_TEAM": "My Care Team",
     "MY_WORKLIST": "My Worklist",
+    "WORKLIST_LOAD_FAILED": "The worklist for this day could not be loaded.",
     "NEW_APPOINTMENT": "New Appointment",
     "NEW_ENCOUNTER": "New Encounter",
     "NONE_DOCUMENTED": "None documented",

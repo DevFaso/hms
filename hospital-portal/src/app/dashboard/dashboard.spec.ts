@@ -81,6 +81,8 @@ const DASHBOARD_ROUTES = [
  * We instantiate the component with mocked auth/permissions, then
  * assert that quick-action routes and workflow tiles are correct.
  */
+import { LocalDayService } from '../shared/local-day.service';
+
 describe('Dashboard navigation & RBAC', () => {
   let currentFixture: ComponentFixture<DashboardComponent>;
   // canAccessRoute resolves against the router config, and since 2026-08-23 an
@@ -1947,6 +1949,37 @@ describe('dashboard - review queue and snapshot follow the hospital scope', () =
     expect(component.worklistItems()).toEqual([]);
     next.next([{ encounterId: 'e-today' } as DoctorWorklistItem]);
     expect(component.worklistItems().map((i) => i.encounterId)).toEqual(['e-today']);
+  });
+
+  it('review of #1687: a day the worklist followed at midnight is not a pick; a past day picked is', () => {
+    build('h1');
+    const today = TestBed.inject(LocalDayService).today();
+    component.followWorklistDay(today);
+    expect(component.worklistDay).toBeUndefined();
+    component.reloadWorklistForDate('2026-01-10');
+    expect(component.worklistDay).toBe('2026-01-10');
+    // Picking today again is following again.
+    component.reloadWorklistForDate(today);
+    expect(component.worklistDay).toBeUndefined();
+  });
+
+  it('review of #1687: a failed worklist read says so; a later read that answers clears it, an earlier failure never does', () => {
+    build('h1');
+    const earlier = new Subject<DoctorWorklistItem[]>();
+    dashboardService.getWorklist.and.returnValue(throwError(() => new Error('down')));
+    component.reloadWorklistForDate('2026-12-16');
+    expect(component.worklistFailed()).toBeTrue();
+    expect(component.worklistItems()).toEqual([]);
+    dashboardService.getWorklist.and.returnValue(earlier);
+    component.reloadWorklistForDate('2026-12-10');
+    expect(component.worklistFailed()).toBeFalse();
+    dashboardService.getWorklist.and.returnValue(
+      of([{ encounterId: 'e-1' } as DoctorWorklistItem]),
+    );
+    component.reloadWorklistForDate('2026-12-11');
+    earlier.error(new Error('late'));
+    expect(component.worklistFailed()).toBeFalse();
+    expect(component.worklistItems().map((i) => i.encounterId)).toEqual(['e-1']);
   });
 
   it('reads the queue once on load and again when the hospital changes', () => {

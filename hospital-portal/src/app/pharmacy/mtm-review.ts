@@ -21,7 +21,6 @@ import { PatientPickerComponent } from '../shared/patient-picker/patient-picker.
 import { PatientResponse } from '../services/patient.service';
 import { RoleContextService } from '../core/role-context.service';
 import { finalize } from 'rxjs';
-import { hospitalDateString } from '../shared/hospital-clock';
 import { LocalDayService } from '../shared/local-day.service';
 import { refusalReason } from '../shared/refusal-reason';
 import { InlineSubFormDirective } from '../shared/a11y/inline-sub-form.directive';
@@ -100,9 +99,8 @@ export class MtmReviewComponent implements OnInit {
    * left open past midnight no longer offers yesterday; a kept earlier day stays allowed on edit.
    */
   get minFollowUp(): string {
-    // A dependency on the shared clock: the page re-reads the bound when the day moves.
-    this.clock.today();
-    const today = hospitalDateString();
+    // The hospital's day as a signal: the bound moves at the hospital's midnight, not the reader's.
+    const today = this.clock.hospitalToday();
     return this.keptFollowUp && this.keptFollowUp < today ? this.keptFollowUp : today;
   }
 

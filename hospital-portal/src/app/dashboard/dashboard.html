@@ -1355,7 +1355,9 @@
           [shownDay]="worklistDay"
           (patientSelected)="openPatientSnapshot($event)"
           (encounterStarted)="onStartEncounter($event)"
+          [failed]="worklistFailed()"
           (dateChanged)="reloadWorklistForDate($event)"
+          (dayFollowed)="followWorklistDay($event)"
         />
 
         <!-- ── Patient Flow Board ── -->

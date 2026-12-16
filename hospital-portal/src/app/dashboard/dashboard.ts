@@ -114,6 +114,7 @@ import { MeasurePipe } from '../shared/pipes/measure.pipe';
 import { patientSearchState } from '../shared/patient-search-handoff';
 import { countLabOrdersIn, isOpenLabOrderState } from '../lab/shared/lab-order-state';
 import { hospitalClock, inHospitalZone } from '../shared/hospital-clock';
+import { LocalDayService } from '../shared/local-day.service';
 // ── Local interfaces ────────────────────────────────────────────────────────
 
 interface QuickAction {
@@ -243,6 +244,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   // ── DI ───────────────────────────────────────────────────────
   private readonly auth = inject(AuthService);
+  private readonly localDay = inject(LocalDayService);
   private readonly enumLabels = inject(EnumLabelService);
   private readonly hospitalService = inject(HospitalService);
   readonly permissions = inject(PermissionService);
@@ -3283,23 +3285,42 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Review of #1687: the day the worklist shows (unset: the server's today) and the number of the
-   * latest read. The worklist moves to the new day by itself at midnight while the doctor picks
-   * another; whichever read answers last, only the latest one asked is shown, and a refresh reads
-   * the day on screen, never today in its place.
+   * Review of #1687: the day the doctor picked for the worklist (unset: following the calendar, the
+   * server's today), the day whose rows are on screen, and the number of the latest read. The
+   * worklist moves to the new day by itself at midnight while the doctor may pick another;
+   * whichever read answers last, only the latest one asked is shown, and a refresh reads the day
+   * on screen. A day the list followed is never taken for a pick: re-created by a refresh, the list
+   * opens on today, not on the day it last followed.
    */
   worklistDay: string | undefined;
+  private worklistShown: string | undefined;
   private worklistRead = 0;
+  /** The latest worklist read failed: the list says so, with a retry, never an empty worklist. */
+  readonly worklistFailed = signal(false);
 
   reloadWorklistForDate(date: string): void {
-    // Review of #1687: another day's rows (and their actions) are never shown under this day while
-    // its read is in flight: the list empties at once.
-    if (date !== this.worklistDay) this.worklistItems.set([]);
-    this.worklistDay = date;
+    // A pick of today is following again (as the list itself counts it).
+    this.readWorklist(date, date === this.localDay.today() ? undefined : date);
+  }
+
+  followWorklistDay(date: string): void {
+    this.readWorklist(date, undefined);
+  }
+
+  private readWorklist(date: string, picked: string | undefined): void {
+    // Another day's rows (and their actions) are never shown under this day while its read is in
+    // flight: the list empties at once.
+    if (date !== this.worklistShown) this.worklistItems.set([]);
+    this.worklistShown = date;
+    this.worklistDay = picked;
+    this.worklistFailed.set(false);
     const read = ++this.worklistRead;
     this.dashboardService.getWorklist(undefined, undefined, date).subscribe({
       next: (items) => {
         if (read === this.worklistRead) this.worklistItems.set(items);
+      },
+      error: () => {
+        if (read === this.worklistRead) this.worklistFailed.set(true);
       },
     });
   }

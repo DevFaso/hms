@@ -524,6 +524,24 @@ describe('ImagingComponent', () => {
     expect(invalidDateInputs(host.querySelector('.date-filters'))).toEqual([]);
   });
 
+  it('review of #1687: a refused date corrected to another day filters once', () => {
+    const fixture = TestBed.createComponent(ImagingComponent);
+    fixture.detectChanges();
+    const cmp = fixture.componentInstance;
+    const host = fixture.nativeElement as HTMLElement;
+    const from = host.querySelector<HTMLInputElement>('#imaging-date-from')!;
+    from.value = '31/02/2026';
+    from.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.detectChanges();
+    cmp.searchTerm = 'term-b';
+    cmp.onSearch();
+    const filter = spyOn(cmp, 'applyFilter').and.callThrough();
+    from.value = '01/03/2026';
+    from.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.detectChanges();
+    expect(filter).toHaveBeenCalledTimes(1);
+  });
+
   it('review of #1687: a held search runs when the date is typed back to the day it held, with no model change', () => {
     const fixture = TestBed.createComponent(ImagingComponent);
     fixture.detectChanges();

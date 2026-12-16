@@ -230,12 +230,16 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
     // The field keeps the focus: the refused date says why, the search waits for it. The matches of
     // the term before are no longer this search's.
     this.searchHeld = this.datesRefused(false);
+    // Review of #1687: the server's matches belong to the term they were found for; on every edit
+    // they go, so a filter applied before this term's answer (a status chosen within the debounce)
+    // never takes another term's matches for this one's.
+    this.serverMatches.set(null);
     if (this.searchHeld) {
-      // Review of #1687: the rows on screen are the previous term's; none are shown under this one.
-      this.serverMatches.set(null);
+      // The rows on screen are the previous term's; none are shown under this one.
       this.filtered.set([]);
       return;
     }
+    this.applyFilter();
     this.runSearch(value);
   }
 

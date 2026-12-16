@@ -21,6 +21,7 @@ function makeItem(overrides: Partial<DoctorWorklistItem> = {}): DoctorWorklistIt
     ...overrides,
   };
 }
+import { LocalDayService } from '../../shared/local-day.service';
 
 describe('DoctorWorklistComponent', () => {
   let fixture: ComponentFixture<DoctorWorklistComponent>;
@@ -71,6 +72,38 @@ describe('DoctorWorklistComponent', () => {
   it('review of #1687: with no day given by the page, it opens on today', () => {
     fixture.detectChanges();
     expect(component.dateFilter()).toBe(component.today);
+  });
+
+  it('review of #1687: a failed read says so with a retry, never "no patients"; the retry asks for the day shown', () => {
+    const asked: string[] = [];
+    component.dateChanged.subscribe((date) => asked.push(date));
+    componentRef.setInput('failed', true);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const failed = el.querySelector('[data-testid="worklist-load-failed"]');
+    expect(failed).not.toBeNull();
+    expect(el.querySelector('.wl-empty:not([data-testid])')).toBeNull();
+    failed!.querySelector<HTMLButtonElement>('button')!.click();
+    expect(asked).toEqual([component.dateFilter()]);
+  });
+
+  it('review of #1687: the midnight move is told as followed, not as a pick', () => {
+    jasmine.clock().install();
+    try {
+      fixture.detectChanges();
+      const followed: string[] = [];
+      const picked: string[] = [];
+      component.dayFollowed.subscribe((d) => followed.push(d));
+      component.dateChanged.subscribe((d) => picked.push(d));
+      const tomorrow = crossMidnight();
+      TestBed.inject(LocalDayService).refresh();
+      // The application renders (the page is told once it shows the new day).
+      TestBed.tick();
+      expect(followed).toEqual([tomorrow]);
+      expect(picked).toEqual([]);
+    } finally {
+      jasmine.clock().uninstall();
+    }
   });
 
   it('QA R101-18: emptying the day then typing another asks for the worklist once, never without a date', async () => {

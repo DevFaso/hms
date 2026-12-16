@@ -1475,6 +1475,9 @@ export class ImagingComponent implements OnInit {
       this.filtered.set([]);
       return;
     }
+    // The range is accepted: nothing waits any more (the field's own change and the bubbling
+    // input that follows it would otherwise filter twice).
+    this.searchHeld = false;
     let list = this.orders();
     const term = this.searchTerm.toLowerCase().trim();
     if (term) {

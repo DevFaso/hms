@@ -753,10 +753,11 @@ export class DashboardService {
     if (status) params = params.set('status', status);
     if (urgency) params = params.set('urgency', urgency);
     if (date) params = params.set('date', date);
-    return this.http.get<ApiWrapper<DoctorWorklistItem[]>>('/me/worklist', { params }).pipe(
-      map((res) => res.data ?? []),
-      catchError(() => of([])),
-    );
+    // Review of #1687: a failed read is the caller's to say (the worklist shows it, with a retry);
+    // answered as an empty list it read as "no patients" on a clinical worklist.
+    return this.http
+      .get<ApiWrapper<DoctorWorklistItem[]>>('/me/worklist', { params })
+      .pipe(map((res) => res.data ?? []));
   }
 
   getPatientFlow(): Observable<Record<string, PatientFlowItem[]>> {

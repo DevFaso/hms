@@ -71,7 +71,15 @@
       </button>
     }
   </div>
-  @if (filteredItems().length === 0) {
+  @if (failed()) {
+    <div class="wl-empty" role="alert" data-testid="worklist-load-failed">
+      <span class="material-symbols-outlined" aria-hidden="true">error</span>
+      <p>{{ 'DASHBOARD.WORKLIST_LOAD_FAILED' | translate }}</p>
+      <button type="button" class="btn-secondary" (click)="retry()">
+        {{ 'COMMON.RETRY' | translate }}
+      </button>
+    </div>
+  } @else if (filteredItems().length === 0) {
     <div class="wl-empty">
       <span class="material-symbols-outlined">checklist</span>
       <p>{{ 'DASHBOARD.NO_PATIENTS_IN_VIEW' | translate }}</p>
