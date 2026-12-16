@@ -4,8 +4,13 @@ import { hospitalDateTimeInput } from '../shared/hospital-wall-time';
 
 /** The server uses the hospital clock; the fallback supports an older server. */
 export function isUpcomingAppointment(appointment: PortalAppointment, now = new Date()): boolean {
-  if (appointment.upcoming !== undefined && appointment.upcoming !== null)
-    return appointment.upcoming;
+  // An affirmative server snapshot expires at hospital midnight. A refusal stays authoritative.
+  if (appointment.upcoming === false) return false;
+  if (appointment.upcoming === true)
+    return (
+      !!appointment.date &&
+      appointment.date >= hospitalDateTimeInput(now, displayTimeZone()).slice(0, 10)
+    );
   if (!['SCHEDULED', 'CONFIRMED', 'PENDING', 'RESCHEDULED'].includes(appointment.status))
     return false;
   if (!appointment.date || !appointment.rawStartTime) return false;
