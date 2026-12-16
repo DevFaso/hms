@@ -310,6 +310,24 @@ describe('AppointmentListComponent — QA D1322 (round 29): the search asks the 
     expect(filter).toHaveBeenCalledTimes(1);
   });
 
+  it('review of #1687: a list read answering while a row date is refused shows nothing until it is fixed', async () => {
+    component.showFilters.set(true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const host = fixture.nativeElement as HTMLElement;
+    const from = host.querySelector<HTMLInputElement>('#apptDateFrom')!;
+    from.value = '31/02/2026';
+    from.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.detectChanges();
+    component.loadAppointments();
+    expect(component.filtered()).toEqual([]);
+    from.value = '';
+    from.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(component.filtered().length).toBeGreaterThan(0);
+  });
+
   it('review of #1687: a status chosen while a date is refused is not taken, by pill or select', async () => {
     component.showFilters.set(true);
     fixture.detectChanges();

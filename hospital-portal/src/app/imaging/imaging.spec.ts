@@ -18,6 +18,7 @@ import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { AuthService } from '../auth/auth.service';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
+import { invalidDateInputs } from '../shared/forms/date-submit-guard';
 
 function mockOrder(overrides: Partial<ImagingOrderResponse> = {}): ImagingOrderResponse {
   return {
@@ -474,9 +475,12 @@ describe('ImagingComponent', () => {
     fixture.detectChanges();
     const filter = spyOn(cmp, 'applyFilter').and.callThrough();
     const tab = cmp.activeTab();
+    cmp.filtered.set(cmp.orders().slice(0, 1));
     cmp.setTab('cancelled');
-    cmp.onSearch();
     expect(filter).not.toHaveBeenCalled();
+    cmp.onSearch();
+    // The search is held by the filter itself: nothing is shown with the refused range.
+    expect(cmp.filtered()).toEqual([]);
     expect(cmp.activeTab()).toBe(tab);
     expect(from.getAttribute('aria-invalid')).toBe('true');
     // The search left the focus where the reader types; the tab moved it to the date.
@@ -487,6 +491,37 @@ describe('ImagingComponent', () => {
     cmp.setTab('cancelled');
     expect(filter).toHaveBeenCalled();
     expect(cmp.activeTab()).toBe('cancelled');
+  });
+
+  it('review of #1687: while a range date is refused, no path fills the list: the other bound, a late read', () => {
+    const fixture = TestBed.createComponent(ImagingComponent);
+    fixture.detectChanges();
+    const cmp = fixture.componentInstance;
+    const host = fixture.nativeElement as HTMLElement;
+    const from = host.querySelector<HTMLInputElement>('#imaging-date-from')!;
+    const to = host.querySelector<HTMLInputElement>('#imaging-date-to')!;
+    const type = (input: HTMLInputElement, text: string) => {
+      input.value = text;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      fixture.detectChanges();
+    };
+    type(to, '31/02/2026');
+    cmp.searchTerm = 'term-b';
+    cmp.onSearch();
+    expect(cmp.filtered()).toEqual([]);
+    // The start, a day the field accepts, emits its change: the list stays empty.
+    type(from, '01/01/2020');
+    expect(cmp.dateFrom).toBe('2020-01-01');
+    expect(cmp.filtered()).toEqual([]);
+    expect(cmp.matched()).toEqual([]);
+    // A read of the orders answering now: still empty.
+    cmp.load();
+    expect(cmp.filtered()).toEqual([]);
+    // The end cleared: the range is accepted and the list fills for the held term.
+    const filter = spyOn(cmp, 'applyFilter').and.callThrough();
+    type(to, '');
+    expect(filter).toHaveBeenCalled();
+    expect(invalidDateInputs(host.querySelector('.date-filters'))).toEqual([]);
   });
 
   it('review of #1687: a held search runs when the date is typed back to the day it held, with no model change', () => {
@@ -508,9 +543,9 @@ describe('ImagingComponent', () => {
     expect(cmp.filtered().length).toBe(1);
     cmp.searchTerm = 'term-b';
     cmp.onSearch();
-    expect(filter).not.toHaveBeenCalled();
     // No order found for the earlier term (nor its actions) stays on screen under this one.
     expect(cmp.filtered()).toEqual([]);
+    filter.calls.reset();
     type('01/02/2026');
     expect(filter).toHaveBeenCalledTimes(1);
     // Nothing held any more: typing again filters only through the field's own change.

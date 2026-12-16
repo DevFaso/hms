@@ -308,6 +308,14 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
   }
 
   applyFilter(): void {
+    // Review of #1687: whoever asks (a late read of the list, a sort, a search answering), nothing
+    // is filtered with a row date the field refuses on screen: the list stays empty and the filter
+    // waits for the dates (onDateDraft). Folded away, the row holds no draft.
+    if (invalidDateInputs(this.host.nativeElement.querySelector('.filter-row')).length > 0) {
+      this.filterHeld = true;
+      this.filtered.set([]);
+      return;
+    }
     const term = this.searchTerm.toLowerCase().trim();
     const server = term ? this.serverMatches() : null;
     const serverIds = new Set((server ?? []).map((a) => a.id));

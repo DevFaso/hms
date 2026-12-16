@@ -1434,18 +1434,13 @@ export class ImagingComponent implements OnInit {
    * the focus and waits; the date says why.
    */
   onSearch(): void {
-    this.searchHeld = this.datesRefused(false);
-    if (this.searchHeld) {
-      // Review of #1687: the orders on screen were found for the previous term; none of them (nor
-      // their study actions) stay under this one. They come back once the dates are accepted.
-      this.matched.set([]);
-      this.filtered.set([]);
-      return;
-    }
+    // The refused date says why (the search keeps the focus); applyFilter then holds the search,
+    // with no order of the previous term (nor its study actions) left on screen under this one.
+    this.datesRefused(false);
     this.applyFilter();
   }
 
-  /** A search typed while a date of the range was refused: it runs once the dates are accepted. */
+  /** A filter (a search, a range change, a late read) that waited for the range's dates to be accepted. */
   private searchHeld = false;
 
   /**
@@ -1471,6 +1466,15 @@ export class ImagingComponent implements OnInit {
 
   /** r44: search (patient name, MRN, study, region, modality) and the ordered-on range. */
   applyFilter(): void {
+    // Review of #1687: whoever asks (a range field, a late read of the orders, a tab), nothing is
+    // filtered with a range the fields refuse on screen: the list stays empty and the filter waits
+    // for the dates (onDateDraft).
+    if (invalidDateInputs(this.host.nativeElement.querySelector('.date-filters')).length > 0) {
+      this.searchHeld = true;
+      this.matched.set([]);
+      this.filtered.set([]);
+      return;
+    }
     let list = this.orders();
     const term = this.searchTerm.toLowerCase().trim();
     if (term) {
