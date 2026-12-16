@@ -292,4 +292,75 @@ class EncounterAutoCompletionServiceTest {
         verify(trackerEventPublisher).publishStatusTransition(stay, "IN_PROGRESS", "CANCELLED");
         org.mockito.Mockito.verifyNoInteractions(eventPublisher);
     }
+
+    private com.example.hms.model.Admission admittedAt(java.time.LocalDateTime admittedAt) {
+        com.example.hms.model.Admission admission = new com.example.hms.model.Admission();
+        admission.setId(admissionId);
+        admission.setAdmissionDateTime(admittedAt);
+        admission.setCreatedAt(admittedAt);
+        com.example.hms.model.Patient patient = new com.example.hms.model.Patient();
+        patient.setId(UUID.randomUUID());
+        admission.setPatient(patient);
+        com.example.hms.model.Hospital hospital = new com.example.hms.model.Hospital();
+        hospital.setId(UUID.randomUUID());
+        admission.setHospital(hospital);
+        return admission;
+    }
+
+    @Test
+    void ownerRule_everyVisitTheAdmissionEndedRecordsIt() {
+        java.time.LocalDateTime admittedAt = java.time.LocalDateTime.of(2026, 12, 12, 16, 11);
+        com.example.hms.model.Admission admission = admittedAt(admittedAt);
+        Encounter earlier = visit(com.example.hms.enums.EncounterType.CONSULTATION, admittedAt.minusHours(3));
+        earlier.setCreatedAt(admittedAt.minusHours(3));
+        Encounter later = visit(com.example.hms.enums.EncounterType.EMERGENCY, admittedAt.minusHours(1));
+        later.setCreatedAt(admittedAt.minusHours(1));
+        when(encounterRepository.findByPatient_IdAndHospital_IdAndStatusNotIn(
+                eq(admission.getPatient().getId()), eq(admission.getHospital().getId()), anyCollection()))
+                .thenReturn(List.of(earlier, later));
+
+        service.completeVisitsThatLedToAdmission(admission);
+
+        assertThat(earlier.getLedToAdmissionId()).isEqualTo(admissionId);
+        assertThat(later.getLedToAdmissionId()).isEqualTo(admissionId);
+        assertThat(admission.getOriginatingEncounterId()).isEqualTo(later.getId());
+        verify(encounterRepository).saveAll(List.of(earlier, later));
+    }
+
+    @Test
+    void ownerRule_aBackDatedVisitEnteredAfterADirectAdmissionIsNeverLinkedAtDischarge() {
+        java.time.LocalDateTime admittedAt = java.time.LocalDateTime.of(2026, 12, 12, 16, 11);
+        com.example.hms.model.Admission admission = admittedAt(admittedAt);
+        // A direct admission: it ended no visit. A visit dated before it is typed in the next day.
+        Encounter backDated = visit(com.example.hms.enums.EncounterType.EMERGENCY, admittedAt.minusHours(2));
+        backDated.setCreatedAt(admittedAt.plusDays(1));
+        when(encounterRepository.findByPatient_IdAndHospital_IdAndStatusNotIn(
+                eq(admission.getPatient().getId()), eq(admission.getHospital().getId()), anyCollection()))
+                .thenReturn(List.of(backDated));
+
+        // The discharge pass (QA D760) still closes it, but never makes it the stay's origin.
+        service.completeVisitsThatLedToAdmission(admission);
+
+        assertThat(backDated.getStatus()).isEqualTo(EncounterStatus.COMPLETED);
+        assertThat(backDated.getLedToAdmissionId()).isNull();
+        assertThat(admission.getOriginatingEncounterId()).isNull();
+    }
+
+    @Test
+    void ownerRule_aVisitAlreadyLinkedToAnotherAdmissionIsNeverRelinked() {
+        java.time.LocalDateTime admittedAt = java.time.LocalDateTime.of(2026, 12, 12, 16, 11);
+        com.example.hms.model.Admission admission = admittedAt(admittedAt);
+        UUID otherAdmission = UUID.randomUUID();
+        Encounter visit = visit(com.example.hms.enums.EncounterType.EMERGENCY, admittedAt.minusHours(2));
+        visit.setCreatedAt(admittedAt.minusHours(2));
+        visit.setLedToAdmissionId(otherAdmission);
+        when(encounterRepository.findByPatient_IdAndHospital_IdAndStatusNotIn(
+                eq(admission.getPatient().getId()), eq(admission.getHospital().getId()), anyCollection()))
+                .thenReturn(List.of(visit));
+
+        service.completeVisitsThatLedToAdmission(admission);
+
+        assertThat(visit.getLedToAdmissionId()).isEqualTo(otherAdmission);
+        assertThat(admission.getOriginatingEncounterId()).isNull();
+    }
 }

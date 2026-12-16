@@ -6,10 +6,13 @@ import com.example.hms.enums.AuditStatus;
 import com.example.hms.enums.EncounterStatus;
 import com.example.hms.enums.InvoiceStatus;
 import com.example.hms.enums.PriceListCategory;
+import com.example.hms.enums.PriceListLinkType;
 import com.example.hms.model.Admission;
 import com.example.hms.model.BillingInvoice;
 import com.example.hms.model.Encounter;
+import com.example.hms.model.Treatment;
 import com.example.hms.payload.dto.AuditEventRequestDTO;
+import com.example.hms.repository.AdmissionEpisodeRow;
 import com.example.hms.repository.AdmissionRepository;
 import com.example.hms.repository.BillingInvoiceRepository;
 import com.example.hms.repository.EncounterRepository;
@@ -20,9 +23,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 
 /**
  * QA R97-31 (owner decision 2026-12-12, provisional): one consultation fee per episode, and ONE place that decides
@@ -35,14 +40,15 @@ import java.util.UUID;
  *   <li>the admission is of a kind that does not begin with a consultation (QA D2701, unless the hospital chose
  *       otherwise, V345);</li>
  *   <li>the emergency visit of the same episode was already billed ({@link EmergencyEpisodeConsultation});</li>
- *   <li><b>the visit the admission came from already carries the fee</b> (this decision): the admission ended a
- *       visit that was still open (a walk-in or an outpatient consultation, recorded on the admission as its
- *       originating visit, V675), and that visit's invoice carries a consultation line. The patient was seen once;
- *       the episode is billed one consultation.</li>
+ *   <li><b>a visit the admission came from already carries the fee</b> (this decision): the admission ended one
+ *       or more visits that were still open (a walk-in or an outpatient consultation; each records the admission,
+ *       V690, and the admission the latest, V675), and one of those visits' invoices carries a consultation line.
+ *       The patient was seen once; the episode is billed one consultation.</li>
  * </ul>
  *
  * <p><b>Not a duplicate</b>, so the stay bills as before: a visit already checked out before the admission (it is
- * never the originating visit); a visit cancelled or left unseen; a visit whose invoice was cancelled or whose
+ * never the originating visit); a visit entered after the admission was recorded (a back-dated entry never led to
+ * it); a visit cancelled or left unseen; a visit whose invoice was cancelled or whose
  * consultation line was removed; a visit of another hospital or another patient (the link is read inside the
  * admission's own hospital and patient, never across).
  *
@@ -77,6 +83,29 @@ public class ConsultationFeeDecision {
     private final HospitalBillingPolicyService billingPolicy;
     private final EmergencyEpisodeConsultation emergencyEpisode;
     private final AuditEventLogService auditEventLogService;
+    /** The services recorded on a visit of the episode; setter-injected, null in a hand-built unit test. */
+    private com.example.hms.repository.EncounterTreatmentRepository encounterTreatmentRepository;
+
+    /** The hospital's price list, for the category of a line priced from it; null in a hand-built unit test. */
+    private com.example.hms.repository.PriceListItemRepository priceListItemRepository;
+
+    /** Which price-list item prices a recorded service not billed yet; null in a hand-built unit test. */
+    private TariffResolver tariffResolver;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setTariffResolver(TariffResolver tariffResolver) {
+        this.tariffResolver = tariffResolver;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setPriceListItemRepository(com.example.hms.repository.PriceListItemRepository repository) {
+        this.priceListItemRepository = repository;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setEncounterTreatmentRepository(com.example.hms.repository.EncounterTreatmentRepository repository) {
+        this.encounterTreatmentRepository = repository;
+    }
 
     /**
      * The application wires every collaborator. A decision built by hand in a unit test may pass null for the ones
@@ -105,29 +134,244 @@ public class ConsultationFeeDecision {
             return false;
         }
         UUID admissionId = visit.getAdmissionId();
-        if (admissionId == null || admissionRepository == null) {
-            // Not a stay: one consultation per visit where it took place.
+        // A stay's own visit, or a visit an admission ended (V690): a member of that admission's episode. Any other
+        // visit gets its one consultation, where it took place.
+        UUID episodeId = admissionId != null ? admissionId : visit.getLedToAdmissionId();
+        if (episodeId == null || admissionRepository == null) {
             return true;
         }
+        lockEpisode(episodeId);
+        Admission stay = null;
+        if (admissionId != null) {
+            stay = stayOf(visit, admissionId);
+            if (stay == null) {
+                return true;
+            }
+            if (plannedAdmission(stay, visit)) {
+                return false;
+            }
+        }
+        AdmissionEpisodeRow episode = episodeOf(visit, episodeId, stay);
+        if (episode == null) {
+            return true;
+        }
+        Optional<EpisodeFee> carriedBy = otherMemberCarriesTheFee(visit, episode, true);
+        carriedBy.ifPresent(member -> auditNotRepeatedOnTheEpisode(visit, episodeId, member));
+        return carriedBy.isEmpty();
+    }
+
+    /**
+     * Owner decision 2026-12-12: one consultation fee per admission episode. A consultation recorded as a service on
+     * a member of the episode is a real act and is always billed (a documented service is never dropped from the
+     * invoice); when another member of the episode already carries a consultation, the repeat is audited (ids only),
+     * so the cashier's review of the draft can find it. Called while the visit's invoice is built, under the
+     * episode lock.
+     */
+    public void recordedConsultationBilled(Encounter visit) {
+        if (visit == null || visit.getId() == null || admissionRepository == null || visit.getHospital() == null
+            || visit.getHospital().getId() == null) {
+            return;
+        }
+        UUID episodeId = visit.getAdmissionId() != null ? visit.getAdmissionId() : visit.getLedToAdmissionId();
+        if (episodeId == null || !recordsAConsultation(visit, visit.getHospital().getId())) {
+            return;
+        }
+        lockEpisode(episodeId);
+        AdmissionEpisodeRow episode = episodeOf(visit, episodeId, null);
+        if (episode == null) {
+            return;
+        }
+        // A repeat only of a fee already billed: the first recorded consultation billed is the episode's fee.
+        otherMemberCarriesTheFee(visit, episode, false)
+            .ifPresent(member -> auditRecordedRepeat(visit, episodeId, member.visitId()));
+    }
+
+    /**
+     * The admission, when it is the visit's hospital and patient. The id is the visit's own; this runs while the
+     * invoice is built (after the commit, no acting hospital), so the visit itself is the scope: a stay of another
+     * hospital or another patient decides nothing here.
+     */
+    private Admission stayOf(Encounter visit, UUID admissionId) {
         Admission stay = admissionRepository.findById(admissionId).orElse(null);
-        // The id is the visit's own; the stay is used only when it is the visit's hospital and patient. This runs
-        // while the invoice is built (after the commit, no acting hospital), so the visit itself is the scope: a
-        // stay of another hospital or another patient decides nothing here.
         if (stay == null || (visit.getHospital() != null && stay.getHospital() != null
                 && !visit.getHospital().getId().equals(stay.getHospital().getId()))
             || (visit.getPatient() != null && stay.getPatient() != null
                 && !java.util.Objects.equals(visit.getPatient().getId(), stay.getPatient().getId()))) {
-            return true;
+            return null;
         }
-        if (plannedAdmission(stay, visit)) {
+        return stay;
+    }
+
+    /**
+     * The episode lock: the admission row, held until the charge commits. Every checkout of the episode (each visit
+     * the admission ended, and the stay) takes it before its visit's own lock ({@link EpisodeInvoice#lockEpisode},
+     * the order a discharge writes them in), so two of them never decide the fee at the same moment and the second
+     * sees the first one's invoice. Taken again here for a caller that did not (re-entrant in one transaction).
+     */
+    private void lockEpisode(UUID admissionId) {
+        admissionRepository.lockById(admissionId);
+    }
+
+    /**
+     * The episode's admission, as a lean row (a visit's checkout never loads the admission itself); null when it is
+     * not this visit's hospital and patient. An admission the row cannot be read for (a hand-built unit test) is
+     * still the episode of the visits linked to it, with no emergency visit found by the fallback.
+     */
+    private AdmissionEpisodeRow episodeOf(Encounter visit, UUID episodeId, Admission stay) {
+        UUID visitHospital = visit.getHospital() != null ? visit.getHospital().getId() : null;
+        UUID visitPatient = visit.getPatient() != null ? visit.getPatient().getId() : null;
+        AdmissionEpisodeRow row = stay != null ? AdmissionEpisodeRow.of(stay)
+            : admissionRepository.findEpisodeRow(episodeId).orElse(null);
+        if (row == null) {
+            return visitHospital == null || visitPatient == null ? null
+                : new AdmissionEpisodeRow(episodeId, visitHospital, visitPatient, null, null, null, null);
+        }
+        if ((row.hospitalId() != null && visitHospital != null && !row.hospitalId().equals(visitHospital))
+            || (row.patientId() != null && visitPatient != null && !row.patientId().equals(visitPatient))) {
+            return null;
+        }
+        UUID hospitalId = visitHospital != null ? visitHospital : row.hospitalId();
+        UUID patientId = visitPatient != null ? visitPatient : row.patientId();
+        if (hospitalId == null || patientId == null) {
+            return null;
+        }
+        return new AdmissionEpisodeRow(row.id(), hospitalId, patientId, row.admissionType(), row.admittedAt(),
+            row.recordedAt(), row.originatingEncounterId());
+    }
+
+    /** How a visit belongs to an admission's episode. */
+    enum MemberKind {
+        /** The stay's own visit ({@code Encounter.admissionId}). */
+        STAY,
+        /** A visit the admission ended: its V675 link, or a V690 link. */
+        LINKED,
+        /** A same-day emergency visit that led to the stay, found by {@link EmergencyEpisodeConsultation}. */
+        EMERGENCY_FALLBACK
+    }
+
+    record Member(Encounter visit, MemberKind kind) { }
+
+    /**
+     * Owner decision 2026-12-12: THE one place the members of an admission's episode are assembled, whoever asks
+     * (the stay, a visit the admission ended): the stay's own visits, every visit the admission ended (V675, V690,
+     * entered no later than the admission was recorded, {@link EpisodeOrigin}), and every same-day emergency visit
+     * the emergency-episode rule finds. Read inside the episode's hospital and patient, never across. Called under
+     * the episode lock. {@code EpisodeMemberSetGuardTest} fails any other code that assembles members itself.
+     */
+    List<Member> episodeMembers(AdmissionEpisodeRow episode) {
+        java.util.Map<UUID, Member> members = new java.util.LinkedHashMap<>();
+        if (episode == null || episode.id() == null || episode.hospitalId() == null || episode.patientId() == null) {
+            return List.of();
+        }
+        UUID hospitalId = episode.hospitalId();
+        UUID patientId = episode.patientId();
+        java.util.List<Encounter> linked = new java.util.ArrayList<>();
+        java.util.List<Encounter> stayVisits = List.of();
+        if (encounterRepository != null && episode.originatingEncounterId() != null) {
+            encounterRepository.findByIdAndHospital_Id(episode.originatingEncounterId(), hospitalId)
+                .ifPresent(linked::add);
+        }
+        if (encounterRepository != null) {
+            linked.addAll(nullSafe(encounterRepository.findByLedToAdmissionIdAndHospital_Id(episode.id(),
+                hospitalId)));
+            stayVisits = nullSafe(encounterRepository.findByAdmissionIdAndHospital_Id(episode.id(), hospitalId));
+        }
+        for (Encounter visit : linked) {
+            if (visit != null && visit.getId() != null && isVisitOfThePatient(visit, patientId)
+                && EpisodeOrigin.enteredBy(visit, episode.recordedAt())) {
+                members.putIfAbsent(visit.getId(), new Member(visit, MemberKind.LINKED));
+            }
+        }
+        for (Encounter stayVisit : stayVisits) {
+            if (stayVisit != null && stayVisit.getId() != null && stayVisit.getPatient() != null
+                && patientId.equals(stayVisit.getPatient().getId())) {
+                members.putIfAbsent(stayVisit.getId(), new Member(stayVisit, MemberKind.STAY));
+            }
+        }
+        if (emergencyEpisode != null) {
+            // Read by the episode's patient and hospital already.
+            for (Encounter visit : emergencyEpisode.visitsThatLedToTheStay(episode)) {
+                members.putIfAbsent(visit.getId(), new Member(visit, MemberKind.EMERGENCY_FALLBACK));
+            }
+        }
+        return List.copyOf(members.values());
+    }
+
+    /**
+     * Owner decision 2026-12-12: THE one question of the episode, asked by every member over the same member set
+     * ({@link #episodeMembers}): does any OTHER member already carry a live consultation line, or ({@code orWillBill})
+     * have a consultation recorded and not billed yet (its checkout will bill it)? Lines and services are read by
+     * {@link BillingLineCategory}; an emergency visit found by the fallback counts as billed when it has a visit
+     * invoice (policy rule 6). Asked under the episode lock, so whichever member is checked out first carries the
+     * fee, and the others never add a default one.
+     */
+    private Optional<EpisodeFee> otherMemberCarriesTheFee(Encounter visit, AdmissionEpisodeRow episode,
+                                                          boolean orWillBill) {
+        if (visit.getId() == null) {
+            return Optional.empty();
+        }
+        UUID hospitalId = episode.hospitalId();
+        for (Member member : episodeMembers(episode)) {
+            Encounter other = member.visit();
+            if (other.getId().equals(visit.getId())) {
+                continue;
+            }
+            if ((invoiceRepository != null && carriesAConsultationFee(other.getId(), hospitalId))
+                || (member.kind() == MemberKind.EMERGENCY_FALLBACK && emergencyEpisode.billed(other))) {
+                return Optional.of(new EpisodeFee(other.getId(), true));
+            }
+            if (orWillBill && invoiceRepository != null && consultationRecordedNotYetBilled(other, hospitalId)) {
+                return Optional.of(new EpisodeFee(other.getId(), false));
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static <E> java.util.List<E> nullSafe(java.util.List<E> list) {
+        return list == null ? java.util.List.of() : list;
+    }
+
+    /**
+     * A consultation service recorded on a visit whose checkout is still to come (it never produced a visit invoice,
+     * cancelled ones included): its checkout will bill it. The one notion of "pending", for the stay and for every
+     * visit the admission ended.
+     * Classified as the checkout will post it ({@link BillingLineCategory}): its tariff item's category when the
+     * hospital's price list prices it on the visit's day, else the words of its name.
+     */
+    private boolean consultationRecordedNotYetBilled(Encounter other, UUID hospitalId) {
+        if (encounterTreatmentRepository == null) {
             return false;
         }
-        Optional<UUID> billedOn = visitAlreadyBilledForTheEpisode(stay);
-        if (billedOn.isPresent()) {
-            auditNotRepeated(visit, stay, billedOn.get());
+        // Pending means its checkout is still to come: it never produced a visit invoice, of any status. A visit
+        // whose invoice the cashier cancelled was checked out already; its recorded service is no fee to come.
+        boolean everInvoiced = invoiceRepository.findByEncounter_Id(other.getId()).stream()
+            .anyMatch(invoice -> !invoice.isBesideTheVisitInvoice());
+        return !everInvoiced && recordsAConsultation(other, hospitalId);
+    }
+
+    /** Whether a consultation service is recorded on the visit, classified as its checkout posts it. */
+    private boolean recordsAConsultation(Encounter other, UUID hospitalId) {
+        if (encounterTreatmentRepository == null) {
             return false;
         }
-        return true;
+        Function<UUID, PriceListCategory> itemCategory = itemCategoryAt(hospitalId);
+        java.time.LocalDate day = tariffResolver == null ? null
+            : tariffResolver.businessDayOf(other.getCheckoutTimestamp());
+        for (com.example.hms.model.EncounterTreatment given : encounterTreatmentRepository.findByEncounter_Id(
+                other.getId())) {
+            Treatment service = given.getTreatment();
+            if (service == null || service.getName() == null) {
+                continue;
+            }
+            PriceListCategory tariffed = tariffResolver == null || service.getId() == null ? null
+                : tariffResolver.peek(hospitalId, PriceListLinkType.TREATMENT, service.getId().toString(), day)
+                    .map(tariff -> itemCategory.apply(tariff.itemId()))
+                    .orElse(null);
+            if (BillingLineCategory.ofRecordedService(service, tariffed) == PriceListCategory.CONSULTATION) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** QA D2701: whether the stay is of a kind that does not begin with a consultation, at this hospital. */
@@ -140,43 +384,21 @@ public class ConsultationFeeDecision {
         return stay.getAdmissionType() != null && NO_DEFAULT_CONSULTATION.contains(stay.getAdmissionType());
     }
 
-    /** The visit of the stay's episode whose invoice already carries the consultation, if there is one. */
-    Optional<UUID> visitAlreadyBilledForTheEpisode(Admission stay) {
-        Optional<UUID> origin = originatingVisitCarryingTheFee(stay);
-        if (origin.isPresent()) {
-            return origin;
-        }
-        return emergencyEpisode == null ? Optional.empty() : emergencyEpisode.billedEmergencyVisit(stay);
-    }
-
-    /**
-     * Owner decision 2026-12-12: the visit the admission ended while it was still open (V675), when it is a real
-     * visit of the same patient at the same hospital and its invoice carries a live consultation line.
-     */
-    Optional<UUID> originatingVisitCarryingTheFee(Admission stay) {
-        UUID originId = stay.getOriginatingEncounterId();
-        if (originId == null || encounterRepository == null || invoiceRepository == null
-            || stay.getHospital() == null || stay.getHospital().getId() == null
-            || stay.getPatient() == null || stay.getPatient().getId() == null) {
-            return Optional.empty();
-        }
-        // Read inside the stay's own hospital: a link to a visit elsewhere finds nothing.
-        Encounter origin = encounterRepository.findByIdAndHospital_Id(originId, stay.getHospital().getId())
-            .orElse(null);
-        if (origin == null || origin.getPatient() == null
-            || !stay.getPatient().getId().equals(origin.getPatient().getId())
-            || origin.getAdmissionId() != null || origin.isPrescriptionAnchor()
-            || EncounterStatus.ENDED_UNSEEN.contains(origin.getStatus())) {
-            return Optional.empty();
-        }
-        return carriesAConsultationFee(origin.getId()) ? Optional.of(origin.getId()) : Optional.empty();
+    /** A real visit (not a stay, not a prescription anchor, not ended unseen) of this patient. */
+    private static boolean isVisitOfThePatient(Encounter visit, UUID patientId) {
+        return visit.getPatient() != null && patientId.equals(visit.getPatient().getId())
+            && visit.getAdmissionId() == null && !visit.isPrescriptionAnchor()
+            && !EncounterStatus.ENDED_UNSEEN.contains(visit.getStatus());
     }
 
     /**
      * A visit invoice that is not cancelled (the check-in copay alone is not one) with a consultation line still on
-     * it. A cancelled invoice, or a line the cashier removed, is no fee: the stay then bills its own.
+     * it ({@link BillingLineCategory}: a line priced from a CONSULTATION item of the hospital's price list is one,
+     * whatever it was posted as). A cancelled invoice, or a line the cashier removed, is no fee: the stay then bills
+     * its own.
      */
-    private boolean carriesAConsultationFee(UUID visitId) {
+    private boolean carriesAConsultationFee(UUID visitId, UUID hospitalId) {
+        Function<UUID, PriceListCategory> itemCategory = itemCategoryAt(hospitalId);
         for (BillingInvoice invoice : invoiceRepository.findByEncounter_IdAndStatusNot(visitId,
                 InvoiceStatus.CANCELLED)) {
             if (invoice.isCheckInCopay() || invoice.getStatus() == InvoiceStatus.CANCELLED
@@ -184,15 +406,43 @@ public class ConsultationFeeDecision {
                 continue;
             }
             if (invoice.getInvoiceItems().stream()
-                    .anyMatch(line -> line.getCoverageCategory() == PriceListCategory.CONSULTATION)) {
+                    .anyMatch(line -> BillingLineCategory.isConsultation(line, itemCategory))) {
                 return true;
             }
         }
         return false;
     }
 
-    /** Ids only: no name, no amount. The audit never fails the invoice. */
-    private void auditNotRepeated(Encounter stayVisit, Admission stay, UUID billedOnVisitId) {
+    /** The category of a price-list item of this hospital; null for an unknown item or another hospital's. */
+    private Function<UUID, PriceListCategory> itemCategoryAt(UUID hospitalId) {
+        if (priceListItemRepository == null || hospitalId == null) {
+            return id -> null;
+        }
+        return id -> priceListItemRepository.findById(id)
+            .filter(item -> hospitalId.equals(item.getHospitalId()))
+            .map(com.example.hms.model.PriceListItem::getCategory)
+            .orElse(null);
+    }
+
+    /** A consultation recorded on a member of an episode that already has one: billed, and audited (ids only). */
+    private void auditRecordedRepeat(Encounter visit, UUID admissionId, UUID carriedByVisitId) {
+        auditEpisode(visit, "Recorded consultation billed on admission " + admissionId
+            + " although visit " + carriedByVisitId + " of the episode already carries one");
+    }
+
+    private record EpisodeFee(UUID visitId, boolean billed) { }
+
+    private void auditNotRepeatedOnTheEpisode(Encounter visit, UUID admissionId, EpisodeFee fee) {
+        if (fee.billed()) {
+            auditEpisode(visit, "Consultation fee not repeated on admission " + admissionId
+                + ": already billed on visit " + fee.visitId());
+        } else {
+            auditEpisode(visit, "Consultation fee not repeated on admission " + admissionId
+                + ": billing pending on visit " + fee.visitId());
+        }
+    }
+
+    private void auditEpisode(Encounter visit, String description) {
         if (auditEventLogService == null) {
             return;
         }
@@ -201,15 +451,14 @@ public class ConsultationFeeDecision {
                 .eventType(AuditEventType.ENCOUNTER_UPDATE)
                 .status(AuditStatus.SUCCESS)
                 .entityType(AUDIT_ENTITY_TYPE)
-                .resourceId(stayVisit.getId() == null ? null : stayVisit.getId().toString())
-                .hospitalId(stay.getHospital() != null ? stay.getHospital().getId() : null)
-                .patientId(stay.getPatient() != null ? stay.getPatient().getId() : null)
-                .eventDescription("Consultation fee not repeated on admission " + stay.getId()
-                    + ": already billed on visit " + billedOnVisitId)
+                .resourceId(visit.getId() == null ? null : visit.getId().toString())
+                .hospitalId(visit.getHospital() != null ? visit.getHospital().getId() : null)
+                .patientId(visit.getPatient() != null ? visit.getPatient().getId() : null)
+                .eventDescription(description)
                 .build());
         } catch (RuntimeException ex) {
-            log.warn("audit emission failed for the consultation fee not repeated on encounter {}: {}",
-                stayVisit.getId(), ex.getClass().getSimpleName());
+            log.warn("audit emission failed for the consultation fee of encounter {}: {}",
+                visit.getId(), ex.getClass().getSimpleName());
         }
     }
 }
