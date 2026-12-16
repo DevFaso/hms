@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateModule } from '@ngx-translate/core';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 
 import { PharmacyReconciliationComponent } from './pharmacy-reconciliation';
 import { PharmacyMoneyService } from '../services/pharmacy-money.service';
@@ -22,7 +22,12 @@ describe('PharmacyReconciliationComponent (QA R101-18)', () => {
       'refunds',
     ]);
     money.reconciliationPharmacies.and.returnValue(
-      of({ data: [{ pharmacyId: 'p-1', pharmacyName: 'Pharmacie centrale' }] }) as never,
+      of({
+        data: [
+          { pharmacyId: 'p-1', pharmacyName: 'Pharmacie centrale' },
+          { pharmacyId: 'p-2', pharmacyName: 'Pharmacie annexe' },
+        ],
+      }) as never,
     );
     money.reconciliation.and.returnValue(of({ data: null }) as never);
     money.refunds.and.returnValue(of({ data: [] }) as never);
@@ -66,5 +71,45 @@ describe('PharmacyReconciliationComponent (QA R101-18)', () => {
     const asked = money.reconciliation.calls.allArgs().map((args) => args[1]);
     expect(asked).toEqual([c.today, day, c.today]);
     expect(c.date()).toBe(c.today);
+  });
+
+  it('loader guards: another pharmacy or the CSV export never reads while the day shows a refused one', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    const c = fixture.componentInstance;
+    expect(c.selectedPharmacyId()).toBe('p-1');
+    const input = el.querySelector<HTMLInputElement>('[data-testid="recon-date"]')!;
+    input.value = '31/02/2026';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const reads = money.reconciliation.calls.count();
+    // Review of #1687: choosing pharmacy B is refused and the select goes back to A, whose report
+    // is the one on screen; the export then still names A.
+    const select = el.querySelector<HTMLSelectElement>('[data-testid="recon-pharmacy"]')!;
+    select.value = 'p-2';
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(c.selectedPharmacyId()).toBe('p-1');
+    expect(select.value).toBe('p-1');
+    el.querySelector<HTMLButtonElement>('[data-testid="recon-export"]')!.click();
+    expect(money.reconciliation.calls.count()).toBe(reads);
+    expect(money.reconciliationExport).not.toHaveBeenCalled();
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('review of #1687: a read of A still in flight when B is refused is the report shown, under A', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    const c = fixture.componentInstance;
+    const late = new Subject<unknown>();
+    money.reconciliation.and.returnValue(late as never);
+    c.load();
+    const input = el.querySelector<HTMLInputElement>('[data-testid="recon-date"]')!;
+    input.value = '31/02/2026';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    c.onPharmacyChange('p-2');
+    late.next({ data: { pharmacyId: 'p-1' } });
+    late.complete();
+    expect(c.selectedPharmacyId()).toBe('p-1');
+    expect(money.reconciliation.calls.mostRecent().args[0]).toBe('p-1');
   });
 });

@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 
 import {
   DoctorResultsPanelComponent,
@@ -8,6 +8,7 @@ import {
   criticalAwaitingReview,
 } from './doctor-results-panel';
 import { DoctorResultQueueItem } from '../../services/dashboard.service';
+import { DEFAULT_HOSPITAL_TIME_ZONE, displayTimeZone } from '../../shared/hospital-clock';
 
 /**
  * `DashboardService.getResultReviewQueue` no longer turns a failure into an
@@ -86,6 +87,36 @@ describe('DoctorResultsPanelComponent', () => {
     expect(component.formatDate('2026-10-24T04:39:00')).toBe(
       component.formatDate('2026-10-24T04:39:00Z'),
     );
+  });
+
+  it('QA Low 2026-12-16: a time reads « 02:04 » in French, with its leading zero', () => {
+    displayTimeZone.set('UTC');
+    try {
+      const translate = TestBed.inject(TranslateService);
+      const component = fixture.componentInstance;
+      translate.use('fr');
+      expect(component.formatDate('2026-10-24T02:04:00')).toBe('02:04');
+      translate.use('es');
+      expect(component.formatDate('2026-10-24T02:04:00')).toBe('02:04');
+      translate.use('en');
+      expect(component.formatDate('2026-10-24T02:04:00')).toBe('2:04 AM');
+    } finally {
+      displayTimeZone.set(DEFAULT_HOSPITAL_TIME_ZONE);
+    }
+  });
+
+  it('QA Low 2026-12-16: the patient name is shown whole, wrapped, not cut with an ellipsis', () => {
+    const long = {
+      ...item(),
+      patientName: 'Test Patientlongname-Composite Exemple Deuxième Prénom',
+    };
+    fixture.componentRef.setInput('results', [long]);
+    fixture.detectChanges();
+    const name = fixture.nativeElement.querySelector('.rp-patient-name') as HTMLElement;
+    expect(name.textContent?.trim()).toBe(long.patientName);
+    const style = getComputedStyle(name);
+    expect(style.textOverflow).not.toBe('ellipsis');
+    expect(style.whiteSpace).not.toBe('nowrap');
   });
 
   it('renders the empty state when the queue is genuinely empty', () => {

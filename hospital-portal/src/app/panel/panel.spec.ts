@@ -206,6 +206,17 @@ describe('PanelComponent', () => {
     expect(component.activeAssignments()).toBe(8);
   });
 
+  it('the provider search ignores accents and letter case (person-search guard)', () => {
+    component.overviewRows.set([
+      { providerStaffId: 's1', providerName: 'Testa Exemplé', panelRole: 'CHW', activeCount: 3 },
+      { providerStaffId: 's2', providerName: 'Autre Fictif', panelRole: 'CHW', activeCount: 5 },
+    ]);
+    component.providerSearch.set('EXEMPLE');
+    expect(component.visibleOverviewRows().map((row) => row.providerStaffId)).toEqual(['s1']);
+    component.providerSearch.set('testa exemplé');
+    expect(component.visibleOverviewRows().map((row) => row.providerStaffId)).toEqual(['s1']);
+  });
+
   it('an administrator who also has a clinical panel retains its separate personal total', () => {
     const translate = TestBed.inject(TranslateService);
     translate.setTranslation('en', {

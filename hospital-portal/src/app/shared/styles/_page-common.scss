@@ -437,9 +437,9 @@ div.data-table {
       font-size: 0.8125rem;
       font-weight: 600;
       color: #111827;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      /* QA Low 2026-12-16: a patient's name is shown whole, wrapped, never cut with « … ». */
+      white-space: normal;
+      overflow-wrap: anywhere;
     }
 
     .opt-meta {
@@ -1355,6 +1355,35 @@ div.data-table {
     border-color: var(--primary);
     color: var(--primary);
     background: var(--primary-soft);
+  }
+}
+
+// Follow-up to #1681 (R103-05), for every page: at phone and tablet width the row stacks. The
+// row's flex-end alignment, meant to line the fields up on their baseline side by side, put each
+// stacked field at its own right edge (a date field narrower than a select sat further right).
+// Stacked, every field takes the full width from the left; the clear button stays on the left.
+@media (max-width: 768px) {
+  .filter-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .filter-row > .filter-group,
+  .filter-row > .date-shortcuts {
+    width: 100%;
+    min-width: 0;
+    align-self: stretch;
+    align-items: stretch;
+    text-align: left;
+  }
+
+  .filter-row .filter-select {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .filter-row > .clear-filters-btn {
+    align-self: flex-start;
   }
 }
 

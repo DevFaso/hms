@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, Injector, inject, signal } from '@angular/core';
-import type { CanActivateFn } from '@angular/router';
+import { Router, type CanActivateFn } from '@angular/router';
 import { TranslateLoader, TranslateService, type TranslationObject } from '@ngx-translate/core';
 import {
   Observable,
@@ -46,7 +46,9 @@ export function openedOnSignInPage(pathname: string): boolean {
  * ({@link fullTranslationsGuard}), so no other screen can show a raw key.
  *
  * Opened anywhere else, or when the boot file cannot be read, the whole file
- * is loaded at once, as before.
+ * is loaded at once, as before. Whichever way it was asked for, a language
+ * counts as complete only once its whole file has arrived: one that failed or
+ * timed out is partial, like a language shown from its boot file.
  *
  * A whole file that cannot be downloaded (tried {@link WHOLE_FILE_ATTEMPTS}
  * times) never opens another route on the boot strings alone: the guard
@@ -58,12 +60,18 @@ export class BootFirstTranslateLoader implements TranslateLoader {
   private readonly http = inject(HttpClient);
   // TranslateService itself depends on this loader: resolved on first use.
   private readonly injector = inject(Injector);
-  /** Languages shown from their boot file (or from nothing) whose whole file is not merged yet. */
+  /**
+   * Languages whose whole file has not arrived yet: shown from their boot file,
+   * or from nothing because the whole file failed or timed out.
+   */
   private readonly partial = new Set<string>();
   /** Partial languages whose whole file could not be downloaded at the last attempt. */
   private readonly failed = new Set<string>();
-  /** Boot files on their way: a route waits for them before it counts the partial languages. */
-  private readonly booting = new Map<string, Promise<void>>();
+  /**
+   * Language files on their way (a boot file, or a whole file read at once): a
+   * route waits for them before it counts the partial languages.
+   */
+  private readonly loading = new Map<string, Promise<void>>();
   private bootPhase = openedOnSignInPage(globalThis.location?.pathname ?? '');
   private rest?: Promise<void>;
 
@@ -74,35 +82,41 @@ export class BootFirstTranslateLoader implements TranslateLoader {
   readonly refusedUrl = signal<string | null>(null);
 
   getTranslation(lang: string): Observable<TranslationObject> {
-    if (!this.bootPhase) return this.whole(lang);
+    const bootFirst = this.bootPhase;
     return defer(() => {
       let landed!: () => void;
-      this.booting.set(lang, new Promise<void>((resolve) => (landed = resolve)));
-      return this.http.get<TranslationObject>(`${I18N_DIR}boot/${lang}.json`).pipe(
-        timeout(TRANSLATIONS_WAIT_MS),
-        tap(() => this.markPartial(lang)),
-        catchError(() =>
-          this.whole(lang).pipe(
-            catchError((error: unknown) => {
-              // Neither file (refused, or no answer within the wait): the language has
-              // no strings at all. Same rule: no route on it.
-              this.failed.add(lang);
-              this.markPartial(lang);
-              return throwError(() => error);
-            }),
-          ),
-        ),
+      this.loading.set(lang, new Promise<void>((resolve) => (landed = resolve)));
+      // Opened on the sign-in page: the boot file first, the whole file if it is missing.
+      // Opened anywhere else: the whole file at once.
+      const strings = bootFirst
+        ? this.http.get<TranslationObject>(`${I18N_DIR}boot/${lang}.json`).pipe(
+            timeout(TRANSLATIONS_WAIT_MS),
+            tap(() => this.markPartial(lang)),
+            catchError(() => this.whole(lang)),
+          )
+        : this.whole(lang);
+      return strings.pipe(
+        catchError((error: unknown) => {
+          // No whole file (refused, or no answer within the wait), whichever way it was
+          // asked for: the language is not complete, and no route opens on it.
+          this.failed.add(lang);
+          this.markPartial(lang);
+          return throwError(() => error);
+        }),
         finalize(() => {
-          this.booting.delete(lang);
+          this.loading.delete(lang);
           landed();
         }),
       );
     });
   }
 
-  /** True once boot files are no longer used and every language shown has all its strings. */
+  /**
+   * True once boot files are no longer used, no language file is on its way and
+   * every language asked for has its whole file.
+   */
   get complete(): boolean {
-    return !this.bootPhase && this.booting.size === 0 && this.partial.size === 0;
+    return !this.bootPhase && this.loading.size === 0 && this.partial.size === 0;
   }
 
   /**
@@ -118,20 +132,20 @@ export class BootFirstTranslateLoader implements TranslateLoader {
   }
 
   /**
-   * For a route other than the sign-in page: waits for the boot files on their
-   * way, then for the whole file of every partial language. True when every
+   * For a route other than the sign-in page: waits for the language files on
+   * their way, then for the whole file of every partial language. True when every
    * language has all its strings; false when a whole file could not be
    * downloaded, in which case the route must not open. Never rejects.
    */
   async whenComplete(): Promise<boolean> {
     this.bootPhase = false;
     const stillFailed = () => [...this.partial].some((lang) => this.failed.has(lang));
-    // A route that has already waited for a boot file and its fallback does not wait a second time.
+    // A route that has already waited for a language file (and its fallback) does not wait a second time.
     let waited = false;
     for (;;) {
-      while (this.booting.size > 0) {
+      while (this.loading.size > 0) {
         waited = true;
-        await Promise.all(this.booting.values());
+        await Promise.all(this.loading.values());
       }
       if (this.partial.size === 0) return true;
       if (waited && stillFailed() && !this.rest) return false;
@@ -197,12 +211,19 @@ export class BootFirstTranslateLoader implements TranslateLoader {
 /**
  * Holds a route until the whole language file is merged; passes at once when it
  * already is. When the file cannot be downloaded the route stays closed (it
- * would show raw keys) and the retry screen takes over.
+ * would show raw keys) and the retry screen takes over, unless another
+ * navigation has started in the meantime.
  */
 export const fullTranslationsGuard: CanActivateFn = (_route, state) => {
   const loader = inject(BootFirstTranslateLoader);
   if (loader.complete) return true;
+  const router = inject(Router);
+  const navigation = router.currentNavigation()?.id;
   return loader.whenComplete().then((complete) => {
+    // The wait can take 30 s. A navigation started meanwhile (back to /login, another
+    // link) has replaced this one: its outcome is no longer the reader's, and a retry
+    // screen published now would cover the page they did open.
+    if (router.currentNavigation()?.id !== navigation) return complete;
     loader.refusedUrl.set(complete ? null : state.url);
     return complete;
   });

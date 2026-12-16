@@ -78,6 +78,7 @@ import {
 import { catchError, forkJoin, map, of, Subscription } from 'rxjs';
 
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
+import { invalidDateInputs, refuseInvalidDates } from '../shared/forms/date-submit-guard';
 import { LocalDayService } from '../shared/local-day.service';
 import { TimeFieldDirective } from '../shared/forms/time-field.directive';
 /** The cancellation reason's field (QA D1098), marked when it is refused. */
@@ -1422,12 +1423,58 @@ export class ImagingComponent implements OnInit {
   }
 
   setTab(tab: ImagingOrderTab): void {
+    if (this.datesRefused()) return;
     this.activeTab.set(tab);
     this.applyFilter();
   }
 
+  /**
+   * Loader guards (follow-up to #1674): the orders are never filtered while a date of the range
+   * shows a day the field refuses (the list would use the last accepted one). The search keeps
+   * the focus and waits; the date says why.
+   */
+  onSearch(): void {
+    // The refused date says why (the search keeps the focus); applyFilter then holds the search,
+    // with no order of the previous term (nor its study actions) left on screen under this one.
+    this.datesRefused(false);
+    this.applyFilter();
+  }
+
+  /** A filter (a search, a range change, a late read) that waited for the range's dates to be accepted. */
+  private searchHeld = false;
+
+  /**
+   * Review of #1687: a held search runs as soon as the range's dates are ones the fields accept,
+   * however they got there. A date typed back to the day the model already holds emits no change
+   * (the field emits only a new day), so this listens to the range's own typing and changes.
+   */
+  onDateDraft(): void {
+    if (!this.searchHeld) return;
+    if (invalidDateInputs(this.host.nativeElement.querySelector('.date-filters')).length > 0)
+      return;
+    this.searchHeld = false;
+    this.applyFilter();
+  }
+
+  private datesRefused(focus = true): boolean {
+    return refuseInvalidDates(
+      this.host.nativeElement.querySelector('.date-filters'),
+      undefined,
+      focus,
+    );
+  }
+
   /** r44: search (patient name, MRN, study, region, modality) and the ordered-on range. */
   applyFilter(): void {
+    // Review of #1687: whoever asks (a range field, a late read of the orders, a tab), nothing is
+    // filtered with a range the fields refuse on screen: the list stays empty and the filter waits
+    // for the dates (onDateDraft).
+    if (invalidDateInputs(this.host.nativeElement.querySelector('.date-filters')).length > 0) {
+      this.searchHeld = true;
+      this.matched.set([]);
+      this.filtered.set([]);
+      return;
+    }
     let list = this.orders();
     const term = this.searchTerm.toLowerCase().trim();
     if (term) {
@@ -1454,6 +1501,7 @@ export class ImagingComponent implements OnInit {
   }
 
   clearDates(): void {
+    this.searchHeld = false;
     this.dateFrom = '';
     this.dateTo = '';
     this.applyFilter();

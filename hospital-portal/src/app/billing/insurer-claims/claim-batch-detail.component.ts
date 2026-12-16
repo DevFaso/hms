@@ -46,7 +46,7 @@ import { localDateString } from '../../shared/date-utils';
 import { ClaimsNavComponent } from './claims-nav.component';
 
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
-import { LocalDayService } from '../../shared/local-day.service';
+import { LocalDayService, followingToday } from '../../shared/local-day.service';
 /** The calendar day after {@code day} (yyyy-MM-dd), or null when there is none. */
 export function dayAfter(day: string | null | undefined): string | null {
   const parts = /^(\d{4})-(\d{2})-(\d{2})/.exec(day ?? '');
@@ -186,7 +186,8 @@ export class ClaimBatchDetailComponent {
   readonly documents = signal<Record<string, string>>({});
 
   /* Sending. */
-  readonly submittedOn = signal(localDateString());
+  // Follow-up to #1674 (day change): the defaults follow the calendar until the reader types a day.
+  readonly submittedOn = followingToday();
   readonly payerReference = signal('');
   readonly receivedOn = signal('');
   /** QA D4852: a recorded receipt is shown; its form opens only to correct it. */
@@ -243,8 +244,12 @@ export class ClaimBatchDetailComponent {
   readonly reasonClass = signal<ClaimRefusalClass>('PATIENT_SIDE');
   readonly resolution = signal<ClaimRefusalResolution>('RESUBMIT');
   readonly reason = signal('');
-  /** QA D4851: the day of the payer's decision, as on its statement. */
-  readonly decidedOn = signal(localDateString());
+  /**
+   * QA D4851: the day of the payer's decision, as on its statement. Review of #1687: a value of the
+   * refusal form, set when it opens (start) and never moved under the reader afterwards, midnight
+   * included: the day confirmed is the day sent.
+   */
+  readonly decidedOn = signal('');
   readonly writeOffReason = signal<ClaimWriteOffReason>('COMMERCIAL_WAIVER');
   readonly supportingDocument = signal('');
   private requestKey = newPaymentRequestKey();
@@ -402,7 +407,10 @@ export class ClaimBatchDetailComponent {
   async submit(): Promise<void> {
     const batch = this.batch();
     if (!batch) return;
-    if (!this.submittedOn()) {
+    // Review of #1687: the send date checked here is the one sent, whatever the shared clock does
+    // while the confirmation is open (an untouched default follows midnight).
+    const submittedOn = this.submittedOn();
+    if (!submittedOn) {
       this.refuse(['claim-submitted-on'], 'INSURER_CLAIMS.BATCH.DATE_REQUIRED');
       return;
     }
@@ -433,7 +441,7 @@ export class ClaimBatchDetailComponent {
     if (!sure) return;
     this.run(
       this.claims.submitBatch(this.batchId, {
-        submittedOn: this.submittedOn(),
+        submittedOn,
         payerReference: this.payerReference().trim() || null,
       }),
       'INSURER_CLAIMS.BATCH.SUBMITTED',
@@ -622,10 +630,12 @@ export class ClaimBatchDetailComponent {
     }
     const reason = this.reason().trim();
     const document = this.supportingDocument().trim();
+    // Review of #1687: the statement date checked here is the one sent after the confirmation.
+    const decidedOn = this.decidedOn();
     // Every blank required field is named at once, not one press at a time.
     const missing: string[] = [];
     if (!reason) missing.push('claim-action-reason');
-    if (acting.mode === 'refuse' && !this.decidedOn()) missing.push('claim-action-decided-on');
+    if (acting.mode === 'refuse' && !decidedOn) missing.push('claim-action-decided-on');
     if (this.needsWriteOff() && !document) missing.push('claim-action-document');
     if (missing.length > 0) {
       this.refuse(missing, 'INSURER_CLAIMS.BATCH.ACTION_REQUIRED');
@@ -655,7 +665,7 @@ export class ClaimBatchDetailComponent {
         reasonClass: this.reasonClass(),
         reason,
         resolution: this.resolution(),
-        decidedOn: this.decidedOn(),
+        decidedOn,
         writeOffReason: this.resolution() === 'WRITE_OFF_REQUEST' ? this.writeOffReason() : null,
         supportingDocument: this.resolution() === 'WRITE_OFF_REQUEST' ? document : null,
         clientRequestId: key,

@@ -11,6 +11,8 @@ import { ToastService } from '../../core/toast.service';
 import { of, throwError } from 'rxjs';
 import { displayTimeZone } from '../../shared/hospital-clock';
 
+import { LocalDayService } from '../../shared/local-day.service';
+
 describe('WalkInDialogComponent', () => {
   let component: WalkInDialogComponent;
   let fixture: ComponentFixture<WalkInDialogComponent>;
@@ -136,6 +138,31 @@ describe('WalkInDialogComponent', () => {
 
       jasmine.clock().mockDate(new Date('2026-12-16T00:10:00Z'));
       component.openVisit.set(visit());
+      expect(component.openVisitMessageKey()).toBe('RECEPTION.OPEN_VISIT_DUPLICATE_WARNING');
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
+
+  it('day change: a dialog left open across 00:00 UTC updates the warning without a new visit', () => {
+    jasmine.clock().install();
+    try {
+      jasmine.clock().mockDate(new Date('2026-12-15T23:55:00Z'));
+      TestBed.inject(LocalDayService).refresh();
+      component.departmentId.set('department-1');
+      component.encounterType.set('OUTPATIENT');
+      component.openVisit.set({
+        encounterDate: '2026-12-16T00:05:00',
+        departmentName: 'Department A',
+        departmentId: 'department-1',
+        encounterType: 'OUTPATIENT',
+        status: 'ARRIVED',
+      });
+      expect(component.openVisitMessageKey()).toBe('RECEPTION.OPEN_VISIT_WARNING');
+      // The same visit object, read again: only the UTC day moved.
+      jasmine.clock().mockDate(new Date('2026-12-16T00:10:00Z'));
+      // What the minute check, a return to the tab or any date field does: the shared clock is read.
+      TestBed.inject(LocalDayService).refresh();
       expect(component.openVisitMessageKey()).toBe('RECEPTION.OPEN_VISIT_DUPLICATE_WARNING');
     } finally {
       jasmine.clock().uninstall();

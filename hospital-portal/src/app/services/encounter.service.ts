@@ -164,6 +164,17 @@ export interface EncounterResponse {
   nursingIntakeTimestamp: string | null;
 }
 
+/**
+ * QA Low 2026-12-16: an inpatient stay, not a consultation: its type is INPATIENT, or it is the
+ * encounter of an admission (`admissionId`, the server's own test in `PrescriptionServiceImpl`).
+ * The « Consultations » list (/encounters) leaves stays to the admissions screens.
+ */
+export function isInpatientStay(
+  encounter: Pick<EncounterResponse, 'encounterType' | 'admissionId'>,
+): boolean {
+  return encounter.encounterType === 'INPATIENT' || !!encounter.admissionId;
+}
+
 export interface TriageSubmissionRequest {
   temperatureCelsius?: number;
   heartRateBpm?: number;

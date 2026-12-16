@@ -256,8 +256,21 @@
   width: 100%;
   min-width: 0;
 }
-.ip-cell {
-  white-space: nowrap;
+/* r104 (Low): kept on one line only where the table scrolls in place (600–768 px). A full IPv6 address
+   (39 characters) on one line ran ~120 px past its card on a phone and, at 1280 px, made the table
+   1118 px in 970 px. Elsewhere it breaks where it must (overflow-wrap: anywhere above). */
+@media (min-width: 600px) and (max-width: 768px) {
+  .ip-cell {
+    white-space: nowrap;
+  }
+}
+/* In a card (under 600 px) nothing scrolls: the address breaks inside the card. !important: the r82
+   table rule of styles.scss keeps an address whole below the desktop width (`overflow-wrap: normal
+   !important`, zero specificity), which is right where the table scrolls and wrong in a card. */
+@media (max-width: 599px) {
+  .ip-cell {
+    overflow-wrap: anywhere !important;
+  }
 }
 @media (max-width: 640px) {
   .filter-controls {

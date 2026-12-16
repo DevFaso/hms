@@ -64,6 +64,109 @@ describe('Patient recipient verification', () => {
     expect(fixture.nativeElement.querySelector('[role="alert"]')).not.toBeNull();
   });
 
+  it('on arrival from /patient-notifications, scrolls to the card, focuses it and highlights the channel', async () => {
+    document.body.appendChild(fixture.nativeElement);
+    const scrolled = spyOn(HTMLElement.prototype, 'scrollIntoView');
+    fixture.componentRef.setInput('patientId', 'cdx-patient');
+    fixture.componentRef.setInput('focusOnArrival', true);
+    fixture.componentRef.setInput('highlightChannel', 'SMS');
+    fixture.detectChanges();
+    http.expectOne('/patients/cdx-patient/recipient-verification').flush(rows);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const host = fixture.nativeElement as HTMLElement;
+    const card = host.querySelector('[data-testid="recipient-verification-card"]');
+    expect(document.activeElement).toBe(card);
+    expect(scrolled).toHaveBeenCalledTimes(1);
+    const sms = host.querySelector('[data-testid="verify-SMS"]');
+    expect(sms?.classList).toContain('verification-channel--target');
+    expect(sms?.getAttribute('data-target')).toBe('true');
+    expect(sms?.querySelector('button')?.textContent).toContain('RECIPIENT_VERIFICATION.SEND');
+    expect(host.querySelector('[data-testid="verify-EMAIL"]')?.hasAttribute('data-target')).toBe(
+      false,
+    );
+    fixture.nativeElement.remove();
+  });
+
+  it('following an EMAIL failure, the first keyboard stop after the card is the EMAIL send', async () => {
+    document.body.appendChild(fixture.nativeElement);
+    spyOn(HTMLElement.prototype, 'scrollIntoView');
+    fixture.componentRef.setInput('patientId', 'cdx-patient');
+    fixture.componentRef.setInput('focusOnArrival', true);
+    fixture.componentRef.setInput('highlightChannel', 'EMAIL');
+    fixture.detectChanges();
+    // Server order (PatientRecipientChallengeService.getStatus): SMS, then EMAIL; both unverified.
+    http.expectOne('/patients/cdx-patient/recipient-verification').flush([
+      { channel: 'SMS', verified: false },
+      { channel: 'EMAIL', verified: false },
+    ]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const host = fixture.nativeElement as HTMLElement;
+    const card = host.querySelector('[data-testid="recipient-verification-card"]');
+    expect(document.activeElement).toBe(card);
+    const buttons = Array.from(card!.querySelectorAll('button'));
+    const first = buttons[0];
+    expect(first.closest('[data-testid]')?.getAttribute('data-testid')).toBe('verify-EMAIL');
+    // Each send names its channel (visible text first, so the name contains it).
+    expect(first.textContent?.replaceAll(/\s+/g, ' ').trim()).toBe(
+      'RECIPIENT_VERIFICATION.SEND — NOTIFICATIONS.CHANNEL_EMAIL',
+    );
+    expect(buttons[1].textContent).toContain('NOTIFICATIONS.CHANNEL_SMS');
+    first.click();
+    http
+      .expectOne('/patients/cdx-patient/recipient-verification/EMAIL/request')
+      .flush({ channel: 'EMAIL', verified: false });
+    fixture.nativeElement.remove();
+  });
+
+  it('on arrival, a failed status read is revealed too, and focus moves only once', async () => {
+    document.body.appendChild(fixture.nativeElement);
+    const scrolled = spyOn(HTMLElement.prototype, 'scrollIntoView');
+    fixture.componentRef.setInput('patientId', 'cdx-patient');
+    fixture.componentRef.setInput('focusOnArrival', true);
+    fixture.componentRef.setInput('highlightChannel', 'SMS');
+    fixture.detectChanges();
+    http
+      .expectOne('/patients/cdx-patient/recipient-verification')
+      .flush({}, { status: 503, statusText: 'Unavailable' });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const host = fixture.nativeElement as HTMLElement;
+    const card = host.querySelector<HTMLElement>('[data-testid="recipient-verification-card"]');
+    expect(document.activeElement).toBe(card);
+    expect(scrolled).toHaveBeenCalledTimes(1);
+    expect(card?.querySelector('[role="alert"]')).not.toBeNull();
+
+    // The user moves on, then retries: the card does not steal focus back.
+    const retry = card!.querySelector('button') as HTMLButtonElement;
+    retry.focus();
+    retry.click();
+    http.expectOne('/patients/cdx-patient/recipient-verification').flush(rows);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(scrolled).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).not.toBe(card);
+    fixture.nativeElement.remove();
+  });
+
+  it('an ordinary visit neither moves focus nor highlights a channel', async () => {
+    document.body.appendChild(fixture.nativeElement);
+    const scrolled = spyOn(HTMLElement.prototype, 'scrollIntoView');
+    fixture.componentRef.setInput('patientId', 'cdx-patient');
+    fixture.detectChanges();
+    http.expectOne('/patients/cdx-patient/recipient-verification').flush(rows);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(document.activeElement).not.toBe(
+      host.querySelector('[data-testid="recipient-verification-card"]'),
+    );
+    expect(scrolled).not.toHaveBeenCalled();
+    expect(host.querySelector('[data-target]')).toBeNull();
+    fixture.nativeElement.remove();
+  });
+
   it('failed status reads show retry rather than verified controls', () => {
     fixture.detectChanges();
     http

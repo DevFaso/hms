@@ -24,7 +24,7 @@ import { URGENT_ALERT_READER_ROLES } from '../../shared/urgent-alerts/urgent-ale
 
 import { FormsModule } from '@angular/forms';
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
-import { LocalDayService } from '../../shared/local-day.service';
+import { LocalDayService, followingToday } from '../../shared/local-day.service';
 type WorklistTab = 'ALL' | 'WAITING' | 'IN_PROGRESS' | 'CONSULTS' | 'COMPLETED';
 
 @Component({
@@ -65,6 +65,11 @@ export class DoctorWorklistComponent implements OnInit, OnDestroy {
   private langSub?: Subscription;
 
   items = input<DoctorWorklistItem[]>([]);
+  /**
+   * Review of #1687: the day the page reads the worklist for, when the reader picked one. The page
+   * re-creates this list on a refresh; it opens on that day again, never on today over its rows.
+   */
+  shownDay = input<string | undefined>(undefined);
   patientSelected = output<string>();
   encounterStarted = output<string>();
   dateChanged = output<string>();
@@ -78,7 +83,8 @@ export class DoctorWorklistComponent implements OnInit, OnDestroy {
   activeTab = signal<WorklistTab>('ALL');
   urgencyFilter = signal<string>('');
   locationFilter = signal<string>('');
-  dateFilter = signal<string>(this.clock.freshToday());
+  // Follow-up to #1674 (day change): the day shown follows the calendar past midnight until the reader picks one.
+  dateFilter = followingToday((day) => this.dateChanged.emit(day));
 
   uniqueLocations = computed(() => [
     ...new Set(
@@ -230,6 +236,8 @@ export class DoctorWorklistComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    const day = this.shownDay();
+    if (day) this.dateFilter.set(day);
     this.langSub = this.translate.onLangChange.subscribe(() => {
       this.langTick.update((v) => v + 1);
     });

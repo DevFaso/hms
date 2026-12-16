@@ -1,4 +1,17 @@
-import { DestroyRef, Injectable, NgZone, Signal, inject, signal } from '@angular/core';
+import {
+  DestroyRef,
+  Injectable,
+  NgZone,
+  Signal,
+  Injector,
+  WritableSignal,
+  afterNextRender,
+  effect,
+  inject,
+  linkedSignal,
+  signal,
+  untracked,
+} from '@angular/core';
 
 import { localDateString } from './date-utils';
 
@@ -21,9 +34,16 @@ export const LOCAL_DAY_CHECK_MS = 60_000;
 export class LocalDayService {
   private readonly zone = inject(NgZone);
   private readonly day = signal(localDateString());
+  private readonly utcDay = signal(utcDateString());
 
   /** Today (`yyyy-MM-dd`) in the reader's calendar; moves past midnight without a reload. */
   readonly today: Signal<string> = this.day.asReadonly();
+
+  /**
+   * Today (`yyyy-MM-dd`) in UTC, for a comparison the server makes on UTC days (a walk-in refused on
+   * the same UTC day as an open visit). Moves at 00:00 UTC, on the same checks as {@link today}.
+   */
+  readonly utcToday: Signal<string> = this.utcDay.asReadonly();
 
   constructor() {
     const check = (): void => {
@@ -45,6 +65,8 @@ export class LocalDayService {
   /** Re-reads the clock now. True when the day moved (the signal is then set, inside the zone). */
   refresh(): boolean {
     const now = localDateString();
+    const utc = utcDateString();
+    if (utc !== this.utcDay()) this.zone.run(() => this.utcDay.set(utc));
     if (now === this.day()) return false;
     this.zone.run(() => this.day.set(now));
     return true;
@@ -73,10 +95,108 @@ export class LocalDayService {
   }
 }
 
+/** Today (`yyyy-MM-dd`) in UTC. */
+export function utcDateString(now = new Date()): string {
+  // Deliberately the UTC calendar day (the server's day for the walk-in rule), built from its parts.
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${now.getUTCFullYear()}-${pad(now.getUTCMonth() + 1)}-${pad(now.getUTCDate())}`;
+}
+
+/**
+ * The day a page shows (a desk's day, a till's day, a form's default date): today, following the
+ * calendar past midnight while the reader has not picked another, then the day the reader picked.
+ * Read from the clock now when the page is built, so a page opened just after midnight never starts
+ * on yesterday. Call it in a field initializer (an injection context). With `onNewDay`, the page
+ * is told when the day it shows moved by itself (to read the new day's rows); a day the reader
+ * picks goes through the page's own handler, as before. A period (two bounds) is `followingPeriod`.
+ */
+export function followingToday(onNewDay?: (day: string) => void): WritableSignal<string> {
+  const clock = inject(LocalDayService);
+  const injector = inject(Injector);
+  clock.refresh();
+  const followed = clock.today;
+  const day = linkedSignal<string, string>({
+    source: followed,
+    // A day the reader picked (one that was not the day it followed) is kept past midnight.
+    computation: (today, previous) =>
+      previous && previous.value !== previous.source ? previous.value : today,
+  });
+  if (onNewDay) {
+    let seen = followed();
+    effect(() => {
+      const next = followed();
+      if (next === seen) return;
+      seen = next;
+      untracked(() => {
+        if (day() === next) whenShown(injector, () => onNewDay(next));
+      });
+    });
+  }
+  return day;
+}
+
 /** `iso` (`yyyy-MM-dd`) moved by `days` calendar days in the reader's calendar. */
 export function shiftDay(iso: string, days: number): string {
   const [year, month, day] = iso.split('-').map(Number);
   const date = new Date(year, month - 1, day);
   date.setDate(date.getDate() + days);
   return localDateString(date);
+}
+
+/** A report period: its first and last days (`yyyy-MM-dd`). */
+export interface DayPeriod {
+  start: string;
+  end: string;
+}
+
+/**
+ * Review of #1687: the default period of a report (the last `spanDays` days and today), following
+ * the calendar past midnight as ONE period. Two bounds followed apart could not tell a period the
+ * reader chose: with only its end moved (a one-day report on the period's first day), the start
+ * moved on at midnight past that end. Here a period with either bound changed is the reader's and
+ * is kept whole; only the untouched default moves. `onNewDay` is told when it moved by itself.
+ * Call it in a field initializer (an injection context).
+ */
+export function followingPeriod(
+  spanDays: number,
+  onNewDay?: (period: DayPeriod) => void,
+): WritableSignal<DayPeriod> {
+  const clock = inject(LocalDayService);
+  const injector = inject(Injector);
+  clock.refresh();
+  const byDefault = (today: string): DayPeriod => ({
+    start: shiftDay(today, -spanDays),
+    end: today,
+  });
+  const isDefault = (period: DayPeriod, today: string): boolean => {
+    const fresh = byDefault(today);
+    return period.start === fresh.start && period.end === fresh.end;
+  };
+  const period = linkedSignal<string, DayPeriod>({
+    source: clock.today,
+    computation: (today, previous) =>
+      previous && !isDefault(previous.value, previous.source) ? previous.value : byDefault(today),
+  });
+  if (onNewDay) {
+    let seen = clock.today();
+    effect(() => {
+      const next = clock.today();
+      if (next === seen) return;
+      seen = next;
+      untracked(() => {
+        const now = period();
+        if (isDefault(now, next)) whenShown(injector, () => onNewDay(now));
+      });
+    });
+  }
+  return period;
+}
+
+/**
+ * Review of #1687: the page is told of a new day once the page shows it. Its read checks the date
+ * fields on screen (a refused draft holds it); run at once, it found the draft the new day was
+ * about to replace, refused, and the new day then showed over the previous day's rows.
+ */
+function whenShown(injector: Injector, run: () => void): void {
+  afterNextRender(run, { injector });
 }

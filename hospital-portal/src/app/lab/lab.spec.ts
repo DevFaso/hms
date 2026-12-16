@@ -776,6 +776,98 @@ describe('LabComponent — performing laboratory', () => {
       component.toggleAdditionalTest('test-2', true);
     }
 
+    afterEach(() => sessionStorage.removeItem('lab.pendingBatch'));
+
+    it('allows cancellation during preview and ignores the late result', async () => {
+      await setup(['ROLE_DOCTOR'], []);
+      chooseTwo();
+      const pending = new Subject<never[]>();
+      labService.checkDuplicates.and.returnValue(pending);
+      component.submitForm();
+      component.toggleAdditionalTest('test-2', false);
+      expect(component.additionalTestIds()).toEqual(['test-2']);
+      component.closeModal();
+      chooseTwo();
+      pending.next([]);
+      pending.complete();
+      expect(labService.createOrder).not.toHaveBeenCalled();
+    });
+
+    it('decides each duplicate independently before writing', async () => {
+      await setup(['ROLE_DOCTOR'], []);
+      chooseTwo();
+      const match = {
+        orderId: 'previous',
+        labOrderCode: 'LAB-1',
+        labTestName: 'Test',
+        status: 'ORDERED',
+      };
+      labService.checkDuplicates.and.returnValues(
+        of([match]),
+        of([{ ...match, orderId: 'other' }]),
+      );
+      component.submitForm();
+      component.skipDuplicate();
+      expect(labService.createOrder).not.toHaveBeenCalled();
+      component.orderAnyway();
+      expect(labService.createOrder).toHaveBeenCalledTimes(1);
+      expect(labService.createOrder.calls.first().args[0].acknowledgedDuplicateOrderIds).toEqual([
+        'other',
+      ]);
+    });
+
+    for (const skipFirst of [true, false]) {
+      it(
+        'keeps a skipped ' +
+          (skipFirst ? 'primary' : 'additional') +
+          ' test out of a refused retry',
+        async () => {
+          await setup(['ROLE_DOCTOR'], []);
+          chooseTwo();
+          const match = {
+            orderId: 'earlier',
+            labOrderCode: 'LAB-1',
+            labTestName: 'Test',
+            status: 'ORDERED',
+          };
+          labService.checkDuplicates.and.returnValues(
+            of(skipFirst ? [match] : []),
+            of(skipFirst ? [] : [match]),
+            throwError(() => ({ status: 0 })),
+          );
+          labService.createOrder.and.returnValues(
+            throwError(() => ({ status: 400 })),
+            of(order({})),
+          );
+          component.submitForm();
+          component.skipDuplicate();
+          expect(component.showModal()).toBeTrue();
+          component.submitForm();
+          expect(
+            labService.createOrder.calls.allArgs().map((args) => args[0].labTestDefinitionId),
+          ).toEqual(Array(2).fill(skipFirst ? 'test-2' : 'test-1'));
+        },
+      );
+    }
+
+    it('keeps a refused first order editable', async () => {
+      await setup(['ROLE_DOCTOR'], []);
+      chooseTwo();
+      labService.createOrder.and.returnValue(throwError(() => ({ status: 400 })));
+      component.submitForm();
+      expect(component.showModal()).toBeTrue();
+      expect(component.saving()).toBeFalse();
+      expect(sessionStorage.getItem('lab.pendingBatch')).toBeNull();
+    });
+
+    it('restores a generic warning after reload', async () => {
+      sessionStorage.setItem('lab.pendingBatch', '1');
+      await setup(['ROLE_DOCTOR'], []);
+      expect(component.batchOutcomeError()).toBe('LAB.MULTI.CHECK_ORDERS');
+      component.dismissBatchOutcome();
+      expect(sessionStorage.getItem('lab.pendingBatch')).toBeNull();
+    });
+
     it('checks each selected test and creates a separate order with its own definition', async () => {
       await setup(['ROLE_DOCTOR'], []);
       chooseTwo();

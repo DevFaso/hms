@@ -246,6 +246,43 @@ describe('PatientDetailComponent', () => {
     expect(vitalServiceSpy.getRecent).toHaveBeenCalledOnceWith('p1');
   });
 
+  it('arrives at the recipient-verification card from /patient-notifications (focus + channel)', () => {
+    const query: Record<string, string> = {
+      tab: 'administration',
+      focus: 'verify',
+      channel: 'SMS',
+    };
+    const route = TestBed.inject(ActivatedRoute);
+    Object.assign(route.snapshot, { queryParamMap: { get: (key: string) => query[key] ?? null } });
+    component.ngOnInit();
+    expect(component.activeTab()).toBe('administration');
+    expect(component.verifyOnArrival()).toBeTrue();
+    expect(component.verifyChannel()).toBe('SMS');
+
+    // Leaving the tab drops the arrival, so coming back does not jump to the card again.
+    component.setTab('overview');
+    expect(component.verifyOnArrival()).toBeFalse();
+    expect(component.verifyChannel()).toBeNull();
+  });
+
+  it('ignores an unknown verification channel and a plain administration link', () => {
+    const query: Record<string, string> = {
+      tab: 'administration',
+      focus: 'verify',
+      channel: 'FAX',
+    };
+    const route = TestBed.inject(ActivatedRoute);
+    Object.assign(route.snapshot, { queryParamMap: { get: (key: string) => query[key] ?? null } });
+    component.ngOnInit();
+    expect(component.verifyOnArrival()).toBeTrue();
+    expect(component.verifyChannel()).toBeNull();
+
+    delete query['focus'];
+    component.verifyOnArrival.set(false);
+    component.ngOnInit();
+    expect(component.verifyOnArrival()).toBeFalse();
+  });
+
   it('keeps the selected hospital on the directory and nurse-station return links', () => {
     const hospitalId = '11111111-1111-4111-8111-111111111111';
     roleContextSpy.isSuperAdmin.and.returnValue(true);

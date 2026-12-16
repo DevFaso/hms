@@ -40,6 +40,7 @@ import { blobRefusalReason } from '../shared/blob-refusal';
 
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
+import { textMatches } from '../shared/person-search';
 type WorklistStatus = RoiRequestStatus | 'ALL';
 type DecisionKind = 'fulfil' | 'deny' | 'cancel';
 
@@ -112,7 +113,7 @@ export class RoiComponent implements OnInit, OnDestroy {
             row.requesterName,
             row.purpose,
             row.scopeDescription,
-          ].some((value) => value?.toLocaleLowerCase().includes(term))),
+          ].some((value) => textMatches(value, term))),
     );
     if (!this.dueFirst()) {
       return filtered;

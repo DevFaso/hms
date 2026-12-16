@@ -190,6 +190,15 @@ public class Encounter extends BaseEntity {
     @Column(name = "admission_id")
     private java.util.UUID admissionId;
 
+    /**
+     * Owner decision 2026-12-12 (V690): the admission this visit led to. Set on every open visit an admission ended
+     * when the stay began (the walk-in, the consultation, the emergency visit), never on a visit entered after the
+     * admission was recorded. Null for every other visit. One consultation fee per episode reads all of them
+     * ({@code service.billing.ConsultationFeeDecision}).
+     */
+    @Column(name = "led_to_admission_id")
+    private java.util.UUID ledToAdmissionId;
+
     @Column(name = "code", nullable = false, unique = true, length = 50)
     private String code;
 

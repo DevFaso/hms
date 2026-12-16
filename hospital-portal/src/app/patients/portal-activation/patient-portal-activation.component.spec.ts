@@ -6,13 +6,15 @@ import {
   tick,
 } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { Subject, of, throwError } from 'rxjs';
 
 import {
   PatientPortalActivationComponent,
+  RESEND_COOLDOWN_MS,
   SMS_MAX_POLLS,
   SMS_POLL_MS,
+  cooldownClock,
 } from './patient-portal-activation.component';
 import { PatientService, PortalActivationSmsStatus } from '../../services/patient.service';
 import { ToastService } from '../../core/toast.service';
@@ -251,5 +253,90 @@ describe('PatientPortalActivationComponent', () => {
     click('portal-activation-resend');
     expect(patients.getPortalActivationSmsStatus).toHaveBeenCalledTimes(2);
     expect(text('portal-activation-sms-advice')).toBe('PORTAL_ACTIVATION.SMS.UNCONFIRMED');
+  });
+
+  // QA Low 2026-12-16: the SMS advice already says to show the code; HELP said it a second time.
+  it('says to show the code once: no HELP under an advice that already says it', () => {
+    for (const over of [
+      { unconfirmed: true },
+      { unconfirmed: true, receiptsTracked: false },
+      { state: 'DELIVERY_IMPOSSIBLE' },
+    ]) {
+      reload(status(over));
+      expect(el().querySelector('[data-testid="portal-activation-help"]'))
+        .withContext(JSON.stringify(over))
+        .toBeNull();
+    }
+    // An advice that does not say it (still waiting), and no SMS at all, keep HELP.
+    reload(status({ awaiting: true }));
+    expect(el().querySelector('[data-testid="portal-activation-help"]')).not.toBeNull();
+    reload(null);
+    expect(el().querySelector('[data-testid="portal-activation-help"]')).not.toBeNull();
+  });
+
+  // QA Low 2026-12-16: « Renvoyer l'activation » stayed enabled through the server's cooldown.
+  describe('re-send cooldown', () => {
+    const resendButton = () =>
+      el().querySelector('[data-testid="portal-activation-resend"]') as HTMLButtonElement;
+    const wait = () =>
+      el().querySelector('[data-testid="portal-activation-resend-wait"]')?.textContent?.trim();
+    const naiveUtc = (ms: number) => new Date(ms).toISOString().slice(0, 19);
+
+    beforeEach(() => {
+      const translate = TestBed.inject(TranslateService);
+      translate.setTranslation('fr', {
+        PORTAL_ACTIVATION: { RESEND_WAIT: 'Vous pourrez renvoyer l’activation dans {{time}}.' },
+      });
+      translate.use('fr');
+    });
+
+    it('formats the remaining time as mm:ss, both padded', () => {
+      expect(cooldownClock(RESEND_COOLDOWN_MS)).toBe('05:00');
+      expect(cooldownClock(64_000)).toBe('01:04');
+      expect(cooldownClock(7_000)).toBe('00:07');
+      expect(cooldownClock(0)).toBe('00:00');
+    });
+
+    it('disables the button after a re-send and counts down, live, until the server accepts again', fakeAsync(() => {
+      patients.resendPortalActivation.and.returnValue(
+        of([
+          { channel: 'EMAIL', purpose: 'ACTIVATION', outcome: 'SENT' },
+        ] as NotificationDeliveryStatus[]),
+      );
+      patients.getPortalActivationSmsStatus.and.returnValue(of(null));
+      click('portal-activation-resend');
+      expect(resendButton().disabled).toBeTrue();
+      expect(wait()).toBe('Vous pourrez renvoyer l’activation dans 05:00.');
+
+      tick(1000);
+      fixture.detectChanges();
+      expect(wait()).toBe('Vous pourrez renvoyer l’activation dans 04:59.');
+
+      // A click meanwhile sends nothing.
+      resendButton().click();
+      expect(patients.resendPortalActivation).toHaveBeenCalledTimes(1);
+
+      tick(RESEND_COOLDOWN_MS - 1000);
+      fixture.detectChanges();
+      expect(resendButton().disabled).toBeFalse();
+      expect(wait()).toBeUndefined();
+      discardPeriodicTasks();
+    }));
+
+    it('counts the cooldown from the SMS the operator accepted', fakeAsync(() => {
+      reload(status({ acceptedAt: naiveUtc(Date.now() - 2 * 60_000) }));
+      expect(resendButton().disabled).toBeTrue();
+      expect(wait()).toBe('Vous pourrez renvoyer l’activation dans 03:00.');
+      tick(3 * 60_000);
+      fixture.detectChanges();
+      expect(resendButton().disabled).toBeFalse();
+      discardPeriodicTasks();
+    }));
+
+    it('leaves the button enabled when the last SMS is older than the cooldown', () => {
+      reload(status({ acceptedAt: naiveUtc(Date.now() - RESEND_COOLDOWN_MS - 60_000) }));
+      expect(resendButton().disabled).toBeFalse();
+      expect(wait()).toBeUndefined();
+    });
   });
 });

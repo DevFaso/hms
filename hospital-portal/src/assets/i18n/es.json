@@ -2234,6 +2234,8 @@
       "ENCOUNTER_CANCELLED_WITH_ADMISSION": "Encuentro cerrado: la hospitalización {{admission}} fue cancelada (estaba {{previous}})",
       "ENCOUNTER_DISCHARGE_COMPLETED": "Consulta cerrada en el alta del ingreso {{admission}} (estaba {{previous}})",
       "ENCOUNTER_ADMISSION_COMPLETED": "Consulta cerrada al ingreso {{admission}} (estaba {{previous}})",
+      "RECORDED_CONSULTATION_REPEAT": "Consulta registrada facturada en el ingreso {{admission}} aunque ya se había facturado una consulta en la visita {{visit}} del mismo episodio.",
+      "CONSULTATION_BILLING_PENDING": "Consulta no añadida al ingreso {{admission}} porque la facturación de la visita {{visit}} está pendiente.",
       "CONSULTATION_FEE_NOT_REPEATED": "Consulta no facturada de nuevo en el ingreso {{admission}}: ya facturada en la visita {{visit}}",
       "CHECKED_IN": "Paciente registrado para la cita {{appointment}}; consulta {{encounter}} abierta como llegada. {{identity}} {{insurance}}",
       "REFERRAL_TRANSITION": "Derivación – {{step}}: {{from}} → {{to}}",
@@ -4913,6 +4915,8 @@
       "ADDITIONAL": "Pruebas adicionales",
       "EXPLAIN": "Cada prueba crea una solicitud independiente. Se comprueban los duplicados de cada prueba.",
       "CREATED": "Solicitudes creadas: {{count}}.",
+      "SKIP_TEST": "Omitir esta prueba",
+      "CHECK_ORDERS": "Es posible que se hayan creado solicitudes. Revise la lista antes de volver a intentarlo.",
       "PARTIAL_OR_UNKNOWN": "Solicitudes confirmadas: {{count}}. Es posible que se haya creado otra; consulte la lista antes de reintentar."
     },
     "SPECIMEN_SCROLL_HINT": "Desplácese horizontalmente para ver el estado de la muestra y todas las acciones.",
@@ -5690,7 +5694,6 @@
     "VERIFYING": "Verificando…"
   },
   "LOGIN": {
-    "REMEMBER_SHORT": "Recordarme",
     "BRAND_HEADLINE": "La gestión sencilla de los establecimientos de salud",
     "BRAND_LEAD": "Hospitales, clínicas, centros de salud, farmacias y laboratorios: una sola herramienta para recepción, atención, farmacia, laboratorio y facturación.",
     "BRAND_B1_TITLE": "Historia clínica completa",
@@ -5698,7 +5701,7 @@
     "BRAND_B2_TITLE": "Farmacia, laboratorio e imagen",
     "BRAND_B2_TEXT": "Existencias, muestras e informes en tiempo real",
     "BRAND_B3_TITLE": "Facturación y seguros",
-    "BRAND_B3_TEXT": "Caja, pago a terceros y reembolsos sin reintroducir datos",
+    "BRAND_B3_TEXT": "Caja, pago por terceros y reembolsos sin reintroducir datos",
     "BRAND_COMPANY": "BITNEST TECH SARL",
     "STORE_APPLE": "Descargar en el App Store",
     "STORE_GOOGLE": "Disponible en Google Play",
@@ -5710,6 +5713,7 @@
     "COPYRIGHT_COMPANY": "© {{year}} e-Keneya — BITNEST TECH SARL",
     "LANGUAGE_NAV": "Idioma",
     "IDENTIFIER": "Nombre de usuario, correo electrónico o teléfono",
+    "IDENTIFIER_PLACEHOLDER": "Usuario, correo o teléfono",
     "BOOTSTRAP_SUBTITLE": "Cree su cuenta de superadministrador para comenzar",
     "BOOTSTRAP_TITLE": "Configuración inicial",
     "CONFIRM_PASSWORD": "Confirmar contraseña",
@@ -5734,7 +5738,7 @@
     "LAST_NAME_PLACEHOLDER": "Apellido",
     "USERNAME_CHOOSE_PLACEHOLDER": "Elija un nombre de usuario",
     "PASSWORD_MIN_PLACEHOLDER": "Mínimo 8 caracteres",
-    "PHONE_PLACEHOLDER": "p. ej. 70202020 o +226 70 20 20 20",
+    "PHONE_PLACEHOLDER": "p. ej. +226 70 20 20 20",
     "CONFIRM_PASSWORD_PLACEHOLDER": "Vuelva a introducir la contraseña",
     "USERNAME_PLACEHOLDER": "Introduzca su nombre de usuario",
     "PASSWORD_PLACEHOLDER": "Introduzca su contraseña",
@@ -16681,6 +16685,7 @@
     "SKIPPED_REASONS": "Motivos de las notificaciones no enviadas",
     "SHOW_SKIPPED": "Mostrar notificaciones no enviadas",
     "VERIFY_CONTACT": "Verificar los datos de contacto del paciente",
+    "VERIFY_CONTACT_HANDOFF": "Un recepcionista o administrador del hospital verifica los datos de contacto desde la ficha del paciente.",
     "TITLE": "Notificaciones a pacientes",
     "SUBTITLE": "SMS y correos enviados a sus pacientes: citas, resultados, farmacia y facturas. Los envíos fallidos pueden reintentarse. «No enviado» porque el paciente desactivó el canal refleja su elección.",
     "FILTER_STATUS": "Estado",
@@ -17861,6 +17866,7 @@
     "RESENT": "Activación enviada de nuevo. Compruebe abajo si el SMS se recibió.",
     "RESENT_NOWHERE": "La activación no se pudo enviar: muestre el código y entréguelo en persona.",
     "RESEND_FAILED": "No se pudo volver a enviar la activación.",
+    "RESEND_WAIT": "Podrá volver a enviar la activación dentro de {{time}}.",
     "SMS": {
       "LAST": "Último SMS de activación ({{to}}): {{state}}",
       "STATE": {

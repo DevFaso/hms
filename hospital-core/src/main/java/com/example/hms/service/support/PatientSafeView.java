@@ -374,6 +374,39 @@ public final class PatientSafeView {
             .build();
     }
 
+    /**
+     * QA 2026-12-16 Lows: a vital-sign set as its patient (or their proxy) reads it. Who took it is named
+     * ({@code recordedByName}) and the nurse's note is the patient's; the recorder's staff id and the
+     * role assignment it was taken under are the hospital's internal keys and come off. The DTO omits a
+     * null id from its JSON, so the patient's copy has no such key at all.
+     */
+    public static com.example.hms.payload.dto.PatientVitalSignResponseDTO vitalSign(
+            com.example.hms.payload.dto.PatientVitalSignResponseDTO staff) {
+        if (staff != null) {
+            staff.setRecordedByStaffId(null);
+            staff.setRecordedByAssignmentId(null);
+        }
+        return staff;
+    }
+
+    /** QA 2026-12-16 Lows: a family-history entry as its patient reads it: the recorder is named, not keyed. */
+    public static com.example.hms.payload.dto.medicalhistory.FamilyHistoryResponseDTO familyHistory(
+            com.example.hms.payload.dto.medicalhistory.FamilyHistoryResponseDTO staff) {
+        if (staff != null) {
+            staff.setRecordedByStaffId(null);
+        }
+        return staff;
+    }
+
+    /** QA 2026-12-16 Lows: the social history as its patient reads it: the recorder is named, not keyed. */
+    public static com.example.hms.payload.dto.medicalhistory.SocialHistoryResponseDTO socialHistory(
+            com.example.hms.payload.dto.medicalhistory.SocialHistoryResponseDTO staff) {
+        if (staff != null) {
+            staff.setRecordedByStaffId(null);
+        }
+        return staff;
+    }
+
     /** A consent as its patient reads it: the embedded chart loses the care team's notes and why it is restricted. */
     public static PatientConsentResponseDTO consent(PatientConsentResponseDTO staff) {
         if (staff != null && staff.getPatient() != null) {

@@ -24,6 +24,7 @@ import { refusalReason } from '../../shared/refusal-reason';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { ToastService } from '../../core/toast.service';
+import { serverInstant } from '../../shared/date-utils';
 
 /** QA D4712: each stored delivery state, in words. */
 const SMS_STATE_KEYS: Record<string, string> = {
@@ -42,6 +43,28 @@ const FINAL_SMS_STATES = ['DELIVERED_TO_TERMINAL', 'DELIVERY_IMPOSSIBLE', 'NO_RE
 /** How often the card asks again while a receipt may still come, and at most how many times. */
 export const SMS_POLL_MS = 15_000;
 export const SMS_MAX_POLLS = 12;
+
+/**
+ * QA Low 2026-12-16: how long the server refuses another re-send of the same invitation
+ * (`UserRoleHospitalAssignmentServiceImpl.DESK_RESEND_COOLDOWN`, the public re-send's
+ * `AuthController.RESEND_COOLDOWN`), counted from the last activation SMS the operator accepted or
+ * from the re-send made here. scripts/lib/activation-resend-cooldown.test.mjs keeps the two equal.
+ */
+export const RESEND_COOLDOWN_MS = 5 * 60_000;
+
+/** The SMS advice that already says to show the code and hand it over: HELP would say it twice. */
+const ADVICE_SHOWS_THE_CODE = [
+  'PORTAL_ACTIVATION.SMS.UNCONFIRMED',
+  'PORTAL_ACTIVATION.SMS.UNTRACKED',
+  'PORTAL_ACTIVATION.SMS.FAILED',
+];
+
+/** A remaining time as « mm:ss », both padded (04:59, 00:07). */
+export function cooldownClock(ms: number): string {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(Math.floor(total / 60))}:${pad(total % 60)}`;
+}
 
 /**
  * QA r70 D3206: the desk that registered a patient finishes the patient's portal account when the activation SMS
@@ -106,8 +129,11 @@ export const SMS_MAX_POLLS = 12;
               }}
             </p>
           }
-        } @else {
-          <p class="medical-text">{{ 'PORTAL_ACTIVATION.HELP' | translate }}</p>
+        } @else if (showHelp()) {
+          <!-- Not under an SMS advice that already says to show the code: the same advice twice. -->
+          <p class="medical-text" data-testid="portal-activation-help">
+            {{ 'PORTAL_ACTIVATION.HELP' | translate }}
+          </p>
         }
         @if (error(); as reason) {
           <p class="portal-activation-error" role="alert" data-testid="portal-activation-error">
@@ -130,12 +156,24 @@ export const SMS_MAX_POLLS = 12;
             type="button"
             class="btn-outline"
             data-testid="portal-activation-resend"
-            [disabled]="busy()"
+            [disabled]="busy() || cooldownLeftMs() > 0"
+            aria-describedby="portal-activation-wait"
             (click)="resend()"
           >
             {{ 'PORTAL_ACTIVATION.RESEND' | translate }}
           </button>
         </div>
+        <!--
+          The server refuses a re-send within its cooldown: the button says when it opens again
+          (aria-describedby), and the sentence is there only while the cooldown runs.
+        -->
+        <p id="portal-activation-wait" class="medical-text">
+          @if (cooldownLeftMs() > 0) {
+            <span data-testid="portal-activation-resend-wait">{{
+              'PORTAL_ACTIVATION.RESEND_WAIT' | translate: { time: cooldownLabel() }
+            }}</span>
+          }
+        </p>
       }
     </section>
   `,
@@ -197,12 +235,25 @@ export class PatientPortalActivationComponent {
     }
     return 'PORTAL_ACTIVATION.SMS.AWAITING';
   });
+  protected readonly showHelp = computed(
+    () => !ADVICE_SHOWS_THE_CODE.includes(this.smsAdviceKey()),
+  );
+
+  /** When the server accepts the next re-send (epoch ms), and the clock the countdown reads. */
+  private readonly resendOpensAt = signal<number | null>(null);
+  private readonly clock = signal(Date.now());
+  protected readonly cooldownLeftMs = computed(() => {
+    const opensAt = this.resendOpensAt();
+    return opensAt === null ? 0 : Math.max(0, opensAt - this.clock());
+  });
+  protected readonly cooldownLabel = computed(() => cooldownClock(this.cooldownLeftMs()));
 
   private readonly patients = inject(PatientService);
   private readonly translate = inject(TranslateService);
   private readonly toast = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
   private pollTimer: ReturnType<typeof setTimeout> | null = null;
+  private cooldownTimer: ReturnType<typeof setInterval> | null = null;
   /** The status read in flight, so a newer read or the card's end cancels it. */
   private smsRead: Subscription | null = null;
   private destroyed = false;
@@ -215,6 +266,7 @@ export class PatientPortalActivationComponent {
         this.code.set(null);
         this.error.set(null);
         this.sms.set(null);
+        this.stopCooldown();
         this.loadSms(id, SMS_MAX_POLLS);
       });
     });
@@ -222,6 +274,7 @@ export class PatientPortalActivationComponent {
       // A read still in flight must not schedule another once the card is gone.
       this.destroyed = true;
       this.stopPolling();
+      this.stopCooldown();
     });
   }
 
@@ -247,6 +300,7 @@ export class PatientPortalActivationComponent {
 
   resend(): void {
     if (this.busy() || !this.loaded() || this.sms()?.invitationConfirmed) return;
+    if (this.cooldownLeftMs() > 0) return;
     const id = this.patientId();
     this.busy.set(true);
     this.error.set(null);
@@ -255,6 +309,7 @@ export class PatientPortalActivationComponent {
         this.busy.set(false);
         // A re-send may replace an expired code: the one on screen is no longer the one to hand over.
         this.code.set(null);
+        if (this.patientId() === id) this.startCooldown(Date.now() + RESEND_COOLDOWN_MS);
         const sent = hasActivationSent(report, 'SMS') || hasActivationSent(report, 'EMAIL');
         this.toast.success(
           this.translate.instant(
@@ -291,7 +346,13 @@ export class PatientPortalActivationComponent {
           this.sms.set(status ?? null);
           if (status?.invitationConfirmed) {
             this.code.set(null);
+            this.stopCooldown();
             return;
+          }
+          // The server counts its cooldown from the SMS the operator accepted.
+          if (status?.acceptedAt) {
+            const sentAt = serverInstant(status.acceptedAt).getTime();
+            if (Number.isFinite(sentAt)) this.startCooldown(sentAt + RESEND_COOLDOWN_MS);
           }
           // A receipt can still come late (after the window): keep asking, a bounded number of times.
           const mayChange =
@@ -310,6 +371,29 @@ export class PatientPortalActivationComponent {
           }
         },
       });
+  }
+
+  /** Disables « Renvoyer l'activation » until `opensAt`, the remaining time ticking each second. */
+  private startCooldown(opensAt: number): void {
+    if (this.destroyed) return;
+    const current = this.resendOpensAt();
+    if (current !== null && current >= opensAt) return;
+    this.clock.set(Date.now());
+    if (opensAt <= this.clock()) return;
+    this.resendOpensAt.set(opensAt);
+    if (this.cooldownTimer !== null) return;
+    this.cooldownTimer = setInterval(() => {
+      this.clock.set(Date.now());
+      if (this.cooldownLeftMs() === 0) this.stopCooldown();
+    }, 1000);
+  }
+
+  private stopCooldown(): void {
+    if (this.cooldownTimer !== null) {
+      clearInterval(this.cooldownTimer);
+      this.cooldownTimer = null;
+    }
+    this.resendOpensAt.set(null);
   }
 
   private stopPolling(): void {

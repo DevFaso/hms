@@ -11,9 +11,11 @@ import { registerStaffStateLayoutChecks } from './helpers/staff-state-layout';
 import {
   auditAtWidths,
   auditLayout,
+  auditNestedBorders,
   formatOffenders,
   heightFor,
   LAYOUT_WIDTHS,
+  TABLE_WIDTHS,
 } from './helpers/layout-audit';
 
 /**
@@ -85,6 +87,10 @@ test.describe('layout overflow: routed pages', () => {
       const role = PUBLIC.has(screen.path) ? null : pickRole(screen.roles);
       await open(page, testInfo.project.use.baseURL as string, role, pathname);
       const found = await auditAtWidths(page, pathname);
+      // r104: one border and one focus ring per search box (focus moves, so measured last).
+      for (const offender of await auditNestedBorders(page)) {
+        found.push({ where: pathname, width: page.viewportSize()?.width ?? 0, offender });
+      }
       expect(found, formatOffenders(found)).toEqual([]);
     });
   }
@@ -655,7 +661,15 @@ const ADMIN_TABLES: { route: string; seed: (page: Page) => Promise<void> }[] = [
   },
   {
     route: '/audit-logs',
-    seed: (p) => p.route('**/api/audit-logs?**', (r) => r.fulfill({ json: page1(ROWS) })),
+    // r104 (Low): a full-length IPv6 address, which ran past its card on a phone.
+    seed: (p) =>
+      p.route('**/api/audit-logs?**', (r) =>
+        r.fulfill({
+          json: page1(
+            ROWS.map((row) => ({ ...row, ipAddress: '2001:0db8:85a3:0000:0000:8a2e:0370:7334' })),
+          ),
+        }),
+      ),
   },
 ];
 
@@ -672,7 +686,7 @@ test.describe('layout overflow: admin tables with rows (D2320 / D2321)', () => {
           .filter({ hasText: /sawadogo|wend-panga|CHU-WP/i })
           .first(),
       ).toBeVisible();
-      const found = await auditAtWidths(page, c.route);
+      const found = await auditAtWidths(page, c.route, TABLE_WIDTHS);
       await shoot(page, `table-${c.route.replace(/\W+/g, '')}`, [1024, 390]);
       expect(found, formatOffenders(found)).toEqual([]);
     });
@@ -875,18 +889,56 @@ const FRONT_DESK: {
     rows: false,
     seed: async (p) => {
       await p.route('**/api/pharmacy-registry**', (r) => r.fulfill({ json: page1([ROW]) }));
+      // r104 (Low): the queue as a pharmacist sees it, so its columns are measured full: the patient
+      // and prescriber objects the row reads (a flat `prescriberName` left both cells empty), a
+      // prepared fill (« Remettre au patient », « Annuler la préparation »), a fill another
+      // pharmacist holds, and a drug name joined by a slash. The pinned « Actions » column covered
+      // « Prescripteur » at 1440 with these rows.
+      await p.route('**/api/pharmacy/dispense/settings', (r) =>
+        r.fulfill({ json: { data: { readyForCollectionEnabled: true, queueClaimEnabled: true } } }),
+      );
       await p.route('**/api/pharmacy/dispense/work-queue**', (r) =>
         r.fulfill({
           json: {
             data: page1(
-              DESK_ROWS.map((d) => ({
+              DESK_ROWS.map((d, i) => ({
                 ...d,
                 prescriptionId: d.id,
-                medicationName: 'Amoxicilline + acide clavulanique 1 g/125 mg comprimé pelliculé',
+                medicationName:
+                  i === 2
+                    ? 'Sulfaméthoxazole/Triméthoprime 800 mg/160 mg comprimé'
+                    : 'Amoxicilline + acide clavulanique 1 g/125 mg comprimé pelliculé',
                 dosage: '1 comprimé',
                 frequency: 'Toutes les 8 heures',
+                quantity: 21,
                 prescriberName: 'Dr Aminata Sawadogo-Kaboré',
-                status: 'SIGNED',
+                patient: {
+                  id: TEST_ID,
+                  firstName: 'Évelyne',
+                  lastName: 'Démo-Ouédraogo',
+                  mrn: 'MRN-CHWP-2026-000123',
+                  dateOfBirth: '1988-03-14',
+                },
+                staff: { user: { firstName: 'Aminata', lastName: 'Sawadogo-Kaboré' } },
+                status: i === 1 ? 'PARTIALLY_FILLED' : 'SIGNED',
+                readyForCollection:
+                  i === 0
+                    ? {
+                        dispenseId: d.id,
+                        readyAt: '2026-11-19T09:00:00',
+                        preparedByName: 'Préparateur Démo',
+                        quantity: 21,
+                        unit: 'comprimés',
+                      }
+                    : undefined,
+                claim:
+                  i === 1
+                    ? {
+                        mine: false,
+                        claimedByName: 'Pharmacien Démo-Zongo',
+                        claimedAt: '2026-11-19T09:00:00',
+                      }
+                    : undefined,
               })),
             ),
           },
@@ -995,7 +1047,7 @@ test.describe('layout overflow: front desk and ward lists (D2241 / D2242 / D2246
           page.getByText(/Démo-Ouédraogo|MRN-CHWP|sawadogo|boureima\.demo/i).first(),
         ).toBeVisible();
       }
-      const found = await auditAtWidths(page, c.label ?? c.route);
+      const found = await auditAtWidths(page, c.label ?? c.route, TABLE_WIDTHS);
       await shoot(page, `list-${(c.label ?? c.route).replace(/\W+/g, '-')}`, [1024, 768, 390]);
       expect(found, formatOffenders(found)).toEqual([]);
     });
@@ -1692,7 +1744,8 @@ test.describe('D3850: public login links have distinct phone-sized click targets
       await installLocalIconFonts(page);
       await page.goto('/login');
       await expect(page.getByTestId('login-help-toggle')).toBeVisible();
-      await expect(page.locator('.lang-switch .lang-option')).toHaveCount(2);
+      // FR | EN | ES: every language the portal ships.
+      await expect(page.locator('.lang-switch .lang-option')).toHaveCount(3);
       const controls = await page
         .locator('[data-testid="login-help-toggle"], .lang-switch .lang-option')
         .evaluateAll((elements) =>

@@ -20,7 +20,7 @@
   @if (!showModal() && batchOutcomeError(); as error) {
     <div role="alert" data-testid="lab-batch-outcome-error">
       <p>{{ error }}</p>
-      <button type="button" (click)="batchOutcomeError.set('')">
+      <button type="button" (click)="dismissBatchOutcome()">
         {{ 'LAB.MULTI.DISMISS_OUTCOME' | translate }}
       </button>
     </div>
@@ -590,7 +590,7 @@
         @if (batchOutcomeError(); as error) {
           <div role="alert" data-testid="lab-batch-outcome-modal">
             <p>{{ error }}</p>
-            <button type="button" (click)="batchOutcomeError.set('')">
+            <button type="button" (click)="dismissBatchOutcome()">
               {{ 'LAB.MULTI.DISMISS_OUTCOME' | translate }}
             </button>
           </div>
@@ -729,7 +729,7 @@
           </div>
         </div>
         @if (!editing()) {
-          <fieldset class="field" data-testid="lab-additional-tests">
+          <fieldset class="field" [disabled]="saving()" data-testid="lab-additional-tests">
             <legend>{{ 'LAB.MULTI.ADDITIONAL' | translate }}</legend>
             <p>{{ 'LAB.MULTI.EXPLAIN' | translate }}</p>
             @for (def of orderableTestDefs(); track def.id) {
@@ -862,6 +862,11 @@
             }
           </ul>
           <div class="duplicate-warning-actions">
+            @if (canSkipDuplicate()) {
+              <button type="button" class="btn-secondary" (click)="skipDuplicate()">
+                {{ 'LAB.MULTI.SKIP_TEST' | translate }}
+              </button>
+            }
             <button type="button" class="btn-secondary" (click)="dismissDuplicateWarning()">
               {{ 'LAB.DUPLICATE.BACK' | translate }}
             </button>

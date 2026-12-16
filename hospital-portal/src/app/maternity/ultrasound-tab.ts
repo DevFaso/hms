@@ -47,6 +47,7 @@ import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
 import { TimeFieldDirective } from '../shared/forms/time-field.directive';
+import { textMatches } from '../shared/person-search';
 type UltrasoundWorklist = 'all' | 'pending' | 'high-risk' | 'follow-up' | 'anomalies';
 
 /** The report form: the finding stays empty until the clinician picks one (QA D1150). */
@@ -353,7 +354,7 @@ export class UltrasoundTabComponent implements OnInit {
       (row) =>
         (!this.orderSearch().trim() ||
           [row.patientDisplayName, row.patientMrn].some((value) =>
-            value?.toLocaleLowerCase().includes(this.orderSearch().trim().toLocaleLowerCase()),
+            textMatches(value, this.orderSearch()),
           )) &&
         (!this.orderPriority() || row.priority === this.orderPriority()),
     ),

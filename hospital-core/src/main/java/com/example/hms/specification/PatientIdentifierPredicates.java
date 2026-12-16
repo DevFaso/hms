@@ -44,7 +44,7 @@ public final class PatientIdentifierPredicates {
     }
 
     /**
-     * The patient's first or last name matches the typed text.
+     * The patient's name matches the typed text: a part of it, or the full name in either order.
      *
      * @param query the query the predicate is part of; without one, nobody is matched through the tokens
      */
@@ -65,10 +65,10 @@ public final class PatientIdentifierPredicates {
             }
             return cb.and(everyWord.toArray(new Predicate[0]));
         }
-        String pattern = pattern(typed);
-        return cb.or(new Predicate[] {
-            cb.like(cb.lower(patient.get("firstName")), pattern),
-            cb.like(cb.lower(patient.get("lastName")), pattern)});
+        // The full name in either order, middle name included, folded as the patient search folds it
+        // (PatientRepository.NAME_MATCH_ESCAPED): "Awa Kaboré" and "kabore awa" find Awa Kaboré.
+        return PersonNamePredicates.nameMatches(cb, patient.get("firstName"), patient.get("middleName"),
+            patient.get("lastName"), typed);
     }
 
     /** The patient's own e-mail address matches the typed text. */

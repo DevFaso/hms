@@ -290,3 +290,48 @@ test('D4062: when the whole language file cannot be downloaded after sign-in, a 
   expect(await rawKeys()).toEqual([]);
   expect(await wordlessControls(page)).toEqual([]);
 });
+
+test('#1668 follow-up: a direct visit whose language files both fail is refused, and the retry screen reads without them', async ({
+  page,
+  baseURL,
+}) => {
+  // Opened anywhere but /login, the whole file is the only file. When it failed the
+  // language still counted as complete: the shell opened on raw keys. And when the
+  // boot file is missing too, the retry screen itself showed « LOADING_SHELL.… ».
+  await signInAs(page, 'ROLE_RECEPTIONIST', baseURL!);
+  let failing = true;
+  await page.route(/\/assets\/i18n\/(boot\/)?(fr|en|es)\.json/, (route) =>
+    failing ? route.abort('failed') : route.continue(),
+  );
+  const rawKeys = async () =>
+    (await page.getByTestId('language-retry').innerText()).match(
+      /\b[A-Z][A-Z0-9_]+(\.[A-Z0-9_]+)+\b/g,
+    ) ?? [];
+
+  await page.goto('/patients');
+  const retry = page.getByTestId('language-retry');
+  await expect(retry).toBeVisible({ timeout: 45000 });
+  await expect(retry.locator('h1')).toHaveText(fr.LOADING_SHELL.LANGUAGE_FAILED_TITLE);
+  await expect(retry).toContainText(fr.LOADING_SHELL.LANGUAGE_FAILED_MESSAGE);
+  await expect(page.getByTestId('language-retry-button')).toHaveText(
+    fr.LOADING_SHELL.LANGUAGE_RETRY,
+  );
+  await expect(page.locator('app-shell')).toHaveCount(0);
+  // With no strings at all, what else is on the page (the connectivity banner) cannot be
+  // worded either: the screen covers it and takes it out of reach.
+  expect(await rawKeys()).toEqual([]);
+  expect(
+    await page.evaluate(() =>
+      Array.from(document.querySelector('app-root')!.children)
+        .filter((el) => el.tagName !== 'APP-LANGUAGE-RETRY')
+        .every((el) => el.hasAttribute('inert')),
+    ),
+  ).toBe(true);
+
+  // The connection is back: the retry opens the page that was asked for.
+  failing = false;
+  await page.getByTestId('language-retry-button').click();
+  await expect(retry).toHaveCount(0);
+  await expect(page).toHaveURL((url) => url.pathname === '/patients');
+  await expect(page.locator('app-shell')).toBeVisible();
+});

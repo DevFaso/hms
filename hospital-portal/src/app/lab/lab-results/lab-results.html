@@ -947,6 +947,13 @@
                   [(ngModel)]="form.resultValue"
                   required
                   data-testid="qualitative-result-choices"
+                  [attr.aria-describedby]="
+                    singleValueCritical()
+                      ? 'lr-resultValue-critical'
+                      : valueHasComparator()
+                        ? 'lr-resultValue-hint'
+                        : null
+                  "
                 >
                   <option value="">
                     {{ 'LAB_RESULTS.SELECT_QUALITATIVE_RESULT' | translate }}

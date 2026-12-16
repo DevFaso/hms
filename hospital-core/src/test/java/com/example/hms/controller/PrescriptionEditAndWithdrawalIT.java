@@ -195,6 +195,26 @@ class PrescriptionEditAndWithdrawalIT extends BaseIT {
     }
 
     @Test
+    void minimalPortalWithdrawalPreservesSignedClinicalFields() throws Exception {
+        prescription.setStatus(PrescriptionStatus.SIGNED);
+        prescription.setRoute("PO");
+        prescription = prescriptionRepository.save(prescription);
+        String payload = """
+            {"patientId":"%s","medicationName":"%s","status":"DISCONTINUED","withdrawalReason":"Review"}
+            """.formatted(patient.getId(), prescription.getMedicationName());
+        mockMvc.perform(put(API_CONTEXT + UPDATE_PATH, prescription.getId())
+                .contextPath(API_CONTEXT).with(as(colleagueUser))
+                .contentType(MediaType.APPLICATION_JSON).content(payload))
+            .andExpect(status().isOk());
+        Prescription stored = prescriptionRepository.findById(prescription.getId()).orElseThrow();
+        assertThat(stored.getStatus()).isEqualTo(PrescriptionStatus.DISCONTINUED);
+        assertThat(stored.getDosage()).isEqualTo("500 mg");
+        assertThat(stored.getFrequency()).isEqualTo("3x/day");
+        assertThat(stored.getDuration()).isEqualTo("7 days");
+        assertThat(stored.getRoute()).isEqualTo("PO");
+    }
+
+    @Test
     @DisplayName("QA D1161: a colleague withdraws a signed order only with a reason, and is audited as a colleague")
     void aColleaguesWithdrawalOfASignedOrderNeedsAReasonAndIsAudited() throws Exception {
         prescription.setStatus(PrescriptionStatus.SIGNED);

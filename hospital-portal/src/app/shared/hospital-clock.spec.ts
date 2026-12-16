@@ -13,6 +13,7 @@ describe('hospital admission wall times', () => {
 
   it('rejects a daylight-saving gap rather than saving a different instant', () => {
     expect(() => hospitalDateTimeToServer('2026-03-08T02:30', 'America/New_York')).toThrow();
+    expect(() => hospitalDateTimeToServer('2026-11-01T01:30', 'America/New_York')).toThrow();
   });
 });
 

@@ -75,6 +75,7 @@ import { refusalReason } from '../shared/refusal-reason';
 
 import { isFrontDeskOnly } from '../patients/patient-chart/chart-access';
 import { hospitalNow } from '../shared/hospital-clock';
+import { textMatches } from '../shared/person-search';
 @Component({
   selector: 'app-patient-tracker',
   standalone: true,
@@ -205,7 +206,7 @@ export class PatientTrackerComponent implements OnInit, OnDestroy {
             item.assignedProvider,
             item.roomAssignment,
             item.departmentName,
-          ].some((v) => v?.toLocaleLowerCase().includes(term))),
+          ].some((v) => textMatches(v, term))),
     );
     return this.longestFirst()
       ? items.sort((a, b) => b.currentWaitMinutes - a.currentWaitMinutes)

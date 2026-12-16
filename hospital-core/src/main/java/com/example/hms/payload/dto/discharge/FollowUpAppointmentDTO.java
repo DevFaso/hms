@@ -53,6 +53,7 @@ public class FollowUpAppointmentDTO {
     @Size(max = 100)
     private String confirmationNumber;
 
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     private UUID appointmentId;
 
     @Size(max = 1000)

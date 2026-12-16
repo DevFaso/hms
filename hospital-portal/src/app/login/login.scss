@@ -6,10 +6,12 @@
   background: var(--primary-dark, #0a5f52);
 }
 
-// ---------- Brand panel (desktop only) ----------
+// ---------- Brand panel (left on a wide screen, under the form on a phone) ----------
 .brand-panel {
   position: relative;
   overflow: hidden;
+  // After the form in the document (reading and Tab order on a phone): drawn first here.
+  order: -1;
   flex: 1.1;
   display: flex;
   flex-direction: column;
@@ -134,12 +136,14 @@
     font-size: 0.8125rem;
     color: #9fb0c8;
 
+    // A link in a sentence is told apart from the text by more than colour (WCAG 1.4.1).
     a {
       color: inherit;
-      text-decoration: none;
+      text-decoration: underline;
+      text-underline-offset: 0.15em;
 
       &:hover {
-        text-decoration: underline;
+        text-decoration-thickness: 2px;
       }
     }
   }
@@ -369,15 +373,20 @@
     }
   }
 
+  // The eye button: 44 px square (the portal's tap-target minimum), the icon where it was.
   .toggle-password {
     position: absolute;
-    right: 8px;
+    right: 0;
+    min-width: 44px;
+    min-height: 44px;
     background: none;
     border: none;
     color: var(--text-secondary);
     cursor: pointer;
-    padding: 4px;
+    padding: 0;
     display: flex;
+    align-items: center;
+    justify-content: center;
 
     &:hover {
       color: #374151;
@@ -386,6 +395,15 @@
 }
 
 // QA D906: a field's own hint and error, under the input.
+// The right padding is the eye button's room: a field without one gives it to its placeholder.
+.input-wrapper input:not(:has(+ .toggle-password)) {
+  padding-right: 0.75rem;
+}
+
+.input-wrapper input:has(+ .toggle-password) {
+  padding-right: 2.75rem;
+}
+
 .form-group .field-hint,
 .form-group .field-error {
   display: block;
@@ -417,6 +435,7 @@
 .remember-me {
   display: flex;
   align-items: center;
+  min-height: 44px;
   gap: 0.5rem;
   font-size: 0.875rem;
   color: #4b5563;
@@ -457,6 +476,13 @@
   }
 }
 
+// « Mot de passe oublié ? » beside the checkbox: a 44 px tap target like the help links.
+.form-options .forgot-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
 .link-separator {
   color: var(--text-secondary);
   font-size: 0.875rem;
@@ -468,6 +494,7 @@
   justify-content: center;
   gap: 0.5rem;
   width: 100%;
+  min-height: 44px;
   padding: 0.875rem;
   background: linear-gradient(135deg, var(--primary), var(--primary-dark));
   color: white;
@@ -533,8 +560,35 @@
 
 // ---------- Responsive ----------
 @media (max-width: 860px) {
+  // Stacked: the form first, then the brand panel with its store badges and support line.
+  .login-page {
+    flex-direction: column;
+  }
+
   .brand-panel {
-    display: none;
+    order: 0;
+    flex: none;
+    padding: 2rem 1.5rem;
+
+    .brand-headline {
+      font-size: 1.5rem;
+      margin: 1.5rem 0 0.75rem;
+      padding-top: 0;
+    }
+
+    .brand-lead {
+      font-size: 1rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .store-badges {
+      margin-top: 1.75rem;
+    }
+
+    .brand-support {
+      margin: 1.125rem 0 0;
+      padding-bottom: 0;
+    }
   }
 
   .login-side {
@@ -666,6 +720,9 @@
   color: var(--text-secondary);
   display: flex;
   align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
   padding: 0.25rem;
   border-radius: 6px;
 
@@ -717,6 +774,7 @@
   font-size: 0.875rem;
   color: var(--text-secondary);
   text-decoration: underline;
+  min-height: 44px;
   padding: 0.25rem 0;
   text-align: center;
 

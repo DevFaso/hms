@@ -124,7 +124,7 @@
         ><span>{{ 'COMMON.TYPE' | translate }}</span>
         <select [ngModel]="typeFilter()" (ngModelChange)="typeFilter.set($event); applyFilter()">
           <option value="">{{ 'ENCOUNTERS.ALL_TYPES' | translate }}</option>
-          @for (type of encounterTypes; track type) {
+          @for (type of listEncounterTypes; track type) {
             <option [value]="type">{{ type | enumLabel: 'encounterType' }}</option>
           }
         </select>
@@ -1034,7 +1034,7 @@
           <div class="field">
             <label for="enc-type">{{ 'ENCOUNTERS.TYPE' | translate }} *</label>
             <select id="enc-type" [(ngModel)]="form.encounterType" required>
-              @for (t of encounterTypes; track t) {
+              @for (t of formEncounterTypes(); track t) {
                 <option [value]="t">{{ t | enumLabel: 'encounterType' }}</option>
               }
             </select>

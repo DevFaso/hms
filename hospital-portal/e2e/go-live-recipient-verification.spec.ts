@@ -102,3 +102,93 @@ for (const actor of ['patient', 'desk'] as const) {
     }
   });
 }
+
+/**
+ * « Vérifier les coordonnées du patient » on /patient-notifications lands on the
+ * verification card itself, not at the top of the administration tab: the card is in
+ * view, holds keyboard focus, and the row's channel is highlighted so « Envoyer un code »
+ * is the next step. Checked at 390 px and 1440 px.
+ */
+for (const width of [390, 1440]) {
+  test(`verify-contact link focuses the verification card at ${width} px`, async ({
+    page,
+    baseURL,
+  }, info) => {
+    await page.setViewportSize({ width, height: 900 });
+    await signInAs(page, 'ROLE_HOSPITAL_ADMIN', baseURL!);
+    await installLocalIconFonts(page);
+    const skipped = {
+      id: 'cdx-delivery',
+      patientId: TEST_ID,
+      patientName: 'cdx-Fixture patient',
+      eventType: 'LAB_RESULT_AVAILABLE',
+      channel: 'SMS',
+      status: 'SKIPPED',
+      attempts: 0,
+      manualRetries: 0,
+      errorCode: 'RECIPIENT_UNVERIFIED',
+      retryable: false,
+      createdAt: '2026-12-15T08:00:00',
+    };
+    await page.route('**/api/patient-notification-deliveries**', (route) =>
+      route.fulfill({
+        json: {
+          data: {
+            content: [skipped],
+            page: 0,
+            size: 25,
+            totalElements: 1,
+            countsByStatus: { FAILED: 0, PENDING: 0, RETRYING: 0, SENT: 0, SKIPPED: 1 },
+          },
+        },
+      }),
+    );
+    await page.route(`**/api/patients/${TEST_ID}*`, (route) => {
+      if (new URL(route.request().url()).pathname !== `/api/patients/${TEST_ID}`)
+        return route.fallback();
+      return route.fulfill({
+        json: {
+          id: TEST_ID,
+          firstName: 'cdx-Fixture',
+          lastName: 'Patient',
+          dateOfBirth: '1990-01-01',
+          active: true,
+          hospitalId: TEST_ID,
+        },
+      });
+    });
+    await page.route(`**/api/patients/${TEST_ID}/channel-preferences*`, (route) =>
+      route.fulfill({ json: [] }),
+    );
+    await page.route(`**/api/patients/${TEST_ID}/recipient-verification**`, (route) =>
+      route.fulfill({
+        json: [
+          { channel: 'EMAIL', verified: false, maskedRecipient: 'c•••@example.org' },
+          { channel: 'SMS', verified: false, maskedRecipient: '•••• 3456' },
+        ],
+      }),
+    );
+
+    await page.goto('/patient-notifications');
+    await page.getByTestId('pn-verify-contact').click();
+    await expect(page).toHaveURL(/tab=administration/);
+    await expect(page).toHaveURL(/focus=verify/);
+    await expect(page).toHaveURL(/channel=SMS/);
+
+    const card = page.getByTestId('recipient-verification-card');
+    await expect(card).toBeFocused();
+    await expect(card).toBeInViewport();
+    const sms = page.getByTestId('verify-SMS');
+    await expect(sms).toHaveAttribute('data-target', 'true');
+    await expect(page.getByTestId('verify-EMAIL')).not.toHaveAttribute('data-target', 'true');
+    const send = sms.getByRole('button', { name: fr.RECIPIENT_VERIFICATION.SEND });
+    await expect(send).toBeInViewport();
+    // The highlighted channel and its button stay inside the page at both widths.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(
+      true,
+    );
+    const screenshot = info.outputPath(`verify-arrival-${width}.png`);
+    await page.screenshot({ path: screenshot });
+    await info.attach(`verify-arrival-${width}`, { path: screenshot, contentType: 'image/png' });
+  });
+}

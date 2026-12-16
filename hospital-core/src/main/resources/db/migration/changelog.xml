@@ -4617,4 +4617,12 @@
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 
+    <!-- V690: every visit an admission ended (owner decision 2026-12-12, one consultation fee per episode;
+         follow-up to V675). clinical.encounters.led_to_admission_id, nullable and indexed, with an idempotent
+         backfill of the unambiguous V675 links only. V691-V694 are reserved here and unused. -->
+    <changeSet id="V690-encounter-led-to-admission" author="hms-team" runOnChange="false">
+        <sqlFile path="V690__encounter_led_to_admission.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
 </databaseChangeLog>

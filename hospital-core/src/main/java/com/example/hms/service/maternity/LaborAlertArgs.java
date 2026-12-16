@@ -130,6 +130,7 @@ public final class LaborAlertArgs {
             case "labor-fetal-tachycardia" -> known(entry.getFetalHeartRateBpm(), FHR_TACHYCARDIA_BPM);
             case "labor-liquor" -> entry.getLiquorColour() == null ? Optional.empty()
                 : known(NotificationLocalizer.key("labor.liquor." + entry.getLiquorColour().name()));
+            case "labor-check-dilation" -> known(entry.getCervicalDilationCm());
             case "labor-action-line", "labor-alert-line" -> progress(entry, activePhaseStartAt);
             case "labor-maternal-fever", "labor-maternal-hypothermia" -> known(entry.getTemperatureCelsius());
             case "labor-maternal-tachycardia", "labor-maternal-bradycardia" -> known(entry.getPulseBpm());

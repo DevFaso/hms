@@ -9,6 +9,8 @@ import {
   computed,
   inject,
   signal,
+  effect,
+  untracked,
   ChangeDetectionStrategy,
   ElementRef,
 } from '@angular/core';
@@ -35,6 +37,7 @@ import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { ClockTimePipe } from '../../shared/pipes/clock-time.pipe';
 import { LiveRequiredMessage } from '../../shared/required-fields';
 import { isUpcomingAppointment } from '../upcoming-appointment';
+import { HospitalDayService } from '../../shared/hospital-day.service';
 
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 /** Sort key of a visit: its wire date and 24 h start time (QA D642). */
@@ -70,14 +73,58 @@ export class MyAppointmentsComponent implements OnInit {
   private readonly translate = inject(TranslateService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly route = inject(ActivatedRoute);
+  private readonly hospitalDay = inject(HospitalDayService);
   appointments = signal<PortalAppointment[]>([]);
   loading = signal(true);
   expandedId = signal<string | null>(null);
 
-  upcoming = signal<PortalAppointment[]>([]);
-  past = signal<PortalAppointment[]>([]);
+  /**
+   * On the hospital's new day the server's « upcoming » flags are a day old: fetch them again, quietly
+   * (the lists stay on screen). The server judges each booking on its own hospital's clock, which the
+   * portal cannot (Rex on #1686). The first run is the page's own load (`ngOnInit`).
+   */
+  private readonly refetchOnNewDay = (() => {
+    let seen: string | null = null;
+    return effect(() => {
+      const day = this.hospitalDay.today();
+      if (seen !== null && seen !== day) untracked(() => this.loadAppointments(true));
+      seen = day;
+    });
+  })();
+
+  /**
+   * The three lists, from one hospital-clock snapshot (even across midnight). `computed`, not
+   * filled once on arrival (QA Low 2026-12-16): "today" is the hospital's (`displayTimeZone`), and
+   * the hospital's zone can arrive after the appointments did; the lists follow it. They also
+   * follow the hospital's day (review of #1686): left open past midnight, yesterday's cancelled
+   * visit moves to « Passés ».
+   */
+  private readonly split = computed(() => {
+    this.hospitalDay.today();
+    const appts = this.appointments();
+    const now = new Date();
+    const today = hospitalDateTimeInput(now, displayTimeZone()).slice(0, 10);
+    // QA D542: a cancelled visit still ahead is listed under "Cancelled",
+    // not "Past"; it stays visible after the patient cancels.
+    const cancelledAhead = (a: PortalAppointment) => a.status === 'CANCELLED' && a.date >= today;
+    return {
+      // QA D642: "À venir" listed 30 Oct before 28 Oct — soonest first.
+      upcoming: appts
+        .filter((a) => isUpcomingAppointment(a, now))
+        .sort((a, b) => visitKey(a).localeCompare(visitKey(b))),
+      cancelled: appts
+        .filter(cancelledAhead)
+        .sort((a, b) => visitKey(a).localeCompare(visitKey(b))),
+      // QA D642: "past" reads newest first.
+      past: appts
+        .filter((a) => !cancelledAhead(a) && !isUpcomingAppointment(a, now))
+        .sort((a, b) => visitKey(b).localeCompare(visitKey(a))),
+    };
+  });
+  readonly upcoming = computed(() => this.split().upcoming);
+  readonly past = computed(() => this.split().past);
   /** QA D542: cancelled visits whose date is still ahead - not "past". */
-  cancelled = signal<PortalAppointment[]>([]);
+  readonly cancelled = computed(() => this.split().cancelled);
   readonly closedGroups = computed(() =>
     [
       { titleKey: 'PORTAL.APPOINTMENTS.CANCELLED_SECTION', items: this.cancelled() },
@@ -154,6 +201,8 @@ export class MyAppointmentsComponent implements OnInit {
   appointmentNotes = '';
 
   ngOnInit() {
+    // The e-mail's link is read for this page's first list, not for later refreshes.
+    this.deepLinkPending = true;
     this.loadAppointments();
   }
 
@@ -189,37 +238,47 @@ export class MyAppointmentsComponent implements OnInit {
     }
   }
 
-  private loadAppointments(): void {
-    this.loading.set(true);
-    this.portal.getMyAppointments().subscribe({
+  /**
+   * Numbers each read. A read's answer is shown when it is newer than the last one shown: a slow
+   * read cannot put an older list back, and a failed read (the new-day refresh, offline) changes
+   * nothing, so a successful read begun before it still lands (Rex on #1686).
+   */
+  private readSeq = 0;
+  private shownSeq = 0;
+  /** The read the spinner waits for: the latest one the patient started (not the quiet refresh). */
+  private spinnerSeq = 0;
+  /** The e-mail's cancel or reschedule link opens its dialog once, on the first list (Rex on #1686). */
+  private deepLinkPending = false;
+
+  /**
+   * @param quiet the background refresh on the hospital's new day: no spinner, and a failed read
+   * keeps the list on screen (an outage must not show a patient no bookings, Rex on #1686).
+   */
+  private loadAppointments(quiet = false): void {
+    const seq = ++this.readSeq;
+    if (!quiet) {
+      this.spinnerSeq = seq;
+      this.loading.set(true);
+    }
+    const read = quiet ? this.portal.readMyAppointments() : this.portal.getMyAppointments();
+    read.subscribe({
       next: (appts) => {
+        // A successful answer as new as the read the spinner waits for, or newer (the new-day
+        // refresh landing first), is the list to show: the spinner goes (Rex on #1686).
+        if (seq >= this.spinnerSeq) this.loading.set(false);
+        // A newer read (after a cancellation, a booking) has been shown: it stands.
+        if (seq < this.shownSeq) return;
+        this.shownSeq = seq;
+        // The upcoming, cancelled and past lists derive from it (`split`).
         this.appointments.set(appts);
-        // Use one hospital-clock snapshot for all three lists, even across midnight.
-        const now = new Date();
-        const today = hospitalDateTimeInput(now, displayTimeZone()).slice(0, 10);
-        // QA D642: "À venir" listed 30 Oct before 28 Oct — soonest first.
-        this.upcoming.set(
-          appts
-            .filter((a) => isUpcomingAppointment(a, now))
-            .sort((a, b) => visitKey(a).localeCompare(visitKey(b))),
-        );
-        // QA D542: a cancelled visit still ahead is listed under "Cancelled",
-        // not "Past"; it stays visible after the patient cancels.
-        const cancelledAhead = (a: PortalAppointment) =>
-          a.status === 'CANCELLED' && a.date >= today;
-        this.cancelled.set(
-          appts.filter(cancelledAhead).sort((a, b) => visitKey(a).localeCompare(visitKey(b))),
-        );
-        // QA D642: "past" reads newest first.
-        this.past.set(
-          appts
-            .filter((a) => !cancelledAhead(a) && !isUpcomingAppointment(a, now))
-            .sort((a, b) => visitKey(b).localeCompare(visitKey(a))),
-        );
-        this.loading.set(false);
-        this.applyDeepLink(appts);
+        if (this.deepLinkPending) {
+          this.deepLinkPending = false;
+          this.applyDeepLink(appts);
+        }
       },
-      error: () => this.loading.set(false),
+      error: () => {
+        if (seq === this.spinnerSeq) this.loading.set(false);
+      },
     });
   }
 

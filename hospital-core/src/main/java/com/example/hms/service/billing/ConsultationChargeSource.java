@@ -62,6 +62,10 @@ public class ConsultationChargeSource implements VisitChargeSource {
                         treatment.getPrice(), treatment).coveredAs(serviceCategoryOf(treatment))));
             }
         }
+        if (!services.isEmpty()) {
+            // Owner decision 2026-12-12: a recorded consultation always bills; a repeat in the episode is audited.
+            consultationFee.recordedConsultationBilled(visit.encounter());
+        }
         if (services.isEmpty() && consultationFee.defaultConsultationDue(visit.encounter())) {
             Optional<TariffResolver.Tariff> tariff = consultationTariff(visit);
             if (tariff.isPresent()) {

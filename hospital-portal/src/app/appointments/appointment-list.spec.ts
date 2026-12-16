@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
-import { of } from 'rxjs';
+import { Subject, of } from 'rxjs';
 
 import { AppointmentListComponent } from './appointment-list';
 import { AppointmentResponse, AppointmentService } from '../services/appointment.service';
@@ -162,6 +162,228 @@ describe('AppointmentListComponent — QA D1322 (round 29): the search asks the 
     tick(300);
     expect(component.filtered().length).toBe(2);
   }));
+
+  it('loader guards: a status, a chip or the search never filters while a date of the row shows a refused day', async () => {
+    component.showFilters.set(true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const host = fixture.nativeElement as HTMLElement;
+    const from = host.querySelector<HTMLInputElement>('#apptDateFrom')!;
+    from.value = '31/02/2026';
+    from.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const filter = spyOn(component as unknown as { applyFilter(): void }, 'applyFilter');
+    component.statusFilter = 'CANCELLED';
+    component.onFilterChange();
+    component.removeFilter('hospital');
+    const searches = list.calls.count();
+    component.onSearchChange('abc');
+    expect(filter).not.toHaveBeenCalled();
+    expect(from.getAttribute('aria-invalid')).toBe('true');
+    // The search waits for the dates: a day the field accepts runs it.
+    from.value = '01/02/2026';
+    from.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(filter).toHaveBeenCalled();
+    expect(list.calls.count()).toBeGreaterThanOrEqual(searches);
+  });
+
+  it('review of #1687: search A answering after a held search B never shows under B; B runs once the date is typed back', fakeAsync(() => {
+    const answerA = new Subject<AppointmentResponse[]>();
+    list.and.callFake((filters?: { search?: string }) =>
+      filters?.search === 'alpha'
+        ? answerA
+        : of(filters?.search ? [appt('b1', 'Patient Beta')] : [appt('a1', 'Patient Alpha')]),
+    );
+    component.showFilters.set(true);
+    fixture.detectChanges();
+    tick();
+    const host = fixture.nativeElement as HTMLElement;
+    const from = host.querySelector<HTMLInputElement>('#apptDateFrom')!;
+    const type = (text: string) => {
+      from.value = text;
+      from.dispatchEvent(new Event('input', { bubbles: true }));
+      fixture.detectChanges();
+    };
+    type('01/02/2026');
+    tick();
+    component.onSearchChange('alpha');
+    tick(300);
+    expect(list).toHaveBeenCalledWith({ search: 'alpha' });
+    // A is in flight; a refused date, then B typed: B waits, A's answer is no longer wanted.
+    type('31/02/2026');
+    component.onSearchChange('beta');
+    answerA.next([appt('a1', 'Patient Alpha')]);
+    answerA.complete();
+    expect(component.filtered().some((r) => r.id === 'a1' && component.searchTerm === 'beta'))
+      .withContext("A's server matches under B")
+      .toBeFalse();
+    expect(list).not.toHaveBeenCalledWith({ search: 'beta' });
+    // Typed back to the day the model already holds: no model change, yet B runs, once.
+    type('01/02/2026');
+    tick(300);
+    expect(list.calls.allArgs().filter(([f]) => f?.search === 'beta').length).toBe(1);
+    expect(component.filtered().map((r) => r.id)).not.toContain('a1');
+  }));
+
+  it('review of #1687: A still in its debounce when B is held is never requested; B runs once after correction', fakeAsync(() => {
+    list.and.callFake((filters?: { search?: string }) =>
+      of(
+        filters?.search === 'alpha'
+          ? [appt('a1', 'Patient Alpha')]
+          : filters?.search
+            ? [appt('b1', 'Patient Beta')]
+            : [appt('a1', 'Patient Alpha'), appt('b1', 'Patient Beta')],
+      ),
+    );
+    component.showFilters.set(true);
+    fixture.detectChanges();
+    tick();
+    const host = fixture.nativeElement as HTMLElement;
+    const from = host.querySelector<HTMLInputElement>('#apptDateFrom')!;
+    const type = (text: string) => {
+      from.value = text;
+      from.dispatchEvent(new Event('input', { bubbles: true }));
+      fixture.detectChanges();
+    };
+    type('01/02/2026');
+    tick();
+    // A, a refused date and B, all inside A's 300 ms debounce.
+    component.onSearchChange('alpha');
+    tick(100);
+    type('31/02/2026');
+    component.onSearchChange('beta');
+    tick(350);
+    // A was never asked: no match of A's can reach the list (it shows the unfiltered load while B waits).
+    expect(list).not.toHaveBeenCalledWith({ search: 'alpha' });
+    type('01/02/2026');
+    tick(350);
+    expect(list.calls.allArgs().filter(([f]) => f?.search === 'beta').length).toBe(1);
+    expect(list).not.toHaveBeenCalledWith({ search: 'alpha' });
+  }));
+
+  it('review of #1687: a held search shows no earlier rows, and runs when the filter row is folded away', fakeAsync(() => {
+    component.showFilters.set(true);
+    fixture.detectChanges();
+    tick();
+    const host = fixture.nativeElement as HTMLElement;
+    const from = host.querySelector<HTMLInputElement>('#apptDateFrom')!;
+    from.value = '31/02/2026';
+    from.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(component.filtered().length).toBeGreaterThan(0);
+    component.onSearchChange('beta');
+    expect(component.filtered()).toEqual([]);
+    expect(list).not.toHaveBeenCalledWith({ search: 'beta' });
+    component.toggleFilters();
+    fixture.detectChanges();
+    tick(350);
+    expect(host.querySelector('#apptDateFrom')).toBeNull();
+    expect(list.calls.allArgs().filter(([f]) => f?.search === 'beta').length).toBe(1);
+    expect(component.filtered().length).toBeGreaterThan(0);
+  }));
+
+  it('review of #1687: a start changed while the end is refused applies once the end is typed back unchanged', async () => {
+    component.showFilters.set(true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const host = fixture.nativeElement as HTMLElement;
+    const from = host.querySelector<HTMLInputElement>('#apptDateFrom')!;
+    const to = host.querySelector<HTMLInputElement>('#apptDateTo')!;
+    const type = async (input: HTMLInputElement, text: string) => {
+      input.value = text;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      fixture.detectChanges();
+      await fixture.whenStable();
+    };
+    await type(from, '01/01/2026');
+    await type(to, '31/12/2026');
+    expect(component.dateTo).toBe('2026-12-31');
+    await type(to, '31/02/2026');
+    const filter = spyOn(component as unknown as { applyFilter(): void }, 'applyFilter');
+    await type(from, '01/03/2026');
+    expect(component.dateFrom).toBe('2026-03-01');
+    expect(filter).not.toHaveBeenCalled();
+    // The end typed back to the day the model holds: no model change, yet the start is applied.
+    await type(to, '31/12/2026');
+    expect(filter).toHaveBeenCalledTimes(1);
+  });
+
+  it('review of #1687: a list read answering while a row date is refused shows nothing until it is fixed', async () => {
+    component.showFilters.set(true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const host = fixture.nativeElement as HTMLElement;
+    const from = host.querySelector<HTMLInputElement>('#apptDateFrom')!;
+    from.value = '31/02/2026';
+    from.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.detectChanges();
+    component.loadAppointments();
+    expect(component.filtered()).toEqual([]);
+    from.value = '';
+    from.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(component.filtered().length).toBeGreaterThan(0);
+  });
+
+  it('review of #1687: a start held by a refused end is applied when the row is folded away', async () => {
+    component.showFilters.set(true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const host = fixture.nativeElement as HTMLElement;
+    const from = host.querySelector<HTMLInputElement>('#apptDateFrom')!;
+    const to = host.querySelector<HTMLInputElement>('#apptDateTo')!;
+    const type = async (input: HTMLInputElement, text: string) => {
+      input.value = text;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      fixture.detectChanges();
+      await fixture.whenStable();
+    };
+    await type(to, '31/02/2026');
+    await type(from, '01/01/2020');
+    // A read answering now is held by the refused end: the list stays empty.
+    component.loadAppointments();
+    expect(component.filtered()).toEqual([]);
+    component.toggleFilters();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(host.querySelector('.filter-row')).toBeNull();
+    expect(component.filtered().length).toBeGreaterThan(0);
+  });
+
+  it('review of #1687: a status chosen while a date is refused is not taken, by pill or select', async () => {
+    component.showFilters.set(true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const host = fixture.nativeElement as HTMLElement;
+    const from = host.querySelector<HTMLInputElement>('#apptDateFrom')!;
+    from.value = '31/02/2026';
+    from.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const filter = spyOn(component as unknown as { applyFilter(): void }, 'applyFilter');
+    component.setStatus('CANCELLED');
+    fixture.detectChanges();
+    expect(component.statusFilter).toBe('');
+    // The « All » pill, the status the list is filtered with, stays the lit one.
+    expect(host.querySelector('.status-pill')!.classList.contains('active')).toBeTrue();
+    expect(host.querySelectorAll('.status-pill.active').length).toBe(1);
+    const select = host.querySelector<HTMLSelectElement>('#apptStatus')!;
+    select.value = select.options[select.options.length - 1].value;
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(component.statusFilter).toBe('');
+    expect(select.value).toBe('');
+    expect(filter).not.toHaveBeenCalled();
+    // Accepted dates: the choice is taken and filters.
+    from.value = '01/02/2026';
+    from.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    component.setStatus('CANCELLED');
+    expect(component.statusFilter).toBe('CANCELLED');
+    expect(filter).toHaveBeenCalled();
+  });
 });
 
 describe('AppointmentListComponent — #1247: the card-mode sort', () => {

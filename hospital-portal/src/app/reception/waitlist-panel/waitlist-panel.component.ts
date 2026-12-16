@@ -36,7 +36,7 @@ import { ToastService } from '../../core/toast.service';
 import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
 import { debounceTime, Subject, switchMap, catchError, of, Observable, forkJoin, map } from 'rxjs';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
-import { localDateString, serverInstant } from '../../shared/date-utils';
+import { serverInstant } from '../../shared/date-utils';
 import { endsBeforeStart, isBeforeToday } from '../../shared/forms/date-rules';
 import { PatientSublinePipe } from '../../shared/patient-picker/patient-subline';
 
@@ -47,6 +47,7 @@ import { ListEscapeDirective } from '../../shared/a11y/list-escape.directive';
 import { KeyLabelPipe } from '../../shared/pipes/key-label.pipe';
 import { DashPipe } from '../../shared/pipes/dash.pipe';
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
+import { LocalDayService } from '../../shared/local-day.service';
 type WaitlistStatus = 'ALL' | 'WAITING' | 'OFFERED' | 'CLOSED';
 /** Every status a waitlist entry can hold (ReceptionServiceImpl WAITLIST_STATUS_*). */
 const WAITLIST_STATUSES: readonly Exclude<WaitlistStatus, 'ALL'>[] = [
@@ -147,7 +148,8 @@ export class WaitlistPanelComponent implements OnInit {
    * QA D1215 (round 23, portal half): the server refuses a window that ends
    * before today (`waitlist.dateRange.past`); the picker never offers one.
    */
-  readonly today = signal(localDateString());
+  private readonly clock = inject(LocalDayService);
+  readonly today = this.clock.today;
 
   /** The earliest end the picker offers: the start, and never before today. */
   dateToMin(): string {
@@ -304,7 +306,7 @@ export class WaitlistPanelComponent implements OnInit {
     this.staffQuery.set('');
     this.dateFrom.set('');
     this.dateTo.set('');
-    this.today.set(localDateString());
+    this.clock.refresh();
     this.priority.set('ROUTINE');
     this.reason.set('');
     this.showAddForm.set(true);
@@ -336,7 +338,7 @@ export class WaitlistPanelComponent implements OnInit {
       return;
     }
     // QA D1215 (round 23): a window that is already over can never be offered a slot.
-    this.today.set(localDateString());
+    this.clock.refresh();
     if (isBeforeToday(this.dateTo(), this.today())) {
       const message = this.translate.instant('DATE_RULES.NOT_IN_PAST');
       refuseFields(this.host.nativeElement, ['wl-to'], WAITLIST_FIELDS, message);

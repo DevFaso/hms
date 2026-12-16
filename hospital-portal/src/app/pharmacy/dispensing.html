@@ -1047,7 +1047,7 @@
                     [dateOfBirth]="rx.patient?.dateOfBirth"
                   />
                 </td>
-                <td>
+                <td class="medication-cell">
                   {{ rx.medicationName | medicationLabel }}
                   @if (rx.heldForReview) {
                     <span class="review-hold-flag" data-testid="queue-review-hold">{{

@@ -354,6 +354,9 @@ public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, 
     /** QA D529: the invoices of a visit or stay, copays included (filtered by the caller). */
     List<BillingInvoice> findByEncounter_IdAndStatusNot(UUID encounterId, InvoiceStatus status);
 
+    /** Every invoice of a visit, cancelled ones included: whether its checkout ever billed it (#1683). */
+    List<BillingInvoice> findByEncounter_Id(UUID encounterId);
+
     /** QA D603: whether any live invoice was raised on an encounter of this stay. */
     boolean existsByEncounter_AdmissionIdAndStatusNot(UUID admissionId, InvoiceStatus status);
 
