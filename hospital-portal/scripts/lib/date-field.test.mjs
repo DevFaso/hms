@@ -789,10 +789,6 @@ const CLOCK_BOUND_ALLOWED = new Map([
     'billing/insurer-claims/claim-batches.component.html#periodFrom',
     "the reader's own « from », seeded with last month: a value they edit, not a limit",
   ],
-  [
-    'pharmacy/mtm-review.html#minFollowUp',
-    'set again each time the form opens; a kept follow-up date that has passed stays valid',
-  ],
 ]);
 
 test('no date field bound (min, max, emptyDefault) is a field that read the clock once', () => {

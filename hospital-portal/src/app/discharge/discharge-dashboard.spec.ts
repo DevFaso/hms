@@ -352,6 +352,23 @@ describe('Discharge dashboard', () => {
       jasmine.clock().uninstall();
     }
   });
+  it('review of #1687: only the end moved (a one-day report), the period stays whole past midnight', () => {
+    pinCalendar('2026-12-15', 23);
+    try {
+      const fixture = TestBed.createComponent(DischargeComponent);
+      fixture.detectChanges();
+      const c = fixture.componentInstance;
+      c.rangeEnd = c.rangeStart;
+      const day = c.rangeStart;
+      crossMidnight();
+      TestBed.inject(LocalDayService).refresh();
+      TestBed.tick();
+      expect(c.rangeStart).toBe(day);
+      expect(c.rangeEnd).toBe(day);
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
   it('day change: a period the reader picked stays put past midnight', () => {
     pinCalendar('2026-12-15', 23);
     try {

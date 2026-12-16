@@ -4,7 +4,6 @@ import {
   NgZone,
   Signal,
   WritableSignal,
-  computed,
   effect,
   inject,
   linkedSignal,
@@ -105,18 +104,14 @@ export function utcDateString(now = new Date()): string {
  * The day a page shows (a desk's day, a till's day, a form's default date): today, following the
  * calendar past midnight while the reader has not picked another, then the day the reader picked.
  * Read from the clock now when the page is built, so a page opened just after midnight never starts
- * on yesterday. With `daysAgo`, the day followed is that many days before today (the start of a
- * period that ends today). Call it in a field initializer (an injection context). With `onNewDay`, the page is
- * told when the day it shows moved by itself (to read the new day's rows); a day the reader picks
- * goes through the page's own handler, as before.
+ * on yesterday. Call it in a field initializer (an injection context). With `onNewDay`, the page
+ * is told when the day it shows moved by itself (to read the new day's rows); a day the reader
+ * picks goes through the page's own handler, as before. A period (two bounds) is `followingPeriod`.
  */
-export function followingToday(
-  onNewDay?: (day: string) => void,
-  daysAgo = 0,
-): WritableSignal<string> {
+export function followingToday(onNewDay?: (day: string) => void): WritableSignal<string> {
   const clock = inject(LocalDayService);
   clock.refresh();
-  const followed = daysAgo === 0 ? clock.today : computed(() => clock.daysAgo(daysAgo));
+  const followed = clock.today;
   const day = linkedSignal<string, string>({
     source: followed,
     // A day the reader picked (one that was not the day it followed) is kept past midnight.
@@ -143,4 +138,52 @@ export function shiftDay(iso: string, days: number): string {
   const date = new Date(year, month - 1, day);
   date.setDate(date.getDate() + days);
   return localDateString(date);
+}
+
+/** A report period: its first and last days (`yyyy-MM-dd`). */
+export interface DayPeriod {
+  start: string;
+  end: string;
+}
+
+/**
+ * Review of #1687: the default period of a report (the last `spanDays` days and today), following
+ * the calendar past midnight as ONE period. Two bounds followed apart could not tell a period the
+ * reader chose: with only its end moved (a one-day report on the period's first day), the start
+ * moved on at midnight past that end. Here a period with either bound changed is the reader's and
+ * is kept whole; only the untouched default moves. `onNewDay` is told when it moved by itself.
+ * Call it in a field initializer (an injection context).
+ */
+export function followingPeriod(
+  spanDays: number,
+  onNewDay?: (period: DayPeriod) => void,
+): WritableSignal<DayPeriod> {
+  const clock = inject(LocalDayService);
+  clock.refresh();
+  const byDefault = (today: string): DayPeriod => ({
+    start: shiftDay(today, -spanDays),
+    end: today,
+  });
+  const isDefault = (period: DayPeriod, today: string): boolean => {
+    const fresh = byDefault(today);
+    return period.start === fresh.start && period.end === fresh.end;
+  };
+  const period = linkedSignal<string, DayPeriod>({
+    source: clock.today,
+    computation: (today, previous) =>
+      previous && !isDefault(previous.value, previous.source) ? previous.value : byDefault(today),
+  });
+  if (onNewDay) {
+    let seen = clock.today();
+    effect(() => {
+      const next = clock.today();
+      if (next === seen) return;
+      seen = next;
+      untracked(() => {
+        const now = period();
+        if (isDefault(now, next)) onNewDay(now);
+      });
+    });
+  }
+  return period;
 }

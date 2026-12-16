@@ -434,11 +434,18 @@ export class StockAdjustmentComponent implements OnInit {
 
   /**
    * Loader guards (follow-up to #1674): another movement type is never read while a ledger date
-   * shows a day the field refuses; the date says why and takes the focus.
+   * shows a day the field refuses; the date says why and takes the focus. Review of #1687: the
+   * choice is refused, not half taken. The select goes back to the type the rows on screen are
+   * for, so the ledger never shows one type's rows under another's name.
    */
-  onFilterChange(): void {
-    if (refuseInvalidDates(this.host.nativeElement.querySelector('[data-testid="ledger-filters"]')))
+  onFilterChange(type: string = this.filterType): void {
+    const bar = this.host.nativeElement.querySelector('[data-testid="ledger-filters"]');
+    if (refuseInvalidDates(bar)) {
+      const select = bar?.querySelector<HTMLSelectElement>('#txFilterType');
+      if (select) select.value = this.filterType;
       return;
+    }
+    this.filterType = type;
     this.loadTransactions();
   }
 

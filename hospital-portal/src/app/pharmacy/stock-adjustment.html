@@ -742,8 +742,8 @@
       <select
         appFormControl
         id="txFilterType"
-        [(ngModel)]="filterType"
-        (ngModelChange)="onFilterChange()"
+        [ngModel]="filterType"
+        (ngModelChange)="onFilterChange($event)"
       >
         <option value="">{{ 'COMMON.ALL' | translate }}</option>
         @for (t of transactionTypes; track t) {

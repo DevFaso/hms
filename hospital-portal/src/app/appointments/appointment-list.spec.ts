@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
-import { of } from 'rxjs';
+import { Subject, of } from 'rxjs';
 
 import { AppointmentListComponent } from './appointment-list';
 import { AppointmentResponse, AppointmentService } from '../services/appointment.service';
@@ -188,6 +188,44 @@ describe('AppointmentListComponent — QA D1322 (round 29): the search asks the 
     expect(filter).toHaveBeenCalled();
     expect(list.calls.count()).toBeGreaterThanOrEqual(searches);
   });
+
+  it('review of #1687: search A answering after a held search B never shows under B; B runs once the date is typed back', fakeAsync(() => {
+    const answerA = new Subject<AppointmentResponse[]>();
+    list.and.callFake((filters?: { search?: string }) =>
+      filters?.search === 'alpha'
+        ? answerA
+        : of(filters?.search ? [appt('b1', 'Patient Beta')] : [appt('a1', 'Patient Alpha')]),
+    );
+    component.showFilters.set(true);
+    fixture.detectChanges();
+    tick();
+    const host = fixture.nativeElement as HTMLElement;
+    const from = host.querySelector<HTMLInputElement>('#apptDateFrom')!;
+    const type = (text: string) => {
+      from.value = text;
+      from.dispatchEvent(new Event('input', { bubbles: true }));
+      fixture.detectChanges();
+    };
+    type('01/02/2026');
+    tick();
+    component.onSearchChange('alpha');
+    tick(300);
+    expect(list).toHaveBeenCalledWith({ search: 'alpha' });
+    // A is in flight; a refused date, then B typed: B waits, A's answer is no longer wanted.
+    type('31/02/2026');
+    component.onSearchChange('beta');
+    answerA.next([appt('a1', 'Patient Alpha')]);
+    answerA.complete();
+    expect(component.filtered().some((r) => r.id === 'a1' && component.searchTerm === 'beta'))
+      .withContext("A's server matches under B")
+      .toBeFalse();
+    expect(list).not.toHaveBeenCalledWith({ search: 'beta' });
+    // Typed back to the day the model already holds: no model change, yet B runs, once.
+    type('01/02/2026');
+    tick(300);
+    expect(list.calls.allArgs().filter(([f]) => f?.search === 'beta').length).toBe(1);
+    expect(component.filtered().map((r) => r.id)).not.toContain('a1');
+  }));
 });
 
 describe('AppointmentListComponent — #1247: the card-mode sort', () => {

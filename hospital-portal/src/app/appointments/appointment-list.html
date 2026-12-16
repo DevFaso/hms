@@ -129,7 +129,7 @@
 
   <!-- Expanded filter row -->
   @if (showFilters()) {
-    <div class="filter-row" data-date-guard-region>
+    <div class="filter-row" data-date-guard-region (input)="onDateDraft()">
       <div class="filter-group">
         <label class="filter-label" for="apptDateFrom">{{
           'APPOINTMENTS.FROM_DATE' | translate

@@ -844,11 +844,33 @@ describe('StockAdjustmentComponent (D82 / D108)', () => {
     fixture.detectChanges();
     const reads =
       svc.listTransactionsByType.calls.count() + svc.listTransactionsByPharmacy.calls.count();
-    c.filterType = 'ADJUSTMENT';
-    c.onFilterChange();
+    const type = el.querySelector<HTMLSelectElement>('#txFilterType')!;
+    type.value = 'ADJUSTMENT';
+    type.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
     expect(
       svc.listTransactionsByType.calls.count() + svc.listTransactionsByPharmacy.calls.count(),
     ).toBe(reads);
     expect(from.getAttribute('aria-invalid')).toBe('true');
+    // Review of #1687: the refused choice is not half taken; the select shows the rows' type again.
+    expect(c.filterType).toBe('');
+    expect(type.value).toBe('');
+    // A day the field accepts: the type chosen now is the type read, and its rows are shown.
+    from.value = '01/02/2026';
+    from.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    svc.listTransactionsByType.and.returnValue(
+      of({
+        data: {
+          content: [{ id: 't-1', transactionType: 'ADJUSTMENT', createdAt: '2026-02-01T09:00:00' }],
+        },
+      }) as never,
+    );
+    type.value = 'ADJUSTMENT';
+    type.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(c.filterType).toBe('ADJUSTMENT');
+    expect(svc.listTransactionsByType.calls.mostRecent().args[1]).toBe('ADJUSTMENT');
+    expect(c.transactions().every((tx) => tx.transactionType === 'ADJUSTMENT')).toBeTrue();
   });
 });

@@ -46,7 +46,7 @@ import { PatientSafetyHeaderComponent } from '../shared/patient-safety-header/pa
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
 import { endsBeforeStart } from '../shared/forms/date-rules';
-import { LocalDayService, followingToday } from '../shared/local-day.service';
+import { LocalDayService, followingPeriod } from '../shared/local-day.service';
 type ApprovalFilter = DischargeStatus | 'ALL';
 type SummaryFilter = 'unfinalized' | 'pending-results' | 'range';
 
@@ -206,31 +206,23 @@ export class DischargeComponent implements OnInit {
   }
   /**
    * The period the page opens on: the last 30 days, following the calendar past midnight while the
-   * reader has not picked either end (follow-up to #1674, day change), then the reader's.
+   * reader has changed neither end (follow-up to #1674, day change), then the reader's, both ends
+   * kept together (review of #1687: an end moved alone is a period the reader chose).
    */
-  private readonly periodStart = followingToday(() => this.periodMoved(), 30);
-  private readonly periodEnd = followingToday(() => this.periodMoved());
+  private readonly period = followingPeriod(30, () => {
+    if (this.summaryFilter() === 'range') this.loadSummaries();
+  });
   get rangeStart(): string {
-    return this.periodStart();
+    return this.period().start;
   }
   set rangeStart(day: string) {
-    this.periodStart.set(day);
+    this.period.update((p) => ({ ...p, start: day }));
   }
   get rangeEnd(): string {
-    return this.periodEnd();
+    return this.period().end;
   }
   set rangeEnd(day: string) {
-    this.periodEnd.set(day);
-  }
-  private periodMoving = false;
-  /** Both ends move at midnight: one read of the new period. */
-  private periodMoved(): void {
-    if (this.periodMoving) return;
-    this.periodMoving = true;
-    queueMicrotask(() => {
-      this.periodMoving = false;
-      if (this.summaryFilter() === 'range') this.loadSummaries();
-    });
+    this.period.update((p) => ({ ...p, end: day }));
   }
   /** r101 review: the range the shown list was read for; what a re-read after a change uses. */
   private loadedRange: { start: string; end: string } | null = null;

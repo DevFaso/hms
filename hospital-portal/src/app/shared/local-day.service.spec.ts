@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import {
   LOCAL_DAY_CHECK_MS,
   LocalDayService,
+  followingPeriod,
   followingToday,
   shiftDay,
   utcDateString,
@@ -76,10 +77,10 @@ describe('LocalDayService (r101 follow-up)', () => {
   });
 
   describe('followingToday: a page opened before midnight', () => {
-    function follow(daysAgo = 0) {
+    function follow() {
       TestBed.configureTestingModule({});
       const days: string[] = [];
-      const day = TestBed.runInInjectionContext(() => followingToday((d) => days.push(d), daysAgo));
+      const day = TestBed.runInInjectionContext(() => followingToday((d) => days.push(d)));
       TestBed.tick();
       return { day, days, clock: TestBed.inject(LocalDayService) };
     }
@@ -118,17 +119,6 @@ describe('LocalDayService (r101 follow-up)', () => {
       expect(day()).toBe('2026-12-16');
     });
 
-    it('a period start N days back moves with the day', () => {
-      pinCalendar('2026-12-15', 23);
-      const { day, days, clock } = follow(30);
-      expect(day()).toBe('2026-11-15');
-      crossMidnight();
-      clock.refresh();
-      TestBed.tick();
-      expect(day()).toBe('2026-11-16');
-      expect(days).toEqual(['2026-11-16']);
-    });
-
     it('a page opened just after midnight seeds with the live day, not the last tick', () => {
       pinCalendar('2026-12-15', 23);
       TestBed.configureTestingModule({});
@@ -137,6 +127,49 @@ describe('LocalDayService (r101 follow-up)', () => {
       const day = TestBed.runInInjectionContext(() => followingToday());
       expect(day()).toBe('2026-12-16');
       expect(clock.today()).toBe('2026-12-16');
+    });
+  });
+
+  describe('followingPeriod (review of #1687): a report period follows midnight as one', () => {
+    function period() {
+      TestBed.configureTestingModule({});
+      const moves: string[] = [];
+      const p = TestBed.runInInjectionContext(() =>
+        followingPeriod(30, (next) => moves.push(`${next.start}..${next.end}`)),
+      );
+      TestBed.tick();
+      return { p, moves, clock: TestBed.inject(LocalDayService) };
+    }
+    function pastMidnight(clock: LocalDayService): void {
+      crossMidnight();
+      clock.refresh();
+      TestBed.tick();
+    }
+
+    it('the untouched default moves both ends at midnight and is told once', () => {
+      pinCalendar('2026-12-15', 23);
+      const { p, moves, clock } = period();
+      expect(p()).toEqual({ start: '2026-11-15', end: '2026-12-15' });
+      pastMidnight(clock);
+      expect(p()).toEqual({ start: '2026-11-16', end: '2026-12-16' });
+      expect(moves).toEqual(['2026-11-16..2026-12-16']);
+    });
+
+    it('only the end changed (a one-day report): the period is kept whole, never reversed', () => {
+      pinCalendar('2026-12-15', 23);
+      const { p, moves, clock } = period();
+      p.update((x) => ({ ...x, end: '2026-11-15' }));
+      pastMidnight(clock);
+      expect(p()).toEqual({ start: '2026-11-15', end: '2026-11-15' });
+      expect(moves).toEqual([]);
+    });
+
+    it('only the start changed: the period is kept whole', () => {
+      pinCalendar('2026-12-15', 23);
+      const { p, clock } = period();
+      p.update((x) => ({ ...x, start: '2026-12-01' }));
+      pastMidnight(clock);
+      expect(p()).toEqual({ start: '2026-12-01', end: '2026-12-15' });
     });
   });
 

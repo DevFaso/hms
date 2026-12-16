@@ -116,8 +116,17 @@ export class PharmacyReconciliationComponent implements OnInit {
   }
 
   onPharmacyChange(id: string): void {
+    // Review of #1687: refused while the day shows one the field refuses, and the select goes back
+    // to the pharmacy whose report is on screen (and whose read may be in flight); the export and
+    // the totals never name one pharmacy with another's figures.
+    if (this.dateRefused()) {
+      const select = this.host.nativeElement.querySelector<HTMLSelectElement>(
+        '[data-testid="recon-pharmacy"]',
+      );
+      if (select) select.value = this.selectedPharmacyId();
+      return;
+    }
     this.selectedPharmacyId.set(id);
-    if (this.dateRefused()) return;
     this.load();
   }
 

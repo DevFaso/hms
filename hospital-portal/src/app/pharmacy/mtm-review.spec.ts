@@ -9,6 +9,9 @@ import { RoleContextService } from '../core/role-context.service';
 import { PatientResponse, PatientService } from '../services/patient.service';
 import { PatientPickerComponent } from '../shared/patient-picker/patient-picker.component';
 import { By } from '@angular/platform-browser';
+import { hospitalDateString } from '../shared/hospital-clock';
+import { LocalDayService } from '../shared/local-day.service';
+import { crossMidnight, pinCalendar } from '../testing/local-day-clock';
 
 /**
  * QA D886: PHARMACIST_A moved a COMPLETED review back to DRAFT and saved a
@@ -107,6 +110,27 @@ describe('MtmReviewComponent (QA D886)', () => {
 
     component.openEdit(review('r-draft', 'DRAFT', '2026-01-05'));
     expect(component.minFollowUp).toBe('2026-01-05');
+  });
+
+  it('review of #1687: a form left open past midnight stops at the new day; an edit keeps its stored day', () => {
+    pinCalendar('2026-12-15', 23);
+    try {
+      component.openCreate();
+      const before = component.minFollowUp;
+      expect(before).toBe(hospitalDateString());
+      crossMidnight();
+      TestBed.inject(LocalDayService).refresh();
+      expect(component.minFollowUp).toBe(hospitalDateString());
+      expect(component.minFollowUp > before).toBeTrue();
+
+      component.openEdit(review('r-draft', 'DRAFT', before));
+      // The stored day, now past, is still the server's to keep; nothing earlier is offered.
+      expect(component.minFollowUp).toBe(before);
+      component.openEdit(review('r-draft-2', 'DRAFT', '2027-03-01'));
+      expect(component.minFollowUp).toBe(hospitalDateString());
+    } finally {
+      jasmine.clock().uninstall();
+    }
   });
 
   it('shows the server reason when a save is refused', () => {

@@ -58,7 +58,7 @@ export function csvCell(value: string | number | null | undefined): string {
 import { CatalogFormPipe, catalogFormLabel } from './catalog-label';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
-import { LocalDayService, followingToday } from '../shared/local-day.service';
+import { LocalDayService, followingPeriod } from '../shared/local-day.service';
 import { textMatches } from '../shared/person-search';
 @Component({
   selector: 'app-stock-consumption',
@@ -100,34 +100,23 @@ export class StockConsumptionComponent implements OnInit {
     return this.clock.today();
   }
   /**
-   * The period the page opens on: the last 30 days, following the calendar past midnight while the
-   * reader has not picked either end (follow-up to #1674, day change), then the reader's.
+   * The period the page opens on: the last 30 days (29 back and today), following the calendar past midnight while the
+   * reader has changed neither end (follow-up to #1674, day change), then the reader's, both ends
+   * kept together (review of #1687: an end moved alone is a period the reader chose).
    */
-  private readonly periodFrom = followingToday(() => this.periodMoved(), 29);
-  private readonly periodTo = followingToday(() => this.periodMoved());
+  private readonly period = followingPeriod(29, () => this.load());
   get from(): string {
-    return this.periodFrom();
+    return this.period().start;
   }
   set from(day: string) {
-    this.periodFrom.set(day);
+    this.period.update((p) => ({ ...p, start: day }));
   }
   get to(): string {
-    return this.periodTo();
+    return this.period().end;
   }
   set to(day: string) {
-    this.periodTo.set(day);
+    this.period.update((p) => ({ ...p, end: day }));
   }
-  private periodMoving = false;
-  /** Both ends move at midnight: one read of the new period. */
-  private periodMoved(): void {
-    if (this.periodMoving) return;
-    this.periodMoving = true;
-    queueMicrotask(() => {
-      this.periodMoving = false;
-      this.load();
-    });
-  }
-
   /**
    * r101 follow-up: the day an emptied bound takes back when left. The default (29 days ago, today)
    * only when the period it makes with the other bound is one the server reports on: in order and
