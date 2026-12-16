@@ -263,7 +263,9 @@ export class MyAppointmentsComponent implements OnInit {
     const read = quiet ? this.portal.readMyAppointments() : this.portal.getMyAppointments();
     read.subscribe({
       next: (appts) => {
-        if (seq === this.spinnerSeq) this.loading.set(false);
+        // A successful answer as new as the read the spinner waits for, or newer (the new-day
+        // refresh landing first), is the list to show: the spinner goes (Rex on #1686).
+        if (seq >= this.spinnerSeq) this.loading.set(false);
         // A newer read (after a cancellation, a booking) has been shown: it stands.
         if (seq < this.shownSeq) return;
         this.shownSeq = seq;

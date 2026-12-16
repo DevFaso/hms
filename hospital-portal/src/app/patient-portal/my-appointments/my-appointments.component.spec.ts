@@ -694,6 +694,24 @@ describe('MyAppointmentsComponent — cancel and reschedule', () => {
     expect(component.loading()).toBeFalse();
   });
 
+  it('a new-day refresh that lands first shows its list at once, not behind the spinner (Rex on #1686)', () => {
+    portal.getMyAppointments.and.returnValue(of([appt({ id: 'a-1' })]));
+    fixture.detectChanges();
+
+    const slow = new Subject<PortalAppointment[]>();
+    portal.getMyAppointments.and.returnValue(slow);
+    (component as any).loadAppointments();
+    expect(component.loading()).toBeTrue();
+    portal.readMyAppointments.and.returnValue(of([appt({ id: 'a-1' }), appt({ id: 'a-2' })]));
+    (component as any).loadAppointments(true);
+
+    expect(component.loading()).toBeFalse();
+    expect(component.appointments().map((a) => a.id)).toEqual(['a-1', 'a-2']);
+    slow.next([appt({ id: 'a-1' })]);
+    slow.complete();
+    expect(component.appointments().map((a) => a.id)).toEqual(['a-1', 'a-2']);
+  });
+
   it('a slow new-day refresh does not overwrite a newer list (Rex on #1686)', () => {
     const slow = new Subject<PortalAppointment[]>();
     portal.getMyAppointments.and.returnValue(of([appt({ id: 'a-1' })]));
