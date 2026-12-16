@@ -181,6 +181,17 @@ test('a datetime-local value is converted before it is sent', () => {
     convertsBeforeSending(`hospitalDateTimeToServer(other, zone)`, 'admissionDateTime'),
     false,
   );
+  assert.equal(
+    convertsBeforeSending(
+      'hospitalDateTimeToServer(other, zone), admissionDateTime',
+      'admissionDateTime',
+    ),
+    false,
+  );
+  assert.equal(
+    convertsBeforeSending("withServerDateTimes(form, ['other']), 'diedAt'", 'diedAt'),
+    false,
+  );
   // A neighbour's conversion does not count for the field.
   assert.equal(
     convertsBeforeSending(`toServerDateTime(this.scheduleDatetime)`, 'scheduledDatetime'),

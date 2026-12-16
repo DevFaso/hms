@@ -1352,6 +1352,7 @@
         <!-- ── Physician Worklist (primary surface) ── -->
         <app-doctor-worklist
           [items]="worklistItems()"
+          [shownDay]="worklistDay"
           (patientSelected)="openPatientSnapshot($event)"
           (encounterStarted)="onStartEncounter($event)"
           (dateChanged)="reloadWorklistForDate($event)"

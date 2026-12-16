@@ -240,12 +240,12 @@ describe('AdmissionsComponent (inpatient round 3: D153 departments and stay flow
 
   it('creates and updates an admission, and reports a failed save', () => {
     const component = setup();
+    component.ngOnInit();
     component.openCreate();
     component.submitForm();
     expect(admissions.create).toHaveBeenCalled();
     component.openEdit(adm({ admissionDateTime: '2026-10-01T10:00:00' }));
     expect(component.selectedPatient()?.lastName).toBe('Traore');
-    // QA D622: the stored UTC time shown in the user's zone, hours included.
     // r96/r100: the hospital's zone (UTC by default), not the PC's.
     expect(component.form.admissionDateTime).toBe('2026-10-01T10:00');
     component.submitForm();

@@ -58,6 +58,7 @@ export const SSO_SIGN_IN_AGAIN_KEY = 'hms.sso.signin';
 
 /** Every `sessionStorage` key the portal writes; all belong to the signed-in user. */
 export const SESSION_SCOPED_KEYS: readonly string[] = [
+  'lab.pendingBatch',
   'hms.session.tab',
   'hms.session.sso',
   'hms.sso.signin',

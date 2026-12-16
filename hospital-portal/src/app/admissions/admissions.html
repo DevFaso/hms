@@ -736,7 +736,7 @@
             <select
               id="adm-type"
               [(ngModel)]="form.admissionType"
-              (ngModelChange)="newAdmissionBedId.set('')"
+              (ngModelChange)="onAdmissionTypeChange($event)"
               [disabled]="editing()"
               required
             >
@@ -757,6 +757,9 @@
         <div class="form-row">
           <div class="field">
             <label for="adm-dateTime">{{ 'ADMISSIONS.ADMIT_DATE' | translate }} *</label>
+            @if (editing() && !form.admissionDateTime) {
+              <span role="status">{{ 'COMMON.LOADING' | translate }}</span>
+            }
             <app-date-time-field
               id="adm-dateTime"
               [(ngModel)]="form.admissionDateTime"

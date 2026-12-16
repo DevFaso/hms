@@ -76,15 +76,9 @@ const JUDGES_NOW =
 const READS_DAY = /\.today\(\)/;
 
 /**
- * Computeds judging against "now" with no day signal, pinned with their reason. The walk-in
- * dialog compares UTC days; the open day-change PR (fix/day-change-and-loader-guards) gives it
- * `LocalDayService.utcToday`, so it is left to that PR to avoid a conflict.
+ * Computeds judging against "now" with no day signal, pinned with their reason.
  */
 const PINNED_DAYLESS = new Map([
-  [
-    'reception/walkin-dialog/walkin-dialog.component.ts',
-    'UTC day: fix/day-change-and-loader-guards',
-  ],
   ['shared/hospital-day.service.ts', 'the day signal itself (reads its own tick)'],
 ]);
 

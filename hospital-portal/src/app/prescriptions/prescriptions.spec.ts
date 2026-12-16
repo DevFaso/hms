@@ -1291,6 +1291,56 @@ describe('PrescriptionsComponent — signing', () => {
     });
   });
 
+  it('refreshes a closed withdrawal only in its original hospital', () => {
+    const reload = spyOn(component, 'load');
+    for (const switched of [false, true]) {
+      const pending = new Subject<PrescriptionResponse>();
+      prescriptionService.update.and.returnValue(pending);
+      component.openEdit(rx('original', 'DRAFT'));
+      component.form.status = 'CANCELLED';
+      component.form.withdrawalReason = 'Treatment stopped';
+      component.submitForm();
+      expect(component.saving()).toBeTrue();
+      component.closeModal();
+      if (switched) component.onScopeChange('another-hospital');
+      component.openCreate();
+      reload.calls.reset();
+      pending.next(rx('original', 'CANCELLED'));
+      expect(reload.calls.count()).toBe(switched ? 0 : 1);
+      expect(component.showModal()).toBeTrue();
+      component.closeModal();
+    }
+  });
+
+  it('ignores late ordinary edits after closing and reopening, including advisory and error responses', () => {
+    const reload = spyOn(component, 'load');
+    for (const outcome of ['success', 'advisory', 'error']) {
+      reload.calls.reset();
+      const pending = new Subject<PrescriptionResponse>();
+      prescriptionService.update.and.returnValue(pending);
+      component.openEdit(rx('old', 'DRAFT'));
+      component.form.frequency = 'daily';
+      component.submitForm();
+      expect(component.saving()).toBeTrue();
+      component.closeModal();
+      component.openCreate();
+      component.saving.set(true);
+      if (outcome === 'error') pending.error({ status: 400, error: { message: 'old refusal' } });
+      else
+        pending.next({
+          ...rx('old', 'DRAFT'),
+          cdsAdvisories: outcome === 'advisory' ? [{} as never] : [],
+        });
+      expect(reload.calls.count()).toBe(outcome === 'error' ? 0 : 1);
+      expect(component.showModal()).toBeTrue();
+      expect(component.saving()).toBeTrue();
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('[data-testid="rx-form-error"]')).toBeNull();
+      expect(component.cdsAdvisories()).toEqual([]);
+      component.closeModal();
+    }
+  });
+
   it('QA D660: a refused edit of a signed prescription is reported inside the open modal', () => {
     prescriptionService.update.and.returnValue(
       throwError(() => ({ status: 403, error: { message: 'Access denied' } })),
@@ -1590,6 +1640,39 @@ describe('PrescriptionsComponent — signing', () => {
     expect(component.canCosign({ ...rx('b', 'SIGNED'), requiresCosign: true })).toBeFalse();
   });
 
+  it('serializes signing, urgent signing and co-signing across rows until the first refusal', () => {
+    const first = new Subject<PrescriptionResponse>();
+    prescriptionService.sign.and.returnValue(first);
+    component.signPrescription(rx('first', 'DRAFT'));
+    component.signPrescription(rx('second', 'DRAFT'));
+    component.signUrgently(rx('urgent', 'DRAFT'));
+    component.cosignPrescription(rx('other', 'DRAFT'));
+    expect(prescriptionService.sign).toHaveBeenCalledTimes(1);
+    expect(prescriptionService.cosign).not.toHaveBeenCalled();
+    expect(component.signingId()).toBe('first');
+    expect(component.signUrgent()).toBeFalse();
+    first.error({ status: 403, error: { message: 'First refusal' } });
+    expect(component.signingId()).toBeNull();
+    expect(toast.error).toHaveBeenCalled();
+  });
+
+  it('ignores a co-sign response from an earlier hospital even with the same row id', () => {
+    for (const failed of [true, false]) {
+      const pending = new Subject<PrescriptionResponse>();
+      prescriptionService.cosign.and.returnValue(pending);
+      component.cosignPrescription(rx('same', 'DRAFT'));
+      component.signPrescription(rx('other', 'DRAFT'));
+      expect(prescriptionService.sign).not.toHaveBeenCalled();
+      component.onScopeChange('next');
+      component.signingId.set('same');
+      if (failed) pending.error({ status: 403 });
+      else pending.next(rx('same', 'SIGNED'));
+      expect(component.signingId()).toBe('same');
+      expect(component.actionError()).toBe('');
+      component.signingId.set(null);
+    }
+  });
+
   it('co-signs through the ceremony endpoint and reloads', () => {
     prescriptionService.cosign.and.returnValue(of(rx('rx-1', 'DRAFT')));
 
@@ -1705,11 +1788,25 @@ describe('PrescriptionsComponent — signing', () => {
     expect(toast.warning).toHaveBeenCalledWith('Critical stop');
   });
 
+  it('keeps the signed review timestamp without a matching card', () => {
+    prescriptionService.sign.and.returnValue(
+      of({
+        ...rx('reviewed', 'SIGNED'),
+        pediatricDoseReviewedAt: '2026-12-12T10:00:00',
+        cdsAdvisories: [],
+      }),
+    );
+    component.signPrescription(rx('reviewed', 'DRAFT'));
+    expect(component.signedDoseReview()?.reviewedAt).toBe('2026-12-12T10:00:00');
+    expect(component.signedDoseReview()?.cards).toEqual([]);
+  });
+
   it('does not show a signed review from a hospital scope that has been left', () => {
     const response = new Subject<PrescriptionResponse>();
     prescriptionService.sign.and.returnValue(response);
     component.signPrescription(rx('rx-old', 'DRAFT'));
     component.onScopeChange('hospital-b');
+    component.signingId.set('new-signature');
     response.next({
       ...rx('rx-old', 'SIGNED'),
       pediatricDoseReviewedAt: '2026-12-12T10:00:00',
@@ -1722,6 +1819,7 @@ describe('PrescriptionsComponent — signing', () => {
         },
       ],
     } as PrescriptionResponse);
+    expect(component.signingId()).toBe('new-signature');
     expect(component.signedDoseReview()).toBeNull();
     expect(toast.warning).not.toHaveBeenCalled();
   });

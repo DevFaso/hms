@@ -157,6 +157,12 @@ export class SlotAdminComponent implements OnInit {
 
   setSection(section: AdminSection): void {
     this.section.set(section);
+    // Loader guards (follow-up to #1674): the one section that reads a date is read here, through
+    // searchSlots, which checks the filter bar's dates itself; the others read none.
+    if (section === 'slots' && !this.loadedSections.has(section)) {
+      this.searchSlots();
+      return;
+    }
     this.loadSection(section);
   }
 

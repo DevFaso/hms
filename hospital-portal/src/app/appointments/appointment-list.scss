@@ -30,19 +30,7 @@
 
 // ---------- Responsive ----------
 @media (max-width: 768px) {
-  .filter-row {
-    flex-direction: column;
-    /* R103-05: the shared row aligns to flex-end, so each field sat at its own right edge; stack them left. */
-    align-items: stretch;
-  }
-
-  .filter-group {
-    width: 100%;
-    min-width: 0;
-    align-items: stretch;
-    text-align: left;
-  }
-
+  /* R103-05: the stacked filter row is the shared one (_page-common.scss). */
   .filter-search {
     min-width: 100%;
   }

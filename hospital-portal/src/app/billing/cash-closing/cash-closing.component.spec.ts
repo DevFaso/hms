@@ -11,6 +11,9 @@ import {
 } from '../../testing/day-picker-clear';
 
 /** QA D1059: the cashier's daily cash closing. */
+import { LOCAL_DAY_CHECK_MS } from '../../shared/local-day.service';
+import { crossMidnight, pinCalendar } from '../../testing/local-day-clock';
+
 describe('CashClosingComponent (QA D1059)', () => {
   const closing: CashClosing = {
     date: '2026-10-29',
@@ -97,6 +100,25 @@ describe('CashClosingComponent (QA D1059)', () => {
   it('clearing the box while the till is already on today, then leaving it, writes today back: one load', async () => {
     const { fixture, billing, el } = render(closing);
     await clearOnTodayThenLeave(fixture as never, el, '#cash-closing-date', billing.getCashClosing);
+  });
+
+  it('day change: past midnight the max and an untouched day move to the new day and reload once', async () => {
+    pinCalendar('2026-12-15', 23);
+    try {
+      const { fixture, billing } = render(closing);
+      expect(fixture.componentInstance.maxDate).toBe('2026-12-15');
+      expect(billing.getCashClosing).toHaveBeenCalledOnceWith('2026-12-15');
+      crossMidnight();
+      jasmine.clock().tick(LOCAL_DAY_CHECK_MS);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(fixture.componentInstance.maxDate).toBe('2026-12-16');
+      expect(fixture.componentInstance.date()).toBe('2026-12-16');
+      expect(billing.getCashClosing.calls.mostRecent().args[0]).toBe('2026-12-16');
+      expect(billing.getCashClosing).toHaveBeenCalledTimes(2);
+    } finally {
+      jasmine.clock().uninstall();
+    }
   });
 
   it('totals per till and method, lists every payment, and keeps a reversed one out of the total', () => {

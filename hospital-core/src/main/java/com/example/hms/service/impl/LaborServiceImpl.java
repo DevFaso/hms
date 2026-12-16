@@ -86,6 +86,7 @@ public class LaborServiceImpl implements LaborService {
     /* ── Clinical thresholds ─────────────────────────────────────────── */
 
     static final int FHR_BRADYCARDIA_BPM = com.example.hms.service.maternity.LaborAlertArgs.FHR_BRADYCARDIA_BPM;
+    private static final String CERVICAL_DILATION_FIELD = "cervicalDilationCm";
     private static final String FETAL_HEART_RATE_FIELD = "fetalHeartRateBpm";
     /** What a blood-pressure alert was triggered by (a stored value: the reader maps it to the two pressures). */
     private static final String BLOOD_PRESSURE_FIELD = "bloodPressure";
@@ -1013,6 +1014,13 @@ public class LaborServiceImpl implements LaborService {
         evaluateLaborProgress(episode, entry);
         LocalDateTime chartedFullDilationAt = chartedFullDilationAt(episode);
         LocalDateTime fullDilationAt = fullDilationAt(chartedFullDilationAt, entry);
+        if (chartedFullDilationAt != null && entry.getObservationTime().isAfter(chartedFullDilationAt)
+            && entry.getCervicalDilationCm() != null
+            && entry.getCervicalDilationCm() < com.example.hms.service.maternity.LaborAlertArgs.FULL_DILATION_CM) {
+            entry.addAlert(LaborAlertType.LABOR_PROGRESS, LaborAlertSeverity.CAUTION,
+                "labor-check-dilation", alertText("labor-check-dilation", entry.getCervicalDilationCm()),
+                CERVICAL_DILATION_FIELD, new Object[]{entry.getCervicalDilationCm()});
+        }
         evaluateSecondStage(episode, entry, fullDilationAt);
         evaluateMaternalCondition(entry);
 
@@ -1553,12 +1561,12 @@ public class LaborServiceImpl implements LaborService {
             entry.addAlert(LaborAlertType.LABOR_PROGRESS, LaborAlertSeverity.URGENT,
                 "labor-action-line",
                 alertText("labor-action-line", dilation, lagHours),
-                "cervicalDilationCm", new Object[]{dilation, lagHours});
+                CERVICAL_DILATION_FIELD, new Object[]{dilation, lagHours});
         } else if (lagHours > 0) {
             entry.addAlert(LaborAlertType.LABOR_PROGRESS, LaborAlertSeverity.CAUTION,
                 "labor-alert-line",
                 alertText("labor-alert-line", dilation, lagHours),
-                "cervicalDilationCm", new Object[]{dilation, lagHours});
+                CERVICAL_DILATION_FIELD, new Object[]{dilation, lagHours});
         }
     }
 
@@ -1651,7 +1659,7 @@ public class LaborServiceImpl implements LaborService {
             default -> alertText("labor-second-stage-parity-unknown", hours, limit);
         };
         entry.addAlert(LaborAlertType.LABOR_PROGRESS, LaborAlertSeverity.URGENT, code, sentence,
-            "cervicalDilationCm", new Object[]{hours, limit});
+            CERVICAL_DILATION_FIELD, new Object[]{hours, limit});
     }
 
     /** Policy 2026-11-20: the one maternal rule set (setter-injected; absent, its published defaults). */

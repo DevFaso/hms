@@ -25,7 +25,7 @@
   </div>
 
   <!-- Secondary Filters -->
-  <div class="wl-filters">
+  <div class="wl-filters" data-date-guard-region>
     <input
       appDateField
       class="wl-filter-date"
@@ -62,6 +62,7 @@
     @if (hasActiveFilters()) {
       <button
         class="wl-filter-clear"
+        data-date-guard="clear"
         [title]="'COMMON.CLEAR_ALL_FILTERS' | translate"
         [attr.aria-label]="'COMMON.CLEAR_ALL_FILTERS' | translate"
         (click)="clearFilters()"

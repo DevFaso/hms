@@ -1,4 +1,5 @@
-import { HttpContext, HttpContextToken } from '@angular/common/http';
+import type { RoleContextService } from './role-context.service';
+import { HttpContext, HttpContextToken, HttpRequest } from '@angular/common/http';
 
 /**
  * PR #1163 (user decision 2026-11-14): a super-admin's « Tous les hôpitaux »
@@ -24,4 +25,11 @@ export function targetHospitalRequestOptions(hospitalId: string): {
     context: new HttpContext().set(TARGET_HOSPITAL_REQUEST, true),
     headers: { 'X-Hospital-Id': hospitalId },
   };
+}
+
+/** A staff target is valid only for the hospital still selected at send time, including retries. */
+export function staffTargetChanged(req: HttpRequest<unknown>, roles: RoleContextService): boolean {
+  if (!req.context.get(TARGET_HOSPITAL_REQUEST) || roles.isSuperAdmin()) return false;
+  const hospital = roles.effectiveHospitalIdForRequest();
+  return !hospital || req.headers.get('X-Hospital-Id') !== hospital;
 }

@@ -8,9 +8,9 @@ import {
   csvCell,
   periodDays,
 } from './stock-consumption';
-import { shiftDay } from '../shared/local-day.service';
+import { LocalDayService, shiftDay } from '../shared/local-day.service';
 import { localDateString } from '../shared/date-utils';
-import { crossMidnight } from '../testing/local-day-clock';
+import { crossMidnight, pinCalendar } from '../testing/local-day-clock';
 import { clearTypeThenLeaveEmpty } from '../testing/day-picker-clear';
 import { StockConsumptionReport, StockCountService } from '../services/stock-count.service';
 import { ToastService } from '../core/toast.service';
@@ -75,6 +75,41 @@ describe('StockConsumptionComponent (QA D4183, D4192)', () => {
     el = fixture.nativeElement as HTMLElement;
     return fixture.componentInstance;
   }
+
+  it('review of #1687: only « Au » moved to the first day (a one-day report), the period stays whole past midnight', () => {
+    pinCalendar('2026-12-15', 23);
+    try {
+      const c = render();
+      expect(c.from).toBe('2026-11-16');
+      c.to = c.from;
+      const reads = api.consumption.calls.count();
+      crossMidnight();
+      TestBed.inject(LocalDayService).refresh();
+      TestBed.tick();
+      expect(c.from).toBe('2026-11-16');
+      expect(c.to).toBe('2026-11-16');
+      expect(api.consumption.calls.count()).toBe(reads);
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
+
+  it('day change: the untouched period moves at midnight, both ends, and is read once', async () => {
+    pinCalendar('2026-12-15', 23);
+    try {
+      const c = render();
+      const reads = api.consumption.calls.count();
+      crossMidnight();
+      TestBed.inject(LocalDayService).refresh();
+      TestBed.tick();
+      await Promise.resolve();
+      expect(c.from).toBe('2026-11-17');
+      expect(c.to).toBe('2026-12-16');
+      expect(api.consumption.calls.count()).toBe(reads + 1);
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
 
   it('QA R101-18: an emptied bound reads nothing; typed or left empty, the report is read once', async () => {
     const c = render();
