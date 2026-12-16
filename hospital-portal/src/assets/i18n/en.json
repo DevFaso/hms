@@ -16681,6 +16681,7 @@
     "SKIPPED_REASONS": "Reasons notifications were not sent",
     "SHOW_SKIPPED": "Show unsent notifications",
     "VERIFY_CONTACT": "Verify the patient's contact details",
+    "VERIFY_CONTACT_HANDOFF": "A receptionist or hospital administrator verifies the patient's contact details from the patient record.",
     "TITLE": "Patient notifications",
     "SUBTITLE": "SMS and e-mails sent to your patients: appointments, results, pharmacy and invoices. A failed send can be retried. « Not sent » with the reason “The patient turned this channel off” is a patient’s choice.",
     "FILTER_STATUS": "Status",

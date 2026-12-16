@@ -6,6 +6,7 @@ import {
   ElementRef,
   Injector,
   afterNextRender,
+  computed,
   inject,
   input,
   signal,
@@ -59,7 +60,7 @@ interface VerificationStatus {
         } @else if (statuses().length === 0) {
           <button type="button" (click)="load()">{{ 'COMMON.RETRY' | translate }}</button>
         }
-        @for (row of statuses(); track row.channel) {
+        @for (row of shownStatuses(); track row.channel) {
           <div
             class="verification-channel"
             [class.verification-channel--target]="row.channel === highlightChannel()"
@@ -77,7 +78,10 @@ interface VerificationStatus {
             } @else {
               <p>{{ 'RECIPIENT_VERIFICATION.NOT_VERIFIED' | translate }}</p>
               <button type="button" [disabled]="busy()" (click)="request(row.channel)">
-                {{ 'RECIPIENT_VERIFICATION.SEND' | translate }}
+                {{ 'RECIPIENT_VERIFICATION.SEND' | translate
+                }}<span class="sr-only">
+                  — {{ 'NOTIFICATIONS.CHANNEL_' + row.channel | translate }}</span
+                >
               </button>
               @if (pending() === row.channel) {
                 <p role="status" data-testid="verification-code-sent">
@@ -158,7 +162,7 @@ interface VerificationStatus {
       }
       .verification:focus-visible,
       .verification:focus {
-        outline: 3px solid var(--color-focus, #1d4ed8);
+        outline: 3px solid var(--primary);
         outline-offset: 2px;
       }
       .verification-channel {
@@ -169,9 +173,9 @@ interface VerificationStatus {
         box-sizing: border-box;
         min-width: 0;
         padding-inline: 0.75rem;
-        border-inline-start: 4px solid var(--color-primary, #0b7061);
+        border-inline-start: 4px solid var(--primary);
         border-radius: 0.5rem;
-        background: var(--color-primary-soft, #e6f4f1);
+        background: var(--primary-soft);
       }
       form {
         box-sizing: border-box;
@@ -216,6 +220,20 @@ export class PatientRecipientVerificationComponent {
   /** The channel whose delivery failed: shown highlighted so « Envoyer un code » is the next step. */
   readonly highlightChannel = input<'SMS' | 'EMAIL' | null>(null);
   private readonly injector = inject(Injector);
+  /**
+   * The channels in the server's order (SMS, EMAIL), except that the arrival's channel
+   * comes first: after the card takes focus, the first Tab reaches ITS « Envoyer un code »,
+   * never the other channel's.
+   */
+  readonly shownStatuses = computed(() => {
+    const rows = this.statuses();
+    const target = this.highlightChannel();
+    if (!target) return rows;
+    return [
+      ...rows.filter((row) => row.channel === target),
+      ...rows.filter((row) => row.channel !== target),
+    ];
+  });
   private arrivalHandled = false;
   private readonly http = inject(HttpClient);
   private readonly roles = inject(RoleContextService);
@@ -263,6 +281,8 @@ export class PatientRecipientVerificationComponent {
         if (!this.current(version, patientId)) return;
         this.loading.set(false);
         this.fail(err);
+        // The failure and its « Réessayer » are what the arrival needs to see.
+        this.revealOnArrival();
       },
     });
   }
@@ -326,7 +346,7 @@ export class PatientRecipientVerificationComponent {
         },
       });
   }
-  /** Scrolls the card into view and focuses it, once, after the arrival link's load. */
+  /** Scrolls the card into view and focuses it, once, after the arrival link's load (or its failure). */
   private revealOnArrival(): void {
     if (!this.focusOnArrival() || this.arrivalHandled) return;
     this.arrivalHandled = true;

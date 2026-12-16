@@ -12,6 +12,7 @@ import {
 } from '../services/patient-notification-delivery.service';
 import { ToastService } from '../core/toast.service';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
+import { RoleContextService } from '../core/role-context.service';
 
 /**
  * Patient notification sends (V312, scorecard K3): the hospital administrator
@@ -53,7 +54,7 @@ describe('PatientNotificationsComponent', () => {
     };
   }
 
-  function setup(page: PatientNotificationDeliveryPage) {
+  function setup(page: PatientNotificationDeliveryPage, canVerifyContact = true) {
     service = jasmine.createSpyObj<PatientNotificationDeliveryService>(
       'PatientNotificationDeliveryService',
       ['search', 'retry'],
@@ -70,6 +71,13 @@ describe('PatientNotificationsComponent', () => {
         { provide: PatientNotificationDeliveryService, useValue: service },
         { provide: ToastService, useValue: toast },
         { provide: ConfirmService, useValue: confirm },
+        {
+          provide: RoleContextService,
+          useValue: {
+            hasAnyActiveRole: (roles: readonly string[]) =>
+              canVerifyContact && roles.includes('ROLE_HOSPITAL_ADMIN'),
+          },
+        },
       ],
     });
     fixture = TestBed.createComponent(PatientNotificationsComponent);
@@ -297,6 +305,19 @@ describe('PatientNotificationsComponent', () => {
     });
     expect(component.verifyContactQuery(delivery({ channel: 'PUSH' as unknown as 'SMS' }))).toEqual(
       { tab: 'administration', focus: 'verify' },
+    );
+  });
+
+  it('a viewer who cannot verify (scoped super-admin) is told who verifies, with no dead link', () => {
+    setup(
+      pageOf([delivery({ status: 'SKIPPED', errorCode: 'RECIPIENT_UNVERIFIED', channel: 'SMS' })]),
+      false,
+    );
+    const host = fixture.nativeElement as HTMLElement;
+    expect(component.canVerifyContact).toBeFalse();
+    expect(host.querySelector('[data-testid="pn-verify-contact"]')).toBeNull();
+    expect(host.querySelector('[data-testid="pn-verify-handoff"]')?.textContent).toContain(
+      'PATIENT_NOTIFICATIONS.VERIFY_CONTACT_HANDOFF',
     );
   });
 

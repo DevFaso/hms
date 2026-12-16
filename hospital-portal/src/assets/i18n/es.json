@@ -16681,6 +16681,7 @@
     "SKIPPED_REASONS": "Motivos de las notificaciones no enviadas",
     "SHOW_SKIPPED": "Mostrar notificaciones no enviadas",
     "VERIFY_CONTACT": "Verificar los datos de contacto del paciente",
+    "VERIFY_CONTACT_HANDOFF": "Un recepcionista o administrador del hospital verifica los datos de contacto desde la ficha del paciente.",
     "TITLE": "Notificaciones a pacientes",
     "SUBTITLE": "SMS y correos enviados a sus pacientes: citas, resultados, farmacia y facturas. Los envíos fallidos pueden reintentarse. «No enviado» porque el paciente desactivó el canal refleja su elección.",
     "FILTER_STATUS": "Estado",

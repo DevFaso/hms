@@ -16681,6 +16681,7 @@
     "SKIPPED_REASONS": "Motifs des notifications non envoyées",
     "SHOW_SKIPPED": "Afficher les notifications non envoyées",
     "VERIFY_CONTACT": "Vérifier les coordonnées du patient",
+    "VERIFY_CONTACT_HANDOFF": "La vérification des coordonnées se fait depuis le dossier du patient, par l’accueil ou l’administration de l’hôpital.",
     "TITLE": "Notifications aux patients",
     "SUBTITLE": "SMS et e-mails envoyés à vos patients : rendez-vous, résultats, pharmacie et factures. Un envoi en échec peut être relancé. « Non envoyé » avec le motif « Le patient a désactivé ce canal » est un choix du patient.",
     "FILTER_STATUS": "Statut",
