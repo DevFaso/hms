@@ -205,8 +205,19 @@ export class CashSupervisorComponent {
     });
   }
 
+  /** The day the tills and removed lines on screen were read for. */
+  private shownDay = '';
+
   private load(): void {
     const seq = ++this.request;
+    // Review of #1687: another day's tills and removed lines (their quantities and prices) are
+    // never shown under this day while its reads are in flight (the day moves alone at midnight).
+    const day = this.date();
+    if (day !== this.shownDay) {
+      this.sessions.set([]);
+      this.removed.set([]);
+      this.shownDay = day;
+    }
     this.loading.set(true);
     this.failed.set(false);
     this.api

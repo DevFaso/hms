@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { EMPTY, of } from 'rxjs';
+import { EMPTY, Subject, of } from 'rxjs';
 import { LOCAL_DAY_CHECK_MS, LocalDayService } from '../../shared/local-day.service';
 import { crossMidnight, pinCalendar } from '../../testing/local-day-clock';
 
@@ -460,6 +460,28 @@ describe('CashSupervisorComponent (billing plan PR 10, QA D2326)', () => {
       expect(api.list.calls.count()).toBe(loads);
       el.querySelector<HTMLButtonElement>('[data-testid="cash-journal"]')!.click();
       expect(api.journalCsv).toHaveBeenCalledOnceWith('2026-12-10');
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
+
+  it("review of #1687: at midnight the previous day's removed lines leave the screen before the new day answers", async () => {
+    pinCalendar('2026-12-15', 23);
+    try {
+      const line = { id: 'rl-1' } as unknown as RemovedInvoiceLine;
+      const { fixture, api } = render([], [line]);
+      await fixture.whenStable();
+      expect(fixture.componentInstance.removed().length).toBe(1);
+      const later = new Subject<RemovedInvoiceLine[]>();
+      api.removedLines.and.returnValue(later);
+      api.list.and.returnValue(new Subject<CashSession[]>());
+      crossMidnight();
+      jasmine.clock().tick(LOCAL_DAY_CHECK_MS);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(fixture.componentInstance.date()).toBe('2026-12-16');
+      expect(fixture.componentInstance.removed()).toEqual([]);
+      expect(fixture.componentInstance.sessions()).toEqual([]);
     } finally {
       jasmine.clock().uninstall();
     }

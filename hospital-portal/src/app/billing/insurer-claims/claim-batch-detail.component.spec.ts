@@ -21,6 +21,9 @@ import {
 } from '../../testing/form-refusal-behaviour';
 
 /** Insurer claims PRs 2 to 4 (QA D3983): one bordereau, as a draft and once sent. */
+import { LocalDayService } from '../../shared/local-day.service';
+import { crossMidnight, pinCalendar } from '../../testing/local-day-clock';
+
 describe('ClaimBatchDetailComponent (QA D3983)', () => {
   let fixture: ComponentFixture<ClaimBatchDetailComponent>;
   let claims: jasmine.SpyObj<InsurerClaimsService>;
@@ -480,6 +483,56 @@ describe('ClaimBatchDetailComponent (QA D3983)', () => {
     expect(claims.refuseLine.calls.mostRecent().args[1]).toEqual(
       jasmine.objectContaining({ decidedOn: '2026-12-05', reason: 'Acte hors garantie' }),
     );
+  });
+
+  it('review of #1687: a refusal confirmed across midnight sends the statement date the form showed', async () => {
+    pinCalendar('2026-12-15', 23);
+    try {
+      render(['ROLE_ACCOUNTANT'], sent);
+      const component = fixture.componentInstance;
+      component.start(line, 'refuse');
+      expect(component.decidedOn()).toBe('2026-12-15');
+      component.amount.set('2800');
+      component.reason.set('Acte hors garantie');
+      component.setClass('PATIENT_SIDE');
+      component.resolution.set('REBILL_PATIENT');
+      // Midnight passes while the re-billing confirmation is open.
+      confirm.ask.and.callFake(async () => {
+        crossMidnight();
+        TestBed.inject(LocalDayService).refresh();
+        TestBed.tick();
+        return true;
+      });
+      await component.confirmAction(line);
+      expect(component.decidedOn()).toBe('2026-12-15');
+      expect(claims.refuseLine.calls.mostRecent().args[1]).toEqual(
+        jasmine.objectContaining({ decidedOn: '2026-12-15' }),
+      );
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
+
+  it('review of #1687: a bordereau confirmed across midnight is sent with the date checked before', async () => {
+    pinCalendar('2026-12-15', 23);
+    try {
+      render(['ROLE_CLAIMS_REVIEWER'], draft);
+      const component = fixture.componentInstance;
+      expect(component.submittedOn()).toBe('2026-12-15');
+      confirm.ask.and.callFake(async () => {
+        crossMidnight();
+        TestBed.inject(LocalDayService).refresh();
+        TestBed.tick();
+        return true;
+      });
+      await component.submit();
+      expect(claims.submitBatch).toHaveBeenCalledWith('batch-1', {
+        submittedOn: '2026-12-15',
+        payerReference: null,
+      });
+    } finally {
+      jasmine.clock().uninstall();
+    }
   });
 
   it('QA D4851: each refusal shows the decision date, who recorded it and when', () => {
