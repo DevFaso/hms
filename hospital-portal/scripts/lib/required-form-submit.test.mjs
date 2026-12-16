@@ -129,6 +129,11 @@ test('QA D1193 guard: the scan sees the lab instrument form and accepts the guar
 // `data-submit-scope` section (lib/required-field-scan.mjs).
 
 const PICKER_TEMPLATE = 'shared/patient-picker/patient-picker.component.html';
+/** QA R101-06: the date-and-time pair, a control whose `[required]` is its host's, as the picker's. */
+const SHARED_CONTROL_TEMPLATES = new Set([
+  PICKER_TEMPLATE,
+  'shared/forms/date-time-field.component.ts',
+]);
 
 /** The selector a component's source declares (`selector: 'app-x'`). */
 function selectorOf(ts) {
@@ -146,7 +151,7 @@ function scanAll() {
   const fieldGroups = new Set();
   const groupFiles = new Set();
   for (const s of sources) {
-    if (s.rel === PICKER_TEMPLATE || !isFieldGroup(s.text)) continue;
+    if (SHARED_CONTROL_TEMPLATES.has(s.rel) || !isFieldGroup(s.text)) continue;
     const selector = selectorOf(s.componentTs);
     if (selector) {
       fieldGroups.add(selector);
@@ -156,8 +161,8 @@ function scanAll() {
   const found = [];
   let required = 0;
   for (const s of sources) {
-    // The shared picker's `[required]` is its host's: checked at every use.
-    if (s.rel === PICKER_TEMPLATE) continue;
+    // The shared picker's and the date-time pair's `[required]` is their host's: checked at every use.
+    if (SHARED_CONTROL_TEMPLATES.has(s.rel)) continue;
     required += (s.text.match(/\srequired[\s>=]|\[required\]|aria-required/g) ?? []).length;
     for (const f of requiredFieldFindings(s.text, s.componentTs, fieldGroups)) {
       if (groupFiles.has(s.rel) && f.rule === 'unchecked') continue;

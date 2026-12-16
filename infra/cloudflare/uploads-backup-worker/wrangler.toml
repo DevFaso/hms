@@ -1,0 +1,35 @@
+# Reference configuration. Bucket names are set in the Cloudflare dashboard
+# (they are not committed: see README.md); replace the placeholders if you
+# deploy with wrangler instead.
+name = "uploads-backup-worker"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = false
+
+[[r2_buckets]]
+binding = "UPLOADS"        # the uploads bucket (S3_BUCKET of hms-backend-core): read only by this code
+bucket_name = "REPLACE_WITH_UPLOADS_BUCKET"
+
+[[r2_buckets]]
+binding = "BACKUP"         # the backup bucket with the 90-day lock
+bucket_name = "REPLACE_WITH_BACKUP_BUCKET"
+
+[[queues.consumers]]
+queue = "uploads-backup-events"
+max_batch_size = 10
+max_batch_timeout = 5
+max_retries = 10
+retry_delay = 60
+dead_letter_queue = "uploads-backup-dlq"
+
+# Free-plan path: a sweep every 10 minutes copies whatever the backup lacks (RPO <= 1 h; drain rate in README).
+# Checkpoint of the hourly sweep (optional; free plan). Create a KV namespace and put its id here.
+[[kv_namespaces]]
+binding = "SWEEP_STATE"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+[triggers]
+crons = ["*/10 * * * *"]
+
+[observability]
+enabled = true

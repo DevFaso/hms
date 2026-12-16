@@ -1,8 +1,9 @@
 .login-page {
   display: flex;
-  --login-side-tint: linear-gradient(180deg, #e3f1ed, #cfe6df);
+  // A clearly teal panel: the brand primary down to its dark shade (white text 5.1:1 and up).
+  --login-side-tint: linear-gradient(180deg, var(--primary, #0e7c6b), var(--primary-dark, #0a5f52));
   min-height: 100vh;
-  background: #e3f1ed;
+  background: var(--primary-dark, #0a5f52);
 }
 
 // ---------- Brand panel (desktop only) ----------
@@ -157,7 +158,7 @@
   flex: 1;
   min-width: 0;
   background:
-    radial-gradient(ellipse at 50% 45%, rgba(255, 255, 255, 0.35), transparent 60%),
+    radial-gradient(ellipse at 50% 45%, rgba(255, 255, 255, 0.08), transparent 60%),
     var(--login-side-tint);
   display: flex;
   flex-direction: column;
@@ -176,8 +177,9 @@
   font-size: 0.8125rem;
   font-weight: 600;
 
+  // On the teal panel: white text, 5.1:1 or more on both ends of the gradient.
   .lang-sep {
-    color: #8a93a3;
+    color: #ccfbf1;
   }
 
   .lang-option {
@@ -188,11 +190,13 @@
     background: none;
     font: inherit;
     cursor: pointer;
-    color: #4b5563;
+    color: #ffffff;
 
     &.active {
-      color: var(--primary-dark, #0b5e50);
+      color: #ffffff;
       font-weight: 800;
+      text-decoration: underline;
+      text-underline-offset: 0.3em;
     }
 
     &:hover {

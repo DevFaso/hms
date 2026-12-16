@@ -1,3 +1,4 @@
+import { displayTimeZone, hospitalNow } from '../../shared/hospital-clock';
 import { registerLocaleData } from '@angular/common';
 import localeFr from '@angular/common/locales/fr';
 
@@ -17,7 +18,6 @@ import { RoleContextService } from '../../core/role-context.service';
 import { Router, provideRouter } from '@angular/router';
 
 import { resetStoredLangForTests } from '../../shared/i18n/app-locale';
-import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { ToastService } from '../../core/toast.service';
 import { HttpErrorResponse } from '@angular/common/http';
 function mockItem(overrides: Partial<InBasketItem> = {}): InBasketItem {
@@ -305,27 +305,22 @@ describe('InBasketPanelComponent', () => {
     expect(component.formatDate(null)).toBe('');
     const out = component.formatDate('2025-07-15T10:00:00');
     expect(out).toContain('juil.');
-    const local = new Date(Date.UTC(2025, 6, 15, 10, 0));
-    expect(out).toContain(`${local.getHours()}:${String(local.getMinutes()).padStart(2, '0')}`);
+    // r100 (R100-1): the hospital's clock (Ouagadougou, UTC), not the PC's.
+    expect(out).toContain('10:00');
     expect(out).not.toContain('AM');
   });
 
-  it("QA D662 (D647): the inbox shows the server's UTC time in the reader's zone", () => {
-    // The server sends a zone-less UTC wall time. Read raw, the browser took
-    // it for local time and New York saw 18:03 for a 14:03 event. Asserting
-    // that it is marked UTC keeps the test meaningful on a machine set to UTC.
-    const transform = spyOn(ServerTimePipe.prototype, 'transform').and.callThrough();
+  it("QA D662 (D647), r100: the inbox shows the server's UTC time in the hospital's zone", () => {
+    // The server sends a zone-less UTC wall time. Read raw, the browser took it for its own
+    // local time; and since r96 the reader's PC zone must not matter either (R100-1).
     inBasketSpy.getItems.and.returnValue(
       of(mockPage([mockItem({ createdAt: '2026-10-23T18:03:00' })])),
     );
     fixture.detectChanges();
 
-    expect(transform).toHaveBeenCalledWith('2026-10-23T18:03:00');
-    expect(transform.calls.mostRecent().returnValue).toBe('2026-10-23T18:03:00Z');
     const shown =
       (fixture.nativeElement as HTMLElement).querySelector('.meta-time')?.textContent ?? '';
-    const local = new Date(Date.UTC(2026, 9, 23, 18, 3));
-    expect(shown).toContain(`${local.getHours()}:${String(local.getMinutes()).padStart(2, '0')}`);
+    expect(shown).toContain('18:03');
   });
 
   it('follows the stored language when the user chose English', () => {
@@ -429,6 +424,19 @@ describe('InBasketPanelComponent', () => {
     });
     (buttons[1] as HTMLButtonElement).click();
     expect(router.navigate).toHaveBeenCalledWith(['/transfusions'], undefined);
+  });
+
+  it('r100 (R100-1): an alert time reads in the hospital zone whatever the browser zone is', () => {
+    const before = displayTimeZone();
+    try {
+      displayTimeZone.set('Africa/Ouagadougou');
+      expect(component.formatDate('2026-12-14T01:15:00')).toContain('01:15');
+      expect(component.formatDate(hospitalNow().toISOString())).toMatch(/\d{2}:\d{2}/);
+      displayTimeZone.set('America/New_York');
+      expect(component.formatDate('2026-12-14T01:15:00')).toContain('20:15');
+    } finally {
+      displayTimeZone.set(before);
+    }
   });
 
   it('QA D4161 (r82): an item date names the year, like every lane screen', () => {

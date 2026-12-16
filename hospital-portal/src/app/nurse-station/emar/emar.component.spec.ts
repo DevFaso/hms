@@ -494,6 +494,35 @@ describe('EmarComponent (P1 #8 — five-rights barcode-scan loop)', () => {
     });
   });
 
+  it('QA r99: more discarded than drawn keeps the Record-given button refusing, with its reason', () => {
+    const morphine: NurseMedicationTask = {
+      ...sampleTask,
+      id: 'task-mor',
+      controlledSubstance: true,
+    };
+    nurseSpy.getMedicationMAR.and.returnValue(of([morphine]));
+    fixture.detectChanges();
+    component['selectTask'](morphine);
+    component['verification'].set({
+      marId: morphine.id,
+      outcomes: { PATIENT: true, DRUG: true, DOSE: true, ROUTE: true, TIME: true },
+      failedChecks: [],
+      failureReasons: {},
+      allPassed: true,
+      verifiedAt: '2026-04-30T08:01:00',
+    });
+    component['witnessUserId'].set('u-witness');
+    component['witnessConfirmed'].set(true);
+    component['doseWaste'].set({ quantityDrawn: 1, wasteQuantity: 2, invalid: false });
+    expect(component['administerBlockReason']()).toContain('SUBMIT_GUARD.WITNESS_EXCEEDS');
+    expect(component['canAdminister']()).toBeFalse();
+    component['doseWaste'].set({ quantityDrawn: 2, wasteQuantity: 1, invalid: false });
+    expect(component['canAdminister']()).toBeTrue();
+    expect(component['administerBlockReason']() ?? '').not.toContain(
+      'SUBMIT_GUARD.WITNESS_EXCEEDS',
+    );
+  });
+
   it('QA R97-28: the quantity drawn and the quantity discarded go with a controlled dose', () => {
     const morphine: NurseMedicationTask = {
       ...sampleTask,

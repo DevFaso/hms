@@ -45,6 +45,7 @@ class BedManagementServiceImplTest {
     @Mock private RoleValidator roleValidator;
     @Mock private com.example.hms.repository.AdmissionRepository admissionRepository;
     @Mock private com.example.hms.repository.TransferOrderRepository transferOrderRepository;
+    @Mock private com.example.hms.repository.AdmissionBedStayRepository bedStayRepository;
     @Mock private com.example.hms.repository.PatientRepository patientRepository;
 
     @InjectMocks private BedManagementServiceImpl service;
@@ -194,6 +195,23 @@ class BedManagementServiceImplTest {
 
         assertThatThrownBy(() -> service.deleteBed(bedId))
             .isInstanceOf(BusinessException.class);
+        verify(bedRepository, never()).delete(any(Bed.class));
+    }
+
+    @Test
+    void deleteBedRejectsFreeBedWithOnlyBedStayHistory_review1672F5() {
+        // Unassigned directly: no admission points at the bed any more and no transfer ever named it;
+        // the bed-stay history (V680) is its only trace, and its foreign key would refuse the delete.
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        Bed bed = Bed.builder().ward(ward).bedNumber("B10").status(BedStatus.AVAILABLE).build();
+        bed.setId(UUID.randomUUID());
+        UUID bedId = bed.getId();
+        when(bedRepository.findByIdAndWard_Hospital_Id(bedId, hospitalId)).thenReturn(Optional.of(bed));
+        when(bedStayRepository.existsByBedId(bedId)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.deleteBed(bedId))
+            .isInstanceOf(BusinessException.class)
+            .extracting("messageKey").isEqualTo("bed.delete.inUse");
         verify(bedRepository, never()).delete(any(Bed.class));
     }
 
@@ -365,5 +383,50 @@ class BedManagementServiceImplTest {
         assertThat(service.getAvailableBeds(patientId)).extracting(BedResponseDTO::getBedNumber).containsExactly("G1");
         // Without a patient the full list is unchanged (the bed board, the ward views).
         assertThat(service.getAvailableBeds(null)).hasSize(2);
+    }
+
+    private Bed bedIn(com.example.hms.enums.WardType type, String code, String number) {
+        com.example.hms.model.Ward w = com.example.hms.model.Ward.builder().name(type.name()).code(code)
+            .wardType(type).build();
+        Bed b = Bed.builder().ward(w).bedNumber(number).build();
+        b.setId(UUID.randomUUID());
+        return b;
+    }
+
+    /**
+     * Owner decision 2026-12-15: a baby under one year is offered the neonatal and maternity cots first, then the
+     * paediatric and emergency beds, and never an adult general-ward bed. An adult's list is unchanged.
+     */
+    @Test
+    void aBabyIsOfferedCotsFirstAndNoAdultGeneralBed_newbornBedSteering() {
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        List<Bed> free = List.of(
+            bedIn(WardType.GENERAL, "MED", "MED-01"),
+            bedIn(WardType.EMERGENCY, "URG", "URG-01"),
+            bedIn(WardType.GENERAL, "OBS", "OBS-01"),
+            bedIn(WardType.PEDIATRIC, "PED", "PED-01"),
+            bedIn(WardType.MATERNITY, "MAT", "MAT-01"),
+            bedIn(WardType.NICU, "NEO", "NEO-01"),
+            bedIn(WardType.NICU, "NEO", "NEO-02"));
+        when(bedRepository.findByWard_Hospital_IdAndStatusAndActiveTrueOrderByBedNumberAsc(
+            hospitalId, BedStatus.AVAILABLE)).thenReturn(free);
+        UUID babyId = UUID.randomUUID();
+        com.example.hms.model.Patient baby = new com.example.hms.model.Patient();
+        baby.setId(babyId);
+        baby.setGender("MALE");
+        baby.setDateOfBirth(java.time.LocalDate.now().minusDays(2));
+        when(patientRepository.findById(babyId)).thenReturn(java.util.Optional.of(baby));
+
+        assertThat(service.getAvailableBeds(babyId)).extracting(BedResponseDTO::getBedNumber)
+            .containsExactly("NEO-01", "NEO-02", "MAT-01", "PED-01", "URG-01");
+
+        UUID adultId = UUID.randomUUID();
+        com.example.hms.model.Patient adult = new com.example.hms.model.Patient();
+        adult.setId(adultId);
+        adult.setGender("FEMALE");
+        adult.setDateOfBirth(java.time.LocalDate.now().minusYears(30));
+        when(patientRepository.findById(adultId)).thenReturn(java.util.Optional.of(adult));
+        assertThat(service.getAvailableBeds(adultId)).extracting(BedResponseDTO::getBedNumber)
+            .containsExactly("MED-01", "URG-01", "OBS-01", "MAT-01");
     }
 }

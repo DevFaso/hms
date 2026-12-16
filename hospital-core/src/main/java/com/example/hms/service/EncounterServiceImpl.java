@@ -570,6 +570,11 @@ public class EncounterServiceImpl implements EncounterService {
         assertNoDuplicateEncounter(ctx, encounterDate);
         assertNoOpenSameDayVisit(ctx, request.getEncounterType(), encounterDate);
 
+        var openVisit = ctx.appointment() == null
+            ? encounterRepository.findFirstByPatient_IdAndHospital_IdAndStatusInOrderByEncounterDateDesc(
+                ctx.patient().getId(), ctx.hospitalId(), ReceptionServiceImpl.OPEN_VISIT_STATUSES)
+            : java.util.Optional.<Encounter>empty();
+
         Encounter encounter = encounterMapper.mergeEncounter(
             request,
             null,
@@ -605,7 +610,13 @@ public class EncounterServiceImpl implements EncounterService {
 
         recordHistory(saved, "CREATED", resolveHistoryActor(request.getCreatedBy(), ctx.staff()), null);
 
-        return encounterMapper.toEncounterResponseDTO(saved);
+        EncounterResponseDTO response = encounterMapper.toEncounterResponseDTO(saved);
+        openVisit.ifPresent(visit -> response.setExistingOpenVisit(new com.example.hms.payload.dto.ReceptionOpenVisitDTO(
+            visit.getEncounterDate(), visit.getDepartment() == null ? null : visit.getDepartment().getName(),
+            visit.getDepartment() == null ? null : visit.getDepartment().getId(),
+            visit.getEncounterType() == null ? null : visit.getEncounterType().name(),
+            visit.getStatus() == null ? null : visit.getStatus().name())));
+        return response;
     }
 
     /**

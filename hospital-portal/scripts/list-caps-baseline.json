@@ -94,7 +94,7 @@
       "count": 1,
       "why": "GET /departments answers the WHOLE list as a bare array (DepartmentController.getAllDepartments); content is a legacy-shape fallback (QA D75)"
     },
-    "src/app/maternity/birth-plan-tab.ts::fixed-size::load:page:size=20": {
+    "src/app/maternity/birth-plan-tab.ts::fixed-size::reloadAfterChange:page:size=20": {
       "count": 1,
       "why": "paged on screen: page() with the server's totalPages and a pager"
     },

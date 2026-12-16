@@ -1,3 +1,4 @@
+import { textMatches } from '../shared/person-search';
 import { EmailAddressComponent } from '../shared/email-address.component';
 import { assignmentReactivationHref } from '../shared/assignment-reactivation';
 import { allRows } from '../shared/all-pages';
@@ -34,6 +35,7 @@ import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { CardSortChange, CardSortComponent } from '../shared/card-sort/card-sort.component';
 
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
 /**
  * QA r41 (L2): the field reasons of one refusal as one sentence each. Some reasons end in a
  * period and some do not, so joining them with ". " printed ".." between two of them.
@@ -63,6 +65,7 @@ function canonicalJobTitle(title: string | null | undefined): string {
   selector: 'app-staff-list',
   standalone: true,
   imports: [
+    DateFieldDirective,
     EmailAddressComponent,
     RouterLink,
     SubmitGuardDirective,
@@ -416,11 +419,11 @@ export class StaffListComponent implements OnInit {
     if (term) {
       result = result.filter(
         (s) =>
-          s.name.toLowerCase().includes(term) ||
-          s.email.toLowerCase().includes(term) ||
-          (s.departmentName?.toLowerCase().includes(term) ?? false) ||
-          (s.jobTitle?.toLowerCase().includes(term) ?? false) ||
-          (s.roleName?.toLowerCase().includes(term) ?? false),
+          textMatches(s.name, term) ||
+          textMatches(s.email, term) ||
+          textMatches(s.departmentName, term) ||
+          textMatches(s.jobTitle, term) ||
+          textMatches(s.roleName, term),
       );
     }
     this.filtered.set(result);

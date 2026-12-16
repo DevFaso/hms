@@ -9,7 +9,7 @@
 
 | File | Purpose |
 |------|---------|
-| `realm-export.json` | Full HMS realm export (4 clients, realm roles aligned 1:1 with backend `ROLE_*` authorities in [`SecurityConstants.java`](../hospital-core/src/main/java/com/example/hms/config/SecurityConstants.java), TOTP policy, custom claim mappers for `hospital_id` + `role_assignments`, the `amr` mapper, and the `hms browser` login flow that makes OTP mandatory for `ROLE_PROVIDER_ADMIN`). Safe to import in any environment (dev/prod). Imported on first boot via `--import-realm`. No secret is ever committed: `hms-backend`'s `secret` is a placeholder. |
+| `realm-export.json` | Full HMS realm export (4 clients, realm roles aligned 1:1 with backend `ROLE_*` authorities in [`SecurityConstants.java`](../hospital-core/src/main/java/com/example/hms/config/SecurityConstants.java), TOTP policy, custom claim mappers for `hospital_id` + `role_assignments`, the `amr` and `auth_time` mappers, and the `hms browser` login flow that makes OTP mandatory for every role on the backend's default MFA list). Safe to import in any environment (dev/prod). Imported on first boot via `--import-realm`. No secret is ever committed: `hms-backend`'s `secret` is a placeholder. |
 | `realm-export.dev-users.json` | **Dev-only.** Three seeded users (`dev.admin`, `dev.doctor`, `dev.patient`) with temporary passwords. NOT mounted by the compose stack — apply manually via the admin console's **Partial Import** when you need them locally. Never import in prod. |
 | `redirect-uris.md`  | Registered redirect URI matrix per client and environment. Keep this file in sync with `realm-export.json`. |
 
@@ -176,29 +176,66 @@ docker volume rm hms_keycloak_pgdata
 docker compose --profile keycloak up -d keycloak
 ```
 
-## Provider MFA (external providers, AC-13)
+## Mandatory OTP (the backend's MFA list, and external providers, AC-13)
 
 The export binds `hms browser` as the browser flow: the built-in `browser`
 flow, plus
 
-- a `hms browser Provider admin OTP` subflow: **OTP is mandatory for
-  `ROLE_PROVIDER_ADMIN`** (configured on first login when missing);
-- the existing conditional OTP (for anyone who has configured OTP), now
-  skipped for `ROLE_PROVIDER_ADMIN`, so a provider admin is asked once;
+- a `hms browser Required OTP` subflow: **OTP is mandatory for every user
+  whose roles include the client role `hms-backend.second-factor-required`**
+  (configured on first login when missing). The role is a marker and grants
+  nothing. It is a composite member of every realm role the backend's default
+  `app.mfa.required-roles` names or expands to: `ROLE_SUPER_ADMIN`,
+  `ROLE_ADMIN`, `ROLE_HOSPITAL_ADMIN`, `ROLE_DOCTOR`, `ROLE_SURGEON` (a
+  surgeon is a doctor to the backend), `ROLE_PHARMACIST`,
+  `ROLE_PROVIDER_ADMIN`. It appears in the token under
+  `resource_access.hms-backend.roles`, which the backend does not read;
+- the existing conditional OTP (for anyone who has configured OTP), skipped
+  for the same marker, so nobody is asked twice;
 - Authenticator References on the password form (`pwd`) and both OTP forms
   (`otp`), with a max age of 172800 s (longer than `ssoSessionMaxLifespan`,
   43200 s, so it never lapses within a session), which the
-  `amr` mapper on `hms-profile` turns into the token's `amr` claim.
+  `amr` mapper on `hms-profile` turns into the token's `amr` claim;
+- an `auth_time` mapper on `hms-profile` (user session note `AUTH_TIME`), so
+  the access token says when its holder last authenticated: the backend's
+  force-logout-all and the lock screen judge a provider session on it.
+
+**Why every listed role.** With `OIDC_ISSUER_URI` set, the backend accepts a
+token for an account whose roles are in `app.mfa.required-roles` only with
+`otp` in `amr` (401 `insufficient_user_authentication` otherwise). A role the
+realm does not ask for a code could never present one.
+`DeployedSecondFactorDefaultsGuardTest` fails when a role on the default list
+has no marker here. **An environment that sets `MFA_REQUIRED_ROLES` to more
+roles than the default must add the marker to those realm roles too** (*Realm
+roles* → the role → *Associated roles* → *Assign role* → filter by clients →
+`hms-backend second-factor-required`), and the Keycloak account must hold
+the same roles as the local account, since the backend also checks the local
+account's roles.
+
+**What the portal does with a refusal.** On that 401, or on the 401 a
+force-logout-all gives a sign-in older than its cut-off
+(`error_description="session_revoked"`), the portal ends its session and
+sends the holder back with `prompt=login&max_age=0`: Keycloak runs its forms
+again (OTP included) inside the same session and stamps a new `auth_time`. A
+plain sign-in would be answered by the SSO cookie with the same `amr` and
+`auth_time`. If the new token is refused as well, the portal ends the
+Keycloak session and says so on the sign-in page.
+
+The dev users (`realm-export.dev-users.json`) `dev.admin` and `dev.doctor`
+hold listed roles: their first login sets an authenticator up.
 
 The backend's provider MFA gate reads `otp` in `amr` for **every** provider
 user (pharmacists and lab staff at a provider too, whose roles hospitals share,
 so the realm cannot single them out). Verified on a local Keycloak 26.0.7 (the
-prod image's version): a provider admin gets `"amr":["pwd","otp"]`, kept
-across a refresh and an SSO re-login; a doctor without OTP gets
-`"amr":["pwd"]`. **On the login where OTP is first configured, `amr` holds
-`pwd` only**, so the backend answers `mfaEnrollmentRequired` until the user
-signs in again, and a silent SSO re-login repeats the session's `amr`: the
-client must re-authenticate with `prompt=login` (or `max_age=0`).
+prod image's version), on a fresh import: a user with any of the seven roles
+above and no OTP is sent to *Mobile Authenticator Setup*; a nurse, a
+receptionist and a patient sign in with a password only (`"amr":["pwd"]`); a
+later login of a listed role asks for the code once and gives
+`"amr":["pwd","otp"]`, kept across a refresh and an SSO re-login. **On the
+login where OTP is first configured, `amr` holds `pwd` only**, and a silent
+SSO re-login repeats the session's `amr` and `auth_time`: `prompt=login` with
+`max_age=0` gives `["pwd","otp"]` and a later `auth_time` in the same session
+(what the portal does, above).
 
 The export declares the full set of Keycloak 26.0.7's built-in flows
 (browser, direct grant, clients, reset credentials, registration, first

@@ -28,13 +28,14 @@
   <div class="filter-bar">
     <label for="oncall-from"
       >{{ 'ON_CALL.FROM' | translate }}
-      <input id="oncall-from" type="date" [(ngModel)]="filterFrom" (change)="load()" />
+      <input id="oncall-from" appDateField [(ngModel)]="filterFrom" (change)="load()" />
     </label>
     <label for="oncall-to"
       >{{ 'ON_CALL.TO' | translate }}
       <input
+        data-range-bound
         id="oncall-to"
-        type="date"
+        appDateField
         [attr.min]="filterFrom || null"
         [(ngModel)]="filterTo"
         (change)="load()"
@@ -166,20 +167,19 @@
           <div class="form-row">
             <label for="oncall-start"
               >{{ 'ON_CALL.START' | translate }} *
-              <input
+              <app-date-time-field
                 required
                 id="oncall-start"
-                type="datetime-local"
                 [(ngModel)]="form.startLocal"
                 name="startLocal"
               />
             </label>
             <label for="oncall-end"
               >{{ 'ON_CALL.END' | translate }} *
-              <input
+              <app-date-time-field
+                data-range-bound
                 required
                 id="oncall-end"
-                type="datetime-local"
                 [(ngModel)]="form.endLocal"
                 name="endLocal"
                 [min]="form.startLocal"
@@ -197,7 +197,12 @@
             ></textarea>
           </label>
           <div class="modal-actions">
-            <button type="button" class="btn-secondary" (click)="closeModal()">
+            <button
+              type="button"
+              class="btn-secondary"
+              (click)="closeModal()"
+              data-date-guard="allow"
+            >
               {{ 'COMMON.CANCEL' | translate }}
             </button>
             <button
@@ -241,7 +246,12 @@
           {{ target.endTime | serverTime | dateTime: 'dateTime' }}
         </p>
         <div class="modal-actions">
-          <button type="button" class="btn-secondary" (click)="cancelDelete()">
+          <button
+            type="button"
+            class="btn-secondary"
+            (click)="cancelDelete()"
+            data-date-guard="allow"
+          >
             {{ 'COMMON.CANCEL' | translate }}
           </button>
           <button

@@ -13,6 +13,8 @@ import { HospitalResponse, HospitalService } from '../services/hospital.service'
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { localDateString } from '../shared/date-utils';
+import { crossMidnight } from '../testing/local-day-clock';
+import { enterTime } from '../testing/date-time-entry';
 import {
   EXPECTED_PICKER_SUBLINES,
   renderPickerSublines,
@@ -94,6 +96,23 @@ describe('AppointmentFormComponent — prefill from the prenatal calendar', () =
     d.setDate(d.getDate() + days);
     return localDateString(d);
   }
+
+  it("r101 follow-up: left open past midnight, the day field's floor is the new today once it is touched", () => {
+    const component = create({});
+    fixture.detectChanges();
+    jasmine.clock().install();
+    try {
+      const date = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>('#date')!;
+      expect(date.getAttribute('min')).toBe(localDateString());
+      const tomorrow = crossMidnight();
+      date.dispatchEvent(new Event('focus'));
+      fixture.detectChanges();
+      expect(component.today).toBe(tomorrow);
+      expect(date.getAttribute('min')).toBe(tomorrow);
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
 
   it('fills the patient, the day, the time and the antenatal reason', () => {
     const day = inDays(20);
@@ -263,6 +282,28 @@ describe('AppointmentFormComponent — prefill from the prenatal calendar', () =
     );
     component.submit();
     expect(component.form.recallId).toBe('11111111-2222-3333-4444-555555555555');
+  });
+
+  it('QA R101-06: the start time typed in the 24-hour field goes out exactly as the native time input sent it', async () => {
+    const component = create({ date: inDays(5) });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const service = TestBed.inject(AppointmentService) as jasmine.SpyObj<AppointmentService>;
+    service.create.and.returnValue(of({}) as never);
+    component.form.patientId = 'p-1';
+    component.form.staffId = 's-1';
+    // A digit-only keypad: 1930 reads 19:30.
+    await enterTime(fixture, 'start', '1930');
+    expect(component.form.startTime).toBe('19:30');
+    component.submit();
+    const viaField = { ...service.create.calls.mostRecent().args[0], bookingRequestId: '' };
+    // The same booking with the model set as the native input set it: the same bytes.
+    component.form.startTime = '19:30';
+    component.submit();
+    const viaModel = { ...service.create.calls.mostRecent().args[0], bookingRequestId: '' };
+    expect(viaField.startTime).toBe('19:30');
+    expect(viaField).toEqual(viaModel);
   });
 
   it('X2: double submit sends once and a retry retains the request identity', () => {

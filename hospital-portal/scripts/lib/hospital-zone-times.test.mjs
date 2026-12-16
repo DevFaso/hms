@@ -51,15 +51,13 @@ export function unzonedFormatters(text) {
 const NOT_AN_INSTANT = {
   // Calendar days built at local midnight (week headers, day cells, a leave's start and end).
   'scheduling/scheduling.ts': 6,
-  'staff/staff-detail.ts': 5,
+  'staff/staff-detail.ts': 4,
   // A clock time of day ("08:30") put on a sample date, and decimal numbers.
   'shared/i18n/app-locale.ts': 3,
   'dashboard/dashboard.ts': 1,
   'services/patient-portal.service.ts': 1,
   // A local calendar day computed in the browser (the day pre-check-in opens).
   'patient-portal/my-appointments/my-appointments.component.ts': 1,
-  // A reporting window bound: a calendar date as the API sends it.
-  'analytics/kpi-cards/kpi-cards.component.ts': 1,
 };
 
 test('the guard sees a formatter with no zone and accepts a zoned one', () => {

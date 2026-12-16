@@ -46,15 +46,51 @@
     "realm": [
       {
         "name": "ROLE_SUPER_ADMIN",
-        "description": "Platform super administrator (no tenant scope)"
+        "description": "Platform super administrator (no tenant scope)",
+        "composite": true,
+        "composites": {
+          "client": {
+            "hms-backend": [
+              "second-factor-required"
+            ]
+          }
+        }
       },
       {
         "name": "ROLE_HOSPITAL_ADMIN",
-        "description": "Hospital-scoped administrator"
+        "description": "Hospital-scoped administrator",
+        "composite": true,
+        "composites": {
+          "client": {
+            "hms-backend": [
+              "second-factor-required"
+            ]
+          }
+        }
+      },
+      {
+        "name": "ROLE_ADMIN",
+        "description": "Organisation administrator",
+        "composite": true,
+        "composites": {
+          "client": {
+            "hms-backend": [
+              "second-factor-required"
+            ]
+          }
+        }
       },
       {
         "name": "ROLE_DOCTOR",
-        "description": "Physician / attending provider"
+        "description": "Physician / attending provider",
+        "composite": true,
+        "composites": {
+          "client": {
+            "hms-backend": [
+              "second-factor-required"
+            ]
+          }
+        }
       },
       {
         "name": "ROLE_NURSE",
@@ -86,7 +122,15 @@
       },
       {
         "name": "ROLE_PHARMACIST",
-        "description": "Pharmacy dispensing"
+        "description": "Pharmacy dispensing",
+        "composite": true,
+        "composites": {
+          "client": {
+            "hms-backend": [
+              "second-factor-required"
+            ]
+          }
+        }
       },
       {
         "name": "ROLE_LAB_TECHNICIAN",
@@ -110,7 +154,15 @@
       },
       {
         "name": "ROLE_SURGEON",
-        "description": "Surgeon"
+        "description": "Surgeon",
+        "composite": true,
+        "composites": {
+          "client": {
+            "hms-backend": [
+              "second-factor-required"
+            ]
+          }
+        }
       },
       {
         "name": "ROLE_DENTIST",
@@ -154,14 +206,31 @@
       },
       {
         "name": "ROLE_PROVIDER_ADMIN",
-        "description": "Provider facility administrator (an external pharmacy or laboratory): its own profile and staff"
+        "description": "Provider facility administrator (an external pharmacy or laboratory): its own profile and staff",
+        "composite": true,
+        "composites": {
+          "client": {
+            "hms-backend": [
+              "second-factor-required"
+            ]
+          }
+        }
       }
-    ]
+    ],
+    "client": {
+      "hms-backend": [
+        {
+          "name": "second-factor-required",
+          "description": "Marker, grants nothing: a realm role that includes it is asked for OTP at every login (the `hms browser` flow). Included by every realm role the backend's default app.mfa.required-roles names or expands to.",
+          "clientRole": true
+        }
+      ]
+    }
   },
   "clientScopes": [
     {
       "name": "hms-profile",
-      "description": "HMS identity-link claims (appUserId, staffId, patientId) + aud=hms-backend",
+      "description": "HMS identity-link claims (appUserId, staffId, patientId) + aud=hms-backend + amr and auth_time",
       "protocol": "openid-connect",
       "attributes": {
         "include.in.token.scope": "true",
@@ -227,6 +296,20 @@
           "protocolMapper": "oidc-amr-mapper",
           "consentRequired": false,
           "config": {
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
+          "name": "auth_time",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usersessionmodel-note-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.session.note": "AUTH_TIME",
+            "claim.name": "auth_time",
+            "jsonType.label": "long",
             "access.token.claim": "true",
             "id.token.claim": "true",
             "introspection.token.claim": "true"
@@ -1217,7 +1300,7 @@
     },
     {
       "alias": "hms browser",
-      "description": "Browser flow: the built-in one, with OTP mandatory for ROLE_PROVIDER_ADMIN and AMR references on the password and OTP forms (provider plan AC-13)",
+      "description": "Browser flow: the built-in one, with OTP mandatory for every role that includes hms-backend.second-factor-required and AMR references on the password and OTP forms (provider plan AC-13)",
       "providerId": "basic-flow",
       "topLevel": true,
       "builtIn": false,
@@ -1266,7 +1349,7 @@
     },
     {
       "alias": "hms browser Browser - Conditional OTP",
-      "description": "OTP for a user who has configured it, unless ROLE_PROVIDER_ADMIN (whose own subflow asks for it)",
+      "description": "OTP for a user who has configured it, unless a role requires it (the Required OTP subflow asks then)",
       "providerId": "basic-flow",
       "topLevel": false,
       "builtIn": false,
@@ -1280,7 +1363,7 @@
           "userSetupAllowed": false
         },
         {
-          "authenticatorConfig": "hms-not-provider-admin",
+          "authenticatorConfig": "hms-not-second-factor-required",
           "authenticator": "conditional-user-role",
           "authenticatorFlow": false,
           "requirement": "REQUIRED",
@@ -1341,14 +1424,14 @@
       ]
     },
     {
-      "alias": "hms browser Provider admin OTP",
-      "description": "OTP is mandatory for ROLE_PROVIDER_ADMIN; configured on first login when missing (provider plan AC-13)",
+      "alias": "hms browser Required OTP",
+      "description": "OTP is mandatory for every role that includes hms-backend.second-factor-required; configured on first login when missing",
       "providerId": "basic-flow",
       "topLevel": false,
       "builtIn": false,
       "authenticationExecutions": [
         {
-          "authenticatorConfig": "hms-provider-admin",
+          "authenticatorConfig": "hms-second-factor-required",
           "authenticator": "conditional-user-role",
           "authenticatorFlow": false,
           "requirement": "REQUIRED",
@@ -1357,7 +1440,7 @@
           "userSetupAllowed": false
         },
         {
-          "authenticatorConfig": "hms-amr-otp-provider-admin",
+          "authenticatorConfig": "hms-amr-otp-required",
           "authenticator": "auth-otp-form",
           "authenticatorFlow": false,
           "requirement": "REQUIRED",
@@ -1396,7 +1479,7 @@
           "requirement": "CONDITIONAL",
           "priority": 21,
           "autheticatorFlow": true,
-          "flowAlias": "hms browser Provider admin OTP",
+          "flowAlias": "hms browser Required OTP",
           "userSetupAllowed": false
         }
       ]
@@ -1534,7 +1617,7 @@
       }
     },
     {
-      "alias": "hms-amr-otp-provider-admin",
+      "alias": "hms-amr-otp-required",
       "config": {
         "default.reference.value": "otp",
         "default.reference.maxAge": "172800"
@@ -1548,16 +1631,16 @@
       }
     },
     {
-      "alias": "hms-not-provider-admin",
+      "alias": "hms-not-second-factor-required",
       "config": {
-        "condUserRole": "ROLE_PROVIDER_ADMIN",
+        "condUserRole": "hms-backend.second-factor-required",
         "negate": "true"
       }
     },
     {
-      "alias": "hms-provider-admin",
+      "alias": "hms-second-factor-required",
       "config": {
-        "condUserRole": "ROLE_PROVIDER_ADMIN",
+        "condUserRole": "hms-backend.second-factor-required",
         "negate": "false"
       }
     },

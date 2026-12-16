@@ -337,6 +337,7 @@
             class="btn-icon"
             [title]="'COMMON.CLOSE' | translate"
             (click)="closeDetail()"
+            data-date-guard="allow"
           >
             <span class="material-symbols-outlined" aria-hidden="true">close</span>
           </button>
@@ -911,6 +912,7 @@
           [attr.aria-label]="'COMMON.CLOSE' | translate"
           class="modal-close"
           (click)="closeModal()"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -1041,7 +1043,7 @@
         <div class="form-row">
           <div class="field">
             <label for="enc-date">{{ 'ENCOUNTERS.DATE' | translate }} *</label>
-            <input id="enc-date" type="date" [(ngModel)]="form.encounterDate" required />
+            <input id="enc-date" appDateField [(ngModel)]="form.encounterDate" required />
           </div>
           <div class="field">
             <!--
@@ -1089,7 +1091,7 @@
         </div>
       </div>
       <div class="modal-actions">
-        <button class="btn-secondary" (click)="closeModal()">
+        <button class="btn-secondary" (click)="closeModal()" data-date-guard="allow">
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button
@@ -1143,6 +1145,7 @@
           [attr.aria-label]="'COMMON.CLOSE' | translate"
           class="modal-close"
           (click)="cancelDelete()"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -1153,7 +1156,7 @@
         </p>
       </div>
       <div class="modal-actions">
-        <button class="btn-secondary" (click)="cancelDelete()">
+        <button class="btn-secondary" (click)="cancelDelete()" data-date-guard="allow">
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button class="btn-danger" (click)="executeDelete()" [disabled]="deleting()">

@@ -1,4 +1,20 @@
 {
+  "DATE_FIELD": {
+    "PLACEHOLDER": "jj/mm/aaaa",
+    "INVALID": "Date invalide. Saisissez le jour, le mois et l’année, par exemple 14/12/2026.",
+    "TOO_EARLY": "Date trop ancienne : au plus tôt le {{date}}.",
+    "TOO_LATE": "Date trop éloignée : au plus tard le {{date}}.",
+    "MISSING": "Saisissez la date."
+  },
+  "TIME_FIELD": {
+    "PLACEHOLDER": "hh:mm",
+    "PLACEHOLDER_SECONDS": "hh:mm:ss",
+    "LABEL": "Heure (hh:mm)",
+    "INVALID": "Heure invalide. Saisissez l’heure et les minutes sur 24 heures, par exemple 14:30.",
+    "TOO_EARLY": "Heure trop tôt : au plus tôt {{time}}.",
+    "TOO_LATE": "Heure trop tard : au plus tard {{time}}.",
+    "MISSING": "Saisissez l’heure."
+  },
   "LOGIN_CHOICES": {
     "STAFF": "Les comptes du personnel peuvent déjà se connecter avec un e-mail ou un téléphone.",
     "TITLE": "Options de connexion",
@@ -5755,6 +5771,7 @@
     "LOGIN_FAILED": "Échec de la connexion. Veuillez réessayer.",
     "LOCKED_FROM_LOCK_SCREEN": "Trop de mots de passe incorrects : vous avez été déconnecté et le compte est temporairement verrouillé. Réessayez plus tard.",
     "SESSION_LIFETIME_REACHED": "Votre session a atteint sa durée maximale. Pour votre sécurité, veuillez vous reconnecter.",
+    "SSO_SIGN_IN_REFUSED": "Votre connexion auprès du fournisseur d’identité n’a pas été acceptée pour ce compte. Reconnectez-vous. Si votre rôle exige la validation en deux étapes, configurez-la d’abord auprès du fournisseur d’identité ou contactez votre administrateur.",
     "ENTER_EMAIL": "Veuillez saisir votre adresse e-mail.",
     "RESEND_ACTIVATION": "Renvoyer l’activation",
     "RA_TITLE": "Renvoyer l’activation",
@@ -6605,6 +6622,14 @@
     "SEARCH": "Rechercher un patient, un demandeur ou un motif",
     "ALL_REQUESTERS": "Tous les types de demandeurs",
     "CLEAR_FILTERS": "Effacer les filtres",
+    "DUE_OVERDUE": "En retard",
+    "DUE_SOON": "Échéance proche",
+    "DUE_FILTER_ALL": "Toutes les échéances",
+    "DUE_FILTER_OVERDUE": "En retard seulement",
+    "DUE_FILTER_SOON": "Échéance proche seulement",
+    "DUE_FILTER_LABEL": "Filtrer par réponse visée",
+    "DUE_FIRST": "En retard et échéance proche d’abord",
+    "DUE_NOTE": "La date visée est un objectif interne, pas un délai légal.",
     "NO_MATCHES": "Aucune demande ne correspond à ces filtres",
     "FILTER_HELP": "Modifiez la recherche ou effacez les filtres pour retrouver la file.",
     "EMPTY_HELP": "Choisissez un autre statut ou enregistrez une nouvelle demande.",
@@ -8607,6 +8632,7 @@
         "PRO_CRITICAL_ITEM_ESCALATION": "Escalade — élément PRO critique",
         "PRO_SCREEN_POSITIVE": "Dépistage PRO positif",
         "REORDER_ALERT": "Alerte de réapprovisionnement",
+        "ROI_DUE_REMINDER": "Échéance d’une demande de dossier",
         "SEVERE_HYPERTENSION": "Hypertension sévère",
         "PHARMACY_BILLING_DEFERRAL": "Paiement différé en pharmacie",
         "PHARMACY_PRICE_NEEDED": "Prix de vente à fixer",
@@ -9506,7 +9532,6 @@
     "CATALOG_SEARCH_RESULTS": "Choisissez un r\u00e9sultat du catalogue ci-dessous.",
     "CATALOG_SEARCH_EMPTY": "Aucun r\u00e9sultat dans le catalogue.",
     "CATALOG_CHOICES": "M\u00e9dicaments du catalogue",
-    "CATALOG_OPTION": "Choix {{number}}",
     "CATALOG_CONTROLLED": "M\u00e9dicament contr\u00f4l\u00e9",
     "MEDICATION_NAME": "Nom du médicament",
     "MEDICATION_PLACEHOLDER": "Saisir le médicament...",
@@ -9623,6 +9648,17 @@
     "REFILLS_VALUE": "{{remaining}} sur {{allowed}} restant(s)",
     "LIST_TRUNCATED": "Seules les ordonnances les plus récentes sont affichées : ces totaux sont donc un minimum. Utilisez la recherche pour en retrouver une plus ancienne.",
     "ROUTE_NOT_RECORDED": "Non renseignée",
+    "ROUTE_GROUP_FITS": "Voies adaptées à cette forme",
+    "ROUTE_GROUP_OTHER": "Autres voies",
+    "ROUTE_FORM_MISMATCH": "Cette voie ne correspond pas à la forme du produit choisi. Choisissez une voie adaptée à cette forme, ou gardez-la : l’enregistrement vous demandera alors votre motif.",
+    "ROUTE_PRODUCT_MISMATCH": "Cette voie n’est pas celle enregistrée pour le produit choisi. Vérifiez-la avant d’enregistrer.",
+    "ROUTE_PICK_FOR_FORM": "Choisissez la voie adaptée à cette forme.",
+    "ROUTE_REQUIRED_FOR_FORM": "Choisissez la voie : la forme de ce produit se donne par des voies précises.",
+    "ROUTE_FORM_MISMATCH_RECORDED": "Attention : la voie prescrite ne correspond pas à la forme de ce produit. Contrôlez la voie et le motif du prescripteur avant de continuer.",
+    "ROUTE_FORM_MISMATCH_SHORT": "Voie inadaptée à la forme",
+    "SIGN_ROUTE": {
+      "TITLE": "Contrôlez la voie avant de signer"
+    },
     "SIGNED_EDIT_HINT": "Cette ordonnance est signée : elle peut seulement être annulée ou interrompue, avec un motif. Pour modifier autre chose, rédigez une nouvelle ordonnance.",
     "CHOOSE_WITHDRAWAL": "Choisissez « Annulée » ou « Interrompue »",
     "WITHDRAWAL_REASON": "Motif du retrait",
@@ -10151,6 +10187,11 @@
     "REGISTER": "Enregistrer",
     "REGISTERING": "Enregistrement en cours...",
     "REGISTER_WALKIN": "Enregistrer un sans rendez-vous",
+    "OPEN_VISIT_WARNING": "Une consultation est encore en cours. Vous pouvez continuer :",
+    "OPEN_VISIT_ADMISSION_WARNING": "Une hospitalisation est encore en cours. Vous pouvez continuer :",
+    "OPEN_VISIT_DUPLICATE_WARNING": "Une consultation du même type attend déjà dans ce service aujourd’hui : cet enregistrement sera refusé. Choisissez un autre type de consultation ou un autre service, ou utilisez la consultation existante :",
+    "OPEN_VISIT_UNKNOWN_DEPARTMENT": "Service non renseigné",
+    "OPEN_VISIT_CHECK_FAILED": "Impossible de vérifier les consultations en cours. Vous pouvez continuer.",
     "REMOVE_FROM_LIST": "Retirer de la liste",
     "REQUESTED_DATES": "Dates demandées",
     "RESCHEDULED": "Reprogrammé",
@@ -16231,6 +16272,8 @@
     "VERIFY_FIRST": "Vérifiez d’abord les cinq B.",
     "WITNESS_CONFIRM": "Le témoin doit confirmer lui-même (son mot de passe ou le code de son application d’authentification).",
     "WITNESS_QUANTITY": "la quantité prélevée ou jetée n’est pas un nombre",
+    "WITNESS_EXCEEDS": "la quantité jetée dépasse la quantité prélevée",
+    "REASON": "Indiquez le motif.",
     "WITNESS": "Choisissez le témoin (un second soignant de cet établissement)."
   },
   "INLINE_FORM": {
@@ -17809,6 +17852,7 @@
     "CONFIRMED_ON_RECORD": "Confirmé par le laboratoire : {{group}}"
   },
   "PORTAL_ACTIVATION": {
+    "CONFIRMED": "Invitation confirmée",
     "TITLE": "Accès au portail patient",
     "HELP": "Si le SMS d’activation n’est pas arrivé, affichez le code et remettez-le au patient en main propre, ou renvoyez l’activation.",
     "SHOW": "Afficher le code d’activation",
@@ -18268,7 +18312,11 @@
     "UNSETTLED": "La réponse n’est pas arrivée : la vente a peut-être été enregistrée. « Encaisser » renvoie exactement la même vente, sans la doubler ; le panier est figé jusque-là."
   },
   "LOADING_SHELL": {
-    "SLOW": "Le chargement prend plus de temps que prévu. Vérifiez votre connexion ; votre page ouverte est conservée."
+    "SLOW": "Le chargement prend plus de temps que prévu. Vérifiez votre connexion ; votre page ouverte est conservée.",
+    "LANGUAGE_FAILED_TITLE": "L’application n’a pas pu finir de se charger",
+    "LANGUAGE_FAILED_MESSAGE": "Les textes de l’application n’ont pas pu être téléchargés. Vérifiez votre connexion, puis réessayez.",
+    "LANGUAGE_RETRY": "Réessayer",
+    "LANGUAGE_RETRYING": "Nouvel essai en cours…"
   },
   "RECIPIENT_VERIFICATION": {
     "TITLE": "Vérifier les coordonnées",
@@ -18507,6 +18555,7 @@
     "EMPTY": "Aucune sortie sur cette période.",
     "EMPTY_SEARCH": "Aucun médicament ne correspond à ce filtre.",
     "EMPTY_HINT": "Changez la période, le magasin ou le filtre.",
+    "FIX_PERIOD": "Corrigez la période pour lire le rapport.",
     "COUNT": "{{count}} lignes, du {{from}} au {{to}}",
     "COUNT_ONE": "{{count}} ligne, du {{from}} au {{to}}",
     "COL": {

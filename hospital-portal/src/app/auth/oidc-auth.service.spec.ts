@@ -6,7 +6,12 @@ import { OAuthService } from 'angular-oauth2-oidc';
 import { AuthService } from './auth.service';
 import { OidcAuthService } from './oidc-auth.service';
 import { environment } from '../../environments/environment';
-import { SSO_TAB_KEY, TAB_SESSION_KEY, tabBindingFor } from '../core/browser-storage';
+import {
+  SSO_SIGN_IN_AGAIN_KEY,
+  SSO_TAB_KEY,
+  TAB_SESSION_KEY,
+  tabBindingFor,
+} from '../core/browser-storage';
 
 describe('OidcAuthService — KC-2b PKCE driver', () => {
   let oauthMock: jasmine.SpyObj<OAuthService>;
@@ -306,6 +311,81 @@ describe('OidcAuthService — KC-2b PKCE driver', () => {
     expect(auth.getUserProfile()).toBeNull();
     expect(oauthMock.logOut).toHaveBeenCalled();
     expect(service.authenticated()).toBeFalse();
+  });
+
+  describe('the server refuses the token until its holder signs in again at the provider', () => {
+    beforeEach(() => {
+      environment.oidc.enabled = true;
+      // As after an SSO sign-in: the token in memory, then the tab marked.
+      auth.setToken('kc-access-token');
+      sessionStorage.setItem(SSO_TAB_KEY, 'bound');
+    });
+
+    it('ends the session here and asks the provider for a new authentication, not a silent sign-in', () => {
+      const logout = spyOn(auth, 'logout').and.callThrough();
+
+      expect(service.signInAgain()).toBeTrue();
+
+      expect(logout).toHaveBeenCalledTimes(1);
+      expect(auth.getToken()).toBeNull();
+      expect(oauthMock.initCodeFlow).toHaveBeenCalledOnceWith('', {
+        prompt: 'login',
+        max_age: '0',
+      });
+      expect(oauthMock.logOut).not.toHaveBeenCalled();
+      expect(sessionStorage.getItem(SSO_SIGN_IN_AGAIN_KEY)).toBe('sent');
+      expect(service.authenticated()).toBeFalse();
+    });
+
+    it('the other requests refused at the same moment do not end the session or leave a second time', () => {
+      const logout = spyOn(auth, 'logout').and.callThrough();
+
+      expect(service.signInAgain()).toBeTrue();
+      expect(service.signInAgain()).toBeTrue();
+
+      expect(logout).toHaveBeenCalledTimes(1);
+      expect(oauthMock.initCodeFlow).toHaveBeenCalledTimes(1);
+    });
+
+    it('back from that sign-in and refused again, the provider session is ended and the sign-in page is told', async () => {
+      sessionStorage.setItem(SSO_SIGN_IN_AGAIN_KEY, 'sent');
+      oauthMock.hasValidAccessToken.and.returnValue(true);
+      oauthMock.getAccessToken.and.returnValue('kc-access-token-2');
+      oauthMock.getIdentityClaims.and.returnValue({ sub: 'kc-user-1' });
+      await service.initialize();
+      expect(sessionStorage.getItem(SSO_SIGN_IN_AGAIN_KEY)).toMatch(/^back:\d+$/);
+
+      expect(service.signInAgain()).toBeTrue();
+
+      expect(oauthMock.initCodeFlow).not.toHaveBeenCalled();
+      expect(oauthMock.logOut).toHaveBeenCalledTimes(1);
+      expect(sessionStorage.getItem(SSO_SIGN_IN_AGAIN_KEY)).toBe('refused');
+      expect(auth.getToken()).toBeNull();
+    });
+
+    it('a refusal long after that sign-in is a new one: the provider is asked again', () => {
+      sessionStorage.setItem(SSO_SIGN_IN_AGAIN_KEY, `back:${Date.now() - 10 * 60_000}`);
+
+      expect(service.signInAgain()).toBeTrue();
+
+      expect(oauthMock.initCodeFlow).toHaveBeenCalledOnceWith('', {
+        prompt: 'login',
+        max_age: '0',
+      });
+      expect(oauthMock.logOut).not.toHaveBeenCalled();
+    });
+
+    it('a tab that did not sign in through the provider is left to the ordinary handling', () => {
+      sessionStorage.removeItem(SSO_TAB_KEY);
+      expect(service.signInAgain()).toBeFalse();
+
+      sessionStorage.setItem(SSO_TAB_KEY, 'bound');
+      environment.oidc.enabled = false;
+      expect(service.signInAgain()).toBeFalse();
+
+      expect(oauthMock.initCodeFlow).not.toHaveBeenCalled();
+      expect(auth.getToken()).toBe('kc-access-token');
+    });
   });
 
   it('logout() skips Keycloak end-session when there is no active OIDC session', () => {

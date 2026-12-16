@@ -1,5 +1,5 @@
 import { EnumLabelService } from '../core/enum-label.service';
-import { TestBed, fakeAsync, tick } from '@angular/core/testing';
+import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { AuditLogService, AuditEventLog } from '../services/audit-log.service';
@@ -381,5 +381,85 @@ describe('r94 audit count presentation', () => {
     expect(fixture.nativeElement.querySelector('.pagination-info').textContent).toContain(
       '7,363 events in total',
     );
+  });
+});
+
+/** Review of #1674: the date-time filters are 24-hour pairs; a refused draft holds Apply and the pager. */
+describe('AuditLogsComponent date-time filters (review of #1674)', () => {
+  let fixture: ComponentFixture<AuditLogsComponent>;
+  let list: jasmine.Spy;
+
+  async function settle(): Promise<void> {
+    for (let i = 0; i < 4; i++) {
+      fixture.detectChanges();
+      await fixture.whenStable();
+    }
+  }
+
+  beforeEach(async () => {
+    list = jasmine
+      .createSpy('list')
+      .and.returnValue(of({ content: [], totalElements: 60, totalPages: 3 }));
+    TestBed.configureTestingModule({
+      imports: [AuditLogsComponent, TranslateModule.forRoot()],
+      providers: [
+        { provide: AuditLogService, useValue: { list, getEventTypeStatus: () => of([]) } },
+        {
+          provide: ToastService,
+          useValue: jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error']),
+        },
+      ],
+    });
+    fixture = TestBed.createComponent(AuditLogsComponent);
+    await settle();
+  });
+
+  it('follow-up to #1674: a date filter applied or cleared reads from the first page', async () => {
+    const c = fixture.componentInstance;
+    c.currentPage.set(2);
+    c.fromDate = '2026-02-01T08:00';
+    c.toDate = '2026-02-10T18:00';
+    await settle();
+    c.applyDateFilter();
+    expect(c.currentPage()).toBe(0);
+    expect(list.calls.mostRecent().args[0]).toEqual(jasmine.objectContaining({ page: 0 }));
+    c.currentPage.set(2);
+    c.clearDateFilter();
+    expect(c.currentPage()).toBe(0);
+    expect(list.calls.mostRecent().args[0]).toEqual(jasmine.objectContaining({ page: 0 }));
+  });
+
+  it('Apply and the pager never read while a time on screen is one the field refuses', async () => {
+    const el = fixture.nativeElement as HTMLElement;
+    const time = el.querySelector<HTMLInputElement>(
+      '.filter-bar app-date-time-field input[data-time-field]',
+    )!;
+    time.value = '25:00';
+    time.dispatchEvent(new Event('input'));
+    await settle();
+    const before = list.calls.count();
+    const c = fixture.componentInstance;
+    c.applyDateFilter();
+    c.nextPage();
+    await settle();
+    expect(list.calls.count()).toBe(before);
+    expect(time.getAttribute('aria-invalid')).toBe('true');
+    expect(c.currentPage()).toBe(0);
+    // Review of #1674: a refused event-type change leaves the page on the one shown.
+    c.currentPage.set(1);
+    c.onEventTypeChange();
+    expect(c.currentPage()).toBe(1);
+    expect(list.calls.count()).toBe(before);
+    // Review of #1674, round 2: so does a search typed while the time is refused.
+    jasmine.clock().install();
+    jasmine.clock().mockDate(new Date());
+    try {
+      (c as unknown as { searchChanges: { next(v: string): void } }).searchChanges.next('fictif');
+      jasmine.clock().tick(1000);
+    } finally {
+      jasmine.clock().uninstall();
+    }
+    expect(c.currentPage()).toBe(1);
+    expect(list.calls.count()).toBe(before);
   });
 });

@@ -749,6 +749,16 @@ describe('Login — the lock-screen lockout notice (D2001)', () => {
     expect(createWith(null).error).toBe('');
   });
 
+  it('says once that the identity provider sign-in was refused, when the tab was sent back for it', () => {
+    sessionStorage.setItem('hms.sso.signin', 'refused');
+    expect(createWith(null).error).toBe('LOGIN.SSO_SIGN_IN_REFUSED');
+    expect(sessionStorage.getItem('hms.sso.signin')).toBeNull();
+    TestBed.resetTestingModule();
+    sessionStorage.setItem('hms.sso.signin', 'sent');
+    expect(createWith(null).error).toBe('');
+    sessionStorage.removeItem('hms.sso.signin');
+  });
+
   it('ignores any other reason value', () => {
     expect(createWith('expired').error).toBe('');
   });

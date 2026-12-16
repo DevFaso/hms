@@ -15,6 +15,8 @@ import { ToastService } from '../core/toast.service';
 import { roleContextStub } from '../testing/role-context.stub';
 import { isSubmitBlocked } from '../shared/forms/submit-guard.testing';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
+import { earliestPlausibleLmp } from './pregnancy-dates';
+import { crossMidnight } from '../testing/local-day-clock';
 
 /**
  * The prenatal schedule generator. Asserted through the rendered DOM in French
@@ -220,6 +222,39 @@ describe('PrenatalTabComponent', () => {
     fixture.detectChanges();
     const lmp = host().querySelector<HTMLInputElement>('#pn-lmp');
     expect(lmp?.getAttribute('max')).toBe(component.today);
+  });
+
+  it('r101 follow-up: left open past midnight, the LMP limits follow the calendar once the field is touched', () => {
+    jasmine.clock().install();
+    try {
+      const lmp = host().querySelector<HTMLInputElement>('#pn-lmp')!;
+      const before = { max: lmp.getAttribute('max'), min: lmp.getAttribute('min') };
+      const tomorrow = crossMidnight();
+      lmp.dispatchEvent(new Event('focus'));
+      fixture.detectChanges();
+      expect(lmp.getAttribute('max')).toBe(tomorrow);
+      expect(lmp.getAttribute('min')).toBe(earliestPlausibleLmp(new Date(`${tomorrow}T00:00:00`)));
+      expect(lmp.getAttribute('max')).not.toBe(before.max);
+      expect(lmp.getAttribute('min')).not.toBe(before.min);
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
+
+  it('QA R101-14: an LMP typed over 44 weeks back is refused at the field, as the server refuses it', async () => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const lmp = host().querySelector<HTMLInputElement>('#pn-lmp')!;
+    expect(lmp.getAttribute('min')).toBe(component.lmpEarliest);
+    const old = new Date();
+    old.setDate(old.getDate() - 45 * 7);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    lmp.value = `${pad(old.getDate())}/${pad(old.getMonth() + 1)}/${old.getFullYear()}`;
+    lmp.dispatchEvent(new Event('input'));
+    lmp.dispatchEvent(new Event('blur'));
+    fixture.detectChanges();
+    expect(lmp.getAttribute('aria-invalid')).toBe('true');
+    expect(host().querySelector('#pn-lmp + .invalid-field-msg')).not.toBeNull();
   });
 
   it('QA D732: a 5xx body never leaks in place of the translated fallback', () => {

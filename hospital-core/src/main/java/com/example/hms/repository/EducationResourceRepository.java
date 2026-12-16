@@ -14,6 +14,16 @@ import java.util.UUID;
 @Repository
 public interface EducationResourceRepository extends JpaRepository<EducationResource, UUID> {
 
+    /**
+     * QA R101-01: a typed search compares both sides folded as a patient name is (lower case, accents
+     * removed), so a word is found whatever its accents.
+     */
+    String FOLD_OPEN = PatientRepository.FOLD_OPEN;
+    /** Closes {@link #FOLD_OPEN}. */
+    String FOLD_CLOSE = PatientRepository.FOLD_CLOSE;
+    /** The typed text as a {@code %text%} pattern, folded. */
+    String TYPED = FOLD_OPEN + "CONCAT('%', CAST(:searchTerm AS string), '%')" + FOLD_CLOSE;
+
     List<EducationResource> findByIsActiveTrueOrderByCreatedAtDesc();
 
     List<EducationResource> findByCategoryAndIsActiveTrue(EducationCategory category);
@@ -59,8 +69,8 @@ public interface EducationResourceRepository extends JpaRepository<EducationReso
 
     @Query("SELECT er FROM EducationResource er WHERE er.isActive = true AND " +
            "(:hospitalId IS NULL OR er.hospitalId = :hospitalId) AND (" +
-           "LOWER(er.title) LIKE LOWER(CONCAT('%', CAST(:searchTerm AS string), '%')) OR " +
-           "LOWER(er.description) LIKE LOWER(CONCAT('%', CAST(:searchTerm AS string), '%'))) " +
+           FOLD_OPEN + "er.title" + FOLD_CLOSE + " LIKE " + TYPED + " OR " +
+           FOLD_OPEN + "er.description" + FOLD_CLOSE + " LIKE " + TYPED + ") " +
            "ORDER BY er.createdAt DESC")
     List<EducationResource> searchResources(
         @Param("searchTerm") String searchTerm,

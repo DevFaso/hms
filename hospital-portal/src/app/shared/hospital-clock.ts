@@ -52,3 +52,19 @@ export function readsInHospitalZone(value: unknown): boolean {
   if (value instanceof Date) return isMarkedInstant(value);
   return typeof value === 'string' && ZONED.test(value);
 }
+
+/**
+ * r100 (R100-1): the wall clock at the hospital (hour 0-23 and minute) at `instant`, for logic that
+ * compares "now" with a time the hospital wrote (an appointment's `startTime`, a greeting). Never
+ * `new Date().getHours()`: that is the reader's PC clock.
+ */
+export function hospitalClock(instant: Date = new Date()): { hour: number; minute: number } {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: displayTimeZone(),
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(instant);
+  const read = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+  return { hour: read('hour') % 24, minute: read('minute') };
+}

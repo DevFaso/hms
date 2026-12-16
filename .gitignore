@@ -55,3 +55,6 @@ test-output.txt
 # --- Local REST-client values and test-run output ---
 http/http-client.private.env.json
 *-output.txt
+
+# Written by scripts/build-i18n-boot.mjs before every build (go-live line O2)
+hospital-portal/src/assets/i18n/boot/

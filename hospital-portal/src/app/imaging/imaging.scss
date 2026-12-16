@@ -59,7 +59,7 @@
   align-items: center;
   gap: 0.5rem;
   font-size: 0.85rem;
-  input[type='date'] {
+  input[data-date-field] {
     padding: 0.4rem 0.5rem;
     border: 1px solid #d1d5db;
     border-radius: 8px;

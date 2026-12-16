@@ -179,7 +179,7 @@
                     </button>
                   }
                   <!-- QA r22: an activated account has no activation message to re-send. -->
-                  @if (!row.confirmationVerified) {
+                  @if (!row.confirmationVerified && !row.active) {
                     <button
                       type="button"
                       class="icon-btn credential-action"
@@ -325,7 +325,7 @@
         <label class="form-field">
           <span>{{ 'ASSIGN_ADMIN.START_DATE' | translate }}</span>
           <input
-            type="date"
+            appDateField
             [ngModel]="formStartDate()"
             (ngModelChange)="formStartDate.set($event)"
           />
@@ -348,7 +348,12 @@
           </p>
         }
         <div class="modal-actions">
-          <button type="button" class="btn-secondary" (click)="closeModal()">
+          <button
+            type="button"
+            class="btn-secondary"
+            (click)="closeModal()"
+            data-date-guard="allow"
+          >
             {{ 'COMMON.CANCEL' | translate }}
           </button>
           <button
@@ -425,7 +430,7 @@
           <label class="form-field">
             <span>{{ 'ASSIGN_ADMIN.START_DATE' | translate }}</span>
             <input
-              type="date"
+              appDateField
               [ngModel]="formStartDate()"
               (ngModelChange)="formStartDate.set($event)"
             />
@@ -447,7 +452,12 @@
             <span>{{ 'ASSIGN_ADMIN.SKIP_CONFLICTS' | translate }}</span>
           </label>
           <div class="modal-actions">
-            <button type="button" class="btn-secondary" (click)="closeModal()">
+            <button
+              type="button"
+              class="btn-secondary"
+              (click)="closeModal()"
+              data-date-guard="allow"
+            >
               {{ 'COMMON.CANCEL' | translate }}
             </button>
             <button
@@ -491,7 +501,12 @@
             </ul>
           }
           <div class="modal-actions">
-            <button type="button" class="btn-primary" (click)="closeModal()">
+            <button
+              type="button"
+              class="btn-primary"
+              (click)="closeModal()"
+              data-date-guard="allow"
+            >
               {{ 'COMMON.CLOSE' | translate }}
             </button>
           </div>
@@ -582,7 +597,7 @@
             </p>
           }
           <!-- QA r65 D2764: « Remettez le code en main propre » needs the code to be somewhere. -->
-          @if (!row.confirmationVerified) {
+          @if (!row.confirmationVerified && !row.active) {
             <section class="activation-code" data-testid="activation-code">
               <h3>{{ 'PLATFORM_SETUP.ACTIVATION.TITLE' | translate }}</h3>
               @if (isRegistrar(row)) {
@@ -625,6 +640,8 @@
                 </p>
               }
             </section>
+          } @else {
+            <p role="status">{{ 'PORTAL_ACTIVATION.CONFIRMED' | translate }}</p>
           }
           @if (row.profileChecklist && row.profileChecklist.length > 0) {
             <div class="checklist">
@@ -648,7 +665,7 @@
               {{ 'ASSIGN_ADMIN.REGENERATE' | translate }}
             </button>
           }
-          <button type="button" class="btn-primary" (click)="closeModal()">
+          <button type="button" class="btn-primary" (click)="closeModal()" data-date-guard="allow">
             {{ 'COMMON.CLOSE' | translate }}
           </button>
         </div>
@@ -690,7 +707,12 @@
           <span>{{ 'ASSIGN_ADMIN.RESEND_ON_REGEN' | translate }}</span>
         </label>
         <div class="modal-actions">
-          <button type="button" class="btn-secondary" (click)="closeModal()">
+          <button
+            type="button"
+            class="btn-secondary"
+            (click)="closeModal()"
+            data-date-guard="allow"
+          >
             {{ 'COMMON.CANCEL' | translate }}
           </button>
           <button type="button" class="btn-primary" [disabled]="saving()" (click)="submitRegen()">
@@ -733,7 +755,12 @@
         </h2>
         <p>{{ 'ASSIGN_ADMIN.REACTIVATE_BODY' | translate }}</p>
         <div class="modal-actions">
-          <button type="button" class="btn-secondary" (click)="closeModal()">
+          <button
+            type="button"
+            class="btn-secondary"
+            (click)="closeModal()"
+            data-date-guard="allow"
+          >
             {{ 'COMMON.CANCEL' | translate }}
           </button>
           <button
@@ -838,7 +865,12 @@
             <span>{{ 'ASSIGN_ADMIN.SKIP_CONFLICTS' | translate }}</span>
           </label>
           <div class="modal-actions">
-            <button type="button" class="btn-secondary" (click)="closeModal()">
+            <button
+              type="button"
+              class="btn-secondary"
+              (click)="closeModal()"
+              data-date-guard="allow"
+            >
               {{ 'COMMON.CANCEL' | translate }}
             </button>
             <button
@@ -905,7 +937,12 @@
             </table>
           </div>
           <div class="modal-actions">
-            <button type="button" class="btn-primary" (click)="closeModal()">
+            <button
+              type="button"
+              class="btn-primary"
+              (click)="closeModal()"
+              data-date-guard="allow"
+            >
               {{ 'COMMON.CLOSE' | translate }}
             </button>
           </div>

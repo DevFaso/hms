@@ -35,6 +35,8 @@ import { ReasonDialogComponent } from '../shared/reason-dialog/reason-dialog.com
 import { refusalReason, refusedFieldReasons } from '../shared/refusal-reason';
 import { joinReasons, missingRequiredMessage } from '../shared/required-fields';
 
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
+import { LocalDayService } from '../shared/local-day.service';
 /** The dialog's fields, by the request field a 400 names. */
 const SIGN_FIELDS = {
   signerName: 'rule-signer-name',
@@ -68,6 +70,7 @@ interface SignDraft {
   selector: 'app-clinical-rules',
   standalone: true,
   imports: [
+    DateFieldDirective,
     RuleVersionPipe,
     FormsModule,
     TranslateModule,
@@ -107,7 +110,10 @@ export class ClinicalRulesComponent {
   protected readonly revoking = signal<ClinicalRuleStatus | null>(null);
   protected readonly revokeScopeChanged = signal(false);
 
-  protected readonly today = localDateString();
+  private readonly clock = inject(LocalDayService);
+  protected get today(): string {
+    return this.clock.today();
+  }
   protected readonly text = ruleText;
   /** Each rule set with its texts in the reader's language (a citation as written, a decision translated). */
   protected readonly rules = computed(() =>

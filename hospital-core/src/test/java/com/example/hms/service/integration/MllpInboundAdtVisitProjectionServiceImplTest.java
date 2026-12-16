@@ -840,7 +840,8 @@ class MllpInboundAdtVisitProjectionServiceImplTest {
         com.example.hms.repository.TransferOrderRepository transfers =
             mock(com.example.hms.repository.TransferOrderRepository.class);
         com.example.hms.service.BedAssignmentService realBeds = new com.example.hms.service.BedAssignmentService(
-            mock(com.example.hms.repository.BedRepository.class), admissionRepository, transfers);
+            mock(com.example.hms.repository.BedRepository.class), admissionRepository, transfers,
+            mock(com.example.hms.repository.AdmissionBedStayRepository.class));
         org.springframework.test.util.ReflectionTestUtils.setField(service, "bedAssignmentService", realBeds);
         Admission row = new Admission();
         row.setId(UUID.randomUUID());

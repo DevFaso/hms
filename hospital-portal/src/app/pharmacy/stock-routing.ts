@@ -48,10 +48,13 @@ import {
   partnerSmsConsentComplete,
   partnerSmsConsentPayload,
 } from '../shared/partner-sms-consent/partner-sms-consent';
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
+import { foldSearchText } from '../shared/person-search';
 @Component({
   selector: 'app-stock-routing',
   standalone: true,
   imports: [
+    DateFieldDirective,
     AllergyHoldDialogComponent,
     SubmitGuardDirective,
     ServerTimePipe,
@@ -199,7 +202,7 @@ export class StockRoutingComponent implements OnInit {
   /** At most this many matches are listed; typing more narrows them. */
   static readonly MAX_MATCHES = 8;
   readonly matches = computed(() => {
-    const term = this.rxSearch().trim().toLocaleLowerCase();
+    const term = foldSearchText(this.rxSearch());
     if (!term) {
       return [];
     }
@@ -410,10 +413,9 @@ export class StockRoutingComponent implements OnInit {
   }
 
   private searchText(rx: WorkQueuePrescription): string {
-    return [this.patientLabel(rx), rx.medicationName, rx.dosage]
-      .filter((p) => !!p)
-      .join(' ')
-      .toLocaleLowerCase();
+    return foldSearchText(
+      [this.patientLabel(rx), rx.medicationName, rx.dosage].filter((p) => !!p).join(' '),
+    );
   }
 
   /** A deep-linked order is named once the queue arrives, instead of shown as an id. */

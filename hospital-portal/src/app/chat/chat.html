@@ -303,6 +303,7 @@
             <input
               type="file"
               #photoInput
+              [attr.aria-label]="'CHAT.ATTACH_PHOTO' | translate"
               accept="image/jpeg,image/png,image/webp"
               hidden
               (change)="onPhotoSelected($event)"
@@ -333,6 +334,7 @@
             <input
               type="text"
               [placeholder]="'CHAT.TYPE_MESSAGE' | translate"
+              [attr.aria-label]="'CHAT.TYPE_MESSAGE' | translate"
               [(ngModel)]="messageText"
               (keydown.enter)="sendMessage()"
             />

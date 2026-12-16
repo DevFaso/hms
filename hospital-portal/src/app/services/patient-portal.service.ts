@@ -405,6 +405,7 @@ export interface PortalAppointment {
   status: string;
   location: string;
   preCheckedIn: boolean;
+  upcoming?: boolean;
 }
 
 /** Raw shape returned by backend AppointmentResponseDTO */
@@ -423,6 +424,7 @@ interface AppointmentApiResponse {
   hospitalAddress: string;
   notes: string;
   preCheckedIn: boolean;
+  upcoming?: boolean;
   preCheckinTimestamp: string | null;
 }
 
@@ -467,6 +469,7 @@ function mapAppointment(a: AppointmentApiResponse): PortalAppointment {
     status: a.status ?? '',
     location: a.hospitalName ?? '',
     preCheckedIn: a.preCheckedIn ?? false,
+    upcoming: a.upcoming,
   };
 }
 

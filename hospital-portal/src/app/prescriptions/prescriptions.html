@@ -1218,7 +1218,6 @@
                     [attr.data-testid]="'rx-catalog-choice-' + item.id"
                   >
                     <strong>{{ catalogLabel(item) }}</strong>
-                    <span>{{ 'PRESCRIPTIONS.CATALOG_OPTION' | translate: { number: i + 1 } }}</span>
                     @if (item.nameFr !== catalogLabel(item)) {
                       <span data-testid="rx-catalog-name">{{ item.nameFr }}</span>
                     }
@@ -1286,14 +1285,58 @@
             </div>
             <div class="field">
               <label for="rx-route">{{ 'PRESCRIPTIONS.ROUTE' | translate }}</label>
-              <select id="rx-route" [(ngModel)]="form.route" [disabled]="editingSigned()">
+              <select
+                id="rx-route"
+                [(ngModel)]="form.route"
+                [disabled]="editingSigned()"
+                [attr.aria-describedby]="
+                  routeMismatch() || routeChoiceMissing() ? 'rx-route-form-hint' : null
+                "
+              >
                 @if (!form.route) {
                   <option value="">{{ 'PRESCRIPTIONS.ROUTE_NOT_RECORDED' | translate }}</option>
                 }
-                @for (r of routes; track r) {
-                  <option [value]="r">{{ 'PRESCRIPTIONS.ROUTES.' + r | translate }}</option>
+                <!-- QA R101-02: the routes the picked product's form is given by come first
+                     (IV, IM, SC for an injectable); the others stay, and the server then asks
+                     for the reason. -->
+                @if (formRoutes(); as fitting) {
+                  @if (fitting.length > 0) {
+                    <optgroup [label]="'PRESCRIPTIONS.ROUTE_GROUP_FITS' | translate">
+                      @for (r of fitting; track r) {
+                        <option [value]="r">{{ 'PRESCRIPTIONS.ROUTES.' + r | translate }}</option>
+                      }
+                    </optgroup>
+                  }
+                  <optgroup [label]="'PRESCRIPTIONS.ROUTE_GROUP_OTHER' | translate">
+                    @for (r of otherRoutes(); track r) {
+                      <option [value]="r">{{ 'PRESCRIPTIONS.ROUTES.' + r | translate }}</option>
+                    }
+                  </optgroup>
+                } @else {
+                  @for (r of routes; track r) {
+                    <option [value]="r">{{ 'PRESCRIPTIONS.ROUTES.' + r | translate }}</option>
+                  }
                 }
               </select>
+              @if (routeMismatch()) {
+                <p
+                  id="rx-route-form-hint"
+                  class="field-hint route-form-warning"
+                  role="alert"
+                  data-testid="rx-route-mismatch"
+                >
+                  {{
+                    (routeMismatchAsksReason()
+                      ? 'PRESCRIPTIONS.ROUTE_FORM_MISMATCH'
+                      : 'PRESCRIPTIONS.ROUTE_PRODUCT_MISMATCH'
+                    ) | translate
+                  }}
+                </p>
+              } @else if (routeChoiceMissing()) {
+                <p id="rx-route-form-hint" class="field-hint" data-testid="rx-route-pick">
+                  {{ 'PRESCRIPTIONS.ROUTE_PICK_FOR_FORM' | translate }}
+                </p>
+              }
             </div>
           </div>
           <div class="form-row">
@@ -1829,6 +1872,20 @@
           }}</strong>
           — {{ verifyTarget()?.dosage }} {{ verifyTarget()?.frequency }}
         </p>
+        <!-- QA R101-02: the hint says « contrôlez la voie »: the dialog shows it. -->
+        <p data-testid="rx-verify-route">
+          <strong>{{ 'PRESCRIPTIONS.ROUTE' | translate }}</strong>{{ 'COMMON.COLON' | translate }}
+          {{
+            verifyTarget()?.route
+              ? (verifyTarget()?.route | medicationRoute)
+              : ('PRESCRIPTIONS.ROUTE_NOT_RECORDED' | translate)
+          }}
+        </p>
+        @if (verifyTarget()?.routeFormMismatch) {
+          <p class="route-form-warning" role="alert" data-testid="rx-verify-route-mismatch">
+            {{ 'PRESCRIPTIONS.ROUTE_FORM_MISMATCH_RECORDED' | translate }}
+          </p>
+        }
         <!-- QA D1101: the verifying pharmacist sees why an alert was passed. -->
         @if (verifyTarget()?.overrideReason) {
           <p data-testid="rx-verify-override-reason">
@@ -1988,7 +2045,9 @@
                 ? 'PRESCRIPTIONS.SIGN_CRITICAL.TITLE'
                 : signAllergyCards().length
                   ? 'PRESCRIPTIONS.SIGN_ALLERGY.TITLE'
-                  : 'PRESCRIPTIONS.SIGN_REAUTH.TITLE'
+                  : signNeedsSecret()
+                    ? 'PRESCRIPTIONS.SIGN_REAUTH.TITLE'
+                    : 'PRESCRIPTIONS.SIGN_ROUTE.TITLE'
             ) | translate
           }}
         </h2>
@@ -2003,6 +2062,30 @@
       </div>
       <form (ngSubmit)="submitSignReauth()">
         <div class="modal-body">
+          <!-- QA R101-02: the route of the order being signed, and the warning when the
+               product's form cannot be given by it. -->
+          <p data-testid="rx-sign-route">
+            <strong>{{ reauthRx.medicationDisplayName || reauthRx.medicationName }}</strong>
+            — {{ 'PRESCRIPTIONS.ROUTE' | translate }}{{ 'COMMON.COLON' | translate }}
+            {{
+              reauthRx.route
+                ? (reauthRx.route | medicationRoute)
+                : ('PRESCRIPTIONS.ROUTE_NOT_RECORDED' | translate)
+            }}
+          </p>
+          @if (reauthRx.routeFormMismatch) {
+            <p class="route-form-warning" role="alert" data-testid="rx-sign-route-mismatch">
+              {{ 'PRESCRIPTIONS.ROUTE_FORM_MISMATCH_RECORDED' | translate }}
+            </p>
+            @if (reauthRx.overrideReason) {
+              <p data-testid="rx-sign-route-reason">
+                <strong>{{ 'PRESCRIPTIONS.OVERRIDE.CDS_REASON' | translate }}</strong>{{
+                  'COMMON.COLON' | translate
+                }}
+                {{ reauthRx.overrideReason }}
+              </p>
+            }
+          }
           <!-- QA D1183 (round 23): the allergy stop at the signature. Its cards
                (summary and detail, in the reader's language) and the reason. -->
           @if (signAllergyCards().length) {

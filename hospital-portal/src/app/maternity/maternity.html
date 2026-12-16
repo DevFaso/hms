@@ -639,6 +639,7 @@
           class="modal-close"
           (click)="closeHistoryDetail()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -753,7 +754,7 @@
             {{ 'MATERNITY.CALCULATE_RISK' | translate }}
           </button>
         }
-        <button class="btn-secondary" (click)="closeHistoryDetail()">
+        <button class="btn-secondary" (click)="closeHistoryDetail()" data-date-guard="allow">
           {{ 'COMMON.CLOSE' | translate }}
         </button>
       </div>
@@ -789,6 +790,7 @@
           class="modal-close"
           (click)="closeHistoryModal()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -810,7 +812,12 @@
           @if (existingHistory()) {
             <div class="history-exists" role="status" data-testid="history-exists">
               <p>{{ 'MATERNITY.HISTORY_ALREADY_EXISTS' | translate }}</p>
-              <button type="button" class="btn-secondary" (click)="openExistingHistory()">
+              <button
+                type="button"
+                class="btn-secondary"
+                (click)="openExistingHistory()"
+                data-date-guard="allow"
+              >
                 {{ 'MATERNITY.OPEN_EXISTING_HISTORY' | translate }}
               </button>
             </div>
@@ -824,11 +831,10 @@
         <div class="form-row">
           <div class="field">
             <label for="history-recorded">{{ 'MATERNITY.RECORDED' | translate }} *</label>
-            <input
+            <app-date-time-field
               required
               id="history-recorded"
               data-server-field="recordedDate"
-              type="datetime-local"
               [(ngModel)]="historyForm.recordedDate"
             />
           </div>
@@ -845,7 +851,8 @@
             <input
               id="history-lmp"
               data-server-field="lastMenstrualPeriod"
-              type="date"
+              appDateField
+              [max]="today"
               [ngModel]="historyForm.menstrualHistory!.lastMenstrualPeriod"
               (ngModelChange)="onLmpChange($event)"
             />
@@ -855,7 +862,7 @@
             <input
               id="history-edd"
               data-server-field="estimatedDueDate"
-              type="date"
+              appDateField
               aria-describedby="history-ga"
               [(ngModel)]="historyForm.menstrualHistory!.estimatedDueDate"
             />
@@ -1140,7 +1147,7 @@
         </div>
       </div>
       <div class="modal-actions">
-        <button class="btn-secondary" (click)="closeHistoryModal()">
+        <button class="btn-secondary" (click)="closeHistoryModal()" data-date-guard="allow">
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button
@@ -1182,6 +1189,7 @@
           class="modal-close"
           (click)="closeReferralModal()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -1280,7 +1288,7 @@
         </div>
       </div>
       <div class="modal-actions">
-        <button class="btn-secondary" (click)="closeReferralModal()">
+        <button class="btn-secondary" (click)="closeReferralModal()" data-date-guard="allow">
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button
@@ -1327,6 +1335,7 @@
           class="modal-close"
           (click)="closeReferral()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -1430,7 +1439,11 @@
               </div>
             }
             <div class="modal-actions">
-              <button class="btn-secondary" (click)="cancelReferralAction()">
+              <button
+                class="btn-secondary"
+                (click)="cancelReferralAction()"
+                data-date-guard="allow"
+              >
                 {{ 'COMMON.CANCEL' | translate }}
               </button>
               <button
@@ -1512,7 +1525,7 @@
             {{ 'MATERNITY.CANCEL_REFERRAL' | translate }}
           </button>
         }
-        <button class="btn-secondary" (click)="closeReferral()">
+        <button class="btn-secondary" (click)="closeReferral()" data-date-guard="allow">
           {{ 'COMMON.CLOSE' | translate }}
         </button>
       </div>

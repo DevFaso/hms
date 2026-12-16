@@ -64,73 +64,79 @@ export const SMS_MAX_POLLS = 12;
         <span class="material-symbols-outlined" aria-hidden="true">key</span>
         {{ 'PORTAL_ACTIVATION.TITLE' | translate }}
       </h3>
-      @if (sms(); as last) {
-        <div
-          class="portal-activation-sms"
-          [class.portal-activation-sms-warn]="last.unconfirmed"
-          [class.portal-activation-sms-ok]="smsDelivered()"
-          role="status"
-          data-testid="portal-activation-sms"
-        >
-          <p class="medical-text" data-testid="portal-activation-sms-state">
-            {{
-              'PORTAL_ACTIVATION.SMS.LAST'
-                | translate: { state: (smsStateKey() | translate), to: last.recipient ?? '' }
-            }}
-            @if (last.acceptedAt) {
-              <span class="portal-activation-sms-time">
-                ({{ last.acceptedAt | serverTime | dateTime }})
-              </span>
-            }
-          </p>
-          <p class="medical-text" data-testid="portal-activation-sms-advice">
-            {{ smsAdviceKey() | translate }}
-          </p>
-        </div>
-      }
-      @if (code(); as shown) {
-        <p class="portal-activation-code" data-testid="portal-activation-code">
-          <code>{{ shown.confirmationCode }}</code>
+      @if (sms()?.invitationConfirmed) {
+        <p role="status" data-testid="portal-activation-confirmed">
+          {{ 'PORTAL_ACTIVATION.CONFIRMED' | translate }}
         </p>
-        <p class="medical-text">{{ 'PORTAL_ACTIVATION.HOW_TO' | translate }}</p>
-        @if (shown.expiresAt) {
-          <p class="medical-text">
-            {{
-              'PLATFORM_SETUP.ACTIVATION.EXPIRES'
-                | translate: { date: (shown.expiresAt | serverTime | dateTime) }
-            }}
+      } @else if (loaded()) {
+        @if (sms(); as last) {
+          <div
+            class="portal-activation-sms"
+            [class.portal-activation-sms-warn]="last.unconfirmed"
+            [class.portal-activation-sms-ok]="smsDelivered()"
+            role="status"
+            data-testid="portal-activation-sms"
+          >
+            <p class="medical-text" data-testid="portal-activation-sms-state">
+              {{
+                'PORTAL_ACTIVATION.SMS.LAST'
+                  | translate: { state: (smsStateKey() | translate), to: last.recipient ?? '' }
+              }}
+              @if (last.acceptedAt) {
+                <span class="portal-activation-sms-time">
+                  ({{ last.acceptedAt | serverTime | dateTime }})
+                </span>
+              }
+            </p>
+            <p class="medical-text" data-testid="portal-activation-sms-advice">
+              {{ smsAdviceKey() | translate }}
+            </p>
+          </div>
+        }
+        @if (code(); as shown) {
+          <p class="portal-activation-code" data-testid="portal-activation-code">
+            <code>{{ shown.confirmationCode }}</code>
+          </p>
+          <p class="medical-text">{{ 'PORTAL_ACTIVATION.HOW_TO' | translate }}</p>
+          @if (shown.expiresAt) {
+            <p class="medical-text">
+              {{
+                'PLATFORM_SETUP.ACTIVATION.EXPIRES'
+                  | translate: { date: (shown.expiresAt | serverTime | dateTime) }
+              }}
+            </p>
+          }
+        } @else {
+          <p class="medical-text">{{ 'PORTAL_ACTIVATION.HELP' | translate }}</p>
+        }
+        @if (error(); as reason) {
+          <p class="portal-activation-error" role="alert" data-testid="portal-activation-error">
+            {{ reason }}
           </p>
         }
-      } @else {
-        <p class="medical-text">{{ 'PORTAL_ACTIVATION.HELP' | translate }}</p>
-      }
-      @if (error(); as reason) {
-        <p class="portal-activation-error" role="alert" data-testid="portal-activation-error">
-          {{ reason }}
-        </p>
-      }
-      <div class="portal-activation-actions">
-        @if (!code()) {
+        <div class="portal-activation-actions">
+          @if (!code()) {
+            <button
+              type="button"
+              class="btn-outline"
+              data-testid="portal-activation-show"
+              [disabled]="busy()"
+              (click)="show()"
+            >
+              {{ 'PORTAL_ACTIVATION.SHOW' | translate }}
+            </button>
+          }
           <button
             type="button"
             class="btn-outline"
-            data-testid="portal-activation-show"
+            data-testid="portal-activation-resend"
             [disabled]="busy()"
-            (click)="show()"
+            (click)="resend()"
           >
-            {{ 'PORTAL_ACTIVATION.SHOW' | translate }}
+            {{ 'PORTAL_ACTIVATION.RESEND' | translate }}
           </button>
-        }
-        <button
-          type="button"
-          class="btn-outline"
-          data-testid="portal-activation-resend"
-          [disabled]="busy()"
-          (click)="resend()"
-        >
-          {{ 'PORTAL_ACTIVATION.RESEND' | translate }}
-        </button>
-      </div>
+        </div>
+      }
     </section>
   `,
   styles: [
@@ -169,6 +175,7 @@ export const SMS_MAX_POLLS = 12;
 export class PatientPortalActivationComponent {
   readonly patientId = input.required<string>();
 
+  protected readonly loaded = signal(false);
   protected readonly code = signal<PortalActivationCode | null>(null);
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -204,6 +211,9 @@ export class PatientPortalActivationComponent {
     effect(() => {
       const id = this.patientId();
       untracked(() => {
+        this.loaded.set(false);
+        this.code.set(null);
+        this.error.set(null);
         this.sms.set(null);
         this.loadSms(id, SMS_MAX_POLLS);
       });
@@ -216,7 +226,7 @@ export class PatientPortalActivationComponent {
   }
 
   show(): void {
-    if (this.busy()) return;
+    if (this.busy() || !this.loaded() || this.sms()?.invitationConfirmed) return;
     const id = this.patientId();
     this.busy.set(true);
     this.error.set(null);
@@ -224,7 +234,7 @@ export class PatientPortalActivationComponent {
       next: (shown) => {
         this.busy.set(false);
         // The page may have moved to another patient meanwhile: that patient never shows this code.
-        if (this.patientId() === id) this.code.set(shown);
+        if (this.patientId() === id && !this.sms()?.invitationConfirmed) this.code.set(shown);
       },
       error: (err: HttpErrorResponse) => {
         this.busy.set(false);
@@ -236,7 +246,7 @@ export class PatientPortalActivationComponent {
   }
 
   resend(): void {
-    if (this.busy()) return;
+    if (this.busy() || !this.loaded() || this.sms()?.invitationConfirmed) return;
     const id = this.patientId();
     this.busy.set(true);
     this.error.set(null);
@@ -277,7 +287,12 @@ export class PatientPortalActivationComponent {
         next: (status) => {
           // The card may be gone, or the page moved to another patient meanwhile.
           if (this.destroyed || this.patientId() !== id) return;
+          this.loaded.set(true);
           this.sms.set(status ?? null);
+          if (status?.invitationConfirmed) {
+            this.code.set(null);
+            return;
+          }
           // A receipt can still come late (after the window): keep asking, a bounded number of times.
           const mayChange =
             !!status &&
@@ -289,7 +304,10 @@ export class PatientPortalActivationComponent {
         },
         // The card still works without it: HELP already says to show the code when the SMS did not arrive.
         error: () => {
-          if (this.patientId() === id) this.sms.set(null);
+          if (this.patientId() === id) {
+            this.loaded.set(true);
+            this.sms.set(null);
+          }
         },
       });
   }

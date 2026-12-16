@@ -28,6 +28,7 @@ import { InlineDiscardAskComponent } from '../shared/a11y/inline-discard-ask.com
 
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { refuseFields } from '../shared/forms/invalid-fields';
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
 /**
  * P-09: MTM (Medication Therapy Management) review screen — pharmacist-led
  * chronic disease review, adherence counselling flag, polypharmacy alert,
@@ -41,6 +42,7 @@ const MTM_FIELD_IDS = ['mtmPatient'];
   selector: 'app-mtm-review',
   standalone: true,
   imports: [
+    DateFieldDirective,
     DateTimePipe,
     SubmitGuardDirective,
     ServerTimePipe,

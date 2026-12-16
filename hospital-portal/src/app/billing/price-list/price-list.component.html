@@ -210,6 +210,7 @@
           class="modal-close"
           (click)="closeDetail()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -362,6 +363,7 @@
           class="modal-close"
           (click)="closeItemDialog()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -531,7 +533,7 @@
             <input
               id="pl-effective-from"
               name="effectiveFrom"
-              type="date"
+              appDateField
               required
               [min]="today"
               [ngModel]="itemForm.effectiveFrom"
@@ -552,7 +554,12 @@
           </div>
         }
         <div class="modal-actions">
-          <button type="button" class="btn-secondary" (click)="closeItemDialog()">
+          <button
+            type="button"
+            class="btn-secondary"
+            (click)="closeItemDialog()"
+            data-date-guard="allow"
+          >
             {{ 'COMMON.CANCEL' | translate }}
           </button>
           <button
@@ -596,6 +603,7 @@
           class="modal-close"
           (click)="closePriceDialog()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -629,7 +637,7 @@
           <input
             id="pp-effective-from"
             name="effectiveFrom"
-            type="date"
+            appDateField
             required
             [min]="today"
             [ngModel]="priceForm.effectiveFrom"
@@ -671,7 +679,12 @@
         }
         <p class="muted-note">{{ 'BILLING.PRICE_LIST.NEW_PRICE_NOTE' | translate }}</p>
         <div class="modal-actions">
-          <button type="button" class="btn-secondary" (click)="closePriceDialog()">
+          <button
+            type="button"
+            class="btn-secondary"
+            (click)="closePriceDialog()"
+            data-date-guard="allow"
+          >
             {{ 'COMMON.CANCEL' | translate }}
           </button>
           <button

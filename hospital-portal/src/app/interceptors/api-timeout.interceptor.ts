@@ -26,7 +26,9 @@ export {
 export const apiTimeoutInterceptor: HttpInterceptorFn = (req, next) => {
   // Local translation assets are not API calls. Let the existing startup
   // recovery handle slow assets; aborting these would remove error wording.
-  if (/(?:^|\/)assets\/i18n\/(?:en|fr|es)\.json(?:[?#]|$)/i.test(req.url)) {
+  // (The boot file of the sign-in page included: the language service is still
+  // being built when it is asked for, so it cannot be injected below.)
+  if (/(?:^|\/)assets\/i18n\/(?:boot\/)?(?:en|fr|es)\.json(?:[?#]|$)/i.test(req.url)) {
     return next(req);
   }
 

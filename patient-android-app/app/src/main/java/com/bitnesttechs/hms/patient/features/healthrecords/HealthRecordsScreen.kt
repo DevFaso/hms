@@ -1,5 +1,7 @@
 package com.bitnesttechs.hms.patient.features.healthrecords
 
+import com.bitnesttechs.hms.patient.core.models.regimen
+import com.bitnesttechs.hms.patient.core.models.regimenDetails
 import androidx.compose.foundation.clickable
 import com.bitnesttechs.hms.patient.core.time.PatientDates
 import androidx.compose.foundation.layout.Arrangement
@@ -295,10 +297,11 @@ private fun MedicationsTab(medications: List<CurrentMedicationDto>) {
                 icon = Icons.Default.Medication,
                 sourceParts = listOfNotNull(med.prescribedBy?.let { stringResource(R.string.prescribed_by_with_value, it) }, med.indication),
                 details = {
+                    val details = med.regimenDetails
                     DetailGrid(
                         DetailItem(stringResource(R.string.medication), med.medicationName, Icons.Default.Medication),
-                        DetailItem(stringResource(R.string.dosage), med.dosage, Icons.Default.Medication),
-                        DetailItem(stringResource(R.string.frequency), med.frequency, Icons.Default.Info),
+                        DetailItem(stringResource(R.string.dosage), details.dose, Icons.Default.Medication),
+                        DetailItem(stringResource(R.string.frequency), details.frequency, Icons.Default.Info),
                         DetailItem(stringResource(R.string.status), stringResource(med.statusEnum.labelRes), Icons.Default.Warning),
                         DetailItem(stringResource(R.string.prescriber), med.prescribedBy, Icons.Default.Person),
                         DetailItem(stringResource(R.string.start), med.startDate?.let { d -> PatientDates.date(d) }, Icons.Default.CalendarMonth),
@@ -308,7 +311,7 @@ private fun MedicationsTab(medications: List<CurrentMedicationDto>) {
                 }
             ) {
                 Text(med.medicationName, fontWeight = FontWeight.SemiBold)
-                FlowText(listOfNotNull(med.dosage, med.frequency, stringResource(med.statusEnum.labelRes)))
+                FlowText(listOfNotNull(med.regimen, stringResource(med.statusEnum.labelRes)))
                 med.startDate?.let { SecondaryText(stringResource(R.string.start_date_with_value, PatientDates.date(it))) }
             }
         }

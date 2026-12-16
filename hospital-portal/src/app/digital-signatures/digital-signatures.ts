@@ -38,10 +38,12 @@ import { refusalReason } from '../shared/refusal-reason';
 
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { inHospitalZone } from '../shared/hospital-clock';
+import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
 @Component({
   selector: 'app-digital-signatures',
   standalone: true,
   imports: [
+    DateTimeFieldComponent,
     SubmitGuardDirective,
     PluralPipe,
     ModalDialogDirective,
@@ -151,7 +153,7 @@ export class DigitalSignaturesComponent implements OnInit {
       list = list.filter(
         (s) =>
           textMatches(s.signedByName, q) ||
-          s.hospitalName?.toLowerCase().includes(q) ||
+          textMatches(s.hospitalName, q) ||
           s.reportType?.toLowerCase().includes(q) ||
           s.reportId?.toLowerCase().includes(q),
       );

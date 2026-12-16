@@ -1,3 +1,4 @@
+import { PatientRegimenPipe } from '../shared/pipes/patient-regimen.pipe';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { personInitials } from '../shared/person-initials';
 import { CollectionValuesComponent } from './collection-values/collection-values.component';
@@ -8,6 +9,7 @@ import { LabValuePipe, LabRangePipe } from '../shared/pipes/lab-value.pipe';
 import { DayMonthPipe } from '../shared/pipes/day-month.pipe';
 import { PersonNamePipe, personName } from '../shared/pipes/person-name.pipe';
 import { currentMedications } from '../patient-portal/current-medications';
+import { isUpcomingAppointment } from '../patient-portal/upcoming-appointment';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -111,7 +113,7 @@ import { ClockTimePipe } from '../shared/pipes/clock-time.pipe';
 import { MeasurePipe } from '../shared/pipes/measure.pipe';
 import { patientSearchState } from '../shared/patient-search-handoff';
 import { countLabOrdersIn, isOpenLabOrderState } from '../lab/shared/lab-order-state';
-import { inHospitalZone } from '../shared/hospital-clock';
+import { hospitalClock, inHospitalZone } from '../shared/hospital-clock';
 // ── Local interfaces ────────────────────────────────────────────────────────
 
 interface QuickAction {
@@ -198,6 +200,7 @@ export function safetyAlertsCard(
   selector: 'app-dashboard',
   standalone: true,
   imports: [
+    PatientRegimenPipe,
     DateTimePipe,
     CollectionValuesComponent,
     PortalWriteDirective,
@@ -609,8 +612,9 @@ export class DashboardComponent implements OnInit, OnDestroy {
   );
 
   scheduleSlots = computed<ScheduleSlot[]>(() => {
-    const now = new Date();
-    const nowMins = now.getHours() * 60 + now.getMinutes();
+    // r100: the slots are the hospital's wall times, so "now" is the hospital's clock too.
+    const now = hospitalClock();
+    const nowMins = now.hour * 60 + now.minute;
     return this.todayAppointments().map((appt) => {
       const [h, m] = appt.startTime.split(':').map(Number);
       const slotMins = h * 60 + (m || 0);
@@ -2415,12 +2419,10 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   // ── Upcoming appointments for patient (computed from portal data) ────
   upcomingAppointments = computed(() => {
-    // QA D642: the NEXT three, in date order (the service sorts), counted in
-    // the patient's own calendar days (D433): new Date('yyyy-MM-dd') is UTC
-    // midnight, so today's visit used to drop off the card.
-    const today = localDateString();
+    // The API classifies against the hospital's clock; the next three remain sorted by date.
+    const now = new Date();
     return this.myAppointments()
-      .filter((a) => a.status !== 'CANCELLED' && a.status !== 'COMPLETED' && a.date >= today)
+      .filter((a) => isUpcomingAppointment(a, now))
       .sort((a, b) =>
         `${a.date}T${a.rawStartTime ?? ''}`.localeCompare(`${b.date}T${b.rawStartTime ?? ''}`),
       )
@@ -2659,7 +2661,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   // ────────────────────────────────────────────────────────────
 
   private initGreeting(): void {
-    const h = new Date().getHours();
+    const h = hospitalClock().hour;
     if (h < 12) this.greeting.set(this.t('DASHBOARD.GREETING_MORNING'));
     else if (h < 17) this.greeting.set(this.t('DASHBOARD.GREETING_AFTERNOON'));
     else this.greeting.set(this.t('DASHBOARD.GREETING_EVENING'));

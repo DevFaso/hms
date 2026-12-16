@@ -49,6 +49,7 @@ import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { ListEscapeDirective } from '../shared/a11y/list-escape.directive';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { PatientSafetyHeaderComponent } from '../shared/patient-safety-header/patient-safety-header.component';
+import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
 /** Mirrors the @PreAuthorize on GET /consultations/mine. Update both together. */
 const CONSULTANT_TAB_ROLES = ['ROLE_DOCTOR', 'ROLE_SUPER_ADMIN'];
 
@@ -56,6 +57,7 @@ const CONSULTANT_TAB_ROLES = ['ROLE_DOCTOR', 'ROLE_SUPER_ADMIN'];
   selector: 'app-consultations',
   standalone: true,
   imports: [
+    DateTimeFieldComponent,
     PatientSafetyHeaderComponent,
     DateTimePipe,
     ListEscapeDirective,
@@ -600,13 +602,13 @@ export class ConsultationsComponent implements OnInit {
   }
 
   filteredAssignStaff(): StaffResponse[] {
-    const filter = this.assignSpecialtyFilter().toLowerCase().trim();
+    const filter = this.assignSpecialtyFilter().trim();
     if (!filter) return this.assignStaff();
     return this.assignStaff().filter(
       (s) =>
-        (s.specialization ?? '').toLowerCase().includes(filter) ||
-        (s.roleName ?? '').toLowerCase().includes(filter) ||
-        (s.departmentName ?? '').toLowerCase().includes(filter),
+        textMatches(s.specialization, filter) ||
+        textMatches(s.roleName, filter) ||
+        textMatches(s.departmentName, filter),
     );
   }
 

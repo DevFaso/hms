@@ -70,7 +70,7 @@ class EncounterCheckoutChargeListenerTest {
         encounters, invoices, treatments, assignments, numbers, mock(TariffResolver.class), List.of(
             new ConsultationChargeSource(given, new ConsultationFeeDecision(null, null, null, null, null, null)), new LabOrderChargeSource(labOrders, null),
             new ImagingOrderChargeSource(imaging), new ProcedureOrderChargeSource(procedures),
-            new TransfusionChargeSource(transfusions, units), new BedDaysChargeSource(admissions)));
+            new TransfusionChargeSource(transfusions, units), new BedDaysChargeSource(admissions, com.example.hms.service.billing.BedStayFixtures.inBedTheWholeStay())));
 
     private final UUID hospitalId = UUID.randomUUID();
     private Encounter encounter;
@@ -189,16 +189,128 @@ class EncounterCheckoutChargeListenerTest {
         assertThat(listener.chargeVisit(event())).isEmpty();
     }
 
-    /** QA R97-38: the birth charge sits on the stay's visit beside the visit invoice, which checkout still opens. */
+    /**
+     * QA R97-38: a birth charge already ISSUED sits on the stay's visit beside the visit invoice, which checkout still
+     * opens (an issued invoice is never reopened, owner decision 2026-12-15).
+     */
     @Test
-    void aBirthChargeOnTheVisitDoesNotStopTheVisitInvoice_R97_38() {
+    void anIssuedBirthChargeOnTheVisitDoesNotStopTheVisitInvoice_R97_38() {
         BillingInvoice birthCharge = new BillingInvoice();
+        birthCharge.setId(UUID.randomUUID());
+        birthCharge.setPatient(encounter.getPatient());
+        birthCharge.setStatus(InvoiceStatus.SENT);
         birthCharge.setDeliveryCharge(Boolean.TRUE);
         when(invoices.findByEncounter_IdAndStatusNot(encounter.getId(), InvoiceStatus.CANCELLED))
             .thenReturn(List.of(birthCharge));
         when(treatments.findByHospital_Id(hospitalId)).thenReturn(List.of());
 
         assertThat(listener.chargeVisit(event())).isPresent();
+    }
+
+    /**
+     * Owner decision 2026-12-15: ONE patient invoice per delivery episode. The stay of a birth whose charge is still a
+     * draft is billed on that draft: the birth line and the stay's lines on one invoice, each line named apart, no
+     * second number. A re-delivered checkout then finds the visit billed and adds nothing.
+     */
+    @Test
+    void theStayIsBilledOnTheBirthsDraft_oneInvoicePerEpisode() {
+        UUID admissionId = UUID.randomUUID();
+        encounter.setAdmissionId(admissionId);
+        com.example.hms.model.Admission stay = new com.example.hms.model.Admission();
+        stay.setId(admissionId);
+        stay.setHospital(encounter.getHospital());
+        stay.setAdmissionDateTime(LocalDateTime.of(2026, 12, 10, 22, 0));
+        stay.setActualDischargeDateTime(LocalDateTime.of(2026, 12, 12, 9, 0));
+        when(admissions.findById(admissionId)).thenReturn(Optional.of(stay));
+        when(treatments.findByHospital_Id(hospitalId)).thenReturn(List.of(priced("Hospitalisation salle commune", "5000")));
+        UUID deliveryId = UUID.randomUUID();
+        BillingInvoice birthDraft = BillingInvoice.builder().patient(encounter.getPatient())
+            .hospital(encounter.getHospital()).encounter(encounter).invoiceNumber("CHW-2026-000007")
+            .status(InvoiceStatus.DRAFT).amountPaid(BigDecimal.ZERO).totalAmount(BigDecimal.ZERO)
+            .deliveryCharge(Boolean.TRUE).build();
+        birthDraft.setId(UUID.randomUUID());
+        InvoiceItem birth = InvoiceItem.builder().itemDescription("Accouchement (voie basse)").quantity(1)
+            .unitPrice(new BigDecimal("25000")).totalPrice(new BigDecimal("25000"))
+            .sourceOrderType("DELIVERY").sourceOrderId(deliveryId).build();
+        birth.setId(UUID.randomUUID());
+        birthDraft.addItem(birth);
+        when(invoices.findByEncounter_IdAndStatusNot(encounter.getId(), InvoiceStatus.CANCELLED))
+            .thenReturn(List.of(birthDraft));
+        when(invoices.findLockedById(birthDraft.getId())).thenReturn(Optional.of(birthDraft));
+
+        BillingInvoice invoice = listener.chargeVisit(event()).orElseThrow();
+
+        assertThat(invoice).isSameAs(birthDraft);
+        assertThat(invoice.getInvoiceNumber()).isEqualTo("CHW-2026-000007");
+        assertThat(invoice.getStatus()).isEqualTo(InvoiceStatus.DRAFT);
+        assertThat(invoice.isBesideTheVisitInvoice()).as("it is now the visit invoice").isFalse();
+        assertThat(invoice.getDeliveryCharge()).as("and still says the birth opened it").isFalse();
+        assertThat(lines(invoice)).extracting(InvoiceItem::getItemDescription, InvoiceItem::getSourceOrderType,
+                InvoiceItem::getSourceOrderId)
+            .contains(org.assertj.core.groups.Tuple.tuple("Accouchement (voie basse)", "DELIVERY", deliveryId),
+                org.assertj.core.groups.Tuple.tuple("Hospitalisation salle commune", "BED_DAYS", admissionId));
+        verify(numbers, never()).next(any(), any());
+
+        // A re-delivered checkout: the visit is billed now, nothing is added and no invoice is opened.
+        int before = invoice.getInvoiceItems().size();
+        assertThat(listener.chargeVisit(event())).isEmpty();
+        assertThat(invoice.getInvoiceItems()).hasSize(before);
+    }
+
+    /**
+     * Rex review of #1678 (P2): the visit row is locked BEFORE its invoices are read, so a birth charge posted at the
+     * same moment waits and cannot open a second invoice for the episode.
+     */
+    @Test
+    void theVisitIsLockedBeforeItsInvoicesAreRead_oneInvoicePerEpisode() {
+        when(treatments.findByHospital_Id(hospitalId)).thenReturn(List.of());
+
+        listener.chargeVisit(event());
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(encounters, invoices);
+        order.verify(encounters).lockById(encounter.getId());
+        order.verify(invoices, org.mockito.Mockito.atLeastOnce())
+            .findByEncounter_IdAndStatusNot(encounter.getId(), InvoiceStatus.CANCELLED);
+    }
+
+    /**
+     * Rex review of #1678 (P1): a birth draft whose total is not the sum of its lines is never taken over (adding the
+     * stay's lines would recompute the total and lose the amount); checkout opens the visit invoice beside it.
+     */
+    @Test
+    void aBirthDraftWhoseTotalIsNotItsLinesIsNotTakenOver_oneInvoicePerEpisode() {
+        BillingInvoice birthDraft = BillingInvoice.builder().patient(encounter.getPatient()).encounter(encounter)
+            .status(InvoiceStatus.DRAFT).amountPaid(BigDecimal.ZERO).totalAmount(new BigDecimal("10000"))
+            .deliveryCharge(Boolean.TRUE).build();
+        birthDraft.setId(UUID.randomUUID());
+        when(invoices.findByEncounter_IdAndStatusNot(encounter.getId(), InvoiceStatus.CANCELLED))
+            .thenReturn(List.of(birthDraft));
+        when(invoices.findLockedById(birthDraft.getId())).thenReturn(Optional.of(birthDraft));
+        when(treatments.findByHospital_Id(hospitalId)).thenReturn(List.of());
+
+        BillingInvoice invoice = listener.chargeVisit(event()).orElseThrow();
+
+        assertThat(invoice).isNotSameAs(birthDraft);
+        assertThat(birthDraft.getTotalAmount()).isEqualByComparingTo("10000");
+        assertThat(birthDraft.getDeliveryCharge()).isTrue();
+    }
+
+    /** A birth draft of ANOTHER patient on the visit (never expected) is not taken: checkout opens its own. */
+    @Test
+    void aDraftOfAnotherPatientIsNeverTakenOver_oneInvoicePerEpisode() {
+        Patient other = new Patient();
+        other.setId(UUID.randomUUID());
+        BillingInvoice foreign = BillingInvoice.builder().patient(other).status(InvoiceStatus.DRAFT)
+            .amountPaid(BigDecimal.ZERO).deliveryCharge(Boolean.TRUE).build();
+        foreign.setId(UUID.randomUUID());
+        when(invoices.findByEncounter_IdAndStatusNot(encounter.getId(), InvoiceStatus.CANCELLED))
+            .thenReturn(List.of(foreign));
+        when(treatments.findByHospital_Id(hospitalId)).thenReturn(List.of());
+
+        BillingInvoice invoice = listener.chargeVisit(event()).orElseThrow();
+
+        assertThat(invoice).isNotSameAs(foreign);
+        assertThat(foreign.getDeliveryCharge()).isTrue();
     }
 
     @Test
@@ -264,6 +376,32 @@ class EncounterCheckoutChargeListenerTest {
 
         assertThat(lines(draft)).extracting(InvoiceItem::getItemDescription, InvoiceItem::getQuantity, InvoiceItem::getTotalPrice)
             .contains(org.assertj.core.groups.Tuple.tuple("Hospitalisation salle commune", 4, new BigDecimal("20000.00")));
+    }
+
+    /**
+     * QA R102-03: a visit that bills nothing (a newborn who shared the mother's bed has no bed days, no
+     * orders) opens no invoice and takes no invoice number: the cashier is not left an empty 0 F draft.
+     */
+    @Test
+    void aVisitWithNothingToBillOpensNoInvoiceAndTakesNoNumber_R102_03() {
+        when(labOrders.findIdsByEncounterIdAndStatusNotIn(eq(encounter.getId()), any())).thenReturn(List.of());
+        when(treatments.findByHospital_Id(hospitalId)).thenReturn(List.of());
+
+        // The visit owes no consultation (as a stay already billed on its episode), has no orders, and no
+        // bed days (a cot-less newborn): every source returns nothing.
+        ConsultationFeeDecision noFee = mock(ConsultationFeeDecision.class);
+        when(noFee.defaultConsultationDue(any())).thenReturn(false);
+        EncounterCheckoutChargeListener nothingDue = new EncounterCheckoutChargeListener(
+            encounters, invoices, treatments, assignments, numbers, mock(TariffResolver.class), List.of(
+                new ConsultationChargeSource(given, noFee), new LabOrderChargeSource(labOrders, null),
+                new ImagingOrderChargeSource(imaging), new ProcedureOrderChargeSource(procedures),
+                new TransfusionChargeSource(transfusions, units),
+                new BedDaysChargeSource(admissions, com.example.hms.service.billing.BedStayFixtures.inBedTheWholeStay())));
+
+        assertThat(nothingDue.chargeVisit(event())).isEmpty();
+
+        verify(invoices, never()).save(any(BillingInvoice.class));
+        verify(numbers, never()).next(any(), any());
     }
 
     @Test

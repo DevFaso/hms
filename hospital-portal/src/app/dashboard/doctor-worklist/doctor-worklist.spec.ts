@@ -4,6 +4,8 @@ import { TranslateModule } from '@ngx-translate/core';
 import { DoctorWorklistComponent } from './doctor-worklist';
 import { DoctorWorklistItem } from '../../services/dashboard.service';
 import { ComponentRef } from '@angular/core';
+import { clearTypeThenLeaveEmpty } from '../../testing/day-picker-clear';
+import { crossMidnight } from '../../testing/local-day-clock';
 
 function makeItem(overrides: Partial<DoctorWorklistItem> = {}): DoctorWorklistItem {
   return {
@@ -34,6 +36,31 @@ describe('DoctorWorklistComponent', () => {
     fixture = TestBed.createComponent(DoctorWorklistComponent);
     component = fixture.componentInstance;
     componentRef = fixture.componentRef;
+  });
+
+  it('r101 review: a worklist opened just after midnight, the clock built before it, filters on the new day', () => {
+    fixture.detectChanges();
+    jasmine.clock().install();
+    try {
+      const tomorrow = crossMidnight();
+      const late = TestBed.createComponent(DoctorWorklistComponent);
+      late.detectChanges();
+      expect(late.componentInstance.dateFilter()).toBe(tomorrow);
+      expect(late.componentInstance.hasActiveFilters()).toBeFalse();
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
+
+  it('QA R101-18: emptying the day then typing another asks for the worklist once, never without a date', async () => {
+    const asked: string[] = [];
+    component.dateChanged.subscribe((date) => asked.push(date));
+    fixture.detectChanges();
+    const input = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+      'input[data-date-field]',
+    )!;
+    const day = await clearTypeThenLeaveEmpty(fixture, input, () => asked.length);
+    expect(asked).toEqual([day, component.today]);
   });
 
   describe('Tab Filters', () => {

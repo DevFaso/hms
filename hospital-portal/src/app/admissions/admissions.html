@@ -457,6 +457,7 @@
           [attr.aria-label]="'COMMON.CLOSE' | translate"
           class="modal-close"
           (click)="closeBedAssign()"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -516,7 +517,12 @@
         }
       </div>
       <div class="modal-actions">
-        <button class="btn-secondary" (click)="closeBedAssign()" [disabled]="bedAssigning()">
+        <button
+          class="btn-secondary"
+          (click)="closeBedAssign()"
+          [disabled]="bedAssigning()"
+          data-date-guard="allow"
+        >
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button
@@ -555,6 +561,7 @@
           class="modal-close"
           [disabled]="saving()"
           (click)="closeModal()"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -750,9 +757,8 @@
         <div class="form-row">
           <div class="field">
             <label for="adm-dateTime">{{ 'ADMISSIONS.ADMIT_DATE' | translate }} *</label>
-            <input
+            <app-date-time-field
               id="adm-dateTime"
-              type="datetime-local"
               [(ngModel)]="form.admissionDateTime"
               (ngModelChange)="markAdmissionTimeEdited()"
               [readonly]="editing()"
@@ -808,7 +814,12 @@
         </div>
       </div>
       <div class="modal-actions">
-        <button class="btn-secondary" [disabled]="saving()" (click)="closeModal()">
+        <button
+          class="btn-secondary"
+          [disabled]="saving()"
+          (click)="closeModal()"
+          data-date-guard="allow"
+        >
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button
@@ -868,6 +879,7 @@
           [attr.aria-label]="'COMMON.CLOSE' | translate"
           class="modal-close"
           (click)="cancelDelete()"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -897,7 +909,7 @@
         </div>
       </div>
       <div class="modal-actions">
-        <button class="btn-secondary" (click)="cancelDelete()">
+        <button class="btn-secondary" (click)="cancelDelete()" data-date-guard="allow">
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button class="btn-danger" (click)="executeDelete()" [disabled]="deleting()">
@@ -933,6 +945,7 @@
           [attr.aria-label]="'COMMON.CLOSE' | translate"
           class="modal-close"
           (click)="closeUnassignBed()"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -959,7 +972,7 @@
         </div>
       </div>
       <div class="modal-actions">
-        <button class="btn-secondary" (click)="closeUnassignBed()">
+        <button class="btn-secondary" (click)="closeUnassignBed()" data-date-guard="allow">
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button class="btn-danger" (click)="confirmUnassignBed()" [disabled]="unassigning()">
@@ -999,6 +1012,7 @@
           [attr.aria-label]="'COMMON.CLOSE' | translate"
           class="modal-close"
           (click)="cancelDischarge()"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -1178,7 +1192,7 @@
               }}</label>
               <input
                 id="discharge-follow-up-date"
-                type="date"
+                appDateField
                 [min]="today"
                 [(ngModel)]="dischargeForm.followUpDate"
               />
@@ -1199,7 +1213,7 @@
         }
       </div>
       <div class="modal-actions">
-        <button class="btn-secondary" (click)="cancelDischarge()">
+        <button class="btn-secondary" (click)="cancelDischarge()" data-date-guard="allow">
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button

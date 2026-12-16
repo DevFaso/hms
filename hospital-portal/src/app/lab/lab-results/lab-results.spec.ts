@@ -17,6 +17,7 @@ import { AuthService } from '../../auth/auth.service';
 import { LabOrderResponse, LabResultResponse } from '../../services/lab.service';
 import { RoleContextService } from '../../core/role-context.service';
 import { expandRoleEquivalents } from '../../core/role-equivalence';
+import { enterDateTime } from '../../testing/date-time-entry';
 
 function mockResult(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
@@ -784,6 +785,49 @@ describe('LabResultsComponent', () => {
     expect(component.orders().map((o) => o.id)).toEqual(['order-2']);
     component.openCorrection(mockResult({ released: true, labOrderId: 'order-1' }) as never);
     expect(component.orders().map((o) => o.id)).toEqual(['order-1', 'order-2']);
+  });
+
+  it('QA R101-06: the result date and time typed in the pair go out exactly as the native datetime-local input sent them', async () => {
+    fixture.detectChanges();
+    const orders = ['order-1', 'order-2'].map(
+      (id) =>
+        ({
+          id,
+          patientId: 'patient-1',
+          labTestName: 'cdx-Test',
+          status: 'COLLECTED',
+        }) as LabOrderResponse,
+    );
+    flushInit([], orders);
+    component.openCreate();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    component.form.labOrderId = 'order-1';
+    component.form.resultValue = '7.0';
+    await enterDateTime(fixture, 'lr-resultDate', '2026-01-15T10:00');
+    expect(component.form.resultDate).toBe('2026-01-15T10:00');
+    component.submitForm();
+    const first = httpMock.expectOne((r) => r.url === '/lab-results' && r.method === 'POST');
+    const viaFields = first.request.body as { resultDate: string; labOrderId: string };
+    first.flush({ id: 'new-result', labOrderId: 'order-1' });
+    httpMock
+      .expectOne((r) => r.url === '/lab-results' && r.method === 'GET')
+      .flush({ data: { content: [], totalElements: 0, totalPages: 0, number: 0 }, success: true });
+    expect(viaFields.resultDate).toBe(toServerDateTime('2026-01-15T10:00'));
+    // The same result with the model set as the native input set it: the same bytes.
+    component.openCreate();
+    component.form.labOrderId = 'order-2';
+    component.form.resultValue = '7.0';
+    component.form.resultDate = '2026-01-15T10:00';
+    component.submitForm();
+    const second = httpMock.expectOne((r) => r.url === '/lab-results' && r.method === 'POST');
+    const viaModel = second.request.body as { resultDate: string; labOrderId: string };
+    second.flush({ id: 'new-result-2', labOrderId: 'order-2' });
+    httpMock
+      .expectOne((r) => r.url === '/lab-results' && r.method === 'GET')
+      .flush({ data: { content: [], totalElements: 0, totalPages: 0, number: 0 }, success: true });
+    expect({ ...viaFields, labOrderId: '' }).toEqual({ ...viaModel, labOrderId: '' });
   });
 
   it('should submit create form', () => {

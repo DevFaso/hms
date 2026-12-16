@@ -25,6 +25,7 @@ import { ModalDialogDirective } from '../../shared/a11y/modal-dialog.directive';
 import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive';
 import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
 
+import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 /**
  * QA D1193 (round 22): a field the server refuses is named with its label, not
  * shown as the bare constraint ("ne doit pas être vide").
@@ -55,6 +56,7 @@ const INSTRUMENT_DATE_FIELDS = [
   selector: 'app-lab-instruments',
   standalone: true,
   imports: [
+    DateFieldDirective,
     DateTimePipe,
     SubmitGuardDirective,
     ModalDialogDirective,

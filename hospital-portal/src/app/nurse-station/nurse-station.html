@@ -1631,10 +1631,7 @@
         <button
           class="modal-btn modal-confirm"
           (click)="confirmHoldRefuse()"
-          [appSubmitGuard]="
-            !reasonText().trim() ||
-            (promptNeedsWitness() && (!witnessUserId() || !witnessConfirmed() || wasteNotANumber()))
-          "
+          [appSubmitGuard]="confirmBlockReason()"
           [submitGuardFields]="[
             'mar-reason-input',
             'mar-witness',
@@ -1688,9 +1685,8 @@
     <p class="form-error" role="alert" data-testid="given-before-why">{{ prior.why }}</p>
     <div class="field">
       <label for="given-before-at">{{ 'ORDER_REVIEW.GIVEN_BEFORE_AT' | translate }}</label>
-      <input
+      <app-date-time-field
         id="given-before-at"
-        type="datetime-local"
         data-testid="given-before-at"
         [ngModel]="givenBeforeAt()"
         (ngModelChange)="givenBeforeAt.set($event)"
@@ -2064,12 +2060,11 @@
           </div>
           <div class="form-row">
             <label for="tc-due">{{ 'NURSE.DUE_AT' | translate }}</label>
-            <input
+            <app-date-time-field
               id="tc-due"
-              type="datetime-local"
               class="reason-input"
-              [value]="taskForm().dueAt ?? ''"
-              (input)="updateTaskField('dueAt', $any($event.target).value)"
+              [ngModel]="taskForm().dueAt ?? ''"
+              (ngModelChange)="updateTaskField('dueAt', $event)"
             />
           </div>
         </div>

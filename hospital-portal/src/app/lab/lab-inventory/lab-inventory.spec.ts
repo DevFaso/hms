@@ -93,6 +93,38 @@ describe('LabInventoryComponent', () => {
     req.flush(data);
   }
 
+  it('r101 follow-up: a search or a page never reads while the lot form shows a day the field refuses; a re-read after a change still does', () => {
+    fixture.detectChanges();
+    flushItems();
+    component.openCreate();
+    fixture.detectChanges();
+    const input = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+      'input[name="expirationDate"]',
+    )!;
+    const type = (input: HTMLInputElement, text: string) => {
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    type(input, '31/02/2026');
+    component.loadItems();
+    httpMock.expectNone((r) => r.url.includes('/lab/inventory/hospital/h-1'));
+    // Review of #1674: a refused search or page changes neither the applied search nor the page.
+    component.searchText = 'pipette';
+    component.search();
+    expect(component.activeSearch()).toBe('');
+    component.totalPages.set(3);
+    component.goToPage(1);
+    expect(component.pageIndex()).toBe(0);
+    httpMock.expectNone((r) => r.url.includes('/lab/inventory/hospital/h-1'));
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    component.reloadItemsAfterChange();
+    flushItems();
+    type(input, '01/02/2026');
+    component.loadItems();
+    flushItems();
+  });
+
   it('r94: a laboratory reader gets an explanation and no inventory-write invitation', () => {
     authSpy.getRoles.and.returnValue(['ROLE_LAB_SCIENTIST']);
     fixture = TestBed.createComponent(LabInventoryComponent);
@@ -376,6 +408,78 @@ describe('LabInventoryComponent', () => {
   });
 
   // QA D4146 (r81, r82): a second lot of the same reagent could not be recorded.
+  it('r100 review: a lot Save is refused while its expiry shows an impossible date', async () => {
+    fixture.detectChanges();
+    flushItems({
+      ...PAGED,
+      content: [
+        mockItem({
+          lots: [{ id: 'l-1', lotNumber: 'LOT-01', quantity: 3, expirationDate: '2026-12-20' }],
+        }),
+      ],
+    });
+    fixture.detectChanges();
+    component.openEdit(component.items()[0]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const host = fixture.nativeElement as HTMLElement;
+    const row = host.querySelector('[data-testid="inventory-lot-row-l-1"]') as HTMLElement;
+    const expiry = row.querySelector('input[data-date-field]') as HTMLInputElement;
+    expiry.value = '31/02/2027';
+    expiry.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const save = Array.from(row.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('COMMON.SAVE'),
+    ) as HTMLButtonElement;
+    save.click();
+    httpMock.expectNone((r) => r.method === 'PUT' && r.url.includes('/lots/'));
+    expect(expiry.getAttribute('aria-invalid')).toBe('true');
+    // The lot is still on the old expiry, and a valid day lets the save through.
+    expiry.value = '31/03/2027';
+    expiry.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    save.click();
+    const put = httpMock.expectOne((r) => r.method === 'PUT' && r.url.includes('/lots/'));
+    expect(put.request.body.expirationDate).toBe('2027-03-31');
+    put.flush(mockItem());
+    flushItems();
+  });
+
+  it('r100 review: an unfinished new-lot expiry blocks adding it, not the existing lots', async () => {
+    fixture.detectChanges();
+    flushItems({
+      ...PAGED,
+      content: [
+        mockItem({
+          lots: [{ id: 'l-1', lotNumber: 'LOT-01', quantity: 3, expirationDate: '2026-12-20' }],
+        }),
+      ],
+    });
+    fixture.detectChanges();
+    component.openEdit(component.items()[0]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const host = fixture.nativeElement as HTMLElement;
+    const fresh = host.querySelector('[data-testid="inventory-lot-new"]') as HTMLElement;
+    const draft = fresh.querySelector('input[data-date-field]') as HTMLInputElement;
+    draft.value = '31/0';
+    draft.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const row = host.querySelector('[data-testid="inventory-lot-row-l-1"]') as HTMLElement;
+    const buttons = Array.from(row.querySelectorAll('button'));
+    // Adding the new lot is refused while its own expiry is unfinished ...
+    (fresh.querySelector('button') as HTMLButtonElement).click();
+    httpMock.expectNone((r) => r.method === 'POST' && r.url.endsWith('/lots'));
+    expect(draft.getAttribute('aria-invalid')).toBe('true');
+    // ... but the existing lot is a separate action and still saves and removes.
+    buttons[0].click();
+    httpMock.expectOne((r) => r.method === 'PUT' && r.url.includes('/lots/l-1')).flush(mockItem());
+    const remove = spyOn(component, 'removeLot').and.resolveTo();
+    buttons[1].click();
+    expect(remove).toHaveBeenCalledTimes(1);
+    flushItems();
+  });
+
   it('QA D4146 — lists the other lots and adds a lot to the item being edited', () => {
     fixture.detectChanges();
     flushItems({

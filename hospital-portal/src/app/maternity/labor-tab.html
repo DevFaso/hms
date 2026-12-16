@@ -146,13 +146,7 @@
       <div class="form-row">
         <div class="field">
           <label for="labor-onset">{{ 'LABOR.ONSET_TIME' | translate }} *</label>
-          <input
-            id="labor-onset"
-            type="datetime-local"
-            required
-            aria-required="true"
-            [(ngModel)]="startForm.laborOnsetAt"
-          />
+          <app-date-time-field id="labor-onset" required [(ngModel)]="startForm.laborOnsetAt" />
         </div>
         <div class="field">
           <label for="labor-membranes">{{ 'LABOR.MEMBRANE_STATUS' | translate }}</label>
@@ -640,7 +634,7 @@
         <div class="form-row">
           <div class="field">
             <label for="pe-time">{{ 'LABOR.TIME' | translate }}</label>
-            <input id="pe-time" type="datetime-local" [(ngModel)]="entryForm.observationTime" />
+            <app-date-time-field id="pe-time" [(ngModel)]="entryForm.observationTime" />
           </div>
           <div class="field checkbox-field">
             <label>
@@ -996,7 +990,7 @@
         <div class="form-row">
           <div class="field">
             <label for="dl-time">{{ 'LABOR.BIRTH_TIME' | translate }}</label>
-            <input id="dl-time" type="datetime-local" [(ngModel)]="deliveryForm.birthDateTime" />
+            <app-date-time-field id="dl-time" [(ngModel)]="deliveryForm.birthDateTime" />
           </div>
           <div class="field">
             <label for="dl-mode">{{ 'LABOR.DELIVERY_MODE' | translate }} *</label>
@@ -1103,9 +1097,8 @@
         <div class="form-row gtpal-row">
           <div class="field">
             <label for="dl-placenta-time">{{ 'LABOR.PLACENTA_TIME' | translate }}</label>
-            <input
+            <app-date-time-field
               id="dl-placenta-time"
-              type="datetime-local"
               [(ngModel)]="deliveryForm.placentaDeliveredAt"
             />
           </div>

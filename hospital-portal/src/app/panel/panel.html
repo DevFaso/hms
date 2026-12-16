@@ -342,7 +342,7 @@
     <label class="field">
       <span>{{ 'PANEL.SINCE' | translate }}</span>
       <input
-        type="date"
+        appDateField
         name="panelAssignedOn"
         [ngModel]="formAssignedOn()"
         (ngModelChange)="formAssignedOn.set($event)"
@@ -350,7 +350,7 @@
     </label>
 
     <div class="modal-actions">
-      <button type="button" class="btn-secondary" (click)="closeAssign()">
+      <button type="button" class="btn-secondary" (click)="closeAssign()" data-date-guard="allow">
         {{ 'COMMON.CANCEL' | translate }}
       </button>
       <button
@@ -399,7 +399,7 @@
       ></textarea>
     </label>
     <div class="modal-actions">
-      <button type="button" class="btn-secondary" (click)="closeEnd()">
+      <button type="button" class="btn-secondary" (click)="closeEnd()" data-date-guard="allow">
         {{ 'COMMON.CANCEL' | translate }}
       </button>
       <button

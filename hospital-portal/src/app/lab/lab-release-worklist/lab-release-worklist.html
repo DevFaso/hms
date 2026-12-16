@@ -337,13 +337,11 @@
                 </label>
                 <label class="release-field">
                   <span>{{ 'LAB_RELEASE.CRITICAL_AT' | translate }} *</span>
-                  <input
-                    type="datetime-local"
+                  <app-date-time-field
                     required
                     id="release-critical-at"
                     data-testid="release-critical-at"
-                    [value]="criticalAt"
-                    (input)="criticalAt = inputValue($event)"
+                    [(ngModel)]="criticalAt"
                   />
                 </label>
                 <label class="release-field">

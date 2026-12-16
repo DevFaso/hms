@@ -139,7 +139,7 @@ class SelectedHospitalListScopeGuardTest {
     private void twoHospitalsOfRows() {
         BillingInvoice invoiceA = invoice(HOSPITAL_A, "CTA-2026-000001");
         BillingInvoice invoiceB = invoice(HOSPITAL_B, "CTB-2026-000002");
-        when(invoices.findAllWithFilters(any(), any(), any(), any(), any(), any(), any(), any(), any()))
+        when(invoices.findAllWithFilters(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
             .thenAnswer(call -> {
                 UUID hospitalId = call.getArgument(1);
                 List<BillingInvoice> rows = List.of(invoiceA, invoiceB).stream()

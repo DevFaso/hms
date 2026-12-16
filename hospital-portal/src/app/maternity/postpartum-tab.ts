@@ -218,10 +218,12 @@ export const GLUCOSE_UNITS: readonly GlucoseUnit[] = ['MG_DL', 'MMOL_L'];
 
 import { PatientSafetyHeaderComponent } from '../shared/patient-safety-header/patient-safety-header.component';
 import { inHospitalZone } from '../shared/hospital-clock';
+import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
 @Component({
   selector: 'app-postpartum-tab',
   standalone: true,
   imports: [
+    DateTimeFieldComponent,
     DateTimePipe,
     ModalDialogDirective,
     ServerTimePipe,

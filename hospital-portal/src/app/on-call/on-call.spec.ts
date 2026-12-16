@@ -3,7 +3,7 @@ import { provideRouter } from '@angular/router';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 
 import { OnCallComponent } from './on-call';
 import { OnCallService, OnCallScheduleResponse } from '../services/on-call.service';
@@ -81,6 +81,96 @@ describe('OnCallComponent', () => {
     component = fixture.componentInstance;
     fixture.detectChanges();
   }
+
+  it('r101 follow-up: Refresh and Retry never read the rota while a filter date shows a day the field refuses; a save re-reads', () => {
+    setup(['ROLE_HOSPITAL_ADMIN'], [entry({})]);
+    const el = fixture.nativeElement as HTMLElement;
+    const input = el.querySelector<HTMLInputElement>('#oncall-from')!;
+    const type = (input: HTMLInputElement, text: string) => {
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    type(input, '31/02/2026');
+    const before = onCallService.list.calls.count();
+    el.querySelector<HTMLButtonElement>('.btn-refresh')!.click();
+    expect(onCallService.list.calls.count()).toBe(before);
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    component.reloadAfterChange();
+    expect(onCallService.list.calls.count()).toBe(before + 1);
+    type(input, '01/02/2026');
+    el.querySelector<HTMLButtonElement>('.btn-refresh')!.click();
+    expect(onCallService.list.calls.count()).toBe(before + 2);
+    expect(onCallService.list.calls.mostRecent().args[0]).toBe(
+      new Date('2026-02-01T00:00:00').toISOString(),
+    );
+  });
+
+  it('follow-up to #1674: « Du » moved past a stored « Au » is refused on « Au » and never sent; a save re-reads the rota it shows', async () => {
+    setup(['ROLE_HOSPITAL_ADMIN'], [entry({})]);
+    const el = fixture.nativeElement as HTMLElement;
+    component.filterFrom = '2026-02-01';
+    component.filterTo = '2026-02-10';
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    component.load();
+    const applied = onCallService.list.calls.mostRecent().args;
+    const before = onCallService.list.calls.count();
+
+    const from = el.querySelector<HTMLInputElement>('#oncall-from')!;
+    from.value = '20/02/2026';
+    from.dispatchEvent(new Event('input'));
+    from.dispatchEvent(new Event('blur'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(component.filterFrom).toBe('2026-02-20');
+    component.load();
+    fixture.detectChanges();
+    const to = el.querySelector<HTMLInputElement>('#oncall-to')!;
+    expect(onCallService.list.calls.count()).toBe(before);
+    expect(to.getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById(to.getAttribute('aria-describedby') ?? '')).not.toBeNull();
+
+    component.reloadAfterChange();
+    expect(onCallService.list.calls.count()).toBe(before + 1);
+    expect(onCallService.list.calls.mostRecent().args).toEqual(applied);
+  });
+
+  it('review of #1682: an earlier answer arriving last is dropped; a failed window is the one a save re-reads', () => {
+    setup(['ROLE_HOSPITAL_ADMIN'], [entry({})]);
+    const first = new Subject<OnCallScheduleResponse[]>();
+    const second = new Subject<OnCallScheduleResponse[]>();
+    onCallService.list.and.returnValues(first, second);
+    component.filterFrom = '2026-02-01';
+    component.filterTo = '2026-02-10';
+    component.load();
+    component.filterFrom = '2026-03-01';
+    component.filterTo = '2026-03-10';
+    component.load();
+    second.next([entry({ id: 'march' })]);
+    first.next([entry({ id: 'february' })]);
+    expect(component.entries().map((e) => e.id)).toEqual(['march']);
+    expect(component.loading()).toBeFalse();
+    onCallService.list.and.returnValue(of([]));
+    component.reloadAfterChange();
+    expect(onCallService.list.calls.mostRecent().args[0]).toBe(
+      new Date('2026-03-01T00:00:00').toISOString(),
+    );
+
+    // A window whose read fails is the one on screen (its error): a save re-reads it, not March.
+    onCallService.list.and.returnValue(throwError(() => ({ error: { message: 'refusé' } })));
+    component.filterFrom = '2026-04-01';
+    component.filterTo = '2026-04-10';
+    component.load();
+    expect(component.error()).toBe('refusé');
+    onCallService.list.and.returnValue(of([]));
+    component.reloadAfterChange();
+    expect(onCallService.list.calls.mostRecent().args[0]).toBe(
+      new Date('2026-04-01T00:00:00').toISOString(),
+    );
+  });
 
   it('loads the rota and marks who is on call right now', () => {
     setup(['ROLE_DOCTOR'], [entry({ id: 'oc-1', currentlyOnCall: true }), entry({ id: 'oc-2' })]);

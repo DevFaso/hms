@@ -1,5 +1,6 @@
 package com.example.hms.service.pharmacy;
 
+import com.example.hms.service.PatientDose;
 import com.example.hms.enums.PrescriptionStatus;
 import com.example.hms.enums.RoutingType;
 import com.example.hms.exception.BusinessException;
@@ -165,7 +166,7 @@ public class PrescriptionCopyPdfService {
                                         Locale locale) throws IOException {
         pdf.field(label(locale, "pdf.rxcopy.medication"), firstNonBlank(rx.getMedicationDisplayName(),
                 rx.getMedicationName()), 12f);
-        pdf.field(label(locale, "pdf.rxcopy.dosage"), join(rx.getDosage(), rx.getDoseUnit()), 11f);
+        pdf.field(label(locale, "pdf.rxcopy.dosage"), PatientDose.forDocument(rx, join(rx.getDosage(), rx.getDoseUnit())), 11f);
         // QA D1025 class: the route in the reader's language.
         pdf.field(label(locale, "pdf.rxcopy.route"), com.example.hms.service.emar.MedicationRoutes.label(rx.getRoute(), locale), 11f);
         pdf.field(label(locale, "pdf.rxcopy.frequency"), rx.getFrequency(), 11f);

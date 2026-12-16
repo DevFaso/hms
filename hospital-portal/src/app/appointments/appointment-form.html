@@ -23,7 +23,8 @@
               <label for="date">{{ 'APPOINTMENTS.APPOINTMENT_DATE' | translate }} *</label>
               <input
                 id="date"
-                type="date"
+                appDateField
+                [min]="today"
                 [(ngModel)]="form.appointmentDate"
                 (ngModelChange)="checkSlot()"
                 name="appointmentDate"
@@ -35,8 +36,8 @@
             <div class="field">
               <label for="start">{{ 'APPOINTMENTS.START_TIME' | translate }} *</label>
               <input
+                appTimeField
                 id="start"
-                type="time"
                 [(ngModel)]="form.startTime"
                 (ngModelChange)="checkSlot()"
                 name="startTime"
@@ -60,7 +61,7 @@
               <div class="field" data-testid="appt-free-slots">
                 <span class="field-label">{{ 'APPOINTMENTS.FREE_SLOTS' | translate }}</span>
                 @if (freeSlots().length > 0) {
-                  <div class="free-slots">
+                  <div class="free-slots" data-date-guard-region>
                     @for (slot of freeSlots(); track slot) {
                       <button
                         type="button"

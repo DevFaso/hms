@@ -643,6 +643,223 @@ class LaborServiceImplTest {
             });
     }
 
+    /**
+     * QA R101-03: the duration of the second stage, at the limits of the WHO Labour Care Guide: 3 h for a
+     * first birth, 2 h after a previous birth, and the stricter 2 h when parity is not recorded.
+     */
+    @org.junit.jupiter.params.ParameterizedTest(name = "para {0}, {1} min at full dilatation: {2}")
+    @org.junit.jupiter.params.provider.CsvSource(nullValues = "none", value = {
+        "0, 179, none",
+        "0, 180, labor-second-stage-nullipara",
+        "0, 1080, labor-second-stage-nullipara",
+        "1, 119, none",
+        "1, 120, labor-second-stage-multipara",
+        "3, 121, labor-second-stage-multipara",
+        "none, 119, none",
+        "none, 120, labor-second-stage-parity-unknown",
+    })
+    void aSecondStagePastTheWhoLimitRaisesAnUrgentAlert_R101_03(Integer para, int minutesAtFullDilation, String code) {
+        LocalDateTime now = LocalDateTime.now();
+        episode.setPara(para);
+        episode.setActivePhaseStartAt(now.minusMinutes(minutesAtFullDilation).minusHours(6));
+        when(entryRepository.fullDilationFirstObservedAtIn(List.of(episodeId))).thenReturn(now.minusMinutes(minutesAtFullDilation));
+        PartographEntryRequestDTO request = entryRequest();
+        request.setObservationTime(now);
+        request.setCervicalDilationCm(10);
+
+        PartographEntryResponseDTO response = service.addEntry(patientId, episodeId, recorderUserId, request);
+
+        if (code == null) {
+            assertThat(response.getAlerts()).noneMatch(alert -> "LABOR_PROGRESS".equals(alert.getType()));
+            return;
+        }
+        assertThat(response.getAlerts())
+            .filteredOn(alert -> "LABOR_PROGRESS".equals(alert.getType()))
+            .singleElement()
+            .satisfies(alert -> {
+                assertThat(alert.getCode()).isEqualTo(code);
+                assertThat(alert.getSeverity()).isEqualTo("URGENT");
+                assertThat(alert.getMessage()).contains("Deuxième phase du travail prolongée");
+            });
+        // The pipeline of the action-line alert: the documenter is told, and the on-call team.
+        verify(notificationService).created(contains("Alerte obstétricale (progression du travail)"), eq("midwife.nina"), org.mockito.ArgumentMatchers.any());
+        verify(obstetricAlertEscalation, org.mockito.Mockito.atLeastOnce()).raiseAfterCommit(org.mockito.ArgumentMatchers.any());
+    }
+
+    /** QA R101-03: in the second stage the fetal heart is charted without a new examination; the clock still runs. */
+    @Test
+    void anObservationWithNoDilatationStillCountsTheSecondStage_R101_03() {
+        LocalDateTime now = LocalDateTime.now();
+        episode.setPara(2);
+        when(entryRepository.fullDilationFirstObservedAtIn(List.of(episodeId))).thenReturn(now.minusHours(18));
+        PartographEntryRequestDTO request = entryRequest();
+        request.setObservationTime(now);
+
+        PartographEntryResponseDTO response = service.addEntry(patientId, episodeId, recorderUserId, request);
+
+        assertThat(response.getAlerts())
+            .filteredOn(alert -> "labor-second-stage-multipara".equals(alert.getCode()))
+            .singleElement()
+            .satisfies(alert -> assertThat(alert.getMessage()).contains("depuis 18 h").contains("2 h"));
+    }
+
+    /**
+     * QA R101-03 (review of #1671, round 2): once 10 cm is charted the clock runs for every later observation.
+     * A lower reading afterwards (an oedematous lip, another examiner) neither resets nor silences it.
+     */
+    @Test
+    void aLowerReadingAfterFullDilatationDoesNotStopTheSecondStageClock_R101_03() {
+        LocalDateTime now = LocalDateTime.now();
+        episode.setPara(1);
+        when(entryRepository.fullDilationFirstObservedAtIn(List.of(episodeId))).thenReturn(now.minusHours(3));
+        PartographEntryRequestDTO request = entryRequest();
+        request.setObservationTime(now);
+        request.setCervicalDilationCm(9);
+
+        PartographEntryResponseDTO response = service.addEntry(patientId, episodeId, recorderUserId, request);
+
+        assertThat(response.getAlerts())
+            .filteredOn(alert -> "labor-second-stage-multipara".equals(alert.getCode()))
+            .singleElement()
+            .satisfies(alert -> assertThat(alert.getMessage()).contains("depuis 3 h"));
+    }
+
+    /** QA R101-03: the entry that first records 10 cm starts the clock; it raises nothing itself. */
+    @Test
+    void theFirstObservationOfFullDilatationStartsTheSecondStage_R101_03() {
+        episode.setPara(1);
+        episode.setActivePhaseStartAt(LocalDateTime.now().minusHours(6));
+        PartographEntryRequestDTO request = entryRequest();
+        request.setCervicalDilationCm(10);
+
+        PartographEntryResponseDTO response = service.addEntry(patientId, episodeId, recorderUserId, request);
+
+        assertThat(response.getAlerts()).noneMatch(alert -> "LABOR_PROGRESS".equals(alert.getType()));
+    }
+
+    /** QA R101-03: the list reads the sentence back from the rows, counting from the first 10 cm. */
+    @Test
+    void theChartReadsTheSecondStageSentenceBackFromTheRows_R101_03() {
+        LocalDateTime start = LocalDateTime.now().minusHours(5);
+        LaborPartographEntry first = LaborPartographEntry.builder().episode(episode).observationTime(start)
+            .cervicalDilationCm(10).build();
+        LaborPartographEntry later = LaborPartographEntry.builder().episode(episode).observationTime(start.plusHours(4))
+            .fetalHeartRateBpm(140).build();
+        later.addAlert(com.example.hms.enums.LaborAlertType.LABOR_PROGRESS, com.example.hms.enums.LaborAlertSeverity.URGENT, "labor-second-stage-nullipara",
+            "stored", "cervicalDilationCm");
+        LaborMapper reader = new LaborMapper(new com.example.hms.service.i18n.NotificationLocalizer(
+            com.example.hms.i18n.TestMessageSources.bundles()));
+
+        assertThat(readIn(java.util.Locale.FRENCH, () -> reader.toEntryResponse(later, null, start).getAlerts()))
+            .singleElement().satisfies(sentence -> assertThat(sentence)
+                .contains("dilatation complète depuis 4 h").contains("limite de l’OMS de 3 h"));
+        assertThat(readIn(java.util.Locale.ENGLISH, () -> reader.toEntryResponse(later, null, start).getAlerts()))
+            .singleElement().satisfies(sentence -> assertThat(sentence)
+                .contains("full dilatation for 4 h").contains("WHO limit of 3 h for a first birth"));
+        // The chart list counts from the first 10 cm of the rows it reads.
+        when(entryRepository.findByEpisode_IdOrderByObservationTimeAsc(episodeId)).thenReturn(List.of(first, later));
+        assertThat(service.getEntries(patientId, episodeId, hospitalId)).hasSize(2);
+    }
+
+    /**
+     * QA R101-03 (review of #1671): a labour handed over at 10 cm keeps its clock. The receiving team's first
+     * observation is judged from the 10 cm the referring hospital charted, not from her arrival.
+     */
+    @Test
+    void aLabourHandedOverAtFullDilatationKeepsItsSecondStageClock_R101_03() {
+        LocalDateTime now = LocalDateTime.now();
+        LaborEpisode handed = continuedFromAnotherHospital(now.minusMinutes(30));
+        episode.setPara(2);
+        when(entryRepository.fullDilationFirstObservedAtIn(List.of(episodeId, handed.getId())))
+            .thenReturn(now.minusHours(3));
+        PartographEntryRequestDTO request = entryRequest();
+        request.setObservationTime(now);
+
+        PartographEntryResponseDTO response = service.addEntry(patientId, episodeId, recorderUserId, request);
+
+        assertThat(response.getAlerts())
+            .filteredOn(alert -> "labor-second-stage-multipara".equals(alert.getCode()))
+            .singleElement()
+            .satisfies(alert -> assertThat(alert.getMessage()).contains("depuis 3 h"));
+    }
+
+    /** QA R101-03 (review of #1671): the receiving hospital's chart counts from the same start. */
+    @Test
+    void theReceivingHospitalsChartCountsFromTheFullDilatationChartedBeforeTheTransfer_R101_03() {
+        LocalDateTime now = LocalDateTime.now();
+        LaborEpisode handed = continuedFromAnotherHospital(now.minusMinutes(30));
+        LaborPartographEntry atArrival = LaborPartographEntry.builder().episode(episode).observationTime(now)
+            .fetalHeartRateBpm(140).build();
+        atArrival.addAlert(com.example.hms.enums.LaborAlertType.LABOR_PROGRESS, com.example.hms.enums.LaborAlertSeverity.URGENT,
+            "labor-second-stage-multipara", "stored", "cervicalDilationCm");
+        when(entryRepository.findByEpisode_IdOrderByObservationTimeAsc(episodeId)).thenReturn(List.of(atArrival));
+        when(entryRepository.fullDilationFirstObservedAtIn(List.of(episodeId, handed.getId())))
+            .thenReturn(now.minusHours(3));
+        // The reader that re-renders a stored sentence from the row, as the running service's does.
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "laborMapper",
+            new LaborMapper(new com.example.hms.service.i18n.NotificationLocalizer(
+                com.example.hms.i18n.TestMessageSources.bundles())));
+
+        assertThat(readIn(java.util.Locale.FRENCH,
+            () -> service.getEntries(patientId, episodeId, hospitalId).get(0).getAlerts()))
+            .singleElement().satisfies(sentence -> assertThat(sentence).contains("dilatation complète depuis 3 h"));
+    }
+
+    /**
+     * QA R101-03 (review of #1671): 10 cm charted late. The observation that followed it was charted first and
+     * judged with no start: it is judged again, raises the alert and calls the team.
+     */
+    @Test
+    void fullDilatationChartedLateRaisesTheAlertOnTheLatestObservation_R101_03() {
+        LocalDateTime start = LocalDateTime.now().minusHours(3);
+        episode.setPara(1);
+        LaborPartographEntry latest = LaborPartographEntry.builder().episode(episode)
+            .observationTime(start.plusMinutes(135)).fetalHeartRateBpm(140).build();
+        latest.setId(UUID.randomUUID());
+        when(entryRepository.findFirstByEpisode_IdOrderByObservationTimeDesc(episodeId)).thenReturn(Optional.of(latest));
+        PartographEntryRequestDTO request = entryRequest();
+        request.setObservationTime(start);
+        request.setCervicalDilationCm(10);
+        request.setLateEntry(true);
+
+        PartographEntryResponseDTO response = service.addEntry(patientId, episodeId, recorderUserId, request);
+
+        // The entry that starts the clock raises nothing itself; the latest observation now carries the alert.
+        assertThat(response.getAlerts()).noneMatch(alert -> "LABOR_PROGRESS".equals(alert.getType()));
+        assertThat(latest.getAlerts()).singleElement().satisfies(alert -> {
+            assertThat(alert.getCode()).isEqualTo("labor-second-stage-multipara");
+            assertThat(alert.getSeverity()).isEqualTo(com.example.hms.enums.LaborAlertSeverity.URGENT);
+        });
+        // The row is managed: no second save, no second charting of its vital signs.
+        verify(entryRepository, never()).save(latest);
+        verify(obstetricAlertEscalation).raiseAfterCommit(org.mockito.ArgumentMatchers.argThat(a ->
+            latest.getId().equals(a.sourceId())));
+    }
+
+    /** QA R101-03 (review of #1671): an observation that already carries the alert is not escalated again. */
+    @Test
+    void anEarlierStartDoesNotRaiseTheSecondStageAlertTwice_R101_03() {
+        LocalDateTime start = LocalDateTime.now().minusHours(4);
+        episode.setPara(1);
+        LaborPartographEntry latest = LaborPartographEntry.builder().episode(episode)
+            .observationTime(start.plusMinutes(200)).fetalHeartRateBpm(140).build();
+        latest.setId(UUID.randomUUID());
+        latest.addAlert(com.example.hms.enums.LaborAlertType.LABOR_PROGRESS, com.example.hms.enums.LaborAlertSeverity.URGENT,
+            "labor-second-stage-multipara", "stored", "cervicalDilationCm");
+        when(entryRepository.findFirstByEpisode_IdOrderByObservationTimeDesc(episodeId)).thenReturn(Optional.of(latest));
+        when(entryRepository.fullDilationFirstObservedAtIn(List.of(episodeId))).thenReturn(start.plusMinutes(30));
+        PartographEntryRequestDTO request = entryRequest();
+        request.setObservationTime(start);
+        request.setCervicalDilationCm(10);
+        request.setLateEntry(true);
+
+        service.addEntry(patientId, episodeId, recorderUserId, request);
+
+        assertThat(latest.getAlerts()).hasSize(1);
+        verify(entryRepository, never()).save(latest);
+        verify(obstetricAlertEscalation, never()).raiseAfterCommit(org.mockito.ArgumentMatchers.any());
+    }
+
     @Test
     void theStoredSentenceCarriesTheLagInHours_R97_33() {
         // 8 cm seven hours into the active phase: the alert line passed 8 cm at four hours, so 3 h behind.

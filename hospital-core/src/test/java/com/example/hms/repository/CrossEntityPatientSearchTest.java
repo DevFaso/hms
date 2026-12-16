@@ -22,6 +22,7 @@ import com.example.hms.payload.dto.AppointmentFilterDTO;
 import com.example.hms.security.context.HospitalContext;
 import com.example.hms.security.context.HospitalContextHolder;
 import com.example.hms.security.index.PatientIndexReads;
+import com.example.hms.security.index.RegistrationMrnIndex;
 import com.example.hms.security.index.UserIndexFixture;
 import com.example.hms.security.index.UserIndexFixture.State;
 import com.example.hms.specification.AppointmentSpecification;
@@ -30,6 +31,7 @@ import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -475,6 +477,128 @@ class CrossEntityPatientSearchTest {
 
     @ParameterizedTest
     @EnumSource(State.class)
+    @DisplayName("QA R101-01: the invoice list finds a patient's name whatever its accents and letter case")
+    void invoiceListIgnoresAccents(State state) {
+        given(state);
+
+        assertThat(invoiceSearch(here, "kabore")).containsExactly(awaInvoice);
+        assertThat(invoiceSearch(here, "KABORE")).containsExactly(awaInvoice);
+        assertThat(invoiceSearch(here, "Ouedraogo")).containsExactly(salifInvoice);
+        assertThat(invoiceSearch(here, "salif ouedraogo")).containsExactly(salifInvoice);
+        if (!throughTheIndexes(state)) {
+            assertThat(invoiceSearch(here, "edraog")).as("a piece of the name, its accent left out")
+                .containsExactly(salifInvoice);
+        }
+    }
+
+    /** The invoice search as the service runs it: {@code query} with its wildcards removed (QA D203), the typed text beside it. */
+    private List<UUID> invoiceSearchAsTyped(Hospital hospital, String typed) {
+        String stripped = typed.trim().toLowerCase(java.util.Locale.ROOT).replace("%", "").replace("_", "");
+        Page<BillingInvoice> page = invoices.findAllWithFilters(null, hospital.getId(), null, null, null,
+            stripped.isEmpty() ? null : "%" + stripped + "%", typed, null, null, FIRST_PAGE);
+        assertThat(page.getTotalElements()).as("the count query agrees").isEqualTo(page.getContent().size());
+        return page.getContent().stream().map(BillingInvoice::getId).toList();
+    }
+
+    @ParameterizedTest
+    @EnumSource(State.class)
+    @DisplayName("review of #1675: the invoice list matches a name as typed: its spaces kept, a typed _ a letter")
+    void invoiceListMatchesTheNameAsTyped(State state) {
+        given(state);
+        UUID spaced = fixture.patient(here, "Ana", null, "Van  Fictif", "+22670000101", "ana@exemple.test");
+        UUID underscored = fixture.patient(here, "Bintou", null, "Ki_Fictif", "+22670000102", "bintou@exemple.test");
+        UUID[] rows = new UUID[2];
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            rows[0] = invoice(here, spaced);
+            rows[1] = invoice(here, underscored);
+        });
+
+        assertThat(invoiceSearchAsTyped(here, "_")).as("a typed _ alone never lists every invoice")
+            .doesNotContain(awaInvoice, salifInvoice, rows[0]);
+        if (throughTheIndexes(state)) {
+            return; // the indexes read whole words of the name: a space or a _ inside one is not searched
+        }
+        assertThat(invoiceSearchAsTyped(here, "Van  Fictif")).as("two spaces, as stored").containsExactly(rows[0]);
+        assertThat(invoiceSearchAsTyped(here, "ki_f")).as("a typed _ is a letter").containsExactly(rows[1]);
+        assertThat(invoiceSearchAsTyped(here, "_")).as("a typed _ alone still filters").containsExactly(rows[1]);
+        assertThat(invoiceSearchAsTyped(here, "kabore")).containsExactly(awaInvoice);
+    }
+
+    @ParameterizedTest
+    @EnumSource(State.class)
+    @DisplayName("review of #1675: a blank staff name is no filter, as no name is")
+    void aBlankStaffNameIsNoFilter(State state) {
+        given(state);
+        List<UUID> unfiltered = staffIds(null);
+        assertThat(unfiltered).isNotEmpty();
+        assertThat(staffIds("")).containsExactlyElementsOf(unfiltered);
+        assertThat(staffIds("   ")).containsExactlyElementsOf(unfiltered);
+    }
+
+    private List<UUID> staffIds(String name) {
+        return users.searchUsers(name, null, null, null, false, false, false, false,
+            UserRepository.DIRECTORY_UNSCOPED, FIRST_PAGE).getContent().stream().map(User::getId).toList();
+    }
+
+    /**
+     * Whether the database reads a stored text in composed form ({@code nfc}): PostgreSQL does
+     * ({@code normalize(…, NFC)}); H2 has no such function, so a name stored decomposed stays so there.
+     */
+    protected boolean readsStoredTextComposed() {
+        return false;
+    }
+
+    @Test
+    @DisplayName("review of #1675: a patient name and a staff name stored decomposed are found by their composed spelling")
+    void namesStoredDecomposedAreFound() {
+        org.junit.jupiter.api.Assumptions.assumeTrue(readsStoredTextComposed(), "PostgreSQL only");
+        given(State.NO_KEY);
+        String decomposed = "Me\u0301dard";
+        UUID patient = fixture.patient(here, decomposed, null, "Fictif", "+22670000103", "medard@exemple.test");
+        UUID[] row = new UUID[1];
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            row[0] = invoice(here, patient);
+            save("\"security\".users", account(decomposed, "Fictive"));
+        });
+        for (String typed : List.of("medard", "Médard", decomposed, "medard fictif")) {
+            assertThat(invoiceSearchAsTyped(here, typed)).as("the invoice list: %s", typed).containsExactly(row[0]);
+            assertThat(users.searchUsers(typed.split(" ")[0], null, null, null, false, false, false, false,
+                UserRepository.DIRECTORY_UNSCOPED, FIRST_PAGE).getContent())
+                .as("the staff directory: %s", typed).extracting(User::getLastName).containsExactly("Fictive");
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(State.class)
+    @DisplayName("QA R101-01: the staff directory finds a first or last name whatever its accents and letter case")
+    void staffDirectoryIgnoresAccents(State state) {
+        given(state);
+        new TransactionTemplate(transactionManager).executeWithoutResult(status ->
+            save("\"security\".users", account("Éléonore", "Fictive")));
+
+        for (String typed : List.of("eleonore", "ELEONORE", "Éléonore")) {
+            assertThat(users.searchUsers(typed, null, null, null, false, false, false, false,
+                UserRepository.DIRECTORY_UNSCOPED, FIRST_PAGE).getContent())
+                .as(typed).extracting(User::getFirstName).containsExactly("Éléonore");
+        }
+
+        for (String typed : List.of("compaore", "COMPAORE", "Compaoré")) {
+            assertThat(users.searchUsers(typed, null, null, null, false, false, false, false,
+                UserRepository.DIRECTORY_UNSCOPED, FIRST_PAGE).getContent())
+                .as(typed).extracting(User::getLastName).containsExactly("Compaoré");
+        }
+        if (!throughTheIndexes(state)) {
+            assertThat(users.searchUsers("mpaor", null, null, null, false, false, false, false,
+                UserRepository.DIRECTORY_UNSCOPED, FIRST_PAGE).getContent())
+                .as("a piece of the name").extracting(User::getLastName).containsExactly("Compaoré");
+            assertThat(users.searchUsers("comp%", null, null, null, false, false, false, false,
+                UserRepository.DIRECTORY_UNSCOPED, FIRST_PAGE).getContent())
+                .as("a typed % is a letter, not a wildcard").isEmpty();
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(State.class)
     @DisplayName("invoices by the patient's e-mail address")
     void invoicesByEmail(State state) {
         given(state);
@@ -603,6 +727,73 @@ class CrossEntityPatientSearchTest {
             assertThat(found).isEmpty();
         } else {
             assertThat(found).containsExactly(awaRx);
+        }
+    }
+
+    // ── The record number (MRN), in every list ───────────────────────────
+
+    private List<UUID> appointmentSearchByRecordNumber(Hospital hospital, String typed) {
+        AppointmentFilterDTO filter = AppointmentFilterDTO.builder().search(typed).hospitalId(hospital.getId()).build();
+        return appointments.findAll(AppointmentSpecification.withFilter(filter,
+                RegistrationMrnIndex.candidates(hospital.getId(), typed)), FIRST_PAGE)
+            .getContent().stream().map(Appointment::getId).toList();
+    }
+
+    @ParameterizedTest
+    @EnumSource(State.class)
+    @DisplayName("the record number finds the patient's appointments, invoices and queue rows, encrypted or not")
+    void recordNumberFindsThePatientsRows(State state) {
+        given(state);
+        String mrn = fixture.mrn(salif, here);
+        if (state == State.ENCRYPTED) {
+            assertThat(fixture.storedMrn(salif, here)).as("stored encrypted").startsWith("gcm").doesNotContain(mrn);
+        } else {
+            assertThat(fixture.storedMrn(salif, here)).isEqualTo(mrn);
+        }
+
+        // The two lookups by record number: the number as it is written, at any hospital.
+        assertThat(appointmentIds(appointments.findByPatientMrn(mrn))).containsExactly(salifAppointment);
+        assertThat(appointmentIds(appointments.findByPatientMrnAndHospitalId(mrn, here.getId())))
+            .containsExactly(salifAppointment);
+        assertThat(appointmentIds(appointments.findByPatientMrnAndHospitalId(mrn, elsewhere.getId()))).isEmpty();
+        assertThat(appointmentIds(appointments.findByPatientMrn(fixture.mrn(awa, here))))
+            .as("every appointment of the patient, at any hospital")
+            .containsExactlyInAnyOrder(awaAppointmentHere, awaAppointmentElsewhere);
+        assertThat(appointments.findByPatientMrn(mrn.toLowerCase())).as("in another letter case: not the number").isEmpty();
+        assertThat(appointments.findByPatientMrn("NO-SUCH-NUMBER")).isEmpty();
+        assertThat(appointments.findByPatientMrn(null)).isEmpty();
+
+        // The search boxes: the whole number, in any letter case, at the row's own hospital.
+        assertThat(appointmentSearchByRecordNumber(here, mrn)).containsExactly(salifAppointment);
+        assertThat(appointmentSearchByRecordNumber(here, " " + mrn.toLowerCase() + " ")).containsExactly(salifAppointment);
+        assertThat(appointmentSearchByRecordNumber(elsewhere, mrn)).isEmpty();
+        assertThat(invoiceSearch(here, mrn)).containsExactly(salifInvoice);
+        assertThat(invoiceSearch(null, mrn)).as("every hospital").containsExactly(salifInvoice);
+        assertThat(invoiceSearch(elsewhere, mrn)).isEmpty();
+        assertThat(rxIds(prescriptions.searchWorkQueue(here.getId(), QUEUE, pattern(mrn), FIRST_PAGE)))
+            .containsExactly(salifRx);
+        assertThat(rxIds(prescriptions.searchWorkQueue(elsewhere.getId(), QUEUE, pattern(mrn), FIRST_PAGE))).isEmpty();
+    }
+
+    @ParameterizedTest
+    @EnumSource(State.class)
+    @DisplayName("a part of a record number finds the rows while the column can be compared, and nothing once it is encrypted")
+    void partOfARecordNumberByState(State state) {
+        given(state);
+        String mrn = fixture.mrn(salif, here);
+        String part = mrn.substring(1);
+
+        List<UUID> appointmentsFound = appointmentSearchByRecordNumber(here, part);
+        List<UUID> invoicesFound = invoiceSearch(here, part);
+        List<UUID> queueFound = rxIds(prescriptions.searchWorkQueue(here.getId(), QUEUE, pattern(part), FIRST_PAGE));
+        if (state == State.ENCRYPTED) {
+            assertThat(appointmentsFound).isEmpty();
+            assertThat(invoicesFound).isEmpty();
+            assertThat(queueFound).isEmpty();
+        } else {
+            assertThat(appointmentsFound).containsExactly(salifAppointment);
+            assertThat(invoicesFound).containsExactly(salifInvoice);
+            assertThat(queueFound).containsExactly(salifRx);
         }
     }
 

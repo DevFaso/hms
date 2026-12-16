@@ -79,10 +79,13 @@ import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { SensitivitySelectComponent } from '../shared/sensitivity/sensitivity-select';
 import { SensitivityCategory, SensitivityTag } from '../shared/sensitivity/sensitivity-category';
 import { PatientSafetyHeaderComponent } from '../shared/patient-safety-header/patient-safety-header.component';
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
+import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
 @Component({
   selector: 'app-encounters',
   standalone: true,
   imports: [
+    DateFieldDirective,
     PatientSafetyHeaderComponent,
     SensitivitySelectComponent,
     NoteAddendaComponent,
@@ -181,7 +184,7 @@ export class EncountersComponent implements OnInit {
   onUnseenVisitClosed(): void {
     this.closeUnseenEncounter.set(null);
     this.closeDetail();
-    this.loadEncounters();
+    this.reloadEncountersAfterChange();
   }
   /** Non-null when the user is locked to a single hospital (all non-admin staff) */
   lockedHospitalId: string | null = null;
@@ -754,7 +757,7 @@ export class EncountersComponent implements OnInit {
           ),
         );
         this.closeModal();
-        this.loadEncounters();
+        this.reloadEncountersAfterChange();
         this.saving.set(false);
       },
       error: (err) => {
@@ -782,7 +785,7 @@ export class EncountersComponent implements OnInit {
       next: () => {
         this.toast.success(this.translate.instant('ENCOUNTERS.DELETED'));
         this.cancelDelete();
-        this.loadEncounters();
+        this.reloadEncountersAfterChange();
         this.deleting.set(false);
       },
       error: (err: unknown) => {
@@ -803,7 +806,18 @@ export class EncountersComponent implements OnInit {
     this.loadEncounters();
   }
 
+  /**
+   * r101 follow-up (date-guarded loaders): a read the reader asks for (Refresh, Retry, a filter, a
+   * tab, a page) never happens while a date field on screen shows a day the field refuses: it
+   * would read with the last accepted one. A re-read after a change (a save, a delete) stays
+   * unchecked and re-reads what was already loaded.
+   */
   loadEncounters(): void {
+    if (refuseInvalidDates(this.hostEl.nativeElement)) return;
+    this.reloadEncountersAfterChange();
+  }
+
+  reloadEncountersAfterChange(): void {
     // Opening the page, Refresh and Retry also re-ask for the write capabilities after a failed load.
     this.capabilities.refresh();
     const request = ++this.listRequest;
@@ -1331,7 +1345,7 @@ export class EncountersComponent implements OnInit {
         this.toast.success(this.translate.instant('ENCOUNTERS.STARTED'));
         this.transitioning.set(false);
         this.selectedEncounter.set(updated);
-        this.loadEncounters();
+        this.reloadEncountersAfterChange();
       },
       error: (err: unknown) => {
         this.toast.error(
@@ -1354,7 +1368,7 @@ export class EncountersComponent implements OnInit {
   onCheckoutCompleted(): void {
     const enc = this.checkoutEncounter();
     this.checkoutEncounter.set(null);
-    this.loadEncounters();
+    this.reloadEncountersAfterChange();
     if (enc) {
       this.encounterService.getById(enc.id).subscribe({
         next: (updated) => this.selectedEncounter.set(updated),
@@ -1404,7 +1418,7 @@ export class EncountersComponent implements OnInit {
         this.toast.success(this.translate.instant('ENCOUNTERS.EXAM_COMPLETED'));
         this.transitioning.set(false);
         this.selectedEncounter.set(updated);
-        this.loadEncounters();
+        this.reloadEncountersAfterChange();
       },
       error: (err: unknown) => {
         this.toast.error(
@@ -1423,7 +1437,7 @@ export class EncountersComponent implements OnInit {
         this.toast.success(this.translate.instant('ENCOUNTERS.MARKED_READY_FOR_DISCHARGE'));
         this.transitioning.set(false);
         this.selectedEncounter.set(updated);
-        this.loadEncounters();
+        this.reloadEncountersAfterChange();
       },
       error: (err: unknown) => {
         this.toast.error(

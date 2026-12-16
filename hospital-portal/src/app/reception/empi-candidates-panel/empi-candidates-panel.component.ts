@@ -23,6 +23,7 @@ import { MeasurePipe } from '../../shared/pipes/measure.pipe';
 import { refuseFields } from '../../shared/forms/invalid-fields';
 import { refusalReason } from '../../shared/refusal-reason';
 
+import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 interface CandidateFormState {
   firstName: string;
   lastName: string;
@@ -61,7 +62,7 @@ const EMPI_FIELD_IDS = ['empi-first', 'empi-last', 'empi-dob', 'empi-sex', 'empi
 @Component({
   selector: 'app-empi-candidates-panel',
   standalone: true,
-  imports: [MeasurePipe, CommonModule, FormsModule, TranslateModule],
+  imports: [DateFieldDirective, MeasurePipe, CommonModule, FormsModule, TranslateModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './empi-candidates-panel.component.html',
   styleUrl: './empi-candidates-panel.component.scss',

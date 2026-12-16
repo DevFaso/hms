@@ -6,7 +6,18 @@ import { environment } from '../../environments/environment';
 import { AuthService, LoginUserProfile } from './auth.service';
 import { RoleContextService } from '../core/role-context.service';
 import { SessionScopeService } from '../core/session-scope.service';
-import { markSsoTab, ssoTabState } from '../core/browser-storage';
+import {
+  markSsoSignInAgain,
+  markSsoTab,
+  ssoSignInAgain,
+  ssoTabState,
+} from '../core/browser-storage';
+
+/**
+ * A refusal this soon after the tab came back from the sign-in the server asked
+ * for is that new sign-in's own refusal, not a later event.
+ */
+const SIGN_IN_AGAIN_SETTLE_MS = 60_000;
 
 /**
  * KC-2b — Keycloak / OIDC Authorization Code + PKCE driver for the portal.
@@ -57,6 +68,9 @@ export class OidcAuthService {
    * the server whether it may open.
    */
   readonly reauthenticated = signal(false);
+
+  /** The tab is on its way to the provider ({@link signInAgain}); every further refusal is the same one. */
+  private leavingForProvider = false;
 
   /** True when the SSO feature flag is on. */
   isEnabled(): boolean {
@@ -137,6 +151,8 @@ export class OidcAuthService {
         return;
       }
       this.reauthenticated.set(sso === 'unlocking');
+      // Back from the sign-in the server asked for: a refusal from now on is this sign-in's.
+      if (ssoSignInAgain() === 'sent') markSsoSignInAgain(`back:${Date.now()}`);
       this.hydrateLegacyAuthFromOidc();
       this.oauth.setupAutomaticSilentRefresh();
       this.authenticated.set(true);
@@ -164,6 +180,49 @@ export class OidcAuthService {
     if (!this.isEnabled()) return;
     markSsoTab('unlocking');
     this.oauth.initCodeFlow('', { prompt: 'login' });
+  }
+
+  /**
+   * The server refused this tab's provider token until its holder signs in
+   * again there (session-lifetime.ts, requiresProviderSignIn): the token has no
+   * second factor a role requires, or its sign-in predates a force-logout-all.
+   * A plain sign-in would be answered by the provider's own session with the
+   * same token, so the tab's session is ended and the holder is sent to
+   * authenticate again (`prompt=login`, `max_age=0`): the provider runs its
+   * forms, the second factor included, and stamps a new sign-in time.
+   *
+   * Once only: when the token of that new sign-in is refused as well (the
+   * provider does not ask this account for a second factor), the provider
+   * session is ended too and the sign-in page says why, instead of a loop.
+   *
+   * @returns whether the tab is leaving for the provider (the caller stops there)
+   */
+  signInAgain(): boolean {
+    if (!this.isBrowser || !this.isEnabled()) return false;
+    if (this.leavingForProvider) return true;
+    if (!ssoTabState()) return false;
+    const refusedAgain = this.cameBackJustNow();
+    this.leavingForProvider = true;
+    // Ends the server-side and local session; the marks are written after it clears them.
+    this.auth.logout();
+    this.authenticated.set(false);
+    if (refusedAgain) {
+      markSsoSignInAgain('refused');
+      this.oauth.logOut();
+    } else {
+      markSsoSignInAgain('sent');
+      this.oauth.initCodeFlow('', { prompt: 'login', max_age: '0' });
+    }
+    return true;
+  }
+
+  /** The tab is at, or came back moments ago from, the sign-in {@link signInAgain} asked for. */
+  private cameBackJustNow(): boolean {
+    const state = ssoSignInAgain();
+    if (state === 'sent') return true;
+    if (!state?.startsWith('back:')) return false;
+    const elapsed = Date.now() - Number(state.slice('back:'.length));
+    return elapsed >= 0 && elapsed < SIGN_IN_AGAIN_SETTLE_MS;
   }
 
   /** Kick off Authorization Code + PKCE — browser navigates to Keycloak. */

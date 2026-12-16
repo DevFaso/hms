@@ -27,11 +27,12 @@
   <!-- Secondary Filters -->
   <div class="wl-filters">
     <input
-      type="date"
+      appDateField
       class="wl-filter-date"
+      [emptyDefault]="today"
       [attr.aria-label]="'DASHBOARD.FILTER_BY_DATE' | translate"
-      [value]="dateFilter()"
-      (change)="setDateFilter($any($event.target).value)"
+      [ngModel]="dateFilter()"
+      (ngModelChange)="setDateFilter($event)"
     />
     <select
       class="wl-filter-select"

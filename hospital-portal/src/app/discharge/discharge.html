@@ -270,15 +270,21 @@
           </button>
         </div>
         @if (summaryFilter() === 'range') {
-          <div class="range-picker">
+          <!-- QA R101-12: « Appliquer » waits for dates the fields accept, and the period always
+               has both ends (a field left empty takes its default back). -->
+          <div class="range-picker" data-date-guard-region>
             <input
-              type="date"
+              appDateField
+              [emptyDefault]="defaultRangeStart"
+              [attr.max]="rangeEnd || null"
               [(ngModel)]="rangeStart"
               [attr.aria-label]="'DISCHARGE.START_DATE' | translate"
             />
             <span>—</span>
             <input
-              type="date"
+              data-range-bound
+              appDateField
+              [emptyDefault]="defaultRangeEnd"
               [(ngModel)]="rangeEnd"
               [attr.min]="rangeStart || null"
               [attr.aria-label]="'DISCHARGE.END_DATE' | translate"
@@ -433,6 +439,7 @@
           class="modal-close"
           (click)="closeDecision()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -479,7 +486,7 @@
         </div>
       </div>
       <div class="modal-actions">
-        <button class="btn-secondary" (click)="closeDecision()">
+        <button class="btn-secondary" (click)="closeDecision()" data-date-guard="allow">
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button
@@ -522,6 +529,7 @@
           class="modal-close"
           (click)="closeCancel()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -543,7 +551,7 @@
         </div>
       </div>
       <div class="modal-actions">
-        <button class="btn-secondary" (click)="closeCancel()">
+        <button class="btn-secondary" (click)="closeCancel()" data-date-guard="allow">
           {{ 'COMMON.BACK' | translate }}
         </button>
         <button
@@ -585,6 +593,7 @@
           class="modal-close"
           (click)="closeRequest()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -612,7 +621,7 @@
         </div>
       </div>
       <div class="modal-actions">
-        <button class="btn-secondary" (click)="closeRequest()">
+        <button class="btn-secondary" (click)="closeRequest()" data-date-guard="allow">
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button
@@ -657,6 +666,7 @@
           class="modal-close"
           (click)="closeSummaryModal()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -695,7 +705,12 @@
         <div class="form-row">
           <div class="field">
             <label for="summary-date">{{ 'DISCHARGE.DISCHARGE_DATE' | translate }} *</label>
-            <input required id="summary-date" type="date" [(ngModel)]="summaryForm.dischargeDate" />
+            <input
+              required
+              id="summary-date"
+              appDateField
+              [(ngModel)]="summaryForm.dischargeDate"
+            />
           </div>
           <div class="field">
             <label for="summary-disposition">{{ 'DISCHARGE.DISPOSITION' | translate }} *</label>
@@ -778,27 +793,35 @@
 
         <div class="section-heading">
           {{ 'DISCHARGE.MEDICATIONS' | translate }}
-          <button type="button" class="btn-add-row" (click)="addMedication()">
+          <button
+            type="button"
+            class="btn-add-row"
+            (click)="addMedication()"
+            data-date-guard="allow"
+          >
             <span class="material-symbols-outlined" aria-hidden="true">add</span>
             {{ 'DISCHARGE.ADD_MEDICATION' | translate }}
           </button>
         </div>
         <div class="dynamic-rows">
           @for (m of summaryForm.medicationReconciliation; track $index) {
-            <div class="dynamic-row">
+            <div class="dynamic-row" data-date-guard-region>
               <input
                 type="text"
                 [placeholder]="'DISCHARGE.MED_NAME' | translate"
+                [attr.aria-label]="'DISCHARGE.MED_NAME' | translate"
                 [(ngModel)]="m.medicationName"
               />
               <input
                 type="text"
                 [placeholder]="'DISCHARGE.MED_DOSAGE' | translate"
+                [attr.aria-label]="'DISCHARGE.MED_DOSAGE' | translate"
                 [(ngModel)]="m.dosage"
               />
               <input
                 type="text"
                 [placeholder]="'DISCHARGE.MED_FREQUENCY' | translate"
+                [attr.aria-label]="'DISCHARGE.MED_FREQUENCY' | translate"
                 [(ngModel)]="m.frequency"
               />
               <select
@@ -827,14 +850,19 @@
 
         <div class="section-heading">
           {{ 'DISCHARGE.PENDING_TESTS' | translate }}
-          <button type="button" class="btn-add-row" (click)="addPendingTest()">
+          <button
+            type="button"
+            class="btn-add-row"
+            (click)="addPendingTest()"
+            data-date-guard="allow"
+          >
             <span class="material-symbols-outlined" aria-hidden="true">add</span>
             {{ 'DISCHARGE.ADD_PENDING_TEST' | translate }}
           </button>
         </div>
         <div class="dynamic-rows">
           @for (t of summaryForm.pendingTestResults; track $index) {
-            <div class="dynamic-row">
+            <div class="dynamic-row" data-date-guard-region>
               <select
                 [(ngModel)]="t.testType"
                 [attr.aria-label]="'DISCHARGE.TEST_TYPE' | translate"
@@ -849,10 +877,11 @@
               <input
                 type="text"
                 [placeholder]="'DISCHARGE.TEST_NAME' | translate"
+                [attr.aria-label]="'DISCHARGE.TEST_NAME' | translate"
                 [(ngModel)]="t.testName"
               />
               <input
-                type="date"
+                appDateField
                 [(ngModel)]="t.expectedResultDate"
                 [attr.aria-label]="'DISCHARGE.EXPECTED_DATE' | translate"
               />
@@ -881,7 +910,7 @@
         </div>
         <div class="dynamic-rows">
           @for (f of summaryForm.followUpAppointments; track $index) {
-            <div class="dynamic-row">
+            <div class="dynamic-row" data-date-guard-region>
               @if (isSystemFollowUpType(f.appointmentType)) {
                 <input
                   type="text"
@@ -895,22 +924,25 @@
                 <input
                   type="text"
                   [placeholder]="'DISCHARGE.FOLLOW_UP_TYPE' | translate"
+                  [attr.aria-label]="'DISCHARGE.FOLLOW_UP_TYPE' | translate"
                   [(ngModel)]="f.appointmentType"
                 />
               }
               <input
                 type="text"
                 [placeholder]="'DISCHARGE.PROVIDER' | translate"
+                [attr.aria-label]="'DISCHARGE.PROVIDER' | translate"
                 [(ngModel)]="f.providerName"
               />
               <input
-                type="date"
+                appDateField
                 [(ngModel)]="f.appointmentDate"
                 [attr.aria-label]="'DISCHARGE.FOLLOW_UP_DATE' | translate"
               />
               <input
                 type="text"
                 [placeholder]="'DISCHARGE.LOCATION' | translate"
+                [attr.aria-label]="'DISCHARGE.LOCATION' | translate"
                 [(ngModel)]="f.location"
               />
               <button
@@ -935,7 +967,7 @@
         </div>
       </div>
       <div class="modal-actions">
-        <button class="btn-secondary" (click)="closeSummaryModal()">
+        <button class="btn-secondary" (click)="closeSummaryModal()" data-date-guard="allow">
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button
@@ -973,6 +1005,7 @@
           class="modal-close"
           (click)="closeView()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -1074,7 +1107,7 @@
         }
       </div>
       <div class="modal-actions">
-        <button class="btn-secondary" (click)="closeView()">
+        <button class="btn-secondary" (click)="closeView()" data-date-guard="allow">
           {{ 'COMMON.CLOSE' | translate }}
         </button>
       </div>
@@ -1106,6 +1139,7 @@
           class="modal-close"
           (click)="closeFinalize()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -1124,7 +1158,7 @@
         </div>
       </div>
       <div class="modal-actions">
-        <button class="btn-secondary" (click)="closeFinalize()">
+        <button class="btn-secondary" (click)="closeFinalize()" data-date-guard="allow">
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button
@@ -1165,6 +1199,7 @@
           class="modal-close"
           (click)="closeDelete()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -1176,7 +1211,7 @@
         </p>
       </div>
       <div class="modal-actions">
-        <button class="btn-secondary" (click)="closeDelete()">
+        <button class="btn-secondary" (click)="closeDelete()" data-date-guard="allow">
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button class="btn-danger" [disabled]="deleteSubmitting()" (click)="submitDelete()">

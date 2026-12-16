@@ -45,6 +45,8 @@ import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive'
 import { localDateString } from '../../shared/date-utils';
 import { ClaimsNavComponent } from './claims-nav.component';
 
+import { DateFieldDirective } from '../../shared/forms/date-field.directive';
+import { LocalDayService } from '../../shared/local-day.service';
 /** The calendar day after {@code day} (yyyy-MM-dd), or null when there is none. */
 export function dayAfter(day: string | null | undefined): string | null {
   const parts = /^(\d{4})-(\d{2})-(\d{2})/.exec(day ?? '');
@@ -87,6 +89,7 @@ export function wholeFrancs(raw: string | number | null | undefined): number | n
   selector: 'app-claim-batch-detail',
   standalone: true,
   imports: [
+    DateFieldDirective,
     FiscalNoticeComponent,
     CommonModule,
     FormsModule,
@@ -195,7 +198,10 @@ export class ClaimBatchDetailComponent {
   readonly sendDateNew = signal('');
   readonly sendDateReason = signal('');
   /** The latest day a date field takes: no date of a claim is in the future. */
-  readonly today = localDateString();
+  private readonly clock = inject(LocalDayService);
+  get today(): string {
+    return this.clock.today();
+  }
   /**
    * QA D6206, D6311 (r94): the first day a bordereau may be sent: the day after its period, since care is still
    * given on the period's last day. The server refuses an earlier send date (InsurerClaimDates).

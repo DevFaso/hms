@@ -300,6 +300,151 @@ class EmpiIdentifierIndexTest {
         assertThat(patients.existsOtherNationalUniqueIdValue("000123456789", null)).isFalse();
     }
 
+    /** Ciphertext that opens under no key, and ciphertext naming a key the ring does not hold. */
+    private static final String DAMAGED_VALUE = "gcm1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+    private static final String KEYLESS_VALUE = "gcm2:retired:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+
+    @Test void oneUnreadableUnindexedAliasLeavesEveryOtherAliasOfItsTypeWritableFindableAndRebuilt() {
+        var damaged = alias(EmpiAliasType.MRN, "fixture-damaged", null);
+        var keyless = alias(EmpiAliasType.MRN, "fixture-keyless", null);
+        var legacy = alias(EmpiAliasType.MRN, "fixture-legacy", null);
+        jdbc.update("UPDATE empi.identity_aliases SET alias_value = ? WHERE id = ?", DAMAGED_VALUE, damaged.getId());
+        jdbc.update("UPDATE empi.identity_aliases SET alias_value = ? WHERE id = ?", KEYLESS_VALUE, keyless.getId());
+        enter(State.ENCRYPTED);
+
+        var saved = alias(EmpiAliasType.MRN, "fixture-new", null);
+        assertThat(column(saved.getId(), "entry")).isNotNull();
+        assertThat(aliases.existsByAliasTypeAndAliasValueIgnoreCase(EmpiAliasType.MRN, "FIXTURE-NEW")).isTrue();
+        assertThat(aliases.existsByAliasTypeAndAliasValueIgnoreCase(EmpiAliasType.MRN, "fixture-absent")).isFalse();
+        assertThat(aliases.findByAliasTypeAndAliasValueIgnoreCase(EmpiAliasType.MRN, "FIXTURE-LEGACY"))
+            .map(EmpiIdentityAlias::getId).contains(legacy.getId());
+        assertThat(masters.findByAliasesAliasTypeAndAliasesAliasValue(EmpiAliasType.MRN, "fixture-new"))
+            .map(EmpiMasterIdentity::getId).contains(saved.getMasterIdentity().getId());
+        assertThat(masters.findByAliasesAliasTypeAndAliasesAliasValue(EmpiAliasType.MRN, "fixture-absent")).isEmpty();
+
+        var metadata = aliases.findById(saved.getId()).orElseThrow();
+        metadata.setSourceSystem("fixture-source");
+        aliases.saveAndFlush(metadata);
+        var renamed = aliases.findById(saved.getId()).orElseThrow();
+        renamed.setAliasValue("fixture-renamed");
+        aliases.saveAndFlush(renamed);
+        assertThat(aliases.findByAliasTypeAndAliasValueIgnoreCase(EmpiAliasType.MRN, "FIXTURE-RENAMED"))
+            .map(EmpiIdentityAlias::getId).contains(saved.getId());
+        assertThatThrownBy(() -> alias(EmpiAliasType.MRN, "Fixture-Legacy", null)).isInstanceOf(RuntimeException.class);
+
+        var report = service(Kind.ALIAS).run(1000, null);
+        assertThat(report.unreadable()).isEqualTo(2);
+        assertThat(report.indexed()).isEqualTo(1);
+        assertThat(report.failed()).isZero();
+        assertThat(report.outcome()).isEqualTo(IdentifierIndexReport.Outcome.INCOMPLETE);
+        assertThat(column(legacy.getId(), "entry")).isNotNull();
+        assertThat(column(damaged.getId(), "entry")).isNull();
+        assertThat(report.toString()).doesNotContain(DAMAGED_VALUE, KEYLESS_VALUE, damaged.getId().toString());
+        var usage = new IdentifierIndexUsageScanner(jdbc, new KeyRings(null)).scan("legacy").tables().stream()
+            .filter(table -> table.table().equals(Kind.ALIAS.table())).findFirst().orElseThrow();
+        assertThat(usage.outOfDate()).isEqualTo(2);
+    }
+
+    @Test void oneUnreadableLegacyNationalIdLeavesDuplicateChecksAndTheRebuildWorkingForEveryOtherPatient() {
+        UUID damaged = fixture.patient("Synthetic", null, "Damaged", "+22600001031", "damaged@example.invalid");
+        UUID keyless = fixture.patient("Synthetic", null, "Keyless", "+22600001032", "keyless@example.invalid");
+        UUID readable = fixture.patient("Synthetic", null, "Readable", "+22600001033", "readable@example.invalid");
+        UUID malformed = fixture.patient("Synthetic", null, "Malformed", "+22600001034", "malformed@example.invalid");
+        String value = "000123456789";
+        jdbc.update("UPDATE clinical.patients SET national_unique_id = ?, national_unique_id_hash = NULL WHERE id = ?",
+            "FIXTURE-0001", malformed);
+        jdbc.update("UPDATE clinical.patients SET national_unique_id = ?, national_unique_id_hash = NULL WHERE id = ?",
+            DAMAGED_VALUE, damaged);
+        jdbc.update("UPDATE clinical.patients SET national_unique_id = ?, national_unique_id_hash = ? WHERE id = ?",
+            KEYLESS_VALUE, "1".repeat(64), keyless);
+        jdbc.update("UPDATE clinical.patients SET national_unique_id = ?, national_unique_id_hash = ? WHERE id = ?",
+            new EncryptedStringConverter().convertToDatabaseColumn(value), "0".repeat(64), readable);
+        enter(State.ENCRYPTED);
+
+        assertThat(patients.existsOtherNationalUniqueIdValue("000987654321", null)).isFalse();
+        assertThat(patients.existsOtherNationalUniqueIdValue(value, null)).isTrue();
+        assertThat(patients.existsOtherNationalUniqueIdValue(value, readable)).isFalse();
+
+        var report = service(Kind.NATIONAL_ID).run(1000, null);
+        assertThat(report.unreadable()).isEqualTo(3);
+        assertThat(report.indexed()).isEqualTo(1);
+        assertThat(report.failed()).isZero();
+        assertThat(report.outcome()).isEqualTo(IdentifierIndexReport.Outcome.INCOMPLETE);
+        assertThat(jdbc.queryForObject("SELECT national_unique_id_hash FROM clinical.patients WHERE id = ?", String.class, readable))
+            .isEqualTo(PatientNationalUniqueId.fingerprint(value));
+        assertThat(patients.existsOtherNationalUniqueIdValue(value, null)).isTrue();
+        assertThat(report.toString()).doesNotContain(DAMAGED_VALUE, KEYLESS_VALUE, "FIXTURE-0001", damaged.toString(), keyless.toString(), malformed.toString());
+    }
+
+    /** Counts the rows a connection hands back, to show what a pass reads. */
+    private static final class RowCounter implements java.lang.reflect.InvocationHandler {
+        private final Object target;
+        private final java.util.concurrent.atomic.AtomicLong rows;
+        RowCounter(Object target, java.util.concurrent.atomic.AtomicLong rows) { this.target = target; this.rows = rows; }
+        @Override public Object invoke(Object proxy, java.lang.reflect.Method method, Object[] arguments) throws Throwable {
+            Object result;
+            try { result = method.invoke(target, arguments); }
+            catch (java.lang.reflect.InvocationTargetException failure) { throw failure.getCause(); }
+            if (target instanceof java.sql.ResultSet && method.getName().equals("next") && Boolean.TRUE.equals(result)) rows.incrementAndGet();
+            if (result instanceof java.sql.PreparedStatement statement) return wrap(java.sql.PreparedStatement.class, statement);
+            if (result instanceof java.sql.ResultSet set) return wrap(java.sql.ResultSet.class, set);
+            return result;
+        }
+        private Object wrap(Class<?> type, Object wrapped) {
+            return java.lang.reflect.Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, new RowCounter(wrapped, rows));
+        }
+        static java.sql.Connection counting(java.sql.Connection connection, java.util.concurrent.atomic.AtomicLong rows) {
+            return (java.sql.Connection) new RowCounter(connection, rows).wrap(java.sql.Connection.class, connection);
+        }
+    }
+
+    private List<UUID> encryptedAliasesWithoutAnEntry(int count) {
+        enter(State.ENCRYPTED);
+        List<UUID> ids = new ArrayList<>();
+        for (int n = 0; n < count; n++) ids.add(alias(EmpiAliasType.MRN, "fixture-pending-" + n, null).getId());
+        for (UUID id : ids) jdbc.update("UPDATE empi.identity_aliases SET alias_value_bidx = NULL WHERE id = ?", id);
+        return ids;
+    }
+
+    @Test void theRebuildConflictCheckReadsNoOtherPendingAliasHoweverManyThereAre() {
+        List<UUID> ids = encryptedAliasesWithoutAnEntry(40);
+        var read = new java.util.concurrent.atomic.AtomicLong();
+        for (UUID id : ids) {
+            var result = new TransactionTemplate(transactions).execute(status -> jdbc.execute(
+                (ConnectionCallback<EmpiIdentifierIndexWriter.Result>) connection -> {
+                    var row = EmpiIdentifierIndexWriter.read(connection, Kind.ALIAS, id);
+                    return EmpiIdentifierIndexWriter.rebuild(RowCounter.counting(connection, read), row);
+                }));
+            assertThat(result).isEqualTo(EmpiIdentifierIndexWriter.Result.UPDATED);
+        }
+        // A check that read the pending aliases again for each row would read 780 rows here.
+        assertThat(read.get()).isZero();
+        for (UUID id : ids) assertThat(column(id, "entry")).isNotNull();
+    }
+
+    @Test void theRebuildIndexesManyPendingAliasesAndStillReportsTwoThatAreTheSameAlias() {
+        List<UUID> ids = encryptedAliasesWithoutAnEntry(12);
+        var first = alias(EmpiAliasType.MRN, "fixture-twin-a", null);
+        var second = alias(EmpiAliasType.MRN, "fixture-twin-b", null);
+        for (var twin : List.of(first, second)) {
+            jdbc.update("UPDATE empi.identity_aliases SET alias_value = ?, alias_value_bidx = NULL WHERE id = ?",
+                new EncryptedStringConverter().convertToDatabaseColumn("fixture-twin"), twin.getId());
+        }
+        var report = service(Kind.ALIAS).run(1000, null);
+        assertThat(report.indexed()).isEqualTo(13);
+        assertThat(report.conflicts()).isEqualTo(1);
+        assertThat(report.outcome()).isEqualTo(IdentifierIndexReport.Outcome.INCOMPLETE);
+        for (UUID id : ids) assertThat(column(id, "entry")).isNotNull();
+        assertThat(java.util.stream.Stream.of(first, second).filter(twin -> column(twin.getId(), "entry") != null).count()).isEqualTo(1);
+        // The pair stays visible as a pair to readers and writers, and to the next pass.
+        assertThatThrownBy(() -> aliases.findByAliasTypeAndAliasValueIgnoreCase(EmpiAliasType.MRN, "FIXTURE-TWIN"))
+            .isInstanceOf(org.springframework.dao.IncorrectResultSizeDataAccessException.class);
+        assertThatThrownBy(() -> alias(EmpiAliasType.MRN, "Fixture-Twin", null)).isInstanceOf(RuntimeException.class);
+        var again = service(Kind.ALIAS).run(1000, null);
+        assertThat(again.indexed()).isZero();
+        assertThat(again.conflicts()).isEqualTo(1);
+    }
+
     @Test void nationalIdRebuildReadsLegacyCiphertextAndUpdatesItsPrivateAliasWithoutExposingIt() {
         UUID patient = fixture.patient("Synthetic", null, "Person", "+22600001020", "qa-national@example.invalid");
         String value = "000123456789";

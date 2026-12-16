@@ -47,7 +47,7 @@
   flex-wrap: wrap;
   font-size: 0.9rem;
 
-  input[type='date'] {
+  input[data-date-field] {
     width: auto;
   }
 }

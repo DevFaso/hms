@@ -4441,6 +4441,15 @@
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 
+    <!-- V531: the record number of a registration. A blind-index entry column for it on
+         clinical.patient_hospital_registrations with its two indexes (the lookup one, and the unique one
+         for the active rows that mirrors V101's), and the record number and the registration name widened
+         to TEXT. Additive; no data changed. -->
+    <changeSet id="V531-registration-mrn-index" author="hms-team" runOnChange="false">
+        <sqlFile path="V531__registration_mrn_index.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
     <!-- V533: insurance identifiers. A blind-index entry column for the policy number on
          clinical.patient_insurances, and the identifier columns of the coverage row, the guarantor, the
          bordereau line snapshot and the eligibility check widened to TEXT. Additive; no data changed. -->
@@ -4565,6 +4574,46 @@
          A bedside confirmation never stands for a stock movement, nor the reverse. Additive. -->
     <changeSet id="V676-witness-confirmation-purpose" author="hms-team" runOnChange="false">
         <sqlFile path="V676__witness_confirmation_purpose.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V540: ROI response-target reminders (go-live D3): clinical.roi_requests.due_soon_reminded_on /
+         due_reminded_on, nullable DATE, so each reminder is sent once per request. Additive. -->
+    <changeSet id="V540-roi-due-reminders" author="hms-team" runOnChange="false">
+        <sqlFile path="V540__roi_due_reminders.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V677: QA r101 R101-02 (review of #1671): clinical.prescriptions.route_override_key, nullable. What the
+         override reason answered when it passed the route check (product, form, ordered route), so a reason
+         written for another alert does not pass it at the signature. Additive, no backfill. -->
+    <changeSet id="V677-prescription-route-override-key" author="hms-team" runOnChange="false">
+        <sqlFile path="V677__prescription_route_override_key.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V680: the days a stay held a bed (QA r101, R101-04): clinical.admission_bed_stays, one row per
+         period a stay held a bed, so a newborn's bed-day line counts the days in a cot of their own (rooming in
+         with the mother, none); every other stay is billed as before. Backfill: one whole-stay period for
+         every existing non-newborn stay (dated by its completed transfers, else one whole-stay period); a newborn gets no
+         historical period, only an open one from the rollout for a cot held now. Additive, no DO block. V681–V682 are reserved here and unused. -->
+    <changeSet id="V680-admission-bed-stays" author="hms-team" runOnChange="false">
+        <sqlFile path="V680__admission_bed_stays.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V683: QA R101-01. The hospital typeahead compares the name folded (lower case, accents removed) with a
+         prefix pattern; an index on that exact expression keeps it an index range scan. Additive. -->
+    <changeSet id="V683-hospital-folded-name-index" author="hms-team" runOnChange="false">
+        <sqlFile path="V683__hospital_folded_name_index.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
+    <!-- V684: follow-up to V683 (QA R101-01). The typeahead now reads the name in composed form
+         (normalize(name, NFC)) before folding; the folded-name index is rebuilt on that expression under the
+         same name. V683 is left as it ran. -->
+    <changeSet id="V684-hospital-folded-name-index-nfc" author="hms-team" runOnChange="false">
+        <sqlFile path="V684__hospital_folded_name_index_nfc.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 

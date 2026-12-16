@@ -5,10 +5,13 @@ import { Observable } from 'rxjs';
 export type RoiRequestStatus = 'PENDING' | 'FULFILLED' | 'DENIED' | 'CANCELLED';
 export type RoiRequesterType = 'PATIENT' | 'THIRD_PARTY';
 export type RoiRequestKind = 'COPY' | 'CORRECTION';
+/** Server-computed standing against the internal response target; absent once the request is closed. */
+export type RoiDueStatus = 'ON_TRACK' | 'DUE_SOON' | 'OVERDUE';
 
 export interface RoiRequest {
   requestKind?: RoiRequestKind;
   dueOn?: string | null;
+  dueStatus?: RoiDueStatus | null;
   decisionActorUserId?: string | null;
   id: string;
   patientId: string;

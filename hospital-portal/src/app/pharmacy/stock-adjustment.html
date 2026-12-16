@@ -80,7 +80,12 @@
         </div>
       </div>
       <div class="form-actions">
-        <button type="button" class="btn-secondary" (click)="refundPrompt.set(null)">
+        <button
+          type="button"
+          class="btn-secondary"
+          (click)="refundPrompt.set(null)"
+          data-date-guard="allow"
+        >
           {{ 'PHARMACY_MONEY.REFUND.NO_REFUND' | translate }}
         </button>
         <button
@@ -274,7 +279,7 @@
               <label for="rxExpiry">{{ 'PHARMACY.EXPIRY_DATE' | translate }} *</label>
               <input
                 id="rxExpiry"
-                type="date"
+                appDateField
                 [(ngModel)]="receiptExpiryDate"
                 name="receiptExpiryDate"
                 required
@@ -553,7 +558,7 @@
         }
 
         <div class="form-actions">
-          <button type="button" class="btn-secondary" (click)="closeForm()">
+          <button type="button" class="btn-secondary" (click)="closeForm()" data-date-guard="allow">
             {{ 'COMMON.CANCEL' | translate }}
           </button>
           <button
@@ -686,7 +691,12 @@
           }
         </div>
         <div class="form-actions">
-          <button type="button" class="btn-secondary" (click)="destroying.set(null)">
+          <button
+            type="button"
+            class="btn-secondary"
+            (click)="destroying.set(null)"
+            data-date-guard="allow"
+          >
             {{ 'COMMON.CANCEL' | translate }}
           </button>
           <button
@@ -746,7 +756,7 @@
       <input
         appFormControl
         id="txFilterFrom"
-        type="date"
+        appDateField
         name="txFilterFrom"
         [(ngModel)]="filterFrom"
       />
@@ -754,9 +764,10 @@
     <div class="filter-field">
       <label for="txFilterTo">{{ 'PHARMACY.LEDGER.FILTER_TO' | translate }}</label>
       <input
+        data-range-bound
         appFormControl
         id="txFilterTo"
-        type="date"
+        appDateField
         name="txFilterTo"
         [attr.min]="filterFrom || null"
         [(ngModel)]="filterTo"

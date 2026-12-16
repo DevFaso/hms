@@ -10,10 +10,12 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class OwnAccountPhoneService {
@@ -66,9 +68,25 @@ public class OwnAccountPhoneService {
         records.updateMyProfile(auth, PatientProfileUpdateDTO.builder().phoneNumberPrimary(target).build());
         entities.flush();
         if (previous != null && !previous.isBlank() && !previous.equals(target)) {
-            verification.notifyPreviousNumber(previous);
+            tellPreviousNumber(id, previous);
         }
         return new PhoneState(target, null);
+    }
+
+    /**
+     * The old line is told once the change has committed, and only as a courtesy: a notice that cannot go
+     * out (gateway down, recipient not allowed, line unreachable) must never undo the verified change.
+     * Ids only past the commit; the number is never logged.
+     */
+    private void tellPreviousNumber(UUID accountId, String previousPhone) {
+        com.example.hms.utility.TransactionCallbacks.afterCommit(() -> {
+            try {
+                verification.notifyPreviousNumber(previousPhone);
+            } catch (RuntimeException ex) {
+                log.warn("Previous number of account {} not told of the phone change: {}", accountId,
+                    ex.getClass().getSimpleName());
+            }
+        });
     }
 
     @Transactional

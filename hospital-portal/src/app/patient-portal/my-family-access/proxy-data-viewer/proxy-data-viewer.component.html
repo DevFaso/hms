@@ -131,9 +131,9 @@
                 @for (m of medicationRows.shown(); track m.id) {
                   <tr>
                     <td>{{ m.medicationName }}</td>
-                    <td>{{ m.dosage || '—' }}</td>
+                    <td>{{ (m | patientRegimen: 'dose') || '—' }}</td>
                     <td>
-                      {{ m.frequency || '—' }}
+                      {{ (m | patientRegimen: 'frequency') || '—' }}
                       @if (m.asNeeded) {
                         <!-- QA D1398: as needed, with its least interval -->
                         <small [attr.data-testid]="'proxy-med-prn-' + m.id">{{
@@ -335,7 +335,12 @@
               } @else {
                 <ul>
                   @for (m of summary.currentMedications; track m.id) {
-                    <li>{{ m.medicationName }} {{ m.dosage ? '— ' + m.dosage : '' }}</li>
+                    <li>
+                      {{ m.medicationName }}
+                      @if (m | patientRegimen; as regimen) {
+                        — {{ regimen }}
+                      }
+                    </li>
                   }
                 </ul>
               }

@@ -23,15 +23,22 @@ public interface PatientIndexCandidates {
      *
      * @param words      for each typed word, the tokens it is looked up by; a patient must hold one of
      *                   each
-     * @param mrn        the record number, exact
-     * @param mrnPattern the lower-cased text a record number must hold, as a LIKE pattern
+     * @param mrn        the record number, exact: compared with the column while the column can still
+     *                   be compared
+     * @param mrnEntries the blind-index entries of {@code mrn}; asked with it
+     * @param mrnPattern the lower-cased text a record number must hold, as a LIKE pattern: compared
+     *                   with the column while the column can still be compared
+     * @param mrnTypedEntries the blind-index entries of the text {@code mrnPattern} was made from, read
+     *                   as a whole record number; asked with it
      * @param dob        the birth date as {@code yyyy-mm-dd}
      * @param phones     the phone entries, one of which the patient must have
      * @param emails     the e-mail entries, one of which the patient must have
      * @param hospitalId the hospital the patient must be registered at
      * @param active     the status asked for
      */
-    record Lookup(List<? extends Collection<String>> words, String mrn, String mrnPattern, String dob,
+    @SuppressWarnings("java:S107")
+    record Lookup(List<? extends Collection<String>> words, String mrn, Collection<String> mrnEntries,
+                  String mrnPattern, Collection<String> mrnTypedEntries, String dob,
                   Collection<String> phones, Collection<String> emails, UUID hospitalId, Boolean active) {
 
         /** A typed text, an entry and a token are never printed. */

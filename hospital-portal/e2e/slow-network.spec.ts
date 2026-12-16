@@ -1,7 +1,29 @@
+import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures/test-fixtures';
 import { signInAs } from './helpers/role-session';
+import { fakeToken } from './helpers/tab-session';
+import fr from '../src/assets/i18n/fr.json';
 
 test.use({ storageState: { cookies: [], origins: [] } });
+
+const ID = '00000000-0000-0000-0000-00000000cd12';
+
+/** Visible labels, buttons, titles and links that are empty or show a raw key. */
+function wordlessControls(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const shown = (el: Element) => (el as HTMLElement).getClientRects().length > 0;
+    return (
+      Array.from(
+        document.querySelectorAll('app-root label, app-root button, app-root h1, app-root a'),
+      )
+        .filter(shown)
+        .filter((el) => !el.closest('#boot-screen'))
+        // An icon-only control is worded by its aria-label.
+        .map((el) => (el.getAttribute('aria-label') ?? el.textContent ?? '').trim())
+        .filter((text) => text === '' || /^[A-Z_]+(\.[A-Z0-9_]+)+$/.test(text))
+    );
+  });
+}
 
 test('D1636: production shell paints within three seconds while fonts and bundles are stalled', async ({
   page,
@@ -111,24 +133,12 @@ test('D1636: the sign-in form never shows without its words while the language f
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route('**/assets/i18n/*.json', async (route) => {
+  // Every language file: the sign-in page's boot strings and the whole file (go-live O2).
+  await page.route(/\/assets\/i18n\/.*\.json/, async (route) => {
     await held;
     await route.continue();
   });
-  const wordless = () =>
-    page.evaluate(() => {
-      const shown = (el: Element) => (el as HTMLElement).getClientRects().length > 0;
-      return (
-        Array.from(
-          document.querySelectorAll('app-root label, app-root button, app-root h1, app-root a'),
-        )
-          .filter(shown)
-          .filter((el) => !el.closest('#boot-screen'))
-          // An icon-only control is worded by its aria-label.
-          .map((el) => (el.getAttribute('aria-label') ?? el.textContent ?? '').trim())
-          .filter((text) => text === '' || /^[A-Z_]+(\.[A-Z0-9_]+)+$/.test(text))
-      );
-    });
+  const wordless = () => wordlessControls(page);
   try {
     await page.goto('/login', { waitUntil: 'load' });
     // Loading feedback stays up for as long as the words are missing.
@@ -145,4 +155,138 @@ test('D1636: the sign-in form never shows without its words while the language f
   await expect(page.locator('label[for="username"]')).toContainText('Nom d’utilisateur');
   await expect(page.locator('#boot-screen')).toHaveCount(0);
   expect(await wordless()).toEqual([]);
+});
+
+test('D4062: the sign-in page is usable from its boot strings; any other page waits for the whole language file', async ({
+  page,
+}) => {
+  // Go-live line O2: the whole file (about 280 kB compressed) no longer stands
+  // between a slow phone and the sign-in form.
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const requested: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/assets/i18n/')) requested.push(new URL(request.url()).pathname);
+  });
+  await page.route(/\/assets\/i18n\/(fr|en|es)\.json/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  try {
+    await page.goto('/login');
+    await expect(page.locator('label[for="username"]')).toContainText('Nom d’utilisateur');
+    await expect(page.locator('#username')).toBeEditable();
+    await expect(page.locator('#boot-screen')).toHaveCount(0);
+    expect(await wordlessControls(page)).toEqual([]);
+    // The boot strings once (index.html asks for them early, the application reuses that answer).
+    expect(requested.filter((path) => path === '/assets/i18n/boot/fr.json')).toHaveLength(1);
+
+    // A page outside the boot strings stays closed, with loading feedback, never raw keys.
+    await page.locator('a[href="/privacy-policy"]').first().click();
+    await expect(page.getByTestId('route-loading')).toBeVisible();
+    await page.waitForTimeout(1000);
+    await expect(page).toHaveURL((url) => url.pathname === '/login');
+    await expect(page.locator('#username')).toBeVisible();
+    expect(await wordlessControls(page)).toEqual([]);
+  } finally {
+    release();
+  }
+  await expect(page).toHaveURL((url) => url.pathname === '/privacy-policy');
+  await expect(page.getByTestId('route-loading')).toHaveCount(0);
+  await expect(page.locator('h1').first()).toBeVisible();
+  expect(await wordlessControls(page)).toEqual([]);
+  expect(requested.filter((path) => path === '/assets/i18n/fr.json')).toHaveLength(1);
+});
+
+test('D4062: when the whole language file cannot be downloaded after sign-in, a worded retry screen stands in for the page', async ({
+  page,
+  baseURL,
+}) => {
+  // Review of #1666: the route used to open anyway and the shell showed raw
+  // keys (« SHELL.SIGN_OUT », « NAV.SEARCH_LABEL »): they are not boot strings.
+  const origin = new URL(baseURL!).origin;
+  await page.route('**/*', (route) =>
+    new URL(route.request().url()).origin === origin
+      ? route.fallback()
+      : route.abort('blockedbyclient'),
+  );
+  let failing = true;
+  let wholeFileRequests = 0;
+  await page.route(/\/assets\/i18n\/(fr|en|es)\.json/, (route) => {
+    wholeFileRequests++;
+    return failing ? route.abort('failed') : route.continue();
+  });
+  await page.route('**/api/auth/bootstrap-status', (route) =>
+    route.fulfill({ json: { allowed: false } }),
+  );
+  const token = fakeToken(
+    { sub: 'accueil', uid: ID, roles: ['ROLE_RECEPTIONIST'], exp: 9999999999 },
+    'slow-network-signature',
+  );
+  await page.route('**/api/auth/login', (route) =>
+    route.fulfill({
+      json: {
+        tokenType: 'Bearer',
+        accessToken: token,
+        refreshToken: token,
+        id: ID,
+        username: 'accueil',
+        email: 'accueil@example.invalid',
+        firstName: 'Awa',
+        lastName: 'Accueil',
+        roles: ['ROLE_RECEPTIONIST'],
+        roleName: 'ROLE_RECEPTIONIST',
+        active: true,
+      },
+    }),
+  );
+  /** Raw translation keys anywhere on screen, covered page included. */
+  const rawKeys = async () =>
+    (await page.locator('body').innerText()).match(/\b[A-Z][A-Z0-9_]+(\.[A-Z0-9_]+)+\b/g) ?? [];
+
+  await page.goto('/login');
+  await expect(page.locator('label[for="username"]')).toContainText('Nom d’utilisateur');
+  await page.locator('#username').fill('accueil');
+  await page.locator('#password').fill('not-a-real-password');
+  await page.locator('button.btn-login').click();
+
+  // Asked for three times (1 s, then 2 s apart), then the route is refused.
+  const retry = page.getByTestId('language-retry');
+  await expect(retry).toBeVisible({ timeout: 15000 });
+  expect(wholeFileRequests).toBeGreaterThanOrEqual(3);
+  await expect(retry.locator('h1')).toHaveText(fr.LOADING_SHELL.LANGUAGE_FAILED_TITLE);
+  await expect(retry).toContainText(fr.LOADING_SHELL.LANGUAGE_FAILED_MESSAGE);
+  const button = page.getByTestId('language-retry-button');
+  await expect(button).toHaveText(fr.LOADING_SHELL.LANGUAGE_RETRY);
+  await expect(button).toBeFocused();
+  // No page opened on the boot strings alone, and nothing reads as a key.
+  await expect(page.locator('app-shell')).toHaveCount(0);
+  await expect(page).toHaveURL((url) => url.pathname === '/login');
+  expect(await rawKeys()).toEqual([]);
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(
+      true,
+    );
+  }
+
+  // Still failing: the screen stays, the page stays closed.
+  const before = wholeFileRequests;
+  await button.click();
+  await expect.poll(() => wholeFileRequests, { timeout: 15000 }).toBeGreaterThanOrEqual(before + 3);
+  await expect(button).toHaveText(fr.LOADING_SHELL.LANGUAGE_RETRY);
+  await expect(retry).toBeVisible();
+  await expect(page.locator('app-shell')).toHaveCount(0);
+
+  // The connection is back: one more try opens the page that was asked for, worded.
+  failing = false;
+  await button.click();
+  await expect(retry).toHaveCount(0);
+  await expect(page).toHaveURL((url) => url.pathname !== '/login');
+  await expect(page.locator('app-shell')).toBeVisible();
+  await expect(page.locator('#main-content h1').first()).toBeVisible();
+  expect(await rawKeys()).toEqual([]);
+  expect(await wordlessControls(page)).toEqual([]);
 });

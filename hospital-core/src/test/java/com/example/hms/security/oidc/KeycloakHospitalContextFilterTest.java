@@ -254,6 +254,200 @@ class KeycloakHospitalContextFilterTest {
                 .isEmpty();
     }
 
+    // ── The kill switch (force-logout-all) ends identity-provider sessions too ──
+
+    /** The kill switch was pulled at {@code cutOff}: a sign-in before it is revoked. */
+    private void killSwitchPulledAt(Instant cutOff) {
+        var service = mock(com.example.hms.security.GlobalSessionRevocationService.class);
+        when(service.revokes(any())).thenAnswer(call ->
+            call.<java.util.Date>getArgument(0).toInstant().isBefore(cutOff));
+        filter.setGlobalSessionRevocationService(service);
+    }
+
+    @Test
+    @DisplayName("a sign-in at the provider before the kill switch is refused 401, whenever the token was issued")
+    void killSwitchRefusesAnEarlierSignIn() throws Exception {
+        holds(assignment(HOSPITAL_A, "ROLE_DOCTOR"));
+        Instant cutOff = Instant.now().minusSeconds(30);
+        killSwitchPulledAt(cutOff);
+        // The token itself is issued now (a silent re-issue), the sign-in is older.
+        signInAt("kc-subject", "kc-session", cutOff.minusSeconds(600));
+        FilterChain chain = mock(FilterChain.class);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(new MockHttpServletRequest(), response, chain);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_UNAUTHORIZED);
+        verify(chain, never()).doFilter(any(), any());
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+        assertThat(HospitalContextHolder.getContext()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a sign-in after the kill switch goes through")
+    void killSwitchAdmitsALaterSignIn() throws Exception {
+        holds(assignment(HOSPITAL_A, "ROLE_DOCTOR"));
+        Instant cutOff = Instant.now().minusSeconds(600);
+        killSwitchPulledAt(cutOff);
+        signInAt("kc-subject", "kc-session", cutOff.plusSeconds(60));
+
+        HospitalContext seen = run(new MockHttpServletRequest(), new MockHttpServletResponse());
+
+        assertThat(seen).isNotNull();
+        assertThat(seen.getPrincipalUserId()).isEqualTo(USER_ID);
+    }
+
+    @Test
+    @DisplayName("a token with no sign-in time is judged on its issue time")
+    void killSwitchFallsBackToTheIssueTime() throws Exception {
+        holds(assignment(HOSPITAL_A, "ROLE_DOCTOR"));
+        // Issued now (signIn stamps iat = now); the switch is pulled a minute later.
+        killSwitchPulledAt(Instant.now().plusSeconds(60));
+        signIn(List.of("ROLE_DOCTOR"));
+        FilterChain chain = mock(FilterChain.class);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(new MockHttpServletRequest(), response, chain);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_UNAUTHORIZED);
+        verify(chain, never()).doFilter(any(), any());
+    }
+
+    // ── The second factor, by the rule of the password path ──
+
+    /** The gate as the container builds it, with hospital administrators required to hold a second factor. */
+    private void hospitalAdministratorsNeedASecondFactor() {
+        filter.setSecondFactorGate(new OidcSecondFactorGate(userRepository, assignmentRepository,
+            new com.example.hms.controller.support.AuthControllerProperties(
+                "https://localhost", List.of("ROLE_HOSPITAL_ADMIN"), false, "", "", "", "")));
+    }
+
+    private static void signInWithAmr(List<String> amr, String role) {
+        Map<String, Object> claims = new HashMap<>();
+        claims.put("sub", UUID.randomUUID().toString());
+        claims.put("preferred_username", "dr.alice");
+        claims.put("appUserId", USER_ID.toString());
+        claims.put("amr", amr);
+        Instant now = Instant.now();
+        Jwt jwt = new Jwt("token", now, now.plusSeconds(60), Map.of("alg", "RS256"), claims);
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(
+            jwt, List.<GrantedAuthority>of(new SimpleGrantedAuthority(role)), "dr.alice"));
+    }
+
+    @Test
+    @DisplayName("a password-only token for a role that requires a second factor gets the 401 step-up challenge")
+    void refusesARequiredRoleWithoutASecondFactor() throws Exception {
+        holds(assignment(HOSPITAL_A, "ROLE_HOSPITAL_ADMIN"));
+        hospitalAdministratorsNeedASecondFactor();
+        signInWithAmr(List.of("pwd"), "ROLE_HOSPITAL_ADMIN");
+        FilterChain chain = mock(FilterChain.class);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(new MockHttpServletRequest(), response, chain);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_UNAUTHORIZED);
+        assertThat(response.getHeader("WWW-Authenticate")).contains("insufficient_user_authentication");
+        verify(chain, never()).doFilter(any(), any());
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+        assertThat(HospitalContextHolder.getContext()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("the same role with otp in amr goes through; so does a role that requires none")
+    void admitsTheSecondFactorAndUnlistedRoles() throws Exception {
+        holds(assignment(HOSPITAL_A, "ROLE_HOSPITAL_ADMIN"));
+        hospitalAdministratorsNeedASecondFactor();
+        signInWithAmr(List.of("pwd", "otp"), "ROLE_HOSPITAL_ADMIN");
+        assertThat(run(new MockHttpServletRequest(), new MockHttpServletResponse())).isNotNull();
+
+        holds(assignment(HOSPITAL_A, "ROLE_DOCTOR"));
+        signInWithAmr(List.of("pwd"), "ROLE_DOCTOR");
+        assertThat(run(new MockHttpServletRequest(), new MockHttpServletResponse())).isNotNull();
+    }
+
+    // ── A refused token still signs out, and is told which sign-in to repeat ──
+
+    private static MockHttpServletRequest request(String method, String uri) {
+        MockHttpServletRequest request = new MockHttpServletRequest(method, uri);
+        request.setContextPath("/api");
+        return request;
+    }
+
+    /** What the chain saw: whether it ran, and with which authentication. */
+    private boolean[] runAnonymously(MockHttpServletRequest request, MockHttpServletResponse response)
+            throws Exception {
+        boolean[] ranWithoutIdentity = {false, false};
+        filter.doFilter(request, response, (req, resp) -> {
+            ranWithoutIdentity[0] = true;
+            ranWithoutIdentity[1] = SecurityContextHolder.getContext().getAuthentication() == null
+                && HospitalContextHolder.getContext().isEmpty();
+        });
+        return ranWithoutIdentity;
+    }
+
+    @Test
+    @DisplayName("a token without the required second factor still reaches the sign-out, with its identity dropped")
+    void aTokenWithoutTheSecondFactorStillSignsOut() throws Exception {
+        holds(assignment(HOSPITAL_A, "ROLE_HOSPITAL_ADMIN"));
+        hospitalAdministratorsNeedASecondFactor();
+        signInWithAmr(List.of("pwd"), "ROLE_HOSPITAL_ADMIN");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        boolean[] chain = runAnonymously(request("POST", "/api/auth/logout"), response);
+
+        assertThat(chain[0]).as("the sign-out is answered").isTrue();
+        assertThat(chain[1]).as("without the token's identity or scope").isTrue();
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+    }
+
+    @Test
+    @DisplayName("nothing else is open to it: the bootstrap, MFA enrolment and any other method on the sign-out path get the challenge")
+    void aTokenWithoutTheSecondFactorReachesNothingElse() throws Exception {
+        holds(assignment(HOSPITAL_A, "ROLE_HOSPITAL_ADMIN"));
+        hospitalAdministratorsNeedASecondFactor();
+        for (MockHttpServletRequest refused : List.of(
+                request("GET", "/api/auth/session/bootstrap"),
+                request("POST", "/api/auth/mfa/enroll"),
+                request("GET", "/api/auth/logout"),
+                request("POST", "/api/auth/logout/all"),
+                request("GET", "/api/patients"))) {
+            signInWithAmr(List.of("pwd"), "ROLE_HOSPITAL_ADMIN");
+            FilterChain chain = mock(FilterChain.class);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+
+            filter.doFilter(refused, response, chain);
+
+            assertThat(response.getStatus()).as(refused.getMethod() + " " + refused.getRequestURI())
+                .isEqualTo(HttpServletResponse.SC_UNAUTHORIZED);
+            assertThat(response.getHeader("WWW-Authenticate")).contains("insufficient_user_authentication");
+            verify(chain, never()).doFilter(any(), any());
+        }
+    }
+
+    @Test
+    @DisplayName("a sign-in the kill switch ended still reaches the sign-out; anything else is told the session was revoked")
+    void aRevokedSignInStillSignsOutAndIsToldWhy() throws Exception {
+        holds(assignment(HOSPITAL_A, "ROLE_DOCTOR"));
+        Instant cutOff = Instant.now().minusSeconds(30);
+        killSwitchPulledAt(cutOff);
+
+        signInAt("kc-subject", "kc-session", cutOff.minusSeconds(600));
+        MockHttpServletResponse signOut = new MockHttpServletResponse();
+        boolean[] chain = runAnonymously(request("POST", "/api/auth/logout"), signOut);
+        assertThat(chain[0]).as("the sign-out is answered").isTrue();
+        assertThat(chain[1]).as("without the token's identity or scope").isTrue();
+
+        signInAt("kc-subject", "kc-session", cutOff.minusSeconds(600));
+        FilterChain refusedChain = mock(FilterChain.class);
+        MockHttpServletResponse refused = new MockHttpServletResponse();
+        filter.doFilter(request("GET", "/api/auth/session/bootstrap"), refused, refusedChain);
+        assertThat(refused.getStatus()).isEqualTo(HttpServletResponse.SC_UNAUTHORIZED);
+        assertThat(refused.getHeader("WWW-Authenticate"))
+            .isEqualTo(KeycloakHospitalContextFilter.SESSION_REVOKED_CHALLENGE)
+            .contains("session_revoked");
+        verify(refusedChain, never()).doFilter(any(), any());
+    }
+
     // ── r81 D4262: a locked screen holds every token of its session signed in before the lock ──
 
     private void lockedSince(String lockKey, long lockedAt) {

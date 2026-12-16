@@ -1,4 +1,20 @@
 {
+  "DATE_FIELD": {
+    "PLACEHOLDER": "dd/mm/aaaa",
+    "INVALID": "Fecha no válida. Introduzca día, mes y año, por ejemplo 14/12/2026.",
+    "TOO_EARLY": "Fecha demasiado antigua: la más temprana es {{date}}.",
+    "TOO_LATE": "Fecha demasiado lejana: la más tardía es {{date}}.",
+    "MISSING": "Introduzca la fecha."
+  },
+  "TIME_FIELD": {
+    "PLACEHOLDER": "hh:mm",
+    "PLACEHOLDER_SECONDS": "hh:mm:ss",
+    "LABEL": "Hora (hh:mm)",
+    "INVALID": "Hora no válida. Escriba la hora y los minutos en formato de 24 horas, por ejemplo 14:30.",
+    "TOO_EARLY": "Hora demasiado temprana: como mínimo {{time}}.",
+    "TOO_LATE": "Hora demasiado tardía: como máximo {{time}}.",
+    "MISSING": "Introduzca la hora."
+  },
   "LOGIN_CHOICES": {
     "STAFF": "Las cuentas del personal ya pueden acceder con correo electrónico o teléfono.",
     "TITLE": "Opciones de acceso",
@@ -5755,6 +5771,7 @@
     "LOGIN_FAILED": "Error al iniciar sesión. Inténtelo de nuevo.",
     "LOCKED_FROM_LOCK_SCREEN": "Demasiadas contraseñas incorrectas: se ha cerrado su sesión y la cuenta está bloqueada temporalmente. Vuelva a intentarlo más tarde.",
     "SESSION_LIFETIME_REACHED": "Su sesión ha alcanzado su duración máxima. Por su seguridad, vuelva a iniciar sesión.",
+    "SSO_SIGN_IN_REFUSED": "Su inicio de sesión con el proveedor de identidad no fue aceptado para esta cuenta. Vuelva a iniciar sesión. Si su función exige la verificación en dos pasos, configúrela primero con el proveedor de identidad o póngase en contacto con su administrador.",
     "ENTER_EMAIL": "Introduzca su dirección de correo electrónico.",
     "RESEND_ACTIVATION": "Reenviar la activación",
     "RA_TITLE": "Reenviar la activación",
@@ -6605,6 +6622,14 @@
     "SEARCH": "Buscar paciente, solicitante o motivo",
     "ALL_REQUESTERS": "Todos los tipos de solicitantes",
     "CLEAR_FILTERS": "Borrar filtros",
+    "DUE_OVERDUE": "Con retraso",
+    "DUE_SOON": "Vence pronto",
+    "DUE_FILTER_ALL": "Todos los plazos",
+    "DUE_FILTER_OVERDUE": "Solo con retraso",
+    "DUE_FILTER_SOON": "Solo los que vencen pronto",
+    "DUE_FILTER_LABEL": "Filtrar por respuesta prevista",
+    "DUE_FIRST": "Primero los atrasados y los próximos a vencer",
+    "DUE_NOTE": "La fecha prevista es un objetivo interno, no un plazo legal.",
     "NO_MATCHES": "Ninguna solicitud coincide con estos filtros",
     "FILTER_HELP": "Cambie la búsqueda o borre los filtros para ver la cola.",
     "EMPTY_HELP": "Elija otro estado o registre una nueva solicitud.",
@@ -8641,6 +8666,7 @@
         "PRO_CRITICAL_ITEM_ESCALATION": "Escalamiento — ítem PRO crítico",
         "PRO_SCREEN_POSITIVE": "Cribado PRO positivo",
         "REORDER_ALERT": "Alerta de reabastecimiento",
+        "ROI_DUE_REMINDER": "Vencimiento de una solicitud de historial",
         "SEVERE_HYPERTENSION": "Hipertensión grave",
         "PHARMACY_BILLING_DEFERRAL": "Deferred pharmacy billing",
         "PHARMACY_PRICE_NEEDED": "Precio de venta por fijar",
@@ -9506,7 +9532,6 @@
     "CATALOG_SEARCH_RESULTS": "Elija un resultado del cat\u00e1logo abajo.",
     "CATALOG_SEARCH_EMPTY": "No hay resultados en el cat\u00e1logo.",
     "CATALOG_CHOICES": "Medicamentos del cat\u00e1logo",
-    "CATALOG_OPTION": "Opci\u00f3n {{number}}",
     "CATALOG_CONTROLLED": "Medicamento controlado",
     "MEDICATION_NAME": "Nombre del medicamento",
     "MEDICATION_PLACEHOLDER": "Ingrese el medicamento...",
@@ -9623,6 +9648,17 @@
     "REFILLS_VALUE": "{{remaining}} de {{allowed}} restantes",
     "LIST_TRUNCATED": "Solo se muestran las recetas más recientes, por lo que estos totales son un mínimo. Use el buscador para encontrar una más antigua.",
     "ROUTE_NOT_RECORDED": "No registrada",
+    "ROUTE_GROUP_FITS": "Vías adecuadas para esta forma",
+    "ROUTE_GROUP_OTHER": "Otras vías",
+    "ROUTE_FORM_MISMATCH": "Esta vía no corresponde a la forma del producto elegido. Elija una vía adecuada para esta forma, o manténgala: al guardar se le pedirá el motivo.",
+    "ROUTE_PRODUCT_MISMATCH": "Esta vía no es la registrada para el producto elegido. Compruébela antes de guardar.",
+    "ROUTE_PICK_FOR_FORM": "Elija la vía adecuada para esta forma.",
+    "ROUTE_REQUIRED_FOR_FORM": "Elija la vía: la forma de este producto se administra por vías concretas.",
+    "ROUTE_FORM_MISMATCH_RECORDED": "Atención: la vía prescrita no corresponde a la forma de este producto. Compruebe la vía y el motivo del prescriptor antes de continuar.",
+    "ROUTE_FORM_MISMATCH_SHORT": "Vía inadecuada para la forma",
+    "SIGN_ROUTE": {
+      "TITLE": "Compruebe la vía antes de firmar"
+    },
     "SIGNED_EDIT_HINT": "Esta receta está firmada: solo puede cancelarse o suspenderse, con un motivo. Para cambiar cualquier otra cosa, redacte una receta nueva.",
     "CHOOSE_WITHDRAWAL": "Elija «Cancelada» o «Suspendida»",
     "WITHDRAWAL_REASON": "Motivo de la retirada",
@@ -10151,6 +10187,11 @@
     "REGISTER": "Registrar",
     "REGISTERING": "Registrando...",
     "REGISTER_WALKIN": "Registrar sin cita",
+    "OPEN_VISIT_WARNING": "Hay una visita en curso. Puede continuar:",
+    "OPEN_VISIT_ADMISSION_WARNING": "Hay una hospitalización en curso. Puede continuar:",
+    "OPEN_VISIT_DUPLICATE_WARNING": "Ya hay una visita del mismo tipo en espera en este servicio hoy, por lo que este registro será rechazado. Elija otro tipo de visita u otro servicio, o utilice la visita existente:",
+    "OPEN_VISIT_UNKNOWN_DEPARTMENT": "Servicio no registrado",
+    "OPEN_VISIT_CHECK_FAILED": "No se pudieron comprobar las visitas en curso. Puede continuar.",
     "REMOVE_FROM_LIST": "Quitar de la lista",
     "REQUESTED_DATES": "Fechas solicitadas",
     "RESCHEDULED": "Reprogramada",
@@ -16231,6 +16272,8 @@
     "VERIFY_FIRST": "Verifique primero los cinco correctos.",
     "WITNESS_CONFIRM": "El testigo debe confirmar él mismo (su contraseña o el código de su aplicación de autenticación).",
     "WITNESS_QUANTITY": "la cantidad extraída o desechada no es un número",
+    "WITNESS_EXCEEDS": "la cantidad desechada supera la cantidad extraída",
+    "REASON": "Indique el motivo.",
     "WITNESS": "Elija el testigo (un segundo profesional de este establecimiento)."
   },
   "INLINE_FORM": {
@@ -17809,6 +17852,7 @@
     "CONFIRMED_ON_RECORD": "Confirmado por el laboratorio: {{group}}"
   },
   "PORTAL_ACTIVATION": {
+    "CONFIRMED": "Invitación confirmada",
     "TITLE": "Acceso al portal del paciente",
     "HELP": "Si el SMS de activación no llegó, muestre el código y entrégueselo al paciente en persona, o vuelva a enviar la activación.",
     "SHOW": "Mostrar el código de activación",
@@ -18268,7 +18312,11 @@
     "UNSETTLED": "No llegó la respuesta: la venta puede haberse registrado. « Cobrar » reenvía exactamente la misma venta, sin duplicarla; la cesta queda congelada hasta entonces."
   },
   "LOADING_SHELL": {
-    "SLOW": "La carga está tardando más de lo previsto. Compruebe su conexión; se conserva la página abierta."
+    "SLOW": "La carga está tardando más de lo previsto. Compruebe su conexión; se conserva la página abierta.",
+    "LANGUAGE_FAILED_TITLE": "La aplicación no pudo terminar de cargarse",
+    "LANGUAGE_FAILED_MESSAGE": "No se pudieron descargar los textos de la aplicación. Compruebe su conexión y vuelva a intentarlo.",
+    "LANGUAGE_RETRY": "Reintentar",
+    "LANGUAGE_RETRYING": "Reintentando…"
   },
   "RECIPIENT_VERIFICATION": {
     "TITLE": "Verificar datos de contacto",
@@ -18507,6 +18555,7 @@
     "EMPTY": "Nothing was issued over this period.",
     "EMPTY_SEARCH": "No medicine matches this filter.",
     "EMPTY_HINT": "Change the period, the store or the filter.",
+    "FIX_PERIOD": "Corrija el periodo para leer el informe.",
     "COUNT": "{{count}} lines, from {{from}} to {{to}}",
     "COUNT_ONE": "{{count}} line, from {{from}} to {{to}}",
     "COL": {

@@ -31,6 +31,7 @@ import { isFrontDeskOnly } from '../patients/patient-chart/chart-access';
 import { ToastService } from '../core/toast.service';
 import { refusalReason } from '../shared/refusal-reason';
 import { localDateString, serverLocalDate } from '../shared/date-utils';
+import { earliestPlausibleLmp } from './pregnancy-dates';
 import { PatientPickerComponent } from '../shared/patient-picker/patient-picker.component';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
@@ -38,6 +39,9 @@ import { ClockTimePipe } from '../shared/pipes/clock-time.pipe';
 
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { missingRequiredMessage } from '../shared/required-fields';
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
+import { LocalDayService } from '../shared/local-day.service';
+import { TimeFieldDirective } from '../shared/forms/time-field.directive';
 /**
  * QA D1273 (round 26): the statuses a prenatal visit can be moved from — the
  * ones the server's state machine lets a reschedule leave
@@ -61,6 +65,8 @@ const REMINDABLE = new Set(['PENDING', 'SCHEDULED', 'CONFIRMED', 'RESCHEDULED'])
   selector: 'app-prenatal-tab',
   standalone: true,
   imports: [
+    TimeFieldDirective,
+    DateFieldDirective,
     DateTimePipe,
     SubmitGuardDirective,
     ModalDialogDirective,
@@ -100,7 +106,14 @@ export class PrenatalTabComponent implements OnInit {
   patient = signal<PatientResponse | null>(null);
   lmpDate = '';
   /** QA D746: the date picker refuses an LMP after today (the server does too). */
-  readonly today = localDateString();
+  private readonly clock = inject(LocalDayService);
+  get today(): string {
+    return this.clock.today();
+  }
+  /** QA R101-14: nor one over 44 weeks old, which the server refuses as implausible (QA D164). */
+  get lmpEarliest(): string {
+    return earliestPlausibleLmp(this.clock.todayDate());
+  }
   highRisk = false;
   supplementalWeeks = '';
   notes = '';

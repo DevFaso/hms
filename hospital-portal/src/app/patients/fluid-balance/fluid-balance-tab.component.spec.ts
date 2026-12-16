@@ -226,4 +226,39 @@ describe('FluidBalanceTabComponent', () => {
     expect(errorBox).toBeTruthy();
     expect(errorBox.textContent).toContain('Patient not found with ID: p1');
   });
+  it("review of #1674: a day without its time is refused, so no entry is recorded at the server's « now »", async () => {
+    fixture.detectChanges();
+    component.openModal();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    component.formRoute.set('ORAL');
+    component.formVolume.set(250);
+    fixture.detectChanges();
+    const day = el.querySelector<HTMLInputElement>('#io-time')!;
+    const time = el.querySelector<HTMLInputElement>('#io-time-time')!;
+    day.value = '14/12/2026';
+    day.dispatchEvent(new Event('input'));
+    for (let i = 0; i < 4; i++) {
+      fixture.detectChanges();
+      await fixture.whenStable();
+    }
+    el.querySelector<HTMLButtonElement>('[data-testid="io-save"]')!.click();
+    expect(fluidServiceSpy.record).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(time);
+    component.submit();
+    expect(fluidServiceSpy.record).not.toHaveBeenCalled();
+
+    // Both halves empty: the time is optional, the entry is recorded.
+    fluidServiceSpy.record.and.returnValue(of(entry({})));
+    day.value = '';
+    day.dispatchEvent(new Event('input'));
+    for (let i = 0; i < 4; i++) {
+      fixture.detectChanges();
+      await fixture.whenStable();
+    }
+    el.querySelector<HTMLButtonElement>('[data-testid="io-save"]')!.click();
+    expect(fluidServiceSpy.record).toHaveBeenCalledTimes(1);
+    expect(fluidServiceSpy.record.calls.mostRecent().args[1].observationTime).toBeUndefined();
+  });
 });

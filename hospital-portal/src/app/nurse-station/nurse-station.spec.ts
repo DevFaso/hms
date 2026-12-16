@@ -1700,6 +1700,33 @@ describe('NurseStationComponent — two-tier polling', () => {
       });
     });
 
+    /** QA r99: more discarded than drawn is refused by the button itself, with the reason said. */
+    it('more discarded than drawn blocks the station Give, and unconfirmed witness says so', () => {
+      nurseServiceSpy.administerMedication.and.returnValue(of({} as any));
+      fixture.detectChanges();
+      component.medications.set([
+        { id: 'rx-mor', medication: 'Morphine', controlledSubstance: true } as any,
+      ]);
+      component.administerMedication('rx-mor');
+      component.reasonText.set('Pas de scanner au chevet');
+      component.witnessUserId.set('u-witness');
+      component.witnessConfirmed.set(false);
+      expect(component.confirmBlockReason()).toContain('SUBMIT_GUARD.WITNESS_CONFIRM');
+      component.witnessConfirmed.set(true);
+      component.doseWaste.set({ quantityDrawn: 1, wasteQuantity: 2, invalid: false });
+      expect(component.confirmBlockReason()).toContain('SUBMIT_GUARD.WITNESS_EXCEEDS');
+      component.confirmHoldRefuse();
+      expect(nurseServiceSpy.administerMedication).not.toHaveBeenCalled();
+      // A blank reason does not hide the quantity: every gap is said on the same press.
+      component.reasonText.set('  ');
+      const together = component.confirmBlockReason() ?? '';
+      expect(together).toContain('SUBMIT_GUARD.REASON');
+      expect(together).toContain('SUBMIT_GUARD.WITNESS_EXCEEDS');
+      component.reasonText.set('Pas de scanner au chevet');
+      component.doseWaste.set({ quantityDrawn: 2, wasteQuantity: 1, invalid: false });
+      expect(component.confirmBlockReason()).toBeNull();
+    });
+
     /** Review of #1638: "1e" in a quantity field blocks the dose; it is not sent as nothing stated, nor as zero. */
     it('a quantity that is not a number blocks the station Give until it is corrected', () => {
       nurseServiceSpy.administerMedication.and.returnValue(of({} as any));

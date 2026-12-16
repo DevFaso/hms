@@ -31,7 +31,10 @@ import { PatientSublinePipe } from '../shared/patient-picker/patient-subline';
 import { comboboxKey } from '../shared/a11y/combobox-keys';
 import { labelledRefusalReason } from '../shared/refusal-reason';
 
-import { rankPeopleByName } from '../shared/person-search';
+import { rankPeopleByName, textMatches } from '../shared/person-search';
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
+import { LocalDayService } from '../shared/local-day.service';
+import { TimeFieldDirective } from '../shared/forms/time-field.directive';
 /** QA D984: the label each refused field is reported under. */
 const APPOINTMENT_FIELD_LABELS: Readonly<Record<string, string>> = {
   appointmentDate: 'APPOINTMENTS.DATE',
@@ -54,6 +57,8 @@ interface DeptOption {
   selector: 'app-appointment-form',
   standalone: true,
   imports: [
+    TimeFieldDirective,
+    DateFieldDirective,
     PersonNamePipe,
     PatientSublinePipe,
     FormsModule,
@@ -67,6 +72,11 @@ interface DeptOption {
   styleUrl: './appointment-form.scss',
 })
 export class AppointmentFormComponent implements OnInit {
+  /** QA R101-14: a newly typed appointment day is today or later (the server refuses a past one). */
+  private readonly clock = inject(LocalDayService);
+  get today(): string {
+    return this.clock.today();
+  }
   private readonly appointmentService = inject(AppointmentService);
   private readonly patientService = inject(PatientService);
   private readonly staffService = inject(StaffService);
@@ -399,14 +409,14 @@ export class AppointmentFormComponent implements OnInit {
             this.allStaff = list;
             this.staffLoaded = true;
           }
-          const q = this.staffQuery().toLowerCase();
+          const q = this.staffQuery().trim();
           const filtered = q
             ? this.allStaff.filter(
                 (s) =>
-                  s.name?.toLowerCase().includes(q) ||
-                  s.jobTitle?.toLowerCase().includes(q) ||
-                  s.email?.toLowerCase().includes(q) ||
-                  s.hospitalName?.toLowerCase().includes(q),
+                  textMatches(s.name, q) ||
+                  textMatches(s.jobTitle, q) ||
+                  textMatches(s.email, q) ||
+                  textMatches(s.hospitalName, q),
               )
             : this.allStaff;
           this.staffSuggestions.set(filtered.slice(0, 8));

@@ -18,6 +18,16 @@ import java.util.UUID;
 @Repository
 public interface DepartmentRepository extends JpaRepository<Department, UUID>, JpaSpecificationExecutor<Department> {
 
+    /**
+     * QA R101-01: a typed search compares both sides folded as a patient name is (lower case, accents
+     * removed), so a word is found whatever its accents.
+     */
+    String FOLD_OPEN = PatientRepository.FOLD_OPEN;
+    /** Closes {@link #FOLD_OPEN}. */
+    String FOLD_CLOSE = PatientRepository.FOLD_CLOSE;
+    /** The typed text as a {@code %text%} pattern, folded. */
+    String TYPED = FOLD_OPEN + "CONCAT('%', CAST(:query AS string), '%')" + FOLD_CLOSE;
+
     /* ---------- Lookups ---------- */
 
     @Query("SELECT d FROM Department d WHERE d.hospital.id = :hospitalId ORDER BY d.name")
@@ -124,7 +134,7 @@ public interface DepartmentRepository extends JpaRepository<Department, UUID>, J
     @Query("""
         SELECT d
         FROM Department d
-        WHERE LOWER(d.name) LIKE LOWER(CONCAT('%', CAST(:query AS string), '%'))
+        WHERE """ + " " + FOLD_OPEN + "d.name" + FOLD_CLOSE + " LIKE " + TYPED + " " + """
     """)
     Page<Department> search(@Param("query") String query, Pageable pageable);
 

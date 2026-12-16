@@ -489,6 +489,7 @@
           class="modal-close"
           (click)="closeLink()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined">close</span>
         </button>
@@ -540,7 +541,7 @@
         </div>
       </div>
       <div class="modal-actions">
-        <button type="button" class="btn-secondary" (click)="closeLink()">
+        <button type="button" class="btn-secondary" (click)="closeLink()" data-date-guard="allow">
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button
@@ -579,6 +580,7 @@
           class="modal-close"
           (click)="closeEdit()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined">close</span>
         </button>
@@ -618,17 +620,28 @@
         <div class="form-row">
           <div class="field">
             <label for="cov-effective">{{ 'COVERAGE.EFFECTIVE' | translate }}</label>
-            <input id="cov-effective" type="date" [(ngModel)]="editForm.effectiveDate" />
+            <input
+              id="cov-effective"
+              appDateField
+              [max]="editForm.expirationDate || null"
+              [(ngModel)]="editForm.effectiveDate"
+            />
           </div>
           <div class="field">
             <label for="cov-expiration">{{ 'COVERAGE.EXPIRATION' | translate }}</label>
-            <input id="cov-expiration" type="date" [(ngModel)]="editForm.expirationDate" />
+            <!-- QA R101-14: a cover does not end before it starts. -->
+            <input
+              id="cov-expiration"
+              appDateField
+              [min]="editForm.effectiveDate || null"
+              [(ngModel)]="editForm.expirationDate"
+            />
           </div>
         </div>
         <p class="muted">{{ 'COVERAGE.PRIMARY_HINT' | translate }}</p>
       </div>
       <div class="modal-actions">
-        <button type="button" class="btn-secondary" (click)="closeEdit()">
+        <button type="button" class="btn-secondary" (click)="closeEdit()" data-date-guard="allow">
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button
@@ -667,6 +680,7 @@
           class="modal-close"
           (click)="closePlan()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined">close</span>
         </button>
@@ -692,7 +706,7 @@
         </div>
       </div>
       <div class="modal-actions">
-        <button type="button" class="btn-secondary" (click)="closePlan()">
+        <button type="button" class="btn-secondary" (click)="closePlan()" data-date-guard="allow">
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button
@@ -735,6 +749,7 @@
           class="modal-close"
           (click)="closeDelete()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined">close</span>
         </button>
@@ -746,7 +761,7 @@
         </p>
       </div>
       <div class="modal-actions">
-        <button type="button" class="btn-secondary" (click)="closeDelete()">
+        <button type="button" class="btn-secondary" (click)="closeDelete()" data-date-guard="allow">
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button type="button" class="btn-danger" [disabled]="deleteBusy()" (click)="submitDelete()">
@@ -787,6 +802,7 @@
           class="modal-close"
           (click)="closeGuarantor()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined">close</span>
         </button>
@@ -860,7 +876,12 @@
         </div>
       </div>
       <div class="modal-actions">
-        <button type="button" class="btn-secondary" (click)="closeGuarantor()">
+        <button
+          type="button"
+          class="btn-secondary"
+          (click)="closeGuarantor()"
+          data-date-guard="allow"
+        >
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button
@@ -919,6 +940,7 @@
           class="modal-close"
           (click)="closeConsent()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined">close</span>
         </button>
@@ -967,7 +989,12 @@
         </div>
       </div>
       <div class="modal-actions">
-        <button type="button" class="btn-secondary" (click)="closeConsent()">
+        <button
+          type="button"
+          class="btn-secondary"
+          (click)="closeConsent()"
+          data-date-guard="allow"
+        >
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button
@@ -1013,6 +1040,7 @@
           class="modal-close"
           (click)="closeRevoke()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined">close</span>
         </button>
@@ -1035,7 +1063,7 @@
         </div>
       </div>
       <div class="modal-actions">
-        <button type="button" class="btn-secondary" (click)="closeRevoke()">
+        <button type="button" class="btn-secondary" (click)="closeRevoke()" data-date-guard="allow">
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button

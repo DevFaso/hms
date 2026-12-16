@@ -28,7 +28,9 @@ import java.util.regex.Pattern;
  *
  * <p>Only {@code realm_access.roles} is read. Every HMS role is a realm role:
  * {@code keycloak/realm-export.json} defines the {@code ROLE_*} set under
- * {@code roles.realm} and no client role at all, the {@code hms-claims} scope
+ * {@code roles.realm} and one client role that grants nothing
+ * ({@code hms-backend.second-factor-required}, the marker its sign-in flow asks
+ * for OTP on; in {@code resource_access}, so never read here), the {@code hms-claims} scope
  * maps {@code realm_access.roles}, and the KC-4 migration
  * ({@code scripts/keycloak-migration}) assigns users realm roles only.
  * {@code resource_access.<client>.roles} is deliberately ignored: it carries

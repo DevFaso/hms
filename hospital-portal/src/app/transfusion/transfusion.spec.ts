@@ -23,6 +23,7 @@ import { PatientResponse } from '../services/patient.service';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { roleContextStub } from '../testing/role-context.stub';
+import { crossMidnight } from '../testing/local-day-clock';
 import { AuthService } from '../auth/auth.service';
 import { answerReasonDialog, reasonDialog } from '../shared/reason-dialog/reason-dialog.testing';
 import { expectEmptySubmitRefusal } from '../testing/form-refusal-behaviour';
@@ -347,6 +348,17 @@ describe('TransfusionComponent', () => {
     expect(toastSpy.error).toHaveBeenCalledWith(
       'Une demande ne peut porter que sur 20 poches au plus.',
     );
+  });
+
+  it('r101 follow-up: the unit form opened after midnight stops at the new today', () => {
+    jasmine.clock().install();
+    try {
+      const tomorrow = crossMidnight();
+      component.openUnitModal();
+      expect(component.maxCollectedOn).toBe(tomorrow);
+    } finally {
+      jasmine.clock().uninstall();
+    }
   });
 
   it('QA D858/D883/D884: the pickers stop at today and now, the counts at the server limits', () => {

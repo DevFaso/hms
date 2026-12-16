@@ -42,10 +42,13 @@ const RECENT_LOTS_SORT = ['receivedDate,desc', 'createdAt,desc'] as const;
 const GR_FIELD_IDS = ['grItem', 'grLot', 'grExpiry', 'grQty', 'grQtyIn', 'grWitness', 'grCost'];
 
 import { WitnessConfirmComponent } from './witness-confirm/witness-confirm.component';
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
+import { textMatches } from '../shared/person-search';
 @Component({
   selector: 'app-goods-receipt',
   standalone: true,
   imports: [
+    DateFieldDirective,
     DateTimePipe,
     PharmacyEyebrowComponent,
     HospitalOfPipe,
@@ -90,13 +93,11 @@ export class GoodsReceiptComponent implements OnInit {
   readonly recentLotsLimit = RECENT_LOTS;
   searchTerm = '';
   visibleLots(): StockLotResponse[] {
-    const query = this.searchTerm.trim().toLocaleLowerCase();
+    const query = this.searchTerm.trim();
     return this.recentLots().filter(
       (lot) =>
         !query ||
-        [lot.lotNumber, lot.supplier, this.lotMedication(lot)].some((value) =>
-          value?.toLocaleLowerCase().includes(query),
-        ),
+        [lot.lotNumber, lot.supplier, this.lotMedication(lot)].some((v) => textMatches(v, query)),
     );
   }
   lotMedication(lot: StockLotResponse): string {

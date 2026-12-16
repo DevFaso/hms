@@ -309,16 +309,8 @@ struct VisitSummaryCard: View {
                             Text(med.medicationName ?? "enum_unknown".localized)
                                 .font(.subheadline.weight(.medium))
                             HStack(spacing: 6) {
-                                if let dosage = med.dosage {
+                                if let dosage = med.regimen {
                                     Text(dosage)
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                }
-                                if let freq = med.frequency {
-                                    Text("•")
-                                        .font(.caption)
-                                        .foregroundColor(.secondary.opacity(0.5))
-                                    Text(freq)
                                         .font(.caption)
                                         .foregroundColor(.secondary)
                                 }
@@ -701,7 +693,7 @@ private struct VisitVitalSigns: View {
     }
 }
 
-struct VisitMedication: Decodable {
+struct VisitMedication: Decodable, PatientRegimen {
     let name: String?
     let dosage: String?
     let frequency: String?
@@ -720,7 +712,7 @@ private struct VisitMedicationGroups: View {
                 let lines = groups[index]
                 ForEach(lines.indices, id: \.self) { lineIndex in
                     let line = lines[lineIndex]
-                    Text([line.name, line.dosage, line.frequency].compactMap { $0 }.joined(separator: " · "))
+                    Text([line.name, line.regimen].compactMap { $0 }.joined(separator: " · "))
                     if let date = line.startDate { Text(String(format: "visit_document_since".localized, PatientDate.day(date))) }
                     if let name = line.prescriberName { Text(String(format: "visit_document_prescribed_by".localized, name)) }
                 }

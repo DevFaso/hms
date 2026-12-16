@@ -326,12 +326,7 @@
             <h3>{{ 'PROCEDURES.SCHEDULE_TITLE' | translate }}</h3>
             <div class="field">
               <label for="proc-schedule">{{ 'PROCEDURES.SCHEDULED_FOR' | translate }} *</label>
-              <input
-                required
-                id="proc-schedule"
-                type="datetime-local"
-                [(ngModel)]="scheduleDatetime"
-              />
+              <app-date-time-field required id="proc-schedule" [(ngModel)]="scheduleDatetime" />
             </div>
             <div class="modal-actions">
               <button type="button" class="btn-secondary" (click)="cancelAction()">
@@ -587,11 +582,7 @@
         <div class="form-row">
           <div class="field">
             <label for="proc-scheduled">{{ 'PROCEDURES.SCHEDULED_FOR' | translate }}</label>
-            <input
-              id="proc-scheduled"
-              type="datetime-local"
-              [(ngModel)]="orderForm.scheduledDatetime"
-            />
+            <app-date-time-field id="proc-scheduled" [(ngModel)]="orderForm.scheduledDatetime" />
           </div>
           <div class="field">
             <label for="proc-duration">{{ 'PROCEDURES.DURATION' | translate }}</label>

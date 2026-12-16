@@ -101,6 +101,68 @@ describe('PayerSharesListComponent (QA D2706)', () => {
     (fixture?.nativeElement as HTMLElement | undefined)?.remove();
   });
 
+  it('r101 follow-up: Refresh, a view tab and a page never read while a filter date shows a day the field refuses', () => {
+    render(['ROLE_CLAIMS_REVIEWER']);
+    const el = fixture.nativeElement as HTMLElement;
+    const input = el.querySelector<HTMLInputElement>('#payer-shares-from')!;
+    const type = (input: HTMLInputElement, text: string) => {
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    type(input, '31/02/2026');
+    const before = billing.searchHospitalPayerShares.calls.count();
+    el.querySelector<HTMLButtonElement>('.header-actions button')!.click();
+    el.querySelector<HTMLButtonElement>('[data-testid="payer-shares-view-closed"]')!.click();
+    fixture.detectChanges();
+    expect(billing.searchHospitalPayerShares.calls.count()).toBe(before);
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    // A decision's re-read is unchecked: it re-reads what was already loaded.
+    fixture.componentInstance.reloadAfterChange();
+    expect(billing.searchHospitalPayerShares.calls.count()).toBe(before + 1);
+    type(input, '01/02/2026');
+    el.querySelector<HTMLButtonElement>('.header-actions button')!.click();
+    expect(billing.searchHospitalPayerShares.calls.count()).toBe(before + 2);
+    expect(billing.searchHospitalPayerShares.calls.mostRecent().args[0]).toEqual(
+      jasmine.objectContaining({ fromDate: '2026-02-01' }),
+    );
+  });
+
+  it('review of #1674: a view tab refused for a draft date stays on the tab whose rows are shown', () => {
+    render(['ROLE_CLAIMS_REVIEWER']);
+    const el = fixture.nativeElement as HTMLElement;
+    const input = el.querySelector<HTMLInputElement>('#payer-shares-from')!;
+    const type = (text: string) => {
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    const c = fixture.componentInstance;
+    expect(c.view()).toBe('open');
+    type('31/02/2026');
+    const before = billing.searchHospitalPayerShares.calls.count();
+    c.setView('closed');
+    fixture.detectChanges();
+    expect(c.view()).toBe('open');
+    expect(billing.searchHospitalPayerShares.calls.count()).toBe(before);
+    type('01/02/2026');
+    c.setView('closed');
+    expect(c.view()).toBe('closed');
+    expect(billing.searchHospitalPayerShares.calls.count()).toBe(before + 1);
+  });
+
+  it('review of #1674: a re-read after a settlement uses the filters the list was read with, never one edited since', () => {
+    render(['ROLE_CLAIMS_REVIEWER']);
+    const c = fixture.componentInstance;
+    c.fromDate.set('2026-02-01');
+    c.applyFilters();
+    c.fromDate.set('2026-03-01');
+    c.reloadAfterChange();
+    expect(billing.searchHospitalPayerShares.calls.mostRecent().args[0]).toEqual(
+      jasmine.objectContaining({ fromDate: '2026-02-01' }),
+    );
+  });
+
   it('lists the open and claimed shares with their invoice, patient and payer', () => {
     render(['ROLE_CLAIMS_REVIEWER']);
 

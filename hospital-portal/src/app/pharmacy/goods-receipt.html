@@ -80,7 +80,7 @@
             <label for="grExpiry">{{ 'PHARMACY.EXPIRY_DATE' | translate }} *</label>
             <input
               id="grExpiry"
-              type="date"
+              appDateField
               [(ngModel)]="form.expiryDate"
               name="expiryDate"
               required
@@ -206,7 +206,7 @@
           </div>
         </div>
         <div class="form-actions">
-          <button type="button" class="btn-secondary" (click)="closeForm()">
+          <button type="button" class="btn-secondary" (click)="closeForm()" data-date-guard="allow">
             {{ 'COMMON.CANCEL' | translate }}
           </button>
           <button

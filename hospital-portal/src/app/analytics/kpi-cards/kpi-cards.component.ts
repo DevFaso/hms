@@ -16,6 +16,7 @@ import { DashboardService, KpiDashboard } from '../../services/dashboard.service
 import { KpiSparklineComponent } from './kpi-sparkline.component';
 import { currentLocale } from '../../shared/i18n/app-locale';
 import { localDateString, serverDateOrInstant } from '../../shared/date-utils';
+import { displayTimeZone } from '../../shared/hospital-clock';
 
 interface KpiSub {
   key: string;
@@ -172,6 +173,8 @@ export class KpiCardsComponent implements OnInit {
       day: 'numeric',
       month: 'short',
       year: 'numeric',
+      // r100: an instant reads in the hospital's zone; a bare calendar day keeps its day.
+      timeZone: value.includes('T') ? displayTimeZone() : undefined,
     }).format(serverDateOrInstant(value));
   }
 

@@ -9,6 +9,7 @@ import { StaffService } from '../../services/staff.service';
 import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
 import { of, throwError } from 'rxjs';
+import { displayTimeZone } from '../../shared/hospital-clock';
 
 describe('WalkInDialogComponent', () => {
   let component: WalkInDialogComponent;
@@ -22,6 +23,7 @@ describe('WalkInDialogComponent', () => {
   const mockToastService = {
     success: jasmine.createSpy('success'),
     error: jasmine.createSpy('error'),
+    warning: jasmine.createSpy('warning'),
   };
 
   beforeEach(async () => {
@@ -45,6 +47,162 @@ describe('WalkInDialogComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('waits for the open visit lookup before submitting', () => {
+    const http = TestBed.inject(HttpTestingController);
+    component.selectPatient({ id: 'patient-1' } as never);
+    const lookup = http.expectOne('/reception/patients/patient-1/open-visit');
+    component.selectedStaff.set({ id: 'staff-1' } as never);
+    component.departmentId.set('department-1');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.btn-primary').disabled).toBeTrue();
+    component.submit();
+    http.expectNone('/encounters');
+    lookup.flush(null);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.btn-primary').disabled).toBeFalse();
+    component.submit();
+    http.expectOne('/encounters').flush({});
+  });
+
+  it('shows the server open visit and still permits a walk-in', () => {
+    const http = TestBed.inject(HttpTestingController);
+    component.selectPatient({ id: 'patient-1' } as never);
+    http.expectOne('/reception/patients/patient-1/open-visit').flush({
+      encounterDate: '2026-12-01T09:00:00',
+      departmentName: 'Department A',
+    });
+    component.selectedStaff.set({ id: 'staff-1' } as never);
+    component.departmentId.set('department-1');
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="walkin-open-visit"]').textContent,
+    ).toContain('Department A');
+    component.submit();
+    http.expectOne('/encounters').flush({});
+  });
+
+  it('R103-02: says the same type, department and day will be refused, and words an admission as one', () => {
+    const http = TestBed.inject(HttpTestingController);
+    component.selectPatient({ id: 'patient-1' } as never);
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const today = `${now.getUTCFullYear()}-${pad(now.getUTCMonth() + 1)}-${pad(now.getUTCDate())}T${pad(now.getUTCHours())}:00:00`;
+    http.expectOne('/reception/patients/patient-1/open-visit').flush({
+      encounterDate: today,
+      departmentName: 'Department A',
+      departmentId: 'department-1',
+      encounterType: 'OUTPATIENT',
+      status: 'ARRIVED',
+    });
+    component.departmentId.set('department-1');
+    component.encounterType.set('OUTPATIENT');
+    expect(component.openVisitMessageKey()).toBe('RECEPTION.OPEN_VISIT_DUPLICATE_WARNING');
+
+    component.encounterType.set('CONSULTATION');
+    expect(component.openVisitMessageKey()).toBe('RECEPTION.OPEN_VISIT_WARNING');
+    component.encounterType.set('OUTPATIENT');
+    component.departmentId.set('department-2');
+    expect(component.openVisitMessageKey()).toBe('RECEPTION.OPEN_VISIT_WARNING');
+
+    component.openVisit.set({
+      encounterDate: today,
+      departmentName: 'Ward',
+      departmentId: 'department-9',
+      encounterType: 'INPATIENT',
+      status: 'IN_PROGRESS',
+    });
+    expect(component.openVisitMessageKey()).toBe('RECEPTION.OPEN_VISIT_ADMISSION_WARNING');
+  });
+
+  it('R103-02: the same-day rule is the UTC calendar day, either side of 00:00 UTC', () => {
+    jasmine.clock().install();
+    try {
+      // The message is a computed: a fresh visit object makes it read the mocked clock again.
+      const visit = () => ({
+        encounterDate: '2026-12-16T00:05:00',
+        departmentName: 'Department A',
+        departmentId: 'department-1',
+        encounterType: 'OUTPATIENT',
+        status: 'ARRIVED',
+      });
+      component.departmentId.set('department-1');
+      component.encounterType.set('OUTPATIENT');
+
+      jasmine.clock().mockDate(new Date('2026-12-15T23:55:00Z'));
+      component.openVisit.set(visit());
+      expect(component.openVisitMessageKey()).toBe('RECEPTION.OPEN_VISIT_WARNING');
+
+      jasmine.clock().mockDate(new Date('2026-12-16T00:10:00Z'));
+      component.openVisit.set(visit());
+      expect(component.openVisitMessageKey()).toBe('RECEPTION.OPEN_VISIT_DUPLICATE_WARNING');
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
+
+  it('R103-01: the provider list finds "Médecin" typed without the accent', () => {
+    component.allStaff.set([
+      { id: 's1', name: 'Dr Médecin Traoré' },
+      { id: 's2', name: 'Other' },
+    ] as never);
+    component.staffQuery.set('medecin');
+    expect(component.filteredStaff().map((s) => s.id)).toEqual(['s1']);
+  });
+
+  it('says when the visit check fails and still permits a walk-in', () => {
+    const http = TestBed.inject(HttpTestingController);
+    component.selectPatient({ id: 'patient-1' } as never);
+    http.expectOne('/reception/patients/patient-1/open-visit').flush(null, {
+      status: 503,
+      statusText: 'Unavailable',
+    });
+    component.selectedStaff.set({ id: 'staff-1' } as never);
+    component.departmentId.set('department-1');
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="walkin-open-visit-error"]'),
+    ).not.toBeNull();
+    component.submit();
+    http.expectOne('/encounters').flush({});
+  });
+
+  it('shows the server warning returned on creation if the earlier check was not completed', () => {
+    const http = TestBed.inject(HttpTestingController);
+    component.selectedPatient.set({ id: 'patient-1' } as never);
+    component.selectedStaff.set({ id: 'staff-1' } as never);
+    component.departmentId.set('department-1');
+    component.submit();
+    http.expectOne('/encounters').flush({
+      existingOpenVisit: { encounterDate: '2026-12-01T09:00:00', departmentName: 'Department A' },
+    });
+    expect(mockToastService.warning).toHaveBeenCalledWith(jasmine.stringMatching('Department A'));
+  });
+
+  it('formats the creation warning in the hospital zone', () => {
+    displayTimeZone.set('America/New_York');
+    const http = TestBed.inject(HttpTestingController);
+    component.selectedPatient.set({ id: 'patient-1' } as never);
+    component.selectedStaff.set({ id: 'staff-1' } as never);
+    component.departmentId.set('department-1');
+    component.submit();
+    http.expectOne('/encounters').flush({
+      existingOpenVisit: { encounterDate: '2026-12-02T01:00:00', departmentName: 'Department A' },
+    });
+    expect(mockToastService.warning).toHaveBeenCalledWith(jasmine.stringMatching('Dec 1, 2026'));
+    displayTimeZone.set('Africa/Ouagadougou');
+  });
+
+  it('does not show an earlier response after the same patient is selected again', () => {
+    const http = TestBed.inject(HttpTestingController);
+    component.selectPatient({ id: 'patient-1' } as never);
+    const oldRequest = http.expectOne('/reception/patients/patient-1/open-visit');
+    component.selectPatient({ id: 'patient-1' } as never);
+    const currentRequest = http.expectOne('/reception/patients/patient-1/open-visit');
+    currentRequest.flush(null, { status: 204, statusText: 'No Content' });
+    oldRequest.flush({ encounterDate: '2026-12-01T09:00:00', departmentName: 'Department A' });
+    expect(component.openVisit()).toBeNull();
   });
 
   it('describes patient search with the word-prefix hint', () => {

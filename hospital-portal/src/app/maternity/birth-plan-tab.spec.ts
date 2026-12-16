@@ -96,6 +96,41 @@ describe('BirthPlanTabComponent', () => {
     });
   });
 
+  it('r101 follow-up: a filter tab or a page never reads while the plan form shows a day the field refuses; a re-read after a change still does', () => {
+    create(['ROLE_MIDWIFE']);
+    const c = fixture.componentInstance;
+    c.openCreatePlan();
+    fixture.detectChanges();
+    const input = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+      '#bp-edd',
+    )!;
+    const type = (input: HTMLInputElement, text: string) => {
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    type(input, '31/02/2026');
+    const before = service.search.calls.count();
+    c.setFilter('reviewed');
+    expect(service.search.calls.count()).toBe(before);
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    // Review of #1674: the refused tab and page do not move; they still name the rows on screen.
+    expect(c.filter()).toBe('all');
+    c.totalPages.set(3);
+    c.next();
+    expect(c.page()).toBe(0);
+    c.page.set(1);
+    c.prev();
+    expect(c.page()).toBe(1);
+    c.page.set(0);
+    expect(service.search.calls.count()).toBe(before);
+    c.reloadAfterChange(false);
+    expect(service.search.calls.count()).toBe(before + 1);
+    type(input, '01/02/2026');
+    c.setFilter('all');
+    expect(service.search.calls.count()).toBe(before + 2);
+  });
+
   it('lists the plans for the hospital with translated headers and status', () => {
     create(['ROLE_MIDWIFE']);
     expect(service.search).toHaveBeenCalledWith(jasmine.objectContaining({ hospitalId: 'h-1' }));

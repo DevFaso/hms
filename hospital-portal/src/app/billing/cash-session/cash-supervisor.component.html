@@ -4,19 +4,24 @@
       <h1>{{ 'BILLING.CASH_SESSION.SUPERVISOR_TITLE' | translate }}</h1>
       <p class="field-hint">{{ 'BILLING.CASH_SESSION.SUPERVISOR_SUBTITLE' | translate }}</p>
     </div>
-    <div class="page-actions">
+    <!-- QA R101-12: the exports read the picked day, so they wait for a day the field accepts. -->
+    <div class="page-actions" data-date-guard-region>
       <a class="btn-secondary" routerLink="/billing">
         {{ 'BILLING.PRICE_LIST.BACK_TO_BILLING' | translate }}
       </a>
-      <label for="cash-supervisor-date">{{ 'BILLING.CASH_CLOSING.DATE' | translate }}</label>
-      <input
-        appFormControl
-        id="cash-supervisor-date"
-        type="date"
-        [max]="maxDate"
-        [ngModel]="date()"
-        (ngModelChange)="pick($event)"
-      />
+      <!-- QA R101-13: the label and its field stay together, the field at the cash pickers' width. -->
+      <div class="cash-session-day">
+        <label for="cash-supervisor-date">{{ 'BILLING.CASH_CLOSING.DATE' | translate }}</label>
+        <input
+          appFormControl
+          id="cash-supervisor-date"
+          appDateField
+          [max]="maxDate"
+          [emptyDefault]="maxDate"
+          [ngModel]="date()"
+          (ngModelChange)="pick($event)"
+        />
+      </div>
       <button
         type="button"
         class="btn-secondary"
@@ -161,7 +166,12 @@
                     ></textarea>
                   </div>
                   <div class="page-actions">
-                    <button type="button" class="btn-secondary" (click)="cancelAsk()">
+                    <button
+                      type="button"
+                      class="btn-secondary"
+                      (click)="cancelAsk()"
+                      data-date-guard="allow"
+                    >
                       {{ 'COMMON.CANCEL' | translate }}
                     </button>
                     <button

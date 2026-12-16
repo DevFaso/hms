@@ -37,6 +37,8 @@ import { LabPanelValuesComponent } from '../shared/lab-panel-values.component';
 import { nowLocalDatetime, toServerDateTime } from '../../shared/date-utils';
 import { refusalReason, refusedFieldReasons } from '../../shared/refusal-reason';
 import { refuseFields } from '../../shared/forms/invalid-fields';
+import { DateTimeFieldComponent } from '../../shared/forms/date-time-field.component';
+import { FormsModule } from '@angular/forms';
 
 /**
  * Release worklist (B14).
@@ -66,6 +68,8 @@ import { refuseFields } from '../../shared/forms/invalid-fields';
   selector: 'app-lab-release-worklist',
   standalone: true,
   imports: [
+    FormsModule,
+    DateTimeFieldComponent,
     SubmitGuardDirective,
     LabPanelValuesComponent,
     LabCorrectionBadgeComponent,

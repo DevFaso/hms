@@ -31,6 +31,9 @@ import { nowLocalDatetime } from '../shared/date-utils';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
+import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
+import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
 /** Form model: datetime-local strings, converted to ISO with offset on submit. */
 interface OnCallFormModel {
   staffId: string;
@@ -84,6 +87,8 @@ export function isRosterable(staff: StaffResponse): boolean {
   selector: 'app-on-call',
   standalone: true,
   imports: [
+    DateTimeFieldComponent,
+    DateFieldDirective,
     DateTimePipe,
     SubmitGuardDirective,
     ModalDialogDirective,
@@ -134,25 +139,56 @@ export class OnCallComponent implements OnInit {
     this.load();
   }
 
+  /**
+   * r101 follow-up (date-guarded loaders): a read the reader asks for (Refresh, Retry, a filter, a
+   * tab, a page) never happens while a date field on screen shows a day the field refuses: it
+   * would read with the last accepted one. A re-read after a change (a save, a delete) stays
+   * unchecked and re-reads what was already loaded.
+   */
   load(): void {
+    // Follow-up to #1674: « Au » before « Du » is refused on the field (data-range-bound), so a
+    // reversed rota window is never sent; the server's windowInverted is no longer the first word.
+    if (refuseInvalidDates(this.host.nativeElement.querySelector('.filter-bar'))) return;
+    this.readRota({ from: this.filterFrom, to: this.filterTo });
+  }
+
+  /**
+   * The window of the rota on screen: set by the answer that is shown (the latest read's), never by a
+   * request still in flight. A re-read after a save or a delete reads it (review of #1682).
+   */
+  private rotaWindow: { from: string; to: string } | null = null;
+  /** The latest rota read: an earlier answer arriving after it is dropped. */
+  private rotaRead = 0;
+
+  reloadAfterChange(): void {
+    this.readRota(this.rotaWindow ?? { from: this.filterFrom, to: this.filterTo });
+  }
+
+  private readRota(window: { from: string; to: string }): void {
+    const read = ++this.rotaRead;
     this.loading.set(true);
     this.error.set(null);
-    const from = this.filterFrom
-      ? new Date(`${this.filterFrom}T00:00:00`).toISOString()
-      : undefined;
-    const to = this.filterTo ? new Date(`${this.filterTo}T23:59:59`).toISOString() : undefined;
+    const from = window.from ? new Date(`${window.from}T00:00:00`).toISOString() : undefined;
+    const to = window.to ? new Date(`${window.to}T23:59:59`).toISOString() : undefined;
     this.onCallService
       .list(from, to)
       .pipe(
         takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.loading.set(false)),
+        finalize(() => {
+          if (read === this.rotaRead) this.loading.set(false);
+        }),
       )
       .subscribe({
         next: (list) => {
+          if (read !== this.rotaRead) return;
           this.entries.set(list);
+          this.rotaWindow = window;
           this.loading.set(false);
         },
         error: (err) => {
+          if (read !== this.rotaRead) return;
+          // The error state shows this window, so a re-read after a change reads it again.
+          this.rotaWindow = window;
           // "The rota window ends before it starts." is actionable; keep it.
           this.error.set(err?.error?.message ?? this.translate.instant('ON_CALL.LOAD_ERROR'));
           this.loading.set(false);
@@ -233,7 +269,7 @@ export class OnCallComponent implements OnInit {
         this.toast.success(this.translate.instant('ON_CALL.SAVED'));
         this.saving.set(false);
         this.closeModal();
-        this.load();
+        this.reloadAfterChange();
       },
       error: (err) => {
         // The overlap refusal ("already on call over part of that window") is
@@ -264,7 +300,7 @@ export class OnCallComponent implements OnInit {
         this.toast.success(this.translate.instant('ON_CALL.DELETED'));
         this.deleting.set(false);
         this.deleteTarget.set(null);
-        this.load();
+        this.reloadAfterChange();
       },
       error: (err) => {
         this.toast.error(err?.error?.message ?? this.translate.instant('ON_CALL.DELETE_ERROR'));

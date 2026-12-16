@@ -245,17 +245,23 @@
   <!-- ═══ Generation + slot preview ═══ -->
   @if (section() === 'slots') {
     <section>
-      <div class="generate-panel" data-testid="slot-generate-panel">
+      <div class="generate-panel" data-testid="slot-generate-panel" data-date-guard-region>
         <h3>{{ 'SLOT_ADMIN.GENERATE_TITLE' | translate }}</h3>
         <p class="panel-hint">{{ 'SLOT_ADMIN.GENERATE_HINT' | translate }}</p>
         <div class="generate-controls">
           <label for="gen-from"
             >{{ 'SLOT_ADMIN.FROM' | translate }}
-            <input id="gen-from" type="date" [(ngModel)]="genFrom" />
+            <input id="gen-from" appDateField [(ngModel)]="genFrom" />
           </label>
           <label for="gen-to"
             >{{ 'SLOT_ADMIN.TO' | translate }}
-            <input id="gen-to" type="date" [attr.min]="genFrom || null" [(ngModel)]="genTo" />
+            <input
+              data-range-bound
+              id="gen-to"
+              appDateField
+              [attr.min]="genFrom || null"
+              [(ngModel)]="genTo"
+            />
           </label>
           <button
             class="btn-primary"
@@ -282,7 +288,7 @@
         }
       </div>
 
-      <div class="filter-bar">
+      <div class="filter-bar" data-date-guard-region>
         <label for="slot-staff"
           >{{ 'SLOT_ADMIN.STAFF' | translate }}
           <select id="slot-staff" [(ngModel)]="slotFilterStaffId">
@@ -303,11 +309,17 @@
         </label>
         <label for="slot-from"
           >{{ 'SLOT_ADMIN.FROM' | translate }}
-          <input id="slot-from" type="date" [(ngModel)]="slotFrom" />
+          <input id="slot-from" appDateField [(ngModel)]="slotFrom" />
         </label>
         <label for="slot-to"
           >{{ 'SLOT_ADMIN.TO' | translate }}
-          <input id="slot-to" type="date" [attr.min]="slotFrom || null" [(ngModel)]="slotTo" />
+          <input
+            data-range-bound
+            id="slot-to"
+            appDateField
+            [attr.min]="slotFrom || null"
+            [(ngModel)]="slotTo"
+          />
         </label>
         <button class="btn-secondary" (click)="searchSlots()" data-testid="slot-search">
           <span class="material-symbols-outlined">search</span>
@@ -480,7 +492,12 @@
           </label>
           <p class="panel-hint">{{ 'SLOT_ADMIN.VT_BOOKABLE_HINT' | translate }}</p>
           <div class="modal-actions">
-            <button type="button" class="btn-secondary" (click)="closeVisitTypeModal()">
+            <button
+              type="button"
+              class="btn-secondary"
+              (click)="closeVisitTypeModal()"
+              data-date-guard="allow"
+            >
               {{ 'COMMON.CANCEL' | translate }}
             </button>
             <button
@@ -573,9 +590,10 @@
             <label for="tpl-start"
               >{{ 'SLOT_ADMIN.TPL_START' | translate }} *
               <input
+                appFormControl
+                appTimeField
                 required
                 id="tpl-start"
-                type="time"
                 [(ngModel)]="tplForm.startTime"
                 name="startTime"
               />
@@ -583,9 +601,10 @@
             <label for="tpl-end"
               >{{ 'SLOT_ADMIN.TPL_END' | translate }} *
               <input
+                appFormControl
+                appTimeField
                 required
                 id="tpl-end"
-                type="time"
                 [(ngModel)]="tplForm.endTime"
                 name="endTime"
               />
@@ -611,7 +630,7 @@
               <input
                 required
                 id="tpl-effective-from"
-                type="date"
+                appDateField
                 [(ngModel)]="tplForm.effectiveFrom"
                 name="effectiveFrom"
               />
@@ -619,8 +638,9 @@
             <label for="tpl-effective-to"
               >{{ 'SLOT_ADMIN.TPL_EFFECTIVE_TO' | translate }}
               <input
+                data-range-bound
                 id="tpl-effective-to"
-                type="date"
+                appDateField
                 [(ngModel)]="tplForm.effectiveTo"
                 name="effectiveTo"
                 [min]="tplForm.effectiveFrom"
@@ -638,7 +658,12 @@
             ></textarea>
           </label>
           <div class="modal-actions">
-            <button type="button" class="btn-secondary" (click)="closeTemplateModal()">
+            <button
+              type="button"
+              class="btn-secondary"
+              (click)="closeTemplateModal()"
+              data-date-guard="allow"
+            >
               {{ 'COMMON.CANCEL' | translate }}
             </button>
             <button
@@ -685,7 +710,12 @@
           <input id="block-reason" type="text" [(ngModel)]="blockReason" maxlength="255" />
         </label>
         <div class="modal-actions">
-          <button type="button" class="btn-secondary" (click)="cancelBlock()">
+          <button
+            type="button"
+            class="btn-secondary"
+            (click)="cancelBlock()"
+            data-date-guard="allow"
+          >
             {{ 'COMMON.CANCEL' | translate }}
           </button>
           <button

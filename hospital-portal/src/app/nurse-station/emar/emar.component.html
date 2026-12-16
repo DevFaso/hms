@@ -468,10 +468,11 @@
                     </ul>
 
                     @if (needsOverride()) {
-                      <label class="emar__override">
+                      <label class="emar__override" for="emar-override-reason">
                         <span>{{ 'EMAR.OVERRIDE_REASON_LABEL' | translate }}</span>
                         <small>{{ 'CLINICAL_OVERRIDE.MIN_REASON_HINT' | translate }}</small>
                         <textarea
+                          id="emar-override-reason"
                           data-testid="emar-override-reason"
                           class="emar__input emar__input--multiline"
                           [value]="overrideReason()"
@@ -605,9 +606,8 @@
                   <label for="given-before-at">{{
                     'ORDER_REVIEW.GIVEN_BEFORE_AT' | translate
                   }}</label>
-                  <input
+                  <app-date-time-field
                     id="given-before-at"
-                    type="datetime-local"
                     data-testid="given-before-at"
                     [ngModel]="givenBeforeAt()"
                     (ngModelChange)="givenBeforeAt.set($event)"

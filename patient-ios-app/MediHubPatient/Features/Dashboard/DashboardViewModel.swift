@@ -12,10 +12,7 @@ final class DashboardViewModel: ObservableObject {
 
 
     var upcomingAppointments: [AppointmentDTO] {
-        appointments.filter {
-            let s = $0.status?.uppercased() ?? ""
-            return s != "CANCELLED" && s != "COMPLETED" && s != "NO_SHOW"
-        }.prefix(3).map { $0 }
+        appointments.filter { $0.isUpcoming }.prefix(3).map { $0 }
     }
 
     func loadAll() async {

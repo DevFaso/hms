@@ -31,6 +31,7 @@ import { FieldRefusal, refuseFields } from '../shared/forms/invalid-fields';
 import { missingRequiredMessage } from '../shared/required-fields';
 import { DashPipe } from '../shared/pipes/dash.pipe';
 
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
 /** The period's two date inputs. */
 const REGISTER_PERIOD_IDS = ['register-from', 'register-to'];
 /** ISO date (YYYY-MM-DD) in the browser's calendar. */
@@ -52,6 +53,7 @@ function localIsoDate(d: Date): string {
   selector: 'app-controlled-register',
   standalone: true,
   imports: [
+    DateFieldDirective,
     PharmacyEyebrowComponent,
     HospitalOfPipe,
     DashPipe,

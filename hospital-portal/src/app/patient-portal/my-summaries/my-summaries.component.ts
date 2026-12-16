@@ -1,3 +1,4 @@
+import { PatientRegimenPipe } from '../../shared/pipes/patient-regimen.pipe';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -15,6 +16,7 @@ import {
   selector: 'app-my-summaries',
   standalone: true,
   imports: [
+    PatientRegimenPipe,
     DateTimePipe,
     ServerTimePipe,
     CommonModule,

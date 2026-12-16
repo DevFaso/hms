@@ -19,7 +19,8 @@
         required
         id="pn-lmp"
         data-server-field="lastMenstrualPeriodDate"
-        type="date"
+        appDateField
+        [min]="lmpEarliest"
         [max]="today"
         [(ngModel)]="lmpDate"
       />
@@ -230,6 +231,7 @@
           class="modal-close"
           (click)="closeReschedule()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -242,17 +244,17 @@
               required
               id="pn-new-date"
               data-server-field="newAppointmentDate"
-              type="date"
+              appDateField
               [(ngModel)]="rescheduleDate"
             />
           </div>
           <div class="field">
             <label for="pn-new-time">{{ 'PRENATAL.NEW_TIME' | translate }} *</label>
             <input
+              appTimeField
               required
               id="pn-new-time"
               data-server-field="newStartTime"
-              type="time"
               [(ngModel)]="rescheduleTime"
             />
           </div>
@@ -278,7 +280,7 @@
         }
       </div>
       <div class="modal-actions">
-        <button class="btn-secondary" (click)="closeReschedule()">
+        <button class="btn-secondary" (click)="closeReschedule()" data-date-guard="allow">
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button
@@ -323,6 +325,7 @@
           class="modal-close"
           (click)="closeReminder()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -338,7 +341,7 @@
         </div>
       </div>
       <div class="modal-actions">
-        <button class="btn-secondary" (click)="closeReminder()">
+        <button class="btn-secondary" (click)="closeReminder()" data-date-guard="allow">
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button class="btn-primary" [disabled]="reminderBusy()" (click)="submitReminder()">

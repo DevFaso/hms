@@ -372,10 +372,15 @@
 
 .range-picker {
   display: flex;
+  /* R102-02: at 390 px the two fields wrapped past the filter bar; they wrap now. */
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  max-width: 100%;
 
-  input[type='date'] {
+  input[data-date-field] {
+    min-width: 0;
+    max-width: 100%;
     padding: 6px 10px;
     border: 1px solid #d6d6e3;
     border-radius: 8px;

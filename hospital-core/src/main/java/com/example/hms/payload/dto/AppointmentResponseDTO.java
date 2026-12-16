@@ -63,6 +63,9 @@ public class AppointmentResponseDTO {
     /** Whether the patient completed pre-check-in via the patient portal (MVP 4). */
     private Boolean preCheckedIn;
 
+    /** Set on the patient portal response using the hospital's clock and booking status. */
+    private Boolean upcoming;
+
     /** Timestamp when the patient submitted pre-check-in (MVP 4). */
     private LocalDateTime preCheckinTimestamp;
 

@@ -134,7 +134,7 @@ struct ProxyDataView: View {
                 List(vm.medications) { med in
                     VStack(alignment: .leading, spacing: 4) {
                         Text(med.displayName).font(.headline)
-                        Text([med.dosage, med.frequency].compactMap { $0 }.joined(separator: " · "))
+                        Text(med.regimen ?? "")
                             .font(.subheadline).foregroundColor(.secondary)
                         if let by = med.prescribedBy {
                             Text(by).font(.caption).foregroundColor(.secondary)
@@ -192,7 +192,7 @@ struct ProxyDataView: View {
                     ForEach(meds) { med in
                         VStack(alignment: .leading, spacing: 2) {
                             Text(med.displayName).font(.subheadline).bold()
-                            Text([med.dosage, med.frequency].compactMap { $0 }.joined(separator: " · "))
+                            Text(med.regimen ?? "")
                                 .font(.caption).foregroundColor(.secondary)
                         }
                     }

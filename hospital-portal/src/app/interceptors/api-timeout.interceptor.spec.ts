@@ -241,6 +241,17 @@ describe('D3602 API request deadline', () => {
     expect(notice.failure()).toBeNull();
   }));
 
+  it('leaves the sign-in page boot strings alone too (go-live O2)', fakeAsync(() => {
+    let body: unknown;
+    client.get('./assets/i18n/boot/fr.json').subscribe((value) => (body = value));
+    const request = backend.expectOne('./assets/i18n/boot/fr.json');
+    tick(API_REQUEST_TIMEOUT_MS + 1);
+    expect(request.cancelled).toBeFalse();
+    request.flush({ LOGIN: { TITLE: 'Connexion' } });
+    expect(body).toEqual({ LOGIN: { TITLE: 'Connexion' } });
+    expect(notice.failure()).toBeNull();
+  }));
+
   it('leaves a successful response intact and removes its timer', fakeAsync(() => {
     let body: unknown;
     client.get('/api/data').subscribe((value) => (body = value));

@@ -43,6 +43,10 @@ import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { missingRequiredMessage } from '../shared/required-fields';
 import { systemFollowUpTypeKey } from './follow-up-type';
 import { PatientSafetyHeaderComponent } from '../shared/patient-safety-header/patient-safety-header.component';
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
+import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
+import { endsBeforeStart } from '../shared/forms/date-rules';
+import { LocalDayService, shiftDay } from '../shared/local-day.service';
 type ApprovalFilter = DischargeStatus | 'ALL';
 type SummaryFilter = 'unfinalized' | 'pending-results' | 'range';
 
@@ -50,6 +54,7 @@ type SummaryFilter = 'unfinalized' | 'pending-results' | 'range';
   selector: 'app-discharge',
   standalone: true,
   imports: [
+    DateFieldDirective,
     DateTimePipe,
     PatientSafetyHeaderComponent,
     EnumLabelPipe,
@@ -191,8 +196,19 @@ export class DischargeComponent implements OnInit {
     this.activeTab() === 'approvals' ? this.approvalsLoading() : this.summariesLoading(),
   );
   summaryFilter = signal<SummaryFilter>('unfinalized');
-  rangeStart = this.isoDaysAgo(30);
-  rangeEnd = this.isoDaysAgo(0);
+  /** QA R101-12: the period a range field goes back to when it is left empty (never `startDate=`). */
+  private readonly clock = inject(LocalDayService);
+  get defaultRangeStart(): string {
+    return this.clock.daysAgo(30);
+  }
+  get defaultRangeEnd(): string {
+    return this.clock.today();
+  }
+  /** The period the page opens on: the clock read now (r101 review), then the defaults. */
+  rangeStart = shiftDay(this.clock.freshToday(), -30);
+  rangeEnd = this.defaultRangeEnd;
+  /** r101 review: the range the shown list was read for; what a re-read after a change uses. */
+  private loadedRange: { start: string; end: string } | null = null;
 
   showSummaryModal = signal(false);
   editingSummaryId = signal<string | null>(null);
@@ -560,7 +576,37 @@ export class DischargeComponent implements OnInit {
     this.loadSummaries();
   }
 
+  /**
+   * r101 follow-up: the header « Actualiser » and the banner's « Réessayer » stand outside the
+   * range's guard region, so they reached the loader with a start the field refuses on screen and
+   * loaded the previous one. Every read the reader asks for (Apply, Refresh, Retry, a filter)
+   * checks the visible range first.
+   */
   loadSummaries(): void {
+    if (this.summaryFilter() === 'range') {
+      if (refuseInvalidDates(this.host.nativeElement)) return;
+      // A start typed past the end reached the model but never the list, and the picker that
+      // refused it is gone (a filter switch): the period comes back to the one the list was read
+      // for, never a reversed range sent to the server.
+      if (endsBeforeStart(this.rangeStart, this.rangeEnd)) {
+        if (!this.loadedRange) return;
+        this.rangeStart = this.loadedRange.start;
+        this.rangeEnd = this.loadedRange.end;
+      }
+    }
+    this.readSummaries({ start: this.rangeStart, end: this.rangeEnd });
+  }
+
+  /**
+   * The list re-read after a summary was saved, finalized or deleted: the period the shown list
+   * was read for, so the change shows even while a range field holds a draft the field refuses
+   * (a start typed past the end reaches the model but never the list).
+   */
+  reloadSummariesAfterChange(): void {
+    this.readSummaries(this.loadedRange ?? { start: this.rangeStart, end: this.rangeEnd });
+  }
+
+  private readSummaries(range: { start: string; end: string }): void {
     if (!this.hospitalId || !this.canViewSummaries) return;
     const filter = this.summaryFilter();
     if (filter === 'unfinalized' && !this.canEditSummaries) return;
@@ -572,11 +618,8 @@ export class DischargeComponent implements OnInit {
         ? this.dischargeService.unfinalizedSummaries(this.hospitalId)
         : filter === 'pending-results'
           ? this.dischargeService.summariesWithPendingResults(this.hospitalId)
-          : this.dischargeService.summariesByHospital(
-              this.hospitalId,
-              this.rangeStart,
-              this.rangeEnd,
-            );
+          : this.dischargeService.summariesByHospital(this.hospitalId, range.start, range.end);
+    if (filter === 'range') this.loadedRange = range;
     source.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (list) => {
         if (request !== this.summaryRequest) return;
@@ -712,7 +755,7 @@ export class DischargeComponent implements OnInit {
         );
         this.summarySaving.set(false);
         this.closeSummaryModal();
-        this.loadSummaries();
+        this.reloadSummariesAfterChange();
       },
       error: (err: unknown) => {
         // QA D1111: the server's localized reason (a second request, a colleague's
@@ -769,7 +812,7 @@ export class DischargeComponent implements OnInit {
           this.toast.success(this.translate.instant('DISCHARGE.FINALIZED_SUCCESS'));
           this.finalizeSubmitting.set(false);
           this.closeFinalize();
-          this.loadSummaries();
+          this.reloadSummariesAfterChange();
         },
         error: (err: unknown) => {
           // QA D1111: the server's localized reason (a second request, a colleague's
@@ -802,7 +845,7 @@ export class DischargeComponent implements OnInit {
         this.toast.success(this.translate.instant('DISCHARGE.SUMMARY_DELETED'));
         this.deleteSubmitting.set(false);
         this.closeDelete();
-        this.loadSummaries();
+        this.reloadSummariesAfterChange();
       },
       error: (err: unknown) => {
         // QA D1111: the server's localized reason (a second request, a colleague's

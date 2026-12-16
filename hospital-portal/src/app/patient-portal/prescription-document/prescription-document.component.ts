@@ -1,3 +1,4 @@
+import { PatientRegimenPipe } from '../../shared/pipes/patient-regimen.pipe';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -28,6 +29,7 @@ import { printOnly } from '../../shared/print/print-only';
   selector: 'app-prescription-document',
   standalone: true,
   imports: [
+    PatientRegimenPipe,
     DecimalPipe,
     ServerTimePipe,
     DateTimePipe,

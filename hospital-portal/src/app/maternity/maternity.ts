@@ -69,6 +69,10 @@ import { focusWhenRendered } from '../shared/a11y/focus-when-rendered';
 import { refuseFields } from '../shared/forms/invalid-fields';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { missingRequiredMessage } from '../shared/required-fields';
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
+import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
+import { LocalDayService } from '../shared/local-day.service';
+import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
 /** The history form's fields the server names under `fieldErrors`. */
 const HISTORY_LABELS: Record<string, string> = {
   recordedDate: 'MATERNITY.RECORDED',
@@ -180,6 +184,8 @@ type MaternityTab =
   selector: 'app-maternity',
   standalone: true,
   imports: [
+    DateTimeFieldComponent,
+    DateFieldDirective,
     ElapsedPipe,
     DateTimePipe,
     InlineDiscardAskComponent,
@@ -202,6 +208,15 @@ type MaternityTab =
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MaternityComponent implements OnInit {
+  /**
+   * QA R101-14: a newly typed LMP is not in the future (the server refuses one). No floor here: a
+   * history is also recorded late (postpartum, a past pregnancy) and the server sets none; the
+   * 44-week floor belongs to the prenatal schedule, which dates a current pregnancy.
+   */
+  private readonly clock = inject(LocalDayService);
+  get today(): string {
+    return this.clock.today();
+  }
   private readonly maternityService = inject(MaternityService);
   private readonly hostEl = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly authorship = inject(AuthorshipService);
@@ -339,7 +354,14 @@ export class MaternityComponent implements OnInit {
         (!this.overdueOnly() || this.isOverdue(row)),
     ),
   );
+  /**
+   * r101 follow-up (date-guarded loaders): a read the reader asks for (Refresh, Retry, a filter, a
+   * tab, a page) never happens while a date field on screen shows a day the field refuses: it
+   * would read with the last accepted one. A re-read after a change (a save, a delete) stays
+   * unchecked and re-reads what was already loaded.
+   */
   refreshWorkspace(): void {
+    if (refuseInvalidDates(this.hostEl.nativeElement)) return;
     if (this.activeTab() === 'board') this.loadBoard();
     if (this.activeTab() === 'referrals') {
       this.loadReferrals();
@@ -490,12 +512,14 @@ export class MaternityComponent implements OnInit {
   }
 
   setWorklist(w: BoardWorklist): void {
+    if (refuseInvalidDates(this.hostEl.nativeElement)) return;
     this.worklist.set(w);
     this.boardPage.set(0);
     this.loadBoard(false);
   }
 
   boardPrev(): void {
+    if (refuseInvalidDates(this.hostEl.nativeElement)) return;
     if (this.boardPage() > 0) {
       this.boardPage.update((p) => p - 1);
       this.loadBoard(false);
@@ -503,6 +527,7 @@ export class MaternityComponent implements OnInit {
   }
 
   boardNext(): void {
+    if (refuseInvalidDates(this.hostEl.nativeElement)) return;
     if (this.boardPage() + 1 < this.boardTotalPages()) {
       this.boardPage.update((p) => p + 1);
       this.loadBoard(false);

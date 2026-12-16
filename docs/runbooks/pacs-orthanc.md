@@ -98,8 +98,8 @@ Load a test study (any anonymised sample DICOM file):
 ```bash
 # DCMTK
 storescu -aec ORTHANC localhost 4242 sample.dcm
-# or the Orthanc REST API
-curl -u hms:hms-dev-only -X POST http://localhost:8042/instances --data-binary @sample.dcm
+# or the Orthanc REST API (export ORTHANC_USER and ORTHANC_PASSWORD first)
+curl -u "$ORTHANC_USER:$ORTHANC_PASSWORD" -X POST http://localhost:8042/instances --data-binary @sample.dcm
 ```
 
 Then copy the study's `StudyInstanceUID` (Orthanc Explorer → study → tags) into

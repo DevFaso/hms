@@ -445,4 +445,76 @@ describe('IntegrationMessagesComponent (MVP-c3)', () => {
     // A partner's own type (ADT^A04) has no label and is shown as sent.
     expect(fixture.componentInstance.typeLabel('ADT^A04')).toBe('ADT^A04');
   });
+
+  describe('date-time filters (review of #1674)', () => {
+    async function settle(fixture: ReturnType<typeof setupFixture>): Promise<void> {
+      for (let i = 0; i < 4; i++) {
+        fixture.detectChanges();
+        await fixture.whenStable();
+      }
+    }
+
+    async function refusedTime(
+      fixture: ReturnType<typeof setupFixture>,
+    ): Promise<HTMLInputElement> {
+      const time = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+        'form.filters app-date-time-field input[data-time-field]',
+      )!;
+      time.value = '25:00';
+      time.dispatchEvent(new Event('input'));
+      await settle(fixture);
+      return time;
+    }
+
+    it('Search and the dead-letter shortcut never read while a time on screen is one the field refuses', async () => {
+      service.search.and.returnValue(of(fakePage([])));
+      const fixture = setupFixture();
+      await settle(fixture);
+      const time = await refusedTime(fixture);
+      const before = service.search.calls.count();
+      fixture.componentInstance.search();
+      fixture.componentInstance.showOnlyDeadLetters();
+      await settle(fixture);
+      expect(service.search.calls.count()).toBe(before);
+      expect(time.getAttribute('aria-invalid')).toBe('true');
+    });
+
+    it('a replay re-reads the search the list came from, never a filter edited since', async () => {
+      service.search.and.returnValue(of(fakePage([])));
+      service.replay.and.returnValue(of(fakeEvent({ status: 'REPLAYED' })));
+      const fixture = setupFixture();
+      await settle(fixture);
+      const c = fixture.componentInstance;
+      c.integrationId.set('applied');
+      c.search();
+      c.integrationId.set('edited, never searched');
+      await c.replay('m1');
+      await settle(fixture);
+      expect(service.search.calls.mostRecent().args[0]).toEqual(
+        jasmine.objectContaining({ integrationId: 'applied' }),
+      );
+    });
+
+    it('Clear filters is never held by the draft it clears: the filters reset and the list is read', async () => {
+      service.search.and.returnValue(of(fakePage([])));
+      const fixture = setupFixture();
+      document.body.appendChild(fixture.nativeElement);
+      try {
+        await settle(fixture);
+        fixture.componentInstance.status.set('FAILED');
+        await settle(fixture);
+        const time = await refusedTime(fixture);
+        const before = service.search.calls.count();
+        (fixture.nativeElement as HTMLElement)
+          .querySelector<HTMLButtonElement>('.reset-btn')!
+          .click();
+        await settle(fixture);
+        expect(fixture.componentInstance.status()).toBe('');
+        expect(time.value).toBe('');
+        expect(service.search.calls.count()).toBe(before + 1);
+      } finally {
+        (fixture.nativeElement as HTMLElement).remove();
+      }
+    });
+  });
 });

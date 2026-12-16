@@ -167,7 +167,7 @@
               <input
                 required
                 id="directive-effective"
-                type="date"
+                appDateField
                 [(ngModel)]="form.effectiveDate"
                 name="effectiveDate"
               />
@@ -176,7 +176,7 @@
               >{{ 'DIRECTIVES.EXPIRATION_DATE' | translate }}
               <input
                 id="directive-expiration"
-                type="date"
+                appDateField
                 [(ngModel)]="form.expirationDate"
                 name="expirationDate"
                 [min]="form.effectiveDate ?? ''"
@@ -217,7 +217,12 @@
             />
           </label>
           <div class="modal-actions">
-            <button type="button" class="btn-secondary" (click)="closeModal()">
+            <button
+              type="button"
+              class="btn-secondary"
+              (click)="closeModal()"
+              data-date-guard="allow"
+            >
               {{ 'COMMON.CANCEL' | translate }}
             </button>
             <button

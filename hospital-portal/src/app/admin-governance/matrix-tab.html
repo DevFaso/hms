@@ -295,18 +295,21 @@
               <input
                 type="text"
                 [placeholder]="'ADMIN_GOV.MATRIX_DOMAIN' | translate"
+                [attr.aria-label]="'ADMIN_GOV.MATRIX_DOMAIN' | translate"
                 [ngModel]="row.domain"
                 (ngModelChange)="updateRow($index, 'domain', $event)"
               />
               <input
                 type="text"
                 [placeholder]="'ADMIN_GOV.MATRIX_ACTIONS' | translate"
+                [attr.aria-label]="'ADMIN_GOV.MATRIX_ACTIONS' | translate"
                 [ngModel]="row.actions"
                 (ngModelChange)="updateRow($index, 'actions', $event)"
               />
               <input
                 type="text"
                 [placeholder]="'ADMIN_GOV.MATRIX_OWNERS' | translate"
+                [attr.aria-label]="'ADMIN_GOV.MATRIX_OWNERS' | translate"
                 [ngModel]="row.owners"
                 (ngModelChange)="updateRow($index, 'owners', $event)"
               />

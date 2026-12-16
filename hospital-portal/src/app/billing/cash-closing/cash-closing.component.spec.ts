@@ -4,6 +4,11 @@ import { of } from 'rxjs';
 
 import { CashClosingComponent } from './cash-closing.component';
 import { BillingService, CashClosing } from '../../services/billing.service';
+import {
+  clearEarlierDayThenLeave,
+  clearOnTodayThenLeave,
+  clearThenTypeADay,
+} from '../../testing/day-picker-clear';
 
 /** QA D1059: the cashier's daily cash closing. */
 describe('CashClosingComponent (QA D1059)', () => {
@@ -49,6 +54,49 @@ describe('CashClosingComponent (QA D1059)', () => {
     expect(billing.getCashClosing).toHaveBeenCalledTimes(1);
     fixture.componentInstance.pick('2026-10-28');
     expect(billing.getCashClosing).toHaveBeenCalledWith('2026-10-28');
+  });
+
+  it('typing over a historical date keeps the day and reloads only on a complete date (R100 review)', async () => {
+    const { fixture, billing, el } = render(closing);
+    const input = el.querySelector<HTMLInputElement>('input[data-date-field]')!;
+    const type = (text: string) => {
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    type('28/10/2026');
+    expect(fixture.componentInstance.date()).toBe('2026-10-28');
+    expect(billing.getCashClosing).toHaveBeenCalledTimes(2);
+    // Overwrite it character by character: every intermediate text is incomplete or impossible.
+    for (const draft of ['2', '27', '27/', '27/1', '27/10', '27/10/', '27/10/2', '27/10/202']) {
+      type(draft);
+      expect(fixture.componentInstance.date()).withContext(draft).toBe('2026-10-28');
+      expect(billing.getCashClosing).withContext(draft).toHaveBeenCalledTimes(2);
+    }
+    type('27/10/2026');
+    expect(fixture.componentInstance.date()).toBe('2026-10-27');
+    expect(billing.getCashClosing).toHaveBeenCalledTimes(3);
+    expect(billing.getCashClosing.calls.mostRecent().args[0]).toBe('2026-10-27');
+  });
+
+  it('QA R101-05: the emptied box stays empty; another day typed there is that day, loaded once', async () => {
+    const { fixture, billing, el } = render(closing);
+    await clearThenTypeADay(fixture as never, el, '#cash-closing-date', billing.getCashClosing);
+  });
+
+  it('clearing a historical date, then leaving the box, goes back to today and reloads once (R100 review)', async () => {
+    const { fixture, billing, el } = render(closing);
+    await clearEarlierDayThenLeave(
+      fixture as never,
+      el,
+      '#cash-closing-date',
+      billing.getCashClosing,
+    );
+  });
+
+  it('clearing the box while the till is already on today, then leaving it, writes today back: one load', async () => {
+    const { fixture, billing, el } = render(closing);
+    await clearOnTodayThenLeave(fixture as never, el, '#cash-closing-date', billing.getCashClosing);
   });
 
   it('totals per till and method, lists every payment, and keeps a reversed one out of the total', () => {

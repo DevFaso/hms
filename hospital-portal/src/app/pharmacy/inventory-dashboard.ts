@@ -47,6 +47,7 @@ import { PharmacyMoneyService } from '../services/pharmacy-money.service';
 const CI_FIELD_IDS = ['ciMed'];
 
 import { CatalogFormPipe } from './catalog-label';
+import { textMatches } from '../shared/person-search';
 @Component({
   selector: 'app-inventory-dashboard',
   standalone: true,
@@ -100,13 +101,10 @@ export class InventoryDashboardComponent implements OnInit {
   alertsFailed = signal(false);
   expiryFailed = signal(false);
   visibleStock(): InventoryItemResponse[] {
-    const query = this.searchTerm.trim().toLocaleLowerCase();
+    const query = this.searchTerm.trim();
     return this.inventoryItems().filter(
       (item) =>
-        !query ||
-        [item.medicationName, item.medicationCode].some((value) =>
-          value?.toLocaleLowerCase().includes(query),
-        ),
+        !query || [item.medicationName, item.medicationCode].some((v) => textMatches(v, query)),
     );
   }
   stockCount(status: string): number {

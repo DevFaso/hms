@@ -29,6 +29,7 @@ import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { OnboardingChecklistComponent } from '../shared/onboarding-checklist/onboarding-checklist.component';
 import { suspensionIsCurrent } from '../shared/lifecycle-suspension';
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
 type ActionKind = 'suspend' | 'restore' | 'archive' | 'schedule-purge' | 'cancel-purge';
 
 interface ActionDialog {
@@ -45,6 +46,7 @@ interface ActionDialog {
   selector: 'app-hospital-detail',
   standalone: true,
   imports: [
+    DateFieldDirective,
     DateTimePipe,
     SubmitGuardDirective,
     ModalDialogDirective,

@@ -47,6 +47,15 @@ describe('GoodsReceiptComponent', () => {
     expect(component.recentLots().length).toBe(1);
   });
 
+  it('R102-01: the lot filter finds an accented medicine from unaccented letters', () => {
+    component.inventoryItems.set(items as any);
+    component.recentLots.set([
+      { id: 'lot-p', inventoryItemId: 'inv-pack', lotNumber: 'CDX-P' },
+    ] as any);
+    component.searchTerm = 'paracet';
+    expect(component.visibleLots().length).toBe(1);
+  });
+
   it('reports an inventory page failure and retries medication identification from the alert', () => {
     svc.listInventoryByPharmacy.and.callFake((_id, page) =>
       page === 0
@@ -252,6 +261,36 @@ describe('GoodsReceiptComponent', () => {
     component.submitForm();
     expect(svc.receiveStock).not.toHaveBeenCalled();
     expect(toast.error).toHaveBeenCalledWith('PHARMACY.UNIT_COST_NEGATIVE');
+  });
+
+  it('r100 review: a valid expiry replaced by an impossible date is not received with the old one', async () => {
+    fillForm('inv-par');
+    await fixture.whenStable();
+    const expiry = fixture.nativeElement.querySelector('#grExpiry') as HTMLInputElement;
+    const type = async (text: string) => {
+      expiry.value = text;
+      expiry.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      await fixture.whenStable();
+    };
+    await type('31/12/2027');
+    expect(component.form.expiryDate).toBe('2027-12-31');
+    await type('31/02/2027');
+    // The model keeps the last valid day, so a submit that read it would send 2027-12-31.
+    expect(component.form.expiryDate).toBe('2027-12-31');
+    const submit = fixture.nativeElement.querySelector(
+      'button[type="submit"]',
+    ) as HTMLButtonElement;
+    submit.click();
+    fixture.detectChanges();
+    expect(svc.receiveStock).not.toHaveBeenCalled();
+    expect(expiry.getAttribute('aria-invalid')).toBe('true');
+    expect(fixture.nativeElement.querySelector('.invalid-field-msg')).not.toBeNull();
+    // Fixing the date lets it through.
+    await type('30/11/2027');
+    submit.click();
+    expect(svc.receiveStock).toHaveBeenCalledTimes(1);
+    expect(svc.receiveStock.calls.mostRecent().args[0].expiryDate).toBe('2027-11-30');
   });
 
   it('QA D1233: recent lots are the newest received across every item, in one sorted read', () => {

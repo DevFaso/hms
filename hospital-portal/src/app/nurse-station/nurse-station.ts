@@ -102,6 +102,7 @@ import {
   ControlledDoseWaste,
   WitnessPickerComponent,
   wasteBlocksDose,
+  wasteExceedsDrawn,
   wasteFields,
 } from './witness-picker/witness-picker.component';
 import { CdsCardListComponent } from '../shared/cds-card/cds-card.component';
@@ -139,6 +140,7 @@ import type { AllergyReviewState } from '../shared/allergy-acknowledgement/aller
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { PatientSafetyHeaderComponent } from '../shared/patient-safety-header/patient-safety-header.component';
 import { hospitalNow } from '../shared/hospital-clock';
+import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
 type FilterMode = 'me' | 'unit' | 'all';
 type SectionType =
   | 'vitals'
@@ -171,6 +173,7 @@ const RECORD_RETURN_PATTERN =
   selector: 'app-nurse-station',
   standalone: true,
   imports: [
+    DateTimeFieldComponent,
     BloodGroupStatusComponent,
     FormControlStyleDirective,
     PatientSafetyHeaderComponent,
@@ -809,6 +812,27 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
   /** A quantity field of the witness block holds something that is not a number: the dose is not sent. */
   readonly wasteNotANumber = computed(() => wasteBlocksDose(this.doseWaste()));
 
+  /**
+   * QA r99: why the reason dialog's confirm button refuses, every gap said on the same press (the blank
+   * reason and the witness gaps together). null when the dose may be sent.
+   */
+  confirmBlockReason(): string | null {
+    const needsWitness = this.promptNeedsWitness();
+    const waste = this.doseWaste();
+    return joinReasons([
+      !this.reasonText().trim() && this.translate.instant('SUBMIT_GUARD.REASON'),
+      needsWitness && !this.witnessUserId() && this.translate.instant('SUBMIT_GUARD.WITNESS'),
+      needsWitness &&
+        !!this.witnessUserId() &&
+        !this.witnessConfirmed() &&
+        this.translate.instant('SUBMIT_GUARD.WITNESS_CONFIRM'),
+      needsWitness && !!waste?.invalid && this.translate.instant('SUBMIT_GUARD.WITNESS_QUANTITY'),
+      needsWitness &&
+        wasteExceedsDrawn(waste) &&
+        this.translate.instant('SUBMIT_GUARD.WITNESS_EXCEEDS'),
+    ]);
+  }
+
   /** QA D922: the prompt is giving a controlled drug, so a witness is asked for. */
   promptNeedsWitness(): boolean {
     const prompt = this.reasonPrompt();
@@ -859,13 +883,18 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     }
     // A quantity field that is not a number is never sent as "nothing stated".
     if (this.promptNeedsWitness() && wasteBlocksDose(this.doseWaste())) {
+      const quantityMessage = this.translate.instant(
+        wasteExceedsDrawn(this.doseWaste())
+          ? 'SUBMIT_GUARD.WITNESS_EXCEEDS'
+          : 'NURSE.WITNESS.QUANTITY_INVALID',
+      );
       refuseFields(
         this.host.nativeElement,
         ['mar-witness-drawn', 'mar-witness-waste'],
         ['mar-witness-drawn', 'mar-witness-waste'],
-        this.translate.instant('NURSE.WITNESS.QUANTITY_INVALID'),
+        quantityMessage,
       );
-      this.toast.error(this.translate.instant('NURSE.WITNESS.QUANTITY_INVALID'));
+      this.toast.error(quantityMessage);
       return;
     }
     const witness = this.witnessUserId();

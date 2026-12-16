@@ -136,7 +136,7 @@
         }}</label>
         <input
           id="apptDateFrom"
-          type="date"
+          appDateField
           class="filter-select"
           [(ngModel)]="dateFrom"
           [max]="dateTo || undefined"
@@ -150,8 +150,9 @@
           'APPOINTMENTS.TO_DATE' | translate
         }}</label>
         <input
+          data-range-bound
           id="apptDateTo"
-          type="date"
+          appDateField
           class="filter-select"
           [(ngModel)]="dateTo"
           [min]="dateFrom"

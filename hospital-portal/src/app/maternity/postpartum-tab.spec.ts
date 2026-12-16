@@ -20,6 +20,8 @@ import {
 import { AuthService } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
 import { roleContextStub } from '../testing/role-context.stub';
+import { enterDateTime } from '../testing/date-time-entry';
+import { toServerDateTime } from '../shared/date-utils';
 import { ToastService } from '../core/toast.service';
 import { PatientService, PatientResponse } from '../services/patient.service';
 
@@ -241,6 +243,30 @@ describe('PostpartumTabComponent — screening', () => {
     cmp.assessmentForm.apgarOneMinute = 8;
     cmp.submitAssessment();
     expect(postpartumSpy.createNewbornAssessment).toHaveBeenCalled();
+  });
+
+  it('QA R101-06: the newborn assessment time typed in the pair goes out exactly as the native datetime-local input sent it', async () => {
+    const fixture = TestBed.createComponent(PostpartumTabComponent);
+    const cmp = fixture.componentInstance;
+    cmp.onPatientPicked({ id: 'p1' } as PatientResponse);
+    postpartumSpy.createNewbornAssessment.and.returnValue(of({ alerts: [] }) as never);
+    cmp.openAssessment();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    await enterDateTime(fixture, 'nb-time', '2026-10-30T18:10');
+    expect(cmp.assessmentForm.assessmentTime).toBe('2026-10-30T18:10');
+    cmp.assessmentForm.apgarOneMinute = 8;
+    cmp.submitAssessment();
+    const calls = postpartumSpy.createNewbornAssessment.calls;
+    const viaFields = calls.mostRecent().args[1] as { assessmentTime: string };
+    expect(viaFields.assessmentTime).toBe(toServerDateTime('2026-10-30T18:10'));
+    // The same assessment with the model set as the native input set it: the same bytes.
+    cmp.openAssessment();
+    cmp.assessmentForm.assessmentTime = '2026-10-30T18:10';
+    cmp.assessmentForm.apgarOneMinute = 8;
+    cmp.submitAssessment();
+    expect(calls.mostRecent().args[1]).toEqual(viaFields);
   });
 
   it('QA D1424: the newborn form refuses only what cannot exist; a high value saves, and asks to remeasure', () => {

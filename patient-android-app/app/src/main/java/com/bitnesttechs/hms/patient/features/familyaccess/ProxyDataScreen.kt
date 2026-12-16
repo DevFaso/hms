@@ -1,5 +1,6 @@
 package com.bitnesttechs.hms.patient.features.familyaccess
 
+import com.bitnesttechs.hms.patient.core.models.regimen
 import com.bitnesttechs.hms.patient.ui.theme.StatusNegativeOnLight
 import com.bitnesttechs.hms.patient.core.time.PatientDates
 import com.bitnesttechs.hms.patient.core.network.FailureText
@@ -272,8 +273,7 @@ private fun MedicationsList(viewModel: ProxyDataViewModel, padding: PaddingValue
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text(med.name, fontWeight = FontWeight.Bold)
-                        med.dosage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                        med.frequency?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        med.regimen?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                     }
                 }
             }

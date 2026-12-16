@@ -25,6 +25,7 @@ import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { currentLocale, formatClockTime } from '../shared/i18n/app-locale';
 import { RoleLabelPipe } from '../shared/pipes/role-label.pipe';
 import { serverDateOrInstant, localDateString } from '../shared/date-utils';
+import { inHospitalZone } from '../shared/hospital-clock';
 
 type TabType = 'overview' | 'employment' | 'department' | 'schedule';
 
@@ -242,11 +243,12 @@ export class StaffDetailComponent implements OnInit {
   formatDate(date?: string): string {
     if (!date) return '—';
     // #948 review: startDate/endDate are calendar dates, createdAt/updatedAt UTC times.
-    return serverDateOrInstant(date).toLocaleDateString(currentLocale(), {
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-    });
+    const options: Intl.DateTimeFormatOptions = { year: 'numeric', month: 'long', day: 'numeric' };
+    // r100: a calendar date keeps its day; an instant (createdAt) is read in the hospital's zone.
+    return serverDateOrInstant(date).toLocaleDateString(
+      currentLocale(),
+      date.includes('T') ? inHospitalZone(options) : options,
+    );
   }
 
   formatShortDate(date: string): string {

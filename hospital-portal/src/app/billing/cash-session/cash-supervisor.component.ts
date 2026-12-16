@@ -32,6 +32,8 @@ import { saveResponse } from '../../shared/download-file';
 import { cashDay, cashLineKey } from './cash-session.component';
 import { refuseFields } from '../../shared/forms/invalid-fields';
 
+import { DateFieldDirective } from '../../shared/forms/date-field.directive';
+import { LocalDayService } from '../../shared/local-day.service';
 /** The note field a reopen without a reason marks. */
 const NOTE_FIELD_ID = 'cash-supervisor-note';
 
@@ -51,6 +53,7 @@ interface PendingAction {
   selector: 'app-cash-supervisor',
   standalone: true,
   imports: [
+    DateFieldDirective,
     FormControlStyleDirective,
     CommonModule,
     FormsModule,
@@ -74,10 +77,14 @@ export class CashSupervisorComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
-  readonly maxDate = cashDay();
+  private readonly clock = inject(LocalDayService);
+  get maxDate(): string {
+    return this.clock.today();
+  }
   readonly isMobileMoney = isMobileMoney;
   readonly operatorLabelKey = mobileMoneyOperatorLabelKey;
-  readonly date = signal(cashDay());
+  /** The day shown: the clock read now (so it never passes the max the page draws), then the reader's. */
+  readonly date = signal(this.clock.freshToday());
   readonly sessions = signal<CashSession[]>([]);
   /** PR 10 review (QA D2703): the lines taken off draft invoices that day, each with its reason. */
   readonly removed = signal<RemovedInvoiceLine[]>([]);
@@ -97,6 +104,8 @@ export class CashSupervisorComponent {
   }
 
   pick(value: string): void {
+    // These pages always need a day. The field never hands over an empty or half-typed one: it
+    // emits nothing while emptied or incomplete, and today (`emptyDefault`) when left empty.
     this.date.set(value || cashDay());
     this.load();
   }

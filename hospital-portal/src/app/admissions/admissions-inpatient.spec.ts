@@ -16,7 +16,6 @@ import { PatientResponse, PatientService } from '../services/patient.service';
 import { ToastService } from '../core/toast.service';
 import { HospitalScopeUrlService } from '../core/hospital-scope-url.service';
 import { AuthService } from '../auth/auth.service';
-import { toLocalInputValue } from '../shared/date-utils';
 import { BedService } from '../services/bed.service';
 
 const adm = (over: Partial<AdmissionResponse> = {}): AdmissionResponse =>
@@ -116,6 +115,29 @@ describe('AdmissionsComponent (inpatient round 3: D153 departments and stay flow
     auth.getUserProfile.and.returnValue({ staffId: 's1' } as never);
     beds = jasmine.createSpyObj('BedService', ['getAvailableBeds']);
     beds.getAvailableBeds.and.returnValue(of([{ id: 'b1' } as never]));
+  });
+
+  it('r101 follow-up: Refresh never re-reads the list while a date field on screen shows a day it refuses; a re-read after a change still does', () => {
+    setup();
+    const fixture = TestBed.createComponent(AdmissionsComponent);
+    fixture.detectChanges();
+    const c = fixture.componentInstance;
+    // A date field of the page holding a draft it refuses (the discharge form's follow-up day).
+    const field = document.createElement('input');
+    field.setAttribute('data-date-field', '');
+    field.setAttribute('data-date-edited', '');
+    field.id = 'adm-date-draft';
+    field.value = '31/02/2026';
+    (fixture.nativeElement as HTMLElement).appendChild(field);
+    const before = admissions.getAll.calls.count();
+    c.load();
+    // Refused: nothing read (a bare field stands in for the directive here, so no message is drawn).
+    expect(admissions.getAll.calls.count()).toBe(before);
+    c.reloadAfterChange();
+    expect(admissions.getAll.calls.count()).toBe(before + 1);
+    field.value = '01/02/2026';
+    c.load();
+    expect(admissions.getAll.calls.count()).toBe(before + 2);
   });
 
   it('loads the departments for a single-hospital user who never picks a hospital (D153)', () => {
@@ -224,7 +246,8 @@ describe('AdmissionsComponent (inpatient round 3: D153 departments and stay flow
     component.openEdit(adm({ admissionDateTime: '2026-10-01T10:00:00' }));
     expect(component.selectedPatient()?.lastName).toBe('Traore');
     // QA D622: the stored UTC time shown in the user's zone, hours included.
-    expect(component.form.admissionDateTime).toBe(toLocalInputValue('2026-10-01T10:00:00'));
+    // r96/r100: the hospital's zone (UTC by default), not the PC's.
+    expect(component.form.admissionDateTime).toBe('2026-10-01T10:00');
     component.submitForm();
     expect(admissions.update).toHaveBeenCalledWith('a1', jasmine.any(Object));
     admissions.update.and.returnValue(throwError(() => new Error('x')));

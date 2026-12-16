@@ -34,6 +34,7 @@ import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
 import { saveResponse } from '../../shared/download-file';
 import { ClaimsNavComponent } from './claims-nav.component';
 
+import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 /**
  * Insurer claims PR 4 (QA D3983): « Créances assureurs ». What each payer owes, by days since its bordereaux were
  * sent; the reconciliation of the bordereaux sent in a period (claimed = paid + re-billed + written off +
@@ -44,6 +45,7 @@ import { ClaimsNavComponent } from './claims-nav.component';
   selector: 'app-insurer-receivables',
   standalone: true,
   imports: [
+    DateFieldDirective,
     CommonModule,
     FormsModule,
     RouterLink,

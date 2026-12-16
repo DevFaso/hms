@@ -1,4 +1,5 @@
-import { nowLocalDatetime } from '../shared/date-utils';
+import { nowLocalDatetime, toServerDateTime } from '../shared/date-utils';
+import { enterDateTime } from '../testing/date-time-entry';
 import { TestBed } from '@angular/core/testing';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
@@ -537,6 +538,31 @@ describe('LaborTabComponent', () => {
     );
     expect(component.deliveryFormOpen()).toBeFalse();
     expect(toastSpy.success).toHaveBeenCalled();
+  });
+
+  it('QA R101-06: the birth date and time typed in the pair go out exactly as the native datetime-local input sent them', async () => {
+    const fixture = TestBed.createComponent(LaborTabComponent);
+    const cmp = fixture.componentInstance;
+    cmp.patient.set({ id: 'p1' } as PatientResponse);
+    cmp.episodes.set([episode('e1', 'ACTIVE')]);
+    laborSpy.recordDelivery.and.returnValue(of({ id: 'd1', alerts: [] }) as never);
+    laborSpy.episodes.and.returnValue(of([episode('e1', 'DELIVERED')]));
+    cmp.openDeliveryForm();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    cmp.deliveryForm.deliveryMode = 'SPONTANEOUS_VAGINAL';
+    await enterDateTime(fixture, 'dl-time', '2026-10-24T09:00');
+    expect(cmp.deliveryForm.birthDateTime).toBe('2026-10-24T09:00');
+    cmp.submitDelivery();
+    const viaFields = laborSpy.recordDelivery.calls.mostRecent().args[2];
+    expect(viaFields.birthDateTime).toBe(toServerDateTime('2026-10-24T09:00'));
+    // The same delivery with the model set as the native input set it: the same bytes.
+    cmp.openDeliveryForm();
+    cmp.deliveryForm.deliveryMode = 'SPONTANEOUS_VAGINAL';
+    cmp.deliveryForm.birthDateTime = '2026-10-24T09:00';
+    cmp.submitDelivery();
+    expect(laborSpy.recordDelivery.calls.mostRecent().args[2]).toEqual(viaFields);
   });
 
   it('load failure surfaces the load-error toast', () => {
@@ -1565,5 +1591,48 @@ describe('LaborTabComponent newborns (QA D1592)', () => {
     expect(outcomes).toContain('Bébé 1 : Né(e) vivant(e)');
     expect(outcomes).toContain('Bébé 2 : Mort-né(e) (sans signe de vie)');
     expect(page.querySelector('[data-testid="delivery-fetal-death-event"]')).not.toBeNull();
+  });
+  it('review of #1674: a birth day without its time is refused, by the Save button and by submitDelivery, so the server never records the birth at « now »', async () => {
+    laborSpy.episodes.and.returnValue(of([episode('e1', 'ACTIVE')]));
+    const fixture = TestBed.createComponent(LaborTabComponent);
+    const cmp = fixture.componentInstance;
+    cmp.onPatientChange({ id: 'p1' } as PatientResponse);
+    fixture.detectChanges();
+    cmp.openDeliveryForm();
+    cmp.deliveryForm.deliveryMode = 'SPONTANEOUS_VAGINAL';
+    const settle = async (): Promise<void> => {
+      for (let i = 0; i < 4; i++) {
+        fixture.detectChanges();
+        await fixture.whenStable();
+      }
+    };
+    await settle();
+    const el = fixture.nativeElement as HTMLElement;
+    const day = el.querySelector<HTMLInputElement>('#dl-time')!;
+    const time = el.querySelector<HTMLInputElement>('#dl-time-time')!;
+    day.value = '14/12/2026';
+    day.dispatchEvent(new Event('input'));
+    await settle();
+    expect(cmp.deliveryForm.birthDateTime ?? '').toBe('');
+
+    el.querySelector<HTMLButtonElement>('[data-testid="labor-delivery-submit"]')!.click();
+    expect(laborSpy.recordDelivery).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(time);
+    // Round 2: the empty time says what is missing, and a screen reader is told.
+    await settle();
+    expect(time.getAttribute('aria-invalid')).toBe('true');
+    const said = () =>
+      document.getElementById(time.getAttribute('aria-describedby') ?? '')?.textContent ?? null;
+    expect(said()).toBe(TestBed.inject(TranslateService).instant('TIME_FIELD.MISSING'));
+
+    cmp.submitDelivery();
+    expect(laborSpy.recordDelivery).not.toHaveBeenCalled();
+
+    // The message goes once the pair is completed.
+    time.value = '09:30';
+    time.dispatchEvent(new Event('input'));
+    await settle();
+    expect(time.getAttribute('aria-invalid')).toBeNull();
+    expect(said()).toBeNull();
   });
 });

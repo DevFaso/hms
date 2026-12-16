@@ -1,5 +1,7 @@
 package com.example.hms.service;
 
+import com.example.hms.payload.dto.PortalActivationSmsStatusDTO;
+
 import com.example.hms.security.audit.AuditSubjectRef;
 import com.example.hms.service.integration.SmsRecipientAllowlist;
 import com.example.hms.service.integration.SmsFailureKeys;
@@ -1259,7 +1261,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         // A row the caller may not change answers exactly as a missing id.
         UserRoleHospitalAssignment assignment = findReinvitable(assignmentId);
 
-        if (assignment.getConfirmationVerifiedAt() != null) {
+        if (invitationComplete(assignment)) {
             throw new BusinessException(MSG_ASSIGNMENT_ALREADY_CONFIRMED);
         }
         // QA D4804: the generic path shows no code for a child under 13 either.
@@ -1332,18 +1334,26 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
     }
 
     /**
-     * QA D4712: what became of the latest activation SMS of the patient's pending invitation at the acting
-     * hospital. Same scope and refusals as {@link #revealPatientActivationCode}; empty when none was tracked.
+     * QA D4712: what became of the latest activation SMS of the patient's invitation at the acting
+     * hospital. The status remains readable after confirmation; empty when none was tracked.
      */
     @Override
     @Transactional(readOnly = true)
     public java.util.Optional<com.example.hms.payload.dto.PortalActivationSmsStatusDTO> patientActivationSmsStatus(
             UUID patientId, UUID hospitalId) {
-        UserRoleHospitalAssignment assignment = pendingPatientInvitation(patientId, hospitalId);
-        if (smsDeliveryReceipts == null) {
-            return java.util.Optional.empty();
+        UserRoleHospitalAssignment assignment = pendingPatientInvitation(patientId, hospitalId, false);
+        var receipt = smsDeliveryReceipts == null
+            ? java.util.Optional.<PortalActivationSmsStatusDTO>empty()
+            : smsDeliveryReceipts.latestActivationSms(assignment.getId(), hospitalId);
+        if (!invitationComplete(assignment)) {
+            return receipt;
         }
-        return smsDeliveryReceipts.latestActivationSms(assignment.getId(), hospitalId);
+        return java.util.Optional.of(receipt.map(PortalActivationSmsStatusDTO::confirmed)
+            .orElseGet(() -> new PortalActivationSmsStatusDTO(null, null, null, false, false, false, true)));
+    }
+
+    private static boolean invitationComplete(UserRoleHospitalAssignment assignment) {
+        return assignment.getConfirmationVerifiedAt() != null || Boolean.TRUE.equals(assignment.getActive());
     }
 
     /** QA r70 review: the desk's re-send waits as long as the public one (AuthController.RESEND_COOLDOWN). */
@@ -1356,6 +1366,10 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
      * role here all answer as a missing invitation, so the endpoint names no patient it does not serve.
      */
     private UserRoleHospitalAssignment pendingPatientInvitation(UUID patientId, UUID hospitalId) {
+        return pendingPatientInvitation(patientId, hospitalId, true);
+    }
+
+    private UserRoleHospitalAssignment pendingPatientInvitation(UUID patientId, UUID hospitalId, boolean requirePending) {
         if (patientId == null || hospitalId == null) {
             throw new ResourceNotFoundException(MSG_PATIENT_INVITATION_NOT_FOUND);
         }
@@ -1379,7 +1393,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
             .filter(a -> a.getHospital() != null && hospitalId.equals(a.getHospital().getId()))
             .findFirst()
             .orElseThrow(() -> new ResourceNotFoundException(MSG_PATIENT_INVITATION_NOT_FOUND));
-        if (assignment.getConfirmationVerifiedAt() != null) {
+        if (requirePending && invitationComplete(assignment)) {
             throw new BusinessException(MSG_ASSIGNMENT_ALREADY_CONFIRMED);
         }
         return assignment;

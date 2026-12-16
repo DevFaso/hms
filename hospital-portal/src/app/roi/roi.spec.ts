@@ -319,6 +319,41 @@ describe('RoiComponent', () => {
     expect(component.requesterFilter()).toBe('');
   });
 
+  it('go-live D3: marks late and due-soon requests, filters them and brings them first', () => {
+    roiService.worklist.and.returnValue(
+      of(
+        page([
+          request({ id: 'ok', dueOn: '2027-01-30', dueStatus: 'ON_TRACK' }),
+          request({ id: 'soon', dueOn: '2026-12-20', dueStatus: 'DUE_SOON' }),
+          request({ id: 'late', dueOn: '2026-12-01', dueStatus: 'OVERDUE' }),
+        ]),
+      ),
+    );
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelectorAll('[data-testid="roi-badge-overdue"]').length).toBe(1);
+    expect(el.querySelectorAll('[data-testid="roi-badge-soon"]').length).toBe(1);
+    expect(el.querySelector('[data-testid="roi-badge-overdue"]')?.textContent).toContain(
+      'ROI.DUE_OVERDUE',
+    );
+    expect(component.visibleRows().map((r) => r.id)).toEqual(['ok', 'soon', 'late']);
+    component.dueFirst.set(true);
+    expect(component.visibleRows().map((r) => r.id)).toEqual(['late', 'soon', 'ok']);
+    component.dueFilter.set('OVERDUE');
+    expect(component.visibleRows().map((r) => r.id)).toEqual(['late']);
+    component.clearFilters();
+    expect(component.dueFilter()).toBe('');
+    expect(component.dueFirst()).toBeFalse();
+  });
+
+  it('go-live D3: a closed request shows no badge', () => {
+    roiService.worklist.and.returnValue(
+      of(page([request({ status: 'FULFILLED', dueOn: '2026-12-01', dueStatus: null })])),
+    );
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.due-badge')).toBeNull();
+  });
+
   it('offers filter recovery rather than claiming the queue is empty', () => {
     fixture.detectChanges();
     component.searchTerm.set('cdx-missing');

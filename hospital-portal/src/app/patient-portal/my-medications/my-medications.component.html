@@ -45,10 +45,7 @@
               </div>
               <div class="pli-body">
                 <span class="pli-title">{{ med.medicationName }}</span>
-                {{ ' '
-                }}<span class="pli-sub"
-                  >{{ med.dosage }} · {{ med.frequency | frequencyLabel }}</span
-                >
+                {{ ' ' }}<span class="pli-sub">{{ med | patientRegimen }}</span>
                 @if (med.asNeeded) {
                   <!-- QA D1398: taken at home, so "q6h" alone reads as a fixed schedule -->
                   {{ ' '
@@ -105,11 +102,11 @@
                   </div>
                   <div class="detail-item">
                     <span class="dl">{{ 'PORTAL.MEDICATIONS.DOSAGE' | translate }}</span>
-                    <span class="dv">{{ med.dosage }}</span>
+                    <span class="dv">{{ med | patientRegimen: 'dose' }}</span>
                   </div>
                   <div class="detail-item">
                     <span class="dl">{{ 'PORTAL.MEDICATIONS.FREQUENCY' | translate }}</span>
-                    <span class="dv">{{ med.frequency | frequencyLabel }}</span>
+                    <span class="dv">{{ med | patientRegimen: 'frequency' }}</span>
                   </div>
                   @if (med.asNeeded) {
                     <div class="detail-item">
@@ -283,9 +280,7 @@
               </div>
               <div class="pli-body">
                 <span class="pli-title">{{ rx.medicationName }}</span>
-                {{ ' '
-                }}<span class="pli-sub">{{ rx.dosage }} · {{ rx.frequency | frequencyLabel }}</span>
-                {{ ' '
+                {{ ' ' }}<span class="pli-sub">{{ rx | patientRegimen }}</span> {{ ' '
                 }}<span
                   class="pli-meta rx-summary-metadata"
                   [attr.data-testid]="'rx-summary-metadata-' + rx.id"
@@ -360,11 +355,11 @@
                   </div>
                   <div class="detail-item">
                     <span class="dl">{{ 'PORTAL.MEDICATIONS.DOSAGE' | translate }}</span>
-                    <span class="dv">{{ rx.dosage }}</span>
+                    <span class="dv">{{ rx | patientRegimen: 'dose' }}</span>
                   </div>
                   <div class="detail-item">
                     <span class="dl">{{ 'PORTAL.MEDICATIONS.FREQUENCY' | translate }}</span>
-                    <span class="dv">{{ rx.frequency | frequencyLabel }}</span>
+                    <span class="dv">{{ rx | patientRegimen: 'frequency' }}</span>
                   </div>
                   <div class="detail-item">
                     <span class="dl">{{ 'PORTAL.MEDICATIONS.PRESCRIBED_BY' | translate }}</span>

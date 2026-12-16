@@ -260,8 +260,7 @@
               ({{ 'TENANT_LIFECYCLE.OPTIONAL' | translate }} —
               {{ 'TENANT_LIFECYCLE.DEFAULT_30_DAYS' | translate }})
             </span>
-            <input
-              type="datetime-local"
+            <app-date-time-field
               [ngModel]="modalPurgeAt()"
               (ngModelChange)="modalPurgeAt.set($event)"
             />

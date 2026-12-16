@@ -1031,7 +1031,8 @@ const NEGATED = /^!\s*(?!=)([\s\S]+)$/;
 
 function clickReads(tag, name, componentSource) {
   const binding = tag.attrs.get('(click)') ?? '';
-  const escaped = (id) => id.replace(/\$/g, String.raw`\$`);
+  // Every regex metacharacter escaped, not only `$` (review of #1674, CodeQL « incomplete string escaping »).
+  const escaped = (id) => id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const reads = new RegExp(String.raw`\b${escaped(name)}\b`);
   if (reads.test(binding)) return true;
   const handler = /^\s*(?:this\.)?([A-Za-z_$][\w$]*)\s*\(/.exec(binding)?.[1];

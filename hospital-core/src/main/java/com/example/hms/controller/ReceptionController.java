@@ -122,6 +122,15 @@ public class ReceptionController {
 
     // ── MVP 9: Patient Snapshot ───────────────────────────────────────────────
 
+    @GetMapping("/patients/{patientId}/open-visit")
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN','ROLE_RECEPTIONIST')")
+    public ResponseEntity<com.example.hms.payload.dto.ReceptionOpenVisitDTO> getOpenVisit(
+            @PathVariable UUID patientId) {
+        return receptionService.getOpenVisit(patientId, resolveHospitalId())
+            .map(ResponseEntity::ok)
+            .orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
     @GetMapping("/patients/{patientId}/snapshot")
     @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN','ROLE_RECEPTIONIST')")
     @Operation(summary = "Front-desk patient snapshot: demographics, insurance, billing alerts")

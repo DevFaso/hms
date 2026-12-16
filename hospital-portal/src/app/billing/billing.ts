@@ -86,6 +86,8 @@ import {
   isMobileMoney,
   mobileMoneyOperatorLabelKey,
 } from '../shared/mobile-money-operator';
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
+import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
 type BillingTab = 'all' | 'draft' | 'cancelled' | 'outstanding' | 'paid' | 'overdue';
 
 /** QA D4223: an address as the server compares it (case and outer spaces ignored). */
@@ -129,6 +131,7 @@ export function lineQuantityMessageKey(qty: number | string | null | undefined):
   selector: 'app-billing',
   standalone: true,
   imports: [
+    DateFieldDirective,
     KeyLabelPipe,
     SubmitGuardDirective,
     InlineSubFormDirective,
@@ -889,7 +892,7 @@ export class BillingComponent implements OnInit {
         this.unpricedLines.set(null);
         this.closeModal();
         this.saving.set(false);
-        this.loadInvoices(this.page());
+        this.reloadInvoicesAfterChange(this.page());
       },
       error: (err: HttpErrorResponse) => {
         this.saving.set(false);
@@ -936,7 +939,7 @@ export class BillingComponent implements OnInit {
         this.toast.success(this.translate.instant('BILLING.DELETED'));
         this.cancelDelete();
         this.deleting.set(false);
-        this.loadInvoices(this.page());
+        this.reloadInvoicesAfterChange(this.page());
       },
       error: (err: unknown) => {
         this.toast.error(refusalReason(err) ?? this.translate.instant('BILLING.DELETE_FAILED'));
@@ -945,7 +948,36 @@ export class BillingComponent implements OnInit {
     });
   }
 
+  /**
+   * r101 follow-up (review of 56976c7): a read the reader asks for (a tab, Apply, Clear, the
+   * search, a page, the banner's Retry) never happens while a filter date on screen shows a day
+   * the field refuses (it would search with the last accepted one). Scoped to the filter bar: the
+   * invoice form's own dates are that form's business.
+   */
   loadInvoices(page = 0): void {
+    if (refuseInvalidDates(this.host.nativeElement.querySelector('.server-filters'))) return;
+    this.appliedFilters = {
+      status: this.filterStatus(),
+      fromDate: this.filterFromDate(),
+      toDate: this.filterToDate(),
+      query: this.searchTerm,
+    };
+    this.reloadInvoicesAfterChange(page);
+  }
+
+  /**
+   * Review of #1674: the filters the list on screen was read with. A re-read after a change reuses
+   * them, never a status or a period edited since without pressing Apply.
+   */
+  private appliedFilters: {
+    status: string;
+    fromDate: string;
+    toDate: string;
+    query: string;
+  } | null = null;
+
+  /** The list re-read after an invoice was saved, deleted or paid: the filters it was read with, unchecked. */
+  reloadInvoicesAfterChange(page = 0): void {
     // Opening the page, Refresh and Retry also re-ask for the write capabilities after a failed load.
     this.capabilities.refresh();
     const requestId = ++this.listGeneration;
@@ -971,6 +1003,12 @@ export class BillingComponent implements OnInit {
       return;
     }
     const tab = this.activeTab();
+    const applied = this.appliedFilters ?? {
+      status: this.filterStatus(),
+      fromDate: this.filterFromDate(),
+      toDate: this.filterToDate(),
+      query: this.searchTerm,
+    };
     const statuses: InvoiceStatus[] | undefined =
       tab === 'cancelled'
         ? ['CANCELLED']
@@ -980,13 +1018,13 @@ export class BillingComponent implements OnInit {
             ? ['PAID']
             : tab === 'outstanding'
               ? ['SENT', 'PARTIALLY_PAID']
-              : this.filterStatus()
-                ? [this.filterStatus() as InvoiceStatus]
+              : applied.status
+                ? [applied.status as InvoiceStatus]
                 : undefined;
     // QA D1059: the tiles follow the range of the search actually run (an
     // inverted one is not a range: the tiles then cover every invoice).
-    const fromDate = this.filterFromDate() || undefined;
-    const toDate = this.filterToDate() || undefined;
+    const fromDate = applied.fromDate || undefined;
+    const toDate = applied.toDate || undefined;
     this.appliedRange = fromDate && toDate && fromDate > toDate ? {} : { fromDate, toDate };
     this.billingService
       .searchInvoices(
@@ -994,7 +1032,7 @@ export class BillingComponent implements OnInit {
           statuses,
           fromDate,
           toDate,
-          query: this.searchTerm.trim() || undefined,
+          query: applied.query.trim() || undefined,
         },
         page,
         this.pageSize,
@@ -1079,6 +1117,8 @@ export class BillingComponent implements OnInit {
   setTab(tab: BillingTab): void {
     // QA D6200 (r94): a role the overdue worklist refuses is never sent to it.
     if (tab === 'overdue' && !this.canSeeOverdue) return;
+    // Review of #1674: refused before the tab moves, so the tab shown is the one whose rows are shown.
+    if (refuseInvalidDates(this.host.nativeElement.querySelector('.server-filters'))) return;
     this.activeTab.set(tab);
     this.loadInvoices(0);
   }
@@ -1934,7 +1974,7 @@ export class BillingComponent implements OnInit {
             );
           }
           // QA D1466: a refusal may have credited the copay: the row must say what stands now.
-          this.loadInvoices(this.page());
+          this.reloadInvoicesAfterChange(this.page());
           if (this.selectedInvoice()?.id === inv.id) this.loadPayments(inv.id);
         },
       });

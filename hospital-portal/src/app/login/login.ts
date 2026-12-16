@@ -34,7 +34,12 @@ import { refuseFields } from '../shared/forms/invalid-fields';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { SUPPORTED_LANGS, storedLang, switchLanguage } from '../shared/i18n/app-locale';
 import { environment } from '../../environments/environment';
-import { clearIdleLock, readRememberedUsername, rememberUsername } from '../core/browser-storage';
+import {
+  clearIdleLock,
+  readRememberedUsername,
+  rememberUsername,
+  takeSsoSignInRefused,
+} from '../core/browser-storage';
 
 const SUPER_ADMIN_ROLE = 'ROLE_SUPER_ADMIN';
 
@@ -190,6 +195,10 @@ export class Login implements OnInit, AfterViewInit {
     // The session ended a fixed time after its sign-in: say so, not "error".
     if (reason === SESSION_LIFETIME_REASON) {
       this.error = this.translate.instant('LOGIN.SESSION_LIFETIME_REACHED');
+    }
+    // The identity provider's sign-in was refused twice (OidcAuthService.signInAgain).
+    if (takeSsoSignInRefused()) {
+      this.error = this.translate.instant('LOGIN.SSO_SIGN_IN_REFUSED');
     }
     // An account-link page sends its reader here for a new reset link.
     const forgot = this.route.snapshot.queryParamMap.get('forgot');

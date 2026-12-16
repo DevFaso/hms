@@ -489,11 +489,7 @@
       <div class="modal-body">
         <div class="field">
           <label for="obs-time">{{ 'POSTPARTUM.TIME' | translate }}</label>
-          <input
-            id="obs-time"
-            type="datetime-local"
-            [(ngModel)]="observationForm.observationTime"
-          />
+          <app-date-time-field id="obs-time" [(ngModel)]="observationForm.observationTime" />
         </div>
         <h3 class="section-heading">{{ 'POSTPARTUM.VITALS' | translate }}</h3>
         <div class="form-row gtpal-row">
@@ -711,7 +707,7 @@
       <div class="modal-body">
         <div class="field">
           <label for="nb-time">{{ 'POSTPARTUM.TIME' | translate }}</label>
-          <input id="nb-time" type="datetime-local" [(ngModel)]="assessmentForm.assessmentTime" />
+          <app-date-time-field id="nb-time" [(ngModel)]="assessmentForm.assessmentTime" />
         </div>
         @if (deliveries().length > 0) {
           <div class="form-row">
@@ -987,10 +983,9 @@
           <div class="form-row">
             <div class="field">
               <label for="pro-time">{{ 'PRO.ADMINISTERED_AT' | translate }}</label>
-              <input
+              <app-date-time-field
                 id="pro-time"
                 data-server-field="administeredAt"
-                type="datetime-local"
                 [(ngModel)]="screeningAdministeredAt"
               />
             </div>

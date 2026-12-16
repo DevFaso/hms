@@ -37,7 +37,8 @@ import java.util.UUID;
  * orders by the column directly fails the guard.
  */
 @Repository
-public interface PatientRepository extends JpaRepository<Patient, UUID>, PatientIndexCandidates, PatientNationalIdCandidates {
+public interface PatientRepository extends JpaRepository<Patient, UUID>, PatientIndexCandidates,
+    PatientNationalIdCandidates, RegistrationMrnEntries {
 
     @Query("""
         SELECT DISTINCT p FROM PatientHospitalRegistration r JOIN r.patient p
@@ -90,6 +91,14 @@ public interface PatientRepository extends JpaRepository<Patient, UUID>, Patient
     String FOLD_OPEN = "TRANSLATE(LOWER(";
     /** Closes {@link #FOLD_OPEN}. */
     String FOLD_CLOSE = "), '" + PatientMatchKeys.NAME_FOLD_FROM + "', '" + PatientMatchKeys.NAME_FOLD_TO + "')";
+    /**
+     * {@link #FOLD_OPEN} of the stored text in composed form ({@code nfc}, NfcFunctionContributor), so a
+     * name stored decomposed ("e" then U+0301, "S" then U+0327) folds as the typed side, read in NFC, does
+     * (review of #1675). Closed by {@link #NFC_FOLD_CLOSE}.
+     */
+    String NFC_FOLD_OPEN = FOLD_OPEN + "nfc(";
+    /** Closes {@link #NFC_FOLD_OPEN}. */
+    String NFC_FOLD_CLOSE = ")" + FOLD_CLOSE;
 
     /** {@code p.firstName}, folded. */
     String FOLDED_FIRST = FOLD_OPEN + "p.firstName" + FOLD_CLOSE;
@@ -123,6 +132,28 @@ public interface PatientRepository extends JpaRepository<Patient, UUID>, Patient
         + " OR " + FOLD_OPEN + "CONCAT(p.lastName, ' ', p.firstName, ' ', p.middleName)" + FOLD_CLOSE + LIKE_NAME
         + " OR " + FOLD_OPEN + "CONCAT(p.firstName, ' ', p.middleName)" + FOLD_CLOSE + LIKE_NAME
         + " OR " + FOLD_OPEN + "CONCAT(p.middleName, ' ', p.lastName)" + FOLD_CLOSE + LIKE_NAME
+        + ")))";
+
+    /** {@link #LIKE_NAME} with the escape character spelled out: a typed {@code %} or {@code _} matches as written. */
+    String LIKE_NAME_ESCAPED = LIKE_NAME + " ESCAPE '\\'";
+
+    /**
+     * {@link #NAME_MATCH} with {@link #LIKE_NAME_ESCAPED} and the stored names in composed form
+     * ({@link #NFC_FOLD_OPEN}), review of #1675: for a pattern built by
+     * {@link PatientMatchKeys#textContainsPattern}, whose {@code %} and {@code _} are escaped with a backslash.
+     * Without the ESCAPE clause the comparison does not read the backslash as an escape and a typed
+     * {@code _} matched nothing.
+     */
+    String NAME_MATCH_ESCAPED = "(" + NFC_FOLD_OPEN + "p.firstName" + NFC_FOLD_CLOSE + LIKE_NAME_ESCAPED
+        + " OR " + NFC_FOLD_OPEN + "p.lastName" + NFC_FOLD_CLOSE + LIKE_NAME_ESCAPED
+        + " OR " + NFC_FOLD_OPEN + "CONCAT(p.firstName, ' ', p.lastName)" + NFC_FOLD_CLOSE + LIKE_NAME_ESCAPED
+        + " OR " + NFC_FOLD_OPEN + "CONCAT(p.lastName, ' ', p.firstName)" + NFC_FOLD_CLOSE + LIKE_NAME_ESCAPED
+        + " OR (p.middleName IS NOT NULL AND ("
+        + NFC_FOLD_OPEN + "p.middleName" + NFC_FOLD_CLOSE + LIKE_NAME_ESCAPED
+        + " OR " + NFC_FOLD_OPEN + "CONCAT(p.firstName, ' ', p.middleName, ' ', p.lastName)" + NFC_FOLD_CLOSE + LIKE_NAME_ESCAPED
+        + " OR " + NFC_FOLD_OPEN + "CONCAT(p.lastName, ' ', p.firstName, ' ', p.middleName)" + NFC_FOLD_CLOSE + LIKE_NAME_ESCAPED
+        + " OR " + NFC_FOLD_OPEN + "CONCAT(p.firstName, ' ', p.middleName)" + NFC_FOLD_CLOSE + LIKE_NAME_ESCAPED
+        + " OR " + NFC_FOLD_OPEN + "CONCAT(p.middleName, ' ', p.lastName)" + NFC_FOLD_CLOSE + LIKE_NAME_ESCAPED
         + ")))";
 
     /**
@@ -291,9 +322,26 @@ public interface PatientRepository extends JpaRepository<Patient, UUID>, Patient
         return entries;
     }
 
-  // Lookup by Medical Record Number (MRN)
-  @Query("SELECT p FROM Patient p JOIN p.hospitalRegistrations r WHERE r.mrn = :mrn")
-  List<Patient> findByMrn(@Param("mrn") String mrn);
+    /**
+     * The patients one of whose registrations, at any hospital, holds this record number (MRN) as it
+     * is written.
+     *
+     * <p>With an index key the registrations are found through the blind-index entries of the number
+     * (and, until the numbers are stored encrypted, through the column too), and a patient is kept
+     * when a registration holds exactly the number asked for. With no index key the column is
+     * compared, as before.
+     */
+    default List<Patient> findByMrn(String mrn) {
+        if (!BlindIndex.isConfigured()) {
+            return plainFindByMrn(mrn);
+        }
+        Set<UUID> holders = patientIdsHoldingRecordNumber(mrn);
+        return holders.isEmpty() ? List.of() : findAllById(holders);
+    }
+
+    /** {@link #findByMrn} by comparing the column: the query it always was. */
+    @Query("SELECT p FROM Patient p JOIN p.hospitalRegistrations r WHERE r.mrn = :mrn")
+    List<Patient> plainFindByMrn(@Param("mrn") String mrn);
 
     // QA D926/D942: a number may be shared (a child carries the mother's
     // phone, and the database has no unique constraint), so no lookup by

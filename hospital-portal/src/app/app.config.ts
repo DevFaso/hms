@@ -10,15 +10,20 @@ import { ApplicationConfig, LOCALE_ID, provideAppInitializer, inject } from '@an
 import { DOCUMENT, registerLocaleData } from '@angular/common';
 import localeFr from '@angular/common/locales/fr';
 import localeEs from '@angular/common/locales/es';
-import { provideRouter, withNavigationErrorHandler, NavigationError } from '@angular/router';
+import {
+  provideRouter,
+  withNavigationErrorHandler,
+  NavigationError,
+  type Routes,
+} from '@angular/router';
 import { provideHttpClient, withInterceptors, withXhr } from '@angular/common/http';
 import {
+  TranslateLoader,
   TranslateService,
   provideTranslateService,
   provideTranslateParser,
 } from '@ngx-translate/core';
 import { FrenchTranslateParser } from './shared/i18n/french-translate-parser';
-import { provideTranslateHttpLoader } from '@ngx-translate/http-loader';
 import { OAuthStorage, provideOAuthClient } from 'angular-oauth2-oidc';
 
 import { routes } from './app.routes';
@@ -35,11 +40,30 @@ import { patientChartChangeInterceptor } from './interceptors/patient-chart-chan
 import { patientSearchNoticeInterceptor } from './interceptors/patient-search-notice.interceptor';
 import { DEFAULT_LANG, currentLocale } from './shared/i18n/app-locale';
 import { translationsReady } from './shared/i18n/translations-ready';
+import {
+  BootFirstTranslateLoader,
+  fullTranslationsGuard,
+} from './shared/i18n/boot-first-translate-loader';
+import { announceFirstScreen } from './core/first-screen';
 import { restoreSessionOnStartup } from './auth/session-restore';
 import { PortalOAuthStorage } from './core/browser-storage';
 
 export function handleChunkLoadNavigationError(error: NavigationError): void {
   inject(ChunkRecoveryService).handle(error);
+}
+
+/**
+ * Go-live line O2 / QA D4062: the sign-in page may render from the boot strings
+ * alone; every other route waits until the whole language file is merged
+ * (shared/i18n/boot-first-translate-loader.ts). Added here, not route by
+ * route, so a new route cannot forget it.
+ */
+export function withFullTranslations(all: Routes): Routes {
+  return all.map((route) =>
+    route.path === 'login' || route.redirectTo !== undefined
+      ? route
+      : { ...route, canActivate: [fullTranslationsGuard, ...(route.canActivate ?? [])] },
+  );
 }
 
 // Angular ships only en-US; every other locale's date, number and currency
@@ -50,7 +74,10 @@ registerLocaleData(localeEs, 'es');
 
 export const appConfig: ApplicationConfig = {
   providers: [
-    provideRouter(routes, withNavigationErrorHandler(handleChunkLoadNavigationError)),
+    provideRouter(
+      withFullTranslations(routes),
+      withNavigationErrorHandler(handleChunkLoadNavigationError),
+    ),
     provideHttpClient(
       withXhr(),
       withInterceptors([
@@ -89,7 +116,9 @@ export const appConfig: ApplicationConfig = {
     // Angular's built-in en-US rendered "Sep 13, 2026" on a French screen.
     // Read once at bootstrap — a language switch reloads (see applyLanguage).
     { provide: LOCALE_ID, useFactory: currentLocale },
-    provideTranslateHttpLoader({ prefix: './assets/i18n/', suffix: '.json' }),
+    // Go-live line O2 / QA D4062: the sign-in page starts from a small boot file.
+    { provide: TranslateLoader, useExisting: BootFirstTranslateLoader },
+    provideAppInitializer(() => announceFirstScreen()),
     // QA D2351: render once the reader's strings are here (never blank or English labels).
     provideAppInitializer(() => translationsReady(inject(TranslateService))),
     // KC-2b: Keycloak OIDC PKCE login. Bootstraps the OAuth client and

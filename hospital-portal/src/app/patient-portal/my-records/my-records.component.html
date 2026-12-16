@@ -72,8 +72,8 @@
             @for (m of medications().slice(0, cardRows); track m.id) {
               <div class="card-item">
                 <span class="card-item-name">{{ m.medicationName }}</span>
-                @if (m.dosage) {
-                  <span class="card-item-detail">{{ m.dosage }}</span>
+                @if (m | patientRegimen) {
+                  <span class="card-item-detail">{{ m | patientRegimen }}</span>
                 }
               </div>
             }

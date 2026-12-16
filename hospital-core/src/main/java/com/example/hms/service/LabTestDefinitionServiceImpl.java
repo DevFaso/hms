@@ -23,13 +23,12 @@ import com.example.hms.security.SecurityUtils;
 import com.example.hms.security.tenant.ActingScope;
 import com.example.hms.security.tenant.ActingScopeResolver;
 import com.example.hms.terminology.TerminologyCodes;
-import com.itextpdf.kernel.pdf.PdfDocument;
-import com.itextpdf.kernel.pdf.PdfWriter;
-import com.itextpdf.layout.Document;
-import com.itextpdf.layout.element.Cell;
-import com.itextpdf.layout.element.Paragraph;
-import com.itextpdf.layout.element.Table;
-import com.itextpdf.layout.properties.UnitValue;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.apache.pdfbox.pdmodel.common.PDRectangle;
+import org.apache.pdfbox.pdmodel.font.PDFont;
+import org.apache.pdfbox.pdmodel.font.PDType1Font;
 import com.example.hms.exception.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -1348,41 +1347,121 @@ public class LabTestDefinitionServiceImpl implements LabTestDefinitionService {
             definitions = new ArrayList<>(merged.values());
         }
 
-        try (java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream()) {
-            PdfWriter writer = new PdfWriter(baos);
-            PdfDocument pdf = new PdfDocument(writer);
-            Document doc = new Document(pdf);
-
-            doc.add(new Paragraph("Lab Test Definitions Report")
-                .setFontSize(18).setBold());
-            doc.add(new Paragraph("Generated: " + java.time.LocalDate.now())
-                .setFontSize(10));
-            doc.add(new Paragraph(" "));
-
-            float[] colWidths = {1, 2, 1.5f, 1, 1, 1, 1};
-            Table table = new Table(UnitValue.createPercentArray(colWidths))
-                .useAllAvailableWidth();
-
-            String[] headers = {"Test Code", "Name", "Category", "Unit", "Sample Type", "Status", "TAT (min)"};
-            for (String h : headers) {
-                table.addHeaderCell(new Cell().add(new Paragraph(h).setBold().setFontSize(9)));
-            }
-
-            for (LabTestDefinition def : definitions) {
-                table.addCell(new Cell().add(new Paragraph(safe(def.getTestCode())).setFontSize(8)));
-                table.addCell(new Cell().add(new Paragraph(safe(def.getName())).setFontSize(8)));
-                table.addCell(new Cell().add(new Paragraph(safe(def.getCategory())).setFontSize(8)));
-                table.addCell(new Cell().add(new Paragraph(safe(def.getUnit())).setFontSize(8)));
-                table.addCell(new Cell().add(new Paragraph(safe(def.getSampleType())).setFontSize(8)));
-                table.addCell(new Cell().add(new Paragraph(def.getApprovalStatus() != null ? def.getApprovalStatus().name() : "").setFontSize(8)));
-                table.addCell(new Cell().add(new Paragraph(def.getTurnaroundTimeMinutes() != null ? String.valueOf(def.getTurnaroundTimeMinutes()) : "").setFontSize(8)));
-            }
-
-            doc.add(table);
-            doc.close();
+        String[] headers = {"Test Code", "Name", "Category", "Unit", "Sample Type", "Status", "TAT (min)"};
+        List<String[]> rows = new ArrayList<>();
+        for (LabTestDefinition def : definitions) {
+            rows.add(new String[] {
+                safe(def.getTestCode()), safe(def.getName()), safe(def.getCategory()),
+                safe(def.getUnit()), safe(def.getSampleType()),
+                def.getApprovalStatus() != null ? def.getApprovalStatus().name() : "",
+                def.getTurnaroundTimeMinutes() != null ? String.valueOf(def.getTurnaroundTimeMinutes()) : ""});
+        }
+        try (PDDocument doc = new PDDocument(); java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream()) {
+            new DefinitionsPdfLayout(doc).render(headers, rows);
+            doc.save(baos);
             return baos.toByteArray();
         } catch (java.io.IOException e) {
             throw new IllegalStateException("Failed to generate PDF export", e);
+        }
+    }
+
+    /**
+     * Lays the definitions report out with Apache PDFBox (Apache-2.0): a title, the
+     * generation date and a seven-column table whose header repeats on every page and
+     * whose cells wrap by width. Standard Helvetica carries the French accents (WinAnsi).
+     */
+    private static final class DefinitionsPdfLayout {
+        private static final PDFont BODY = PDType1Font.HELVETICA;
+        private static final PDFont BOLD = PDType1Font.HELVETICA_BOLD;
+        private static final float MARGIN = 36f;
+        private static final float PAD = 3f;
+        private static final float[] RATIOS = {1, 2, 1.5f, 1, 1, 1, 1};
+
+        private final PDDocument doc;
+        private final float[] widths = new float[RATIOS.length];
+        private PDPageContentStream cs;
+        private float y;
+        private String[] headers;
+
+        DefinitionsPdfLayout(PDDocument doc) {
+            this.doc = doc;
+            float total = 0;
+            for (float r : RATIOS) {
+                total += r;
+            }
+            float usable = PDRectangle.A4.getWidth() - 2 * MARGIN;
+            for (int i = 0; i < RATIOS.length; i++) {
+                widths[i] = usable * RATIOS[i] / total;
+            }
+        }
+
+        void render(String[] headers, List<String[]> rows) throws java.io.IOException {
+            this.headers = headers;
+            try {
+                newPage();
+                text(BOLD, 18, MARGIN, y - 18, "Lab Test Definitions Report");
+                y -= 28;
+                text(BODY, 10, MARGIN, y - 10, "Generated: " + java.time.LocalDate.now());
+                y -= 28;
+                row(headers, BOLD, 9, true);
+                for (String[] r : rows) {
+                    row(r, BODY, 8, false);
+                }
+            } finally {
+                if (cs != null) {
+                    cs.close();
+                }
+            }
+        }
+
+        private void row(String[] cells, PDFont font, float size, boolean header) throws java.io.IOException {
+            float lead = size * 1.2f;
+            List<List<String>> wrapped = new ArrayList<>();
+            int maxLines = 1;
+            for (int i = 0; i < cells.length; i++) {
+                List<String> lines = PdfText.wrap(font, size,
+                    PdfInvoiceService.sanitize(font, cells[i]), widths[i] - 2 * PAD);
+                wrapped.add(lines);
+                maxLines = Math.max(maxLines, lines.size());
+            }
+            float height = maxLines * lead + 2 * PAD;
+            if (!header && y - height < MARGIN) {
+                cs.close();
+                newPage();
+                row(headers, BOLD, 9, true); // the column headings repeat on every page
+            }
+            float x = MARGIN;
+            cs.setLineWidth(0.5f);
+            for (int i = 0; i < cells.length; i++) {
+                cs.addRect(x, y - height, widths[i], height);
+                x += widths[i];
+            }
+            cs.stroke();
+            x = MARGIN;
+            for (int i = 0; i < cells.length; i++) {
+                float ty = y - PAD - size;
+                for (String line : wrapped.get(i)) {
+                    text(font, size, x + PAD, ty, line);
+                    ty -= lead;
+                }
+                x += widths[i];
+            }
+            y -= height;
+        }
+
+        private void newPage() throws java.io.IOException {
+            PDPage page = new PDPage(PDRectangle.A4);
+            doc.addPage(page);
+            cs = new PDPageContentStream(doc, page);
+            y = page.getMediaBox().getHeight() - MARGIN;
+        }
+
+        private void text(PDFont font, float size, float x, float ty, String value) throws java.io.IOException {
+            cs.beginText();
+            cs.setFont(font, size);
+            cs.newLineAtOffset(x, ty);
+            cs.showText(PdfInvoiceService.sanitize(font, value));
+            cs.endText();
         }
     }
 

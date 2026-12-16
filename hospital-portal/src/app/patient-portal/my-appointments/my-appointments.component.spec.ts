@@ -140,6 +140,32 @@ describe('MyAppointmentsComponent', () => {
     }));
   });
 
+  describe('date draft guard (#1667 review)', () => {
+    it('Cancel and close still close the booking form while the date shows an impossible day', async () => {
+      component.openBookingForm();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const host = fixture.nativeElement as HTMLElement;
+      const date = host.querySelector('#apptDate') as HTMLInputElement;
+      date.value = '31/02/2027';
+      date.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      const cancel = host.querySelector('.booking-cancel-btn') as HTMLButtonElement;
+      cancel.click();
+      expect(component.showBookingForm()).toBeFalse();
+
+      component.openBookingForm();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const again = host.querySelector('#apptDate') as HTMLInputElement;
+      again.value = '31/02/2027';
+      again.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      (host.querySelector('.booking-close') as HTMLButtonElement).click();
+      expect(component.showBookingForm()).toBeFalse();
+    });
+  });
+
   describe('closeBookingForm', () => {
     it('should reset and hide booking form', () => {
       component.openBookingForm();
@@ -396,9 +422,10 @@ describe('MyAppointmentsComponent', () => {
       const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
       portalService.getMyAppointments.and.returnValue(
         of([
-          appt('today', iso(now)),
+          { ...appt('today', iso(now)), upcoming: true },
           appt('old', iso(yesterday)),
           appt('done', iso(now), 'COMPLETED'),
+          { ...appt('arrived', iso(now), 'CHECKED_IN'), upcoming: false },
         ]),
       );
 
@@ -406,7 +433,7 @@ describe('MyAppointmentsComponent', () => {
 
       expect(component.upcoming().map((a) => a.id)).toEqual(['today']);
       // Newest first (QA D642).
-      expect(component.past().map((a) => a.id)).toEqual(['done', 'old']);
+      expect(component.past().map((a) => a.id)).toEqual(['done', 'arrived', 'old']);
     });
 
     it('QA D642: lists upcoming visits soonest first, whatever order the server sent', () => {

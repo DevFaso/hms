@@ -41,11 +41,12 @@ import { endsBeforeStart, isBeforeToday } from '../../shared/forms/date-rules';
 import { PatientSublinePipe } from '../../shared/patient-picker/patient-subline';
 
 import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive';
-import { rankPeopleByName } from '../../shared/person-search';
+import { rankPeopleByName, textMatches } from '../../shared/person-search';
 import { comboboxKey } from '../../shared/a11y/combobox-keys';
 import { ListEscapeDirective } from '../../shared/a11y/list-escape.directive';
 import { KeyLabelPipe } from '../../shared/pipes/key-label.pipe';
 import { DashPipe } from '../../shared/pipes/dash.pipe';
+import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 type WaitlistStatus = 'ALL' | 'WAITING' | 'OFFERED' | 'CLOSED';
 /** Every status a waitlist entry can hold (ReceptionServiceImpl WAITLIST_STATUS_*). */
 const WAITLIST_STATUSES: readonly Exclude<WaitlistStatus, 'ALL'>[] = [
@@ -63,6 +64,7 @@ const OFFER_SLOT_IDS = ['waitlist-offer-slots'];
   selector: 'app-waitlist-panel',
   standalone: true,
   imports: [
+    DateFieldDirective,
     DateTimePipe,
     DashPipe,
     KeyLabelPipe,
@@ -116,8 +118,8 @@ export class WaitlistPanelComponent implements OnInit {
   departments = signal<DepartmentMinimal[]>([]);
   allStaff = signal<StaffResponse[]>([]);
   filteredStaff = computed(() => {
-    const q = this.staffQuery().toLowerCase();
-    return q ? this.allStaff().filter((s) => s.name.toLowerCase().includes(q)) : this.allStaff();
+    const q = this.staffQuery();
+    return q ? this.allStaff().filter((s) => textMatches(s.name, q)) : this.allStaff();
   });
   staffQuery = signal('');
   selectedStaff = signal<StaffResponse | null>(null);

@@ -12,6 +12,8 @@ import {
 import { ToastService } from '../../core/toast.service';
 import { of } from 'rxjs';
 import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
+import { clearTypeThenLeaveEmpty } from '../../testing/day-picker-clear';
+import { crossMidnight } from '../../testing/local-day-clock';
 
 describe('ReceptionCockpitComponent', () => {
   let component: ReceptionCockpitComponent;
@@ -62,6 +64,144 @@ describe('ReceptionCockpitComponent', () => {
     fixture = TestBed.createComponent(ReceptionCockpitComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
+  });
+
+  it('QA R101-18: emptying the day then typing another reads the desk once, never without a date', async () => {
+    const queue = spyOn(mockReceptionService, 'getQueue').and.callThrough();
+    const input = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+      '#reception-cockpit-date',
+    )!;
+    const day = await clearTypeThenLeaveEmpty(fixture, input, () => queue.calls.count());
+    const asked = queue.calls
+      .allArgs()
+      .map((args) => (args as unknown as [{ date: string }])[0].date);
+    expect(asked).toEqual([day, component.today]);
+    expect(component.selectedDate()).toBe(component.today);
+  });
+
+  it('r101 follow-up: « Actualiser » never re-reads the desk while the day field shows a day it refuses', async () => {
+    const queue = spyOn(mockReceptionService, 'getQueue').and.callThrough();
+    const el = fixture.nativeElement as HTMLElement;
+    const input = el.querySelector<HTMLInputElement>('#reception-cockpit-date')!;
+    input.value = '31/02/2026';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const before = queue.calls.count();
+    const refresh = Array.from(el.querySelectorAll('button')).find((b) =>
+      (b.textContent ?? '').includes('COMMON.REFRESH'),
+    )!;
+    refresh.click();
+    fixture.detectChanges();
+    expect(queue.calls.count()).toBe(before);
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    input.value = '10/12/2026';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const after = queue.calls.count();
+    refresh.click();
+    expect(queue.calls.count()).toBe(after + 1);
+  });
+
+  it('review of 56976c7: a refused date in a panel below never vetoes a change of the desk day; the desk field itself still does', async () => {
+    const queue = spyOn(mockReceptionService, 'getQueue').and.callThrough();
+    const el = fixture.nativeElement as HTMLElement;
+    // A panel's date field (a recall's due day) holding a draft it refuses, outside the desk's header.
+    const foreign = document.createElement('input');
+    foreign.setAttribute('data-date-field', '');
+    foreign.setAttribute('data-date-edited', '');
+    foreign.id = 'rc-due';
+    foreign.value = '31/02/2026';
+    el.appendChild(foreign);
+    expect(foreign.closest('.cockpit-actions')).toBeNull();
+    const input = el.querySelector<HTMLInputElement>('#reception-cockpit-date')!;
+    const before = queue.calls.count();
+    input.value = '10/12/2026';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(queue.calls.count()).toBe(before + 1);
+    expect((queue.calls.mostRecent().args as unknown as [{ date: string }])[0].date).toBe(
+      '2026-12-10',
+    );
+    // The desk's own field, refused: Refresh is held.
+    input.value = '31/02/2026';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    component.loadAll();
+    expect(queue.calls.count()).toBe(before + 1);
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    foreign.remove();
+  });
+
+  it('r101 review: a desk opened just after midnight, the clock built before it, opens on the new day', () => {
+    jasmine.clock().install();
+    try {
+      const queue = spyOn(mockReceptionService, 'getQueue').and.callThrough();
+      const tomorrow = crossMidnight();
+      // No minute tick yet: the shared clock (built by the first desk) still holds yesterday.
+      const late = TestBed.createComponent(ReceptionCockpitComponent);
+      late.detectChanges();
+      expect(late.componentInstance.selectedDate()).toBe(tomorrow);
+      expect((queue.calls.mostRecent().args as unknown as [{ date: string }])[0].date).toBe(
+        tomorrow,
+      );
+      // The desk already open keeps the day it opened on.
+      expect(component.selectedDate()).not.toBe(tomorrow);
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
+
+  it('r101 review: a check-in made while the day field shows a refused day still re-reads the queue for the day shown', async () => {
+    const queue = spyOn(mockReceptionService, 'getQueue').and.callThrough();
+    const input = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+      '#reception-cockpit-date',
+    )!;
+    input.value = '31/02/2026';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const before = queue.calls.count();
+    component.onCheckedIn();
+    expect(queue.calls.count()).toBe(before + 1);
+    expect((queue.calls.mostRecent().args as unknown as [{ date: string }])[0].date).toBe(
+      component.selectedDate(),
+    );
+    component.onWalkInCreated();
+    expect(queue.calls.count()).toBe(before + 2);
+  });
+
+  it('r101 follow-up: left open past midnight, the emptied day field takes the new today back, not yesterday', async () => {
+    jasmine.clock().install();
+    try {
+      const queue = spyOn(mockReceptionService, 'getQueue').and.callThrough();
+      const input = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+        '#reception-cockpit-date',
+      )!;
+      const opened = component.today;
+      const tomorrow = crossMidnight();
+      expect(component.selectedDate()).toBe(opened);
+      input.dispatchEvent(new Event('focus'));
+      fixture.detectChanges();
+      expect(component.today).toBe(tomorrow);
+      // The day on screen is the one the desk opened on: nothing moves until the reader asks.
+      expect(component.selectedDate()).toBe(opened);
+      input.value = '';
+      input.dispatchEvent(new InputEvent('input', { inputType: 'deleteContentBackward' }));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      input.dispatchEvent(new Event('blur'));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(component.selectedDate()).toBe(tomorrow);
+      expect((queue.calls.mostRecent().args as unknown as [{ date: string }])[0].date).toBe(
+        tomorrow,
+      );
+    } finally {
+      jasmine.clock().uninstall();
+    }
   });
 
   it('r96: without the appointment capability the desk is read; no walk-in, check-in or move', () => {

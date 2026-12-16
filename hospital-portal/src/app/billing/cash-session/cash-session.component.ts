@@ -35,6 +35,8 @@ import { refusalReason } from '../../shared/refusal-reason';
 import { saveResponse } from '../../shared/download-file';
 import { FieldRefusal, refuseFields } from '../../shared/forms/invalid-fields';
 
+import { DateFieldDirective } from '../../shared/forms/date-field.directive';
+import { LocalDayService } from '../../shared/local-day.service';
 /** Today in the browser's calendar, as YYYY-MM-DD. */
 export function cashDay(): string {
   const d = new Date();
@@ -62,6 +64,7 @@ interface Typed {
   selector: 'app-cash-session',
   standalone: true,
   imports: [
+    DateFieldDirective,
     FormControlStyleDirective,
     CommonModule,
     FormsModule,
@@ -87,10 +90,14 @@ export class CashSessionComponent {
   /** Only this till (the pharmacy page shows the PHARMACY till); every till when empty. */
   readonly till = input<CashTill | null>(null);
 
-  readonly maxDate = cashDay();
+  private readonly clock = inject(LocalDayService);
+  get maxDate(): string {
+    return this.clock.today();
+  }
   readonly isMobileMoney = isMobileMoney;
   readonly operatorLabelKey = mobileMoneyOperatorLabelKey;
-  readonly date = signal(cashDay());
+  /** The day shown: the clock read now (so it never passes the max the page draws), then the reader's. */
+  readonly date = signal(this.clock.freshToday());
   readonly all = signal<CashSession[]>([]);
   readonly loading = signal(false);
   readonly failed = signal(false);
@@ -122,6 +129,8 @@ export class CashSessionComponent {
   }
 
   pick(value: string): void {
+    // These pages always need a day. The field never hands over an empty or half-typed one: it
+    // emits nothing while emptied or incomplete, and today (`emptyDefault`) when left empty.
     this.date.set(value || cashDay());
     this.load();
   }

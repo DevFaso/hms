@@ -8,7 +8,10 @@ import { of, throwError, Subject } from 'rxjs';
 
 import { SuperAdminAuditSearchComponent } from './audit-search';
 import { AuditSearchService } from '../../services/audit-search.service';
-import { AuditSavedSearchService } from '../../services/audit-saved-search.service';
+import {
+  AuditSavedSearchService,
+  SavedAuditSearch,
+} from '../../services/audit-saved-search.service';
 import { DataResidencyService } from '../../services/data-residency.service';
 import { AggregatedAuditEvent } from '../../services/audit-search.model';
 import fr from '../../../assets/i18n/fr.json';
@@ -241,5 +244,92 @@ describe('SuperAdminAuditSearchComponent — MVP-8c source toggles', () => {
     const label = fr.PORTAL.ENUM.AUDIT_EVENT_TYPE.MFA_ENROLLED;
     expect(label).not.toMatch(/configurée|activée/i);
     expect(label).toMatch(/commencée/);
+  });
+
+  it('follow-up to #1674: Save Current and the first Aggregated read carry both bounds of the period on screen', async () => {
+    savedSearch.create.and.returnValue(of({ id: 's1' } as unknown as SavedAuditSearch));
+    auditSearch.searchAggregated.and.returnValue(
+      of({ content: [], pageNumber: 0, pageSize: 25, totalElements: 0, totalPages: 0 }) as never,
+    );
+    const c = setup();
+    const settle = async () => {
+      for (let i = 0; i < 4; i++) {
+        lastFixture.detectChanges();
+        await lastFixture.whenStable();
+      }
+    };
+    c.fromDate.set('2026-02-01T08:00');
+    c.toDate.set('2026-02-10T18:00');
+    await settle();
+    c.newSavedSearchName.set('Période fictive');
+    c.saveCurrent();
+    const saved = savedSearch.create.calls.mostRecent().args[1];
+    expect(saved.fromDate).toBeTruthy();
+    expect(saved.toDate).toBeTruthy();
+    c.selectTab('aggregated');
+    const read = auditSearch.searchAggregated.calls.mostRecent().args[0];
+    expect(read.fromDate).toBe(saved.fromDate);
+    expect(read.toDate).toBe(saved.toDate);
+  });
+
+  it('follow-up to #1674: a day typed without its time holds Save Current and the Aggregated tab, never a period without that bound', async () => {
+    const c = setup();
+    const settle = async () => {
+      for (let i = 0; i < 4; i++) {
+        lastFixture.detectChanges();
+        await lastFixture.whenStable();
+      }
+    };
+    await settle();
+    const day = (lastFixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+      'section.filter-card app-date-time-field input[data-date-field]',
+    )!;
+    day.value = '01/02/2026';
+    day.dispatchEvent(new Event('input'));
+    await settle();
+    c.newSavedSearchName.set('Période fictive');
+    c.saveCurrent();
+    expect(savedSearch.create).not.toHaveBeenCalled();
+    c.selectTab('aggregated');
+    expect(c.activeTab()).toBe('support');
+    expect(auditSearch.searchAggregated).not.toHaveBeenCalled();
+  });
+
+  it('review of #1674: no search, page or export while a time on screen is one the field refuses', async () => {
+    auditSearch.exportCsv.and.returnValue(of(new Blob(['x'])) as never);
+    const c = setup();
+    const settle = async () => {
+      for (let i = 0; i < 4; i++) {
+        lastFixture.detectChanges();
+        await lastFixture.whenStable();
+      }
+    };
+    await settle();
+    const el = lastFixture.nativeElement as HTMLElement;
+    const time = el.querySelector<HTMLInputElement>(
+      'section.filter-card app-date-time-field input[data-time-field]',
+    )!;
+    time.value = '25:00';
+    time.dispatchEvent(new Event('input'));
+    await settle();
+    const before = auditSearch.search.calls.count();
+    c.applyFilters();
+    c.goToNext();
+    c.retrySearch();
+    c.exportCsv();
+    await settle();
+    expect(auditSearch.search.calls.count()).toBe(before);
+    expect(auditSearch.exportCsv).not.toHaveBeenCalled();
+    expect(time.getAttribute('aria-invalid')).toBe('true');
+
+    // Review of #1674, round 2: a saved search and the aggregated tab's first read wait too.
+    savedSearch.create.and.returnValue(of({ id: 's1' } as unknown as SavedAuditSearch));
+    c.newSavedSearchName.set('Période fictive');
+    c.saveCurrent();
+    expect(savedSearch.create).not.toHaveBeenCalled();
+    c.selectTab('aggregated');
+    await settle();
+    expect(c.activeTab()).not.toBe('aggregated');
+    expect(auditSearch.searchAggregated).not.toHaveBeenCalled();
   });
 });

@@ -10,6 +10,7 @@ import { AuthService } from '../auth/auth.service';
 import { ToastService } from '../core/toast.service';
 import { OfflineDispenseQueueService } from './offline-dispense-queue.service';
 import { By } from '@angular/platform-browser';
+import { WitnessConfirmComponent } from './witness-confirm/witness-confirm.component';
 import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
 import { RoleContextService } from '../core/role-context.service';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
@@ -678,9 +679,33 @@ describe('DispensingComponent', () => {
     expect(pharmacySvc.createDispense).not.toHaveBeenCalled();
     expect(toastSvc.error).toHaveBeenCalledWith('PHARMACY.WITNESS_REQUIRED');
 
+    // QA r99: a witness named but not confirmed sends nothing, and the form says why.
     component.form.witnessedBy = 'user-2';
+    fixture.detectChanges();
+    expect(component.dispenseBlockReason(false)).toContain('SUBMIT_GUARD.WITNESS_CONFIRM');
+    component.submitDispense();
+    expect(pharmacySvc.createDispense).not.toHaveBeenCalled();
+    expect(toastSvc.error).toHaveBeenCalledWith('SUBMIT_GUARD.WITNESS_CONFIRM');
+
+    // The picker's own confirmation output for that witness releases the fill.
+    const confirmer = fixture.debugElement.query(By.directive(WitnessConfirmComponent))
+      .componentInstance as WitnessConfirmComponent;
+    confirmer.confirmed.emit({
+      witnessedBy: 'user-2',
+      method: 'PASSWORD',
+      confirmedAt: '2026-12-13T10:00:00',
+      expiresAt: '2026-12-13T10:05:00',
+    });
+    expect(component.dispenseBlockReason(false) ?? '').not.toContain('SUBMIT_GUARD.WITNESS');
     component.submitDispense();
     expect(pharmacySvc.createDispense.calls.mostRecent().args[0].witnessedBy).toBe('user-2');
+
+    // Another witness is not the one who confirmed.
+    pharmacySvc.createDispense.calls.reset();
+    component.form.witnessedBy = 'user-3';
+    expect(component.dispenseBlockReason(false)).toContain('SUBMIT_GUARD.WITNESS_CONFIRM');
+    component.submitDispense();
+    expect(pharmacySvc.createDispense).not.toHaveBeenCalled();
   });
 
   it('QA D1089 class: a later lot with no FEFO reason is refused under the reason, not by a dead button', () => {

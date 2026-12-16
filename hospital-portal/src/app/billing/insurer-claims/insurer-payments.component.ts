@@ -31,10 +31,11 @@ import { refuseFields } from '../../shared/forms/invalid-fields';
 import { containsCardNumber } from '../../shared/mobile-money-operator';
 import { newPaymentRequestKey } from '../../shared/payment-request-key';
 import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive';
-import { localDateString } from '../../shared/date-utils';
 import { ClaimsNavComponent } from './claims-nav.component';
 import { wholeFrancs } from './claim-batch-detail.component';
 
+import { DateFieldDirective } from '../../shared/forms/date-field.directive';
+import { LocalDayService } from '../../shared/local-day.service';
 /**
  * Spreads {@code amount} over the lines in the order given (the oldest bordereau first), each line taking at most
  * what it still expects: the allocation the screen proposes, which the accountant may change.
@@ -70,6 +71,7 @@ const FIELD_IDS: Readonly<Record<string, string>> = {
   selector: 'app-insurer-payments',
   standalone: true,
   imports: [
+    DateFieldDirective,
     CommonModule,
     FormsModule,
     TranslateModule,
@@ -115,9 +117,12 @@ export class InsurerPaymentsComponent {
   readonly target = signal<InsurerPayment | null>(null);
   readonly payerId = signal('');
   readonly amount = signal('');
-  readonly receivedDate = signal(localDateString());
+  private readonly clock = inject(LocalDayService);
+  readonly receivedDate = signal(this.clock.freshToday());
   /** QA D4850: a payment is never received in the future (the server also refuses one before the sending). */
-  readonly today = localDateString();
+  get today(): string {
+    return this.clock.today();
+  }
   readonly method = signal<InsurerPaymentMethod>('BANK_TRANSFER');
   readonly reference = signal('');
   readonly note = signal('');
@@ -192,7 +197,7 @@ export class InsurerPaymentsComponent {
     this.reference.set('');
     this.note.set('');
     this.method.set('BANK_TRANSFER');
-    this.receivedDate.set(localDateString());
+    this.receivedDate.set(this.clock.freshToday());
     this.openLines.set([]);
     this.allocation.set({});
     this.requestKey = newPaymentRequestKey();

@@ -35,11 +35,13 @@ class OwnAccountPhoneServiceTest {
     private final UUID ownId = UUID.randomUUID();
     private final UUID challenge = UUID.randomUUID();
     private JdbcTemplate db;
+    private JdbcTemplate otherConnection;
     private OwnAccountPhoneService service;
 
     @BeforeEach void setup() {
         var source = new DriverManagerDataSource("jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
         db = new JdbcTemplate(source);
+        otherConnection = new JdbcTemplate(new DriverManagerDataSource(source.getUrl()));
         db.execute("create table phones (kind varchar(10) primary key, phone varchar(30))");
         db.update("insert into phones values ('account', ?), ('record', ?)", BEFORE, BEFORE);
         account.setPhoneNumber(BEFORE);
@@ -98,6 +100,23 @@ class OwnAccountPhoneServiceTest {
         });
         assertEquals(AFTER, service.confirm(auth, AFTER, challenge, "012345").phoneNumber());
         verify(verification).confirmAccountPhone(challenge, "012345", ownId, AFTER);
+        verify(verification).notifyPreviousNumber(BEFORE);
+        assertEquals(2, countPhones(AFTER));
+    }
+
+    @Test void failedOldNumberNoticeDoesNotUndoTheChangeAndIsSentOnlyAfterCommit() {
+        when(records.updateMyProfile(eq(auth), any())).thenAnswer(call -> {
+            PatientProfileUpdateDTO dto = call.getArgument(1);
+            db.update("update phones set phone=? where kind='record'", dto.getPhoneNumberPrimary());
+            return null;
+        });
+        doAnswer(call -> {
+            assertEquals(2, otherConnection.queryForObject(
+                "select count(*) from phones where phone=?", Integer.class, AFTER),
+                "the notice must go out after the change is committed and visible to others");
+            throw new IllegalStateException("recipient not allowed");
+        }).when(verification).notifyPreviousNumber(BEFORE);
+        assertEquals(AFTER, service.confirm(auth, AFTER, challenge, "012345").phoneNumber());
         verify(verification).notifyPreviousNumber(BEFORE);
         assertEquals(2, countPhones(AFTER));
     }

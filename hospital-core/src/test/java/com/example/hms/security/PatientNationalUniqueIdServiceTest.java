@@ -148,6 +148,26 @@ class PatientNationalUniqueIdServiceTest {
     }
 
     @Test
+    void anOldValueThatIsNotAnIuMatchesNothingAndDoesNotFailTheCheckOfAnotherPatient() {
+        Patient visible = new Patient();
+        visible.setId(UUID.randomUUID());
+        visible.setNationalUniqueId(VALUE);
+        Patient old = new Patient();
+        old.setId(UUID.randomUUID());
+        old.setNationalUniqueId("FIXTURE-0001");
+        when(patients.findByNationalUniqueIdHashInScope(anyString())).thenReturn(List.of(old));
+        when(patients.findLegacyNationalIdCandidatesInScope(any(), eq(true))).thenReturn(List.of(
+            new Object[]{UUID.randomUUID().toString(), "FIXTURE-0001"},
+            new Object[]{UUID.randomUUID().toString(), "12345"},
+            new Object[]{visible.getId().toString(), VALUE}));
+        when(patients.findNationalIdPatientInScope(visible.getId())).thenReturn(List.of(visible));
+        assertThat(service.check(VALUE, null).accessiblePatientIds()).containsExactly(visible.getId());
+        assertThat(com.example.hms.security.PatientNationalUniqueId.matches(VALUE, "0001 2345 6789")).isTrue();
+        assertThat(com.example.hms.security.PatientNationalUniqueId.matches(VALUE, null)).isFalse();
+        assertThat(com.example.hms.security.PatientNationalUniqueId.matches(null, VALUE)).isFalse();
+    }
+
+    @Test
     void anAccessibleDuplicateDoesNotRevealWhetherOtherHospitalsAlsoHaveMatches() {
         Patient patient = new Patient(); patient.setId(UUID.randomUUID()); patient.setNationalUniqueId(VALUE);
         when(patients.findByNationalUniqueIdHashInScope(anyString())).thenReturn(List.of(patient));

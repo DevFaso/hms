@@ -124,6 +124,31 @@ describe('PanelComponent', () => {
     component = fixture.componentInstance;
   });
 
+  it('r101 follow-up: Refresh and Retry never re-read the panel while the assign form shows a day the field refuses; a save re-reads', () => {
+    fixture.detectChanges();
+    component.openAssign();
+    fixture.detectChanges();
+    const input = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+      'input[name="panelAssignedOn"]',
+    )!;
+    const type = (input: HTMLInputElement, text: string) => {
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    type(input, '31/02/2026');
+    const before = panelService.myPanel.calls.count();
+    component.refresh();
+    component.loadMyPanel();
+    expect(panelService.myPanel.calls.count()).toBe(before);
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    component.reloadMyPanelAfterChange();
+    expect(panelService.myPanel.calls.count()).toBe(before + 1);
+    type(input, '01/02/2026');
+    component.loadMyPanel();
+    expect(panelService.myPanel.calls.count()).toBe(before + 2);
+  });
+
   it('a super-admin without a local staff profile sees management rather than a personal panel', () => {
     panelService.myPanel.and.returnValue(throwError(() => new HttpErrorResponse({ status: 400 })));
     panelService.overview.and.returnValue(

@@ -1,4 +1,20 @@
 {
+  "DATE_FIELD": {
+    "PLACEHOLDER": "dd/mm/yyyy",
+    "INVALID": "Invalid date. Enter day, month and year, for example 14/12/2026.",
+    "TOO_EARLY": "Date too early: the earliest is {{date}}.",
+    "TOO_LATE": "Date too late: the latest is {{date}}.",
+    "MISSING": "Enter the date."
+  },
+  "TIME_FIELD": {
+    "PLACEHOLDER": "hh:mm",
+    "PLACEHOLDER_SECONDS": "hh:mm:ss",
+    "LABEL": "Time (hh:mm)",
+    "INVALID": "Invalid time. Enter the hour and the minutes on 24 hours, for example 14:30.",
+    "TOO_EARLY": "Time too early: {{time}} at the earliest.",
+    "TOO_LATE": "Time too late: {{time}} at the latest.",
+    "MISSING": "Enter the time."
+  },
   "LOGIN_CHOICES": {
     "STAFF": "Staff accounts can already sign in with e-mail or phone.",
     "TITLE": "Sign-in options",
@@ -5755,6 +5771,7 @@
     "LOGIN_FAILED": "Login failed. Please try again.",
     "LOCKED_FROM_LOCK_SCREEN": "Too many incorrect passwords: you have been signed out and the account is temporarily locked. Try again later.",
     "SESSION_LIFETIME_REACHED": "Your session has reached its maximum length. For your security, please sign in again.",
+    "SSO_SIGN_IN_REFUSED": "Your sign-in with the identity provider was not accepted for this account. Sign in again. If your role requires two-step verification, set it up with the identity provider first, or contact your administrator.",
     "ENTER_EMAIL": "Please enter your email address.",
     "RESEND_ACTIVATION": "Resend activation",
     "RA_TITLE": "Resend activation",
@@ -6605,6 +6622,14 @@
     "SEARCH": "Search patient, requester or request details",
     "ALL_REQUESTERS": "All requester types",
     "CLEAR_FILTERS": "Clear filters",
+    "DUE_OVERDUE": "Overdue",
+    "DUE_SOON": "Due soon",
+    "DUE_FILTER_ALL": "All targets",
+    "DUE_FILTER_OVERDUE": "Overdue only",
+    "DUE_FILTER_SOON": "Due soon only",
+    "DUE_FILTER_LABEL": "Filter by response target",
+    "DUE_FIRST": "Late and due-soon first",
+    "DUE_NOTE": "The target date is an internal goal, not a legal deadline.",
     "NO_MATCHES": "No requests match these filters",
     "FILTER_HELP": "Change your search or clear the filters to see the queue.",
     "EMPTY_HELP": "Choose another status or log a new request.",
@@ -8641,6 +8666,7 @@
         "PRO_CRITICAL_ITEM_ESCALATION": "Critical PRO Item Escalation",
         "PRO_SCREEN_POSITIVE": "Positive PRO Screen",
         "REORDER_ALERT": "Reorder Alert",
+        "ROI_DUE_REMINDER": "Record request due",
         "SEVERE_HYPERTENSION": "Severe hypertension",
         "PHARMACY_BILLING_DEFERRAL": "Deferred pharmacy billing",
         "PHARMACY_PRICE_NEEDED": "Selling price to set",
@@ -9506,7 +9532,6 @@
     "CATALOG_SEARCH_RESULTS": "Choose a catalogue result below.",
     "CATALOG_SEARCH_EMPTY": "No catalogue results.",
     "CATALOG_CHOICES": "Catalogue medicines",
-    "CATALOG_OPTION": "Option {{number}}",
     "CATALOG_CONTROLLED": "Controlled medicine",
     "MEDICATION_NAME": "Medication Name",
     "MEDICATION_PLACEHOLDER": "Enter medication...",
@@ -9623,6 +9648,17 @@
     "REFILLS_VALUE": "{{remaining}} of {{allowed}} remaining",
     "LIST_TRUNCATED": "Only the most recent prescriptions are listed, so these counts are a minimum. Use the search box to find an older one.",
     "ROUTE_NOT_RECORDED": "Not recorded",
+    "ROUTE_GROUP_FITS": "Routes for this form",
+    "ROUTE_GROUP_OTHER": "Other routes",
+    "ROUTE_FORM_MISMATCH": "This route does not fit the form of the chosen product. Pick a route for this form, or keep it: saving will then ask for your reason.",
+    "ROUTE_PRODUCT_MISMATCH": "This route is not the one recorded for the chosen product. Check it before saving.",
+    "ROUTE_PICK_FOR_FORM": "Choose the route for this form.",
+    "ROUTE_REQUIRED_FOR_FORM": "Choose the route: the form of this product is given by specific routes.",
+    "ROUTE_FORM_MISMATCH_RECORDED": "Warning: the ordered route does not fit the form of this product. Check the route against the prescriber’s reason before going on.",
+    "ROUTE_FORM_MISMATCH_SHORT": "Route does not fit the form",
+    "SIGN_ROUTE": {
+      "TITLE": "Check the route before signing"
+    },
     "SIGNED_EDIT_HINT": "This prescription is signed: it can only be cancelled or discontinued, with a reason. To change anything else, write a new prescription.",
     "CHOOSE_WITHDRAWAL": "Choose Cancelled or Discontinued",
     "WITHDRAWAL_REASON": "Reason for withdrawal",
@@ -10151,6 +10187,11 @@
     "REGISTER": "Register",
     "REGISTERING": "Registering...",
     "REGISTER_WALKIN": "Register Walk-in",
+    "OPEN_VISIT_WARNING": "A visit is still in progress. You may continue:",
+    "OPEN_VISIT_ADMISSION_WARNING": "A patient admission (hospital stay) is still in progress. You may continue:",
+    "OPEN_VISIT_DUPLICATE_WARNING": "The same type of visit is already waiting in this department today, so this registration will be refused. Choose another visit type or department, or use the existing visit:",
+    "OPEN_VISIT_UNKNOWN_DEPARTMENT": "Department not recorded",
+    "OPEN_VISIT_CHECK_FAILED": "Could not check for ongoing visits. You may continue.",
     "REMOVE_FROM_LIST": "Remove from List",
     "REQUESTED_DATES": "Requested Dates",
     "RESCHEDULED": "Rescheduled",
@@ -16231,6 +16272,8 @@
     "VERIFY_FIRST": "Verify the five rights first.",
     "WITNESS_CONFIRM": "The witness must confirm themselves (their password or authenticator code).",
     "WITNESS_QUANTITY": "the quantity drawn or discarded is not a number",
+    "WITNESS_EXCEEDS": "the quantity discarded is more than the quantity drawn",
+    "REASON": "Give the reason.",
     "WITNESS": "Choose the witness (a second clinician of this hospital)."
   },
   "INLINE_FORM": {
@@ -17809,6 +17852,7 @@
     "CONFIRMED_ON_RECORD": "Confirmed by the laboratory: {{group}}"
   },
   "PORTAL_ACTIVATION": {
+    "CONFIRMED": "Invitation confirmed",
     "TITLE": "Patient portal access",
     "HELP": "If the activation SMS did not arrive, show the code and give it to the patient in person, or send the activation again.",
     "SHOW": "Show the activation code",
@@ -18268,7 +18312,11 @@
     "UNSETTLED": "No answer came back: the sale may have been recorded. « Take payment » resends exactly the same sale, never twice; the basket is frozen until then."
   },
   "LOADING_SHELL": {
-    "SLOW": "Loading is taking longer than expected. Check your connection; your open page is preserved."
+    "SLOW": "Loading is taking longer than expected. Check your connection; your open page is preserved.",
+    "LANGUAGE_FAILED_TITLE": "The application could not finish loading",
+    "LANGUAGE_FAILED_MESSAGE": "The application’s texts could not be downloaded. Check your connection, then try again.",
+    "LANGUAGE_RETRY": "Try again",
+    "LANGUAGE_RETRYING": "Trying again…"
   },
   "RECIPIENT_VERIFICATION": {
     "TITLE": "Verify contact details",
@@ -18507,6 +18555,7 @@
     "EMPTY": "Nothing was issued over this period.",
     "EMPTY_SEARCH": "No medicine matches this filter.",
     "EMPTY_HINT": "Change the period, the store or the filter.",
+    "FIX_PERIOD": "Correct the period to read the report.",
     "COUNT": "{{count}} lines, from {{from}} to {{to}}",
     "COUNT_ONE": "{{count}} line, from {{from}} to {{to}}",
     "COL": {

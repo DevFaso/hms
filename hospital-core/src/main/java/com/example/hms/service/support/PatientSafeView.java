@@ -1,5 +1,6 @@
 package com.example.hms.service.support;
 
+import com.example.hms.service.PatientDose;
 import com.example.hms.payload.dto.GeneralReferralResponseDTO;
 import com.example.hms.payload.dto.PatientConsentResponseDTO;
 import com.example.hms.payload.dto.consultation.ConsultationResponseDTO;
@@ -337,7 +338,7 @@ public final class PatientSafeView {
             com.example.hms.payload.dto.discharge.MedicationReconciliationDTO staff) {
         return staff == null ? null : com.example.hms.payload.dto.discharge.MedicationReconciliationDTO.builder()
             .medicationName(staff.getMedicationName())
-            .dosage(staff.getDosage())
+            .dosage(PatientDose.display(staff.getMedicationName(), staff.getDosage()))
             .route(staff.getRoute())
             .frequency(staff.getFrequency())
             .reconciliationAction(staff.getReconciliationAction())

@@ -776,6 +776,7 @@
           type="button"
           class="modal-close"
           (click)="closeAllergyModal()"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined">close</span>
         </button>
@@ -815,7 +816,7 @@
           </div>
           <div class="field">
             <label for="allergy-onset">{{ 'CHART.ONSET' | translate }}</label>
-            <input id="allergy-onset" type="date" [(ngModel)]="allergyForm.onsetDate" />
+            <input id="allergy-onset" appDateField [(ngModel)]="allergyForm.onsetDate" />
           </div>
         </div>
         <div class="field">
@@ -828,7 +829,12 @@
         </div>
       </div>
       <div class="modal-actions">
-        <button type="button" class="btn-secondary" (click)="closeAllergyModal()">
+        <button
+          type="button"
+          class="btn-secondary"
+          (click)="closeAllergyModal()"
+          data-date-guard="allow"
+        >
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button
@@ -872,6 +878,7 @@
           type="button"
           class="modal-close"
           (click)="closeDeactivateAllergy()"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined">close</span>
         </button>
@@ -891,7 +898,12 @@
         </div>
       </div>
       <div class="modal-actions">
-        <button type="button" class="btn-secondary" (click)="closeDeactivateAllergy()">
+        <button
+          type="button"
+          class="btn-secondary"
+          (click)="closeDeactivateAllergy()"
+          data-date-guard="allow"
+        >
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button
@@ -936,6 +948,7 @@
           type="button"
           class="modal-close"
           (click)="closeProblemModal()"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined">close</span>
         </button>
@@ -975,7 +988,7 @@
           </div>
           <div class="field">
             <label for="problem-onset">{{ 'CHART.ONSET' | translate }}</label>
-            <input id="problem-onset" type="date" [(ngModel)]="problemForm.onsetDate" />
+            <input id="problem-onset" appDateField [(ngModel)]="problemForm.onsetDate" />
           </div>
         </div>
         <div class="field">
@@ -1000,7 +1013,12 @@
         </label>
       </div>
       <div class="modal-actions">
-        <button type="button" class="btn-secondary" (click)="closeProblemModal()">
+        <button
+          type="button"
+          class="btn-secondary"
+          (click)="closeProblemModal()"
+          data-date-guard="allow"
+        >
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button
@@ -1044,6 +1062,7 @@
           type="button"
           class="modal-close"
           (click)="closeDeleteProblem()"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined">close</span>
         </button>
@@ -1063,7 +1082,12 @@
         </div>
       </div>
       <div class="modal-actions">
-        <button type="button" class="btn-secondary" (click)="closeDeleteProblem()">
+        <button
+          type="button"
+          class="btn-secondary"
+          (click)="closeDeleteProblem()"
+          data-date-guard="allow"
+        >
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button
@@ -1107,6 +1131,7 @@
           type="button"
           class="modal-close"
           (click)="closeProblemSensitivity()"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined">close</span>
         </button>
@@ -1128,7 +1153,12 @@
         />
       </div>
       <div class="modal-actions">
-        <button type="button" class="btn-secondary" (click)="closeProblemSensitivity()">
+        <button
+          type="button"
+          class="btn-secondary"
+          (click)="closeProblemSensitivity()"
+          data-date-guard="allow"
+        >
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button
@@ -1171,6 +1201,7 @@
           type="button"
           class="modal-close"
           (click)="closeUpdateModal()"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined">close</span>
         </button>
@@ -1232,7 +1263,12 @@
         </div>
       </div>
       <div class="modal-actions">
-        <button type="button" class="btn-secondary" (click)="closeUpdateModal()">
+        <button
+          type="button"
+          class="btn-secondary"
+          (click)="closeUpdateModal()"
+          data-date-guard="allow"
+        >
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button
@@ -1276,6 +1312,7 @@
           type="button"
           class="modal-close"
           (click)="closeTimelineReason()"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined">close</span>
         </button>
@@ -1288,7 +1325,12 @@
         </div>
       </div>
       <div class="modal-actions">
-        <button type="button" class="btn-secondary" (click)="closeTimelineReason()">
+        <button
+          type="button"
+          class="btn-secondary"
+          (click)="closeTimelineReason()"
+          data-date-guard="allow"
+        >
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button

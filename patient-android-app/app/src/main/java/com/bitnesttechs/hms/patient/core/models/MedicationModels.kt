@@ -344,3 +344,20 @@ data class RefillRequest(
     @Json(name = "preferredPharmacy") val preferredPharmacy: String? = null,
     @Json(name = "notes") val notes: String? = null
 )
+
+// The portal API formats the per-unit dose. Never reconstruct it from quantity or the product name.
+internal class RegimenDetails(dose: String?, frequency: String?) {
+    val dose = dose?.trim()?.ifEmpty { null }
+    val frequency = frequency?.trim()?.ifEmpty { null }
+    val summary: String? get() = listOfNotNull(dose, frequency).joinToString(" · ").ifEmpty { null }
+}
+
+internal val MedicationDto.regimenDetails get() = RegimenDetails(dosage, frequency)
+internal val PrescriptionDto.regimenDetails get() = RegimenDetails(dosage, frequency)
+internal val CurrentMedicationDto.regimenDetails get() = RegimenDetails(dosage, frequency)
+
+val MedicationDto.regimen: String? get() = regimenDetails.summary
+val PrescriptionDto.regimen: String? get() = regimenDetails.summary
+val MedicationReconciliationDto.regimen: String? get() = RegimenDetails(dosage, frequency).summary
+val VisitMedication.regimen: String? get() = RegimenDetails(dosage, frequency).summary
+val CurrentMedicationDto.regimen: String? get() = regimenDetails.summary

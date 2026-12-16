@@ -42,6 +42,7 @@
     class="share-filters"
     role="search"
     data-testid="payer-shares-filters"
+    data-date-guard-region
     [attr.aria-label]="'INSURER_CLAIMS.SHARES.FILTERS' | translate"
   >
     <div class="share-filter">
@@ -81,7 +82,7 @@
       <label for="payer-shares-from">{{ 'INSURER_CLAIMS.SHARES.FROM' | translate }}</label>
       <input
         appFormControl
-        type="date"
+        appDateField
         id="payer-shares-from"
         name="fromDate"
         data-testid="payer-shares-from"
@@ -92,8 +93,9 @@
     <div class="share-filter">
       <label for="payer-shares-to">{{ 'INSURER_CLAIMS.SHARES.TO' | translate }}</label>
       <input
+        data-range-bound
         appFormControl
-        type="date"
+        appDateField
         id="payer-shares-to"
         name="toDate"
         data-testid="payer-shares-to"
@@ -116,6 +118,7 @@
       <button
         type="button"
         class="btn-secondary btn-sm"
+        data-date-guard="clear"
         [disabled]="loading()"
         (click)="clearFilters()"
       >

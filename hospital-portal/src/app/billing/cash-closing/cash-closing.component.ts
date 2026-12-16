@@ -11,6 +11,7 @@ import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { KeyLabelPipe } from '../../shared/pipes/key-label.pipe';
 import { isMobileMoney, mobileMoneyOperatorLabelKey } from '../../shared/mobile-money-operator';
 
+import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 /** Today in the browser's calendar, as YYYY-MM-DD. */
 function today(): string {
   const d = new Date();
@@ -29,6 +30,7 @@ function today(): string {
   selector: 'app-cash-closing',
   standalone: true,
   imports: [
+    DateFieldDirective,
     KeyLabelPipe,
     CommonModule,
     FormsModule,
@@ -42,12 +44,13 @@ function today(): string {
     <section class="cash-closing" data-testid="cash-closing" aria-labelledby="cash-closing-title">
       <div class="cash-closing-head">
         <h2 id="cash-closing-title">{{ 'BILLING.CASH_CLOSING.TITLE' | translate }}</h2>
-        <div class="cash-closing-controls no-print">
+        <div class="cash-closing-controls no-print" data-date-guard-region>
           <label for="cash-closing-date">{{ 'BILLING.CASH_CLOSING.DATE' | translate }}</label>
           <input
             id="cash-closing-date"
-            type="date"
+            appDateField
             [max]="maxDate"
+            [emptyDefault]="maxDate"
             [ngModel]="date()"
             (ngModelChange)="pick($event)"
           />
@@ -240,6 +243,10 @@ function today(): string {
         gap: 0.5rem;
         align-items: center;
       }
+      .cash-closing-controls input {
+        box-sizing: border-box;
+        width: 11rem;
+      }
       .numeric {
         text-align: right;
       }
@@ -295,6 +302,8 @@ export class CashClosingComponent {
   }
 
   pick(value: string): void {
+    // These pages always need a day. The field never hands over an empty or half-typed one: it
+    // emits nothing while emptied or incomplete, and today (`emptyDefault`) when left empty.
     this.date.set(value || today());
     this.load();
   }

@@ -6,6 +6,8 @@ import com.example.hms.model.Patient;
 import com.example.hms.model.Staff;
 import com.example.hms.model.User;
 import com.example.hms.payload.dto.AppointmentFilterDTO;
+import com.example.hms.security.index.RegistrationMrnIndex;
+import com.example.hms.security.index.UserSearchIndex;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
@@ -39,6 +41,16 @@ public final class AppointmentSpecification {
     }
 
     public static Specification<Appointment> withFilter(AppointmentFilterDTO filter) {
+        return withFilter(filter, UserSearchIndex.NO_ENTRY);
+    }
+
+    /**
+     * {@link #withFilter(AppointmentFilterDTO)}, with the blind-index entries the search text is looked
+     * up by when it is read as a record number (MRN): one per hospital the number may be held at and per
+     * index key, never empty ({@code RegistrationMrnIndex.candidates}). They are what finds a record
+     * number once the numbers are stored encrypted; until then the column is compared too, as before.
+     */
+    public static Specification<Appointment> withFilter(AppointmentFilterDTO filter, List<String> mrnEntries) {
         return (root, query, cb) -> {
             if (filter == null) {
                 return cb.conjunction();
@@ -51,7 +63,7 @@ public final class AppointmentSpecification {
             List<Predicate> predicates = new ArrayList<>();
             predicates.addAll(buildEqualityPredicates(filter, root, cb));
             predicates.addAll(buildTemporalPredicates(filter, root, cb));
-            predicates.addAll(buildTextualPredicates(filter, root, cb, query));
+            predicates.addAll(buildTextualPredicates(filter, root, cb, query, mrnEntries));
 
             if (predicates.isEmpty()) {
                 return cb.conjunction();
@@ -143,14 +155,15 @@ public final class AppointmentSpecification {
     private static List<Predicate> buildTextualPredicates(AppointmentFilterDTO filter,
                                                           jakarta.persistence.criteria.Root<Appointment> root,
                                                           jakarta.persistence.criteria.CriteriaBuilder cb,
-                                                          jakarta.persistence.criteria.CriteriaQuery<?> query) {
+                                                          jakarta.persistence.criteria.CriteriaQuery<?> query,
+                                                          List<String> mrnEntries) {
         List<Predicate> predicates = new ArrayList<>();
         JoinBundle joins = prepareJoinBundle(filter, root);
 
         addPatientPredicates(filter, cb, predicates, joins, query);
         addStaffPredicates(filter, cb, predicates, joins, query);
         addHospitalPredicate(filter, cb, predicates, joins);
-        addSearchPredicates(filter, cb, predicates, joins, root, query);
+        addSearchPredicates(new SearchText(filter.getSearch(), mrnEntries), cb, predicates, joins, root, query);
 
         return predicates;
     }
@@ -231,7 +244,14 @@ public final class AppointmentSpecification {
         }
     }
 
-    private static void addSearchPredicates(AppointmentFilterDTO filter,
+    /** The text of the search box, and the entries it is looked up by when read as a record number. */
+    private record SearchText(String search, List<String> mrnEntries) {
+        String getSearch() {
+            return search;
+        }
+    }
+
+    private static void addSearchPredicates(SearchText filter,
                                             jakarta.persistence.criteria.CriteriaBuilder cb,
                                             List<Predicate> predicates,
                                             JoinBundle joins,
@@ -251,7 +271,8 @@ public final class AppointmentSpecification {
                 filter.getSearch()));
             addPatientIdentifierPredicates(filter.getSearch().trim(), cb, searchPredicates, joins.patientJoin());
             if (query != null) {
-                searchPredicates.add(mrnAtTheAppointmentsHospital(cb, query, root, joins.patientJoin(), localLike));
+                searchPredicates.add(mrnAtTheAppointmentsHospital(cb, query, root, joins.patientJoin(), localLike,
+                    filter.mrnEntries()));
             }
         }
         if (joins.patientUserJoin() != null) {
@@ -296,20 +317,28 @@ public final class AppointmentSpecification {
      * QA D1322 (round 29): the appointment list searched by e-mail, phone and
      * birth date but not by MRN, the number the desk reads off the card. The
      * MRN is the patient's registration at the appointment's own hospital (an
-     * MRN is unique per hospital), matched as the invoice search does.
+     * MRN is unique per hospital), matched as the invoice search does: through
+     * its blind-index entries, and by any part of it while its column can
+     * still be compared.
      */
+    @SuppressWarnings("java:S107")
     private static Predicate mrnAtTheAppointmentsHospital(jakarta.persistence.criteria.CriteriaBuilder cb,
                                                           jakarta.persistence.criteria.CriteriaQuery<?> query,
                                                           jakarta.persistence.criteria.Root<Appointment> root,
                                                           Join<Appointment, Patient> patient,
-                                                          String localLike) {
+                                                          String localLike,
+                                                          List<String> mrnEntries) {
         jakarta.persistence.criteria.Subquery<Integer> registration = query.subquery(Integer.class);
         jakarta.persistence.criteria.Root<com.example.hms.model.PatientHospitalRegistration> r =
             registration.from(com.example.hms.model.PatientHospitalRegistration.class);
+        Predicate recordNumber = r.get("mrnBidx").in(mrnEntries);
+        if (RegistrationMrnIndex.columnReadable()) {
+            recordNumber = cb.or(recordNumber, cb.like(cb.lower(r.get("mrn")), localLike));
+        }
         registration.select(cb.literal(1)).where(
             cb.equal(r.get(PATIENT), patient),
             cb.equal(r.get(HOSPITAL), root.get(HOSPITAL)),
-            cb.like(cb.lower(r.get("mrn")), localLike));
+            recordNumber);
         return cb.exists(registration);
     }
 

@@ -181,6 +181,32 @@ describe('EncountersComponent', () => {
   });
 
   // QA D912 (#967 review): the row carries no MRN, but its contact details do;
+  it('r101 follow-up: Refresh never re-reads the list while the form shows a day the field refuses; a re-read after a change still does', () => {
+    const fixture = TestBed.createComponent(EncountersComponent);
+    fixture.detectChanges();
+    const c = fixture.componentInstance;
+    c.openCreate();
+    fixture.detectChanges();
+    const input = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+      '#enc-date',
+    )!;
+    const type = (input: HTMLInputElement, text: string) => {
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    type(input, '31/02/2026');
+    const before = encounterSpy.list.calls.count();
+    c.loadEncounters();
+    expect(encounterSpy.list.calls.count()).toBe(before);
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    c.reloadEncountersAfterChange();
+    expect(encounterSpy.list.calls.count()).toBe(before + 1);
+    type(input, '01/02/2026');
+    c.loadEncounters();
+    expect(encounterSpy.list.calls.count()).toBe(before + 2);
+  });
+
   it('re-asks for the write capabilities when the list loads or is refreshed', () => {
     const refresh = spyOn(TestBed.inject(ActingCapabilitiesService), 'refresh');
     component.loadEncounters();

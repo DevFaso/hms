@@ -30,6 +30,10 @@ public class WorkQueuePrescriptionDTO implements com.example.hms.payload.dto.pre
     private UUID id;
     private String medicationName;
     private String dosage;
+    /** QA R101-02: the ordered route, shown at the counter beside the dose. */
+    private String route;
+    /** QA R101-02: true when the route is not one the product's form can be given by; absent otherwise. */
+    private Boolean routeFormMismatch;
     private String frequency;
     private BigDecimal quantity;
     /**

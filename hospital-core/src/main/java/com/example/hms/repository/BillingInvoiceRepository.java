@@ -6,6 +6,7 @@ import com.example.hms.security.BlindIndex;
 import com.example.hms.security.BlindIndex.Label;
 import com.example.hms.security.index.PatientIndexReads;
 import com.example.hms.security.index.PatientSearchTerms;
+import com.example.hms.security.index.RegistrationMrnIndex;
 import com.example.hms.utility.PatientMatchKeys;
 
 import org.springframework.data.domain.Page;
@@ -21,7 +22,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, UUID> {
+public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, UUID>, RegistrationMrnEntries {
 
     /**
      * The invoice with a row lock held to the end of the transaction, so two
@@ -129,22 +130,18 @@ public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, 
     /**
      * QA D1310 (round 28): the list's search box. A term matches the invoice
      * number, the visit code, the patient's name parts, MRN at the invoicing
-     * hospital and e-mail (whole or a piece); a birth date ({@code :dob},
+     * hospital and e-mail (whole or a piece); the name as the patient search
+     * matches it ({@link PatientRepository#NAME_MATCH_ESCAPED}: every name order, accents
+     * ignored on both sides, QA R101-01), against {@code :namePattern}; a birth date ({@code :dob},
      * yyyy-mm-dd) and a phone number ({@code :phonePattern}, digits) come
      * through the patient-search router, as on every patient search. Tenant
      * scope stays {@code :hospitalId}.
      */
     String TERM_MATCH = """
-           AND ((CAST(:query AS String) IS NULL AND CAST(:dob AS String) IS NULL
-                 AND CAST(:phonePattern AS String) IS NULL)
+           AND ((CAST(:query AS String) IS NULL AND CAST(:namePattern AS String) IS NULL
+                 AND CAST(:dob AS String) IS NULL AND CAST(:phonePattern AS String) IS NULL)
                 OR LOWER(bi.invoiceNumber) LIKE :query
-                OR LOWER(p.firstName) LIKE :query
-                OR LOWER(p.lastName) LIKE :query
-                OR LOWER(CONCAT(CONCAT(p.firstName, ' '), p.lastName)) LIKE :query
-                OR LOWER(p.middleName) LIKE :query
-                OR LOWER(CONCAT(p.firstName, ' ', p.middleName, ' ', p.lastName)) LIKE :query
-                OR LOWER(CONCAT(p.firstName, ' ', p.middleName)) LIKE :query
-                OR LOWER(CONCAT(p.middleName, ' ', p.lastName)) LIKE :query
+                OR""" + " " + PatientRepository.NAME_MATCH_ESCAPED + """
                 OR LOWER(p.email) LIKE :query
                 OR LOWER(enc.code) LIKE :query
                 OR EXISTS (SELECT 1 FROM PatientHospitalRegistration r
@@ -157,9 +154,11 @@ public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, 
 
     /**
      * {@link #TERM_MATCH} read through the patients' indexes ({@code :terms}, a
-     * {@link PatientSearchTerms}): the invoice number, the visit code, the record number and the birth
-     * date as before; the patient's name by the start of its words, the e-mail address typed whole, and
-     * a phone number by its national digits. No patient column is compared.
+     * {@link PatientSearchTerms}): the invoice number, the visit code and the birth date as before; the
+     * patient's name by the start of its words, the e-mail address typed whole, and a phone number by
+     * its national digits. The record number is read through its blind-index entries (typed whole, in
+     * any letter case) and, while its column can still be compared, by any part of it as before. No
+     * patient column is compared.
      */
     String INDEXED_TERM_MATCH = """
            AND ((CAST(:query AS String) IS NULL AND CAST(:dob AS String) IS NULL
@@ -169,7 +168,9 @@ public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, 
                 OR p.emailBidx IN :#{#terms.emails}
                 OR LOWER(enc.code) LIKE :query
                 OR EXISTS (SELECT 1 FROM PatientHospitalRegistration r
-                           WHERE r.patient.id = bi.patient.id AND r.hospital.id = bi.hospital.id AND LOWER(r.mrn) LIKE :query)
+                           WHERE r.patient.id = bi.patient.id AND r.hospital.id = bi.hospital.id
+                             AND (r.mrnBidx IN :#{#terms.mrns}
+                                  OR (:#{#terms.mrnColumnReadable} = true AND LOWER(r.mrn) LIKE :query)))
                 OR CAST(p.dateOfBirth AS string) = :dob
                 OR p.phonePrimarySub8Bidx IN :#{#terms.phones}
                 OR p.phoneSecondarySub8Bidx IN :#{#terms.phones})
@@ -208,6 +209,7 @@ public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, 
         @Param("fromDate") LocalDate fromDate,
         @Param("toDate") LocalDate toDate,
         @Param("query") String query,
+        @Param("namePattern") String namePattern,
         @Param("dob") String dob,
         @Param("phonePattern") String phonePattern,
         Pageable pageable
@@ -245,15 +247,38 @@ public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, 
     default Page<BillingInvoice> findAllWithFilters(UUID patientId, UUID hospitalId, List<InvoiceStatus> statuses,
                                                     LocalDate fromDate, LocalDate toDate, String query, String dob,
                                                     String phonePattern, Pageable pageable) {
+        return findAllWithFilters(patientId, hospitalId, statuses, fromDate, toDate, query,
+            PatientMatchKeys.containsPatternTerm(query), dob, phonePattern, pageable);
+    }
+
+    /**
+     * {@link #findAllWithFilters(UUID, UUID, List, LocalDate, LocalDate, String, String, String, Pageable)} with
+     * the term as it was typed ({@code typed}), which the patient's name is matched with: its spaces kept and
+     * its {@code %} and {@code _} matched as letters (review of #1675). {@code query} has them removed (QA D203).
+     */
+    @SuppressWarnings("java:S107")
+    default Page<BillingInvoice> findAllWithFilters(UUID patientId, UUID hospitalId, List<InvoiceStatus> statuses,
+                                                    LocalDate fromDate, LocalDate toDate, String query, String typed,
+                                                    String dob, String phonePattern, Pageable pageable) {
         if (PatientIndexReads.on()) {
+            // Review of #1675: something was typed but nothing in it can be searched through the indexes (a
+            // lone "_", whose wildcards the query term drops): no invoice matches it, never every invoice.
+            if (typed != null && !typed.isBlank() && query == null && dob == null && phonePattern == null) {
+                return Page.empty(pageable);
+            }
             String term = PatientMatchKeys.containsPatternTerm(query);
             PatientSearchTerms terms = PatientSearchTerms.of(term, term,
-                PatientMatchKeys.containsPatternTerm(phonePattern));
+                PatientMatchKeys.containsPatternTerm(phonePattern))
+                .withRecordNumber(hospitalId != null ? RegistrationMrnIndex.candidates(hospitalId, term)
+                    : mrnEntriesAtEveryHospital(term));
             return indexedFindAllWithFilters(patientId, hospitalId, statuses, fromDate, toDate, query, dob,
                 phonePattern, terms, pageable);
         }
-        return plainFindAllWithFilters(patientId, hospitalId, statuses, fromDate, toDate, query, dob, phonePattern,
-            pageable);
+        // QA R101-01: the name compared as the patient search compares it, folded; built from what was typed,
+        // its spaces kept and its wildcards escaped (review of #1675).
+        String namePattern = PatientMatchKeys.textContainsPattern(typed);
+        return plainFindAllWithFilters(patientId, hospitalId, statuses, fromDate, toDate, query, namePattern, dob,
+            phonePattern, pageable);
     }
 
     /** The list search by a term only (no birth date or phone routing): the callers before QA D1310. */

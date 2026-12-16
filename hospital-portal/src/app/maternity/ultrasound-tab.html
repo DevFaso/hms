@@ -236,6 +236,7 @@
           class="modal-close"
           (click)="closeOrder()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -362,7 +363,7 @@
               ></textarea>
             </div>
             <div class="modal-actions">
-              <button class="btn-secondary" (click)="closeCancelPrompt()">
+              <button class="btn-secondary" (click)="closeCancelPrompt()" data-date-guard="allow">
                 {{ 'COMMON.CANCEL' | translate }}
               </button>
               <button class="btn-danger" [disabled]="cancelBusy()" (click)="submitCancel()">
@@ -395,7 +396,12 @@
             {{ 'ULTRASOUND.CANCEL_ORDER' | translate }}
           </button>
         }
-        <button class="btn-secondary" data-testid="us-order-close" (click)="closeOrder()">
+        <button
+          class="btn-secondary"
+          data-testid="us-order-close"
+          (click)="closeOrder()"
+          data-date-guard="allow"
+        >
           {{ 'COMMON.CLOSE' | translate }}
         </button>
       </div>
@@ -429,6 +435,7 @@
           class="modal-close"
           (click)="closeOrderModal()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -493,7 +500,7 @@
             <input
               id="us-date"
               data-server-field="scheduledDate"
-              type="date"
+              appDateField
               [min]="orderDateMin()"
               [(ngModel)]="orderForm.scheduledDate"
             />
@@ -501,9 +508,9 @@
           <div class="field">
             <label for="us-time">{{ 'ULTRASOUND.SCHEDULED_TIME' | translate }}</label>
             <input
+              appTimeField
               id="us-time"
               data-server-field="scheduledTime"
-              type="time"
               [(ngModel)]="orderForm.scheduledTime"
             />
           </div>
@@ -539,7 +546,7 @@
         </div>
       </div>
       <div class="modal-actions">
-        <button class="btn-secondary" (click)="closeOrderModal()">
+        <button class="btn-secondary" (click)="closeOrderModal()" data-date-guard="allow">
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button
@@ -583,6 +590,7 @@
           class="modal-close"
           (click)="closeReportModal()"
           [attr.aria-label]="'COMMON.CLOSE' | translate"
+          data-date-guard="allow"
         >
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -595,7 +603,7 @@
               required
               id="rep-date"
               data-server-field="scanDate"
-              type="date"
+              appDateField
               [(ngModel)]="reportForm.scanDate"
             />
           </div>
@@ -796,7 +804,7 @@
         }
       </div>
       <div class="modal-actions">
-        <button class="btn-secondary" (click)="closeReportModal()">
+        <button class="btn-secondary" (click)="closeReportModal()" data-date-guard="allow">
           {{ 'COMMON.CANCEL' | translate }}
         </button>
         <button class="btn-primary" [disabled]="reportSaving()" (click)="submitReport()">

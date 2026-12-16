@@ -166,7 +166,7 @@ class TariffCheckoutPostgresIT {
             List.of(new ConsultationChargeSource(given,
                 new com.example.hms.service.billing.ConsultationFeeDecision(null, null, null, null, null, null)), new LabOrderChargeSource(labOrders, null),
                 new ImagingOrderChargeSource(imaging), new ProcedureOrderChargeSource(procedures),
-                new TransfusionChargeSource(transfusions, units), new BedDaysChargeSource(admissions)));
+                new TransfusionChargeSource(transfusions, units), new BedDaysChargeSource(admissions, com.example.hms.service.billing.BedStayFixtures.inBedTheWholeStay())));
         when(scope.requirePinned()).thenReturn(hospitalA);
         when(roles.requireActiveHospitalId()).thenReturn(hospitalA);
         when(roles.getCurrentUserId()).thenReturn(actor);

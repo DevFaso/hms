@@ -12,6 +12,7 @@ import {
   OnInit,
   signal,
   ChangeDetectionStrategy,
+  ElementRef,
 } from '@angular/core';
 import { CommonModule, DOCUMENT } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -50,7 +51,6 @@ import { fromServerDateTime, serverInstant } from '../shared/date-utils';
 import { BedService, BedResponse } from '../services/bed.service';
 import { DischargeService, DischargeSummary } from '../services/discharge.service';
 import { PrescriptionService, PrescriptionResponse } from '../services/prescription.service';
-import { localDateString } from '../shared/date-utils';
 import { PatientSublinePipe } from '../shared/patient-picker/patient-subline';
 import { BackdropCloseDirective } from '../shared/a11y/backdrop-close.directive';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
@@ -65,6 +65,10 @@ import {
 } from '../shared/midwife-beds';
 import { RuleStatusComponent } from '../shared/rule-status/rule-status.component';
 
+import { DateFieldDirective } from '../shared/forms/date-field.directive';
+import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
+import { LocalDayService } from '../shared/local-day.service';
+import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
 /** The bed-release reason's field (QA D1100), marked when it is refused. */
 const UNASSIGN_REASON_ID = 'admission-unassign-bed-reason';
 /** QA D1381: the stay's cancellation reason (server key `reason`). */
@@ -92,6 +96,8 @@ const OPEN_STATUSES: ReadonlySet<string> = new Set([
   selector: 'app-admissions',
   standalone: true,
   imports: [
+    DateTimeFieldComponent,
+    DateFieldDirective,
     DateTimePipe,
     RuleStatusComponent,
     ListEscapeDirective,
@@ -115,6 +121,8 @@ const OPEN_STATUSES: ReadonlySet<string> = new Set([
 export class AdmissionsComponent implements OnInit {
   /** D622: admission times are UTC wall clock; show them in the user's zone. */
   protected readonly fromServerDateTime = fromServerDateTime;
+  /** The page's element (absent when the class is built outside a template, as some specs do). */
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef, { optional: true });
   private readonly admissionService = inject(AdmissionService);
   private readonly hospitalService = inject(HospitalService);
   private readonly staffService = inject(StaffService);
@@ -489,7 +497,10 @@ export class AdmissionsComponent implements OnInit {
   takeHomeUnsigned = signal<PrescriptionResponse[]>([]);
   takeHomeLoading = signal(false);
   /** The earliest follow-up date the dialog offers. */
-  readonly today = localDateString();
+  private readonly clock = inject(LocalDayService);
+  get today(): string {
+    return this.clock.today();
+  }
   dischargeForm = {
     dischargeDisposition: 'HOME' as string,
     dischargeSummary: '',
@@ -959,7 +970,7 @@ export class AdmissionsComponent implements OnInit {
     else this.toast.success(this.translate.instant(message));
     this.saving.set(false);
     this.closeModal();
-    this.load();
+    this.reloadAfterChange();
   }
 
   /** QA D1428: a closed stay's record is protected: the row offers no edit, as the server refuses it. */
@@ -1029,7 +1040,7 @@ export class AdmissionsComponent implements OnInit {
         this.toast.success(this.translate.instant('ADMISSIONS.DELETED'));
         this.cancelDelete();
         this.deleting.set(false);
-        this.load();
+        this.reloadAfterChange();
       },
       error: (err: unknown) => {
         this.toast.error(refusalReason(err) ?? this.translate.instant('ADMISSIONS.DELETE_FAILED'));
@@ -1127,7 +1138,7 @@ export class AdmissionsComponent implements OnInit {
           this.toast.success(this.translate.instant('ADMISSIONS.DISCHARGE_SUCCESS'));
           this.cancelDischarge();
           this.discharging.set(false);
-          this.load();
+          this.reloadAfterChange();
         },
         error: (err: HttpErrorResponse) => {
           this.toast.error(
@@ -1178,7 +1189,7 @@ export class AdmissionsComponent implements OnInit {
         );
         this.bedAssigning.set(false);
         this.closeBedAssign();
-        this.load();
+        this.reloadAfterChange();
       },
       error: (err: unknown) => {
         this.toast.error(
@@ -1218,7 +1229,7 @@ export class AdmissionsComponent implements OnInit {
         this.toast.success(this.translate.instant('ADMISSIONS.BED_UNASSIGNED'));
         this.unassigning.set(false);
         this.closeUnassignBed();
-        this.load();
+        this.reloadAfterChange();
       },
       error: (err: unknown) => {
         this.unassigning.set(false);
@@ -1236,7 +1247,18 @@ export class AdmissionsComponent implements OnInit {
     this.load();
   }
 
+  /**
+   * r101 follow-up (date-guarded loaders): a read the reader asks for (Refresh, Retry, a filter, a
+   * tab, a page) never happens while a date field on screen shows a day the field refuses: it
+   * would read with the last accepted one. A re-read after a change (a save, a delete) stays
+   * unchecked and re-reads what was already loaded.
+   */
   load(): void {
+    if (refuseInvalidDates(this.host?.nativeElement)) return;
+    this.reloadAfterChange();
+  }
+
+  reloadAfterChange(): void {
     // Opening the page, Refresh and Retry also re-ask for the write capabilities after a failed load.
     this.capabilities.refresh();
     const request = ++this.listRequest;

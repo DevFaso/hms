@@ -119,7 +119,7 @@
             <label
               >{{ 'LAB_INSTRUMENTS.INSTALLATION_DATE' | translate }}
               <input
-                type="date"
+                appDateField
                 class="keneya-form-control"
                 [(ngModel)]="form.installationDate"
                 name="installationDate"
@@ -130,7 +130,7 @@
             <label
               >{{ 'LAB_INSTRUMENTS.LAST_CALIBRATION_DATE' | translate }}
               <input
-                type="date"
+                appDateField
                 class="keneya-form-control"
                 [(ngModel)]="form.lastCalibrationDate"
                 name="lastCalibrationDate"
@@ -141,7 +141,7 @@
             <label
               >{{ 'LAB_INSTRUMENTS.NEXT_CALIBRATION_DATE' | translate }}
               <input
-                type="date"
+                appDateField
                 class="keneya-form-control"
                 [(ngModel)]="form.nextCalibrationDate"
                 name="nextCalibrationDate"
@@ -152,7 +152,7 @@
             <label
               >{{ 'LAB_INSTRUMENTS.LAST_MAINTENANCE_DATE' | translate }}
               <input
-                type="date"
+                appDateField
                 class="keneya-form-control"
                 [(ngModel)]="form.lastMaintenanceDate"
                 name="lastMaintenanceDate"
@@ -163,7 +163,7 @@
             <label
               >{{ 'LAB_INSTRUMENTS.NEXT_MAINTENANCE_DATE' | translate }}
               <input
-                type="date"
+                appDateField
                 class="keneya-form-control"
                 [(ngModel)]="form.nextMaintenanceDate"
                 name="nextMaintenanceDate"
@@ -177,7 +177,12 @@
             <textarea [(ngModel)]="form.notes" name="notes" rows="3"></textarea>
           </label>
           <div class="form-actions">
-            <button type="button" class="btn-secondary" (click)="cancelForm()">
+            <button
+              type="button"
+              class="btn-secondary"
+              (click)="cancelForm()"
+              data-date-guard="allow"
+            >
               {{ 'COMMON.CANCEL' | translate }}
             </button>
             <button

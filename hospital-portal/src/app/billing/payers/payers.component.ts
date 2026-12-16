@@ -44,6 +44,7 @@ import { refuseFields } from '../../shared/forms/invalid-fields';
 import { refusalReason, refusedFieldReasons } from '../../shared/refusal-reason';
 import { businessToday } from '../price-list/price-list.component';
 
+import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 /** The payer dialog's control for each request field the server may name under `fieldErrors`. */
 const PAYER_FIELD_IDS: Readonly<Record<string, string>> = {
   code: 'py-code',
@@ -143,6 +144,7 @@ function numberOrNull(value: number | string | null | undefined): number | null 
   selector: 'app-payers',
   standalone: true,
   imports: [
+    DateFieldDirective,
     DateTimePipe,
     CommonModule,
     FormsModule,

@@ -28,6 +28,16 @@ class RestrictedChartMaskerTest {
     }
 
     @Test
+    void aWalkInResponseDoesNotRevealThePriorVisitOnARestrictedChart() {
+        JsonNode row = tree("""
+            {'patientId':'%s','existingOpenVisit':{'encounterDate':'2026-12-01T09:00:00',
+             'departmentName':'Department A'}}
+            """.formatted(RESTRICTED));
+        RestrictedChartMasker.mask(row, Set.of(RESTRICTED));
+        assertThat(row.has("existingOpenVisit")).isFalse();
+    }
+
+    @Test
     @DisplayName("a visit row of a restricted chart keeps who, where, when and status, and loses the diagnosis")
     void aVisitRowIsMasked() {
         JsonNode list = tree("""

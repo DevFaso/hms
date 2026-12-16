@@ -15,7 +15,9 @@ import com.example.hms.model.Hospital;
 import com.example.hms.model.Patient;
 import com.example.hms.model.Staff;
 import com.example.hms.model.User;
+import com.example.hms.security.BlindIndex;
 import com.example.hms.security.EffectiveRoles;
+import com.example.hms.security.index.RegistrationMrnIndex;
 import com.example.hms.model.UserRoleHospitalAssignment;
 import com.example.hms.payload.dto.AppointmentFilterDTO;
 import com.example.hms.payload.dto.AppointmentRequestDTO;
@@ -1572,13 +1574,29 @@ public class AppointmentServiceImpl implements AppointmentService {
         return getAppointmentsByStaffScoped(staffId, user);
     }
 
+    /**
+     * The filter as a specification. With an index key and a search text, the text is also read as a
+     * record number through its blind-index entries: at the hospital asked for, or at every hospital
+     * (the specification holds each to the appointment's own hospital).
+     */
+    private Specification<Appointment> searchSpecification(AppointmentFilterDTO filter) {
+        String search = filter.getSearch();
+        if (!BlindIndex.isConfigured() || search == null || search.isBlank()) {
+            return AppointmentSpecification.withFilter(filter);
+        }
+        List<String> mrnEntries = filter.getHospitalId() != null
+            ? RegistrationMrnIndex.candidates(filter.getHospitalId(), search)
+            : appointmentRepository.mrnEntriesAtEveryHospital(search);
+        return AppointmentSpecification.withFilter(filter, mrnEntries);
+    }
+
     @Override
     @Transactional(readOnly = true)
     public Page<AppointmentResponseDTO> searchAppointments(AppointmentFilterDTO filter, Pageable pageable, Locale locale, String username) {
         User currentUser = getUserOrThrow(username);
         AppointmentFilterDTO effectiveFilter = filter != null ? filter : AppointmentFilterDTO.builder().build();
 
-        Specification<Appointment> specification = Specification.where(AppointmentSpecification.withFilter(effectiveFilter));
+        Specification<Appointment> specification = Specification.where(searchSpecification(effectiveFilter));
 
         if (isSuperAdmin(currentUser)) {
             Page<Appointment> result = appointmentRepository.findAll(specification, pageable);

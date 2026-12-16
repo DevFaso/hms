@@ -19,6 +19,23 @@ export function isSessionLifetimeEnd(error: unknown): boolean {
 }
 
 /**
+ * The server refuses the identity provider's token until its holder signs in
+ * again THERE: the token carries no second factor a role requires (RFC 9470,
+ * `error="insufficient_user_authentication"`), or its sign-in predates a
+ * force-logout-all (`error_description="session_revoked"`). The provider's own
+ * session would answer a plain sign-in with the same token, so the client asks
+ * for a new authentication (OidcAuthService.signInAgain).
+ */
+export function requiresProviderSignIn(error: unknown): boolean {
+  if (!(error instanceof HttpErrorResponse) || error.status !== 401) return false;
+  const challenge = error.headers?.get('WWW-Authenticate') ?? '';
+  return (
+    /error="insufficient_user_authentication"/.test(challenge) ||
+    /error_description="session_revoked"/.test(challenge)
+  );
+}
+
+/**
  * To the sign-in page after a refused refresh; when the session reached its
  * lifetime, the page says so (`?reason=session-ended`).
  */

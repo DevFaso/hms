@@ -165,6 +165,7 @@
         class="btn-icon-close"
         (click)="showAddForm.set(false)"
         [attr.aria-label]="'RECEPTION.CLOSE' | translate"
+        data-date-guard="allow"
       >
         <span class="material-symbols-outlined">close</span>
       </button>
@@ -282,7 +283,7 @@
           <input
             id="wl-from"
             class="form-input"
-            type="date"
+            appDateField
             [attr.max]="dateTo() || null"
             [ngModel]="dateFrom()"
             (ngModelChange)="dateFrom.set($event)"
@@ -291,9 +292,10 @@
         <div class="form-group">
           <label class="form-label" for="wl-to">{{ 'RECEPTION.PREFERRED_TO' | translate }}</label>
           <input
+            data-range-bound
             id="wl-to"
             class="form-input"
-            type="date"
+            appDateField
             [attr.min]="dateToMin()"
             [ngModel]="dateTo()"
             (ngModelChange)="dateTo.set($event)"
@@ -330,7 +332,7 @@
       </div>
     </div>
     <div class="modal-footer">
-      <button class="btn-secondary" (click)="showAddForm.set(false)">
+      <button class="btn-secondary" (click)="showAddForm.set(false)" data-date-guard="allow">
         {{ 'COMMON.CANCEL' | translate }}
       </button>
       <button class="btn-primary" [disabled]="saving()" (click)="submitAdd()">
@@ -367,6 +369,7 @@
         class="btn-icon-close"
         (click)="offerEntry.set(null)"
         [attr.aria-label]="'RECEPTION.CLOSE' | translate"
+        data-date-guard="allow"
       >
         <span class="material-symbols-outlined">close</span>
       </button>
@@ -427,7 +430,7 @@
       }
     </div>
     <div class="modal-footer">
-      <button class="btn-secondary" (click)="offerEntry.set(null)">
+      <button class="btn-secondary" (click)="offerEntry.set(null)" data-date-guard="allow">
         {{ 'COMMON.CANCEL' | translate }}
       </button>
       <button

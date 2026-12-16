@@ -36,6 +36,7 @@ import {
   ControlledDoseWaste,
   WitnessPickerComponent,
   wasteBlocksDose,
+  wasteExceedsDrawn,
   wasteFields,
 } from '../witness-picker/witness-picker.component';
 
@@ -53,6 +54,8 @@ import { AllergyReviewStateComponent } from '../../shared/allergy-acknowledgemen
 import type { AllergyReviewState } from '../../shared/allergy-acknowledgement/allergy-acknowledgement';
 import { toServerDateTime } from '../../shared/date-utils';
 import { joinReasons } from '../../shared/required-fields';
+import { DateTimeFieldComponent } from '../../shared/forms/date-time-field.component';
+import { textMatches } from '../../shared/person-search';
 
 type LoadState = 'loading' | 'ready' | 'empty' | 'error';
 type ScanField = 'patient' | 'medication';
@@ -90,6 +93,7 @@ const FIVE_RIGHTS_LABEL_KEYS: Record<FiveRightsCheck, string> = {
   selector: 'app-emar',
   standalone: true,
   imports: [
+    DateTimeFieldComponent,
     DateTimePipe,
     SubmitGuardDirective,
     CommonModule,
@@ -118,13 +122,9 @@ export class EmarComponent implements OnInit, OnDestroy {
   protected readonly tasks = signal<NurseMedicationTask[]>([]);
   protected readonly taskSearch = signal('');
   protected readonly visibleTasks = computed(() => {
-    const term = this.taskSearch().trim().toLocaleLowerCase();
+    const term = this.taskSearch().trim();
     return this.tasks().filter(
-      (task) =>
-        !term ||
-        [task.patientName, task.medication].some((value) =>
-          value?.toLocaleLowerCase().includes(term),
-        ),
+      (task) => !term || [task.patientName, task.medication].some((v) => textMatches(v, term)),
     );
   });
   protected readonly pendingPharmacyCount = computed(
@@ -252,8 +252,11 @@ export class EmarComponent implements OnInit, OnDestroy {
         !this.witnessConfirmed() &&
         this.translate.instant('SUBMIT_GUARD.WITNESS_CONFIRM'),
       this.needsWitness() &&
-        wasteBlocksDose(this.doseWaste()) &&
+        !!this.doseWaste()?.invalid &&
         this.translate.instant('SUBMIT_GUARD.WITNESS_QUANTITY'),
+      this.needsWitness() &&
+        wasteExceedsDrawn(this.doseWaste()) &&
+        this.translate.instant('SUBMIT_GUARD.WITNESS_EXCEEDS'),
       !v && this.translate.instant('SUBMIT_GUARD.VERIFY_FIRST'),
       !!v &&
         !v.allPassed &&

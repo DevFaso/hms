@@ -33,10 +33,13 @@ import { refusalReason } from '../../shared/refusal-reason';
 import { buildLeveyJenningsGroups } from '../shared/levey-jennings';
 import { LeveyJenningsChartComponent } from '../shared/levey-jennings-chart.component';
 
+import { DateFieldDirective } from '../../shared/forms/date-field.directive';
+import { textMatches } from '../../shared/person-search';
 @Component({
   selector: 'app-lab-approval-queue',
   standalone: true,
   imports: [
+    DateFieldDirective,
     DateTimePipe,
     HospitalOfPipe,
     SubmitGuardDirective,
@@ -178,9 +181,9 @@ export class LabApprovalQueueComponent implements OnInit {
     if (term) {
       list = list.filter(
         (d) =>
-          (d.testName ?? '').toLowerCase().includes(term) ||
-          (d.testCode ?? '').toLowerCase().includes(term) ||
-          (d.category ?? '').toLowerCase().includes(term),
+          textMatches(d.testName, term) ||
+          textMatches(d.testCode, term) ||
+          textMatches(d.category, term),
       );
     }
     this.filtered.set(list);

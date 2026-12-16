@@ -65,6 +65,8 @@ import { PatientSafetyHeaderComponent } from '../shared/patient-safety-header/pa
 import { BloodRequestLinkComponent } from '../shared/blood-request-link/blood-request-link.component';
 import { personName } from '../shared/pipes/person-name.pipe';
 import { RuleStatusComponent } from '../shared/rule-status/rule-status.component';
+import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
+import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
 /**
  * QA D808: the bounds PartographEntryRequestDTO puts on each number. The
  * server refused a dilation of 15 with a bare "≤ 10"; the form now refuses it
@@ -210,6 +212,7 @@ const DELIVERY_IDS = [
   selector: 'app-labor-tab',
   standalone: true,
   imports: [
+    DateTimeFieldComponent,
     RuleStatusComponent,
     DateTimePipe,
     SubmitGuardDirective,
@@ -778,6 +781,11 @@ export class LaborTabComponent {
     const patient = this.patient();
     const episode = this.activeEpisode();
     if (!patient || !episode) return;
+    // Review of #1674: a birth day without its time (or a time without its day) is refused here
+    // too, not only by the Save button's guard: sent without birthDateTime, the server would
+    // record the birth at « now », and the newborn's registration and timings with it.
+    if (refuseInvalidDates(this.host.nativeElement.querySelector('#dl-time')?.closest('.modal')))
+      return;
     if (!this.deliveryForm.deliveryMode) {
       const message = this.translate.instant('LABOR.DELIVERY_MODE_REQUIRED');
       refuseFields(this.host.nativeElement, [DELIVERY_MODE_ID], DELIVERY_IDS, message);

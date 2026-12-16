@@ -36,6 +36,8 @@ import { joinReasons, missingRequiredMessage } from '../../shared/required-field
 import { NationalUniqueIdEditorComponent } from '../national-unique-id-editor.component';
 import { NationalUniqueIdChange } from '../national-unique-id';
 
+import { DateFieldDirective } from '../../shared/forms/date-field.directive';
+import { LocalDayService } from '../../shared/local-day.service';
 /**
  * QA D926: the front desk corrects a registered patient's identity, contact
  * details and guardian (emergency contact). Only the fields that changed are
@@ -72,6 +74,7 @@ const DEMOGRAPHICS_LABEL_KEYS: Readonly<Record<string, string>> = {
   selector: 'app-patient-demographics-edit',
   standalone: true,
   imports: [
+    DateFieldDirective,
     PhoneFieldDirective,
     FormsModule,
     TranslateModule,
@@ -149,9 +152,14 @@ export class PatientDemographicsEditComponent implements OnInit {
   /** QA D1036: the groups the server accepts. */
   readonly bloodTypes = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
   /** The latest birth date the server accepts (it must be in the past). */
-  readonly today = latestBirthDate();
+  private readonly clock = inject(LocalDayService);
+  get today(): string {
+    return latestBirthDate(this.clock.todayDate());
+  }
   /** QA D1414: a record stored before the rule keeps its date, so the picker's lower limit is advisory. */
-  readonly earliest = earliestBirthDate();
+  get earliest(): string {
+    return earliestBirthDate(this.clock.todayDate());
+  }
 
   ngOnInit(): void {
     for (const key of Object.keys(this.form) as (keyof PatientDemographicsPatch)[]) {

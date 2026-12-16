@@ -92,7 +92,7 @@
       </div>
     </section>
 
-    <section class="filter-card">
+    <section class="filter-card" data-date-guard-region>
       <!-- QA D4027: the box sits on its label's line, not alone above it. -->
       <label class="filter-check" data-testid="audit-exclude-routine">
         <input
@@ -182,19 +182,18 @@
         </label>
         <label class="filter-field">
           <span>{{ 'AUDIT_SEARCH.FILTER.FROM_DATE' | translate }}</span>
-          <input
-            type="datetime-local"
-            step="1"
+          <app-date-time-field
+            seconds
             [ngModel]="fromDate()"
             (ngModelChange)="fromDate.set($event)"
           />
         </label>
         <label class="filter-field">
           <span>{{ 'AUDIT_SEARCH.FILTER.TO_DATE' | translate }}</span>
-          <input
-            type="datetime-local"
-            step="1"
-            [attr.min]="fromDate() || null"
+          <app-date-time-field
+            data-range-bound
+            seconds
+            [min]="fromDate() || null"
             [ngModel]="toDate()"
             (ngModelChange)="toDate.set($event)"
           />
@@ -204,7 +203,12 @@
         <button type="button" class="btn-primary" (click)="applyFilters()">
           {{ 'AUDIT_SEARCH.APPLY' | translate }}
         </button>
-        <button type="button" class="btn-secondary" (click)="resetFilters()">
+        <button
+          type="button"
+          class="btn-secondary"
+          data-date-guard="clear"
+          (click)="resetFilters()"
+        >
           {{ 'COMMON.CLEAR_FILTERS' | translate }}
         </button>
         <!-- MVP-8b — CSV export uses the same live filters as the JSON view. -->
@@ -233,7 +237,7 @@
       <div class="state-panel error" data-test="error">
         <span class="material-symbols-outlined">error</span>
         <span>{{ 'AUDIT_SEARCH.LOAD_ERROR' | translate }}</span>
-        <button type="button" class="retry-btn" (click)="runSearch()">
+        <button type="button" class="retry-btn" (click)="retrySearch()">
           {{ 'COMMON.RETRY' | translate }}
         </button>
       </div>
@@ -325,7 +329,7 @@
     }
   } @else {
     <!-- MVP-8c — cross-source aggregation tab. -->
-    <section class="filter-card" data-test="aggregated-filter">
+    <section class="filter-card" data-test="aggregated-filter" data-date-guard-region>
       <h2 class="aggregated-title">
         {{ 'AUDIT_SEARCH.AGGREGATED.TITLE' | translate }}
       </h2>
@@ -357,19 +361,18 @@
       <div class="filter-grid">
         <label class="filter-field">
           <span>{{ 'AUDIT_SEARCH.FILTER.FROM_DATE' | translate }}</span>
-          <input
-            type="datetime-local"
-            step="1"
+          <app-date-time-field
+            seconds
             [ngModel]="fromDate()"
             (ngModelChange)="fromDate.set($event)"
           />
         </label>
         <label class="filter-field">
           <span>{{ 'AUDIT_SEARCH.FILTER.TO_DATE' | translate }}</span>
-          <input
-            type="datetime-local"
-            step="1"
-            [attr.min]="fromDate() || null"
+          <app-date-time-field
+            data-range-bound
+            seconds
+            [min]="fromDate() || null"
             [ngModel]="toDate()"
             (ngModelChange)="toDate.set($event)"
           />
@@ -391,7 +394,7 @@
       <div class="state-panel error" data-test="aggregated-error">
         <span class="material-symbols-outlined">error</span>
         <span>{{ 'AUDIT_SEARCH.LOAD_ERROR' | translate }}</span>
-        <button type="button" class="retry-btn" (click)="runAggregatedSearch()">
+        <button type="button" class="retry-btn" (click)="retryAggregatedSearch()">
           {{ 'COMMON.RETRY' | translate }}
         </button>
       </div>
