@@ -3231,6 +3231,10 @@
                   <span class="appt-time">
                     <span class="material-symbols-outlined" style="font-size: 14px">schedule</span>
                     {{ appt.startTime | clockTime }}
+                    <!-- QA R107-04: the patient's widgets name the hospital, as their lists do -->
+                    @if (appt.location) {
+                      · <span class="pli-hospital">{{ appt.location }}</span>
+                    }
                   </span>
                 </div>
                 <span class="appt-status-chip" [attr.data-status]="appt.status">
@@ -3283,6 +3287,9 @@
                         : 'PORTAL.MEDICATIONS.AS_NEEDED'
                       ) | translate: { hours: med.prnMinIntervalHours }
                     }}</span>
+                  }
+                  @if (med.hospitalName) {
+                    <span class="med-dosage pli-hospital">{{ med.hospitalName }}</span>
                   }
                 </div>
               </div>
@@ -3367,6 +3374,9 @@
                       }
                     </span>
                   }
+                  @if (lab.hospitalName) {
+                    <span class="lab-range pli-hospital">{{ lab.hospitalName }}</span>
+                  }
                 </div>
                 <span class="lab-date">{{ lab.collectedDate | serverTime | dayMonth }}</span>
               </div>
@@ -3409,6 +3419,9 @@
                       : inv.facility || ('DASHBOARD.MEDICAL_SERVICES' | translate)
                   }}</span>
                   <span class="bill-date">{{ inv.date | serverTime | dateTime: 'date' }}</span>
+                  @if (inv.visitType && inv.facility) {
+                    <span class="bill-date pli-hospital">{{ inv.facility }}</span>
+                  }
                 </div>
                 <div class="bill-amount-wrap">
                   <!-- QA D254 (dashboard): the invoice total, and what is left when anything is -->

@@ -64,6 +64,40 @@ describe('MyMedicationsComponent', () => {
     expect(labels.filter((label) => label === '1-2 comprimés · si besoin').length).toBe(2);
   });
 
+  // QA R107-04: a patient treated at two hospitals sees which one prescribed each medicine.
+  it('names the prescribing hospital on each medication and prescription row', () => {
+    component.medications.set([
+      {
+        id: 'm1',
+        medicationName: 'Produit A',
+        status: 'ACTIVE',
+        hospitalName: 'Test Hospital A',
+      } as MedicationSummary,
+      { id: 'm2', medicationName: 'Produit B', status: 'ACTIVE' } as MedicationSummary,
+    ]);
+    component.prescriptions.set([
+      {
+        id: 'r1',
+        medicationName: 'Produit C',
+        status: 'SIGNED',
+        hospitalName: 'Test Hospital B',
+      } as never,
+    ]);
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    const text = (id: string) => root.querySelector(`[data-testid="${id}"]`)?.textContent?.trim();
+    expect(text('med-hospital-m1')).toBe('Test Hospital A');
+    expect(root.querySelector('[data-testid="med-hospital-m2"]')).toBeNull();
+    expect(text('rx-hospital-r1')).toBe('Test Hospital B');
+
+    component.toggleMed('m1');
+    fixture.detectChanges();
+    const values = Array.from(root.querySelectorAll('.detail-panel .dv'), (e) =>
+      e.textContent?.trim(),
+    );
+    expect(values).toContain('Test Hospital A');
+  });
+
   it('shows recorded prescription metadata before expansion and never invents an end date', () => {
     const translate = TestBed.inject(TranslateService);
     translate.setTranslation('fr', fr);

@@ -132,7 +132,7 @@ import { blobRefusalReason } from '../../shared/blob-refusal';
                   : 'RECORD_RIGHTS.COPY'
                 ) | translate
               }}
-              · {{ request.hospitalName }}
+              · <span class="pli-hospital">{{ request.hospitalName }}</span>
             </h4>
             <p>
               <span class="request-status" [attr.data-status]="request.status">{{

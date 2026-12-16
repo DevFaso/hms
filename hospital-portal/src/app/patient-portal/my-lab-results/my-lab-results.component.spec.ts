@@ -93,6 +93,27 @@ describe('MyLabResultsComponent', () => {
     expect(component).toBeTruthy();
   });
 
+  // QA R107-04: a patient seen at two hospitals sees which one resulted each test, as on visits.
+  it('names the hospital that resulted each row, and in its detail', async () => {
+    const host = await render([
+      lab({ id: 'a', hospitalName: 'Test Hospital A' }),
+      lab({ id: 'b', hospitalName: 'Test Hospital B' }),
+      lab({ id: 'c', hospitalName: null }),
+    ]);
+    const labels = [...host.querySelectorAll('.portal-list-item .pli-hospital')].map((e) =>
+      e.textContent?.trim(),
+    );
+    expect(labels).toEqual(['Test Hospital A', 'Test Hospital B']);
+    expect(host.querySelector('[data-lab-id="c"] .pli-hospital')).toBeNull();
+
+    component.toggleExpand('b');
+    fixture.detectChanges();
+    const values = [...host.querySelectorAll('.detail-panel .dv')].map((e) =>
+      e.textContent?.trim(),
+    );
+    expect(values).toContain('Test Hospital B');
+  });
+
   it('should show empty state when no results', async () => {
     await render();
     expect(component.results().length).toBe(0);

@@ -46,8 +46,9 @@
             <ul>
               @for (r of hospitalRecords(); track r.hospitalId) {
                 <li class="profile-stat" [attr.data-testid]="'my-record-number-' + r.hospitalId">
-                  {{ r.hospitalName || ('PORTAL.RECORDS.UNKNOWN_HOSPITAL' | translate)
-                  }}{{ 'COMMON.COLON' | translate }}
+                  <span class="pli-hospital">{{
+                    r.hospitalName || ('PORTAL.RECORDS.UNKNOWN_HOSPITAL' | translate)
+                  }}</span>{{ 'COMMON.COLON' | translate }}
                   <strong>{{ r.mrn }}</strong>
                 </li>
               }
@@ -72,8 +73,17 @@
             @for (m of medications().slice(0, cardRows); track m.id) {
               <div class="card-item">
                 <span class="card-item-name">{{ m.medicationName }}</span>
-                @if (m | patientRegimen) {
-                  <span class="card-item-detail">{{ m | patientRegimen }}</span>
+                <!-- QA R107-04: which hospital each row came from, as on the visits list -->
+                @if ((m | patientRegimen) || m.hospitalName) {
+                  <span class="card-item-detail"
+                    >{{ m | patientRegimen }}
+                    @if (m.hospitalName) {
+                      @if (m | patientRegimen) {
+                        ·
+                      }
+                      <span class="pli-hospital">{{ m.hospitalName }}</span>
+                    }
+                  </span>
                 }
               </div>
             }
@@ -103,9 +113,12 @@
             @for (l of labs().slice(0, cardRows); track l.id) {
               <div class="card-item" [class.card-item-abnormal]="l.isAbnormal">
                 <span class="card-item-name">{{ l.testName }}</span>
-                <span class="card-item-detail">{{
-                  l.collectedDate | serverTime | dateTime: 'date'
-                }}</span>
+                <span class="card-item-detail"
+                  >{{ l.collectedDate | serverTime | dateTime: 'date' }}
+                  @if (l.hospitalName) {
+                    · <span class="pli-hospital">{{ l.hospitalName }}</span>
+                  }
+                </span>
               </div>
             }
             @if (moreLabs() > 0) {
@@ -164,9 +177,12 @@
             @for (im of immunizations().slice(0, cardRows); track im.id) {
               <div class="card-item">
                 <span class="card-item-name">{{ im.vaccineName }}</span>
-                <span class="card-item-detail">{{
-                  im.dateAdministered | serverTime | dateTime: 'date'
-                }}</span>
+                <span class="card-item-detail"
+                  >{{ im.dateAdministered | serverTime | dateTime: 'date' }}
+                  @if (im.hospitalName) {
+                    · <span class="pli-hospital">{{ im.hospitalName }}</span>
+                  }
+                </span>
               </div>
             }
             @if (moreImmunizations() > 0) {
