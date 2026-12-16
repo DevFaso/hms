@@ -319,7 +319,7 @@
                       <button
                         class="action-link sign-link"
                         (click)="signPrescription(p)"
-                        [disabled]="signingId() === p.id"
+                        [disabled]="!!signingId()"
                         [title]="'PRESCRIPTIONS.SIGN' | translate"
                         [attr.aria-label]="'PRESCRIPTIONS.SIGN' | translate"
                         [attr.data-testid]="'rx-sign-' + p.id"
@@ -331,7 +331,7 @@
                       <button
                         class="action-link sign-link"
                         (click)="signUrgently(p)"
-                        [disabled]="signingId() === p.id"
+                        [disabled]="!!signingId()"
                         [title]="'PRESCRIPTIONS.SIGN_EXCEPTION.URGENT' | translate"
                         [attr.aria-label]="'PRESCRIPTIONS.SIGN_EXCEPTION.URGENT' | translate"
                         [attr.data-testid]="'rx-sign-urgent-' + p.id"
@@ -343,7 +343,7 @@
                       <button
                         class="action-link sign-link"
                         (click)="cosignPrescription(p)"
-                        [disabled]="signingId() === p.id"
+                        [disabled]="!!signingId()"
                         [title]="'PRESCRIPTIONS.COSIGN' | translate"
                         [attr.aria-label]="'PRESCRIPTIONS.COSIGN' | translate"
                         [attr.data-testid]="'rx-cosign-' + p.id"

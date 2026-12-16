@@ -1630,15 +1630,20 @@ export class PrescriptionsComponent implements OnInit {
   }
 
   cosignPrescription(p: PrescriptionResponse): void {
+    if (this.signingId()) return;
     this.actionError.set('');
+    const scope = this.signingScopeVersion;
+    const current = () => scope === this.signingScopeVersion && this.signingId() === p.id;
     this.signingId.set(p.id);
     this.prescriptionService.cosign(p.id).subscribe({
       next: () => {
+        if (!current()) return;
         this.toast.success(this.translate.instant('PRESCRIPTIONS.TOAST.COSIGNED'));
         this.signingId.set(null);
         this.load();
       },
       error: (err: unknown) => {
+        if (!current()) return;
         const msg = this.extractErrorMessage(err);
         const text = msg || this.refusalText(err, 'PRESCRIPTIONS.TOAST.COSIGN_FAILED');
         this.actionError.set(text);
@@ -1917,11 +1922,13 @@ export class PrescriptionsComponent implements OnInit {
   }
 
   signUrgently(p: PrescriptionResponse): void {
+    if (this.signingId()) return;
     this.signUrgent.set(true);
     this.doSign(p, { urgentDoseException: true });
   }
 
   signPrescription(p: PrescriptionResponse): void {
+    if (this.signingId()) return;
     if (p.controlledSubstance) {
       this.openSignReauth(p);
       return;

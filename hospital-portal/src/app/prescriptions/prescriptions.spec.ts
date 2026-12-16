@@ -1640,6 +1640,39 @@ describe('PrescriptionsComponent — signing', () => {
     expect(component.canCosign({ ...rx('b', 'SIGNED'), requiresCosign: true })).toBeFalse();
   });
 
+  it('serializes signing, urgent signing and co-signing across rows until the first refusal', () => {
+    const first = new Subject<PrescriptionResponse>();
+    prescriptionService.sign.and.returnValue(first);
+    component.signPrescription(rx('first', 'DRAFT'));
+    component.signPrescription(rx('second', 'DRAFT'));
+    component.signUrgently(rx('urgent', 'DRAFT'));
+    component.cosignPrescription(rx('other', 'DRAFT'));
+    expect(prescriptionService.sign).toHaveBeenCalledTimes(1);
+    expect(prescriptionService.cosign).not.toHaveBeenCalled();
+    expect(component.signingId()).toBe('first');
+    expect(component.signUrgent()).toBeFalse();
+    first.error({ status: 403, error: { message: 'First refusal' } });
+    expect(component.signingId()).toBeNull();
+    expect(toast.error).toHaveBeenCalled();
+  });
+
+  it('ignores a co-sign response from an earlier hospital even with the same row id', () => {
+    for (const failed of [true, false]) {
+      const pending = new Subject<PrescriptionResponse>();
+      prescriptionService.cosign.and.returnValue(pending);
+      component.cosignPrescription(rx('same', 'DRAFT'));
+      component.signPrescription(rx('other', 'DRAFT'));
+      expect(prescriptionService.sign).not.toHaveBeenCalled();
+      component.onScopeChange('next');
+      component.signingId.set('same');
+      if (failed) pending.error({ status: 403 });
+      else pending.next(rx('same', 'SIGNED'));
+      expect(component.signingId()).toBe('same');
+      expect(component.actionError()).toBe('');
+      component.signingId.set(null);
+    }
+  });
+
   it('co-signs through the ceremony endpoint and reloads', () => {
     prescriptionService.cosign.and.returnValue(of(rx('rx-1', 'DRAFT')));
 
