@@ -488,6 +488,31 @@ describe('ImagingComponent', () => {
     expect(filter).toHaveBeenCalled();
     expect(cmp.activeTab()).toBe('cancelled');
   });
+
+  it('review of #1687: a held search runs when the date is typed back to the day it held, with no model change', () => {
+    const fixture = TestBed.createComponent(ImagingComponent);
+    fixture.detectChanges();
+    const cmp = fixture.componentInstance;
+    const host = fixture.nativeElement as HTMLElement;
+    const from = host.querySelector<HTMLInputElement>('#imaging-date-from')!;
+    const type = (text: string) => {
+      from.value = text;
+      from.dispatchEvent(new Event('input', { bubbles: true }));
+      fixture.detectChanges();
+    };
+    type('01/02/2026');
+    type('31/02/2026');
+    const filter = spyOn(cmp, 'applyFilter').and.callThrough();
+    cmp.searchTerm = 'term-b';
+    cmp.onSearch();
+    expect(filter).not.toHaveBeenCalled();
+    type('01/02/2026');
+    expect(filter).toHaveBeenCalledTimes(1);
+    // Nothing held any more: typing again filters only through the field's own change.
+    filter.calls.reset();
+    cmp.onDateDraft();
+    expect(filter).not.toHaveBeenCalled();
+  });
 });
 
 /**

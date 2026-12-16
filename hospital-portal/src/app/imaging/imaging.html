@@ -193,7 +193,12 @@
         />
       </div>
       <!-- r44: the ordered-on range, as the reader's calendar dates. -->
-      <div class="date-filters" data-date-guard-region>
+      <div
+        class="date-filters"
+        data-date-guard-region
+        (input)="onDateDraft()"
+        (change)="onDateDraft()"
+      >
         <label for="imaging-date-from">{{ 'IMAGING.DATE_FROM' | translate }}</label>
         <input
           id="imaging-date-from"

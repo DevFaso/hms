@@ -78,7 +78,7 @@ import {
 import { catchError, forkJoin, map, of, Subscription } from 'rxjs';
 
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
-import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
+import { invalidDateInputs, refuseInvalidDates } from '../shared/forms/date-submit-guard';
 import { LocalDayService } from '../shared/local-day.service';
 import { TimeFieldDirective } from '../shared/forms/time-field.directive';
 /** The cancellation reason's field (QA D1098), marked when it is refused. */
@@ -1434,7 +1434,24 @@ export class ImagingComponent implements OnInit {
    * the focus and waits; the date says why.
    */
   onSearch(): void {
-    if (this.datesRefused(false)) return;
+    this.searchHeld = this.datesRefused(false);
+    if (this.searchHeld) return;
+    this.applyFilter();
+  }
+
+  /** A search typed while a date of the range was refused: it runs once the dates are accepted. */
+  private searchHeld = false;
+
+  /**
+   * Review of #1687: a held search runs as soon as the range's dates are ones the fields accept,
+   * however they got there. A date typed back to the day the model already holds emits no change
+   * (the field emits only a new day), so this listens to the range's own typing and changes.
+   */
+  onDateDraft(): void {
+    if (!this.searchHeld) return;
+    if (invalidDateInputs(this.host.nativeElement.querySelector('.date-filters')).length > 0)
+      return;
+    this.searchHeld = false;
     this.applyFilter();
   }
 
