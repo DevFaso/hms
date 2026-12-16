@@ -171,8 +171,9 @@ public class ConsultationFeeDecision {
 
     /**
      * The episode lock: the admission row, held until the charge commits. Every checkout of the episode (each visit
-     * the admission ended, and the stay) takes it after its visit's own lock, so two of them never decide the fee at
-     * the same moment and the second sees the first one's invoice.
+     * the admission ended, and the stay) takes it before its visit's own lock ({@link EpisodeInvoice#lockEpisode},
+     * the order a discharge writes them in), so two of them never decide the fee at the same moment and the second
+     * sees the first one's invoice. Taken again here for a caller that did not (re-entrant in one transaction).
      */
     private void lockEpisode(UUID admissionId) {
         admissionRepository.lockById(admissionId);
@@ -180,7 +181,8 @@ public class ConsultationFeeDecision {
 
     /**
      * Owner decision 2026-12-12: when one admission ended several open visits (V690), the first of them billed
-     * carries the episode's consultation; another visit of the episode with no service recorded gets none. A visit
+     * (or the stay, when it was checked out first) carries the episode's consultation; another visit of the episode
+     * with no service recorded gets none. A visit
      * of the episode with a consultation service recorded but not yet billed carries it too, so the empty visit
      * never adds a second one whichever is checked out first. Decided under the episode lock.
      */
@@ -205,6 +207,20 @@ public class ConsultationFeeDecision {
             if (carriesAConsultationFee(other.getId(), visit.getHospital().getId())
                 || consultationRecordedNotYetBilled(other, visit.getHospital().getId())) {
                 auditNotRepeatedOnTheEpisode(visit, episodeId, other.getId());
+                return true;
+            }
+        }
+        // The stay itself: both discharge paths check the stay out before a visit the admission had missed, so the
+        // stay may already carry the episode's consultation (or have one recorded, to be billed at discharge).
+        for (Encounter stayVisit : encounterRepository.findByAdmissionIdAndHospital_Id(episodeId,
+                visit.getHospital().getId())) {
+            if (stayVisit == null || stayVisit.getId() == null || stayVisit.getPatient() == null
+                || !visit.getPatient().getId().equals(stayVisit.getPatient().getId())) {
+                continue;
+            }
+            if (carriesAConsultationFee(stayVisit.getId(), visit.getHospital().getId())
+                || consultationRecordedNotYetBilled(stayVisit, visit.getHospital().getId())) {
+                auditNotRepeatedOnTheEpisode(visit, episodeId, stayVisit.getId());
                 return true;
             }
         }

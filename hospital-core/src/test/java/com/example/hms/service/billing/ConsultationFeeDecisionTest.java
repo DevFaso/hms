@@ -594,4 +594,77 @@ class ConsultationFeeDecisionTest {
 
         assertThat(consultations(checkOut(empty, store))).as("the empty visit, checked out first").isZero();
     }
+
+    // ---- Rex round 5 on #1683: one fee per admission episode, whichever is checked out first ----
+
+    /**
+     * Both discharge paths (POST /admissions/{id}/discharge, AdmissionServiceImplTest; the approved discharge
+     * request, DischargeApprovalServiceImplTest) complete the stay's own visit first, then a visit the admission had
+     * missed: the stay's checkout is published, and runs, before that visit's.
+     */
+    @Test
+    @DisplayName("stay first: the stay bills its consultation at discharge, then a missed visit of the episode is "
+        + "closed: no second fee")
+    void theStayCheckedOutFirstCarriesTheEpisodesFee() {
+        decision.setEncounterTreatmentRepository(treatments);
+        java.util.Map<UUID, List<BillingInvoice>> store = new java.util.HashMap<>();
+        Admission stay = episode();
+        Encounter missed = episodeVisit(stay, store);
+        when(encounters.findByLedToAdmissionIdAndHospital_Id(stay.getId(), hospitalId)).thenReturn(List.of(missed));
+        // The stay's checkout runs first, while the missed visit is still unbilled: the stay bills the fee.
+        Encounter stayVisit = stayVisit(stay);
+        store.put(stayVisit.getId(), new java.util.ArrayList<>());
+        when(invoices.findByEncounter_IdAndStatusNot(stayVisit.getId(), InvoiceStatus.CANCELLED))
+            .thenAnswer(call -> List.copyOf(store.get(stayVisit.getId())));
+        when(encounters.findByAdmissionIdAndHospital_Id(stay.getId(), hospitalId)).thenReturn(List.of(stayVisit));
+        long stayFees = consultations(checkOut(stayVisit, store));
+
+        long visitFees = consultations(checkOut(missed, store));
+
+        assertThat(stayFees).as("the stay").isEqualTo(1);
+        assertThat(visitFees).as("the missed visit, closed after the stay").isZero();
+    }
+
+    @Test
+    @DisplayName("a stay's invoice whose consultation was removed or cancelled is no fee: the visit bills its own")
+    void aStayWithNoLiveConsultationLeavesTheVisitItsFee() {
+        decision.setEncounterTreatmentRepository(treatments);
+        java.util.Map<UUID, List<BillingInvoice>> store = new java.util.HashMap<>();
+        Admission stay = episode();
+        Encounter missed = episodeVisit(stay, store);
+        when(encounters.findByLedToAdmissionIdAndHospital_Id(stay.getId(), hospitalId)).thenReturn(List.of(missed));
+        Encounter stayVisit = stayVisit(stay);
+        // The stay's invoice carries bed days only (its consultation line was removed at the till).
+        when(invoices.findByEncounter_IdAndStatusNot(stayVisit.getId(), InvoiceStatus.CANCELLED))
+            .thenReturn(List.of(invoiceWith(PriceListCategory.BED_DAY)));
+        when(encounters.findByAdmissionIdAndHospital_Id(stay.getId(), hospitalId)).thenReturn(List.of(stayVisit));
+
+        assertThat(consultations(checkOut(missed, store))).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("concurrent checkouts of one episode (the stay, a visit it ended): each locks the admission, then its "
+        + "visit, before anything is read; a visit of no admission takes no admission lock")
+    void everyChargeOfTheEpisodeLocksTheAdmissionFirst() {
+        EpisodeInvoice episodeInvoice = new EpisodeInvoice(invoices, encounters);
+        episodeInvoice.setAdmissionRepository(admissions);
+        UUID admissionId = UUID.randomUUID();
+        Encounter stayVisit = walkIn();
+        stayVisit.setAdmissionId(admissionId);
+        Encounter ended = walkIn();
+        ended.setLedToAdmissionId(admissionId);
+        Encounter alone = walkIn();
+
+        episodeInvoice.lockEpisode(stayVisit);
+        episodeInvoice.lockEpisode(ended);
+        episodeInvoice.lockEpisode(alone);
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(admissions, encounters);
+        order.verify(admissions).lockById(admissionId);
+        order.verify(encounters).lockById(stayVisit.getId());
+        order.verify(admissions).lockById(admissionId);
+        order.verify(encounters).lockById(ended.getId());
+        order.verify(encounters).lockById(alone.getId());
+        org.mockito.Mockito.verify(admissions, org.mockito.Mockito.times(2)).lockById(any());
+    }
 }

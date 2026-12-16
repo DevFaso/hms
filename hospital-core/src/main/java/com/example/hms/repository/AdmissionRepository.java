@@ -23,7 +23,7 @@ public interface AdmissionRepository extends JpaRepository<Admission, UUID> {
     /**
      * Owner decision 2026-12-12: the episode lock. Locks the admission row until the caller's transaction ends, so
      * the checkouts of the visits that led to it (and of the stay) decide its one consultation fee one at a time.
-     * Taken after the visit's own lock ({@code EpisodeInvoice#lockEpisode}), never before, in every caller. The row is
+     * Taken before the visit's own lock ({@code EpisodeInvoice#lockEpisode}), the order a discharge writes them in. The row is
      * locked, not loaded: nothing of the admission is read here.
      */
     @Query(value = "SELECT CAST(id AS VARCHAR) FROM public.admissions WHERE id = :id FOR UPDATE", nativeQuery = true)
