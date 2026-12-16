@@ -35,6 +35,16 @@ describe('HospitalNetworkWorkspaceComponent', () => {
     expect(fixture.componentInstance.moduleHelpKey()).toBe('MATERNITY.NETWORK_HELP');
   });
 
+  it('QA R104-01: a hospital name typed with or without its accents finds the same hospitals', () => {
+    c.ngOnInit();
+    for (const typed of ['south', 'SOUTH', 'sóuth']) {
+      c.search.set(typed);
+      expect(c.filtered().map((h) => h.id))
+        .withContext(typed)
+        .toEqual(['h2']);
+    }
+  });
+
   it('shows and searches all hospitals without firing module APIs', () => {
     c.ngOnInit();
     expect(c.filtered().length).toBe(2);

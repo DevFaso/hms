@@ -1,3 +1,4 @@
+import { textMatches } from '../person-search';
 import { RangePagerComponent } from '../range-pager/range-pager.component';
 import {
   ChangeDetectionStrategy,
@@ -56,15 +57,14 @@ export class HospitalNetworkWorkspaceComponent implements OnInit {
   private requestVersion = 0;
   readonly activeCount = computed(() => this.hospitals().filter((h) => h.active).length);
   readonly filtered = computed(() => {
-    const query = this.search().trim().toLocaleLowerCase();
+    const query = this.search().trim();
     return this.hospitals()
       .filter(
         (h) =>
           (!this.activeOnly() || h.active) &&
+          // QA R104-01: a hospital name typed with or without its accents.
           (!query ||
-            [h.name, h.code, h.city, h.organizationName].some((v) =>
-              v?.toLocaleLowerCase().includes(query),
-            )),
+            [h.name, h.code, h.city, h.organizationName].some((v) => textMatches(v, query))),
       )
       .sort((a, b) => a.name.localeCompare(b.name));
   });

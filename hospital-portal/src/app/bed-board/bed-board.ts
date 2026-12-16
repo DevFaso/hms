@@ -1,3 +1,4 @@
+import { textMatches } from '../shared/person-search';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { EnumLabelService } from '../core/enum-label.service';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -171,9 +172,8 @@ export class BedBoardComponent implements OnInit {
     return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name));
   });
   readonly visibleHospitals = computed(() =>
-    this.networkRows().filter((h) =>
-      h.name.toLowerCase().includes(this.searchTerm().toLowerCase().trim()),
-    ),
+    // QA R104-01: a hospital name typed with or without its accents.
+    this.networkRows().filter((h) => textMatches(h.name, this.searchTerm())),
   );
   readonly networkTotals = computed(() =>
     this.networkRows().reduce(
