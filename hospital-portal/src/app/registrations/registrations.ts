@@ -1,3 +1,4 @@
+import { textMatches } from '../shared/person-search';
 import { ALL_PAGES_SIZE, allRowsOfArrays } from '../shared/all-pages';
 import {
   ChangeDetectionStrategy,
@@ -113,7 +114,7 @@ export class RegistrationsComponent implements OnInit {
               r.attendingPhysicianName,
               r.patientEmail,
               r.patientPhone,
-            ].some((v) => v?.toLowerCase().includes(term))),
+            ].some((v) => textMatches(v, term))),
       )
       .sort((a, b) =>
         this.sortOrder() === 'newest'

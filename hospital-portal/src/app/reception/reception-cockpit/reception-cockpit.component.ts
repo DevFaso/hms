@@ -1,3 +1,4 @@
+import { textMatches } from '../../shared/person-search';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { refusalReason } from '../../shared/refusal-reason';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -167,7 +168,7 @@ export class ReceptionCockpitComponent implements OnInit {
             item.providerName,
             item.departmentName,
             item.appointmentReason,
-          ].some((v) => v?.toLocaleLowerCase().includes(term))),
+          ].some((v) => textMatches(v, term))),
     );
   });
 

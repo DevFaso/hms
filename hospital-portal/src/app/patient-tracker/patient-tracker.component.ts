@@ -1,3 +1,4 @@
+import { textMatches } from '../shared/person-search';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { visitNeedsReview, WORK_AGEING } from '../shared/work-ageing';
 import { RoleContextService } from '../core/role-context.service';
@@ -205,7 +206,7 @@ export class PatientTrackerComponent implements OnInit, OnDestroy {
             item.assignedProvider,
             item.roomAssignment,
             item.departmentName,
-          ].some((v) => v?.toLocaleLowerCase().includes(term))),
+          ].some((v) => textMatches(v, term))),
     );
     return this.longestFirst()
       ? items.sort((a, b) => b.currentWaitMinutes - a.currentWaitMinutes)

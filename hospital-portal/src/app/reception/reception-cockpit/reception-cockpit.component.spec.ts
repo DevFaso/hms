@@ -404,6 +404,26 @@ describe('ReceptionCockpitComponent', () => {
     expect(component.filteredQueue()[0].status).toBe('ARRIVED');
   });
 
+  it('QA R104-01: finds a queue row by its department typed without its accents or case', () => {
+    component.queueItems.set([
+      {
+        appointmentId: '1',
+        patientId: 'p1',
+        departmentName: 'Pédiatrie',
+        status: 'ARRIVED',
+      } as any,
+      {
+        appointmentId: '2',
+        patientId: 'p2',
+        departmentName: 'Cardiologie',
+        status: 'ARRIVED',
+      } as any,
+    ]);
+    component.statusFilter.set('ALL');
+    component.searchTerm.set('PEDIATRIE');
+    expect(component.filteredQueue().map((i) => i.appointmentId)).toEqual(['1']);
+  });
+
   it('should show all items when filter is ALL', () => {
     component.queueItems.set([
       { appointmentId: '1', patientId: 'p1', patientName: 'A', status: 'SCHEDULED' } as any,

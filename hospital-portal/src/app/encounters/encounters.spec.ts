@@ -577,6 +577,16 @@ describe('EncountersComponent', () => {
     expect(component.filtered().length).toBe(0);
   });
 
+  it('QA R104-01: finds a department typed without its accents or case', () => {
+    component.encounters.set([
+      mockEncounter({ id: 'ped', departmentName: 'Pédiatrie' }),
+      mockEncounter({ id: 'card', departmentName: 'Cardiologie' }),
+    ]);
+    component.searchTerm = 'PEDIATRIE';
+    component.applyFilter();
+    expect(component.filtered().map((e) => e.id)).toEqual(['ped']);
+  });
+
   it('selectEncounter loads the note history', () => {
     encounterSpy.getNoteHistory.and.returnValue(of([{ id: 'n1' } as never]));
     component.selectEncounter(mockEncounter());

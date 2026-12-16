@@ -1,3 +1,4 @@
+import { textMatches } from '../shared/person-search';
 import { reasonFieldRefusal } from '../shared/reason-dialog/reason-refusal';
 import { FormControlStyleDirective } from '../shared/forms/form-control-style.directive';
 import { BloodGroupStatusComponent } from '../shared/blood-group-status/blood-group-status.component';
@@ -270,7 +271,7 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
         (!this.boardClinician() || p.attendingDoctor === this.boardClinician()) &&
         (!term ||
           [p.patientName, p.mrn, p.roomBed, p.departmentName, p.attendingDoctor].some((value) =>
-            value?.toLocaleLowerCase().includes(term),
+            textMatches(value, term),
           )),
     );
   });
