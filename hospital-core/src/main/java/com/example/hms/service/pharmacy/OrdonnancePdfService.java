@@ -1,5 +1,6 @@
 package com.example.hms.service.pharmacy;
 
+import com.example.hms.service.PatientDose;
 import com.example.hms.enums.PrescriptionStatus;
 import com.example.hms.enums.AuditEventType;
 import com.example.hms.exception.BusinessException;
@@ -292,7 +293,7 @@ public class OrdonnancePdfService {
     private void writeLine(PharmacyPdfWriter pdf, Prescription rx, int n, Locale locale) throws IOException {
         String name = firstNonBlank(rx.getMedicationDisplayName(), rx.getMedicationName());
         pdf.paragraph(PharmacyPdfWriter.BOLD, 12f, n + ". " + Objects.toString(name, "-"));
-        pdf.field("   " + label(locale, "pdf.rxcopy.dosage"), joinNonBlank(" ", rx.getDosage(), rx.getDoseUnit()), 10f);
+        pdf.field("   " + label(locale, "pdf.rxcopy.dosage"), PatientDose.forDocument(rx, joinNonBlank(" ", rx.getDosage(), rx.getDoseUnit())), 10f);
         pdf.field("   " + label(locale, "pdf.rxcopy.route"),
                 com.example.hms.service.emar.MedicationRoutes.label(rx.getRoute(), locale), 10f);
         pdf.field("   " + label(locale, "pdf.rxcopy.frequency"), rx.getFrequency(), 10f);

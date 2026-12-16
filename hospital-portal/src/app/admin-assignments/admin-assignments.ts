@@ -428,7 +428,7 @@ export class AdminAssignmentsComponent implements OnInit {
   }
 
   showActivationCode(row: AssignmentResponse): void {
-    if (this.activationBusy()) return;
+    if (this.activationBusy() || row.active || row.confirmationVerified) return;
     this.activationBusy.set(true);
     this.activationError.set(null);
     this.service.revealActivationCode(row.id).subscribe({

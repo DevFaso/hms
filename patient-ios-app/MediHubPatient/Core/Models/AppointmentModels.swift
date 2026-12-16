@@ -46,6 +46,7 @@ struct AppointmentDTO: Codable, Identifiable, Hashable {
               let appointmentDate, let startTime else { return false }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = PatientDate.zone
         formatter.dateFormat = "yyyy-MM-dd HH:mm"
         formatter.isLenient = false
         guard let start = formatter.date(from: String(appointmentDate.prefix(10)) + " " + String(startTime.prefix(5))) else { return false }

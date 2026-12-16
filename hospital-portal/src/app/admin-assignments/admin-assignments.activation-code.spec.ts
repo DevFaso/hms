@@ -157,6 +157,11 @@ describe('AdminAssignmentsComponent — the activation code, handed over in pers
     expect(service.revealActivationCode).not.toHaveBeenCalled();
   });
 
+  it('hides the code on active assignments without a verification timestamp', () => {
+    const { el } = render(pending({ active: true }));
+    expect(el('activation-code')).toBeNull();
+  });
+
   it('a verified assignment has no activation code section at all', () => {
     const { el } = render(pending({ confirmationVerified: true, active: true }));
     expect(el('activation-code')).toBeNull();

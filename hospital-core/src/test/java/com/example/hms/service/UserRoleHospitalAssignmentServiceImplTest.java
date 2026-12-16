@@ -1829,6 +1829,7 @@ class UserRoleHospitalAssignmentServiceImplTest {
 
     @Test
     void revealActivationCode_showsTheRegistrarTheCodeAndItsExpiry_andAuditsWithoutTheCode() {
+        assignment.setActive(false);
         actAsRegistrar(true);
         LocalDateTime sentAt = LocalDateTime.now().minusHours(1);
         assignment.setConfirmationSentAt(sentAt);
@@ -1852,6 +1853,7 @@ class UserRoleHospitalAssignmentServiceImplTest {
 
     @Test
     void revealActivationCode_isRefusedToAnyoneButTheRegistrar_evenAnAdminWhoMayChangeTheRow() {
+        assignment.setActive(false);
         actAsRegistrar(false);
         assignment.setConfirmationSentAt(LocalDateTime.now());
 
@@ -1863,6 +1865,7 @@ class UserRoleHospitalAssignmentServiceImplTest {
 
     @Test
     void revealActivationCode_answersARowOutsideTheCallersScopeAsAMissingOne() {
+        assignment.setActive(false);
         actAsRegistrar(true);
         // A hospital admin of another hospital: the row is not theirs to change.
         when(accountAccess.assignmentScope())
@@ -1876,6 +1879,7 @@ class UserRoleHospitalAssignmentServiceImplTest {
 
     @Test
     void revealActivationCode_isRefusedOnceTheAssignmentIsVerified() {
+        assignment.setActive(false);
         actAsRegistrar(true);
         assignment.setConfirmationSentAt(LocalDateTime.now());
         assignment.setConfirmationVerifiedAt(LocalDateTime.now());
@@ -1887,6 +1891,7 @@ class UserRoleHospitalAssignmentServiceImplTest {
 
     @Test
     void revealActivationCode_refusesAnExpiredCode_soADeadCodeIsNeverHandedOver() {
+        assignment.setActive(false);
         actAsRegistrar(true);
         assignment.setConfirmationSentAt(LocalDateTime.now().minusHours(49));
 
@@ -2246,6 +2251,7 @@ class UserRoleHospitalAssignmentServiceImplTest {
         patientRole.setName("ROLE_PATIENT");
         patientRole.setCode("ROLE_PATIENT");
         assignment.setRole(patientRole);
+        assignment.setActive(false);
         assignment.setConfirmationSentAt(LocalDateTime.now().minusHours(1));
         com.example.hms.model.Patient patient = new com.example.hms.model.Patient();
         patient.setId(UUID.randomUUID());
@@ -2537,12 +2543,17 @@ class UserRoleHospitalAssignmentServiceImplTest {
         try {
             deskCaller("ROLE_RECEPTIONIST");
             UUID patientId = pendingPatientInvitation();
+            assignment.setActive(true);
+            assertThat(service.patientActivationSmsStatus(patientId, hospital.getId()).orElseThrow().invitationConfirmed()).isTrue();
+            assertThatThrownBy(() -> service.revealPatientActivationCode(patientId, hospital.getId()))
+                .isInstanceOf(BusinessException.class);
+            assignment.setActive(false);
             assignment.setConfirmationVerifiedAt(LocalDateTime.now());
             var status = new com.example.hms.payload.dto.PortalActivationSmsStatusDTO(
                 "ACCEPTED", LocalDateTime.now(), "masked", true, false, true);
             when(receipts.latestActivationSms(assignment.getId(), hospital.getId())).thenReturn(Optional.of(status));
 
-            assertThat(service.patientActivationSmsStatus(patientId, hospital.getId())).contains(status);
+            assertThat(service.patientActivationSmsStatus(patientId, hospital.getId())).contains(status.confirmed());
             verify(smsService, never()).sendTracked(any(), any());
             verify(smsService, never()).send(any(), any());
             assertThatThrownBy(() -> service.revealPatientActivationCode(patientId, hospital.getId()))

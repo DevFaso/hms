@@ -27,9 +27,10 @@ data class AppointmentDto(
     @Json(name = "preCheckinTimestamp") val preCheckinTimestamp: String? = null
 ) : java.io.Serializable {
     val statusEnum: AppointmentStatus get() = AppointmentStatus.fromWire(status)
-    val isUpcoming: Boolean get() = isUpcomingAt(java.time.LocalDateTime.now())
+    val isUpcoming: Boolean get() = isUpcomingAt(java.time.Instant.now())
 
-    fun isUpcomingAt(now: java.time.LocalDateTime): Boolean {
+    fun isUpcomingAt(instant: java.time.Instant): Boolean {
+        val now = java.time.LocalDateTime.ofInstant(instant, com.bitnesttechs.hms.patient.core.time.PatientDates.ZONE)
         upcoming?.let { return it }
         if (status.uppercase() !in setOf("SCHEDULED", "CONFIRMED", "PENDING", "RESCHEDULED")) return false
         return runCatching {

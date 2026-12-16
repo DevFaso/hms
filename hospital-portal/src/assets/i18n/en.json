@@ -17850,6 +17850,7 @@
     "CONFIRMED_ON_RECORD": "Confirmed by the laboratory: {{group}}"
   },
   "PORTAL_ACTIVATION": {
+    "CONFIRMED": "Invitation confirmed",
     "TITLE": "Patient portal access",
     "HELP": "If the activation SMS did not arrive, show the code and give it to the patient in person, or send the activation again.",
     "SHOW": "Show the activation code",

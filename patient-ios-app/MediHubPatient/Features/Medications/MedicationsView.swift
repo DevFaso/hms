@@ -98,8 +98,8 @@ struct MedicationsView: View {
                                     StatusBadge(text: med.statusEnum.localizedLabel,
                                                 color: med.statusEnum.tone.badgeColor)
                                 }
-                                if let dosage = med.dosage, let freq = med.frequency {
-                                    Text("\(dosage) · \(freq)").font(.subheadline).foregroundColor(.secondary)
+                                if let dosage = med.regimen {
+                                    Text(dosage).font(.subheadline).foregroundColor(.secondary)
                                 }
                                 MedicationSafetyText(medication: med)
                                 if let dr = med.prescribedBy {
@@ -156,8 +156,8 @@ struct MedicationsView: View {
                                     StatusBadge(text: rx.statusEnum.localizedLabel,
                                                 color: rx.statusEnum.tone.badgeColor)
                                 }
-                                if let dosage = rx.dosage, let freq = rx.frequency {
-                                    Text("\(dosage) · \(freq)").font(.subheadline).foregroundColor(.secondary)
+                                if let dosage = rx.regimen {
+                                    Text(dosage).font(.subheadline).foregroundColor(.secondary)
                                 }
                                 if let dr = rx.staffFullName, !dr.isEmpty {
                                     Text(String(format: "prescribed_by_with_value".localized, dr))
@@ -313,11 +313,8 @@ struct RefillRequestSheet: View {
             Form {
                 Section("prescription".localized) {
                     HStack { Text("medication".localized).foregroundColor(.secondary); Spacer(); Text(prescription.displayName) }
-                    if let dosage = prescription.dosage {
+                    if let dosage = prescription.regimen {
                         HStack { Text("dosage".localized).foregroundColor(.secondary); Spacer(); Text(dosage) }
-                    }
-                    if let freq = prescription.frequency {
-                        HStack { Text("frequency".localized).foregroundColor(.secondary); Spacer(); Text(freq) }
                     }
                     HStack {
                         Text("status".localized).foregroundColor(.secondary)
@@ -388,13 +385,10 @@ struct MedicationDetailSheet: View {
                 }
 
                 Section("dosage_and_administration".localized) {
-                    if let dosage = medication.dosage {
+                    if let dosage = medication.regimen {
                         detailRow("dosage".localized, dosage)
                     }
                     MedicationSafetyText(medication: medication)
-                    if let freq = medication.frequency {
-                        detailRow("frequency".localized, freq)
-                    }
                     if let route = medication.route {
                         detailRow("route".localized, route)
                     }
@@ -470,14 +464,11 @@ struct PrescriptionDetailSheet: View {
                     PrintedPrescriptionButton(id: id)
                 }
 
-                if prescription.dosage != nil || prescription.frequency != nil
+                if prescription.regimen != nil
                     || prescription.duration != nil || prescription.route != nil {
                     Section("dosage_and_administration".localized) {
-                        if let dosage = prescription.dosage {
+                        if let dosage = prescription.regimen {
                             detailRow("dosage".localized, dosage)
-                        }
-                        if let freq = prescription.frequency {
-                            detailRow("frequency".localized, freq)
                         }
                         if let duration = prescription.duration {
                             detailRow("duration".localized, duration)

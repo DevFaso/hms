@@ -1,3 +1,4 @@
+import { PatientRegimenPipe } from '../../../shared/pipes/patient-regimen.pipe';
 import { LabValuePipe, LabRangePipe } from '../../../shared/pipes/lab-value.pipe';
 import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -57,6 +58,7 @@ function normalizeScopes(csv: string | null | undefined): Set<string> {
   selector: 'app-proxy-data-viewer',
   standalone: true,
   imports: [
+    PatientRegimenPipe,
     LabValuePipe,
     LabRangePipe,
     LabCorrectionBadgeComponent,

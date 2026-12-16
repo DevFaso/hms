@@ -1,3 +1,4 @@
+import { PatientRegimenPipe } from '../../shared/pipes/patient-regimen.pipe';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { PluralPipe } from '../../shared/i18n/plural';
 import { BloodGroupStatusComponent } from '../../shared/blood-group-status/blood-group-status.component';
@@ -35,6 +36,7 @@ export const CONDITION_CARD_ROWS = 5;
   selector: 'app-my-records',
   standalone: true,
   imports: [
+    PatientRegimenPipe,
     DateTimePipe,
     PluralPipe,
     BloodGroupStatusComponent,

@@ -319,3 +319,21 @@ struct RefillRequest: Encodable {
     let preferredPharmacy: String?
     let notes: String?
 }
+
+/// The API supplies the per-unit dose. Keep the written instruction even without a frequency.
+protocol PatientRegimen {
+    var dosage: String? { get }
+    var frequency: String? { get }
+}
+
+extension PatientRegimen {
+    var regimen: String? {
+        let parts = [dosage, frequency].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+}
+
+extension MedicationDTO: PatientRegimen {}
+extension PrescriptionDTO: PatientRegimen {}
+extension MedicationReconciliationDTO: PatientRegimen {}

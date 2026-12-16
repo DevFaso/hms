@@ -3273,7 +3273,7 @@
                 </div>
                 <div class="med-info">
                   <span class="med-name">{{ med.medicationName }}</span>
-                  <span class="med-dosage">{{ med.dosage }} · {{ med.frequency }}</span>
+                  <span class="med-dosage">{{ med | patientRegimen }}</span>
                   @if (med.asNeeded) {
                     <!-- QA D1398: as needed, with its least interval -->
                     <span class="med-dosage" [attr.data-testid]="'dash-med-prn-' + med.id">{{

@@ -1,5 +1,6 @@
 package com.bitnesttechs.hms.patient.features.medications
 
+import com.bitnesttechs.hms.patient.core.models.regimen
 import androidx.annotation.StringRes
 import com.bitnesttechs.hms.patient.core.time.PatientDates
 import androidx.compose.animation.AnimatedVisibility
@@ -160,8 +161,7 @@ fun MedicationsScreen(onBack: () -> Unit = {}, viewModel: MedicationsViewModel =
                                         }
                                     }
                                     MedicationSafetyText(med)
-                                    med.dosage?.let { dosage ->
-                                        val dosageFreq = listOfNotNull(dosage, med.frequency).joinToString(" · ")
+                                    med.regimen?.let { dosageFreq ->
                                         Text(dosageFreq, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     med.prescribedBy?.let {
@@ -247,8 +247,7 @@ fun MedicationsScreen(onBack: () -> Unit = {}, viewModel: MedicationsViewModel =
                                         modifier = Modifier.padding(start = 4.dp),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                rx.dosage?.let { dosage ->
-                                    val dosageFreq = listOfNotNull(dosage, rx.frequency).joinToString(" · ")
+                                rx.regimen?.let { dosageFreq ->
                                     Text(dosageFreq, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 rx.staffFullName?.takeIf { it.isNotBlank() }?.let {
@@ -429,8 +428,7 @@ fun MedicationsScreen(onBack: () -> Unit = {}, viewModel: MedicationsViewModel =
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(rx.displayName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    rx.dosage?.let { d ->
-                        val info = listOfNotNull(d, rx.frequency).joinToString(" · ")
+                    rx.regimen?.let { info ->
                         Text(info, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     HorizontalDivider()
@@ -489,8 +487,7 @@ private fun MedicationDetailDialog(med: MedicationDto, onDismiss: () -> Unit) {
                     style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 MedicationSafetyText(med)
                 med.refillsRemaining?.let { MedDetailRow(stringResource(R.string.refills_remaining), it.toString()) }
-                med.dosage?.let { MedDetailRow(stringResource(R.string.dosage), it) }
-                med.frequency?.let { MedDetailRow(stringResource(R.string.frequency), it) }
+                med.regimen?.let { MedDetailRow(stringResource(R.string.dosage), it) }
                 med.route?.let { MedDetailRow(stringResource(R.string.route), it) }
 
                 if (med.startDate != null || med.endDate != null) {
@@ -535,8 +532,7 @@ private fun PrescriptionDetailDialog(rx: PrescriptionDto, download: suspend (Str
 
                 Text(stringResource(R.string.dosage_and_administration),
                     style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                rx.dosage?.let { MedDetailRow(stringResource(R.string.dosage), it) }
-                rx.frequency?.let { MedDetailRow(stringResource(R.string.frequency), it) }
+                rx.regimen?.let { MedDetailRow(stringResource(R.string.dosage), it) }
                 rx.duration?.let { MedDetailRow(stringResource(R.string.duration), it) }
                 rx.route?.let { MedDetailRow(stringResource(R.string.route), it) }
                 HorizontalDivider()

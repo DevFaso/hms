@@ -2934,6 +2934,9 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         return rows.stream()
             .map(p -> {
                 PrescriptionResponseDTO dto = prescriptionMapper.toResponseDTO(p);
+                if (dto != null) {
+                    dto.setDosage(PatientDose.display(p));
+                }
                 var waiting = ready.get(p.getId());
                 if (dto != null && waiting != null) {
                     dto.setReadyForCollectionAt(waiting.readyAt());

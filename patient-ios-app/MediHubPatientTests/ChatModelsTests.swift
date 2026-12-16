@@ -16,6 +16,23 @@ final class ChatModelsTests: XCTestCase {
         XCTAssertEqual(dto.upcoming, false)
     }
 
+    func testPatientRegimen() throws {
+        let med = try decode(MedicationDTO.self, #"{"dosage":"4 comprimés de 20/120 mg","frequency":"2 fois par jour"}"#)
+        XCTAssertEqual(med.regimen, "4 comprimés de 20/120 mg · 2 fois par jour")
+        let rx = try decode(PrescriptionDTO.self, #"{"dosage":"1 tablet of 500 mg"}"#)
+        XCTAssertEqual(rx.regimen, "1 tablet of 500 mg")
+    }
+
+    func testHospitalMidnightOnAWesternDevice() throws {
+        let original = NSTimeZone.default
+        defer { NSTimeZone.default = original }
+        NSTimeZone.default = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        let booking = try decode(AppointmentDTO.self, #"{"status":"SCHEDULED","appointmentDate":"2026-12-15","startTime":"00:05"}"#)
+        let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-15T00:06:00Z"))
+        XCTAssertFalse(booking.isUpcoming(at: now))
+        XCTAssertTrue(booking.isUpcoming(at: now.addingTimeInterval(-420)))
+    }
+
     func testAppointmentFallbackUsesFutureStatusAndRespectsExplicitFalse() throws {
         let future = try decode(AppointmentDTO.self, #"{"status":"SCHEDULED","appointmentDate":"2099-12-15","startTime":"11:00:00"}"#)
         XCTAssertTrue(future.isUpcoming)

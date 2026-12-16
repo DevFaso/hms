@@ -18,13 +18,21 @@ describe('patient upcoming appointments', () => {
     expect(isUpcomingAppointment({ ...appointment, rawStartTime: '09:00' }, now)).toBeFalse();
   });
   it('compares the hospital clock even when the reader is in another zone', () => {
-    displayTimeZone.set('America/New_York');
-    const appointment = {
-      date: '2026-12-14',
-      rawStartTime: '20:30',
-      status: 'SCHEDULED',
-    } as PortalAppointment;
-    expect(isUpcomingAppointment(appointment, new Date('2026-12-15T01:00:00Z'))).toBeTrue();
-    displayTimeZone.set('Africa/Ouagadougou');
+    const original = displayTimeZone();
+    try {
+      // Pick a hospital on the opposite calendar day from the test device.
+      const now = new Date('2026-12-15T00:05:00Z');
+      const west = now.getDate() === 15;
+      displayTimeZone.set(west ? 'America/New_York' : 'Africa/Ouagadougou');
+      const appointment = {
+        date: west ? '2026-12-14' : '2026-12-15',
+        rawStartTime: west ? '19:06' : '00:06',
+        status: 'SCHEDULED',
+      } as PortalAppointment;
+      expect(isUpcomingAppointment(appointment, now)).toBeTrue();
+      expect(isUpcomingAppointment(appointment, new Date('2026-12-15T00:06:00Z'))).toBeFalse();
+    } finally {
+      displayTimeZone.set(original);
+    }
   });
 });

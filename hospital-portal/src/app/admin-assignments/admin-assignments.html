@@ -179,7 +179,7 @@
                     </button>
                   }
                   <!-- QA r22: an activated account has no activation message to re-send. -->
-                  @if (!row.confirmationVerified) {
+                  @if (!row.confirmationVerified && !row.active) {
                     <button
                       type="button"
                       class="icon-btn credential-action"
@@ -597,7 +597,7 @@
             </p>
           }
           <!-- QA r65 D2764: « Remettez le code en main propre » needs the code to be somewhere. -->
-          @if (!row.confirmationVerified) {
+          @if (!row.confirmationVerified && !row.active) {
             <section class="activation-code" data-testid="activation-code">
               <h3>{{ 'PLATFORM_SETUP.ACTIVATION.TITLE' | translate }}</h3>
               @if (isRegistrar(row)) {
@@ -640,6 +640,8 @@
                 </p>
               }
             </section>
+          } @else {
+            <p role="status">{{ 'PORTAL_ACTIVATION.CONFIRMED' | translate }}</p>
           }
           @if (row.profileChecklist && row.profileChecklist.length > 0) {
             <div class="checklist">
