@@ -1291,8 +1291,31 @@ describe('PrescriptionsComponent — signing', () => {
     });
   });
 
+  it('refreshes a closed withdrawal only in its original hospital', () => {
+    const reload = spyOn(component, 'load');
+    for (const switched of [false, true]) {
+      const pending = new Subject<PrescriptionResponse>();
+      prescriptionService.update.and.returnValue(pending);
+      component.openEdit(rx('original', 'DRAFT'));
+      component.form.status = 'CANCELLED';
+      component.form.withdrawalReason = 'Treatment stopped';
+      component.submitForm();
+      expect(component.saving()).toBeTrue();
+      component.closeModal();
+      if (switched) component.onScopeChange('another-hospital');
+      component.openCreate();
+      reload.calls.reset();
+      pending.next(rx('original', 'CANCELLED'));
+      expect(reload.calls.count()).toBe(switched ? 0 : 1);
+      expect(component.showModal()).toBeTrue();
+      component.closeModal();
+    }
+  });
+
   it('ignores late ordinary edits after closing and reopening, including advisory and error responses', () => {
+    const reload = spyOn(component, 'load');
     for (const outcome of ['success', 'advisory', 'error']) {
+      reload.calls.reset();
       const pending = new Subject<PrescriptionResponse>();
       prescriptionService.update.and.returnValue(pending);
       component.openEdit(rx('old', 'DRAFT'));
@@ -1308,6 +1331,7 @@ describe('PrescriptionsComponent — signing', () => {
           ...rx('old', 'DRAFT'),
           cdsAdvisories: outcome === 'advisory' ? [{} as never] : [],
         });
+      expect(reload.calls.count()).toBe(outcome === 'error' ? 0 : 1);
       expect(component.showModal()).toBeTrue();
       expect(component.saving()).toBeTrue();
       fixture.detectChanges();

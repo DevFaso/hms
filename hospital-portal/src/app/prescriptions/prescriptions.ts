@@ -1202,10 +1202,11 @@ export class PrescriptionsComponent implements OnInit {
     const current = () => scope === this.signingScopeVersion && session === this.formSession;
     this.prescriptionService.update(this.editingId()!, body).subscribe({
       next: () => {
-        if (!current()) return;
+        if (scope !== this.signingScopeVersion) return;
+        this.load();
+        if (session !== this.formSession) return;
         this.saving.set(false);
         this.toast.success(this.translate.instant('PRESCRIPTIONS.TOAST.UPDATED'));
-        this.load();
         this.closeModal();
       },
       error: (err: unknown) => {
@@ -1429,7 +1430,9 @@ export class PrescriptionsComponent implements OnInit {
     const current = () => session === this.formSession && scope === this.signingScopeVersion;
     op.subscribe({
       next: (saved) => {
-        if (!current()) return;
+        if (scope !== this.signingScopeVersion) return;
+        this.load();
+        if (session !== this.formSession) return;
         const advisories = saved?.cdsAdvisories ?? [];
         this.cdsAdvisories.set(advisories);
         this.cdsCriticalBlocked.set(false);
@@ -1439,7 +1442,6 @@ export class PrescriptionsComponent implements OnInit {
           ),
         );
         this.saving.set(false);
-        this.load();
         // Only auto-close when there is nothing for the clinician to
         // see; otherwise the closeModal() reset would erase the
         // warning/info cards we just attached.
