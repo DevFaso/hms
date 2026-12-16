@@ -267,6 +267,14 @@ describe('EncountersComponent', () => {
     expect(component.formEncounterTypes()).not.toContain('INPATIENT');
     component.openEdit(mockEncounter({ encounterType: 'INPATIENT', admissionId: 'adm-1' }));
     expect(component.formEncounterTypes()).toContain('INPATIENT');
+    // A wrong choice can be undone before saving (review of #1686).
+    component.form.encounterType = 'CONSULTATION';
+    expect(component.formEncounterTypes()).toContain('INPATIENT');
+    component.form.encounterType = 'INPATIENT';
+    // A new encounter after it offers no stay again.
+    component.closeModal();
+    component.openCreate();
+    expect(component.formEncounterTypes()).not.toContain('INPATIENT');
   });
 
   it('falls back to the row phone on a reopened encounter chip (QA D912)', () => {

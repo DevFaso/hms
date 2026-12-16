@@ -874,8 +874,10 @@ textarea {
   outline: var(--focus-ring);
   outline-offset: 1px;
 }
-/* The shell's sidebar is dark: its module search takes the amber ring the sidebar uses elsewhere. */
-.nav-search:has(input:focus-visible) {
+/* The shell's sidebar is dark: its module search takes the amber ring the sidebar uses elsewhere.
+   The same selector shape as the rule above, so the same specificity (0,3,1), and later: it wins
+   (review of #1686: `.nav-search:has(input:focus-visible)` was (0,2,1) and lost to the teal ring). */
+.nav-search:has(:is(input:not([type='checkbox'], [type='radio']), select):focus-visible) {
   outline: var(--focus-ring-inverse);
 }
 /* r104 (Low, toast over a dialog): the shell's toasts sit at the bottom of the screen (full width on a

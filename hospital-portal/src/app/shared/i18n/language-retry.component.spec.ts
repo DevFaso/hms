@@ -77,6 +77,19 @@ describe('LanguageRetryComponent (whole language file not downloaded)', () => {
     expect(document.activeElement).toBe(button());
   });
 
+  it('reads in the language chosen after start-up, not the start-up one (review of #1686)', async () => {
+    // On the sign-in page the reader switches to Spanish; then a route is refused.
+    TestBed.inject(TranslateService).use('es');
+    refusedUrl.set('/dashboard');
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const words = es.LOADING_SHELL;
+    expect(screen()!.getAttribute('lang')).toBe('es');
+    expect(screen()!.querySelector('h1')!.textContent!.trim()).toBe(words.LANGUAGE_FAILED_TITLE);
+    expect(button().textContent!.trim()).toBe(words.LANGUAGE_RETRY);
+  });
+
   it('a retry that works opens the refused page and uncovers it', async () => {
     refusedUrl.set('/dashboard?tab=2');
     fixture.detectChanges();

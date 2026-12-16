@@ -2222,6 +2222,15 @@ off develop, drafted until `/code-review` + `/security-review`, never stacked.
   drawer at 1024 px hide « Statut » (red on develop too in the agent container); the `aria-controls`
   allowlist entries (waitlist-panel, appointment-form, medication-catalog); `HospitalScopeResponses.java:96`
   English literal; `dashboard.ts` `acknowledgeAlert` hides the server's reason.
+  (5) OpenAI review of `3423006` (#1686), points 1, 3, 4, 5 and 8, none a regression of the branch:
+  « Mes rendez-vous » and the dashboard judge `cancelledAhead` on the display hospital's day, and a
+  refreshed `upcoming: true` for a booking at a hospital in another zone is not re-read at that
+  hospital's midnight (needs a per-row zone or a server-given classification expiry); a failed
+  midnight refresh is not retried that day (track the last day refreshed with success, retry on
+  focus/reconnect); an e-mail-only activation resend loses its cooldown when the card is reopened
+  (needs a server `resendAvailableAt` whatever the channel); `boot-first-translate-loader.ts`
+  `whenComplete` starts no bounded retry when the direct request fails after the guard began waiting;
+  `morbidity.ts` `atEarliestMonth` keeps the limit of the day the page opened.
 - **SMS session 2026-12-12 residuals (fix/sms-session-2026-12-12), noted, not fixed there.**
   (1) D-SMS-5 sibling: the two native patient apps (`patient-android-app` `AccountRepository.fromLink`,
   and its iOS twin) accept a pasted reset or activation link and take whatever follows `token=` as the

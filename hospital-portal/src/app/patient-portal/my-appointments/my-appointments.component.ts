@@ -260,8 +260,9 @@ export class MyAppointmentsComponent implements OnInit {
       this.spinnerSeq = seq;
       this.loading.set(true);
     }
-    const read = quiet ? this.portal.readMyAppointments() : this.portal.getMyAppointments();
-    read.subscribe({
+    // A failed read reports an error, never an empty list: it shows nothing new and leaves the
+    // e-mail's link for the next list that does arrive (review of #1686).
+    this.portal.readMyAppointments().subscribe({
       next: (appts) => {
         // A successful answer as new as the read the spinner waits for, or newer (the new-day
         // refresh landing first), is the list to show: the spinner goes (Rex on #1686).
