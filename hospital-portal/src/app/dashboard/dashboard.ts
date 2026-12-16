@@ -3142,7 +3142,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
       pending++;
       const appointmentSeq = ++this.appointmentReadSeq;
-      this.portalService.getMyAppointments().subscribe({
+      // A failed read is an error, not an empty list: the bookings shown stay (review of #1686).
+      this.portalService.readMyAppointments().subscribe({
         next: (appts) => {
           // A newer read (the new-day refresh) already shown: its classifications stand.
           this.showAppointmentRead(appointmentSeq, appts);

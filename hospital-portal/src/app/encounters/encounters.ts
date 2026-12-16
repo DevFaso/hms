@@ -432,6 +432,8 @@ export class EncountersComponent implements OnInit {
    * midnight.
    */
   private editingOriginalDate = '';
+  /** The type of the encounter being edited, as it was opened (not the form's live choice). */
+  private editingOriginalType: EncounterType | null = null;
   form: EncounterRequest = this.emptyForm();
   encounterTypes: EncounterType[] = [
     'OUTPATIENT',
@@ -453,7 +455,9 @@ export class EncountersComponent implements OnInit {
    * reached by its link keeps its own type when edited.
    */
   formEncounterTypes(): EncounterType[] {
-    return this.editing() && this.form.encounterType === 'INPATIENT'
+    // On the type the stay was opened with, not the live choice: a stay switched to another type by
+    // mistake can be switched back before saving (review of #1686).
+    return this.editing() && this.editingOriginalType === 'INPATIENT'
       ? this.encounterTypes
       : this.listEncounterTypes;
   }
@@ -670,6 +674,7 @@ export class EncountersComponent implements OnInit {
     this.editing.set(false);
     this.editingId = '';
     this.editingOriginalDate = '';
+    this.editingOriginalType = null;
     this.selectedPatient.set(null);
     this.patientQuery.set('');
     this.departments.set([]);
@@ -699,6 +704,7 @@ export class EncountersComponent implements OnInit {
     this.editing.set(true);
     this.editingId = enc.id;
     this.editingOriginalDate = enc.encounterDate ?? '';
+    this.editingOriginalType = (enc.encounterType as EncounterType | undefined) ?? null;
     this.form = {
       patientId: enc.patientId,
       staffId: enc.staffId,

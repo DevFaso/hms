@@ -19,7 +19,6 @@ describe('MyAppointmentsComponent', () => {
 
   beforeEach(async () => {
     const spy = jasmine.createSpyObj('PatientPortalService', [
-      'getMyAppointments',
       'readMyAppointments',
       'getSchedulingHospitals',
       'getSchedulingDepartments',
@@ -31,7 +30,7 @@ describe('MyAppointmentsComponent', () => {
     queryParams = {};
     spy.getOpenSlots.and.returnValue(of([]));
     spy.getRescheduleSlots.and.returnValue(of([]));
-    spy.getMyAppointments.and.returnValue(of([]));
+    spy.readMyAppointments.and.returnValue(of([]));
     spy.getSchedulingHospitals.and.returnValue(of([]));
     spy.getSchedulingDepartments.and.returnValue(of([]));
     spy.getSchedulingProviders.and.returnValue(of([]));
@@ -423,7 +422,7 @@ describe('MyAppointmentsComponent', () => {
       const iso = (d: Date) =>
         `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
-      portalService.getMyAppointments.and.returnValue(
+      portalService.readMyAppointments.and.returnValue(
         of([
           { ...appt('today', iso(now)), upcoming: true },
           appt('old', iso(yesterday)),
@@ -448,7 +447,7 @@ describe('MyAppointmentsComponent', () => {
           rawEndTime: time,
           status: 'SCHEDULED',
         }) as PortalAppointment;
-      portalService.getMyAppointments.and.returnValue(
+      portalService.readMyAppointments.and.returnValue(
         of([
           at('oct30', '2099-10-30', '09:00'),
           at('oct28-late', '2099-10-28', '14:00'),
@@ -474,7 +473,7 @@ describe('MyAppointmentsComponent', () => {
       }) as PortalAppointment;
 
     it('opens the cancel modal for the appointment in the link', () => {
-      portalService.getMyAppointments.and.returnValue(of([linked()]));
+      portalService.readMyAppointments.and.returnValue(of([linked()]));
       queryParams = { cancel: 'appt-1' };
 
       component.ngOnInit();
@@ -484,7 +483,7 @@ describe('MyAppointmentsComponent', () => {
     });
 
     it('opens the reschedule modal for the appointment in the link', () => {
-      portalService.getMyAppointments.and.returnValue(of([linked()]));
+      portalService.readMyAppointments.and.returnValue(of([linked()]));
       queryParams = { reschedule: 'appt-1' };
 
       component.ngOnInit();
@@ -494,7 +493,7 @@ describe('MyAppointmentsComponent', () => {
     });
 
     it('opens nothing when no deep link is present', () => {
-      portalService.getMyAppointments.and.returnValue(of([linked()]));
+      portalService.readMyAppointments.and.returnValue(of([linked()]));
 
       component.ngOnInit();
 
@@ -505,7 +504,7 @@ describe('MyAppointmentsComponent', () => {
     it('shows the list rather than an error when the link is stale', () => {
       // An id that no longer resolves is expected, not exceptional: the
       // visit may already have been cancelled or rebooked since the email.
-      portalService.getMyAppointments.and.returnValue(of([linked()]));
+      portalService.readMyAppointments.and.returnValue(of([linked()]));
       queryParams = { cancel: 'long-gone' };
 
       component.ngOnInit();
@@ -515,7 +514,6 @@ describe('MyAppointmentsComponent', () => {
     });
 
     it('opens the link once: the new-day refresh does not reopen a dismissed dialog (Rex on #1686)', () => {
-      portalService.getMyAppointments.and.returnValue(of([linked()]));
       portalService.readMyAppointments.and.returnValue(of([linked()]));
       queryParams = { cancel: 'appt-1' };
 
@@ -530,8 +528,10 @@ describe('MyAppointmentsComponent', () => {
 
     it('a failed refresh while the first list is pending does not discard it (Rex on #1686)', () => {
       const first = new Subject<PortalAppointment[]>();
-      portalService.getMyAppointments.and.returnValue(first);
-      portalService.readMyAppointments.and.returnValue(throwError(() => new Error('offline')));
+      portalService.readMyAppointments.and.returnValues(
+        first,
+        throwError(() => new Error('offline')),
+      );
       queryParams = { cancel: 'appt-1' };
 
       component.ngOnInit();
@@ -544,10 +544,25 @@ describe('MyAppointmentsComponent', () => {
       expect(component.cancelTarget()?.id).toBe('appt-1');
     });
 
+    it('a failed first read keeps the emailed link for the next list (OpenAI review on #1686)', () => {
+      portalService.readMyAppointments.and.returnValues(
+        throwError(() => new Error('offline')),
+        of([linked()]),
+      );
+      queryParams = { cancel: 'appt-1' };
+
+      component.ngOnInit();
+      expect(component.loading()).toBeFalse();
+      expect(component.cancelTarget()).toBeNull();
+
+      (component as any).loadAppointments(true);
+      expect(component.cancelTarget()?.id).toBe('appt-1');
+    });
+
     it('will not open a modal for an appointment that cannot be modified', () => {
       // Otherwise an old email offers to cancel a visit the patient already
       // attended, and the backend refuses it on submit.
-      portalService.getMyAppointments.and.returnValue(of([linked({ status: 'COMPLETED' })]));
+      portalService.readMyAppointments.and.returnValue(of([linked({ status: 'COMPLETED' })]));
       queryParams = { cancel: 'appt-1' };
 
       component.ngOnInit();
@@ -584,7 +599,6 @@ describe('MyAppointmentsComponent — cancel and reschedule', () => {
 
   beforeEach(async () => {
     portal = jasmine.createSpyObj<PatientPortalService>('PatientPortalService', [
-      'getMyAppointments',
       'readMyAppointments',
       'cancelAppointment',
       'rescheduleAppointment',
@@ -595,7 +609,7 @@ describe('MyAppointmentsComponent — cancel and reschedule', () => {
       'getOpenSlots',
       'getRescheduleSlots',
     ]);
-    portal.getMyAppointments.and.returnValue(of([]));
+    portal.readMyAppointments.and.returnValue(of([]));
     portal.getOpenSlots.and.returnValue(of([]));
     portal.getRescheduleSlots.and.returnValue(of([]));
 
@@ -617,7 +631,7 @@ describe('MyAppointmentsComponent — cancel and reschedule', () => {
   });
 
   it('QA D542: a cancelled future appointment is listed as cancelled, not past', () => {
-    portal.getMyAppointments.and.returnValue(
+    portal.readMyAppointments.and.returnValue(
       of([appt({ id: 'up-1', status: 'SCHEDULED' }), appt({ id: 'gone-1', status: 'CANCELLED' })]),
     );
     fixture.detectChanges();
@@ -635,7 +649,7 @@ describe('MyAppointmentsComponent — cancel and reschedule', () => {
     displayTimeZone.set('UTC');
     try {
       jasmine.clock().mockDate(new Date('2026-12-16T23:58:00Z'));
-      portal.getMyAppointments.and.returnValue(
+      portal.readMyAppointments.and.returnValue(
         of([
           appt({ id: 'gone-1', date: '2026-12-16', status: 'CANCELLED' }),
           appt({
@@ -665,8 +679,8 @@ describe('MyAppointmentsComponent — cancel and reschedule', () => {
       expect(TestBed.inject(HospitalDayService).refresh()).toBeTrue();
       TestBed.tick();
       fixture.detectChanges();
-      expect(portal.getMyAppointments).toHaveBeenCalledTimes(1);
-      expect(portal.readMyAppointments).toHaveBeenCalledTimes(1);
+      // The first load, then the new-day refresh.
+      expect(portal.readMyAppointments).toHaveBeenCalledTimes(2);
       expect(component.loading()).toBeFalse();
       expect(component.cancelled()).toEqual([]);
       expect(component.upcoming().map((a) => a.id)).toEqual(['ny']);
@@ -683,23 +697,23 @@ describe('MyAppointmentsComponent — cancel and reschedule', () => {
   });
 
   it('a failed new-day refresh keeps the bookings on screen (Rex on #1686)', () => {
-    portal.getMyAppointments.and.returnValue(of([appt({ id: 'kept' })]));
-    portal.readMyAppointments.and.returnValue(throwError(() => new Error('offline')));
+    portal.readMyAppointments.and.returnValue(of([appt({ id: 'kept' })]));
     fixture.detectChanges();
 
+    portal.readMyAppointments.and.returnValue(throwError(() => new Error('offline')));
     (component as any).loadAppointments(true);
 
-    expect(portal.readMyAppointments).toHaveBeenCalledTimes(1);
+    expect(portal.readMyAppointments).toHaveBeenCalledTimes(2);
     expect(component.appointments().map((a) => a.id)).toEqual(['kept']);
     expect(component.loading()).toBeFalse();
   });
 
   it('a new-day refresh that lands first shows its list at once, not behind the spinner (Rex on #1686)', () => {
-    portal.getMyAppointments.and.returnValue(of([appt({ id: 'a-1' })]));
+    portal.readMyAppointments.and.returnValue(of([appt({ id: 'a-1' })]));
     fixture.detectChanges();
 
     const slow = new Subject<PortalAppointment[]>();
-    portal.getMyAppointments.and.returnValue(slow);
+    portal.readMyAppointments.and.returnValue(slow);
     (component as any).loadAppointments();
     expect(component.loading()).toBeTrue();
     portal.readMyAppointments.and.returnValue(of([appt({ id: 'a-1' }), appt({ id: 'a-2' })]));
@@ -714,13 +728,13 @@ describe('MyAppointmentsComponent — cancel and reschedule', () => {
 
   it('a slow new-day refresh does not overwrite a newer list (Rex on #1686)', () => {
     const slow = new Subject<PortalAppointment[]>();
-    portal.getMyAppointments.and.returnValue(of([appt({ id: 'a-1' })]));
-    portal.readMyAppointments.and.returnValue(slow);
+    portal.readMyAppointments.and.returnValue(of([appt({ id: 'a-1' })]));
     fixture.detectChanges();
 
+    portal.readMyAppointments.and.returnValue(slow);
     (component as any).loadAppointments(true);
     // Meanwhile the patient cancels: the list read after it is the newer one.
-    portal.getMyAppointments.and.returnValue(of([appt({ id: 'a-1', status: 'CANCELLED' })]));
+    portal.readMyAppointments.and.returnValue(of([appt({ id: 'a-1', status: 'CANCELLED' })]));
     (component as any).loadAppointments();
     slow.next([appt({ id: 'a-1', status: 'SCHEDULED' })]);
     slow.complete();
@@ -745,7 +759,7 @@ describe('MyAppointmentsComponent — cancel and reschedule', () => {
     });
 
     it('says when it opens instead of offering the button 10 days ahead', () => {
-      portal.getMyAppointments.and.returnValue(of([appt({ id: 'far', date: inDays(10) })]));
+      portal.readMyAppointments.and.returnValue(of([appt({ id: 'far', date: inDays(10) })]));
       fixture.detectChanges();
       component.toggleExpand('far');
       fixture.detectChanges();
@@ -774,8 +788,8 @@ describe('MyAppointmentsComponent — cancel and reschedule', () => {
   it('submitCancel sends the id + reason and reloads on success', () => {
     fixture.detectChanges();
     portal.cancelAppointment.and.returnValue(of({}));
-    portal.getMyAppointments.calls.reset();
-    portal.getMyAppointments.and.returnValue(of([]));
+    portal.readMyAppointments.calls.reset();
+    portal.readMyAppointments.and.returnValue(of([]));
 
     component.openCancel(appt({ id: 'a-9' }));
     component.cancelReason = 'Travel conflict';
@@ -786,7 +800,7 @@ describe('MyAppointmentsComponent — cancel and reschedule', () => {
       reason: 'Travel conflict',
     });
     expect(component.cancelTarget()).toBeNull();
-    expect(portal.getMyAppointments).toHaveBeenCalled();
+    expect(portal.readMyAppointments).toHaveBeenCalled();
   });
 
   it('submitCancel keeps the modal open and shows the error on failure', () => {
@@ -927,8 +941,8 @@ describe('MyAppointmentsComponent — cancel and reschedule', () => {
   it('submitReschedule sends the date and start (no end: QA D1060) and reloads on success', () => {
     fixture.detectChanges();
     portal.rescheduleAppointment.and.returnValue(of({}));
-    portal.getMyAppointments.calls.reset();
-    portal.getMyAppointments.and.returnValue(of([]));
+    portal.readMyAppointments.calls.reset();
+    portal.readMyAppointments.and.returnValue(of([]));
 
     component.openReschedule(appt({ id: 'a-7' }));
     component.rescheduleDate = '2027-03-10';
@@ -943,11 +957,11 @@ describe('MyAppointmentsComponent — cancel and reschedule', () => {
       reason: 'Afternoon works better',
     });
     expect(component.rescheduleTarget()).toBeNull();
-    expect(portal.getMyAppointments).toHaveBeenCalled();
+    expect(portal.readMyAppointments).toHaveBeenCalled();
   });
 
   it('renders cancel and reschedule buttons in an expanded upcoming card', () => {
-    portal.getMyAppointments.and.returnValue(of([appt({ id: 'up-2', status: 'CONFIRMED' })]));
+    portal.readMyAppointments.and.returnValue(of([appt({ id: 'up-2', status: 'CONFIRMED' })]));
     fixture.detectChanges();
     component.toggleExpand('up-2');
     fixture.detectChanges();

@@ -24,7 +24,7 @@ describe('MyAppointmentsComponent — a hospital with nothing to book says so (Q
 
   beforeEach(() => {
     portal = jasmine.createSpyObj<PatientPortalService>('PatientPortalService', [
-      'getMyAppointments',
+      'readMyAppointments',
       'getSchedulingHospitals',
       'getSchedulingDepartments',
       'getSchedulingProviders',
@@ -32,7 +32,7 @@ describe('MyAppointmentsComponent — a hospital with nothing to book says so (Q
       'getOpenSlots',
       'getRescheduleSlots',
     ]);
-    portal.getMyAppointments.and.returnValue(of([]));
+    portal.readMyAppointments.and.returnValue(of([]));
     portal.getSchedulingHospitals.and.returnValue(of(hospitals));
     portal.getSchedulingDepartments.and.returnValue(of([]));
     portal.getSchedulingProviders.and.returnValue(of([]));

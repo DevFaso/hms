@@ -267,13 +267,12 @@ describe('Dashboard navigation & RBAC', () => {
       const appt = (id: string, upcoming: boolean) =>
         ({ id, date: '2026-12-16', rawStartTime: '20:00', status: 'SCHEDULED', upcoming }) as any;
       const service = TestBed.inject(PatientPortalService);
-      spyOn(service, 'getMyAppointments').and.returnValue(
+      const fetch = spyOn(service, 'readMyAppointments').and.returnValue(
         of([appt('here', true), appt('ny', true)]),
       );
-      const fetch = spyOn(service, 'readMyAppointments');
       TestBed.tick();
       expect(patient.upcomingAppointments().map((a: any) => a.id)).toEqual(['here', 'ny']);
-      expect(fetch).not.toHaveBeenCalled();
+      fetch.calls.reset();
 
       // Dec 17 in Ouagadougou, still Dec 16 in New York: the server answers per hospital.
       fetch.and.returnValue(of([appt('here', false), appt('ny', true)]));
@@ -303,11 +302,10 @@ describe('Dashboard navigation & RBAC', () => {
         upcoming: true,
       } as any;
       const service = TestBed.inject(PatientPortalService);
-      spyOn(service, 'getMyAppointments').and.returnValue(of([booked]));
-      const fetch = spyOn(service, 'readMyAppointments').and.returnValue(
-        throwError(() => new Error('offline')),
-      );
+      const fetch = spyOn(service, 'readMyAppointments').and.returnValue(of([booked]));
       TestBed.tick();
+      fetch.calls.reset();
+      fetch.and.returnValue(throwError(() => new Error('offline')));
 
       jasmine.clock().mockDate(new Date('2026-12-17T00:15:00Z'));
       expect(TestBed.inject(HospitalDayService).refresh()).toBeTrue();
@@ -330,16 +328,14 @@ describe('Dashboard navigation & RBAC', () => {
       const appt = (id: string, upcoming: boolean) =>
         ({ id, date: '2026-12-16', rawStartTime: '20:00', status: 'SCHEDULED', upcoming }) as any;
       const service = TestBed.inject(PatientPortalService);
-      spyOn(service, 'getMyAppointments').and.returnValue(of([]));
+      const read = spyOn(service, 'readMyAppointments').and.returnValue(of([]));
       TestBed.tick();
 
       // The Refresh button's load, slow to answer, then the hospital's new day.
       const slow = new Subject<any[]>();
-      (service.getMyAppointments as jasmine.Spy).and.returnValue(slow);
+      read.and.returnValue(slow);
       (patient as any).loadDashboardData();
-      spyOn(service, 'readMyAppointments').and.returnValue(
-        of([appt('here', false), appt('ny', true)]),
-      );
+      read.and.returnValue(of([appt('here', false), appt('ny', true)]));
       jasmine.clock().mockDate(new Date('2026-12-17T00:15:00Z'));
       expect(TestBed.inject(HospitalDayService).refresh()).toBeTrue();
       TestBed.tick();
@@ -362,13 +358,13 @@ describe('Dashboard navigation & RBAC', () => {
       displayTimeZone.set('Africa/Ouagadougou');
       jasmine.clock().mockDate(new Date('2026-12-16T23:58:00Z'));
       const service = TestBed.inject(PatientPortalService);
-      spyOn(service, 'getMyAppointments').and.returnValue(of([]));
+      const read = spyOn(service, 'readMyAppointments').and.returnValue(of([]));
       TestBed.tick();
 
       const pending = new Subject<any[]>();
-      (service.getMyAppointments as jasmine.Spy).and.returnValue(pending);
+      read.and.returnValue(pending);
       (patient as any).loadDashboardData();
-      spyOn(service, 'readMyAppointments').and.returnValue(throwError(() => new Error('offline')));
+      read.and.returnValue(throwError(() => new Error('offline')));
       jasmine.clock().mockDate(new Date('2026-12-17T00:15:00Z'));
       expect(TestBed.inject(HospitalDayService).refresh()).toBeTrue();
       TestBed.tick();

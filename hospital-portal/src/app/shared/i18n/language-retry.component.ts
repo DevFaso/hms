@@ -2,15 +2,16 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  computed,
   effect,
   inject,
   signal,
   viewChild,
 } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
-import { filter } from 'rxjs';
+import { filter, map } from 'rxjs';
 
 import { DEFAULT_LANG, isSupportedLang, type SupportedLang } from './app-locale';
 import { BootFirstTranslateLoader } from './boot-first-translate-loader';
@@ -75,12 +76,12 @@ export function retryLang(lang: string | null | undefined): SupportedLang {
         class="language-retry"
         role="alert"
         aria-labelledby="language-retry-title"
-        [attr.lang]="lang"
+        [attr.lang]="lang()"
         data-testid="language-retry"
       >
         <strong class="brand">e-Keneya</strong>
-        <h1 id="language-retry-title">{{ labels['LOADING_SHELL.LANGUAGE_FAILED_TITLE'] }}</h1>
-        <p>{{ labels['LOADING_SHELL.LANGUAGE_FAILED_MESSAGE'] }}</p>
+        <h1 id="language-retry-title">{{ labels()['LOADING_SHELL.LANGUAGE_FAILED_TITLE'] }}</h1>
+        <p>{{ labels()['LOADING_SHELL.LANGUAGE_FAILED_MESSAGE'] }}</p>
         <button
           #retryButton
           type="button"
@@ -88,7 +89,9 @@ export function retryLang(lang: string | null | undefined): SupportedLang {
           (click)="retry()"
           data-testid="language-retry-button"
         >
-          {{ labels[busy() ? 'LOADING_SHELL.LANGUAGE_RETRYING' : 'LOADING_SHELL.LANGUAGE_RETRY'] }}
+          {{
+            labels()[busy() ? 'LOADING_SHELL.LANGUAGE_RETRYING' : 'LOADING_SHELL.LANGUAGE_RETRY']
+          }}
         </button>
       </section>
     }
@@ -149,9 +152,24 @@ export class LanguageRetryComponent {
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly retryButton = viewChild<ElementRef<HTMLButtonElement>>('retryButton');
   readonly busy = signal(false);
-  /** The language start-up asked for (set by its first `use`, even when its files failed). */
-  readonly lang = retryLang(inject(TranslateService).getCurrentLang());
-  readonly labels = RETRY_LABELS[this.lang];
+  private readonly translate = inject(TranslateService);
+  /**
+   * The language the reader asked for last (set by each `use`, even when its files failed), read
+   * when the screen shows, not once at start-up: a reader who switched to Spanish on the sign-in
+   * page and then meets a refused route gets Spanish (review of #1686).
+   */
+  private readonly requestedLang = toSignal(
+    this.translate.onLangChange.pipe(map((event) => event.lang)),
+    { initialValue: this.translate.getCurrentLang() },
+  );
+  readonly lang = computed(() => {
+    // Re-read when a refusal is published, and on each language change; `getCurrentLang` holds the
+    // requested language even when its files failed, which `onLangChange` does not report.
+    this.loader.refusedUrl();
+    this.requestedLang();
+    return retryLang(this.translate.getCurrentLang());
+  });
+  readonly labels = computed(() => RETRY_LABELS[this.lang()]);
 
   constructor() {
     // A page that did open (the browser's Back to /login, a later link) is what the reader
