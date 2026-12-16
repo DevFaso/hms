@@ -4365,3 +4365,280 @@ test.describe('r94 laboratory list display paging', () => {
     });
   }
 });
+
+/* ── QA r104 (R104-02/-03/-04, inbox): the admin and clinical list pages, seeded ─────────── */
+
+/**
+ * QA R104-02/-03/-04: at 390 px the mortality register, the on-call rota and the audit search
+ * spilled or clipped their filters and tables, and the inbox clipped its tabs. The routed sweep
+ * above opens them empty; here each is seeded with rows long enough to need the room, and
+ * measured at the phone and desktop widths.
+ */
+const R104_LONG = 'Insuffisance respiratoire aiguë sur pneumopathie bilatérale hypoxémiante';
+
+function r104Death(n: number) {
+  return {
+    id: `00000000-0000-0000-0000-0000000d0${String(n).padStart(3, '0')}`,
+    patientId: TEST_ID,
+    patientName: `Patient Démo ${n}`,
+    patientMrn: `MRN-2026-000${n}`,
+    patientDateOfBirth: '1960-01-01',
+    diedAt: '2026-12-10T08:30:00',
+    placeOfDeath: 'INPATIENT',
+    mannerOfDeath: 'NATURAL',
+    immediateCause: R104_LONG,
+    immediateCauseCode: 'J96.0',
+    underlyingCause: R104_LONG,
+    underlyingCauseCode: 'J18.9',
+    contributingCauses: null,
+    maternalDeath: false,
+    maternalDeathTiming: null,
+    whoMaternalDeath: false,
+    perinatalDeath: false,
+    perinatalType: null,
+    autopsyRequested: false,
+    certifiedByName: 'Dr Démo Certificateur',
+    recordedByName: 'Dr Démo Certificateur',
+    recordedAt: '2026-12-10T09:00:00',
+    status: 'ACTIVE',
+  };
+}
+
+const R104_PAGES: {
+  name: string;
+  role: string;
+  path: string;
+  seed: (page: Page) => Promise<void>;
+  ready: string;
+}[] = [
+  {
+    name: 'mortality register (R104-02)',
+    role: 'ROLE_DOCTOR',
+    path: '/mortality',
+    ready: 'table',
+    seed: async (page) => {
+      const deaths = [1, 2, 3, 4, 5, 6].map(r104Death);
+      await page.route('**/api/mortality/register**', (r) =>
+        r.fulfill({
+          json: {
+            from: '2026-11-16',
+            to: '2026-12-16',
+            totalDeaths: deaths.length,
+            deathsAfterLiveBirth: deaths.length,
+            maternalDeaths: 0,
+            lateMaternalDeaths: 0,
+            perinatalDeaths: 0,
+            perinatalEligibilityUnknown: 0,
+            perinatalBelowGestation: 0,
+            stillbirths: 0,
+            earlyNeonatalDeaths: 0,
+            lateNeonatalDeaths: 0,
+            deaths,
+            enteredInError: [],
+            disputedDeaths: 0,
+          },
+        }),
+      );
+      await page.route('**/api/mortality/disputes**', (r) => r.fulfill({ json: [] }));
+    },
+  },
+  {
+    name: 'on-call rota (R104-03)',
+    role: 'ROLE_DOCTOR',
+    path: '/on-call',
+    ready: 'table',
+    seed: async (page) => {
+      const rows = [1, 2, 3, 4, 5, 6].map((n) => ({
+        id: `00000000-0000-0000-0000-0000000c0${String(n).padStart(3, '0')}`,
+        staffId: TEST_ID,
+        staffName: `Dr Démo Garde Numéro ${n}`,
+        departmentId: TEST_ID,
+        departmentName: 'Service de gynécologie-obstétrique et néonatologie',
+        startTime: '2026-12-16T18:00:00',
+        endTime: '2026-12-17T08:00:00',
+        notes: 'Garde de nuit, astreinte joignable par le standard central',
+        currentlyOnCall: n === 1,
+      }));
+      await page.route(/\/api\/on-call(?:\?.*)?$/, (r) => r.fulfill({ json: rows }));
+    },
+  },
+  {
+    name: 'audit search (R104-04)',
+    role: 'ROLE_SUPER_ADMIN',
+    path: '/super-admin/audit-search',
+    ready: 'table',
+    seed: async (page) => {
+      const content = [1, 2, 3, 4, 5, 6].map((n) => ({
+        id: `00000000-0000-0000-0000-0000000e0${String(n).padStart(3, '0')}`,
+        userName: `utilisateur.demonstration.${n}@example.invalid`,
+        hospitalName: 'Centre Hospitalier Universitaire de Démonstration',
+        roleName: 'ROLE_HOSPITAL_ADMIN',
+        eventType: 'DATA_UPDATE',
+        eventDescription: `${R104_LONG} — mise à jour ${n}`,
+        details: null,
+        eventTimestamp: '2026-12-16T10:00:00',
+        ipAddress: '192.0.2.10',
+        status: 'SUCCESS',
+        resourceId: TEST_ID,
+        resourceName: 'Dossier de démonstration',
+        entityType: 'PATIENT',
+        actorType: 'USER',
+        actorLabel: null,
+        impersonatorUserId: null,
+        impersonatorUsername: null,
+      }));
+      // The page's own lists (the catch-all answers an object where they expect an array).
+      await page.route('**/api/hospitals/directory**', (r) => r.fulfill({ json: [] }));
+      await page.route('**/api/**/regions**', (r) => r.fulfill({ json: [] }));
+      await page.route(/\/api\/super-admin\/audit-search\/saved(?:\?.*)?$/, (r) =>
+        r.fulfill({ json: [] }),
+      );
+      await page.route(/\/api\/super-admin\/audit-search(?:\?.*)?$/, (r) =>
+        r.fulfill({
+          json: { content, pageNumber: 0, pageSize: 25, totalElements: 6, totalPages: 1 },
+        }),
+      );
+    },
+  },
+  {
+    name: 'in-basket (inbox)',
+    role: 'ROLE_DOCTOR',
+    path: '/in-basket',
+    ready: 'h1',
+    seed: async (page) => {
+      const content = [1, 2, 3, 4].map((n) => ({
+        id: `00000000-0000-0000-0000-0000000b0${String(n).padStart(3, '0')}`,
+        itemType: 'RESULT',
+        priority: 'NORMAL',
+        status: 'UNREAD',
+        title: `Résultat de numération formule sanguine disponible ${n}`,
+        body: R104_LONG,
+        referenceId: TEST_ID,
+        referenceType: 'LAB_RESULT',
+        encounterId: TEST_ID,
+        patientId: TEST_ID,
+        patientName: `Patient Démo ${n}`,
+        orderingProviderName: 'Dr Démo Prescripteur',
+        createdAt: '2026-12-16T09:00:00',
+        readAt: null,
+        acknowledgedAt: null,
+      }));
+      await page.route(/\/api\/in-basket(?:\?.*)?$/, (r) =>
+        r.fulfill({ json: { content, totalElements: 4, totalPages: 1, number: 0, size: 20 } }),
+      );
+      await page.route('**/api/in-basket/summary**', (r) =>
+        r.fulfill({
+          json: {
+            totalUnread: 4,
+            resultUnread: 4,
+            orderUnread: 0,
+            messageUnread: 0,
+            taskUnread: 0,
+          },
+        }),
+      );
+    },
+  },
+  // The sweep of the other admin lists (R104-02/-03/-04 class): seeded, as the routed pass sees them empty.
+  {
+    name: 'staff list (admin sweep)',
+    role: 'ROLE_HOSPITAL_ADMIN',
+    path: '/staff',
+    ready: 'h1',
+    seed: async (page) => {
+      const rows = [1, 2, 3, 4, 5].map((n) => ({
+        id: `00000000-0000-0000-0000-0000000f0${String(n).padStart(3, '0')}`,
+        userId: TEST_ID,
+        username: `personnel.demonstration.${n}`,
+        name: `Personnel Démo Numéro ${n}`,
+        email: `personnel.demonstration.${n}@example.invalid`,
+        phoneNumber: '+22670000000',
+        hospitalId: TEST_ID,
+        hospitalName: 'Centre Hospitalier Universitaire de Démonstration',
+        departmentId: TEST_ID,
+        departmentName: 'Service de gynécologie-obstétrique et néonatologie',
+        roleName: 'ROLE_NURSE',
+        jobTitle: 'NURSE',
+        active: true,
+      }));
+      await page.route(/\/api\/staff(?:\?.*)?$/, (r) => r.fulfill({ json: rows }));
+    },
+  },
+  {
+    name: 'user list (admin sweep)',
+    role: 'ROLE_HOSPITAL_ADMIN',
+    path: '/users',
+    ready: 'h1',
+    seed: async (page) => {
+      const content = [1, 2, 3, 4, 5].map((n) => ({
+        id: `00000000-0000-0000-0000-0000000a2${String(n).padStart(3, '0')}`,
+        username: `utilisateur.demonstration.${n}`,
+        firstName: 'Utilisateur',
+        lastName: `Démo Numéro ${n}`,
+        email: `utilisateur.demonstration.${n}@example.invalid`,
+        phoneNumber: '+22670000000',
+        roles: ['ROLE_NURSE', 'ROLE_HOSPITAL_ADMIN'],
+        roleName: 'ROLE_NURSE',
+        hospitalName: 'Centre Hospitalier Universitaire de Démonstration',
+        active: true,
+        createdAt: '2026-12-01T09:00:00',
+      }));
+      await page.route(/\/api\/users(?:\?.*)?$/, (r) =>
+        r.fulfill({ json: { content, totalElements: 5, totalPages: 1, number: 0, size: 20 } }),
+      );
+    },
+  },
+  {
+    name: 'nurse station inbox tab',
+    role: 'ROLE_NURSE',
+    path: '/nurse-station',
+    ready: 'h1',
+    seed: async () => undefined,
+  },
+];
+
+test.describe('QA r104: list pages at a phone width and on a desktop', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const screen of R104_PAGES) {
+    for (const width of [390, 1440]) {
+      test(`${screen.name} at ${width}`, async ({ page }, info) => {
+        await page.setViewportSize({ width, height: 1000 });
+        await signInAs(page, screen.role, info.project.use.baseURL as string);
+        await installLocalIconFonts(page);
+        await screen.seed(page);
+        await page.goto(screen.path, { waitUntil: 'domcontentloaded' });
+        await expect(page.locator(`${screen.ready}:visible`).first()).toBeVisible();
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        if (process.env['R104_SHOTS']) {
+          await page.screenshot({ path: info.outputPath(`${width}.png`), fullPage: true });
+        }
+        const found = await auditLayout(page);
+        expect(found, JSON.stringify(found, null, 2)).toEqual([]);
+        // QA r104: at a phone width every tab is in sight, none behind its strip's edge.
+        const cutTabs = await page.evaluate(() =>
+          [...document.querySelectorAll<HTMLElement>('[role="tablist"]')]
+            .filter((list) => list.offsetParent !== null)
+            .flatMap((list) => {
+              // The visible edge: the strip's own, its clipping ancestors' and the window's.
+              let edge = Math.min(list.getBoundingClientRect().right, window.innerWidth);
+              for (let el = list.parentElement; el; el = el.parentElement) {
+                if (getComputedStyle(el).overflowX !== 'visible') {
+                  edge = Math.min(edge, el.getBoundingClientRect().right);
+                }
+              }
+              return [...list.querySelectorAll<HTMLElement>('[role="tab"]')]
+                .filter(
+                  (tab) =>
+                    // Past the strip's visible edge (QA r104: a strip that scrolls with no cue
+                    // read as a cut tab), or squeezed narrower than its own label.
+                    tab.getBoundingClientRect().right > edge + 1 ||
+                    tab.scrollWidth > tab.clientWidth + 1,
+                )
+                .map((tab) => tab.textContent?.trim() ?? '');
+            }),
+        );
+        expect(cutTabs, 'tabs past the visible edge of their strip').toEqual([]);
+      });
+    }
+  }
+});

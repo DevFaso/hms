@@ -1358,6 +1358,26 @@ div.data-table {
   }
 }
 
+// QA r104 (the inbox tab, the audit search's source tabs): at a phone width a row of tabs wider
+// than its card scrolled sideways (QA D4085, styles.scss), which read as a tab cut at the card's
+// edge: « Toutes les sources » ended at « Toutes les sourc ». On a phone every tab bar wraps
+// instead, each tab whole, so none is out of sight; above 768 px the bar still scrolls with its cue.
+@media (max-width: 768px) {
+  :is(
+    [role='tablist']:not([aria-orientation='vertical']),
+    .tabs,
+    .tab-bar,
+    .tab-nav,
+    .tab-strip,
+    .section-tabs,
+    .rec-tabs
+  ) {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    animation: none;
+  }
+}
+
 // Follow-up to #1681 (R103-05), for every page: at phone and tablet width the row stacks. The
 // row's flex-end alignment, meant to line the fields up on their baseline side by side, put each
 // stacked field at its own right edge (a date field narrower than a select sat further right).

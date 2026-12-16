@@ -101,6 +101,12 @@
     padding: 0.55rem 0.75rem;
     text-align: left;
     border-bottom: 1px solid var(--color-border, #e5e7eb);
+    /* QA R104-03: names and notes wrap in their column; a long department pushed the End and
+       Notes columns out of the card even on a desktop. The times keep to one line. */
+    white-space: normal;
+  }
+
+  td.time-cell {
     white-space: nowrap;
   }
 
