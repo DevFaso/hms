@@ -165,7 +165,7 @@
     "evidence": [".server-filters select,\n.server-filters input"],
     "control": "input"
   },
-  "src/app/billing/billing.html::input::70c470832ba6f112f9e3::0": {
+  "src/app/billing/billing.html::input::bd572444cde89541bab1::0": {
     "reason": "Existing module-specific control styling supplies padding via .server-filters select,\n.server-filters input. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".server-filters select,\n.server-filters input"],
     "control": "input"
@@ -305,7 +305,7 @@
     "evidence": [".range-picker input[data-date-field]"],
     "control": "input"
   },
-  "src/app/discharge/discharge.html::input::575acc876bc11cde9e9f::0": {
+  "src/app/discharge/discharge.html::input::434e614156daaa044b87::0": {
     "reason": "Existing module-specific control styling supplies padding via .range-picker input[data-date-field]. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".range-picker input[data-date-field]"],
     "control": "input"
@@ -459,7 +459,7 @@
     "evidence": [".date-filters input[data-date-field]"],
     "control": "imaging-date-from"
   },
-  "src/app/imaging/imaging.html::input::86fb2e8c612e75db1871::0": {
+  "src/app/imaging/imaging.html::input::26fd2a15c3fbf7e85f4e::0": {
     "reason": "Existing module-specific control styling supplies padding via .date-filters input[data-date-field]. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".date-filters input[data-date-field]"],
     "control": "imaging-date-to"
@@ -703,7 +703,7 @@
     "evidence": [".range-picker input[data-date-field]"],
     "control": "input"
   },
-  "src/app/medication-history/medication-history.html::input::eadc0e4955ee54ff7bc8::0": {
+  "src/app/medication-history/medication-history.html::input::f8fe1b681b289f3906e8::0": {
     "reason": "Existing module-specific control styling supplies padding via .range-picker input[data-date-field]. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".range-picker input[data-date-field]"],
     "control": "input"
@@ -979,7 +979,7 @@
     "evidence": [".filter-bar input"],
     "control": "oncall-from"
   },
-  "src/app/on-call/on-call.html::input::6bf37d2478811e476b95::0": {
+  "src/app/on-call/on-call.html::input::e792f23a26e073626042::0": {
     "reason": "Existing module-specific control styling supplies padding via .filter-bar input. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".filter-bar input"],
     "control": "oncall-to"
@@ -1814,7 +1814,7 @@
     "evidence": [".filter-bar input,\n.filter-bar select,\n.generate-controls input"],
     "control": "gen-from"
   },
-  "src/app/slot-admin/slot-admin.html::input::6af4893e16cae8181e7a::0": {
+  "src/app/slot-admin/slot-admin.html::input::05798cda0fb16398745d::0": {
     "reason": "Existing module-specific control styling supplies padding via .filter-bar input,\n.filter-bar select,\n.generate-controls input. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".filter-bar input,\n.filter-bar select,\n.generate-controls input"],
     "control": "gen-to"
@@ -1834,7 +1834,7 @@
     "evidence": [".filter-bar input,\n.filter-bar select,\n.generate-controls input"],
     "control": "slot-from"
   },
-  "src/app/slot-admin/slot-admin.html::input::9b94f098237ad65ba3c3::0": {
+  "src/app/slot-admin/slot-admin.html::input::b9784d1f0404afe34f14::0": {
     "reason": "Existing module-specific control styling supplies padding via .filter-bar input,\n.filter-bar select,\n.generate-controls input. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".filter-bar input,\n.filter-bar select,\n.generate-controls input"],
     "control": "slot-to"
@@ -1894,7 +1894,7 @@
     "evidence": [".form-card input,\n.form-card select,\n.form-card textarea"],
     "control": "tpl-effective-from"
   },
-  "src/app/slot-admin/slot-admin.html::input::639cb63c07f698908278::0": {
+  "src/app/slot-admin/slot-admin.html::input::781b414a6f7ac0612ce4::0": {
     "reason": "Existing module-specific control styling supplies padding via .form-card input,\n.form-card select,\n.form-card textarea. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [".form-card input,\n.form-card select,\n.form-card textarea"],
     "control": "tpl-effective-to"
