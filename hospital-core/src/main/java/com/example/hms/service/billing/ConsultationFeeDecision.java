@@ -6,9 +6,11 @@ import com.example.hms.enums.AuditStatus;
 import com.example.hms.enums.EncounterStatus;
 import com.example.hms.enums.InvoiceStatus;
 import com.example.hms.enums.PriceListCategory;
+import com.example.hms.enums.PriceListLinkType;
 import com.example.hms.model.Admission;
 import com.example.hms.model.BillingInvoice;
 import com.example.hms.model.Encounter;
+import com.example.hms.model.Treatment;
 import com.example.hms.payload.dto.AuditEventRequestDTO;
 import com.example.hms.repository.AdmissionRepository;
 import com.example.hms.repository.BillingInvoiceRepository;
@@ -23,6 +25,7 @@ import java.util.EnumSet;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 
 /**
  * QA R97-31 (owner decision 2026-12-12, provisional): one consultation fee per episode, and ONE place that decides
@@ -80,6 +83,22 @@ public class ConsultationFeeDecision {
     private final AuditEventLogService auditEventLogService;
     /** The services recorded on a visit of the episode; setter-injected, null in a hand-built unit test. */
     private com.example.hms.repository.EncounterTreatmentRepository encounterTreatmentRepository;
+
+    /** The hospital's price list, for the category of a line priced from it; null in a hand-built unit test. */
+    private com.example.hms.repository.PriceListItemRepository priceListItemRepository;
+
+    /** Which price-list item prices a recorded service not billed yet; null in a hand-built unit test. */
+    private TariffResolver tariffResolver;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setTariffResolver(TariffResolver tariffResolver) {
+        this.tariffResolver = tariffResolver;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setPriceListItemRepository(com.example.hms.repository.PriceListItemRepository repository) {
+        this.priceListItemRepository = repository;
+    }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setEncounterTreatmentRepository(com.example.hms.repository.EncounterTreatmentRepository repository) {
@@ -183,7 +202,8 @@ public class ConsultationFeeDecision {
                 || !isVisitOfThePatient(other, visit.getPatient().getId())) {
                 continue;
             }
-            if (carriesAConsultationFee(other.getId()) || consultationRecordedNotYetBilled(other.getId())) {
+            if (carriesAConsultationFee(other.getId(), visit.getHospital().getId())
+                || consultationRecordedNotYetBilled(other, visit.getHospital().getId())) {
                 auditNotRepeatedOnTheEpisode(visit, episodeId, other.getId());
                 return true;
             }
@@ -191,20 +211,38 @@ public class ConsultationFeeDecision {
         return false;
     }
 
-    /** A consultation service recorded on a visit that has no live visit invoice yet: its checkout will bill it. */
-    private boolean consultationRecordedNotYetBilled(UUID visitId) {
+    /**
+     * A consultation service recorded on a visit that has no live visit invoice yet: its checkout will bill it.
+     * Classified as the checkout will post it ({@link BillingLineCategory}): its tariff item's category when the
+     * hospital's price list prices it on the visit's day, else the words of its name.
+     */
+    private boolean consultationRecordedNotYetBilled(Encounter other, UUID hospitalId) {
         if (encounterTreatmentRepository == null) {
             return false;
         }
-        boolean invoiced = invoiceRepository.findByEncounter_IdAndStatusNot(visitId, InvoiceStatus.CANCELLED)
+        boolean invoiced = invoiceRepository.findByEncounter_IdAndStatusNot(other.getId(), InvoiceStatus.CANCELLED)
             .stream().anyMatch(invoice -> !invoice.isBesideTheVisitInvoice());
         if (invoiced) {
             return false;
         }
-        return encounterTreatmentRepository.findByEncounter_Id(visitId).stream()
-            .map(com.example.hms.model.EncounterTreatment::getTreatment)
-            .anyMatch(treatment -> treatment != null && treatment.getName() != null
-                && ConsultationChargeSource.serviceCategoryOf(treatment) == PriceListCategory.CONSULTATION);
+        Function<UUID, PriceListCategory> itemCategory = itemCategoryAt(hospitalId);
+        java.time.LocalDate day = tariffResolver == null ? null
+            : tariffResolver.businessDayOf(other.getCheckoutTimestamp());
+        for (com.example.hms.model.EncounterTreatment given : encounterTreatmentRepository.findByEncounter_Id(
+                other.getId())) {
+            Treatment service = given.getTreatment();
+            if (service == null || service.getName() == null) {
+                continue;
+            }
+            PriceListCategory tariffed = tariffResolver == null || service.getId() == null ? null
+                : tariffResolver.peek(hospitalId, PriceListLinkType.TREATMENT, service.getId().toString(), day)
+                    .map(tariff -> itemCategory.apply(tariff.itemId()))
+                    .orElse(null);
+            if (BillingLineCategory.ofRecordedService(service, tariffed) == PriceListCategory.CONSULTATION) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** QA D2701: whether the stay is of a kind that does not begin with a consultation, at this hospital. */
@@ -256,7 +294,7 @@ public class ConsultationFeeDecision {
             }
         }
         for (Encounter origin : origins.values()) {
-            if (isOriginOf(origin, stay) && carriesAConsultationFee(origin.getId())) {
+            if (isOriginOf(origin, stay) && carriesAConsultationFee(origin.getId(), hospitalId)) {
                 return Optional.of(origin.getId());
             }
         }
@@ -282,9 +320,12 @@ public class ConsultationFeeDecision {
 
     /**
      * A visit invoice that is not cancelled (the check-in copay alone is not one) with a consultation line still on
-     * it. A cancelled invoice, or a line the cashier removed, is no fee: the stay then bills its own.
+     * it ({@link BillingLineCategory}: a line priced from a CONSULTATION item of the hospital's price list is one,
+     * whatever it was posted as). A cancelled invoice, or a line the cashier removed, is no fee: the stay then bills
+     * its own.
      */
-    private boolean carriesAConsultationFee(UUID visitId) {
+    private boolean carriesAConsultationFee(UUID visitId, UUID hospitalId) {
+        Function<UUID, PriceListCategory> itemCategory = itemCategoryAt(hospitalId);
         for (BillingInvoice invoice : invoiceRepository.findByEncounter_IdAndStatusNot(visitId,
                 InvoiceStatus.CANCELLED)) {
             if (invoice.isCheckInCopay() || invoice.getStatus() == InvoiceStatus.CANCELLED
@@ -292,11 +333,22 @@ public class ConsultationFeeDecision {
                 continue;
             }
             if (invoice.getInvoiceItems().stream()
-                    .anyMatch(line -> line.getCoverageCategory() == PriceListCategory.CONSULTATION)) {
+                    .anyMatch(line -> BillingLineCategory.isConsultation(line, itemCategory))) {
                 return true;
             }
         }
         return false;
+    }
+
+    /** The category of a price-list item of this hospital; null for an unknown item or another hospital's. */
+    private Function<UUID, PriceListCategory> itemCategoryAt(UUID hospitalId) {
+        if (priceListItemRepository == null || hospitalId == null) {
+            return id -> null;
+        }
+        return id -> priceListItemRepository.findById(id)
+            .filter(item -> hospitalId.equals(item.getHospitalId()))
+            .map(com.example.hms.model.PriceListItem::getCategory)
+            .orElse(null);
     }
 
     /** The visit of an episode whose fee another visit of it carries: ids only, from the visit itself. */

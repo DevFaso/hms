@@ -53,6 +53,8 @@ class ConsultationFeeDecisionTest {
     private final EncounterTreatmentRepository treatments = mock(EncounterTreatmentRepository.class);
     private final AdmissionRepository admissions = mock(AdmissionRepository.class);
     private final AuditEventLogService audit = mock(AuditEventLogService.class);
+    private final com.example.hms.repository.PriceListItemRepository priceListItems =
+        mock(com.example.hms.repository.PriceListItemRepository.class);
     private final ConsultationFeeDecision decision = new ConsultationFeeDecision(admissions, encounters, invoices,
         null, new EmergencyEpisodeConsultation(encounters, invoices), audit);
 
@@ -494,5 +496,102 @@ class ConsultationFeeDecisionTest {
 
         assertThat(decision.defaultConsultationDue(alone)).isTrue();
         verify(admissions, never()).lockById(any());
+    }
+
+    // ---- Rex round 4 on #1683: a tariffed consultation is a consultation, however the line was posted ----
+
+    private final UUID consultationItemId = UUID.randomUUID();
+
+    /** A recorded service priced from the hospital's price list, posted exactly as the checkout posts it. */
+    private BillingInvoice tariffedServiceInvoice(UUID itemId, String label) {
+        InvoiceItem line = EncounterCheckoutChargeListener.line(VisitChargeSource.VisitCharge.tariffed(
+                new TariffResolver.Tariff(itemId, UUID.randomUUID(), label, java.math.BigDecimal.valueOf(3000)),
+                com.example.hms.enums.ItemCategory.SERVICE, 1),
+            BillableOrderType.CONSULTATION, null);
+        line.setId(UUID.randomUUID());
+        BillingInvoice invoice = new BillingInvoice();
+        invoice.setStatus(InvoiceStatus.DRAFT);
+        invoice.setInvoiceItems(new LinkedHashSet<>(List.of(line)));
+        return invoice;
+    }
+
+    private void priceListItem(UUID itemId, PriceListCategory category, UUID itemHospitalId) {
+        com.example.hms.model.PriceListItem item = new com.example.hms.model.PriceListItem();
+        item.setId(itemId);
+        item.setHospitalId(itemHospitalId);
+        item.setCategory(category);
+        when(priceListItems.findById(itemId)).thenReturn(Optional.of(item));
+    }
+
+    @Test
+    @DisplayName("a tariffed consultation on one visit of the episode and an empty visit: exactly one fee")
+    void aTariffedConsultationOnAnEpisodeVisitIsTheFee() {
+        decision.setEncounterTreatmentRepository(treatments);
+        decision.setPriceListItemRepository(priceListItems);
+        java.util.Map<UUID, List<BillingInvoice>> store = new java.util.HashMap<>();
+        Admission stay = episode();
+        Encounter tariffed = episodeVisit(stay, store);
+        Encounter empty = episodeVisit(stay, store);
+        when(encounters.findByLedToAdmissionIdAndHospital_Id(stay.getId(), hospitalId))
+            .thenReturn(List.of(tariffed, empty));
+        // Visit A was checked out first: its recorded service is the hospital's « Visite du médecin », priced from
+        // a CONSULTATION item of the price list (the line itself names no category, as the checkout posts it).
+        priceListItem(consultationItemId, PriceListCategory.CONSULTATION, hospitalId);
+        store.get(tariffed.getId()).add(tariffedServiceInvoice(consultationItemId, "Visite du médecin"));
+
+        assertThat(consultations(checkOut(empty, store))).as("the empty visit").isZero();
+        // Nor does the stay add one.
+        assertThat(stayLines(stay)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a tariffed service that is not a consultation, or an item of another hospital, is not the fee")
+    void aTariffedOtherServiceIsNotTheFee() {
+        decision.setEncounterTreatmentRepository(treatments);
+        decision.setPriceListItemRepository(priceListItems);
+        java.util.Map<UUID, List<BillingInvoice>> store = new java.util.HashMap<>();
+        Admission stay = episode();
+        Encounter other = episodeVisit(stay, store);
+        Encounter empty = episodeVisit(stay, store);
+        when(encounters.findByLedToAdmissionIdAndHospital_Id(stay.getId(), hospitalId))
+            .thenReturn(List.of(other, empty));
+        UUID dressing = UUID.randomUUID();
+        priceListItem(dressing, PriceListCategory.OTHER_SERVICE, hospitalId);
+        UUID elsewhere = UUID.randomUUID();
+        priceListItem(elsewhere, PriceListCategory.CONSULTATION, UUID.randomUUID());
+        store.get(other.getId()).add(tariffedServiceInvoice(dressing, "Pansement"));
+        store.get(other.getId()).add(tariffedServiceInvoice(elsewhere, "Visite"));
+
+        assertThat(consultations(checkOut(empty, store))).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("a tariffed consultation recorded but not billed yet, named with no consultation word: the empty "
+        + "visit checked out first still bills none")
+    void aTariffedConsultationNotBilledYetIsTheFee() {
+        TariffResolver tariffs = mock(TariffResolver.class);
+        decision.setEncounterTreatmentRepository(treatments);
+        decision.setPriceListItemRepository(priceListItems);
+        decision.setTariffResolver(tariffs);
+        java.util.Map<UUID, List<BillingInvoice>> store = new java.util.HashMap<>();
+        Admission stay = episode();
+        Encounter recorded = episodeVisit(stay, store);
+        Encounter empty = episodeVisit(stay, store);
+        when(encounters.findByLedToAdmissionIdAndHospital_Id(stay.getId(), hospitalId))
+            .thenReturn(List.of(recorded, empty));
+        com.example.hms.model.Treatment service = new com.example.hms.model.Treatment();
+        service.setId(UUID.randomUUID());
+        service.setName("Visite du médecin");
+        com.example.hms.model.EncounterTreatment given = new com.example.hms.model.EncounterTreatment();
+        given.setTreatment(service);
+        when(treatments.findByEncounter_Id(recorded.getId())).thenReturn(List.of(given));
+        priceListItem(consultationItemId, PriceListCategory.CONSULTATION, hospitalId);
+        when(tariffs.peek(org.mockito.ArgumentMatchers.eq(hospitalId),
+                org.mockito.ArgumentMatchers.eq(com.example.hms.enums.PriceListLinkType.TREATMENT),
+                org.mockito.ArgumentMatchers.eq(service.getId().toString()), any()))
+            .thenReturn(Optional.of(new TariffResolver.Tariff(consultationItemId, UUID.randomUUID(),
+                "Visite du médecin", java.math.BigDecimal.valueOf(3000))));
+
+        assertThat(consultations(checkOut(empty, store))).as("the empty visit, checked out first").isZero();
     }
 }

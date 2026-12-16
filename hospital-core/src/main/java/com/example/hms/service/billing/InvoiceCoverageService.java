@@ -1087,12 +1087,8 @@ public class InvoiceCoverageService {
      * was claimed at the default rate). Such a line is never covered ({@link #coveredNet}).
      */
     static PriceListCategory categoryOf(InvoiceItem line, Map<UUID, PriceListCategory> categories) {
-        PriceListCategory fromItem = line.getPriceListItemId() != null ? categories.get(line.getPriceListItemId())
-            : null;
-        if (fromItem != null) {
-            return fromItem;
-        }
-        return line.getCoverageCategory();
+        // The one classification of a line ({@link BillingLineCategory}), also read by the consultation-fee rule.
+        return BillingLineCategory.of(line, categories::get);
     }
 
     /**
