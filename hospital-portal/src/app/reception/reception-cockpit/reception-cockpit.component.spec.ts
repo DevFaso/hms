@@ -225,6 +225,30 @@ describe('ReceptionCockpitComponent', () => {
     }
   });
 
+  it('review of #1687: a refused draft left in the untouched day across midnight gives way to the new day, and the desk is read for it', async () => {
+    jasmine.clock().install();
+    try {
+      const input = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+        '#reception-cockpit-date',
+      )!;
+      input.value = '31/02/2026';
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      const queue = spyOn(mockReceptionService, 'getQueue').and.callThrough();
+      const tomorrow = crossMidnight();
+      TestBed.inject(LocalDayService).refresh();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(component.selectedDate()).toBe(tomorrow);
+      expect((queue.calls.mostRecent()?.args as unknown as [{ date: string }])[0].date).toBe(
+        tomorrow,
+      );
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
+
   it('r96: without the appointment capability the desk is read; no walk-in, check-in or move', () => {
     spyOn(TestBed.inject(ActingCapabilitiesService), 'canWrite').and.returnValue(false);
     const closed = TestBed.createComponent(ReceptionCockpitComponent);

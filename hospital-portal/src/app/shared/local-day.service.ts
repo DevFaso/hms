@@ -3,7 +3,9 @@ import {
   Injectable,
   NgZone,
   Signal,
+  Injector,
   WritableSignal,
+  afterNextRender,
   effect,
   inject,
   linkedSignal,
@@ -110,6 +112,7 @@ export function utcDateString(now = new Date()): string {
  */
 export function followingToday(onNewDay?: (day: string) => void): WritableSignal<string> {
   const clock = inject(LocalDayService);
+  const injector = inject(Injector);
   clock.refresh();
   const followed = clock.today;
   const day = linkedSignal<string, string>({
@@ -125,7 +128,7 @@ export function followingToday(onNewDay?: (day: string) => void): WritableSignal
       if (next === seen) return;
       seen = next;
       untracked(() => {
-        if (day() === next) onNewDay(next);
+        if (day() === next) whenShown(injector, () => onNewDay(next));
       });
     });
   }
@@ -159,6 +162,7 @@ export function followingPeriod(
   onNewDay?: (period: DayPeriod) => void,
 ): WritableSignal<DayPeriod> {
   const clock = inject(LocalDayService);
+  const injector = inject(Injector);
   clock.refresh();
   const byDefault = (today: string): DayPeriod => ({
     start: shiftDay(today, -spanDays),
@@ -181,9 +185,18 @@ export function followingPeriod(
       seen = next;
       untracked(() => {
         const now = period();
-        if (isDefault(now, next)) onNewDay(now);
+        if (isDefault(now, next)) whenShown(injector, () => onNewDay(now));
       });
     });
   }
   return period;
+}
+
+/**
+ * Review of #1687: the page is told of a new day once the page shows it. Its read checks the date
+ * fields on screen (a refused draft holds it); run at once, it found the draft the new day was
+ * about to replace, refused, and the new day then showed over the previous day's rows.
+ */
+function whenShown(injector: Injector, run: () => void): void {
+  afterNextRender(run, { injector });
 }
