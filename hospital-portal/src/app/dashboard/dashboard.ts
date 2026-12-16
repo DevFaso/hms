@@ -2429,11 +2429,20 @@ export class DashboardComponent implements OnInit, OnDestroy {
    * portal cannot (Rex on #1686). The first run is the dashboard's own load.
    */
   /**
-   * Numbers each read of a patient's bookings (the dashboard's load, the new-day refresh): only the
-   * latest one's answer is shown, so a load begun before midnight that lands after the refresh does
-   * not put yesterday's classifications back (Rex on #1686).
+   * Numbers each read of a patient's bookings (the dashboard's load, the new-day refresh). A read's
+   * answer is shown when it is newer than the last one shown: a load begun before midnight that lands
+   * after the refresh does not put yesterday's classifications back, and a failed refresh changes
+   * nothing, so a load still pending when it fails still lands (Rex on #1686).
    */
   private appointmentReadSeq = 0;
+  private appointmentShownSeq = 0;
+
+  /** Shows a read's bookings unless a newer read's are already shown. */
+  private showAppointmentRead(seq: number, appts: PortalAppointment[]): void {
+    if (seq < this.appointmentShownSeq) return;
+    this.appointmentShownSeq = seq;
+    this.myAppointments.set(appts);
+  }
 
   private readonly refetchPatientAppointmentsOnNewDay = (() => {
     let seen: string | null = null;
@@ -2445,9 +2454,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
           // A failed read keeps the bookings on screen (an outage must not show none, Rex on #1686).
           const seq = ++this.appointmentReadSeq;
           this.portalService.readMyAppointments().subscribe({
-            next: (appts) => {
-              if (seq === this.appointmentReadSeq) this.myAppointments.set(appts);
-            },
+            next: (appts) => this.showAppointmentRead(seq, appts),
             error: () => undefined,
           });
         });
@@ -3137,8 +3144,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
       const appointmentSeq = ++this.appointmentReadSeq;
       this.portalService.getMyAppointments().subscribe({
         next: (appts) => {
-          // A newer read (the new-day refresh) has answered: its classifications stand.
-          if (appointmentSeq === this.appointmentReadSeq) this.myAppointments.set(appts);
+          // A newer read (the new-day refresh) already shown: its classifications stand.
+          this.showAppointmentRead(appointmentSeq, appts);
           this.scheduleLoading.set(false);
           done();
         },

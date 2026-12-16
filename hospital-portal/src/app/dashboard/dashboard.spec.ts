@@ -354,6 +354,42 @@ describe('Dashboard navigation & RBAC', () => {
     }
   });
 
+  it('a failed new-day refresh does not discard a load still pending (Rex on #1686)', () => {
+    const patient = createComponent(['ROLE_PATIENT'], []);
+    jasmine.clock().install();
+    const original = displayTimeZone();
+    try {
+      displayTimeZone.set('Africa/Ouagadougou');
+      jasmine.clock().mockDate(new Date('2026-12-16T23:58:00Z'));
+      const service = TestBed.inject(PatientPortalService);
+      spyOn(service, 'getMyAppointments').and.returnValue(of([]));
+      TestBed.tick();
+
+      const pending = new Subject<any[]>();
+      (service.getMyAppointments as jasmine.Spy).and.returnValue(pending);
+      (patient as any).loadDashboardData();
+      spyOn(service, 'readMyAppointments').and.returnValue(throwError(() => new Error('offline')));
+      jasmine.clock().mockDate(new Date('2026-12-17T00:15:00Z'));
+      expect(TestBed.inject(HospitalDayService).refresh()).toBeTrue();
+      TestBed.tick();
+
+      pending.next([
+        {
+          id: 'kept',
+          date: '2026-12-20',
+          rawStartTime: '09:00',
+          status: 'SCHEDULED',
+          upcoming: true,
+        },
+      ]);
+      pending.complete();
+      expect(patient.upcomingAppointments().map((a: any) => a.id)).toEqual(['kept']);
+    } finally {
+      displayTimeZone.set(original);
+      jasmine.clock().uninstall();
+    }
+  });
+
   // ── Doctor quick actions include Lab and Referrals ───────────
 
   it('doctor quick actions should include Lab Orders', () => {

@@ -238,8 +238,15 @@ export class MyAppointmentsComponent implements OnInit {
     }
   }
 
-  /** Numbers each read: only the latest one's answer is shown (Rex on #1686). */
-  private loadSeq = 0;
+  /**
+   * Numbers each read. A read's answer is shown when it is newer than the last one shown: a slow
+   * read cannot put an older list back, and a failed read (the new-day refresh, offline) changes
+   * nothing, so a successful read begun before it still lands (Rex on #1686).
+   */
+  private readSeq = 0;
+  private shownSeq = 0;
+  /** The read the spinner waits for: the latest one the patient started (not the quiet refresh). */
+  private spinnerSeq = 0;
   /** The e-mail's cancel or reschedule link opens its dialog once, on the first list (Rex on #1686). */
   private deepLinkPending = false;
 
@@ -248,23 +255,27 @@ export class MyAppointmentsComponent implements OnInit {
    * keeps the list on screen (an outage must not show a patient no bookings, Rex on #1686).
    */
   private loadAppointments(quiet = false): void {
-    const seq = ++this.loadSeq;
-    if (!quiet) this.loading.set(true);
+    const seq = ++this.readSeq;
+    if (!quiet) {
+      this.spinnerSeq = seq;
+      this.loading.set(true);
+    }
     const read = quiet ? this.portal.readMyAppointments() : this.portal.getMyAppointments();
     read.subscribe({
       next: (appts) => {
-        // A later read (after a cancellation, a booking) is newer than this one: it stands.
-        if (seq !== this.loadSeq) return;
+        if (seq === this.spinnerSeq) this.loading.set(false);
+        // A newer read (after a cancellation, a booking) has been shown: it stands.
+        if (seq < this.shownSeq) return;
+        this.shownSeq = seq;
         // The upcoming, cancelled and past lists derive from it (`split`).
         this.appointments.set(appts);
-        this.loading.set(false);
         if (this.deepLinkPending) {
           this.deepLinkPending = false;
           this.applyDeepLink(appts);
         }
       },
       error: () => {
-        if (seq === this.loadSeq) this.loading.set(false);
+        if (seq === this.spinnerSeq) this.loading.set(false);
       },
     });
   }

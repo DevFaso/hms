@@ -528,6 +528,22 @@ describe('MyAppointmentsComponent', () => {
       expect(component.cancelTarget()).toBeNull();
     });
 
+    it('a failed refresh while the first list is pending does not discard it (Rex on #1686)', () => {
+      const first = new Subject<PortalAppointment[]>();
+      portalService.getMyAppointments.and.returnValue(first);
+      portalService.readMyAppointments.and.returnValue(throwError(() => new Error('offline')));
+      queryParams = { cancel: 'appt-1' };
+
+      component.ngOnInit();
+      (component as any).loadAppointments(true);
+      first.next([linked()]);
+      first.complete();
+
+      expect(component.appointments().map((a) => a.id)).toEqual(['appt-1']);
+      expect(component.loading()).toBeFalse();
+      expect(component.cancelTarget()?.id).toBe('appt-1');
+    });
+
     it('will not open a modal for an appointment that cannot be modified', () => {
       // Otherwise an old email offers to cancel a visit the patient already
       // attended, and the backend refuses it on submit.
