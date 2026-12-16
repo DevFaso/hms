@@ -667,4 +667,96 @@ class ConsultationFeeDecisionTest {
         order.verify(encounters).lockById(alone.getId());
         org.mockito.Mockito.verify(admissions, org.mockito.Mockito.times(2)).lockById(any());
     }
+
+    // ---- Rex round 6 on #1683: ONE episode-wide question, every member, every order ----
+
+    enum Member { EMPTY, RECORDED_UNBILLED, BILLED }
+
+    /**
+     * stay x visit the admission ended x which unbilled member is checked out first. Both discharge paths check the
+     * stay out first (AdmissionServiceImplTest, DischargeApprovalServiceImplTest pin it); STAY_FIRST is their order,
+     * ORIGIN_FIRST the admission's own (the visit is checked out when the stay begins). Both BILLED is never reached
+     * under the rule (the second member would have been refused its default), so it is not a cell.
+     */
+    static java.util.stream.Stream<org.junit.jupiter.params.provider.Arguments> episodeMatrix() {
+        java.util.List<org.junit.jupiter.params.provider.Arguments> cells = new java.util.ArrayList<>();
+        for (Member stay : Member.values()) {
+            for (Member origin : Member.values()) {
+                if (stay == Member.BILLED && origin == Member.BILLED) {
+                    continue;
+                }
+                for (boolean stayFirst : new boolean[] {true, false}) {
+                    cells.add(org.junit.jupiter.params.provider.Arguments.of(stay, origin, stayFirst));
+                }
+            }
+        }
+        return cells.stream();
+    }
+
+    @ParameterizedTest(name = "stay {0}, visit it ended {1}, stay first: {2}")
+    @org.junit.jupiter.params.provider.MethodSource("episodeMatrix")
+    @DisplayName("one consultation fee per admission episode, whatever each member holds and whichever is checked "
+        + "out first; a recorded consultation always bills, and a repeat is audited")
+    void oneFeePerEpisode(Member stayState, Member originState, boolean stayFirst) {
+        decision.setEncounterTreatmentRepository(treatments);
+        java.util.Map<UUID, List<BillingInvoice>> store = new java.util.HashMap<>();
+        Admission stay = episode();
+        Encounter origin = episodeVisit(stay, store);
+        when(encounters.findByLedToAdmissionIdAndHospital_Id(stay.getId(), hospitalId)).thenReturn(List.of(origin));
+        Encounter stayVisit = new Encounter();
+        stayVisit.setId(UUID.randomUUID());
+        stayVisit.setHospital(hospital);
+        stayVisit.setPatient(patient);
+        stayVisit.setAdmissionId(stay.getId());
+        store.put(stayVisit.getId(), new java.util.ArrayList<>());
+        when(invoices.findByEncounter_IdAndStatusNot(stayVisit.getId(), InvoiceStatus.CANCELLED))
+            .thenAnswer(call -> List.copyOf(store.get(stayVisit.getId())));
+        when(treatments.findByEncounter_Id(stayVisit.getId())).thenReturn(List.of());
+        when(encounters.findByAdmissionIdAndHospital_Id(stay.getId(), hospitalId)).thenReturn(List.of(stayVisit));
+        prepare(stayVisit, stayState, store);
+        prepare(origin, originState, store);
+
+        List<Encounter> toCheckOut = new java.util.ArrayList<>();
+        for (Encounter member : stayFirst ? List.of(stayVisit, origin) : List.of(origin, stayVisit)) {
+            Member state = member == stayVisit ? stayState : originState;
+            if (state != Member.BILLED) {
+                toCheckOut.add(member);
+            }
+        }
+        for (Encounter member : toCheckOut) {
+            checkOut(member, store);
+        }
+
+        long fees = store.values().stream().flatMap(List::stream)
+            .flatMap(invoice -> invoice.getInvoiceItems().stream())
+            .filter(line -> line.getCoverageCategory() == PriceListCategory.CONSULTATION).count();
+        long recorded = java.util.stream.Stream.of(stayState, originState).filter(m -> m == Member.RECORDED_UNBILLED)
+            .count();
+        long billed = java.util.stream.Stream.of(stayState, originState).filter(m -> m == Member.BILLED).count();
+        // One fee per episode. The only cells above one are those where a member's own recorded consultation meets
+        // a fee already in the episode: a documented service is never dropped; its repeat is audited instead.
+        long expected = Math.max(1, recorded + billed);
+        assertThat(fees).isEqualTo(expected);
+        ArgumentCaptor<AuditEventRequestDTO> rows = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
+        verify(audit, org.mockito.Mockito.atLeast(0)).logEvent(rows.capture());
+        long repeatsAudited = rows.getAllValues().stream()
+            .filter(row -> row.getEventDescription().startsWith("Recorded consultation billed")).count();
+        assertThat(repeatsAudited).as("each recorded repeat is audited").isEqualTo(expected - 1);
+    }
+
+    private void prepare(Encounter member, Member state, java.util.Map<UUID, List<BillingInvoice>> store) {
+        switch (state) {
+            case BILLED -> store.get(member.getId()).add(invoiceWith(PriceListCategory.CONSULTATION));
+            case RECORDED_UNBILLED -> {
+                com.example.hms.model.Treatment service = new com.example.hms.model.Treatment();
+                service.setId(UUID.randomUUID());
+                service.setName("Consultation générale");
+                service.setPrice(java.math.BigDecimal.valueOf(2000));
+                com.example.hms.model.EncounterTreatment given = new com.example.hms.model.EncounterTreatment();
+                given.setTreatment(service);
+                when(treatments.findByEncounter_Id(member.getId())).thenReturn(List.of(given));
+            }
+            case EMPTY -> { }
+        }
+    }
 }
