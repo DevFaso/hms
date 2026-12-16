@@ -127,7 +127,7 @@ public interface MedicationAdministrationRecordRepository extends JpaRepository<
           AND NOT EXISTS (
               SELECT t.id FROM StockTransaction t
               WHERE t.transactionType = com.example.hms.enums.StockTransactionType.ADMINISTRATION_WASTE
-                AND t.referenceId = m.id AND t.inventoryItem.medicationCatalogItem.controlled = true)
+                AND t.referenceId = m.id)
         ORDER BY m.administeredAt ASC, m.id ASC
         """)
     List<MedicationAdministrationRecord> findWasteWithoutLedgerRow(
@@ -150,7 +150,7 @@ public interface MedicationAdministrationRecordRepository extends JpaRepository<
           AND NOT EXISTS (
               SELECT t.id FROM StockTransaction t
               WHERE t.transactionType = com.example.hms.enums.StockTransactionType.ADMINISTRATION_WASTE
-                AND t.referenceId = m.id AND t.inventoryItem.medicationCatalogItem.controlled = true)
+                AND t.referenceId = m.id)
         ORDER BY m.administeredAt ASC, m.id ASC
         """)
     List<MedicationAdministrationRecord> findWasteWithoutLedgerRowOfCatalogItem(

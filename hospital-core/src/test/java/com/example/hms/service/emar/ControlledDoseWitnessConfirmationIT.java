@@ -343,8 +343,22 @@ class ControlledDoseWitnessConfirmationIT extends BaseIT {
         var item = lot.getInventoryItem().getMedicationCatalogItem();
         item.setControlled(false);
         catalog.saveAndFlush(item);
-        assertThat(registerOf(pharmacy).unattributedWaste()).singleElement()
-            .satisfies(waste -> assertThat(waste.quantityDiscarded()).isEqualByComparingTo("0.5"));
+        lot.getInventoryItem().setUnit("box");
+        inventory.saveAndFlush(lot.getInventoryItem());
+        var report = registerOf(pharmacy);
+        assertThat(report.unattributedWaste()).isEmpty();
+        assertThat(report.drugs()).singleElement().satisfies(drug -> {
+            assertThat(drug.openingBalance()).isNull();
+            assertThat(drug.entries()).singleElement().satisfies(entry -> {
+                assertThat(entry.lotNumber()).isEqualTo(lot.getLotNumber());
+                assertThat(entry.unitSnapshot()).isEqualTo("ampoule");
+                assertThat(entry.witnessedBy()).contains("witness");
+                assertThat(entry.quantity()).isEqualByComparingTo("0.5");
+            });
+        });
+        String csv = new String(register.exportCsv(pharmacy.getId(), null, LocalDate.now().minusDays(1),
+            LocalDate.now().plusDays(1)), java.nio.charset.StandardCharsets.UTF_8);
+        assertThat(csv).containsOnlyOnce(lot.getLotNumber()).contains("ampoule").contains("witness");
     }
 
     /** Review of #1638: fills from two lots do not say which one the dose came from; neither is taken. */

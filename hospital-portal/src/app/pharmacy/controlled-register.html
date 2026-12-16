@@ -112,32 +112,34 @@
               <span class="muted">({{ drug.unit }})</span>
             }
           </h2>
-          <div class="balances">
-            <span
-              >{{ 'PHARMACY.REGISTER_OPENING' | translate }}{{ 'COMMON.COLON' | translate }}
-              <strong>{{ drug.openingBalance | number }}</strong></span
-            >
-            <span
-              >{{ 'PHARMACY.REGISTER_CLOSING' | translate }}{{ 'COMMON.COLON' | translate }}
-              <strong>{{ drug.closingBalance | number }}</strong></span
-            >
-            <span [class.discrepancy]="hasDiscrepancy(drug)"
-              >{{ 'PHARMACY.REGISTER_ON_SHELF' | translate }}{{ 'COMMON.COLON' | translate }}
-              <strong>{{ drug.quantityOnHand | number | dash }}</strong>
-              @if (hasDiscrepancy(drug)) {
-                <span [attr.data-testid]="'register-discrepancy-' + drug.inventoryItemId">
-                  · {{ 'PHARMACY.REGISTER_DISCREPANCY' | translate }}</span
+          @if (drug.openingBalance !== null && drug.openingBalance !== undefined) {
+            <div class="balances">
+              <span
+                >{{ 'PHARMACY.REGISTER_OPENING' | translate }}{{ 'COMMON.COLON' | translate }}
+                <strong>{{ drug.openingBalance | number }}</strong></span
+              >
+              <span
+                >{{ 'PHARMACY.REGISTER_CLOSING' | translate }}{{ 'COMMON.COLON' | translate }}
+                <strong>{{ drug.closingBalance | number }}</strong></span
+              >
+              <span [class.discrepancy]="hasDiscrepancy(drug)"
+                >{{ 'PHARMACY.REGISTER_ON_SHELF' | translate }}{{ 'COMMON.COLON' | translate }}
+                <strong>{{ drug.quantityOnHand | number | dash }}</strong>
+                @if (hasDiscrepancy(drug)) {
+                  <span [attr.data-testid]="'register-discrepancy-' + drug.inventoryItemId">
+                    · {{ 'PHARMACY.REGISTER_DISCREPANCY' | translate }}</span
+                  >
+                }
+              </span>
+              <!-- QA D3415 (r70): returned or damaged units set aside, not counted as stock. -->
+              @if (drug.inQuarantine) {
+                <span [attr.data-testid]="'register-quarantine-' + drug.inventoryItemId"
+                  >{{ 'PHARMACY.REGISTER_QUARANTINE' | translate }}{{ 'COMMON.COLON' | translate }}
+                  <strong>{{ drug.inQuarantine }}</strong></span
                 >
               }
-            </span>
-            <!-- QA D3415 (r70): returned or damaged units set aside, not counted as stock. -->
-            @if (drug.inQuarantine) {
-              <span [attr.data-testid]="'register-quarantine-' + drug.inventoryItemId"
-                >{{ 'PHARMACY.REGISTER_QUARANTINE' | translate }}{{ 'COMMON.COLON' | translate }}
-                <strong>{{ drug.inQuarantine }}</strong></span
-              >
-            }
-          </div>
+            </div>
+          }
           @if (drug.entries.length === 0) {
             <p class="muted">{{ 'PHARMACY.REGISTER_NO_MOVEMENT' | translate }}</p>
           } @else {
@@ -169,7 +171,7 @@
                       <td>{{ e.movementType | enumLabel: 'stockTransactionType' }}</td>
                       <td [class.qty-in]="e.quantity > 0" [class.qty-out]="e.quantity < 0">
                         @if (e.movementType === 'ADMINISTRATION_WASTE') {
-                          {{ e.quantity | number }} {{ drug.unit }}
+                          {{ e.quantity | number }} {{ e.unitSnapshot ?? drug.unit }}
                         } @else {
                           {{ signed(e.quantity) }}
                         }
@@ -183,7 +185,7 @@
                       </td>
                       <td>{{ e.lotNumber || '—' }}</td>
                       <td>
-                        <strong>{{ e.balanceAfter }}</strong>
+                        <strong>{{ e.balanceAfter | dash }}</strong>
                       </td>
                       <td>{{ e.patientName || '—' }}</td>
                       <td>{{ e.prescriberName || '—' }}</td>

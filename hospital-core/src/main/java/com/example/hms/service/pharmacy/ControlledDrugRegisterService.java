@@ -101,10 +101,10 @@ public class ControlledDrugRegisterService {
      * The pharmacy's controlled drugs, by name; only the one asked for when an
      * item is named (Sonar S3776, round 31: split out of {@link #buildRegister}).
      */
-    private List<InventoryItem> controlledDrugs(Pharmacy pharmacy, UUID inventoryItemId) {
+    private List<InventoryItem> controlledDrugs(Pharmacy pharmacy, UUID inventoryItemId, Set<UUID> wasteItems) {
         List<InventoryItem> drugs = inventoryItemRepository.findAllWithCatalogItemByPharmacyId(pharmacy.getId())
                 .stream()
-                .filter(ControlledStockWitness::isControlled)
+                .filter(item -> ControlledStockWitness.isControlled(item) || wasteItems.contains(item.getId()))
                 .filter(item -> inventoryItemId == null || inventoryItemId.equals(item.getId()))
                 .sorted(Comparator.comparing(ControlledDrugRegisterService::drugName,
                         Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)))
@@ -136,9 +136,10 @@ public class ControlledDrugRegisterService {
             throw new com.example.hms.exception.FieldBusinessException("to", "pharmacy.register.periodTooLong", String.valueOf(MAX_DAYS));
         }
         Pharmacy pharmacy = pharmacyInScope(pharmacyId);
-        List<InventoryItem> drugs = controlledDrugs(pharmacy, inventoryItemId);
         LocalDateTime start = from.atStartOfDay();
         LocalDateTime end = to.plusDays(1).atStartOfDay();
+        List<InventoryItem> drugs = controlledDrugs(pharmacy, inventoryItemId,
+            stockTransactionRepository.wasteItemIds(pharmacyId, start, end));
         // Review of #1638: a register asked for one drug lists the unattributed waste of that drug only.
         UnattributedWaste unattributed = unattributedWaste(pharmacy, inventoryItemId == null ? null : drugs.get(0),
             start, end);
@@ -168,6 +169,12 @@ public class ControlledDrugRegisterService {
         boolean coversToday = !to.isBefore(LocalDate.now(hospitalZone));
         List<ControlledRegisterDrugDTO> out = new ArrayList<>();
         for (InventoryItem item : drugs) {
+            if (!ControlledStockWitness.isControlled(item)) {
+                // Only the attributed waste belongs here. Do not present a partial ledger as a stock balance.
+                out.add(new ControlledRegisterDrugDTO(item.getId(), drugName(item), null, null, null, null,
+                    entries.getOrDefault(item.getId(), List.of()), null));
+                continue;
+            }
             BigDecimal open = opening.getOrDefault(item.getId(), BigDecimal.ZERO);
             out.add(new ControlledRegisterDrugDTO(item.getId(), drugName(item), item.getUnit(), open,
                     truncated ? null : balance.getOrDefault(item.getId(), open),
@@ -354,7 +361,7 @@ public class ControlledDrugRegisterService {
     }
 
     /** What one row moved: the stock and the balance after it, the quarantine and the quarantine after it. */
-    private record Moves(BigDecimal moved, BigDecimal after, BigDecimal quarantined, BigDecimal quarantineAfter, LocalDateTime administeredAt) {
+    private record Moves(BigDecimal moved, BigDecimal after, BigDecimal quarantined, BigDecimal quarantineAfter, LocalDateTime doseRecordedAt) {
     }
 
     /** One register line (Sonar S3776: split out of {@link #entriesByItem}). */
@@ -364,11 +371,12 @@ public class ControlledDrugRegisterService {
         boolean movesQuarantine = moves.quarantined().signum() != 0;
         return new ControlledRegisterEntryDTO(
                 tx.getId(),
-                moves.administeredAt() != null ? moves.administeredAt() : tx.getCreatedAt(),
+                moves.doseRecordedAt() != null ? moves.doseRecordedAt() : tx.getCreatedAt(),
                 tx.getTransactionType() != null ? tx.getTransactionType().name() : null,
                 tx.getTransactionType() == StockTransactionType.ADMINISTRATION_WASTE ? tx.getQuantity() : moves.moved(),
                 tx.getStockLot() != null ? tx.getStockLot().getLotNumber() : tx.getLotNumber(),
-                moves.after(),
+                tx.getUnitSnapshot(),
+                ControlledStockWitness.isControlled(tx.getInventoryItem()) ? moves.after() : null,
                 prescription != null ? patientName(prescription.getPatient()) : null,
                 prescription != null ? prescriberName(prescription.getStaff()) : null,
                 userName(tx.getPerformedByUser()),
@@ -392,8 +400,10 @@ public class ControlledDrugRegisterService {
         StringBuilder csv = new StringBuilder("\uFEFF");
         csv.append(String.join(";", headers(locale))).append("\r\n");
         for (ControlledRegisterDrugDTO drug : register.drugs()) {
-            csv.append(cells(drug.medicationName(), "", label(locale, "pharmacy.register.opening"), "", "",
-                    plain(drug.openingBalance()), "", "", "", "", "")).append("\r\n");
+            if (drug.openingBalance() != null) {
+                csv.append(cells(drug.medicationName(), "", label(locale, "pharmacy.register.opening"), "", "",
+                        plain(drug.openingBalance()), "", "", "", "", "")).append("\r\n");
+            }
             for (ControlledRegisterEntryDTO e : drug.entries()) {
                 csv.append(cells(drug.medicationName(),
                         e.occurredAt() != null ? when.format(com.example.hms.utility.HospitalTime.at(e.occurredAt(), zone)) : "",
@@ -444,8 +454,10 @@ public class ControlledDrugRegisterService {
                 pdf.space(10f);
                 pdf.paragraph(PharmacyPdfWriter.BOLD, 11f, drug.medicationName()
                         + (drug.unit() != null ? " (" + drug.unit() + ")" : ""));
-                pdf.paragraph(PharmacyPdfWriter.REGULAR, 9f, label(locale, "pharmacy.register.balances",
-                        plain(drug.openingBalance()), plain(drug.closingBalance()), plain(drug.quantityOnHand())));
+                if (drug.openingBalance() != null) {
+                    pdf.paragraph(PharmacyPdfWriter.REGULAR, 9f, label(locale, "pharmacy.register.balances",
+                            plain(drug.openingBalance()), plain(drug.closingBalance()), plain(drug.quantityOnHand())));
+                }
                 quarantineParagraph(pdf, locale, drug);
                 List<String> head = headers(locale).subList(1, 11);
                 pdf.tableHeader(widths, head.toArray(new String[0]));
@@ -796,7 +808,7 @@ public class ControlledDrugRegisterService {
      */
     private static String quantityCell(Locale locale, ControlledRegisterEntryDTO e, String unit) {
         if ("ADMINISTRATION_WASTE".equals(e.movementType())) {
-            return localized(locale, e.quantity()) + (unit == null ? "" : " " + unit);
+            return withUnit(locale, e.quantity(), e.unitSnapshot() != null ? e.unitSnapshot() : unit);
         }
         return quantityCell(locale, e);
     }

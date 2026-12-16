@@ -782,18 +782,19 @@ export class TransfusionComponent implements OnInit {
       .listUnits(filter || undefined)
       .pipe(
         takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.loading.set(false)),
+        finalize(() => {
+          if (request === this.unitRequest) this.loading.set(false);
+        }),
       )
       .subscribe({
         next: (list) => {
           if (request !== this.unitRequest) return;
           this.units.set(list ?? []);
           this.unitsLoaded.set(true);
-          this.loading.set(false);
         },
         error: () => {
+          if (request !== this.unitRequest) return;
           this.toast.error(this.translate.instant('TRANSFUSION.LOAD_ERROR'));
-          this.loading.set(false);
         },
       });
   }

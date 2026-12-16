@@ -3058,7 +3058,8 @@ export class PrescriptionsComponent implements OnInit {
     return (
       !p.smsSensitive &&
       this.canSignRole() &&
-      !this.isOtherPrescriber(p) &&
+      (!this.isOtherPrescriber(p) ||
+        (!!p.signedByStaffId && p.signedByStaffId === this.ownPrescriberStaffId())) &&
       (this.canDispatchSms(p) || p.status === 'PARTNER_ACCEPTED')
     );
   }

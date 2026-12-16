@@ -258,6 +258,20 @@ class PharmacyReconciliationServiceTest {
     }
 
     @Test
+    void conversionAfterDepletionDoesNotRelabelThePreviousDay() {
+        movement(StockTransactionType.RECEIPT, "2", "Receipt", DAY.atTime(8, 0)).setUnitSnapshot("box");
+        fill("2", true, true);
+        movements.getLast().setUnitSnapshot("box");
+        paracetamol.setQuantityOnHand(BigDecimal.ZERO);
+        paracetamol.setUnit("tablet");
+        assertThat(service.daily(pharmacy.getId(), DAY).getStock()).singleElement().satisfies(line -> {
+            assertThat(line.getUnit()).isEqualTo("box");
+            assertThat(line.getReceived()).isEqualByComparingTo("2");
+            assertThat(line.getDispensedMoved()).isEqualByComparingTo("2");
+        });
+    }
+
+    @Test
     void historicalReceiptKeepsItsOriginalUnit() {
         movement(StockTransactionType.RECEIPT, "30", "Receipt", DAY.atTime(8, 0));
         movement(StockTransactionType.CONVERSION, "690",

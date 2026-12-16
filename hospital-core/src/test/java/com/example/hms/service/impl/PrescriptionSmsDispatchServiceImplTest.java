@@ -150,7 +150,7 @@ class PrescriptionSmsDispatchServiceImplTest {
         user = new User();
         user.setId(userId);
 
-        // requireCallerHospital runs before the pharmacy is even loaded, so
+        // requireHospitalScope runs before the pharmacy is even loaded, so
         // every path through dispatch() needs an active hospital on the caller.
         lenient().when(authUtils.currentHospitalId(auth)).thenReturn(hospitalId);
     }
@@ -308,6 +308,16 @@ class PrescriptionSmsDispatchServiceImplTest {
                 .doesNotContain("xxxxx")
                 .startsWith("HMS Rx " + REF_TOKEN)
                 .endsWith("\" 2 " + REF_TOKEN + " \" pour refuser.");
+    }
+
+    @Test
+    void preflightRejectsAnotherHospitalBeforeCheckingSensitivity() {
+        when(authUtils.currentHospitalId(auth)).thenReturn(UUID.randomUUID());
+        when(prescriptionRepository.findById(prescriptionId)).thenReturn(Optional.of(rx));
+
+        assertThatThrownBy(() -> service.mayOffer(auth, prescriptionId))
+                .isInstanceOf(ResourceNotFoundException.class);
+        verifyNoInteractions(privacyGate);
     }
 
     @Test

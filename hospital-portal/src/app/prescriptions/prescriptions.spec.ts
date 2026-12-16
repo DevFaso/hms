@@ -669,6 +669,14 @@ describe('PrescriptionsComponent — signing', () => {
     fixture.detectChanges();
   });
 
+  it('offers the privacy action to the physician who signed a midwife draft', () => {
+    spyOn(component, 'ownPrescriberStaffId').and.returnValue('signer');
+    const order = { ...rx('signed', 'SIGNED'), staffId: 'midwife', signedByStaffId: 'signer' };
+    expect(component.canMarkSensitive(order)).toBeTrue();
+    expect(component.canMarkSensitive({ ...order, signedByStaffId: 'other' })).toBeFalse();
+    expect(component.canMarkSensitive({ ...order, smsSensitive: true })).toBeFalse();
+  });
+
   it('QA D934: a doctor is offered Sign on a nurse or midwife draft, not on a colleague doctor draft', () => {
     spyOn(component, 'ownPrescriberStaffId').and.returnValue('me');
     const colleague = {

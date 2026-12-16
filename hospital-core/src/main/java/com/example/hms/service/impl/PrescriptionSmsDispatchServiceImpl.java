@@ -169,7 +169,7 @@ public class PrescriptionSmsDispatchServiceImpl implements PrescriptionSmsDispat
         authUtils.requireAuth(auth);
         Prescription rx = prescriptionRepository.findById(prescriptionId)
             .orElseThrow(() -> new ResourceNotFoundException("prescription.notFound", prescriptionId));
-        requireCallerHospital(auth, rx);
+        requireHospitalScope(auth, rx);
         return privacyGate.sensitiveCheck(rx) == com.example.hms.service.pharmacy.partner.PartnerSmsSensitiveCatalogue.Trigger.NONE;
     }
 
@@ -186,7 +186,7 @@ public class PrescriptionSmsDispatchServiceImpl implements PrescriptionSmsDispat
         // exists to prevent.
         Prescription rx = prescriptionRepository.findByIdForUpdate(prescriptionId)
                 .orElseThrow(() -> new ResourceNotFoundException("prescription.notFound", prescriptionId));
-        requireCallerHospital(auth, rx);
+        requireHospitalScope(auth, rx);
         com.example.hms.service.support.DeceasedPatientGuard.refuseNewCare(rx.getPatient());
         com.example.hms.service.support.OrderReviewHoldGuard.refusePrescriptionIfHeld(rx.getId(), "prescriptionId");
         // G15 AC-10: not while a fill is prepared at the counter (checked
@@ -267,7 +267,7 @@ public class PrescriptionSmsDispatchServiceImpl implements PrescriptionSmsDispat
      * to every tenant — treating the two alike let exactly those callers
      * dispatch another hospital's prescription.
      */
-    private void requireCallerHospital(Authentication auth, Prescription rx) {
+    private void requireHospitalScope(Authentication auth, Prescription rx) {
         UUID callerHospitalId = authUtils.currentHospitalId(auth);
         if (callerHospitalId == null) {
             if (authUtils.hasAuthority(auth, ROLE_SUPER_ADMIN)) {

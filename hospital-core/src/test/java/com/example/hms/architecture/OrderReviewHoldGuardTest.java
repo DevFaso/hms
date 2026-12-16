@@ -72,6 +72,7 @@ class OrderReviewHoldGuardTest {
         Transfusion#setIncompatibleProtocol | V381: a hospital's fallback setting for an incompatible release, no order
         Prescription#create | a new order written after the dispute follows the normal workflow
         Prescription#pediatricDoseReview,allergyReview,requestClarification,resolveClarification | a review note: nothing leaves, signing and dispensing are refused
+        Prescription#markSmsSensitive | stops SMS sharing and recalls open offers even while held, never releases an order
         Prescription#search | a read over POST (the list's search box, QA D3750): nothing leaves
         Prescription#update,delete | an edit holds the order again (reviewAgainAfterChange, pinned below); a withdrawal stops the order
         Dispense#claimQueueRow,takeOverQueueRow,releaseQueueRow | the work queue: nothing leaves the pharmacy

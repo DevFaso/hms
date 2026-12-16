@@ -153,6 +153,27 @@ describe('TransfusionComponent', () => {
     expect(component.loading()).toBeFalse();
   });
 
+  it('ignores superseded unit successes and failures while the newest filter is pending', () => {
+    const old = new Subject<BloodUnitResponse[]>();
+    const failed = new Subject<BloodUnitResponse[]>();
+    const latest = new Subject<BloodUnitResponse[]>();
+    txSpy.listUnits.and.returnValues(old, failed, latest);
+    component.loadUnits();
+    component.onUnitStatusFilter('AVAILABLE');
+    component.onUnitStatusFilter('ISSUED');
+    old.next([mockUnit()]);
+    old.complete();
+    expect(component.loading()).toBeTrue();
+    failed.error(new Error('obsolete'));
+    expect(component.loading()).toBeTrue();
+    expect(toastSpy.error).not.toHaveBeenCalled();
+    expect(component.units()).toEqual([]);
+    latest.next([mockUnit({ id: 'latest' })]);
+    latest.complete();
+    expect(component.loading()).toBeFalse();
+    expect(component.units()[0].id).toBe('latest');
+  });
+
   it('lazily loads units when the tab is first opened', () => {
     component.setTab('units');
     expect(txSpy.listUnits).toHaveBeenCalled();

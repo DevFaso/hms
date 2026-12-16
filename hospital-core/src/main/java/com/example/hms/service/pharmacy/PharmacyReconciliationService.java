@@ -503,6 +503,7 @@ public class PharmacyReconciliationService {
         BigDecimal adjusted = BigDecimal.ZERO;
         BigDecimal transferred = BigDecimal.ZERO;
         private record Conversion(LocalDateTime at, BigDecimal factor) {}
+        String recordedUnit;
         PackConversionMovement.Terms conversion;
         final List<Conversion> conversions = new java.util.ArrayList<>();
 
@@ -587,8 +588,13 @@ public class PharmacyReconciliationService {
     private static void moved(Bucket b, StockTransaction tx) {
         // QA R97-35: a pack conversion moves nothing. A row of the conversion's own type, or an ADJUSTMENT the
         // conversion wrote before that type existed: neither is counted as adjusted.
+        // The last recorded unit survives even when conversion of a depleted lot wrote no movement.
+        if (tx.getUnitSnapshot() != null && !tx.getUnitSnapshot().isBlank()) {
+            b.recordedUnit = tx.getUnitSnapshot();
+        }
         java.util.Optional<PackConversionMovement.Terms> conversion = PackConversionMovement.termsOf(tx);
         if (conversion.isPresent()) {
+            b.recordedUnit = conversion.get().unit();
             b.restate(conversion.get(), tx.getCreatedAt());
             return;
         }
@@ -633,7 +639,8 @@ public class PharmacyReconciliationService {
         return StockLine.builder()
                 .inventoryItemId(b.item != null ? b.item.getId() : null)
                 .medicationName(name)
-                .unit(b.item != null ? previousUnits.getOrDefault(b.item.getId(), b.item.getUnit()) : null)
+                .unit(b.recordedUnit != null ? b.recordedUnit
+                    : b.item != null ? previousUnits.getOrDefault(b.item.getId(), b.item.getUnit()) : null)
                 .stockLotId(b.lot != null ? b.lot.getId() : null)
                 .lotNumber(lotNumber)
                 .received(b.received)
