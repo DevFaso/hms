@@ -127,7 +127,6 @@ public abstract class CrossHospitalPostgresSupport extends BaseIT {
         properties.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
         properties.add("spring.liquibase.enabled", () -> "true");
         properties.add("spring.sql.init.mode", () -> "never");
-        properties.add("app.encryption.index.key", () -> "BwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSY=");
     }
 
     private static final KeyPair KEYS = rsaKeyPair();
