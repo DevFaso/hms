@@ -311,7 +311,10 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
     // Review of #1687: whoever asks (a late read of the list, a sort, a search answering), nothing
     // is filtered with a row date the field refuses on screen: the list stays empty and the filter
     // waits for the dates (onDateDraft). Folded away, the row holds no draft.
-    if (invalidDateInputs(this.host.nativeElement.querySelector('.filter-row')).length > 0) {
+    // The row's drafts count only while it is shown: folded away (toggleFilters), its fields are
+    // going and the model holds the last accepted days, even before Angular removes them.
+    const row = this.showFilters() ? this.host.nativeElement.querySelector('.filter-row') : null;
+    if (invalidDateInputs(row).length > 0) {
       this.filterHeld = true;
       this.filtered.set([]);
       return;

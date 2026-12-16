@@ -328,6 +328,31 @@ describe('AppointmentListComponent — QA D1322 (round 29): the search asks the 
     expect(component.filtered().length).toBeGreaterThan(0);
   });
 
+  it('review of #1687: a start held by a refused end is applied when the row is folded away', async () => {
+    component.showFilters.set(true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const host = fixture.nativeElement as HTMLElement;
+    const from = host.querySelector<HTMLInputElement>('#apptDateFrom')!;
+    const to = host.querySelector<HTMLInputElement>('#apptDateTo')!;
+    const type = async (input: HTMLInputElement, text: string) => {
+      input.value = text;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      fixture.detectChanges();
+      await fixture.whenStable();
+    };
+    await type(to, '31/02/2026');
+    await type(from, '01/01/2020');
+    // A read answering now is held by the refused end: the list stays empty.
+    component.loadAppointments();
+    expect(component.filtered()).toEqual([]);
+    component.toggleFilters();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(host.querySelector('.filter-row')).toBeNull();
+    expect(component.filtered().length).toBeGreaterThan(0);
+  });
+
   it('review of #1687: a status chosen while a date is refused is not taken, by pill or select', async () => {
     component.showFilters.set(true);
     fixture.detectChanges();
