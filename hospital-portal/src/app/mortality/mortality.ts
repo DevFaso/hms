@@ -277,24 +277,37 @@ export class MortalityComponent implements OnInit {
   loadRegister(): void {
     if (refuseInvalidDates(this.host.nativeElement.querySelector('.filter-bar'))) return;
     if (!this.from || !this.to) return;
-    this.registerPeriod = { from: this.from, to: this.to };
-    this.reloadRegisterAfterChange();
+    this.readRegister({ from: this.from, to: this.to });
   }
 
-  /** The period the register on screen was read for. */
+  /**
+   * The period of the register on screen: set by the answer that is shown (the latest read's), never
+   * by a request still in flight. A re-read after a change reads it (review of #1682).
+   */
   private registerPeriod: { from: string; to: string } | null = null;
+  /** The latest register read: an earlier answer arriving after it is dropped. */
+  private registerRead = 0;
 
-  /** The register re-read after a record, a dispute or an uphold: the period it was read for. */
+  /** The register re-read after a record, a dispute or an uphold: the period on screen. */
   reloadRegisterAfterChange(): void {
-    const period = this.registerPeriod;
-    if (!period) return;
+    if (this.registerPeriod) this.readRegister(this.registerPeriod);
+  }
+
+  private readRegister(period: { from: string; to: string }): void {
+    const read = ++this.registerRead;
     this.loading.set(true);
     this.mortality.getRegister(period.from, period.to).subscribe({
       next: (r) => {
+        if (read !== this.registerRead) return;
         this.register.set(r);
+        this.registerPeriod = period;
         this.loading.set(false);
       },
       error: () => {
+        if (read !== this.registerRead) return;
+        // The rows of another period are not left under this one.
+        this.register.set(null);
+        this.registerPeriod = period;
         this.toast.error(this.translate.instant('MORTALITY.LOAD_ERROR'));
         this.loading.set(false);
       },
