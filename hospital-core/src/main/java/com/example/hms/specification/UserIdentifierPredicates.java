@@ -33,15 +33,15 @@ public final class UserIdentifierPredicates {
     }
 
     /**
-     * The account's first or last name matches the typed text.
+     * The account's name matches the typed text: a part of it, or the full name in either order.
      *
      * @param query the query the predicate is part of; {@code null} leaves indexed rows unmatched
      */
     public static Predicate nameMatches(CriteriaBuilder cb, AbstractQuery<?> query, From<?, User> user, String typed) {
-        String pattern = pattern(typed);
-        Predicate plain = notIndexed(cb, user, cb.or(new Predicate[] {
-            cb.like(cb.lower(user.get("firstName")), pattern),
-            cb.like(cb.lower(user.get("lastName")), pattern)}));
+        // The full name in either order as well as each part, folded (PersonNamePredicates): "Awa Traoré"
+        // and "traore awa" find Awa Traoré.
+        Predicate plain = notIndexed(cb, user, PersonNamePredicates.nameMatches(cb, user.get("firstName"), null,
+            user.get("lastName"), typed));
         List<List<String>> words = UserSearchIndex.nameWordTokens(typed);
         if (query == null || words.isEmpty()) {
             return plain;

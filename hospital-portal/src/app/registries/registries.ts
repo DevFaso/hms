@@ -34,6 +34,7 @@ import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { joinReasons, missingRequiredMessage } from '../shared/required-fields';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
+import { textMatches } from '../shared/person-search';
 type StatusFilter = 'ALL' | ProgramEnrollmentStatus;
 
 interface RegistryLoad {
@@ -124,9 +125,7 @@ export class RegistriesComponent implements OnInit, OnDestroy {
         (row) =>
           (!this.overdueOnly() || row.overdueDays > 0) &&
           (!term ||
-            [row.patientName, row.mrn, row.phoneNumber].some((value) =>
-              value?.toLocaleLowerCase().includes(term),
-            )),
+            [row.patientName, row.mrn, row.phoneNumber].some((value) => textMatches(value, term))),
       )
       .sort((a, b) =>
         this.sortBy() === 'nextVisit'

@@ -150,7 +150,9 @@ class BlindIndexQueryGuardTest {
      * {@code PatientIndexReads.on()} says no.
      */
     private static final Map<String, Integer> PLAIN_CRITERIA = Map.of(
-        "specification/PatientIdentifierPredicates.java", 5);
+        // 2026-12-16 Lows: the plain name arm reads the middle name too (a full name with it, as
+        // PatientRepository.NAME_MATCH_ESCAPED does): first, middle and last name, e-mail, two phones.
+        "specification/PatientIdentifierPredicates.java", 6);
 
     /** The only classes that write a patient's index columns with SQL, and why. */
     private static final Map<String, String> INDEX_WRITERS = Map.of(

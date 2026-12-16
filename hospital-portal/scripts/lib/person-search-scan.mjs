@@ -22,29 +22,59 @@
 import { lineOf } from './html-tags.mjs';
 
 const NAME_FIELD = String.raw`[\w$.?!]*?(?:[pP]atient\w*Name|\w*(?:[fF]irst|[lL]ast|[mM]iddle|[fF]ull|[sS]taff|[pP]erson|[cC]onsultant|[sS]ignedBy|[uU]ser|[pP]rescriber|[dD]octor|[nN]urse|[pP]rovider|[cC]linician|[aA]uthor|[gG]uardian)\w*Name)`;
-const RAW_NAME = new RegExp(
-  String.raw`\(?\s*(${NAME_FIELD})\s*(?:\?\?\s*(?:''|"")\s*\))?\s*[?!]?\.toLowerCase\(\)\s*[?!]?\.includes\(`,
-  'g',
-);
 const MEDICINE_FIELD = String.raw`[\w$.?!]*?(?:[mM]edication\w*|[dD]rug\w*Name|[lL]otNumber|[sS]upplier|[pP]roductName|[lL]abTestName|[tT]estName|[tT]estCode)`;
-const RAW_MEDICINE = new RegExp(
-  String.raw`\(?\s*(${MEDICINE_FIELD})\s*(?:\?\?\s*(?:''|"")\s*\))?\s*[?!]?\.(?:toLowerCase|toLocaleLowerCase)\(\)\s*[?!]?\.includes\(`,
+// R103-01: a staff / practitioner picker compared on `s.name`, `s.jobTitle`, `s.departmentName`…
+// ("medecin" never finds "Médecin"); the loop variable is `s` / `staff` / `practitioner` / `provider`.
+const PICKER_FIELD = String.raw`\b(?:s|st|staff|doc|doctor|practitioner|provider)\??\.(?:name|jobTitle|specialization|specialty|roleName|departmentName|hospitalName|email)`;
+
+/** Each field rule: what one operand of a compare must look like to be that rule's field. */
+const FIELD_RULES = [
+  { rule: 'raw-name', field: new RegExp(String.raw`^${NAME_FIELD}$`) },
+  { rule: 'raw-medicine', field: new RegExp(String.raw`^${MEDICINE_FIELD}$`) },
+  { rule: 'raw-picker', field: new RegExp(String.raw`${PICKER_FIELD}$`) },
+];
+
+const LOWER_INCLUDES = String.raw`\s*[?!]?\.(?:toLowerCase|toLocaleLowerCase)\(\)\s*[?!]?\.includes\(`;
+const OPERAND = String.raw`(?:[\w$.?!]+|''|""|\`\`)`;
+// What is lower-cased: a bare field (`p.firstName`, `s.signedByName?`), or a parenthesised
+// fallback chain of fields (`(a.patientName ?? a.fullName ?? '')`, `(x.staffName || x.name)`).
+// Any operand of the chain being a rule's field is that rule's finding.
+const RAW_COMPARE = new RegExp(
+  String.raw`(?:\(\s*(${OPERAND}(?:\s*(?:\?\?|\|\|)\s*${OPERAND})*)\s*\)|([\w$.?!]+))${LOWER_INCLUDES}`,
   'g',
 );
 // `[a.medicationName, a.medicationCode].some((v) => v?.toLocaleLowerCase().includes(q))`: the field
 // is named in the list, the compare is on its loop variable.
-const RAW_MEDICINE_LIST = new RegExp(
-  String.raw`\[[^\]]*?(${MEDICINE_FIELD})\b[^\]]*\]\s*\.some\(\(\s*(\w+)\s*\)\s*=>\s*\2\s*[?!]?\.(?:toLowerCase|toLocaleLowerCase)\(\)\s*[?!]?\.includes\(`,
-  'g',
-);
-// R103-01: a staff / practitioner picker compared on `s.name`, `s.jobTitle`, `s.departmentName`…
-// ("medecin" never finds "Médecin"); the loop variable is `s` / `staff` / `practitioner` / `provider`.
-const PICKER_FIELD = String.raw`\b(?:s|st|staff|doc|doctor|practitioner|provider)\??\.(?:name|jobTitle|specialization|specialty|roleName|departmentName|hospitalName|email)`;
-const RAW_PICKER = new RegExp(
-  String.raw`\(?\s*(${PICKER_FIELD})\s*(?:\?\?\s*(?:''|"")\s*\))?\s*[?!]?\.(?:toLowerCase|toLocaleLowerCase)\(\)\s*[?!]?\.includes\(`,
+const RAW_LIST = new RegExp(
+  String.raw`\[([^\]]*)\]\s*\.some\(\(\s*(\w+)\s*\)\s*=>\s*\2${LOWER_INCLUDES}`,
   'g',
 );
 const RAW_PHONE = new RegExp(String.raw`([\w$.?!]*?[pP]hone\w*)\s*[?!]?\.includes\(`, 'g');
+
+const MESSAGES = {
+  'raw-name':
+    'accents and full names are missed — use textMatches / personNameMatches (shared/person-search)',
+  'raw-medicine': '"paracet" never finds "Paracétamol" — use textMatches (shared/person-search)',
+  'raw-picker': '"medecin" never finds "Médecin" — use textMatches (shared/person-search)',
+};
+
+/** An operand as written, without its trailing `?` / `!` (`s.signedByName?` → `s.signedByName`). */
+function operandsOf(chain) {
+  return chain
+    .split(/\?\?|\|\||,/)
+    .map((o) => o.trim().replace(/[?!]+$/, ''))
+    .filter((o) => o !== '');
+}
+
+/** Per rule, the first operand that is that rule's field. */
+function fieldHits(operands) {
+  const hits = [];
+  for (const { rule, field } of FIELD_RULES) {
+    const anchor = operands.find((o) => field.test(o));
+    if (anchor) hits.push({ rule, anchor });
+  }
+  return hits;
+}
 
 /**
  * @param {string} text a component source
@@ -52,37 +82,25 @@ const RAW_PHONE = new RegExp(String.raw`([\w$.?!]*?[pP]hone\w*)\s*[?!]?\.include
  */
 export function personSearchFindings(text) {
   const out = [];
-  for (const m of text.matchAll(RAW_NAME)) {
-    out.push({
-      line: lineOf(text, m.index),
-      rule: 'raw-name',
-      anchor: m[1],
-      message: `${m[1]} compared with .toLowerCase().includes(): accents and full names are missed — use textMatches / personNameMatches (shared/person-search)`,
-    });
+  const compares = [];
+  for (const m of text.matchAll(RAW_COMPARE)) {
+    const operands = m[1] !== undefined ? operandsOf(m[1]) : operandsOf(m[2]);
+    for (const hit of fieldHits(operands))
+      compares.push({ ...hit, index: m.index, how: 'compared' });
   }
-  for (const m of text.matchAll(RAW_MEDICINE)) {
-    out.push({
-      line: lineOf(text, m.index),
-      rule: 'raw-medicine',
-      anchor: m[1],
-      message: `${m[1]} compared with .toLowerCase().includes(): "paracet" never finds "Paracétamol" — use textMatches (shared/person-search)`,
-    });
+  for (const m of text.matchAll(RAW_LIST)) {
+    for (const hit of fieldHits(operandsOf(m[1])))
+      compares.push({ ...hit, index: m.index, how: 'listed and compared' });
   }
-  for (const m of text.matchAll(RAW_MEDICINE_LIST)) {
-    out.push({
-      line: lineOf(text, m.index),
-      rule: 'raw-medicine',
-      anchor: m[1],
-      message: `${m[1]} listed and compared with .toLowerCase().includes(): "paracet" never finds "Paracétamol" — use textMatches (shared/person-search)`,
-    });
-  }
-  for (const m of text.matchAll(RAW_PICKER)) {
-    out.push({
-      line: lineOf(text, m.index),
-      rule: 'raw-picker',
-      anchor: m[1],
-      message: `${m[1]} compared with .toLowerCase().includes(): "medecin" never finds "Médecin" — use textMatches (shared/person-search)`,
-    });
+  for (const rule of ['raw-name', 'raw-medicine', 'raw-picker']) {
+    for (const c of compares.filter((h) => h.rule === rule)) {
+      out.push({
+        line: lineOf(text, c.index),
+        rule,
+        anchor: c.anchor,
+        message: `${c.anchor} ${c.how} with .toLowerCase().includes(): ${MESSAGES[rule]}`,
+      });
+    }
   }
   for (const m of text.matchAll(RAW_PHONE)) {
     out.push({

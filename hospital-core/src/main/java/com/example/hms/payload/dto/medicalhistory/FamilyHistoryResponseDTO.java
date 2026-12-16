@@ -34,6 +34,7 @@ public class FamilyHistoryResponseDTO {
     private String hospitalName;
 
     @Schema(description = "Recorded by staff ID")
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     private UUID recordedByStaffId;
 
     @Schema(description = "Recorder name")

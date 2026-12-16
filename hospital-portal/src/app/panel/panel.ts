@@ -158,7 +158,7 @@ export class PanelComponent implements OnInit {
     return this.overviewRows().filter(
       (row) =>
         (!this.providerRoleFilter() || row.panelRole === this.providerRoleFilter()) &&
-        (!term || row.providerName?.toLocaleLowerCase().includes(term)),
+        (!term || textMatches(row.providerName, term)),
     );
   });
   readonly loadedProviders = computed(

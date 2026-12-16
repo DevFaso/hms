@@ -47,6 +47,7 @@ import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
 import { endsBeforeStart } from '../shared/forms/date-rules';
 import { LocalDayService, shiftDay } from '../shared/local-day.service';
+import { textMatches } from '../shared/person-search';
 type ApprovalFilter = DischargeStatus | 'ALL';
 type SummaryFilter = 'unfinalized' | 'pending-results' | 'range';
 
@@ -92,10 +93,7 @@ export class DischargeComponent implements OnInit {
     const term = this.searchTerm().trim().toLocaleLowerCase();
     return this.approvals().filter(
       (a) =>
-        !term ||
-        [a.patientName, a.nurseName, a.nurseSummary].some((s) =>
-          s?.toLocaleLowerCase().includes(term),
-        ),
+        !term || [a.patientName, a.nurseName, a.nurseSummary].some((s) => textMatches(s, term)),
     );
   });
   readonly visibleSummaries = computed(() => {
@@ -104,7 +102,7 @@ export class DischargeComponent implements OnInit {
       (s) =>
         !term ||
         [s.patientName, s.patientMrn, s.dischargingProviderName, s.dischargeDiagnosis].some((v) =>
-          v?.toLocaleLowerCase().includes(term),
+          textMatches(v, term),
         ),
     );
   });
