@@ -30,4 +30,20 @@ describe('HospitalDayService (review of #1686)', () => {
     displayTimeZone.set('America/Los_Angeles');
     expect(day.today()).toBe('2026-12-16');
   });
+
+  it('still moves at midnight after a late zone moved the day back (Rex on #1686)', () => {
+    jasmine.clock().install();
+    jasmine.clock().mockDate(new Date('2026-12-17T07:59:30Z'));
+    displayTimeZone.set('UTC');
+    const day = TestBed.inject(HospitalDayService);
+    expect(day.today()).toBe('2026-12-17');
+
+    // The hospital's zone arrives: 23:59:30 on Dec 16 in Los Angeles.
+    displayTimeZone.set('America/Los_Angeles');
+    expect(day.today()).toBe('2026-12-16');
+
+    // Its midnight passes on the next minute check: Dec 17 there.
+    jasmine.clock().tick(60_000);
+    expect(day.today()).toBe('2026-12-17');
+  });
 });

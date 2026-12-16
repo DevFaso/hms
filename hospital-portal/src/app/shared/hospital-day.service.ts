@@ -1,4 +1,13 @@
-import { DestroyRef, Injectable, NgZone, Signal, computed, inject, signal } from '@angular/core';
+import {
+  DestroyRef,
+  Injectable,
+  NgZone,
+  Signal,
+  computed,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 
 import { displayTimeZone } from './hospital-clock';
 import { LOCAL_DAY_CHECK_MS } from './local-day.service';
@@ -31,7 +40,6 @@ export class HospitalDayService {
   private readonly zone = inject(NgZone);
   /** Bumped when the hospital's day moved by the clock (not by the zone, which `today` reads). */
   private readonly moved = signal(0);
-  private seen = hospitalCalendarDay(new Date(), displayTimeZone());
 
   /** Today (`yyyy-MM-dd`) on the hospital's calendar; follows its midnight and its zone. */
   readonly today: Signal<string> = computed(() => {
@@ -56,9 +64,11 @@ export class HospitalDayService {
 
   /** Re-reads the clock now. True when the hospital's day moved (`today` then follows). */
   refresh(): boolean {
+    // Compared with `today` itself, not a day of its own: a zone that arrives late moves `today`
+    // (back a day, say), and a separate copy would then match the next midnight's day and miss it
+    // (Rex on #1686: a late Los Angeles zone left the lists on yesterday for a whole day).
     const now = hospitalCalendarDay(new Date(), displayTimeZone());
-    if (now === this.seen) return false;
-    this.seen = now;
+    if (now === untracked(() => this.today())) return false;
     this.zone.run(() => this.moved.update((n) => n + 1));
     return true;
   }
