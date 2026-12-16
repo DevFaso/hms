@@ -2232,7 +2232,7 @@
       "ENCOUNTER_CANCELLED_WITH_ADMISSION": "Consultation clôturée : l’hospitalisation {{admission}} a été annulée (était {{previous}})",
       "ENCOUNTER_DISCHARGE_COMPLETED": "Consultation clôturée à la sortie de l’hospitalisation {{admission}} (était {{previous}})",
       "ENCOUNTER_ADMISSION_COMPLETED": "Consultation clôturée à l’hospitalisation {{admission}} (était {{previous}})",
-      "RECORDED_CONSULTATION_REPEAT": "Consultation enregistrée facturée pour l’admission {{admission}} alors qu’une consultation a déjà été facturée pour la visite {{visit}} du même épisode.",
+      "RECORDED_CONSULTATION_REPEAT": "Consultation enregistrée facturée sur l’hospitalisation {{admission}} alors qu’une consultation a déjà été facturée sur le passage {{visit}} du même épisode.",
       "CONSULTATION_FEE_NOT_REPEATED": "Consultation non refacturée sur l’hospitalisation {{admission}} : déjà facturée sur le passage {{visit}}",
       "CHECKED_IN": "Arrivée du patient enregistrée pour le rendez-vous {{appointment}} ; consultation {{encounter}} ouverte au statut arrivé. {{identity}} {{insurance}}",
       "REFERRAL_TRANSITION": "Orientation – {{step}} : {{from}} → {{to}}",

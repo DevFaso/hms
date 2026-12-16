@@ -275,7 +275,9 @@ public class ConsultationFeeDecision {
     }
 
     /**
-     * A consultation service recorded on a visit that has no live visit invoice yet: its checkout will bill it.
+     * A consultation service recorded on a visit whose checkout is still to come (it never produced a visit invoice,
+     * cancelled ones included): its checkout will bill it. The one notion of "pending", for the stay and for every
+     * visit the admission ended.
      * Classified as the checkout will post it ({@link BillingLineCategory}): its tariff item's category when the
      * hospital's price list prices it on the visit's day, else the words of its name.
      */
@@ -283,9 +285,11 @@ public class ConsultationFeeDecision {
         if (encounterTreatmentRepository == null) {
             return false;
         }
-        boolean invoiced = invoiceRepository.findByEncounter_IdAndStatusNot(other.getId(), InvoiceStatus.CANCELLED)
-            .stream().anyMatch(invoice -> !invoice.isBesideTheVisitInvoice());
-        return !invoiced && recordsAConsultation(other, hospitalId);
+        // Pending means its checkout is still to come: it never produced a visit invoice, of any status. A visit
+        // whose invoice the cashier cancelled was checked out already; its recorded service is no fee to come.
+        boolean everInvoiced = invoiceRepository.findByEncounter_Id(other.getId()).stream()
+            .anyMatch(invoice -> !invoice.isBesideTheVisitInvoice());
+        return !everInvoiced && recordsAConsultation(other, hospitalId);
     }
 
     /** Whether a consultation service is recorded on the visit, classified as its checkout posts it. */
