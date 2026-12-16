@@ -196,6 +196,16 @@ export class PatientNotificationsComponent implements OnInit {
     return EVENT_KEYS[event] ?? 'PATIENT_NOTIFICATIONS.UNKNOWN';
   }
 
+  /**
+   * The patient record's administration tab, at the recipient-verification card, with the
+   * channel that failed highlighted (« Envoyer un code » is the next step).
+   */
+  verifyContactQuery(row: PatientNotificationDelivery): Record<string, string> {
+    const query: Record<string, string> = { tab: 'administration', focus: 'verify' };
+    if (row.channel === 'SMS' || row.channel === 'EMAIL') query['channel'] = row.channel;
+    return query;
+  }
+
   channelKey(channel: string): string {
     return CHANNEL_KEYS[channel] ?? 'PATIENT_NOTIFICATIONS.UNKNOWN';
   }

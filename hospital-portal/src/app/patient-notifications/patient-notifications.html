@@ -136,7 +136,7 @@
                   @if (row.errorCode === 'RECIPIENT_UNVERIFIED' && row.patientId) {
                     <a
                       [routerLink]="['/patients', row.patientId]"
-                      [queryParams]="{ tab: 'administration' }"
+                      [queryParams]="verifyContactQuery(row)"
                       queryParamsHandling="merge"
                       data-testid="pn-verify-contact"
                     >

@@ -69,7 +69,11 @@ export interface ChannelChoice {
           {{ 'PATIENT_CHANNELS.TITLE' | translate }}
         </h3>
         <p class="hint">{{ 'PATIENT_CHANNELS.INTRO' | translate }}</p>
-        <app-patient-recipient-verification [patientId]="patientId()" />
+        <app-patient-recipient-verification
+          [patientId]="patientId()"
+          [focusOnArrival]="focusVerification()"
+          [highlightChannel]="verifyChannel()"
+        />
         @if (loadFailed()) {
           <p class="error" role="alert">{{ 'PATIENT_CHANNELS.LOAD_FAILED' | translate }}</p>
         } @else if (choices().length > 0) {
@@ -195,6 +199,10 @@ export class PatientChannelPreferencesComponent {
 
   /** The patient whose choices are shown (none: nothing is read). */
   readonly patientId = input<string>('');
+  /** Arrival from /patient-notifications (?focus=verify): the verification card takes focus. */
+  readonly focusVerification = input(false);
+  /** The failed delivery's channel (?channel=SMS|EMAIL), highlighted in the verification card. */
+  readonly verifyChannel = input<'SMS' | 'EMAIL' | null>(null);
 
   readonly types = NOTICE_TYPES;
   readonly channels = DESK_NOTICE_CHANNELS;

@@ -64,6 +64,47 @@ describe('Patient recipient verification', () => {
     expect(fixture.nativeElement.querySelector('[role="alert"]')).not.toBeNull();
   });
 
+  it('on arrival from /patient-notifications, scrolls to the card, focuses it and highlights the channel', async () => {
+    document.body.appendChild(fixture.nativeElement);
+    const scrolled = spyOn(HTMLElement.prototype, 'scrollIntoView');
+    fixture.componentRef.setInput('patientId', 'cdx-patient');
+    fixture.componentRef.setInput('focusOnArrival', true);
+    fixture.componentRef.setInput('highlightChannel', 'SMS');
+    fixture.detectChanges();
+    http.expectOne('/patients/cdx-patient/recipient-verification').flush(rows);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const host = fixture.nativeElement as HTMLElement;
+    const card = host.querySelector('[data-testid="recipient-verification-card"]');
+    expect(document.activeElement).toBe(card);
+    expect(scrolled).toHaveBeenCalledTimes(1);
+    const sms = host.querySelector('[data-testid="verify-SMS"]');
+    expect(sms?.classList).toContain('verification-channel--target');
+    expect(sms?.getAttribute('data-target')).toBe('true');
+    expect(sms?.querySelector('button')?.textContent).toContain('RECIPIENT_VERIFICATION.SEND');
+    expect(host.querySelector('[data-testid="verify-EMAIL"]')?.hasAttribute('data-target')).toBe(
+      false,
+    );
+    fixture.nativeElement.remove();
+  });
+
+  it('an ordinary visit neither moves focus nor highlights a channel', async () => {
+    document.body.appendChild(fixture.nativeElement);
+    const scrolled = spyOn(HTMLElement.prototype, 'scrollIntoView');
+    fixture.componentRef.setInput('patientId', 'cdx-patient');
+    fixture.detectChanges();
+    http.expectOne('/patients/cdx-patient/recipient-verification').flush(rows);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(document.activeElement).not.toBe(
+      host.querySelector('[data-testid="recipient-verification-card"]'),
+    );
+    expect(scrolled).not.toHaveBeenCalled();
+    expect(host.querySelector('[data-target]')).toBeNull();
+    fixture.nativeElement.remove();
+  });
+
   it('failed status reads show retry rather than verified controls', () => {
     fixture.detectChanges();
     http

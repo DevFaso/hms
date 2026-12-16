@@ -170,6 +170,13 @@ export class PatientDetailComponent implements OnInit {
   private tabAwaitingPatient = false;
   loading = signal(true);
   activeTab = signal<TabKey>('overview');
+  /**
+   * Arrival from « Vérifier les coordonnées du patient » (/patient-notifications):
+   * ?tab=administration&focus=verify&channel=SMS opens the recipient-verification card,
+   * focused, with that channel highlighted. Cleared when another tab is chosen.
+   */
+  readonly verifyOnArrival = signal(false);
+  readonly verifyChannel = signal<'SMS' | 'EMAIL' | null>(null);
 
   readonly sections: { key: SectionKey; label: string; icon: string }[] = [
     { key: 'overview', label: 'PATIENTS.SUMMARY', icon: 'space_dashboard' },
@@ -325,8 +332,18 @@ export class PatientDetailComponent implements OnInit {
     // QA D6008: back from the nurse station's form, the record reopens on the tab it left.
     const tab = this.route.snapshot.queryParamMap?.get('tab');
     if (tab && this.navigationTabs().some((t) => t.key === tab)) {
+      if (tab === 'administration') this.readVerifyArrival();
       this.setTab(tab as TabKey);
     }
+  }
+
+  /** ?focus=verify&channel=SMS|EMAIL — anything else is ignored. */
+  private readVerifyArrival(): void {
+    const query = this.route.snapshot.queryParamMap;
+    if (query?.get('focus') !== 'verify') return;
+    const channel = query.get('channel');
+    this.verifyOnArrival.set(true);
+    this.verifyChannel.set(channel === 'SMS' || channel === 'EMAIL' ? channel : null);
   }
 
   /**
@@ -926,6 +943,10 @@ export class PatientDetailComponent implements OnInit {
   }
 
   setTab(tab: TabKey): void {
+    if (tab !== 'administration') {
+      this.verifyOnArrival.set(false);
+      this.verifyChannel.set(null);
+    }
     this.activeTab.set(tab);
     if (this.roleContext.isSuperAdmin() && this.loading() && !this.scopedHospitalId()) {
       this.tabAwaitingPatient = true;

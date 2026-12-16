@@ -4,6 +4,8 @@ import {
   Component,
   ChangeDetectionStrategy,
   ElementRef,
+  Injector,
+  afterNextRender,
   inject,
   input,
   signal,
@@ -41,7 +43,12 @@ interface VerificationStatus {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (allowed()) {
-      <section class="verification" aria-labelledby="recipient-verification-title">
+      <section
+        class="verification"
+        aria-labelledby="recipient-verification-title"
+        tabindex="-1"
+        data-testid="recipient-verification-card"
+      >
         <h2 id="recipient-verification-title">{{ 'RECIPIENT_VERIFICATION.TITLE' | translate }}</h2>
         <p>{{ 'RECIPIENT_VERIFICATION.INTRO' | translate }}</p>
         @if (error()) {
@@ -53,7 +60,12 @@ interface VerificationStatus {
           <button type="button" (click)="load()">{{ 'COMMON.RETRY' | translate }}</button>
         }
         @for (row of statuses(); track row.channel) {
-          <div class="verification-channel" [attr.data-testid]="'verify-' + row.channel">
+          <div
+            class="verification-channel"
+            [class.verification-channel--target]="row.channel === highlightChannel()"
+            [attr.data-target]="row.channel === highlightChannel() ? 'true' : null"
+            [attr.data-testid]="'verify-' + row.channel"
+          >
             <h3>{{ 'NOTIFICATIONS.CHANNEL_' + row.channel | translate }}</h3>
             @if (row.maskedRecipient) {
               <p data-testid="verification-contact">
@@ -140,8 +152,26 @@ interface VerificationStatus {
         border: 1px solid var(--color-border, #cbd5e1);
         border-radius: 0.75rem;
       }
+      .verification {
+        /* Clears the sticky app header when the card is scrolled to on arrival. */
+        scroll-margin-top: 5rem;
+      }
+      .verification:focus-visible,
+      .verification:focus {
+        outline: 3px solid var(--color-focus, #1d4ed8);
+        outline-offset: 2px;
+      }
       .verification-channel {
         padding-block: 0.75rem;
+      }
+      /* The channel the failed delivery used: its « Envoyer un code » is the next step. */
+      .verification-channel--target {
+        box-sizing: border-box;
+        min-width: 0;
+        padding-inline: 0.75rem;
+        border-inline-start: 4px solid var(--color-primary, #0b7061);
+        border-radius: 0.5rem;
+        background: var(--color-primary-soft, #e6f4f1);
       }
       form {
         box-sizing: border-box;
@@ -178,6 +208,15 @@ interface VerificationStatus {
 export class PatientRecipientVerificationComponent {
   private readonly host = inject(ElementRef<HTMLElement>);
   readonly patientId = input<string>();
+  /**
+   * Arrival from « Vérifier les coordonnées du patient » (/patient-notifications): once the
+   * channels have loaded, the card is scrolled into view and takes keyboard focus.
+   */
+  readonly focusOnArrival = input(false);
+  /** The channel whose delivery failed: shown highlighted so « Envoyer un code » is the next step. */
+  readonly highlightChannel = input<'SMS' | 'EMAIL' | null>(null);
+  private readonly injector = inject(Injector);
+  private arrivalHandled = false;
   private readonly http = inject(HttpClient);
   private readonly roles = inject(RoleContextService);
   private readonly translate = inject(TranslateService);
@@ -218,6 +257,7 @@ export class PatientRecipientVerificationComponent {
         if (!this.current(version, patientId)) return;
         this.statuses.set(rows);
         this.loading.set(false);
+        this.revealOnArrival();
       },
       error: (err) => {
         if (!this.current(version, patientId)) return;
@@ -285,6 +325,25 @@ export class PatientRecipientVerificationComponent {
           this.fail(err);
         },
       });
+  }
+  /** Scrolls the card into view and focuses it, once, after the arrival link's load. */
+  private revealOnArrival(): void {
+    if (!this.focusOnArrival() || this.arrivalHandled) return;
+    this.arrivalHandled = true;
+    afterNextRender(
+      () => {
+        const card = (this.host.nativeElement as HTMLElement).querySelector<HTMLElement>(
+          '[data-testid="recipient-verification-card"]',
+        );
+        if (!card) return;
+        const reducedMotion =
+          typeof window !== 'undefined' &&
+          window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+        card.focus({ preventScroll: true });
+        card.scrollIntoView?.({ block: 'start', behavior: reducedMotion ? 'auto' : 'smooth' });
+      },
+      { injector: this.injector },
+    );
   }
   private fail(err: unknown): void {
     this.error.set(refusalReason(err) ?? this.translate.instant('RECIPIENT_VERIFICATION.ERROR'));

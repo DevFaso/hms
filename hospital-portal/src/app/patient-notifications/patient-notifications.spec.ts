@@ -277,6 +277,29 @@ describe('PatientNotificationsComponent', () => {
     ).toContain('/patients/');
   });
 
+  it('« Vérifier les coordonnées » opens the verification card for the row channel', () => {
+    setup(
+      pageOf([
+        delivery({ status: 'SKIPPED', errorCode: 'RECIPIENT_UNVERIFIED', channel: 'EMAIL' }),
+      ]),
+    );
+    const href = (fixture.nativeElement as HTMLElement)
+      .querySelector('[data-testid="pn-verify-contact"]')
+      ?.getAttribute('href');
+    expect(href).toContain('/patients/p-1?');
+    expect(href).toContain('tab=administration');
+    expect(href).toContain('focus=verify');
+    expect(href).toContain('channel=EMAIL');
+    expect(component.verifyContactQuery(delivery({ channel: 'SMS' }))).toEqual({
+      tab: 'administration',
+      focus: 'verify',
+      channel: 'SMS',
+    });
+    expect(component.verifyContactQuery(delivery({ channel: 'PUSH' as unknown as 'SMS' }))).toEqual(
+      { tab: 'administration', focus: 'verify' },
+    );
+  });
+
   it('shows hospital-wide skipped-reason counts supplied by the server and filters to skipped', () => {
     const page = pageOf([delivery({})]);
     page.skippedCountsByReason = { RECIPIENT_UNVERIFIED: 440 };
