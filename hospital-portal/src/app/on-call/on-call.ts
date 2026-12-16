@@ -153,8 +153,9 @@ export class OnCallComponent implements OnInit {
   }
 
   /**
-   * The window of the rota on screen: set by the answer that is shown (the latest read's), never by a
-   * request still in flight. A re-read after a save or a delete reads it (review of #1682).
+   * The window the reader last asked for (accepted by the fields), set when its read starts: a re-read
+   * after a save or a delete reads it, even while that read is still in flight. Only the latest read's
+   * answer is shown, so an older one arriving last never stands under it (review of #1682).
    */
   private rotaWindow: { from: string; to: string } | null = null;
   /** The latest rota read: an earlier answer arriving after it is dropped. */
@@ -166,6 +167,7 @@ export class OnCallComponent implements OnInit {
 
   private readRota(window: { from: string; to: string }): void {
     const read = ++this.rotaRead;
+    this.rotaWindow = window;
     this.loading.set(true);
     this.error.set(null);
     const from = window.from ? new Date(`${window.from}T00:00:00`).toISOString() : undefined;
@@ -182,13 +184,10 @@ export class OnCallComponent implements OnInit {
         next: (list) => {
           if (read !== this.rotaRead) return;
           this.entries.set(list);
-          this.rotaWindow = window;
           this.loading.set(false);
         },
         error: (err) => {
           if (read !== this.rotaRead) return;
-          // The error state shows this window, so a re-read after a change reads it again.
-          this.rotaWindow = window;
           // "The rota window ends before it starts." is actionable; keep it.
           this.error.set(err?.error?.message ?? this.translate.instant('ON_CALL.LOAD_ERROR'));
           this.loading.set(false);

@@ -281,8 +281,9 @@ export class MortalityComponent implements OnInit {
   }
 
   /**
-   * The period of the register on screen: set by the answer that is shown (the latest read's), never
-   * by a request still in flight. A re-read after a change reads it (review of #1682).
+   * The period the reader last asked for (accepted by the fields), set when its read starts: a re-read
+   * after a change reads it, even while that read is still in flight. Only the latest read's answer is
+   * shown, so an older one arriving last never stands under it (review of #1682).
    */
   private registerPeriod: { from: string; to: string } | null = null;
   /** The latest register read: an earlier answer arriving after it is dropped. */
@@ -295,19 +296,18 @@ export class MortalityComponent implements OnInit {
 
   private readRegister(period: { from: string; to: string }): void {
     const read = ++this.registerRead;
+    this.registerPeriod = period;
     this.loading.set(true);
     this.mortality.getRegister(period.from, period.to).subscribe({
       next: (r) => {
         if (read !== this.registerRead) return;
         this.register.set(r);
-        this.registerPeriod = period;
         this.loading.set(false);
       },
       error: () => {
         if (read !== this.registerRead) return;
         // The rows of another period are not left under this one.
         this.register.set(null);
-        this.registerPeriod = period;
         this.toast.error(this.translate.instant('MORTALITY.LOAD_ERROR'));
         this.loading.set(false);
       },

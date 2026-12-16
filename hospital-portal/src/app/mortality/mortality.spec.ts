@@ -263,7 +263,11 @@ describe('MortalityComponent', () => {
     fixture.detectChanges();
     expect(mortalitySpy.getRegister.calls.count()).toBe(before);
     expect(el.querySelector('#mort-to')?.getAttribute('aria-invalid')).toBe('true');
+    // Review of #1682: a re-read after a change, with the refused draft still on screen, is exactly one
+    // new read, of the period shown.
+    mortalitySpy.getRegister.calls.reset();
     c.reloadRegisterAfterChange();
+    expect(mortalitySpy.getRegister.calls.count()).toBe(1);
     expect(mortalitySpy.getRegister.calls.mostRecent().args).toEqual(applied);
   });
 
@@ -293,6 +297,21 @@ describe('MortalityComponent', () => {
     mortalitySpy.getRegister.and.returnValue(of(mockRegister()));
     component.reloadRegisterAfterChange();
     expect(mortalitySpy.getRegister.calls.mostRecent().args).toEqual(['2026-04-01', '2026-04-10']);
+  });
+
+  it('review of #1682: a change that completes while a newer period is still being read re-reads that period', () => {
+    const pending = new Subject<MortalityRegister>();
+    mortalitySpy.getRegister.and.returnValues(of(mockRegister()), pending, of(mockRegister()));
+    component.from = '2026-02-01';
+    component.to = '2026-02-10';
+    component.loadRegister();
+    component.from = '2026-03-01';
+    component.to = '2026-03-10';
+    component.loadRegister();
+    mortalitySpy.getRegister.calls.reset();
+    component.reloadRegisterAfterChange();
+    expect(mortalitySpy.getRegister.calls.count()).toBe(1);
+    expect(mortalitySpy.getRegister.calls.mostRecent().args).toEqual(['2026-03-01', '2026-03-10']);
   });
 
   it('defaults the period to the current month and loads the register', () => {

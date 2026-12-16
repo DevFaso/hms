@@ -172,6 +172,28 @@ describe('OnCallComponent', () => {
     );
   });
 
+  it('review of #1682: a save that completes while a newer window is still being read re-reads that window, and its rows are what stays', () => {
+    setup(['ROLE_HOSPITAL_ADMIN'], [entry({})]);
+    const pending = new Subject<OnCallScheduleResponse[]>();
+    const refresh = new Subject<OnCallScheduleResponse[]>();
+    onCallService.list.and.returnValues(of([entry({ id: 'february' })]), pending, refresh);
+    component.filterFrom = '2026-02-01';
+    component.filterTo = '2026-02-10';
+    component.load();
+    component.filterFrom = '2026-03-01';
+    component.filterTo = '2026-03-10';
+    component.load();
+    onCallService.list.calls.reset();
+    component.reloadAfterChange();
+    expect(onCallService.list.calls.count()).toBe(1);
+    expect(onCallService.list.calls.mostRecent().args[0]).toBe(
+      new Date('2026-03-01T00:00:00').toISOString(),
+    );
+    pending.next([entry({ id: 'march-before-save' })]);
+    refresh.next([entry({ id: 'march' })]);
+    expect(component.entries().map((e) => e.id)).toEqual(['march']);
+  });
+
   it('loads the rota and marks who is on call right now', () => {
     setup(['ROLE_DOCTOR'], [entry({ id: 'oc-1', currentlyOnCall: true }), entry({ id: 'oc-2' })]);
 
