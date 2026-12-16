@@ -15,7 +15,17 @@ import {
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { Subject, catchError, debounceTime, map, of, switchMap, takeUntil, tap } from 'rxjs';
+import {
+  Subject,
+  catchError,
+  debounceTime,
+  filter,
+  map,
+  of,
+  switchMap,
+  takeUntil,
+  tap,
+} from 'rxjs';
 import {
   AppointmentService,
   AppointmentResponse,
@@ -75,7 +85,7 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
   private readonly capabilities = inject(ActingCapabilitiesService);
   private readonly translate = inject(TranslateService);
   private readonly destroy$ = new Subject<void>();
-  private readonly searchInput$ = new Subject<string>();
+  private readonly searchInput$ = new Subject<{ term: string; edit: number }>();
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   /** Loader guards: a search typed while a filter date is refused, run once the dates are fixed. */
   private searchHeld = false;
@@ -173,13 +183,15 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
     this.searchInput$
       .pipe(
         debounceTime(300),
+        // Review of #1687: a term queued in the debounce carries the edit it was typed at; one the
+        // reader has typed past (a held search after it included) is dropped before any request.
+        filter(({ edit }) => edit === this.searchEdit),
         tap(() => {
           this.currentPage.set(0);
           this.serverMatches.set(null);
           this.applyFilter();
         }),
-        switchMap((value) => {
-          const edit = this.searchEdit;
+        switchMap(({ term: value, edit }) => {
           const term = value.trim();
           if (!term) return of({ edit, rows: null });
           // A failed search keeps the names the page holds; it never empties the list.
@@ -205,6 +217,11 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
     this.destroy$.complete();
   }
 
+  /** The search term, numbered with the edit it belongs to (see `searchEdit`). */
+  private runSearch(term: string): void {
+    this.searchInput$.next({ term, edit: this.searchEdit });
+  }
+
   onSearchChange(value: string): void {
     this.searchTerm = value;
     this.searchEdit++;
@@ -215,7 +232,7 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
       this.serverMatches.set(null);
       return;
     }
-    this.searchInput$.next(value);
+    this.runSearch(value);
   }
 
   /**
@@ -227,7 +244,7 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
     if (!this.searchHeld) return;
     if (invalidDateInputs(this.host.nativeElement.querySelector('.filter-row')).length > 0) return;
     this.searchHeld = false;
-    this.searchInput$.next(this.searchTerm);
+    this.runSearch(this.searchTerm);
   }
 
   loadAppointments(): void {
@@ -363,7 +380,7 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
     if (this.datesRefused()) return;
     if (this.searchHeld) {
       this.searchHeld = false;
-      this.searchInput$.next(this.searchTerm);
+      this.runSearch(this.searchTerm);
     }
     this.currentPage.set(0);
     this.applyFilter();
@@ -379,7 +396,7 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
     this.dateTo = '';
     this.hospitalFilter = '';
     this.searchTerm = '';
-    this.searchInput$.next('');
+    this.runSearch('');
     this.currentPage.set(0);
     this.applyFilter();
   }

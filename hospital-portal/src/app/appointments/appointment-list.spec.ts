@@ -226,6 +226,42 @@ describe('AppointmentListComponent — QA D1322 (round 29): the search asks the 
     expect(list.calls.allArgs().filter(([f]) => f?.search === 'beta').length).toBe(1);
     expect(component.filtered().map((r) => r.id)).not.toContain('a1');
   }));
+
+  it('review of #1687: A still in its debounce when B is held is never requested; B runs once after correction', fakeAsync(() => {
+    list.and.callFake((filters?: { search?: string }) =>
+      of(
+        filters?.search === 'alpha'
+          ? [appt('a1', 'Patient Alpha')]
+          : filters?.search
+            ? [appt('b1', 'Patient Beta')]
+            : [appt('a1', 'Patient Alpha'), appt('b1', 'Patient Beta')],
+      ),
+    );
+    component.showFilters.set(true);
+    fixture.detectChanges();
+    tick();
+    const host = fixture.nativeElement as HTMLElement;
+    const from = host.querySelector<HTMLInputElement>('#apptDateFrom')!;
+    const type = (text: string) => {
+      from.value = text;
+      from.dispatchEvent(new Event('input', { bubbles: true }));
+      fixture.detectChanges();
+    };
+    type('01/02/2026');
+    tick();
+    // A, a refused date and B, all inside A's 300 ms debounce.
+    component.onSearchChange('alpha');
+    tick(100);
+    type('31/02/2026');
+    component.onSearchChange('beta');
+    tick(350);
+    // A was never asked: no match of A's can reach the list (it shows the unfiltered load while B waits).
+    expect(list).not.toHaveBeenCalledWith({ search: 'alpha' });
+    type('01/02/2026');
+    tick(350);
+    expect(list.calls.allArgs().filter(([f]) => f?.search === 'beta').length).toBe(1);
+    expect(list).not.toHaveBeenCalledWith({ search: 'alpha' });
+  }));
 });
 
 describe('AppointmentListComponent — #1247: the card-mode sort', () => {
