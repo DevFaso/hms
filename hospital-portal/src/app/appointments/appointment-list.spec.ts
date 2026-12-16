@@ -162,6 +162,32 @@ describe('AppointmentListComponent — QA D1322 (round 29): the search asks the 
     tick(300);
     expect(component.filtered().length).toBe(2);
   }));
+
+  it('loader guards: a status, a chip or the search never filters while a date of the row shows a refused day', async () => {
+    component.showFilters.set(true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const host = fixture.nativeElement as HTMLElement;
+    const from = host.querySelector<HTMLInputElement>('#apptDateFrom')!;
+    from.value = '31/02/2026';
+    from.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const filter = spyOn(component as unknown as { applyFilter(): void }, 'applyFilter');
+    component.statusFilter = 'CANCELLED';
+    component.onFilterChange();
+    component.removeFilter('hospital');
+    const searches = list.calls.count();
+    component.onSearchChange('abc');
+    expect(filter).not.toHaveBeenCalled();
+    expect(from.getAttribute('aria-invalid')).toBe('true');
+    // The search waits for the dates: a day the field accepts runs it.
+    from.value = '01/02/2026';
+    from.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(filter).toHaveBeenCalled();
+    expect(list.calls.count()).toBeGreaterThanOrEqual(searches);
+  });
 });
 
 describe('AppointmentListComponent — #1247: the card-mode sort', () => {

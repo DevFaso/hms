@@ -55,7 +55,7 @@ import { toLocalInputValue, toServerDateTime } from '../../shared/date-utils';
 import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
 import { KeyLabelPipe } from '../../shared/pipes/key-label.pipe';
 import { DateTimeFieldComponent } from '../../shared/forms/date-time-field.component';
-import { refuseInvalidDates } from '../../shared/forms/date-submit-guard';
+import { clearRefusedDates, refuseInvalidDates } from '../../shared/forms/date-submit-guard';
 
 @Component({
   selector: 'app-super-admin-audit-search',
@@ -471,6 +471,10 @@ export class SuperAdminAuditSearchComponent implements OnInit {
   }
 
   applySaved(saved: SavedAuditSearch): void {
+    // Loader guards (follow-up to #1674): the saved search replaces every filter. A draft the fields
+    // refuse is emptied first, as « Effacer » does, so the saved day is written over it; the check
+    // below then holds the search only if a refused draft is somehow still on screen.
+    clearRefusedDates(this.host.nativeElement);
     const f = saved.filter;
     this.excludeRoutineSuccesses.set(f.excludeRoutineSuccesses ?? false);
     this.hospitalId.set(f.hospitalId ?? '');
@@ -482,6 +486,7 @@ export class SuperAdminAuditSearchComponent implements OnInit {
     this.fromDate.set(this.fromIsoForInput(f.fromDate));
     this.toDate.set(this.fromIsoForInput(f.toDate));
     this.tenantRegion.set((f.tenantRegion as OrganizationRegion | undefined) ?? '');
+    if (refuseInvalidDates(this.host.nativeElement)) return;
     this.pageNumber.set(0);
     this.runSearch();
   }

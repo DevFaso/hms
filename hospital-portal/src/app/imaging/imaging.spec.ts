@@ -462,6 +462,32 @@ describe('ImagingComponent', () => {
     expect(component.getReportStatusClass('DRAFT')).toBe('status-preliminary');
     expect(component.getReportStatusClass('CANCELLED')).toBe('status-cancelled');
   });
+
+  it('loader guards: a tab or the search never filters the orders while a date shows a refused day', () => {
+    const fixture = TestBed.createComponent(ImagingComponent);
+    fixture.detectChanges();
+    const cmp = fixture.componentInstance;
+    const host = fixture.nativeElement as HTMLElement;
+    const from = host.querySelector<HTMLInputElement>('#imaging-date-from')!;
+    from.value = '31/02/2026';
+    from.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const filter = spyOn(cmp, 'applyFilter').and.callThrough();
+    const tab = cmp.activeTab();
+    cmp.setTab('cancelled');
+    cmp.onSearch();
+    expect(filter).not.toHaveBeenCalled();
+    expect(cmp.activeTab()).toBe(tab);
+    expect(from.getAttribute('aria-invalid')).toBe('true');
+    // The search left the focus where the reader types; the tab moved it to the date.
+    from.value = '01/02/2026';
+    from.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    filter.calls.reset();
+    cmp.setTab('cancelled');
+    expect(filter).toHaveBeenCalled();
+    expect(cmp.activeTab()).toBe('cancelled');
+  });
 });
 
 /**

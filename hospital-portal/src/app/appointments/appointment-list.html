@@ -129,7 +129,7 @@
 
   <!-- Expanded filter row -->
   @if (showFilters()) {
-    <div class="filter-row">
+    <div class="filter-row" data-date-guard-region>
       <div class="filter-group">
         <label class="filter-label" for="apptDateFrom">{{
           'APPOINTMENTS.FROM_DATE' | translate
@@ -204,18 +204,23 @@
         <div class="shortcut-btns">
           <button
             class="shortcut-btn"
+            data-date-guard="clear"
             (click)="dateFrom = todayIso(); dateTo = todayIso(); onFilterChange()"
           >
             {{ 'APPOINTMENTS.TODAY' | translate }}
           </button>
-          <button class="shortcut-btn" (click)="dateFrom = ''; dateTo = ''; onFilterChange()">
+          <button
+            class="shortcut-btn"
+            data-date-guard="clear"
+            (click)="dateFrom = ''; dateTo = ''; onFilterChange()"
+          >
             {{ 'COMMON.ALL' | translate }}
           </button>
         </div>
       </div>
 
       @if (activeFilterCount > 0) {
-        <button class="clear-filters-btn" (click)="clearFilters()">
+        <button class="clear-filters-btn" data-date-guard="clear" (click)="clearFilters()">
           <span class="material-symbols-outlined">filter_alt_off</span>
           {{ 'COMMON.CLEAR_FILTERS' | translate }}
         </button>

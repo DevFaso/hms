@@ -78,6 +78,7 @@ import {
 import { catchError, forkJoin, map, of, Subscription } from 'rxjs';
 
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
+import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
 import { LocalDayService } from '../shared/local-day.service';
 import { TimeFieldDirective } from '../shared/forms/time-field.directive';
 /** The cancellation reason's field (QA D1098), marked when it is refused. */
@@ -1422,8 +1423,27 @@ export class ImagingComponent implements OnInit {
   }
 
   setTab(tab: ImagingOrderTab): void {
+    if (this.datesRefused()) return;
     this.activeTab.set(tab);
     this.applyFilter();
+  }
+
+  /**
+   * Loader guards (follow-up to #1674): the orders are never filtered while a date of the range
+   * shows a day the field refuses (the list would use the last accepted one). The search keeps
+   * the focus and waits; the date says why.
+   */
+  onSearch(): void {
+    if (this.datesRefused(false)) return;
+    this.applyFilter();
+  }
+
+  private datesRefused(focus = true): boolean {
+    return refuseInvalidDates(
+      this.host.nativeElement.querySelector('.date-filters'),
+      undefined,
+      focus,
+    );
   }
 
   /** r44: search (patient name, MRN, study, region, modality) and the ordered-on range. */

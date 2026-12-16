@@ -67,4 +67,18 @@ describe('PharmacyReconciliationComponent (QA R101-18)', () => {
     expect(asked).toEqual([c.today, day, c.today]);
     expect(c.date()).toBe(c.today);
   });
+
+  it('loader guards: another pharmacy or the CSV export never reads while the day shows a refused one', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    const input = el.querySelector<HTMLInputElement>('[data-testid="recon-date"]')!;
+    input.value = '31/02/2026';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const reads = money.reconciliation.calls.count();
+    fixture.componentInstance.onPharmacyChange('p-1');
+    el.querySelector<HTMLButtonElement>('[data-testid="recon-export"]')!.click();
+    expect(money.reconciliation.calls.count()).toBe(reads);
+    expect(money.reconciliationExport).not.toHaveBeenCalled();
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+  });
 });

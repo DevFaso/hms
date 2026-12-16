@@ -30,6 +30,7 @@ import {
   PharmacyRefund,
 } from '../services/pharmacy-money.service';
 
+import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { LocalDayService, followingToday } from '../shared/local-day.service';
 /**
@@ -116,6 +117,7 @@ export class PharmacyReconciliationComponent implements OnInit {
 
   onPharmacyChange(id: string): void {
     this.selectedPharmacyId.set(id);
+    if (this.dateRefused()) return;
     this.load();
   }
 
@@ -146,7 +148,16 @@ export class PharmacyReconciliationComponent implements OnInit {
     });
   }
 
+  /**
+   * Loader guards (follow-up to #1674): a read the reader asks for (another pharmacy, the CSV
+   * export) never uses the last accepted day while the day field shows one it refuses.
+   */
+  private dateRefused(): boolean {
+    return refuseInvalidDates(this.host.nativeElement.querySelector('.recon-filters'));
+  }
+
   exportCsv(): void {
+    if (this.dateRefused()) return;
     const pharmacyId = this.selectedPharmacyId();
     const date = this.date();
     if (!pharmacyId || !date) return;

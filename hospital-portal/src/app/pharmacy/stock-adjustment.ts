@@ -156,6 +156,7 @@ const TYPED_REFUSAL_FIELD: Readonly<Record<string, string>> = {
 import { WitnessConfirmComponent } from './witness-confirm/witness-confirm.component';
 import { CatalogFormPipe } from './catalog-label';
 import { inHospitalZone } from '../shared/hospital-clock';
+import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { textMatches } from '../shared/person-search';
 @Component({
@@ -431,7 +432,13 @@ export class StockAdjustmentComponent implements OnInit {
     });
   }
 
+  /**
+   * Loader guards (follow-up to #1674): another movement type is never read while a ledger date
+   * shows a day the field refuses; the date says why and takes the focus.
+   */
   onFilterChange(): void {
+    if (refuseInvalidDates(this.host.nativeElement.querySelector('[data-testid="ledger-filters"]')))
+      return;
     this.loadTransactions();
   }
 

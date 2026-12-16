@@ -828,4 +828,27 @@ describe('StockAdjustmentComponent (D82 / D108)', () => {
       );
     });
   });
+
+  it('loader guards: another movement type is never read while a ledger date shows a refused day', () => {
+    create();
+    const fixture = TestBed.createComponent(StockAdjustmentComponent);
+    const c = fixture.componentInstance;
+    c.selectedPharmacyId = 'store-1';
+    svc.listTransactionsByType.and.returnValue(of({ data: { content: [] } }) as never);
+    svc.listTransactionsByPharmacy.and.returnValue(of({ data: { content: [] } }) as never);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const from = el.querySelector<HTMLInputElement>('#txFilterFrom')!;
+    from.value = '31/02/2026';
+    from.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const reads =
+      svc.listTransactionsByType.calls.count() + svc.listTransactionsByPharmacy.calls.count();
+    c.filterType = 'ADJUSTMENT';
+    c.onFilterChange();
+    expect(
+      svc.listTransactionsByType.calls.count() + svc.listTransactionsByPharmacy.calls.count(),
+    ).toBe(reads);
+    expect(from.getAttribute('aria-invalid')).toBe('true');
+  });
 });

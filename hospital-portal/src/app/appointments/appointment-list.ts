@@ -4,6 +4,7 @@ import { appointmentNeedsReview } from '../shared/work-ageing';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import {
   Component,
+  ElementRef,
   computed,
   inject,
   OnDestroy,
@@ -37,6 +38,7 @@ import {
   CardSortDirection,
 } from '../shared/card-sort/card-sort.component';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
+import { clearRefusedDates, refuseInvalidDates } from '../shared/forms/date-submit-guard';
 type SortField = 'patient' | 'doctor' | 'date' | 'status';
 type SortDir = 'asc' | 'desc';
 
@@ -70,6 +72,22 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
   private readonly translate = inject(TranslateService);
   private readonly destroy$ = new Subject<void>();
   private readonly searchInput$ = new Subject<string>();
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  /** Loader guards: a search typed while a filter date is refused, run once the dates are fixed. */
+  private searchHeld = false;
+
+  /**
+   * Loader guards (follow-up to #1674): the list is never filtered while a date of the filter row
+   * shows a day the field refuses (it would filter with the last accepted one). The row is folded
+   * away with its fields: nothing on screen then, nothing refused.
+   */
+  private datesRefused(focus = true): boolean {
+    return refuseInvalidDates(
+      this.host.nativeElement.querySelector('.filter-row'),
+      undefined,
+      focus,
+    );
+  }
 
   appointments = signal<AppointmentResponse[]>([]);
   /**
@@ -174,6 +192,9 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
 
   onSearchChange(value: string): void {
     this.searchTerm = value;
+    // The field keeps the focus: the refused date says why, the search waits for it.
+    this.searchHeld = this.datesRefused(false);
+    if (this.searchHeld) return;
     this.searchInput$.next(value);
   }
 
@@ -307,11 +328,19 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
   }
 
   onFilterChange(): void {
+    if (this.datesRefused()) return;
+    if (this.searchHeld) {
+      this.searchHeld = false;
+      this.searchInput$.next(this.searchTerm);
+    }
     this.currentPage.set(0);
     this.applyFilter();
   }
 
   clearFilters(): void {
+    // A refused draft never reached the model: the field itself is emptied, not just the model.
+    clearRefusedDates(this.host.nativeElement.querySelector('.filter-row'));
+    this.searchHeld = false;
     this.statusFilter = '';
     this.dateFrom = '';
     this.dateTo = '';
@@ -323,6 +352,7 @@ export class AppointmentListComponent implements OnInit, OnDestroy {
   }
 
   removeFilter(key: 'status' | 'dateFrom' | 'dateTo' | 'hospital'): void {
+    if (this.datesRefused()) return;
     if (key === 'status') this.statusFilter = '';
     if (key === 'dateFrom') this.dateFrom = '';
     if (key === 'dateTo') this.dateTo = '';

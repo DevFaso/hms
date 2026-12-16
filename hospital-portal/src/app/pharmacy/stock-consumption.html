@@ -34,7 +34,7 @@
       {{ 'PHARMACY.NO_PHARMACY_HINT' | translate }}
     </p>
   } @else {
-    <div class="consumption-filters" data-testid="consumption-filters">
+    <div class="consumption-filters" data-testid="consumption-filters" data-date-guard-region>
       <div class="filter-field">
         <label for="consumptionStore">{{ 'STOCK_CONSUMPTION.STORE' | translate }}</label>
         <select
