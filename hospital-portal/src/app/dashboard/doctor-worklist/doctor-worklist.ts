@@ -65,6 +65,11 @@ export class DoctorWorklistComponent implements OnInit, OnDestroy {
   private langSub?: Subscription;
 
   items = input<DoctorWorklistItem[]>([]);
+  /**
+   * Review of #1687: the day the page reads the worklist for, when the reader picked one. The page
+   * re-creates this list on a refresh; it opens on that day again, never on today over its rows.
+   */
+  shownDay = input<string | undefined>(undefined);
   patientSelected = output<string>();
   encounterStarted = output<string>();
   dateChanged = output<string>();
@@ -231,6 +236,8 @@ export class DoctorWorklistComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    const day = this.shownDay();
+    if (day) this.dateFilter.set(day);
     this.langSub = this.translate.onLangChange.subscribe(() => {
       this.langTick.update((v) => v + 1);
     });

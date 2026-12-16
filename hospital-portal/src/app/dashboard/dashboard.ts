@@ -3288,7 +3288,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
    * another; whichever read answers last, only the latest one asked is shown, and a refresh reads
    * the day on screen, never today in its place.
    */
-  private worklistDay: string | undefined;
+  worklistDay: string | undefined;
   private worklistRead = 0;
 
   reloadWorklistForDate(date: string): void {
