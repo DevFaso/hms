@@ -503,9 +503,14 @@ describe('ImagingComponent', () => {
     type('01/02/2026');
     type('31/02/2026');
     const filter = spyOn(cmp, 'applyFilter').and.callThrough();
+    // Rows on screen, found for the earlier term.
+    cmp.filtered.set(cmp.orders().slice(0, 1));
+    expect(cmp.filtered().length).toBe(1);
     cmp.searchTerm = 'term-b';
     cmp.onSearch();
     expect(filter).not.toHaveBeenCalled();
+    // No order found for the earlier term (nor its actions) stays on screen under this one.
+    expect(cmp.filtered()).toEqual([]);
     type('01/02/2026');
     expect(filter).toHaveBeenCalledTimes(1);
     // Nothing held any more: typing again filters only through the field's own change.

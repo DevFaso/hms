@@ -1435,7 +1435,13 @@ export class ImagingComponent implements OnInit {
    */
   onSearch(): void {
     this.searchHeld = this.datesRefused(false);
-    if (this.searchHeld) return;
+    if (this.searchHeld) {
+      // Review of #1687: the orders on screen were found for the previous term; none of them (nor
+      // their study actions) stay under this one. They come back once the dates are accepted.
+      this.matched.set([]);
+      this.filtered.set([]);
+      return;
+    }
     this.applyFilter();
   }
 
@@ -1491,6 +1497,7 @@ export class ImagingComponent implements OnInit {
   }
 
   clearDates(): void {
+    this.searchHeld = false;
     this.dateFrom = '';
     this.dateTo = '';
     this.applyFilter();
