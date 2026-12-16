@@ -2435,7 +2435,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
       if (seen !== null && seen !== day)
         untracked(() => {
           if (!this.isPatient()) return;
-          this.portalService.getMyAppointments().subscribe({
+          // A failed read keeps the bookings on screen (an outage must not show none, Rex on #1686).
+          this.portalService.readMyAppointments().subscribe({
             next: (appts) => this.myAppointments.set(appts),
             error: () => undefined,
           });

@@ -201,6 +201,8 @@ export class MyAppointmentsComponent implements OnInit {
   appointmentNotes = '';
 
   ngOnInit() {
+    // The e-mail's link is read for this page's first list, not for later refreshes.
+    this.deepLinkPending = true;
     this.loadAppointments();
   }
 
@@ -236,16 +238,34 @@ export class MyAppointmentsComponent implements OnInit {
     }
   }
 
+  /** Numbers each read: only the latest one's answer is shown (Rex on #1686). */
+  private loadSeq = 0;
+  /** The e-mail's cancel or reschedule link opens its dialog once, on the first list (Rex on #1686). */
+  private deepLinkPending = false;
+
+  /**
+   * @param quiet the background refresh on the hospital's new day: no spinner, and a failed read
+   * keeps the list on screen (an outage must not show a patient no bookings, Rex on #1686).
+   */
   private loadAppointments(quiet = false): void {
+    const seq = ++this.loadSeq;
     if (!quiet) this.loading.set(true);
-    this.portal.getMyAppointments().subscribe({
+    const read = quiet ? this.portal.readMyAppointments() : this.portal.getMyAppointments();
+    read.subscribe({
       next: (appts) => {
+        // A later read (after a cancellation, a booking) is newer than this one: it stands.
+        if (seq !== this.loadSeq) return;
         // The upcoming, cancelled and past lists derive from it (`split`).
         this.appointments.set(appts);
         this.loading.set(false);
-        this.applyDeepLink(appts);
+        if (this.deepLinkPending) {
+          this.deepLinkPending = false;
+          this.applyDeepLink(appts);
+        }
       },
-      error: () => this.loading.set(false),
+      error: () => {
+        if (seq === this.loadSeq) this.loading.set(false);
+      },
     });
   }
 

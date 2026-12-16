@@ -265,21 +265,54 @@ describe('Dashboard navigation & RBAC', () => {
       jasmine.clock().mockDate(new Date('2026-12-16T23:58:00Z'));
       const appt = (id: string, upcoming: boolean) =>
         ({ id, date: '2026-12-16', rawStartTime: '20:00', status: 'SCHEDULED', upcoming }) as any;
-      const fetch = spyOn(
-        TestBed.inject(PatientPortalService),
-        'getMyAppointments',
-      ).and.returnValue(of([appt('here', true), appt('ny', true)]));
+      const service = TestBed.inject(PatientPortalService);
+      spyOn(service, 'getMyAppointments').and.returnValue(
+        of([appt('here', true), appt('ny', true)]),
+      );
+      const fetch = spyOn(service, 'readMyAppointments');
       TestBed.tick();
       expect(patient.upcomingAppointments().map((a: any) => a.id)).toEqual(['here', 'ny']);
-      const before = fetch.calls.count();
+      expect(fetch).not.toHaveBeenCalled();
 
       // Dec 17 in Ouagadougou, still Dec 16 in New York: the server answers per hospital.
       fetch.and.returnValue(of([appt('here', false), appt('ny', true)]));
       jasmine.clock().mockDate(new Date('2026-12-17T00:15:00Z'));
       expect(TestBed.inject(HospitalDayService).refresh()).toBeTrue();
       TestBed.tick();
-      expect(fetch.calls.count()).toBe(before + 1);
+      expect(fetch).toHaveBeenCalledTimes(1);
       expect(patient.upcomingAppointments().map((a: any) => a.id)).toEqual(['ny']);
+    } finally {
+      displayTimeZone.set(original);
+      jasmine.clock().uninstall();
+    }
+  });
+
+  it('a failed new-day refresh keeps the bookings on the dashboard (Rex on #1686)', () => {
+    const patient = createComponent(['ROLE_PATIENT'], []);
+    jasmine.clock().install();
+    const original = displayTimeZone();
+    try {
+      displayTimeZone.set('Africa/Ouagadougou');
+      jasmine.clock().mockDate(new Date('2026-12-16T23:58:00Z'));
+      const booked = {
+        id: 'kept',
+        date: '2026-12-20',
+        rawStartTime: '09:00',
+        status: 'SCHEDULED',
+        upcoming: true,
+      } as any;
+      const service = TestBed.inject(PatientPortalService);
+      spyOn(service, 'getMyAppointments').and.returnValue(of([booked]));
+      const fetch = spyOn(service, 'readMyAppointments').and.returnValue(
+        throwError(() => new Error('offline')),
+      );
+      TestBed.tick();
+
+      jasmine.clock().mockDate(new Date('2026-12-17T00:15:00Z'));
+      expect(TestBed.inject(HospitalDayService).refresh()).toBeTrue();
+      TestBed.tick();
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(patient.upcomingAppointments().map((a: any) => a.id)).toEqual(['kept']);
     } finally {
       displayTimeZone.set(original);
       jasmine.clock().uninstall();
