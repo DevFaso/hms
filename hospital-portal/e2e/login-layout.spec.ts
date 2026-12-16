@@ -20,12 +20,22 @@ test.use({ storageState: { cookies: [], origins: [] } });
 
 const LANGS = ['fr', 'en', 'es'] as const;
 
-async function openLogin(page: Page, lang: string, width: number): Promise<void> {
+/**
+ * `ready` is the field the test waits for: `#username` on the sign-in form, `#bs-firstName`
+ * on the first-setup form, which replaces the sign-in form (no `#username`) as soon as
+ * the bootstrap status answers.
+ */
+async function openLogin(
+  page: Page,
+  lang: string,
+  width: number,
+  ready = '#username',
+): Promise<void> {
   await page.setViewportSize({ width, height: 900 });
   await page.addInitScript((l) => localStorage.setItem('lang', l), lang);
   await installLocalIconFonts(page);
   await page.goto('/login');
-  await expect(page.locator('#username')).toBeVisible();
+  await expect(page.locator(ready)).toBeVisible();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
 }
 
@@ -110,8 +120,7 @@ test.describe('sign-in page on a phone (#1632 / #1640 Lows)', () => {
       await page.route('**/api/auth/bootstrap-status', (route) =>
         route.fulfill({ json: { allowed: true } }),
       );
-      await openLogin(page, lang, 360);
-      await expect(page.locator('#bs-firstName')).toBeVisible();
+      await openLogin(page, lang, 360, '#bs-firstName');
       expect(await cutPlaceholders(page)).toEqual([]);
     });
 

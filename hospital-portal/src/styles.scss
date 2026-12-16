@@ -856,6 +856,28 @@ textarea {
   outline: none !important;
   box-shadow: none !important;
 }
+/* …so the box itself carries the keyboard focus ring (WCAG 2.4.7): the ring the field gave up moves out
+   to the box, once. A page's own :focus-within border or halo still applies; this outline is the
+   indicator every listed box shares, since some (the shell's module search) only recoloured a 1px
+   border. Guarded by e2e/wcag-scope.spec.ts (keyboard smoke accepts the enclosing box's outline). */
+:is(
+  .search-box,
+  .search-bar,
+  .nav-search,
+  .dashboard-search,
+  .queue-search,
+  .task-search,
+  .board-search,
+  .workspace-search,
+  .network-search
+):has(:is(input:not([type='checkbox'], [type='radio']), select):focus-visible) {
+  outline: var(--focus-ring);
+  outline-offset: 1px;
+}
+/* The shell's sidebar is dark: its module search takes the amber ring the sidebar uses elsewhere. */
+.nav-search:has(input:focus-visible) {
+  outline: var(--focus-ring-inverse);
+}
 /* r104 (Low, toast over a dialog): the shell's toasts sit at the bottom of the screen (full width on a
    phone), exactly where an open dialog keeps its action bar (sticky at its foot on a phone): a refusal
    toast covered « Enregistrer » / « Annuler » for its 5 to 8 seconds. While any modal dialog or drawer
