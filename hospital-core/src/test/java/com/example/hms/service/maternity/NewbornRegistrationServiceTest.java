@@ -212,6 +212,26 @@ class NewbornRegistrationServiceTest {
     }
 
     @Test
+    @DisplayName("twins, the second corrected to stillborn: the desk answers the live baby; the other keeps its record "
+        + "and its link, flagged for review")
+    void theDeskAnswersTheLiveBabiesOnly() {
+        DeliveryRecord twins = foreignMothersDelivery(2);
+        service.registerAtTheDesk(twins.getId(), hospital.getId(), typedContact(), null);
+        twins.putBabyOutcome(1, com.example.hms.enums.BabyOutcome.LIVE);
+        twins.putBabyOutcome(2, com.example.hms.enums.BabyOutcome.STILLBORN);
+
+        List<RegisteredNewbornDTO> answer =
+            service.registerAtTheDesk(twins.getId(), hospital.getId(), typedContact(), null);
+
+        assertThat(answer).extracting(RegisteredNewbornDTO::birthOrder).containsExactly(1);
+        assertThat(saved).hasSize(2);
+        assertThat(saved.get(1).isNeedsReview()).isTrue();
+        assertThat(saved.get(1).getReviewReason()).isEqualTo(NewbornRegistrationService.REVIEW_NOT_LIVE_BIRTH);
+        verify(links, never()).delete(any());
+        verify(registration, times(2)).registerNewborn(any(), any(), any(), any());
+    }
+
+    @Test
     @DisplayName("the desk reaches the deliveries of its own hospital only; without a hospital, none")
     void theDeskReachesItsOwnHospitalsDeliveries() {
         DeliveryRecord delivery = foreignMothersDelivery(1);
@@ -231,7 +251,7 @@ class NewbornRegistrationServiceTest {
     void theDeskListsTheBirthsWaiting() {
         DeliveryRecord twins = foreignMothersDelivery(2);
         DeliveryRecord done = foreignMothersDelivery(1);
-        when(deliveries.findTop200ByHospital_IdAndNewbornRegistrationPendingTrueOrderByBirthDateTimeAscIdAsc(
+        when(deliveries.findByHospital_IdAndNewbornRegistrationPendingTrueOrderByBirthDateTimeAscIdAsc(
             hospital.getId())).thenReturn(List.of(twins, done));
         when(links.findByDeliveryRecord_IdIn(List.of(twins.getId(), done.getId()))).thenReturn(List.of(
             DeliveryNewborn.builder().deliveryRecord(twins).birthOrder(1).build(),

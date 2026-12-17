@@ -250,6 +250,8 @@ class NewbornRegistrationPostgresIT {
         assertThat(babies).hasSize(2).allSatisfy(baby -> assertThat(baby.mrn()).isNotBlank());
         assertThat(again).isEqualTo(babies);
         assertThat(service.pendingAt(hospital.getId())).isEmpty();
+        assertThat(deliveryRecordRepository.findById(delivery.getId()).orElseThrow().isNewbornRegistrationPending())
+            .as("a completed birth is no longer marked waiting").isFalse();
         tx.executeWithoutResult(s -> {
             List<DeliveryNewborn> links =
                 deliveryNewbornRepository.findByDeliveryRecord_IdOrderByBirthOrderAsc(delivery.getId());

@@ -128,20 +128,29 @@ public class NewbornRegistrationService {
             : deliveryRecordRepository.lockByIdAtHospital(deliveryRecordId, hospitalId))
             .orElseThrow(() -> new com.example.hms.exception.ResourceNotFoundException(
                 "newborn.registration.deliveryNotFound"));
+        // The babies of the birth as it now stands: a baby a correction no longer counts as live keeps its record and
+        // its link, flagged for clinical review, but is not answered as registered from this birth.
+        java.util.Set<Integer> live = java.util.Arrays.stream(delivery.liveOrders()).boxed()
+            .collect(java.util.stream.Collectors.toSet());
         return registerMissing(delivery, contact, actorUserId).stream()
+            .filter(baby -> live.contains(baby.getBirthOrder()))
             .map(baby -> new RegisteredNewbornDTO(baby.getPatientId(), baby.getDisplayName(), baby.getMrn(),
                 baby.getBirthOrder()))
             .toList();
     }
 
-    /** The births of this hospital whose babies wait for reception, oldest first. No hospital, none. */
+    /**
+     * The births of this hospital whose babies wait for reception, oldest first: every one of them. A birth leaves
+     * the list once its live-born babies are registered ({@link #registerMissing} clears its mark), so the list
+     * holds only the births still waiting. No hospital, none.
+     */
     @Transactional(readOnly = true)
     public List<PendingNewbornRegistrationDTO> pendingAt(UUID hospitalId) {
         if (hospitalId == null) {
             return List.of();
         }
         List<DeliveryRecord> deliveries = deliveryRecordRepository
-            .findTop200ByHospital_IdAndNewbornRegistrationPendingTrueOrderByBirthDateTimeAscIdAsc(hospitalId);
+            .findByHospital_IdAndNewbornRegistrationPendingTrueOrderByBirthDateTimeAscIdAsc(hospitalId);
         if (deliveries.isEmpty()) {
             return List.of();
         }

@@ -23,9 +23,12 @@ public interface DeliveryRecordRepository extends JpaRepository<DeliveryRecord, 
     Optional<DeliveryRecord> lockByIdAtHospital(@org.springframework.data.repository.query.Param("id") UUID id,
         @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId);
 
-    /** The births of this hospital whose babies wait for reception to register them, oldest first. */
+    /**
+     * The births of this hospital whose babies wait for reception to register them, oldest first. Every one: the
+     * mark is cleared as soon as a birth's live-born babies are registered.
+     */
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = "patient")
-    java.util.List<DeliveryRecord> findTop200ByHospital_IdAndNewbornRegistrationPendingTrueOrderByBirthDateTimeAscIdAsc(
+    java.util.List<DeliveryRecord> findByHospital_IdAndNewbornRegistrationPendingTrueOrderByBirthDateTimeAscIdAsc(
         UUID hospitalId);
 
     Optional<DeliveryRecord> findByEpisode_Id(UUID episodeId);
