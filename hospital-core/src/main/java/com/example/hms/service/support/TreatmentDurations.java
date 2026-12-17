@@ -42,8 +42,15 @@ public final class TreatmentDurations {
     private static final Pattern COUNT_AND_UNIT = Pattern.compile("^(\\d{1,4})\\s*([a-z]{1,10})\\.?$");
     /** A count with no unit: whole or decimal, any length, a leading zero optional (« 3 », "2.5", ".5", "1.0000"). */
     private static final Pattern BARE_COUNT = Pattern.compile("^(?:\\d+(?:[.,]\\d+)?|[.,]\\d+)$");
-    /** A count and a unit word inside other wording (« 10 jours puis arrêt »), for a course's end. */
-    private static final Pattern COUNT_AND_WORD = Pattern.compile("(\\d{1,4})\\s*([a-z]{1,10})\\b");
+    /**
+     * A whole count and a unit word inside other wording (« 10 jours puis arrêt »), for a course's end. The count is
+     * a complete number: not the « 5 » of « 1.5 months » (no digit, point or comma before it, no decimal after it).
+     */
+    private static final Pattern COUNT_AND_WORD =
+        Pattern.compile("(?<![\\d.,])(\\d{1,4})(?![.,]\\d)\\s*([a-z]{1,10})\\b");
+    /** A dosing interval, not a course length: « every 8 hours », « toutes les 6 h », « cada 12 horas », « q8h ». */
+    private static final Pattern INTERVAL_BEFORE =
+        Pattern.compile("(?:\\bevery|\\beach|\\btoutes les|\\btous les|\\bcada|\\bq)\\s*$");
 
     /** Every unit word read, accents removed, in EN, FR and ES (the portal's UNIT_WORDS lists the same). */
     private static final Map<String, Unit> UNIT_WORDS = Map.ofEntries(
@@ -91,10 +98,14 @@ public final class TreatmentDurations {
         }
         Optional<Parsed> parsed = parse(text);
         if (parsed.isEmpty()) {
-            Matcher m = COUNT_AND_WORD.matcher(normalize(text));
+            String folded = normalize(text);
+            Matcher m = COUNT_AND_WORD.matcher(folded);
             while (m.find() && parsed.isEmpty()) {
                 Unit unit = UNIT_WORDS.get(m.group(2));
-                if (unit != null) {
+                // Hours inside wording are a dosing interval (« every 8 hours for 7 days »), never the course.
+                boolean interval = unit == Unit.HOUR
+                    || INTERVAL_BEFORE.matcher(folded.substring(0, m.start())).find();
+                if (unit != null && !interval) {
                     parsed = Optional.of(new Parsed(Integer.parseInt(m.group(1)), unit));
                 }
             }

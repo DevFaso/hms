@@ -21,14 +21,16 @@ class TreatmentDurationsTest {
 
     @ParameterizedTest(name = "{0} lasts {1} days")
     @CsvSource({"7 days,7", "3 jours,3", "2 weeks,14", "2 semaines,14", "1 month,30", "1 mois,30",
-        "3 meses,90", "1 year,365", "10 jours puis arrêt,10"})
+        "3 meses,90", "1 year,365", "10 jours puis arrêt,10", "every 8 hours for 7 days,7",
+        "toutes les 6 h pendant 5 jours,5", "cada 12 horas durante 2 semanas,14", "every 2 days for 10 days,10"})
     @DisplayName("a course's length counts days, weeks, months and years as the portal's UNIT_DAYS does")
     void courseDaysMatchesThePortal(String text, int days) {
         assertThat(TreatmentDurations.courseDays(text)).contains(days);
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"12 hours", "3", "en continu", "0 days", " "})
+    @ValueSource(strings = {"12 hours", "3", "en continu", "0 days", " ", "1.5 months", "2,5 semaines",
+        "every 8 hours"})
     @DisplayName("hours, a bare count, wording without a count and zero give no end")
     void noLength(String text) {
         assertThat(TreatmentDurations.courseDays(text)).isEmpty();
