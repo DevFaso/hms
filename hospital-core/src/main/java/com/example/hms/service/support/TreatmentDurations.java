@@ -40,7 +40,10 @@ public final class TreatmentDurations {
     }
 
     private static final Pattern COUNT_AND_UNIT = Pattern.compile("^(\\d{1,4})\\s*([a-z]{1,10})\\.?$");
-    private static final Pattern BARE_COUNT = Pattern.compile("^\\d{1,6}(?:[.,]\\d{1,3})?$");
+    /** A count with no unit: whole or decimal, any length, a leading zero optional (« 3 », "2.5", ".5", "1.0000"). */
+    private static final Pattern BARE_COUNT = Pattern.compile("^(?:\\d+(?:[.,]\\d+)?|[.,]\\d+)$");
+    /** A count and a unit word inside other wording (« 10 jours puis arrêt »), for a course's end. */
+    private static final Pattern COUNT_AND_WORD = Pattern.compile("(\\d{1,4})\\s*([a-z]{1,10})\\b");
 
     /** Every unit word read, accents removed, in EN, FR and ES (the portal's UNIT_WORDS lists the same). */
     private static final Map<String, Unit> UNIT_WORDS = Map.ofEntries(
@@ -75,6 +78,37 @@ public final class TreatmentDurations {
         }
         Unit unit = UNIT_WORDS.get(m.group(2));
         return unit == null ? Optional.empty() : Optional.of(new Parsed(Integer.parseInt(m.group(1)), unit));
+    }
+
+    /**
+     * How many days a course written as {@code text} lasts, for its end date: the same day counts as the portal's
+     * {@code UNIT_DAYS} (a month 30, a year 365; hours none). The count and unit are read as {@link #parse} reads
+     * them, or else from the first « N unit » inside other wording. Empty when nothing gives a length.
+     */
+    public static Optional<Integer> courseDays(String text) {
+        if (text == null || text.isBlank()) {
+            return Optional.empty();
+        }
+        Optional<Parsed> parsed = parse(text);
+        if (parsed.isEmpty()) {
+            Matcher m = COUNT_AND_WORD.matcher(normalize(text));
+            while (m.find() && parsed.isEmpty()) {
+                Unit unit = UNIT_WORDS.get(m.group(2));
+                if (unit != null) {
+                    parsed = Optional.of(new Parsed(Integer.parseInt(m.group(1)), unit));
+                }
+            }
+        }
+        return parsed.flatMap(p -> {
+            Integer perUnit = switch (p.unit()) {
+                case HOUR -> null;
+                case DAY -> 1;
+                case WEEK -> 7;
+                case MONTH -> 30;
+                case YEAR -> 365;
+            };
+            return perUnit == null || p.count() <= 0 ? Optional.empty() : Optional.of(p.count() * perUnit);
+        });
     }
 
     /** A duration written as a bare count (« 3 », "2.5"): which unit was meant is not said. */

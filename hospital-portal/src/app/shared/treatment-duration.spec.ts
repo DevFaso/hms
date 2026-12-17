@@ -59,6 +59,11 @@ describe('treatment duration', () => {
     expect(shown('en', '3')).toBe('3 (unit not specified)');
     expect(shown('es', '3')).toBe('3 (unidad no especificada)');
     expect(isUnitlessDuration('3')).toBeTrue();
+    // Review of #1711: a decimal count of any length, with or without its leading zero, is a bare count too.
+    for (const bare of ['.5', ',5', '1.0000', '2,5', '1234567']) {
+      expect(isUnitlessDuration(bare)).withContext(bare).toBeTrue();
+    }
+    expect(isUnitlessDuration('.')).toBeFalse();
     expect(isUnitlessDuration('3 jours')).toBeFalse();
     expect(isUnitlessDuration('en continu')).toBeFalse();
   });

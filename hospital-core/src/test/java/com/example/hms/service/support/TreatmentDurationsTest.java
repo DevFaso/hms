@@ -1,0 +1,69 @@
+package com.example.hms.service.support;
+
+import com.example.hms.enums.PrescriptionStatus;
+import com.example.hms.model.Prescription;
+import com.example.hms.service.MedicationCourseStatus;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** QA R108-03 review of #1711: one reading of a course's length, and a bare count of any shape is unitless. */
+class TreatmentDurationsTest {
+
+    @ParameterizedTest(name = "{0} lasts {1} days")
+    @CsvSource({"7 days,7", "3 jours,3", "2 weeks,14", "2 semaines,14", "1 month,30", "1 mois,30",
+        "3 meses,90", "1 year,365", "10 jours puis arrêt,10"})
+    @DisplayName("a course's length counts days, weeks, months and years as the portal's UNIT_DAYS does")
+    void courseDaysMatchesThePortal(String text, int days) {
+        assertThat(TreatmentDurations.courseDays(text)).contains(days);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"12 hours", "3", "en continu", "0 days", " "})
+    @DisplayName("hours, a bare count, wording without a count and zero give no end")
+    void noLength(String text) {
+        assertThat(TreatmentDurations.courseDays(text)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"3", "2.5", "2,5", ".5", ",5", "1.0000", "1234567", "0.25"})
+    @DisplayName("a bare count is unitless whatever its digits, decimals or leading zero")
+    void bareCountsOfAnyShape(String text) {
+        assertThat(TreatmentDurations.isUnitless(text)).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"3 jours", "en continu", "1.5 days", "."})
+    @DisplayName("a count with a unit, or wording, is not a bare count")
+    void notBare(String text) {
+        assertThat(TreatmentDurations.isUnitless(text)).isFalse();
+    }
+
+    @Test
+    @DisplayName("a monthly prescription signed 40 days ago has ended; the same written in weeks too")
+    void aMonthlyCourseEnds() {
+        Prescription monthly = signed("1 month", 40);
+        assertThat(MedicationCourseStatus.endDate(monthly)).isEqualTo(LocalDate.now().minusDays(10));
+        assertThat(MedicationCourseStatus.of(monthly, List.of())).isEqualTo(MedicationCourseStatus.COMPLETED);
+        assertThat(MedicationCourseStatus.of(signed("1 mois", 10), List.of())).isEqualTo(MedicationCourseStatus.ACTIVE);
+        assertThat(MedicationCourseStatus.endDate(signed("2 weeks", 3))).isEqualTo(LocalDate.now().plusDays(11));
+        assertThat(Optional.ofNullable(MedicationCourseStatus.endDate(signed("en continu", 3)))).isEmpty();
+    }
+
+    private static Prescription signed(String duration, int daysAgo) {
+        Prescription p = new Prescription();
+        p.setStatus(PrescriptionStatus.SIGNED);
+        p.setDuration(duration);
+        p.setCreatedAt(LocalDateTime.now().minusDays(daysAgo));
+        return p;
+    }
+}

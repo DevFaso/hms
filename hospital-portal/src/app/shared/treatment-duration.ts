@@ -100,7 +100,8 @@ export type ParsedDuration =
   | { kind: 'text'; text: string };
 
 const COUNT_AND_UNIT = /^(\d{1,4})\s*([a-z]{1,10})\.?$/;
-const BARE_COUNT = /^\d{1,6}(?:[.,]\d{1,3})?$/;
+// A count with no unit: whole or decimal, any length, a leading zero optional (« 3 », « 2.5 », « .5 », « 1.0000 »).
+const BARE_COUNT = /^(?:\d+(?:[.,]\d+)?|[.,]\d+)$/;
 
 function fold(text: string): string {
   return text
