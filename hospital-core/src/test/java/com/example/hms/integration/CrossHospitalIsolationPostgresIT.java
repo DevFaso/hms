@@ -167,7 +167,7 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
         endpoints(Kind.LAB_TEST_DEFINITION, "/lab-test-definitions/{id}",
             "/lab-test-definitions/{definitionId}/validation-studies");
         endpoints(Kind.PRESCRIPTION, "/prescriptions/{id}", "/prescriptions/{id}/allergy-conflict",
-            "/prescriptions/{id}/ordonnance");
+            "/prescriptions/{id}/ordonnance", "/prescriptions/{id}/sms-eligible");
         endpoints(Kind.PHARMACY, "/pharmacy/ward-stock/stores/{storeId}/items");
         endpoints(Kind.CATALOG_ITEM, "/medication-catalog/{id}", "/medication-catalog/{id}/versions");
         endpoints(Kind.INVENTORY_ITEM, "/pharmacy/inventory/items/{id}", "/pharmacy/inventory/items/{id}/price-history");
