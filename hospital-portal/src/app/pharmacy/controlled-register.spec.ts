@@ -88,6 +88,15 @@ describe('ControlledRegisterComponent (QA D967)', () => {
     expect(component.from <= component.to).toBeTrue();
   });
 
+  it('QA R105-06: the period is bounded to the year the server reads, both ends counted', () => {
+    component.from = '2026-01-01';
+    component.to = '2026-01-31';
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('#register-to')!.getAttribute('max')).toBe('2027-01-01');
+    expect(host.querySelector('#register-from')!.getAttribute('min')).toBe('2025-01-31');
+  });
+
   /** QA R97-28: what was discarded at administration with no lot attributed is listed, never missing. */
   it('keeps the movement unit and lot without presenting a historical waste row as a full ledger', () => {
     const drug = register.drugs[0];

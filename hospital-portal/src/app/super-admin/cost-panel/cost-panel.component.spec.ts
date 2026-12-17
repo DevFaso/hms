@@ -95,6 +95,17 @@ describe('CostPanelComponent', () => {
     expect(to.value).toBe('27/11/2026');
   });
 
+  it('QA R105-06: the window is bounded to the 92 days the server reports on, on both fields', async () => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const from = fixture.nativeElement.querySelector('[data-testid="cost-from"]') as HTMLElement;
+    const to = fixture.nativeElement.querySelector('[data-testid="cost-to"]') as HTMLElement;
+    // 28/10/2026 – 27/11/2026: « Au » up to 91 days after « Du », « Du » from 91 days before « Au ».
+    expect(to.getAttribute('max')).toBe('2027-01-27');
+    expect(from.getAttribute('min')).toBe('2026-08-28');
+  });
+
   it('D4307: one total, the one the server computed', () => {
     fixture.detectChanges();
     expect(text('cost-total').replace(/[^\d]/g, '')).toContain('2702');

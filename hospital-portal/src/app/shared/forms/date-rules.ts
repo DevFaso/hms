@@ -1,4 +1,5 @@
 import { localDateString } from '../date-utils';
+import { shiftDay } from '../local-day.service';
 
 /**
  * QA D1215 (round 23): the reception waitlist saved a window from 20/11 to
@@ -22,4 +23,22 @@ export function endsBeforeStart(
 /** The date is before today on the reader's calendar. */
 export function isBeforeToday(date: string | null | undefined, today = localDateString()): boolean {
   return !!date && date < today;
+}
+
+/**
+ * QA R105-06: a report the server reads for at most `maxDays` days (both ends counted) is refused
+ * in the form, on the field, like any other out-of-bounds day: « Au » may be no later than this
+ * (bind it as « Au »'s `max`), and « Du » no earlier than `earliestPeriodStart` (its `min`). The
+ * consumption report sent a 400-day period, and the server's refusal replaced the report.
+ */
+export function latestPeriodEnd(start: string | null | undefined, maxDays: number): string | null {
+  return start && /^\d{4}-\d{2}-\d{2}$/.test(start) ? shiftDay(start, maxDays - 1) : null;
+}
+
+/** The earliest « Du » for an « Au » of `end`, for a period of at most `maxDays` days. */
+export function earliestPeriodStart(
+  end: string | null | undefined,
+  maxDays: number,
+): string | null {
+  return end && /^\d{4}-\d{2}-\d{2}$/.test(end) ? shiftDay(end, -(maxDays - 1)) : null;
 }

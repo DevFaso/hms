@@ -23,6 +23,7 @@ import { refusalReason } from '../../shared/refusal-reason';
 import { currentLocale } from '../../shared/i18n/app-locale';
 
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
+import { earliestPeriodStart, latestPeriodEnd } from '../../shared/forms/date-rules';
 interface WindowState {
   from: string;
   to: string;
@@ -38,6 +39,9 @@ interface WindowState {
  * <p>Flag-off contract: the backing endpoint answers 204 (or 404) when cost
  * tracking is off; the page says so instead of showing an error.
  */
+/** The longest window the chargeback report reads, both ends counted. */
+const COST_MAX_WINDOW_DAYS = 92;
+
 @Component({
   selector: 'app-cost-panel',
   standalone: true,
@@ -72,6 +76,7 @@ interface WindowState {
             id="cost-from"
             name="from"
             appDateField
+            [attr.min]="earliestFrom()"
             [(ngModel)]="window.from"
             data-testid="cost-from"
           />
@@ -85,6 +90,7 @@ interface WindowState {
             name="to"
             appDateField
             [attr.min]="window.from || null"
+            [attr.max]="latestTo()"
             [(ngModel)]="window.to"
             data-testid="cost-to"
           />
@@ -260,6 +266,17 @@ export class CostPanelComponent implements OnInit {
   protected readonly featureDisabled = signal(false);
 
   protected window: WindowState = { from: '', to: '' };
+
+  /**
+   * QA R105-06: the server reports on at most 92 days, both ends counted
+   * (`ChargebackReportController.MAX_WINDOW_DAYS`); a longer window is refused on the field.
+   */
+  protected earliestFrom(): string | null {
+    return earliestPeriodStart(this.window.to, COST_MAX_WINDOW_DAYS);
+  }
+  protected latestTo(): string | null {
+    return latestPeriodEnd(this.window.from, COST_MAX_WINDOW_DAYS);
+  }
 
   private readonly service = inject(ChargebackService);
   private readonly translate = inject(TranslateService);

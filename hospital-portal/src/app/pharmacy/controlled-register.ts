@@ -32,8 +32,11 @@ import { missingRequiredMessage } from '../shared/required-fields';
 import { DashPipe } from '../shared/pipes/dash.pipe';
 
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
+import { earliestPeriodStart, latestPeriodEnd } from '../shared/forms/date-rules';
 /** The period's two date inputs. */
 const REGISTER_PERIOD_IDS = ['register-from', 'register-to'];
+/** The longest period the server reads, both ends counted (`ControlledDrugRegisterService.MAX_DAYS`). */
+const REGISTER_MAX_DAYS = 366;
 /** ISO date (YYYY-MM-DD) in the browser's calendar. */
 function localIsoDate(d: Date): string {
   const mm = String(d.getMonth() + 1).padStart(2, '0');
@@ -124,6 +127,17 @@ export class ControlledRegisterComponent implements OnInit {
       error: () => this.controlledItems.set([]),
     });
     this.load();
+  }
+
+  /**
+   * QA R105-06: the register is read for at most a year, both ends counted
+   * (`ControlledDrugRegisterService.MAX_DAYS`); a longer period is refused on the field.
+   */
+  earliestFrom(): string | null {
+    return earliestPeriodStart(this.to, REGISTER_MAX_DAYS);
+  }
+  latestTo(): string | null {
+    return latestPeriodEnd(this.from, REGISTER_MAX_DAYS);
   }
 
   /** True when the period can be read: both dates, the end not before the start. */

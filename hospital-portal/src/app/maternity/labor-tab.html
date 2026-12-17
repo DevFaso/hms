@@ -1261,16 +1261,23 @@
               {{ entry.pulseBpm | measure: 'bpm' }} ·
               {{ entry.temperatureCelsius | measure: '°C' }}
             </td>
-            <td>
-              @for (alert of entry.alerts; track $index) {
+            <!-- QA R105-05: one chip per kind of alert, then each alert's own sentence as text
+                 (two crossed lines read as two identical « Progression » chips, the why in a tooltip). -->
+            <td data-testid="partograph-entry-alerts">
+              @for (chip of alertChips(entry.alerts); track chip.type) {
                 <span
-                  class="risk-badge {{
-                    alert.severity === 'URGENT' ? 'risk-high' : 'risk-moderate'
-                  }}"
-                  [title]="alert.message"
+                  class="{{ alertSeverityClass(chip.severity) }}"
+                  data-testid="partograph-alert-chip"
+                  >{{ 'LABOR.ALERT_' + chip.type | translate }}</span>{{ ' ' }}
+              }
+              @for (alert of alertsToRead(entry.alerts); track $index) {
+                <p
+                  class="saved-note alert-sentence"
+                  [attr.data-severity]="alert.severity"
+                  data-testid="partograph-alert-sentence"
                 >
-                  {{ 'LABOR.ALERT_' + alert.type | translate }}
-                </span>
+                  {{ alert.message }}
+                </p>
               }
             </td>
             <!-- QA D1068: the drugs given and the free-text note of each observation. -->

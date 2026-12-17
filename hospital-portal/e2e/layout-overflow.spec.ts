@@ -11,6 +11,7 @@ import { registerStaffStateLayoutChecks } from './helpers/staff-state-layout';
 import {
   auditAtWidths,
   auditLayout,
+  auditLeftEdges,
   auditNestedBorders,
   formatOffenders,
   heightFor,
@@ -89,6 +90,11 @@ test.describe('layout overflow: routed pages', () => {
       const found = await auditAtWidths(page, pathname);
       // r104: one border and one focus ring per search box (focus moves, so measured last).
       for (const offender of await auditNestedBorders(page)) {
+        found.push({ where: pathname, width: page.viewportSize()?.width ?? 0, offender });
+      }
+      // R105-01/-02: at the phone width (the last one measured) headers and filter bars stack
+      // from one left edge.
+      for (const offender of await auditLeftEdges(page)) {
         found.push({ where: pathname, width: page.viewportSize()?.width ?? 0, offender });
       }
       expect(found, formatOffenders(found)).toEqual([]);
