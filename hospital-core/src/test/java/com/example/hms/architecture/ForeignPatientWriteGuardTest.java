@@ -1,5 +1,11 @@
 package com.example.hms.architecture;
 
+import com.example.hms.payload.dto.PatientResponseDTO;
+import com.example.hms.mapper.PatientMapper;
+import com.example.hms.controller.support.ForeignOrganisationDemographics;
+import com.example.hms.model.PatientHospitalRegistration;
+import com.example.hms.model.Organization;
+import com.example.hms.model.Hospital;
 import com.example.hms.exception.FieldBusinessException;
 import com.example.hms.model.Patient;
 import com.example.hms.model.User;
@@ -9,10 +15,13 @@ import com.example.hms.payload.dto.PatientRequestDTO;
 import com.example.hms.service.support.ForeignPatientWrite;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.support.StaticMessageSource;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.time.LocalDate;
+import java.util.Objects;
+import java.util.Map;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -109,62 +118,188 @@ class ForeignPatientWriteGuardTest {
         "insurance");
 
     @Test
-    @DisplayName("a full replace changing any kept field is refused naming it; the stored values sent back pass")
-    void everyProtectedChangeOfAFullReplaceIsRefused() throws Exception {
+    @DisplayName("what this writer reads decides what is compared: a field the shaped answer does not give in clear is "
+        + "masked or not read, and no other is")
+    void theShapedAnswerDecidesWhatIsCompared() throws Exception {
         Patient stored = storedRecord();
-        PatientRequestDTO roundTrip = ForeignPatientWrite.keepAllBut(new PatientRequestDTO(), stored);
-        assertThatCode(() -> ForeignPatientWrite.refuseProtectedChanges(roundTrip, stored)).doesNotThrowAnyException();
-
-        Set<String> passed = new TreeSet<>();
-        for (Field field : fields(PatientRequestDTO.class)) {
-            if (!ForeignPatientWrite.KEPT.contains(field.getName()) || CREATION_ONLY.contains(field.getName())) {
-                continue;
-            }
-            PatientRequestDTO changed = ForeignPatientWrite.keepAllBut(new PatientRequestDTO(), stored);
-            change(changed, field);
-            if (!refusedNaming(() -> ForeignPatientWrite.refuseProtectedChanges(changed, stored), field)) {
-                passed.add(field.getName());
+        PatientResponseDTO read = readByAnotherOrganisation(stored);
+        List<String> wrong = new ArrayList<>();
+        for (Class<?> request : REQUESTS) {
+            for (Field field : compared(request)) {
+                Object shown = shown(read, field.getName());
+                boolean clear = Objects.equals(shown, storedValue(stored, field.getName()));
+                boolean masked = ForeignPatientWrite.READ_MASKED.contains(field.getName());
+                boolean notRead = ForeignPatientWrite.NOT_READ.contains(field.getName());
+                if (clear == (masked || notRead) || (masked && (shown == null || notRead))) {
+                    wrong.add(request.getSimpleName() + "." + field.getName() + " read as " + shown);
+                }
             }
         }
-        assertThat(passed).as("a change to these fields reaches the record's owner unrefused: compare them in "
+        assertThat(wrong).as("a field another organisation reads masked belongs in ForeignPatientWrite.READ_MASKED, one "
+            + "it does not read in NOT_READ: only a field read in clear is compared with the stored value").isEmpty();
+    }
+
+    @Test
+    @DisplayName("a full replace sending back what was read passes; any other value of a kept field is refused by name")
+    void everyProtectedChangeOfAFullReplaceIsRefused() throws Exception {
+        Patient stored = storedRecord();
+        PatientResponseDTO read = readByAnotherOrganisation(stored);
+        assertThatCode(() -> ForeignPatientWrite.refuseProtectedChanges(asRead(read), stored))
+            .doesNotThrowAnyException();
+
+        List<String> wrong = new ArrayList<>();
+        for (Field field : compared(PatientRequestDTO.class)) {
+            PatientRequestDTO changed = asRead(read);
+            change(changed, field);
+            if (!refusal(() -> ForeignPatientWrite.refuseProtectedChanges(changed, stored)).equals(onlyNaming(field))) {
+                wrong.add(field.getName());
+            }
+        }
+        assertThat(wrong).as("a change to these fields is not refused by name: compare them in "
             + "ForeignPatientWrite.refuseProtectedChanges").isEmpty();
     }
 
     @Test
-    @DisplayName("a partial update changing any kept field is refused naming it; the stored values sent back pass")
+    @DisplayName("a partial update sending back what was read passes; any other value of a kept field is refused by name")
     void everyProtectedChangeOfAPartialUpdateIsRefused() throws Exception {
         Patient stored = storedRecord();
-        PatientProfileUpdateRequestDTO roundTrip = new PatientProfileUpdateRequestDTO();
-        for (Field field : fields(PatientProfileUpdateRequestDTO.class)) {
-            Field same = storedField(field.getName());
-            // The national identifier is never read back, so never sent back.
-            if (ForeignPatientWrite.KEPT.contains(field.getName()) && same != null
-                && !"nationalUniqueId".equals(field.getName())) {
+        PatientResponseDTO read = readByAnotherOrganisation(stored);
+        PatientProfileUpdateRequestDTO asRead = new PatientProfileUpdateRequestDTO();
+        for (Field field : compared(PatientProfileUpdateRequestDTO.class)) {
+            if (field.getType() != boolean.class) {
                 field.setAccessible(true);
-                field.set(roundTrip, same.get(stored));
+                field.set(asRead, shown(read, field.getName()));
             }
         }
-        assertThatCode(() -> ForeignPatientWrite.refuseProtectedChanges(roundTrip, stored)).doesNotThrowAnyException();
+        assertThatCode(() -> ForeignPatientWrite.refuseProtectedChanges(asRead, stored)).doesNotThrowAnyException();
 
-        Set<String> passed = new TreeSet<>();
-        for (Field field : fields(PatientProfileUpdateRequestDTO.class)) {
-            if (!ForeignPatientWrite.KEPT.contains(field.getName())) {
-                continue;
-            }
+        List<String> wrong = new ArrayList<>();
+        for (Field field : compared(PatientProfileUpdateRequestDTO.class)) {
             PatientProfileUpdateRequestDTO changed = new PatientProfileUpdateRequestDTO();
             change(changed, field);
-            if (!refusedNaming(() -> ForeignPatientWrite.refuseProtectedChanges(changed, stored), field)) {
-                passed.add(field.getName());
+            if (!refusal(() -> ForeignPatientWrite.refuseProtectedChanges(changed, stored)).equals(onlyNaming(field))) {
+                wrong.add(field.getName());
             }
         }
-        assertThat(passed).as("a change to these fields reaches the record's owner unrefused: compare them in "
+        assertThat(wrong).as("a change to these fields is not refused by name: compare them in "
             + "ForeignPatientWrite.refuseProtectedChanges").isEmpty();
     }
 
-    private static boolean refusedNaming(org.assertj.core.api.ThrowableAssert.ThrowingCallable write, Field field) {
+    @Test
+    @DisplayName("a field not read in clear: the stored value and any other get one and the same refusal, by PUT and PATCH")
+    void theStoredValueOfAFieldNotReadIsRefusedAsAnyOther() throws Exception {
+        Patient stored = storedRecord();
+        PatientResponseDTO read = readByAnotherOrganisation(stored);
+        Set<String> checked = new TreeSet<>();
+        for (Class<?> request : REQUESTS) {
+            for (Field field : compared(request)) {
+                Object truth = storedValue(stored, field.getName());
+                if (truth == null || field.getType() == boolean.class || Objects.equals(truth, shown(read, field.getName()))) {
+                    continue;
+                }
+                field.setAccessible(true);
+                Object right = request == PatientRequestDTO.class ? asRead(read) : new PatientProfileUpdateRequestDTO();
+                Object other = request == PatientRequestDTO.class ? asRead(read) : new PatientProfileUpdateRequestDTO();
+                field.set(right, truth);
+                change(other, field);
+                assertThat(refusal(() -> write(right, stored))).as(request.getSimpleName() + "." + field.getName())
+                    .isEqualTo(refusal(() -> write(other, stored))).isEqualTo(onlyNaming(field));
+                checked.add(field.getName());
+            }
+        }
+        assertThat(checked).contains("phoneNumberPrimary", "phoneNumberSecondary", "email", "address", "addressLine1",
+            "addressLine2", "zipCode", "postalCode", "emergencyContactName", "emergencyContactPhone",
+            "emergencyContactRelationship", "userId", "organizationId", "nationalUniqueId");
+    }
+
+    @Test
+    @DisplayName("a number written another way, or an address in another case, is refused as any other value")
+    void anotherWritingOfAMaskedContactIsRefused() throws Exception {
+        Patient stored = storedRecord();
+        for (String written : List.of("+226 70 00 12 34", "70001234", "0022670001234")) {
+            PatientProfileUpdateRequestDTO sent = new PatientProfileUpdateRequestDTO();
+            sent.setPhoneNumberPrimary(written);
+            assertThat(refusal(() -> ForeignPatientWrite.refuseProtectedChanges(sent, stored)))
+                .containsOnlyKeys("phoneNumberPrimary");
+        }
+        PatientProfileUpdateRequestDTO sent = new PatientProfileUpdateRequestDTO();
+        sent.setEmail("STORED@example.test");
+        assertThat(refusal(() -> ForeignPatientWrite.refuseProtectedChanges(sent, stored))).containsOnlyKeys("email");
+    }
+
+    private static void write(Object request, Patient stored) {
+        if (request instanceof PatientRequestDTO replace) {
+            ForeignPatientWrite.refuseProtectedChanges(replace, stored);
+        } else {
+            ForeignPatientWrite.refuseProtectedChanges((PatientProfileUpdateRequestDTO) request, stored);
+        }
+    }
+
+    /** The fields of the request an update compares. */
+    private static List<Field> compared(Class<?> request) {
+        return fields(request).stream().filter(field -> ForeignPatientWrite.KEPT.contains(field.getName())
+            && !CREATION_ONLY.contains(field.getName()) && !"id".equals(field.getName())).toList();
+    }
+
+    /** The record as the application answers it to a hospital of another organisation it is registered at. */
+    private static PatientResponseDTO readByAnotherOrganisation(Patient stored) {
+        Hospital acting = new Hospital();
+        acting.setId(UUID.randomUUID());
+        acting.setName("Elsewhere");
+        Organization organisation = new Organization();
+        organisation.setId(UUID.randomUUID());
+        acting.setOrganization(organisation);
+        stored.setHospitalRegistrations(new HashSet<>(Set.of(PatientHospitalRegistration.builder().patient(stored)
+            .hospital(acting).mrn("E1").active(true).registrationDate(LocalDate.of(2026, 1, 1)).build())));
+        PatientResponseDTO answer = new PatientMapper(new StaticMessageSource()).toPatientDTO(stored, acting.getId());
+        ForeignOrganisationDemographics.shape(answer, Set.of(stored.getId()), acting.getId());
+        return answer;
+    }
+
+    /** The full replace a client builds from the answer: what it read, and nothing for what it did not. */
+    private static PatientRequestDTO asRead(PatientResponseDTO read) throws Exception {
+        PatientRequestDTO sent = new PatientRequestDTO();
+        for (Field field : compared(PatientRequestDTO.class)) {
+            // The answer's organisation is the reader's own hospital's, not a field of the record.
+            if (field.getType() != boolean.class && !"organizationId".equals(field.getName())) {
+                field.setAccessible(true);
+                field.set(sent, shown(read, field.getName()));
+            }
+        }
+        sent.setActive(read.isActive());
+        return sent;
+    }
+
+    /** What the answer gives for a request field; nothing when it carries no such field. */
+    private static Object shown(PatientResponseDTO read, String requestField) throws Exception {
+        String name = "isActive".equals(requestField) ? "active" : requestField;
+        for (Field field : fields(PatientResponseDTO.class)) {
+            if (field.getName().equals(name)) {
+                field.setAccessible(true);
+                return field.get(read);
+            }
+        }
+        return null;
+    }
+
+    /** What the record holds for a request field; the duplicate decision is held by no record. */
+    private static Object storedValue(Patient stored, String requestField) throws Exception {
+        return switch (requestField) {
+            case "userId" -> stored.getUser().getId();
+            case "isActive" -> stored.isActive();
+            case "allowNationalUniqueIdDuplicate", "nationalUniqueIdDuplicateReason" -> "held by no record";
+            default -> storedField(requestField).get(stored);
+        };
+    }
+
+    /** The fields a write is refused on, with their messages; empty when it passes. */
+    private static Map<String, String> refusal(org.assertj.core.api.ThrowableAssert.ThrowingCallable write) {
         FieldBusinessException refused = catchThrowableOfType(FieldBusinessException.class, write);
-        String name = "isActive".equals(field.getName()) ? "active" : field.getName();
-        return refused != null && refused.getFieldErrors().containsKey(name);
+        return refused == null ? Map.of() : refused.getFieldErrors();
+    }
+
+    private static Map<String, String> onlyNaming(Field field) {
+        return Map.of("isActive".equals(field.getName()) ? "active" : field.getName(), ForeignPatientWrite.HOME_ONLY);
     }
 
     /** A value no stored record holds, in the field. */
@@ -210,6 +345,10 @@ class ForeignPatientWriteGuardTest {
             }
         }
         stored.setZipCode("stored-zip");
+        stored.setPhoneNumberPrimary("+22670001234");
+        stored.setPhoneNumberSecondary("+22676005678");
+        stored.setEmail("stored@example.test");
+        stored.setNationalUniqueId("000123456789");
         stored.setGender("FEMALE");
         stored.setDateOfBirth(LocalDate.of(1980, 4, 5));
         stored.setOrganizationId(UUID.randomUUID());

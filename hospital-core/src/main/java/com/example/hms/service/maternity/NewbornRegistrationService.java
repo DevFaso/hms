@@ -14,6 +14,9 @@ import com.example.hms.payload.dto.AuditEventRequestDTO;
 import com.example.hms.payload.dto.PatientRequestDTO;
 import com.example.hms.payload.dto.PatientResponseDTO;
 import com.example.hms.payload.dto.clinical.labor.DeliveryNewbornDTO;
+import com.example.hms.payload.dto.clinical.labor.NewbornContactRequestDTO;
+import com.example.hms.payload.dto.clinical.labor.PendingNewbornRegistrationDTO;
+import com.example.hms.payload.dto.clinical.labor.RegisteredNewbornDTO;
 import com.example.hms.repository.DeliveryNewbornRepository;
 import com.example.hms.repository.PatientHospitalRegistrationRepository;
 import com.example.hms.repository.PatientProxyRepository;
@@ -58,6 +61,11 @@ import java.util.UUID;
  *
  * <p>Tenancy: the baby is registered at the delivering hospital only. The
  * mother's registrations or sharing elsewhere are not copied to the baby.
+ *
+ * <p>Two ways in, one writer ({@link #registerMissing}): as the birth is recorded ({@link #registerLiveBorn}),
+ * with the mother's contact details, and at the desk ({@link #registerAtTheDesk}), with the contact the family
+ * gives. The first leaves the babies of a mother of another organisation to the second, which takes nothing of
+ * hers but the surname of the provisional name. Both hold the delivery's lock, so each baby is registered once.
  */
 @Service
 @RequiredArgsConstructor
@@ -103,7 +111,65 @@ public class NewbornRegistrationService {
     public List<DeliveryNewbornDTO> registerLiveBorn(DeliveryRecord recorded, UUID recorderUserId) {
         // Its own transaction, after the delivery committed: the committed row.
         DeliveryRecord delivery = recorded.getId() == null ? recorded
-            : deliveryRecordRepository.findById(recorded.getId()).orElse(recorded);
+            : deliveryRecordRepository.lockById(recorded.getId()).orElse(recorded);
+        return registerMissing(delivery, null, recorderUserId);
+    }
+
+    /**
+     * Reception registers the babies of a delivery of its hospital that have no patient record yet, with the contact
+     * the family gives: each becomes a patient of the delivering hospital (its organisation is the baby's home),
+     * linked to the delivery. Nothing of the mother's contacts, address, insurance or identifiers is copied. Sent
+     * again, or while another attempt runs, it registers no one twice and answers with the babies registered.
+     */
+    @Transactional
+    public List<RegisteredNewbornDTO> registerAtTheDesk(UUID deliveryRecordId, UUID hospitalId,
+                                                        NewbornContactRequestDTO contact, UUID actorUserId) {
+        DeliveryRecord delivery = (hospitalId == null ? java.util.Optional.<DeliveryRecord>empty()
+            : deliveryRecordRepository.lockByIdAtHospital(deliveryRecordId, hospitalId))
+            .orElseThrow(() -> new com.example.hms.exception.ResourceNotFoundException(
+                "newborn.registration.deliveryNotFound"));
+        return registerMissing(delivery, contact, actorUserId).stream()
+            .map(baby -> new RegisteredNewbornDTO(baby.getPatientId(), baby.getDisplayName(), baby.getMrn(),
+                baby.getBirthOrder()))
+            .toList();
+    }
+
+    /** The births of this hospital whose babies wait for reception, oldest first. No hospital, none. */
+    @Transactional(readOnly = true)
+    public List<PendingNewbornRegistrationDTO> pendingAt(UUID hospitalId) {
+        if (hospitalId == null) {
+            return List.of();
+        }
+        List<DeliveryRecord> deliveries = deliveryRecordRepository
+            .findTop200ByHospital_IdAndNewbornRegistrationPendingTrueOrderByBirthDateTimeAscIdAsc(hospitalId);
+        if (deliveries.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, java.util.Set<Integer>> registered = new java.util.HashMap<>();
+        deliveryNewbornRepository.findByDeliveryRecord_IdIn(deliveries.stream().map(DeliveryRecord::getId).toList())
+            .forEach(row -> registered.computeIfAbsent(row.getDeliveryRecord().getId(),
+                id -> new java.util.HashSet<>()).add(row.getBirthOrder()));
+        return deliveries.stream()
+            .map(delivery -> PendingNewbornRegistrationDTO.builder()
+                .deliveryRecordId(delivery.getId())
+                .motherPatientId(delivery.getPatient().getId())
+                .motherName(delivery.getPatient().getFullName())
+                .birthDateTime(delivery.getBirthDateTime())
+                .babiesToRegister((int) java.util.Arrays.stream(delivery.liveOrders())
+                    .filter(order -> !registered.getOrDefault(delivery.getId(), java.util.Set.of()).contains(order))
+                    .count())
+                .build())
+            .filter(pending -> pending.getBabiesToRegister() > 0)
+            .toList();
+    }
+
+    /**
+     * Registers the live-born babies of the (locked) delivery that have no record yet, and clears its pending mark.
+     *
+     * @param deskContact the contact typed at the desk, or null for the mother's own details
+     */
+    private List<DeliveryNewbornDTO> registerMissing(DeliveryRecord delivery, NewbornContactRequestDTO deskContact,
+                                                     UUID recorderUserId) {
         List<DeliveryNewborn> existing = new ArrayList<>(
             deliveryNewbornRepository.findByDeliveryRecord_IdOrderByBirthOrderAsc(delivery.getId()));
         // QA D1714: one outcome per baby. Only the live-born babies are registered (mixed twins: the live one).
@@ -127,7 +193,7 @@ public class NewbornRegistrationService {
         existing.forEach(row -> registeredOrders.add(row.getBirthOrder()));
         for (int order : liveOrders) {
             if (!registeredOrders.contains(order)) {
-                existing.add(registerOne(delivery, order, count, recorderUserId));
+                existing.add(registerOne(delivery, order, count, deskContact, recorderUserId));
             }
         }
         existing.sort(java.util.Comparator.comparingInt(DeliveryNewborn::getBirthOrder));
@@ -188,12 +254,14 @@ public class NewbornRegistrationService {
         this.organisationBoundary = organisationBoundary;
     }
 
-    private DeliveryNewborn registerOne(DeliveryRecord delivery, int order, int count, UUID recorderUserId) {
+    private DeliveryNewborn registerOne(DeliveryRecord delivery, int order, int count,
+                                        NewbornContactRequestDTO deskContact, UUID recorderUserId) {
         Patient mother = delivery.getPatient();
-        // The baby's record takes the mother's contact details. A hospital of another organisation than hers reads
-        // them masked, so it does not receive them through her baby either: reception registers that baby with the
-        // contacts the mother gives (the delivery stays pending for reception).
-        if (organisationBoundary == null || !organisationBoundary.sameOrganisation(mother, delivery.getHospital())) {
+        // Without a contact typed at the desk, the baby's record takes the mother's contact details. A hospital of
+        // another organisation than hers reads them masked, so it does not receive them through her baby either:
+        // reception registers that baby with the contact the family gives (the delivery stays pending until then).
+        if (deskContact == null && (organisationBoundary == null
+            || !organisationBoundary.sameOrganisation(mother, delivery.getHospital()))) {
             throw new MotherOfAnotherOrganisationException();
         }
         UUID hospitalId = delivery.getHospital().getId();
@@ -213,18 +281,14 @@ public class NewbornRegistrationService {
         record.setLastName(lastName);
         record.setDateOfBirth(delivery.getBirthDateTime().toLocalDate());
         record.setGender(order == 1 ? genderOf(delivery.getInfantSex()) : null);
-        record.setPhoneNumberPrimary(mother.getPhoneNumberPrimary());
-        record.setAddress(mother.getAddress());
-        record.setAddressLine1(mother.getAddressLine1());
-        record.setAddressLine2(mother.getAddressLine2());
-        record.setCity(mother.getCity());
-        record.setState(mother.getState());
-        record.setZipCode(mother.getZipCode());
-        record.setCountry(mother.getCountry());
-        record.setEmergencyContactName(mother.getFullName());
-        record.setEmergencyContactPhone(mother.getPhoneNumberPrimary());
-        record.setEmergencyContactRelationship(
-            messageSource.getMessage("newborn.registration.motherRelationship", null, locale));
+        if (deskContact != null) {
+            record.setPhoneNumberPrimary(deskContact.getContactPhone().strip());
+            record.setEmergencyContactName(deskContact.getContactName().strip());
+            record.setEmergencyContactPhone(deskContact.getContactPhone().strip());
+            record.setEmergencyContactRelationship(deskContact.getContactRelationship().strip());
+        } else {
+            copyMotherContacts(record, mother, locale);
+        }
         record.setActive(true);
 
         PatientResponseDTO created = patientAccountRegistrationService.registerNewborn(account, record, hospitalId, locale);
@@ -241,6 +305,22 @@ public class NewbornRegistrationService {
         auditAfterCommit(created.getId(), hospitalId, delivery.getHospital().getName(), delivery.getId(), order,
             recorderUserId);
         return link;
+    }
+
+    /** The baby of a mother of this organisation is reached as she is. */
+    private void copyMotherContacts(PatientRequestDTO record, Patient mother, Locale locale) {
+        record.setPhoneNumberPrimary(mother.getPhoneNumberPrimary());
+        record.setAddress(mother.getAddress());
+        record.setAddressLine1(mother.getAddressLine1());
+        record.setAddressLine2(mother.getAddressLine2());
+        record.setCity(mother.getCity());
+        record.setState(mother.getState());
+        record.setZipCode(mother.getZipCode());
+        record.setCountry(mother.getCountry());
+        record.setEmergencyContactName(mother.getFullName());
+        record.setEmergencyContactPhone(mother.getPhoneNumberPrimary());
+        record.setEmergencyContactRelationship(
+            messageSource.getMessage("newborn.registration.motherRelationship", null, locale));
     }
 
     /** The mother sees the baby under her portal's family access (the parent of a newborn). */

@@ -186,6 +186,16 @@ export class InBasketPanelComponent {
       };
     }
     const type = item.referenceType ?? '';
+    if (type === 'NEWBORN_REGISTRATION') {
+      // The births whose babies reception registers: the desk's own tab.
+      return this.roleContext.hasAnyActiveRoleExactly(['ROLE_RECEPTIONIST', 'ROLE_HOSPITAL_ADMIN'])
+        ? {
+            path: ['/reception'],
+            query: { tab: 'newborns' },
+            labelKey: 'inBasket.openNewbornRegistration',
+          }
+        : null;
+    }
     if (type === 'BLOOD_STOCK_ALERT') {
       return {
         path: ['/transfusions'],

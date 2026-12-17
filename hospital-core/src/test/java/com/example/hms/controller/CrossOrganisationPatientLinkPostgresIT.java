@@ -279,7 +279,6 @@ class CrossOrganisationPatientLinkPostgresIT extends BaseIT {
 
         Map<String, Object> put = replaceBody(hospitalB1);
         put.put("phoneNumberPrimary", "70001212");
-        put.put("email", "pt" + tag + "@example.test");
         assertThat(refusedFields(replace(deskB1, hospitalB1, put))).containsOnlyKeys("phoneNumberPrimary", "city");
 
         Patient stored = patients.findByIdUnscoped(patient.getId()).orElseThrow();
@@ -306,6 +305,8 @@ class CrossOrganisationPatientLinkPostgresIT extends BaseIT {
         Map<String, Object> patch = new LinkedHashMap<>();
         patch.put("firstName", "Awa");
         patch.put("dateOfBirth", "1991-03-04");
+        patch.put("phoneNumberPrimary", com.example.hms.service.PatientServiceImpl.maskPhone(PHONE));
+        patch.put("email", com.example.hms.service.PatientServiceImpl.maskEmail(patient.getEmail()));
         patch.put("emergencyContactName", "");
         assertThat(write(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
             .patch("/api/patients/{id}", patient.getId()), patch)).isEqualTo(200);
@@ -330,7 +331,6 @@ class CrossOrganisationPatientLinkPostgresIT extends BaseIT {
         put.remove("city");
         put.put("phoneNumberPrimary", com.example.hms.service.PatientServiceImpl.maskPhone(PHONE));
         put.put("email", com.example.hms.service.PatientServiceImpl.maskEmail(email));
-        put.put("emergencyContactPhone", com.example.hms.service.PatientServiceImpl.maskPhone("+22670001111"));
         assertThat(replace(deskB1, hospitalB1, put).getResponse().getStatus()).isEqualTo(200);
 
         Patient stored = patients.findByIdUnscoped(patient.getId()).orElseThrow();
@@ -344,6 +344,68 @@ class CrossOrganisationPatientLinkPostgresIT extends BaseIT {
     }
 
     @Test
+    @DisplayName("a field B1 reads masked or not at all: the stored value and any other get the same answer, by PUT and "
+        + "PATCH, and no trace differs")
+    void theStoredValueOfAFieldNotReadAnswersAsAnyOther() throws Exception {
+        Patient full = patients.findByIdUnscoped(patient.getId()).orElseThrow();
+        full.setPhoneNumberSecondary("+22676005678");
+        full.setAddress("Secteur 12, Rue 4");
+        full.setAddressLine1("Secteur 12");
+        full.setAddressLine2("Rue 4");
+        full.setZipCode("01 BP 1");
+        patients.saveAndFlush(full);
+        assertThat(link(deskB1, hospitalB1, identity(Map.of())).getResponse().getStatus()).isEqualTo(201);
+
+        Map<String, List<String>> rightAndOther = new LinkedHashMap<>();
+        rightAndOther.put("phoneNumberPrimary", List.of(PHONE, "+22670009999"));
+        rightAndOther.put("phoneNumberSecondary", List.of("+22676005678", "+22676009999"));
+        rightAndOther.put("email", List.of(patient.getEmail(), "other@example.test"));
+        rightAndOther.put("address", List.of("Secteur 12, Rue 4", "Secteur 13"));
+        rightAndOther.put("addressLine1", List.of("Secteur 12", "Secteur 13"));
+        rightAndOther.put("addressLine2", List.of("Rue 4", "Rue 5"));
+        rightAndOther.put("zipCode", List.of("01 BP 1", "01 BP 2"));
+        rightAndOther.put("postalCode", List.of("01 BP 1", "01 BP 2"));
+        rightAndOther.put("emergencyContactName", List.of("Contact " + tag, "Someone Else"));
+        rightAndOther.put("emergencyContactPhone", List.of("+22670001111", "+22670002222"));
+        rightAndOther.put("emergencyContactRelationship", List.of("Sister", "Brother"));
+        rightAndOther.put("userId", List.of(patientAccount.getId().toString(), UUID.randomUUID().toString()));
+        rightAndOther.put("organizationId", List.of(organisationA.getId().toString(), UUID.randomUUID().toString()));
+        java.util.Set<String> onlyInAReplace = java.util.Set.of("address", "zipCode", "userId", "organizationId");
+        Long auditRows = jdbc.queryForObject(AUDIT_ROWS, Long.class);
+
+        for (Map.Entry<String, List<String>> field : rightAndOther.entrySet()) {
+            if (!"postalCode".equals(field.getKey())) {
+                List<MvcResult> answers = new java.util.ArrayList<>();
+                for (String value : field.getValue()) {
+                    Map<String, Object> put = replaceBody(hospitalB1);
+                    put.remove("city");
+                    put.put(field.getKey(), value);
+                    answers.add(replace(deskB1, hospitalB1, put));
+                }
+                assertSameRefusal(field.getKey(), answers);
+            }
+            if (!onlyInAReplace.contains(field.getKey())) {
+                List<MvcResult> answers = new java.util.ArrayList<>();
+                for (String value : field.getValue()) {
+                    answers.add(send(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .patch("/api/patients/{id}", patient.getId()), Map.of(field.getKey(), value)));
+                }
+                assertSameRefusal(field.getKey(), answers);
+            }
+        }
+        assertThat(jdbc.queryForObject(AUDIT_ROWS, Long.class))
+            .as("a refused write leaves no update row, whatever was sent").isEqualTo(auditRows);
+    }
+
+    private static final String AUDIT_ROWS =
+        "select count(*) from support.audit_event_logs where event_description like 'Patient demographics%'";
+
+    private void assertSameRefusal(String field, List<MvcResult> answers) throws Exception {
+        assertThat(refusedFields(answers.get(0))).as(field).containsOnlyKeys(field);
+        assertThat(comparable(answers.get(0))).as(field).isEqualTo(comparable(answers.get(1)));
+    }
+
+    @Test
     @DisplayName("B1 cannot give A's record another sign-in account, nor change its identity or standing, by PUT")
     void anotherOrganisationKeepsTheRecordsAccount() throws Exception {
         assertThat(link(deskB1, hospitalB1, identity(Map.of())).getResponse().getStatus()).isEqualTo(201);
@@ -352,7 +414,6 @@ class CrossOrganisationPatientLinkPostgresIT extends BaseIT {
 
         Map<String, Object> put = replaceBody(hospitalB1);
         put.remove("city");
-        put.put("email", patient.getEmail());
         put.put("userId", unlinked.getId().toString());
         put.put("firstName", "Other");
         put.put("active", false);
@@ -426,9 +487,13 @@ class CrossOrganisationPatientLinkPostgresIT extends BaseIT {
         put.put("lastName", "Test" + tag);
         put.put("dateOfBirth", "1991-03-04");
         put.put("gender", "F");
-        put.put("phoneNumberPrimary", PHONE);
+        put.put("phoneNumberPrimary", com.example.hms.service.PatientServiceImpl.maskPhone(PHONE));
         put.put("city", "Bobo-Dioulasso");
-        put.put("userId", patientAccount.getId().toString());
+        if (hospital == hospitalA1) {
+            // The home organisation reads both in clear, and names the account its replace keeps.
+            put.put("phoneNumberPrimary", PHONE);
+            put.put("userId", patientAccount.getId().toString());
+        }
         put.put("hospitalId", hospital.getId().toString());
         return put;
     }

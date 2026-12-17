@@ -2812,6 +2812,7 @@ class PatientServiceImplTest {
         try {
             PatientRequestDTO request = replaceAs(true, PatientServiceImpl.maskPhone(STORED_PHONE),
                 "s\u2022\u2022\u2022@example.test");
+            request.setUserId(null);
 
             patientService.updatePatient(patientId, request, Locale.ENGLISH);
 
@@ -2916,11 +2917,50 @@ class PatientServiceImplTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("another organisation's write: a contact or account it does not read in clear gets "
+        + "one refusal, right or wrong, before anything else is looked up")
+    void aForeignWrite_refusesAnUnreadFieldTheSameWhateverWasSent() {
+        try {
+            replaceAs(true, null, null);
+            UUID storedAccount = patient.getUser().getId();
+            var mask = PatientServiceImpl.maskPhone(STORED_PHONE);
+            java.util.function.BiFunction<String, UUID, Throwable> replace = (phone, account) -> {
+                PatientRequestDTO sent = replaceAs(true, phone, null);
+                sent.setUserId(account);
+                return org.assertj.core.api.Assertions.catchThrowable(
+                    () -> patientService.updatePatient(patientId, sent, Locale.ENGLISH));
+            };
+            assertThat(replace.apply(STORED_PHONE, null)).usingRecursiveComparison().ignoringFields("stackTrace")
+                .isEqualTo(replace.apply("+22670009999", null));
+            assertThat(replace.apply(mask, storedAccount)).usingRecursiveComparison().ignoringFields("stackTrace")
+                .isEqualTo(replace.apply(mask, UUID.randomUUID()));
+
+            java.util.function.Function<String, Throwable> patch = email -> {
+                var sent = new com.example.hms.payload.dto.PatientProfileUpdateRequestDTO();
+                sent.setEmail(email);
+                return org.assertj.core.api.Assertions.catchThrowable(
+                    () -> patientService.patchPatient(patientId, sent, null, Locale.ENGLISH));
+            };
+            assertThat(patch.apply("stored@example.test")).isInstanceOf(
+                com.example.hms.exception.FieldBusinessException.class).usingRecursiveComparison()
+                .ignoringFields("stackTrace").isEqualTo(patch.apply("other@example.test"));
+
+            verify(patientRepository, never()).existsEmailOnOtherPatient(any(), any());
+            verify(userRepository, never()).findById(any());
+            verify(patientRepository, never()).save(any());
+            verify(auditEventLogService, never()).logEvent(any());
+        } finally {
+            com.example.hms.security.tenant.ActingScopeTestSupport.clear();
+        }
+    }
+
+    @Test
     @org.junit.jupiter.api.DisplayName("another organisation's full replace never rewrites a stored number in its own country's format")
     void aForeignReplace_leavesTheStoredNumbersAsTheyAre() {
         try {
             PatientRequestDTO request = replaceAs(true, PatientServiceImpl.maskPhone(STORED_PHONE),
                 PatientServiceImpl.maskEmail("stored@example.test"));
+            request.setUserId(null);
             patient.setPhoneNumberSecondary("70001122");
             patient.setEmergencyContactPhone("70001111");
             request.setPhoneNumberSecondary(PatientServiceImpl.maskPhone("70001122"));
@@ -2953,6 +2993,25 @@ class PatientServiceImplTest {
                     assertThat(e.getConstraintViolations()).extracting(v -> v.getPropertyPath().toString())
                         .contains("phoneNumberPrimary"));
             verify(patientMapper, never()).updatePatientFromDto(any(), any(), any());
+        } finally {
+            com.example.hms.security.tenant.ActingScopeTestSupport.clear();
+        }
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("the home organisation's partial update: the contacts are checked as before")
+    void aHomePatch_checksTheContacts() {
+        try {
+            replaceAs(false, STORED_PHONE, null);
+            var sent = new com.example.hms.payload.dto.PatientProfileUpdateRequestDTO();
+            sent.setPhoneNumberPrimary(PatientServiceImpl.maskPhone(STORED_PHONE));
+            sent.setEmail("not an address");
+
+            assertThatThrownBy(() -> patientService.patchPatient(patientId, sent, null, Locale.ENGLISH))
+                .isInstanceOfSatisfying(jakarta.validation.ConstraintViolationException.class, e ->
+                    assertThat(e.getConstraintViolations()).extracting(v -> v.getPropertyPath().toString())
+                        .containsExactlyInAnyOrder("phoneNumberPrimary", "email"));
+            verify(patientRepository, never()).save(any());
         } finally {
             com.example.hms.security.tenant.ActingScopeTestSupport.clear();
         }

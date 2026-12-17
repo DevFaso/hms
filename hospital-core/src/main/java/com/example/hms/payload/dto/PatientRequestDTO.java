@@ -125,7 +125,8 @@ public class PatientRequestDTO {
     private String careTeamNotes;
     private List<String> chronicConditions;
 
-    @NotNull(message = "{patient.userId.required}")
+    // Another organisation's writer does not read the account, so it does not send it.
+    @NotNull(message = "{patient.userId.required}", groups = HomeContacts.class)
     private UUID userId;
 
     private UUID organizationId;

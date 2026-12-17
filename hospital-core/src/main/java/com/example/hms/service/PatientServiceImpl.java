@@ -592,6 +592,8 @@ public class PatientServiceImpl implements PatientService {
             // a change to any other field is refused, and what is left of them is the stored value sent back.
             com.example.hms.service.support.ForeignPatientWrite.refuseProtectedChanges(request, patient);
             com.example.hms.service.support.ForeignPatientWrite.keepAllBut(request);
+        } else {
+            requireValidContacts(request);
         }
 
         PatientAddressHistoryRecorder.AddressSnapshot before = addressHistoryRecorder.snapshot(patient);
@@ -705,11 +707,11 @@ public class PatientServiceImpl implements PatientService {
      * home organisation; every other field is checked at the edge. Another organisation reads the contacts masked,
      * sends the mask back, and they are kept as stored ({@code ForeignPatientWrite}).
      */
-    private void requireValidContacts(PatientRequestDTO dto) {
+    private void requireValidContacts(Object dto) {
         if (validator == null) {
             return;
         }
-        Set<jakarta.validation.ConstraintViolation<PatientRequestDTO>> violations =
+        Set<jakarta.validation.ConstraintViolation<Object>> violations =
             validator.validate(dto, PatientRequestDTO.HomeContacts.class);
         if (!violations.isEmpty()) {
             throw new jakarta.validation.ConstraintViolationException(violations);

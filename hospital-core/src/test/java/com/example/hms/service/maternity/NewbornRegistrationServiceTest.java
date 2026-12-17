@@ -17,6 +17,7 @@ import com.example.hms.payload.dto.AuditEventRequestDTO;
 import com.example.hms.payload.dto.PatientRequestDTO;
 import com.example.hms.payload.dto.PatientResponseDTO;
 import com.example.hms.payload.dto.clinical.labor.DeliveryNewbornDTO;
+import com.example.hms.payload.dto.clinical.labor.RegisteredNewbornDTO;
 import com.example.hms.repository.DeliveryNewbornRepository;
 import com.example.hms.repository.PatientHospitalRegistrationRepository;
 import com.example.hms.repository.PatientProxyRepository;
@@ -140,6 +141,109 @@ class NewbornRegistrationServiceTest {
 
         when(boundary.sameOrganisation(mother, hospital)).thenReturn(true);
         assertThat(service.registerLiveBorn(delivery(true, 1, InfantSex.FEMALE), UUID.randomUUID())).hasSize(1);
+    }
+
+    private static com.example.hms.payload.dto.clinical.labor.NewbornContactRequestDTO typedContact() {
+        return com.example.hms.payload.dto.clinical.labor.NewbornContactRequestDTO.builder()
+            .contactName(" Issa Contact ").contactPhone("+22676111111").contactRelationship("Père").build();
+    }
+
+    /** A delivery here of a mother of another organisation, its row found by the lock at this hospital only. */
+    private DeliveryRecord foreignMothersDelivery(int infants) {
+        when(sameOrganisation.sameOrganisation(any(), any())).thenReturn(false);
+        mother.setAddress("Secteur 12");
+        mother.setAddressLine1("Secteur 12");
+        mother.setZipCode("01 BP 1");
+        mother.setCountry("BF");
+        mother.setPhoneNumberSecondary("+22670000002");
+        mother.setEmail("mother@example.test");
+        mother.setEmergencyContactName("Mother Contact");
+        mother.setEmergencyContactPhone("+22670000003");
+        DeliveryRecord delivery = delivery(true, infants, InfantSex.FEMALE);
+        when(deliveries.lockByIdAtHospital(delivery.getId(), hospital.getId())).thenReturn(Optional.of(delivery));
+        return delivery;
+    }
+
+    @Test
+    @DisplayName("the desk registers the baby of a mother of another organisation with the contact typed, and nothing of hers")
+    void theDeskRegistersTheBabyWithTheContactTyped() {
+        DeliveryRecord delivery = foreignMothersDelivery(1);
+        UUID desk = UUID.randomUUID();
+
+        List<RegisteredNewbornDTO> babies =
+            service.registerAtTheDesk(delivery.getId(), hospital.getId(), typedContact(), desk);
+
+        ArgumentCaptor<PatientRequestDTO> record = ArgumentCaptor.forClass(PatientRequestDTO.class);
+        verify(registration).registerNewborn(any(), record.capture(), eq(hospital.getId()), any());
+        PatientRequestDTO expected = new PatientRequestDTO();
+        expected.setFirstName("Bébé");
+        expected.setLastName("Traore");
+        expected.setDateOfBirth(LocalDate.of(2026, 11, 12));
+        expected.setGender("FEMALE");
+        expected.setPhoneNumberPrimary("+22676111111");
+        expected.setEmergencyContactName("Issa Contact");
+        expected.setEmergencyContactPhone("+22676111111");
+        expected.setEmergencyContactRelationship("Père");
+        assertThat(record.getValue()).as("every field the desk did not type and the birth does not give is empty")
+            .usingRecursiveComparison().isEqualTo(expected);
+        assertThat(babies).hasSize(1);
+        assertThat(saved).singleElement().satisfies(link -> {
+            assertThat(link.getDeliveryRecord()).isSameAs(delivery);
+            assertThat(link.getMotherPatient()).isSameAs(mother);
+            assertThat(link.getHospital()).isSameAs(hospital);
+        });
+        assertThat(delivery.isNewbornRegistrationPending()).isFalse();
+        verify(inBasket).removeAllItemsForReference(delivery.getId(), NewbornRegistrationService.PENDING_REFERENCE_TYPE);
+    }
+
+    @Test
+    @DisplayName("twins at the desk: one step registers both; sent again, it registers no one and answers with them")
+    void theDeskStepIsIdempotent() {
+        DeliveryRecord delivery = foreignMothersDelivery(2);
+
+        List<RegisteredNewbornDTO> first =
+            service.registerAtTheDesk(delivery.getId(), hospital.getId(), typedContact(), null);
+        List<RegisteredNewbornDTO> again =
+            service.registerAtTheDesk(delivery.getId(), hospital.getId(), typedContact(), null);
+
+        assertThat(first).extracting(RegisteredNewbornDTO::birthOrder).containsExactly(1, 2);
+        assertThat(again).isEqualTo(first);
+        verify(registration, times(2)).registerNewborn(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("the desk reaches the deliveries of its own hospital only; without a hospital, none")
+    void theDeskReachesItsOwnHospitalsDeliveries() {
+        DeliveryRecord delivery = foreignMothersDelivery(1);
+        UUID deliveryId = delivery.getId();
+        UUID elsewhere = UUID.randomUUID();
+        var contact = typedContact();
+        for (UUID acting : java.util.Arrays.asList(elsewhere, null)) {
+            assertThatThrownBy(() -> service.registerAtTheDesk(deliveryId, acting, contact, null))
+                .isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class);
+        }
+        assertThat(service.pendingAt(null)).isEmpty();
+        verify(registration, never()).registerNewborn(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("the desk lists the births waiting here, with the babies left to register")
+    void theDeskListsTheBirthsWaiting() {
+        DeliveryRecord twins = foreignMothersDelivery(2);
+        DeliveryRecord done = foreignMothersDelivery(1);
+        when(deliveries.findTop200ByHospital_IdAndNewbornRegistrationPendingTrueOrderByBirthDateTimeAscIdAsc(
+            hospital.getId())).thenReturn(List.of(twins, done));
+        when(links.findByDeliveryRecord_IdIn(List.of(twins.getId(), done.getId()))).thenReturn(List.of(
+            DeliveryNewborn.builder().deliveryRecord(twins).birthOrder(1).build(),
+            DeliveryNewborn.builder().deliveryRecord(done).birthOrder(1).build()));
+
+        assertThat(service.pendingAt(hospital.getId())).singleElement().satisfies(pending -> {
+            assertThat(pending.getDeliveryRecordId()).isEqualTo(twins.getId());
+            assertThat(pending.getMotherPatientId()).isEqualTo(mother.getId());
+            assertThat(pending.getMotherName()).isEqualTo("Awa Traore");
+            assertThat(pending.getBirthDateTime()).isEqualTo(twins.getBirthDateTime());
+            assertThat(pending.getBabiesToRegister()).isEqualTo(1);
+        });
     }
 
     @Test
