@@ -120,11 +120,14 @@ class PdfInvoiceServiceTest {
     }
 
     @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({"en,Delivery", "es,Parto"})
-    void deliveryDescriptionsStayOnThePrintedCopyOnly(String language, String description) throws Exception {
+    @org.junit.jupiter.params.provider.CsvSource({
+        "en,DELIVERY,Delivery", "es,DELIVERY,Parto", "en,LAB_TEST,Blood glucose"
+    })
+    void sensitiveServiceDescriptionsStayOnThePrintedCopyOnly(String language, PriceListCategory category,
+                                                               String description) throws Exception {
         var item = new PriceListItem();
         var renderer = rendererWithTariff(item);
-        item.setCategory(PriceListCategory.DELIVERY);
+        item.setCategory(category);
         var line = items.get(0);
         line.setItemDescription(description);
         Locale locale = Locale.forLanguageTag(language);
@@ -132,8 +135,8 @@ class PdfInvoiceServiceTest {
         assertThat(textOf(renderer.generateMailedInvoicePdf(invoice, items, List.of(), List.of(), locale)))
             .doesNotContain(description);
 
-        // A changed tariff must not override the privacy of a delivery posted on the line.
-        line.setCoverageCategory(PriceListCategory.DELIVERY);
+        // A changed tariff must not override the privacy of the posted category.
+        line.setCoverageCategory(category);
         item.setCategory(PriceListCategory.OTHER_SERVICE);
         assertThat(textOf(renderer.generateInvoicePdf(invoice, items, locale))).contains(description);
         assertThat(textOf(renderer.generateMailedInvoicePdf(invoice, items, List.of(), List.of(), locale)))

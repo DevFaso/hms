@@ -452,15 +452,15 @@ public class PdfInvoiceService {
     static String mailedCategoryLabel(PdfLabels t, InvoiceItem it, PriceListCategory category) {
         // A delivery is withheld by its category, whatever the words of the label in the reader's language
         // (« Delivery », « Parto » name no stem of the word list).
-        if (isDelivery(it, category)) {
+        if (hasCategory(it, category, PriceListCategory.DELIVERY)) {
             return categoryLabel(t, it.getItemCategory());
         }
         String label = lineCategoryLabel(t, it, category);
         return revealing(label) ? categoryLabel(t, it.getItemCategory()) : label;
     }
 
-    private static boolean isDelivery(InvoiceItem item, PriceListCategory resolved) {
-        return resolved == PriceListCategory.DELIVERY || item.getCoverageCategory() == PriceListCategory.DELIVERY;
+    private static boolean hasCategory(InvoiceItem item, PriceListCategory resolved, PriceListCategory expected) {
+        return resolved == expected || item.getCoverageCategory() == expected;
     }
 
     /** K4: a policy number on the mailed copy, its last four characters only (« ****1234 »). */
@@ -967,7 +967,9 @@ public class PdfInvoiceService {
      */
     static String mailedDesignation(PdfLabels t, InvoiceItem it, PriceListCategory resolved) {
         ItemCategory category = it.getItemCategory();
-        if (isDelivery(it, resolved) || category == ItemCategory.LAB_TEST || category == ItemCategory.MEDICATION) {
+        if (category == ItemCategory.LAB_TEST || category == ItemCategory.MEDICATION
+                || hasCategory(it, resolved, PriceListCategory.LAB_TEST)
+                || hasCategory(it, resolved, PriceListCategory.DELIVERY)) {
             return categoryLabel(t, category);
         }
         String d = designation(t, it);
