@@ -264,7 +264,8 @@ class CrossOrganisationPatientLinkPostgresIT extends BaseIT {
     }
 
     @Test
-    @DisplayName("B1 writes neither the contact details it reads masked nor any other field of A's record, by PATCH or by PUT")
+    @DisplayName("B1's change to a field of A's record outside the shared clinical data is refused by name, by PATCH "
+        + "or by PUT, and nothing is written")
     void maskedContactsAreNotWrittenBack() throws Exception {
         assertThat(link(deskB1, hospitalB1, identity(Map.of())).getResponse().getStatus()).isEqualTo(201);
 
@@ -272,20 +273,14 @@ class CrossOrganisationPatientLinkPostgresIT extends BaseIT {
         patch.put("emergencyContactName", "Someone else");
         patch.put("phoneNumberSecondary", "70001313");
         patch.put("city", "Bobo-Dioulasso");
-        assertThat(write(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
-            .patch("/api/patients/{id}", patient.getId()), patch)).isEqualTo(200);
+        assertThat(refusedFields(send(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+            .patch("/api/patients/{id}", patient.getId()), patch)))
+            .containsOnlyKeys("emergencyContactName", "phoneNumberSecondary", "city");
 
-        Map<String, Object> put = new LinkedHashMap<>();
-        put.put("firstName", "Awa");
-        put.put("lastName", "Test" + tag);
-        put.put("dateOfBirth", "1991-03-04");
-        put.put("gender", "F");
+        Map<String, Object> put = replaceBody(hospitalB1);
         put.put("phoneNumberPrimary", "70001212");
-        put.put("city", "Bobo-Dioulasso");
-        put.put("userId", patientAccount.getId().toString());
-        put.put("hospitalId", hospitalB1.getId().toString());
-        assertThat(write(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
-            .put("/api/patients/{id}", patient.getId()), put)).isEqualTo(200);
+        put.put("email", "pt" + tag + "@example.test");
+        assertThat(refusedFields(replace(deskB1, hospitalB1, put))).containsOnlyKeys("phoneNumberPrimary", "city");
 
         Patient stored = patients.findByIdUnscoped(patient.getId()).orElseThrow();
         assertThat(stored.getPhoneNumberPrimary()).isEqualTo(PHONE);
@@ -294,11 +289,30 @@ class CrossOrganisationPatientLinkPostgresIT extends BaseIT {
         assertThat(stored.getEmergencyContactName()).isEqualTo("Contact " + tag);
         assertThat(stored.getEmergencyContactPhone()).isEqualTo("+22670001111");
         assertThat(stored.getCity()).isNull();
-        // The full replace named B1's hospital: the record's home stays A1, so B1 still reads it masked.
         assertThat(stored.getHospitalId()).isEqualTo(hospitalA1.getId());
         assertThat(stored.getOrganizationId()).isEqualTo(organisationA.getId());
+        // B1 reads that it may not change them.
+        assertThat(json.readTree(read(deskB1, hospitalB1).getResponse().getContentAsString())
+            .findValue("demographicsEditable").asBoolean()).isFalse();
         assertThat(read(deskB1, hospitalB1).getResponse().getContentAsString())
             .doesNotContain(PHONE, "+22670001111", "Contact " + tag);
+    }
+
+    @Test
+    @DisplayName("B1's partial update sending back what it read passes, and changes nothing stored")
+    void aPartialUpdateWithTheValuesReadPasses() throws Exception {
+        assertThat(link(deskB1, hospitalB1, identity(Map.of())).getResponse().getStatus()).isEqualTo(201);
+
+        Map<String, Object> patch = new LinkedHashMap<>();
+        patch.put("firstName", "Awa");
+        patch.put("dateOfBirth", "1991-03-04");
+        patch.put("emergencyContactName", "");
+        assertThat(write(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+            .patch("/api/patients/{id}", patient.getId()), patch)).isEqualTo(200);
+
+        Patient stored = patients.findByIdUnscoped(patient.getId()).orElseThrow();
+        assertThat(stored.getPhoneNumberPrimary()).isEqualTo(PHONE);
+        assertThat(stored.getEmergencyContactName()).isEqualTo("Contact " + tag);
     }
 
     @Test
@@ -313,6 +327,7 @@ class CrossOrganisationPatientLinkPostgresIT extends BaseIT {
         assertThat(link(deskB1, hospitalB1, identity(Map.of())).getResponse().getStatus()).isEqualTo(201);
 
         Map<String, Object> put = replaceBody(hospitalB1);
+        put.remove("city");
         put.put("phoneNumberPrimary", com.example.hms.service.PatientServiceImpl.maskPhone(PHONE));
         put.put("email", com.example.hms.service.PatientServiceImpl.maskEmail(email));
         put.put("emergencyContactPhone", com.example.hms.service.PatientServiceImpl.maskPhone("+22670001111"));
@@ -336,10 +351,12 @@ class CrossOrganisationPatientLinkPostgresIT extends BaseIT {
             .email("nb" + tag + "@example.test").firstName("New").lastName("Account").isActive(true).build());
 
         Map<String, Object> put = replaceBody(hospitalB1);
+        put.remove("city");
+        put.put("email", patient.getEmail());
         put.put("userId", unlinked.getId().toString());
         put.put("firstName", "Other");
         put.put("active", false);
-        assertThat(replace(deskB1, hospitalB1, put).getResponse().getStatus()).isEqualTo(200);
+        assertThat(refusedFields(replace(deskB1, hospitalB1, put))).containsOnlyKeys("userId", "firstName", "active");
 
         Patient stored = patients.findByIdUnscoped(patient.getId()).orElseThrow();
         assertThat(stored.getUser().getId()).isEqualTo(patientAccount.getId());
@@ -550,6 +567,29 @@ class CrossOrganisationPatientLinkPostgresIT extends BaseIT {
         return patients.save(Patient.builder().user(account).firstName("Awa").lastName("Legacy" + suffix + tag)
             .dateOfBirth(LocalDate.of(1991, 3, 4)).gender("F").phoneNumberPrimary("+226" + digits)
             .email("legacy" + suffix + tag + "@example.test").organizationId(organisationId).build());
+    }
+
+    /** The request as B1's desk, answered as it is. */
+    private MvcResult send(org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request,
+                           Map<String, Object> body) throws Exception {
+        MvcResult result = mvc.perform(request.contextPath("/api")
+                .param("hospitalId", hospitalB1.getId().toString()).with(as(deskB1, hospitalB1))
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body)))
+            .andReturn();
+        SecurityContextHolder.clearContext();
+        HospitalContextHolder.clear();
+        return result;
+    }
+
+    /** A 400 naming its fields: each field's reason. */
+    private Map<String, String> refusedFields(MvcResult result) throws Exception {
+        String body = result.getResponse().getContentAsString();
+        assertThat(result.getResponse().getStatus()).as(body).isEqualTo(400);
+        Map<String, String> fields = new LinkedHashMap<>();
+        for (var e : json.readTree(body).path("fieldErrors").properties()) {
+            fields.put(e.getKey(), e.getValue().asString());
+        }
+        return fields;
     }
 
     private int write(org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request,

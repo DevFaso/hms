@@ -6781,6 +6781,7 @@
     "LINK_PRESENCE_ATTESTATION": "El paciente está en la recepción y verifiqué su identidad. Un historial de otra organización solo se vincula si el nombre, la fecha de nacimiento y el teléfono o el número de identificación nacional indicados arriba coinciden.",
     "LINK_ATTESTATION_REQUIRED": "Confirme que el paciente está en la recepción antes de vincular.",
     "CONTACTS_HELD_ELSEWHERE": "Este historial lo tiene otra organización: sus datos de contacto aparecen ocultos y solo ella puede modificarlos.",
+    "HOME_FACILITY_ONLY": "Solo el establecimiento de origen del paciente puede modificar su identidad y sus datos de contacto.",
     "LOADING": "Cargando pacientes...",
     "LOADING_APPOINTMENTS": "Cargando citas...",
     "LOADING_ENCOUNTERS": "Cargando consultas...",

@@ -137,6 +137,23 @@ class ForeignOrganisationDemographicsTest {
     }
 
     @Test
+    @DisplayName("a record of another organisation reads as not editable by the caller; its own stays editable")
+    void theCallerIsToldWhetherItMayChangeTheRecord() {
+        PatientOrganisationBoundary boundary = mock(PatientOrganisationBoundary.class);
+        PatientResponseDTO foreign = PatientResponseDTO.builder().id(PATIENT).firstName("Awa").build();
+        UUID ownId = UUID.randomUUID();
+        PatientResponseDTO own = PatientResponseDTO.builder().id(ownId).firstName("Ina").build();
+        when(boundary.foreignAmong(anyCollection(), any())).thenReturn(Set.of(PATIENT));
+        actAs("ROLE_RECEPTIONIST");
+
+        advice(boundary).beforeBodyWrite(List.of(foreign, own), returnType(), MediaType.APPLICATION_JSON,
+            MappingJackson2HttpMessageConverter.class, request("/api/patients"), null);
+
+        assertThat(foreign.isDemographicsEditable()).isFalse();
+        assertThat(own.isDemographicsEditable()).isTrue();
+    }
+
+    @Test
     @DisplayName("fails closed: a record whose patient is not told, and a caller with no hospital, get the shaped view")
     void adviceShapesWhatItCannotConfirm() {
         PatientOrganisationBoundary boundary = mock(PatientOrganisationBoundary.class);

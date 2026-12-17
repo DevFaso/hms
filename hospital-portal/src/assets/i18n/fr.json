@@ -6781,6 +6781,7 @@
     "LINK_PRESENCE_ATTESTATION": "Le patient est à l’accueil et j’ai vérifié son identité. Un dossier tenu par une autre organisation n’est lié que si le nom, la date de naissance et le téléphone ou le numéro d’identification national saisis ci-dessus correspondent.",
     "LINK_ATTESTATION_REQUIRED": "Confirmez que le patient est présent à l’accueil avant de lier le dossier.",
     "CONTACTS_HELD_ELSEWHERE": "Ce dossier est tenu par une autre organisation : ses coordonnées sont masquées et ne peuvent être modifiées que par elle.",
+    "HOME_FACILITY_ONLY": "Seul l’établissement d’origine du patient peut modifier son identité et ses coordonnées.",
     "LOADING": "Chargement des patients...",
     "LOADING_APPOINTMENTS": "Chargement des rendez-vous...",
     "LOADING_ENCOUNTERS": "Chargement des consultations...",

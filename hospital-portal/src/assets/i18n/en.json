@@ -6781,6 +6781,7 @@
     "LINK_PRESENCE_ATTESTATION": "The patient is at the desk and I checked their identity. A record held by another organisation is linked only if the name, date of birth and phone or national ID entered above match it.",
     "LINK_ATTESTATION_REQUIRED": "Confirm that the patient is at the desk before linking.",
     "CONTACTS_HELD_ELSEWHERE": "This record is held by another organisation: its contact details are shown masked and can only be changed there.",
+    "HOME_FACILITY_ONLY": "Only the patient's home facility can change identity details.",
     "LOADING": "Loading patients...",
     "LOADING_APPOINTMENTS": "Loading appointments...",
     "LOADING_ENCOUNTERS": "Loading encounters...",

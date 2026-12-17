@@ -2781,6 +2781,8 @@ class PatientServiceImplTest {
         patient.setEmail("stored@example.test");
         patient.setVerifiedEmailRecipient("stored@example.test");
         patient.setEmergencyContactPhone("+22670001111");
+        patient.setPhoneNumberPrimary(STORED_PHONE);
+        patient.setGender("FEMALE");
         org.springframework.test.util.ReflectionTestUtils.setField(patientService, "addressHistoryRecorder",
             mock(PatientAddressHistoryRecorder.class));
         var boundary = mock(com.example.hms.service.support.PatientOrganisationBoundary.class);
@@ -2798,16 +2800,17 @@ class PatientServiceImplTest {
         org.mockito.Mockito.lenient().when(patientVitalSignService.getLatestSnapshot(any(), any()))
             .thenReturn(Optional.empty());
         return PatientRequestDTO.builder().userId(current.getId()).firstName("Jane").lastName("Doe")
-            .dateOfBirth(LocalDate.of(1990, 1, 1)).gender("F").phoneNumberPrimary(phone).email(email)
-            .emergencyContactPhone(phone).build();
+            .dateOfBirth(LocalDate.of(1990, 1, 1)).gender("F").phoneNumberPrimary(phone).email(email).build();
     }
+
+    private static final String STORED_PHONE = "+22670001234";
 
     @Test
     @org.junit.jupiter.api.DisplayName("another organisation's full replace: the masks are not checked, and the "
         + "stored contacts reach the mapper before any setter")
     void aForeignReplace_keepsTheStoredContactsBeforeMapping() {
         try {
-            PatientRequestDTO request = replaceAs(true, "+\u2022\u2022\u2022\u2022\u2022\u2022\u202234",
+            PatientRequestDTO request = replaceAs(true, PatientServiceImpl.maskPhone(STORED_PHONE),
                 "s\u2022\u2022\u2022@example.test");
 
             patientService.updatePatient(patientId, request, Locale.ENGLISH);
@@ -2823,12 +2826,11 @@ class PatientServiceImplTest {
     }
 
     @Test
-    @org.junit.jupiter.api.DisplayName("another organisation's full replace keeps the record's account, identity and standing; "
-        + "no other account is looked up")
-    void aForeignReplace_keepsTheAccountAndEverythingButTheSharedClinicalData() {
+    @org.junit.jupiter.api.DisplayName("another organisation's full replace that changes the account, identity or standing "
+        + "is refused, every such field named, and nothing is written")
+    void aForeignReplace_refusesEveryProtectedChange_namingEach() {
         try {
             PatientRequestDTO request = replaceAs(true, "+22670009999", "other@example.test");
-            UUID storedAccount = patient.getUser().getId();
             UUID otherAccount = UUID.randomUUID();
             request.setUserId(otherAccount);
             request.setFirstName("Someone");
@@ -2838,19 +2840,76 @@ class PatientServiceImplTest {
             request.setNationalUniqueId("000123456789");
             request.setCareTeamNotes("Seen at the clinic");
 
-            patientService.updatePatient(patientId, request, Locale.ENGLISH);
+            assertThatThrownBy(() -> patientService.updatePatient(patientId, request, Locale.ENGLISH))
+                .isInstanceOfSatisfying(com.example.hms.exception.FieldBusinessException.class, e ->
+                    assertThat(e.getFieldErrors()).containsOnlyKeys("userId", "firstName", "city", "active",
+                        "departmentId", "nationalUniqueId", "phoneNumberPrimary", "email"));
 
             verify(userRepository, never()).findById(otherAccount);
-            verify(accountLinkGuard, never()).requireLinkable(any(), any(), any());
+            verify(patientMapper, never()).updatePatientFromDto(any(), any(), any());
+            verify(patientRepository, never()).save(any());
+            assertThat(patient.getFirstName()).isEqualTo("Jane");
+        } finally {
+            com.example.hms.security.tenant.ActingScopeTestSupport.clear();
+        }
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("another organisation's full replace sending back what it read passes: the shared "
+        + "clinical data is written, the account and the rest are the stored ones")
+    void aForeignReplace_sendingBackWhatItRead_passes() {
+        try {
+            PatientRequestDTO request = replaceAs(true, PatientServiceImpl.maskPhone(STORED_PHONE),
+                PatientServiceImpl.maskEmail("stored@example.test"));
+            UUID storedAccount = patient.getUser().getId();
+            request.setFirstName("  Jane ");
+            request.setNationalUniqueId(null);
+            request.setUserId(null);
+            request.setCareTeamNotes("Seen at the clinic");
+
+            patientService.updatePatient(patientId, request, Locale.ENGLISH);
+
             var mapped = org.mockito.ArgumentCaptor.forClass(PatientRequestDTO.class);
             verify(patientMapper).updatePatientFromDto(mapped.capture(), eq(patient), org.mockito.ArgumentMatchers.isNull());
             assertThat(mapped.getValue().getUserId()).isEqualTo(storedAccount);
             assertThat(mapped.getValue().getFirstName()).isEqualTo("Jane");
-            assertThat(mapped.getValue().getCity()).isNull();
-            assertThat(mapped.getValue().isActive()).isTrue();
-            assertThat(mapped.getValue().getDepartmentId()).isNull();
-            assertThat(mapped.getValue().getNationalUniqueId()).isNull();
+            assertThat(mapped.getValue().getEmail()).isEqualTo("stored@example.test");
             assertThat(mapped.getValue().getCareTeamNotes()).isEqualTo("Seen at the clinic");
+        } finally {
+            com.example.hms.security.tenant.ActingScopeTestSupport.clear();
+        }
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("another organisation's partial update: a protected change is refused by name, the "
+        + "same values sent back pass")
+    void aForeignPatch_refusesAProtectedChange_andPassesTheSameValues() {
+        try {
+            replaceAs(true, STORED_PHONE, null);
+            com.example.hms.payload.dto.PatientProfileUpdateRequestDTO changed =
+                new com.example.hms.payload.dto.PatientProfileUpdateRequestDTO();
+            changed.setFirstName("Someone");
+            changed.setDateOfBirth(LocalDate.of(1991, 2, 2));
+
+            assertThatThrownBy(() -> patientService.patchPatient(patientId, changed, null, Locale.ENGLISH))
+                .isInstanceOfSatisfying(com.example.hms.exception.FieldBusinessException.class, e ->
+                    assertThat(e.getFieldErrors()).containsOnlyKeys("firstName", "dateOfBirth"));
+            assertThat(patient.getFirstName()).isEqualTo("Jane");
+            verify(patientRepository, never()).save(any());
+
+            com.example.hms.payload.dto.PatientProfileUpdateRequestDTO same =
+                new com.example.hms.payload.dto.PatientProfileUpdateRequestDTO();
+            same.setFirstName("Jane");
+            same.setDateOfBirth(LocalDate.of(1990, 1, 1));
+            same.setPhoneNumberPrimary(PatientServiceImpl.maskPhone(STORED_PHONE));
+            same.setEmail(PatientServiceImpl.maskEmail("stored@example.test"));
+            same.setEmergencyContactName("");
+
+            patientService.patchPatient(patientId, same, null, Locale.ENGLISH);
+
+            assertThat(patient.getFirstName()).isEqualTo("Jane");
+            assertThat(patient.getPhoneNumberPrimary()).isEqualTo(STORED_PHONE);
+            assertThat(patient.getEmail()).isEqualTo("stored@example.test");
         } finally {
             com.example.hms.security.tenant.ActingScopeTestSupport.clear();
         }
@@ -2860,10 +2919,11 @@ class PatientServiceImplTest {
     @org.junit.jupiter.api.DisplayName("another organisation's full replace never rewrites a stored number in its own country's format")
     void aForeignReplace_leavesTheStoredNumbersAsTheyAre() {
         try {
-            PatientRequestDTO request = replaceAs(true, "+\u2022\u2022\u2022\u2022\u2022\u2022\u202234",
-                null);
+            PatientRequestDTO request = replaceAs(true, PatientServiceImpl.maskPhone(STORED_PHONE),
+                PatientServiceImpl.maskEmail("stored@example.test"));
             patient.setPhoneNumberSecondary("70001122");
             patient.setEmergencyContactPhone("70001111");
+            request.setPhoneNumberSecondary(PatientServiceImpl.maskPhone("70001122"));
             Hospital elsewhere = new Hospital();
             elsewhere.setId(hospitalId);
             elsewhere.setCountry("ML");

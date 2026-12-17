@@ -500,10 +500,13 @@ public class PatientServiceImpl implements PatientService {
     public PatientResponseDTO updatePatient(UUID id, PatientRequestDTO sent, Locale locale) {
         Patient patient = patientRepository.findByIdUnscoped(id)
             .orElseThrow(() -> new ResourceNotFoundException(MSG_PATIENT_NOT_FOUND, id));
-        // A hospital of another organisation changes only the shared clinical data (ForeignPatientWrite): every
-        // other field of the request is replaced by the stored value before anything is checked or set, so no
-        // setter sees what it sent (the masked contacts it read, another account, another identity).
+        // A hospital of another organisation changes only the shared clinical data (ForeignPatientWrite): a request
+        // changing any other field is refused, naming each; every other field is then replaced by the stored value
+        // before anything is checked or set, so no setter sees what it sent (the masked contacts it read back).
         boolean foreignWriter = actsFromAnotherOrganisation(patient);
+        if (foreignWriter) {
+            com.example.hms.service.support.ForeignPatientWrite.refuseProtectedChanges(sent, patient);
+        }
         PatientRequestDTO dto = foreignWriter
             ? com.example.hms.service.support.ForeignPatientWrite.keepAllBut(sent, patient) : sent;
         if (!foreignWriter) {
@@ -585,7 +588,9 @@ public class PatientServiceImpl implements PatientService {
         }
 
         if (actsFromAnotherOrganisation(patient)) {
-            // As the full replace: another organisation changes only the shared clinical data (ForeignPatientWrite).
+            // As the full replace: another organisation changes only the shared clinical data (ForeignPatientWrite);
+            // a change to any other field is refused, and what is left of them is the stored value sent back.
+            com.example.hms.service.support.ForeignPatientWrite.refuseProtectedChanges(request, patient);
             com.example.hms.service.support.ForeignPatientWrite.keepAllBut(request);
         }
 

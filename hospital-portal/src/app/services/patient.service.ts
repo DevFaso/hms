@@ -132,6 +132,11 @@ export interface PatientResponse {
   deceasedAt?: string | null;
   /** A doctor has disputed the death at this hospital: care is permitted here pending review. */
   deathDisputed?: boolean;
+  /**
+   * False when the record reaches this facility from another organisation: its identity, contact details and
+   * standing are changed by its home facility only, and the server refuses such a change from here.
+   */
+  demographicsEditable?: boolean;
   /** E8 #54 — every read of this chart needs a live break-the-glass session. */
   chartRestricted?: boolean;
   chartRestrictionReason?: string | null;

@@ -24,7 +24,9 @@ class PatientNationalUniqueIdGuardTest {
         // the cross-organisation identity rule compares the typed identifier with the stored one (never logged)
         "service/support/CrossOrganisationIdentity.java",
         // hands the national ID the desk typed for a link to that rule
-        "service/PatientHospitalRegistrationServiceImpl.java");
+        "service/PatientHospitalRegistrationServiceImpl.java",
+        // asks only whether another organisation's write carries an identifier (refused); never the stored one
+        "service/support/ForeignPatientWrite.java");
 
     @Test
     void optionalEncryptedFieldHasANonUniqueKeyedLookupAndRegisteredMigration() throws Exception {
