@@ -160,14 +160,16 @@ public class DeskAccountLookupThrottle {
         forgetIdle(counts, now);
         counts.compute(deskUserId, (key, times) -> {
             Deque<Long> kept = times == null ? new ArrayDeque<>() : times;
-            synchronized (kept) {
-                kept.addLast(now);
-            }
+            kept.addLast(now);
             return kept;
         });
     }
 
-    /** Checks the window and takes a place in it in one step per desk user (the map's per-key atomic compute). */
+    /**
+     * Checks the window and takes a place in it in one step per desk user. Each desk user's times are read and
+     * changed only inside the map's per-key atomic {@code compute}, so two reservations never see the same count;
+     * no lock is taken on the times themselves.
+     */
     private boolean reserve(Map<UUID, Deque<Long>> counts, UUID deskUserId, int max) {
         if (deskUserId == null) {
             return false;
@@ -177,12 +179,10 @@ public class DeskAccountLookupThrottle {
         boolean[] taken = {false};
         counts.compute(deskUserId, (key, times) -> {
             Deque<Long> kept = times == null ? new ArrayDeque<>() : times;
-            synchronized (kept) {
-                dropExpired(kept, now);
-                if (kept.size() < max) {
-                    kept.addLast(now);
-                    taken[0] = true;
-                }
+            dropExpired(kept, now);
+            if (kept.size() < max) {
+                kept.addLast(now);
+                taken[0] = true;
             }
             return kept;
         });
@@ -195,11 +195,8 @@ public class DeskAccountLookupThrottle {
             return;
         }
         for (UUID key : java.util.List.copyOf(counts.keySet())) {
-            counts.computeIfPresent(key, (k, times) -> {
-                synchronized (times) {
-                    return times.isEmpty() || now - times.peekLast() >= WINDOW_MS ? null : times;
-                }
-            });
+            counts.computeIfPresent(key, (k, times) ->
+                times.isEmpty() || now - times.peekLast() >= WINDOW_MS ? null : times);
         }
     }
 
@@ -209,14 +206,14 @@ public class DeskAccountLookupThrottle {
         }
     }
 
+    /** The places taken in the window, read inside the same per-key atomic step as every change. */
     private int recent(Map<UUID, Deque<Long>> counts, UUID deskUserId, long now) {
-        Deque<Long> times = counts.get(deskUserId);
-        if (times == null) {
-            return 0;
-        }
-        synchronized (times) {
+        int[] size = {0};
+        counts.computeIfPresent(deskUserId, (key, times) -> {
             dropExpired(times, now);
-            return times.size();
-        }
+            size[0] = times.size();
+            return times;
+        });
+        return size[0];
     }
 }
