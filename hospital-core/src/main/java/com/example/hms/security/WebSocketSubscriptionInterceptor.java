@@ -47,8 +47,8 @@ import java.util.UUID;
  *       there (a live assignment at that hospital in a role other than
  *       PATIENT: a patient registered there sees no other patient's status)
  *       through the session's roles, at the hospital its ws-ticket's session
- *       acted at ({@link WsTicketScope}), or be a VERIFIED super-admin (a live SUPER_ADMIN assignment, not the
- *       handshake's authority).</li>
+ *       acted at ({@link WsTicketScope}), or be a VERIFIED super-admin (a live
+ *       SUPER_ADMIN assignment, not the handshake's authority).</li>
  *   <li>Everything else — denied. This includes raw {@code /topic/messages},
  *       which only ever carries frames through the user-destination resolver.</li>
  * </ul>
