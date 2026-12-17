@@ -161,6 +161,19 @@ export class PatientDemographicsEditComponent implements OnInit {
     return earliestBirthDate(this.clock.todayDate());
   }
 
+  /**
+   * A record held by another organisation reaches this facility with its
+   * contact details masked (•), and the server keeps the stored ones on a
+   * save. The fields are shown read-only, so a masked value is never typed
+   * over or sent back.
+   */
+  get contactsHeldElsewhere(): boolean {
+    const p = this.patient as unknown as Record<string, unknown>;
+    return ['phoneNumberPrimary', 'phoneNumberSecondary', 'email'].some(
+      (k) => typeof p[k] === 'string' && (p[k] as string).includes('\u2022'),
+    );
+  }
+
   ngOnInit(): void {
     for (const key of Object.keys(this.form) as (keyof PatientDemographicsPatch)[]) {
       this.form[key] = this.original(key);

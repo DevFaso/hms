@@ -28,7 +28,7 @@ import {
 import { HospitalService, HospitalResponse } from '../services/hospital.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ReceptionService, DuplicateCandidate } from '../reception/reception.service';
-import { RegistrationService } from '../services/registration.service';
+import { RegistrationRequest, RegistrationService } from '../services/registration.service';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { switchMap, catchError, debounceTime, distinctUntilChanged, map, Subject } from 'rxjs';
 import { of } from 'rxjs';
@@ -213,6 +213,11 @@ export class PatientFormComponent implements OnInit {
   linking = false;
   /** QA D756: the link failure stays on the card, not only in a toast. */
   linkError: string | null = null;
+  /**
+   * The desk confirms the patient is at the desk before a link. Across
+   * organisations the server also needs the identity typed on this form.
+   */
+  linkPresenceAttested = false;
   private matchCheckSubject = new Subject<MatchQuery>();
 
   // ── SMS phone verification (IKODDI OTP; hidden when not configured) ─────
@@ -483,6 +488,11 @@ export class PatientFormComponent implements OnInit {
       });
   }
 
+  /** At least one match on the card can be linked here (not already registered). */
+  hasLinkableMatch(): boolean {
+    return this.identityMatches.some((m) => !m.alreadyRegisteredHere);
+  }
+
   /** Register the matched existing patient at THIS hospital instead of duplicating. */
   linkExistingPatient(match: RegistrationMatch): void {
     if (!this.form.hospitalId) {
@@ -493,10 +503,18 @@ export class PatientFormComponent implements OnInit {
       this.toast.error(message);
       return;
     }
+    if (!this.linkPresenceAttested) {
+      this.linkError = this.translate.instant('PATIENTS.LINK_ATTESTATION_REQUIRED');
+      return;
+    }
     this.linking = true;
     this.linkError = null;
     this.registrationService
-      .create({ patientId: match.patientId, hospitalId: this.form.hospitalId })
+      .create({
+        patientId: match.patientId,
+        hospitalId: this.form.hospitalId,
+        ...this.linkIdentity(),
+      })
       .subscribe({
         next: () => {
           this.toast.success(this.translate.instant('PATIENTS.LINKED_SUCCESS'));
@@ -517,6 +535,32 @@ export class PatientFormComponent implements OnInit {
           this.toast.error(msg);
         },
       });
+  }
+
+  /**
+   * The identity the desk typed, sent with a link. A record held by another
+   * organisation is linked only when the name, date of birth and every
+   * identifier typed here match it. Without a phone or a national ID there is
+   * nothing to match on, so nothing is sent and only a same-organisation link
+   * can go through.
+   */
+  private linkIdentity(): Partial<RegistrationRequest> {
+    const phone = (this.form.phoneNumberPrimary ?? '').trim();
+    const nationalUniqueId = (this.nationalUniqueIdChange.nationalUniqueId ?? '').trim();
+    const firstName = (this.form.firstName ?? '').trim();
+    const lastName = (this.form.lastName ?? '').trim();
+    const dateOfBirth = (this.form.dateOfBirth ?? '').trim();
+    if ((!phone && !nationalUniqueId) || !firstName || !lastName || !dateOfBirth) {
+      return {};
+    }
+    return {
+      firstName,
+      lastName,
+      dateOfBirth,
+      ...(phone ? { phone } : {}),
+      ...(nationalUniqueId ? { nationalUniqueId } : {}),
+      patientPresentAttested: true,
+    };
   }
 
   /** Staff confirmed the match is a different person (e.g. a shared family phone). */

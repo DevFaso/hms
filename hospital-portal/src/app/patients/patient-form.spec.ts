@@ -156,15 +156,60 @@ describe('PatientFormComponent', () => {
 
   it('links the matched patient to this hospital and navigates to their record', () => {
     component.form.hospitalId = 'h1';
+    component.linkPresenceAttested = true;
     component.linkExistingPatient(mockMatch());
     expect(registrationSpy.create).toHaveBeenCalledWith({ patientId: 'p1', hospitalId: 'h1' });
     expect(toastSpy.success).toHaveBeenCalled();
     expect(routerSpy.navigate).toHaveBeenCalledWith(['/patients', 'p1']);
   });
 
+  it('refuses a link until the desk states the patient is present', () => {
+    component.form.hospitalId = 'h1';
+    component.linkExistingPatient(mockMatch());
+    expect(registrationSpy.create).not.toHaveBeenCalled();
+    expect(component.linkError).toBe('PATIENTS.LINK_ATTESTATION_REQUIRED');
+  });
+
+  it('sends the typed identity and the presence statement with a link', () => {
+    Object.assign(component.form, {
+      hospitalId: 'h1',
+      firstName: ' Jane ',
+      lastName: 'Doe',
+      dateOfBirth: '1990-01-01',
+      phoneNumberPrimary: '+22670707070',
+    });
+    component.onNationalUniqueIdUpdated({ nationalUniqueId: 'B1234567' });
+    component.linkPresenceAttested = true;
+    component.linkExistingPatient(mockMatch());
+    expect(registrationSpy.create).toHaveBeenCalledWith({
+      patientId: 'p1',
+      hospitalId: 'h1',
+      firstName: 'Jane',
+      lastName: 'Doe',
+      dateOfBirth: '1990-01-01',
+      phone: '+22670707070',
+      nationalUniqueId: 'B1234567',
+      patientPresentAttested: true,
+    });
+  });
+
+  it('sends no partial identity when there is no phone or national ID to match on', () => {
+    Object.assign(component.form, {
+      hospitalId: 'h1',
+      firstName: 'Jane',
+      lastName: 'Doe',
+      dateOfBirth: '1990-01-01',
+      phoneNumberPrimary: '',
+    });
+    component.linkPresenceAttested = true;
+    component.linkExistingPatient(mockMatch());
+    expect(registrationSpy.create).toHaveBeenCalledWith({ patientId: 'p1', hospitalId: 'h1' });
+  });
+
   it('surfaces a conflict toast when the link registration returns 409', () => {
     registrationSpy.create.and.returnValue(throwError(() => ({ status: 409 })));
     component.form.hospitalId = 'h1';
+    component.linkPresenceAttested = true;
     component.linkExistingPatient(mockMatch());
     expect(toastSpy.error).toHaveBeenCalled();
     expect(component.linking).toBeFalse();
@@ -176,6 +221,7 @@ describe('PatientFormComponent', () => {
       throwError(() => ({ status: 404, error: { message: 'Patient introuvable' } })),
     );
     component.form.hospitalId = 'h1';
+    component.linkPresenceAttested = true;
     component.linkExistingPatient(mockMatch());
     expect(component.linkError).toBe('Patient introuvable');
     expect(toastSpy.error).toHaveBeenCalledWith('Patient introuvable');
