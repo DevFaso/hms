@@ -1,3 +1,4 @@
+import { textMatches } from '../shared/person-search';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { EnumLabelService } from '../core/enum-label.service';
 import { HttpErrorResponse } from '@angular/common/http';
