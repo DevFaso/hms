@@ -1,0 +1,380 @@
+package com.example.hms.controller;
+
+import static com.example.hms.testsupport.RandomIds.withoutRandomIds;
+import com.example.hms.BaseIT;
+import com.example.hms.enums.OrganizationType;
+import com.example.hms.model.Hospital;
+import com.example.hms.model.Organization;
+import com.example.hms.model.Patient;
+import com.example.hms.model.PatientHospitalRegistration;
+import com.example.hms.model.PatientRecordSharingOptOut;
+import com.example.hms.model.Role;
+import com.example.hms.model.User;
+import com.example.hms.model.UserRoleHospitalAssignment;
+import com.example.hms.repository.HospitalRepository;
+import com.example.hms.repository.NotificationRepository;
+import com.example.hms.repository.OrganizationRepository;
+import com.example.hms.repository.PatientHospitalRegistrationRepository;
+import com.example.hms.repository.PatientRecordSharingOptOutRepository;
+import com.example.hms.repository.PatientRepository;
+import com.example.hms.repository.RoleRepository;
+import com.example.hms.repository.UserRepository;
+import com.example.hms.repository.UserRoleHospitalAssignmentRepository;
+import com.example.hms.security.CustomUserDetails;
+import com.example.hms.security.context.HospitalContext;
+import com.example.hms.security.context.HospitalContextHolder;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+
+/**
+ * Two organisations on real PostgreSQL (Liquibase, method security, the audit and notification tables):
+ * organisation A holds the patient at hospital A1 and has a second hospital A2; organisation B has hospital B1.
+ * <ul>
+ *   <li>B1 cannot link A's patient by id, username or e-mail, and each refusal answers exactly as a patient that
+ *       does not exist;</li>
+ *   <li>B1 links them on a matching identity with the patient attested present: the link is audited with the
+ *       attestation and the patient is told in their portal;</li>
+ *   <li>a patient who closed record sharing is refused as an unknown one;</li>
+ *   <li>B1 reads the patient's contact details masked; A1 reads them whole;</li>
+ *   <li>A2 links A's patient by id as before.</li>
+ * </ul>
+ */
+@Testcontainers
+@AutoConfigureMockMvc(addFilters = false)
+@DisplayName("Linking a patient across organisations: identity, attestation, notice, masking")
+class CrossOrganisationPatientLinkPostgresIT extends BaseIT {
+
+    private static final String PHONE = "+22670009876";
+
+    @Container @SuppressWarnings("resource")
+    private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine")
+        .withDatabaseName("hms_link_test").withUsername("hms_test_user").withPassword("hms_test_pass");
+
+    @DynamicPropertySource
+    static void database(DynamicPropertyRegistry properties) {
+        properties.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        properties.add("spring.datasource.username", POSTGRES::getUsername);
+        properties.add("spring.datasource.password", POSTGRES::getPassword);
+        properties.add("spring.datasource.driver-class-name", () -> "org.postgresql.Driver");
+        properties.add("spring.jpa.database-platform", () -> "org.hibernate.dialect.PostgreSQLDialect");
+        properties.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
+        properties.add("spring.liquibase.enabled", () -> "true");
+        properties.add("spring.sql.init.mode", () -> "never");
+        properties.add("app.encryption.index.key", () -> "BwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSY=");
+    }
+
+    @Autowired MockMvc mvc;
+    @Autowired ObjectMapper json;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired OrganizationRepository organizations;
+    @Autowired HospitalRepository hospitals;
+    @Autowired PatientRepository patients;
+    @Autowired PatientHospitalRegistrationRepository registrations;
+    @Autowired PatientRecordSharingOptOutRepository optOuts;
+    @Autowired NotificationRepository notifications;
+    @Autowired UserRepository users;
+    @Autowired RoleRepository roles;
+    @Autowired UserRoleHospitalAssignmentRepository assignments;
+
+    private Organization organisationA;
+    private Organization organisationB;
+    private Hospital hospitalA1;
+    private Hospital hospitalA2;
+    private Hospital hospitalB1;
+    private User deskA1;
+    private User deskA2;
+    private User deskB1;
+    private Patient patient;
+    private User patientAccount;
+    private String tag;
+
+    @BeforeEach
+    void fixtures() {
+        tag = UUID.randomUUID().toString().substring(0, 8);
+        organisationA = organizations.save(Organization.builder().name("Link A " + tag).code("LA" + tag)
+            .type(OrganizationType.HOSPITAL_CHAIN).active(true).build());
+        organisationB = organizations.save(Organization.builder().name("Link B " + tag).code("LB" + tag)
+            .type(OrganizationType.HOSPITAL_CHAIN).active(true).build());
+        hospitalA1 = hospital("A1" + tag, organisationA);
+        hospitalA2 = hospital("A2" + tag, organisationA);
+        hospitalB1 = hospital("B1" + tag, organisationB);
+        Role receptionist = roles.findByCode("ROLE_RECEPTIONIST").orElseGet(() -> roles.save(Role.builder()
+            .name("Receptionist").code("ROLE_RECEPTIONIST").description("link test").build()));
+        deskA1 = desk("da1" + tag, hospitalA1, receptionist);
+        deskA2 = desk("da2" + tag, hospitalA2, receptionist);
+        deskB1 = desk("db1" + tag, hospitalB1, receptionist);
+        patientAccount = users.save(User.builder().username("pt" + tag).passwordHash("synthetic")
+            .email("pt" + tag + "@example.test").firstName("Awa").lastName("Test" + tag).isActive(true).build());
+        patient = patients.save(Patient.builder().firstName("Awa").lastName("Test" + tag)
+            .dateOfBirth(LocalDate.of(1991, 3, 4)).gender("F").phoneNumberPrimary(PHONE)
+            .email("pt" + tag + "@example.test").emergencyContactName("Contact " + tag)
+            .emergencyContactPhone("+22670001111").emergencyContactRelationship("Sister")
+            .hospitalId(hospitalA1.getId()).organizationId(organisationA.getId()).user(patientAccount).build());
+        registrations.save(PatientHospitalRegistration.builder().patient(patient).hospital(hospitalA1)
+            .mrn("LA" + tag).registrationDate(LocalDate.of(2026, 1, 5)).active(true).build());
+    }
+
+    @AfterEach
+    void clear() {
+        SecurityContextHolder.clearContext();
+        HospitalContextHolder.clear();
+        // Unique fixtures stay inside this disposable container; no shared or environment data.
+    }
+
+    // ── refusals ─────────────────────────────────────────────────────────────
+
+    @Test
+    @DisplayName("by id, username or e-mail across organisations: refused exactly as an unknown patient")
+    void bareIdentifiersAcrossOrganisationsAnswerAsUnknown() throws Exception {
+        MvcResult unknown = link(deskB1, hospitalB1, Map.of("patientId", UUID.randomUUID().toString()));
+        MvcResult byId = link(deskB1, hospitalB1, Map.of("patientId", patient.getId().toString()));
+        MvcResult byUsername = link(deskB1, hospitalB1, Map.of("patientUsername", patientAccount.getUsername()));
+        MvcResult byEmail = link(deskB1, hospitalB1, Map.of("patientUsername", patient.getEmail()));
+        MvcResult unknownUsername = link(deskB1, hospitalB1, Map.of("patientUsername", "nobody" + tag));
+
+        assertThat(unknown.getResponse().getStatus()).isEqualTo(404);
+        for (MvcResult refused : List.of(byId, byUsername, byEmail, unknownUsername)) {
+            assertThat(refused.getResponse().getStatus()).isEqualTo(404);
+            assertThat(comparable(refused)).isEqualTo(comparable(unknown));
+            assertThat(refused.getResponse().getContentAsString())
+                .doesNotContain(patient.getId().toString(), patientAccount.getUsername(), "Awa");
+        }
+        assertThat(registrations.findByPatientIdAndHospitalId(patient.getId(), hospitalB1.getId())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("an identity that does not match, or a patient who closed sharing: refused as an unknown patient")
+    void mismatchOrSharingClosedAnswersAsUnknown() throws Exception {
+        MvcResult unknown = link(deskB1, hospitalB1, Map.of("patientId", UUID.randomUUID().toString()));
+
+        MvcResult wrongPhone = link(deskB1, hospitalB1, identity(Map.of("phone", "70 00 55 55")));
+        MvcResult wrongBirth = link(deskB1, hospitalB1, identity(Map.of("dateOfBirth", "1991-03-05")));
+        optOuts.save(PatientRecordSharingOptOut.builder().patient(patient).optedOutAt(LocalDateTime.now())
+            .recordedByUserId(patientAccount.getId()).build());
+        MvcResult sharingClosed = link(deskB1, hospitalB1, identity(Map.of()));
+
+        for (MvcResult refused : List.of(wrongPhone, wrongBirth, sharingClosed)) {
+            assertThat(refused.getResponse().getStatus()).isEqualTo(404);
+            assertThat(comparable(refused)).isEqualTo(comparable(unknown));
+        }
+        assertThat(registrations.findByPatientIdAndHospitalId(patient.getId(), hospitalB1.getId())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("an identity without the attestation is a 400 on its field, and links nobody")
+    void attestationRequired() throws Exception {
+        Map<String, Object> body = identity(Map.of());
+        body.put("patientPresentAttested", false);
+
+        MvcResult refused = link(deskB1, hospitalB1, body);
+
+        assertThat(refused.getResponse().getStatus()).isEqualTo(400);
+        assertThat(refused.getResponse().getContentAsString()).contains("patientPresentAttested");
+        assertThat(registrations.findByPatientIdAndHospitalId(patient.getId(), hospitalB1.getId())).isEmpty();
+    }
+
+    // ── the link ─────────────────────────────────────────────────────────────
+
+    @Test
+    @DisplayName("a matching identity, attested: linked, audited with the attestation, the patient told; contacts masked")
+    void matchingIdentityLinksAuditsAndTells() throws Exception {
+        MvcResult linked = link(deskB1, hospitalB1, identity(Map.of()));
+
+        assertThat(linked.getResponse().getStatus()).isEqualTo(201);
+        JsonNode answer = json.readTree(linked.getResponse().getContentAsString());
+        assertThat(answer.path("patientPhone").asString()).isEqualTo("+•••••••••76");
+        assertThat(answer.path("patientUsername").isMissingNode() || answer.path("patientUsername").isNull()).isTrue();
+        assertThat(linked.getResponse().getContentAsString()).doesNotContain(PHONE, patientAccount.getUsername());
+        assertThat(registrations.findByPatientIdAndHospitalId(patient.getId(), hospitalB1.getId())).isPresent();
+
+        List<Map<String, Object>> audit = jdbc.queryForList(
+            "SELECT event_description, details::text AS details FROM support.audit_event_logs"
+                + " WHERE event_description LIKE ?", "%" + hospitalB1.getName() + "' from another organisation%");
+        assertThat(audit).hasSize(1);
+        String auditDetails = audit.get(0).get("details").toString();
+        assertThat(auditDetails).contains("\"patientPresentAttested\"", "\"crossOrganisation\"", "PHONE");
+        // The audit names what matched, never the values typed (ids stripped: a UUID may hold the digits).
+        assertThat(withoutRandomIds(auditDetails)).doesNotContain("9876", "Awa");
+
+        assertThat(notifications.findByRecipientUsernameAndReadOrderByCreatedAtDesc(patientAccount.getUsername(), false))
+            .anySatisfy(n -> assertThat(n.getType()).isEqualTo("RECORD_LINKED_BY_OTHER_ORGANISATION"));
+
+        // What B1 reads of the patient now; A1 reads it whole.
+        JsonNode atB = json.readTree(read(deskB1, hospitalB1).getResponse().getContentAsString());
+        assertThat(atB.path("firstName").asString()).isEqualTo("Awa");
+        assertThat(atB.path("dateOfBirth").asString()).isEqualTo("1991-03-04");
+        assertThat(atB.path("phoneNumberPrimary").asString()).isEqualTo("+•••••••••76");
+        assertThat(atB.path("emergencyContactName").isNull() || atB.path("emergencyContactName").isMissingNode()).isTrue();
+        assertThat(atB.path("username").isNull() || atB.path("username").isMissingNode()).isTrue();
+        assertThat(atB.toString()).doesNotContain(PHONE, "LA" + tag, "2026-01-05", "+22670001111");
+        assertThat(atB.path("mrn").asString()).isNotBlank();
+
+        JsonNode atA = json.readTree(read(deskA1, hospitalA1).getResponse().getContentAsString());
+        assertThat(atA.path("phoneNumberPrimary").asString()).isEqualTo(PHONE);
+        assertThat(atA.path("emergencyContactName").asString()).isEqualTo("Contact " + tag);
+        assertThat(atA.path("mrn").asString()).isEqualTo("LA" + tag);
+    }
+
+    @Test
+    @DisplayName("inside the organisation: linked by id, as before, without notice")
+    void sameOrganisationUnchanged() throws Exception {
+        MvcResult linked = link(deskA2, hospitalA2, Map.of("patientId", patient.getId().toString()));
+
+        assertThat(linked.getResponse().getStatus()).isEqualTo(201);
+        assertThat(linked.getResponse().getContentAsString()).contains(PHONE);
+        assertThat(registrations.findByPatientIdAndHospitalId(patient.getId(), hospitalA2.getId())).isPresent();
+        assertThat(notifications.findByRecipientUsernameAndReadOrderByCreatedAtDesc(patientAccount.getUsername(), false))
+            .noneSatisfy(n -> assertThat(n.getType()).isEqualTo("RECORD_LINKED_BY_OTHER_ORGANISATION"));
+    }
+
+    @Test
+    @DisplayName("B1 does not write the contact details it reads masked, by PATCH or by PUT; other fields go through")
+    void maskedContactsAreNotWrittenBack() throws Exception {
+        assertThat(link(deskB1, hospitalB1, identity(Map.of())).getResponse().getStatus()).isEqualTo(201);
+
+        Map<String, Object> patch = new LinkedHashMap<>();
+        patch.put("emergencyContactName", "Someone else");
+        patch.put("phoneNumberSecondary", "70001313");
+        patch.put("city", "Bobo-Dioulasso");
+        assertThat(write(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+            .patch("/api/patients/{id}", patient.getId()), patch)).isEqualTo(200);
+
+        Map<String, Object> put = new LinkedHashMap<>();
+        put.put("firstName", "Awa");
+        put.put("lastName", "Test" + tag);
+        put.put("dateOfBirth", "1991-03-04");
+        put.put("gender", "F");
+        put.put("phoneNumberPrimary", "70001212");
+        put.put("city", "Bobo-Dioulasso");
+        put.put("userId", patientAccount.getId().toString());
+        put.put("hospitalId", hospitalB1.getId().toString());
+        assertThat(write(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+            .put("/api/patients/{id}", patient.getId()), put)).isEqualTo(200);
+
+        Patient stored = patients.findByIdUnscoped(patient.getId()).orElseThrow();
+        assertThat(stored.getPhoneNumberPrimary()).isEqualTo(PHONE);
+        assertThat(stored.getPhoneNumberSecondary()).isNull();
+        assertThat(stored.getEmail()).isEqualTo("pt" + tag + "@example.test");
+        assertThat(stored.getEmergencyContactName()).isEqualTo("Contact " + tag);
+        assertThat(stored.getEmergencyContactPhone()).isEqualTo("+22670001111");
+        assertThat(stored.getCity()).isEqualTo("Bobo-Dioulasso");
+    }
+
+    private int write(org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request,
+                      Map<String, Object> body) throws Exception {
+        MvcResult result = mvc.perform(request.contextPath("/api")
+                .param("hospitalId", hospitalB1.getId().toString()).with(as(deskB1, hospitalB1))
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body)))
+            .andReturn();
+        SecurityContextHolder.clearContext();
+        HospitalContextHolder.clear();
+        assertThat(result.getResponse().getStatus()).as(result.getResponse().getContentAsString()).isEqualTo(200);
+        return result.getResponse().getStatus();
+    }
+
+    // ── helpers ──────────────────────────────────────────────────────────────
+
+    private Map<String, Object> identity(Map<String, Object> overrides) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("patientId", patient.getId().toString());
+        body.put("firstName", "AWA");
+        body.put("lastName", "test" + tag);
+        body.put("dateOfBirth", "1991-03-04");
+        body.put("phone", "70 00 98 76");
+        body.put("patientPresentAttested", true);
+        body.putAll(overrides);
+        return body;
+    }
+
+    private MvcResult link(User desk, Hospital hospital, Map<String, ?> body) throws Exception {
+        Map<String, Object> withHospital = new LinkedHashMap<>(body);
+        withHospital.put("hospitalId", hospital.getId().toString());
+        MvcResult result = mvc.perform(post("/api/registrations").contextPath("/api").with(as(desk, hospital))
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(withHospital)))
+            .andReturn();
+        SecurityContextHolder.clearContext();
+        HospitalContextHolder.clear();
+        return result;
+    }
+
+    private MvcResult read(User desk, Hospital hospital) throws Exception {
+        MvcResult result = mvc.perform(get("/api/patients/{id}", patient.getId()).contextPath("/api")
+                .param("hospitalId", hospital.getId().toString()).with(as(desk, hospital)))
+            .andReturn();
+        assertThat(result.getResponse().getStatus()).as(result.getResponse().getContentAsString()).isEqualTo(200);
+        SecurityContextHolder.clearContext();
+        HospitalContextHolder.clear();
+        return result;
+    }
+
+    /** The answer without what differs by construction between two requests (time, path). */
+    private String comparable(MvcResult result) throws Exception {
+        return result.getResponse().getContentAsString()
+            .replaceAll("\"timestamp\"\\s*:\\s*\"[^\"]*\"", "")
+            .replaceAll("\"(path|traceId|correlationId|requestId)\"\\s*:\\s*\"[^\"]*\"", "");
+    }
+
+    private Hospital hospital(String code, Organization organisation) {
+        return hospitals.save(Hospital.builder().name("Link Hospital " + code).code("LK" + code).city("Ouagadougou")
+            .country("Burkina Faso").address("Test address").phoneNumber("+22670000000")
+            .email(code + "@hospital.test").organization(organisation).build());
+    }
+
+    private User desk(String username, Hospital hospital, Role role) {
+        User user = users.save(User.builder().username(username).passwordHash("synthetic")
+            .email(username + "@example.test").firstName("Desk").lastName(username).isActive(true).build());
+        assignments.save(UserRoleHospitalAssignment.builder().user(user).role(role).hospital(hospital)
+            .assignmentCode("LK" + username).description("link test").startDate(LocalDate.now())
+            .assignedAt(LocalDateTime.now()).active(true).build());
+        return user;
+    }
+
+    private RequestPostProcessor as(User caller, Hospital hospital) {
+        return request -> {
+            var authorities = List.of(new SimpleGrantedAuthority("ROLE_RECEPTIONIST"));
+            var principal = new CustomUserDetails(caller.getId(), caller.getUsername(), caller.getPasswordHash(), true,
+                authorities);
+            var auth = new UsernamePasswordAuthenticationToken(principal, null, authorities);
+            SecurityContextHolder.getContext().setAuthentication(auth);
+            UUID organisationId = hospital.getOrganization().getId();
+            HospitalContextHolder.setContext(HospitalContext.builder().principalUserId(caller.getId())
+                .principalUsername(caller.getUsername()).activeHospitalId(hospital.getId())
+                .activeOrganizationId(organisationId).permittedHospitalIds(Set.of(hospital.getId()))
+                .permittedOrganizationIds(Set.of(organisationId)).build());
+            request.setUserPrincipal(auth);
+            return authentication(auth).postProcessRequest(request);
+        };
+    }
+}

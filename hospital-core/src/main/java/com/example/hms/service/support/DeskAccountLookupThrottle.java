@@ -36,6 +36,10 @@ public class DeskAccountLookupThrottle {
     public static final String REASON_CODE_NOT_SENT = "CODE_NOT_SENT";
     public static final String REASON_CODE_NOT_CONFIRMED = "CODE_NOT_CONFIRMED";
     public static final String REASON_LIMIT_REACHED = "LIMIT_REACHED";
+    /** A link of an existing patient refused: unknown, or another organisation's without a matching identity. */
+    public static final String REASON_NOT_LINKED = "NOT_LINKED";
+    public static final String STEP_REGISTRATION_LINK = "REGISTRATION_LINK";
+    public static final String LINK_REFUSED_DESCRIPTION = "Patient link refused at the desk";
 
     public static final int MAX_REFUSALS = 10;
     public static final long WINDOW_MS = 60 * 60 * 1000L;
@@ -61,18 +65,34 @@ public class DeskAccountLookupThrottle {
         audit(deskUserId, hospitalId, step, REASON_LIMIT_REACHED);
     }
 
+    /**
+     * Counts one refused link of an existing patient to the desk's hospital and audits it (reason code only, never
+     * the identifier or the identity typed). The same budget as the code steps: each names a person the desk
+     * should have in front of it.
+     */
+    public void recordLinkRefusal(UUID deskUserId, UUID hospitalId) {
+        refused(deskUserId);
+        audit(deskUserId, hospitalId, STEP_REGISTRATION_LINK, REASON_NOT_LINKED);
+    }
+
+    /** Audits a link answered "limit reached" (not counted: the window is already full). */
+    public void auditLinkLimited(UUID deskUserId, UUID hospitalId) {
+        audit(deskUserId, hospitalId, STEP_REGISTRATION_LINK, REASON_LIMIT_REACHED);
+    }
+
     private void audit(UUID deskUserId, UUID hospitalId, String step, String reason) {
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("step", step);
         details.put("reason", reason);
+        boolean link = STEP_REGISTRATION_LINK.equals(step);
         try {
             auditEventLogService.logEvent(AuditEventRequestDTO.builder()
-                .eventType(AuditEventType.MFA_CHALLENGE)
+                .eventType(link ? AuditEventType.PATIENT_UPDATE : AuditEventType.MFA_CHALLENGE)
                 .status(AuditStatus.FAILURE)
                 .userId(deskUserId)
                 .hospitalId(hospitalId)
-                .entityType("PhoneOtpChallenge")
-                .eventDescription("Verification code refused at the desk")
+                .entityType(link ? "PatientHospitalRegistration" : "PhoneOtpChallenge")
+                .eventDescription(link ? LINK_REFUSED_DESCRIPTION : "Verification code refused at the desk")
                 .details(details)
                 .build());
         } catch (RuntimeException ex) {

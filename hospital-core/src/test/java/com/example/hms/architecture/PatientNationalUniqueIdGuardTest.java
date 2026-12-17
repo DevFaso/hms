@@ -20,7 +20,9 @@ class PatientNationalUniqueIdGuardTest {
     private static final Set<String> READERS = Set.of("model/Patient.java", "mapper/PatientMapper.java",
         "service/PatientNationalUniqueIdService.java", "service/empi/PatientNationalUniqueIdAliases.java",
         "service/impl/PatientPortalServiceImpl.java", "service/PatientServiceImpl.java",
-        "controller/PatientNationalUniqueIdController.java");
+        "controller/PatientNationalUniqueIdController.java",
+        // a desk link across organisations compares the typed identifier with the stored one (never logged)
+        "service/PatientHospitalRegistrationServiceImpl.java");
 
     @Test
     void optionalEncryptedFieldHasANonUniqueKeyedLookupAndRegisteredMigration() throws Exception {

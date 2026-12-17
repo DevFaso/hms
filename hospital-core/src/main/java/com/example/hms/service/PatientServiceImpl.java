@@ -230,6 +230,18 @@ public class PatientServiceImpl implements PatientService {
     private static final String LOG_UNKNOWN = "UNKNOWN";
 
     private final PatientRepository patientRepository;
+
+    /**
+     * Whose patient a record is: a hospital of another organisation reads the contact details masked, so it
+     * does not write them either. Optional for the hand-built services of the unit tests (they keep every field
+     * writable); in the application the bean always exists.
+     */
+    private com.example.hms.service.support.PatientOrganisationBoundary organisationBoundary;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setOrganisationBoundary(com.example.hms.service.support.PatientOrganisationBoundary organisationBoundary) {
+        this.organisationBoundary = organisationBoundary;
+    }
     private final org.springframework.beans.factory.ObjectProvider<PatientNationalUniqueIdService> nationalUniqueIds;
 
     private PatientNationalUniqueIdService.Change prepareNationalUniqueId(Patient patient, String input,
@@ -484,8 +496,15 @@ public class PatientServiceImpl implements PatientService {
         String storedConditions = patient.getChronicConditions();
         String storedBloodType = patient.getBloodType();
         String storedAllergies = patient.getAllergies();
+        // A hospital of another organisation reads the contact details masked (ForeignOrganisationDemographics):
+        // what it sends back for them is the mask, or nothing, and never replaces what is stored.
+        boolean foreignWriter = actsFromAnotherOrganisation(patient);
+        StoredContacts storedContacts = StoredContacts.of(patient);
         // The mapper leaves the primary phone alone: it is written below, with the account (D-SMS-1).
         patientMapper.updatePatientFromDto(dto, patient, user);
+        if (foreignWriter) {
+            storedContacts.restore(patient);
+        }
         if (!writesClinicalFields()) {
             patient.setMedicalHistorySummary(storedHistory);
             patient.setCareTeamNotes(storedCareTeamNotes);
@@ -498,8 +517,10 @@ public class PatientServiceImpl implements PatientService {
             : hospitalRepository.findById(phoneHospitalId).orElse(null);
         String phoneCountry = phoneHospital == null ? null : phoneHospital.getCountry();
         normalizeOtherPhones(patient, phoneCountry);
-        PatientPrimaryPhoneService.AccountSync accountSync = primaryPhone.writeByStaff(patient,
-            normalizePhone(dto.getPhoneNumberPrimary(), phoneCountry, FIELD_PHONE_PRIMARY));
+        PatientPrimaryPhoneService.AccountSync accountSync = foreignWriter
+            ? PatientPrimaryPhoneService.AccountSync.NOT_ATTEMPTED
+            : primaryPhone.writeByStaff(patient,
+                normalizePhone(dto.getPhoneNumberPrimary(), phoneCountry, FIELD_PHONE_PRIMARY));
         addressHistoryRecorder.recordIfMoved(patient, before);
         Patient updatedPatient = patientRepository.save(patient);
         completeNationalUniqueId(updatedPatient, identityChange, phoneHospitalId);
@@ -521,6 +542,12 @@ public class PatientServiceImpl implements PatientService {
 
         if (hospitalId != null) {
             ensurePatientRegistered(id, hospitalId);
+        }
+
+        if (actsFromAnotherOrganisation(patient)) {
+            // As the full replace: the masked contact details a hospital of another organisation reads are not
+            // written from it.
+            dropContactFields(request);
         }
 
         PatientAddressHistoryRecorder.AddressSnapshot before = addressHistoryRecorder.snapshot(patient);
@@ -614,6 +641,50 @@ public class PatientServiceImpl implements PatientService {
             patient.setEmail(email);
         }
         return accountSync;
+    }
+
+    /** The caller acts at a hospital outside the patient's home organisation. */
+    private boolean actsFromAnotherOrganisation(Patient patient) {
+        UUID acting = com.example.hms.security.tenant.ActingScopeResolver.pinnedHospitalIdOrNull();
+        return organisationBoundary != null && acting != null && patient != null && patient.getId() != null
+            && organisationBoundary.foreignAmong(java.util.Set.of(patient.getId()), acting).contains(patient.getId());
+    }
+
+    /** The contact fields a hospital of another organisation reads masked or not at all: left as stored. */
+    private static void dropContactFields(PatientProfileUpdateRequestDTO request) {
+        request.setPhoneNumberPrimary(null);
+        request.setPhoneNumberSecondary(null);
+        request.setEmail(null);
+        request.setAddressLine1(null);
+        request.setAddressLine2(null);
+        request.setPostalCode(null);
+        request.setEmergencyContactName(null);
+        request.setEmergencyContactPhone(null);
+        request.setEmergencyContactRelationship(null);
+    }
+
+    /** The contact fields of a record before a full replace, to put back for a writer who never read them. */
+    private record StoredContacts(String phoneSecondary, String email, String address, String addressLine1,
+                                  String addressLine2, String zipCode, String emergencyName, String emergencyPhone,
+                                  String emergencyRelationship) {
+        static StoredContacts of(Patient patient) {
+            return new StoredContacts(patient.getPhoneNumberSecondary(), patient.getEmail(), patient.getAddress(),
+                patient.getAddressLine1(), patient.getAddressLine2(), patient.getZipCode(),
+                patient.getEmergencyContactName(), patient.getEmergencyContactPhone(),
+                patient.getEmergencyContactRelationship());
+        }
+
+        void restore(Patient patient) {
+            patient.setPhoneNumberSecondary(phoneSecondary);
+            patient.setEmail(email);
+            patient.setAddress(address);
+            patient.setAddressLine1(addressLine1);
+            patient.setAddressLine2(addressLine2);
+            patient.setZipCode(zipCode);
+            patient.setEmergencyContactName(emergencyName);
+            patient.setEmergencyContactPhone(emergencyPhone);
+            patient.setEmergencyContactRelationship(emergencyRelationship);
+        }
     }
 
     /** D-SMS-1: says on the answer whether the sign-in account took the number the desk just wrote. */
@@ -1408,7 +1479,7 @@ public class PatientServiceImpl implements PatientService {
     }
 
     /** Display-safe phone: keep a leading '+' and the last two digits, mask the rest. */
-    static String maskPhone(String phone) {
+    public static String maskPhone(String phone) {
         if (phone == null || phone.isBlank()) return null;
         String trimmed = phone.trim();
         if (trimmed.length() <= 4) return "••••";
@@ -1419,7 +1490,7 @@ public class PatientServiceImpl implements PatientService {
     }
 
     /** Display-safe email: first character + mask + full domain ({@code j•••@example.com}). */
-    static String maskEmail(String email) {
+    public static String maskEmail(String email) {
         if (email == null || email.isBlank()) return null;
         String trimmed = email.trim();
         int at = trimmed.indexOf('@');
