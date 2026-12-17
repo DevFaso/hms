@@ -57,4 +57,5 @@ public class LaborEpisodeResponseDTO {
     /** On the episode that took over: the episode it continues, and its hospital. */
     private UUID transferredFromEpisodeId;
     private String transferredFromHospitalName;
+    private String incomingTransferReason;
 }

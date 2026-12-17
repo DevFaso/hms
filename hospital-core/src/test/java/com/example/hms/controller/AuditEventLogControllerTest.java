@@ -56,6 +56,8 @@ class AuditEventLogControllerTest {
     void setUp() {
         pageable = PageRequest.of(0, 20);
         responseDTO = AuditEventLogResponseDTO.builder().build();
+        org.mockito.Mockito.lenient().when(auditMapper.toPage(any()))
+            .thenAnswer(call -> call.<Page<AuditEventLog>>getArgument(0).map(ignored -> responseDTO));
         entity = new AuditEventLog();
         entity.setId(UUID.randomUUID());
         // The pre-D25 tests read as a super-admin in global view: the platform log.
@@ -93,7 +95,6 @@ class AuditEventLogControllerTest {
         void listIsAnchoredAtTheCallersHospitalsNotThePlatformLog() {
             when(auditRepository.findAll(any(org.springframework.data.jpa.domain.Specification.class), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(entity)));
-            when(auditMapper.toDto(entity)).thenReturn(responseDTO);
 
             ResponseEntity<Page<AuditEventLogResponseDTO>> result = controller.getAllAuditLogs(null, null, null, null, pageable);
 
@@ -113,7 +114,6 @@ class AuditEventLogControllerTest {
         void searchAndEventTypeAreAppliedByTheServerInsideTheScope_D794() throws Exception {
             when(auditRepository.findAll(any(org.springframework.data.jpa.domain.Specification.class), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(entity), PageRequest.of(0, 20), 1));
-            when(auditMapper.toDto(entity)).thenReturn(responseDTO);
             org.springframework.test.web.servlet.MockMvc mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders
                 .standaloneSetup(controller)
                 .setCustomArgumentResolvers(new org.springframework.data.web.PageableHandlerMethodArgumentResolver())
@@ -194,7 +194,6 @@ class AuditEventLogControllerTest {
     void getAllAuditLogsReturnsPagedResults() {
         Page<AuditEventLog> page = new PageImpl<>(List.of(entity));
         when(auditRepository.findAll(pageable)).thenReturn(page);
-        when(auditMapper.toDto(entity)).thenReturn(responseDTO);
 
         ResponseEntity<Page<AuditEventLogResponseDTO>> result = controller.getAllAuditLogs(null, null, null, null, pageable);
 
@@ -221,7 +220,6 @@ class AuditEventLogControllerTest {
     void aGlobalSearchFiltersThePlatformLogInTheDatabase_D794() {
         when(auditRepository.findAll(any(org.springframework.data.jpa.domain.Specification.class), any(Pageable.class)))
             .thenReturn(new PageImpl<>(List.of(entity)));
-        when(auditMapper.toDto(entity)).thenReturn(responseDTO);
 
         ResponseEntity<Page<AuditEventLogResponseDTO>> result =
             controller.termSearchAuditLogs(
@@ -295,7 +293,6 @@ class AuditEventLogControllerTest {
         @Test
         void withEventTypeOnly_statusNull() {
             when(auditRepository.findAll(anySpec(), any(Pageable.class))).thenReturn(new PageImpl<>(List.of(entity)));
-            when(auditMapper.toDto(entity)).thenReturn(responseDTO);
 
             ResponseEntity<Page<AuditEventLogResponseDTO>> result =
                     controller.getLogsByEventTypeAndStatus(List.of("LOGIN"), null, null, pageable);
@@ -308,7 +305,6 @@ class AuditEventLogControllerTest {
         @Test
         void thePluralAloneFiltersToo_D801() {
             when(auditRepository.findAll(anySpec(), any(Pageable.class))).thenReturn(new PageImpl<>(List.of(entity)));
-            when(auditMapper.toDto(entity)).thenReturn(responseDTO);
 
             ResponseEntity<Page<AuditEventLogResponseDTO>> result =
                     controller.getLogsByEventTypeAndStatus(null, List.of("logout"), "  ", pageable);
@@ -352,7 +348,6 @@ class AuditEventLogControllerTest {
         Page<AuditEventLog> page = new PageImpl<>(List.of(entity));
         when(auditRepository.findByEntityTypeIgnoreCaseAndResourceId(entityType, resourceId, pageable))
                 .thenReturn(page);
-        when(auditMapper.toDto(entity)).thenReturn(responseDTO);
 
         ResponseEntity<Page<AuditEventLogResponseDTO>> result =
                 controller.getLogsByTarget(entityType, resourceId, pageable);

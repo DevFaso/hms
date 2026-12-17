@@ -197,6 +197,9 @@ class ThirdPartySmsMinimisationGuardTest {
             for (Path file : files.filter(f -> f.toString().endsWith(".java")).sorted().toList()) {
                 String name = file.getFileName().toString();
                 String code = SourceScan.stripComments(read(file));
+                if (code.contains("sms.partner.offer") && !name.equals("PartnerSmsTemplates.java")) {
+                    ungated.add(name);
+                }
                 if (code.contains("PartnerPharmacySmsTransport") && !name.equals("PartnerPharmacySmsTransport.java")) {
                     transportUsers.add(name);
                 }

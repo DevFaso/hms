@@ -88,8 +88,8 @@
                 }
               </td>
               <td>{{ entry.departmentName || ('ON_CALL.HOSPITAL_WIDE' | translate) }}</td>
-              <td>{{ entry.startTime | serverTime | dateTime: 'dateTime' }}</td>
-              <td>{{ entry.endTime | serverTime | dateTime: 'dateTime' }}</td>
+              <td class="time-cell">{{ entry.startTime | serverTime | dateTime: 'dateTime' }}</td>
+              <td class="time-cell">{{ entry.endTime | serverTime | dateTime: 'dateTime' }}</td>
               <td class="notes-cell" [title]="entry.notes ?? ''">{{ entry.notes || '—' }}</td>
               @if (canManage()) {
                 <td class="actions-cell">

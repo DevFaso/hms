@@ -74,7 +74,7 @@ public interface AuditEventLogRepository
     Page<AuditEventLog> findAllByOrderByEventTimestampDesc(Pageable pageable);
 
     /** Aggregate count of audit events grouped by event type (database-level). */
-    @Query("SELECT a.eventType AS eventType, COUNT(a) AS cnt FROM AuditEventLog a GROUP BY a.eventType")
+    @Query("SELECT a.displayEventType AS eventType, COUNT(a) AS cnt FROM AuditEventLog a GROUP BY a.displayEventType")
     List<Object[]> countByEventType();
 
     /**
@@ -87,8 +87,8 @@ public interface AuditEventLogRepository
     String ANCHORED_AT_HOSPITALS = "(asg.hospital.id IN :hospitalIds OR a.hospitalId IN :hospitalIds)";
 
     /** {@link #countByEventType()} restricted to rows anchored at one of the given hospitals (QA D25, D786). */
-    @Query("SELECT a.eventType AS eventType, COUNT(a) AS cnt FROM AuditEventLog a LEFT JOIN a.assignment asg "
-           + "WHERE " + ANCHORED_AT_HOSPITALS + " GROUP BY a.eventType")
+    @Query("SELECT a.displayEventType AS eventType, COUNT(a) AS cnt FROM AuditEventLog a LEFT JOIN a.assignment asg "
+           + "WHERE " + ANCHORED_AT_HOSPITALS + " GROUP BY a.displayEventType")
     List<Object[]> countByEventTypeForHospitals(@Param("hospitalIds") Collection<UUID> hospitalIds);
 
     /**

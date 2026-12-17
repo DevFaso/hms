@@ -217,7 +217,6 @@ class ServiceWriteTenantLoadCoverageTest {
         entry("PrescriptionServiceImpl.resolveEncounterContext#findById", UNSWEPT),
         entry("PrescriptionServiceImpl.resolvePatient#findByIdUnscoped", PATIENT),
         entry("PrescriptionServiceImpl.resolveStaffContext#findById", ACTOR),
-        entry("PrescriptionSmsDispatchServiceImpl.dispatch#findById", SYSTEM),
         entry("RecordAccessPolicyImpl.unlessRestricted#findByIdUnscoped", "the access policy itself decides reach"),
         entry("RecordSharingOptOutServiceImpl.requirePatient#findByIdUnscoped", PATIENT),
         entry("ReferralExpiryPersistence.tryExpire#findById", SYSTEM),

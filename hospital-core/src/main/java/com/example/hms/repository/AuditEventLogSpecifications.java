@@ -22,7 +22,7 @@ import java.util.UUID;
  */
 public final class AuditEventLogSpecifications {
 
-    private static final String EVENT_TYPE = "eventType";
+    private static final String EVENT_TYPE = "displayEventType";
 
     private static final String EVENT_TIMESTAMP = "eventTimestamp";
     private static final char LIKE_ESCAPE = '\\';

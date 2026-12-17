@@ -81,7 +81,7 @@ public class SuperAdminAuditSearchServiceImpl implements SuperAdminAuditSearchSe
         StringBuilder out = new StringBuilder(rows.size() * 256);
         appendCsvHeader(out);
         // One name lookup for the whole export, not one per row.
-        for (AuditEventLogResponseDTO dto : mapper.toDtosLite(rows)) {
+        for (AuditEventLogResponseDTO dto : mapper.toCsvRows(rows)) {
             appendCsvRow(out, dto);
         }
         return out.toString().getBytes(StandardCharsets.UTF_8);
@@ -181,7 +181,7 @@ public class SuperAdminAuditSearchServiceImpl implements SuperAdminAuditSearchSe
         List<Predicate> predicates, Root<AuditEventLog> root, CriteriaBuilder cb, AuditSearchFilter f
     ) {
         if (f.eventTypes() != null && !f.eventTypes().isEmpty()) {
-            predicates.add(root.get("eventType").in(f.eventTypes()));
+            predicates.add(root.get("displayEventType").in(f.eventTypes()));
         }
         if (f.status() != null) {
             predicates.add(cb.equal(root.get("status"), f.status()));

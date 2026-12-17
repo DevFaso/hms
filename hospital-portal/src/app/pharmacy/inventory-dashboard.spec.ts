@@ -141,12 +141,14 @@ describe('InventoryDashboardComponent price column (QA D835)', () => {
     }
   });
 
-  it('QA D3407: the pharmacist sees the price but no pencil and no price field (the server refuses them)', () => {
+  it('R107-08: the pharmacist may set sale prices but cannot declare free supply', () => {
     const { fixture } = render(25, (roles: string[]) => roles.includes('ROLE_PHARMACIST'));
     const host = fixture.nativeElement as HTMLElement;
     expect(host.querySelector('[data-testid="price-inv-1"]')?.textContent).toContain('25');
-    expect(host.querySelector('[data-testid="price-edit-inv-1"]')).toBeNull();
-    expect(fixture.componentInstance.canSetPrice()).toBeFalse();
+    expect(host.querySelector('[data-testid="price-edit-inv-1"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="free-toggle-inv-1"]')).toBeNull();
+    expect(fixture.componentInstance.canSetPrice()).toBeTrue();
+    expect(fixture.componentInstance.canSetFreeOfCharge()).toBeFalse();
   });
 
   it('re-asks for the write capabilities when the stock list is retried', () => {

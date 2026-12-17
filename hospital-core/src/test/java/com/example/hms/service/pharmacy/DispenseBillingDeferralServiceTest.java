@@ -119,8 +119,7 @@ class DispenseBillingDeferralServiceTest {
             }
             return row;
         });
-        // The pharmacist asks and overrides; the accountant approves both kinds and reviews; billing approves a
-        // third-party cover only and reviews.
+        // The pharmacist asks and overrides. Billing and accounting approve both kinds and review.
         when(roleValidator.canRequestDispenseBillingDeferral(any(), eq(hospitalId))).thenReturn(true);
         when(roleValidator.canReadDispenseBillingCounter(any(), eq(hospitalId))).thenReturn(true);
         when(roleValidator.canOverrideDispenseBillingForUrgency(pharmacist, hospitalId)).thenReturn(true);
@@ -128,6 +127,7 @@ class DispenseBillingDeferralServiceTest {
         when(roleValidator.canApproveOutpatientCredit(accountant, hospitalId)).thenReturn(true);
         when(roleValidator.canReviewDispenseBillingOverride(accountant, hospitalId)).thenReturn(true);
         when(roleValidator.canApproveThirdPartyCover(billing, hospitalId)).thenReturn(true);
+        when(roleValidator.canApproveOutpatientCredit(billing, hospitalId)).thenReturn(true);
         when(roleValidator.canReviewDispenseBillingOverride(billing, hospitalId)).thenReturn(true);
     }
 
@@ -328,16 +328,16 @@ class DispenseBillingDeferralServiceTest {
         }
 
         @Test
-        @DisplayName("billing alone does not grant a credit")
-        void billingDoesNotGrantCredit() {
+        @DisplayName("R107-08: billing may approve another person's credit in the acting hospital")
+        void billingGrantsCredit() {
             DispenseBillingDeferral row = stored(DispenseBillingDeferralKind.OUTPATIENT_CREDIT,
                     DispenseBillingDeferralStatus.REQUESTED, pharmacist);
             actingAs(billing);
-
-            assertThatThrownBy(approving(row.getId(),
-                    new DispenseBillingDeferralDecisionDTO("ok", null, null)))
-                    .isInstanceOf(ClientSafeAccessDeniedException.class);
-            assertThat(row.getStatus()).isEqualTo(DispenseBillingDeferralStatus.REQUESTED);
+            service.approve(row.getId(), new DispenseBillingDeferralDecisionDTO("Approved payment plan", null, null));
+            assertThat(row.getStatus()).isEqualTo(DispenseBillingDeferralStatus.APPROVED);
+            assertThat(row.getDecidedBy()).isEqualTo(billing);
+            verify(support).logAudit(eq(AuditEventType.DISPENSE_BILLING_DEFERRAL_APPROVED), anyString(),
+                    eq(row.getId().toString()), anyString(), eq(hospitalId));
         }
 
         @Test

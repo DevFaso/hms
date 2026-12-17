@@ -174,9 +174,9 @@ class ControlledDoseWitnessConfirmationIT extends BaseIT {
             .receivedDate(LocalDate.now()).build());
     }
 
-    private void fill(Prescription order, com.example.hms.model.pharmacy.StockLot lot,
+    private com.example.hms.model.pharmacy.Dispense fill(Prescription order, com.example.hms.model.pharmacy.StockLot lot,
                       com.example.hms.enums.DispenseStatus status) {
-        dispenses.save(com.example.hms.model.pharmacy.Dispense.builder().prescription(order).patient(patient)
+        return dispenses.save(com.example.hms.model.pharmacy.Dispense.builder().prescription(order).patient(patient)
             .pharmacy(lot.getInventoryItem().getPharmacy()).stockLot(lot).dispensedByUser(nurseUser)
             .medicationName("Morphine").quantityRequested(BigDecimal.ONE).quantityDispensed(BigDecimal.ONE)
             .status(status).build());
@@ -223,6 +223,8 @@ class ControlledDoseWitnessConfirmationIT extends BaseIT {
         nurseTasks.recordMedicationAdministration(
             order.getId(), nurseUser.getId(), hospital.getId(), givenWith(witnessUser.getId()));
 
+        assertThat(confirmations.isConfirmedForAdministration(witnessUser.getId(), nurseUser.getId(), hospital.getId()))
+            .isFalse();
         assertThat(confirmed.witnessedBy()).isEqualTo(witnessUser.getId());
         List<MedicationAdministrationRecord> doses = mar.findByPrescription_IdOrderByScheduledTimeDesc(order.getId());
         assertThat(doses).singleElement().satisfies(dose -> {
@@ -314,9 +316,49 @@ class ControlledDoseWitnessConfirmationIT extends BaseIT {
             .singleElement().satisfies(entry -> {
                 assertThat(entry.movementType()).isEqualTo("ADMINISTRATION_WASTE");
                 assertThat(entry.lotNumber()).isEqualTo(handedOver.getLotNumber());
-                assertThat(entry.quantity()).isEqualByComparingTo("0");
+                assertThat(entry.quantity()).isEqualByComparingTo("0.5");
+                assertThat(entry.balanceAfter()).isEqualByComparingTo("0");
                 assertThat(entry.witnessedBy()).contains("witness");
             });
+    }
+
+    @Test
+    void laterHandoverCannotSupplyAnEarlierDose() {
+        var pharmacy = pharmacy();
+        var order = signedMorphine();
+        var future = fill(order, lotOf(pharmacy), com.example.hms.enums.DispenseStatus.COMPLETED);
+        future.setDispensedAt(LocalDateTime.now().plusHours(1));
+        dispenses.saveAndFlush(future);
+        confirmAndGive(order);
+        assertThat(registerOf(pharmacy).unattributedWaste()).hasSize(1);
+    }
+
+    @Test
+    void wasteRemainsReportableAfterTheItemLeavesTheControlledList() {
+        var pharmacy = pharmacy();
+        var lot = lotOf(pharmacy);
+        var order = signedMorphine();
+        fill(order, lot, com.example.hms.enums.DispenseStatus.COMPLETED);
+        confirmAndGive(order);
+        var item = lot.getInventoryItem().getMedicationCatalogItem();
+        item.setControlled(false);
+        catalog.saveAndFlush(item);
+        lot.getInventoryItem().setUnit("box");
+        inventory.saveAndFlush(lot.getInventoryItem());
+        var report = registerOf(pharmacy);
+        assertThat(report.unattributedWaste()).isEmpty();
+        assertThat(report.drugs()).singleElement().satisfies(drug -> {
+            assertThat(drug.openingBalance()).isNull();
+            assertThat(drug.entries()).singleElement().satisfies(entry -> {
+                assertThat(entry.lotNumber()).isEqualTo(lot.getLotNumber());
+                assertThat(entry.unitSnapshot()).isEqualTo("ampoule");
+                assertThat(entry.witnessedBy()).contains("witness");
+                assertThat(entry.quantity()).isEqualByComparingTo("0.5");
+            });
+        });
+        String csv = new String(register.exportCsv(pharmacy.getId(), null, LocalDate.now().minusDays(1),
+            LocalDate.now().plusDays(1)), java.nio.charset.StandardCharsets.UTF_8);
+        assertThat(csv).containsOnlyOnce(lot.getLotNumber()).contains("ampoule").contains("witness");
     }
 
     /** Review of #1638: fills from two lots do not say which one the dose came from; neither is taken. */

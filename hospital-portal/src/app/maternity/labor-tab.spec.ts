@@ -1349,6 +1349,7 @@ describe('LaborTabComponent labour transfer (provisional rule, 2026-11-12)', () 
       admittedAt: '2026-08-20T09:00:00',
       transferredFromEpisodeId: 'eB',
       transferredFromHospitalName: 'Hôpital B',
+      incomingTransferReason: 'Plateau technique',
     };
     const closed: LaborEpisodeResponse = {
       ...atB(),
@@ -1359,7 +1360,9 @@ describe('LaborTabComponent labour transfer (provisional rule, 2026-11-12)', () 
     const host = fixture.nativeElement as HTMLElement;
     expect(laborSpy.entries).toHaveBeenCalledWith('p1', 'eB');
     expect(fixture.componentInstance.previousEntries().length).toBe(1);
-    expect(host.querySelector('[data-testid="labor-continues"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="labor-continues"]')?.textContent).toContain(
+      'Plateau technique',
+    );
     expect(host.querySelector('[data-testid="labor-previous-partograph"]')).not.toBeNull();
     // A records on its own episode.
     expect(buttons(fixture).some((t) => t.includes('LABOR.NEW_ENTRY'))).toBeTrue();

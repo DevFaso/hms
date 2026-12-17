@@ -57,25 +57,30 @@
   }
 
   <div class="filter-bar" data-date-guard-region>
-    <div class="period-picker">
-      <label for="mort-from">{{ 'MORTALITY.FROM' | translate }}</label>
-      <input
-        appFormControl
-        id="mort-from"
-        appDateField
-        [(ngModel)]="from"
-        (change)="loadRegister()"
-      />
-      <label for="mort-to">{{ 'MORTALITY.TO' | translate }}</label>
-      <input
-        data-range-bound
-        appFormControl
-        id="mort-to"
-        appDateField
-        [attr.min]="from || null"
-        [(ngModel)]="to"
-        (change)="loadRegister()"
-      />
+    <!-- QA R104-02: the shared filter row (_page-common.scss), stacked full width on a phone. -->
+    <div class="period-picker filter-row">
+      <div class="filter-group">
+        <label class="filter-label" for="mort-from">{{ 'MORTALITY.FROM' | translate }}</label>
+        <input
+          appFormControl
+          id="mort-from"
+          appDateField
+          [(ngModel)]="from"
+          (change)="loadRegister()"
+        />
+      </div>
+      <div class="filter-group">
+        <label class="filter-label" for="mort-to">{{ 'MORTALITY.TO' | translate }}</label>
+        <input
+          data-range-bound
+          appFormControl
+          id="mort-to"
+          appDateField
+          [attr.min]="from || null"
+          [(ngModel)]="to"
+          (change)="loadRegister()"
+        />
+      </div>
     </div>
   </div>
 

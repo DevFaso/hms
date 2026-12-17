@@ -18,6 +18,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Locale;
@@ -32,12 +33,9 @@ import java.util.UUID;
  * standing at the same cupboard), and no controlled movement is recorded without it:
  * <ul>
  *   <li><strong>authenticator enrolled</strong>: a current code from the WITNESS's authenticator, or one of
- *       their unused backup codes, through the shared {@link MfaService#requireStepUp} (same lockout, same
- *       replay protection, same {@code MFA_FAILURE} audit as every step-up);</li>
- *   <li><strong>no authenticator</strong>: the witness's own password, counted in the witness's sign-in bucket
- *       ({@link LoginAttemptService#checkPassword}), so guesses add up with their sign-in and lock the same
- *       way;</li>
- *   <li><strong>neither</strong> (an account this application holds no password for, with no authenticator):
+ *       their unused backup codes. Colleague checks use separate attempt counters from sign-in.</li>
+ *   <li>For internal accounts without an authenticator the witness supplies their own password.</li>
+ *   <li>Without a supported factor
  *       the witness cannot confirm, and another witness has to be chosen.</li>
  * </ul>
  *
@@ -73,6 +71,7 @@ public class ControlledWitnessConfirmation {
     private final PasswordEncoder passwordEncoder;
     private final LoginAttemptService loginAttemptService;
     private final AuditEventLogService auditEventLogService;
+    private final Clock clock;
 
     /** How this colleague would confirm: what the picker asks them for. */
     public String methodFor(User witness) {
@@ -101,12 +100,18 @@ public class ControlledWitnessConfirmation {
         return standsFor(WitnessConfirmationPurpose.ADMINISTRATION, witnessId, performerId, hospitalId);
     }
 
+    /** Consume all outstanding approvals for this pair atomically, in the dose transaction. */
+    public boolean consumeAdministration(UUID witnessId, UUID performerId, UUID hospitalId) {
+        return witnessId != null && performerId != null && hospitalId != null
+            && confirmationRepository.consumeAdministration(witnessId, performerId, hospitalId, LocalDateTime.now(clock)) > 0;
+    }
+
     private boolean standsFor(WitnessConfirmationPurpose purpose, UUID witnessId, UUID performerId, UUID hospitalId) {
         if (witnessId == null || performerId == null || hospitalId == null) {
             return false;
         }
         return confirmationRepository.existsByWitnessUserIdAndPerformedByUserIdAndHospitalIdAndPurposeAndExpiresAtAfter(
-            witnessId, performerId, hospitalId, purpose, LocalDateTime.now());
+            witnessId, performerId, hospitalId, purpose, LocalDateTime.now(clock));
     }
 
     /**
@@ -123,7 +128,7 @@ public class ControlledWitnessConfirmation {
     }
 
     /**
-     * QA R97-28: the witness's own confirmation for the controlled doses {@code performer} gives at
+     * QA R97-28: the witness's own confirmation for one controlled dose {@code performer} gives at
      * {@code hospitalId} in the next {@link #VALIDITY}: the same factor, lockout and audit as {@link #confirm},
      * kept for that purpose only.
      */
@@ -150,7 +155,7 @@ public class ControlledWitnessConfirmation {
         } else {
             requirePassword(witness, performer, hospitalId, secret);
         }
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
         StockWitnessConfirmation saved = confirmationRepository.save(StockWitnessConfirmation.builder()
             .witnessUserId(witness.getId())
             .performedByUserId(performer.getId())
@@ -166,7 +171,7 @@ public class ControlledWitnessConfirmation {
 
     private void requireAuthenticatorCode(User witness, User performer, UUID hospitalId, String code) {
         try {
-            mfaService.requireStepUp(witness.getId(), code.trim(), ACTION, true);
+            mfaService.requireWitnessStepUp(witness.getId(), code.trim(), ACTION);
         } catch (MfaStepUpRefusedException ex) {
             String reason = ex.getReason().name();
             throw switch (ex.getReason()) {
@@ -180,8 +185,8 @@ public class ControlledWitnessConfirmation {
     }
 
     private void requirePassword(User witness, User performer, UUID hospitalId, String password) {
-        // Counted in the WITNESS's sign-in bucket before it is compared, as every password check is (D2001).
-        LoginAttemptService.PasswordCheck check = loginAttemptService.checkPassword(witness.getId(),
+        // As at transfusion, bedside attempts must not lock a colleague out of sign-in.
+        LoginAttemptService.PasswordCheck check = loginAttemptService.checkColleaguePassword(witness.getId(),
             () -> passwordEncoder.matches(password, witness.getPasswordHash()));
         if (check == LoginAttemptService.PasswordCheck.LOCKED) {
             throw refused(witness, performer, hospitalId, METHOD_PASSWORD, "PASSWORD_LOCKED", "witnessConfirmation.locked");

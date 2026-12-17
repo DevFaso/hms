@@ -124,7 +124,7 @@
                   l.eventType | enumLabel: 'auditEventType'
                 }}</span>
               </td>
-              <td class="desc-cell" [title]="l.eventDescription || ''">
+              <td class="desc-cell" [title]="describe(l)">
                 <!-- QA D4226 (round 81): a row that keeps a detail opens it,
                      by mouse and by keyboard. -->
                 @if (detailOf(l)) {

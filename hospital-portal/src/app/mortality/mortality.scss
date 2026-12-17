@@ -40,16 +40,10 @@
 
 /* ── Period picker ── */
 
-.period-picker {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  font-size: 0.9rem;
-
-  input[data-date-field] {
-    width: auto;
-  }
+/* QA R104-02: laid out by the shared .filter-row / .filter-group (_page-common.scss), which stack
+   full width at a phone width; only the field's own width is set here. */
+.period-picker input[data-date-field] {
+  width: auto;
 }
 
 /* ── Register counts ──────────────────────────────────────────────────

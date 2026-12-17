@@ -120,6 +120,24 @@ class AuditEventLogHospitalAnchorIT {
             .build();
     }
 
+    @Test
+    void earlierFeeNoticesAreCountedAndFilteredWithoutChangingTheirStoredType() {
+        AuditEventLog notice = systemRow(hospitalA, "Anchor Hospital A");
+        notice.setEntityType("ENCOUNTER");
+        notice.setEventType(AuditEventType.ENCOUNTER_UPDATE);
+        notice.setEventDescription("Consultation fee not repeated on admission " + UUID.randomUUID()
+            + ": billing pending on visit " + UUID.randomUUID());
+        em.persistAndFlush(notice);
+        em.clear();
+
+        var filtered = repository.findAll(AuditEventLogSpecifications.anchoredAt(Set.of(hospitalA.getId()))
+            .and(AuditEventLogSpecifications.ofTypes(Set.of(AuditEventType.CONSULTATION_FEE_NOT_REPEATED))), FIRST_PAGE);
+        assertThat(ids(filtered)).containsExactly(notice.getId());
+        assertThat(filtered.getContent().getFirst().getEventType()).isEqualTo(AuditEventType.ENCOUNTER_UPDATE);
+        assertThat(repository.countByEventTypeForHospitals(Set.of(hospitalA.getId())))
+            .anySatisfy(row -> assertThat(row[0]).isEqualTo(AuditEventType.CONSULTATION_FEE_NOT_REPEATED));
+    }
+
     private static Set<UUID> ids(Page<AuditEventLog> page) {
         return page.getContent().stream().map(AuditEventLog::getId).collect(Collectors.toSet());
     }
@@ -288,7 +306,8 @@ class AuditEventLogHospitalAnchorIT {
                 Mockito.mock(com.example.hms.repository.PatientRepository.class),
                 Mockito.mock(com.example.hms.repository.UserRepository.class),
             Mockito.mock(com.example.hms.repository.UserRoleHospitalAssignmentRepository.class),
-            Mockito.mock(com.example.hms.repository.PatientProxyRepository.class))));
+            Mockito.mock(com.example.hms.repository.PatientProxyRepository.class)),
+            org.mockito.Mockito.mock(com.example.hms.repository.EncounterRepository.class)));
         var filter = new AuditSearchFilter(null, null, null, null, null, null,
             null, "OVERSIGHT_TEST", null, start, start.plusDays(1), null, true);
         var page = search.search(filter, PageRequest.of(0, 1));

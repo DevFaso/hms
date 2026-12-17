@@ -150,7 +150,12 @@ public class PharmacyReconciliationService {
         List<StockTransaction> movements = stockTransactionRepository.findForDay(pharmacyId, from, to);
 
         List<Difference> differences = new ArrayList<>();
-        List<StockLine> stock = stockLines(sales, fillsCreated, movements, differences);
+        Map<UUID, String> previousUnits = new LinkedHashMap<>();
+        for (StockTransaction tx : stockTransactionRepository.findLaterConversions(pharmacyId, to)) {
+            PackConversionMovement.termsOf(tx).ifPresent(terms ->
+                previousUnits.putIfAbsent(tx.getInventoryItem().getId(), terms.packUnit()));
+        }
+        List<StockLine> stock = stockLines(sales, fillsCreated, movements, differences, previousUnits);
         priceDifferences(sales, differences);
         List<DeferredFill> deferred = new ArrayList<>();
         Money money = money(sales, payments, refunds, handedOver, deferred, differences);
@@ -497,9 +502,10 @@ public class PharmacyReconciliationService {
         BigDecimal returned = BigDecimal.ZERO;
         BigDecimal adjusted = BigDecimal.ZERO;
         BigDecimal transferred = BigDecimal.ZERO;
-        /** QA R97-35: the day's pack conversion of this stock, when there was one, and when it happened. */
+        private record Conversion(LocalDateTime at, BigDecimal factor) {}
+        String recordedUnit;
         PackConversionMovement.Terms conversion;
-        LocalDateTime convertedAt;
+        final List<Conversion> conversions = new java.util.ArrayList<>();
 
         /**
          * QA R97-35: the stock is counted in a smaller unit from now on. What moved earlier in the day was counted
@@ -515,14 +521,16 @@ public class PharmacyReconciliationService {
             adjusted = adjusted.multiply(factor);
             transferred = transferred.multiply(factor);
             conversion = terms;
-            convertedAt = at;
+            if (at != null) conversions.add(new Conversion(at, factor));
         }
 
         /** A quantity a sale or a fill recorded at {@code at}, in the unit the line reports. */
         BigDecimal inReportedUnit(BigDecimal quantity, LocalDateTime at) {
-            boolean beforeConversion = conversion != null && at != null && convertedAt != null
-                    && at.isBefore(convertedAt);
-            return beforeConversion ? quantity.multiply(conversion.factor()) : quantity;
+            BigDecimal result = quantity;
+            for (Conversion conversion : conversions) {
+                if (at != null && at.isBefore(conversion.at())) result = result.multiply(conversion.factor());
+            }
+            return result;
         }
     }
 
@@ -550,7 +558,7 @@ public class PharmacyReconciliationService {
     }
 
     private List<StockLine> stockLines(List<PharmacySale> sales, List<Dispense> fills,
-                                       List<StockTransaction> movements, List<Difference> differences) {
+                                       List<StockTransaction> movements, List<Difference> differences, Map<UUID, String> previousUnits) {
         Map<String, Bucket> buckets = new LinkedHashMap<>();
         movements.forEach(tx -> moved(bucket(buckets, tx.getInventoryItem(), tx.getStockLot()), tx));
         for (PharmacySale sale : sales) {
@@ -569,7 +577,7 @@ public class PharmacyReconciliationService {
         });
         List<StockLine> lines = new ArrayList<>();
         for (Bucket b : buckets.values()) {
-            lines.add(lineOf(b, differences));
+            lines.add(lineOf(b, differences, previousUnits));
         }
         lines.sort(java.util.Comparator.comparing((StockLine l) -> Objects.toString(l.getMedicationName(), ""))
                 .thenComparing(l -> Objects.toString(l.getLotNumber(), "")));
@@ -580,8 +588,13 @@ public class PharmacyReconciliationService {
     private static void moved(Bucket b, StockTransaction tx) {
         // QA R97-35: a pack conversion moves nothing. A row of the conversion's own type, or an ADJUSTMENT the
         // conversion wrote before that type existed: neither is counted as adjusted.
+        // The last recorded unit survives even when conversion of a depleted lot wrote no movement.
+        if (tx.getUnitSnapshot() != null && !tx.getUnitSnapshot().isBlank()) {
+            b.recordedUnit = tx.getUnitSnapshot();
+        }
         java.util.Optional<PackConversionMovement.Terms> conversion = PackConversionMovement.termsOf(tx);
         if (conversion.isPresent()) {
+            b.recordedUnit = conversion.get().unit();
             b.restate(conversion.get(), tx.getCreatedAt());
             return;
         }
@@ -610,7 +623,7 @@ public class PharmacyReconciliationService {
     }
 
     /** A bucket as a stock line; a sale or fill whose movement differs is a difference. */
-    private static StockLine lineOf(Bucket b, List<Difference> differences) {
+    private static StockLine lineOf(Bucket b, List<Difference> differences, Map<UUID, String> previousUnits) {
         String name = nameOf(b.item);
         String lotNumber = b.lot != null ? b.lot.getLotNumber() : null;
         boolean saleOff = b.soldRecorded.compareTo(b.soldMoved) != 0;
@@ -626,7 +639,8 @@ public class PharmacyReconciliationService {
         return StockLine.builder()
                 .inventoryItemId(b.item != null ? b.item.getId() : null)
                 .medicationName(name)
-                .unit(b.item != null ? b.item.getUnit() : null)
+                .unit(b.recordedUnit != null ? b.recordedUnit
+                    : b.item != null ? previousUnits.getOrDefault(b.item.getId(), b.item.getUnit()) : null)
                 .stockLotId(b.lot != null ? b.lot.getId() : null)
                 .lotNumber(lotNumber)
                 .received(b.received)

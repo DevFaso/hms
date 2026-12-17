@@ -77,6 +77,8 @@ public interface TransfusionService {
 
     BloodUnitResponseDTO receiveUnit(BloodUnitRequestDTO request);
 
+    List<com.example.hms.repository.BloodUnitRepository.StockLevel> stockLevels();
+
     List<BloodUnitResponseDTO> listUnits(String status);
 
     /** Units that can still be committed: on hand, in date, not reserved. */

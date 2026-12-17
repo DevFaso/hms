@@ -421,6 +421,14 @@ export class PrescriptionService {
    * is the only path that records who signed, when, and a digest of what they
    * signed. Only the prescribing clinician can call it.
    */
+  smsEligible(id: string): Observable<boolean> {
+    return this.http.get<boolean>(this.baseUrl + '/' + id + '/sms-eligible');
+  }
+
+  markSmsSensitive(id: string): Observable<void> {
+    return this.http.post<void>(this.baseUrl + '/' + id + '/sms-sensitive', {});
+  }
+
   sign(id: string, body?: SignPrescriptionBody): Observable<PrescriptionResponse> {
     // Round 18: a controlled drug is signed with the prescriber's
     // re-authentication in the body (never a header, never stored). The call

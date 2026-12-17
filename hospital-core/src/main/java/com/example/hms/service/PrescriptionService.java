@@ -30,6 +30,8 @@ public interface PrescriptionService {
      */
     PrescriptionResponseDTO getPrescriptionById(UUID id, Locale locale);
 
+    void markSmsSensitive(UUID id);
+
     /**
      * The same read WITHOUT the patient-ownership guard, for the read-back a
      * write endpoint returns after it has already authorised and committed the
