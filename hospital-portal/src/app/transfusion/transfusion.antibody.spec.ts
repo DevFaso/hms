@@ -63,6 +63,7 @@ describe('TransfusionComponent: positive antibody screen (QA D3351)', () => {
       'listRequests',
       'getRequest',
       'createRequest',
+      'stockLevels',
       'listUnits',
       'listAssignableUnits',
       'getCurrentBloodGroup',
@@ -76,6 +77,7 @@ describe('TransfusionComponent: positive antibody screen (QA D3351)', () => {
     txSpy.listAdministrationsForPatient.and.returnValue(of([]));
     txSpy.listVerifierCandidates.and.returnValue(of([]));
     txSpy.listRequests.and.returnValue(of([flagged()]));
+    txSpy.stockLevels.and.returnValue(of([]));
     txSpy.listUnits.and.returnValue(of([]));
     txSpy.listAssignableUnits.and.returnValue(of([]));
     txSpy.getAntibodyStatus.and.returnValue(of(status()));

@@ -1437,6 +1437,14 @@ export class PatientPortalService {
   }
 
   getMyAppointments(): Observable<PortalAppointment[]> {
+    return this.readMyAppointments().pipe(catchError(() => of([])));
+  }
+
+  /**
+   * The bookings, with a failed read reported as an error, not as an empty list: a background
+   * refresh (the hospital's new day) keeps the list on screen when the network is down (Rex on #1686).
+   */
+  readMyAppointments(): Observable<PortalAppointment[]> {
     return this.http.get<ApiWrapper<AppointmentApiResponse[]>>(`${this.base}/appointments`).pipe(
       // QA D642: chronological, on the raw wire date and 24 h time, before the
       // time is formatted for display. Every list built from this keeps it.
@@ -1449,7 +1457,6 @@ export class PatientPortalService {
           )
           .map(mapAppointment),
       ),
-      catchError(() => of([])),
     );
   }
 

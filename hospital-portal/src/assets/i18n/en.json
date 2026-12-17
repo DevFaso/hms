@@ -2234,6 +2234,8 @@
       "ENCOUNTER_CANCELLED_WITH_ADMISSION": "Encounter closed: admission {{admission}} was cancelled (was {{previous}})",
       "ENCOUNTER_DISCHARGE_COMPLETED": "Encounter closed at the discharge of admission {{admission}} (was {{previous}})",
       "ENCOUNTER_ADMISSION_COMPLETED": "Encounter closed when admission {{admission}} began (was {{previous}})",
+      "RECORDED_CONSULTATION_REPEAT": "Recorded consultation billed on admission {{admission}} although a consultation was already billed on visit {{visit}} in the same episode.",
+      "CONSULTATION_BILLING_PENDING": "Consultation fee omitted on admission {{admission}} because billing is pending on visit {{visit}}.",
       "CONSULTATION_FEE_NOT_REPEATED": "Consultation fee not repeated on admission {{admission}}: already billed on visit {{visit}}",
       "CHECKED_IN": "Patient checked in for appointment {{appointment}}; encounter {{encounter}} opened as arrived. {{identity}} {{insurance}}",
       "REFERRAL_TRANSITION": "Referral {{step}}: {{from}} → {{to}}",
@@ -5692,7 +5694,6 @@
     "VERIFYING": "Verifying..."
   },
   "LOGIN": {
-    "REMEMBER_SHORT": "Remember me",
     "BRAND_HEADLINE": "Simple management for health facilities",
     "BRAND_LEAD": "Hospitals, clinics, health centres, pharmacies and laboratories: one tool for reception, care, pharmacy, laboratory and billing.",
     "BRAND_B1_TITLE": "Complete patient record",
@@ -5712,6 +5713,7 @@
     "COPYRIGHT_COMPANY": "© {{year}} e-Keneya — BITNEST TECH SARL",
     "LANGUAGE_NAV": "Language",
     "IDENTIFIER": "Username, e-mail or phone",
+    "IDENTIFIER_PLACEHOLDER": "Username, e-mail or phone",
     "BOOTSTRAP_SUBTITLE": "Create your Super Admin account to get started",
     "BOOTSTRAP_TITLE": "Initial Setup",
     "CONFIRM_PASSWORD": "Confirm Password",
@@ -5736,7 +5738,7 @@
     "LAST_NAME_PLACEHOLDER": "Last name",
     "USERNAME_CHOOSE_PLACEHOLDER": "Choose a username",
     "PASSWORD_MIN_PLACEHOLDER": "Min 8 characters",
-    "PHONE_PLACEHOLDER": "e.g. 70202020 or +226 70 20 20 20",
+    "PHONE_PLACEHOLDER": "e.g. +226 70 20 20 20",
     "CONFIRM_PASSWORD_PLACEHOLDER": "Re-enter password",
     "USERNAME_PLACEHOLDER": "Enter your username",
     "PASSWORD_PLACEHOLDER": "Enter your password",
@@ -9737,6 +9739,8 @@
     "REFILLS_ALLOWED_INVALID": "The number of refills is a whole number, from 0 to {{max}}.",
     "PRINT_ORDONNANCE": "Print the prescription",
     "ORDONNANCE_FAILED": "The prescription could not be printed. Try again.",
+    "SMS_UNAVAILABLE": "SMS is unavailable for this prescription. Use a paper copy.",
+    "SMS_RECALL_CONFIRM": "Permanently block new SMS offers to partner pharmacies for this prescription and recall any open offers? Patients may still receive dispensing notifications.",
     "SMS_SENSITIVE": "Sensitive: never send to a pharmacy by SMS",
     "CREATED_DATE": "Created on"
   },
@@ -15238,6 +15242,9 @@
     "PLATELET_O_TO_B": "Pending confirmation",
     "PLATELET_O_TO_B_DETAIL": "Group O platelets to a group B recipient. Permitted by this facility's protocol — this transfusion is not blocked or in question. The protocol excludes O platelets for A and AB recipients but not for B, and whether that difference is intended has not yet been confirmed with haematology. Raise it at the next review.",
     "CANCEL_REQUEST_CONFIRM": "Cancel the request",
+    "TESTED_GROUP": "Laboratory blood group",
+    "ON_HAND": "Available units",
+    "EXPIRING_SOON": "Expiring soon",
     "DECLARED_LABEL": "Group on the chart",
     "DECLARED_VALUE": "{{group}} (declared, not verified)",
     "DECLARED_GROUP": "Chart: {{group}} (not verified)",
@@ -16684,6 +16691,7 @@
     "SKIPPED_REASONS": "Reasons notifications were not sent",
     "SHOW_SKIPPED": "Show unsent notifications",
     "VERIFY_CONTACT": "Verify the patient's contact details",
+    "VERIFY_CONTACT_HANDOFF": "A receptionist or hospital administrator verifies the patient's contact details from the patient record.",
     "TITLE": "Patient notifications",
     "SUBTITLE": "SMS and e-mails sent to your patients: appointments, results, pharmacy and invoices. A failed send can be retried. « Not sent » with the reason “The patient turned this channel off” is a patient’s choice.",
     "FILTER_STATUS": "Status",
@@ -17864,6 +17872,7 @@
     "RESENT": "Activation sent again. Check below whether the SMS was received.",
     "RESENT_NOWHERE": "The activation was not delivered: show the code and give it in person.",
     "RESEND_FAILED": "The activation could not be sent again.",
+    "RESEND_WAIT": "You can send the activation again in {{time}}.",
     "SMS": {
       "LAST": "Last activation SMS ({{to}}): {{state}}",
       "STATE": {

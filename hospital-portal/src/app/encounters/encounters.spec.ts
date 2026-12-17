@@ -241,6 +241,34 @@ describe('EncountersComponent', () => {
       component.resetFilters();
     }
   });
+  it('QA Low 2026-12-16: « Consultations » leaves inpatient stays out of the list, its counts and its pages', () => {
+    encounterSpy.list.and.returnValue(
+      of([
+        mockEncounter({ id: 'visit-1' }),
+        mockEncounter({ id: 'visit-2', status: 'COMPLETED', encounterType: 'CONSULTATION' }),
+        mockEncounter({ id: 'stay-type', encounterType: 'INPATIENT' }),
+        // The encounter of an admission is a stay whatever type it carries.
+        mockEncounter({ id: 'stay-admission', encounterType: 'SURGERY', admissionId: 'adm-1' }),
+      ]),
+    );
+    component.pageSize.set(1);
+    component.reloadEncountersAfterChange();
+
+    expect(component.encounters().map((e) => e.id)).toEqual(['visit-1', 'visit-2']);
+    expect(component.filtered().length).toBe(2);
+    expect(component.totalPages()).toBe(2);
+    expect(component.summaryMetrics().reduce((sum, m) => sum + m.count, 0)).toBe(2);
+    expect(component.countByStatus('IN_PROGRESS')).toBe(1);
+    expect(component.listEncounterTypes).not.toContain('INPATIENT');
+  });
+
+  it('QA Low 2026-12-16: the form offers INPATIENT only to keep the type of a stay being edited', () => {
+    component.openCreate();
+    expect(component.formEncounterTypes()).not.toContain('INPATIENT');
+    component.openEdit(mockEncounter({ encounterType: 'INPATIENT', admissionId: 'adm-1' }));
+    expect(component.formEncounterTypes()).toContain('INPATIENT');
+  });
+
   it('falls back to the row phone on a reopened encounter chip (QA D912)', () => {
     const fixture = TestBed.createComponent(EncountersComponent);
     fixture.detectChanges();

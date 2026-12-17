@@ -4,6 +4,8 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 import { MyAppointmentsComponent } from './my-appointments.component';
 import { PatientPortalService, PortalAppointment } from '../../services/patient-portal.service';
+import { DEFAULT_HOSPITAL_TIME_ZONE, displayTimeZone } from '../../shared/hospital-clock';
+import { HospitalDayService } from '../../shared/hospital-day.service';
 
 describe('MyAppointmentsComponent', () => {
   let component: MyAppointmentsComponent;
@@ -18,6 +20,7 @@ describe('MyAppointmentsComponent', () => {
   beforeEach(async () => {
     const spy = jasmine.createSpyObj('PatientPortalService', [
       'getMyAppointments',
+      'readMyAppointments',
       'getSchedulingHospitals',
       'getSchedulingDepartments',
       'getSchedulingProviders',
@@ -511,6 +514,36 @@ describe('MyAppointmentsComponent', () => {
       expect(component.appointments().length).toBe(1);
     });
 
+    it('opens the link once: the new-day refresh does not reopen a dismissed dialog (Rex on #1686)', () => {
+      portalService.getMyAppointments.and.returnValue(of([linked()]));
+      portalService.readMyAppointments.and.returnValue(of([linked()]));
+      queryParams = { cancel: 'appt-1' };
+
+      component.ngOnInit();
+      expect(component.cancelTarget()?.id).toBe('appt-1');
+      component.closeCancel();
+      (component as any).loadAppointments(true);
+
+      expect(portalService.readMyAppointments).toHaveBeenCalled();
+      expect(component.cancelTarget()).toBeNull();
+    });
+
+    it('a failed refresh while the first list is pending does not discard it (Rex on #1686)', () => {
+      const first = new Subject<PortalAppointment[]>();
+      portalService.getMyAppointments.and.returnValue(first);
+      portalService.readMyAppointments.and.returnValue(throwError(() => new Error('offline')));
+      queryParams = { cancel: 'appt-1' };
+
+      component.ngOnInit();
+      (component as any).loadAppointments(true);
+      first.next([linked()]);
+      first.complete();
+
+      expect(component.appointments().map((a) => a.id)).toEqual(['appt-1']);
+      expect(component.loading()).toBeFalse();
+      expect(component.cancelTarget()?.id).toBe('appt-1');
+    });
+
     it('will not open a modal for an appointment that cannot be modified', () => {
       // Otherwise an old email offers to cancel a visit the patient already
       // attended, and the backend refuses it on submit.
@@ -552,6 +585,7 @@ describe('MyAppointmentsComponent — cancel and reschedule', () => {
   beforeEach(async () => {
     portal = jasmine.createSpyObj<PatientPortalService>('PatientPortalService', [
       'getMyAppointments',
+      'readMyAppointments',
       'cancelAppointment',
       'rescheduleAppointment',
       'getSchedulingHospitals',
@@ -594,6 +628,104 @@ describe('MyAppointmentsComponent — cancel and reschedule', () => {
     expect(component.closedGroups().map((g) => g.titleKey)).toEqual([
       'PORTAL.APPOINTMENTS.CANCELLED_SECTION',
     ]);
+  });
+
+  it("review of #1686: at the hospital's midnight, yesterday's cancelled visit moves to past", () => {
+    jasmine.clock().install();
+    displayTimeZone.set('UTC');
+    try {
+      jasmine.clock().mockDate(new Date('2026-12-16T23:58:00Z'));
+      portal.getMyAppointments.and.returnValue(
+        of([
+          appt({ id: 'gone-1', date: '2026-12-16', status: 'CANCELLED' }),
+          appt({
+            id: 'booked',
+            date: '2026-12-16',
+            rawStartTime: '23:59',
+            status: 'SCHEDULED',
+            upcoming: true,
+          }),
+        ]),
+      );
+      fixture.detectChanges();
+      expect(component.cancelled().map((a) => a.id)).toEqual(['gone-1']);
+
+      expect(component.upcoming().map((a) => a.id)).toEqual(['booked']);
+      // Dec 17 at the hospital: no zone change, only the clock moved. The server's flags are a day
+      // old: the page asks again and takes the server's answer, which judges each booking on its own
+      // hospital's clock (Rex on #1686): 'ny' is at a hospital still on Dec 16 and stays upcoming.
+      portal.readMyAppointments.and.returnValue(
+        of([
+          appt({ id: 'gone-1', date: '2026-12-16', status: 'CANCELLED' }),
+          appt({ id: 'booked', date: '2026-12-16', rawStartTime: '23:59', upcoming: false }),
+          appt({ id: 'ny', date: '2026-12-16', rawStartTime: '20:00', upcoming: true }),
+        ]),
+      );
+      jasmine.clock().mockDate(new Date('2026-12-17T00:01:00Z'));
+      expect(TestBed.inject(HospitalDayService).refresh()).toBeTrue();
+      TestBed.tick();
+      fixture.detectChanges();
+      expect(portal.getMyAppointments).toHaveBeenCalledTimes(1);
+      expect(portal.readMyAppointments).toHaveBeenCalledTimes(1);
+      expect(component.loading()).toBeFalse();
+      expect(component.cancelled()).toEqual([]);
+      expect(component.upcoming().map((a) => a.id)).toEqual(['ny']);
+      expect(
+        component
+          .past()
+          .map((a) => a.id)
+          .sort(),
+      ).toEqual(['booked', 'gone-1']);
+    } finally {
+      displayTimeZone.set(DEFAULT_HOSPITAL_TIME_ZONE);
+      jasmine.clock().uninstall();
+    }
+  });
+
+  it('a failed new-day refresh keeps the bookings on screen (Rex on #1686)', () => {
+    portal.getMyAppointments.and.returnValue(of([appt({ id: 'kept' })]));
+    portal.readMyAppointments.and.returnValue(throwError(() => new Error('offline')));
+    fixture.detectChanges();
+
+    (component as any).loadAppointments(true);
+
+    expect(portal.readMyAppointments).toHaveBeenCalledTimes(1);
+    expect(component.appointments().map((a) => a.id)).toEqual(['kept']);
+    expect(component.loading()).toBeFalse();
+  });
+
+  it('a new-day refresh that lands first shows its list at once, not behind the spinner (Rex on #1686)', () => {
+    portal.getMyAppointments.and.returnValue(of([appt({ id: 'a-1' })]));
+    fixture.detectChanges();
+
+    const slow = new Subject<PortalAppointment[]>();
+    portal.getMyAppointments.and.returnValue(slow);
+    (component as any).loadAppointments();
+    expect(component.loading()).toBeTrue();
+    portal.readMyAppointments.and.returnValue(of([appt({ id: 'a-1' }), appt({ id: 'a-2' })]));
+    (component as any).loadAppointments(true);
+
+    expect(component.loading()).toBeFalse();
+    expect(component.appointments().map((a) => a.id)).toEqual(['a-1', 'a-2']);
+    slow.next([appt({ id: 'a-1' })]);
+    slow.complete();
+    expect(component.appointments().map((a) => a.id)).toEqual(['a-1', 'a-2']);
+  });
+
+  it('a slow new-day refresh does not overwrite a newer list (Rex on #1686)', () => {
+    const slow = new Subject<PortalAppointment[]>();
+    portal.getMyAppointments.and.returnValue(of([appt({ id: 'a-1' })]));
+    portal.readMyAppointments.and.returnValue(slow);
+    fixture.detectChanges();
+
+    (component as any).loadAppointments(true);
+    // Meanwhile the patient cancels: the list read after it is the newer one.
+    portal.getMyAppointments.and.returnValue(of([appt({ id: 'a-1', status: 'CANCELLED' })]));
+    (component as any).loadAppointments();
+    slow.next([appt({ id: 'a-1', status: 'SCHEDULED' })]);
+    slow.complete();
+
+    expect(component.appointments().map((a) => a.status)).toEqual(['CANCELLED']);
   });
 
   describe('pre-check-in window (QA D940)', () => {

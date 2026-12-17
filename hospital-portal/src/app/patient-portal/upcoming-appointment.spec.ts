@@ -17,6 +17,23 @@ describe('patient upcoming appointments', () => {
     expect(isUpcomingAppointment({ ...appointment, status: 'NO_SHOW' }, now)).toBeFalse();
     expect(isUpcomingAppointment({ ...appointment, rawStartTime: '09:00' }, now)).toBeFalse();
   });
+  it("keeps a server-confirmed booking at another hospital's zone upcoming (Rex on #1686)", () => {
+    const original = displayTimeZone();
+    try {
+      // 00:15 UTC on Dec 17: already Dec 17 in Ouagadougou, still 19:15 on Dec 16 in New York.
+      displayTimeZone.set('Africa/Ouagadougou');
+      const now = new Date('2026-12-17T00:15:00Z');
+      const newYorkEvening = {
+        date: '2026-12-16',
+        rawStartTime: '20:00',
+        status: 'SCHEDULED',
+        upcoming: true,
+      } as PortalAppointment;
+      expect(isUpcomingAppointment(newYorkEvening, now)).toBeTrue();
+    } finally {
+      displayTimeZone.set(original);
+    }
+  });
   it('compares the hospital clock even when the reader is in another zone', () => {
     const original = displayTimeZone();
     try {

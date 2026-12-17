@@ -95,3 +95,69 @@ test('R103-01: a staff picker compared on s.name / s.jobTitle is caught', () => 
     [],
   );
 });
+
+test('a parenthesised fallback chain with a person-name operand is caught', () => {
+  const hits = personSearchFindings(
+    [
+      "(a.patientName ?? a.fullName ?? '').toLowerCase().includes(t)",
+      '(x.staffName || x.name).toLowerCase().includes(t)',
+      '(r.providerName ?? r.name)?.toLocaleLowerCase().includes(t)',
+      "(r.code ?? r.doctorName ?? '').toLowerCase().includes(t)",
+    ].join(' || '),
+  );
+  assert.deepEqual(
+    hits.map((h) => [h.rule, h.anchor]),
+    [
+      ['raw-name', 'a.patientName'],
+      ['raw-name', 'x.staffName'],
+      ['raw-name', 'r.providerName'],
+      ['raw-name', 'r.doctorName'],
+    ],
+  );
+});
+
+test('a parenthesised chain with no person-name operand passes', () => {
+  assert.deepEqual(
+    personSearchFindings(
+      "(h.name ?? h.code ?? '').toLowerCase().includes(t) || (x.notes || '').toLocaleLowerCase().includes(t)",
+    ),
+    [],
+  );
+});
+
+test('a person name compared with toLocaleLowerCase is caught (panel.ts provider search)', () => {
+  const hits = personSearchFindings(
+    '(!term || row.providerName?.toLocaleLowerCase().includes(term))',
+  );
+  assert.deepEqual(
+    hits.map((h) => [h.rule, h.anchor]),
+    [['raw-name', 'row.providerName']],
+  );
+});
+
+test('a person name listed and compared through the loop variable is caught', () => {
+  const hits = personSearchFindings(
+    '[row.patientName, row.mrn].some((value) => value?.toLocaleLowerCase().includes(term))',
+  );
+  assert.deepEqual(
+    hits.map((h) => [h.rule, h.anchor]),
+    [['raw-name', 'row.patientName']],
+  );
+  assert.deepEqual(
+    personSearchFindings('[row.patientName, row.mrn].some((v) => textMatches(v, term))'),
+    [],
+  );
+});
+
+test('the picker and medicine rules read a parenthesised chain the same way', () => {
+  const hits = personSearchFindings(
+    "(s.jobTitle || s.name).toLowerCase().includes(q) || (i.code ?? i.medicationName ?? '').toLocaleLowerCase().includes(q)",
+  );
+  assert.deepEqual(
+    hits.map((h) => [h.rule, h.anchor]),
+    [
+      ['raw-medicine', 'i.medicationName'],
+      ['raw-picker', 's.jobTitle'],
+    ],
+  );
+});

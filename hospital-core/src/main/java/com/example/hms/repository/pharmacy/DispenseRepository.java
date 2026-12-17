@@ -54,11 +54,12 @@ public interface DispenseRepository extends JpaRepository<Dispense, UUID> {
         WHERE d.prescription.id = :prescriptionId
           AND d.status NOT IN (com.example.hms.enums.DispenseStatus.CANCELLED,
                                com.example.hms.enums.DispenseStatus.PENDING)
-          AND l.inventoryItem.pharmacy.hospital.id = :hospitalId
+          AND l.inventoryItem.pharmacy.hospital.id = :hospitalId AND d.dispensedAt <= :administeredAt
         ORDER BY l.id
         """)
     java.util.List<com.example.hms.model.pharmacy.StockLot> findHandedOverLots(
-        @Param("prescriptionId") UUID prescriptionId, @Param("hospitalId") UUID hospitalId, Pageable pageable);
+        @Param("prescriptionId") UUID prescriptionId, @Param("hospitalId") UUID hospitalId,
+        @Param("administeredAt") java.time.LocalDateTime administeredAt, Pageable pageable);
 
     /**
      * Roadmap row 4 / T-68 — lookup used by DispenseServiceImpl.createDispense

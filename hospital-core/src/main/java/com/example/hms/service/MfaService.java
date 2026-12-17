@@ -286,6 +286,18 @@ public class MfaService {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean requireStepUp(UUID userId, String code, String action, boolean strict) {
+        return verifyStepUp(userId, code, action, strict, STEP_UP_KEY_PREFIX + userId);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean requireWitnessStepUp(UUID userId, String code, String action) {
+        if (attemptStore.remainingLockMs(STEP_UP_KEY_PREFIX + userId) > 0) {
+            throw refused(userId, null, action, MfaStepUpRefusedException.Reason.LOCKED);
+        }
+        return verifyStepUp(userId, code, action, true, "witness:" + userId);
+    }
+
+    private boolean verifyStepUp(UUID userId, String code, String action, boolean strict, String throttleKey) {
         if (userId == null) {
             throw refused(null, null, action, MfaStepUpRefusedException.Reason.UNIDENTIFIED);
         }
@@ -302,7 +314,7 @@ public class MfaService {
             }
             return false;
         }
-        checkStepUpCode(enrollment.get(), userId, null, code, action);
+        checkStepUpCode(enrollment.get(), userId, null, code, action, throttleKey);
         return true;
     }
 
@@ -330,7 +342,7 @@ public class MfaService {
         if (MfaChallengeScope.isChallengeSession(caller)) {
             throw refused(userId, caller, ACTION_REPLACE, MfaStepUpRefusedException.Reason.CHALLENGE);
         }
-        checkStepUpCode(enrollment, userId, caller, stepUpCode, ACTION_REPLACE);
+        checkStepUpCode(enrollment, userId, caller, stepUpCode, ACTION_REPLACE, STEP_UP_KEY_PREFIX + userId);
     }
 
     /**
@@ -341,11 +353,10 @@ public class MfaService {
      * that verifies clears the count.
      */
     private void checkStepUpCode(UserMfaEnrollment enrollment, UUID userId, Authentication caller,
-                                 String code, String action) {
+                                 String code, String action, String throttleKey) {
         if (!StringUtils.hasText(code)) {
             throw refused(userId, caller, action, MfaStepUpRefusedException.Reason.REQUIRED);
         }
-        String throttleKey = STEP_UP_KEY_PREFIX + userId;
         if (!reserve(throttleKey)) {
             throw refused(userId, caller, action, MfaStepUpRefusedException.Reason.LOCKED);
         }

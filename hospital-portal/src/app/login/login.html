@@ -1,66 +1,4 @@
 <main class="login-page">
-  <aside class="brand-panel">
-    <span class="brand-ring" aria-hidden="true"></span>
-    <div class="brand-logo">
-      <app-brand-mark [size]="44" tone="onDark" />
-      <span class="brand-word">e-<span class="brand-accent">Keneya</span></span>
-    </div>
-    <p class="brand-headline">{{ 'LOGIN.BRAND_HEADLINE' | translate }}</p>
-    <p class="brand-lead">{{ 'LOGIN.BRAND_LEAD' | translate }}</p>
-    <ul class="brand-benefits">
-      @for (n of [1, 2, 3]; track n) {
-        <li>
-          <span class="benefit-dot" aria-hidden="true">✓</span>
-          <span>
-            {{ 'LOGIN.BRAND_B' + n + '_TITLE' | translate }}
-            <small>{{ 'LOGIN.BRAND_B' + n + '_TEXT' | translate }}</small>
-          </span>
-        </li>
-      }
-    </ul>
-    <div class="store-badges">
-      @if (appStoreUrl) {
-        <a
-          class="store-link"
-          data-testid="app-store-link"
-          [href]="appStoreUrl"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <span>{{ 'LOGIN.STORE_DOWNLOAD_ON' | translate }}</span>
-          <strong>App Store</strong>
-        </a>
-      } @else {
-        <div class="store-link store-soon" data-testid="app-store-soon">
-          <span>{{ 'LOGIN.STORE_SOON' | translate }}</span>
-          <strong>App Store</strong>
-        </div>
-      }
-      @if (playStoreUrl) {
-        <a
-          class="store-link"
-          data-testid="play-store-link"
-          [href]="playStoreUrl"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <span>{{ 'LOGIN.STORE_AVAILABLE_ON' | translate }}</span>
-          <strong>Google Play</strong>
-        </a>
-      } @else {
-        <div class="store-link store-soon" data-testid="play-store-soon">
-          <span>{{ 'LOGIN.STORE_SOON' | translate }}</span>
-          <strong>Google Play</strong>
-        </div>
-      }
-    </div>
-    <p class="brand-support" data-testid="brand-support">
-      {{ 'LOGIN.SUPPORT_HELP' | translate }}
-      <a [href]="'mailto:' + supportEmail">{{ supportEmail }}</a>
-      · {{ 'LOGIN.BRAND_COMPANY' | translate }}
-    </p>
-  </aside>
-
   <div class="login-side">
     <nav class="lang-switch" [attr.aria-label]="'LOGIN.LANGUAGE_NAV' | translate">
       @for (lang of switchableLangs; track lang; let last = $last) {
@@ -469,7 +407,7 @@
                 [(ngModel)]="username"
                 name="username"
                 autocomplete="username"
-                [placeholder]="'LOGIN.IDENTIFIER' | translate"
+                [placeholder]="'LOGIN.IDENTIFIER_PLACEHOLDER' | translate"
                 [disabled]="loading"
               />
             </div>
@@ -527,9 +465,10 @@
           </div>
 
           <div class="form-options">
-            <label class="remember-me" [attr.title]="'LOGIN.REMEMBER_ME' | translate">
+            <!-- Only the username is kept (rememberUsername): the label says so. -->
+            <label class="remember-me">
               <input type="checkbox" [(ngModel)]="remember" name="remember" />
-              <span>{{ 'LOGIN.REMEMBER_SHORT' | translate }}</span>
+              <span>{{ 'LOGIN.REMEMBER_ME' | translate }}</span>
             </label>
             <a
               href="#"
@@ -553,7 +492,7 @@
               type="button"
               class="help-toggle"
               data-testid="login-help-toggle"
-              aria-controls="login-help-actions"
+              [attr.aria-controls]="helpOpen() ? 'login-help-actions' : null"
               [attr.aria-expanded]="helpOpen()"
               (click)="toggleHelp()"
             >
@@ -595,6 +534,72 @@
       </div>
     </div>
   </div>
+
+  <!--
+    After the form in the document: on a phone the panel stacks under the form
+    (the order of reading and of Tab); on a wide screen CSS shows it on the left.
+  -->
+  <aside class="brand-panel">
+    <span class="brand-ring" aria-hidden="true"></span>
+    <div class="brand-logo">
+      <app-brand-mark [size]="44" tone="onDark" />
+      <span class="brand-word">e-<span class="brand-accent">Keneya</span></span>
+    </div>
+    <p class="brand-headline">{{ 'LOGIN.BRAND_HEADLINE' | translate }}</p>
+    <p class="brand-lead">{{ 'LOGIN.BRAND_LEAD' | translate }}</p>
+    <ul class="brand-benefits">
+      @for (n of [1, 2, 3]; track n) {
+        <li>
+          <span class="benefit-dot" aria-hidden="true">✓</span>
+          <span>
+            {{ 'LOGIN.BRAND_B' + n + '_TITLE' | translate }}
+            <small>{{ 'LOGIN.BRAND_B' + n + '_TEXT' | translate }}</small>
+          </span>
+        </li>
+      }
+    </ul>
+    <div class="store-badges">
+      @if (appStoreUrl) {
+        <a
+          class="store-link"
+          data-testid="app-store-link"
+          [href]="appStoreUrl"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <span>{{ 'LOGIN.STORE_DOWNLOAD_ON' | translate }}</span>
+          <strong>App Store</strong>
+        </a>
+      } @else {
+        <div class="store-link store-soon" data-testid="app-store-soon">
+          <span>{{ 'LOGIN.STORE_SOON' | translate }}</span>
+          <strong>App Store</strong>
+        </div>
+      }
+      @if (playStoreUrl) {
+        <a
+          class="store-link"
+          data-testid="play-store-link"
+          [href]="playStoreUrl"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <span>{{ 'LOGIN.STORE_AVAILABLE_ON' | translate }}</span>
+          <strong>Google Play</strong>
+        </a>
+      } @else {
+        <div class="store-link store-soon" data-testid="play-store-soon">
+          <span>{{ 'LOGIN.STORE_SOON' | translate }}</span>
+          <strong>Google Play</strong>
+        </div>
+      }
+    </div>
+    <p class="brand-support" data-testid="brand-support">
+      {{ 'LOGIN.SUPPORT_HELP' | translate }}
+      <a [href]="'mailto:' + supportEmail">{{ supportEmail }}</a>
+      · {{ 'LOGIN.BRAND_COMPANY' | translate }}
+    </p>
+  </aside>
 </main>
 
 <!-- ─── Forgot Password Overlay ────────────────────────────────────────────── -->

@@ -13,6 +13,8 @@ import java.util.UUID;
  */
 public interface PrescriptionSmsDispatchService {
 
+    boolean mayOffer(Authentication auth, UUID prescriptionId);
+
     PrescriptionSmsDispatchResponseDTO dispatch(Authentication auth,
                                                 UUID prescriptionId,
                                                 PrescriptionSmsDispatchRequestDTO request);

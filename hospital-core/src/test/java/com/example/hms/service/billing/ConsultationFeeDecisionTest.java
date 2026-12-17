@@ -53,6 +53,8 @@ class ConsultationFeeDecisionTest {
     private final EncounterTreatmentRepository treatments = mock(EncounterTreatmentRepository.class);
     private final AdmissionRepository admissions = mock(AdmissionRepository.class);
     private final AuditEventLogService audit = mock(AuditEventLogService.class);
+    private final com.example.hms.repository.PriceListItemRepository priceListItems =
+        mock(com.example.hms.repository.PriceListItemRepository.class);
     private final ConsultationFeeDecision decision = new ConsultationFeeDecision(admissions, encounters, invoices,
         null, new EmergencyEpisodeConsultation(encounters, invoices), audit);
 
@@ -292,5 +294,586 @@ class ConsultationFeeDecisionTest {
         when(audit.logEvent(any())).thenThrow(new IllegalStateException("audit down"));
 
         assertThat(stayLines(stay(AdmissionType.EMERGENCY, walkIn))).isEmpty();
+    }
+
+    /** Owner decision 2026-12-12 (V690): every visit the admission ended records it. */
+    private void endedBy(Admission stay, Encounter... visits) {
+        for (Encounter visit : visits) {
+            visit.setLedToAdmissionId(stay.getId());
+        }
+        when(encounters.findByLedToAdmissionIdAndHospital_Id(stay.getId(), hospitalId)).thenReturn(List.of(visits));
+    }
+
+    @Test
+    @DisplayName("two visits ended by one admission, the fee on the earlier one: no second fee at the stay's checkout")
+    void theFeeOnAnEarlierVisitOfTheEpisodeIsSeen() {
+        Encounter earlier = walkIn();
+        earlier.setEncounterDate(ADMITTED.minusHours(3));
+        Encounter later = walkIn();
+        later.setEncounterDate(ADMITTED.minusHours(1));
+        billed(earlier, invoiceWith(PriceListCategory.CONSULTATION));
+        billed(later, invoiceWith(PriceListCategory.LAB_TEST));
+        // The admission keeps the latest begun as its own link (V675); the fee sits on the other one.
+        Admission stay = stay(AdmissionType.EMERGENCY, later);
+        endedBy(stay, earlier, later);
+        Encounter stayVisit = stayVisit(stay);
+
+        assertThat(decision.defaultConsultationDue(stayVisit)).isFalse();
+        ArgumentCaptor<AuditEventRequestDTO> row = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
+        verify(audit).logEvent(row.capture());
+        assertThat(row.getValue().getEventDescription()).endsWith("already billed on visit " + earlier.getId());
+    }
+
+    @Test
+    @DisplayName("a visit entered after the admission was recorded never takes the stay's consultation away")
+    void aBackDatedVisitEnteredDuringTheStayHasNoFeeEffect() {
+        Admission stay = stay(AdmissionType.EMERGENCY, null);
+        stay.setCreatedAt(ADMITTED);
+        Encounter backDated = walkIn();
+        backDated.setEncounterDate(ADMITTED.minusHours(2));
+        backDated.setCreatedAt(ADMITTED.plusDays(1));
+        billed(backDated, invoiceWith(PriceListCategory.CONSULTATION));
+        // Even a link made before the rule (V675 written by the discharge pass) is read through it.
+        stay.setOriginatingEncounterId(backDated.getId());
+        endedBy(stay, backDated);
+
+        assertThat(stayLines(stay)).hasSize(1);
+        verify(audit, never()).logEvent(any());
+    }
+
+    @Test
+    @DisplayName("one visit ended by the admission, linked both ways: still one fee, read once")
+    void theSingleVisitPathIsUnchanged() {
+        Encounter walkIn = walkIn();
+        walkIn.setCreatedAt(ADMITTED.minusHours(1));
+        billed(walkIn, invoiceWith(PriceListCategory.CONSULTATION));
+        Admission stay = stay(AdmissionType.EMERGENCY, walkIn);
+        stay.setCreatedAt(ADMITTED);
+        endedBy(stay, walkIn);
+
+        assertThat(stayLines(stay)).isEmpty();
+        verify(invoices).findByEncounter_IdAndStatusNot(walkIn.getId(), InvoiceStatus.CANCELLED);
+    }
+
+    @Test
+    @DisplayName("an emergency visit entered after the admission, back-dated and checked out that day: the real "
+        + "emergency fallback leaves the stay's consultation on")
+    void aBackDatedEmergencyVisitDoesNotSuppressTheFeeThroughTheEmergencyFallback() {
+        // A direct emergency admission: it ended no visit, so the decision falls back to the emergency episode rule
+        // (the real EmergencyEpisodeConsultation this decision is built with, not a mock).
+        Admission stay = stay(AdmissionType.EMERGENCY, null);
+        stay.setCreatedAt(ADMITTED);
+        Encounter emergency = walkIn();
+        emergency.setEncounterType(EncounterType.EMERGENCY);
+        emergency.setEncounterDate(ADMITTED.minusHours(2));
+        emergency.setCheckoutTimestamp(ADMITTED.plusHours(1));
+        emergency.setCreatedAt(ADMITTED.plusHours(6));
+        billed(emergency, invoiceWith(PriceListCategory.CONSULTATION));
+        when(encounters.findByPatient_IdAndHospital_Id(patientId, hospitalId)).thenReturn(List.of(emergency));
+
+        assertThat(stayLines(stay)).as("entered after the admission").hasSize(1);
+        verify(audit, never()).logEvent(any());
+
+        // The same visit entered before the admission was recorded is the episode's: no second fee.
+        emergency.setCreatedAt(ADMITTED.minusHours(2));
+        assertThat(stayLines(stay)).as("entered before the admission").isEmpty();
+    }
+
+    // ---- Rex round 2 on #1683: the visits one admission ended share ONE consultation fee ----
+
+    /** An open visit the admission ended (V690), with its invoices held in {@code store} as checkouts write them. */
+    private Encounter episodeVisit(Admission stay, java.util.Map<UUID, List<BillingInvoice>> store) {
+        Encounter visit = walkIn();
+        visit.setLedToAdmissionId(stay.getId());
+        visit.setCreatedAt(ADMITTED.minusHours(2));
+        stored(visit.getId(), store);
+        when(treatments.findByEncounter_Id(visit.getId())).thenReturn(List.of());
+        return visit;
+    }
+
+    /** A visit's invoices as the checkouts write them: the live ones, and (cancelled included) every one. */
+    private void stored(UUID visitId, java.util.Map<UUID, List<BillingInvoice>> store) {
+        store.put(visitId, new java.util.ArrayList<>());
+        when(invoices.findByEncounter_IdAndStatusNot(visitId, InvoiceStatus.CANCELLED))
+            .thenAnswer(call -> store.get(visitId).stream()
+                .filter(invoice -> invoice.getStatus() != InvoiceStatus.CANCELLED).toList());
+        when(invoices.findByEncounter_Id(visitId)).thenAnswer(call -> List.copyOf(store.get(visitId)));
+    }
+
+    private Admission episode() {
+        Admission stay = stay(AdmissionType.EMERGENCY, null);
+        stay.setCreatedAt(ADMITTED);
+        when(admissions.findById(stay.getId())).thenReturn(Optional.of(stay));
+        when(admissions.findEpisodeRow(stay.getId()))
+            .thenAnswer(call -> Optional.of(com.example.hms.repository.AdmissionEpisodeRow.of(stay)));
+        return stay;
+    }
+
+    /**
+     * EMERGENCY_FALLBACK member: a same-day emergency visit checked out by hand before the admission, its fee billed.
+     * No V675/V690 link: the emergency-episode rule finds it ({@link EmergencyEpisodeConsultation}).
+     */
+    private Encounter emergencyVisitCheckedOutByHand(java.util.Map<UUID, List<BillingInvoice>> store) {
+        Encounter er = new Encounter();
+        er.setId(UUID.randomUUID());
+        er.setEncounterType(EncounterType.EMERGENCY);
+        er.setStatus(EncounterStatus.COMPLETED);
+        er.setEncounterDate(ADMITTED.minusHours(3));
+        er.setCheckoutTimestamp(ADMITTED.minusHours(1));
+        er.setCreatedAt(ADMITTED.minusHours(3));
+        er.setPatient(patient);
+        er.setHospital(hospital);
+        stored(er.getId(), store);
+        store.get(er.getId()).add(invoiceWith(PriceListCategory.CONSULTATION));
+        when(encounters.findByPatient_IdAndHospital_Id(patientId, hospitalId)).thenReturn(List.of(er));
+        return er;
+    }
+
+    /** One checkout: the visit's lines, then its draft invoice as the listener saves it. */
+    private List<VisitChargeSource.VisitCharge> checkOut(Encounter visit, java.util.Map<UUID, List<BillingInvoice>> store) {
+        List<VisitChargeSource.VisitCharge> lines = new ConsultationChargeSource(treatments, decision).charges(
+            new VisitChargeSource.Visit(visit, LocalDateTime.now(), new VisitPriceList(List.of()), null));
+        if (!lines.isEmpty()) {
+            store.get(visit.getId()).add(invoiceWith(lines.stream()
+                .map(VisitChargeSource.VisitCharge::coverageCategory).toArray(PriceListCategory[]::new)));
+        }
+        return lines;
+    }
+
+    private static long consultations(List<VisitChargeSource.VisitCharge> lines) {
+        return lines.stream().filter(line -> line.coverageCategory() == PriceListCategory.CONSULTATION).count();
+    }
+
+    @Test
+    @DisplayName("two empty visits ended by one admission, checked out one after the other: one consultation fee")
+    void twoEmptyVisitsOfTheEpisodeBillOneFee() {
+        decision.setEncounterTreatmentRepository(treatments);
+        java.util.Map<UUID, List<BillingInvoice>> store = new java.util.HashMap<>();
+        Admission stay = episode();
+        Encounter first = episodeVisit(stay, store);
+        Encounter second = episodeVisit(stay, store);
+        when(encounters.findByLedToAdmissionIdAndHospital_Id(stay.getId(), hospitalId))
+            .thenReturn(List.of(first, second));
+
+        long fees = consultations(checkOut(first, store)) + consultations(checkOut(second, store));
+
+        assertThat(fees).isEqualTo(1);
+        ArgumentCaptor<AuditEventRequestDTO> row = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
+        verify(audit).logEvent(row.capture());
+        assertThat(row.getValue().getResourceId()).isEqualTo(second.getId().toString());
+        assertThat(row.getValue().getEventDescription()).endsWith("already billed on visit " + first.getId());
+        // The stay then bills none either: the episode has its one fee.
+        assertThat(stayLines(stay)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("concurrent checkouts: the episode lock is taken before any visit's invoices are read")
+    void theEpisodeLockComesBeforeTheRead() {
+        decision.setEncounterTreatmentRepository(treatments);
+        java.util.Map<UUID, List<BillingInvoice>> store = new java.util.HashMap<>();
+        Admission stay = episode();
+        Encounter first = episodeVisit(stay, store);
+        Encounter second = episodeVisit(stay, store);
+        when(encounters.findByLedToAdmissionIdAndHospital_Id(stay.getId(), hospitalId))
+            .thenReturn(List.of(first, second));
+
+        checkOut(second, store);
+
+        // Each checkout holds its visit's lock (EpisodeInvoice) and then the admission's until it commits, so the
+        // second checkout reads the first one's invoice only after it is committed.
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(admissions, encounters, invoices);
+        order.verify(admissions).lockById(stay.getId());
+        order.verify(encounters).findByLedToAdmissionIdAndHospital_Id(stay.getId(), hospitalId);
+        order.verify(invoices, org.mockito.Mockito.atLeastOnce())
+            .findByEncounter_IdAndStatusNot(first.getId(), InvoiceStatus.CANCELLED);
+    }
+
+    @Test
+    @DisplayName("a visit with a consultation service recorded and an empty visit of the same episode: only the "
+        + "recorded one, whichever is checked out first")
+    void aRecordedConsultationIsTheEpisodesFee() {
+        decision.setEncounterTreatmentRepository(treatments);
+        for (boolean emptyFirst : new boolean[] {true, false}) {
+            java.util.Map<UUID, List<BillingInvoice>> store = new java.util.HashMap<>();
+            Admission stay = episode();
+            Encounter recorded = episodeVisit(stay, store);
+            Encounter empty = episodeVisit(stay, store);
+            com.example.hms.model.Treatment service = new com.example.hms.model.Treatment();
+            service.setId(UUID.randomUUID());
+            service.setName("Consultation générale");
+            service.setPrice(java.math.BigDecimal.valueOf(2000));
+            com.example.hms.model.EncounterTreatment given = new com.example.hms.model.EncounterTreatment();
+            given.setTreatment(service);
+            when(treatments.findByEncounter_Id(recorded.getId())).thenReturn(List.of(given));
+            when(encounters.findByLedToAdmissionIdAndHospital_Id(stay.getId(), hospitalId))
+                .thenReturn(List.of(recorded, empty));
+
+            long fees = emptyFirst
+                ? consultations(checkOut(empty, store)) + consultations(checkOut(recorded, store))
+                : consultations(checkOut(recorded, store)) + consultations(checkOut(empty, store));
+
+            assertThat(fees).as(emptyFirst ? "empty visit first" : "recorded visit first").isEqualTo(1);
+            assertThat(store.get(empty.getId())).as("the empty visit bills nothing").isEmpty();
+        }
+    }
+
+    @Test
+    @DisplayName("a visit no admission ended keeps its one consultation, and takes no episode lock")
+    void aVisitOfNoEpisodeIsUnchanged() {
+        decision.setEncounterTreatmentRepository(treatments);
+        Encounter alone = walkIn();
+
+        assertThat(decision.defaultConsultationDue(alone)).isTrue();
+        verify(admissions, never()).lockById(any());
+    }
+
+    // ---- Rex round 4 on #1683: a tariffed consultation is a consultation, however the line was posted ----
+
+    private final UUID consultationItemId = UUID.randomUUID();
+
+    /** A recorded service priced from the hospital's price list, posted exactly as the checkout posts it. */
+    private BillingInvoice tariffedServiceInvoice(UUID itemId, String label) {
+        InvoiceItem line = EncounterCheckoutChargeListener.line(VisitChargeSource.VisitCharge.tariffed(
+                new TariffResolver.Tariff(itemId, UUID.randomUUID(), label, java.math.BigDecimal.valueOf(3000)),
+                com.example.hms.enums.ItemCategory.SERVICE, 1),
+            BillableOrderType.CONSULTATION, null);
+        line.setId(UUID.randomUUID());
+        BillingInvoice invoice = new BillingInvoice();
+        invoice.setStatus(InvoiceStatus.DRAFT);
+        invoice.setInvoiceItems(new LinkedHashSet<>(List.of(line)));
+        return invoice;
+    }
+
+    private void priceListItem(UUID itemId, PriceListCategory category, UUID itemHospitalId) {
+        com.example.hms.model.PriceListItem item = new com.example.hms.model.PriceListItem();
+        item.setId(itemId);
+        item.setHospitalId(itemHospitalId);
+        item.setCategory(category);
+        when(priceListItems.findById(itemId)).thenReturn(Optional.of(item));
+    }
+
+    @Test
+    @DisplayName("a tariffed consultation on one visit of the episode and an empty visit: exactly one fee")
+    void aTariffedConsultationOnAnEpisodeVisitIsTheFee() {
+        decision.setEncounterTreatmentRepository(treatments);
+        decision.setPriceListItemRepository(priceListItems);
+        java.util.Map<UUID, List<BillingInvoice>> store = new java.util.HashMap<>();
+        Admission stay = episode();
+        Encounter tariffed = episodeVisit(stay, store);
+        Encounter empty = episodeVisit(stay, store);
+        when(encounters.findByLedToAdmissionIdAndHospital_Id(stay.getId(), hospitalId))
+            .thenReturn(List.of(tariffed, empty));
+        // Visit A was checked out first: its recorded service is the hospital's « Visite du médecin », priced from
+        // a CONSULTATION item of the price list (the line itself names no category, as the checkout posts it).
+        priceListItem(consultationItemId, PriceListCategory.CONSULTATION, hospitalId);
+        store.get(tariffed.getId()).add(tariffedServiceInvoice(consultationItemId, "Visite du médecin"));
+
+        assertThat(consultations(checkOut(empty, store))).as("the empty visit").isZero();
+        // Nor does the stay add one.
+        assertThat(stayLines(stay)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a tariffed service that is not a consultation, or an item of another hospital, is not the fee")
+    void aTariffedOtherServiceIsNotTheFee() {
+        decision.setEncounterTreatmentRepository(treatments);
+        decision.setPriceListItemRepository(priceListItems);
+        java.util.Map<UUID, List<BillingInvoice>> store = new java.util.HashMap<>();
+        Admission stay = episode();
+        Encounter other = episodeVisit(stay, store);
+        Encounter empty = episodeVisit(stay, store);
+        when(encounters.findByLedToAdmissionIdAndHospital_Id(stay.getId(), hospitalId))
+            .thenReturn(List.of(other, empty));
+        UUID dressing = UUID.randomUUID();
+        priceListItem(dressing, PriceListCategory.OTHER_SERVICE, hospitalId);
+        UUID elsewhere = UUID.randomUUID();
+        priceListItem(elsewhere, PriceListCategory.CONSULTATION, UUID.randomUUID());
+        store.get(other.getId()).add(tariffedServiceInvoice(dressing, "Pansement"));
+        store.get(other.getId()).add(tariffedServiceInvoice(elsewhere, "Visite"));
+
+        assertThat(consultations(checkOut(empty, store))).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("a tariffed consultation recorded but not billed yet, named with no consultation word: the empty "
+        + "visit checked out first still bills none")
+    void aTariffedConsultationNotBilledYetIsTheFee() {
+        TariffResolver tariffs = mock(TariffResolver.class);
+        decision.setEncounterTreatmentRepository(treatments);
+        decision.setPriceListItemRepository(priceListItems);
+        decision.setTariffResolver(tariffs);
+        java.util.Map<UUID, List<BillingInvoice>> store = new java.util.HashMap<>();
+        Admission stay = episode();
+        Encounter recorded = episodeVisit(stay, store);
+        Encounter empty = episodeVisit(stay, store);
+        when(encounters.findByLedToAdmissionIdAndHospital_Id(stay.getId(), hospitalId))
+            .thenReturn(List.of(recorded, empty));
+        com.example.hms.model.Treatment service = new com.example.hms.model.Treatment();
+        service.setId(UUID.randomUUID());
+        service.setName("Visite du médecin");
+        com.example.hms.model.EncounterTreatment given = new com.example.hms.model.EncounterTreatment();
+        given.setTreatment(service);
+        when(treatments.findByEncounter_Id(recorded.getId())).thenReturn(List.of(given));
+        priceListItem(consultationItemId, PriceListCategory.CONSULTATION, hospitalId);
+        when(tariffs.peek(org.mockito.ArgumentMatchers.eq(hospitalId),
+                org.mockito.ArgumentMatchers.eq(com.example.hms.enums.PriceListLinkType.TREATMENT),
+                org.mockito.ArgumentMatchers.eq(service.getId().toString()), any()))
+            .thenReturn(Optional.of(new TariffResolver.Tariff(consultationItemId, UUID.randomUUID(),
+                "Visite du médecin", java.math.BigDecimal.valueOf(3000))));
+
+        assertThat(consultations(checkOut(empty, store))).as("the empty visit, checked out first").isZero();
+    }
+
+    // ---- Rex round 5 on #1683: one fee per admission episode, whichever is checked out first ----
+
+    /**
+     * Both discharge paths (POST /admissions/{id}/discharge, AdmissionServiceImplTest; the approved discharge
+     * request, DischargeApprovalServiceImplTest) complete the stay's own visit first, then a visit the admission had
+     * missed: the stay's checkout is published, and runs, before that visit's.
+     */
+    @Test
+    @DisplayName("stay first: the stay bills its consultation at discharge, then a missed visit of the episode is "
+        + "closed: no second fee")
+    void theStayCheckedOutFirstCarriesTheEpisodesFee() {
+        decision.setEncounterTreatmentRepository(treatments);
+        java.util.Map<UUID, List<BillingInvoice>> store = new java.util.HashMap<>();
+        Admission stay = episode();
+        Encounter missed = episodeVisit(stay, store);
+        when(encounters.findByLedToAdmissionIdAndHospital_Id(stay.getId(), hospitalId)).thenReturn(List.of(missed));
+        // The stay's checkout runs first, while the missed visit is still unbilled: the stay bills the fee.
+        Encounter stayVisit = stayVisit(stay);
+        stored(stayVisit.getId(), store);
+        when(encounters.findByAdmissionIdAndHospital_Id(stay.getId(), hospitalId)).thenReturn(List.of(stayVisit));
+        long stayFees = consultations(checkOut(stayVisit, store));
+
+        long visitFees = consultations(checkOut(missed, store));
+
+        assertThat(stayFees).as("the stay").isEqualTo(1);
+        assertThat(visitFees).as("the missed visit, closed after the stay").isZero();
+    }
+
+    @Test
+    @DisplayName("a stay's invoice whose consultation was removed or cancelled is no fee: the visit bills its own")
+    void aStayWithNoLiveConsultationLeavesTheVisitItsFee() {
+        decision.setEncounterTreatmentRepository(treatments);
+        java.util.Map<UUID, List<BillingInvoice>> store = new java.util.HashMap<>();
+        Admission stay = episode();
+        Encounter missed = episodeVisit(stay, store);
+        when(encounters.findByLedToAdmissionIdAndHospital_Id(stay.getId(), hospitalId)).thenReturn(List.of(missed));
+        Encounter stayVisit = stayVisit(stay);
+        // The stay's invoice carries bed days only (its consultation line was removed at the till).
+        when(invoices.findByEncounter_IdAndStatusNot(stayVisit.getId(), InvoiceStatus.CANCELLED))
+            .thenReturn(List.of(invoiceWith(PriceListCategory.BED_DAY)));
+        when(encounters.findByAdmissionIdAndHospital_Id(stay.getId(), hospitalId)).thenReturn(List.of(stayVisit));
+
+        assertThat(consultations(checkOut(missed, store))).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("concurrent checkouts of one episode (the stay, a visit it ended): each locks the admission, then its "
+        + "visit, before anything is read; a visit of no admission takes no admission lock")
+    void everyChargeOfTheEpisodeLocksTheAdmissionFirst() {
+        EpisodeInvoice episodeInvoice = new EpisodeInvoice(invoices, encounters);
+        episodeInvoice.setAdmissionRepository(admissions);
+        UUID admissionId = UUID.randomUUID();
+        Encounter stayVisit = walkIn();
+        stayVisit.setAdmissionId(admissionId);
+        Encounter ended = walkIn();
+        ended.setLedToAdmissionId(admissionId);
+        Encounter alone = walkIn();
+
+        episodeInvoice.lockEpisode(stayVisit);
+        episodeInvoice.lockEpisode(ended);
+        episodeInvoice.lockEpisode(alone);
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(admissions, encounters);
+        order.verify(admissions).lockById(admissionId);
+        order.verify(encounters).lockById(stayVisit.getId());
+        order.verify(admissions).lockById(admissionId);
+        order.verify(encounters).lockById(ended.getId());
+        order.verify(encounters).lockById(alone.getId());
+        org.mockito.Mockito.verify(admissions, org.mockito.Mockito.times(2)).lockById(any());
+    }
+
+    // ---- Rex round 6 on #1683: ONE episode-wide question, every member, every order ----
+
+    /**
+     * CANCELLED: a consultation was recorded and billed, and the cashier cancelled that invoice; the service stays
+     * on the visit. Its checkout already happened: it is not pending, and carries no fee.
+     */
+    enum Member { EMPTY, RECORDED_UNBILLED, BILLED, CANCELLED }
+
+    /**
+     * stay x visit the admission ended x which unbilled member is checked out first. Both discharge paths check the
+     * stay out first (AdmissionServiceImplTest, DischargeApprovalServiceImplTest pin it); STAY_FIRST is their order,
+     * ORIGIN_FIRST the admission's own (the visit is checked out when the stay begins). Both BILLED is never reached
+     * under the rule (the second member would have been refused its default), so it is not a cell; both CANCELLED
+     * bills nothing (the cashier cancelled both, no checkout is left).
+     */
+    static java.util.stream.Stream<org.junit.jupiter.params.provider.Arguments> episodeMatrix() {
+        java.util.List<org.junit.jupiter.params.provider.Arguments> cells = new java.util.ArrayList<>();
+        for (Member stay : Member.values()) {
+            for (Member origin : Member.values()) {
+                if (stay == Member.BILLED && origin == Member.BILLED) {
+                    continue;
+                }
+                for (boolean fallback : new boolean[] {false, true}) {
+                    if (fallback && (stay == Member.BILLED || origin == Member.BILLED)) {
+                        continue;
+                    }
+                    for (boolean stayFirst : new boolean[] {true, false}) {
+                        cells.add(org.junit.jupiter.params.provider.Arguments.of(stay, origin, fallback, stayFirst));
+                    }
+                }
+            }
+        }
+        return cells.stream();
+    }
+
+    @ParameterizedTest(name = "stay {0}, visit it ended {1}, emergency visit billed by hand: {2}, stay first: {3}")
+    @org.junit.jupiter.params.provider.MethodSource("episodeMatrix")
+    @DisplayName("one consultation fee per admission episode, whatever each member holds and whichever is checked "
+        + "out first; a recorded consultation always bills, and a repeat is audited")
+    void oneFeePerEpisode(Member stayState, Member originState, boolean fallback, boolean stayFirst) {
+        decision.setEncounterTreatmentRepository(treatments);
+        java.util.Map<UUID, List<BillingInvoice>> store = new java.util.HashMap<>();
+        Admission stay = episode();
+        Encounter origin = episodeVisit(stay, store);
+        when(encounters.findByLedToAdmissionIdAndHospital_Id(stay.getId(), hospitalId)).thenReturn(List.of(origin));
+        Encounter stayVisit = new Encounter();
+        stayVisit.setId(UUID.randomUUID());
+        stayVisit.setHospital(hospital);
+        stayVisit.setPatient(patient);
+        stayVisit.setAdmissionId(stay.getId());
+        stored(stayVisit.getId(), store);
+        when(treatments.findByEncounter_Id(stayVisit.getId())).thenReturn(List.of());
+        when(encounters.findByAdmissionIdAndHospital_Id(stay.getId(), hospitalId)).thenReturn(List.of(stayVisit));
+        prepare(stayVisit, stayState, store);
+        prepare(origin, originState, store);
+        if (fallback) {
+            emergencyVisitCheckedOutByHand(store);
+        }
+
+        List<Encounter> toCheckOut = new java.util.ArrayList<>();
+        for (Encounter member : stayFirst ? List.of(stayVisit, origin) : List.of(origin, stayVisit)) {
+            Member state = member == stayVisit ? stayState : originState;
+            if (state != Member.BILLED && state != Member.CANCELLED) {
+                toCheckOut.add(member);
+            }
+        }
+        for (Encounter member : toCheckOut) {
+            checkOut(member, store);
+        }
+
+        long fees = store.values().stream().flatMap(List::stream)
+            .filter(invoice -> invoice.getStatus() != InvoiceStatus.CANCELLED)
+            .flatMap(invoice -> invoice.getInvoiceItems().stream())
+            .filter(line -> line.getCoverageCategory() == PriceListCategory.CONSULTATION).count();
+        long recorded = java.util.stream.Stream.of(stayState, originState).filter(m -> m == Member.RECORDED_UNBILLED)
+            .count();
+        long billed = java.util.stream.Stream.of(stayState, originState).filter(m -> m == Member.BILLED).count()
+            + (fallback ? 1 : 0);
+        // One fee per episode. The only cells above one are those where a member's own recorded consultation meets
+        // a fee already in the episode: a documented service is never dropped; its repeat is audited instead.
+        boolean anyLive = fallback || stayState != Member.CANCELLED || originState != Member.CANCELLED;
+        long expected = anyLive ? Math.max(1, recorded + billed) : 0;
+        assertThat(fees).isEqualTo(expected);
+        ArgumentCaptor<AuditEventRequestDTO> rows = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
+        verify(audit, org.mockito.Mockito.atLeast(0)).logEvent(rows.capture());
+        long repeatsAudited = rows.getAllValues().stream()
+            .filter(row -> row.getEventDescription().startsWith("Recorded consultation billed")).count();
+        assertThat(repeatsAudited).as("each recorded repeat is audited").isEqualTo(Math.max(0, expected - 1));
+    }
+
+    private void recordConsultation(Encounter member) {
+        com.example.hms.model.Treatment service = new com.example.hms.model.Treatment();
+        service.setId(UUID.randomUUID());
+        service.setName("Consultation générale");
+        service.setPrice(java.math.BigDecimal.valueOf(2000));
+        com.example.hms.model.EncounterTreatment given = new com.example.hms.model.EncounterTreatment();
+        given.setTreatment(service);
+        when(treatments.findByEncounter_Id(member.getId())).thenReturn(List.of(given));
+    }
+
+    @Test
+    @DisplayName("a visit whose recorded consultation was billed and the invoice cancelled is not pending: the stay "
+        + "bills its own consultation")
+    void aCancelledRecordedConsultationIsNotPending() {
+        decision.setEncounterTreatmentRepository(treatments);
+        java.util.Map<UUID, List<BillingInvoice>> store = new java.util.HashMap<>();
+        Admission stay = episode();
+        Encounter origin = episodeVisit(stay, store);
+        when(encounters.findByLedToAdmissionIdAndHospital_Id(stay.getId(), hospitalId)).thenReturn(List.of(origin));
+        // The cashier cancelled the visit's invoice; the treatment stays recorded on the encounter.
+        prepare(origin, Member.CANCELLED, store);
+
+        assertThat(stayLines(stay)).as("the stay's consultation").hasSize(1);
+    }
+
+    @Test
+    void pendingConsultationIsNotAuditedAsAlreadyBilled() {
+        decision.setEncounterTreatmentRepository(treatments);
+        java.util.Map<UUID, List<BillingInvoice>> store = new java.util.HashMap<>();
+        Admission stay = episode();
+        Encounter origin = episodeVisit(stay, store);
+        Encounter sibling = episodeVisit(stay, store);
+        when(encounters.findByLedToAdmissionIdAndHospital_Id(stay.getId(), hospitalId))
+            .thenReturn(List.of(origin, sibling));
+        prepare(origin, Member.RECORDED_UNBILLED, store);
+
+        assertThat(stayLines(stay)).isEmpty();
+        assertThat(decision.defaultConsultationDue(sibling)).isFalse();
+        ArgumentCaptor<AuditEventRequestDTO> rows = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
+        verify(audit, org.mockito.Mockito.times(2)).logEvent(rows.capture());
+        assertThat(rows.getAllValues()).extracting(AuditEventRequestDTO::getEventDescription)
+            .containsOnly("Consultation fee not repeated on admission " + stay.getId()
+                + ": billing pending on visit " + origin.getId());
+    }
+
+    private void prepare(Encounter member, Member state, java.util.Map<UUID, List<BillingInvoice>> store) {
+        switch (state) {
+            case BILLED -> store.get(member.getId()).add(invoiceWith(PriceListCategory.CONSULTATION));
+            case RECORDED_UNBILLED -> recordConsultation(member);
+            case CANCELLED -> {
+                recordConsultation(member);
+                BillingInvoice cancelled = invoiceWith(PriceListCategory.CONSULTATION);
+                cancelled.setStatus(InvoiceStatus.CANCELLED);
+                store.get(member.getId()).add(cancelled);
+            }
+            case EMPTY -> { }
+        }
+    }
+
+    @Test
+    @DisplayName("an emergency visit checked out by hand with its fee, an empty visit the admission ended, and the "
+        + "stay: one fee, whichever is checked out first")
+    void anEmergencyVisitFoundByTheFallbackIsAMemberForEveryone() {
+        decision.setEncounterTreatmentRepository(treatments);
+        for (boolean stayFirst : new boolean[] {true, false}) {
+            java.util.Map<UUID, List<BillingInvoice>> store = new java.util.HashMap<>();
+            Admission stay = episode();
+            Encounter er = emergencyVisitCheckedOutByHand(store);
+            Encounter outpatient = episodeVisit(stay, store);
+            when(encounters.findByLedToAdmissionIdAndHospital_Id(stay.getId(), hospitalId))
+                .thenReturn(List.of(outpatient));
+            Encounter stayVisit = new Encounter();
+            stayVisit.setId(UUID.randomUUID());
+            stayVisit.setHospital(hospital);
+            stayVisit.setPatient(patient);
+            stayVisit.setAdmissionId(stay.getId());
+            stored(stayVisit.getId(), store);
+            when(treatments.findByEncounter_Id(stayVisit.getId())).thenReturn(List.of());
+            when(encounters.findByAdmissionIdAndHospital_Id(stay.getId(), hospitalId)).thenReturn(List.of(stayVisit));
+
+            for (Encounter member : stayFirst ? List.of(stayVisit, outpatient) : List.of(outpatient, stayVisit)) {
+                checkOut(member, store);
+            }
+
+            long fees = store.values().stream().flatMap(List::stream)
+                .flatMap(invoice -> invoice.getInvoiceItems().stream())
+                .filter(line -> line.getCoverageCategory() == PriceListCategory.CONSULTATION).count();
+            assertThat(fees).as(stayFirst ? "stay first" : "visit first").isEqualTo(1);
+            assertThat(store.get(er.getId())).hasSize(1);
+        }
     }
 }

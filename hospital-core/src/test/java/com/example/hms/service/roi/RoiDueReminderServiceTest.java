@@ -154,4 +154,67 @@ class RoiDueReminderServiceTest {
         verify(notificationService, never()).createNotification(anyString(), any(), eq("adminA"), anyString(), eq(b.getId()));
         verify(notificationService, never()).createNotification(anyString(), any(), eq("adminB"), anyString(), eq(a.getId()));
     }
+
+    @Test
+    @DisplayName("#1664: no active admin: nothing marked, so the admin activated later is still reminded")
+    void noAdminLeavesTheReminderOwed() {
+        LocalDate today = DUE.minusDays(7);
+        RoiRequest r = request(hospitalA, DUE);
+        awaiting(today, r);
+        when(assignmentRepository.findHospitalAdminUsernamesAt(hospitalA)).thenReturn(List.of());
+
+        assertThat(service.process(today)).isZero();
+
+        verify(notificationService, never()).createNotification(anyString(), any(), anyString(), anyString(), any(UUID.class));
+        assertThat(r.getDueSoonRemindedOn()).as("not marked: nobody was told").isNull();
+        assertThat(r.getDueRemindedOn()).isNull();
+        verify(roiRepository, never()).saveAndFlush(any(RoiRequest.class));
+
+        // The next daily sweep lists it again; an admin is active by then and is reminded, and only then is it marked.
+        LocalDate tomorrow = today.plusDays(1);
+        awaiting(tomorrow, r);
+        when(assignmentRepository.findHospitalAdminUsernamesAt(hospitalA)).thenReturn(List.of("admin1"));
+
+        assertThat(service.process(tomorrow)).isEqualTo(1);
+
+        verify(notificationService).createNotification(eq(RoiDueReminderService.SOON_KEY), any(), eq("admin1"),
+            eq(RoiDueReminderService.TYPE), eq(r.getId()));
+        assertThat(r.getDueSoonRemindedOn()).isEqualTo(tomorrow);
+        assertThat(r.getDueRemindedOn()).isNull();
+    }
+
+    @Test
+    @DisplayName("#1664: past its target with no admin, the 'reached' notice is still owed, then sent once an admin is active")
+    void noAdminOnTheDueDayLeavesBothOwed() {
+        RoiRequest r = request(hospitalA, DUE);
+        awaiting(DUE, r);
+        when(assignmentRepository.findHospitalAdminUsernamesAt(hospitalA)).thenReturn(List.of());
+
+        assertThat(service.process(DUE)).isZero();
+        assertThat(r.getDueSoonRemindedOn()).isNull();
+        assertThat(r.getDueRemindedOn()).isNull();
+
+        LocalDate later = DUE.plusDays(3);
+        awaiting(later, r);
+        when(assignmentRepository.findHospitalAdminUsernamesAt(hospitalA)).thenReturn(List.of("admin1"));
+
+        assertThat(service.process(later)).isEqualTo(1);
+
+        verify(notificationService).createNotification(eq(RoiDueReminderService.DUE_KEY), any(), eq("admin1"),
+            eq(RoiDueReminderService.TYPE), eq(r.getId()));
+        verify(notificationService, never()).createNotification(eq(RoiDueReminderService.SOON_KEY), any(),
+            anyString(), anyString(), any(UUID.class));
+        assertThat(r.getDueSoonRemindedOn()).isEqualTo(later);
+        assertThat(r.getDueRemindedOn()).isEqualTo(later);
+    }
+
+    @Test
+    @DisplayName("#1664: the sweep that retries an unremindered request runs once a day")
+    void theSweepIsDaily() throws Exception {
+        org.springframework.scheduling.annotation.Scheduled scheduled = RoiDueReminderService.class
+            .getMethod("sendDueReminders").getAnnotation(org.springframework.scheduling.annotation.Scheduled.class);
+        assertThat(scheduled.cron()).isEqualTo("${hms.roi.reminder-cron:0 30 6 * * *}");
+        assertThat(RoiDueReminderService.class.getMethod("sendDueReminders")
+            .getAnnotation(net.javacrumbs.shedlock.spring.annotation.SchedulerLock.class)).isNotNull();
+    }
 }

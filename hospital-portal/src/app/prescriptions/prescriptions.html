@@ -387,6 +387,38 @@
                         (changed)="load()"
                       />
                     }
+                    @if (canMarkSensitive(p)) {
+                      @if (privacyTarget() === p.id) {
+                        <span>{{ 'PRESCRIPTIONS.SMS_RECALL_CONFIRM' | translate }}</span>
+                        <button
+                          type="button"
+                          class="btn-secondary"
+                          [disabled]="markingSensitive()"
+                          (click)="privacyTarget.set(null)"
+                        >
+                          {{ 'COMMON.CANCEL' | translate }}
+                        </button>
+                        <button
+                          type="button"
+                          class="btn-primary"
+                          [disabled]="markingSensitive()"
+                          (click)="markSensitive(p)"
+                        >
+                          {{ 'COMMON.CONFIRM' | translate }}
+                        </button>
+                      } @else {
+                        <button
+                          type="button"
+                          class="action-link"
+                          [disabled]="markingSensitive()"
+                          (click)="privacyTarget.set(p.id)"
+                          [title]="'PRESCRIPTIONS.SMS_SENSITIVE' | translate"
+                          [attr.aria-label]="'PRESCRIPTIONS.SMS_SENSITIVE' | translate"
+                        >
+                          <span class="material-symbols-outlined">sms_failed</span>
+                        </button>
+                      }
+                    }
                     @if (canDispatchSms(p)) {
                       <button
                         class="action-link"
@@ -1178,6 +1210,7 @@
               [attr.aria-controls]="catalogListOpen() ? 'rx-catalog-choices' : null"
               [attr.aria-activedescendant]="catalogActiveOptionId()"
               (keydown)="onCatalogKeydown($event)"
+              (blur)="catalogActiveIndex.set(-1)"
               autocomplete="off"
               [ngModel]="form.medicationName"
               (ngModelChange)="onMedicationNameChange($event)"

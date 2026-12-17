@@ -3060,6 +3060,7 @@ public class PatientPortalServiceImpl implements PatientPortalService {
         return familyHistoryRepository.findByPatient_IdOrderByRecordedDateDesc(patient.getId())
                 .stream()
                 .map(familyHistoryMapper::toResponseDTO)
+                .map(com.example.hms.service.support.PatientSafeView::familyHistory)
                 .toList();
     }
 
@@ -3070,6 +3071,7 @@ public class PatientPortalServiceImpl implements PatientPortalService {
         return socialHistoryRepository
                 .findFirstByPatient_IdAndActiveTrueOrderByRecordedDateDesc(patient.getId())
                 .map(socialHistoryMapper::toResponseDTO)
+                .map(com.example.hms.service.support.PatientSafeView::socialHistory)
                 .orElse(null);
     }
 }

@@ -1,6 +1,8 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Component, type EnvironmentProviders, type Provider } from '@angular/core';
 import { TestBed, fakeAsync, flushMicrotasks, tick } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
 import { TranslateLoader, TranslateService, provideTranslateService } from '@ngx-translate/core';
 
 import {
@@ -21,9 +23,10 @@ describe('BootFirstTranslateLoader (go-live O2, QA D4062)', () => {
   let backend: HttpTestingController;
 
   /** The loader decides at construction; the test page is not the sign-in page. */
-  function setUp(onSignInPage: boolean): void {
+  function setUp(onSignInPage: boolean, extra: (Provider | EnvironmentProviders)[] = []): void {
     TestBed.configureTestingModule({
       providers: [
+        ...extra,
         provideHttpClient(),
         provideHttpClientTesting(),
         provideTranslateService({ fallbackLang: 'fr' }),
@@ -258,6 +261,109 @@ describe('BootFirstTranslateLoader (go-live O2, QA D4062)', () => {
     expect(pending.cancelled).toBeFalse();
     tick(2);
     expect(pending.cancelled).toBeTrue();
+  }));
+
+  // #1668 follow-up: opened anywhere but the sign-in page, the whole file is the only file.
+  // It used to count as complete whatever happened to it.
+  it('opened elsewhere: a whole file that fails is not complete, and the route is refused', fakeAsync(() => {
+    setUp(false);
+    translate.use('fr');
+    backend.expectOne(WHOLE).error(new ProgressEvent('error'));
+    expect(loader.complete).toBeFalse();
+
+    let passed: boolean | undefined;
+    void (guard('/dashboard') as Promise<boolean>).then((value) => (passed = value));
+    for (let attempt = 1; attempt <= WHOLE_FILE_ATTEMPTS; attempt++) failWhole(attempt);
+    expect(passed).toBeFalse();
+    expect(loader.refusedUrl()).toBe('/dashboard');
+
+    // The retry screen's button: the file arrives and the route opens.
+    let second: boolean | undefined;
+    void (guard('/dashboard') as Promise<boolean>).then((value) => (second = value));
+    backend.expectOne(WHOLE).flush({ NAV: { HOME: 'Accueil' } });
+    flushMicrotasks();
+    expect(second).toBeTrue();
+    expect(loader.complete).toBeTrue();
+    expect(loader.refusedUrl()).toBeNull();
+    expect(translate.instant('NAV.HOME')).toBe('Accueil');
+  }));
+
+  it('opened elsewhere: a whole file that times out is not complete', fakeAsync(() => {
+    setUp(false);
+    translate.use('fr');
+    backend.expectOne(WHOLE);
+    tick(TRANSLATIONS_WAIT_MS + 1);
+    expect(loader.complete).toBeFalse();
+    let passed: boolean | undefined;
+    void (guard('/patients') as Promise<boolean>).then((value) => (passed = value));
+    // The route has not waited for this file: it is asked for again before the route is refused.
+    for (let attempt = 1; attempt <= WHOLE_FILE_ATTEMPTS; attempt++) failWhole(attempt);
+    expect(passed).toBeFalse();
+    expect(loader.refusedUrl()).toBe('/patients');
+  }));
+
+  it('opened elsewhere: a route asked for while the whole file is on its way waits for it', fakeAsync(() => {
+    setUp(false);
+    translate.use('fr');
+    const pending = backend.expectOne(WHOLE);
+    expect(loader.complete).toBeFalse();
+    let passed: boolean | undefined;
+    void (guard() as Promise<boolean>).then((value) => (passed = value));
+    flushMicrotasks();
+    expect(passed).toBeUndefined();
+    pending.flush({ NAV: { HOME: 'Accueil' } });
+    flushMicrotasks();
+    expect(passed).toBeTrue();
+    expect(loader.complete).toBeTrue();
+  }));
+
+  @Component({ standalone: true, template: '' })
+  class BlankPage {}
+
+  it('a refusal that lands after the reader went back to /login does not cover it', fakeAsync(() => {
+    setUp(true, [
+      provideRouter([
+        { path: 'login', component: BlankPage },
+        { path: 'dashboard', component: BlankPage, canActivate: [fullTranslationsGuard] },
+      ]),
+    ]);
+    const router = TestBed.inject(Router);
+    translate.use('fr');
+    backend.expectOne(BOOT).flush({ LOGIN: { TITLE: 'Connexion' } });
+
+    let dashboard: boolean | undefined;
+    void router.navigateByUrl('/dashboard').then((value) => (dashboard = value));
+    flushMicrotasks();
+    // While the whole file is awaited, the reader opens the sign-in page.
+    let login: boolean | undefined;
+    void router.navigateByUrl('/login').then((value) => (login = value));
+    flushMicrotasks();
+    expect(login).toBeTrue();
+    expect(router.url).toBe('/login');
+
+    for (let attempt = 1; attempt <= WHOLE_FILE_ATTEMPTS; attempt++) failWhole(attempt);
+    expect(dashboard).toBeFalse();
+    expect(loader.refusedUrl()).withContext('no retry screen over /login').toBeNull();
+    expect(router.url).toBe('/login');
+  }));
+
+  it('a refusal of the navigation still under way is published', fakeAsync(() => {
+    setUp(true, [
+      provideRouter([
+        { path: 'login', component: BlankPage },
+        { path: 'dashboard', component: BlankPage, canActivate: [fullTranslationsGuard] },
+      ]),
+    ]);
+    const router = TestBed.inject(Router);
+    translate.use('fr');
+    backend.expectOne(BOOT).flush({ LOGIN: { TITLE: 'Connexion' } });
+
+    let dashboard: boolean | undefined;
+    void router.navigateByUrl('/dashboard').then((value) => (dashboard = value));
+    flushMicrotasks();
+    for (let attempt = 1; attempt <= WHOLE_FILE_ATTEMPTS; attempt++) failWhole(attempt);
+    expect(dashboard).toBeFalse();
+    expect(loader.refusedUrl()).toBe('/dashboard');
   }));
 
   it('after the rest was asked for, another language is read whole', fakeAsync(() => {

@@ -76,6 +76,7 @@ import { refusalReason } from '../shared/refusal-reason';
 
 import { isFrontDeskOnly } from '../patients/patient-chart/chart-access';
 import { hospitalNow } from '../shared/hospital-clock';
+import { textMatches } from '../shared/person-search';
 @Component({
   selector: 'app-patient-tracker',
   standalone: true,

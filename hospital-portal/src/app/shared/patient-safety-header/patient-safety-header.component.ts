@@ -26,6 +26,7 @@ import { serverDateOrInstant } from '../date-utils';
 import { BloodGroupStatusComponent } from '../blood-group-status/blood-group-status.component';
 import { hasBloodGroupContent } from '../blood-group-status/blood-group-status';
 import { BloodRequestLinkComponent } from '../blood-request-link/blood-request-link.component';
+import { LocalDayService } from '../local-day.service';
 
 type LoadState = 'loading' | 'ready' | 'error' | 'hidden';
 
@@ -66,6 +67,7 @@ export class PatientSafetyHeaderComponent implements OnChanges, OnDestroy {
   readonly patientId = input<string | null | undefined>(null);
   readonly hospitalId = input<string | null | undefined>(null);
   /** Hide the name line where the host already shows the patient's name prominently. */
+  readonly nameLabel = input('');
   readonly showName = input<boolean>(true);
   /**
    * QA D3220: « Demander du sang » beside the blood group, on the cards where bleeding is watched (labour and
@@ -85,6 +87,8 @@ export class PatientSafetyHeaderComponent implements OnChanges, OnDestroy {
   );
   /** Under a year: months, which is what a child's dose is read against. */
   protected readonly age = computed(() => {
+    // A baby's age in months moves with the calendar, not only with the record (review of #1686).
+    this.localDay.today();
     const p = this.patient();
     if (!p) return null;
     if (p.ageYears != null && p.ageYears >= 1) {
@@ -106,6 +110,7 @@ export class PatientSafetyHeaderComponent implements OnChanges, OnDestroy {
   });
 
   private readonly storyboard = inject(StoryboardService);
+  private readonly localDay = inject(LocalDayService);
   private inFlight?: Subscription;
 
   ngOnChanges(): void {

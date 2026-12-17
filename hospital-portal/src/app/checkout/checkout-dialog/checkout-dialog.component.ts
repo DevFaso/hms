@@ -185,9 +185,7 @@ export class CheckoutDialogComponent {
         // which closed the dialog before anyone saw the summary.
         this.avs.set(summary);
         this.saving.set(false);
-        this.toast.success(
-          this.translate.instant('checkout.success') || 'Patient checked out successfully',
-        );
+        this.toast.success(this.translate.instant('checkout.success'));
         // QA D1004: the submit button that had focus is gone with the form.
         afterNextRender(() => this.avsHeading()?.nativeElement.focus(), {
           injector: this.injector,
@@ -196,10 +194,7 @@ export class CheckoutDialogComponent {
       error: (err: unknown) => {
         this.saving.set(false);
         // QA D1246: the server's refusal names the missing field; say it.
-        this.toast.error(
-          refusalReason(err) ??
-            (this.translate.instant('checkout.error') || 'Check-out failed. Please try again.'),
-        );
+        this.toast.error(refusalReason(err) ?? this.translate.instant('checkout.error'));
       },
     });
   }

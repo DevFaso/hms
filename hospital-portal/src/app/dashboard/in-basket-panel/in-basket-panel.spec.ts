@@ -13,7 +13,7 @@ import {
   InBasketSummary,
   InBasketItem,
 } from '../../services/in-basket.service';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { RoleContextService } from '../../core/role-context.service';
 import { Router, provideRouter } from '@angular/router';
 
@@ -276,6 +276,36 @@ describe('InBasketPanelComponent', () => {
     expect(toast.error).toHaveBeenCalledWith(reason);
   });
 
+  it('QA Low 2026-12-16: an acknowledgement that fails without a reason reads the translation, in French', () => {
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('fr', {
+      inBasket: { error: { acknowledge: 'Échec de l’accusé de réception' } },
+    });
+    translate.use('fr');
+    const toast = TestBed.inject(ToastService);
+    spyOn(toast, 'error');
+    inBasketSpy.acknowledge.and.returnValue(
+      throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'boom' } })),
+    );
+    fixture.detectChanges();
+
+    component.acknowledgeItem(component.items()[0]);
+    expect(toast.error).toHaveBeenCalledWith('Échec de l’accusé de réception');
+  });
+
+  it('QA Low 2026-12-16: a refused mark-as-read shows the server reason, not the generic text', () => {
+    const toast = TestBed.inject(ToastService);
+    spyOn(toast, 'error');
+    const reason = 'Cet élément de la boîte de réception ne concerne pas votre compte.';
+    inBasketSpy.markAsRead.and.returnValue(
+      throwError(() => new HttpErrorResponse({ status: 400, error: { message: reason } })),
+    );
+    fixture.detectChanges();
+
+    component.markRead(component.items()[0]);
+    expect(toast.error).toHaveBeenCalledWith(reason);
+  });
+
   it('should not acknowledge already-acknowledged item', () => {
     const ackItem = mockItem({ status: 'ACKNOWLEDGED' });
     inBasketSpy.getItems.and.returnValue(of(mockPage([ackItem])));
@@ -408,6 +438,7 @@ describe('InBasketPanelComponent', () => {
             referenceId: 'order-7',
           }),
           mockItem({ id: 'bb-1', referenceType: 'BLOOD_UNIT_TO_RECOVER', referenceId: 'unit-3' }),
+          mockItem({ id: 'bb-2', referenceType: 'BLOOD_STOCK_ALERT', referenceId: 'stock-1' }),
           mockItem({ id: 'lab-1' }),
         ]),
       ),
@@ -417,13 +448,17 @@ describe('InBasketPanelComponent', () => {
     fixture.detectChanges();
 
     const buttons = fixture.nativeElement.querySelectorAll('[data-testid="in-basket-open-work"]');
-    expect(buttons.length).toBe(2);
+    expect(buttons.length).toBe(3);
     (buttons[0] as HTMLButtonElement).click();
     expect(router.navigate).toHaveBeenCalledWith(['/imaging'], {
       queryParams: { order: 'order-7' },
     });
     (buttons[1] as HTMLButtonElement).click();
     expect(router.navigate).toHaveBeenCalledWith(['/transfusions'], undefined);
+    (buttons[2] as HTMLButtonElement).click();
+    expect(router.navigate).toHaveBeenCalledWith(['/transfusions'], {
+      queryParams: { tab: 'units' },
+    });
   });
 
   it('r100 (R100-1): an alert time reads in the hospital zone whatever the browser zone is', () => {

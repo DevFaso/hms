@@ -39,11 +39,14 @@ public class DischargeSummaryResponseDTO {
     private UUID hospitalId;
     private String hospitalName;
 
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     private UUID dischargingProviderId;
     private String dischargingProviderName;
 
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     private UUID assignmentId;
     
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     private UUID approvalRecordId;
 
     @JsonFormat(pattern = "yyyy-MM-dd")
@@ -72,11 +75,14 @@ public class DischargeSummaryResponseDTO {
     private List<FollowUpAppointmentDTO> followUpAppointments;
     private List<String> equipmentAndSupplies;
 
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     private String patientOrCaregiverSignature;
     
     @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     private LocalDateTime signatureDateTime;
 
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     private String providerSignature;
     
     @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
@@ -84,6 +90,7 @@ public class DischargeSummaryResponseDTO {
 
     private Boolean isFinalized;
     /** Review of #971 (D930): whether the signed-in user may update or delete this draft; the portal shows the buttons the server accepts. */
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     private Boolean editableByCaller;
     
     @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
@@ -97,5 +104,6 @@ public class DischargeSummaryResponseDTO {
     @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
     private LocalDateTime updatedAt;
 
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     private Long version;
 }

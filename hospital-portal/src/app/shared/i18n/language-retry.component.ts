@@ -7,23 +7,67 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { Router } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router } from '@angular/router';
+import { TranslateService } from '@ngx-translate/core';
+import { filter } from 'rxjs';
 
+import { DEFAULT_LANG, isSupportedLang, type SupportedLang } from './app-locale';
 import { BootFirstTranslateLoader } from './boot-first-translate-loader';
+
+type RetryLabel =
+  | 'LOADING_SHELL.LANGUAGE_FAILED_TITLE'
+  | 'LOADING_SHELL.LANGUAGE_FAILED_MESSAGE'
+  | 'LOADING_SHELL.LANGUAGE_RETRY'
+  | 'LOADING_SHELL.LANGUAGE_RETRYING';
+
+/**
+ * The screen's four strings, in the code: it is shown because a language file
+ * could not be downloaded, and when the boot file failed too there are no
+ * strings to translate with (the screen used to show its raw keys). Each value
+ * is the one in assets/i18n/<lang>.json under the same key; the spec holds the
+ * two in step.
+ */
+export const RETRY_LABELS: Record<SupportedLang, Record<RetryLabel, string>> = {
+  fr: {
+    'LOADING_SHELL.LANGUAGE_FAILED_TITLE': 'L’application n’a pas pu finir de se charger',
+    'LOADING_SHELL.LANGUAGE_FAILED_MESSAGE':
+      'Les textes de l’application n’ont pas pu être téléchargés. Vérifiez votre connexion, puis réessayez.',
+    'LOADING_SHELL.LANGUAGE_RETRY': 'Réessayer',
+    'LOADING_SHELL.LANGUAGE_RETRYING': 'Nouvel essai en cours…',
+  },
+  en: {
+    'LOADING_SHELL.LANGUAGE_FAILED_TITLE': 'The application could not finish loading',
+    'LOADING_SHELL.LANGUAGE_FAILED_MESSAGE':
+      'The application’s texts could not be downloaded. Check your connection, then try again.',
+    'LOADING_SHELL.LANGUAGE_RETRY': 'Try again',
+    'LOADING_SHELL.LANGUAGE_RETRYING': 'Trying again…',
+  },
+  es: {
+    'LOADING_SHELL.LANGUAGE_FAILED_TITLE': 'La aplicación no pudo terminar de cargarse',
+    'LOADING_SHELL.LANGUAGE_FAILED_MESSAGE':
+      'No se pudieron descargar los textos de la aplicación. Compruebe su conexión y vuelva a intentarlo.',
+    'LOADING_SHELL.LANGUAGE_RETRY': 'Reintentar',
+    'LOADING_SHELL.LANGUAGE_RETRYING': 'Reintentando…',
+  },
+};
+
+/** The reader's language when the screen has its strings; the portal's default language otherwise. */
+export function retryLang(lang: string | null | undefined): SupportedLang {
+  return isSupportedLang(lang) ? lang : DEFAULT_LANG;
+}
 
 /**
  * Shown in place of a route that was refused because the whole language file
  * could not be downloaded (fullTranslationsGuard): the route would have shown
  * raw keys (« SHELL.SIGN_OUT », « NAV.SEARCH_LABEL »). It covers the page, is
- * worded from the boot strings alone (LOADING_SHELL is a boot key:
- * scripts/build-i18n-boot.mjs) and offers to try again; once the file is
- * there, the reader is taken to the page that was asked for.
+ * worded from strings held in the code ({@link RETRY_LABELS}: it must read
+ * even when no language file at all arrived) and offers to try again; once the
+ * file is there, the reader is taken to the page that was asked for.
  */
 @Component({
   selector: 'app-language-retry',
   standalone: true,
-  imports: [TranslateModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (loader.refusedUrl() !== null) {
@@ -31,11 +75,12 @@ import { BootFirstTranslateLoader } from './boot-first-translate-loader';
         class="language-retry"
         role="alert"
         aria-labelledby="language-retry-title"
+        [attr.lang]="lang"
         data-testid="language-retry"
       >
         <strong class="brand">e-Keneya</strong>
-        <h1 id="language-retry-title">{{ 'LOADING_SHELL.LANGUAGE_FAILED_TITLE' | translate }}</h1>
-        <p>{{ 'LOADING_SHELL.LANGUAGE_FAILED_MESSAGE' | translate }}</p>
+        <h1 id="language-retry-title">{{ labels['LOADING_SHELL.LANGUAGE_FAILED_TITLE'] }}</h1>
+        <p>{{ labels['LOADING_SHELL.LANGUAGE_FAILED_MESSAGE'] }}</p>
         <button
           #retryButton
           type="button"
@@ -43,10 +88,7 @@ import { BootFirstTranslateLoader } from './boot-first-translate-loader';
           (click)="retry()"
           data-testid="language-retry-button"
         >
-          {{
-            (busy() ? 'LOADING_SHELL.LANGUAGE_RETRYING' : 'LOADING_SHELL.LANGUAGE_RETRY')
-              | translate
-          }}
+          {{ labels[busy() ? 'LOADING_SHELL.LANGUAGE_RETRYING' : 'LOADING_SHELL.LANGUAGE_RETRY'] }}
         </button>
       </section>
     }
@@ -107,8 +149,19 @@ export class LanguageRetryComponent {
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly retryButton = viewChild<ElementRef<HTMLButtonElement>>('retryButton');
   readonly busy = signal(false);
+  /** The language start-up asked for (set by its first `use`, even when its files failed). */
+  readonly lang = retryLang(inject(TranslateService).getCurrentLang());
+  readonly labels = RETRY_LABELS[this.lang];
 
   constructor() {
+    // A page that did open (the browser's Back to /login, a later link) is what the reader
+    // sees now: a retry screen from an earlier, refused navigation must not cover it.
+    this.router.events
+      .pipe(
+        filter((event) => event instanceof NavigationEnd),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => this.loader.refusedUrl.set(null));
     // The page behind is covered: it must not be reachable by keyboard or read out either.
     effect(() => {
       const covering = this.loader.refusedUrl() !== null;

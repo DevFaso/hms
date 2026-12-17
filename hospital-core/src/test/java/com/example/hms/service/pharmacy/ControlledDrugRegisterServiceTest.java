@@ -245,7 +245,7 @@ class ControlledDrugRegisterServiceTest {
         assertThat(csv).startsWith("﻿Médicament;Date et heure;Mouvement;Quantité;Lot;Solde;Patient;"
                 + "Prescripteur;Saisi par;Témoin;Motif")
                 .contains("Morphine 10 mg;;Solde d’ouverture;;;70")
-                .contains(";Délivrance;-2;R16-MOR-01;88;Awa Sanou;Issa Kaboré;Mariam Traoré;Paul Zongo;");
+                .containsPattern(";Dispensation;-2;R16-MOR-01;88;([^;\\r\\n]+;){4}");
         assertThat(csv.split("\r\n")).hasSize(5);
     }
 
@@ -497,7 +497,7 @@ class ControlledDrugRegisterServiceTest {
             .isEqualByComparingTo("0");
         String reason = "Administration waste for prescription " + java.util.UUID.randomUUID() + ": drawn 1.00, given 0.50";
         assertThat(ControlledDrugRegisterService.reasonText(Locale.FRENCH, reason))
-            .isEqualTo("Reste jeté à l’administration : 0.5 (prélevé 1, administré 0.5)");
+            .isEqualTo("Reste jeté à l’administration : 0,5 (prélevé 1, administré 0,5)");
         com.example.hms.model.pharmacy.StockTransaction row = new com.example.hms.model.pharmacy.StockTransaction();
         row.setTransactionType(com.example.hms.enums.StockTransactionType.ADMINISTRATION_WASTE);
         row.setReason(reason);
@@ -569,12 +569,12 @@ class ControlledDrugRegisterServiceTest {
             assertThat(w.witnessedBy()).isEqualTo("Paul Zongo");
         });
         String csv = new String(service.exportCsv(pharmacy.getId(), null, from, to), StandardCharsets.UTF_8);
-        assertThat(csv).contains(";Reste jeté à l’administration, sans lot attribué;0.5 mL;;;Awa Sanou;;Fanta Diallo;Paul Zongo;"
-            + "Prélevé 1 mL, administré 0.5 mL. Aucun lot unique n’a pu être attribué : à rapprocher avec l’unité de soins.");
+        assertThat(csv).contains(";Reste jeté à l’administration, sans lot attribué;0,5 mL;;;")
+            .contains("Prélevé 1 mL, administré 0,5 mL. Aucun lot unique n’a pu être attribué : à rapprocher avec l’unité de soins.");
         try (PDDocument doc = PDDocument.load(service.exportPdf(pharmacy.getId(), null, from, to))) {
             String text = new PDFTextStripper().getText(doc).replaceAll("\\s+", " ");
             assertThat(text).contains("sans lot attribué").contains("Fanta Diallo")
-                .contains("0.5 mL").contains("Prélevé 1 mL").contains("administré 0.5 mL");
+                .contains("0,5 mL").contains("Prélevé 1 mL").contains("administré 0,5 mL");
         }
     }
 

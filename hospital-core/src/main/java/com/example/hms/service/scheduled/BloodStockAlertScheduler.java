@@ -38,6 +38,7 @@ public class BloodStockAlertScheduler {
     private final InBasketService inbox;
     private final Clock clock;
     private final BloodStockAlertOccurrences occurrences;
+    private final org.springframework.transaction.support.TransactionOperations transactions;
 
     @Value("${hms.transfusion.stock.minimum-units:2}")
     private int minimum = 2;
@@ -50,18 +51,7 @@ public class BloodStockAlertScheduler {
         LocalDate today = LocalDate.now(clock);
         var levels = stock.findStockLevels(today, today.plusDays(warningDays));
         for (var group : levels) {
-            // D5701: a shortage that has ended is withdrawn for every reader before a later one files its own.
-            var recovered = occurrences.recover(group, minimum);
-            if (recovered != null) {
-                inbox.removeOpenItemsForReference(recovered, REFERENCE_TYPE);
-                continue;
-            }
-            var previous = occurrences.current(group);
-            var occurrence = occurrences.observe(group, minimum);
-            if (previous != null && occurrence != null && !previous.equals(occurrence)) {
-                // A new risk rotated the occurrence: the earlier alert is superseded, not left open for ever.
-                inbox.removeOpenItemsForReference(previous, REFERENCE_TYPE);
-            }
+            UUID occurrence = transactions.execute(status -> transition(group));
             if (occurrence == null) {
                 continue;
             }
@@ -74,6 +64,21 @@ public class BloodStockAlertScheduler {
                 }
             }
         }
+    }
+
+    /** A failed withdrawal must leave the old reference available for the next sweep. */
+    private UUID transition(BloodUnitRepository.StockLevel group) {
+        UUID recovered = occurrences.recover(group, minimum);
+        if (recovered != null) {
+            inbox.removeOpenItemsForReference(recovered, REFERENCE_TYPE);
+            return null;
+        }
+        UUID previous = occurrences.current(group);
+        UUID current = occurrences.observe(group, minimum);
+        if (previous != null && current != null && !previous.equals(current)) {
+            inbox.removeOpenItemsForReference(previous, REFERENCE_TYPE);
+        }
+        return current;
     }
 
     private CreateInBasketItemRequest item(UUID occurrence, BloodUnitRepository.StockLevel group, UUID recipient) {

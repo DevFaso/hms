@@ -57,8 +57,25 @@ public class EpisodeInvoice {
      */
     public void lockEpisode(Encounter visit) {
         if (visit != null && visit.getId() != null) {
+            // Owner decision 2026-12-12 (one consultation fee per episode): the admission the visit belongs to (its
+            // stay) or led to (V690) is locked first, so every charge of the admission's episode runs one at a time,
+            // whether or not it reaches the consultation decision. Admission before visit: the order a discharge
+            // writes them in, so the two never wait on each other.
+            java.util.UUID episodeId = visit.getAdmissionId() != null ? visit.getAdmissionId()
+                : visit.getLedToAdmissionId();
+            if (episodeId != null && admissionRepository != null) {
+                admissionRepository.lockById(episodeId);
+            }
             encounterRepository.lockById(visit.getId());
         }
+    }
+
+    /** The episode lock's admission row; setter-injected, null in a hand-built unit test. */
+    private com.example.hms.repository.AdmissionRepository admissionRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setAdmissionRepository(com.example.hms.repository.AdmissionRepository admissionRepository) {
+        this.admissionRepository = admissionRepository;
     }
 
     @jakarta.persistence.PersistenceContext

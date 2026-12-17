@@ -2232,6 +2232,8 @@
       "ENCOUNTER_CANCELLED_WITH_ADMISSION": "Consultation clôturée : l’hospitalisation {{admission}} a été annulée (était {{previous}})",
       "ENCOUNTER_DISCHARGE_COMPLETED": "Consultation clôturée à la sortie de l’hospitalisation {{admission}} (était {{previous}})",
       "ENCOUNTER_ADMISSION_COMPLETED": "Consultation clôturée à l’hospitalisation {{admission}} (était {{previous}})",
+      "RECORDED_CONSULTATION_REPEAT": "Consultation enregistrée facturée sur l’hospitalisation {{admission}} alors qu’une consultation a déjà été facturée sur le passage {{visit}} du même épisode.",
+      "CONSULTATION_BILLING_PENDING": "Consultation non ajoutée à l’hospitalisation {{admission}} car la facturation du passage {{visit}} est en attente.",
       "CONSULTATION_FEE_NOT_REPEATED": "Consultation non refacturée sur l’hospitalisation {{admission}} : déjà facturée sur le passage {{visit}}",
       "CHECKED_IN": "Arrivée du patient enregistrée pour le rendez-vous {{appointment}} ; consultation {{encounter}} ouverte au statut arrivé. {{identity}} {{insurance}}",
       "REFERRAL_TRANSITION": "Orientation – {{step}} : {{from}} → {{to}}",
@@ -5692,7 +5694,6 @@
     "VERIFYING": "Vérification…"
   },
   "LOGIN": {
-    "REMEMBER_SHORT": "Mémoriser",
     "BRAND_HEADLINE": "La gestion simple des établissements de santé",
     "BRAND_LEAD": "Hôpitaux, cliniques, centres de santé, pharmacies et laboratoires : un seul outil pour l’accueil, les soins, la pharmacie, le laboratoire et la facturation.",
     "BRAND_B1_TITLE": "Dossier patient complet",
@@ -5712,6 +5713,7 @@
     "COPYRIGHT_COMPANY": "© {{year}} e-Keneya — BITNEST TECH SARL",
     "LANGUAGE_NAV": "Langue",
     "IDENTIFIER": "Nom d’utilisateur, e-mail ou téléphone",
+    "IDENTIFIER_PLACEHOLDER": "Identifiant, e-mail ou téléphone",
     "BOOTSTRAP_SUBTITLE": "Créez votre compte super-administrateur pour commencer",
     "BOOTSTRAP_TITLE": "Configuration initiale",
     "CONFIRM_PASSWORD": "Confirmer le mot de passe",
@@ -5736,7 +5738,7 @@
     "LAST_NAME_PLACEHOLDER": "Nom",
     "USERNAME_CHOOSE_PLACEHOLDER": "Choisissez un nom d’utilisateur",
     "PASSWORD_MIN_PLACEHOLDER": "8 caractères minimum",
-    "PHONE_PLACEHOLDER": "ex. 70202020 ou +226 70 20 20 20",
+    "PHONE_PLACEHOLDER": "ex. +226 70 20 20 20",
     "CONFIRM_PASSWORD_PLACEHOLDER": "Ressaisir le mot de passe",
     "USERNAME_PLACEHOLDER": "Saisissez votre nom d’utilisateur",
     "PASSWORD_PLACEHOLDER": "Saisissez votre mot de passe",
@@ -9737,6 +9739,8 @@
     "REFILLS_ALLOWED_INVALID": "Le nombre de renouvellements est un nombre entier, de 0 à {{max}}.",
     "PRINT_ORDONNANCE": "Imprimer l’ordonnance",
     "ORDONNANCE_FAILED": "L’ordonnance n’a pas pu être imprimée. Réessayez.",
+    "SMS_UNAVAILABLE": "Envoi par SMS indisponible pour cette ordonnance. Utilisez une copie papier.",
+    "SMS_RECALL_CONFIRM": "Bloquer définitivement les nouvelles offres par SMS aux pharmacies partenaires pour cette ordonnance et retirer les offres en cours ? Le patient pourra toujours recevoir une notification de délivrance.",
     "SMS_SENSITIVE": "Sensible : ne jamais envoyer à une pharmacie par SMS",
     "CREATED_DATE": "Date de création"
   },
@@ -15238,6 +15242,9 @@
     "PLATELET_O_TO_B": "Confirmation attendue",
     "PLATELET_O_TO_B_DETAIL": "Plaquettes de groupe O pour un receveur de groupe B. Autorisé par le protocole de cet établissement — cette transfusion n’est ni bloquée ni remise en cause. Le protocole exclut les plaquettes O pour les receveurs A et AB mais pas pour les receveurs B ; le caractère intentionnel de cette différence n’a pas encore été confirmé avec l’hématologie. À soulever lors de la prochaine revue.",
     "CANCEL_REQUEST_CONFIRM": "Annuler la demande",
+    "TESTED_GROUP": "Groupe déterminé au laboratoire",
+    "ON_HAND": "Unités disponibles",
+    "EXPIRING_SOON": "Péremption proche",
     "DECLARED_LABEL": "Groupe au dossier",
     "DECLARED_VALUE": "{{group}} (déclaré, non vérifié)",
     "DECLARED_GROUP": "Dossier : {{group}} (non vérifié)",
@@ -16684,6 +16691,7 @@
     "SKIPPED_REASONS": "Motifs des notifications non envoyées",
     "SHOW_SKIPPED": "Afficher les notifications non envoyées",
     "VERIFY_CONTACT": "Vérifier les coordonnées du patient",
+    "VERIFY_CONTACT_HANDOFF": "La vérification des coordonnées se fait depuis le dossier du patient, par l’accueil ou l’administration de l’hôpital.",
     "TITLE": "Notifications aux patients",
     "SUBTITLE": "SMS et e-mails envoyés à vos patients : rendez-vous, résultats, pharmacie et factures. Un envoi en échec peut être relancé. « Non envoyé » avec le motif « Le patient a désactivé ce canal » est un choix du patient.",
     "FILTER_STATUS": "Statut",
@@ -17864,6 +17872,7 @@
     "RESENT": "Activation renvoyée. Vérifiez ci-dessous si le SMS a bien été reçu.",
     "RESENT_NOWHERE": "L’activation n’a pas pu être envoyée : affichez le code et remettez-le en main propre.",
     "RESEND_FAILED": "L’activation n’a pas pu être renvoyée.",
+    "RESEND_WAIT": "Vous pourrez renvoyer l’activation dans {{time}}.",
     "SMS": {
       "LAST": "Dernier SMS d’activation ({{to}}) : {{state}}",
       "STATE": {

@@ -47,6 +47,7 @@ import { refusalReason } from '../shared/refusal-reason';
 import { refuseFields } from '../shared/forms/invalid-fields';
 import { ReasonDialogComponent } from '../shared/reason-dialog/reason-dialog.component';
 import { isFrontDeskOnly } from '../patients/patient-chart/chart-access';
+import { textMatches } from '../shared/person-search';
 type ActiveFilter = 'all' | 'active' | 'inactive';
 
 /** QA D1430: the reason box of the edit form. */

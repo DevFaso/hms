@@ -78,7 +78,7 @@ public class ControlledAdministrationWitness {
         }
         User witness = userRepository.findById(witnessUserId)
             .orElseThrow(() -> new com.example.hms.exception.FieldBusinessException(FIELD_WITNESS_USER_ID, "nurse.mar.witness.invalid"));
-        if (!confirmation.isConfirmedForAdministration(witnessUserId, administeringUserId, hospitalId)) {
+        if (!confirmation.consumeAdministration(witnessUserId, administeringUserId, hospitalId)) {
             throw new com.example.hms.exception.FieldBusinessException(FIELD_WITNESS_USER_ID, "nurse.mar.witness.notConfirmed");
         }
         return witness;

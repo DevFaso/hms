@@ -207,7 +207,13 @@ class PatientReachableStaffFieldGuardTest {
         PrescriptionResponseDTO.class, Set.of("notes", "withdrawalReason", "signatureValue"),
         com.example.hms.payload.dto.PatientConsentResponseDTO.class, Set.of("notes"),
         // The claim's own free text is the open billing question (BILLING_OPEN); the view withholds only the D5041 trail.
-        com.example.hms.payload.dto.pharmacy.PharmacyClaimResponseDTO.class, Set.of("rejectionReason", "notes"));
+        com.example.hms.payload.dto.pharmacy.PharmacyClaimResponseDTO.class, Set.of("rejectionReason", "notes"),
+        // 2026-12-16 Lows: these views take off the recorder's ids only; the notes are the patient's own
+        // history and measurements (REGISTRY: "the patient's own history" / "the patient's own measurements").
+        com.example.hms.payload.dto.PatientVitalSignResponseDTO.class, Set.of("notes"),
+        com.example.hms.payload.dto.medicalhistory.FamilyHistoryResponseDTO.class, Set.of("notes"),
+        com.example.hms.payload.dto.medicalhistory.SocialHistoryResponseDTO.class, Set.of("tobaccoNotes",
+            "alcoholNotes", "substanceNotes", "sexualHealthNotes", "additionalNotes"));
 
     @Test
     @DisplayName("every patient-reachable type with a staff-only field is projected for the patient or theirs by design")
@@ -367,6 +373,94 @@ class PatientReachableStaffFieldGuardTest {
         assertThat(summary.getEncounterType()).isNotNull();
         assertThat(summary.getIsFinalized()).isNotNull();
         assertThat(summary.isPendingSignature()).isTrue();
+    }
+
+    /**
+     * QA 2026-12-16 Lows: the views whose withheld fields still go out as {@code "field": null}, each with why.
+     * Their staff-only values are withheld (the test above); the key is left for a follow-up, since their
+     * DTOs are the staff reads' too. A view fixed comes off this list (the test fails while it is listed).
+     */
+    private static final Map<String, String> NULL_KEYS_PENDING = Map.ofEntries(
+        Map.entry("imagingOrder", "follow-up (2026-12-16 Lows hunt): the staff DTO has no NON_NULL on its withheld fields"),
+        Map.entry("imagingReport", "follow-up (2026-12-16 Lows hunt): the staff DTO has no NON_NULL on its withheld fields"),
+        Map.entry("procedureOrder", "follow-up (2026-12-16 Lows hunt): the staff DTO has no NON_NULL on its withheld fields"),
+        Map.entry("ultrasoundOrder", "follow-up (2026-12-16 Lows hunt): the staff DTO has no NON_NULL on its withheld fields"),
+        Map.entry("ultrasoundReport", "follow-up (2026-12-16 Lows hunt): the staff DTO has no NON_NULL on its withheld fields"),
+        Map.entry("referral", "follow-up (2026-12-16 Lows hunt): the staff DTO has no NON_NULL on its withheld fields"),
+        Map.entry("consultation", "follow-up (2026-12-16 Lows hunt): the staff DTO has no NON_NULL on its withheld fields"),
+        Map.entry("consent", "follow-up (2026-12-16 Lows hunt): the embedded chart has no NON_NULL on its withheld fields"));
+
+    @Test
+    @DisplayName("QA 2026-12-16 Lows: a patient view leaves the keys it withholds out of the JSON, as the visits read does")
+    void everyPatientViewOmitsTheKeysItWithholds() throws Exception {
+        com.fasterxml.jackson.databind.ObjectMapper json = new com.fasterxml.jackson.databind.ObjectMapper()
+            .findAndRegisterModules();
+        List<String> nullKeys = new ArrayList<>();
+        List<String> stalePins = new ArrayList<>();
+        for (Method view : Arrays.stream(PatientSafeView.class.getDeclaredMethods())
+                .filter(m -> Modifier.isPublic(m.getModifiers()) && Modifier.isStatic(m.getModifiers())).toList()) {
+            Object staff = filled(view.getParameterTypes()[0], 0);
+            // Read before the view runs: some views clear the staff fields in place.
+            com.fasterxml.jackson.databind.JsonNode before = json.valueToTree(staff);
+            com.fasterxml.jackson.databind.JsonNode after = json.valueToTree(view.invoke(null, staff));
+            List<String> found = new ArrayList<>();
+            withheldButKeyed(before, after, view.getName(), found);
+            if (NULL_KEYS_PENDING.containsKey(view.getName())) {
+                if (found.isEmpty()) {
+                    stalePins.add(view.getName());
+                }
+            } else {
+                nullKeys.addAll(found);
+            }
+        }
+        assertThat(nullKeys).as("a withheld field sent as \"key\": null: mark it @JsonInclude(NON_NULL) on the DTO"
+            + " (EncounterResponseDTO, DischargeSummaryResponseDTO)").isEmpty();
+        assertThat(stalePins).as("a view that now omits its withheld keys comes off NULL_KEYS_PENDING").isEmpty();
+    }
+
+    @Test
+    @DisplayName("QA 2026-12-16 Lows: the patient's after-visit summary has no provider signature or approval key")
+    void theAfterVisitSummaryJsonHasNoWithheldKey() throws Exception {
+        var summary = PatientSafeView.dischargeSummary((com.example.hms.payload.dto.discharge.DischargeSummaryResponseDTO)
+            filled(com.example.hms.payload.dto.discharge.DischargeSummaryResponseDTO.class, 0));
+        com.fasterxml.jackson.databind.JsonNode row = new com.fasterxml.jackson.databind.ObjectMapper()
+            .findAndRegisterModules().valueToTree(summary);
+        for (String withheld : List.of("providerSignature", "approvalRecordId", "dischargingProviderId", "assignmentId",
+                "patientOrCaregiverSignature", "signatureDateTime", "editableByCaller", "version")) {
+            assertThat(row.has(withheld)).as(withheld).isFalse();
+        }
+        assertThat(row.get("medicationReconciliation").get(0).has("prescriberNotes")).isFalse();
+        assertThat(row.get("pendingTestResults").get(0).has("orderingProvider")).isFalse();
+        assertThat(row.get("followUpAppointments").get(0).has("appointmentId")).isFalse();
+        assertThat(row.get("providerSignatureDateTime").isNull()).isFalse();
+        assertThat(row.get("dischargingProviderName").asText()).isNotBlank();
+        // A field the patient reads keeps its key when it is empty, as before.
+        summary.setWoundCareInstructions(null);
+        assertThat(new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules().valueToTree(summary)
+            .has("woundCareInstructions")).isTrue();
+    }
+
+    /** The keys that are {@code null} in the patient's JSON but had a value in the staff JSON, by path. */
+    private static void withheldButKeyed(com.fasterxml.jackson.databind.JsonNode before,
+                                         com.fasterxml.jackson.databind.JsonNode after, String path, List<String> out) {
+        if (after == null || before == null) {
+            return;
+        }
+        if (after.isObject()) {
+            after.fieldNames().forEachRemaining(name -> {
+                com.fasterxml.jackson.databind.JsonNode was = before.get(name);
+                com.fasterxml.jackson.databind.JsonNode is = after.get(name);
+                if (is.isNull() && was != null && !was.isNull()) {
+                    out.add(path + "." + name);
+                } else {
+                    withheldButKeyed(was, is, path + "." + name, out);
+                }
+            });
+        } else if (after.isArray() && before.isArray()) {
+            for (int i = 0; i < Math.min(after.size(), before.size()); i++) {
+                withheldButKeyed(before.get(i), after.get(i), path + "[" + i + "]", out);
+            }
+        }
     }
 
     @Test

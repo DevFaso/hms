@@ -318,6 +318,7 @@
                 id="dispWitness"
                 data-server-field="witnessedBy"
                 [(ngModel)]="form.witnessedBy"
+                (ngModelChange)="changeWitness($event)"
                 name="dispWitness"
                 required
               >
@@ -333,8 +334,8 @@
                 fieldId="dispWitnessSecret"
                 [witnessId]="form.witnessedBy"
                 [candidates]="witnessCandidates()"
-                (confirmed)="confirmedWitnessId.set($event.witnessedBy)"
-                (expired)="confirmedWitnessId.set(null)"
+                (confirmed)="confirmWitness($event)"
+                (expired)="confirmWitness(null)"
               />
               @if (witnessCandidates().length === 0) {
                 <small class="field-hint">{{ 'PHARMACY.NO_WITNESS_HINT' | translate }}</small>
@@ -1047,7 +1048,7 @@
                     [dateOfBirth]="rx.patient?.dateOfBirth"
                   />
                 </td>
-                <td>
+                <td class="medication-cell">
                   {{ rx.medicationName | medicationLabel }}
                   @if (rx.heldForReview) {
                     <span class="review-hold-flag" data-testid="queue-review-hold">{{
