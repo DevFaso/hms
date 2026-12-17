@@ -694,7 +694,9 @@ export async function auditLeftEdges(page: Page): Promise<LayoutOffender[]> {
         // box: a wrapper spanning two rows with its button on the second shares nothing with
         // the first.
         return Array.from(parent.children).some((sib) => {
-          if (sib === node || !visible(sib)) return false;
+          // #1713 review: a wrapper with no box of its own (display: contents) still holds a
+          // visible button; visibility is tested on the action, not on the wrapper.
+          if (sib === node) return false;
           const actions = [
             ...(sib.matches(action) ? [sib] : []),
             ...Array.from(sib.querySelectorAll(action)),
