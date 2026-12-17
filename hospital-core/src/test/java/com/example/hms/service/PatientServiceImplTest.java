@@ -2310,7 +2310,7 @@ class PatientServiceImplTest {
         assertThat(patientService.findRegistrationMatches(null, "+22670707070", hospitalId)).isEmpty();
         assertThat(patientService.findRegistrationMatches(null, "+22670707070", "Jane", null, null, hospitalId))
             .isEmpty();
-        verify(throttle, never()).recordLinkRefusal(any(), any());
+        verify(throttle, never()).recordMatchCheck(any());
     }
 
     @Test
@@ -2322,14 +2322,14 @@ class PatientServiceImplTest {
             LocalDate.of(1990, 1, 1), hospitalId)).isEmpty();
         assertThat(patientService.findRegistrationMatches(null, "+22670707070", "Jane", "Doe",
             LocalDate.of(1991, 1, 1), hospitalId)).isEmpty();
-        verify(throttle, org.mockito.Mockito.times(2)).recordLinkRefusal(any(), eq(hospitalId));
+        verify(throttle, org.mockito.Mockito.times(2)).recordMatchCheck(any());
 
         assertThat(patientService.findRegistrationMatches(null, "+22670707070", "JANE", "doe",
             LocalDate.of(1990, 1, 1), hospitalId)).singleElement().satisfies(m -> {
                 assertThat(m.getPatientId()).isEqualTo(patientId);
                 assertThat(m.getSameIdentity()).isTrue();
             });
-        verify(throttle, org.mockito.Mockito.times(2)).recordLinkRefusal(any(), any());
+        verify(throttle, org.mockito.Mockito.times(2)).recordMatchCheck(any());
     }
 
     @Test
@@ -2340,10 +2340,56 @@ class PatientServiceImplTest {
         assertThat(patientService.findRegistrationMatches(null, "+22670707070", "Jane", "Doe",
             LocalDate.of(1990, 1, 1), hospitalId)).isEmpty();
 
-        when(throttle.blocked(any())).thenReturn(true);
+        when(throttle.matchChecksUsedUp(any())).thenReturn(true);
         assertThat(patientService.findRegistrationMatches(null, "+22670707070", "Jane", "Doe",
             LocalDate.of(1990, 1, 1), hospitalId)).isEmpty();
-        verify(throttle, org.mockito.Mockito.times(1)).recordLinkRefusal(any(), any());
+        verify(throttle, org.mockito.Mockito.times(1)).recordMatchCheck(any());
+        verify(throttle).auditMatchLimited(any(), eq(hospitalId));
+    }
+
+    @Test
+    void aCompleteIdentityThatNobodyHolds_countsAsMuchAsOneThatDoesNotMatch() {
+        var boundary = org.mockito.Mockito.mock(com.example.hms.service.support.PatientOrganisationBoundary.class);
+        var throttle = org.mockito.Mockito.mock(com.example.hms.service.support.DeskAccountLookupThrottle.class);
+        patientService.setOrganisationBoundary(boundary);
+        patientService.setLookupThrottle(throttle);
+        when(patientRepository.findAllByPhoneSubscriber(eq("%70990011"), any())).thenReturn(List.of());
+
+        assertThat(patientService.findRegistrationMatches(null, "+22670990011", "Jane", "Doe",
+            LocalDate.of(1990, 1, 1), hospitalId)).isEmpty();
+        verify(throttle).recordMatchCheck(any());
+    }
+
+    @Test
+    void anotherOrganisationsRecord_isFoundByItsNationalId_withTheNamesAndBirthDate() {
+        var previousRing = com.example.hms.security.BlindIndexKeyHolder.getRing();
+        com.example.hms.security.BlindIndexKeyHolder.setRingForTesting(
+            com.example.hms.security.index.IndexTestKeys.single());
+        try {
+            var optOuts = org.mockito.Mockito.mock(com.example.hms.repository.PatientRecordSharingOptOutRepository.class);
+            var boundary = org.mockito.Mockito.mock(com.example.hms.service.support.PatientOrganisationBoundary.class);
+            var throttle = org.mockito.Mockito.mock(com.example.hms.service.support.DeskAccountLookupThrottle.class);
+            patientService.setOrganisationBoundary(boundary);
+            patientService.setLookupThrottle(throttle);
+            patientService.setSharingOptOuts(optOuts);
+            when(boundary.foreignAmong(any(), eq(hospitalId))).thenReturn(java.util.Set.of(patientId));
+            patient.setPhoneNumberPrimary("+22670707070");
+            patient.setNationalUniqueId("000123456789");
+            when(patientRepository.findAllByNationalUniqueIdHash(any())).thenReturn(List.of(patient));
+
+            // No phone, no e-mail: the national ID, the names and the birth date find the record.
+            assertThat(patientService.findRegistrationMatches(null, null, "Jane", "Doe", LocalDate.of(1990, 1, 1),
+                "0001 2345 6789", hospitalId)).singleElement().satisfies(m -> {
+                    assertThat(m.getPatientId()).isEqualTo(patientId);
+                    assertThat(m.getSameIdentity()).isTrue();
+                });
+            // The same national ID under other names proposes nothing.
+            assertThat(patientService.findRegistrationMatches(null, null, "Jane", "Smith", LocalDate.of(1990, 1, 1),
+                "000123456789", hospitalId)).isEmpty();
+            verify(throttle, never()).auditMatchLimited(any(), any());
+        } finally {
+            com.example.hms.security.BlindIndexKeyHolder.setRingForTesting(previousRing);
+        }
     }
 
     @Test

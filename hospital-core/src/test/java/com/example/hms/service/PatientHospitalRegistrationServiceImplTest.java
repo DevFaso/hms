@@ -7,6 +7,7 @@ import com.example.hms.exception.PatientAlreadyRegisteredException;
 import com.example.hms.exception.ResourceNotFoundException;
 import com.example.hms.mapper.PatientHospitalRegistrationMapper;
 import com.example.hms.model.Hospital;
+import com.example.hms.model.Organization;
 import com.example.hms.model.Patient;
 import com.example.hms.model.PatientHospitalRegistration;
 import com.example.hms.payload.dto.PatientHospitalRegistrationRequestDTO;
@@ -727,6 +728,88 @@ class PatientHospitalRegistrationServiceImplTest {
             .containsEntry("matchedOn", "PHONE");
         // The audit names what matched, never the values typed.
         assertThat(withoutRandomIds(details.toString())).doesNotContain("1234").doesNotContain("Awa");
+    }
+
+    // ── the record's home (PatientHome): hospital, else organisation stamp, else earliest registration ───────
+
+    private Organization organisationOfTheLinkingHospital() {
+        Organization organisation = new Organization();
+        organisation.setId(UUID.randomUUID());
+        hospital.setOrganization(organisation);
+        return organisation;
+    }
+
+    @Test
+    void aLinkKeepsTheHomeHospitalOfTheRecord() {
+        anotherOrganisationsPatient();
+        organisationOfTheLinkingHospital();
+        UUID home = UUID.randomUUID();
+        UUID homeOrganisation = UUID.randomUUID();
+        patient.setHospitalId(home);
+        patient.setOrganizationId(homeOrganisation);
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+        PatientHospitalRegistrationRequestDTO dto = identity().build();
+        linkGoesThrough(dto);
+
+        service.registerPatient(dto);
+
+        assertThat(patient.getHospitalId()).isEqualTo(home);
+        assertThat(patient.getOrganizationId()).isEqualTo(homeOrganisation);
+        verify(patientRepository, never()).save(patient);
+    }
+
+    @Test
+    void aLinkKeepsTheOrganisationStampOfARecordWithoutAHomeHospital() {
+        anotherOrganisationsPatient();
+        organisationOfTheLinkingHospital();
+        UUID stamped = UUID.randomUUID();
+        patient.setHospitalId(null);
+        patient.setOrganizationId(stamped);
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+        PatientHospitalRegistrationRequestDTO dto = identity().build();
+        linkGoesThrough(dto);
+
+        service.registerPatient(dto);
+
+        assertThat(patient.getHospitalId()).isNull();
+        assertThat(patient.getOrganizationId()).isEqualTo(stamped);
+        verify(patientRepository, never()).save(patient);
+    }
+
+    @Test
+    void aLinkKeepsTheHomeOfAnEarlierRegistration() {
+        anotherOrganisationsPatient();
+        organisationOfTheLinkingHospital();
+        patient.setHospitalId(null);
+        patient.setOrganizationId(null);
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+        when(registrationRepository.existsByPatientId(patientId)).thenReturn(true);
+        PatientHospitalRegistrationRequestDTO dto = identity().build();
+        linkGoesThrough(dto);
+
+        service.registerPatient(dto);
+
+        assertThat(patient.getHospitalId()).isNull();
+        assertThat(patient.getOrganizationId()).isNull();
+        verify(patientRepository, never()).save(patient);
+    }
+
+    @Test
+    void aRecordWithNoHomeAtAllTakesTheLinkingHospital() {
+        anotherOrganisationsPatient();
+        Organization organisation = organisationOfTheLinkingHospital();
+        patient.setHospitalId(null);
+        patient.setOrganizationId(null);
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+        when(registrationRepository.existsByPatientId(patientId)).thenReturn(false);
+        PatientHospitalRegistrationRequestDTO dto = identity().build();
+        linkGoesThrough(dto);
+
+        service.registerPatient(dto);
+
+        assertThat(patient.getHospitalId()).isEqualTo(hospitalId);
+        assertThat(patient.getOrganizationId()).isEqualTo(organisation.getId());
+        verify(patientRepository).save(patient);
     }
 
     @Test

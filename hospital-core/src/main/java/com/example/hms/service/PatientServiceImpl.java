@@ -1273,6 +1273,8 @@ public class PatientServiceImpl implements PatientService {
     }
 
     private void ensurePatientRegistration(Patient patient, Hospital hospital) {
+        // Read before a registration is opened here: a home resolves from an earlier one (PatientHome).
+        boolean hadRegistration = registrationRepository.existsByPatientId(patient.getId());
         PatientHospitalRegistration registration = registrationRepository
             .findByPatientIdAndHospitalIdAndActiveTrue(patient.getId(), hospital.getId())
             .orElseGet(() -> {
@@ -1293,10 +1295,10 @@ public class PatientServiceImpl implements PatientService {
             hospital.getPatientRegistrations().add(registration);
         }
 
-        if (patient.getHospitalId() == null) {
-            patient.setHospitalId(hospital.getId());
-        }
-        if (patient.getOrganizationId() == null && hospital.getOrganization() != null) {
+        if (!com.example.hms.service.support.PatientHome.claimIfNone(patient, hospital, hadRegistration)
+            && hospital.getId() != null && hospital.getId().equals(patient.getHospitalId())
+            && patient.getOrganizationId() == null && hospital.getOrganization() != null) {
+            // The record's own home hospital stamps its organisation, as before; another hospital never does.
             patient.setOrganizationId(hospital.getOrganization().getId());
         }
     }
@@ -1445,35 +1447,68 @@ public class PatientServiceImpl implements PatientService {
                     return match;
                 }));
         }
+        // With the names and date of birth, the national ID typed names its holder wherever they are registered;
+        // proposed only when it is the same person (and, for another organisation, on the rule below).
+        nationalUniqueIdHolders(nationalUniqueId).stream()
+            .filter(p -> PatientMatchKeys.sameIdentity(p, firstName, lastName, dateOfBirth))
+            .forEach(p -> {
+                matched.putIfAbsent(p.getId(), p);
+                matches.computeIfAbsent(p.getId(), id -> {
+                    RegistrationMatchDTO match = toRegistrationMatch(p, hospitalId, "IDENTITY");
+                    match.setSameIdentity(true);
+                    return match;
+                });
+            });
         return otherOrganisationsOnlyOnTheirIdentity(matches, matched, firstName, lastName, dateOfBirth,
             normPhone, nationalUniqueId, hospitalId);
+    }
+
+    /** The records holding the national ID typed, by its keyed hash (unscoped: the caller decides what it shows). */
+    private List<Patient> nationalUniqueIdHolders(String typed) {
+        if (typed == null || typed.isBlank()) {
+            return List.of();
+        }
+        String canonical;
+        List<String> hashes;
+        try {
+            canonical = com.example.hms.security.PatientNationalUniqueId.normalize(typed);
+            hashes = com.example.hms.security.PatientNationalUniqueId.candidates(canonical);
+        } catch (FieldBusinessException notAnIdentifierOrNoIndex) {
+            return List.of();
+        }
+        Map<UUID, Patient> holders = new LinkedHashMap<>();
+        for (String hash : hashes) {
+            patientRepository.findAllByNationalUniqueIdHash(hash).stream()
+                .filter(p -> com.example.hms.security.PatientNationalUniqueId.matches(canonical, p.getNationalUniqueId()))
+                .forEach(p -> holders.putIfAbsent(p.getId(), p));
+        }
+        return List.copyOf(holders.values());
     }
 
     /**
      * A record whose home is another organisation than the registering hospital's is proposed only on the identity
      * a link would need ({@link com.example.hms.service.support.CrossOrganisationIdentity}: the names and date of
      * birth, and a phone or national ID, every one typed matching it) and while the patient shares their record
-     * across hospitals. Otherwise it is left out, so the answer is the one for no match at all. A complete identity
-     * that matches none of them counts against the desk's refusal budget, and a desk past that budget is proposed
-     * none of them.
+     * across hospitals. Otherwise it is left out, so the answer is the one for no match at all.
+     *
+     * <p>Every check asked with a complete identity that proposes no such record counts once against the desk's
+     * duplicate-check budget, whether or not anyone holds what was typed; past that budget no such record is
+     * proposed, and the answer is again the one for no match. A form still being filled in is not counted.</p>
      */
     private List<RegistrationMatchDTO> otherOrganisationsOnlyOnTheirIdentity(
             Map<UUID, RegistrationMatchDTO> matches, Map<UUID, Patient> matched, String firstName, String lastName,
             java.time.LocalDate dateOfBirth, String phone, String nationalUniqueId, UUID hospitalId) {
-        if (organisationBoundary == null || hospitalId == null || matches.isEmpty()) {
-            return List.copyOf(matches.values());
-        }
-        Set<UUID> foreign = organisationBoundary.foreignAmong(matches.keySet(), hospitalId);
-        if (foreign.isEmpty()) {
+        if (organisationBoundary == null || hospitalId == null) {
             return List.copyOf(matches.values());
         }
         boolean identityComplete = PatientMatchKeys.foldName(firstName) != null
             && PatientMatchKeys.foldName(lastName) != null && dateOfBirth != null
             && ((phone != null && !phone.isBlank()) || (nationalUniqueId != null && !nationalUniqueId.isBlank()));
         UUID deskUserId = currentPrincipalUserId();
-        boolean blocked = lookupThrottle != null && lookupThrottle.blocked(deskUserId);
-        String callingCode = callingCodeAt(hospitalId);
-        boolean refused = false;
+        boolean usedUp = identityComplete && lookupThrottle != null && lookupThrottle.matchChecksUsedUp(deskUserId);
+        Set<UUID> foreign = matches.isEmpty() ? Set.of() : organisationBoundary.foreignAmong(matches.keySet(), hospitalId);
+        String callingCode = foreign.isEmpty() ? null : callingCodeAt(hospitalId);
+        boolean proposedForeign = false;
         List<RegistrationMatchDTO> kept = new ArrayList<>();
         for (Map.Entry<UUID, RegistrationMatchDTO> entry : matches.entrySet()) {
             if (!foreign.contains(entry.getKey())) {
@@ -1481,20 +1516,22 @@ public class PatientServiceImpl implements PatientService {
                 continue;
             }
             Patient patient = matched.get(entry.getKey());
-            boolean shown = identityComplete && !blocked && patient != null
+            boolean shown = identityComplete && !usedUp && patient != null
                 && !com.example.hms.service.support.CrossOrganisationIdentity.matchedOn(patient, firstName, lastName,
                     dateOfBirth, phone, nationalUniqueId, null, callingCode, null).isEmpty()
                 && (sharingOptOuts == null || !sharingOptOuts.existsByPatient_IdAndRevokedAtIsNull(patient.getId()));
             if (shown) {
                 entry.getValue().setSameIdentity(true);
                 kept.add(entry.getValue());
-            } else {
-                refused = true;
+                proposedForeign = true;
             }
         }
-        // Only a complete identity is a question about a person; a form still being filled in reveals nothing.
-        if (refused && identityComplete && !blocked && lookupThrottle != null) {
-            lookupThrottle.recordLinkRefusal(deskUserId, hospitalId);
+        if (identityComplete && lookupThrottle != null) {
+            if (usedUp) {
+                lookupThrottle.auditMatchLimited(deskUserId, hospitalId);
+            } else if (!proposedForeign) {
+                lookupThrottle.recordMatchCheck(deskUserId);
+            }
         }
         return List.copyOf(kept);
     }

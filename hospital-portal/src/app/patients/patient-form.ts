@@ -151,6 +151,7 @@ export class PatientFormComponent implements OnInit {
   onNationalUniqueIdUpdated(change: NationalUniqueIdChange): void {
     this.nationalUniqueIdChange = change;
     delete this.serverFieldErrors['nationalUniqueId'];
+    this.linkPresenceAttested = false;
     // A record held by another organisation is proposed on the national ID too.
     this.matchCheckSubject.next(this.currentMatchQuery());
   }
@@ -336,6 +337,8 @@ export class PatientFormComponent implements OnInit {
       .subscribe((matches) => {
         if (matches === null) return; // check failed — keep the previous state
         this.registrationMatches = matches;
+        // Other records on the card: the statement is asked again before any link.
+        this.linkPresenceAttested = false;
       });
   }
 
@@ -367,6 +370,8 @@ export class PatientFormComponent implements OnInit {
   /** Called when first name, last name, date of birth, or primary phone changes. */
   onNameOrDobChange(): void {
     this.duplicateReviewReason = '';
+    // The desk's statement was about the identity on screen; another one needs it again.
+    this.linkPresenceAttested = false;
     const name = `${this.form.firstName} ${this.form.lastName}`.trim();
     const dob = this.form.dateOfBirth ?? '';
     const phone = this.effectivePhone;
@@ -529,6 +534,8 @@ export class PatientFormComponent implements OnInit {
         },
         error: (err) => {
           this.linking = false;
+          // A refused link asks for the statement again, for this record or another one on the card.
+          this.linkPresenceAttested = false;
           const serverMessage: unknown = err?.error?.message;
           const fallback =
             err?.status === 409

@@ -40,12 +40,22 @@ public class DeskAccountLookupThrottle {
     public static final String REASON_NOT_LINKED = "NOT_LINKED";
     public static final String STEP_REGISTRATION_LINK = "REGISTRATION_LINK";
     public static final String LINK_REFUSED_DESCRIPTION = "Patient link refused at the desk";
+    /** The registration form's duplicate check, asked with a complete identity. */
+    public static final String STEP_REGISTRATION_MATCH = "REGISTRATION_MATCH";
 
     public static final int MAX_REFUSALS = 10;
     public static final long WINDOW_MS = 60 * 60 * 1000L;
+    /**
+     * The complete-identity duplicate checks a desk may run in the window without proposing a record of another
+     * organisation. Every such check counts the same, whatever was typed and whether anyone holds it, so the
+     * budget says nothing about who exists; it is larger than {@link #MAX_REFUSALS} because a desk registering new
+     * patients asks it for each of them.
+     */
+    public static final int MAX_MATCH_CHECKS = 60;
     static final int MAX_TRACKED = 10_000;
 
     private final Map<UUID, Deque<Long>> refusals = new ConcurrentHashMap<>();
+    private final Map<UUID, Deque<Long>> matchChecks = new ConcurrentHashMap<>();
     private final Clock clock;
     private final AuditEventLogService auditEventLogService;
 
@@ -80,11 +90,26 @@ public class DeskAccountLookupThrottle {
         audit(deskUserId, hospitalId, STEP_REGISTRATION_LINK, REASON_LIMIT_REACHED);
     }
 
+    /** Whether {@code deskUserId} has used up the complete-identity duplicate checks of the current window. */
+    public boolean matchChecksUsedUp(UUID deskUserId) {
+        return deskUserId != null && recent(matchChecks, deskUserId, clock.millis()) >= MAX_MATCH_CHECKS;
+    }
+
+    /** Counts one complete-identity duplicate check that proposed no record of another organisation. */
+    public void recordMatchCheck(UUID deskUserId) {
+        count(matchChecks, deskUserId);
+    }
+
+    /** Audits a duplicate check answered without other organisations' records because the budget is used up. */
+    public void auditMatchLimited(UUID deskUserId, UUID hospitalId) {
+        audit(deskUserId, hospitalId, STEP_REGISTRATION_MATCH, REASON_LIMIT_REACHED);
+    }
+
     private void audit(UUID deskUserId, UUID hospitalId, String step, String reason) {
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("step", step);
         details.put("reason", reason);
-        boolean link = STEP_REGISTRATION_LINK.equals(step);
+        boolean link = STEP_REGISTRATION_LINK.equals(step) || STEP_REGISTRATION_MATCH.equals(step);
         try {
             auditEventLogService.logEvent(AuditEventRequestDTO.builder()
                 .eventType(link ? AuditEventType.PATIENT_UPDATE : AuditEventType.MFA_CHALLENGE)
@@ -102,30 +127,34 @@ public class DeskAccountLookupThrottle {
 
     /** Whether {@code deskUserId} has used up the refusals of the current window. */
     public boolean blocked(UUID deskUserId) {
-        return deskUserId != null && recent(deskUserId, clock.millis()) >= MAX_REFUSALS;
+        return deskUserId != null && recent(refusals, deskUserId, clock.millis()) >= MAX_REFUSALS;
     }
 
     /** Records one refused step for {@code deskUserId}. */
     void refused(UUID deskUserId) {
+        count(refusals, deskUserId);
+    }
+
+    private void count(Map<UUID, Deque<Long>> counts, UUID deskUserId) {
         if (deskUserId == null) {
             return;
         }
         long now = clock.millis();
-        if (refusals.size() > MAX_TRACKED) {
-            refusals.entrySet().removeIf(entry -> {
+        if (counts.size() > MAX_TRACKED) {
+            counts.entrySet().removeIf(entry -> {
                 synchronized (entry.getValue()) {
                     return entry.getValue().isEmpty() || now - entry.getValue().peekLast() >= WINDOW_MS;
                 }
             });
         }
-        Deque<Long> times = refusals.computeIfAbsent(deskUserId, key -> new ArrayDeque<>());
+        Deque<Long> times = counts.computeIfAbsent(deskUserId, key -> new ArrayDeque<>());
         synchronized (times) {
             times.addLast(now);
         }
     }
 
-    private int recent(UUID deskUserId, long now) {
-        Deque<Long> times = refusals.get(deskUserId);
+    private int recent(Map<UUID, Deque<Long>> counts, UUID deskUserId, long now) {
+        Deque<Long> times = counts.get(deskUserId);
         if (times == null) {
             return 0;
         }

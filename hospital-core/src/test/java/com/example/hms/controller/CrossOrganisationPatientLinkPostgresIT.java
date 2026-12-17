@@ -290,6 +290,48 @@ class CrossOrganisationPatientLinkPostgresIT extends BaseIT {
         assertThat(stored.getEmergencyContactName()).isEqualTo("Contact " + tag);
         assertThat(stored.getEmergencyContactPhone()).isEqualTo("+22670001111");
         assertThat(stored.getCity()).isEqualTo("Bobo-Dioulasso");
+        // The full replace named B1's hospital: the record's home stays A1, so B1 still reads it masked.
+        assertThat(stored.getHospitalId()).isEqualTo(hospitalA1.getId());
+        assertThat(stored.getOrganizationId()).isEqualTo(organisationA.getId());
+        assertThat(read(deskB1, hospitalB1).getResponse().getContentAsString())
+            .doesNotContain(PHONE, "+22670001111", "Contact " + tag);
+    }
+
+    @Test
+    @DisplayName("a record without a home hospital keeps its organisation stamp, or its earlier registration, as home")
+    void aLinkNeverTakesOverAnExistingHome() throws Exception {
+        Patient stampedOnly = legacyPatient("S", organisationA.getId());
+        Patient registeredOnly = legacyPatient("R", null);
+        registrations.save(PatientHospitalRegistration.builder().patient(registeredOnly).hospital(hospitalA1)
+            .mrn("LR" + tag).registrationDate(LocalDate.of(2025, 6, 1)).active(true).build());
+
+        for (Patient legacy : List.of(stampedOnly, registeredOnly)) {
+            Map<String, Object> body = identity(Map.of("patientId", legacy.getId().toString(),
+                "lastName", legacy.getLastName(), "phone", legacy.getPhoneNumberPrimary()));
+            assertThat(link(deskB1, hospitalB1, body).getResponse().getStatus()).as(legacy.getLastName())
+                .isEqualTo(201);
+            Patient stored = patients.findByIdUnscoped(legacy.getId()).orElseThrow();
+            assertThat(stored.getHospitalId()).as(legacy.getLastName()).isNull();
+            assertThat(stored.getOrganizationId()).as(legacy.getLastName()).isEqualTo(legacy.getOrganizationId());
+            MvcResult atB = mvc.perform(get("/api/patients/{id}", legacy.getId()).contextPath("/api")
+                    .param("hospitalId", hospitalB1.getId().toString()).with(as(deskB1, hospitalB1)))
+                .andReturn();
+            SecurityContextHolder.clearContext();
+            HospitalContextHolder.clear();
+            assertThat(atB.getResponse().getStatus()).isEqualTo(200);
+            assertThat(atB.getResponse().getContentAsString()).as(legacy.getLastName())
+                .doesNotContain(legacy.getPhoneNumberPrimary());
+        }
+    }
+
+    private Patient legacyPatient(String suffix, UUID organisationId) {
+        String digits = suffix.equals("S") ? "70005501" : "70005502";
+        User account = users.save(User.builder().username("lg" + suffix + tag).passwordHash("synthetic")
+            .email("lg" + suffix + tag + "@example.test").firstName("Awa").lastName("Legacy" + suffix + tag)
+            .isActive(true).build());
+        return patients.save(Patient.builder().user(account).firstName("Awa").lastName("Legacy" + suffix + tag)
+            .dateOfBirth(LocalDate.of(1991, 3, 4)).gender("F").phoneNumberPrimary("+226" + digits)
+            .email("legacy" + suffix + tag + "@example.test").organizationId(organisationId).build());
     }
 
     private int write(org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request,
@@ -320,9 +362,10 @@ class CrossOrganisationPatientLinkPostgresIT extends BaseIT {
         // A complete identity that is not the record's: the same answer, counted against the desk.
         assertThat(match(deskB1, hospitalB1, matchIdentity(Map.of("lastName", "Other" + tag)))).isEqualTo(noMatch);
         assertThat(match(deskB1, hospitalB1, matchIdentity(Map.of("dateOfBirth", "1991-03-05")))).isEqualTo(noMatch);
+        // Counted against the desk's duplicate-check budget, whatever was typed; not written as refusals.
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM support.audit_event_logs WHERE user_id = ?"
             + " AND event_description = 'Patient link refused at the desk'", Integer.class, deskB1.getId()))
-            .isEqualTo(2);
+            .isZero();
 
         // The full identity: the record is proposed, masked.
         String found = match(deskB1, hospitalB1, matchIdentity(Map.of()));

@@ -217,6 +217,36 @@ describe('PatientFormComponent', () => {
     });
   });
 
+  it('asks the presence statement again when the identity, the national ID or the matches change', (done) => {
+    component.ngOnInit();
+    component.linkPresenceAttested = true;
+    component.form.lastName = 'Other';
+    component.onNameOrDobChange();
+    expect(component.linkPresenceAttested).toBeFalse();
+
+    component.linkPresenceAttested = true;
+    component.onNationalUniqueIdUpdated({ nationalUniqueId: 'B1234567' });
+    expect(component.linkPresenceAttested).toBeFalse();
+
+    patientSpy.registrationMatch.and.returnValue(of([mockMatch({ patientId: 'p2' })]));
+    component.form.phoneNumberPrimary = '+22670707071';
+    component.onIdentifierChange();
+    component.linkPresenceAttested = true;
+    setTimeout(() => {
+      expect(component.registrationMatches[0]?.patientId).toBe('p2');
+      expect(component.linkPresenceAttested).toBeFalse();
+      done();
+    }, 700);
+  });
+
+  it('asks the presence statement again after a refused link', () => {
+    registrationSpy.create.and.returnValue(throwError(() => ({ status: 404 })));
+    component.form.hospitalId = 'h1';
+    component.linkPresenceAttested = true;
+    component.linkExistingPatient(mockMatch());
+    expect(component.linkPresenceAttested).toBeFalse();
+  });
+
   it('sends no partial identity when there is no phone or national ID to match on', () => {
     Object.assign(component.form, {
       hospitalId: 'h1',

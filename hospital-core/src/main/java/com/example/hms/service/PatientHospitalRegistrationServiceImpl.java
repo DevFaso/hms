@@ -21,6 +21,7 @@ import com.example.hms.repository.PatientHospitalRegistrationRepository;
 import com.example.hms.repository.PatientRepository;
 import com.example.hms.security.context.HospitalContextHolder;
 import com.example.hms.service.support.CrossOrganisationIdentity;
+import com.example.hms.service.support.PatientHome;
 import com.example.hms.utility.PhoneNumbers;
 import com.example.hms.utility.RoleValidator;
 import lombok.RequiredArgsConstructor;
@@ -145,14 +146,11 @@ public class PatientHospitalRegistrationServiceImpl implements PatientHospitalRe
         registration.setActive(true);
         registration.setRegistrationDate(LocalDate.now());
 
+        // A record for which no home resolves takes this hospital as its home, as a record created here would;
+        // one that has a home (its hospital, its organisation stamp, or an earlier registration) keeps it.
+        boolean hadRegistration = registrationRepository.existsByPatientId(patient.getId());
         PatientHospitalRegistration saved = registrationRepository.save(registration);
-
-        // A record no hospital had claimed takes this one as its home, as a record created here would.
-        if (patient.getHospitalId() == null) {
-            patient.setHospitalId(hospital.getId());
-            if (patient.getOrganizationId() == null && hospital.getOrganization() != null) {
-                patient.setOrganizationId(hospital.getOrganization().getId());
-            }
+        if (PatientHome.claimIfNone(patient, hospital, hadRegistration)) {
             patientRepository.save(patient);
         }
 
