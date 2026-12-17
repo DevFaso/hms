@@ -1610,6 +1610,10 @@ button:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 3px;
 }
+.week-grid:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
 .btn-ghost:disabled {
   opacity: 0.55;
   cursor: default;
