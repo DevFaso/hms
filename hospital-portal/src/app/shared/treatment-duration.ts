@@ -137,13 +137,57 @@ const FREQUENCY_AFTER = /^\s*(?:\/|(?:par|per|a|por|each|every|chaque|cada|x)\b)
 const INTERVAL_BEFORE = /(?:\bevery|\beach|\btoutes les|\btous les|\bcada|\bq)\s*$/;
 // A later phase or a recurring course (« répéter », « renouveler », « cure »): as the server's CONTINUATION.
 const CONTINUATION =
-  /\b(?:puis|ensuite|apres|then|after|followed|luego|despues|seguido|repeter|repeat|repeated|renouveler|renouvelable|renew|renewable|repetir|renovar|cycles?|ciclos?|cures?)\b/;
+  /\b(?:puis|ensuite|apres|then|after|followed|luego|despues|seguido|repeter|repeat|repeated|renouveler|renouvelable|renew|renewable|repetir|renovar|cycles?|ciclos?|cures?|altern\w*|every other|sur (?:deux|trois|quatre|\d+)|uno? de cada|de cada (?:dos|tres|\d+))\b/;
 
 // An interval without a count (« tous les mois », « every month ») or in one word (« mensuel », « monthly »).
 const UNIT_INTERVAL =
   /\b(?:tous les|toutes les|chaque|every|each|cada|todos los|todas las)\s+([a-z]{1,10})\b/g;
 // A rate per period anywhere (« par mois », « per month », « /semaine »), as the server's PER_PERIOD.
 const PER_PERIOD = /(?:\b(?:par|per|por|a)\s+(?:la\s+|le\s+|el\s+|the\s+)?|\/\s*)([a-z]{1,10})\b/g;
+// What follows a recurrence word; a time of day or a meal there is a dosing time, not an interval.
+const RECURRENCE =
+  /\b(?:tous les|toutes les|chaque|every|each|cada|todos los|todas las)\s+(\S+)(?:\s+(\S+))?/g;
+const DOSING_TIMES = new Set([
+  'matin',
+  'matins',
+  'soir',
+  'soirs',
+  'midi',
+  'nuit',
+  'nuits',
+  'repas',
+  'morning',
+  'mornings',
+  'evening',
+  'evenings',
+  'night',
+  'nights',
+  'noon',
+  'meal',
+  'meals',
+  'manana',
+  'tarde',
+  'noche',
+  'noches',
+  'comida',
+  'comidas',
+]);
+
+/** A recurrence whose interval cannot be resolved (« toutes les deux semaines »): no end, as on the server. */
+function unresolvedRecurrence(folded: string): boolean {
+  for (const m of folded.matchAll(RECURRENCE)) {
+    const first = m[1].replace(/[^a-z0-9]/g, '');
+    const second = (m[2] ?? '').replace(/[^a-z0-9]/g, '');
+    const resolved =
+      !!UNIT_WORDS[first] ||
+      DOSING_TIMES.has(first) ||
+      (/^\d{1,4}$/.test(first) && !!UNIT_WORDS[second]) ||
+      /^\d{1,4}[a-z]{1,3}$/.test(first);
+    if (!resolved) return true;
+  }
+  return false;
+}
+
 const INTERVAL_WORDS: Readonly<Record<string, number>> = {
   daily: 1,
   quotidien: 1,
@@ -233,6 +277,7 @@ export function courseDays(text: string | null | undefined): number | null {
       counts.length === 1 &&
       counts[0] === markedAt &&
       !CONTINUATION.test(folded) &&
+      !unresolvedRecurrence(folded) &&
       // An interval at least as long as the course repeats it (« pendant 5 jours, toutes les 4 semaines »).
       longestIntervalDays(folded) <
         Number(lengths[0][1]) * (UNIT_DAYS[UNIT_WORDS[lengths[0][2]]] ?? 0)

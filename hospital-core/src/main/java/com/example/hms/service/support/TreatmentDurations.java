@@ -61,7 +61,9 @@ public final class TreatmentDurations {
      */
     private static final Pattern CONTINUATION = Pattern.compile("\\b(?:puis|ensuite|apres|then|after|followed|luego"
         + "|despues|seguido|repeter|repeat|repeated|renouveler|renouvelable|renew|renewable|repetir|renovar"
-        + "|cycles?|ciclos?|cures?)\\b");
+        + "|cycles?|ciclos?|cures?"
+        // Alternation: one phase of a course that comes back (« un mois sur deux », "on alternate weeks").
+        + "|altern\\w*|every other|sur (?:deux|trois|quatre|\\d+)|uno? de cada|de cada (?:dos|tres|\\d+))\\b");
     private static final Pattern COURSE_MARKER = Pattern.compile(
         "(?:^|\\s)(?:pendant|for|durante|during)\\s+(?:les\\s+|the\\s+|los\\s+|las\\s+)?(\\d{1,4})(?![.,]\\d)\\s*([a-z]{1,10})\\b");
 
@@ -132,6 +134,7 @@ public final class TreatmentDurations {
             // An interval at least as long as the course (« pendant 5 jours, toutes les 4 semaines ») repeats the
             // course: no end. A shorter one is dosing inside it (« every 2 days for 10 days »).
             if (lengths.size() == 1 && courseCounts.equals(at) && !CONTINUATION.matcher(folded).find()
+                    && !unresolvedRecurrence(folded)
                     && longestIntervalDays(folded) < days(lengths.get(0))) {
                 parsed = Optional.of(lengths.get(0));
             }
@@ -171,6 +174,32 @@ public final class TreatmentDurations {
         Map.entry("yearly", 365), Map.entry("annual", 365), Map.entry("annuel", 365), Map.entry("annuelle", 365),
         Map.entry("anual", 365));
     private static final Pattern WORD = Pattern.compile("[a-z]+");
+    /** What follows a recurrence word (« toutes les deux semaines », "every other", « cada tres meses »). */
+    private static final Pattern RECURRENCE = Pattern.compile(
+        "\\b(?:tous les|toutes les|chaque|every|each|cada|todos los|todas las)\\s+(\\S+)(?:\\s+(\\S+))?");
+    /** A time of day or a meal after a recurrence word: a dosing time, not an interval (« chaque matin »). */
+    private static final java.util.Set<String> DOSING_TIMES = java.util.Set.of("matin", "matins", "soir", "soirs",
+        "midi", "nuit", "nuits", "repas", "morning", "mornings", "evening", "evenings", "night", "nights", "noon",
+        "meal", "meals", "manana", "tarde", "noche", "noches", "comida", "comidas");
+
+    /**
+     * A recurrence whose interval this reader cannot resolve (« toutes les deux semaines », a spelled-out count):
+     * the course may repeat on a rhythm we cannot measure, so no end is inferred (review of #1711).
+     */
+    private static boolean unresolvedRecurrence(String folded) {
+        Matcher m = RECURRENCE.matcher(folded);
+        while (m.find()) {
+            String first = m.group(1).replaceAll("[^a-z0-9]", "");
+            String second = m.group(2) == null ? "" : m.group(2).replaceAll("[^a-z0-9]", "");
+            boolean resolved = UNIT_WORDS.containsKey(first) || DOSING_TIMES.contains(first)
+                || (first.matches("\\d{1,4}") && UNIT_WORDS.containsKey(second))
+                || first.matches("\\d{1,4}[a-z]{1,3}");
+            if (!resolved) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     /**
      * The longest interval written in the wording, in days; 0 for none: a counted one (« toutes les 4 semaines »),
