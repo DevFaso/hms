@@ -48,7 +48,6 @@ import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { MeasurePipe } from '../shared/pipes/measure.pipe';
 import { ReasonDialogComponent } from '../shared/reason-dialog/reason-dialog.component';
-import { textMatches } from '../shared/person-search';
 
 /**
  * The ward board (Tier 2 items 30, 31 and 32).
