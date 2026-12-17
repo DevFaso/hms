@@ -191,29 +191,7 @@ public class PdfInvoiceService {
             coverageBlock(w, t, details.payerShares(), mailed, true);
             cancellationBlock(w, t, invoice, mailed);
 
-            w.rule();
-            w.down(14);
-            w.row(BOLD,
-                t.get("pdf.invoice.col.description"),
-                t.get("pdf.invoice.col.category"),
-                t.get("pdf.invoice.col.qty"),
-                t.get("pdf.invoice.col.unitPrice"),
-                t.get("pdf.invoice.col.total"));
-            w.down(8);
-            w.rule();
-            var categories = tariffCategories(invoice, details.items());
-            for (var it : details.items()) {
-                var category = BillingLineCategory.of(it, categories::get);
-                w.down(16);
-                w.row(BODY,
-                    mailed ? mailedDesignation(t, it) : designation(t, it),
-                    mailed ? mailedCategoryLabel(t, it, category) : lineCategoryLabel(t, it, category),
-                    it.getQuantity() != null ? String.valueOf(it.getQuantity()) : "",
-                    money(it.getUnitPrice(), t.locale()),
-                    money(lineTotal(it), t.locale()));
-                lineShares(w, t, invoice, it);
-                linePreAuthorisation(w, t, it, mailed);
-            }
+            invoiceLines(w, t, invoice, details.items(), mailed);
 
             for (var adjustment : details.adjustments()) {
                 w.down(16);
@@ -273,6 +251,33 @@ public class PdfInvoiceService {
             return w.finish();
         } catch (IOException e) {
             throw new IllegalStateException("Failed to generate invoice PDF", e);
+        }
+    }
+
+    private void invoiceLines(Writer w, PdfLabels t, BillingInvoice invoice, List<InvoiceItem> items,
+                              boolean mailed) throws IOException {
+        w.rule();
+        w.down(14);
+        w.row(BOLD,
+            t.get("pdf.invoice.col.description"),
+            t.get("pdf.invoice.col.category"),
+            t.get("pdf.invoice.col.qty"),
+            t.get("pdf.invoice.col.unitPrice"),
+            t.get("pdf.invoice.col.total"));
+        w.down(8);
+        w.rule();
+        var categories = tariffCategories(invoice, items);
+        for (var it : items) {
+            var category = BillingLineCategory.of(it, categories::get);
+            w.down(16);
+            w.row(BODY,
+                mailed ? mailedDesignation(t, it) : designation(t, it),
+                mailed ? mailedCategoryLabel(t, it, category) : lineCategoryLabel(t, it, category),
+                it.getQuantity() != null ? String.valueOf(it.getQuantity()) : "",
+                money(it.getUnitPrice(), t.locale()),
+                money(lineTotal(it), t.locale()));
+            lineShares(w, t, invoice, it);
+            linePreAuthorisation(w, t, it, mailed);
         }
     }
 
