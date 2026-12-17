@@ -224,6 +224,27 @@
   }
 
   <!-- ══ Active episode ══ -->
+  <ng-template #incomingHandover let-episode>
+    @if (episode.transferredFromEpisodeId) {
+      <p class="saved-note" role="note" data-testid="labor-continues">
+        {{
+          'LABOR.TRANSFER.CONTINUES'
+            | translate: { hospital: episode.transferredFromHospitalName || '—' }
+        }}
+        @if (episode.incomingTransferReason) {
+          <br />
+          <strong>{{ 'LABOR.TRANSFER.REASON' | translate }}{{ 'COMMON.COLON' | translate }}</strong>
+          {{ episode.incomingTransferReason }}
+        }
+      </p>
+    }
+  </ng-template>
+  @if (activeEpisode() || latestEpisode(); as episode) {
+    <ng-container
+      [ngTemplateOutlet]="incomingHandover"
+      [ngTemplateOutletContext]="{ $implicit: episode }"
+    />
+  }
   @if (activeEpisode(); as episode) {
     <div class="view-section action-form">
       @if (activeLabourNeedsReview(episode)) {
@@ -274,14 +295,6 @@
           </button>
         }
       </div>
-      @if (episode.transferredFromEpisodeId) {
-        <p class="saved-note" role="note" data-testid="labor-continues">
-          {{
-            'LABOR.TRANSFER.CONTINUES'
-              | translate: { hospital: episode.transferredFromHospitalName || '—' }
-          }}
-        </p>
-      }
       @if (activeEpisodeForeign()) {
         <!-- QA D1631: another hospital's labour (shared patient) is read only
              here: where, since when, its status, and no record button. -->
@@ -587,7 +600,15 @@
           <tbody>
             @for (episode of episodes(); track episode.id) {
               <tr class="data-row">
-                <td>{{ episode.admittedAt | serverTime | dateTime }}</td>
+                <td>
+                  {{ episode.admittedAt | serverTime | dateTime }}
+                  @if (episode.id !== (activeEpisode() || latestEpisode())?.id) {
+                    <ng-container
+                      [ngTemplateOutlet]="incomingHandover"
+                      [ngTemplateOutletContext]="{ $implicit: episode }"
+                    />
+                  }
+                </td>
                 <td>{{ 'LABOR.STATUS_' + episode.status | translate }}</td>
                 <td>
                   {{ episode.outcome ? ('LABOR.OUTCOME_' + episode.outcome | translate) : '—' }}

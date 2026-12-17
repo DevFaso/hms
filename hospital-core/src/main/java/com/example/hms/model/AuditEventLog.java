@@ -83,6 +83,21 @@ public class AuditEventLog extends BaseEntity {
     @Column(name = "event_type", nullable = false, length = 50)
     private AuditEventType eventType;
 
+    /** R106-01: classify earlier fee notices for display, filters and counts without editing the audit trail. */
+    @org.hibernate.annotations.Formula("""
+        case when event_type = 'ENCOUNTER_UPDATE' and target_entity_type = 'ENCOUNTER'
+          and (event_description like 'Consultation fee not repeated on admission %: billing pending on visit %'
+            or event_description like 'Consultation fee not repeated on admission %: already billed on visit %')
+        then 'CONSULTATION_FEE_NOT_REPEATED' else event_type end
+        """)
+    @Enumerated(EnumType.STRING)
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private AuditEventType displayEventType;
+
+    public AuditEventType getDisplayEventType() {
+        return displayEventType == null ? eventType : displayEventType;
+    }
+
     @NotBlank
     @Size(max = 2048)
     @Column(name = "event_description", nullable = false, length = 2048)

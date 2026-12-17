@@ -1,6 +1,9 @@
 package com.example.hms.mapper;
 
+import com.example.hms.enums.AuditEventType;
 import com.example.hms.model.AuditEventLog;
+import com.example.hms.repository.EncounterRepository;
+import java.util.UUID;
 import com.example.hms.model.User;
 import com.example.hms.model.UserRoleHospitalAssignment;
 import com.example.hms.payload.dto.AuditEventLogResponseDTO;
@@ -10,14 +13,74 @@ import org.springframework.stereotype.Component;
 import com.example.hms.security.audit.AuditSubjectNames;
 import com.example.hms.utility.RoleNames;
 import java.util.List;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.regex.Matcher;
+import org.springframework.data.domain.Page;
 
 @Component
 @RequiredArgsConstructor
 public class AuditEventLogMapper {
     private final AuditSubjectNames subjectNames;
+    private final EncounterRepository encounters;
+    private static final java.util.regex.Pattern LEGACY_FEE = java.util.regex.Pattern.compile(
+        "^Consultation fee not repeated on admission [0-9a-f-]{36}: (billing pending|already billed) on visit "
+            + "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$");
+
+    private enum View { STANDARD, LITE, CSV }
+    private record VisitKey(UUID visit, UUID hospital, UUID patient) {}
+
+    private static Matcher legacyFee(AuditEventLog event) {
+        if (event.getDisplayEventType() != AuditEventType.CONSULTATION_FEE_NOT_REPEATED
+                || event.getEventType() != AuditEventType.ENCOUNTER_UPDATE || event.getEventDescription() == null) {
+            return null;
+        }
+        var old = LEGACY_FEE.matcher(event.getEventDescription());
+        return old.matches() ? old : null;
+    }
+
+    private static VisitKey key(AuditEventLog event, Matcher old) {
+        return new VisitKey(UUID.fromString(old.group(2)), event.getHospitalId(), event.getPatientId());
+    }
+
+    private Map<VisitKey, String> visitCodes(List<AuditEventLog> events) {
+        var keys = new HashSet<VisitKey>();
+        for (var event : events) {
+            var old = legacyFee(event);
+            if (old != null && event.getHospitalId() != null && event.getPatientId() != null) {
+                keys.add(key(event, old));
+            }
+        }
+        if (keys.isEmpty()) {
+            return Map.of();
+        }
+        var codes = new HashMap<VisitKey, String>();
+        for (var row : encounters.auditVisitCodes(keys.stream().map(VisitKey::visit).distinct().toList(),
+                keys.stream().map(VisitKey::hospital).distinct().toList(),
+                keys.stream().map(VisitKey::patient).distinct().toList())) {
+            // The IN predicates restrict each column independently. Require the exact original tuple.
+            var tuple = new VisitKey(row.getVisitId(), row.getHospitalId(), row.getPatientId());
+            if (keys.contains(tuple) && row.getCode() != null && !row.getCode().isBlank()) {
+                codes.put(tuple, row.getCode());
+            }
+        }
+        return codes;
+    }
+
+    private String description(AuditEventLog event, AuditSubjectNames.Names names, Map<VisitKey, String> codes) {
+        var old = legacyFee(event);
+        if (old == null) {
+            return names.text(event, event.getEventDescription());
+        }
+        String code = codes.getOrDefault(key(event, old), "—");
+        return "billing pending".equals(old.group(1))
+            ? "Consultation fee not repeated: billing pending on visit " + code
+            : "Consultation fee not repeated: already billed on visit " + code;
+    }
 
     public AuditEventLogResponseDTO toDto(AuditEventLog event) {
-        return toDtoInternal(event, true, subjectNames.of(event));
+        return event == null ? null : toDtoInternal(event, View.STANDARD, subjectNames.of(event), visitCodes(List.of(event)));
     }
 
     /**
@@ -26,7 +89,7 @@ public class AuditEventLogMapper {
      * {@link #toDto} shows the id for anything but a patient.
      */
     public AuditEventLogResponseDTO toDtoLite(AuditEventLog event) {
-        return toDtoInternal(event, false, subjectNames.of(event));
+        return event == null ? null : toDtoInternal(event, View.LITE, subjectNames.of(event), visitCodes(List.of(event)));
     }
 
     /**
@@ -35,20 +98,28 @@ public class AuditEventLogMapper {
      * not once per row (PR #228 review).
      */
     public List<AuditEventLogResponseDTO> toDtosLite(List<AuditEventLog> events) {
-        AuditSubjectNames.Names names = subjectNames.of(events);
-        return events.stream().map(event -> toDtoInternal(event, false, names)).toList();
+        var names = subjectNames.of(events);
+        var codes = visitCodes(events);
+        return events.stream().map(event -> toDtoInternal(event, View.LITE, names, codes)).toList();
     }
 
-    private AuditEventLogResponseDTO toDtoInternal(AuditEventLog event, boolean resolvePatientName,
-                                                   AuditSubjectNames.Names names) {
-        if (event == null) {
-            return null;
-        }
+    public Page<AuditEventLogResponseDTO> toPage(Page<AuditEventLog> page) {
+        var names = subjectNames.of(page.getContent());
+        var codes = visitCodes(page.getContent());
+        return page.map(event -> toDtoInternal(event, View.STANDARD, names, codes));
+    }
 
+    public List<AuditEventLogResponseDTO> toCsvRows(List<AuditEventLog> events) {
+        var names = subjectNames.of(events);
+        return events.stream().map(event -> toDtoInternal(event, View.CSV, names, Map.of())).toList();
+    }
+
+    private AuditEventLogResponseDTO toDtoInternal(AuditEventLog event, View view,
+                                                   AuditSubjectNames.Names names, Map<VisitKey, String> codes) {
         User user = event.getUser();
         UserRoleHospitalAssignment assignment = event.getAssignment();
 
-        String resourceName = resolvePatientName
+        String resourceName = view == View.STANDARD
             ? resolveResourceName(event, names)
             : resolveResourceNameFromColumns(event, names);
         String hospitalName = resolveHospitalName(event, assignment);
@@ -59,9 +130,9 @@ public class AuditEventLogMapper {
             .userName(getUserFullName(user))
             .hospitalName(hospitalName)
             .roleName(roleName)
-            .eventType(event.getEventType() != null ? event.getEventType().name() : null)
-            .eventDescription(names.text(event, event.getEventDescription()))
-            .details(names.details(event, event.getDetails()))
+            .eventType(event.getDisplayEventType() != null ? event.getDisplayEventType().name() : null)
+            .eventDescription(view == View.CSV ? null : description(event, names, codes))
+            .details(view == View.CSV ? null : names.details(event, event.getDetails()))
             .eventTimestamp(event.getEventTimestamp())
             .ipAddress(event.getIpAddress())
             .status(event.getStatus() != null ? event.getStatus().name() : null)

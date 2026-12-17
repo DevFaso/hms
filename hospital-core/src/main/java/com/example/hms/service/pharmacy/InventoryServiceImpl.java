@@ -116,7 +116,7 @@ public class InventoryServiceImpl implements InventoryService {
             throw new com.example.hms.exception.FieldBusinessException("quantityOnHand", "stock.inventory.openingQuantity");
         }
 
-        // Review of #1239: a price is set by the store manager or a hospital admin, and kept in the history.
+        // The initial sale price has the same role check and history as an edit.
         PriceChange priceChange = priceChangeOf(null, dto, pharmacy);
         FreeOfChargeChange freeChange = freeOfChargeChangeOf(null, dto, pharmacy);
         InventoryItem entity = inventoryItemMapper.toEntity(dto, pharmacy, medication);
@@ -137,11 +137,8 @@ public class InventoryServiceImpl implements InventoryService {
     private static final String FIELD_PRICE_REASON = "priceChangeReason";
 
     /**
-     * Review of #1239 (list price changes): the selling price is what every sale, charge and refund is computed
-     * from, and a pharmacist could rewrite it with no reason and no trace. A request that changes it (a price on a
-     * new item, or another price on an existing one) needs a store-manager or hospital-admin assignment at the
-     * pharmacy's hospital and, on an existing item, a reason. Null when the request leaves the price as it is, so a
-     * pharmacist still edits the thresholds and the unit with the unchanged price in the form.
+     * An initial price and a price change require a pricing assignment at the store's hospital.
+     * An edit also requires a reason. An unchanged price permits clerks to edit stock thresholds.
      */
     private PriceChange priceChangeOf(InventoryItem existing, InventoryItemRequestDTO dto, Pharmacy pharmacy) {
         BigDecimal current = existing != null ? existing.getUnitPrice() : null;
@@ -155,7 +152,8 @@ public class InventoryServiceImpl implements InventoryService {
         if (dto.getUnitPrice() == null || PharmacyPriceHistory.samePrice(current, dto.getUnitPrice())) {
             return null;
         }
-        UUID hospitalId = pharmacy != null && pharmacy.getHospital() != null ? pharmacy.getHospital().getId() : null;
+        PharmacyStores.requireOwnStore(pharmacy, "pharmacyId");
+        UUID hospitalId = pharmacy.getHospital() != null ? pharmacy.getHospital().getId() : null;
         UUID userId = roleValidator.getCurrentUserId();
         if (hospitalId == null || userId == null || !roleValidator.canSetPharmacyPrice(userId, hospitalId)) {
             throw new com.example.hms.exception.FieldBusinessException("unitPrice", "pharmacy.price.roleRequired");
@@ -202,8 +200,8 @@ public class InventoryServiceImpl implements InventoryService {
         }
         UUID hospitalId = pharmacy != null && pharmacy.getHospital() != null ? pharmacy.getHospital().getId() : null;
         UUID userId = roleValidator.getCurrentUserId();
-        if (hospitalId == null || userId == null || !roleValidator.canSetPharmacyPrice(userId, hospitalId)) {
-            throw new com.example.hms.exception.FieldBusinessException("freeOfCharge", "pharmacy.price.roleRequired");
+        if (hospitalId == null || userId == null || !roleValidator.canSetFreeOfCharge(userId, hospitalId)) {
+            throw new com.example.hms.exception.FieldBusinessException("freeOfCharge", "pharmacy.free.roleRequired");
         }
         String field = wanted ? FIELD_FREE_REASON : FIELD_PRICE_REASON;
         if (reason.isEmpty()) {
