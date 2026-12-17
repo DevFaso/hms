@@ -132,7 +132,8 @@ const COURSE_MARKER =
 
 // The same candidates and rhythms as the server's TreatmentDurations.courseLengths.
 const ANY_COUNT = /(\d{1,4})\s*([a-z]{1,10})\b/g;
-const FREQUENCY_AFTER = /^\s*(?:par|per|a|por|\/|each|every|chaque|cada|x)\b/;
+// The slash stands alone: « 2 jours / semaine » has no word boundary after it.
+const FREQUENCY_AFTER = /^\s*(?:\/|(?:par|per|a|por|each|every|chaque|cada|x)\b)/;
 const INTERVAL_BEFORE = /(?:\bevery|\beach|\btoutes les|\btous les|\bcada|\bq)\s*$/;
 const CONTINUATION = /\b(?:puis|ensuite|apres|then|after|followed|luego|despues|seguido)\b/;
 

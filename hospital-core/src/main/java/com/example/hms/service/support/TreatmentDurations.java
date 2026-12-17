@@ -51,7 +51,7 @@ public final class TreatmentDurations {
     private static final Pattern ANY_COUNT = Pattern.compile("(\\d{1,4})\\s*([a-z]{1,10})\\b");
     /** A frequency after the count (« 2 jours par semaine », "3 days per week"): a rhythm, not a length. */
     private static final Pattern FREQUENCY_AFTER =
-        Pattern.compile("^\\s*(?:par|per|a|por|/|each|every|chaque|cada|x)\\b");
+        Pattern.compile("^\\s*(?:/|(?:par|per|a|por|each|every|chaque|cada|x)\\b)");
     /** An interval before the count (« every 2 days », « toutes les 6 h »): a rhythm, not a length. */
     private static final Pattern INTERVAL_BEFORE =
         Pattern.compile("(?:\\bevery|\\beach|\\btoutes les|\\btous les|\\bcada|\\bq)\\s*$");

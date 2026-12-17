@@ -139,6 +139,9 @@ describe('treatment duration', () => {
       'pendant 3 jours puis 7 jours',
       'pendant 5 jours, 10 jours si besoin',
       'for 2 days per week over 6 weeks',
+      'pendant 2 jours / semaine en continu',
+      'pendant 2 jours/semaine',
+      'for 3 days / week',
       'pendant 2 jours par semaine sur 6 semaines',
     ]) {
       expect(courseDays(none)).withContext(none).toBeNull();
