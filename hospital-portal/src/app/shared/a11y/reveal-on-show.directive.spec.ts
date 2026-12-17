@@ -62,6 +62,23 @@ describe('RevealOnShowDirective (QA R105-04)', () => {
     }
   });
 
+  for (const reduce of [true, false]) {
+    it(`#1709 review: scrolls ${reduce ? 'instantly under reduced motion' : 'smoothly otherwise'}`, async () => {
+      spyOn(window, 'matchMedia').and.returnValue({ matches: reduce } as MediaQueryList);
+      const { fixture } = mount();
+      try {
+        fixture.componentInstance.shown.set(true);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(scrolled.calls.mostRecent().args[0]).toEqual(
+          jasmine.objectContaining({ behavior: reduce ? 'instant' : 'smooth' }),
+        );
+      } finally {
+        fixture.nativeElement.remove();
+      }
+    });
+  }
+
   it('keeps a tabindex the block already has', async () => {
     const { fixture, host } = mount();
     try {
