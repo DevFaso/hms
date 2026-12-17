@@ -195,6 +195,23 @@ describe('GoodsReceiptComponent', () => {
     fixture.detectChanges();
   }
 
+  it('warns without blocking receipt of a medicine with no sale price', () => {
+    fillForm('inv-par');
+    const warning = () =>
+      fixture.nativeElement.querySelector('[data-testid="receipt-no-sale-price"]');
+    expect(warning()).not.toBeNull();
+    component.inventoryItems.update((rows) => rows.map((row) => ({ ...row, freeOfCharge: true })));
+    fixture.detectChanges();
+    expect(warning()).toBeNull();
+    component.inventoryItems.update((rows) =>
+      rows.map((row) => ({ ...row, freeOfCharge: false, unitPrice: 0 })),
+    );
+    fixture.detectChanges();
+    expect(warning()).not.toBeNull();
+    component.submitForm();
+    expect(svc.receiveStock).toHaveBeenCalled();
+  });
+
   it('QA D655: a controlled item shows the witness picker and is not received without one', () => {
     fillForm('inv-mor');
     const el: HTMLElement = fixture.nativeElement;

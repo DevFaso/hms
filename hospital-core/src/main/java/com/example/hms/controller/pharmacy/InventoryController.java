@@ -72,7 +72,7 @@ public class InventoryController {
 
     @GetMapping("/items/pharmacy/{pharmacyId}")
     // QA D965: the dispensing page (pharmacy verifier) reads the items to know a controlled lot.
-    @PreAuthorize("hasAnyRole('PHARMACIST', 'PHARMACY_VERIFIER', 'INVENTORY_CLERK', 'STORE_MANAGER', 'HOSPITAL_ADMIN', 'SUPER_ADMIN')")
+    @PreAuthorize("hasAnyRole('PHARMACIST', 'PHARMACY_VERIFIER', 'INVENTORY_CLERK', 'STORE_MANAGER', 'HOSPITAL_ADMIN', 'SUPER_ADMIN', 'ACCOUNTANT')")
     @Operation(summary = "List inventory items by pharmacy", description = "Paginated list of active inventory items for a specific pharmacy")
     @ApiResponse(responseCode = "200", description = "Inventory items retrieved")
     public ResponseEntity<ApiResponseWrapper<Page<InventoryItemResponseDTO>>> listByPharmacy(
@@ -91,6 +91,22 @@ public class InventoryController {
             @PathVariable UUID id,
             @Valid @RequestBody InventoryItemRequestDTO dto) {
         return ResponseEntity.ok(ApiResponseWrapper.success(inventoryService.updateInventoryItem(id, dto)));
+    }
+
+    public record SalePrice(@jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Positive
+                            @jakarta.validation.constraints.Digits(integer = 10, fraction = 0) java.math.BigDecimal unitPrice,
+                            @jakarta.validation.constraints.Size(max = 500)
+                            @com.example.hms.validation.NoCardNumber String priceChangeReason) { }
+
+    /** A pricing assignment never grants stock edits. The service checks the store and records price history. */
+    @PutMapping("/items/{id}/sale-price")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'ACCOUNTANT','HOSPITAL_ADMIN')")
+    @WriteAudited(skip = true, reason = "InventoryService emits PHARMACY_PRICE_CHANGED with price history")
+    public ResponseEntity<ApiResponseWrapper<InventoryItemResponseDTO>> setSalePrice(
+            @PathVariable UUID id, @Valid @RequestBody SalePrice price) {
+        var change = InventoryItemRequestDTO.builder().unitPrice(price.unitPrice())
+            .priceChangeReason(price.priceChangeReason()).build();
+        return ResponseEntity.ok(ApiResponseWrapper.success(inventoryService.updateInventoryItem(id, change)));
     }
 
     @GetMapping("/items/{id}/price-history")

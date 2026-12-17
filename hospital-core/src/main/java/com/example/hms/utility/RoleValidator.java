@@ -418,11 +418,10 @@ public class RoleValidator {
     }
 
     /**
-     * Policy rule 6: who checks a third-party cover against its claim or voucher at {@code hospitalId}: billing
-     * (a billing specialist), finance (an accountant) or a hospital admin. Never the pharmacist.
+     * Both deferral decisions require accounting or hospital administration at this hospital.
      */
     public boolean canApproveThirdPartyCover(UUID userId, UUID hospitalId) {
-        return hasAnyCode(userId, hospitalId, BILLING_SPECIALIST_ROLE, ACCOUNTANT_ROLE, HOSPITAL_ADMIN_ROLE);
+        return hasAnyCode(userId, hospitalId, ACCOUNTANT_ROLE, HOSPITAL_ADMIN_ROLE);
     }
 
     /**
@@ -512,7 +511,7 @@ public class RoleValidator {
      * R107-08: sale prices are distinct from granting or withdrawing free supply.
      */
     public boolean canSetPharmacyPrice(UUID userId, UUID hospitalId) {
-        return hasAnyCode(userId, hospitalId, PHARMACIST_ROLE, "STORE_MANAGER", HOSPITAL_ADMIN_ROLE);
+        return hasAnyCode(userId, hospitalId, ACCOUNTANT_ROLE, HOSPITAL_ADMIN_ROLE);
     }
 
     public boolean canSetFreeOfCharge(UUID userId, UUID hospitalId) {

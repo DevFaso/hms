@@ -106,6 +106,13 @@ public class PharmacyRegistryController {
         return resolved;
     }
 
+    /** A pricing assignment only needs the stores that hold stock at the acting hospital. */
+    @GetMapping("/pricing-stores")
+    @PreAuthorize("hasAuthority('ROLE_ACCOUNTANT')")
+    public ResponseEntity<Page<PharmacyResponseDTO>> pricingStores(Pageable pageable, Authentication auth) {
+        return ResponseEntity.ok(pharmacyService.listStores(resolveRegistryScope(auth, null), pageable));
+    }
+
     @GetMapping("/search")
     // QA D965: the registry page's search box, offered to the super-admin the list admits.
     @PreAuthorize("hasAnyAuthority('ROLE_PHARMACIST','ROLE_STORE_MANAGER','ROLE_HOSPITAL_ADMIN','ROLE_DOCTOR','ROLE_NURSE','ROLE_MIDWIFE','ROLE_SUPER_ADMIN')")

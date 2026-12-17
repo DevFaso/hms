@@ -119,15 +119,13 @@ class DispenseBillingDeferralServiceTest {
             }
             return row;
         });
-        // The pharmacist asks and overrides. Billing and accounting approve both kinds and review.
+        // The pharmacist asks and overrides. Accounting decides both kinds. Billing can review overrides.
         when(roleValidator.canRequestDispenseBillingDeferral(any(), eq(hospitalId))).thenReturn(true);
         when(roleValidator.canReadDispenseBillingCounter(any(), eq(hospitalId))).thenReturn(true);
         when(roleValidator.canOverrideDispenseBillingForUrgency(pharmacist, hospitalId)).thenReturn(true);
         when(roleValidator.canApproveThirdPartyCover(accountant, hospitalId)).thenReturn(true);
         when(roleValidator.canApproveOutpatientCredit(accountant, hospitalId)).thenReturn(true);
         when(roleValidator.canReviewDispenseBillingOverride(accountant, hospitalId)).thenReturn(true);
-        when(roleValidator.canApproveThirdPartyCover(billing, hospitalId)).thenReturn(true);
-        when(roleValidator.canApproveOutpatientCredit(billing, hospitalId)).thenReturn(true);
         when(roleValidator.canReviewDispenseBillingOverride(billing, hospitalId)).thenReturn(true);
     }
 
@@ -312,11 +310,11 @@ class DispenseBillingDeferralServiceTest {
         }
 
         @Test
-        @DisplayName("billing approves a third-party cover against its voucher; without a reference it is refused")
-        void billingChecksTheVoucher() {
+        @DisplayName("accounting approves a third-party cover against its voucher; without a reference it is refused")
+        void accountingChecksTheVoucher() {
             DispenseBillingDeferral row = stored(DispenseBillingDeferralKind.THIRD_PARTY_COVER,
                     DispenseBillingDeferralStatus.REQUESTED, pharmacist);
-            actingAs(billing);
+            actingAs(accountant);
 
             assertThatThrownBy(approving(row.getId(), null))
                     .isInstanceOf(FieldBusinessException.class)
@@ -328,16 +326,12 @@ class DispenseBillingDeferralServiceTest {
         }
 
         @Test
-        @DisplayName("R107-08: billing may approve another person's credit in the acting hospital")
-        void billingGrantsCredit() {
-            DispenseBillingDeferral row = stored(DispenseBillingDeferralKind.OUTPATIENT_CREDIT,
-                    DispenseBillingDeferralStatus.REQUESTED, pharmacist);
+        @DisplayName("R107-08: a billing specialist cannot decide a deferral")
+        void billingCannotGrantCredit() {
             actingAs(billing);
-            service.approve(row.getId(), new DispenseBillingDeferralDecisionDTO("Approved payment plan", null, null));
-            assertThat(row.getStatus()).isEqualTo(DispenseBillingDeferralStatus.APPROVED);
-            assertThat(row.getDecidedBy()).isEqualTo(billing);
-            verify(support).logAudit(eq(AuditEventType.DISPENSE_BILLING_DEFERRAL_APPROVED), anyString(),
-                    eq(row.getId().toString()), anyString(), eq(hospitalId));
+            assertThatThrownBy(approving(UUID.randomUUID(), new DispenseBillingDeferralDecisionDTO("Plan", null, null)))
+                .isInstanceOf(ClientSafeAccessDeniedException.class);
+            verify(deferralRepository, never()).findLockedByIdAndHospitalId(any(), any());
         }
 
         @Test

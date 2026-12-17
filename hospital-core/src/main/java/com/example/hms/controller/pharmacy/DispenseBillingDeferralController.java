@@ -48,8 +48,9 @@ public class DispenseBillingDeferralController {
     /** QA D2120: a write a pharmacist makes admits no super-admin on their own. */
     private static final String REQUESTERS = "T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, "
         + "'PHARMACIST','BILLING_SPECIALIST','ACCOUNTANT','HOSPITAL_ADMIN')";
-    /** Never the pharmacist: billing, finance or a hospital admin. */
     private static final String APPROVERS = "T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, "
+        + "'ACCOUNTANT','HOSPITAL_ADMIN')";
+    private static final String REVIEWERS = "T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, "
         + "'BILLING_SPECIALIST','ACCOUNTANT','HOSPITAL_ADMIN')";
 
     private final DispenseBillingDeferralService deferralService;
@@ -86,7 +87,7 @@ public class DispenseBillingDeferralController {
     @WriteAudited(skip = true, reason = "service emits DISPENSE_BILLING_DEFERRAL_APPROVED")
     @PostMapping("/{id}/approve")
     @PreAuthorize(APPROVERS)
-    @Operation(summary = "Approve a requested deferral (another person: billing, finance or a hospital admin)")
+    @Operation(summary = "Approve a requested deferral (another person: accountant or hospital administrator)")
     public ResponseEntity<ApiResponseWrapper<DispenseBillingDeferralDTO>> approve(
             @PathVariable UUID id, @Valid @RequestBody(required = false) DispenseBillingDeferralDecisionDTO body) {
         return ResponseEntity.ok(ApiResponseWrapper.success(deferralService.approve(id, body)));
@@ -112,7 +113,7 @@ public class DispenseBillingDeferralController {
 
     @WriteAudited(skip = true, reason = "service emits DISPENSE_BILLING_OVERRIDE_REVIEWED")
     @PostMapping("/{id}/review")
-    @PreAuthorize(APPROVERS)
+    @PreAuthorize(REVIEWERS)
     @Operation(summary = "Review an urgency override afterwards, with a note (never the pharmacist who made it)")
     public ResponseEntity<ApiResponseWrapper<DispenseBillingDeferralDTO>> review(
             @PathVariable UUID id, @Valid @RequestBody DispenseBillingDeferralReasonDTO body) {

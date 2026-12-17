@@ -26,25 +26,27 @@
           }
         </select>
       }
-      <!-- QA D4183 (r81): the physical count and the consumption report, one click from the stock. -->
-      <a
-        class="btn-secondary"
-        routerLink="/pharmacy/stock-count"
-        queryParamsHandling="merge"
-        data-testid="link-stock-count"
-      >
-        <span class="material-symbols-outlined" aria-hidden="true">fact_check</span>
-        {{ 'NAV.STOCK_COUNT' | translate }}
-      </a>
-      <a
-        class="btn-secondary"
-        routerLink="/pharmacy/consumption"
-        queryParamsHandling="merge"
-        data-testid="link-consumption"
-      >
-        <span class="material-symbols-outlined" aria-hidden="true">query_stats</span>
-        {{ 'NAV.STOCK_CONSUMPTION' | translate }}
-      </a>
+      @if (!financeOnly()) {
+        <!-- QA D4183 (r81): the physical count and the consumption report, one click from the stock. -->
+        <a
+          class="btn-secondary"
+          routerLink="/pharmacy/stock-count"
+          queryParamsHandling="merge"
+          data-testid="link-stock-count"
+        >
+          <span class="material-symbols-outlined" aria-hidden="true">fact_check</span>
+          {{ 'NAV.STOCK_COUNT' | translate }}
+        </a>
+        <a
+          class="btn-secondary"
+          routerLink="/pharmacy/consumption"
+          queryParamsHandling="merge"
+          data-testid="link-consumption"
+        >
+          <span class="material-symbols-outlined" aria-hidden="true">query_stats</span>
+          {{ 'NAV.STOCK_CONSUMPTION' | translate }}
+        </a>
+      }
       @if (!readsOnly()) {
         <button class="btn-primary" (click)="openCreateItem()">
           <span class="material-symbols-outlined">add</span>
@@ -55,7 +57,7 @@
   </div>
 
   <!-- r96 (R96-N7): the stock actions are hidden; say why, once. -->
-  @if (readsOnly()) {
+  @if (readsOnly() && !canSetPrice()) {
     <p class="field-hint" role="note" data-testid="read-only-notice">
       {{ 'COMMON.ACTIONS_NEED_HOSPITAL_ROLE' | translate }}
     </p>
@@ -71,39 +73,40 @@
     </div>
   }
   <!-- Tabs -->
-  <div class="tab-bar">
-    <button
-      class="tab-btn"
-      [class.active]="activeTab() === 'stock'"
-      [attr.aria-pressed]="activeTab() === 'stock'"
-      (click)="setTab('stock')"
-    >
-      <span class="material-symbols-outlined">inventory_2</span>
-      {{ 'PHARMACY.STOCK_LEVELS' | translate }}
-    </button>
-    <button
-      class="tab-btn"
-      [class.active]="activeTab() === 'alerts'"
-      [attr.aria-pressed]="activeTab() === 'alerts'"
-      (click)="setTab('alerts')"
-    >
-      <span class="material-symbols-outlined">warning</span>
-      {{ 'PHARMACY.REORDER_ALERTS' | translate }}
-      @if (alertItems().length > 0) {
-        <span class="alert-count">{{ alertItems().length }}</span>
-      }
-    </button>
-    <button
-      class="tab-btn"
-      [class.active]="activeTab() === 'expiry'"
-      [attr.aria-pressed]="activeTab() === 'expiry'"
-      (click)="setTab('expiry')"
-    >
-      <span class="material-symbols-outlined">event_busy</span>
-      {{ 'PHARMACY.EXPIRY_REPORT' | translate }}
-    </button>
-  </div>
-
+  @if (!financeOnly()) {
+    <div class="tab-bar">
+      <button
+        class="tab-btn"
+        [class.active]="activeTab() === 'stock'"
+        [attr.aria-pressed]="activeTab() === 'stock'"
+        (click)="setTab('stock')"
+      >
+        <span class="material-symbols-outlined">inventory_2</span>
+        {{ 'PHARMACY.STOCK_LEVELS' | translate }}
+      </button>
+      <button
+        class="tab-btn"
+        [class.active]="activeTab() === 'alerts'"
+        [attr.aria-pressed]="activeTab() === 'alerts'"
+        (click)="setTab('alerts')"
+      >
+        <span class="material-symbols-outlined">warning</span>
+        {{ 'PHARMACY.REORDER_ALERTS' | translate }}
+        @if (alertItems().length > 0) {
+          <span class="alert-count">{{ alertItems().length }}</span>
+        }
+      </button>
+      <button
+        class="tab-btn"
+        [class.active]="activeTab() === 'expiry'"
+        [attr.aria-pressed]="activeTab() === 'expiry'"
+        (click)="setTab('expiry')"
+      >
+        <span class="material-symbols-outlined">event_busy</span>
+        {{ 'PHARMACY.EXPIRY_REPORT' | translate }}
+      </button>
+    </div>
+  }
   <!-- Stock Levels Tab -->
   @if (activeTab() === 'stock') {
     @if (!stockLoading() && !stockFailed() && selectedPharmacyId) {
@@ -147,8 +150,19 @@
           ><input
             [(ngModel)]="searchTerm"
             [attr.aria-label]="'PHARMACY_DASH.SEARCH_STOCK' | translate"
-            [placeholder]="'PHARMACY_DASH.SEARCH_STOCK' | translate" /></label
-        ><span class="workspace-note">{{ 'PHARMACY_DASH.PAGE_SCOPE' | translate }}</span>
+            [placeholder]="'PHARMACY_DASH.SEARCH_STOCK' | translate"
+        /></label>
+        @if (canSetPrice()) {
+          <button
+            type="button"
+            class="btn-secondary"
+            data-testid="unpriced-filter"
+            [attr.aria-pressed]="onlyUnpriced()"
+            (click)="toggleUnpriced()"
+          >
+            {{ 'R81_DISPENSING.FREE.UNPRICED' | translate }} ({{ unpricedCount() }})
+          </button>
+        }
       </div>
     }
     @if (stockFailed()) {
@@ -438,7 +452,7 @@
                       <span class="price-text" [attr.data-testid]="'price-' + item.id">{{
                         (item.unitPrice ?? null) !== null ? (item.unitPrice | cfa: 'XOF') : '—'
                       }}</span>
-                      @if (!item.unitPrice) {
+                      @if (needsSalePrice(item)) {
                         {{ ' '
                         }}<span
                           class="badge badge-warning"

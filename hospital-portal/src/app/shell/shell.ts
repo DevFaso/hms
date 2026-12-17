@@ -1410,6 +1410,13 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
           ],
         },
       );
+    } else if (this.hasAnyRole(['ROLE_ACCOUNTANT'])) {
+      items.push({
+        icon: 'inventory_2',
+        label: 'Inventory',
+        translationKey: 'NAV.PHARMACY_INVENTORY',
+        route: '/pharmacy/inventory',
+      });
     }
     // PHARMACY_VERIFIER's core workflow, previously unreachable: the block
     // above omits the role, and it must — the inventory-page guards reject

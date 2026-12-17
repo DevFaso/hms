@@ -1589,7 +1589,7 @@ class InventoryServiceImplTest {
     }
 
     @org.junit.jupiter.api.Test
-    @org.junit.jupiter.api.DisplayName("review of #1239: the store manager changes a price only with a reason, free of card data")
+    @org.junit.jupiter.api.DisplayName("review of #1239: an authorised user changes a price only with a reason, free of card data")
     void aPriceChangeNeedsAReason() {
         stubPricedItem(true);
         InventoryItemRequestDTO blank = priceRequest("300", "  ");
@@ -1738,7 +1738,7 @@ class InventoryServiceImplTest {
     }
 
     @org.junit.jupiter.api.Test
-    @org.junit.jupiter.api.DisplayName("review of #1239: a new item is priced only by the store manager or an admin; its first price opens the history")
+    @org.junit.jupiter.api.DisplayName("review of #1239: a new item is priced only by an accountant or hospital admin; its first price opens the history")
     void aNewItemIsPricedByTheStoreManager() {
         stubNewItem();
         InventoryItemRequestDTO dto = priceRequest("250", null);

@@ -225,6 +225,22 @@ describe('BillingDeferralsComponent (policy rule 6: the work list)', () => {
     expect(confirm.ask).not.toHaveBeenCalled();
   });
 
+  it('keeps a refused decision on the page and explains the approval roles', async () => {
+    const host = render([deferral()]);
+    api.approve.and.returnValue(
+      throwError(() => ({ status: 403, error: { code: 'ACCESS_DENIED' } })),
+    );
+    click(host, 'deferral-approve-d-1');
+    await settle();
+    type(host, 'deferral-step-note', 'Justification');
+    click(host, 'deferral-step-confirm');
+    await settle();
+    expect(host.querySelector('[data-testid="deferral-decision-denied"]')?.textContent).toContain(
+      'PHARMACY_MONEY.DEFERRAL.REQUEST_HINT',
+    );
+    expect(host.querySelector('[data-testid="deferral-step-note"]')).not.toBeNull();
+  });
+
   it('a credit needs the approver’s reason; the limit is optional and whole francs', async () => {
     const host = render([deferral()]);
     api.approve.and.returnValue(of({ data: deferral({ status: 'APPROVED' }) }) as never);

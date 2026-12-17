@@ -231,6 +231,12 @@
           'LABOR.TRANSFER.CONTINUES'
             | translate: { hospital: episode.transferredFromHospitalName || '—' }
         }}
+        @if (episode.incomingTransferredAt) {
+          ·
+          <span data-testid="incoming-transfer-time">{{
+            episode.incomingTransferredAt | serverTime | dateTime
+          }}</span>
+        }
         @if (episode.incomingTransferReason) {
           <br />
           <strong>{{ 'LABOR.TRANSFER.REASON' | translate }}{{ 'COMMON.COLON' | translate }}</strong>

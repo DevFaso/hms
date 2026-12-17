@@ -100,6 +100,7 @@ class ImpersonationMoneyWriteGuardTest {
             "DELETE /invoice-items/{id}",
             "POST /billing/price-list",
             "POST /pharmacy/payments",
+            "PUT /pharmacy/inventory/items/{id}/sale-price",
             "POST /pharmacy-sales",
             "POST /me/patient/billing/invoices/{invoiceId}/pay",
             "POST /pharmacy/claims/{id}/pay",
