@@ -23,6 +23,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -30,8 +31,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Policy rule 6 (provisional, V345): an urgency override leaves a task for the review that must follow it, and a
- * third-party cover asked for leaves one for the check of its voucher. Never for the person who made it.
+ * Policy rule 6 (provisional, V345). Urgency reviews go to billing staff.
+ * Requests for cover or credit notify approvers other than the requester.
  */
 @DisplayName("Deferred billing follow-up tasks (policy rule 6)")
 class DispenseBillingDeferralFollowUpTest {
@@ -94,11 +95,12 @@ class DispenseBillingDeferralFollowUpTest {
         assertThat(item.getBodyArgs()).doesNotContain("Salbutamol");
     }
 
-    @Test
-    @DisplayName("a third-party cover asked for is an urgent task for billing; a credit notifies whoever may grant it")
-    void aThirdPartyCoverIsATaskAndACreditIsANotification() {
-        when(assignments.findLiveUsersAtHospitalWithRoleCodes(any(), any()))
-                .thenReturn(List.of(user(UUID.randomUUID())));
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+        "THIRD_PARTY_COVER, pharmacy.deferral.followUp.approvalBody",
+        "OUTPATIENT_CREDIT, pharmacy.deferral.followUp.creditRequested"
+    })
+    void onlyOtherLocalApproversAreNotified(DispenseBillingDeferralKind kind, String messageKey) {
         User accountant = user(UUID.randomUUID());
         accountant.setUsername("mariam.comptable");
         User admin = user(UUID.randomUUID());
@@ -108,27 +110,17 @@ class DispenseBillingDeferralFollowUpTest {
         when(assignments.findLiveUsersAtHospitalWithRoleCodes(hospitalId,
                 Set.of("ROLE_ACCOUNTANT", "ROLE_HOSPITAL_ADMIN"))).thenReturn(List.of(accountant, admin, asker));
 
-        DispenseBillingDeferral credit = deferral(DispenseBillingDeferralKind.OUTPATIENT_CREDIT);
-        followUp.approvalNeeded(credit, "Awa", "Amoxicilline");
-        verify(inBasket, never()).createItemInNewTransaction(any());
-        // Review of #1244: accountants and hospital admins read no in-basket: each gets a notification, never
-        // the person who asked. QA D2927 (r66): about this deferral, so its decision marks it read.
-        verify(notifications).createNotification(org.mockito.ArgumentMatchers.eq("pharmacy.deferral.followUp.creditRequested"),
-                any(), org.mockito.ArgumentMatchers.eq("mariam.comptable"), org.mockito.ArgumentMatchers.eq("PHARMACY_BILLING_DEFERRAL"),
-                org.mockito.ArgumentMatchers.eq(credit.getId()));
-        verify(notifications).createNotification(any(), any(), org.mockito.ArgumentMatchers.eq("issa.admin"), any(), any());
-        // QA D3301 (r70): the bell of an accountant or an admin never carries the medicine's name.
-        ArgumentCaptor<Object[]> bellArgs = ArgumentCaptor.forClass(Object[].class);
-        verify(notifications).createNotification(any(), bellArgs.capture(),
-                org.mockito.ArgumentMatchers.eq("mariam.comptable"), any(), any());
-        assertThat(bellArgs.getValue()).doesNotContain("Amoxicilline").contains("Awa");
-        verify(notifications, never()).createNotification(any(), any(), org.mockito.ArgumentMatchers.eq("awa.pharmacienne"), any(), any());
+        DispenseBillingDeferral request = deferral(kind);
+        followUp.approvalNeeded(request, "patient", "medicine");
 
-        followUp.approvalNeeded(deferral(DispenseBillingDeferralKind.THIRD_PARTY_COVER), "Awa", "Amoxicilline");
-        ArgumentCaptor<CreateInBasketItemRequest> items = ArgumentCaptor.forClass(CreateInBasketItemRequest.class);
-        verify(inBasket).createItemInNewTransaction(items.capture());
-        assertThat(items.getValue().getPriority()).isEqualTo(InBasketPriority.URGENT);
-        assertThat(items.getValue().getTitleKey()).isEqualTo("pharmacy.deferral.followUp.approvalTitle");
+        verify(inBasket, never()).createItemInNewTransaction(any());
+        for (User recipient : List.of(accountant, admin)) {
+            ArgumentCaptor<Object[]> args = ArgumentCaptor.forClass(Object[].class);
+            verify(notifications).createNotification(eq(messageKey), args.capture(), eq(recipient.getUsername()),
+                    eq("PHARMACY_BILLING_DEFERRAL"), eq(request.getId()));
+            assertThat(args.getValue()).containsExactly("", "patient");
+        }
+        verify(notifications, never()).createNotification(any(), any(), eq(asker.getUsername()), any(), any());
         verify(notifications, times(2)).createNotification(any(), any(), any(), any(), any());
     }
 
