@@ -1377,7 +1377,7 @@ export class PharmacyService {
     afterId?: string,
   ): Observable<ApiResponse<Page<InventoryItemResponse>>> {
     let params = new HttpParams().set('page', page).set('size', size);
-    if (afterId) params = params.set('afterId', afterId);
+    if (afterId) params = params.set('inventoryItemId', afterId);
     return this.http.get<ApiResponse<Page<InventoryItemResponse>>>(
       `/pharmacy/inventory/items/pharmacy/${pharmacyId}`,
       { params },
