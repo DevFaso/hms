@@ -72,6 +72,7 @@ describe('TransfusionComponent', () => {
       'getRequest',
       'createRequest',
       'cancelRequest',
+      'stockLevels',
       'listUnits',
       'listAssignableUnits',
       'receiveUnit',
@@ -102,6 +103,9 @@ describe('TransfusionComponent', () => {
     txSpy.listAdministrationsForPatient.and.returnValue(of([]));
     txSpy.listVerifierCandidates.and.returnValue(of([]));
     txSpy.listRequests.and.returnValue(of([mockRequest()]));
+    txSpy.stockLevels.and.returnValue(
+      of([{ product: 'RED_CELLS', abo: 'O', rh: 'POSITIVE', available: 2, expiring: 1 }]),
+    );
     txSpy.listUnits.and.returnValue(of([mockUnit()]));
     txSpy.listAssignableUnits.and.returnValue(of([mockUnit()]));
 
@@ -149,9 +153,31 @@ describe('TransfusionComponent', () => {
     expect(component.loading()).toBeFalse();
   });
 
+  it('ignores superseded unit successes and failures while the newest filter is pending', () => {
+    const old = new Subject<BloodUnitResponse[]>();
+    const failed = new Subject<BloodUnitResponse[]>();
+    const latest = new Subject<BloodUnitResponse[]>();
+    txSpy.listUnits.and.returnValues(old, failed, latest);
+    component.loadUnits();
+    component.onUnitStatusFilter('AVAILABLE');
+    component.onUnitStatusFilter('ISSUED');
+    old.next([mockUnit()]);
+    old.complete();
+    expect(component.loading()).toBeTrue();
+    failed.error(new Error('obsolete'));
+    expect(component.loading()).toBeTrue();
+    expect(toastSpy.error).not.toHaveBeenCalled();
+    expect(component.units()).toEqual([]);
+    latest.next([mockUnit({ id: 'latest' })]);
+    latest.complete();
+    expect(component.loading()).toBeFalse();
+    expect(component.units()[0].id).toBe('latest');
+  });
+
   it('lazily loads units when the tab is first opened', () => {
     component.setTab('units');
     expect(txSpy.listUnits).toHaveBeenCalled();
+    expect(component.levels()[0].available).toBe(2);
 
     txSpy.listUnits.calls.reset();
     component.setTab('requests');
@@ -450,6 +476,7 @@ describe('TransfusionComponent — platelet pairing pending confirmation', () =>
       'getRequest',
       'createRequest',
       'cancelRequest',
+      'stockLevels',
       'listUnits',
       'listAssignableUnits',
       'receiveUnit',
@@ -480,6 +507,9 @@ describe('TransfusionComponent — platelet pairing pending confirmation', () =>
     txSpy.listAdministrationsForPatient.and.returnValue(of([]));
     txSpy.listVerifierCandidates.and.returnValue(of([]));
     txSpy.listRequests.and.returnValue(of([mockRequest()]));
+    txSpy.stockLevels.and.returnValue(
+      of([{ product: 'RED_CELLS', abo: 'O', rh: 'POSITIVE', available: 2, expiring: 1 }]),
+    );
     txSpy.listUnits.and.returnValue(of([]));
     txSpy.listAssignableUnits.and.returnValue(of([]));
 

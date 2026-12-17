@@ -4,6 +4,18 @@ import { TranslateService } from '@ngx-translate/core';
 describe('medication display labels', () => {
   const translate = { instant: () => 'Comprim\u00e9' } as unknown as TranslateService;
 
+  it('distinguishes form words, name digits, packs and range endpoints', () => {
+    const label = (nameFr: string, strength: string, strengthUnit: string, form?: string) =>
+      medicationCatalogLabel(translate, { nameFr, strength, strengthUnit, form });
+    expect(label('AndroGel', '', '', 'Gel')).toBe('AndroGel Gel');
+    expect(label('Vitamine B12 comprimé 500 µg', '500', 'µg', 'TABLET')).toBe(
+      'Vitamine B12 comprimé 500 µg',
+    );
+    expect(label('D3 25 µg', '25', 'µg')).toBe('D3 25 µg');
+    expect(label('Drug [2 ng – 5 ng]', '5', 'ng')).toBe('Drug [2 ng – 5 ng] 5 ng');
+    expect(label('Drug / 5 mg - 2 × 15 gélules', '5', 'mg')).toBe('Drug / 5 mg - 2 × 15 gélules');
+  });
+
   it('does not repeat a strength and form already in the name', () => {
     expect(
       medicationCatalogLabel(translate, {

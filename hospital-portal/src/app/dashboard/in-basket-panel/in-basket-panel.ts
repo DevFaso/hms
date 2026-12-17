@@ -186,6 +186,13 @@ export class InBasketPanelComponent {
       };
     }
     const type = item.referenceType ?? '';
+    if (type === 'BLOOD_STOCK_ALERT') {
+      return {
+        path: ['/transfusions'],
+        query: { tab: 'units' },
+        labelKey: 'inBasket.openBloodBank',
+      };
+    }
     if (BLOOD_BANK_REFERENCE_PREFIXES.some((prefix) => type.startsWith(prefix))) {
       return { path: ['/transfusions'], labelKey: 'inBasket.openBloodBank' };
     }

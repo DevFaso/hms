@@ -900,9 +900,10 @@ export class EncountersComponent implements OnInit {
         (e) =>
           textMatches(e.patientName, term) ||
           textMatches(e.staffName, term) ||
-          (e.departmentName ?? '').toLowerCase().includes(term) ||
+          textMatches(e.departmentName, term) ||
           (e.notes ?? '').toLowerCase().includes(term) ||
-          (e.hospitalName ?? '').toLowerCase().includes(term) ||
+          // QA R104-01: a hospital name typed with or without its accents.
+          textMatches(e.hospitalName, term) ||
           (e.code ?? '').toLowerCase().includes(term),
       );
     }

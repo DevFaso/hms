@@ -1,3 +1,4 @@
+import { textMatches } from '../shared/person-search';
 import { allRows } from '../shared/all-pages';
 import {
   Component,
@@ -211,10 +212,11 @@ export class HospitalListComponent implements OnInit {
     this.filtered.set(
       this.hospitals().filter(
         (h) =>
-          h.name.toLowerCase().includes(term) ||
+          // QA R104-01: a hospital name (and its place) typed with or without its accents.
+          textMatches(h.name, term) ||
           (h.code?.toLowerCase().includes(term) ?? false) ||
-          (h.city?.toLowerCase().includes(term) ?? false) ||
-          (h.country?.toLowerCase().includes(term) ?? false) ||
+          textMatches(h.city, term) ||
+          textMatches(h.country, term) ||
           (h.phoneNumber?.toLowerCase().includes(term) ?? false),
       ),
     );

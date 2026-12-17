@@ -6,7 +6,7 @@ import {
   Component,
   computed,
   DestroyRef,
-  effect,
+  afterRenderEffect,
   ElementRef,
   inject,
   OnInit,
@@ -806,7 +806,7 @@ export class PrescriptionsComponent implements OnInit {
   readonly catalogDismissed = signal(false);
 
   /** Keep the keyboard's option in view; focus stays on the input. */
-  private readonly scrollActiveCatalogOption = effect(() => {
+  private readonly scrollActiveCatalogOption = afterRenderEffect(() => {
     const id = this.catalogActiveOptionId();
     if (id) document.getElementById(id)?.scrollIntoView?.({ block: 'nearest' });
   });
@@ -1601,7 +1601,7 @@ export class PrescriptionsComponent implements OnInit {
    * TRANSMISSION_FAILED is the retry: the last SMS never reached a pharmacy.
    */
   canDispatchSms(p: PrescriptionResponse): boolean {
-    if (!this.capabilities.canWrite('clinicalWrite')) return false;
+    if (p.smsSensitive || !this.capabilities.canWrite('clinicalWrite')) return false;
     return (
       p.status === 'SIGNED' ||
       p.status === 'TRANSMITTED' ||
@@ -2120,6 +2120,10 @@ export class PrescriptionsComponent implements OnInit {
    * because nothing re-asked.
    */
   onScopeChange(_hospitalId: string | null): void {
+    this.dispatchCheck++;
+    this.privacyTarget.set(null);
+    this.markingSensitive.set(false);
+    this.closeDispatchModal();
     this.signingScopeVersion++;
     this.signingId.set(null);
     this.closeSignReauth();
@@ -3069,8 +3073,62 @@ export class PrescriptionsComponent implements OnInit {
     this.dispatchConsent.set(emptyPartnerSmsConsent());
   }
 
+  readonly privacyTarget = signal<string | null>(null);
+  readonly markingSensitive = signal(false);
+  private dispatchCheck = 0;
+
+  canMarkSensitive(p: PrescriptionResponse): boolean {
+    return (
+      !p.smsSensitive &&
+      this.canSignRole() &&
+      (!this.isOtherPrescriber(p) ||
+        (!!p.signedByStaffId && p.signedByStaffId === this.ownPrescriberStaffId())) &&
+      (this.canDispatchSms(p) || p.status === 'PARTNER_ACCEPTED')
+    );
+  }
+
+  markSensitive(p: PrescriptionResponse): void {
+    if (!this.canMarkSensitive(p) || this.privacyTarget() !== p.id || this.markingSensitive())
+      return;
+    const scope = this.signingScopeVersion;
+    this.markingSensitive.set(true);
+    this.dispatchCheck++;
+    this.prescriptionService.markSmsSensitive(p.id).subscribe({
+      next: () => {
+        if (scope !== this.signingScopeVersion) return;
+        this.markingSensitive.set(false);
+        this.privacyTarget.set(null);
+        this.closeDispatchModal();
+        this.load();
+        this.toast.success(this.translate.instant('PRESCRIPTIONS.TOAST.UPDATED'));
+      },
+      error: (err: unknown) => {
+        if (scope !== this.signingScopeVersion) return;
+        this.markingSensitive.set(false);
+        this.toast.error(this.refusalText(err, 'PRESCRIPTIONS.TOAST.SAVE_FAILED'));
+      },
+    });
+  }
+
   openDispatchModal(p: PrescriptionResponse): void {
     if (!this.canDispatchSms(p)) return;
+    const check = ++this.dispatchCheck;
+    this.prescriptionService.smsEligible(p.id).subscribe({
+      next: (eligible) => {
+        if (check !== this.dispatchCheck || !this.canDispatchSms(p)) return;
+        if (eligible) this.showConsent(p);
+        else this.toast.error(this.translate.instant('PRESCRIPTIONS.SMS_UNAVAILABLE'));
+      },
+      error: (err: unknown) => {
+        if (check === this.dispatchCheck)
+          this.toast.error(
+            refusalReason(err) ?? this.translate.instant('PRESCRIPTIONS.SMS_UNAVAILABLE'),
+          );
+      },
+    });
+  }
+
+  private showConsent(p: PrescriptionResponse): void {
     this.dispatchTarget.set(p);
     this.dispatchPharmacyId = '';
     this.dispatchNote = '';

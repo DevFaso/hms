@@ -71,6 +71,7 @@ describe('TransfusionComponent — D3906 « ajouter une unité »', () => {
     tx = jasmine.createSpyObj('TransfusionService', [
       'listRequests',
       'getRequest',
+      'stockLevels',
       'listUnits',
       'listAssignableUnits',
       'listAdministrationsForPatient',
@@ -83,6 +84,7 @@ describe('TransfusionComponent — D3906 « ajouter une unité »', () => {
     ]);
     tx.listRequests.and.returnValue(of([request()]));
     tx.getRequest.and.returnValue(of(request()));
+    tx.stockLevels.and.returnValue(of([]));
     tx.listUnits.and.returnValue(of([unit()]));
     tx.listAssignableUnits.and.returnValue(of([]));
     tx.listAdministrationsForPatient.and.returnValue(of([]));

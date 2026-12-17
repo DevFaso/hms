@@ -150,6 +150,12 @@ public class TransfusionController {
         return ResponseEntity.status(HttpStatus.CREATED).body(transfusionService.receiveUnit(request));
     }
 
+    @GetMapping("/stock-levels")
+    @PreAuthorize(READER)
+    public ResponseEntity<List<com.example.hms.repository.BloodUnitRepository.StockLevel>> stockLevels() {
+        return ResponseEntity.ok(transfusionService.stockLevels());
+    }
+
     @GetMapping("/units")
     @PreAuthorize(READER)
     @Operation(summary = "List blood units, optionally by status")

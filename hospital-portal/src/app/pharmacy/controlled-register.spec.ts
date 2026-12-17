@@ -89,6 +89,31 @@ describe('ControlledRegisterComponent (QA D967)', () => {
   });
 
   /** QA R97-28: what was discarded at administration with no lot attributed is listed, never missing. */
+  it('keeps the movement unit and lot without presenting a historical waste row as a full ledger', () => {
+    const drug = register.drugs[0];
+    const entry = {
+      ...drug.entries[0],
+      movementType: 'ADMINISTRATION_WASTE',
+      unitSnapshot: 'ampoule',
+      lotNumber: 'LOT-X',
+      balanceAfter: null,
+    };
+    svc.getControlledRegister.and.returnValue(
+      of({
+        data: {
+          ...register,
+          drugs: [{ ...drug, unit: 'box', openingBalance: null, entries: [entry] }],
+        },
+      }) as never,
+    );
+    component.load();
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('tbody')?.textContent).toContain('ampoule');
+    expect(host.querySelector('tbody')?.textContent).toContain('LOT-X');
+    expect(host.querySelector('.balances')).toBeNull();
+  });
+
   it('lists a quantity discarded at administration that no lot could be attributed to', () => {
     const host = fixture.nativeElement as HTMLElement;
     expect(host.querySelector('[data-testid="register-unattributed-waste"]')).toBeNull();

@@ -180,6 +180,7 @@ class DeceasedPatientCareGuardTest {
         AuditEventLog#termSearchAuditLogs | a read over POST: the typed term travels in the body (QA D3750)
         Patient#termSearchPatients | a read over POST: the typed term travels in the body (QA D3750)
         PatientPortal#termSearchMyNotifications | a read over POST: the typed term travels in the body (QA D3750)
+        Prescription#markSmsSensitive | restricts sharing and recalls open offers, never initiates care
         Prescription#search | a read over POST: the typed term travels in the body (QA D3750)
         SuperAdminAuditSearch#search,exportCsv | reads over POST: the audit filters travel in the body
         Patient#createPatientAllergy,updatePatientAllergy,deactivatePatientAllergy,createPatientDiagnosis,updatePatientDiagnosis,deletePatientDiagnosis,createPatientChartUpdate | late documentation: a final diagnosis is routinely written after a death
