@@ -7272,6 +7272,7 @@
     }
   },
   "PORTAL": {
+    "HOSPITAL_LABEL": "Établissement",
     "VITALS": {
       "ABOVE_NORMAL": "Au-dessus de la normale",
       "BELOW_NORMAL": "En dessous de la normale",

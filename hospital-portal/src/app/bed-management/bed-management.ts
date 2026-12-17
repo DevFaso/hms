@@ -1,3 +1,4 @@
+import { textMatches } from '../shared/person-search';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HospitalService, HospitalResponse } from '../services/hospital.service';
 import { HospitalTypeaheadComponent } from '../shared/hospital-typeahead/hospital-typeahead.component';
@@ -202,7 +203,7 @@ export class BedManagementComponent implements OnInit {
               w.name,
               w.departmentName,
               this.isNetworkView() ? this.hospitalName(w.hospitalId) : null,
-            ].some((v) => v?.toLowerCase().includes(term))),
+            ].some((v) => textMatches(v, term))),
       )
       .sort((a, b) =>
         this.wardSort() === 'available'

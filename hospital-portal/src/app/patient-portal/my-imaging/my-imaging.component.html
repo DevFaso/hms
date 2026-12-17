@@ -69,7 +69,7 @@
                     <span>{{ study.orderedAt | serverTime | dateTime }}</span>
                   }
                   @if (study.hospitalName) {
-                    <span>{{ study.hospitalName }}</span>
+                    <span class="pli-hospital">{{ study.hospitalName }}</span>
                   }
                   @if (prescriberOf(study); as prescriber) {
                     <span data-testid="my-imaging-prescriber">{{

@@ -26,19 +26,34 @@ describe('AdminAssignmentsComponent — the activation code, handed over in pers
   const ME = 'user-me';
   let service: jasmine.SpyObj<AssignmentAdminService>;
 
-  const pending = (over: Partial<AssignmentResponse> = {}): AssignmentResponse => ({
-    id: 'a-1',
-    assignmentCode: 'ASG-1',
-    userName: 'Test Médecin 1',
-    userEmail: 'medecin1@example.test',
-    hospitalName: 'Clinique Test D',
-    roleCode: 'ROLE_DOCTOR',
-    active: false,
-    confirmationVerified: false,
-    registeredByUserId: ME,
-    registeredByUserName: 'Test Admin D',
-    ...over,
-  });
+  const pending = (over: Partial<AssignmentResponse> = {}): AssignmentResponse => {
+    const row: AssignmentResponse = {
+      id: 'a-1',
+      assignmentCode: 'ASG-1',
+      userName: 'Test Médecin 1',
+      userEmail: 'medecin1@example.test',
+      hospitalName: 'Clinique Test D',
+      roleCode: 'ROLE_DOCTOR',
+      active: false,
+      confirmationVerified: false,
+      registeredByUserId: ME,
+      registeredByUserName: 'Test Admin D',
+      ...over,
+    };
+    // QA R107-07: what the server lists for this caller (the registrar of a pending row may see its code).
+    const isPending = !row.active && !row.confirmationVerified;
+    return {
+      availableActions: [
+        'EDIT',
+        'REGENERATE_CODE',
+        ...(isPending ? (['RESEND_ACTIVATION'] as const) : []),
+        ...(isPending && row.registeredByUserId === ME ? (['REVEAL_CODE'] as const) : []),
+        'DEACTIVATE',
+        'DELETE',
+      ],
+      ...row,
+    };
+  };
 
   function render(row: AssignmentResponse) {
     service = jasmine.createSpyObj<AssignmentAdminService>('AssignmentAdminService', [
@@ -93,6 +108,39 @@ describe('AdminAssignmentsComponent — the activation code, handed over in pers
   }
 
   afterEach(() => TestBed.resetTestingModule());
+
+  it('after a resend renews an expired code, the re-read row offers « Afficher le code » again (review of #1704)', () => {
+    const expired = {
+      ...pending(),
+      availableActions: ['EDIT', 'REGENERATE_CODE', 'RESEND_ACTIVATION'],
+    } as AssignmentResponse;
+    const { fixture, el } = render(expired);
+    expect(el('activation-code-show')).toBeNull();
+
+    const resend = jasmine.createSpy('resendNotification').and.returnValue(of([]));
+    const getById = jasmine.createSpy('getById').and.returnValue(of(pending()));
+    Object.assign(service, { resendNotification: resend, getById });
+
+    fixture.componentInstance.resendNotification(expired);
+    fixture.detectChanges();
+
+    expect(resend).toHaveBeenCalledOnceWith('a-1');
+    expect(getById).toHaveBeenCalledOnceWith('a-1');
+    expect(el('activation-code-show')).not.toBeNull();
+  });
+
+  it('a refused resend does not re-read the row', () => {
+    const { fixture } = render(pending());
+    const resend = jasmine
+      .createSpy('resendNotification')
+      .and.returnValue(throwError(() => new HttpErrorResponse({ status: 409 })));
+    const getById = jasmine.createSpy('getById');
+    Object.assign(service, { resendNotification: resend, getById });
+
+    fixture.componentInstance.resendNotification(pending());
+
+    expect(getById).not.toHaveBeenCalled();
+  });
 
   it('the registrar is offered « Afficher le code », and the code appears only once asked for', () => {
     const { fixture, el } = render(pending());
@@ -154,6 +202,14 @@ describe('AdminAssignmentsComponent — the activation code, handed over in pers
 
     expect(el('activation-code-show')).toBeNull();
     expect(el('activation-code-registrar-only')).not.toBeNull();
+    expect(service.revealActivationCode).not.toHaveBeenCalled();
+  });
+
+  it('QA R107-07: the registrar is offered no « Afficher le code » when the server would refuse it', () => {
+    // E.g. a pending row whose holder the caller could not have named: the reveal answers 404.
+    const { el } = render(pending({ availableActions: ['DEACTIVATE', 'DELETE'] }));
+    expect(el('activation-code-show')).toBeNull();
+    expect(el('assignment-reinvite')).toBeNull();
     expect(service.revealActivationCode).not.toHaveBeenCalled();
   });
 

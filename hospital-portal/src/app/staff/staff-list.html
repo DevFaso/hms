@@ -319,8 +319,10 @@
                       <span class="material-symbols-outlined">edit</span>
                       <span>{{ 'COMMON.EDIT' | translate }}</span>
                     </button>
+                    <!-- QA R107-07: « Désactiver » and « Réactiver » only when the server takes them
+                         (availableActions: own card, out of reach, head of department are its rules). -->
                     @if (!isOwnCard(member)) {
-                      @if (member.active) {
+                      @if (can(member, 'DEACTIVATE')) {
                         <button
                           class="action-link danger"
                           data-test="staff-deactivate"
@@ -331,7 +333,7 @@
                           <span class="material-symbols-outlined">person_off</span>
                           <span>{{ 'STAFF.DEACTIVATE' | translate }}</span>
                         </button>
-                      } @else if (reactivationHref(member); as href) {
+                      } @else if (can(member, 'REACTIVATE') && reactivationHref(member); as href) {
                         <a
                           class="action-link"
                           [href]="href"
@@ -344,7 +346,7 @@
                           >
                           <span>{{ 'STAFF.REACTIVATE' | translate }}</span>
                         </a>
-                      } @else {
+                      } @else if (!member.active && !member.assignmentId) {
                         <a
                           class="action-link"
                           href="/admin-assignments"

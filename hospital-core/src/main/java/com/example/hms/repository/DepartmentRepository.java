@@ -65,6 +65,13 @@ public interface DepartmentRepository extends JpaRepository<Department, UUID>, J
 
     boolean existsByHeadOfDepartmentId(UUID staffId);
 
+    /**
+     * QA R107-07: which of these staff records head a department, anywhere: the batch form of
+     * {@link #existsByHeadOfDepartmentId}, the rule DELETE /staff/{id} refuses on (staff.delete.isHead).
+     */
+    @Query("SELECT d.headOfDepartment.id FROM Department d WHERE d.headOfDepartment.id IN :staffIds")
+    java.util.Set<UUID> findHeadOfDepartmentIdsIn(@Param("staffIds") java.util.Collection<UUID> staffIds);
+
     @Modifying
     @Transactional
     @Query("UPDATE Department d SET d.headOfDepartment = NULL WHERE d.headOfDepartment.id = :staffId")
