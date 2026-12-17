@@ -1626,6 +1626,28 @@ class StaffServiceImplTest {
     }
 
     @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("QA R107-07: a head moved to another department still heads the old one: no « Désactiver », as deleteStaff refuses")
+    void withAvailableActions_aTransferredHeadIsNotOfferedDeactivation() {
+        UUID movedHeadId = UUID.randomUUID();
+        com.example.hms.payload.dto.StaffResponseDTO moved = staffRow(movedHeadId, true, null);
+        moved.setHeadOfDepartment(false); // not the head of the department it now works in
+        when(assignmentService.staffAccessRetirable(org.mockito.ArgumentMatchers.anyCollection()))
+            .thenReturn(java.util.Set.of(movedHeadId));
+        when(departmentRepository.findHeadOfDepartmentIdsIn(org.mockito.ArgumentMatchers.anyCollection()))
+            .thenReturn(java.util.Set.of(movedHeadId));
+        when(departmentRepository.existsByHeadOfDepartmentId(movedHeadId)).thenReturn(true);
+
+        staffService.withAvailableActions(List.of(moved));
+
+        assertThat(moved.getAvailableActions()).isEmpty();
+        // ...and the endpoint the button would call refuses it for the same reason.
+        when(staffRepository.findById(movedHeadId)).thenReturn(Optional.of(staff));
+        assertThatThrownBy(() -> staffService.deleteStaff(movedHeadId, locale))
+            .isInstanceOf(BusinessRuleException.class)
+            .satisfies(e -> assertThat(((BusinessRuleException) e).getMessageKey()).isEqualTo("staff.delete.isHead"));
+    }
+
+    @org.junit.jupiter.api.Test
     @org.junit.jupiter.api.DisplayName("QA R107-07: the staff list offers « Désactiver » and « Réactiver » only as the server takes them")
     void withAvailableActions_followsTheEndpointsRules() {
         UUID retirableId = UUID.randomUUID();

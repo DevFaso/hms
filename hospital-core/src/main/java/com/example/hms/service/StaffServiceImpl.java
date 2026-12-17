@@ -201,10 +201,16 @@ public class StaffServiceImpl implements StaffService {
             .collect(java.util.stream.Collectors.toSet());
         Map<UUID, Set<AssignmentAction>> assignmentActions = assignmentIds.isEmpty() ? Map.of()
             : assignmentService.availableActionsFor(assignmentRepository.findAllById(assignmentIds));
+        // deleteStaff refuses a head of ANY department (a head moved elsewhere still heads the old one).
+        Set<UUID> activeIds = rows.stream().filter(StaffResponseDTO::isActive)
+            .map(row -> uuidOrNull(row.getId())).filter(Objects::nonNull)
+            .collect(java.util.stream.Collectors.toSet());
+        Set<UUID> heads = activeIds.isEmpty() ? Set.of() : departmentRepository.findHeadOfDepartmentIdsIn(activeIds);
         for (StaffResponseDTO row : rows) {
             Set<AssignmentAction> actions = java.util.EnumSet.noneOf(AssignmentAction.class);
-            if (row.isActive() && !Boolean.TRUE.equals(row.getHeadOfDepartment()) && row.getId() != null
-                    && retirable.contains(UUID.fromString(row.getId()))) {
+            UUID rowId = uuidOrNull(row.getId());
+            if (row.isActive() && !Boolean.TRUE.equals(row.getHeadOfDepartment()) && rowId != null
+                    && !heads.contains(rowId) && retirable.contains(rowId)) {
                 actions.add(AssignmentAction.DEACTIVATE);
             }
             UUID assignmentId = uuidOrNull(row.getAssignmentId());
