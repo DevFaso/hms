@@ -119,6 +119,16 @@ class AssignmentAvailableActionsAgreementTest {
     enum RowState {
         PENDING_REGISTERED_BY_CALLER(row -> row.setRegisteredBy(account(CALLER_ID))),
         PENDING_REGISTERED_BY_SOMEONE_ELSE(row -> row.setRegisteredBy(account(UUID.randomUUID()))),
+        PENDING_REVOKED_NO_CODE(row -> {
+            // deactivating an unverified invitation clears its code
+            row.setRegisteredBy(account(CALLER_ID));
+            row.setActive(false);
+            row.setConfirmationCode(null);
+        }),
+        PENDING_CODE_EXPIRED(row -> {
+            row.setRegisteredBy(account(CALLER_ID));
+            row.setConfirmationSentAt(LocalDateTime.now().minusDays(30));
+        }),
         PENDING_HOLDER_UNKNOWN_TO_CALLER(row -> row.setRegisteredBy(account(CALLER_ID))),
         ACTIVE_VERIFIED(row -> {
             row.setActive(true);

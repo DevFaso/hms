@@ -834,8 +834,9 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         if (open && pending && activatable.getAsBoolean()) {
             actions.add(AssignmentAction.RESEND_ACTIVATION);
         }
-        // revealActivationCode: not complete, the age check, the registrar only.
-        if (pending && isRegistrar(row, caller.userId()) && activatable.getAsBoolean()) {
+        // revealActivationCode: not complete, the age check, the registrar only, and a live code
+        // (a revoked invitation has none; an expired one is refused rather than handed over).
+        if (pending && isRegistrar(row, caller.userId()) && codeShowable(row) && activatable.getAsBoolean()) {
             actions.add(AssignmentAction.REVEAL_CODE);
         }
         // updateAssignment(active=true): requireActivationThroughCode (a verified super-admin),
@@ -1438,11 +1439,8 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
             throw new BusinessException(MSG_ASSIGNMENT_CODE_REGISTRAR_ONLY);
         }
         String code = assignment.getConfirmationCode();
-        LocalDateTime sentAt = assignment.getConfirmationSentAt();
-        LocalDateTime expiresAt = sentAt != null ? sentAt.plusHours(CONFIRMATION_CODE_EXPIRY_HOURS) : null;
-        // On the clock the code was stamped on (restartInvitation: the server's zone).
-        LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
-        if (code == null || code.isBlank() || (expiresAt != null && expiresAt.isBefore(now))) {
+        LocalDateTime expiresAt = confirmationExpiry(assignment);
+        if (!codeShowable(assignment)) {
             // A dead code handed over in person fails at the holder's first try: say so here.
             throw new BusinessException(MSG_ASSIGNMENT_CODE_EXPIRED);
         }
@@ -1572,6 +1570,15 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
     }
 
     /** When the row's code stops working, on the clock it was stamped on (restartInvitation: the server's zone). */
+    /**
+     * A code that can still be handed over: present and not expired, on the clock it was stamped on
+     * (restartInvitation: the server's zone). Shared by revealActivationCode and availableActions (QA R107-07).
+     */
+    private static boolean codeShowable(UserRoleHospitalAssignment assignment) {
+        String code = assignment.getConfirmationCode();
+        return code != null && !code.isBlank() && !codeExpired(confirmationExpiry(assignment));
+    }
+
     private static LocalDateTime confirmationExpiry(UserRoleHospitalAssignment assignment) {
         LocalDateTime sentAt = assignment.getConfirmationSentAt();
         return sentAt != null ? sentAt.plusHours(CONFIRMATION_CODE_EXPIRY_HOURS) : null;
