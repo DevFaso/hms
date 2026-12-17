@@ -140,14 +140,13 @@ export function courseDays(text: string | null | undefined): number | null {
     count = parsed.count;
     unit = parsed.unit;
   } else if (parsed?.kind === 'text') {
-    const folded = fold(parsed.text);
-    for (const rule of [COURSE_MARKER]) {
-      const m = rule.exec(folded);
-      if (m && UNIT_WORDS[m[2]]) {
-        count = Number(m[1]);
-        unit = UNIT_WORDS[m[2]];
-        break;
-      }
+    // Exactly one explicit length: a taper (« pendant 3 jours puis pendant 7 jours ») gives none, never the first.
+    const lengths = [...fold(parsed.text).matchAll(new RegExp(COURSE_MARKER.source, 'g'))].filter(
+      (m) => UNIT_WORDS[m[2]],
+    );
+    if (lengths.length === 1) {
+      count = Number(lengths[0][1]);
+      unit = UNIT_WORDS[lengths[0][2]];
     }
   }
   if (count === null || !unit || count <= 0) return null;

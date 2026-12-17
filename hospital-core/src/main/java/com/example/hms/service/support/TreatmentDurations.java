@@ -98,13 +98,18 @@ public final class TreatmentDurations {
         // The portal's courseDays (shared/treatment-duration.ts) reads the same two steps; both tests share cases.
         Optional<Parsed> parsed = parse(text);
         if (parsed.isEmpty()) {
-            String folded = normalize(text);
-            for (Pattern rule : List.of(COURSE_MARKER)) {
-                Matcher m = rule.matcher(folded);
-                if (m.find() && UNIT_WORDS.containsKey(m.group(2))) {
-                    parsed = Optional.of(new Parsed(Integer.parseInt(m.group(1)), UNIT_WORDS.get(m.group(2))));
-                    break;
+            // Exactly one explicit length: a taper (« pendant 3 jours puis pendant 7 jours ») has no single end
+            // that is safe to read, so two or more give none rather than the first.
+            Matcher m = COURSE_MARKER.matcher(normalize(text));
+            List<Parsed> lengths = new java.util.ArrayList<>();
+            while (m.find()) {
+                Unit unit = UNIT_WORDS.get(m.group(2));
+                if (unit != null) {
+                    lengths.add(new Parsed(Integer.parseInt(m.group(1)), unit));
                 }
+            }
+            if (lengths.size() == 1) {
+                parsed = Optional.of(lengths.get(0));
             }
         }
         return parsed.flatMap(p -> {
@@ -121,7 +126,7 @@ public final class TreatmentDurations {
 
     /** A duration written as a bare count (« 3 », "2.5"): which unit was meant is not said. */
     public static boolean isUnitless(Object text) {
-        return text instanceof Number || (text instanceof String s && BARE_COUNT.matcher(s.strip()).matches());
+        return text instanceof Number || (text instanceof String s && BARE_COUNT.matcher(spaced(s)).matches());
     }
 
     /**
@@ -144,9 +149,9 @@ public final class TreatmentDurations {
             };
         }
         if (isUnitless(text)) {
-            return MessageUtil.resolve(locale, "treatment.duration.unitMissing", text.strip());
+            return MessageUtil.resolve(locale, "treatment.duration.unitMissing", spaced(text));
         }
-        return text.strip();
+        return spaced(text);
     }
 
     /** {@link #label(String, Locale)} in the request's language. */
@@ -154,8 +159,16 @@ public final class TreatmentDurations {
         return label(text, null);
     }
 
+    /**
+     * Every Unicode space (a pasted non-breaking « 5\u00a0jours », a narrow no-break space) as a plain one, trimmed:
+     * Java's {@code \\s} and {@code strip()} miss them where the portal's JavaScript does not.
+     */
+    private static String spaced(String text) {
+        return text.replaceAll("[\\p{Z}\\u0085\\u200B\\uFEFF]", " ").strip();
+    }
+
     private static String normalize(String text) {
-        String lower = text.strip().toLowerCase(Locale.ROOT);
+        String lower = spaced(text).toLowerCase(Locale.ROOT);
         return Normalizer.normalize(lower, Normalizer.Form.NFD).replaceAll("\\p{M}", "");
     }
 }

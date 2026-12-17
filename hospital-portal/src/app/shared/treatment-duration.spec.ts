@@ -134,8 +134,14 @@ describe('treatment duration', () => {
       '3 days per week',
       '10 jours puis arrêt',
       '5 jours puis réévaluer',
+      'pendant 3 jours puis pendant 7 jours',
+      'for 2 weeks then for 1 week',
     ]) {
       expect(courseDays(none)).withContext(none).toBeNull();
     }
+    // A pasted non-breaking or narrow space reads as a space, as on the server.
+    expect(courseDays('5\u00a0jours')).toBe(5);
+    expect(courseDays('2\u202fsemaines')).toBe(14);
+    expect(isUnitlessDuration('\u00a03\u00a0')).toBeTrue();
   });
 });
