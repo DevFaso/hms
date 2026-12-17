@@ -75,6 +75,7 @@ import { WitnessConfirmComponent } from '../pharmacy/witness-confirm/witness-con
 import { CheckinDialogComponent } from '../reception/checkin-dialog/checkin-dialog.component';
 import { CloseUnseenDialogComponent } from '../reception/close-unseen-dialog/close-unseen-dialog.component';
 import { EmpiCandidatesPanelComponent } from '../reception/empi-candidates-panel/empi-candidates-panel.component';
+import { NewbornsPanelComponent } from '../reception/newborns-panel/newborns-panel.component';
 import { PatientSnapshotDrawerComponent } from '../reception/patient-snapshot-drawer/patient-snapshot-drawer.component';
 import { PaymentPendingPanelComponent } from '../reception/payment-pending-panel/payment-pending-panel.component';
 import { RecallsPanelComponent } from '../reception/recalls-panel/recalls-panel.component';
@@ -420,6 +421,11 @@ export const FORM_BEHAVIOUR_COMPONENTS: readonly {
     name: 'EmpiCandidatesPanelComponent',
     file: 'reception/empi-candidates-panel/empi-candidates-panel.component',
     type: EmpiCandidatesPanelComponent,
+  },
+  {
+    name: 'NewbornsPanelComponent',
+    file: 'reception/newborns-panel/newborns-panel.component',
+    type: NewbornsPanelComponent,
   },
   {
     name: 'PatientSnapshotDrawerComponent',

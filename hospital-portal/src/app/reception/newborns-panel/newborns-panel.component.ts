@@ -15,7 +15,7 @@ import { RoleContextService } from '../../core/role-context.service';
 import { ToastService } from '../../core/toast.service';
 import { DialogFocusDirective } from '../../shared/a11y/dialog-focus.directive';
 import { refuseFields } from '../../shared/forms/invalid-fields';
-import { PhoneFieldDirective } from '../../shared/forms/phone-field.directive';
+import { PhoneFieldDirective, refuseInvalidPhones } from '../../shared/forms/phone-field.directive';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { refusalReason } from '../../shared/refusal-reason';
@@ -107,6 +107,8 @@ export class NewbornsPanelComponent {
       this.toast.error(missing);
       return;
     }
+    // A number the server would refuse is shown on its field and not sent.
+    if (refuseInvalidPhones(this.host.nativeElement)) return;
     this.saving.set(true);
     this.receptionService
       .registerNewborns(birth.deliveryRecordId, { contactName, contactPhone, contactRelationship })

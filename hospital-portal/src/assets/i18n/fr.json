@@ -10181,7 +10181,7 @@
     "NEWBORNS_TO_REGISTER_HINT": "Ces bébés sont nés ici et n’ont pas encore de dossier patient. Enregistrez-les avec le contact donné par la famille.",
     "NO_NEWBORNS_TO_REGISTER": "Aucun nouveau-né en attente d’enregistrement.",
     "NEWBORN_MOTHER": "Mère",
-    "NEWBORN_BORN_AT": "Né le",
+    "NEWBORN_BORN_AT": "Né(e) le",
     "NEWBORN_COUNT": "Bébés à enregistrer",
     "NEWBORN_REGISTER": "Enregistrer le nouveau-né",
     "NEWBORN_REGISTER_INTRO": "Mère : {{mother}}. Bébés à enregistrer : {{count}}. Saisissez le contact donné par la famille ; rien n’est repris du dossier de la mère.",
