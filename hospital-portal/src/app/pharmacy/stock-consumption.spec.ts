@@ -175,9 +175,12 @@ describe('StockConsumptionComponent (QA D4183, D4192)', () => {
   });
 
   it('r101 follow-up: the start, emptied and left, keeps its day when the default start would make the period longer than a year', async () => {
+    // QA R105-06: a period the server reads (at most a year), which the default start (29 days
+    // ago) would stretch past a year.
     const from = shiftDay(localDateString(), 1);
-    const to = shiftDay(localDateString(), 400);
+    const to = shiftDay(localDateString(), 360);
     const { c, reads } = await clearBoundOfPeriod('#consumptionFrom', from, to);
+    expect(periodDays(c.defaultFrom, to)).toBeGreaterThan(MAX_PERIOD_DAYS);
     expect(c.from).toBe(from);
     expect(c.to).toBe(to);
     expect(reads).toBe(1);
@@ -271,6 +274,36 @@ describe('StockConsumptionComponent (QA D4183, D4192)', () => {
     expect(api.consumption.calls.mostRecent().args).toEqual(['p-2', startIso, c.to]);
     expect(c.refused()).toBeFalse();
     expect(el.querySelector('[data-testid="consumption-refused"]')).toBeNull();
+  });
+
+  it('QA R105-06: « Au » more than a year after « Du » is refused on the field and nothing is read', () => {
+    const c = render();
+    fixture.detectChanges();
+    const from = el.querySelector<HTMLInputElement>('#consumptionFrom')!;
+    const to = el.querySelector<HTMLInputElement>('#consumptionTo')!;
+    // The page's own period (the last 30 days): « Au » may be at most a year after « Du ».
+    expect(to.getAttribute('max')).toBe(shiftDay(c.from, MAX_PERIOD_DAYS));
+    expect(from.getAttribute('min')).toBe(shiftDay(c.to, -MAX_PERIOD_DAYS));
+
+    const before = api.consumption.calls.count();
+    const late = shiftDay(c.from, MAX_PERIOD_DAYS + 1);
+    to.value = late.split('-').reverse().join('/');
+    to.dispatchEvent(new Event('input'));
+    to.dispatchEvent(new Event('blur'));
+    fixture.detectChanges();
+    expect(to.getAttribute('aria-invalid')).toBe('true');
+    c.load();
+    expect(api.consumption.calls.count()).toBe(before);
+
+    // A year to the day (366 days, both ends counted) is the longest the server reads: accepted.
+    const last = shiftDay(c.from, MAX_PERIOD_DAYS);
+    to.value = last.split('-').reverse().join('/');
+    to.dispatchEvent(new Event('input'));
+    to.dispatchEvent(new Event('blur'));
+    fixture.detectChanges();
+    expect(to.getAttribute('aria-invalid')).not.toBe('true');
+    expect(c.to).toBe(last);
+    expect(periodDays(c.from, c.to)).toBe(MAX_PERIOD_DAYS);
   });
 
   it('counts the days of a period as the server does, reversed ones negative', () => {

@@ -67,7 +67,14 @@
       </label>
       <label class="field" for="register-from">
         {{ 'PHARMACY.REGISTER_FROM' | translate }} *
-        <input id="register-from" appDateField name="from" required [(ngModel)]="from" />
+        <input
+          id="register-from"
+          appDateField
+          name="from"
+          required
+          [attr.min]="earliestFrom()"
+          [(ngModel)]="from"
+        />
       </label>
       <label class="field" for="register-to">
         {{ 'PHARMACY.REGISTER_TO' | translate }} *
@@ -78,6 +85,7 @@
           name="to"
           required
           [attr.min]="from || null"
+          [attr.max]="latestTo()"
           [(ngModel)]="to"
         />
       </label>

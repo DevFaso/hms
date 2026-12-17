@@ -70,6 +70,7 @@ import { ReasonDialogComponent } from '../shared/reason-dialog/reason-dialog.com
 import { ListEscapeDirective } from '../shared/a11y/list-escape.directive';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { PatientSafetyHeaderComponent } from '../shared/patient-safety-header/patient-safety-header.component';
+import { RevealOnShowDirective } from '../shared/a11y/reveal-on-show.directive';
 /** One recorded step of a lab order's timeline in the drawer. */
 export interface LabTimelineStep {
   key: string;
@@ -104,6 +105,7 @@ const CANCELLABLE_BY_LAB = new Set(['ORDERED', 'PENDING', 'COLLECTED', 'RECEIVED
   selector: 'app-lab',
   standalone: true,
   imports: [
+    RevealOnShowDirective,
     RangePagerComponent,
     PatientSafetyHeaderComponent,
     DateTimePipe,
