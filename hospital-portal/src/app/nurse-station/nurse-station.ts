@@ -1,4 +1,3 @@
-import { textMatches } from '../shared/person-search';
 import { reasonFieldRefusal } from '../shared/reason-dialog/reason-refusal';
 import { FormControlStyleDirective } from '../shared/forms/form-control-style.directive';
 import { BloodGroupStatusComponent } from '../shared/blood-group-status/blood-group-status.component';

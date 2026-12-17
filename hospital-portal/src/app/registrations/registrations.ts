@@ -1,4 +1,3 @@
-import { textMatches } from '../shared/person-search';
 import { ALL_PAGES_SIZE, allRowsOfArrays } from '../shared/all-pages';
 import {
   ChangeDetectionStrategy,

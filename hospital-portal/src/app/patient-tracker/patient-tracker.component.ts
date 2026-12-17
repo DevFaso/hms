@@ -1,4 +1,3 @@
-import { textMatches } from '../shared/person-search';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { visitNeedsReview, WORK_AGEING } from '../shared/work-ageing';
 import { RoleContextService } from '../core/role-context.service';
