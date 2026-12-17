@@ -113,7 +113,16 @@ class AssignmentAvailableActionsAgreementTest {
     private static final UUID OTHER_SUPER_ROW = UUID.fromString("00000000-0000-0000-0000-0000000000e1");
 
     /** Who asks: the platform's super-admin, or the hospital administrator of HOSPITAL_ID. */
-    enum Caller { SUPER_ADMIN, HOSPITAL_ADMIN }
+    /** Each caller with the role it holds; an organisation administrator (ROLE_ADMIN) reaches the list, not every action. */
+    enum Caller {
+        SUPER_ADMIN("ROLE_SUPER_ADMIN"), HOSPITAL_ADMIN("ROLE_HOSPITAL_ADMIN"), ORGANISATION_ADMIN("ROLE_ADMIN");
+
+        final String role;
+
+        Caller(String role) {
+            this.role = role;
+        }
+    }
 
     /** Each state of a row the assignments page lists, as a change to the default (a pending nurse row). */
     enum RowState {
@@ -199,6 +208,41 @@ class AssignmentAvailableActionsAgreementTest {
         assertAgreement(Caller.HOSPITAL_ADMIN, rowState);
     }
 
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(RowState.class)
+    void organisationAdmin_theListedActionsAreExactlyTheOnesTheEndpointsTake(RowState rowState) {
+        assertAgreement(Caller.ORGANISATION_ADMIN, rowState);
+    }
+
+    /**
+     * The roles the controller endpoint of {@code action} admits, read off its {@code @PreAuthorize}: the service
+     * is never reached by a caller the endpoint refuses, so that refusal counts as the endpoint's answer.
+     */
+    private static boolean endpointAdmits(AssignmentAction action, Caller who) {
+        String method = switch (action) {
+            case EDIT, REACTIVATE -> "updateAssignment";
+            case DELETE -> "deleteAssignment";
+            case REGENERATE_CODE -> "regenerateAssignmentCode";
+            case RESEND_ACTIVATION -> "resendNotification";
+            case REVEAL_CODE -> "revealActivationCode";
+            case DEACTIVATE -> "deactivateAssignment";
+        };
+        java.lang.reflect.Method handler = java.util.Arrays.stream(
+                com.example.hms.controller.UserRoleHospitalAssignmentController.class.getDeclaredMethods())
+            .filter(m -> m.getName().equals(method) && m.isAnnotationPresent(
+                org.springframework.security.access.prepost.PreAuthorize.class))
+            .findFirst().orElseThrow(() -> new IllegalStateException("no guarded handler " + method));
+        String expression = handler.getAnnotation(org.springframework.security.access.prepost.PreAuthorize.class).value();
+        java.util.regex.Matcher quoted = java.util.regex.Pattern.compile("'([A-Z_]+)'").matcher(expression);
+        while (quoted.find()) {
+            String role = quoted.group(1).startsWith("ROLE_") ? quoted.group(1) : "ROLE_" + quoted.group(1);
+            if (role.equals(who.role)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * The staff page's « Désactiver » (DELETE /staff/{id}): the server lists a
      * record as retirable exactly when retireStaffAccessAtHospital takes it.
@@ -228,7 +272,7 @@ class AssignmentAvailableActionsAgreementTest {
     }
 
     static java.util.stream.Stream<org.junit.jupiter.params.provider.Arguments> staffCases() {
-        return java.util.Arrays.stream(Caller.values()).flatMap(who -> java.util.stream.Stream.of(
+        return java.util.stream.Stream.of(Caller.SUPER_ADMIN, Caller.HOSPITAL_ADMIN).flatMap(who -> java.util.stream.Stream.of(
                 RowState.ACTIVE_VERIFIED, RowState.PENDING_REGISTERED_BY_CALLER, RowState.RETIRED_VERIFIED,
                 RowState.ANOTHER_ADMINS_ROW, RowState.CALLERS_OWN_ROW, RowState.HOLDER_IS_A_SUPER_ADMIN)
             .map(state -> org.junit.jupiter.params.provider.Arguments.of(who, state)));
@@ -275,6 +319,9 @@ class AssignmentAvailableActionsAgreementTest {
 
     /** Runs the endpoint of {@code action} on a fresh copy of the row: "taken" or why it was not. */
     private String attempt(AssignmentAction action) {
+        if (!endpointAdmits(action, caller)) {
+            return "AccessDenied (the endpoint's @PreAuthorize)";
+        }
         setUp();
         boolean wasActive = Boolean.TRUE.equals(current.get().getActive());
         try {
@@ -361,6 +408,7 @@ class AssignmentAvailableActionsAgreementTest {
             return target != null && CALLER_ID.equals(target.getId());
         });
         when(roleValidator.isSuperAdminFromJwtClaim()).thenReturn(superAdmin);
+        when(roleValidator.hasAnyAuthority("HOSPITAL_ADMIN", "SUPER_ADMIN")).thenReturn(caller != Caller.ORGANISATION_ADMIN);
         when(userRepository.findById(CALLER_ID)).thenReturn(Optional.of(account(CALLER_ID)));
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
         when(userRepository.claimFirstPassword(any(), any(), any())).thenReturn(1);

@@ -779,11 +779,20 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
     }
 
     /** Who asks, read once per response (QA R107-07). */
-    record ActionCaller(UUID userId, boolean verifiedSuperAdmin) { }
+    /**
+     * {@code fullAdmin}: the caller holds HOSPITAL_ADMIN or SUPER_ADMIN, the role the edit and delete endpoints
+     * require ({@code UserRoleHospitalAssignmentController} PUT and DELETE /{id}); the list itself also admits
+     * ROLE_ADMIN (an organisation administrator), who may not edit or delete.
+     */
+    record ActionCaller(UUID userId, boolean verifiedSuperAdmin, boolean fullAdmin) { }
 
     private ActionCaller actionCaller() {
-        return new ActionCaller(accountAccess.currentUserId().orElse(null), roleValidator.isSuperAdminFromJwtClaim());
+        return new ActionCaller(accountAccess.currentUserId().orElse(null), roleValidator.isSuperAdminFromJwtClaim(),
+            roleValidator.hasAnyAuthority(FULL_ADMIN_ROLES));
     }
+
+    /** The roles of {@code @PreAuthorize("hasAnyRole('HOSPITAL_ADMIN','SUPER_ADMIN')")} on edit and delete. */
+    private static final String[] FULL_ADMIN_ROLES = {"HOSPITAL_ADMIN", "SUPER_ADMIN"};
 
     /**
      * QA R107-07: « Renvoyer l'activation », « Nouveau code » and the other row
@@ -811,7 +820,9 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         boolean own = isCallersOwn(row);
         // deleteAssignment / deactivateAssignment: never one's own row, never the last super-admin's.
         if (!own && superAdminRemainsWithout(List.of(row))) {
-            actions.add(AssignmentAction.DELETE);
+            if (caller.fullAdmin()) {
+                actions.add(AssignmentAction.DELETE);
+            }
             if (stillGrantsAccess(row)) {
                 actions.add(AssignmentAction.DEACTIVATE);
             }
@@ -820,7 +831,9 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         if (!reach.knowsHolderOf(row, holderRows)) {
             return actions;
         }
-        actions.add(AssignmentAction.EDIT);
+        if (caller.fullAdmin()) {
+            actions.add(AssignmentAction.EDIT);
+        }
         boolean open = !atClosedHospital(row);
         boolean pending = !invitationComplete(row);
         boolean active = Boolean.TRUE.equals(row.getActive());
