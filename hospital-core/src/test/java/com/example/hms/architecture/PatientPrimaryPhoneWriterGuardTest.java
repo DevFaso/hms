@@ -37,8 +37,8 @@ class PatientPrimaryPhoneWriterGuardTest {
         "NewbornRegistrationService.java", Set.of("record"),    // the registration REQUEST of a newborn
         // response DTOs masked for a reader in another organisation, never the stored record
         "ForeignOrganisationDemographics.java", Set.of("record", "lookup", "patient"),
-        // the PATCH request of a writer from another organisation: its contact fields are dropped
-        "PatientServiceImpl.java", Set.of("request"));
+        // the PUT and PATCH requests of a writer from another organisation (ForeignPatientWrite), never the record
+        "ForeignPatientWrite.java", Set.of("sent", "kept"));
 
     /** Who may write the record without moving the account, and why. */
     private static final Map<String, String> RECORD_ONLY_CALLERS = Map.of(

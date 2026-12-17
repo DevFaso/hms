@@ -85,6 +85,8 @@ class PatientHospitalRegistrationServiceImplTest {
         responseDTO = new PatientHospitalRegistrationResponseDTO();
         // The existing cases are links inside the organisation; the cross-organisation rules are below.
         org.mockito.Mockito.lenient().when(organisationBoundary.sameOrganisation(any(), any())).thenReturn(true);
+        // Within the desk's link budget unless a test says otherwise.
+        org.mockito.Mockito.lenient().when(lookupThrottle.reserveLinkAttempt(any())).thenReturn(true);
         // QA D763: the one MRN generator, real, over the mocked repository.
         org.springframework.test.util.ReflectionTestUtils.setField(service, "mrnGenerator",
             new PatientMrnGenerator(registrationRepository));
@@ -675,7 +677,8 @@ class PatientHospitalRegistrationServiceImplTest {
             .extracting("messageKey").isEqualTo(PatientHospitalRegistrationServiceImpl.MSG_NOT_LINKED);
         verify(registrationRepository, never()).save(any());
         verify(linkNotifier, never()).notifyLinked(any(), any());
-        verify(lookupThrottle).recordLinkRefusal(any(), eq(hospitalId));
+        verify(lookupThrottle).reserveLinkAttempt(any());
+        verify(lookupThrottle).auditLinkRefusal(any(), eq(hospitalId));
     }
 
     @Test
@@ -958,6 +961,33 @@ class PatientHospitalRegistrationServiceImplTest {
             .extracting("messageKey").isEqualTo(PatientHospitalRegistrationServiceImpl.MSG_LIMIT_REACHED);
         verify(patientRepository, never()).findByIdUnscoped(any());
         verify(lookupThrottle).auditLinkLimited(any(), eq(hospitalId));
+    }
+
+    @Test
+    void aLinkFromAnotherOrganisation_takesItsPlaceInTheBudgetBeforeTheRecordIsCompared() {
+        anotherOrganisationsPatient();
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+        when(lookupThrottle.reserveLinkAttempt(any())).thenReturn(false);
+
+        assertThatThrownBy(() -> service.registerPatient(identity().build()))
+            .isInstanceOf(com.example.hms.exception.BusinessException.class)
+            .extracting("messageKey").isEqualTo(PatientHospitalRegistrationServiceImpl.MSG_LIMIT_REACHED);
+        verify(optOutRepository, never()).existsByPatient_IdAndRevokedAtIsNull(any());
+        verify(registrationRepository, never()).save(any());
+        verify(lookupThrottle).auditLinkLimited(any(), eq(hospitalId));
+    }
+
+    @Test
+    void aLinkFromAnotherOrganisationThatGoesThrough_alsoTookItsPlace() {
+        anotherOrganisationsPatient();
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+        PatientHospitalRegistrationRequestDTO dto = identity().build();
+        linkGoesThrough(dto);
+
+        service.registerPatient(dto);
+
+        verify(lookupThrottle).reserveLinkAttempt(any());
+        verify(lookupThrottle, never()).auditLinkRefusal(any(), any());
     }
 
     @Test

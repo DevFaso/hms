@@ -24,6 +24,16 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p>Kept in this instance's memory: a restart, or another instance, starts a fresh count. The per-desk-user SMS cap
  * of the verification service ({@code sendCapReached}) bounds the codes actually sent.
  *
+ * <p>Two budgets per desk user, kept apart:</p>
+ * <ul>
+ *   <li>{@link #MAX_REFUSALS}: the code steps' refusals and every link of an existing patient from outside the
+ *       record's organisation (or of a record nobody holds), refused or not;</li>
+ *   <li>{@link #MAX_MATCH_CHECKS}: the registration form's duplicate checks asked with a complete identity.</li>
+ * </ul>
+ * <p>A link and a duplicate check take their place in the budget atomically before anything is looked at
+ * ({@link #reserveLinkAttempt}, {@link #reserveMatchCheck}), so requests running at once cannot pass it together. A
+ * request without a desk user takes nothing and is refused.</p>
+ *
  * <p>Every refusal, and every request answered "limit reached", is audited with the step and a reason code, never the
  * identifier the desk typed.
  */
@@ -46,10 +56,10 @@ public class DeskAccountLookupThrottle {
     public static final int MAX_REFUSALS = 10;
     public static final long WINDOW_MS = 60 * 60 * 1000L;
     /**
-     * The complete-identity duplicate checks a desk may run in the window without proposing a record of another
-     * organisation. Every such check counts the same, whatever was typed and whether anyone holds it, so the
-     * budget says nothing about who exists; it is larger than {@link #MAX_REFUSALS} because a desk registering new
-     * patients asks it for each of them.
+     * The complete-identity duplicate checks a desk may run in the window; its own budget, not the one of
+     * {@link #MAX_REFUSALS}. Every such check counts the same, whatever was typed, whether anyone holds it and whether
+     * a record of another organisation is proposed, so the budget says nothing about who exists; it is larger than
+     * {@link #MAX_REFUSALS} because a desk registering new patients asks it for each of them.
      */
     public static final int MAX_MATCH_CHECKS = 60;
     static final int MAX_TRACKED = 10_000;
@@ -76,12 +86,19 @@ public class DeskAccountLookupThrottle {
     }
 
     /**
-     * Counts one refused link of an existing patient to the desk's hospital and audits it (reason code only, never
-     * the identifier or the identity typed). The same budget as the code steps: each names a person the desk
-     * should have in front of it.
+     * Takes one place in the {@link #MAX_REFUSALS} budget for a link of an existing patient from outside the record's
+     * organisation, before anything about the record is looked at: atomic with the check, so links running at once
+     * cannot pass the budget together. The same budget as the code steps: each names a person the desk should have
+     * in front of it.
+     *
+     * @return {@code false}, taking nothing, when the budget is used up or there is no desk user
      */
-    public void recordLinkRefusal(UUID deskUserId, UUID hospitalId) {
-        refused(deskUserId);
+    public boolean reserveLinkAttempt(UUID deskUserId) {
+        return reserve(refusals, deskUserId, MAX_REFUSALS);
+    }
+
+    /** Audits a refused link (reason code only, never the identifier or the identity typed); already counted. */
+    public void auditLinkRefusal(UUID deskUserId, UUID hospitalId) {
         audit(deskUserId, hospitalId, STEP_REGISTRATION_LINK, REASON_NOT_LINKED);
     }
 
@@ -90,14 +107,14 @@ public class DeskAccountLookupThrottle {
         audit(deskUserId, hospitalId, STEP_REGISTRATION_LINK, REASON_LIMIT_REACHED);
     }
 
-    /** Whether {@code deskUserId} has used up the complete-identity duplicate checks of the current window. */
-    public boolean matchChecksUsedUp(UUID deskUserId) {
-        return deskUserId != null && recent(matchChecks, deskUserId, clock.millis()) >= MAX_MATCH_CHECKS;
-    }
-
-    /** Counts one complete-identity duplicate check that proposed no record of another organisation. */
-    public void recordMatchCheck(UUID deskUserId) {
-        count(matchChecks, deskUserId);
+    /**
+     * Takes one place in the {@link #MAX_MATCH_CHECKS} budget for a complete-identity duplicate check, before any
+     * candidate is looked at: atomic with the check, so checks running at once cannot pass the budget together.
+     *
+     * @return {@code false}, taking nothing, when the budget is used up or there is no desk user
+     */
+    public boolean reserveMatchCheck(UUID deskUserId) {
+        return reserve(matchChecks, deskUserId, MAX_MATCH_CHECKS);
     }
 
     /** Audits a duplicate check answered without other organisations' records because the budget is used up. */
@@ -140,16 +157,55 @@ public class DeskAccountLookupThrottle {
             return;
         }
         long now = clock.millis();
-        if (counts.size() > MAX_TRACKED) {
-            counts.entrySet().removeIf(entry -> {
-                synchronized (entry.getValue()) {
-                    return entry.getValue().isEmpty() || now - entry.getValue().peekLast() >= WINDOW_MS;
+        forgetIdle(counts, now);
+        counts.compute(deskUserId, (key, times) -> {
+            Deque<Long> kept = times == null ? new ArrayDeque<>() : times;
+            synchronized (kept) {
+                kept.addLast(now);
+            }
+            return kept;
+        });
+    }
+
+    /** Checks the window and takes a place in it in one step per desk user (the map's per-key atomic compute). */
+    private boolean reserve(Map<UUID, Deque<Long>> counts, UUID deskUserId, int max) {
+        if (deskUserId == null) {
+            return false;
+        }
+        long now = clock.millis();
+        forgetIdle(counts, now);
+        boolean[] taken = {false};
+        counts.compute(deskUserId, (key, times) -> {
+            Deque<Long> kept = times == null ? new ArrayDeque<>() : times;
+            synchronized (kept) {
+                dropExpired(kept, now);
+                if (kept.size() < max) {
+                    kept.addLast(now);
+                    taken[0] = true;
+                }
+            }
+            return kept;
+        });
+        return taken[0];
+    }
+
+    /** Past {@link #MAX_TRACKED} desk users, forgets the idle ones, each atomically with its own updates. */
+    private void forgetIdle(Map<UUID, Deque<Long>> counts, long now) {
+        if (counts.size() <= MAX_TRACKED) {
+            return;
+        }
+        for (UUID key : java.util.List.copyOf(counts.keySet())) {
+            counts.computeIfPresent(key, (k, times) -> {
+                synchronized (times) {
+                    return times.isEmpty() || now - times.peekLast() >= WINDOW_MS ? null : times;
                 }
             });
         }
-        Deque<Long> times = counts.computeIfAbsent(deskUserId, key -> new ArrayDeque<>());
-        synchronized (times) {
-            times.addLast(now);
+    }
+
+    private static void dropExpired(Deque<Long> times, long now) {
+        while (!times.isEmpty() && now - times.peekFirst() >= WINDOW_MS) {
+            times.removeFirst();
         }
     }
 
@@ -159,9 +215,7 @@ public class DeskAccountLookupThrottle {
             return 0;
         }
         synchronized (times) {
-            while (!times.isEmpty() && now - times.peekFirst() >= WINDOW_MS) {
-                times.removeFirst();
-            }
+            dropExpired(times, now);
             return times.size();
         }
     }

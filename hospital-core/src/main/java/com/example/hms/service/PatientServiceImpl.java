@@ -235,36 +235,39 @@ public class PatientServiceImpl implements PatientService {
 
     /**
      * Whose patient a record is: a hospital of another organisation reads the contact details masked, so it
-     * does not write them either. Optional for the hand-built services of the unit tests (they keep every field
-     * writable); in the application the bean always exists.
+     * does not write them either. Required in the application; a service built without it (the unit tests) treats
+     * every record as another organisation's.
      */
     private com.example.hms.service.support.PatientOrganisationBoundary organisationBoundary;
 
     private jakarta.validation.Validator validator;
 
     /** Checks a full replace's contact fields, once the writer is known (the edge checks the others). */
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @org.springframework.beans.factory.annotation.Autowired
     public void setValidator(jakarta.validation.Validator validator) {
         this.validator = validator;
     }
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @org.springframework.beans.factory.annotation.Autowired
     public void setOrganisationBoundary(com.example.hms.service.support.PatientOrganisationBoundary organisationBoundary) {
         this.organisationBoundary = organisationBoundary;
     }
 
-    /** The desk's refusal budget, shared with the link step. Optional for the hand-built services of the unit tests. */
+    /**
+     * The desk's duplicate-check budget (its own, apart from the link step's). Required in the application; a service
+     * built without it (the unit tests) proposes no record of another organisation.
+     */
     private com.example.hms.service.support.DeskAccountLookupThrottle lookupThrottle;
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @org.springframework.beans.factory.annotation.Autowired
     public void setLookupThrottle(com.example.hms.service.support.DeskAccountLookupThrottle lookupThrottle) {
         this.lookupThrottle = lookupThrottle;
     }
 
-    /** Who closed cross-hospital sharing. Optional for the hand-built services of the unit tests. */
+    /** Who closed cross-hospital sharing. Required in the application; without it, no record of another organisation is proposed. */
     private com.example.hms.repository.PatientRecordSharingOptOutRepository sharingOptOuts;
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @org.springframework.beans.factory.annotation.Autowired
     public void setSharingOptOuts(com.example.hms.repository.PatientRecordSharingOptOutRepository sharingOptOuts) {
         this.sharingOptOuts = sharingOptOuts;
     }
@@ -468,6 +471,10 @@ public class PatientServiceImpl implements PatientService {
         if (hospitalId != null) {
             ensurePatientRegistered(id, hospitalId);
         }
+        // The restriction holds for every hospital: only the record's home organisation sets or lifts it.
+        if (actsFromAnotherOrganisation(patient)) {
+            throw new org.springframework.security.access.AccessDeniedException("access.denied");
+        }
         if (request.isRestricted()) {
             String reason = trimToNull(request.getReason());
             if (reason == null) {
@@ -490,17 +497,16 @@ public class PatientServiceImpl implements PatientService {
 
     @Override
     @Transactional
-    public PatientResponseDTO updatePatient(UUID id, PatientRequestDTO dto, Locale locale) {
+    public PatientResponseDTO updatePatient(UUID id, PatientRequestDTO sent, Locale locale) {
         Patient patient = patientRepository.findByIdUnscoped(id)
             .orElseThrow(() -> new ResourceNotFoundException(MSG_PATIENT_NOT_FOUND, id));
-        // A hospital of another organisation reads the contact details masked (ForeignOrganisationDemographics):
-        // what it sends back for them is the mask, or nothing. They are neither checked nor written: the stored
-        // values go into the request before anything is set, so no setter sees the mask (a changed e-mail or phone
-        // drops its verified recipient).
+        // A hospital of another organisation changes only the shared clinical data (ForeignPatientWrite): every
+        // other field of the request is replaced by the stored value before anything is checked or set, so no
+        // setter sees what it sent (the masked contacts it read, another account, another identity).
         boolean foreignWriter = actsFromAnotherOrganisation(patient);
-        if (foreignWriter) {
-            keepStoredContacts(dto, patient);
-        } else {
+        PatientRequestDTO dto = foreignWriter
+            ? com.example.hms.service.support.ForeignPatientWrite.keepAllBut(sent, patient) : sent;
+        if (!foreignWriter) {
             requireValidContacts(dto);
         }
         requirePossibleIdentity(dto, patient);
@@ -512,12 +518,13 @@ public class PatientServiceImpl implements PatientService {
             ensurePatientRegistered(id, dto.getHospitalId());
         }
 
-        User user = userRepository.findById(dto.getUserId())
+        // Another organisation's writer keeps the record's account: no account is looked up, the mapper keeps it.
+        User user = foreignWriter ? null : userRepository.findById(dto.getUserId())
             .orElseThrow(() -> new ResourceNotFoundException(USER_NOT_FOUND_KEY, dto.getUserId()));
         // QA D819: relinking the record to another account is a link like the
         // create's; keeping the account it already has is not re-checked.
         UUID currentUserId = patient.getUser() != null ? patient.getUser().getId() : null;
-        if (!Objects.equals(currentUserId, user.getId())) {
+        if (user != null && !Objects.equals(currentUserId, user.getId())) {
             // r81: the new account holds a role at the hospital the edit is made at.
             accountLinkGuard.requireLinkable(user, patient.getId(), dto.getHospitalId());
         }
@@ -578,9 +585,8 @@ public class PatientServiceImpl implements PatientService {
         }
 
         if (actsFromAnotherOrganisation(patient)) {
-            // As the full replace: the masked contact details a hospital of another organisation reads are not
-            // written from it.
-            dropContactFields(request);
+            // As the full replace: another organisation changes only the shared clinical data (ForeignPatientWrite).
+            com.example.hms.service.support.ForeignPatientWrite.keepAllBut(request);
         }
 
         PatientAddressHistoryRecorder.AddressSnapshot before = addressHistoryRecorder.snapshot(patient);
@@ -679,27 +685,20 @@ public class PatientServiceImpl implements PatientService {
     /** The caller acts at a hospital outside the patient's home organisation. */
     private boolean actsFromAnotherOrganisation(Patient patient) {
         UUID acting = com.example.hms.security.tenant.ActingScopeResolver.pinnedHospitalIdOrNull();
-        return organisationBoundary != null && acting != null && patient != null && patient.getId() != null
-            && organisationBoundary.foreignAmong(java.util.Set.of(patient.getId()), acting).contains(patient.getId());
-    }
-
-    /** The contact fields a hospital of another organisation reads masked or not at all: left as stored. */
-    private static void dropContactFields(PatientProfileUpdateRequestDTO request) {
-        request.setPhoneNumberPrimary(null);
-        request.setPhoneNumberSecondary(null);
-        request.setEmail(null);
-        request.setAddressLine1(null);
-        request.setAddressLine2(null);
-        request.setPostalCode(null);
-        request.setEmergencyContactName(null);
-        request.setEmergencyContactPhone(null);
-        request.setEmergencyContactRelationship(null);
+        if (acting == null) {
+            // Global view: a super-admin writes as before; any other caller with no hospital cannot be confirmed.
+            return !(com.example.hms.security.tenant.ActingScopeResolver.currentScope()
+                instanceof com.example.hms.security.tenant.ActingScope.Global);
+        }
+        // Fail closed: only a writer the boundary confirms is of the record's organisation is its home's.
+        return organisationBoundary == null || patient == null || patient.getId() == null
+            || organisationBoundary.foreignAmong(java.util.Set.of(patient.getId()), acting).contains(patient.getId());
     }
 
     /**
      * The contact checks of a full replace ({@link PatientRequestDTO.HomeContacts}), for a writer of the patient's
      * home organisation; every other field is checked at the edge. Another organisation reads the contacts masked,
-     * sends the mask back, and they are kept as stored ({@link #keepStoredContacts}).
+     * sends the mask back, and they are kept as stored ({@code ForeignPatientWrite}).
      */
     private void requireValidContacts(PatientRequestDTO dto) {
         if (validator == null) {
@@ -710,20 +709,6 @@ public class PatientServiceImpl implements PatientService {
         if (!violations.isEmpty()) {
             throw new jakarta.validation.ConstraintViolationException(violations);
         }
-    }
-
-    /** The request carries the stored contact fields, for a writer who only ever read them masked. */
-    private static void keepStoredContacts(PatientRequestDTO dto, Patient patient) {
-        dto.setPhoneNumberSecondary(patient.getPhoneNumberSecondary());
-        dto.setEmail(patient.getEmail());
-        dto.setAddress(patient.getAddress());
-        dto.setAddressLine1(patient.getAddressLine1());
-        dto.setAddressLine2(patient.getAddressLine2());
-        dto.setZipCode(patient.getZipCode());
-        dto.setEmergencyContactName(patient.getEmergencyContactName());
-        dto.setEmergencyContactPhone(patient.getEmergencyContactPhone());
-        dto.setEmergencyContactRelationship(patient.getEmergencyContactRelationship());
-        // The primary phone is not mapped: it is written with the account, and not at all for this writer.
     }
 
     /** D-SMS-1: says on the answer whether the sign-in account took the number the desk just wrote. */
@@ -1520,23 +1505,29 @@ public class PatientServiceImpl implements PatientService {
      * birth, and a phone or national ID, every one typed matching it) and while the patient shares their record
      * across hospitals. Otherwise it is left out, so the answer is the one for no match at all.
      *
-     * <p>Every check asked with a complete identity counts once against the desk's duplicate-check budget, whether
-     * it proposes such a record or not and whether or not anyone holds what was typed; past that budget no such
-     * record is proposed, and the answer is again the one for no match. A form still being filled in is not
-     * counted. A record proposed this way always gives the same reason, {@value #CROSS_ORGANISATION_MATCH}.</p>
+     * <p>Every check asked with a complete identity takes one place in the desk's duplicate-check budget
+     * ({@code DeskAccountLookupThrottle#reserveMatchCheck}, its own budget, apart from the links'), before any
+     * candidate is looked at, whether it proposes such a record or not and whether or not anyone holds what was
+     * typed; past that budget no such record is proposed, and the answer is again the one for no match. A form still
+     * being filled in is not counted. A record proposed this way always gives the same reason, {@value #CROSS_ORGANISATION_MATCH}.</p>
      */
     private List<RegistrationMatchDTO> otherOrganisationsOnlyOnTheirIdentity(
             Map<UUID, RegistrationMatchDTO> matches, Map<UUID, Patient> matched, String firstName, String lastName,
             java.time.LocalDate dateOfBirth, String phone, String nationalUniqueId, UUID hospitalId) {
-        if (organisationBoundary == null || hospitalId == null) {
-            return List.copyOf(matches.values());
-        }
         boolean identityComplete = PatientMatchKeys.foldName(firstName) != null
             && PatientMatchKeys.foldName(lastName) != null && dateOfBirth != null
             && ((phone != null && !phone.isBlank()) || (nationalUniqueId != null && !nationalUniqueId.isBlank()));
         UUID deskUserId = currentPrincipalUserId();
-        boolean usedUp = identityComplete && lookupThrottle != null && lookupThrottle.matchChecksUsedUp(deskUserId);
-        Set<UUID> foreign = matches.isEmpty() ? Set.of() : organisationBoundary.foreignAmong(matches.keySet(), hospitalId);
+        // The check takes its place in the desk's budget before any candidate is looked at, in one step with the
+        // budget's own check, so checks running at once cannot pass it together. No budget, no desk user: no place.
+        boolean reserved = identityComplete && lookupThrottle != null && lookupThrottle.reserveMatchCheck(deskUserId);
+        if (identityComplete && !reserved && lookupThrottle != null) {
+            lookupThrottle.auditMatchLimited(deskUserId, hospitalId);
+        }
+        // Whose record each candidate is, confirmed by the boundary; any it does not confirm is another's.
+        Set<UUID> foreign = matches.isEmpty() ? Set.of()
+            : organisationBoundary == null ? Set.copyOf(matches.keySet())
+            : organisationBoundary.foreignAmong(matches.keySet(), hospitalId);
         String callingCode = foreign.isEmpty() ? null : callingCodeAt(hospitalId);
         List<RegistrationMatchDTO> kept = new ArrayList<>();
         for (Map.Entry<UUID, RegistrationMatchDTO> entry : matches.entrySet()) {
@@ -1545,23 +1536,16 @@ public class PatientServiceImpl implements PatientService {
                 continue;
             }
             Patient patient = matched.get(entry.getKey());
-            boolean shown = identityComplete && !usedUp && patient != null
+            boolean shown = reserved && patient != null
                 && !com.example.hms.service.support.CrossOrganisationIdentity.matchedOn(patient, firstName, lastName,
                     dateOfBirth, phone, nationalUniqueId, null, callingCode, null).isEmpty()
-                && (sharingOptOuts == null || !sharingOptOuts.existsByPatient_IdAndRevokedAtIsNull(patient.getId()));
+                && sharingOptOuts != null && !sharingOptOuts.existsByPatient_IdAndRevokedAtIsNull(patient.getId());
             if (shown) {
                 // One reason, whatever else was typed: which contact found the record is not told across
                 // organisations.
                 entry.getValue().setSameIdentity(true);
                 entry.getValue().setMatchedOn(CROSS_ORGANISATION_MATCH);
                 kept.add(entry.getValue());
-            }
-        }
-        if (identityComplete && lookupThrottle != null) {
-            if (usedUp) {
-                lookupThrottle.auditMatchLimited(deskUserId, hospitalId);
-            } else {
-                lookupThrottle.recordMatchCheck(deskUserId);
             }
         }
         return List.copyOf(kept);

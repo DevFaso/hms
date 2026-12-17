@@ -183,7 +183,7 @@ public class NewbornRegistrationService {
 
     private com.example.hms.service.support.PatientOrganisationBoundary organisationBoundary;
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @org.springframework.beans.factory.annotation.Autowired
     void setOrganisationBoundary(com.example.hms.service.support.PatientOrganisationBoundary organisationBoundary) {
         this.organisationBoundary = organisationBoundary;
     }
@@ -193,7 +193,7 @@ public class NewbornRegistrationService {
         // The baby's record takes the mother's contact details. A hospital of another organisation than hers reads
         // them masked, so it does not receive them through her baby either: reception registers that baby with the
         // contacts the mother gives (the delivery stays pending for reception).
-        if (organisationBoundary != null && !organisationBoundary.sameOrganisation(mother, delivery.getHospital())) {
+        if (organisationBoundary == null || !organisationBoundary.sameOrganisation(mother, delivery.getHospital())) {
             throw new MotherOfAnotherOrganisationException();
         }
         UUID hospitalId = delivery.getHospital().getId();

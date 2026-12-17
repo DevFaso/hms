@@ -228,6 +228,12 @@ class PatientServiceImplTest {
     /** The accounts PatientPrimaryPhoneService asks about a number (D-SMS-1). */
     private UserRepository accountPhoneHolders;
 
+    @org.junit.jupiter.api.AfterEach
+    void clearActingScope() {
+        com.example.hms.security.context.HospitalContextHolder.clear();
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
+    }
+
     @BeforeEach
     void setUp() {
         // QA D763: the one MRN generator, real, over the mocked repository.
@@ -242,6 +248,16 @@ class PatientServiceImplTest {
                 org.mockito.Mockito.mock(com.example.hms.utility.RoleValidator.class)));
         patientId = UUID.randomUUID();
         hospitalId = UUID.randomUUID();
+        // The application's collaborators of the organisation rules, by default: a writer and a desk of the
+        // record's own organisation, acting at the hospital, within budget. Tests of another organisation override.
+        var ownOrganisation = mock(com.example.hms.service.support.PatientOrganisationBoundary.class);
+        lenient().when(ownOrganisation.foreignAmong(any(), any())).thenReturn(java.util.Set.of());
+        patientService.setOrganisationBoundary(ownOrganisation);
+        var budget = mock(com.example.hms.service.support.DeskAccountLookupThrottle.class);
+        lenient().when(budget.reserveMatchCheck(any())).thenReturn(true);
+        patientService.setLookupThrottle(budget);
+        patientService.setSharingOptOuts(mock(com.example.hms.repository.PatientRecordSharingOptOutRepository.class));
+        com.example.hms.security.tenant.ActingScopeTestSupport.actingAt(UUID.randomUUID(), hospitalId);
 
         // Pre-E8 behaviour by default: only the acting hospital is readable and
         // nothing is categorised, so no row is foreign and none is withheld.
@@ -346,6 +362,25 @@ class PatientServiceImplTest {
         } finally {
             org.springframework.security.core.context.SecurityContextHolder.clearContext();
         }
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("another organisation neither sets nor lifts the chart restriction, which holds everywhere")
+    void anotherOrganisationLeavesTheChartRestrictionAlone() {
+        var boundary = mock(com.example.hms.service.support.PatientOrganisationBoundary.class);
+        when(boundary.foreignAmong(any(), eq(hospitalId))).thenReturn(java.util.Set.of(patientId));
+        patientService.setOrganisationBoundary(boundary);
+        patient.setChartRestricted(true);
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+        lenient().when(registrationRepository.isPatientRegisteredInHospitalFixed(patientId, hospitalId)).thenReturn(true);
+        lenient().when(registrationRepository.existsByPatientIdAndHospitalId(patientId, hospitalId)).thenReturn(true);
+
+        assertThatThrownBy(() -> patientService.setChartRestriction(patientId,
+            com.example.hms.payload.dto.ChartRestrictionRequestDTO.builder().restricted(false).build(),
+            UUID.randomUUID(), hospitalId))
+            .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        assertThat(patient.isChartRestricted()).isTrue();
+        verify(patientRepository, never()).save(any());
     }
 
     @Test
@@ -2297,6 +2332,7 @@ class PatientServiceImplTest {
             com.example.hms.repository.PatientRecordSharingOptOutRepository optOuts) {
         var boundary = org.mockito.Mockito.mock(com.example.hms.service.support.PatientOrganisationBoundary.class);
         var throttle = org.mockito.Mockito.mock(com.example.hms.service.support.DeskAccountLookupThrottle.class);
+        lenient().when(throttle.reserveMatchCheck(any())).thenReturn(true);
         patientService.setOrganisationBoundary(boundary);
         patientService.setLookupThrottle(throttle);
         patientService.setSharingOptOuts(optOuts);
@@ -2314,7 +2350,7 @@ class PatientServiceImplTest {
         assertThat(patientService.findRegistrationMatches(null, "+22670707070", hospitalId)).isEmpty();
         assertThat(patientService.findRegistrationMatches(null, "+22670707070", "Jane", null, null, hospitalId))
             .isEmpty();
-        verify(throttle, never()).recordMatchCheck(any());
+        verify(throttle, never()).reserveMatchCheck(any());
     }
 
     @Test
@@ -2326,7 +2362,7 @@ class PatientServiceImplTest {
             LocalDate.of(1990, 1, 1), hospitalId)).isEmpty();
         assertThat(patientService.findRegistrationMatches(null, "+22670707070", "Jane", "Doe",
             LocalDate.of(1991, 1, 1), hospitalId)).isEmpty();
-        verify(throttle, org.mockito.Mockito.times(2)).recordMatchCheck(any());
+        verify(throttle, org.mockito.Mockito.times(2)).reserveMatchCheck(any());
 
         assertThat(patientService.findRegistrationMatches(null, "+22670707070", "JANE", "doe",
             LocalDate.of(1990, 1, 1), hospitalId)).singleElement().satisfies(m -> {
@@ -2334,7 +2370,7 @@ class PatientServiceImplTest {
                 assertThat(m.getSameIdentity()).isTrue();
             });
         // A check that proposes the record counts as one that proposes nobody.
-        verify(throttle, org.mockito.Mockito.times(3)).recordMatchCheck(any());
+        verify(throttle, org.mockito.Mockito.times(3)).reserveMatchCheck(any());
     }
 
     @Test
@@ -2374,10 +2410,10 @@ class PatientServiceImplTest {
         assertThat(patientService.findRegistrationMatches(null, "+22670707070", "Jane", "Doe",
             LocalDate.of(1990, 1, 1), hospitalId)).isEmpty();
 
-        when(throttle.matchChecksUsedUp(any())).thenReturn(true);
+        when(throttle.reserveMatchCheck(any())).thenReturn(false);
         assertThat(patientService.findRegistrationMatches(null, "+22670707070", "Jane", "Doe",
             LocalDate.of(1990, 1, 1), hospitalId)).isEmpty();
-        verify(throttle, org.mockito.Mockito.times(1)).recordMatchCheck(any());
+        verify(throttle, org.mockito.Mockito.times(2)).reserveMatchCheck(any());
         verify(throttle).auditMatchLimited(any(), eq(hospitalId));
     }
 
@@ -2385,13 +2421,14 @@ class PatientServiceImplTest {
     void aCompleteIdentityThatNobodyHolds_countsAsMuchAsOneThatDoesNotMatch() {
         var boundary = org.mockito.Mockito.mock(com.example.hms.service.support.PatientOrganisationBoundary.class);
         var throttle = org.mockito.Mockito.mock(com.example.hms.service.support.DeskAccountLookupThrottle.class);
+        lenient().when(throttle.reserveMatchCheck(any())).thenReturn(true);
         patientService.setOrganisationBoundary(boundary);
         patientService.setLookupThrottle(throttle);
         when(patientRepository.findAllByPhoneSubscriber(eq("%70990011"), any())).thenReturn(List.of());
 
         assertThat(patientService.findRegistrationMatches(null, "+22670990011", "Jane", "Doe",
             LocalDate.of(1990, 1, 1), hospitalId)).isEmpty();
-        verify(throttle).recordMatchCheck(any());
+        verify(throttle).reserveMatchCheck(any());
     }
 
     @Test
@@ -2403,6 +2440,7 @@ class PatientServiceImplTest {
             var optOuts = org.mockito.Mockito.mock(com.example.hms.repository.PatientRecordSharingOptOutRepository.class);
             var boundary = org.mockito.Mockito.mock(com.example.hms.service.support.PatientOrganisationBoundary.class);
             var throttle = org.mockito.Mockito.mock(com.example.hms.service.support.DeskAccountLookupThrottle.class);
+        lenient().when(throttle.reserveMatchCheck(any())).thenReturn(true);
             patientService.setOrganisationBoundary(boundary);
             patientService.setLookupThrottle(throttle);
             patientService.setSharingOptOuts(optOuts);
@@ -2430,6 +2468,7 @@ class PatientServiceImplTest {
     void withoutAHospital_theRegistrationMatchProposesNobody_andLooksNobodyUp() {
         var boundary = org.mockito.Mockito.mock(com.example.hms.service.support.PatientOrganisationBoundary.class);
         var throttle = org.mockito.Mockito.mock(com.example.hms.service.support.DeskAccountLookupThrottle.class);
+        lenient().when(throttle.reserveMatchCheck(any())).thenReturn(true);
         patientService.setOrganisationBoundary(boundary);
         patientService.setLookupThrottle(throttle);
         patient.setPhoneNumberPrimary("+22670707070");
@@ -2443,7 +2482,7 @@ class PatientServiceImplTest {
         verify(patientRepository, never()).findAllByPhoneSubscriber(any(), any());
         verify(patientRepository, never()).findAllByEmailIgnoreCase(any());
         verify(patientRepository, never()).findAllByNationalUniqueIdHash(any());
-        verify(throttle, never()).recordMatchCheck(any());
+        verify(throttle, never()).reserveMatchCheck(any());
     }
 
     @Test
@@ -2778,6 +2817,40 @@ class PatientServiceImplTest {
             assertThat(mapped.getValue().getEmail()).isEqualTo("stored@example.test");
             assertThat(mapped.getValue().getEmergencyContactPhone()).isEqualTo("+22670001111");
             assertThat(patient.getVerifiedEmailRecipient()).isEqualTo("stored@example.test");
+        } finally {
+            com.example.hms.security.tenant.ActingScopeTestSupport.clear();
+        }
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("another organisation's full replace keeps the record's account, identity and standing; "
+        + "no other account is looked up")
+    void aForeignReplace_keepsTheAccountAndEverythingButTheSharedClinicalData() {
+        try {
+            PatientRequestDTO request = replaceAs(true, "+22670009999", "other@example.test");
+            UUID storedAccount = patient.getUser().getId();
+            UUID otherAccount = UUID.randomUUID();
+            request.setUserId(otherAccount);
+            request.setFirstName("Someone");
+            request.setCity("Elsewhere");
+            request.setActive(false);
+            request.setDepartmentId(UUID.randomUUID());
+            request.setNationalUniqueId("000123456789");
+            request.setCareTeamNotes("Seen at the clinic");
+
+            patientService.updatePatient(patientId, request, Locale.ENGLISH);
+
+            verify(userRepository, never()).findById(otherAccount);
+            verify(accountLinkGuard, never()).requireLinkable(any(), any(), any());
+            var mapped = org.mockito.ArgumentCaptor.forClass(PatientRequestDTO.class);
+            verify(patientMapper).updatePatientFromDto(mapped.capture(), eq(patient), org.mockito.ArgumentMatchers.isNull());
+            assertThat(mapped.getValue().getUserId()).isEqualTo(storedAccount);
+            assertThat(mapped.getValue().getFirstName()).isEqualTo("Jane");
+            assertThat(mapped.getValue().getCity()).isNull();
+            assertThat(mapped.getValue().isActive()).isTrue();
+            assertThat(mapped.getValue().getDepartmentId()).isNull();
+            assertThat(mapped.getValue().getNationalUniqueId()).isNull();
+            assertThat(mapped.getValue().getCareTeamNotes()).isEqualTo("Seen at the clinic");
         } finally {
             com.example.hms.security.tenant.ActingScopeTestSupport.clear();
         }

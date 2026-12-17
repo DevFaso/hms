@@ -72,7 +72,9 @@ public class PatientHospitalRegistrationServiceImpl implements PatientHospitalRe
      *
      * <p>Every patient this step does not link, whatever the reason (no such patient, another organisation's
      * without a matching identity, sharing closed), gets the one answer {@link #notLinked()}: the step does not say
-     * who exists. A desk that used up its refusals gets "limit reached", whatever it names.
+     * who exists. Every link from outside the record's organisation (or naming nobody) takes a place in the desk's
+     * link budget before the record is compared, refused or not ({@code DeskAccountLookupThrottle}, apart from the
+     * duplicate-check budget); a desk that used it up gets "limit reached", whatever it names.
      */
     @Override
     @Transactional
@@ -117,9 +119,15 @@ public class PatientHospitalRegistrationServiceImpl implements PatientHospitalRe
         boolean sameOrganisation = patient != null && organisationBoundary.sameOrganisation(patient, hospital);
         List<String> matchedOn = List.of();
         if (!sameOrganisation) {
+            // The attempt takes its place in the desk's link budget before the record is compared, in one step with
+            // the budget's own check: links running at once cannot pass it together, refused or not.
+            if (!lookupThrottle.reserveLinkAttempt(actorUserId)) {
+                lookupThrottle.auditLinkLimited(actorUserId, hospital.getId());
+                throw new BusinessException(MSG_LIMIT_REACHED);
+            }
             matchedOn = patient == null || !identityGiven ? List.of() : matchedIdentifiers(patient, dto, hospital);
             if (matchedOn.isEmpty() || optOutRepository.existsByPatient_IdAndRevokedAtIsNull(patient.getId())) {
-                lookupThrottle.recordLinkRefusal(actorUserId, hospital.getId());
+                lookupThrottle.auditLinkRefusal(actorUserId, hospital.getId());
                 throw notLinked();
             }
         }

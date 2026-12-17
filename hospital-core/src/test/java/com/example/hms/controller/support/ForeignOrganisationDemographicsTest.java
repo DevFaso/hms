@@ -31,7 +31,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -102,7 +101,6 @@ class ForeignOrganisationDemographicsTest {
     @DisplayName("the answer is shaped for staff acting at a hospital, through the boundary")
     void adviceShapesForStaff() {
         PatientOrganisationBoundary boundary = mock(PatientOrganisationBoundary.class);
-        when(boundary.mayHoldForeignPatients(ACTING)).thenReturn(true);
         when(boundary.foreignAmong(anyCollection(), any())).thenReturn(Set.of(PATIENT));
         PatientHospitalRegistrationResponseDTO registration = PatientHospitalRegistrationResponseDTO.builder()
             .patientId(PATIENT).hospitalId(ACTING).patientUsername("awa.t").patientPhone("+22670001234").build();
@@ -116,7 +114,8 @@ class ForeignOrganisationDemographicsTest {
     }
 
     @Test
-    @DisplayName("not for the caller's own record, a patient-only caller, or a hospital holding no foreign patient")
+    @DisplayName("not for the caller's own record, a patient-only caller, or a record the boundary confirms is of the "
+        + "acting hospital's organisation")
     void adviceLeavesOwnRecordsAlone() {
         PatientOrganisationBoundary boundary = mock(PatientOrganisationBoundary.class);
         PatientHospitalRegistrationResponseDTO registration = PatientHospitalRegistrationResponseDTO.builder()
@@ -129,12 +128,42 @@ class ForeignOrganisationDemographicsTest {
         advice(boundary).beforeBodyWrite(registration, returnType(), MediaType.APPLICATION_JSON,
             MappingJackson2HttpMessageConverter.class, request("/api/registrations"), null);
         actAs("ROLE_RECEPTIONIST");
-        when(boundary.mayHoldForeignPatients(ACTING)).thenReturn(false);
+        when(boundary.foreignAmong(anyCollection(), any())).thenReturn(Set.of());
         advice(boundary).beforeBodyWrite(registration, returnType(), MediaType.APPLICATION_JSON,
             MappingJackson2HttpMessageConverter.class, request("/api/registrations"), null);
 
         assertThat(registration.getPatientUsername()).isEqualTo("awa.t");
-        verify(boundary, never()).foreignAmong(anyCollection(), any());
+        verify(boundary).foreignAmong(Set.of(PATIENT), ACTING);
+    }
+
+    @Test
+    @DisplayName("fails closed: a record whose patient is not told, and a caller with no hospital, get the shaped view")
+    void adviceShapesWhatItCannotConfirm() {
+        PatientOrganisationBoundary boundary = mock(PatientOrganisationBoundary.class);
+        when(boundary.foreignAmong(anyCollection(), any())).thenReturn(Set.of());
+        PatientHospitalRegistrationResponseDTO noPatient = PatientHospitalRegistrationResponseDTO.builder()
+            .hospitalId(ACTING).patientUsername("awa.t").patientPhone("+22670001234").build();
+        actAs("ROLE_RECEPTIONIST");
+        advice(boundary).beforeBodyWrite(noPatient, returnType(), MediaType.APPLICATION_JSON,
+            MappingJackson2HttpMessageConverter.class, request("/api/registrations"), null);
+        assertThat(noPatient.getPatientUsername()).isNull();
+        assertThat(noPatient.getPatientPhone()).isEqualTo("+•••••••••34");
+
+        PatientHospitalRegistrationResponseDTO noHospital = PatientHospitalRegistrationResponseDTO.builder()
+            .patientId(PATIENT).patientUsername("awa.t").build();
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("someone", "n/a",
+            List.of(new SimpleGrantedAuthority("ROLE_RECEPTIONIST"))));
+        com.example.hms.security.context.HospitalContextHolder.clear();
+        advice(boundary).beforeBodyWrite(noHospital, returnType(), MediaType.APPLICATION_JSON,
+            MappingJackson2HttpMessageConverter.class, request("/api/registrations"), null);
+        assertThat(noHospital.getPatientUsername()).isNull();
+
+        PatientHospitalRegistrationResponseDTO anonymous = PatientHospitalRegistrationResponseDTO.builder()
+            .patientId(PATIENT).patientUsername("awa.t").build();
+        SecurityContextHolder.clearContext();
+        advice(boundary).beforeBodyWrite(anonymous, returnType(), MediaType.APPLICATION_JSON,
+            MappingJackson2HttpMessageConverter.class, request("/api/registrations"), null);
+        assertThat(anonymous.getPatientUsername()).isNull();
     }
 
     @Test

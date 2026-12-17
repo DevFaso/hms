@@ -110,6 +110,7 @@ class CrossOrganisationPatientLinkPostgresIT extends BaseIT {
     @Autowired com.example.hms.repository.PatientAddressHistoryRepository addressHistory;
     @Autowired org.springframework.transaction.PlatformTransactionManager transactions;
     @Autowired com.example.hms.service.PatientHospitalRegistrationService registrationService;
+    @Autowired com.example.hms.service.support.PatientOrganisationBoundary boundary;
 
     private Organization organisationA;
     private Organization organisationB;
@@ -263,7 +264,7 @@ class CrossOrganisationPatientLinkPostgresIT extends BaseIT {
     }
 
     @Test
-    @DisplayName("B1 does not write the contact details it reads masked, by PATCH or by PUT; other fields go through")
+    @DisplayName("B1 writes neither the contact details it reads masked nor any other field of A's record, by PATCH or by PUT")
     void maskedContactsAreNotWrittenBack() throws Exception {
         assertThat(link(deskB1, hospitalB1, identity(Map.of())).getResponse().getStatus()).isEqualTo(201);
 
@@ -292,7 +293,7 @@ class CrossOrganisationPatientLinkPostgresIT extends BaseIT {
         assertThat(stored.getEmail()).isEqualTo("pt" + tag + "@example.test");
         assertThat(stored.getEmergencyContactName()).isEqualTo("Contact " + tag);
         assertThat(stored.getEmergencyContactPhone()).isEqualTo("+22670001111");
-        assertThat(stored.getCity()).isEqualTo("Bobo-Dioulasso");
+        assertThat(stored.getCity()).isNull();
         // The full replace named B1's hospital: the record's home stays A1, so B1 still reads it masked.
         assertThat(stored.getHospitalId()).isEqualTo(hospitalA1.getId());
         assertThat(stored.getOrganizationId()).isEqualTo(organisationA.getId());
@@ -321,10 +322,41 @@ class CrossOrganisationPatientLinkPostgresIT extends BaseIT {
         assertThat(stored.getPhoneNumberPrimary()).isEqualTo(PHONE);
         assertThat(stored.getEmail()).isEqualTo(email);
         assertThat(stored.getEmergencyContactPhone()).isEqualTo("+22670001111");
-        assertThat(stored.getCity()).isEqualTo("Bobo-Dioulasso");
+        assertThat(stored.getCity()).isNull();
         assertThat(stored.getVerifiedSmsRecipient()).isEqualTo(PHONE);
         assertThat(stored.getVerifiedEmailRecipient()).isEqualTo(email);
         assertThat(stored.getPhoneVerifiedAt()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("B1 cannot give A's record another sign-in account, nor change its identity or standing, by PUT")
+    void anotherOrganisationKeepsTheRecordsAccount() throws Exception {
+        assertThat(link(deskB1, hospitalB1, identity(Map.of())).getResponse().getStatus()).isEqualTo(201);
+        User unlinked = users.save(User.builder().username("nb" + tag).passwordHash("synthetic")
+            .email("nb" + tag + "@example.test").firstName("New").lastName("Account").isActive(true).build());
+
+        Map<String, Object> put = replaceBody(hospitalB1);
+        put.put("userId", unlinked.getId().toString());
+        put.put("firstName", "Other");
+        put.put("active", false);
+        assertThat(replace(deskB1, hospitalB1, put).getResponse().getStatus()).isEqualTo(200);
+
+        Patient stored = patients.findByIdUnscoped(patient.getId()).orElseThrow();
+        assertThat(stored.getUser().getId()).isEqualTo(patientAccount.getId());
+        assertThat(stored.getFirstName()).isEqualTo("Awa");
+        assertThat(stored.isActive()).isTrue();
+        assertThat(patients.existsByUserId(unlinked.getId())).isFalse();
+    }
+
+    @Test
+    @DisplayName("whose record it is fails closed: only a confirmed home is the caller's, an unknown id is not")
+    void onlyAConfirmedHomeIsTheCallers() {
+        UUID nobody = UUID.randomUUID();
+        Patient homeless = legacyPatient("R", null);
+        assertThat(boundary.foreignAmong(Set.of(patient.getId(), nobody, homeless.getId()), hospitalA2.getId()))
+            .containsExactlyInAnyOrder(nobody, homeless.getId());
+        assertThat(boundary.foreignAmong(Set.of(patient.getId()), hospitalB1.getId())).containsExactly(patient.getId());
+        assertThat(boundary.foreignAmong(Set.of(patient.getId()), null)).containsExactly(patient.getId());
     }
 
     @Test

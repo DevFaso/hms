@@ -64,10 +64,15 @@ import java.util.function.Consumer;
  * contact field that is neither shaped here nor reasoned there. Whose patient it is comes from
  * {@link PatientOrganisationBoundary}.
  *
- * <p>Not for {@code /me/**} (the caller's own record, or one they are a proxy for), a patient-only caller, or a
- * super-admin in global view (no acting hospital). The DTOs are built per request and changed in place, so the
- * other answer shapings, before or after this one, read the same objects. The boundary arrives through an
- * {@link ObjectProvider}: a {@code @WebMvcTest} slice builds this advice without it and it does nothing.
+ * <p>It fails closed: a record keeps its contact details only when the boundary confirms, for that record's patient,
+ * that the acting hospital is of the patient's own organisation. A record whose patient cannot be told, an id that
+ * names no patient, and any caller with no acting hospital who is not a super-admin get the shaped view.
+ *
+ * <p>Not for {@code /me/**} (the caller's own record, or one they are a proxy for), a caller who holds the patient
+ * role and nothing else, or a super-admin in global view. The DTOs are built per request and changed in place, so
+ * the other answer shapings, before or after this one, read the same objects. The boundary arrives through an
+ * {@link ObjectProvider}: a {@code @WebMvcTest} slice builds this advice without it and it does nothing; the
+ * application always has it (a component of this module).
  */
 @ControllerAdvice
 @Order(Ordered.LOWEST_PRECEDENCE - 1)
@@ -130,30 +135,38 @@ public class ForeignOrganisationDemographics implements ResponseBodyAdvice<Objec
             return body;
         }
         PatientOrganisationBoundary boundary = boundaryProvider.getIfAvailable();
+        if (boundary == null) {
+            return body;
+        }
         UUID actingHospitalId = ActingScopeResolver.pinnedHospitalIdOrNull();
-        if (boundary == null || actingHospitalId == null || !boundary.mayHoldForeignPatients(actingHospitalId)) {
+        if (actingHospitalId == null
+            && ActingScopeResolver.currentScope() instanceof com.example.hms.security.tenant.ActingScope.Global) {
             return body;
         }
         Set<UUID> patients = new HashSet<>();
-        visit(body, dto -> addIfPresent(patients, patientOf(dto)));
-        if (patients.isEmpty()) {
+        boolean[] anyRecord = {false};
+        visit(body, dto -> {
+            anyRecord[0] = true;
+            addIfPresent(patients, patientOf(dto));
+        });
+        if (!anyRecord[0]) {
             return body;
         }
-        Set<UUID> foreign = boundary.foreignAmong(patients, actingHospitalId);
-        if (!foreign.isEmpty()) {
-            shape(body, foreign, actingHospitalId);
-        }
+        // Without an acting hospital nothing can be confirmed: every record is shaped.
+        Set<UUID> foreign = actingHospitalId == null || patients.isEmpty() ? patients
+            : boundary.foreignAmong(patients, actingHospitalId);
+        shape(body, foreign, actingHospitalId);
         return body;
     }
 
     /**
-     * Shapes, in place, every record of a {@code foreign} patient in the answer, through its wrappers. The one
-     * method every patient-identity DTO a hospital's staff receive goes through.
+     * Shapes, in place, every record in the answer whose patient is among {@code foreign} or cannot be told,
+     * through its wrappers. The one method every patient-identity DTO a hospital's staff receive goes through.
      */
     public static void shape(Object body, Set<UUID> foreign, UUID actingHospitalId) {
         visit(body, dto -> {
             UUID patientId = patientOf(dto);
-            if (patientId != null && foreign.contains(patientId)) {
+            if (patientId == null || foreign.contains(patientId)) {
                 shapeOne(dto, actingHospitalId);
             }
         });
@@ -241,7 +254,7 @@ public class ForeignOrganisationDemographics implements ResponseBodyAdvice<Objec
                 registration.setPatientUsername(null);
                 registration.setPatientEmail(maskEmail(registration.getPatientEmail()));
                 registration.setPatientPhone(maskPhone(registration.getPatientPhone()));
-                if (!actingHospitalId.equals(registration.getHospitalId())) {
+                if (!java.util.Objects.equals(actingHospitalId, registration.getHospitalId())) {
                     registration.setMri(null);
                     registration.setRegistrationDate(null);
                 }
@@ -266,13 +279,13 @@ public class ForeignOrganisationDemographics implements ResponseBodyAdvice<Objec
                 treatment.setPatientPhoneNumber(maskPhone(treatment.getPatientPhoneNumber()));
             case LabOrderResponseDTO order -> {
                 order.setPatientEmail(maskEmail(order.getPatientEmail()));
-                if (!actingHospitalId.toString().equals(order.getHospitalId())) {
+                if (!String.valueOf(actingHospitalId).equals(order.getHospitalId())) {
                     order.setPatientMrn(null);
                 }
             }
             case LabResultResponseDTO result -> {
                 result.setPatientEmail(maskEmail(result.getPatientEmail()));
-                if (!actingHospitalId.toString().equals(result.getHospitalId())) {
+                if (!String.valueOf(actingHospitalId).equals(result.getHospitalId())) {
                     result.setPatientMrn(null);
                 }
             }
@@ -283,7 +296,7 @@ public class ForeignOrganisationDemographics implements ResponseBodyAdvice<Objec
             case HighRiskPregnancyCarePlanResponseDTO plan -> {
                 plan.setPatientPrimaryPhone(maskPhone(plan.getPatientPrimaryPhone()));
                 plan.setPatientEmail(maskEmail(plan.getPatientEmail()));
-                if (!actingHospitalId.equals(plan.getHospitalId())) {
+                if (!java.util.Objects.equals(actingHospitalId, plan.getHospitalId())) {
                     plan.setPatientMrn(null);
                 }
             }
@@ -298,7 +311,7 @@ public class ForeignOrganisationDemographics implements ResponseBodyAdvice<Objec
             }
             case GuarantorResponseDTO guarantor -> {
                 // Who pays, as this hospital's desk recorded it, is this hospital's own.
-                if (!actingHospitalId.equals(guarantor.getHospitalId())) {
+                if (!java.util.Objects.equals(actingHospitalId, guarantor.getHospitalId())) {
                     guarantor.setPhone(maskPhone(guarantor.getPhone()));
                     guarantor.setEmail(maskEmail(guarantor.getEmail()));
                     guarantor.setAddress(null);
@@ -310,7 +323,7 @@ public class ForeignOrganisationDemographics implements ResponseBodyAdvice<Objec
             case PatientAddressHistoryDTO previousAddress -> previousAddress.setAddress(null);
             // The banner's number, when it is another hospital's (the primary registration it fell back to).
             case PatientStoryboardDTO.PatientHeaderDTO header -> {
-                if (!actingHospitalId.equals(header.getMrnHospitalId())) {
+                if (!java.util.Objects.equals(actingHospitalId, header.getMrnHospitalId())) {
                     header.setMrn(null);
                 }
             }
@@ -337,14 +350,14 @@ public class ForeignOrganisationDemographics implements ResponseBodyAdvice<Objec
         patient.setCreatedAt(null);
         patient.setUpdatedAt(null);
         // The registration the answer was built on, when it is not this hospital's: its number and date.
-        if (!actingHospitalId.equals(patient.getPrimaryHospitalId())) {
+        if (!java.util.Objects.equals(actingHospitalId, patient.getPrimaryHospitalId())) {
             patient.setMrn(null);
             patient.setRegistrationDate(null);
             patient.setPrimaryHospitalId(NIL);
             patient.setPrimaryHospitalName("");
             patient.setPrimaryHospitalAddress("");
             patient.setPrimaryHospitalCode("");
-            if (!actingHospitalId.equals(patient.getHospitalId())) {
+            if (!java.util.Objects.equals(actingHospitalId, patient.getHospitalId())) {
                 patient.setHospitalId(NIL);
                 patient.setHospitalName("");
             }
@@ -387,12 +400,13 @@ public class ForeignOrganisationDemographics implements ResponseBodyAdvice<Objec
     private static boolean isPatientOnly() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null) {
-            return true;
+            // Nobody signed in is nobody's own record: shaped like any caller that cannot be told.
+            return false;
         }
         List<String> roles = authentication.getAuthorities().stream()
             .map(GrantedAuthority::getAuthority)
             .filter(authority -> authority != null && authority.startsWith(ROLE_PREFIX))
             .toList();
-        return roles.isEmpty() || (roles.contains(ROLE_PATIENT) && roles.size() == 1);
+        return roles.contains(ROLE_PATIENT) && roles.size() == 1;
     }
 }

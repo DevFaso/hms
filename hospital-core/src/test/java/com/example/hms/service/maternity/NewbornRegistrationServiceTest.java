@@ -63,6 +63,9 @@ class NewbornRegistrationServiceTest {
         mock(com.example.hms.repository.UserRoleHospitalAssignmentRepository.class);
     private final NewbornRegistrationService service = new NewbornRegistrationService(links, deliveries, registration,
         patients, registrations, proxies, TestMessageSources.bundles(), audit, inBasket, assignments);
+    /** The mother's organisation is the delivering hospital's unless a test says otherwise. */
+    private final com.example.hms.service.support.PatientOrganisationBoundary sameOrganisation =
+        mock(com.example.hms.service.support.PatientOrganisationBoundary.class);
 
     private final List<DeliveryNewborn> saved = new ArrayList<>();
     private Hospital hospital;
@@ -71,6 +74,8 @@ class NewbornRegistrationServiceTest {
 
     @BeforeEach
     void setUp() {
+        org.mockito.Mockito.lenient().when(sameOrganisation.sameOrganisation(any(), any())).thenReturn(true);
+        service.setOrganisationBoundary(sameOrganisation);
         hospital = new Hospital();
         hospital.setId(UUID.randomUUID());
         hospital.setName("CHU A");

@@ -73,56 +73,43 @@ public class PatientOrganisationBoundary {
     }
 
     /**
-     * The patients among {@code candidateIds} whose home organisation is not the organisation of
-     * {@code actingHospitalId}. Ids that name no patient are ignored; a patient whose home cannot be told at all
-     * counts as foreign. Cached for the request.
+     * The ids among {@code candidateIds} that are not confirmed to be patients of the organisation of
+     * {@code actingHospitalId}: every id except those naming a patient whose home organisation is that one. An id
+     * that names no patient, and a patient whose home cannot be told, are in the answer (fail closed). With no
+     * acting hospital, every id is.
      */
     @Transactional(readOnly = true)
     public Set<UUID> foreignAmong(Collection<UUID> candidateIds, UUID actingHospitalId) {
         Set<UUID> foreign = new HashSet<>();
-        if (candidateIds == null || candidateIds.isEmpty() || actingHospitalId == null) {
+        if (candidateIds == null || candidateIds.isEmpty()) {
+            return foreign;
+        }
+        candidateIds.stream().filter(Objects::nonNull).forEach(foreign::add);
+        if (actingHospitalId == null) {
             return foreign;
         }
         UUID callerKey = organisationOf(actingHospitalId);
-        Map<UUID, UUID> homes = homeOrganisations(new LinkedHashSet<>(candidateIds));
-        homes.forEach((patientId, home) -> {
-            if (home == null || !home.equals(callerKey)) {
-                foreign.add(patientId);
+        if (callerKey == null) {
+            return foreign;
+        }
+        homeOrganisations(new LinkedHashSet<>(foreign)).forEach((patientId, home) -> {
+            if (callerKey.equals(home)) {
+                foreign.remove(patientId);
             }
         });
         return foreign;
     }
 
     /**
-     * Whether any patient registered at {@code actingHospitalId} has a home outside its organisation, or a home
-     * that cannot be told from the record alone. While none has, no answer of this hospital needs looking at.
-     * Cached for the request.
+     * Whether the caller's pinned hospital is confirmed to be of the patient's home organisation. False with no pinned
+     * hospital, for an id that names no patient and for a home that cannot be told: the writes of the home
+     * organisation (the record's sharing switch, its family accesses, its chart restriction, its identity merge)
+     * ask this, and another organisation's staff are refused.
      */
     @Transactional(readOnly = true)
-    public boolean mayHoldForeignPatients(UUID actingHospitalId) {
-        if (actingHospitalId == null) {
-            return false;
-        }
-        String key = CACHE_PREFIX + "mayHoldForeign:" + actingHospitalId;
-        RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
-        if (attrs != null && attrs.getAttribute(key, RequestAttributes.SCOPE_REQUEST) instanceof Boolean cached) {
-            return cached;
-        }
-        UUID callerKey = organisationOf(actingHospitalId);
-        Long count = entityManager.createQuery(
-                "SELECT COUNT(r) FROM PatientHospitalRegistration r JOIN r.patient p"
-                    + " LEFT JOIN Hospital home ON home.id = p.hospitalId"
-                    + " LEFT JOIN home.organization homeOrg"
-                    + " WHERE r.hospital.id = :hospitalId"
-                    + " AND (home.id IS NULL OR COALESCE(homeOrg.id, home.id) <> :callerKey)", Long.class)
-            .setParameter("hospitalId", actingHospitalId)
-            .setParameter("callerKey", callerKey)
-            .getSingleResult();
-        boolean any = count != null && count > 0;
-        if (attrs != null) {
-            attrs.setAttribute(key, any, RequestAttributes.SCOPE_REQUEST);
-        }
-        return any;
+    public boolean actingHospitalIsHome(UUID patientId) {
+        UUID acting = com.example.hms.security.tenant.ActingScopeResolver.pinnedHospitalIdOrNull();
+        return patientId != null && acting != null && !foreignAmong(Set.of(patientId), acting).contains(patientId);
     }
 
     /** patient id → home organisation key (null when none can be told), for the ids that name a patient. */
@@ -169,8 +156,12 @@ public class PatientOrganisationBoundary {
      */
     @Transactional
     public void lockHome(Patient patient) {
-        if (patient == null || patient.getId() == null || !entityManager.contains(patient)) {
+        if (patient == null || patient.getId() == null) {
             return;
+        }
+        if (!entityManager.contains(patient)) {
+            // Never claim without the lock: a record this transaction does not hold is a caller's mistake.
+            throw new IllegalStateException("patient.home.notLoaded");
         }
         entityManager.flush();
         entityManager.refresh(patient, LockModeType.PESSIMISTIC_WRITE);
