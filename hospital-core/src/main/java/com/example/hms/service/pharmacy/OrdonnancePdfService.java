@@ -302,7 +302,8 @@ public class OrdonnancePdfService {
             // and its value after it, never a loose sentence between them.
             pdf.field("   " + label(locale, "pdf.rxcopy.asNeededLabel"), asNeededValue(rx, locale), 10f);
         }
-        pdf.field("   " + label(locale, "pdf.rxcopy.duration"), rx.getDuration(), 10f);
+        pdf.field("   " + label(locale, "pdf.rxcopy.duration"),
+                com.example.hms.service.support.TreatmentDurations.label(rx.getDuration(), locale), 10f);
         if (rx.getQuantity() != null) {
             pdf.field("   " + label(locale, "pdf.ordonnance.quantity"),
                     com.example.hms.utility.DisplayNumbers.countedUnit(rx.getQuantity(), rx.getQuantityUnit(), locale), 10f);

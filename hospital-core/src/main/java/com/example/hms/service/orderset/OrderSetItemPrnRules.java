@@ -49,6 +49,9 @@ public final class OrderSetItemPrnRules {
     /** "Item {0} ({1}): {2}" - the item's position, its name, the prescription rule's sentence. */
     static final String ITEM_REFUSED_KEY = "admissionOrderSet.item.prnRefused";
 
+    /** The item's treatment duration (QA R108-03). */
+    static final String DURATION_KEY = "duration";
+
     /** A whole number written as digits in the JSON. */
     private static final Pattern WHOLE_NUMBER = Pattern.compile("\\d{1,4}");
 
@@ -85,6 +88,12 @@ public final class OrderSetItemPrnRules {
             if (OrderSetItemDoseRules.lacksUnit(item)) {
                 throw new FieldBusinessException(ITEMS_FIELD + "[" + i + "]." + OrderSetItemDoseRules.DOSE_UNIT_KEY,
                     ITEM_REFUSED_KEY, i + 1, nameOf(item), MessageUtil.resolve(OrderSetItemDoseRules.UNIT_REQUIRED_KEY));
+            }
+            // QA R108-03: and its duration to its unit, when the set is written. A set saved before still applies;
+            // its orders show « 3 (unité non précisée) » (TreatmentDurations.label), never a guessed unit.
+            if (!saved && com.example.hms.service.support.TreatmentDurations.isUnitless(item.get(DURATION_KEY))) {
+                throw new FieldBusinessException(ITEMS_FIELD + "[" + i + "]." + DURATION_KEY, ITEM_REFUSED_KEY, i + 1,
+                    nameOf(item), MessageUtil.resolve(com.example.hms.service.support.TreatmentDurations.UNIT_REQUIRED_KEY));
             }
         }
     }

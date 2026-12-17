@@ -303,7 +303,7 @@
                   {{ rx.prescribedDate | serverTime | dateTime: 'date' }}
                   @if (rx.duration) {
                     · {{ 'PORTAL_RX_DOC.DURATION' | translate }}{{ 'COMMON.COLON' | translate }}
-                    {{ rx.duration }}
+                    {{ rx.duration | treatmentDuration }}
                   }
                   @if (rx.quantity !== null && rx.quantity !== undefined) {
                     · {{ 'PORTAL_RX_DOC.QUANTITY' | translate }}{{ 'COMMON.COLON' | translate }}
@@ -402,7 +402,7 @@
                     <div class="detail-item">
                       <span class="dl">{{ 'PORTAL_RX_DOC.DURATION' | translate }}</span>
                       <span class="dv" [attr.data-testid]="'rx-duration-' + rx.id">{{
-                        rx.duration
+                        rx.duration | treatmentDuration
                       }}</span>
                     </div>
                   }

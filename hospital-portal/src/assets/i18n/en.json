@@ -9520,6 +9520,14 @@
     "DRAFT": "Draft",
     "DURATION": "Duration",
     "DURATION_PLACEHOLDER": "Enter duration...",
+    "DURATION_UNIT": "Duration unit",
+    "DURATION_UNIT_REQUIRED": "Give the treatment duration with its unit (for example 5 days, 2 weeks, 1 month).",
+    "DURATION_UNITS": {
+      "DAY": "days",
+      "WEEK": "weeks",
+      "MONTH": "months",
+      "TEXT": "other (free text)"
+    },
     "PRESCRIBED_QUANTITY": "Quantity to dispense",
     "PRESCRIBED_QUANTITY_PLACEHOLDER": "e.g. 3",
     "PRESCRIBED_QUANTITY_UNIT": "Unit",
@@ -18795,5 +18803,18 @@
       "ORDER_LAB": "Order lab tests for this visit",
       "ORDER_IMAGING": "Order imaging for this visit"
     }
+  },
+  "TREATMENT_DURATION": {
+    "HOUR_ONE": "{{count}} hour",
+    "HOUR_OTHER": "{{count}} hours",
+    "DAY_ONE": "{{count}} day",
+    "DAY_OTHER": "{{count}} days",
+    "WEEK_ONE": "{{count}} week",
+    "WEEK_OTHER": "{{count}} weeks",
+    "MONTH_ONE": "{{count}} month",
+    "MONTH_OTHER": "{{count}} months",
+    "YEAR_ONE": "{{count}} year",
+    "YEAR_OTHER": "{{count}} years",
+    "UNIT_MISSING": "{{value}} (unit not specified)"
   }
 }

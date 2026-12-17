@@ -9520,6 +9520,14 @@
     "DRAFT": "Brouillon",
     "DURATION": "Durée",
     "DURATION_PLACEHOLDER": "Saisir la durée...",
+    "DURATION_UNIT": "Unité de durée",
+    "DURATION_UNIT_REQUIRED": "Indiquez la durée du traitement avec son unité (par exemple 5 jours, 2 semaines, 1 mois).",
+    "DURATION_UNITS": {
+      "DAY": "jours",
+      "WEEK": "semaines",
+      "MONTH": "mois",
+      "TEXT": "autre (texte libre)"
+    },
     "PRESCRIBED_QUANTITY": "Quantité à délivrer",
     "PRESCRIBED_QUANTITY_PLACEHOLDER": "ex. 3",
     "PRESCRIBED_QUANTITY_UNIT": "Unité",
@@ -18795,5 +18803,18 @@
       "ORDER_LAB": "Demander des analyses pour cette consultation",
       "ORDER_IMAGING": "Demander une imagerie pour cette consultation"
     }
+  },
+  "TREATMENT_DURATION": {
+    "HOUR_ONE": "{{count}} heure",
+    "HOUR_OTHER": "{{count}} heures",
+    "DAY_ONE": "{{count}} jour",
+    "DAY_OTHER": "{{count}} jours",
+    "WEEK_ONE": "{{count}} semaine",
+    "WEEK_OTHER": "{{count}} semaines",
+    "MONTH_ONE": "{{count}} mois",
+    "MONTH_OTHER": "{{count}} mois",
+    "YEAR_ONE": "{{count}} an",
+    "YEAR_OTHER": "{{count}} ans",
+    "UNIT_MISSING": "{{value}} (unité non précisée)"
   }
 }

@@ -9520,6 +9520,14 @@
     "DRAFT": "Borrador",
     "DURATION": "Duración",
     "DURATION_PLACEHOLDER": "Ingrese la duración...",
+    "DURATION_UNIT": "Unidad de duración",
+    "DURATION_UNIT_REQUIRED": "Indique la duración del tratamiento con su unidad (por ejemplo 5 días, 2 semanas, 1 mes).",
+    "DURATION_UNITS": {
+      "DAY": "días",
+      "WEEK": "semanas",
+      "MONTH": "meses",
+      "TEXT": "otra (texto libre)"
+    },
     "PRESCRIBED_QUANTITY": "Cantidad a dispensar",
     "PRESCRIBED_QUANTITY_PLACEHOLDER": "p. ej. 3",
     "PRESCRIBED_QUANTITY_UNIT": "Unidad",
@@ -18795,5 +18803,18 @@
       "ORDER_LAB": "Solicitar análisis para esta consulta",
       "ORDER_IMAGING": "Solicitar imagen para esta consulta"
     }
+  },
+  "TREATMENT_DURATION": {
+    "HOUR_ONE": "{{count}} hora",
+    "HOUR_OTHER": "{{count}} horas",
+    "DAY_ONE": "{{count}} día",
+    "DAY_OTHER": "{{count}} días",
+    "WEEK_ONE": "{{count}} semana",
+    "WEEK_OTHER": "{{count}} semanas",
+    "MONTH_ONE": "{{count}} mes",
+    "MONTH_OTHER": "{{count}} meses",
+    "YEAR_ONE": "{{count}} año",
+    "YEAR_OTHER": "{{count}} años",
+    "UNIT_MISSING": "{{value}} (unidad no especificada)"
   }
 }

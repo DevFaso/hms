@@ -1,0 +1,174 @@
+import { ChangeDetectorRef, OnDestroy, Pipe, PipeTransform, inject } from '@angular/core';
+import { TranslateService } from '@ngx-translate/core';
+import { Subscription } from 'rxjs';
+
+import { isSingular } from './i18n/plural-key';
+import { currentLocale } from './i18n/app-locale';
+
+/**
+ * QA R108-03: a treatment duration is shown with its unit, in the reader's language. A portal prescription read
+ * « Durée du traitement : 3 »: the order's `duration` is free text, the prescriber had typed a bare count, and
+ * every screen showed it as stored. This is the one reading and the one display of that text in the portal; the
+ * server's twin is `com.example.hms.service.support.TreatmentDurations` (same unit words).
+ *
+ * - « 5 jours », "2 weeks", « 1 mes », « 10 j »: a count and a unit, shown as « 5 jours » / "5 days" / « 5 días ».
+ * - A bare count (« 3 »): nothing says which unit was meant, so it reads « 3 (unité non précisée) », never a guess.
+ *   The prescribing form no longer writes one (count + unit), and the server refuses it.
+ * - Anything else (« en continu ») is the prescriber's own wording, shown as written.
+ *
+ * `npm run guards` (check-treatment-duration) fails when a duration is rendered without this.
+ */
+
+export const DURATION_UNITS = ['HOUR', 'DAY', 'WEEK', 'MONTH', 'YEAR'] as const;
+export type DurationUnit = (typeof DURATION_UNITS)[number];
+
+/** The units the prescribing form offers. */
+export const PRESCRIBED_DURATION_UNITS: readonly DurationUnit[] = ['DAY', 'WEEK', 'MONTH'];
+
+/** Every unit word read, folded (lower case, no accents), in EN, FR and ES (TreatmentDurations.UNIT_WORDS). */
+export const UNIT_WORDS: Readonly<Record<string, DurationUnit>> = {
+  h: 'HOUR',
+  hr: 'HOUR',
+  hrs: 'HOUR',
+  hour: 'HOUR',
+  hours: 'HOUR',
+  heure: 'HOUR',
+  heures: 'HOUR',
+  hora: 'HOUR',
+  horas: 'HOUR',
+  d: 'DAY',
+  j: 'DAY',
+  jr: 'DAY',
+  jrs: 'DAY',
+  day: 'DAY',
+  days: 'DAY',
+  jour: 'DAY',
+  jours: 'DAY',
+  dia: 'DAY',
+  dias: 'DAY',
+  w: 'WEEK',
+  wk: 'WEEK',
+  wks: 'WEEK',
+  week: 'WEEK',
+  weeks: 'WEEK',
+  sem: 'WEEK',
+  semaine: 'WEEK',
+  semaines: 'WEEK',
+  semana: 'WEEK',
+  semanas: 'WEEK',
+  mo: 'MONTH',
+  month: 'MONTH',
+  months: 'MONTH',
+  mois: 'MONTH',
+  mes: 'MONTH',
+  meses: 'MONTH',
+  y: 'YEAR',
+  yr: 'YEAR',
+  yrs: 'YEAR',
+  year: 'YEAR',
+  years: 'YEAR',
+  an: 'YEAR',
+  ans: 'YEAR',
+  annee: 'YEAR',
+  annees: 'YEAR',
+  ano: 'YEAR',
+  anos: 'YEAR',
+};
+
+/** How many days each unit counts, for a course's end; hours count none (QA R96-N5 `durationDays`). */
+export const UNIT_DAYS: Readonly<Record<DurationUnit, number | null>> = {
+  HOUR: null,
+  DAY: 1,
+  WEEK: 7,
+  MONTH: 30,
+  YEAR: 365,
+};
+
+/** The singular and plural key of each unit: `{{count}} jour` / `{{count}} jours`. */
+const UNIT_KEYS: Readonly<Record<DurationUnit, { one: string; other: string }>> = {
+  HOUR: { one: 'TREATMENT_DURATION.HOUR_ONE', other: 'TREATMENT_DURATION.HOUR_OTHER' },
+  DAY: { one: 'TREATMENT_DURATION.DAY_ONE', other: 'TREATMENT_DURATION.DAY_OTHER' },
+  WEEK: { one: 'TREATMENT_DURATION.WEEK_ONE', other: 'TREATMENT_DURATION.WEEK_OTHER' },
+  MONTH: { one: 'TREATMENT_DURATION.MONTH_ONE', other: 'TREATMENT_DURATION.MONTH_OTHER' },
+  YEAR: { one: 'TREATMENT_DURATION.YEAR_ONE', other: 'TREATMENT_DURATION.YEAR_OTHER' },
+};
+
+/** What the stored text is. */
+export type ParsedDuration =
+  | { kind: 'count'; count: number; unit: DurationUnit }
+  | { kind: 'bare'; count: string }
+  | { kind: 'text'; text: string };
+
+const COUNT_AND_UNIT = /^(\d{1,4})\s*([a-z]{1,10})\.?$/;
+const BARE_COUNT = /^\d{1,6}(?:[.,]\d{1,3})?$/;
+
+function fold(text: string): string {
+  return text
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/\p{M}+/gu, '');
+}
+
+/** The stored duration read: a count and unit, a bare count, other wording, or null for none. */
+export function parseTreatmentDuration(text: string | null | undefined): ParsedDuration | null {
+  const written = (text ?? '').trim();
+  if (!written) return null;
+  const match = COUNT_AND_UNIT.exec(fold(written));
+  const unit = match ? UNIT_WORDS[match[2]] : undefined;
+  if (match && unit) return { kind: 'count', count: Number(match[1]), unit };
+  if (BARE_COUNT.test(written)) return { kind: 'bare', count: written };
+  return { kind: 'text', text: written };
+}
+
+/** A duration written as a bare count (« 3 »): which unit was meant is not said. */
+export function isUnitlessDuration(text: string | null | undefined): boolean {
+  return parseTreatmentDuration(text)?.kind === 'bare';
+}
+
+/**
+ * The text the prescribing form stores for a count and unit: English words every server reading takes
+ * (MedicationCourseStatus, PrescribedQuantityEstimate, the refill reminder, the CDS rules), « 1 day », « 3 days ».
+ */
+export function composeTreatmentDuration(count: number, unit: DurationUnit): string {
+  const word = { HOUR: 'hour', DAY: 'day', WEEK: 'week', MONTH: 'month', YEAR: 'year' }[unit];
+  return `${count} ${word}${count === 1 ? '' : 's'}`;
+}
+
+/** The duration as the reader reads it, in the translate service's language; '' for none. */
+export function formatTreatmentDuration(
+  text: string | null | undefined,
+  translate: Pick<TranslateService, 'instant' | 'currentLang'>,
+): string {
+  const parsed = parseTreatmentDuration(text);
+  if (!parsed) return '';
+  if (parsed.kind === 'text') return parsed.text;
+  if (parsed.kind === 'bare') {
+    return translate.instant('TREATMENT_DURATION.UNIT_MISSING', { value: parsed.count });
+  }
+  const keys = UNIT_KEYS[parsed.unit];
+  const singular = isSingular(parsed.count, translate.currentLang || currentLocale());
+  return translate.instant(singular ? keys.one : keys.other, { count: parsed.count });
+}
+
+/**
+ * `{{ rx.duration | treatmentDuration }}`: the duration with its unit in the reader's language.
+ */
+@Pipe({ name: 'treatmentDuration', standalone: true, pure: false })
+export class TreatmentDurationPipe implements PipeTransform, OnDestroy {
+  private readonly translate = inject(TranslateService);
+  private readonly cdr = inject(ChangeDetectorRef, { optional: true });
+  private readonly langSub: Subscription;
+
+  constructor() {
+    this.langSub = this.translate.onLangChange.subscribe(() => this.cdr?.markForCheck());
+  }
+
+  transform(text: string | null | undefined): string {
+    return formatTreatmentDuration(text, this.translate);
+  }
+
+  ngOnDestroy(): void {
+    this.langSub.unsubscribe();
+  }
+}

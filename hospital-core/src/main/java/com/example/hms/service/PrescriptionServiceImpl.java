@@ -2305,6 +2305,13 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         if (isUnsignedWithdrawal(existing, request)) {
             return withdrawUnsignedPrescription(existing, request);
         }
+        // QA R108-03: a duration changed on edit states its unit, as on create (@TreatmentDurationUnit); an order
+        // whose stored duration is a bare count is not refused for echoing it unchanged.
+        if (textDiffers(request.getDuration(), existing.getDuration())
+                && com.example.hms.service.support.TreatmentDurations.isUnitless(request.getDuration())) {
+            throw new com.example.hms.exception.FieldBusinessException("duration",
+                com.example.hms.service.support.TreatmentDurations.UNIT_REQUIRED_KEY);
+        }
 
         UUID currentUserId = authService.getCurrentUserId();
 

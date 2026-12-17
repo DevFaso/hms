@@ -1198,6 +1198,82 @@ describe('PrescriptionsComponent — signing', () => {
     );
   });
 
+  // QA R108-03: « Durée du traitement : 3 » - the form writes a count and its unit, never a bare count.
+  describe('R108-03: the treatment duration', () => {
+    const newOrder = () => {
+      prescriptionService.create.and.returnValue(of({ id: 'rx-new' } as PrescriptionResponse));
+      component.openCreate();
+      fixture.detectChanges();
+      component.form.medicationName = 'Amoxicilline 500 mg';
+      component.form.frequency = 'q8h';
+      component.form.quantity = 21;
+    };
+    const c = () => component as unknown as Record<string, unknown> & { onDurationChange(): void };
+
+    it('offers a count and a unit, and sends them as one text', () => {
+      newOrder();
+      const el: HTMLElement = fixture.nativeElement;
+      expect(el.querySelector('#rx-duration')?.getAttribute('type')).toBe('number');
+      const units = Array.from(
+        (el.querySelector('#rx-duration-unit') as HTMLSelectElement).options,
+      ).map((o) => o.textContent?.trim());
+      expect(units).toEqual([
+        'PRESCRIPTIONS.DURATION_UNITS.DAY',
+        'PRESCRIPTIONS.DURATION_UNITS.WEEK',
+        'PRESCRIPTIONS.DURATION_UNITS.MONTH',
+        'PRESCRIPTIONS.DURATION_UNITS.TEXT',
+      ]);
+      c()['durationCount'] = 2;
+      c()['durationUnit'] = 'WEEK';
+      c().onDurationChange();
+      component.submitForm();
+      expect(prescriptionService.create).toHaveBeenCalledWith(
+        jasmine.objectContaining({ duration: '2 weeks' }),
+      );
+    });
+
+    it('refuses a bare count written as free text, on the field, and sends nothing', () => {
+      newOrder();
+      c()['durationUnit'] = 'TEXT';
+      c()['durationText'] = '3';
+      c().onDurationChange();
+      component.submitForm();
+      expect(prescriptionService.create).not.toHaveBeenCalled();
+      expect(component['formError']()).toBe('PRESCRIPTIONS.DURATION_UNIT_REQUIRED');
+    });
+
+    it("keeps the prescriber's own wording, and sends none when none is given", () => {
+      newOrder();
+      c()['durationUnit'] = 'TEXT';
+      c()['durationText'] = 'en continu';
+      c().onDurationChange();
+      component.submitForm();
+      expect(prescriptionService.create).toHaveBeenCalledWith(
+        jasmine.objectContaining({ duration: 'en continu' }),
+      );
+      prescriptionService.create.calls.reset();
+      newOrder();
+      component.submitForm();
+      expect(prescriptionService.create).toHaveBeenCalledWith(
+        jasmine.objectContaining({ duration: '' }),
+      );
+    });
+
+    it('opens a stored duration on its count and unit, and sends it back unchanged when untouched', () => {
+      prescriptionService.update.and.returnValue(of({ id: 'rx-1' } as PrescriptionResponse));
+      component.openEdit({ ...rx('rx-1', 'DRAFT'), duration: '5 jours' } as PrescriptionResponse);
+      expect(c()['durationCount']).toBe(5);
+      expect(c()['durationUnit']).toBe('DAY');
+      component.openEdit({ ...rx('rx-2', 'DRAFT'), duration: '3' } as PrescriptionResponse);
+      expect(c()['durationUnit']).toBe('TEXT');
+      expect(c()['durationText']).toBe('3');
+      component.form.quantity = 21;
+      component.submitForm();
+      const sent = prescriptionService.update.calls.mostRecent()?.args[1];
+      expect(sent?.duration).toBe('3');
+    });
+  });
+
   it('QA D2926: the refills the prescriber writes are sent with a new prescription; none by default', () => {
     prescriptionService.create.and.returnValue(of({ id: 'rx-new' } as PrescriptionResponse));
     component.openCreate();

@@ -1,0 +1,119 @@
+package com.example.hms.service.support;
+
+import com.example.hms.utility.MessageUtil;
+
+import java.text.Normalizer;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * QA R108-03: a treatment duration is shown with its unit, in the reader's language. A portal prescription read
+ * « Durée du traitement : 3 »: the order's {@code duration} is free text, the prescriber typed a bare count, and
+ * every screen and printed page showed it as stored. This is the one reading and the one display of that text on
+ * the server; the portal's twin is {@code hospital-portal/src/app/shared/treatment-duration.ts} (same unit words).
+ *
+ * <ul>
+ *   <li>« 5 jours », "2 weeks", « 1 mes », « 10 j » are a count and a unit, shown as « 5 jours » / "5 days" /
+ *       « 5 días » in the reader's language ({@link #label}).</li>
+ *   <li>A bare count (« 3 ») has no unit; nothing says which one was meant, so it is shown as
+ *       « 3 (unité non précisée) », never guessed. A new order cannot be written that way
+ *       ({@link #isUnitless}: {@code @TreatmentDurationUnit} on create, the edit and the order-set editor).</li>
+ *   <li>Anything else (« en continu », « jusqu'à nouvel ordre ») is the prescriber's own wording, shown as written.</li>
+ * </ul>
+ *
+ * {@code TreatmentDurationDisplayGuardTest} holds every read of a prescription's duration to this class or to an
+ * allowlist entry saying why the raw text is right there (a digest, a parser, the FHIR narrative).
+ */
+public final class TreatmentDurations {
+
+    /** The refusal of a duration written without its unit. */
+    public static final String UNIT_REQUIRED_KEY = "prescription.duration.unitRequired";
+
+    /** The units a duration is written in. */
+    public enum Unit { HOUR, DAY, WEEK, MONTH, YEAR }
+
+    /** A count and its unit. */
+    public record Parsed(int count, Unit unit) {
+    }
+
+    private static final Pattern COUNT_AND_UNIT = Pattern.compile("^(\\d{1,4})\\s*([a-z]{1,10})\\.?$");
+    private static final Pattern BARE_COUNT = Pattern.compile("^\\d{1,6}(?:[.,]\\d{1,3})?$");
+
+    /** Every unit word read, accents removed, in EN, FR and ES (the portal's UNIT_WORDS lists the same). */
+    private static final Map<String, Unit> UNIT_WORDS = Map.ofEntries(
+        Map.entry("h", Unit.HOUR), Map.entry("hr", Unit.HOUR), Map.entry("hrs", Unit.HOUR),
+        Map.entry("hour", Unit.HOUR), Map.entry("hours", Unit.HOUR), Map.entry("heure", Unit.HOUR),
+        Map.entry("heures", Unit.HOUR), Map.entry("hora", Unit.HOUR), Map.entry("horas", Unit.HOUR),
+        Map.entry("d", Unit.DAY), Map.entry("j", Unit.DAY), Map.entry("jr", Unit.DAY), Map.entry("jrs", Unit.DAY),
+        Map.entry("day", Unit.DAY), Map.entry("days", Unit.DAY), Map.entry("jour", Unit.DAY),
+        Map.entry("jours", Unit.DAY), Map.entry("dia", Unit.DAY), Map.entry("dias", Unit.DAY),
+        Map.entry("w", Unit.WEEK), Map.entry("wk", Unit.WEEK), Map.entry("wks", Unit.WEEK),
+        Map.entry("week", Unit.WEEK), Map.entry("weeks", Unit.WEEK), Map.entry("sem", Unit.WEEK),
+        Map.entry("semaine", Unit.WEEK), Map.entry("semaines", Unit.WEEK), Map.entry("semana", Unit.WEEK),
+        Map.entry("semanas", Unit.WEEK),
+        Map.entry("mo", Unit.MONTH), Map.entry("month", Unit.MONTH), Map.entry("months", Unit.MONTH),
+        Map.entry("mois", Unit.MONTH), Map.entry("mes", Unit.MONTH), Map.entry("meses", Unit.MONTH),
+        Map.entry("y", Unit.YEAR), Map.entry("yr", Unit.YEAR), Map.entry("yrs", Unit.YEAR),
+        Map.entry("year", Unit.YEAR), Map.entry("years", Unit.YEAR), Map.entry("an", Unit.YEAR),
+        Map.entry("ans", Unit.YEAR), Map.entry("annee", Unit.YEAR), Map.entry("annees", Unit.YEAR),
+        Map.entry("ano", Unit.YEAR), Map.entry("anos", Unit.YEAR));
+
+    private TreatmentDurations() {
+    }
+
+    /** The count and unit of {@code text}, when it is written as one (« 5 jours », "2 weeks", « 10 j »). */
+    public static Optional<Parsed> parse(String text) {
+        if (text == null) {
+            return Optional.empty();
+        }
+        Matcher m = COUNT_AND_UNIT.matcher(normalize(text));
+        if (!m.matches()) {
+            return Optional.empty();
+        }
+        Unit unit = UNIT_WORDS.get(m.group(2));
+        return unit == null ? Optional.empty() : Optional.of(new Parsed(Integer.parseInt(m.group(1)), unit));
+    }
+
+    /** A duration written as a bare count (« 3 », "2.5"): which unit was meant is not said. */
+    public static boolean isUnitless(Object text) {
+        return text instanceof Number || (text instanceof String s && BARE_COUNT.matcher(s.strip()).matches());
+    }
+
+    /**
+     * The duration as the reader reads it: a count and unit in {@code locale} (the request's when null), a bare
+     * count with « (unité non précisée) », other wording as written; null for none.
+     */
+    public static String label(String text, Locale locale) {
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        Optional<Parsed> parsed = parse(text);
+        if (parsed.isPresent()) {
+            int n = parsed.get().count();
+            return switch (parsed.get().unit()) {
+                case HOUR -> MessageUtil.resolve(locale, "treatment.duration.hours", n);
+                case DAY -> MessageUtil.resolve(locale, "treatment.duration.days", n);
+                case WEEK -> MessageUtil.resolve(locale, "treatment.duration.weeks", n);
+                case MONTH -> MessageUtil.resolve(locale, "treatment.duration.months", n);
+                case YEAR -> MessageUtil.resolve(locale, "treatment.duration.years", n);
+            };
+        }
+        if (isUnitless(text)) {
+            return MessageUtil.resolve(locale, "treatment.duration.unitMissing", text.strip());
+        }
+        return text.strip();
+    }
+
+    /** {@link #label(String, Locale)} in the request's language. */
+    public static String label(String text) {
+        return label(text, null);
+    }
+
+    private static String normalize(String text) {
+        String lower = text.strip().toLowerCase(Locale.ROOT);
+        return Normalizer.normalize(lower, Normalizer.Form.NFD).replaceAll("\\p{M}", "");
+    }
+}
