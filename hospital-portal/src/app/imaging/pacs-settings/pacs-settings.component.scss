@@ -52,6 +52,8 @@
 
   small {
     color: var(--text-muted);
+    /* A URL in a hint wraps at any character rather than run past the field (QA R108-04). */
+    overflow-wrap: anywhere;
   }
 }
 

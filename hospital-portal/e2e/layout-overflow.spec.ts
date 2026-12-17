@@ -16,6 +16,7 @@ import {
   formatOffenders,
   heightFor,
   LAYOUT_WIDTHS,
+  type LayoutOffender,
   TABLE_WIDTHS,
 } from './helpers/layout-audit';
 
@@ -3084,7 +3085,7 @@ test.describe('r94 populated layout regressions', () => {
       await readable(page, '.rp-row-info');
       await readable(page, '.rp-test-name');
       const found = await auditLayout(page);
-      expect(found, formatOffenders(found)).toEqual([]);
+      expect(found, JSON.stringify(found, null, 2)).toEqual([]);
     });
 
     test(`blood request opens a styled visible drawer at ${width}`, async ({ page }, testInfo) => {
@@ -3794,7 +3795,7 @@ test.describe('r94 complete appointment read filters', () => {
         await expect(page.locator('tbody')).toContainText(name);
       }
       const found = await auditLayout(page);
-      expect(found, formatOffenders(found)).toEqual([]);
+      expect(found, JSON.stringify(found, null, 2)).toEqual([]);
     });
   }
 });
@@ -4746,4 +4747,112 @@ test.describe('QA r104: list pages at a phone width and on a desktop', () => {
       });
     }
   }
+});
+
+/* ── QA R108-04: a hint is read whole at a phone width ─────────────────────── */
+
+test.describe('QA R108-04: hints and placeholders are not cut off', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  const ITEM = TEST_ID;
+
+  async function seedInventory(page: Page) {
+    await page.route('**/api/pharmacy-registry?*', (route) =>
+      route.fulfill({
+        json: {
+          content: [{ id: TEST_ID, name: 'Pharmacie démo', hospitalId: TEST_ID }],
+          totalElements: 1,
+          totalPages: 1,
+          number: 0,
+          last: true,
+        },
+      }),
+    );
+    await page.route('**/api/pharmacy/inventory/items/pharmacy/**', (route) =>
+      route.fulfill({
+        json: {
+          data: {
+            content: [
+              {
+                id: ITEM,
+                medicationName: 'Médicament démo',
+                medicationCatalogId: TEST_ID,
+                unit: 'comprimé',
+                quantityOnHand: 100,
+                reorderLevel: 10,
+                reorderThreshold: 10,
+                unitPrice: 250,
+                controlled: false,
+                active: true,
+              },
+            ],
+            totalElements: 1,
+            totalPages: 1,
+            number: 0,
+          },
+        },
+      }),
+    );
+  }
+
+  const hintsOf = (found: LayoutOffender[]) =>
+    found.filter((o) => o.kind === 'clipped-hint').map((o) => `${o.selector} — ${o.detail}`);
+
+  for (const width of [390, 1440]) {
+    test(`the pharmacy price-change reason reads whole @${width}`, async ({ page }, info) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_PHARMACIST', info.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await seedInventory(page);
+      await page.goto('/pharmacy/inventory');
+      await page.getByTestId(`price-edit-${ITEM}`).click();
+      const reason = page.getByTestId(`price-reason-${ITEM}`);
+      await expect(reason).toBeVisible();
+      await expect(reason).toHaveAttribute('placeholder', /\S/);
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      expect(hintsOf(await auditLayout(page))).toEqual([]);
+    });
+
+    test(`the nurse-station search hint reads whole @${width}`, async ({ page }, info) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await signInAs(page, 'ROLE_NURSE', info.project.use.baseURL as string);
+      await installLocalIconFonts(page);
+      await page.goto('/nurse-station');
+      await expect(page.locator('.task-search input')).toBeVisible();
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      expect(hintsOf(await auditLayout(page))).toEqual([]);
+    });
+  }
+
+  test('the rule sees a cut placeholder and a truncated hint (falsification)', async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 390, height: 1000 });
+    await signInAs(page, 'ROLE_NURSE', info.project.use.baseURL as string);
+    await installLocalIconFonts(page);
+    await page.goto('/nurse-station');
+    await expect(page.locator('.task-search input')).toBeVisible();
+    await page.evaluate(() => {
+      const host = document.createElement('div');
+      host.className = 'card';
+      host.style.cssText = 'width: 220px; padding: 8px;';
+      host.innerHTML =
+        '<input id="r108-probe-field" type="search" style="width: 120px" ' +
+        'placeholder="Rechercher un patient, un dossier ou un médicament">' +
+        '<small id="r108-probe-ellipsis" class="field-hint" style="display:block; white-space:nowrap; ' +
+        'overflow:hidden; text-overflow:ellipsis">Indiquez le motif : il est gardé dans l’historique</small>' +
+        '<p id="r108-probe-clamp" class="form-help" style="display:-webkit-box; -webkit-line-clamp:1; ' +
+        '-webkit-box-orient:vertical; overflow:hidden">Un texte d’aide assez long pour tenir sur ' +
+        'plusieurs lignes à cette largeur, coupé par une limite de lignes</p>' +
+        '<small id="r108-probe-ok" class="field-hint">Un texte d’aide qui passe à la ligne et se lit en entier</small>';
+      document.querySelector('main')?.prepend(host);
+    });
+    const hints = hintsOf(await auditLayout(page));
+    expect(hints.some((h) => h.includes('#r108-probe-field'))).toBe(true);
+    expect(hints.some((h) => h.includes('#r108-probe-ellipsis'))).toBe(true);
+    expect(hints.some((h) => h.includes('#r108-probe-clamp'))).toBe(true);
+    expect(hints.some((h) => h.includes('#r108-probe-ok'))).toBe(false);
+    // The audit types the placeholder in to measure it, and takes it out again.
+    await expect(page.locator('#r108-probe-field')).toHaveValue('');
+  });
 });

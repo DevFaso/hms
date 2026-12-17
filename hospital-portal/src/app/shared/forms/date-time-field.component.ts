@@ -104,6 +104,7 @@ function split(value: unknown): { day: string; time: string } {
       appFormControl
       appTimeField
       class="date-time-field__time"
+      [class.date-time-field__time--seconds]="seconds()"
       [id]="dateId() + '-time'"
       [attr.name]="dateId() + '-time'"
       [seconds]="seconds()"
@@ -130,9 +131,14 @@ function split(value: unknown): { day: string; time: string } {
       flex: 1 1 9.5rem;
       min-width: 0;
     }
+    /* QA R108-04: the time keeps the width its hint (« hh:mm », « hh:mm:ss ») is read in; the pair
+       wraps rather than squeezing it. */
     .date-time-field__time {
-      flex: 0 1 5.5rem;
+      flex: 0 0 5.5rem;
       min-width: 0;
+    }
+    .date-time-field__time--seconds {
+      flex-basis: 7rem;
     }
     /* A field's message (the directive's, or a server field error) takes a line of its own below the pair. */
     :host ::ng-deep .invalid-field-msg {

@@ -56,6 +56,15 @@ import type { Page } from '@playwright/test';
  *  - `nested-border`      (auditNestedBorders, every routed page) a field inside a
  *                         bordered box draws a second border at rest, or a ring of
  *                         its own when focused, or its box shows no focus at all.
+ *
+ *  r108 (R108-04) adds one:
+ *  - `clipped-hint`       a hint is not read whole: a field's placeholder is wider
+ *                         than the field (the pharmacy price-reason box and the
+ *                         nurse-station search at 390 px), or a hint / helper
+ *                         text (a `*hint*` / `*help*` class, a `<small>`, or the
+ *                         text a field's aria-describedby names) is cut by an
+ *                         ellipsis, a line clamp, a hidden overflow or a clipping
+ *                         ancestor. A hint wraps; it is never truncated.
  */
 export interface LayoutOffender {
   kind:
@@ -72,7 +81,8 @@ export interface LayoutOffender {
     | 'card-overflow'
     | 'toast-over-dialog'
     | 'nested-border'
-    | 'left-edge';
+    | 'left-edge'
+    | 'clipped-hint';
   selector: string;
   detail: string;
 }
@@ -515,6 +525,111 @@ export async function auditLayout(page: Page): Promise<LayoutOffender[]> {
         }
       }
     }
+
+    // (i) QA R108-04: a hint is read whole. A placeholder does not wrap, so it must fit its field;
+    // a hint or helper text wraps, so nothing may cut it (an ellipsis, a line clamp, a hidden
+    // overflow on itself or on a box around it).
+    const TEXT_INPUTS = new Set([
+      '',
+      'text',
+      'search',
+      'email',
+      'tel',
+      'url',
+      'number',
+      'password',
+    ]);
+    document.querySelectorAll<HTMLInputElement>('input[placeholder]').forEach((input) => {
+      const placeholder = input.placeholder.replace(/\s+/g, ' ').trim();
+      if (!placeholder || input.value) return;
+      const type = (input.getAttribute('type') ?? '').toLowerCase();
+      if (!TEXT_INPUTS.has(type) || !visible(input)) return;
+      // Measured as the field lays it out: the placeholder typed in, in the placeholder's font, then
+      // taken out again (no event fires). A search field keeps room for its clear button, a padded
+      // field for its icons; a font measured on its own knows neither. The text is measured 6 %
+      // larger: a phone's fallback font runs wider than this machine's (QA R108-04: the price-change
+      // reason fit here and was cut on the tester's phone), so a hint must fit with that to spare.
+      const ph = getComputedStyle(input, '::placeholder');
+      const inline = input.getAttribute('style');
+      input.style.fontStyle = ph.fontStyle;
+      input.style.fontWeight = ph.fontWeight;
+      input.style.fontSize = `${(parseFloat(ph.fontSize) || 14) * 1.06}px`;
+      input.style.fontFamily = ph.fontFamily;
+      input.style.letterSpacing = ph.letterSpacing;
+      if (type === 'password' || type === 'number') input.type = 'text';
+      input.value = placeholder;
+      const text = input.scrollWidth;
+      const room = input.clientWidth;
+      input.value = '';
+      if (type === 'password' || type === 'number') input.type = type;
+      if (inline === null) input.removeAttribute('style');
+      else input.setAttribute('style', inline);
+      if (text > room + 1) {
+        push(
+          'clipped-hint',
+          input,
+          `placeholder « ${placeholder} » needs ${text}px, the field shows ${room}px`,
+        );
+      }
+    });
+    const described = new Set<Element>();
+    document.querySelectorAll('[aria-describedby]').forEach((field) => {
+      for (const id of (field.getAttribute('aria-describedby') ?? '').split(/\s+/)) {
+        const hint = id ? document.getElementById(id) : null;
+        if (hint) described.add(hint);
+      }
+    });
+    const HINT_CLASS = /(^|[\s_-])[\w-]*(hint|help|helper)[\w-]*(\s|$)/i;
+    const hints = new Set<Element>(described);
+    document.querySelectorAll('small, [class*="hint"], [class*="help"]').forEach((el) => {
+      if (
+        el.tagName === 'SMALL' ||
+        HINT_CLASS.test(typeof el.className === 'string' ? el.className : '')
+      ) {
+        hints.add(el);
+      }
+    });
+    hints.forEach((el) => {
+      if (!(el instanceof HTMLElement)) return;
+      if (/material-(symbols|icons)/.test(el.className)) return;
+      if (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(el.tagName)) return;
+      if (!(el.textContent ?? '').trim() || !visible(el)) return;
+      const st = getComputedStyle(el);
+      const block = st.display !== 'inline' && st.display !== 'contents';
+      const cutX =
+        block &&
+        el.scrollWidth > el.clientWidth + 1 &&
+        el.clientWidth > 0 &&
+        (st.textOverflow === 'ellipsis' ||
+          (st.overflowX !== 'visible' && st.overflowX !== 'auto' && st.overflowX !== 'scroll'));
+      const cutY =
+        block &&
+        el.scrollHeight > el.clientHeight + 1 &&
+        el.clientHeight > 0 &&
+        st.overflowY !== 'visible' &&
+        st.overflowY !== 'auto' &&
+        st.overflowY !== 'scroll';
+      if (cutX || cutY) {
+        push(
+          'clipped-hint',
+          el,
+          `hint cut ${cutX ? `sideways (${el.scrollWidth}px of text in ${el.clientWidth}px, ` + `white-space ${st.whiteSpace}, text-overflow ${st.textOverflow})` : `below (${el.scrollHeight}px of text in ${el.clientHeight}px)`}`,
+        );
+        return;
+      }
+      const rect = el.getBoundingClientRect();
+      for (let anc = el.parentElement; anc && anc !== document.body; anc = anc.parentElement) {
+        const ox = getComputedStyle(anc).overflowX;
+        if (ox === 'visible') continue;
+        if (ox === 'auto' || ox === 'scroll') break;
+        const box = anc.getBoundingClientRect();
+        const left = box.left + anc.clientLeft;
+        if (rect.right > left + anc.clientWidth + 1 || rect.left < left - 1) {
+          push('clipped-hint', el, `hint cut by ${describe(anc)} (overflow-x ${ox})`);
+        }
+        break;
+      }
+    });
 
     return out as LayoutOffender[];
   });
