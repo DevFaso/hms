@@ -217,7 +217,7 @@
     "UNIT_DIRECTORY": "Répertoire des unités",
     "SELECT_WARD_HELP": "Sélectionnez une unité pour gérer ses lits.",
     "MATCHING_WARDS": "{{count}} unités correspondantes",
-    "SEARCH_WARDS": "Unité, code ou service",
+    "SEARCH_WARDS": "Unité, code ou service de rattachement",
     "SEARCH_BEDS": "Lit, chambre, type ou notes",
     "SORT_BY": "Trier par",
     "SORT_NAME": "Nom de l’unité A–Z",

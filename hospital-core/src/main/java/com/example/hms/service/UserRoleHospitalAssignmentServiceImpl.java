@@ -243,6 +243,18 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
     }
 
     /**
+     * Review of #1711: the activation state of a patient this hospital does not hold answers exactly as an
+     * unknown patient (404). Setter-injected and optional, like the receipts below, so the unit tests that
+     * build this service with mocks keep their constructor.
+     */
+    private com.example.hms.repository.PatientHospitalRegistrationRepository registrations;
+
+    @Autowired(required = false)
+    void setRegistrations(com.example.hms.repository.PatientHospitalRegistrationRepository registrations) {
+        this.registrations = registrations;
+    }
+
+    /**
      * QA D4712: the activation SMS's delivery state. Setter-injected and
      * optional: unit tests that build this service with mocks keep their
      * constructor, and then nothing is tracked.
@@ -1620,6 +1632,12 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
     @Transactional(readOnly = true)
     public com.example.hms.payload.dto.PatientPortalActivationStateDTO patientActivationState(UUID patientId,
                                                                                             UUID hospitalId) {
+        // A patient not registered here (another hospital's, or none) answers the unknown patient's 404, the
+        // same status and text: never a "no invitation" that tells the caller the id exists (multi-tenancy skill).
+        if (registrations != null && (patientId == null || hospitalId == null
+                || !registrations.existsByPatientIdAndHospitalId(patientId, hospitalId))) {
+            throw new ResourceNotFoundException("patient.notFound", patientId);
+        }
         Optional<DeskPatientInvitation> found = deskPatientInvitation(patientId, hospitalId);
         if (found.isEmpty()) {
             return com.example.hms.payload.dto.PatientPortalActivationStateDTO.none();
