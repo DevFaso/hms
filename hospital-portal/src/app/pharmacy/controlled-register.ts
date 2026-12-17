@@ -117,6 +117,9 @@ export class ControlledRegisterComponent implements OnInit {
     this.selectedItemId = '';
     this.controlledItems.set([]);
     this.register.set(null);
+    // #1709 review: the other pharmacy's read still in flight is dropped, whether or not this
+    // pharmacy's period can be read, so its late answer never fills this pharmacy's register.
+    this.dropPendingRead();
     if (!this.selectedPharmacyId) return;
     // QA D1347: every inventory item (all pages), not the first 500.
     allRows((page, size) =>
@@ -208,6 +211,8 @@ export class ControlledRegisterComponent implements OnInit {
     if (!this.selectedPharmacyId) return;
     const refusals = this.periodRefusals();
     if (refusals.length > 0) {
+      // A refused period reads nothing, and a read already in flight answers for another period.
+      this.dropPendingRead();
       // QA D1306 (round 28): the wrong date is marked, not only a toast.
       refuseFields(this.host.nativeElement, refusals, REGISTER_PERIOD_IDS);
       this.toast.error(this.periodMessage(refusals));
@@ -239,6 +244,12 @@ export class ControlledRegisterComponent implements OnInit {
           );
         },
       });
+  }
+
+  /** A read in flight is forgotten: its answer is ignored and the page stops waiting for it. */
+  private dropPendingRead(): void {
+    this.loadSeq++;
+    this.loading.set(false);
   }
 
   /** The shelf differs from what the register carries out: for the inspector to see. */

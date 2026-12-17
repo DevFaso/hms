@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateModule } from '@ngx-translate/core';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { ControlledRegisterComponent } from './controlled-register';
 import { PharmacyService } from '../services/pharmacy.service';
 import { ToastService } from '../core/toast.service';
@@ -137,6 +137,25 @@ describe('ControlledRegisterComponent (QA D967)', () => {
       undefined,
     );
     expect(component.periodValid()).toBeTrue();
+  });
+
+  it("#1709 review: a pharmacy changed while the first one's read is in flight never shows the first one's register", () => {
+    const pending = new Subject<unknown>();
+    svc.getControlledRegister.and.returnValue(pending as never);
+    component.load();
+    expect(component.loading()).toBeTrue();
+
+    // A period past a year, then another pharmacy: nothing is read for it.
+    component.from = '2025-01-01';
+    component.to = '2026-01-02';
+    component.selectedPharmacyId = 'ph-2';
+    component.onPharmacyChange();
+    expect(component.loading()).toBeFalse();
+
+    // The first pharmacy's late answer is dropped.
+    pending.next({ data: register });
+    fixture.detectChanges();
+    expect(component.register()).toBeNull();
   });
 
   /** QA R97-28: what was discarded at administration with no lot attributed is listed, never missing. */
