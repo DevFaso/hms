@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures/test-fixtures';
 import { installLocalIconFonts } from './helpers/local-icon-fonts';
 import { signInAs, TEST_ID } from './helpers/role-session';
-import { auditLayout } from './helpers/layout-audit';
+import { auditLayout, auditLeftEdges } from './helpers/layout-audit';
 
 /**
  * QA r105 (R105-01..06): filter bars, the on-call rota, the lab duplicate warning, the partograph's
@@ -336,21 +336,210 @@ test.describe('QA r105: partograph alerts read as text (R105-05)', () => {
   }
 });
 
+/** `yyyy-MM-dd` moved by `days` calendar days. */
+function plusDays(iso: string, days: number): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  const moved = new Date(y, m - 1, d + days);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${moved.getFullYear()}-${pad(moved.getMonth() + 1)}-${pad(moved.getDate())}`;
+}
+const typed = (iso: string) => iso.split('-').reverse().join('/');
+const isoOf = (text: string) => text.split('/').reverse().join('-');
+
+const STORE = '00000000-0000-0000-0000-0000000f0001';
+
+interface BoundedReport {
+  name: string;
+  path: string;
+  role: string;
+  /** The longest period the server reads, both ends counted. */
+  maxDays: number;
+  from: string;
+  to: string;
+  /** Run after « Au » changes, for a page that reads on a button. */
+  submit?: string;
+  /** The report read, not its export. */
+  read: RegExp;
+  seed: (page: Page) => Promise<void>;
+}
+
+const REPORTS: BoundedReport[] = [
+  {
+    name: 'consumption',
+    path: '/pharmacy/consumption',
+    role: 'ROLE_PHARMACIST',
+    maxDays: 366,
+    from: '#consumptionFrom',
+    to: '#consumptionTo',
+    read: /\/api\/pharmacy\/stock-counts\/consumption\?/,
+    seed: async (page) => {
+      await page.route('**/api/pharmacy/stock-counts/stores', (r) =>
+        r.fulfill({ json: [{ pharmacyId: STORE, pharmacyName: 'Pharmacie démo' }] }),
+      );
+      await page.route('**/api/pharmacy/stock-counts/consumption?**', (r) => {
+        const q = new URL(r.request().url()).searchParams;
+        return r.fulfill({ json: { from: q.get('from'), to: q.get('to'), items: [] } });
+      });
+    },
+  },
+  {
+    name: 'controlled-register',
+    path: '/pharmacy/controlled-register',
+    role: 'ROLE_PHARMACIST',
+    maxDays: 366,
+    from: '#register-from',
+    to: '#register-to',
+    submit: '[data-testid="register-load"]',
+    read: /\/api\/pharmacy\/controlled-register\?/,
+    seed: async (page) => {
+      await page.route('**/api/pharmacy-registry?**', (r) =>
+        r.fulfill({
+          json: {
+            content: [{ id: STORE, name: 'Pharmacie démo' }],
+            number: 0,
+            last: true,
+            totalPages: 1,
+            totalElements: 1,
+          },
+        }),
+      );
+      await page.route(`**/api/pharmacy/inventory/items/pharmacy/${STORE}**`, (r) =>
+        r.fulfill({ json: { data: { content: [], number: 0, last: true, totalPages: 1 } } }),
+      );
+      await page.route('**/api/pharmacy/controlled-register?**', (r) => {
+        const q = new URL(r.request().url()).searchParams;
+        return r.fulfill({
+          json: {
+            data: {
+              pharmacyId: STORE,
+              from: q.get('from'),
+              to: q.get('to'),
+              truncated: false,
+              drugs: [],
+            },
+          },
+        });
+      });
+    },
+  },
+  {
+    name: 'cost-panel',
+    path: '/super-admin/cost',
+    role: 'ROLE_SUPER_ADMIN',
+    maxDays: 92,
+    from: '[data-testid="cost-from"]',
+    to: '[data-testid="cost-to"]',
+    submit: '[data-testid="cost-reload"]',
+    read: /\/api\/super-admin\/cost\/report/,
+    seed: async (page) => {
+      await page.route('**/api/super-admin/cost/report**', (r) => {
+        const q = new URL(r.request().url()).searchParams;
+        return r.fulfill({
+          json: {
+            from: q.get('from') ?? '2026-10-28',
+            to: q.get('to') ?? '2026-11-27',
+            currency: 'XOF',
+            ratePerAuditEvent: 1,
+            rows: [],
+            totalAuditEvents: 0,
+            totalAmount: 0,
+          },
+        });
+      });
+    },
+  },
+];
+
 test.describe('QA r105: bounded report periods (R105-06)', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
-  const pages = [
-    { name: 'consumption', path: '/pharmacy/consumption', role: 'ROLE_PHARMACIST' },
-    { name: 'controlled-register', path: '/pharmacy/controlled-register', role: 'ROLE_PHARMACIST' },
-    { name: 'cost-panel', path: '/super-admin/cost', role: 'ROLE_SUPER_ADMIN' },
-  ];
-  for (const p of pages) {
+  for (const p of REPORTS) {
     for (const width of [390, 1440]) {
-      test(`${p.name} at ${width}`, async ({ page }, info) => {
-        await openSeeded(page, info.project.use.baseURL as string, p.role, p.path, width);
-        await shot(page, info, `${p.name}-${width}`);
+      test(`${p.name} at ${width}: a day past the cap is refused, the cap itself is read`, async ({
+        page,
+      }, info) => {
+        const reads: string[] = [];
+        page.on('request', (req) => {
+          if (p.read.test(req.url())) reads.push(req.url());
+        });
+        await openSeeded(page, info.project.use.baseURL as string, p.role, p.path, width, p.seed);
+        // The page's own first read, of its default period.
+        await expect.poll(() => reads.length).toBeGreaterThan(0);
+        const from = page.locator(p.from);
+        const to = page.locator(p.to);
+        await expect(from).not.toHaveValue('');
+        const start = isoOf(await from.inputValue());
+
+        const setEnd = async (iso: string) => {
+          await to.fill(typed(iso));
+          await to.press('Tab');
+          if (p.submit) await page.locator(p.submit).click();
+        };
+
+        // One day past the cap: refused on « Au », nothing read.
+        const before = reads.length;
+        await setEnd(plusDays(start, p.maxDays));
+        await expect(to).toHaveAttribute('aria-invalid', 'true');
+        await page.waitForTimeout(400);
+        expect(reads.length).toBe(before);
+        await shot(page, info, `${p.name}-refused-${width}`);
         const found = await auditLayout(page);
         expect(found, JSON.stringify(found, null, 2)).toEqual([]);
+
+        // The cap itself: read, for exactly that period.
+        const last = plusDays(start, p.maxDays - 1);
+        await setEnd(last);
+        await expect.poll(() => reads.length).toBeGreaterThan(before);
+        const q = new URL(reads[reads.length - 1]).searchParams;
+        expect([q.get('from'), q.get('to')]).toEqual([start, last]);
+        await expect(to).not.toHaveAttribute('aria-invalid', 'true');
       });
     }
+  }
+});
+
+/**
+ * #1709 review: the left-edge audit itself, on fixed pages. A full-width wrapper holding a short
+ * or indented control is an offender; a field inside a bordered bar, flush with its content edge,
+ * is not; a field running into the bar's right padding is.
+ */
+test.describe('QA r105: the left-edge audit (R105-01)', () => {
+  const bar = (inner: string, style = '') =>
+    `<div class="filter-bar" style="display:flex;flex-wrap:wrap;width:300px;padding:8px;${style}">${inner}</div>`;
+  const cases: { name: string; html: string; offends: boolean }[] = [
+    {
+      name: 'a full-width label with a short select',
+      html: bar(
+        '<label style="display:block;width:100%">Statut <select style="width:120px"><option>Tous</option></select></label>',
+      ),
+      offends: true,
+    },
+    {
+      name: 'a full-width label with its select on a full line',
+      html: bar(
+        '<label style="display:block;width:100%">Statut<select style="display:block;width:100%;box-sizing:border-box"><option>Tous</option></select></label>',
+      ),
+      offends: false,
+    },
+    {
+      name: 'a flush field in a bar with a 3 px left border',
+      html: bar(
+        '<input style="width:100%;box-sizing:border-box">',
+        'border-left:3px solid #0f766e;box-sizing:content-box',
+      ),
+      offends: false,
+    },
+    {
+      name: 'a field running into the right padding',
+      html: bar('<input style="width:calc(100% + 6px);box-sizing:border-box;margin-right:-6px">'),
+      offends: true,
+    },
+  ];
+  for (const c of cases) {
+    test(`${c.name} ${c.offends ? 'is' : 'is not'} an offender`, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.setContent(`<!doctype html><body style="margin:0;padding:16px">${c.html}</body>`);
+      const found = await auditLeftEdges(page);
+      expect(found.length > 0, JSON.stringify(found, null, 2)).toBe(c.offends);
+    });
   }
 });

@@ -81,6 +81,7 @@ const COST_MAX_WINDOW_DAYS = 92;
             name="from"
             appDateField
             [attr.min]="earliestFrom()"
+            [attr.max]="latestFrom()"
             [(ngModel)]="window.from"
             data-testid="cost-from"
           />
@@ -279,6 +280,14 @@ export class CostPanelComponent implements OnInit {
     // #1709 review: an empty « Au » is read by the server as today (ChargebackReportController),
     // so the bound on « Du » follows today then, rather than going away.
     return earliestPeriodStart(this.window.to || this.clock.today(), COST_MAX_WINDOW_DAYS);
+  }
+  /**
+   * #1709 review: with « Au » left empty the read ends today (see `fetch`), so « Du » may be no
+   * later than today; a later one would send a reversed period. A given « Au » bounds « Du »
+   * through its own `min`.
+   */
+  protected latestFrom(): string | null {
+    return this.window.to ? null : this.clock.today();
   }
   protected latestTo(): string | null {
     return latestPeriodEnd(this.window.from, COST_MAX_WINDOW_DAYS);
