@@ -3577,6 +3577,7 @@
     "REMOVE_FILTER": "Remove filter",
     "SHOW_DETAILS": "Show or hide details",
     "FIELD_REQUIRED": "This field is required.",
+    "NUMBER_INVALID": "Enter a number: digits only, for example 37.5.",
     "QUESTION_MARK": "?",
     "EXCLAMATION_MARK": "!",
     "SUBMIT_BLOCKED_REQUIRED": "Complete the required fields (marked *) first.",

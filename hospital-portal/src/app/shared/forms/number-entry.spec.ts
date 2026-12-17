@@ -1,0 +1,166 @@
+import { Component } from '@angular/core';
+import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
+import { FormsModule } from '@angular/forms';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
+
+import {
+  holdsUnreadableNumber,
+  installNumberEntryCheck,
+  invalidNumberInputs,
+  markUnreadableNumber,
+} from './number-entry';
+import { SubmitGuardDirective, isBlank } from './submit-guard.directive';
+
+const MESSAGE = 'Saisissez un nombre : des chiffres uniquement, par exemple 37,5.';
+
+/**
+ * Types `text` into a number field through the browser's own editing path,
+ * as a keyboard does. Firefox and Safari accept any character there and
+ * Chrome accepts "e", "+" and "-": "1e" is unreadable in every engine, and
+ * the field then reports an empty value with `validity.badInput`.
+ */
+function typeInto(field: HTMLInputElement, text: string): void {
+  field.focus();
+  field.select();
+  document.execCommand('insertText', false, text);
+}
+
+/** Leaves a field the way a reader does (Tab, a click elsewhere). */
+function leave(field: HTMLInputElement): void {
+  field.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+}
+
+describe('number entry: text the browser cannot read as a number', () => {
+  let uninstall: () => void;
+  let host: HTMLElement;
+  let field: HTMLInputElement;
+
+  // Installed once on the document, as app.config does; each test uses its own field.
+  beforeAll(() => (uninstall = installNumberEntryCheck(document, () => MESSAGE)));
+  afterAll(() => uninstall());
+
+  beforeEach(() => {
+    host = document.createElement('div');
+    host.innerHTML = '<label for="temp">Température</label><input id="temp" type="number">';
+    document.body.appendChild(host);
+    field = host.querySelector('input')!;
+  });
+
+  afterEach(() => host.remove());
+
+  it('reads "1e" as an empty value that is not a blank field', () => {
+    typeInto(field, '1e');
+    expect(field.value).toBe('');
+    expect(holdsUnreadableNumber(field)).toBeTrue();
+    expect(isBlank(field)).toBeFalse();
+    expect(invalidNumberInputs(host)).toEqual([field]);
+  });
+
+  it('marks the field when the reader leaves it, and names the message', () => {
+    typeInto(field, '1e');
+    leave(field);
+    const msg = host.querySelector('#temp-invalid-msg');
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect(msg?.textContent).toBe(MESSAGE);
+    expect(msg?.getAttribute('role')).toBe('alert');
+    expect(field.getAttribute('aria-describedby')).toBe('temp-invalid-msg');
+  });
+
+  it('removes its mark once the text is a number, or the field is emptied', () => {
+    typeInto(field, '1e');
+    leave(field);
+    typeInto(field, '37.5');
+    expect(field.value).toBe('37.5');
+    expect(field.hasAttribute('aria-invalid')).toBeFalse();
+    expect(host.querySelector('#temp-invalid-msg')).toBeNull();
+    expect(field.hasAttribute('aria-describedby')).toBeFalse();
+
+    typeInto(field, '1e');
+    leave(field);
+    field.select();
+    document.execCommand('delete');
+    expect(field.hasAttribute('aria-invalid')).toBeFalse();
+  });
+
+  it('leaves a readable number and a mark a form set itself alone', () => {
+    typeInto(field, '37.5');
+    leave(field);
+    expect(field.hasAttribute('aria-invalid')).toBeFalse();
+    field.setAttribute('aria-invalid', 'true');
+    leave(field);
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('gives a field without an id one, so its message can be named', () => {
+    const bare = document.createElement('input');
+    bare.type = 'number';
+    host.appendChild(bare);
+    markUnreadableNumber(bare, MESSAGE);
+    expect(bare.id).not.toBe('');
+    expect(bare.getAttribute('aria-describedby')).toBe(`${bare.id}-invalid-msg`);
+  });
+});
+
+@Component({
+  standalone: true,
+  imports: [FormsModule, SubmitGuardDirective],
+  template: `
+    <form (ngSubmit)="sent = sent + 1">
+      <label for="hr">Fréquence cardiaque</label>
+      <input id="hr" name="hr" type="number" [(ngModel)]="hr" />
+      <label for="weight">Poids</label>
+      <input id="weight" name="weight" type="number" [(ngModel)]="weight" />
+      <button id="save" type="submit" appSubmitGuard>Enregistrer</button>
+    </form>
+  `,
+})
+class VitalsHostComponent {
+  hr: number | null = null;
+  weight: number | null = null;
+  sent = 0;
+}
+
+describe('SubmitGuardDirective: a number field holding unreadable text', () => {
+  let fixture: ComponentFixture<VitalsHostComponent>;
+  let el: HTMLElement;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [VitalsHostComponent, TranslateModule.forRoot()],
+    });
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('fr', { COMMON: { NUMBER_INVALID: MESSAGE } });
+    translate.use('fr');
+    fixture = TestBed.createComponent(VitalsHostComponent);
+    fixture.detectChanges();
+    el = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(el);
+  });
+
+  afterEach(() => el.remove());
+
+  it('is refused on its field and nothing is sent; a corrected value is sent', fakeAsync(() => {
+    const hr = el.querySelector<HTMLInputElement>('#hr')!;
+    const weight = el.querySelector<HTMLInputElement>('#weight')!;
+    typeInto(hr, '88');
+    typeInto(weight, '1e');
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('#save')!.click();
+    fixture.detectChanges();
+    tick();
+    expect(fixture.componentInstance.sent).toBe(0);
+    expect(weight.getAttribute('aria-invalid')).toBe('true');
+    expect(el.querySelector('#weight-invalid-msg')?.textContent).toBe(MESSAGE);
+    expect(el.querySelector('#save-invalid-msg')?.textContent).toBe(MESSAGE);
+    expect(document.activeElement).toBe(weight);
+
+    typeInto(weight, '70.5');
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('#save')!.click();
+    fixture.detectChanges();
+    tick();
+    expect(fixture.componentInstance.sent).toBe(1);
+    expect(weight.value).toBe('70.5');
+    expect(el.querySelector('#save-invalid-msg')).toBeNull();
+  }));
+});
