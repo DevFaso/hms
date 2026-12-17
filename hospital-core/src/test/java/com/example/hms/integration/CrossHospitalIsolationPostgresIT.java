@@ -686,16 +686,17 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
      * it carries something. Keeping the empty and the populated answers apart is what makes a known empty row
      * that starts carrying A's records fail, instead of staying an expected abort under the same verdict.
      * {@code unknownAnswerCarriesA}: the unknown id's 2xx holds one of A's marker values. That request never
-     * named A, so A's values in it are A's rows, even when A's id gets the very same answer.
+     * named A, so A's values in it are A's rows whatever A's id gets: the same answer, an empty one or a
+     * refusal.
      */
     Verdict verdictOf(Answer forA, Answer forUnknown, String maskedA, String maskedUnknown, boolean queryRow,
                       boolean unknownAnswerCarriesA) {
+        if (unknownAnswerCarriesA) {
+            return Verdict.LEAK;
+        }
         boolean sameAsUnknown = forUnknown.status() == forA.status() && maskedA.equals(maskedUnknown);
         if (forA.ok()) {
             if (sameAsUnknown) {
-                if (unknownAnswerCarriesA) {
-                    return Verdict.LEAK;
-                }
                 return queryRow ? Verdict.OK : Verdict.UNGATED;
             }
             return carriesNothing(forA.body()) ? Verdict.ORACLE : Verdict.LEAK;
@@ -756,6 +757,11 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
             .isEqualTo(Verdict.LEAK);
         assertThat(verdictOf(samePage, samePage, samePage.body(), samePage.body(), false, false))
             .isEqualTo(Verdict.UNGATED);
+        // asymmetric: A's id gets an empty list or a refusal while the unknown id's answer carries A's rows
+        assertThat(verdictOf(empty, samePage, "[]", samePage.body(), false, true)).isEqualTo(Verdict.LEAK);
+        assertThat(verdictOf(unknown, samePage, unknown.body(), samePage.body(), false, true))
+            .isEqualTo(Verdict.LEAK);
+        assertThat(verdictOf(empty, samePage, "[]", samePage.body(), true, true)).isEqualTo(Verdict.LEAK);
 
         String knownEmptyRow = KNOWN_ORACLES.keySet().stream()
             .filter(row -> row.startsWith("GET /hospitals/organization/{organizationId} as ")).findFirst().orElseThrow();
