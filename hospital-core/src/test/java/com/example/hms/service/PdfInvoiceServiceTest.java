@@ -7,6 +7,10 @@ import com.example.hms.enums.PaymentStatus;
 import com.example.hms.model.PaymentTransaction;
 import com.example.hms.model.BillingInvoice;
 import com.example.hms.model.Hospital;
+import com.example.hms.enums.PriceListCategory;
+import com.example.hms.model.PriceListItem;
+import com.example.hms.repository.PriceListItemRepository;
+import static org.mockito.Mockito.mock;
 import com.example.hms.model.InvoiceItem;
 import com.example.hms.model.Patient;
 import com.example.hms.model.PatientHospitalRegistration;
@@ -93,6 +97,33 @@ class PdfInvoiceServiceTest {
             .unitPrice(new BigDecimal("1500.00"))
             .totalPrice(new BigDecimal("1500.00"))
             .build());
+    }
+
+    @Test
+    void tariffCategoryLabelsThePdfWithinTheInvoiceHospitalAndProtectsMailedDelivery() throws Exception {
+        var renderer = new PdfInvoiceService(com.example.hms.i18n.TestMessageSources.bundles());
+        var tariffs = mock(PriceListItemRepository.class);
+        renderer.setPriceListItems(tariffs);
+        var item = new PriceListItem();
+        item.setId(UUID.randomUUID());
+        item.setHospitalId(invoice.getHospital().getId());
+        item.setCategory(PriceListCategory.CONSULTATION);
+        var line = items.get(0);
+        line.setItemDescription("Visit");
+        line.setPriceListItemId(item.getId());
+        when(tariffs.findUnscopedByHospitalIdAndIdIn(invoice.getHospital().getId(), Set.of(item.getId())))
+            .thenReturn(List.of(item));
+
+        assertThat(textOf(renderer.generateInvoicePdf(invoice, items, Locale.ENGLISH))).contains("Consultation");
+        assertThat(textOf(renderer.generateMailedInvoicePdf(invoice, items, List.of(), List.of(), Locale.ENGLISH)))
+            .contains("Consultation");
+        assertThat(line.getCoverageCategory()).isNull();
+        item.setCategory(PriceListCategory.DELIVERY);
+        assertThat(textOf(renderer.generateInvoicePdf(invoice, items, Locale.ENGLISH))).contains("Delivery");
+        assertThat(textOf(renderer.generateMailedInvoicePdf(invoice, items, List.of(), List.of(), Locale.ENGLISH)))
+            .doesNotContain("Delivery");
+        item.setHospitalId(UUID.randomUUID());
+        assertThat(textOf(renderer.generateInvoicePdf(invoice, items, Locale.ENGLISH))).doesNotContain("Delivery");
     }
 
     private static String textOf(byte[] pdf) throws Exception {

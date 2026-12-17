@@ -213,6 +213,17 @@ public class EncounterAutoCompletionService {
         if (admission.getOriginatingEncounterId() != null) {
             return;
         }
+        Encounter origin = latestOrigin(origins, admission);
+        if (origin == null) {
+            return;
+        }
+        admission.setOriginatingEncounterId(origin.getId());
+        if (admissionRepository != null) {
+            admissionRepository.save(admission);
+        }
+    }
+
+    private static Encounter latestOrigin(List<Encounter> origins, com.example.hms.model.Admission admission) {
         Encounter origin = null;
         for (Encounter visit : origins) {
             if (!admission.getId().equals(visit.getLedToAdmissionId())) {
@@ -223,13 +234,7 @@ public class EncounterAutoCompletionService {
                 origin = visit;
             }
         }
-        if (origin == null) {
-            return;
-        }
-        admission.setOriginatingEncounterId(origin.getId());
-        if (admissionRepository != null) {
-            admissionRepository.save(admission);
-        }
+        return origin;
     }
 
     /**

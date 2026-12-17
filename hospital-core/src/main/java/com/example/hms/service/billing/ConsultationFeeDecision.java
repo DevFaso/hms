@@ -156,7 +156,8 @@ public class ConsultationFeeDecision {
             return true;
         }
         Optional<EpisodeFee> carriedBy = otherMemberCarriesTheFee(visit, episode, true);
-        carriedBy.ifPresent(member -> auditNotRepeatedOnTheEpisode(visit, member));
+        carriedBy.filter(member -> member.evidence() != Evidence.EMERGENCY_INVOICE_ONLY)
+            .ifPresent(member -> auditNotRepeatedOnTheEpisode(visit, member));
         return carriedBy.isEmpty();
     }
 
@@ -276,12 +277,7 @@ public class ConsultationFeeDecision {
                 hospitalId)));
             stayVisits = nullSafe(encounterRepository.findByAdmissionIdAndHospital_Id(episode.id(), hospitalId));
         }
-        for (Encounter visit : linked) {
-            if (visit != null && visit.getId() != null && isVisitOfThePatient(visit, patientId)
-                && EpisodeOrigin.enteredBy(visit, episode.recordedAt())) {
-                members.putIfAbsent(visit.getId(), new Member(visit, MemberKind.LINKED));
-            }
-        }
+        addLinkedVisits(members, linked, episode);
         for (Encounter stayVisit : stayVisits) {
             if (stayVisit != null && stayVisit.getId() != null && stayVisit.getPatient() != null
                 && patientId.equals(stayVisit.getPatient().getId())) {
@@ -289,12 +285,22 @@ public class ConsultationFeeDecision {
             }
         }
         if (emergencyEpisode != null) {
-            // Read by the episode's patient and hospital already.
             for (Encounter visit : emergencyEpisode.visitsThatLedToTheStay(episode)) {
                 members.putIfAbsent(visit.getId(), new Member(visit, MemberKind.EMERGENCY_FALLBACK));
             }
         }
         return List.copyOf(members.values());
+    }
+
+    private static void addLinkedVisits(java.util.Map<UUID, Member> members, List<Encounter> linked,
+                                        AdmissionEpisodeRow episode) {
+        UUID patientId = episode.patientId();
+        for (Encounter visit : linked) {
+            if (visit != null && visit.getId() != null && isVisitOfThePatient(visit, patientId)
+                && EpisodeOrigin.enteredBy(visit, episode.recordedAt())) {
+                members.putIfAbsent(visit.getId(), new Member(visit, MemberKind.LINKED));
+            }
+        }
     }
 
     /**
@@ -316,13 +322,25 @@ public class ConsultationFeeDecision {
             if (other.getId().equals(visit.getId())) {
                 continue;
             }
-            if ((invoiceRepository != null && carriesAConsultationFee(other.getId(), hospitalId))
-                || (member.kind() == MemberKind.EMERGENCY_FALLBACK && emergencyEpisode.billed(other))) {
-                return Optional.of(new EpisodeFee(other.getId(), other.getCode(), true));
+            if (invoiceRepository != null && carriesAConsultationFee(other.getId(), hospitalId)) {
+                return Optional.of(new EpisodeFee(other.getId(), other.getCode(), Evidence.LIVE_LINE));
             }
-            if (orWillBill && invoiceRepository != null && consultationRecordedNotYetBilled(other, hospitalId)) {
-                return Optional.of(new EpisodeFee(other.getId(), other.getCode(), false));
+            Optional<EpisodeFee> exemption = orWillBill ? defaultFeeExemption(member, hospitalId) : Optional.empty();
+            if (exemption.isPresent()) {
+                return exemption;
             }
+        }
+        return Optional.empty();
+    }
+
+    private Optional<EpisodeFee> defaultFeeExemption(Member member, UUID hospitalId) {
+        var other = member.visit();
+        // Policy 6 still suppresses the default fee. An invoice alone proves no consultation was billed.
+        if (member.kind() == MemberKind.EMERGENCY_FALLBACK && emergencyEpisode.billed(other)) {
+            return Optional.of(new EpisodeFee(other.getId(), other.getCode(), Evidence.EMERGENCY_INVOICE_ONLY));
+        }
+        if (invoiceRepository != null && consultationRecordedNotYetBilled(other, hospitalId)) {
+            return Optional.of(new EpisodeFee(other.getId(), other.getCode(), Evidence.PENDING));
         }
         return Optional.empty();
     }
@@ -430,11 +448,13 @@ public class ConsultationFeeDecision {
             + " although visit " + carriedByVisitId + " of the episode already carries one");
     }
 
-    private record EpisodeFee(UUID visitId, String visitCode, boolean billed) { }
+    private enum Evidence { LIVE_LINE, PENDING, EMERGENCY_INVOICE_ONLY }
+
+    private record EpisodeFee(UUID visitId, String visitCode, Evidence evidence) { }
 
     private void auditNotRepeatedOnTheEpisode(Encounter visit, EpisodeFee fee) {
         String code = fee.visitCode() == null || fee.visitCode().isBlank() ? "—" : fee.visitCode();
-        if (fee.billed()) {
+        if (fee.evidence() == Evidence.LIVE_LINE) {
             auditEpisode(visit, AuditEventType.CONSULTATION_FEE_NOT_REPEATED,
                 "Consultation fee not repeated: already billed on visit " + code);
         } else {
