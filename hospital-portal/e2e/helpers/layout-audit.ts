@@ -681,38 +681,52 @@ export async function auditLeftEdges(page: Page): Promise<LayoutOffender[]> {
         }
       }
       // #1709 review: a full-width wrapper (a label, a field group) may still hold a short or
-      // indented control, so each control inside a field is measured against the content box of
-      // the element holding it (a padded card such as /mortality's .filter-row keeps its own
-      // inset). A search box keeps its icon beside its input, and a control sharing its line with
-      // another control or a button (a date-and-time pair, a date field's calendar) is left alone.
+      // indented control, so each control inside a field is measured, and so is every wrapper
+      // between it and the field (#1710 review: a narrow wrapper round a full-width select), each
+      // against the content box of the element holding it (a padded card such as /mortality's
+      // .filter-row keeps its own inset). A search box inside the field keeps its icon beside its
+      // input, and an element sharing its line with another control or a button, bare or wrapped
+      // (a date-and-time pair, a date field's calendar), is not held to its parent's width.
+      const action = `${loose}, ${control}`;
+      const sharesLine = (node: Element, parent: Element) => {
+        const r = node.getBoundingClientRect();
+        return Array.from(parent.children).some((sib) => {
+          if (sib === node || !visible(sib)) return false;
+          if (!sib.matches(action) && !Array.from(sib.querySelectorAll(action)).some(visible)) {
+            return false;
+          }
+          const o = sib.getBoundingClientRect();
+          return o.top < r.bottom - 1 && o.bottom > r.top + 1;
+        });
+      };
+      const reported = new Set<Element>();
       for (const field of fields) {
         for (const el of Array.from(field.querySelectorAll(control))) {
-          const parent = el.parentElement;
-          if (!parent || !visible(el) || el.closest(searchy)) continue;
-          const r = el.getBoundingClientRect();
-          const sharesLine = Array.from(parent.children).some((sib) => {
-            if (sib === el || !visible(sib) || !sib.matches(`${loose}, ${control}`)) return false;
-            const o = sib.getBoundingClientRect();
-            return o.top < r.bottom - 1 && o.bottom > r.top + 1;
-          });
-          if (sharesLine) continue;
-          const edge = contentEdges(parent);
-          const where = `${name(bar)} > … ${name(el)}`;
-          if (Math.abs(r.left - edge.left) > 2) {
-            out.push({
-              kind: 'left-edge',
-              selector: where,
-              detail: `filter control starts ${Math.round(r.left - edge.left)}px from its field's left edge`,
-            });
-          } else if (Math.abs(edge.right - r.right) > 2) {
-            out.push({
-              kind: 'left-edge',
-              selector: where,
-              detail:
-                edge.right > r.right
-                  ? `filter control stops ${Math.round(edge.right - r.right)}px short of its field's right edge`
-                  : `filter control runs ${Math.round(r.right - edge.right)}px past its field's right edge`,
-            });
+          if (!visible(el)) continue;
+          const search = el.closest(searchy);
+          if (search && (search === field || field.contains(search))) continue;
+          for (let node: Element = el; node !== field && node.parentElement;) {
+            const parent: Element = node.parentElement;
+            if (!reported.has(node) && !sharesLine(node, parent)) {
+              const r = node.getBoundingClientRect();
+              const edge = contentEdges(parent);
+              const where = `${name(bar)} > … ${name(node)}`;
+              let detail = '';
+              if (Math.abs(r.left - edge.left) > 2) {
+                detail = `filter control starts ${Math.round(r.left - edge.left)}px from its field's left edge`;
+              } else if (Math.abs(edge.right - r.right) > 2) {
+                detail =
+                  edge.right > r.right
+                    ? `filter control stops ${Math.round(edge.right - r.right)}px short of its field's right edge`
+                    : `filter control runs ${Math.round(r.right - edge.right)}px past its field's right edge`;
+              }
+              if (detail) {
+                reported.add(node);
+                out.push({ kind: 'left-edge', selector: where, detail });
+                break;
+              }
+            }
+            node = parent;
           }
         }
       }

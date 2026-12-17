@@ -489,8 +489,14 @@ test.describe('QA r105: bounded report periods (R105-06)', () => {
         const last = plusDays(start, p.maxDays - 1);
         await setEnd(last);
         await expect.poll(() => reads.length).toBeGreaterThan(before);
-        const q = new URL(reads[reads.length - 1]).searchParams;
-        expect([q.get('from'), q.get('to')]).toEqual([start, last]);
+        await page.waitForTimeout(400);
+        // #1710 review: every read since the refusal, not only the last one, is the accepted
+        // period: a late read of the refused one would show here.
+        const periods = reads.slice(before).map((url) => {
+          const q = new URL(url).searchParams;
+          return [q.get('from'), q.get('to')];
+        });
+        expect(periods).toEqual([[start, last]]);
         await expect(to).not.toHaveAttribute('aria-invalid', 'true');
       });
     }
@@ -539,6 +545,25 @@ test.describe('QA r105: the left-edge audit (R105-01)', () => {
       name: 'a control flush inside a padded filter card',
       html: bar(
         '<div style="width:100%;box-sizing:border-box;padding:16px;background:#f8fafc"><div><input style="display:block;width:100%;box-sizing:border-box"></div></div>',
+      ),
+      offends: false,
+    },
+    {
+      name: 'a short select in a bar on a page whose class names a search',
+      html: `<main class="search-page">${bar('<label style="display:block;width:100%">Statut <select style="width:120px"><option>Tous</option></select></label>')}</main>`,
+      offends: true,
+    },
+    {
+      name: 'a full-width select in a narrow wrapper',
+      html: bar(
+        '<div style="width:100%"><div style="width:120px"><select style="display:block;width:100%"><option>Tous</option></select></div></div>',
+      ),
+      offends: true,
+    },
+    {
+      name: 'an input beside a wrapped calendar button',
+      html: bar(
+        '<div style="width:100%;display:flex;gap:4px"><input style="flex:1 1 auto;min-width:0"><span><button type="button">Calendrier</button></span></div>',
       ),
       offends: false,
     },
