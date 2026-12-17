@@ -3,6 +3,7 @@ import { FormControlStyleDirective } from '../../shared/forms/form-control-style
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   OnInit,
   computed,
   inject,
@@ -23,6 +24,9 @@ import { refusalReason } from '../../shared/refusal-reason';
 import { currentLocale } from '../../shared/i18n/app-locale';
 
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
+import { earliestPeriodStart, latestPeriodEnd } from '../../shared/forms/date-rules';
+import { refuseInvalidDates } from '../../shared/forms/date-submit-guard';
+import { LocalDayService } from '../../shared/local-day.service';
 interface WindowState {
   from: string;
   to: string;
@@ -38,6 +42,9 @@ interface WindowState {
  * <p>Flag-off contract: the backing endpoint answers 204 (or 404) when cost
  * tracking is off; the page says so instead of showing an error.
  */
+/** The longest window the chargeback report reads, both ends counted. */
+const COST_MAX_WINDOW_DAYS = 92;
+
 @Component({
   selector: 'app-cost-panel',
   standalone: true,
@@ -68,10 +75,12 @@ interface WindowState {
         <div class="form-row form-group">
           <label for="cost-from">{{ 'COST_PANEL.FROM' | translate }}</label>
           <input
+            data-range-bound
             appFormControl
             id="cost-from"
             name="from"
             appDateField
+            [attr.min]="earliestFrom()"
             [(ngModel)]="window.from"
             data-testid="cost-from"
           />
@@ -85,6 +94,7 @@ interface WindowState {
             name="to"
             appDateField
             [attr.min]="window.from || null"
+            [attr.max]="latestTo()"
             [(ngModel)]="window.to"
             data-testid="cost-to"
           />
@@ -261,8 +271,23 @@ export class CostPanelComponent implements OnInit {
 
   protected window: WindowState = { from: '', to: '' };
 
+  /**
+   * QA R105-06: the server reports on at most 92 days, both ends counted
+   * (`ChargebackReportController.MAX_WINDOW_DAYS`); a longer window is refused on the field.
+   */
+  protected earliestFrom(): string | null {
+    // #1709 review: an empty « Au » is read by the server as today (ChargebackReportController),
+    // so the bound on « Du » follows today then, rather than going away.
+    return earliestPeriodStart(this.window.to || this.clock.today(), COST_MAX_WINDOW_DAYS);
+  }
+  protected latestTo(): string | null {
+    return latestPeriodEnd(this.window.from, COST_MAX_WINDOW_DAYS);
+  }
+
   private readonly service = inject(ChargebackService);
   private readonly translate = inject(TranslateService);
+  private readonly clock = inject(LocalDayService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   ngOnInit(): void {
     this.fetch();
@@ -270,6 +295,9 @@ export class CostPanelComponent implements OnInit {
 
   protected reload(event: Event): void {
     event.preventDefault();
+    // #1709 review: a day the fields refuse (a period longer than the server reads) is refused
+    // here, on the field, and the report on screen stays; nothing is read.
+    if (refuseInvalidDates(this.host.nativeElement)) return;
     this.fetch();
   }
 
@@ -329,7 +357,11 @@ export class CostPanelComponent implements OnInit {
     this.error.set(false);
     this.errorReason.set(null);
     this.featureDisabled.set(false);
-    this.service.report(this.window.from || undefined, this.window.to || undefined).subscribe({
+    // #1709 review: with « Du » given and « Au » left empty, the read names the day the fields
+    // were checked against (the reader's today), not the server's own today, which may differ:
+    // a period accepted here is the period read.
+    const to = this.window.to || (this.window.from ? this.clock.today() : undefined);
+    this.service.report(this.window.from || undefined, to).subscribe({
       next: (report) => {
         // 204 (no body): the cost flag is off (D248).
         this.featureDisabled.set(report === null);

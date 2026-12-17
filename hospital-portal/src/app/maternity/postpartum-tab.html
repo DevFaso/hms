@@ -288,11 +288,22 @@
                   {{ o.lochiaAmount ? ('POSTPARTUM.LOCHIA_' + o.lochiaAmount | translate) : '—' }}
                 </td>
                 <td>{{ o.moodStatus ? ('POSTPARTUM.MOOD_' + o.moodStatus | translate) : '—' }}</td>
-                <td>
-                  @for (alert of o.alerts ?? []; track $index) {
-                    <span class="{{ alertClass(alert.severity) }}" [title]="alert.message">
-                      {{ alert.type | enumLabel: 'postpartumAlertType' }}
-                    </span>
+                <!-- QA R105-05: one chip per kind of alert, then each alert's sentence as text. -->
+                <td data-testid="postpartum-observation-alerts">
+                  @for (chip of alertChips(o.alerts); track chip.type) {
+                    <span
+                      class="{{ alertClass(chip.severity) }}"
+                      data-testid="postpartum-alert-chip"
+                      >{{ chip.type | enumLabel: 'postpartumAlertType' }}</span>{{ ' ' }}
+                  }
+                  @for (alert of alertsToRead(o.alerts); track $index) {
+                    <p
+                      class="saved-note alert-sentence"
+                      [attr.data-severity]="alert.severity"
+                      data-testid="postpartum-alert-sentence"
+                    >
+                      {{ alert.message }}
+                    </p>
                   }
                 </td>
                 <!-- QA D1068: the uterotonic given and the clinical notes typed with the observation. -->

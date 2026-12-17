@@ -721,6 +721,39 @@ textarea {
     background: inherit;
   }
 }
+/* QA R105-03: a row of buttons inside a dialog wraps onto further lines instead of running past
+   the dialog's edge, and a long label wraps inside its button. The lab order's duplicate warning
+   (« Ignorer cet examen », « Revenir à la demande », « Commander quand même ») ran past a 390 px
+   phone and clipped « Ignorer cet examen ». Zero specificity: a row a page sets to nowrap on
+   purpose keeps it. */
+:where(
+    .modal,
+    .modal-content,
+    .modal-panel,
+    .modal-card,
+    .modal-box,
+    .dialog-box,
+    .dialog-panel,
+    [role='dialog']
+  )
+  :where(.modal-actions, .modal-footer, .dialog-actions, .dialog-footer, [class*='-actions']) {
+  flex-wrap: wrap;
+}
+:where(
+    .modal,
+    .modal-content,
+    .modal-panel,
+    .modal-card,
+    .modal-box,
+    .dialog-box,
+    .dialog-panel,
+    [role='dialog']
+  )
+  :where(.modal-actions, .modal-footer, .dialog-actions, .dialog-footer, [class*='-actions'])
+  > :where(button, a, .btn-primary, .btn-secondary, .btn-danger) {
+  max-width: 100%;
+  white-space: normal;
+}
 /* A select's automatic minimum is its longest option (« M1-04 · Médecine
    interne B · chambre 12 »): in a dialog it shrinks to the dialog instead
    (QA D2286: the bed select 350 px in a 302 px dialog). */

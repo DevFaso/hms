@@ -67,6 +67,7 @@ import { personName } from '../shared/pipes/person-name.pipe';
 import { RuleStatusComponent } from '../shared/rule-status/rule-status.component';
 import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
 import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
+import { alertChips, alertSeverityClass, alertsToRead } from './alert-display';
 /**
  * QA D808: the bounds PartographEntryRequestDTO puts on each number. The
  * server refused a dilation of 15 with a bare "≤ 10"; the form now refuses it
@@ -238,6 +239,11 @@ const DELIVERY_IDS = [
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class LaborTabComponent {
+  /** QA R105-05: chips by kind, then every alert's sentence as text. */
+  protected readonly alertChips = alertChips;
+  protected readonly alertSeverityClass = alertSeverityClass;
+  protected readonly alertsToRead = alertsToRead;
+
   wardLabourNeedsReview(episode: LaborEpisodeResponse): boolean {
     if (episode.entryCount === 0) return labourNeedsReview(episode.admittedAt, []);
     return (

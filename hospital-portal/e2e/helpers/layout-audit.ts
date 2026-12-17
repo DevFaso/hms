@@ -71,7 +71,8 @@ export interface LayoutOffender {
     | 'hidden-last-column'
     | 'card-overflow'
     | 'toast-over-dialog'
-    | 'nested-border';
+    | 'nested-border'
+    | 'left-edge';
   selector: string;
   detail: string;
 }
@@ -597,6 +598,77 @@ export async function auditNestedBorders(page: Page): Promise<LayoutOffender[]> 
       field.blur();
     }
     before?.focus?.({ preventScroll: true });
+    return out as LayoutOffender[];
+  });
+}
+
+/**
+ * QA R105-01 / R105-02 (`left-edge`, at a phone width): a stacked page header or filter bar reads
+ * from one left edge. A page header that the shared phone rule turns into a column must not centre
+ * its blocks (/on-call: title, icon and refresh button each at their own indent above the filters),
+ * and in a filter bar (.filter-bar, .filters-bar) each field starts at the bar's left edge and
+ * fills the line (/mortality's « Du / Au » side by side, /lab-outbox's select after its label,
+ * /on-call's dates at a desktop width). Buttons and chips may still wrap side by side.
+ */
+export async function auditLeftEdges(page: Page): Promise<LayoutOffender[]> {
+  return page.evaluate(() => {
+    const out: { kind: string; selector: string; detail: string }[] = [];
+    const visible = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
+    };
+    const name = (el: Element) =>
+      [el.tagName.toLowerCase(), ...Array.from(el.classList).filter((c) => !c.startsWith('ng-'))]
+        .slice(0, 3)
+        .join('.');
+    const contentLeft = (el: Element) =>
+      el.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(el).paddingLeft);
+    for (const header of document.querySelectorAll('.page-header')) {
+      if (!visible(header)) continue;
+      const s = getComputedStyle(header);
+      if (s.display !== 'flex' || !s.flexDirection.startsWith('column')) continue;
+      const left = contentLeft(header);
+      for (const child of Array.from(header.children).filter(visible)) {
+        const off = child.getBoundingClientRect().left - left;
+        if (Math.abs(off) > 2) {
+          out.push({
+            kind: 'left-edge',
+            selector: name(child),
+            detail: `stacked page header: starts ${Math.round(off)}px from its left edge`,
+          });
+        }
+      }
+    }
+    const loose =
+      'button, a, .btn, [class*="btn"], [class*="chip"], [class*="pill"], [class*="badge"]';
+    for (const bar of document.querySelectorAll('.filter-bar, .filters-bar')) {
+      if (!visible(bar) || bar.closest('[role="dialog"], .modal, .modal-content')) continue;
+      const left = contentLeft(bar);
+      const right =
+        bar.getBoundingClientRect().right - Number.parseFloat(getComputedStyle(bar).paddingRight);
+      const fields = Array.from(bar.children).filter(
+        (c) =>
+          visible(c) &&
+          !c.matches(loose) &&
+          !c.matches('.material-symbols-outlined, .material-icons'),
+      );
+      for (const child of fields) {
+        const r = child.getBoundingClientRect();
+        if (Math.abs(r.left - left) > 2) {
+          out.push({
+            kind: 'left-edge',
+            selector: `${name(bar)} > ${name(child)}`,
+            detail: `filter field starts ${Math.round(r.left - left)}px from the bar's left edge`,
+          });
+        } else if (right - r.right > 2) {
+          out.push({
+            kind: 'left-edge',
+            selector: `${name(bar)} > ${name(child)}`,
+            detail: `filter field stops ${Math.round(right - r.right)}px short of the bar's right edge`,
+          });
+        }
+      }
+    }
     return out as LayoutOffender[];
   });
 }

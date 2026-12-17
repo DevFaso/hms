@@ -32,8 +32,12 @@ import { missingRequiredMessage } from '../shared/required-fields';
 import { DashPipe } from '../shared/pipes/dash.pipe';
 
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
+import { earliestPeriodStart, latestPeriodEnd } from '../shared/forms/date-rules';
+import { showDate } from '../shared/forms/date-text';
 /** The period's two date inputs. */
 const REGISTER_PERIOD_IDS = ['register-from', 'register-to'];
+/** The longest period the server reads, both ends counted (`ControlledDrugRegisterService.MAX_DAYS`). */
+const REGISTER_MAX_DAYS = 366;
 /** ISO date (YYYY-MM-DD) in the browser's calendar. */
 function localIsoDate(d: Date): string {
   const mm = String(d.getMonth() + 1).padStart(2, '0');
@@ -113,6 +117,9 @@ export class ControlledRegisterComponent implements OnInit {
     this.selectedItemId = '';
     this.controlledItems.set([]);
     this.register.set(null);
+    // #1709 review: the other pharmacy's read still in flight is dropped, whether or not this
+    // pharmacy's period can be read, so its late answer never fills this pharmacy's register.
+    this.dropPendingRead();
     if (!this.selectedPharmacyId) return;
     // QA D1347: every inventory item (all pages), not the first 500.
     allRows((page, size) =>
@@ -126,9 +133,23 @@ export class ControlledRegisterComponent implements OnInit {
     this.load();
   }
 
-  /** True when the period can be read: both dates, the end not before the start. */
+  /**
+   * QA R105-06: the register is read for at most a year, both ends counted
+   * (`ControlledDrugRegisterService.MAX_DAYS`); a longer period is refused on the field.
+   */
+  earliestFrom(): string | null {
+    return earliestPeriodStart(this.to, REGISTER_MAX_DAYS);
+  }
+  latestTo(): string | null {
+    return latestPeriodEnd(this.from, REGISTER_MAX_DAYS);
+  }
+
+  /**
+   * True when the period can be read: both dates, the end not before the start, and no longer
+   * than the server reads (#1709 review: the export and a pharmacy change read it too).
+   */
   periodValid(): boolean {
-    return !!this.from && !!this.to && this.from <= this.to;
+    return this.periodRefusals().length === 0;
   }
 
   /**
@@ -143,8 +164,22 @@ export class ControlledRegisterComponent implements OnInit {
     if (!this.from) blank.push({ id: 'register-from', message: required });
     if (!this.to) blank.push({ id: 'register-to', message: required });
     if (blank.length > 0) return blank;
-    return this.from > this.to
-      ? [{ id: 'register-to', message: this.translate.instant('PHARMACY.REGISTER_PERIOD_INVALID') }]
+    if (this.from > this.to) {
+      return [
+        { id: 'register-to', message: this.translate.instant('PHARMACY.REGISTER_PERIOD_INVALID') },
+      ];
+    }
+    // #1709 review: a field refusing a day past its bound still hands the day to the model, so
+    // the period's length is checked here too, for the read, the pharmacy change and the export
+    // alike, with the field's own sentence.
+    const latest = this.latestTo();
+    return latest && this.to > latest
+      ? [
+          {
+            id: 'register-to',
+            message: this.translate.instant('DATE_FIELD.TOO_LATE', { date: showDate(latest) }),
+          },
+        ]
       : [];
   }
 
@@ -156,7 +191,11 @@ export class ControlledRegisterComponent implements OnInit {
     const refusals = this.periodRefusals();
     if (refusals.length === 0) return false;
     const missing = refusals.some((r) => (r.id === 'register-from' ? !this.from : !this.to));
-    return missing ? this.periodMessage(refusals) : this.translate.instant('SUBMIT_GUARD.PERIOD');
+    if (missing) return this.periodMessage(refusals);
+    // An end before the start keeps the period rule; a period too long says how far « Au » may go.
+    return this.from > this.to
+      ? this.translate.instant('SUBMIT_GUARD.PERIOD')
+      : refusals[0].message;
   }
 
   /** The sentence for the refused dates: the missing ones by label, else the period rule. */
@@ -172,6 +211,8 @@ export class ControlledRegisterComponent implements OnInit {
     if (!this.selectedPharmacyId) return;
     const refusals = this.periodRefusals();
     if (refusals.length > 0) {
+      // A refused period reads nothing, and a read already in flight answers for another period.
+      this.dropPendingRead();
       // QA D1306 (round 28): the wrong date is marked, not only a toast.
       refuseFields(this.host.nativeElement, refusals, REGISTER_PERIOD_IDS);
       this.toast.error(this.periodMessage(refusals));
@@ -205,6 +246,12 @@ export class ControlledRegisterComponent implements OnInit {
       });
   }
 
+  /** A read in flight is forgotten: its answer is ignored and the page stops waiting for it. */
+  private dropPendingRead(): void {
+    this.loadSeq++;
+    this.loading.set(false);
+  }
+
   /** The shelf differs from what the register carries out: for the inspector to see. */
   hasDiscrepancy(drug: ControlledRegisterDrug): boolean {
     return (
@@ -220,6 +267,8 @@ export class ControlledRegisterComponent implements OnInit {
   }
 
   export(format: 'csv' | 'pdf'): void {
+    // The buttons' guard shows why a period is refused (`periodReason`); a click that gets here
+    // with one (#1709 review: a period past a year) asks nothing of the server.
     if (!this.selectedPharmacyId || !this.periodValid()) return;
     this.exporting.set(true);
     this.svc
