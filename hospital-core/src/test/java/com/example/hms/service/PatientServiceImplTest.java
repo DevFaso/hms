@@ -596,6 +596,10 @@ class PatientServiceImplTest {
 
         assertThat(result).isEqualTo(responseDTO);
         verify(patientRepository).save(savedPatient);
+        // The record's lock is taken before its home is settled, as on every path that gives one.
+        var order = org.mockito.Mockito.inOrder(patientRepository, registrationRepository);
+        order.verify(patientRepository).lockByIdUnscoped(patientId);
+        order.verify(registrationRepository).save(any(PatientHospitalRegistration.class));
         verify(patientInsuranceService).addInsuranceToPatient(argThat(dto -> patientId.equals(dto.getPatientId())), eq(Locale.ENGLISH));
     }
 
@@ -2314,7 +2318,7 @@ class PatientServiceImplTest {
     }
 
     @Test
-    void anotherOrganisationsRecord_isProposedOnItsFullIdentity_andAMismatchIsCountedAsNoMatch() {
+    void anotherOrganisationsRecord_isProposedOnItsFullIdentity_andEveryCompleteCheckCountsTheSame() {
         var throttle = actingOutsideTheRecordsOrganisation(
             org.mockito.Mockito.mock(com.example.hms.repository.PatientRecordSharingOptOutRepository.class));
 
@@ -2329,7 +2333,37 @@ class PatientServiceImplTest {
                 assertThat(m.getPatientId()).isEqualTo(patientId);
                 assertThat(m.getSameIdentity()).isTrue();
             });
-        verify(throttle, org.mockito.Mockito.times(2)).recordMatchCheck(any());
+        // A check that proposes the record counts as one that proposes nobody.
+        verify(throttle, org.mockito.Mockito.times(3)).recordMatchCheck(any());
+    }
+
+    @Test
+    void anotherOrganisationsRecord_isProposedForItsIdentity_whateverElseTheDeskTyped() {
+        actingOutsideTheRecordsOrganisation(
+            org.mockito.Mockito.mock(com.example.hms.repository.PatientRecordSharingOptOutRepository.class));
+        org.mockito.Mockito.lenient().when(patientRepository.findAllByEmailIgnoreCase(any())).thenReturn(List.of());
+        org.mockito.Mockito.lenient().when(patientRepository.findAllByEmailIgnoreCase("jane@example.test"))
+            .thenReturn(List.of(patient));
+
+        var previousRing = com.example.hms.security.BlindIndexKeyHolder.getRing();
+        com.example.hms.security.BlindIndexKeyHolder.setRingForTesting(
+            com.example.hms.security.index.IndexTestKeys.single());
+        try {
+            patient.setNationalUniqueId("000123456789");
+            org.mockito.Mockito.lenient().when(patientRepository.findAllByNationalUniqueIdHash(any()))
+                .thenReturn(List.of(patient));
+            // The same reason with the record's e-mail, with another one, or with none; by phone or national ID.
+            for (String email : new String[] {"jane@example.test", "other@example.test", null}) {
+                assertThat(patientService.findRegistrationMatches(email, "+22670707070", "Jane", "Doe",
+                    LocalDate.of(1990, 1, 1), hospitalId)).singleElement()
+                    .satisfies(m -> assertThat(m.getMatchedOn()).as("phone, e-mail %s", email).isEqualTo("IDENTITY"));
+                assertThat(patientService.findRegistrationMatches(email, null, "Jane", "Doe",
+                    LocalDate.of(1990, 1, 1), "000123456789", hospitalId)).singleElement()
+                    .satisfies(m -> assertThat(m.getMatchedOn()).as("ID, e-mail %s", email).isEqualTo("IDENTITY"));
+            }
+        } finally {
+            com.example.hms.security.BlindIndexKeyHolder.setRingForTesting(previousRing);
+        }
     }
 
     @Test

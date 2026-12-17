@@ -3,6 +3,7 @@ package com.example.hms.service.support;
 import com.example.hms.model.Hospital;
 import com.example.hms.model.Patient;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,7 +27,9 @@ import java.util.UUID;
  * <p>A patient's <b>home organisation</b> is the organisation of the hospital that first registered them
  * ({@link Patient#getHospitalId()}, read with that hospital's organisation today, so a hospital that joins an
  * organisation later brings its patients with it); a patient without one falls back to the organisation stamped on
- * the record, then to the hospital of their earliest registration. A hospital outside any organisation is an
+ * the record. The home is read from the record only, never from its registrations, so removing or adding a
+ * registration never moves it ({@link PatientHome}; V691 stored it on the records that had none). A record whose
+ * home cannot be told is another organisation's for everyone. A hospital outside any organisation is an
  * organisation of its own.
  *
  * <p>Two rules read it:
@@ -141,15 +144,8 @@ public class PatientOrganisationBoundary {
         if (homeHospital.isEmpty()) {
             return Map.of();
         }
-        List<UUID> withoutHome = homeHospital.entrySet().stream()
-            .filter(entry -> entry.getValue() == null && stampedOrganisation.get(entry.getKey()) == null)
-            .map(Map.Entry::getKey)
-            .toList();
-        Map<UUID, UUID> firstRegistration = earliestRegistrationHospital(withoutHome);
-
         Set<UUID> hospitals = new HashSet<>();
         homeHospital.values().stream().filter(Objects::nonNull).forEach(hospitals::add);
-        hospitals.addAll(firstRegistration.values());
         Map<UUID, UUID> keys = hospitalKeys(hospitals);
 
         Map<UUID, UUID> homes = new HashMap<>();
@@ -158,29 +154,37 @@ public class PatientOrganisationBoundary {
             if (home == null) {
                 home = stampedOrganisation.get(patientId);
             }
-            if (home == null && firstRegistration.containsKey(patientId)) {
-                home = keys.get(firstRegistration.get(patientId));
-            }
             homes.put(patientId, home);
         });
         return homes;
     }
 
-    /** For each patient, the hospital of their earliest registration (by date, then creation). */
-    private Map<UUID, UUID> earliestRegistrationHospital(List<UUID> patientIds) {
-        Map<UUID, UUID> out = new HashMap<>();
-        for (int start = 0; start < patientIds.size(); start += MAX_IN_LIST) {
-            List<UUID> chunk = patientIds.subList(start, Math.min(start + MAX_IN_LIST, patientIds.size()));
-            for (Object[] row : entityManager.createQuery(
-                    "SELECT r.patient.id, r.hospital.id FROM PatientHospitalRegistration r"
-                        + " WHERE r.patient.id IN :ids ORDER BY r.registrationDate ASC NULLS LAST, r.createdAt ASC",
-                    Object[].class)
-                .setParameter("ids", chunk)
-                .getResultList()) {
-                out.putIfAbsent((UUID) row[0], (UUID) row[1]);
-            }
+    /**
+     * Takes the patient's row lock ({@code SELECT ... FOR UPDATE}, the lock of
+     * {@code PatientRepository#lockByIdUnscoped}) and reloads the record under it, so a home claimed by a
+     * transaction that committed meanwhile is seen. Then a record that still names no home, one created before the
+     * home was stored on the record, takes the hospital of its earliest registration, read now and stored, before
+     * anything that might add or remove a registration. Every step that may give a record its home, or remove a
+     * registration, runs this first; two of them on the same record run one after the other.
+     */
+    @Transactional
+    public void lockHome(Patient patient) {
+        if (patient == null || patient.getId() == null || !entityManager.contains(patient)) {
+            return;
         }
-        return out;
+        entityManager.flush();
+        entityManager.refresh(patient, LockModeType.PESSIMISTIC_WRITE);
+        if (PatientHome.resolves(patient)) {
+            return;
+        }
+        entityManager.createQuery(
+                "SELECT r.hospital FROM PatientHospitalRegistration r WHERE r.patient.id = :id"
+                    + " ORDER BY r.registrationDate ASC NULLS LAST, r.createdAt ASC", Hospital.class)
+            .setParameter("id", patient.getId())
+            .setMaxResults(1)
+            .getResultStream()
+            .findFirst()
+            .ifPresent(first -> PatientHome.claimIfNone(patient, first));
     }
 
     /** hospital id → organisation key, cached for the request. */

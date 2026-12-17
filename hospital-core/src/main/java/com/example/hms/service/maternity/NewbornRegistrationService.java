@@ -181,8 +181,21 @@ public class NewbornRegistrationService {
             .toList();
     }
 
+    private com.example.hms.service.support.PatientOrganisationBoundary organisationBoundary;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setOrganisationBoundary(com.example.hms.service.support.PatientOrganisationBoundary organisationBoundary) {
+        this.organisationBoundary = organisationBoundary;
+    }
+
     private DeliveryNewborn registerOne(DeliveryRecord delivery, int order, int count, UUID recorderUserId) {
         Patient mother = delivery.getPatient();
+        // The baby's record takes the mother's contact details. A hospital of another organisation than hers reads
+        // them masked, so it does not receive them through her baby either: reception registers that baby with the
+        // contacts the mother gives (the delivery stays pending for reception).
+        if (organisationBoundary != null && !organisationBoundary.sameOrganisation(mother, delivery.getHospital())) {
+            throw new MotherOfAnotherOrganisationException();
+        }
         UUID hospitalId = delivery.getHospital().getId();
         Locale locale = NotificationLocales.STAFF;
         String firstName = count > 1
@@ -356,5 +369,12 @@ public class NewbornRegistrationService {
             case FEMALE -> "FEMALE";
             case UNDETERMINED -> null;
         };
+    }
+
+    /** A mother whose record another organisation holds: her babies are registered by reception. */
+    static final class MotherOfAnotherOrganisationException extends RuntimeException {
+        MotherOfAnotherOrganisationException() {
+            super("newborn.registration.motherOfAnotherOrganisation", null, false, false);
+        }
     }
 }

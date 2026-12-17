@@ -195,6 +195,8 @@ public class PatientServiceImpl implements PatientService {
     }
 
     private static final String MSG_PATIENT_NOT_FOUND = "patient.notFound";
+    /** The one reason a record of another organisation is proposed for (see otherOrganisationsOnlyOnTheirIdentity). */
+    private static final String CROSS_ORGANISATION_MATCH = "IDENTITY";
     private static final String DEFAULT_UNKNOWN = "Unknown";
     private static final int DEFAULT_TIMELINE_LIMIT = 50;
     /** QA D1274: the shortest word also looked up as the start of an e-mail address. */
@@ -1294,8 +1296,8 @@ public class PatientServiceImpl implements PatientService {
     }
 
     private void ensurePatientRegistration(Patient patient, Hospital hospital) {
-        // Read before a registration is opened here: a home resolves from an earlier one (PatientHome).
-        boolean hadRegistration = registrationRepository.existsByPatientId(patient.getId());
+        // The record's lock before its home is claimed, as on every path that claims one (PatientHome).
+        patientRepository.lockByIdUnscoped(patient.getId());
         PatientHospitalRegistration registration = registrationRepository
             .findByPatientIdAndHospitalIdAndActiveTrue(patient.getId(), hospital.getId())
             .orElseGet(() -> {
@@ -1316,7 +1318,7 @@ public class PatientServiceImpl implements PatientService {
             hospital.getPatientRegistrations().add(registration);
         }
 
-        if (!com.example.hms.service.support.PatientHome.claimIfNone(patient, hospital, hadRegistration)
+        if (!com.example.hms.service.support.PatientHome.claimIfNone(patient, hospital)
             && hospital.getId() != null && hospital.getId().equals(patient.getHospitalId())
             && patient.getOrganizationId() == null && hospital.getOrganization() != null) {
             // The record's own home hospital stamps its organisation, as before; another hospital never does.
@@ -1518,9 +1520,10 @@ public class PatientServiceImpl implements PatientService {
      * birth, and a phone or national ID, every one typed matching it) and while the patient shares their record
      * across hospitals. Otherwise it is left out, so the answer is the one for no match at all.
      *
-     * <p>Every check asked with a complete identity that proposes no such record counts once against the desk's
-     * duplicate-check budget, whether or not anyone holds what was typed; past that budget no such record is
-     * proposed, and the answer is again the one for no match. A form still being filled in is not counted.</p>
+     * <p>Every check asked with a complete identity counts once against the desk's duplicate-check budget, whether
+     * it proposes such a record or not and whether or not anyone holds what was typed; past that budget no such
+     * record is proposed, and the answer is again the one for no match. A form still being filled in is not
+     * counted. A record proposed this way always gives the same reason, {@value #CROSS_ORGANISATION_MATCH}.</p>
      */
     private List<RegistrationMatchDTO> otherOrganisationsOnlyOnTheirIdentity(
             Map<UUID, RegistrationMatchDTO> matches, Map<UUID, Patient> matched, String firstName, String lastName,
@@ -1535,7 +1538,6 @@ public class PatientServiceImpl implements PatientService {
         boolean usedUp = identityComplete && lookupThrottle != null && lookupThrottle.matchChecksUsedUp(deskUserId);
         Set<UUID> foreign = matches.isEmpty() ? Set.of() : organisationBoundary.foreignAmong(matches.keySet(), hospitalId);
         String callingCode = foreign.isEmpty() ? null : callingCodeAt(hospitalId);
-        boolean proposedForeign = false;
         List<RegistrationMatchDTO> kept = new ArrayList<>();
         for (Map.Entry<UUID, RegistrationMatchDTO> entry : matches.entrySet()) {
             if (!foreign.contains(entry.getKey())) {
@@ -1548,15 +1550,17 @@ public class PatientServiceImpl implements PatientService {
                     dateOfBirth, phone, nationalUniqueId, null, callingCode, null).isEmpty()
                 && (sharingOptOuts == null || !sharingOptOuts.existsByPatient_IdAndRevokedAtIsNull(patient.getId()));
             if (shown) {
+                // One reason, whatever else was typed: which contact found the record is not told across
+                // organisations.
                 entry.getValue().setSameIdentity(true);
+                entry.getValue().setMatchedOn(CROSS_ORGANISATION_MATCH);
                 kept.add(entry.getValue());
-                proposedForeign = true;
             }
         }
         if (identityComplete && lookupThrottle != null) {
             if (usedUp) {
                 lookupThrottle.auditMatchLimited(deskUserId, hospitalId);
-            } else if (!proposedForeign) {
+            } else {
                 lookupThrottle.recordMatchCheck(deskUserId);
             }
         }

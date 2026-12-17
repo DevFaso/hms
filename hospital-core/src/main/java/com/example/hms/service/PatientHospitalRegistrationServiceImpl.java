@@ -111,6 +111,9 @@ public class PatientHospitalRegistrationServiceImpl implements PatientHospitalRe
         // QA D756: the patient may be registered ELSEWHERE, so the lookup is
         // unscoped; what this step may do with them is decided just below.
         Patient patient = findNamedPatient(dto).orElse(null);
+        // Under the record's lock from here to the commit: two hospitals linking it at once run one after the other,
+        // and the second sees the home the first gave it.
+        organisationBoundary.lockHome(patient);
         boolean sameOrganisation = patient != null && organisationBoundary.sameOrganisation(patient, hospital);
         List<String> matchedOn = List.of();
         if (!sameOrganisation) {
@@ -146,11 +149,10 @@ public class PatientHospitalRegistrationServiceImpl implements PatientHospitalRe
         registration.setActive(true);
         registration.setRegistrationDate(LocalDate.now());
 
-        // A record for which no home resolves takes this hospital as its home, as a record created here would;
-        // one that has a home (its hospital, its organisation stamp, or an earlier registration) keeps it.
-        boolean hadRegistration = registrationRepository.existsByPatientId(patient.getId());
+        // A record for which no home resolves (lockHome above gave one from an earlier registration) takes this
+        // hospital as its home, as a record created here would; one that has a home keeps it.
         PatientHospitalRegistration saved = registrationRepository.save(registration);
-        if (PatientHome.claimIfNone(patient, hospital, hadRegistration)) {
+        if (PatientHome.claimIfNone(patient, hospital)) {
             patientRepository.save(patient);
         }
 
@@ -480,6 +482,8 @@ public class PatientHospitalRegistrationServiceImpl implements PatientHospitalRe
             .orElseThrow(() -> new ResourceNotFoundException(REGISTRATION_NOT_FOUND_KEY, id));
         // QA r5 tenancy sweep: a write loads under the tenant guard.
         com.example.hms.security.tenant.TenantOwnership.requireOwnedByActingHospital(registration.getHospital(), REGISTRATION_NOT_FOUND_KEY, id);
+        // The record's home is stored before the registration goes, so removing it never moves the home.
+        organisationBoundary.lockHome(registration.getPatient());
         registrationRepository.delete(registration);
         log.info("🗑️ Deregistered Patient Registration ID '{}'", id);
     }

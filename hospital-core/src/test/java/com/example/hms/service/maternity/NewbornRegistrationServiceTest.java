@@ -122,6 +122,22 @@ class NewbornRegistrationServiceTest {
     }
 
     @Test
+    @DisplayName("a mother whose record another organisation holds: her baby is left to reception, with none of her contacts copied")
+    void aMotherOfAnotherOrganisationLeavesTheBabyToReception() {
+        var boundary = mock(com.example.hms.service.support.PatientOrganisationBoundary.class);
+        service.setOrganisationBoundary(boundary);
+        when(boundary.sameOrganisation(mother, hospital)).thenReturn(false);
+
+        DeliveryRecord delivery = delivery(true, 1, InfantSex.FEMALE);
+        assertThatThrownBy(() -> service.registerLiveBorn(delivery, UUID.randomUUID()))
+            .isInstanceOf(NewbornRegistrationService.MotherOfAnotherOrganisationException.class);
+        verify(registration, never()).registerNewborn(any(), any(), any(), any());
+
+        when(boundary.sameOrganisation(mother, hospital)).thenReturn(true);
+        assertThat(service.registerLiveBorn(delivery(true, 1, InfantSex.FEMALE), UUID.randomUUID())).hasSize(1);
+    }
+
+    @Test
     @DisplayName("policy 2026-11-20: the mother's family access on her newborn is a verified parent's, stamped by who recorded the birth")
     void theMotherIsAVerifiedParent() {
         UUID recorder = UUID.randomUUID();

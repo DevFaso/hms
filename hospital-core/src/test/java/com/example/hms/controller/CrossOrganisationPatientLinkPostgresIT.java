@@ -108,6 +108,8 @@ class CrossOrganisationPatientLinkPostgresIT extends BaseIT {
     @Autowired RoleRepository roles;
     @Autowired UserRoleHospitalAssignmentRepository assignments;
     @Autowired com.example.hms.repository.PatientAddressHistoryRepository addressHistory;
+    @Autowired org.springframework.transaction.PlatformTransactionManager transactions;
+    @Autowired com.example.hms.service.PatientHospitalRegistrationService registrationService;
 
     private Organization organisationA;
     private Organization organisationB;
@@ -407,8 +409,10 @@ class CrossOrganisationPatientLinkPostgresIT extends BaseIT {
             assertThat(link(deskB1, hospitalB1, body).getResponse().getStatus()).as(legacy.getLastName())
                 .isEqualTo(201);
             Patient stored = patients.findByIdUnscoped(legacy.getId()).orElseThrow();
-            assertThat(stored.getHospitalId()).as(legacy.getLastName()).isNull();
-            assertThat(stored.getOrganizationId()).as(legacy.getLastName()).isEqualTo(legacy.getOrganizationId());
+            // The stamp stays the home; a record known only by its earlier registration is given that hospital.
+            assertThat(stored.getHospitalId()).as(legacy.getLastName())
+                .isEqualTo(legacy == registeredOnly ? hospitalA1.getId() : null);
+            assertThat(stored.getOrganizationId()).as(legacy.getLastName()).isEqualTo(organisationA.getId());
             MvcResult atB = mvc.perform(get("/api/patients/{id}", legacy.getId()).contextPath("/api")
                     .param("hospitalId", hospitalB1.getId().toString()).with(as(deskB1, hospitalB1)))
                 .andReturn();
@@ -417,6 +421,92 @@ class CrossOrganisationPatientLinkPostgresIT extends BaseIT {
             assertThat(atB.getResponse().getStatus()).isEqualTo(200);
             assertThat(atB.getResponse().getContentAsString()).as(legacy.getLastName())
                 .doesNotContain(legacy.getPhoneNumberPrimary());
+        }
+    }
+
+    @Test
+    @DisplayName("removing the registration a home was read from does not hand the record to another organisation")
+    void removingTheFirstRegistrationKeepsTheHome() throws Exception {
+        Patient legacy = legacyPatient("R", null);
+        PatientHospitalRegistration first = registrations.save(PatientHospitalRegistration.builder().patient(legacy)
+            .hospital(hospitalA1).mrn("LR" + tag).registrationDate(LocalDate.of(2025, 6, 1)).active(true).build());
+        registrations.save(PatientHospitalRegistration.builder().patient(legacy).hospital(hospitalB1)
+            .mrn("LS" + tag).registrationDate(LocalDate.of(2026, 2, 1)).active(true).build());
+
+        MvcResult removed = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .delete("/api/registrations/{id}", first.getId()).contextPath("/api").with(as(deskA1, hospitalA1)))
+            .andReturn();
+        SecurityContextHolder.clearContext();
+        HospitalContextHolder.clear();
+        assertThat(removed.getResponse().getStatus()).as(removed.getResponse().getContentAsString()).isEqualTo(204);
+
+        Patient stored = patients.findByIdUnscoped(legacy.getId()).orElseThrow();
+        assertThat(stored.getHospitalId()).isEqualTo(hospitalA1.getId());
+        assertThat(stored.getOrganizationId()).isEqualTo(organisationA.getId());
+        MvcResult atB = mvc.perform(get("/api/patients/{id}", legacy.getId()).contextPath("/api")
+                .param("hospitalId", hospitalB1.getId().toString()).with(as(deskB1, hospitalB1)))
+            .andReturn();
+        SecurityContextHolder.clearContext();
+        HospitalContextHolder.clear();
+        assertThat(atB.getResponse().getStatus()).isEqualTo(200);
+        assertThat(atB.getResponse().getContentAsString()).doesNotContain(legacy.getPhoneNumberPrimary());
+    }
+
+    @Test
+    @DisplayName("two hospitals linking a record without a home at once: the first keeps it, the second waits")
+    void concurrentLinksGiveTheHomeOnce() throws Exception {
+        Patient homeless = legacyPatient("R", null);
+        java.util.concurrent.CountDownLatch firstLinked = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch secondLinked = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch commitFirst = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch commitSecond = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var first = pool.submit(() -> linkHeldOpen(deskA1, hospitalA1, homeless, firstLinked, commitFirst));
+            assertThat(firstLinked.await(30, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            var second = pool.submit(() -> linkHeldOpen(deskB1, hospitalB1, homeless, secondLinked, commitSecond));
+            // The second link waits on the record while the first is open; it is let through either way.
+            boolean secondRanAlongside = secondLinked.await(3, java.util.concurrent.TimeUnit.SECONDS);
+            commitFirst.countDown();
+            first.get(30, java.util.concurrent.TimeUnit.SECONDS);
+            commitSecond.countDown();
+            second.get(30, java.util.concurrent.TimeUnit.SECONDS);
+            assertThat(secondRanAlongside).as("the second link ran while the first was open").isFalse();
+        } finally {
+            commitFirst.countDown();
+            commitSecond.countDown();
+            pool.shutdownNow();
+        }
+
+        Patient stored = patients.findByIdUnscoped(homeless.getId()).orElseThrow();
+        assertThat(stored.getHospitalId()).isEqualTo(hospitalA1.getId());
+        assertThat(stored.getOrganizationId()).isEqualTo(organisationA.getId());
+        assertThat(registrations.existsByPatientIdAndHospitalId(homeless.getId(), hospitalB1.getId())).isTrue();
+    }
+
+    /** Links {@code patient} at {@code hospital} in a transaction kept open until {@code commit} opens. */
+    private Void linkHeldOpen(User desk, Hospital hospital, Patient patient,
+                              java.util.concurrent.CountDownLatch linked,
+                              java.util.concurrent.CountDownLatch commit) throws Exception {
+        Map<String, Object> body = identity(Map.of("patientId", patient.getId().toString(),
+            "lastName", patient.getLastName(), "phone", patient.getPhoneNumberPrimary()));
+        body.put("hospitalId", hospital.getId().toString());
+        var request = json.convertValue(body, com.example.hms.payload.dto.PatientHospitalRegistrationRequestDTO.class);
+        try {
+            as(desk, hospital).postProcessRequest(new org.springframework.mock.web.MockHttpServletRequest());
+            new org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult(tx -> {
+                registrationService.registerPatient(request);
+                linked.countDown();
+                try {
+                    commit.await(30, java.util.concurrent.TimeUnit.SECONDS);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            });
+            return null;
+        } finally {
+            SecurityContextHolder.clearContext();
+            HospitalContextHolder.clear();
         }
     }
 

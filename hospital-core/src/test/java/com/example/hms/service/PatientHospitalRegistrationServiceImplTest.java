@@ -621,7 +621,10 @@ class PatientHospitalRegistrationServiceImplTest {
     void deregisterPatient_byUUID_success() {
         when(registrationRepository.findById(registrationId)).thenReturn(Optional.of(registration));
         service.deregisterPatient(registrationId);
-        verify(registrationRepository).delete(registration);
+        // The record's home is stored, under its lock, before the registration it may have been read from goes.
+        var order = org.mockito.Mockito.inOrder(organisationBoundary, registrationRepository);
+        order.verify(organisationBoundary).lockHome(registration.getPatient());
+        order.verify(registrationRepository).delete(registration);
     }
 
     @Test
@@ -780,7 +783,7 @@ class PatientHospitalRegistrationServiceImplTest {
         verify(auditService, never()).logEvent(any());
     }
 
-    // ── the record's home (PatientHome): hospital, else organisation stamp, else earliest registration ───────
+    // ── the record's home (PatientHome): hospital, else organisation stamp, read from the record only ─────────
 
     private Organization organisationOfTheLinkingHospital() {
         Organization organisation = new Organization();
@@ -827,20 +830,28 @@ class PatientHospitalRegistrationServiceImplTest {
     }
 
     @Test
-    void aLinkKeepsTheHomeOfAnEarlierRegistration() {
+    void aLinkTakesTheRecordsLockFirst_andKeepsTheHomeItsEarlierRegistrationGave() {
         anotherOrganisationsPatient();
         organisationOfTheLinkingHospital();
         patient.setHospitalId(null);
         patient.setOrganizationId(null);
+        UUID earlier = UUID.randomUUID();
         when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
-        when(registrationRepository.existsByPatientId(patientId)).thenReturn(true);
+        // Under the lock, a record known only by an earlier registration is given that hospital (the boundary's).
+        org.mockito.Mockito.doAnswer(call -> {
+            patient.setHospitalId(earlier);
+            return null;
+        }).when(organisationBoundary).lockHome(patient);
         PatientHospitalRegistrationRequestDTO dto = identity().build();
         linkGoesThrough(dto);
 
         service.registerPatient(dto);
 
-        assertThat(patient.getHospitalId()).isNull();
-        assertThat(patient.getOrganizationId()).isNull();
+        var order = org.mockito.Mockito.inOrder(organisationBoundary, registrationRepository);
+        order.verify(organisationBoundary).lockHome(patient);
+        order.verify(organisationBoundary).sameOrganisation(patient, hospital);
+        order.verify(registrationRepository).save(any());
+        assertThat(patient.getHospitalId()).isEqualTo(earlier);
         verify(patientRepository, never()).save(patient);
     }
 
@@ -851,7 +862,6 @@ class PatientHospitalRegistrationServiceImplTest {
         patient.setHospitalId(null);
         patient.setOrganizationId(null);
         when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
-        when(registrationRepository.existsByPatientId(patientId)).thenReturn(false);
         PatientHospitalRegistrationRequestDTO dto = identity().build();
         linkGoesThrough(dto);
 
