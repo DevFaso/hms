@@ -108,7 +108,7 @@ describe('CostPanelComponent', () => {
     expect(from.getAttribute('min')).toBe('2026-08-28');
   });
 
-  it('#1709 review: with « Au » left empty the server reads to today, so « Du » stays bounded and an older one is refused', async () => {
+  it('#1709 review: with « Au » left empty the server reads to today, so « Du » stays bounded, an older one is refused, and the read names that today', async () => {
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
@@ -141,7 +141,8 @@ describe('CostPanelComponent', () => {
     expect(from.getAttribute('aria-invalid')).not.toBe('true');
     (el.querySelector('[data-testid="cost-reload"]') as HTMLButtonElement).click();
     expect(svc.report.calls.count()).toBe(reads + 1);
-    expect(svc.report.calls.mostRecent().args).toEqual([earliest, undefined]);
+    // The read names the « Au » the fields were checked against, so the server reads the same period.
+    expect(svc.report.calls.mostRecent().args).toEqual([earliest, localDateString()]);
   });
 
   it('D4307: one total, the one the server computed', () => {

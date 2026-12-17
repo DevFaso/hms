@@ -357,7 +357,11 @@ export class CostPanelComponent implements OnInit {
     this.error.set(false);
     this.errorReason.set(null);
     this.featureDisabled.set(false);
-    this.service.report(this.window.from || undefined, this.window.to || undefined).subscribe({
+    // #1709 review: with « Du » given and « Au » left empty, the read names the day the fields
+    // were checked against (the reader's today), not the server's own today, which may differ:
+    // a period accepted here is the period read.
+    const to = this.window.to || (this.window.from ? this.clock.today() : undefined);
+    this.service.report(this.window.from || undefined, to).subscribe({
       next: (report) => {
         // 204 (no body): the cost flag is off (D248).
         this.featureDisabled.set(report === null);
