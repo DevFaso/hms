@@ -47,7 +47,6 @@ import { ConfirmDialogComponent } from '../shared/confirm-dialog/confirm-dialog.
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { MeasurePipe } from '../shared/pipes/measure.pipe';
-import { textMatches } from '../shared/person-search';
 import { ReasonDialogComponent } from '../shared/reason-dialog/reason-dialog.component';
 
 /**
