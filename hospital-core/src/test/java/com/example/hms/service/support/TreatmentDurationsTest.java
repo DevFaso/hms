@@ -35,6 +35,8 @@ class TreatmentDurationsTest {
         "10 jours puis arrêt", "5 jours puis réévaluer", "pendant 3 jours puis pendant 7 jours",
         "for 2 weeks then for 1 week", "pendant 3 jours puis 7 jours", "pendant 5 jours, 10 jours si besoin",
         "for 2 days per week over 6 weeks", "pendant 2 jours / semaine en continu", "pendant 5 jours, répéter toutes les 4 semaines",
+        "pendant 5 jours consécutifs par mois", "for 7 consecutive days per month", "for 5 days once a month",
+        "durante 5 días seguidos por mes", "pendant 5 jours / mois",
         "pendant 5 jours tous les mois", "for 7 days every month", "pendant 3 jours chaque semaine",
         "durante 5 días cada mes", "for 5 days monthly", "pendant 5 jours, cure mensuelle",
         "pendant 5 jours toutes les 4 semaines", "for 7 days, repeat monthly", "pendant 10 jours, cure à renouveler",

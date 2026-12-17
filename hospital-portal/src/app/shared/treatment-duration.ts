@@ -142,6 +142,8 @@ const CONTINUATION =
 // An interval without a count (« tous les mois », « every month ») or in one word (« mensuel », « monthly »).
 const UNIT_INTERVAL =
   /\b(?:tous les|toutes les|chaque|every|each|cada|todos los|todas las)\s+([a-z]{1,10})\b/g;
+// A rate per period anywhere (« par mois », « per month », « /semaine »), as the server's PER_PERIOD.
+const PER_PERIOD = /(?:\b(?:par|per|por|a)\s+(?:la\s+|le\s+|el\s+|the\s+)?|\/\s*)([a-z]{1,10})\b/g;
 const INTERVAL_WORDS: Readonly<Record<string, number>> = {
   daily: 1,
   quotidien: 1,
@@ -169,6 +171,10 @@ const INTERVAL_WORDS: Readonly<Record<string, number>> = {
 function longestIntervalDays(folded: string): number {
   let longest = 0;
   for (const m of folded.matchAll(UNIT_INTERVAL)) {
+    const unit = UNIT_WORDS[m[1]];
+    if (unit) longest = Math.max(longest, UNIT_DAYS[unit] ?? 0);
+  }
+  for (const m of folded.matchAll(PER_PERIOD)) {
     const unit = UNIT_WORDS[m[1]];
     if (unit) longest = Math.max(longest, UNIT_DAYS[unit] ?? 0);
   }

@@ -157,6 +157,12 @@ public final class TreatmentDurations {
     /** An interval without a count: « tous les mois », « chaque semaine », "every month", « cada mes ». */
     private static final Pattern UNIT_INTERVAL = Pattern.compile(
         "\\b(?:tous les|toutes les|chaque|every|each|cada|todos los|todas las)\\s+([a-z]{1,10})\\b");
+    /**
+     * A rate per period anywhere in the wording, whatever stands before it: « par mois », "per month", « por mes »,
+     * "a month", « /semaine » (« pendant 5 jours consécutifs par mois »).
+     */
+    private static final Pattern PER_PERIOD = Pattern.compile(
+        "(?:\\b(?:par|per|por|a)\\s+(?:la\\s+|le\\s+|el\\s+|the\\s+)?|/\\s*)([a-z]{1,10})\\b");
     /** An interval said as one word, in days (« mensuel », "monthly", « semanal »). */
     private static final Map<String, Integer> INTERVAL_WORDS = Map.ofEntries(
         Map.entry("daily", 1), Map.entry("quotidien", 1), Map.entry("quotidienne", 1), Map.entry("diario", 1),
@@ -176,6 +182,13 @@ public final class TreatmentDurations {
         Matcher bare = UNIT_INTERVAL.matcher(folded);
         while (bare.find()) {
             Unit unit = UNIT_WORDS.get(bare.group(1));
+            if (unit != null) {
+                longest = Math.max(longest, days(new Parsed(1, unit)));
+            }
+        }
+        Matcher per = PER_PERIOD.matcher(folded);
+        while (per.find()) {
+            Unit unit = UNIT_WORDS.get(per.group(1));
             if (unit != null) {
                 longest = Math.max(longest, days(new Parsed(1, unit)));
             }
