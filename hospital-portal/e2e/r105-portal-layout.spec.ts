@@ -529,6 +529,20 @@ test.describe('QA r105: the left-edge audit (R105-01)', () => {
       offends: false,
     },
     {
+      name: 'a date and time pair sharing a line',
+      html: bar(
+        '<div style="width:100%"><div style="display:flex;gap:8px"><input style="flex:1 1 auto;min-width:0"><input style="width:80px"></div></div>',
+      ),
+      offends: false,
+    },
+    {
+      name: 'a control flush inside a padded filter card',
+      html: bar(
+        '<div style="width:100%;box-sizing:border-box;padding:16px;background:#f8fafc"><div><input style="display:block;width:100%;box-sizing:border-box"></div></div>',
+      ),
+      offends: false,
+    },
+    {
       name: 'a field running into the right padding',
       html: bar('<input style="width:calc(100% + 6px);box-sizing:border-box;margin-right:-6px">'),
       offends: true,

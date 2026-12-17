@@ -661,38 +661,59 @@ export async function auditLeftEdges(page: Page): Promise<LayoutOffender[]> {
           !c.matches(loose) &&
           !c.matches('.material-symbols-outlined, .material-icons'),
       );
-      // #1709 review: a full-width wrapper (a label, a field group) may still hold a short or
-      // indented control, so the controls inside a field are measured as well as the field. A
-      // search box keeps its icon beside its input, and a control sharing its line with a button
-      // (a date field's calendar) need not reach the right edge.
-      const nested = fields.flatMap((field) =>
-        Array.from(field.querySelectorAll(control)).filter(
-          (c) => visible(c) && !c.closest(searchy),
-        ),
-      );
-      for (const el of [...fields, ...nested]) {
-        const r = el.getBoundingClientRect();
-        const where = el.parentElement === bar ? name(el) : `… ${name(el)}`;
-        const besideButton =
-          el.parentElement !== bar &&
-          Array.from(el.parentElement?.children ?? []).some(
-            (sib) => sib !== el && visible(sib) && sib.matches(loose),
-          );
+      for (const field of fields) {
+        const r = field.getBoundingClientRect();
         if (Math.abs(r.left - left) > 2) {
           out.push({
             kind: 'left-edge',
-            selector: `${name(bar)} > ${where}`,
+            selector: `${name(bar)} > ${name(field)}`,
             detail: `filter field starts ${Math.round(r.left - left)}px from the bar's left edge`,
           });
-        } else if (!besideButton && Math.abs(right - r.right) > 2) {
+        } else if (Math.abs(right - r.right) > 2) {
           out.push({
             kind: 'left-edge',
-            selector: `${name(bar)} > ${where}`,
+            selector: `${name(bar)} > ${name(field)}`,
             detail:
               right > r.right
                 ? `filter field stops ${Math.round(right - r.right)}px short of the bar's right edge`
                 : `filter field runs ${Math.round(r.right - right)}px past the bar's right edge`,
           });
+        }
+      }
+      // #1709 review: a full-width wrapper (a label, a field group) may still hold a short or
+      // indented control, so each control inside a field is measured against the content box of
+      // the element holding it (a padded card such as /mortality's .filter-row keeps its own
+      // inset). A search box keeps its icon beside its input, and a control sharing its line with
+      // another control or a button (a date-and-time pair, a date field's calendar) is left alone.
+      for (const field of fields) {
+        for (const el of Array.from(field.querySelectorAll(control))) {
+          const parent = el.parentElement;
+          if (!parent || !visible(el) || el.closest(searchy)) continue;
+          const r = el.getBoundingClientRect();
+          const sharesLine = Array.from(parent.children).some((sib) => {
+            if (sib === el || !visible(sib) || !sib.matches(`${loose}, ${control}`)) return false;
+            const o = sib.getBoundingClientRect();
+            return o.top < r.bottom - 1 && o.bottom > r.top + 1;
+          });
+          if (sharesLine) continue;
+          const edge = contentEdges(parent);
+          const where = `${name(bar)} > … ${name(el)}`;
+          if (Math.abs(r.left - edge.left) > 2) {
+            out.push({
+              kind: 'left-edge',
+              selector: where,
+              detail: `filter control starts ${Math.round(r.left - edge.left)}px from its field's left edge`,
+            });
+          } else if (Math.abs(edge.right - r.right) > 2) {
+            out.push({
+              kind: 'left-edge',
+              selector: where,
+              detail:
+                edge.right > r.right
+                  ? `filter control stops ${Math.round(edge.right - r.right)}px short of its field's right edge`
+                  : `filter control runs ${Math.round(r.right - edge.right)}px past its field's right edge`,
+            });
+          }
         }
       }
     }
