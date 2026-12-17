@@ -63,6 +63,7 @@
                 <th>{{ 'PORTAL.MEDICAL_HISTORY.PROCEDURE' | translate }}</th>
                 <th>{{ 'PORTAL.MEDICAL_HISTORY.DATE' | translate }}</th>
                 <th>{{ 'PORTAL.MEDICAL_HISTORY.OUTCOME' | translate }}</th>
+                <th>{{ 'PORTAL.HOSPITAL_LABEL' | translate }}</th>
               </tr>
             </thead>
             <tbody>
@@ -71,6 +72,8 @@
                   <td>{{ item.procedureDisplay }}</td>
                   <td>{{ item.procedureDate | serverTime | dateTime: 'tableDate' }}</td>
                   <td>{{ item.outcome || '-' }}</td>
+                  <!-- QA R107-04: the hospital that recorded it -->
+                  <td class="pli-hospital">{{ item.hospitalName || '-' }}</td>
                 </tr>
               }
             </tbody>

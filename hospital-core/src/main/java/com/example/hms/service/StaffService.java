@@ -16,6 +16,13 @@ public interface StaffService {
 
     // Existing
     List<StaffResponseDTO> getAllStaff(Locale locale);
+
+    /**
+     * QA R107-07: the same rows, each with the row actions the current caller
+     * may take ({@link StaffResponseDTO#getAvailableActions()}). For the
+     * administrators' staff list.
+     */
+    List<StaffResponseDTO> withAvailableActions(List<StaffResponseDTO> rows);
     StaffResponseDTO getStaffById(UUID id, Locale locale);
     StaffResponseDTO createStaff(StaffRequestDTO staffRequestDTO, Locale locale);
     StaffResponseDTO updateStaff(UUID id, StaffRequestDTO staffRequestDTO, Locale locale);

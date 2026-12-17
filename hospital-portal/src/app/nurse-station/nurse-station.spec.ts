@@ -236,6 +236,15 @@ describe('NurseStationComponent — two-tier polling', () => {
     expect(component.visibleWorkboard().length).toBe(1);
   });
 
+  it('QA R104-01: finds a workboard card by its service typed without its accents or case', () => {
+    component.workboard.set([
+      { patientId: 'p1', patientName: 'Awa', departmentName: 'Pédiatrie' },
+      { patientId: 'p2', patientName: 'Adama', departmentName: 'Cardiologie' },
+    ] as any);
+    component.searchTerm.set('PEDIATRIE');
+    expect(component.visibleWorkboard().map((p) => p.patientId)).toEqual(['p1']);
+  });
+
   it('opens overdue medication rows from the summary tile without recording a dose', () => {
     fixture.detectChanges();
     fixture.nativeElement.querySelectorAll('.summary-card')[3].click();

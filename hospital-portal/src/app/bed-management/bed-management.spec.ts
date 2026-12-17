@@ -252,6 +252,15 @@ describe('BedManagementComponent', () => {
     );
   });
 
+  it('QA R104-01: finds a ward by its department typed without its accents or case', () => {
+    component.wards.set([
+      { ...ward('w1', 'MED'), departmentName: 'Pédiatrie' },
+      { ...ward('w2', 'MED'), departmentName: 'Cardiologie' },
+    ]);
+    component.wardSearch.set('PEDIATRIE');
+    expect(component.filteredWards().map((w) => w.id)).toEqual(['w1']);
+  });
+
   it('keeps active-ward capacity totals independent of search and inactive units', () => {
     component.wards.set([ward('w1', 'MED', 10), { ...ward('w2', 'OLD', 100), active: false }]);
     component.wardSearch.set('OLD');

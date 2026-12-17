@@ -22,6 +22,10 @@ public class PatientDocumentMapper {
                 // QA D1048: a document the hospital issued (a certificate) is not a
                 // patient upload; the id is read without initialising the proxy.
                 .issuedByHospital(doc.getIssuingHospital() != null)
+                // QA R107-04: the portal names the issuing hospital on each row, as
+                // visits and invoices do; the record's own hospital, never the caller's.
+                .hospitalId(doc.getIssuingHospital() != null ? doc.getIssuingHospital().getId() : null)
+                .hospitalName(doc.getIssuingHospital() != null ? doc.getIssuingHospital().getName() : null)
                 .displayName(doc.getDisplayName())
                 // Derived, never the stored file_url: historical rows carry
                 // absolute /uploads URLs from when the tree was served

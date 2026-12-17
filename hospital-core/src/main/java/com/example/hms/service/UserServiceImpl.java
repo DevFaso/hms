@@ -1872,24 +1872,37 @@ public class UserServiceImpl implements UserService {
         Set<UUID> privileged = users.isEmpty() ? Set.of() : userRepository.findPrivilegedDirectoryIds(
             users.getContent().stream().map(User::getId).toList());
         Map<UUID, String> profiles = directoryProfiles(users.getContent());
-        UserAccountAccess.AssignmentScope recoveryScope = accountAccess.assignmentScope();
         return users.map(user -> {
-            UserSummaryDTO row = directoryRow(user, scope, manageable, assignments.getOrDefault(user.getId(), List.of()));
+            List<UserRoleHospitalAssignment> held = assignments.getOrDefault(user.getId(), List.of());
+            UserSummaryDTO row = directoryRow(user, scope, manageable, held);
             if (row != null) {
                 row.setProfileType(profiles.get(user.getId()));
                 row.setImpersonationEligible(user.isActive() && !user.isDeleted() && !privileged.contains(user.getId()));
                 var options = row.getReactivationOptions();
-                if (options != null) {
-                    Set<UUID> changeable = recoveryScope == null ? Set.of() : assignments.getOrDefault(user.getId(), List.of())
-                        .stream().filter(recoveryScope::mayChange).map(UserRoleHospitalAssignment::getId)
-                        .collect(java.util.stream.Collectors.toSet());
-                    options = options.stream().filter(option -> changeable.contains(option.assignmentId())).toList();
+                if (options != null && !options.isEmpty()) {
+                    // QA R107-07: an option is a way back only when its assignment takes the
+                    // step it leads to (a super-admin's switch-on, anyone else's new code):
+                    // the assignment service decides it by the endpoints' own rules.
+                    Set<UUID> recoverable = recoverableAssignments(held);
+                    options = options.stream().filter(option -> recoverable.contains(option.assignmentId())).toList();
                     row.setReactivationOptions(options);
                     row.setReactivationAssignmentId(options.size() == 1 ? options.getFirst().assignmentId() : null);
                 }
             }
             return row;
         });
+    }
+
+    /** The rows the reactivation link may open: the caller can switch them on or send them a new code. */
+    private Set<UUID> recoverableAssignments(List<UserRoleHospitalAssignment> held) {
+        Set<UUID> recoverable = new java.util.HashSet<>();
+        assignmentService.availableActionsFor(held).forEach((id, actions) -> {
+            if (actions.contains(com.example.hms.payload.dto.AssignmentAction.REACTIVATE)
+                    || actions.contains(com.example.hms.payload.dto.AssignmentAction.REGENERATE_CODE)) {
+                recoverable.add(id);
+            }
+        });
+        return recoverable;
     }
 
     private Map<UUID, String> directoryProfiles(List<User> users) {

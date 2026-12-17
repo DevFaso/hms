@@ -24,7 +24,7 @@ class UserDirectoryAssignmentStateGuardTest {
             "retired.size() == 1", "dto.setReactivationOptions(retired)");
         String service = Files.readString(root.resolve("service/UserServiceImpl.java"));
         assertThat(service).contains("findDirectoryAssignments(ids, scope.everyone(), directoryHospitals(scope))",
-            "new DirectoryScope(false, one, scope.seesPatientContacts())", "accountAccess.assignmentScope()", "filter(recoveryScope::mayChange)", "findLiveChatRecipients(", "findPrivilegedDirectoryIds(", "findDirectoryProfiles(");
+            "new DirectoryScope(false, one, scope.seesPatientContacts())", "recoverableAssignments(held)", "AssignmentAction.REACTIVATE", "AssignmentAction.REGENERATE_CODE", "findLiveChatRecipients(", "findPrivilegedDirectoryIds(", "findDirectoryProfiles(");
         int begin = mapper.indexOf("private UserSummaryDTO accountSummary");
         int end = mapper.indexOf("private String deriveProfileType", begin);
         assertThat(mapper.substring(begin, end)).doesNotContain("toSummaryDTO(user)", "safeRolesFromUserRoles(", "deriveProfileType(");
@@ -52,7 +52,7 @@ class UserDirectoryAssignmentStateGuardTest {
         assertThat(users).contains("user-recovery-options", "option.hospitalName", "option.roleCode | roleLabel")
             .doesNotContain("isManageable(user)) {\n                    @if (reactivationHref");
         assertThat(Files.readString(portal.resolve("admin-assignments/admin-assignments.html")))
-            .contains("!row.active && !isOwnRow(row)", "assignment-reinvite", "openRegen(row)");
+            .contains("!row.active && can(row, 'REGENERATE_CODE')", "assignment-reinvite", "openRegen(row)");
     }
 
 }

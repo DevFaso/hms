@@ -11,6 +11,7 @@ import com.example.hms.model.User;
 import com.example.hms.model.UserRoleHospitalAssignment;
 import com.example.hms.payload.dto.StaffMinimalDTO;
 import com.example.hms.payload.dto.StaffRequestDTO;
+import com.example.hms.payload.dto.AssignmentAction;
 import com.example.hms.payload.dto.StaffResponseDTO;
 import com.example.hms.repository.DepartmentRepository;
 import com.example.hms.repository.HospitalRepository;
@@ -32,6 +33,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -177,6 +180,59 @@ public class StaffServiceImpl implements StaffService {
         return staffRepository.findByHospitalIdInExcludingDeletedUsers(hospitalScope).stream()
             .map(staffMapper::toStaffDTO)
             .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<StaffResponseDTO> withAvailableActions(List<StaffResponseDTO> rows) {
+        if (rows == null || rows.isEmpty()) {
+            return rows;
+        }
+        // DELETE /staff/{id}: deleteStaff's head-of-department refusal, then
+        // retireStaffAccessAtHospital's (asked through its own rule).
+        Set<UUID> retirable = assignmentService.staffAccessRetirable(rows.stream()
+            .filter(row -> row.getId() != null)
+            .map(row -> new UserRoleHospitalAssignmentService.StaffAccessRef(UUID.fromString(row.getId()),
+                uuidOrNull(row.getUserId()), uuidOrNull(row.getHospitalId()), uuidOrNull(row.getAssignmentId())))
+            .toList());
+        // The reactivation link opens the assignment's own switch-on or new code.
+        Set<UUID> assignmentIds = rows.stream().filter(row -> !row.isActive())
+            .map(row -> uuidOrNull(row.getAssignmentId())).filter(Objects::nonNull)
+            .collect(java.util.stream.Collectors.toSet());
+        Map<UUID, Set<AssignmentAction>> assignmentActions = assignmentIds.isEmpty() ? Map.of()
+            : assignmentService.availableActionsFor(assignmentRepository.findAllById(assignmentIds));
+        // deleteStaff refuses a head of ANY department (a head moved elsewhere still heads the old one).
+        Set<UUID> activeIds = rows.stream().filter(StaffResponseDTO::isActive)
+            .map(row -> uuidOrNull(row.getId())).filter(Objects::nonNull)
+            .collect(java.util.stream.Collectors.toSet());
+        Set<UUID> heads = activeIds.isEmpty() ? Set.of() : departmentRepository.findHeadOfDepartmentIdsIn(activeIds);
+        for (StaffResponseDTO row : rows) {
+            Set<AssignmentAction> actions = java.util.EnumSet.noneOf(AssignmentAction.class);
+            UUID rowId = uuidOrNull(row.getId());
+            if (row.isActive() && !Boolean.TRUE.equals(row.getHeadOfDepartment()) && rowId != null
+                    && !heads.contains(rowId) && retirable.contains(rowId)) {
+                actions.add(AssignmentAction.DEACTIVATE);
+            }
+            UUID assignmentId = uuidOrNull(row.getAssignmentId());
+            Set<AssignmentAction> onAssignment = assignmentId == null ? null : assignmentActions.get(assignmentId);
+            if (!row.isActive() && onAssignment != null && (onAssignment.contains(AssignmentAction.REACTIVATE)
+                    || onAssignment.contains(AssignmentAction.REGENERATE_CODE))) {
+                actions.add(AssignmentAction.REACTIVATE);
+            }
+            row.setAvailableActions(actions);
+        }
+        return rows;
+    }
+
+    private static UUID uuidOrNull(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            return UUID.fromString(value);
+        } catch (IllegalArgumentException notAnId) {
+            return null;
+        }
     }
 
     @Override

@@ -401,6 +401,16 @@ describe('AdmissionsComponent', () => {
       expect(component.filtered().length).toBe(26);
     });
 
+    it('QA R104-01: finds a department typed without its accents or case', () => {
+      component.admissions.set([
+        adm({ id: 'ped', departmentName: 'Pédiatrie' }),
+        adm({ id: 'card', departmentName: 'Cardiologie' }),
+      ]);
+      component.searchTerm = 'PEDIATRIE';
+      component.applyFilter();
+      expect(component.filtered().map((a) => a.id)).toEqual(['ped']);
+    });
+
     it('ignores stale scoped responses and clears data on a current reload error', () => {
       const old = new Subject<AdmissionResponse[]>();
       const current = new Subject<AdmissionResponse[]>();

@@ -187,6 +187,41 @@ describe('MyRecordsComponent', () => {
     expect(texts('.card-item-name')).toContain('vaccine-a');
   });
 
+  // QA R107-04: the vaccinations, medications and results cards name each row's hospital.
+  it('names the hospital of each medication, result and vaccination row', () => {
+    portal.getMyMedications.and.returnValue(
+      of([
+        { id: 'm1', medicationName: 'med-a', dosage: '', hospitalName: 'Test Hospital A' },
+      ] as MedicationSummary[]),
+    );
+    portal.getMyLabResults.and.returnValue(
+      of([
+        {
+          id: 'l1',
+          testName: 'lab-a',
+          collectedDate: '2026-11-01',
+          hospitalName: 'Test Hospital B',
+        },
+      ] as LabResultSummary[]),
+    );
+    portal.getMyImmunizations.and.returnValue(
+      of([
+        {
+          id: 'i1',
+          vaccineName: 'vaccine-a',
+          dateAdministered: '2026-01-02',
+          hospitalName: 'Test Hospital C',
+        } as ImmunizationSummary,
+      ]),
+    );
+    create();
+    expect(texts('.card-item .pli-hospital')).toEqual([
+      'Test Hospital A',
+      'Test Hospital B',
+      'Test Hospital C',
+    ]);
+  });
+
   it('still renders the cards when one of the reads fails', () => {
     portal.getMyMedications.and.returnValue(throwError(() => new Error('500')));
     create();
