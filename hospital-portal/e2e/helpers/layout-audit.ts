@@ -688,8 +688,11 @@ export async function auditLeftEdges(page: Page): Promise<LayoutOffender[]> {
       // input, and an element sharing its line with another control or a button, bare or wrapped
       // (a date-and-time pair, a date field's calendar), is not held to its parent's width.
       const action = `${loose}, ${control}`;
-      const sharesLine = (node: Element, parent: Element) => {
-        const r = node.getBoundingClientRect();
+      // #1713 review: the line is the control's own (`line`), not the wrapper's, all the way up:
+      // a narrow wrapper spanning two rows does not share the control's line with a button that
+      // sits beside its second row.
+      const sharesLine = (node: Element, parent: Element, line: DOMRect) => {
+        const r = line;
         // #1713 review: the line is shared with a control or button itself, measured on its own
         // box: a wrapper spanning two rows with its button on the second shares nothing with
         // the first.
@@ -713,9 +716,10 @@ export async function auditLeftEdges(page: Page): Promise<LayoutOffender[]> {
           if (!visible(el)) continue;
           const search = el.closest(searchy);
           if (search && (search === field || field.contains(search))) continue;
+          const line = el.getBoundingClientRect();
           for (let node: Element = el; node !== field && node.parentElement;) {
             const parent: Element = node.parentElement;
-            if (!reported.has(node) && !sharesLine(node, parent)) {
+            if (!reported.has(node) && !sharesLine(node, parent, line)) {
               const r = node.getBoundingClientRect();
               const edge = contentEdges(parent);
               const where = `${name(bar)} > … ${name(node)}`;

@@ -582,6 +582,13 @@ test.describe('QA r105: the left-edge audit (R105-01)', () => {
       offends: false,
     },
     {
+      name: 'a narrow two-row wrapper whose input is beside nothing',
+      html: bar(
+        '<div style="width:100%;display:grid;grid-template-columns:120px 1fr;grid-template-rows:40px 40px"><div style="grid-column:1;grid-row:1 / span 2"><input style="display:block;width:100%;box-sizing:border-box"></div><button type="button" style="grid-column:2;grid-row:2">Go</button></div>',
+      ),
+      offends: true,
+    },
+    {
       name: 'a field running into the right padding',
       html: bar('<input style="width:calc(100% + 6px);box-sizing:border-box;margin-right:-6px">'),
       offends: true,
