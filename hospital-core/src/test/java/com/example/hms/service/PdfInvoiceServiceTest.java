@@ -101,18 +101,11 @@ class PdfInvoiceServiceTest {
 
     @Test
     void tariffCategoryLabelsThePdfWithinTheInvoiceHospitalAndProtectsMailedDelivery() throws Exception {
-        var renderer = new PdfInvoiceService(com.example.hms.i18n.TestMessageSources.bundles());
-        var tariffs = mock(PriceListItemRepository.class);
-        renderer.setPriceListItems(tariffs);
         var item = new PriceListItem();
-        item.setId(UUID.randomUUID());
-        item.setHospitalId(invoice.getHospital().getId());
+        var renderer = rendererWithTariff(item);
         item.setCategory(PriceListCategory.CONSULTATION);
         var line = items.get(0);
         line.setItemDescription("Visit");
-        line.setPriceListItemId(item.getId());
-        when(tariffs.findUnscopedByHospitalIdAndIdIn(invoice.getHospital().getId(), Set.of(item.getId())))
-            .thenReturn(List.of(item));
 
         assertThat(textOf(renderer.generateInvoicePdf(invoice, items, Locale.ENGLISH))).contains("Consultation");
         assertThat(textOf(renderer.generateMailedInvoicePdf(invoice, items, List.of(), List.of(), Locale.ENGLISH)))
@@ -124,6 +117,39 @@ class PdfInvoiceServiceTest {
             .doesNotContain("Delivery");
         item.setHospitalId(UUID.randomUUID());
         assertThat(textOf(renderer.generateInvoicePdf(invoice, items, Locale.ENGLISH))).doesNotContain("Delivery");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"en,Delivery", "es,Parto"})
+    void deliveryDescriptionsStayOnThePrintedCopyOnly(String language, String description) throws Exception {
+        var item = new PriceListItem();
+        var renderer = rendererWithTariff(item);
+        item.setCategory(PriceListCategory.DELIVERY);
+        var line = items.get(0);
+        line.setItemDescription(description);
+        Locale locale = Locale.forLanguageTag(language);
+        assertThat(textOf(renderer.generateInvoicePdf(invoice, items, locale))).contains(description);
+        assertThat(textOf(renderer.generateMailedInvoicePdf(invoice, items, List.of(), List.of(), locale)))
+            .doesNotContain(description);
+
+        // A changed tariff must not override the privacy of a delivery posted on the line.
+        line.setCoverageCategory(PriceListCategory.DELIVERY);
+        item.setCategory(PriceListCategory.OTHER_SERVICE);
+        assertThat(textOf(renderer.generateInvoicePdf(invoice, items, locale))).contains(description);
+        assertThat(textOf(renderer.generateMailedInvoicePdf(invoice, items, List.of(), List.of(), locale)))
+            .doesNotContain(description);
+    }
+
+    private PdfInvoiceService rendererWithTariff(PriceListItem item) {
+        var renderer = new PdfInvoiceService(com.example.hms.i18n.TestMessageSources.bundles());
+        var tariffs = mock(PriceListItemRepository.class);
+        renderer.setPriceListItems(tariffs);
+        item.setId(UUID.randomUUID());
+        item.setHospitalId(invoice.getHospital().getId());
+        items.get(0).setPriceListItemId(item.getId());
+        when(tariffs.findUnscopedByHospitalIdAndIdIn(invoice.getHospital().getId(), Set.of(item.getId())))
+            .thenReturn(List.of(item));
+        return renderer;
     }
 
     private static String textOf(byte[] pdf) throws Exception {

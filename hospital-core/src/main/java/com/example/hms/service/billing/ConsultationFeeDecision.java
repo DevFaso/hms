@@ -317,6 +317,8 @@ public class ConsultationFeeDecision {
             return Optional.empty();
         }
         UUID hospitalId = episode.hospitalId();
+        // A live consultation outranks a pending one, which outranks an invoice-only exemption.
+        EpisodeFee fallback = null;
         for (Member member : episodeMembers(episode)) {
             Encounter other = member.visit();
             if (other.getId().equals(visit.getId())) {
@@ -325,12 +327,11 @@ public class ConsultationFeeDecision {
             if (invoiceRepository != null && carriesAConsultationFee(other.getId(), hospitalId)) {
                 return Optional.of(new EpisodeFee(other.getId(), other.getCode(), Evidence.LIVE_LINE));
             }
-            Optional<EpisodeFee> exemption = orWillBill ? defaultFeeExemption(member, hospitalId) : Optional.empty();
-            if (exemption.isPresent()) {
-                return exemption;
+            if (orWillBill && (fallback == null || fallback.evidence() != Evidence.PENDING)) {
+                fallback = defaultFeeExemption(member, hospitalId).orElse(fallback);
             }
         }
-        return Optional.empty();
+        return Optional.ofNullable(fallback);
     }
 
     private Optional<EpisodeFee> defaultFeeExemption(Member member, UUID hospitalId) {

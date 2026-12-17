@@ -816,6 +816,41 @@ class ConsultationFeeDecisionTest {
         assertThat(stayLines(stay)).as("the stay's consultation").hasSize(1);
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void consultationEvidenceWinsInEitherEmergencyVisitOrder(boolean dressingFirst) {
+        decision.setEncounterTreatmentRepository(treatments);
+        java.util.Map<UUID, List<BillingInvoice>> store = new java.util.HashMap<>();
+        Admission stay = episode();
+        Encounter visit = episodeVisit(stay, store);
+        Encounter dressing = emergencyVisitCheckedOutByHand(store);
+        store.get(dressing.getId()).set(0, invoiceWith(PriceListCategory.OTHER_SERVICE));
+        Encounter billed = emergencyVisitCheckedOutByHand(store);
+        billed.setCode("ENC-20261217-ABC123");
+        when(encounters.findByPatient_IdAndHospital_Id(patientId, hospitalId))
+            .thenReturn(dressingFirst ? List.of(dressing, billed) : List.of(billed, dressing));
+
+        assertThat(decision.defaultConsultationDue(visit)).isFalse();
+
+        Encounter pending = emergencyVisitCheckedOutByHand(store);
+        pending.setCode("ENC-20261217-ABC456");
+        store.get(pending.getId()).clear();
+        recordConsultation(pending);
+        when(encounters.findByPatient_IdAndHospital_Id(patientId, hospitalId))
+            .thenReturn(List.of(pending, dressing, billed))
+            .thenReturn(dressingFirst ? List.of(dressing, pending) : List.of(pending, dressing));
+        assertThat(decision.defaultConsultationDue(visit)).isFalse();
+        assertThat(decision.defaultConsultationDue(visit)).isFalse();
+
+        var rows = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
+        verify(audit, times(3)).logEvent(rows.capture());
+        assertThat(rows.getAllValues()).extracting(AuditEventRequestDTO::getEventType)
+            .containsOnly(com.example.hms.enums.AuditEventType.CONSULTATION_FEE_NOT_REPEATED);
+        String live = "Consultation fee not repeated: already billed on visit " + billed.getCode();
+        assertThat(rows.getAllValues()).extracting(AuditEventRequestDTO::getEventDescription)
+            .containsExactly(live, live, "Consultation fee not repeated: billing pending on visit " + pending.getCode());
+    }
+
     @Test
     void emergencyDressingSuppressesTheDefaultWithoutClaimingAConsultationWasBilled() {
         decision.setEncounterTreatmentRepository(treatments);

@@ -271,7 +271,7 @@ public class PdfInvoiceService {
             var category = BillingLineCategory.of(it, categories::get);
             w.down(16);
             w.row(BODY,
-                mailed ? mailedDesignation(t, it) : designation(t, it),
+                mailed ? mailedDesignation(t, it, category) : designation(t, it),
                 mailed ? mailedCategoryLabel(t, it, category) : lineCategoryLabel(t, it, category),
                 it.getQuantity() != null ? String.valueOf(it.getQuantity()) : "",
                 money(it.getUnitPrice(), t.locale()),
@@ -452,11 +452,15 @@ public class PdfInvoiceService {
     static String mailedCategoryLabel(PdfLabels t, InvoiceItem it, PriceListCategory category) {
         // A delivery is withheld by its category, whatever the words of the label in the reader's language
         // (« Delivery », « Parto » name no stem of the word list).
-        if (category == PriceListCategory.DELIVERY || it.getCoverageCategory() == PriceListCategory.DELIVERY) {
+        if (isDelivery(it, category)) {
             return categoryLabel(t, it.getItemCategory());
         }
         String label = lineCategoryLabel(t, it, category);
         return revealing(label) ? categoryLabel(t, it.getItemCategory()) : label;
+    }
+
+    private static boolean isDelivery(InvoiceItem item, PriceListCategory resolved) {
+        return resolved == PriceListCategory.DELIVERY || item.getCoverageCategory() == PriceListCategory.DELIVERY;
     }
 
     /** K4: a policy number on the mailed copy, its last four characters only (« ****1234 »). */
@@ -958,12 +962,12 @@ public class PdfInvoiceService {
     }
 
     /**
-     * K4: the line as the mailed copy prints it. A test or a medicine is named by its category only; any other
-     * line keeps its words unless they reveal a protected category.
+     * K4: mailed tests, medicines and deliveries show only the generic category.
+     * Other lines keep their wording unless it reveals a protected category.
      */
-    static String mailedDesignation(PdfLabels t, InvoiceItem it) {
+    static String mailedDesignation(PdfLabels t, InvoiceItem it, PriceListCategory resolved) {
         ItemCategory category = it.getItemCategory();
-        if (category == ItemCategory.LAB_TEST || category == ItemCategory.MEDICATION) {
+        if (isDelivery(it, resolved) || category == ItemCategory.LAB_TEST || category == ItemCategory.MEDICATION) {
             return categoryLabel(t, category);
         }
         String d = designation(t, it);
