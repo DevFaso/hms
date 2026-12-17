@@ -65,5 +65,12 @@ public class UserRoleHospitalAssignmentResponseDTO {
     private String profileCompletionUrl;
     private String assignerConfirmationUrl;
     private List<String> profileChecklist;
+
+    /**
+     * QA R107-07: the row actions the caller may take, decided by the rules
+     * the endpoints refuse with. Absent on a response built for no caller
+     * (a public view, an internal call); the portal then offers no action.
+     */
+    private java.util.Set<AssignmentAction> availableActions;
 }
 

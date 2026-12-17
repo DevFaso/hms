@@ -86,6 +86,7 @@
                   <th>{{ 'PORTAL.APPOINTMENTS.TIME' | translate }}</th>
                   <th>{{ 'PORTAL.APPOINTMENTS.PROVIDER' | translate }}</th>
                   <th>{{ 'PORTAL.APPOINTMENTS.DEPARTMENT' | translate }}</th>
+                  <th>{{ 'PORTAL.HOSPITAL_LABEL' | translate }}</th>
                   <th>{{ 'PORTAL.APPOINTMENTS.STATUS' | translate }}</th>
                 </tr>
               </thead>
@@ -96,6 +97,8 @@
                     <td>{{ a.startTime | clockTime }}</td>
                     <td>{{ a.providerName || '—' }}</td>
                     <td>{{ a.department || '—' }}</td>
+                    <!-- QA R107-04: every row names the hospital it came from -->
+                    <td class="pli-hospital">{{ a.location || '—' }}</td>
                     <td>
                       <span class="portal-status-chip" [attr.data-status]="a.status">{{
                         a.status | enumLabel: 'appointmentStatus'
@@ -124,6 +127,7 @@
                   <th>{{ 'PORTAL.FAMILY.VIEWER.MEDICATION' | translate }}</th>
                   <th>{{ 'PORTAL.FAMILY.VIEWER.DOSAGE' | translate }}</th>
                   <th>{{ 'PORTAL.FAMILY.VIEWER.FREQUENCY' | translate }}</th>
+                  <th>{{ 'PORTAL.HOSPITAL_LABEL' | translate }}</th>
                   <th>{{ 'PORTAL.FAMILY.VIEWER.STATUS' | translate }}</th>
                 </tr>
               </thead>
@@ -144,6 +148,7 @@
                         }}</small>
                       }
                     </td>
+                    <td class="pli-hospital">{{ m.hospitalName || '—' }}</td>
                     <td>
                       <span class="portal-status-chip" [attr.data-status]="m.status">{{
                         m.status | enumLabel: 'status'
@@ -192,6 +197,7 @@
                   <th>{{ 'PORTAL.FAMILY.VIEWER.RESULT' | translate }}</th>
                   <th>{{ 'PORTAL.FAMILY.VIEWER.REFERENCE' | translate }}</th>
                   <th>{{ 'PORTAL.FAMILY.VIEWER.COLLECTED' | translate }}</th>
+                  <th>{{ 'PORTAL.HOSPITAL_LABEL' | translate }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -216,6 +222,7 @@
                     </td>
                     <td>{{ l.referenceRange | labRange }}</td>
                     <td>{{ l.collectedDate | serverTime | dateTime: 'date' }}</td>
+                    <td class="pli-hospital">{{ l.hospitalName || '—' }}</td>
                   </tr>
                 }
               </tbody>
@@ -276,7 +283,7 @@
                     <td>{{ inv.invoiceNumber }}</td>
                     <td>{{ inv.date | serverTime | dateTime: 'date' }}</td>
                     <!-- QA D1413: every invoice names the hospital that issued it -->
-                    <td>{{ inv.facility || '—' }}</td>
+                    <td class="pli-hospital">{{ inv.facility || '—' }}</td>
                     <td>{{ inv.amount | cfa }}</td>
                     <td>{{ inv.balance | cfa }}</td>
                     <td>
@@ -340,6 +347,9 @@
                       @if (m | patientRegimen; as regimen) {
                         — {{ regimen }}
                       }
+                      @if (m.hospitalName) {
+                        · <span class="pli-hospital">{{ m.hospitalName }}</span>
+                      }
                     </li>
                   }
                 </ul>
@@ -359,6 +369,9 @@
                       } @else {
                         {{ l.result | labValue }} {{ l.unit }}
                         <app-lab-correction-badge [corrected]="l.corrected" audience="patient" />
+                      }
+                      @if (l.hospitalName) {
+                        · <span class="pli-hospital">{{ l.hospitalName }}</span>
                       }
                     </li>
                   }

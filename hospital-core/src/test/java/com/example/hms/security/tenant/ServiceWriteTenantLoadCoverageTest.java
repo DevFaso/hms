@@ -191,6 +191,9 @@ class ServiceWriteTenantLoadCoverageTest {
             + "account a restore puts back, by its own user id; read for the date of birth only, nothing returned"),
         entry("UserRoleHospitalAssignmentServiceImpl.requireOwnAccountAge#findByIdUnscoped", "QA D4269: the patient "
             + "rows linked to the invitation's holder, by its user id; read for the date of birth only, nothing returned"),
+        entry("UserRoleHospitalAssignmentServiceImpl.ownAccountActivatable#findByIdUnscoped", "QA R107-07: "
+            + "requireOwnAccountAge asked without a refusal, for the row's availableActions; the same patient rows "
+            + "linked to the invitation's holder, by its user id; read for the date of birth only, nothing returned"),
         entry("PatientPortalServiceImpl.verifyProxyAccess#findByIdUnscoped", "QA D1212 (round 23): the grantor's"
             + " record, read only after the caller's active, unexpired, in-scope proxy grant FROM that grantor is verified;"
             + " the grant is patient-owned, not a hospital's, so the proxy's tenancy is not the bound"),

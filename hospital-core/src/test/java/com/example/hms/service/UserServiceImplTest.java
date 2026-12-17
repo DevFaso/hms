@@ -2746,7 +2746,6 @@ class UserServiceImplTest {
             grant.setId(UUID.randomUUID()); grant.setUser(account); grant.setHospital(localHospital);
             grant.setRole(localRole); grant.setActive(false);
             when(accountAccess.requireDirectoryAccess()).thenReturn(new UserAccountAccess.DirectoryScope(false, Set.of(hospital), false));
-            when(accountAccess.assignmentScope()).thenReturn(new UserAccountAccess.AssignmentScope(false, Set.of(hospital)));
             when(accountAccess.manageableAmong(any())).thenReturn(Set.of());
             when(userRepository.findStaffDirectoryPaged(anyBoolean(), any(), anyBoolean(), anyBoolean(), any()))
                 .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(account)));
@@ -2754,10 +2753,45 @@ class UserServiceImplTest {
             when(userMapper.toSummaryDTO(eq(account), org.mockito.ArgumentMatchers.anyCollection())).thenReturn(com.example.hms.payload.dto.UserSummaryDTO.builder()
                 .id(account.getId()).reactivationOptions(List.of(new com.example.hms.payload.dto.UserSummaryDTO.ReactivationOption(
                     grant.getId(), "Synthetic hospital", "ROLE_NURSE"))).build());
+            // QA R107-07: the assignment service says the caller can re-invite this row.
+            when(assignmentService.availableActionsFor(org.mockito.ArgumentMatchers.anyCollection()))
+                .thenReturn(java.util.Map.of(grant.getId(),
+                    java.util.Set.of(com.example.hms.payload.dto.AssignmentAction.REGENERATE_CODE)));
             var row = userService.getAllUsers(0, 10, false, false).getContent().getFirst();
             assertThat(row.getManageable()).isFalse();
             assertThat(row.getReactivationAssignmentId()).isEqualTo(grant.getId());
             assertThat(row.getEmail()).isNull();
+        }
+
+        @Test
+        @DisplayName("QA R107-07: no reactivation link to an assignment the caller can neither switch on nor re-invite")
+        void reactivationOffersOnlyWhatTheAssignmentEndpointsTake() {
+            UUID hospital = UUID.randomUUID();
+            User account = new User();
+            account.setId(UUID.randomUUID());
+            account.setActive(true);
+            var localHospital = new Hospital(); localHospital.setId(hospital);
+            var localRole = new Role(); localRole.setCode("ROLE_NURSE");
+            var grant = new UserRoleHospitalAssignment();
+            grant.setId(UUID.randomUUID()); grant.setUser(account); grant.setHospital(localHospital);
+            grant.setRole(localRole); grant.setActive(false);
+            when(accountAccess.requireDirectoryAccess()).thenReturn(new UserAccountAccess.DirectoryScope(false, Set.of(hospital), false));
+            when(accountAccess.manageableAmong(any())).thenReturn(Set.of());
+            when(userRepository.findStaffDirectoryPaged(anyBoolean(), any(), anyBoolean(), anyBoolean(), any()))
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(account)));
+            when(assignmentRepository.findDirectoryAssignments(any(), anyBoolean(), any())).thenReturn(List.of(grant));
+            when(userMapper.toSummaryDTO(eq(account), org.mockito.ArgumentMatchers.anyCollection())).thenReturn(com.example.hms.payload.dto.UserSummaryDTO.builder()
+                .id(account.getId()).reactivationOptions(List.of(new com.example.hms.payload.dto.UserSummaryDTO.ReactivationOption(
+                    grant.getId(), "Synthetic hospital", "ROLE_NURSE"))).build());
+            // Readable, but neither REACTIVATE nor REGENERATE_CODE (e.g. a holder the caller could not have named).
+            when(assignmentService.availableActionsFor(org.mockito.ArgumentMatchers.anyCollection()))
+                .thenReturn(java.util.Map.of(grant.getId(),
+                    java.util.Set.of(com.example.hms.payload.dto.AssignmentAction.DEACTIVATE)));
+
+            var row = userService.getAllUsers(0, 10, false, false).getContent().getFirst();
+
+            assertThat(row.getReactivationAssignmentId()).isNull();
+            assertThat(row.getReactivationOptions()).isEmpty();
         }
 
         @Test

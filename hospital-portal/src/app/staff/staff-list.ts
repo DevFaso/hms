@@ -32,6 +32,7 @@ import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { RoleLabelPipe } from '../shared/pipes/role-label.pipe';
 import { localDateString } from '../shared/date-utils';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
+import { serverAllows } from '../shared/server-actions';
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { CardSortChange, CardSortComponent } from '../shared/card-sort/card-sort.component';
 
@@ -586,6 +587,9 @@ export class StaffListComponent implements OnInit {
     const me = this.auth.getUserProfile()?.id ?? this.auth.getUserId();
     return !!me && member.userId === me;
   }
+
+  /** QA R107-07: whether the server takes this row action from the caller (`availableActions`). */
+  readonly can = serverAllows;
 
   reactivationHref(member: StaffResponse): string | null {
     return assignmentReactivationHref(member.assignmentId);

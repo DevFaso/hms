@@ -156,6 +156,8 @@ export interface LabResultSummary {
   orderedBy: string;
   category: string;
   resultedAt: string;
+  /** QA R107-04: the hospital the record came from (the record's own, never the reader's). */
+  hospitalName?: string | null;
 }
 
 /** Raw shape returned by backend PatientLabResultResponseDTO */
@@ -179,6 +181,8 @@ interface LabResultApiResponse {
   category: string;
   /** QA D1016: a released correction of a result the patient may already have read. */
   corrected?: boolean;
+  /** E9 provenance: the hospital that resulted the row. */
+  hospitalName?: string | null;
 }
 
 export interface MedicationSummary {
@@ -223,6 +227,8 @@ export interface MedicationSummary {
   readyForCollectionAt?: string;
   /** G15: the pharmacy where it is waiting. */
   readyForCollectionPharmacyName?: string;
+  /** QA R107-04: the hospital the record came from (the record's own, never the reader's). */
+  hospitalName?: string | null;
 }
 
 export type RefillRequestStatus =
@@ -373,6 +379,8 @@ export interface ImmunizationSummary {
   manufacturer: string;
   doseNumber: number | null;
   totalDosesInSeries: number | null;
+  /** QA R107-04: the hospital the record came from (the record's own, never the reader's). */
+  hospitalName?: string | null;
 }
 
 /** Raw shape returned by backend ImmunizationResponseDTO */
@@ -389,6 +397,8 @@ interface ImmunizationApiResponse {
   lotNumber: string;
   site: string;
   route: string;
+  /** The hospital that administered the dose. */
+  hospitalName?: string | null;
 }
 
 export interface PortalAppointment {
@@ -515,6 +525,7 @@ function mapLabResult(l: LabResultApiResponse): LabResultSummary {
     orderedBy: l.orderedBy ?? '',
     category: l.category ?? '',
     resultedAt: l.resultedAt ?? '',
+    hospitalName: l.hospitalName ?? null,
   };
 }
 
@@ -536,6 +547,7 @@ function mapHealthSummary(d: HealthSummaryRaw | null | undefined): HealthSummary
       manufacturer: im.manufacturer ?? '',
       doseNumber: im.doseNumber ?? null,
       totalDosesInSeries: im.totalDosesInSeries ?? null,
+      hospitalName: im.hospitalName ?? null,
     })),
     allergies: d?.allergies ?? [],
     activeDiagnoses: mergeDiagnoses(d?.activeDiagnoses, d?.chronicConditions),
@@ -1283,6 +1295,8 @@ export interface PatientDocumentResponse {
   collectionDate: string | null;
   notes: string | null;
   createdAt: string;
+  /** QA R107-04: the issuing hospital of a document a hospital issued; null for the patient's own upload. */
+  hospitalName?: string | null;
 }
 
 export interface PortalNotification {
@@ -1777,6 +1791,7 @@ export class PatientPortalService {
           manufacturer: im.manufacturer ?? '',
           doseNumber: im.doseNumber ?? null,
           totalDosesInSeries: im.totalDosesInSeries ?? null,
+          hospitalName: im.hospitalName ?? null,
         })),
       ),
       catchError(() => of([])),

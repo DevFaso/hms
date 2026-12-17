@@ -53,6 +53,14 @@ public class StaffResponseDTO {
     private LocalDate endDate;
     private boolean active;
     private Boolean headOfDepartment;
+    /**
+     * QA R107-07: the staff page's row actions the caller may take, by the
+     * rules the endpoints refuse with: {@code DEACTIVATE} for {@code DELETE
+     * /staff/{id}}, {@code REACTIVATE} when the record's assignment takes the
+     * step the reactivation link leads to (a super-admin's switch-on, anyone
+     * else's new code). Set on the administrators' staff list only.
+     */
+    private java.util.Set<AssignmentAction> availableActions;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

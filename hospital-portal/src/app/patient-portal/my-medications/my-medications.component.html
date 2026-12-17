@@ -77,6 +77,13 @@
                 }}<span class="pli-meta"
                   >{{ 'PORTAL.MEDICATIONS.PRESCRIBED_BY' | translate }}
                   {{ med.prescribedBy || ('PORTAL.MEDICATIONS.PROVIDER' | translate) }} ·
+                  <!-- QA R107-04: the hospital that prescribed it, as on the visits list -->
+                  @if (med.hospitalName) {
+                    <span class="pli-hospital" [attr.data-testid]="'med-hospital-' + med.id">{{
+                      med.hospitalName
+                    }}</span>
+                    ·
+                  }
                   {{ 'PORTAL.MEDICATIONS.STARTED' | translate }}
                   {{ med.startDate | serverTime | dateTime: 'date' }} ·
                   {{ 'PORTAL.MEDICATIONS.RECORDED_END' | translate
@@ -125,6 +132,12 @@
                       med.prescribedBy || ('PORTAL.MEDICATIONS.PROVIDER' | translate)
                     }}</span>
                   </div>
+                  @if (med.hospitalName) {
+                    <div class="detail-item">
+                      <span class="dl">{{ 'PORTAL.HOSPITAL_LABEL' | translate }}</span>
+                      <span class="dv">{{ med.hospitalName }}</span>
+                    </div>
+                  }
                   <div class="detail-item">
                     <span class="dl">{{ 'PORTAL.MEDICATIONS.START_DATE' | translate }}</span>
                     <span class="dv"
@@ -327,6 +340,13 @@
                 }}<span class="pli-meta">
                   {{ 'PORTAL.MEDICATIONS.PRESCRIBED_BY' | translate }}
                   {{ rx.prescribedBy || ('PORTAL.MEDICATIONS.PROVIDER' | translate) }}
+                  <!-- QA R107-04: the hospital that prescribed it -->
+                  @if (rx.hospitalName) {
+                    ·
+                    <span class="pli-hospital" [attr.data-testid]="'rx-hospital-' + rx.id">{{
+                      rx.hospitalName
+                    }}</span>
+                  }
                 </span>
                 @if (rx.status === 'PRINTED_FOR_PATIENT') {
                   <!-- QA D966: the copy the pharmacy printed, to take to a pharmacy -->
@@ -367,6 +387,12 @@
                       rx.prescribedBy || ('PORTAL.MEDICATIONS.PROVIDER' | translate)
                     }}</span>
                   </div>
+                  @if (rx.hospitalName) {
+                    <div class="detail-item">
+                      <span class="dl">{{ 'PORTAL.HOSPITAL_LABEL' | translate }}</span>
+                      <span class="dv">{{ rx.hospitalName }}</span>
+                    </div>
+                  }
                   <div class="detail-item">
                     <span class="dl">{{ 'PORTAL.MEDICATIONS.PRESCRIBED_DATE' | translate }}</span>
                     <span class="dv">{{ rx.prescribedDate | serverTime | dateTime: 'date' }}</span>

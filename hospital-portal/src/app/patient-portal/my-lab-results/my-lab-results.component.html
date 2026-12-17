@@ -74,6 +74,13 @@
               {{ ' '
               }}<span class="pli-meta"
                 >{{ lab.collectedDate | serverTime | dateTime: 'date' }}
+                <!-- QA R107-04: the hospital that resulted it, as on the visits list -->
+                @if (lab.hospitalName) {
+                  ·
+                  <span class="pli-hospital" [attr.data-testid]="'lab-hospital-' + lab.id">{{
+                    lab.hospitalName
+                  }}</span>
+                }
                 @if (
                   !lab.isUngraded &&
                   !lab.isPending &&
@@ -120,6 +127,12 @@
                   <div class="detail-item">
                     <span class="dl">{{ 'PORTAL.LAB_RESULTS.REFERENCE_RANGE' | translate }}</span>
                     <span class="dv">{{ displayResult(lab.referenceRange) }}</span>
+                  </div>
+                }
+                @if (lab.hospitalName) {
+                  <div class="detail-item">
+                    <span class="dl">{{ 'PORTAL.HOSPITAL_LABEL' | translate }}</span>
+                    <span class="dv">{{ lab.hospitalName }}</span>
                   </div>
                 }
                 <div class="detail-item">

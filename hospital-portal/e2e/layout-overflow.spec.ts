@@ -4679,6 +4679,22 @@ test.describe('QA r104: list pages at a phone width and on a desktop', () => {
         if (screen.seeded) {
           await expect(page.getByText(screen.seeded, { exact: false }).first()).toBeVisible();
         }
+        // Review of #1699: the inbox is measured only while it is on screen (a phone picks it in the
+        // section select; a desktop shows it as a tab), so a page that lost it cannot pass empty.
+        if (screen.path === '/nurse-station') {
+          const inboxOption = page.locator('.section-picker select option[value="inbox"]');
+          await expect(inboxOption).toHaveCount(1);
+          const inboxLabel = (await inboxOption.textContent())?.trim() ?? '';
+          expect(inboxLabel).not.toBe('');
+          if (width === 390) {
+            await expect(page.locator('.section-picker select')).toBeVisible();
+            await expect(page.locator('.section-tabs')).toBeHidden();
+          } else {
+            await expect(
+              page.locator('.section-tabs .tab-btn').filter({ hasText: inboxLabel }),
+            ).toBeVisible();
+          }
+        }
         await page.evaluate(() => document.fonts.ready.then(() => undefined));
         if (process.env['R104_SHOTS']) {
           await page.screenshot({ path: info.outputPath(`${width}.png`), fullPage: true });
@@ -4701,7 +4717,9 @@ test.describe('QA r104: list pages at a phone width and on a desktop', () => {
             expect(g.label[1]).toBeLessThanOrEqual(g.field[1] + 1);
           }
         }
-        // QA r104: at a phone width every tab is in sight, none behind its strip's edge.
+        // QA r104: at a phone width every tab is in sight, none behind its strip's edge. A desktop
+        // strip may still scroll with its fade cue (QA D4085), so the rule is the phone's alone.
+        if (width !== 390) return;
         const cutTabs = await page.evaluate(() =>
           [...document.querySelectorAll<HTMLElement>('[role="tablist"]')]
             .filter((list) => list.offsetParent !== null)
