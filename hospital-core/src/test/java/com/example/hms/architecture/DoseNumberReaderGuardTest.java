@@ -45,7 +45,6 @@ class DoseNumberReaderGuardTest {
             "displays both ends of a range as written, adding the separately stored unit to a bare range"),
         Map.entry("service/DischargeSummaryServiceImpl.java", "copies the text; its parsing is about something else"),
         Map.entry("service/EncounterServiceImpl.java", "copies the text; its parsing is about something else"),
-        Map.entry("service/impl/MedicationHistoryServiceImpl.java", "copies the text; it parses the duration"),
         Map.entry("service/PatientServiceImpl.java", "copies the text; its parsing is about something else"),
         Map.entry("service/PatientSnapshotServiceImpl.java", "copies the text; its parsing is about something else"),
         Map.entry("service/PrescriptionServiceImpl.java", "hands the text to CdsRuleEngine; its parsing is about something else"),
