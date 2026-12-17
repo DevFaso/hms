@@ -151,6 +151,8 @@ export class PatientFormComponent implements OnInit {
   onNationalUniqueIdUpdated(change: NationalUniqueIdChange): void {
     this.nationalUniqueIdChange = change;
     delete this.serverFieldErrors['nationalUniqueId'];
+    // A record held by another organisation is proposed on the national ID too.
+    this.matchCheckSubject.next(this.currentMatchQuery());
   }
   hospitals: HospitalResponse[] = [];
   /** true when the logged-in user already has a hospital in their JWT / context */
@@ -317,7 +319,8 @@ export class PatientFormComponent implements OnInit {
             a.phone === b.phone &&
             a.firstName === b.firstName &&
             a.lastName === b.lastName &&
-            a.dateOfBirth === b.dateOfBirth,
+            a.dateOfBirth === b.dateOfBirth &&
+            a.nationalUniqueId === b.nationalUniqueId,
         ),
         switchMap((q) => {
           // A new identifier pair re-arms the card: a dismissal only ever
@@ -387,6 +390,7 @@ export class PatientFormComponent implements OnInit {
       firstName: (this.form.firstName ?? '').trim(),
       lastName: (this.form.lastName ?? '').trim(),
       dateOfBirth: this.form.dateOfBirth ?? '',
+      nationalUniqueId: (this.nationalUniqueIdChange.nationalUniqueId ?? '').trim(),
     };
   }
 
@@ -409,6 +413,9 @@ export class PatientFormComponent implements OnInit {
       params.firstName = q.firstName;
       params.lastName = q.lastName;
       params.dateOfBirth = q.dateOfBirth;
+      if (q.nationalUniqueId) {
+        params.nationalUniqueId = q.nationalUniqueId;
+      }
     }
     return params;
   }
@@ -834,6 +841,7 @@ interface MatchQuery {
   firstName: string;
   lastName: string;
   dateOfBirth: string;
+  nationalUniqueId: string;
 }
 
 /** QA D1072: the fields the browser-side check requires, in reading order. */

@@ -483,6 +483,11 @@ export interface RegistrationMatchQuery {
   lastName?: string;
   /** yyyy-MM-dd */
   dateOfBirth?: string;
+  /**
+   * With the names and date of birth: a record held by another organisation is
+   * proposed only when they and the phone or national ID typed all match it.
+   */
+  nationalUniqueId?: string;
 }
 
 export interface AllergyListResult {
@@ -715,6 +720,7 @@ export class PatientService {
       firstName: params.firstName,
       lastName: params.lastName,
       dateOfBirth: params.dateOfBirth,
+      nationalUniqueId: params.nationalUniqueId,
     });
     return this.http.post<RegistrationMatch[]>('/patients/registration-match', body, {
       params: httpParams,

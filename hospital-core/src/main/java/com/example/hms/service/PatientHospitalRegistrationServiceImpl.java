@@ -19,9 +19,8 @@ import com.example.hms.payload.dto.RegistrationDeskRow;
 import com.example.hms.repository.HospitalRepository;
 import com.example.hms.repository.PatientHospitalRegistrationRepository;
 import com.example.hms.repository.PatientRepository;
-import com.example.hms.security.PatientNationalUniqueId;
 import com.example.hms.security.context.HospitalContextHolder;
-import com.example.hms.utility.PatientMatchKeys;
+import com.example.hms.service.support.CrossOrganisationIdentity;
 import com.example.hms.utility.PhoneNumbers;
 import com.example.hms.utility.RoleValidator;
 import lombok.RequiredArgsConstructor;
@@ -208,50 +207,15 @@ public class PatientHospitalRegistrationServiceImpl implements PatientHospitalRe
         return true;
     }
 
-    /**
-     * What of the typed identity matches the stored record, by name: empty unless the first and last name and the
-     * date of birth match and every strong identifier the desk typed matches too (at least one was typed).
-     */
+    /** What of the typed identity matches the stored record, by name; the rule is {@link CrossOrganisationIdentity}. */
     private List<String> matchedIdentifiers(Patient patient, PatientHospitalRegistrationRequestDTO dto,
                                             Hospital hospital) {
-        if (patient.getDateOfBirth() == null || !patient.getDateOfBirth().equals(dto.getDateOfBirth())
-            || !PatientMatchKeys.sameIdentity(patient, dto.getFirstName(), dto.getLastName(), dto.getDateOfBirth())) {
-            return List.of();
-        }
-        List<String> matched = new java.util.ArrayList<>();
-        if (!isBlank(dto.getPhone())) {
-            String callingCode = PhoneNumbers.callingCodeForCountry(hospital.getCountry());
-            if (!PatientMatchKeys.samePhone(patient.getPhoneNumberPrimary(), dto.getPhone(), callingCode)
-                && !PatientMatchKeys.samePhone(patient.getPhoneNumberSecondary(), dto.getPhone(), callingCode)) {
-                return List.of();
-            }
-            matched.add("PHONE");
-        }
-        if (!isBlank(dto.getNationalUniqueId())) {
-            if (!sameNationalUniqueId(dto.getNationalUniqueId(), patient.getNationalUniqueId())) {
-                return List.of();
-            }
-            matched.add("NATIONAL_UNIQUE_ID");
-        }
-        if (!isBlank(dto.getRecordNumber())) {
-            String typed = dto.getRecordNumber().trim();
-            boolean held = registrationRepository.findByPatientId(patient.getId()).stream()
+        return CrossOrganisationIdentity.matchedOn(patient, dto.getFirstName(), dto.getLastName(),
+            dto.getDateOfBirth(), dto.getPhone(), dto.getNationalUniqueId(), dto.getRecordNumber(),
+            PhoneNumbers.callingCodeForCountry(hospital.getCountry()),
+            () -> registrationRepository.findByPatientId(patient.getId()).stream()
                 .map(PatientHospitalRegistration::getMrn)
-                .anyMatch(stored -> stored != null && stored.trim().equalsIgnoreCase(typed));
-            if (!held) {
-                return List.of();
-            }
-            matched.add("RECORD_NUMBER");
-        }
-        return List.copyOf(matched);
-    }
-
-    private static boolean sameNationalUniqueId(String typed, String stored) {
-        try {
-            return PatientNationalUniqueId.matches(PatientNationalUniqueId.normalize(typed), stored);
-        } catch (FieldBusinessException notAnIu) {
-            return false;
-        }
+                .toList());
     }
 
     /** The one answer for a patient this step does not link: as for a patient that does not exist. */

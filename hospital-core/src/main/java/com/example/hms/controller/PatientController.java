@@ -522,9 +522,9 @@ public class PatientController {
         authUtils.requireAuth(auth);
         UUID resolvedHospitalId = authUtils.resolveHospitalScope(auth, hospitalId, false);
         RegistrationMatchRequestDTO terms = body != null ? body
-            : new RegistrationMatchRequestDTO(null, null, null, null, null);
+            : new RegistrationMatchRequestDTO(null, null, null, null, null, null);
         return ResponseEntity.ok(patientService.findRegistrationMatches(terms.email(), terms.phone(),
-            terms.firstName(), terms.lastName(), terms.dateOfBirth(), resolvedHospitalId));
+            terms.firstName(), terms.lastName(), terms.dateOfBirth(), terms.nationalUniqueId(), resolvedHospitalId));
     }
 
     @WriteAudited(skip = true, reason = "a read under POST; the service records the access itself")

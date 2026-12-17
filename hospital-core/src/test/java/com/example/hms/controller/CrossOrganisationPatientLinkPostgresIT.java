@@ -304,7 +304,62 @@ class CrossOrganisationPatientLinkPostgresIT extends BaseIT {
         return result.getResponse().getStatus();
     }
 
+    // ── the registration form's match ────────────────────────────────────────
+
+    @Test
+    @DisplayName("the registration form's match: another organisation's record only on its full identity, else no match")
+    void registrationMatchAcrossOrganisations() throws Exception {
+        String noMatch = match(deskB1, hospitalB1, Map.of("phone", "70 00 44 44"));
+        assertThat(noMatch).isEqualTo("[]");
+
+        // A contact alone, or an identity still being typed: the answer for a number nobody holds.
+        assertThat(match(deskB1, hospitalB1, Map.of("phone", "70 00 98 76"))).isEqualTo(noMatch);
+        assertThat(match(deskB1, hospitalB1, Map.of("email", patient.getEmail()))).isEqualTo(noMatch);
+        assertThat(match(deskB1, hospitalB1, Map.of("phone", "70 00 98 76", "firstName", "AWA")))
+            .isEqualTo(noMatch);
+        // A complete identity that is not the record's: the same answer, counted against the desk.
+        assertThat(match(deskB1, hospitalB1, matchIdentity(Map.of("lastName", "Other" + tag)))).isEqualTo(noMatch);
+        assertThat(match(deskB1, hospitalB1, matchIdentity(Map.of("dateOfBirth", "1991-03-05")))).isEqualTo(noMatch);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM support.audit_event_logs WHERE user_id = ?"
+            + " AND event_description = 'Patient link refused at the desk'", Integer.class, deskB1.getId()))
+            .isEqualTo(2);
+
+        // The full identity: the record is proposed, masked.
+        String found = match(deskB1, hospitalB1, matchIdentity(Map.of()));
+        assertThat(found).contains(patient.getId().toString(), "\"sameIdentity\":true")
+            .doesNotContain(PHONE, patient.getEmail());
+
+        // A patient who closed sharing is not proposed to another organisation.
+        optOuts.save(PatientRecordSharingOptOut.builder().patient(patient).optedOutAt(LocalDateTime.now())
+            .recordedByUserId(patientAccount.getId()).build());
+        assertThat(match(deskB1, hospitalB1, matchIdentity(Map.of()))).isEqualTo(noMatch);
+
+        // Inside the organisation the phone alone finds the record, as before.
+        assertThat(match(deskA2, hospitalA2, Map.of("phone", "70 00 98 76"))).contains(patient.getId().toString());
+    }
+
     // ── helpers ──────────────────────────────────────────────────────────────
+
+    private Map<String, Object> matchIdentity(Map<String, Object> overrides) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("phone", "70 00 98 76");
+        body.put("firstName", "AWA");
+        body.put("lastName", "test" + tag);
+        body.put("dateOfBirth", "1991-03-04");
+        body.putAll(overrides);
+        return body;
+    }
+
+    private String match(User desk, Hospital hospital, Map<String, ?> body) throws Exception {
+        MvcResult result = mvc.perform(post("/api/patients/registration-match").contextPath("/api")
+                .param("hospitalId", hospital.getId().toString()).with(as(desk, hospital))
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body)))
+            .andReturn();
+        SecurityContextHolder.clearContext();
+        HospitalContextHolder.clear();
+        assertThat(result.getResponse().getStatus()).as(result.getResponse().getContentAsString()).isEqualTo(200);
+        return result.getResponse().getContentAsString();
+    }
 
     private Map<String, Object> identity(Map<String, Object> overrides) {
         Map<String, Object> body = new LinkedHashMap<>();

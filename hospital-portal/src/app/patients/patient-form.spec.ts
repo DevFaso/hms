@@ -122,6 +122,30 @@ describe('PatientFormComponent', () => {
     }, 700);
   });
 
+  it('sends the national ID with the identity, so a record of another organisation can be proposed', (done) => {
+    patientSpy.registrationMatch.and.returnValue(of([]));
+    component.ngOnInit();
+    Object.assign(component.form, {
+      firstName: 'Awa',
+      lastName: 'Ouedraogo',
+      dateOfBirth: '1992-05-04',
+      phoneNumberPrimary: '+22670707070',
+    });
+    component.onNationalUniqueIdUpdated({ nationalUniqueId: 'B1234567' });
+    setTimeout(() => {
+      expect(patientSpy.registrationMatch).toHaveBeenCalledWith({
+        email: undefined,
+        phone: '+22670707070',
+        hospitalId: 'h1',
+        firstName: 'Awa',
+        lastName: 'Ouedraogo',
+        dateOfBirth: '1992-05-04',
+        nationalUniqueId: 'B1234567',
+      });
+      done();
+    }, 700);
+  });
+
   it('does not query registration-match for a too-short phone and no email', (done) => {
     component.ngOnInit();
     component.registrationMatches = [mockMatch()];

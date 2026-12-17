@@ -242,6 +242,22 @@ public class PatientServiceImpl implements PatientService {
     public void setOrganisationBoundary(com.example.hms.service.support.PatientOrganisationBoundary organisationBoundary) {
         this.organisationBoundary = organisationBoundary;
     }
+
+    /** The desk's refusal budget, shared with the link step. Optional for the hand-built services of the unit tests. */
+    private com.example.hms.service.support.DeskAccountLookupThrottle lookupThrottle;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setLookupThrottle(com.example.hms.service.support.DeskAccountLookupThrottle lookupThrottle) {
+        this.lookupThrottle = lookupThrottle;
+    }
+
+    /** Who closed cross-hospital sharing. Optional for the hand-built services of the unit tests. */
+    private com.example.hms.repository.PatientRecordSharingOptOutRepository sharingOptOuts;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setSharingOptOuts(com.example.hms.repository.PatientRecordSharingOptOutRepository sharingOptOuts) {
+        this.sharingOptOuts = sharingOptOuts;
+    }
     private final org.springframework.beans.factory.ObjectProvider<PatientNationalUniqueIdService> nationalUniqueIds;
 
     private PatientNationalUniqueIdService.Change prepareNationalUniqueId(Patient patient, String input,
@@ -1365,7 +1381,7 @@ public class PatientServiceImpl implements PatientService {
     @Override
     @Transactional(readOnly = true)
     public List<RegistrationMatchDTO> findRegistrationMatches(String email, String phone, UUID hospitalId) {
-        return registrationMatches(email, phone, null, null, null, hospitalId);
+        return registrationMatches(email, phone, null, null, null, null, hospitalId);
     }
 
     @Override
@@ -1373,13 +1389,21 @@ public class PatientServiceImpl implements PatientService {
     public List<RegistrationMatchDTO> findRegistrationMatches(String email, String phone, String firstName,
                                                               String lastName, java.time.LocalDate dateOfBirth,
                                                               UUID hospitalId) {
-        return registrationMatches(email, phone, firstName, lastName, dateOfBirth, hospitalId);
+        return registrationMatches(email, phone, firstName, lastName, dateOfBirth, null, hospitalId);
     }
 
-    /** Both registration-match entry points, inside the caller's read-only transaction. */
+    @Override
+    @Transactional(readOnly = true)
+    public List<RegistrationMatchDTO> findRegistrationMatches(String email, String phone, String firstName,
+                                                              String lastName, java.time.LocalDate dateOfBirth,
+                                                              String nationalUniqueId, UUID hospitalId) {
+        return registrationMatches(email, phone, firstName, lastName, dateOfBirth, nationalUniqueId, hospitalId);
+    }
+
+    /** Every registration-match entry point, inside the caller's read-only transaction. */
     private List<RegistrationMatchDTO> registrationMatches(String email, String phone, String firstName,
                                                            String lastName, java.time.LocalDate dateOfBirth,
-                                                           UUID hospitalId) {
+                                                           String nationalUniqueId, UUID hospitalId) {
         final String normEmail = email != null ? email.trim().toLowerCase(Locale.ROOT) : null;
         final String normPhone = phone != null ? phone.trim() : null;
 
@@ -1401,7 +1425,8 @@ public class PatientServiceImpl implements PatientService {
         boolean identityGiven = PatientMatchKeys.foldName(firstName) != null
             && PatientMatchKeys.foldName(lastName) != null && dateOfBirth != null;
         if (!identityGiven) {
-            return List.copyOf(matches.values());
+            return otherOrganisationsOnlyOnTheirIdentity(matches, matched, firstName, lastName, dateOfBirth,
+                normPhone, nationalUniqueId, hospitalId);
         }
         // QA D1061: a phone or e-mail match says whether it is the same person.
         matched.forEach((id, p) -> matches.get(id).setSameIdentity(
@@ -1420,7 +1445,58 @@ public class PatientServiceImpl implements PatientService {
                     return match;
                 }));
         }
-        return List.copyOf(matches.values());
+        return otherOrganisationsOnlyOnTheirIdentity(matches, matched, firstName, lastName, dateOfBirth,
+            normPhone, nationalUniqueId, hospitalId);
+    }
+
+    /**
+     * A record whose home is another organisation than the registering hospital's is proposed only on the identity
+     * a link would need ({@link com.example.hms.service.support.CrossOrganisationIdentity}: the names and date of
+     * birth, and a phone or national ID, every one typed matching it) and while the patient shares their record
+     * across hospitals. Otherwise it is left out, so the answer is the one for no match at all. A complete identity
+     * that matches none of them counts against the desk's refusal budget, and a desk past that budget is proposed
+     * none of them.
+     */
+    private List<RegistrationMatchDTO> otherOrganisationsOnlyOnTheirIdentity(
+            Map<UUID, RegistrationMatchDTO> matches, Map<UUID, Patient> matched, String firstName, String lastName,
+            java.time.LocalDate dateOfBirth, String phone, String nationalUniqueId, UUID hospitalId) {
+        if (organisationBoundary == null || hospitalId == null || matches.isEmpty()) {
+            return List.copyOf(matches.values());
+        }
+        Set<UUID> foreign = organisationBoundary.foreignAmong(matches.keySet(), hospitalId);
+        if (foreign.isEmpty()) {
+            return List.copyOf(matches.values());
+        }
+        boolean identityComplete = PatientMatchKeys.foldName(firstName) != null
+            && PatientMatchKeys.foldName(lastName) != null && dateOfBirth != null
+            && ((phone != null && !phone.isBlank()) || (nationalUniqueId != null && !nationalUniqueId.isBlank()));
+        UUID deskUserId = currentPrincipalUserId();
+        boolean blocked = lookupThrottle != null && lookupThrottle.blocked(deskUserId);
+        String callingCode = callingCodeAt(hospitalId);
+        boolean refused = false;
+        List<RegistrationMatchDTO> kept = new ArrayList<>();
+        for (Map.Entry<UUID, RegistrationMatchDTO> entry : matches.entrySet()) {
+            if (!foreign.contains(entry.getKey())) {
+                kept.add(entry.getValue());
+                continue;
+            }
+            Patient patient = matched.get(entry.getKey());
+            boolean shown = identityComplete && !blocked && patient != null
+                && !com.example.hms.service.support.CrossOrganisationIdentity.matchedOn(patient, firstName, lastName,
+                    dateOfBirth, phone, nationalUniqueId, null, callingCode, null).isEmpty()
+                && (sharingOptOuts == null || !sharingOptOuts.existsByPatient_IdAndRevokedAtIsNull(patient.getId()));
+            if (shown) {
+                entry.getValue().setSameIdentity(true);
+                kept.add(entry.getValue());
+            } else {
+                refused = true;
+            }
+        }
+        // Only a complete identity is a question about a person; a form still being filled in reveals nothing.
+        if (refused && identityComplete && !blocked && lookupThrottle != null) {
+            lookupThrottle.recordLinkRefusal(deskUserId, hospitalId);
+        }
+        return List.copyOf(kept);
     }
 
     /**

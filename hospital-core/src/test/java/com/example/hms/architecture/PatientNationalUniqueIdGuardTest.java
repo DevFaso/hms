@@ -21,7 +21,9 @@ class PatientNationalUniqueIdGuardTest {
         "service/PatientNationalUniqueIdService.java", "service/empi/PatientNationalUniqueIdAliases.java",
         "service/impl/PatientPortalServiceImpl.java", "service/PatientServiceImpl.java",
         "controller/PatientNationalUniqueIdController.java",
-        // a desk link across organisations compares the typed identifier with the stored one (never logged)
+        // the cross-organisation identity rule compares the typed identifier with the stored one (never logged)
+        "service/support/CrossOrganisationIdentity.java",
+        // hands the national ID the desk typed for a link to that rule
         "service/PatientHospitalRegistrationServiceImpl.java");
 
     @Test

@@ -2288,6 +2288,76 @@ class PatientServiceImplTest {
         });
     }
 
+    /** The registering hospital is in another organisation than the record's home. */
+    private com.example.hms.service.support.DeskAccountLookupThrottle actingOutsideTheRecordsOrganisation(
+            com.example.hms.repository.PatientRecordSharingOptOutRepository optOuts) {
+        var boundary = org.mockito.Mockito.mock(com.example.hms.service.support.PatientOrganisationBoundary.class);
+        var throttle = org.mockito.Mockito.mock(com.example.hms.service.support.DeskAccountLookupThrottle.class);
+        patientService.setOrganisationBoundary(boundary);
+        patientService.setLookupThrottle(throttle);
+        patientService.setSharingOptOuts(optOuts);
+        lenient().when(boundary.foreignAmong(any(), eq(hospitalId))).thenReturn(java.util.Set.of(patientId));
+        patient.setPhoneNumberPrimary("+22670707070");
+        when(patientRepository.findAllByPhoneSubscriber(eq("%70707070"), any())).thenReturn(List.of(patient));
+        return throttle;
+    }
+
+    @Test
+    void anotherOrganisationsRecord_isNotProposedOnAContactAlone_andAFormBeingFilledIsNotCounted() {
+        var throttle = actingOutsideTheRecordsOrganisation(
+            org.mockito.Mockito.mock(com.example.hms.repository.PatientRecordSharingOptOutRepository.class));
+
+        assertThat(patientService.findRegistrationMatches(null, "+22670707070", hospitalId)).isEmpty();
+        assertThat(patientService.findRegistrationMatches(null, "+22670707070", "Jane", null, null, hospitalId))
+            .isEmpty();
+        verify(throttle, never()).recordLinkRefusal(any(), any());
+    }
+
+    @Test
+    void anotherOrganisationsRecord_isProposedOnItsFullIdentity_andAMismatchIsCountedAsNoMatch() {
+        var throttle = actingOutsideTheRecordsOrganisation(
+            org.mockito.Mockito.mock(com.example.hms.repository.PatientRecordSharingOptOutRepository.class));
+
+        assertThat(patientService.findRegistrationMatches(null, "+22670707070", "Jane", "Smith",
+            LocalDate.of(1990, 1, 1), hospitalId)).isEmpty();
+        assertThat(patientService.findRegistrationMatches(null, "+22670707070", "Jane", "Doe",
+            LocalDate.of(1991, 1, 1), hospitalId)).isEmpty();
+        verify(throttle, org.mockito.Mockito.times(2)).recordLinkRefusal(any(), eq(hospitalId));
+
+        assertThat(patientService.findRegistrationMatches(null, "+22670707070", "JANE", "doe",
+            LocalDate.of(1990, 1, 1), hospitalId)).singleElement().satisfies(m -> {
+                assertThat(m.getPatientId()).isEqualTo(patientId);
+                assertThat(m.getSameIdentity()).isTrue();
+            });
+        verify(throttle, org.mockito.Mockito.times(2)).recordLinkRefusal(any(), any());
+    }
+
+    @Test
+    void anotherOrganisationsRecord_isNotProposedWhenItsSharingIsClosed_orTheDeskIsOverItsBudget() {
+        var optOuts = org.mockito.Mockito.mock(com.example.hms.repository.PatientRecordSharingOptOutRepository.class);
+        var throttle = actingOutsideTheRecordsOrganisation(optOuts);
+        when(optOuts.existsByPatient_IdAndRevokedAtIsNull(patientId)).thenReturn(true);
+        assertThat(patientService.findRegistrationMatches(null, "+22670707070", "Jane", "Doe",
+            LocalDate.of(1990, 1, 1), hospitalId)).isEmpty();
+
+        when(throttle.blocked(any())).thenReturn(true);
+        assertThat(patientService.findRegistrationMatches(null, "+22670707070", "Jane", "Doe",
+            LocalDate.of(1990, 1, 1), hospitalId)).isEmpty();
+        verify(throttle, org.mockito.Mockito.times(1)).recordLinkRefusal(any(), any());
+    }
+
+    @Test
+    void aRecordOfTheSameOrganisation_isProposedOnAContactAsBefore() {
+        var boundary = org.mockito.Mockito.mock(com.example.hms.service.support.PatientOrganisationBoundary.class);
+        patientService.setOrganisationBoundary(boundary);
+        when(boundary.foreignAmong(any(), eq(hospitalId))).thenReturn(java.util.Set.of());
+        patient.setPhoneNumberPrimary("+22670707070");
+        when(patientRepository.findAllByPhoneSubscriber(eq("%70707070"), any())).thenReturn(List.of(patient));
+
+        assertThat(patientService.findRegistrationMatches(null, "+22670707070", hospitalId))
+            .singleElement().satisfies(m -> assertThat(m.getPatientId()).isEqualTo(patientId));
+    }
+
     @Test
     void qaD1064_noIdentityMatchOutsideAnOrganisation() {
         when(hospitalRepository.findById(hospitalId)).thenReturn(Optional.of(hospital));
