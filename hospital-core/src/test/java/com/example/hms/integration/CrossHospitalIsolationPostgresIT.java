@@ -122,7 +122,7 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
 
     /** The kinds of row A owns here. */
     enum Kind {
-        PATIENT, REGISTRATION, ENCOUNTER, INVOICE, LAB_ORDER, LAB_TEST_DEFINITION, PRESCRIPTION, PHARMACY,
+        PATIENT, REGISTRATION, ENCOUNTER, INVOICE, PAYMENT, LAB_ORDER, LAB_TEST_DEFINITION, PRESCRIPTION, PHARMACY,
         CATALOG_ITEM, INVENTORY_ITEM, STOCK_LOT, DEPARTMENT, STAFF, USER, ASSIGNMENT, HOSPITAL, ORGANISATION
     }
 
@@ -160,6 +160,8 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
             "/patients/{id}/chart-updates", "/patients/{id}/diagnoses");
         endpoints(Kind.REGISTRATION, "/registrations/{id}");
         endpoints(Kind.ENCOUNTER, "/encounters/{id}");
+        endpoints(Kind.PAYMENT, "/billing-invoices/{invoiceId}/payments/{paymentId}/receipt",
+            "/me/patient/billing/invoices/{invoiceId}/payments/{paymentId}/receipt");
         endpoints(Kind.INVOICE, "/billing-invoices/{id}", "/billing-invoices/{id}/email-recipients",
             "/billing-invoices/{id}/pdf");
         endpoints(Kind.LAB_ORDER, "/lab-orders/{id}", "/lab-orders/{id}/specimens",
@@ -198,6 +200,38 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
 
     /** Endpoints with an id in the path that this guard does not drive, each with its reason. */
     static final Map<String, String> EXEMPT = new TreeMap<>();
+    /**
+     * "path {variable}": an id variable of a classified endpoint that names no row A owns here, with the reason.
+     * Every other id variable must resolve, so a route whose second id is a random miss cannot hide a regression
+     * behind the miss.
+     */
+    static final Map<String, String> PARTIAL = new TreeMap<>();
+
+    static {
+        String notHere = "NOT PROVEN HERE: A holds no %s in this test, so this id is an unknown one beside A's %s; "
+            + "the route is still driven with A's %s, but a miss on this id could answer first";
+        partial("/billing-invoices/{invoiceId}/refunds/{refundId}/receipt {refundId}", notHere, "refund", "invoice", "invoice");
+        partial("/me/patient/proxy-access/{patientId}/imaging/images/{imageId}/content {imageId}", notHere,
+            "imaging image", "patient", "patient");
+        partial("/patients/{patientId}/chart-updates/{updateId} {updateId}", notHere, "chart update", "patient", "patient");
+        partial("/patients/{patientId}/documents/{documentId} {documentId}", notHere, "document", "patient", "patient");
+        partial("/patients/{patientId}/documents/{documentId}/download {documentId}", notHere, "document", "patient",
+            "patient");
+        partial("/patients/{patientId}/labor/episodes/{episodeId}/delivery {episodeId}", notHere, "labour episode",
+            "patient", "patient");
+        partial("/patients/{patientId}/labor/episodes/{episodeId}/entries {episodeId}", notHere, "labour episode",
+            "patient", "patient");
+        partial("/platform/organizations/{organizationId}/services/{serviceId} {serviceId}", notHere,
+            "platform service", "organisation", "organisation");
+        partial("/platform/organizations/{organizationId}/services/{serviceId}/hospital-links {serviceId}", notHere,
+            "platform service", "organisation", "organisation");
+    }
+
+    private static void partial(String key, String format, Object... args) {
+        if (PARTIAL.put(key, String.format(format, args)) != null) {
+            throw new IllegalStateException("listed twice: " + key);
+        }
+    }
 
     static {
         exempt(NO_FIXTURE + " (admission, order set)", "/admissions/{admissionId}",
@@ -429,6 +463,7 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
     @Autowired private DepartmentRepository departments;
     @Autowired private EncounterRepository encounters;
     @Autowired private BillingInvoiceRepository invoices;
+    @Autowired private com.example.hms.repository.PaymentTransactionRepository payments;
     @Autowired private LabTestDefinitionRepository labTests;
     @Autowired private LabOrderRepository labOrders;
     @Autowired private PrescriptionRepository prescriptions;
@@ -464,6 +499,12 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
                 .hospital(hospitalA).encounter(encounter).invoiceNumber("XHINV-" + tag)
                 .invoiceDate(LocalDate.now()).dueDate(LocalDate.now().plusDays(30))
                 .totalAmount(new BigDecimal("2500")).amountPaid(BigDecimal.ZERO).status(InvoiceStatus.SENT).build());
+            // A confirmed payment on A's invoice, so the receipt routes carry two ids that are both A's.
+            com.example.hms.model.PaymentTransaction payment = payments.saveAndFlush(
+                com.example.hms.model.PaymentTransaction.builder().invoice(invoice).hospitalId(hospitalA.getId())
+                    .amount(new BigDecimal("500")).paymentDate(LocalDate.now())
+                    .paymentMethod(com.example.hms.enums.PaymentMethod.CASH)
+                    .status(com.example.hms.enums.PaymentStatus.CONFIRMED).build());
             LabTestDefinition test = labTests.save(LabTestDefinition.builder().testCode("XHT" + tag)
                 .name("Cross glucose " + tag).unit("mmol/L").hospital(hospitalA).build());
             LabOrder labOrder = labOrders.saveAndFlush(LabOrder.builder().patient(patient).orderingStaff(staffRow)
@@ -489,6 +530,7 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
                 .findByPatientIdAndHospitalId(patient.getId(), hospitalA.getId()).orElseThrow().getId());
             ownedByA.put(Kind.ENCOUNTER, encounter.getId());
             ownedByA.put(Kind.INVOICE, invoice.getId());
+            ownedByA.put(Kind.PAYMENT, payment.getId());
             ownedByA.put(Kind.LAB_ORDER, labOrder.getId());
             ownedByA.put(Kind.LAB_TEST_DEFINITION, test.getId());
             ownedByA.put(Kind.PRESCRIPTION, prescription.getId());
@@ -533,6 +575,8 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
         reads.put("/patients/" + ownedByA.get(Kind.PATIENT), atA.get(StaffRole.DOCTOR));
         reads.put("/encounters/" + ownedByA.get(Kind.ENCOUNTER), atA.get(StaffRole.DOCTOR));
         reads.put("/billing-invoices/" + ownedByA.get(Kind.INVOICE), atA.get(StaffRole.BILLING));
+        reads.put("/billing-invoices/" + ownedByA.get(Kind.INVOICE) + "/payments/" + ownedByA.get(Kind.PAYMENT)
+            + "/receipt", atA.get(StaffRole.BILLING));
         reads.put("/lab-orders/" + ownedByA.get(Kind.LAB_ORDER), atA.get(StaffRole.LAB));
         reads.put("/prescriptions/" + ownedByA.get(Kind.PRESCRIPTION), atA.get(StaffRole.DOCTOR));
         reads.put("/pharmacy/inventory/items/" + ownedByA.get(Kind.INVENTORY_ITEM), atA.get(StaffRole.PHARMACIST));
@@ -549,6 +593,7 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
         List<Endpoint> endpoints = endpoints();
         Set<String> served = new TreeSet<>();
         List<String> unclassified = new ArrayList<>();
+        List<String> partial = new ArrayList<>();
         for (Endpoint endpoint : endpoints) {
             served.add(endpoint.path());
             if (endpoint.idVariables().isEmpty() || EXEMPT.containsKey(endpoint.path())) {
@@ -557,8 +602,27 @@ class CrossHospitalIsolationPostgresIT extends CrossHospitalPostgresSupport {
             if (endpoint.pathKinds().isEmpty()) {
                 unclassified.add("GET " + endpoint.path() + " (" + endpoint.handlerName() + ", id variables "
                     + endpoint.idVariables() + ")");
+                continue;
+            }
+            for (String variable : endpoint.idVariables()) {
+                if (!endpoint.pathKinds().containsKey(variable)
+                        && !PARTIAL.containsKey(endpoint.path() + " {" + variable + "}")) {
+                    partial.add("GET " + endpoint.path() + " {" + variable + "} (" + endpoint.handlerName() + ")");
+                }
             }
         }
+        assertThat(partial)
+            .as("an id variable of a classified endpoint that resolves to no row A owns: the request would carry a "
+                + "random miss there, which can hide the hospital check on the other id. Seed A's row of that "
+                + "kind, or add it to PARTIAL with the reason")
+            .isEmpty();
+        assertThat(new TreeSet<>(PARTIAL.keySet())).as("PARTIAL entries that are no longer served or now resolve")
+            .allSatisfy(key -> assertThat(endpoints).anySatisfy(endpoint -> {
+                String variable = key.substring(key.lastIndexOf(" {") + 2, key.length() - 1);
+                assertThat(key).startsWith(endpoint.path() + " {");
+                assertThat(endpoint.idVariables()).contains(variable);
+                assertThat(endpoint.pathKinds()).doesNotContainKey(variable);
+            }));
         assertThat(unclassified)
             .as("a GET endpoint with an id in its path whose id this table cannot resolve: add it to BY_ENDPOINT "
                 + "(the kind of A-owned row its id names) or to EXEMPT with the reason")
