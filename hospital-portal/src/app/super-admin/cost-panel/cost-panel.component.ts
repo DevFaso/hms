@@ -3,6 +3,7 @@ import { FormControlStyleDirective } from '../../shared/forms/form-control-style
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   OnInit,
   computed,
   inject,
@@ -24,6 +25,8 @@ import { currentLocale } from '../../shared/i18n/app-locale';
 
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 import { earliestPeriodStart, latestPeriodEnd } from '../../shared/forms/date-rules';
+import { refuseInvalidDates } from '../../shared/forms/date-submit-guard';
+import { LocalDayService } from '../../shared/local-day.service';
 interface WindowState {
   from: string;
   to: string;
@@ -72,6 +75,7 @@ const COST_MAX_WINDOW_DAYS = 92;
         <div class="form-row form-group">
           <label for="cost-from">{{ 'COST_PANEL.FROM' | translate }}</label>
           <input
+            data-range-bound
             appFormControl
             id="cost-from"
             name="from"
@@ -272,7 +276,9 @@ export class CostPanelComponent implements OnInit {
    * (`ChargebackReportController.MAX_WINDOW_DAYS`); a longer window is refused on the field.
    */
   protected earliestFrom(): string | null {
-    return earliestPeriodStart(this.window.to, COST_MAX_WINDOW_DAYS);
+    // #1709 review: an empty « Au » is read by the server as today (ChargebackReportController),
+    // so the bound on « Du » follows today then, rather than going away.
+    return earliestPeriodStart(this.window.to || this.clock.today(), COST_MAX_WINDOW_DAYS);
   }
   protected latestTo(): string | null {
     return latestPeriodEnd(this.window.from, COST_MAX_WINDOW_DAYS);
@@ -280,6 +286,8 @@ export class CostPanelComponent implements OnInit {
 
   private readonly service = inject(ChargebackService);
   private readonly translate = inject(TranslateService);
+  private readonly clock = inject(LocalDayService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   ngOnInit(): void {
     this.fetch();
@@ -287,6 +295,9 @@ export class CostPanelComponent implements OnInit {
 
   protected reload(event: Event): void {
     event.preventDefault();
+    // #1709 review: a day the fields refuse (a period longer than the server reads) is refused
+    // here, on the field, and the report on screen stays; nothing is read.
+    if (refuseInvalidDates(this.host.nativeElement)) return;
     this.fetch();
   }
 
