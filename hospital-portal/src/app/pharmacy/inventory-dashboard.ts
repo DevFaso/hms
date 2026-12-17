@@ -283,8 +283,18 @@ export class InventoryDashboardComponent implements OnInit {
     this.stockFailed.set(false);
     this.stockLoading.set(true);
     const pharmacyId = this.selectedPharmacyId;
-    allRows<InventoryItemResponse>((page, size) =>
-      this.svc.listInventoryByPharmacy(pharmacyId, page, size).pipe(map((result) => result.data)),
+    // Each request reads page zero of the remaining IDs. Keep allRows' own page limit
+    // independent of the server's shrinking total and repeated page number.
+    let afterId: string | undefined;
+    allRows<InventoryItemResponse>((_, size) =>
+      this.svc.listInventoryByPharmacy(pharmacyId, 0, size, afterId).pipe(
+        map(({ data }) => {
+          const nextId = data.content.at(-1)?.id;
+          if (afterId && nextId === afterId) throw new Error('Inventory cursor did not advance');
+          afterId = nextId;
+          return { content: data.content, last: data.totalPages <= 1 };
+        }),
+      ),
     ).subscribe({
       next: (items) => {
         if (scope !== this.scopeVersion || version !== this.stockVersion) return;

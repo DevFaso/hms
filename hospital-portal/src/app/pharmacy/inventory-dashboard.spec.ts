@@ -159,6 +159,42 @@ describe('InventoryDashboardComponent price column (QA D835)', () => {
     expect(fixture.componentInstance.canSetFreeOfCharge()).toBeFalse();
   });
 
+  it('finds the only unpriced item even when a previous row is deactivated between pages', () => {
+    const { fixture, svc } = render(25);
+    const c = fixture.componentInstance;
+    const sample = c.inventoryItems()[0];
+    const active = Array.from({ length: 201 }, (_, index) => ({
+      ...sample,
+      id: String(index + 1).padStart(3, '0'),
+      unitPrice: index === 200 ? null : 25,
+    }));
+    svc.listInventoryByPharmacy.and.callFake((_, page = 0, size = 200, afterId) => {
+      const remaining = active.filter((item) => !afterId || item.id > afterId);
+      const content = remaining.slice(page * size, (page + 1) * size);
+      if (!afterId) active.shift();
+      return of({
+        data: { content, number: page, totalPages: Math.ceil(remaining.length / size) },
+      }) as never;
+    });
+
+    c.loadStockLevels();
+    expect(svc.listInventoryByPharmacy).toHaveBeenCalledWith('ph-1', 0, 200, '200');
+    expect(c.unpricedCount()).toBe(1);
+    c.toggleUnpriced();
+    expect(c.visibleStock().map((row) => row.id)).toEqual(['201']);
+  });
+
+  it('shows a load failure instead of a partial inventory if the server ignores the cursor', () => {
+    const { fixture, svc } = render(25);
+    const c = fixture.componentInstance;
+    svc.listInventoryByPharmacy.and.returnValue(
+      of({ data: { content: c.inventoryItems(), number: 0, totalPages: 2 } }) as never,
+    );
+    c.loadStockLevels();
+    expect(c.stockFailed()).toBeTrue();
+    expect(c.stockLoading()).toBeFalse();
+  });
+
   it('counts all unpriced rows across pages and excludes documented free supply', () => {
     const { fixture, svc } = render(25, (roles) => roles.includes('ROLE_ACCOUNTANT'), false);
     expect(svc.listPricingStores).toHaveBeenCalled();
@@ -184,7 +220,7 @@ describe('InventoryDashboardComponent price column (QA D835)', () => {
             { ...row, id: 'zero', unitPrice: 0 },
             { ...row, id: 'unset', unitPrice: null },
           ],
-          totalPages: 2,
+          totalPages: 1,
         },
       }) as never,
     );
