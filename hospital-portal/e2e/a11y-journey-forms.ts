@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { test, expect } from './fixtures/test-fixtures';
 import { signInAs, TEST_ID } from './helpers/role-session';
 import { installLocalIconFonts } from './helpers/local-icon-fonts';
+import { testWidths } from './helpers/suite-widths';
 
 test.describe('main journey form states', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
@@ -34,7 +35,7 @@ test.describe('main journey form states', () => {
     await expect(summary).toContainText('Service');
     await dialog.locator('#department').selectOption(TEST_ID);
     await expect(summary).not.toContainText('Service');
-    for (const width of [390, 768, 1024, 1440]) {
+    for (const width of testWidths([390, 768, 1024, 1440])) {
       await page.setViewportSize({ width, height: 900 });
       const result = await new AxeBuilder({ page })
         .include('[role="dialog"]')
@@ -146,7 +147,7 @@ test.describe('main journey form states', () => {
       const dialog = page.getByRole('dialog');
       await expect(dialog).toBeVisible();
       await expect(dialog.locator('input, select, textarea').first()).toBeVisible();
-      for (const width of [390, 768, 1024, 1440]) {
+      for (const width of testWidths([390, 768, 1024, 1440])) {
         await page.setViewportSize({ width, height: 900 });
         const result = await new AxeBuilder({ page })
           .include('[role="dialog"]')

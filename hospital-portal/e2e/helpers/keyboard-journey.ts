@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { blockingAxeViolations } from './axe-blocking';
+import { testWidths } from './suite-widths';
 
 // The only way these journeys move focus is a real keyboard action. Querying
 // focus is observational: no locator.focus/click/fill/selectOption shortcuts.
@@ -24,7 +25,7 @@ export async function announcedRefusal(page: Page, field: Locator): Promise<void
 }
 
 export async function accessibleAtWidths(page: Page, scope: string): Promise<void> {
-  for (const width of [390, 1440]) {
+  for (const width of testWidths([390, 1440])) {
     await page.setViewportSize({ width, height: 1000 });
     const scan = await new AxeBuilder({ page })
       .include(scope)

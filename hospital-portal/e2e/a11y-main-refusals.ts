@@ -6,11 +6,12 @@ import { MAIN_FORM_JOURNEYS } from './helpers/main-form-journeys';
 import { announcedRefusal, tabTo } from './helpers/keyboard-journey';
 import { accessibleAtWidths } from './helpers/keyboard-journey';
 import fr from '../src/assets/i18n/fr.json';
+import { suiteWidths } from './helpers/suite-widths';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
 for (const journey of MAIN_FORM_JOURNEYS) {
-  for (const width of [390, 1440]) {
+  for (const width of suiteWidths([390, 1440])) {
     test(`main form refusal, focus trap and Escape: ${journey.route} at ${width}px`, async ({
       page,
       baseURL,
