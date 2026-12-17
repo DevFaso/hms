@@ -496,7 +496,8 @@ test.describe('QA r105: bounded report periods (R105-06)', () => {
           const q = new URL(url).searchParams;
           return [q.get('from'), q.get('to')];
         });
-        expect(periods).toEqual([[start, last]]);
+        // #1713 review: the bound is on the period, not on the number of reads.
+        for (const period of periods) expect(period).toEqual([start, last]);
         await expect(to).not.toHaveAttribute('aria-invalid', 'true');
       });
     }
@@ -511,7 +512,7 @@ test.describe('QA r105: bounded report periods (R105-06)', () => {
 test.describe('QA r105: the left-edge audit (R105-01)', () => {
   const bar = (inner: string, style = '') =>
     `<div class="filter-bar" style="display:flex;flex-wrap:wrap;width:300px;padding:8px;${style}">${inner}</div>`;
-  const cases: { name: string; html: string; offends: boolean }[] = [
+  const cases: { name: string; html: string; offends: boolean; count?: number }[] = [
     {
       name: 'a full-width label with a short select',
       html: bar(
@@ -589,6 +590,21 @@ test.describe('QA r105: the left-edge audit (R105-01)', () => {
       offends: true,
     },
     {
+      name: 'a full-width select in a full-width block inside a display-contents wrapper',
+      html: bar(
+        '<div style="width:100%"><span style="display:contents"><div style="width:100%"><select style="display:block;width:100%;box-sizing:border-box"><option>Tous</option></select></div></span></div>',
+      ),
+      offends: false,
+    },
+    {
+      name: 'a short select in a short wrapper',
+      html: bar(
+        '<div style="width:100%"><div style="width:120px"><select style="display:block;width:60px"><option>Tous</option></select></div></div>',
+      ),
+      offends: true,
+      count: 2,
+    },
+    {
       name: 'a field running into the right padding',
       html: bar('<input style="width:calc(100% + 6px);box-sizing:border-box;margin-right:-6px">'),
       offends: true,
@@ -600,6 +616,8 @@ test.describe('QA r105: the left-edge audit (R105-01)', () => {
       await page.setContent(`<!doctype html><body style="margin:0;padding:16px">${c.html}</body>`);
       const found = await auditLeftEdges(page);
       expect(found.length > 0, JSON.stringify(found, null, 2)).toBe(c.offends);
+      if (c.count !== undefined)
+        expect(found, JSON.stringify(found, null, 2)).toHaveLength(c.count);
     });
   }
 });

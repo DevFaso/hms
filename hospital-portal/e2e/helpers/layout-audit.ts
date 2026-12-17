@@ -699,7 +699,7 @@ export async function auditLeftEdges(page: Page): Promise<LayoutOffender[]> {
         return Array.from(parent.children).some((sib) => {
           // #1713 review: a wrapper with no box of its own (display: contents) still holds a
           // visible button; visibility is tested on the action, not on the wrapper.
-          if (sib === node) return false;
+          if (sib === node || sib.contains(node)) return false;
           const actions = [
             ...(sib.matches(action) ? [sib] : []),
             ...Array.from(sib.querySelectorAll(action)),
@@ -710,6 +710,9 @@ export async function auditLeftEdges(page: Page): Promise<LayoutOffender[]> {
           });
         });
       };
+      // #1713 review: an element with no box of its own (display: contents) is neither measured
+      // nor measured against: its children are laid out in the nearest ancestor that has a box.
+      const boxless = (e: Element) => getComputedStyle(e).display === 'contents';
       const reported = new Set<Element>();
       for (const field of fields) {
         for (const el of Array.from(field.querySelectorAll(control))) {
@@ -719,9 +722,18 @@ export async function auditLeftEdges(page: Page): Promise<LayoutOffender[]> {
           const line = el.getBoundingClientRect();
           for (let node: Element = el; node !== field && node.parentElement;) {
             const parent: Element = node.parentElement;
-            if (!reported.has(node) && !sharesLine(node, parent, line)) {
+            let holder: Element = parent;
+            while (holder !== field && boxless(holder) && holder.parentElement) {
+              holder = holder.parentElement;
+            }
+            if (
+              !reported.has(node) &&
+              !boxless(node) &&
+              !sharesLine(node, parent, line) &&
+              (holder === parent || !sharesLine(node, holder, line))
+            ) {
               const r = node.getBoundingClientRect();
-              const edge = contentEdges(parent);
+              const edge = contentEdges(holder);
               const where = `${name(bar)} > … ${name(node)}`;
               let detail = '';
               if (Math.abs(r.left - edge.left) > 2) {
@@ -734,8 +746,9 @@ export async function auditLeftEdges(page: Page): Promise<LayoutOffender[]> {
               }
               if (detail) {
                 reported.add(node);
+                // #1713 review: no break: a short wrapper round a short control is reported too,
+                // so fixing the control does not reveal a second offender on the next run.
                 out.push({ kind: 'left-edge', selector: where, detail });
-                break;
               }
             }
             node = parent;
