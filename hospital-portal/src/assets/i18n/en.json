@@ -1153,7 +1153,13 @@
     "MFA_PLACEHOLDER": "6-digit code",
     "START_BUTTON": "Open the support session",
     "STARTING": "Opening…",
-    "COUNTDOWN_LABEL": "Support session ends in"
+    "COUNTDOWN_LABEL": "Support session ends in",
+    "ROLE_LABEL": "Role of the session (as at this user's sign-in)",
+    "ROLE_PLACEHOLDER": "Choose a role",
+    "SINGLE_ROLE": "The session acts as: {{role}}",
+    "ROLE_REQUIRED": "Choose the role the support session acts as.",
+    "ROLES_FAILED": "This account's roles could not be loaded.",
+    "ROLES_LOADING": "This account's roles are still loading: try again in a moment."
   },
   "CDS": {
     "SECTION_LABEL": "Clinical decision support",

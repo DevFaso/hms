@@ -123,10 +123,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (!StringUtils.hasText(ticket)) {
             return false; // no ticket — fall through to JWT auth
         }
-        String username = wsTicketService.redeem(ticket);
-        if (username != null) {
+        WsTicketService.Session session = wsTicketService.redeem(ticket);
+        if (session != null) {
             try {
-                var userDetails = hospitalUserDetailsService.loadUserByUsername(username);
+                var userDetails = hospitalUserDetailsService.loadUserByUsername(session.username());
                 if (!userDetails.isEnabled()) {
                     // Ticket-based handshake must respect the same email-verification
                     // gate as JWT auth. A redeemed ticket for an unverified or disabled
@@ -145,8 +145,23 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     PasswordChangeGate.writeRefusal(response);
                     return true;
                 }
-                var auth = new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
-                        userDetails, null, userDetails.getAuthorities());
+                // The socket acts as the session the ticket was issued to: its roles that the
+                // account still holds (SessionRoles.stillHeld, the rule of every continued
+                // session), never every role of the account; its hospital rides along as the
+                // authentication's details (WsTicketScope) for the subscription checks.
+                List<String> roles = SessionRoles.stillHeld(session.roles(), userDetails.getAuthorities().stream()
+                        .map(org.springframework.security.core.GrantedAuthority::getAuthority)
+                        .toList()).roles();
+                if (roles.isEmpty()) {
+                    log.debug("[WS-TICKET] Refusing a ticket whose session roles the account no longer holds on path={}",
+                            path);
+                    respondUnauthorized(response);
+                    return true;
+                }
+                var auth = org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(
+                        userDetails, null, org.springframework.security.core.authority.AuthorityUtils
+                                .createAuthorityList(roles.toArray(String[]::new)));
+                auth.setDetails(new WsTicketScope(session.hospitalId()));
                 SecurityContextHolder.getContext().setAuthentication(auth);
                 log.debug("[WS-TICKET] Authenticated via ticket on path={}", path);
                 filterChain.doFilter(request, response);

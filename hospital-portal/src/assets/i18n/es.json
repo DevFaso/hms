@@ -1153,7 +1153,13 @@
     "MFA_PLACEHOLDER": "Código de 6 dígitos",
     "START_BUTTON": "Abrir la sesión de soporte",
     "STARTING": "Abriendo…",
-    "COUNTDOWN_LABEL": "La sesión de soporte termina en"
+    "COUNTDOWN_LABEL": "La sesión de soporte termina en",
+    "ROLE_LABEL": "Rol de la sesión (como al iniciar sesión este usuario)",
+    "ROLE_PLACEHOLDER": "Elegir un rol",
+    "SINGLE_ROLE": "La sesión actúa como: {{role}}",
+    "ROLE_REQUIRED": "Elija el rol con el que actúa la sesión de soporte.",
+    "ROLES_FAILED": "No se pudieron cargar los roles de esta cuenta.",
+    "ROLES_LOADING": "Los roles de esta cuenta se están cargando: vuelva a intentarlo en un momento."
   },
   "CDS": {
     "SECTION_LABEL": "Soporte de decisiones clínicas",

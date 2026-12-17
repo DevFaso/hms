@@ -463,4 +463,85 @@ class SupportImpersonationServiceImplTest {
     private TenantRoleAssignment assignment(String code, String name, boolean active) {
         return new TenantRoleAssignment(null, null, code, name, active, null);
     }
+
+    // ── The session's one role, chosen as at sign-in ──
+
+    private ImpersonationStartRequestDTO request(String role) {
+        return ImpersonationStartRequestDTO.builder()
+            .targetUserId(targetId)
+            .reason("Reproducing a reported screen issue")
+            .role(role)
+            .build();
+    }
+
+    private TokenUserDescriptor minted() {
+        ArgumentCaptor<TokenUserDescriptor> descriptor = ArgumentCaptor.forClass(TokenUserDescriptor.class);
+        verify(tokenProvider).generateImpersonationAccessToken(descriptor.capture(),
+            eq(actorId), eq("super.admin"), anyLong(), any());
+        return descriptor.getValue();
+    }
+
+    @Test
+    @DisplayName("a target with several roles: the session carries the ONE role chosen, never all of them")
+    void severalRolesTheChosenOne() {
+        when(tenantRoleAssignmentAccessor.findAssignmentsForUser(targetId)).thenReturn(List.of(
+            assignment("ROLE_DOCTOR", "ROLE_DOCTOR", true), assignment("ROLE_NURSE", "ROLE_NURSE", true)));
+
+        ImpersonationStartResponseDTO response = service.start(request("role_nurse"), null, "original.super-admin.jwt");
+
+        assertThat(minted().roles()).containsExactly("ROLE_NURSE");
+        assertThat(response.getRole()).isEqualTo("ROLE_NURSE");
+    }
+
+    @Test
+    @DisplayName("a target with several roles and no choice is refused on the role field, before the step-up")
+    void severalRolesNoChoiceRefused() {
+        when(tenantRoleAssignmentAccessor.findAssignmentsForUser(targetId)).thenReturn(List.of(
+            assignment("ROLE_DOCTOR", "ROLE_DOCTOR", true), assignment("ROLE_NURSE", "ROLE_NURSE", true)));
+
+        assertThatThrownBy(() -> service.start(request(null), "123456", "original.super-admin.jwt"))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .extracting("messageKey").isEqualTo("impersonation.roleRequired");
+        verify(mfaService, never()).requireStepUp(any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean());
+        verify(tokenProvider, never()).generateImpersonationAccessToken(any(), any(), any(), anyLong(), any());
+    }
+
+    @Test
+    @DisplayName("a role the target cannot sign in with is refused")
+    void aRoleNotHeldRefused() {
+        assertThatThrownBy(() -> service.start(request("ROLE_HOSPITAL_ADMIN"), "123456", "original.super-admin.jwt"))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .extracting("messageKey").isEqualTo("impersonation.roleNotHeld");
+        verify(tokenProvider, never()).generateImpersonationAccessToken(any(), any(), any(), anyLong(), any());
+    }
+
+    @Test
+    @DisplayName("single-role target: no choice needed; the session carries that role, as a code")
+    void singleRoleNeedsNoChoice() {
+        service.start(request(null), null, "original.super-admin.jwt");
+
+        assertThat(minted().roles()).containsExactly("ROLE_NURSE");
+    }
+
+    @Test
+    @DisplayName("the roles offered are those the target is offered at sign-in (a surgeon may act as doctor)")
+    void selectableRolesAsAtSignIn() {
+        when(tenantRoleAssignmentAccessor.findAssignmentsForUser(targetId)).thenReturn(List.of(
+            assignment("ROLE_SURGEON", "ROLE_SURGEON", true), assignment("ROLE_PATIENT", "ROLE_PATIENT", true),
+            assignment("ROLE_NURSE", "ROLE_NURSE", false)));
+
+        assertThat(service.selectableRoles(targetId))
+            .containsExactlyInAnyOrder("ROLE_SURGEON", "ROLE_DOCTOR", "ROLE_PATIENT");
+    }
+
+    @Test
+    @DisplayName("no roles are offered for a super admin")
+    void noRolesForASuperAdmin() {
+        when(tenantRoleAssignmentAccessor.findAssignmentsForUser(targetId))
+            .thenReturn(List.of(assignment("SUPER_ADMIN", "Super Admin", true)));
+
+        assertThatThrownBy(() -> service.selectableRoles(targetId))
+            .isInstanceOf(BusinessException.class)
+            .extracting("messageKey").isEqualTo("support.target.superAdmin");
+    }
 }

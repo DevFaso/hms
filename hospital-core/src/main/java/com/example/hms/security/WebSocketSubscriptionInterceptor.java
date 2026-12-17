@@ -45,8 +45,9 @@ import java.util.UUID;
  *       when a notification has no recipient username.</li>
  *   <li>{@code /topic/patient-tracker/{hospitalId}} — the caller must WORK
  *       there (a live assignment at that hospital in a role other than
- *       PATIENT: a patient registered there sees no other patient's status),
- *       or be a VERIFIED super-admin (a live SUPER_ADMIN assignment, not the
+ *       PATIENT: a patient registered there sees no other patient's status)
+ *       through the session's roles, at the hospital its ws-ticket's session
+ *       acted at ({@link WsTicketScope}), or be a VERIFIED super-admin (a live SUPER_ADMIN assignment, not the
  *       handshake's authority).</li>
  *   <li>Everything else — denied. This includes raw {@code /topic/messages},
  *       which only ever carries frames through the user-destination resolver.</li>
@@ -284,6 +285,12 @@ public class WebSocketSubscriptionInterceptor implements ChannelInterceptor {
 
         if (caller.getStaffHospitalIds() == null || !caller.getStaffHospitalIds().contains(hospitalId)) {
             throw denied(user, destination, "no active staff assignment at hospital");
+        }
+        // The socket acts at the hospital its ticket's session acted at: another hospital where
+        // the account also works is not this session's.
+        UUID sessionHospital = WsTicketScope.hospitalOf(user);
+        if (sessionHospital != null && !sessionHospital.equals(hospitalId)) {
+            throw denied(user, destination, "not the hospital the session acts at");
         }
     }
 

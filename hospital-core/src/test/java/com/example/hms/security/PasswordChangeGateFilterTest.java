@@ -170,7 +170,7 @@ class PasswordChangeGateFilterTest {
     @DisplayName("a WebSocket ticket opens nothing for an account on a temporary password")
     void aWebSocketTicketIsRefusedToo() throws Exception {
         onATemporaryPassword();
-        when(wsTicketService.redeem("t-1")).thenReturn(account.getUsername());
+        when(wsTicketService.redeem("t-1")).thenReturn(new WsTicketService.Session(account.getUsername(), Set.of(ROLE_PATIENT), null));
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/ws-chat/info");
         request.setContextPath("/api");
         request.setParameter("ticket", "t-1");
@@ -188,7 +188,7 @@ class PasswordChangeGateFilterTest {
     @Test
     @DisplayName("the same ticket works for an account on its own password")
     void aWebSocketTicketWorksOtherwise() throws Exception {
-        when(wsTicketService.redeem("t-2")).thenReturn(account.getUsername());
+        when(wsTicketService.redeem("t-2")).thenReturn(new WsTicketService.Session(account.getUsername(), Set.of(ROLE_PATIENT), null));
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/ws-chat/info");
         request.setContextPath("/api");
         request.setParameter("ticket", "t-2");

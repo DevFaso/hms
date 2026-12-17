@@ -1,12 +1,13 @@
 import { HttpClient } from '@angular/common/http';
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
-import { Observable, tap } from 'rxjs';
+import { Observable, map, tap } from 'rxjs';
 
 import { AuthService, JwtPayload, LoginUserProfile } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
 import { SessionScopeService } from '../core/session-scope.service';
 import {
   ImpersonationActiveResponse,
+  ImpersonationRolesResponse,
   ImpersonationStartRequest,
   ImpersonationStartResponse,
 } from './impersonation.model';
@@ -87,6 +88,18 @@ export class ImpersonationService {
    *  this before letting itself trigger a refresh — see Copilot review #4. */
   isActive(): boolean {
     return this.active()?.impersonating === true;
+  }
+
+  /**
+   * The roles a support session as `targetUserId` may act through, as the
+   * target is offered them at sign-in: the session acts through one of them.
+   */
+  selectableRoles(targetUserId: string): Observable<string[]> {
+    return this.http
+      .get<ImpersonationRolesResponse>('/super-admin/impersonation/roles', {
+        params: { targetUserId },
+      })
+      .pipe(map((response) => response?.roles ?? []));
   }
 
   start(

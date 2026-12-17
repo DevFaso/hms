@@ -114,6 +114,43 @@ class WebSocketSubscriptionInterceptorTest {
                 .isInstanceOf(AccessDeniedException.class);
     }
 
+    /** A ws-ticket socket: the session's roles, at the hospital the ticket's session acted at. */
+    private Principal socket(UUID sessionHospital, String... roles) {
+        UsernamePasswordAuthenticationToken auth = (UsernamePasswordAuthenticationToken) userWithRoles(roles);
+        auth.setDetails(new WsTicketScope(sessionHospital));
+        return auth;
+    }
+
+    @Test
+    void aSocketFollowsItsSessionsHospital() {
+        UUID otherWard = UUID.randomUUID();
+        holds(at(hospitalId, "ROLE_NURSE"), at(otherWard, "ROLE_NURSE"));
+
+        Message<byte[]> here = frame(StompCommand.SUBSCRIBE, "/topic/patient-tracker/" + hospitalId,
+            socket(hospitalId, "ROLE_NURSE"));
+        assertThat(interceptor.preSend(here, channel)).isSameAs(here);
+
+        session.clear();
+        Message<byte[]> elsewhere = frame(StompCommand.SUBSCRIBE, "/topic/patient-tracker/" + otherWard,
+            socket(hospitalId, "ROLE_NURSE"));
+        assertThatThrownBy(() -> interceptor.preSend(elsewhere, channel))
+            .as("the account works there too, but the session acts at the other hospital")
+            .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void aSocketFollowsItsSessionsRole() {
+        UUID adminHospital = UUID.randomUUID();
+        holds(at(hospitalId, "ROLE_NURSE"), at(adminHospital, "ROLE_HOSPITAL_ADMIN"));
+
+        Message<byte[]> message = frame(StompCommand.SUBSCRIBE, "/topic/patient-tracker/" + adminHospital,
+            socket(null, "ROLE_NURSE"));
+
+        assertThatThrownBy(() -> interceptor.preSend(message, channel))
+            .as("a nurse session does not act where the account is only an administrator")
+            .isInstanceOf(AccessDeniedException.class);
+    }
+
     @Test
     void verifiedSuperAdminBypassesTheAssignmentCheck() {
         holds(at(null, "ROLE_SUPER_ADMIN"));

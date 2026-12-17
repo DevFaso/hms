@@ -358,4 +358,143 @@ class AuthBootstrapServiceImplTest {
             assertThat(result.getPermittedHospitalIds()).isEmpty();
         }
     }
+
+    @Nested
+    @DisplayName("resolveCurrentSession — the session a multi-role account chose at sign-in")
+    class ChosenSession {
+
+        private final UUID adminHospital = UUID.randomUUID();
+
+        private void account(TenantRoleAssignment... rows) {
+            when(userRepository.findByUsername("john.doe")).thenReturn(Optional.of(staffUser));
+            when(tenantRoleAssignmentAccessor.findAssignmentsForUser(USER_ID)).thenReturn(List.of(rows));
+            when(staffRepository.findFirstByUserIdOrderByCreatedAtAsc(USER_ID)).thenReturn(Optional.of(staff));
+            when(patientRepository.findByUserId(USER_ID)).thenReturn(Optional.empty());
+        }
+
+        @Test
+        @DisplayName("an admin session at B: its role, its hospital, not the nurse staff record at A")
+        void anAdminSessionIsNotTheNurseRecord() {
+            account(activeAssignment(HOSPITAL_ID, "ROLE_NURSE"), activeAssignment(adminHospital, "ROLE_HOSPITAL_ADMIN"));
+            Hospital b = new Hospital();
+            b.setId(adminHospital);
+            b.setName("Hospital B");
+            when(hospitalRepository.findById(adminHospital)).thenReturn(Optional.of(b));
+
+            SessionBootstrapResponseDTO result = service.resolveCurrentSession("john.doe",
+                java.util.Set.of("ROLE_HOSPITAL_ADMIN"));
+
+            assertThat(result.getRoles()).containsExactly("ROLE_HOSPITAL_ADMIN");
+            assertThat(result.isHospitalAdmin()).isTrue();
+            assertThat(result.getPrimaryHospitalId()).isEqualTo(adminHospital);
+            assertThat(result.getPrimaryHospitalName()).isEqualTo("Hospital B");
+            assertThat(result.getPermittedHospitalIds()).containsExactly(adminHospital);
+            assertThat(result.getStaffId()).isNull();
+            assertThat(result.getStaffRoleCode()).isNull();
+            assertThat(result.getDepartmentId()).isNull();
+        }
+
+        @Test
+        @DisplayName("the same account's nurse session: the nurse role, the staff record, not hospital admin")
+        void theNurseSessionIsTheNurseRecord() {
+            account(activeAssignment(adminHospital, "ROLE_HOSPITAL_ADMIN"), activeAssignment(HOSPITAL_ID, "ROLE_NURSE"));
+            when(hospitalRepository.findById(HOSPITAL_ID)).thenReturn(Optional.of(hospital));
+
+            SessionBootstrapResponseDTO result = service.resolveCurrentSession("john.doe", java.util.Set.of("ROLE_NURSE"));
+
+            assertThat(result.getRoles()).containsExactly("ROLE_NURSE");
+            assertThat(result.isHospitalAdmin()).isFalse();
+            assertThat(result.getPrimaryHospitalId()).isEqualTo(HOSPITAL_ID);
+            assertThat(result.getStaffId()).isEqualTo(STAFF_ID);
+            assertThat(result.getStaffRoleCode()).isEqualTo("ROLE_NURSE");
+            assertThat(result.getDepartmentId()).isEqualTo(DEPT_ID);
+        }
+
+        @Test
+        @DisplayName("two roles at the staff record's hospital: the staff role code is the session's, not the first row's")
+        void theStaffRoleIsTheSessions() {
+            account(activeAssignment(HOSPITAL_ID, "ROLE_DOCTOR"), activeAssignment(HOSPITAL_ID, "ROLE_NURSE"));
+            when(hospitalRepository.findById(HOSPITAL_ID)).thenReturn(Optional.of(hospital));
+
+            SessionBootstrapResponseDTO result = service.resolveCurrentSession("john.doe", java.util.Set.of("ROLE_NURSE"));
+
+            assertThat(result.getStaffId()).isEqualTo(STAFF_ID);
+            assertThat(result.getStaffRoleCode()).isEqualTo("ROLE_NURSE");
+            assertThat(result.getRoles()).containsExactly("ROLE_NURSE");
+        }
+
+        @Test
+        @DisplayName("a staff member signed in as a patient: a patient session, no staff record")
+        void aPatientSessionHasNoStaffRecord() {
+            UUID treatedAt = UUID.randomUUID();
+            account(activeAssignment(HOSPITAL_ID, "ROLE_NURSE"), activeAssignment(treatedAt, "ROLE_PATIENT"));
+
+            SessionBootstrapResponseDTO result = service.resolveCurrentSession("john.doe", java.util.Set.of("ROLE_PATIENT"));
+
+            assertThat(result.getRoles()).containsExactly("ROLE_PATIENT");
+            assertThat(result.getStaffId()).isNull();
+            assertThat(result.getStaffRoleCode()).isNull();
+            assertThat(result.getPermittedHospitalIds()).containsExactly(treatedAt);
+        }
+
+        @Test
+        @DisplayName("a staff session of a staff member who is also a patient lists no patient role")
+        void aStaffSessionListsNoPatientRole() {
+            UUID treatedAt = UUID.randomUUID();
+            account(activeAssignment(treatedAt, "ROLE_PATIENT"), activeAssignment(HOSPITAL_ID, "ROLE_NURSE"));
+            when(hospitalRepository.findById(HOSPITAL_ID)).thenReturn(Optional.of(hospital));
+
+            SessionBootstrapResponseDTO result = service.resolveCurrentSession("john.doe", java.util.Set.of("ROLE_NURSE"));
+
+            assertThat(result.getRoles()).containsExactly("ROLE_NURSE");
+            assertThat(result.getStaffId()).isEqualTo(STAFF_ID);
+        }
+
+        @Test
+        @DisplayName("single-role staff: the session's answer is the account's, as before")
+        void singleRoleStaffUnchanged() {
+            account(activeAssignment(HOSPITAL_ID, "ROLE_NURSE"));
+            when(hospitalRepository.findById(HOSPITAL_ID)).thenReturn(Optional.of(hospital));
+
+            SessionBootstrapResponseDTO narrowed = service.resolveCurrentSession("john.doe", java.util.Set.of("ROLE_NURSE"));
+            SessionBootstrapResponseDTO whole = service.resolveCurrentSession("john.doe");
+
+            assertThat(narrowed).usingRecursiveComparison().ignoringFields("lastOidcLoginAt").isEqualTo(whole);
+            assertThat(narrowed.getStaffId()).isEqualTo(STAFF_ID);
+        }
+
+        @Test
+        @DisplayName("a super-admin session keeps its staff record wherever it is; a doctor session of the same account is no super-admin")
+        void aSuperAdminSession() {
+            account(activeAssignment(null, "ROLE_SUPER_ADMIN"), activeAssignment(adminHospital, "ROLE_DOCTOR"));
+
+            SessionBootstrapResponseDTO admin = service.resolveCurrentSession("john.doe",
+                java.util.Set.of("ROLE_SUPER_ADMIN"));
+            assertThat(admin.isSuperAdmin()).isTrue();
+            assertThat(admin.getStaffId()).isEqualTo(STAFF_ID);
+
+            SessionBootstrapResponseDTO doctor = service.resolveCurrentSession("john.doe", java.util.Set.of("ROLE_DOCTOR"));
+            assertThat(doctor.isSuperAdmin()).isFalse();
+            assertThat(doctor.getRoles()).containsExactly("ROLE_DOCTOR");
+            assertThat(doctor.getStaffId()).as("the record is at another hospital than the doctor session's").isNull();
+        }
+
+        @Test
+        @DisplayName("providerUser follows the session as the auth filters build it: a super-admin session is never one")
+        void providerUserFollowsTheSession() {
+            UUID pharmacy = UUID.randomUUID();
+            when(userRepository.findByUsername("pharm")).thenReturn(Optional.of(staffUser));
+            when(staffRepository.findFirstByUserIdOrderByCreatedAtAsc(USER_ID)).thenReturn(Optional.empty());
+            when(patientRepository.findByUserId(USER_ID)).thenReturn(Optional.empty());
+            when(tenantRoleAssignmentAccessor.findAssignmentsForUser(USER_ID)).thenReturn(List.of(
+                activeAssignment(null, "ROLE_SUPER_ADMIN"),
+                new TenantRoleAssignment(pharmacy, null, "ROLE_PHARMACIST", "PHARMACIST", true, FacilityType.PHARMACY)));
+
+            assertThat(service.resolveCurrentSession("pharm", java.util.Set.of("ROLE_SUPER_ADMIN")).isProviderUser())
+                .isFalse();
+            assertThat(service.resolveCurrentSession("pharm", java.util.Set.of("ROLE_PHARMACIST")).isProviderUser())
+                .as("a pharmacist session of the same account is confined, as every request of it is")
+                .isTrue();
+        }
+    }
 }
