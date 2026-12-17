@@ -135,7 +135,21 @@ const ANY_COUNT = /(\d{1,4})\s*([a-z]{1,10})\b/g;
 // The slash stands alone: « 2 jours / semaine » has no word boundary after it.
 const FREQUENCY_AFTER = /^\s*(?:\/|(?:par|per|a|por|each|every|chaque|cada|x)\b)/;
 const INTERVAL_BEFORE = /(?:\bevery|\beach|\btoutes les|\btous les|\bcada|\bq)\s*$/;
-const CONTINUATION = /\b(?:puis|ensuite|apres|then|after|followed|luego|despues|seguido)\b/;
+// A later phase or a recurring course (« répéter », « renouveler », « cure »): as the server's CONTINUATION.
+const CONTINUATION =
+  /\b(?:puis|ensuite|apres|then|after|followed|luego|despues|seguido|repeter|repeat|repeated|renouveler|renouvelable|renew|renewable|repetir|renovar|cycles?|ciclos?|cures?)\b/;
+
+/** The longest interval written in the wording (« toutes les 4 semaines »), in days; 0 for none. */
+function longestIntervalDays(folded: string): number {
+  let longest = 0;
+  for (const m of folded.matchAll(ANY_COUNT)) {
+    const unit = UNIT_WORDS[m[2]];
+    if (unit && INTERVAL_BEFORE.test(folded.slice(0, m.index ?? 0))) {
+      longest = Math.max(longest, Number(m[1]) * (UNIT_DAYS[unit] ?? 0));
+    }
+  }
+  return longest;
+}
 
 /** Where the counts that read as a length start (not hours, not a frequency, not an interval). */
 function courseLengths(folded: string): number[] {
@@ -179,7 +193,10 @@ export function courseDays(text: string | null | undefined): number | null {
       lengths.length === 1 &&
       counts.length === 1 &&
       counts[0] === markedAt &&
-      !CONTINUATION.test(folded)
+      !CONTINUATION.test(folded) &&
+      // An interval at least as long as the course repeats it (« pendant 5 jours, toutes les 4 semaines »).
+      longestIntervalDays(folded) <
+        Number(lengths[0][1]) * (UNIT_DAYS[UNIT_WORDS[lengths[0][2]]] ?? 0)
     ) {
       count = Number(lengths[0][1]);
       unit = UNIT_WORDS[lengths[0][2]];

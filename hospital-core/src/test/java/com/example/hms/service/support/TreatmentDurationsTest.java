@@ -34,7 +34,9 @@ class TreatmentDurationsTest {
         "every 8 hours", "2 jours par semaine", "3 days per week",
         "10 jours puis arrêt", "5 jours puis réévaluer", "pendant 3 jours puis pendant 7 jours",
         "for 2 weeks then for 1 week", "pendant 3 jours puis 7 jours", "pendant 5 jours, 10 jours si besoin",
-        "for 2 days per week over 6 weeks", "pendant 2 jours / semaine en continu", "pendant 2 jours/semaine", "for 3 days / week",
+        "for 2 days per week over 6 weeks", "pendant 2 jours / semaine en continu", "pendant 5 jours, répéter toutes les 4 semaines",
+        "pendant 5 jours toutes les 4 semaines", "for 7 days, repeat monthly", "pendant 10 jours, cure à renouveler",
+        "pendant 2 jours/semaine", "for 3 days / week",
         "pendant 2 jours par semaine sur 6 semaines"})
     @DisplayName("hours, a bare count, wording without a count and zero give no end")
     void noLength(String text) {

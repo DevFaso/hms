@@ -55,9 +55,13 @@ public final class TreatmentDurations {
     /** An interval before the count (« every 2 days », « toutes les 6 h »): a rhythm, not a length. */
     private static final Pattern INTERVAL_BEFORE =
         Pattern.compile("(?:\\bevery|\\beach|\\btoutes les|\\btous les|\\bcada|\\bq)\\s*$");
-    /** A later phase (« pendant 3 jours puis 7 jours »): the whole course is not one length. */
-    private static final Pattern CONTINUATION =
-        Pattern.compile("\\b(?:puis|ensuite|apres|then|after|followed|luego|despues|seguido)\\b");
+    /**
+     * A later phase (« pendant 3 jours puis 7 jours ») or a recurring course (« répéter », « renouveler », « cure »):
+     * the whole treatment is not one length.
+     */
+    private static final Pattern CONTINUATION = Pattern.compile("\\b(?:puis|ensuite|apres|then|after|followed|luego"
+        + "|despues|seguido|repeter|repeat|repeated|renouveler|renouvelable|renew|renewable|repetir|renovar"
+        + "|cycles?|ciclos?|cures?)\\b");
     private static final Pattern COURSE_MARKER = Pattern.compile(
         "(?:^|\\s)(?:pendant|for|durante|during)\\s+(?:les\\s+|the\\s+|los\\s+|las\\s+)?(\\d{1,4})(?![.,]\\d)\\s*([a-z]{1,10})\\b");
 
@@ -125,20 +129,42 @@ public final class TreatmentDurations {
                 }
             }
             List<Integer> courseCounts = courseLengths(folded);
-            if (lengths.size() == 1 && courseCounts.equals(at) && !CONTINUATION.matcher(folded).find()) {
+            // An interval at least as long as the course (« pendant 5 jours, toutes les 4 semaines ») repeats the
+            // course: no end. A shorter one is dosing inside it (« every 2 days for 10 days »).
+            if (lengths.size() == 1 && courseCounts.equals(at) && !CONTINUATION.matcher(folded).find()
+                    && longestIntervalDays(folded) < days(lengths.get(0))) {
                 parsed = Optional.of(lengths.get(0));
             }
         }
         return parsed.flatMap(p -> {
-            Integer perUnit = switch (p.unit()) {
-                case HOUR -> null;
-                case DAY -> 1;
-                case WEEK -> 7;
-                case MONTH -> 30;
-                case YEAR -> 365;
-            };
-            return perUnit == null || p.count() <= 0 ? Optional.empty() : Optional.of(p.count() * perUnit);
+            int days = days(p);
+            return days <= 0 ? Optional.empty() : Optional.of(days);
         });
+    }
+
+    /** The days a count and unit cover (the portal's UNIT_DAYS); 0 for hours. */
+    private static int days(Parsed p) {
+        int perUnit = switch (p.unit()) {
+            case HOUR -> 0;
+            case DAY -> 1;
+            case WEEK -> 7;
+            case MONTH -> 30;
+            case YEAR -> 365;
+        };
+        return p.count() * perUnit;
+    }
+
+    /** The longest interval written in the wording (« toutes les 4 semaines »), in days; 0 for none. */
+    private static int longestIntervalDays(String folded) {
+        Matcher m = ANY_COUNT.matcher(folded);
+        int longest = 0;
+        while (m.find()) {
+            Unit unit = UNIT_WORDS.get(m.group(2));
+            if (unit != null && INTERVAL_BEFORE.matcher(folded.substring(0, m.start())).find()) {
+                longest = Math.max(longest, days(new Parsed(Integer.parseInt(m.group(1)), unit)));
+            }
+        }
+        return longest;
     }
 
     /** Where the counts that read as a length start (not hours, not a frequency, not an interval). */
