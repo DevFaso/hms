@@ -26,6 +26,7 @@ import com.example.hms.model.User;
 import com.example.hms.model.UserRole;
 import com.example.hms.model.UserRoleHospitalAssignment;
 import com.example.hms.model.UserRoleId;
+import com.example.hms.payload.dto.AssignmentAction;
 import com.example.hms.payload.dto.AssignmentMinimalDTO;
 import com.example.hms.payload.dto.NotificationDeliveryStatusDTO;
 import com.example.hms.utility.ActivationDeliveryTracker;
@@ -568,7 +569,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
             recordAssignmentAudit(saved);
         }
         log.info("🔄 Updated assignment ID '{}' for user '{}'", id, newUser.getId());
-        return toDtoWithLinks(saved);
+        return toCallerView(saved);
     }
 
     /**
@@ -741,8 +742,145 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         UserRoleHospitalAssignment assignment = assignmentRepository.findById(id)
             .filter(found -> accountAccess.assignmentScope().covers(found))
             .orElseThrow(() -> assignmentNotFound(id));
+        return toCallerView(assignment);
+    }
+
+    /**
+     * The row as the caller sees it: the holder masked when unknown (QA D4020)
+     * and the actions the caller may take on it (QA R107-07). Every response
+     * the assignments page puts back into its list goes through here, so a
+     * row's buttons never outlive a change.
+     */
+    private UserRoleHospitalAssignmentResponseDTO toCallerView(UserRoleHospitalAssignment assignment) {
         UserAccountAccess.HolderReach reach = accountAccess.holderReach();
-        return showHolderOnlyIfKnown(toDtoWithLinks(assignment), assignment, reach, holderRowsOf(reach, assignment));
+        UserAccountAccess.AssignmentScope scope = accountAccess.assignmentScope();
+        List<UserRoleHospitalAssignment> holderRows = scopeHolderRows(scope, reach, assignment);
+        UserRoleHospitalAssignmentResponseDTO dto =
+            showHolderOnlyIfKnown(toDtoWithLinks(assignment), assignment, reach, holderRows);
+        if (dto != null) {
+            dto.setAvailableActions(availableActions(assignment, actionCaller(), scope, reach, holderRows));
+        }
+        return dto;
+    }
+
+    /**
+     * Every row of the holder when either rule needs them (the shield of a
+     * scoped caller, the reach of one who does not reach everywhere); none
+     * for a super-admin, whom neither rule depends on.
+     */
+    private List<UserRoleHospitalAssignment> scopeHolderRows(UserAccountAccess.AssignmentScope scope,
+                                                             UserAccountAccess.HolderReach reach,
+                                                             UserRoleHospitalAssignment row) {
+        User holder = row.getUser();
+        if ((scope.everywhere() && reach.everywhere()) || holder == null || holder.getId() == null) {
+            return List.of();
+        }
+        return assignmentRepository.findByUserId(holder.getId());
+    }
+
+    /** Who asks, read once per response (QA R107-07). */
+    record ActionCaller(UUID userId, boolean verifiedSuperAdmin) { }
+
+    private ActionCaller actionCaller() {
+        return new ActionCaller(accountAccess.currentUserId().orElse(null), roleValidator.isSuperAdminFromJwtClaim());
+    }
+
+    /**
+     * QA R107-07: « Renvoyer l'activation », « Nouveau code » and the other row
+     * buttons were shown from the row's own flags and answered 404 when the
+     * row was one the caller may read but not change (another administrator's
+     * row, a super-admin's account, a pending row whose holder the caller
+     * could not have named). This is the one answer to "may the caller do this
+     * to this row?", built from the very predicates the endpoints refuse with
+     * ({@link #isChangeable}, {@link UserAccountAccess.HolderReach#knowsHolderOf}, {@link #isCallersOwn},
+     * {@link #superAdminRemainsWithout}, {@link #atClosedHospital},
+     * {@link #ownAccountActivatable}, {@link #isRegistrar}); an action listed
+     * here is one its endpoint takes. What depends on the submitted values (a
+     * new role, a duplicate, the re-send cooldown, records still pointing at a
+     * row) is still answered on submit, in words.
+     */
+    Set<AssignmentAction> availableActions(UserRoleHospitalAssignment row, ActionCaller caller,
+                                           UserAccountAccess.AssignmentScope scope,
+                                           UserAccountAccess.HolderReach reach,
+                                           List<UserRoleHospitalAssignment> holderRows) {
+        Set<AssignmentAction> actions = java.util.EnumSet.noneOf(AssignmentAction.class);
+        // findChangeable: every action by id answers 404 on a row out of reach.
+        if (row == null || !isChangeable(scope, row, holderRows)) {
+            return actions;
+        }
+        boolean own = isCallersOwn(row);
+        // deleteAssignment / deactivateAssignment: never one's own row, never the last super-admin's.
+        if (!own && superAdminRemainsWithout(List.of(row))) {
+            actions.add(AssignmentAction.DELETE);
+            if (stillGrantsAccess(row)) {
+                actions.add(AssignmentAction.DEACTIVATE);
+            }
+        }
+        // findReinvitable: nothing more is sent to a holder the caller could not have named.
+        if (!reach.knowsHolderOf(row, holderRows)) {
+            return actions;
+        }
+        actions.add(AssignmentAction.EDIT);
+        boolean open = !atClosedHospital(row);
+        boolean pending = !invitationComplete(row);
+        boolean active = Boolean.TRUE.equals(row.getActive());
+        // Read only when an action still hangs on it (a patient's rows read the patient records).
+        java.util.function.BooleanSupplier activatable = () -> ownAccountActivatable(row);
+        // regenerateAssignmentCode: requireNotSelfGrant, then reissueCode's hospital and age checks.
+        if (!own && open && activatable.getAsBoolean()) {
+            actions.add(AssignmentAction.REGENERATE_CODE);
+        }
+        // resendNotifications: open, not verified, the age check, and the claim's "not active".
+        if (open && pending && activatable.getAsBoolean()) {
+            actions.add(AssignmentAction.RESEND_ACTIVATION);
+        }
+        // revealActivationCode: not complete, the age check, the registrar only.
+        if (pending && isRegistrar(row, caller.userId()) && activatable.getAsBoolean()) {
+            actions.add(AssignmentAction.REVEAL_CODE);
+        }
+        // updateAssignment(active=true): requireActivationThroughCode (a verified super-admin),
+        // enforcePatientInactiveConstraint, requireNoSelfGrantThroughEdit, the open hospital.
+        if (!active && caller.verifiedSuperAdmin() && !own && open && !isPatientRole(row)) {
+            actions.add(AssignmentAction.REACTIVATE);
+        }
+        return actions;
+    }
+
+    /**
+     * QA R107-07: {@link #availableActions} for rows read elsewhere (the user
+     * directory's "reactivate access" options), for the current caller.
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public Map<UUID, Set<AssignmentAction>> availableActionsFor(Collection<UserRoleHospitalAssignment> rows) {
+        if (rows == null || rows.isEmpty()) {
+            return Map.of();
+        }
+        UserAccountAccess.AssignmentScope scope = accountAccess.assignmentScope();
+        UserAccountAccess.HolderReach reach = accountAccess.holderReach();
+        ActionCaller caller = actionCaller();
+        Set<UUID> holderIds = scope.everywhere() && reach.everywhere() ? Set.of() : rows.stream()
+            .filter(Objects::nonNull)
+            .map(UserRoleHospitalAssignment::getUser)
+            .filter(Objects::nonNull)
+            .map(User::getId)
+            .filter(Objects::nonNull)
+            .collect(java.util.stream.Collectors.toSet());
+        Map<UUID, List<UserRoleHospitalAssignment>> rowsByHolder = holderIds.isEmpty() ? Map.of()
+            : assignmentRepository.findByUserIdIn(holderIds).stream()
+                .filter(row -> row.getUser() != null && row.getUser().getId() != null)
+                .collect(java.util.stream.Collectors.groupingBy(row -> row.getUser().getId()));
+        Map<UUID, Set<AssignmentAction>> result = new HashMap<>();
+        for (UserRoleHospitalAssignment row : rows) {
+            if (row == null || row.getId() == null) {
+                continue;
+            }
+            List<UserRoleHospitalAssignment> holderRows = row.getUser() == null || row.getUser().getId() == null
+                ? List.of()
+                : rowsByHolder.getOrDefault(row.getUser().getId(), List.of());
+            result.put(row.getId(), availableActions(row, caller, scope, reach, holderRows));
+        }
+        return result;
     }
 
     /**
@@ -756,6 +894,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
     private UserRoleHospitalAssignment findReinvitable(UUID id) {
         UserRoleHospitalAssignment row = findChangeable(id);
         UserAccountAccess.HolderReach reach = accountAccess.holderReach();
+        // The same test availableActions makes (QA R107-07).
         if (!reach.knowsHolderOf(row, holderRowsOf(reach, row))) {
             throw assignmentNotFound(id);
         }
@@ -789,8 +928,11 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
     /** {@link #showHolderOnlyIfKnown} for a page of rows, every holder's rows read at once. */
     private Page<UserRoleHospitalAssignmentResponseDTO> toListingPage(Page<UserRoleHospitalAssignment> rows,
                                                                     UserAccountAccess.HolderReach reach) {
-        if (reach.everywhere()) {
-            return rows.map(this::toDtoWithLinks);
+        UserAccountAccess.AssignmentScope scope = accountAccess.assignmentScope();
+        ActionCaller caller = actionCaller();
+        if (reach.everywhere() && scope.everywhere()) {
+            return rows.map(row -> withActions(toDtoWithLinks(row),
+                availableActions(row, caller, scope, reach, List.of())));
         }
         Set<UUID> holderIds = rows.getContent().stream()
             .map(UserRoleHospitalAssignment::getUser)
@@ -803,8 +945,20 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
             : assignmentRepository.findByUserIdIn(holderIds).stream()
                 .filter(row -> row.getUser() != null && row.getUser().getId() != null)
                 .collect(Collectors.groupingBy(row -> row.getUser().getId()));
-        return rows.map(row -> showHolderOnlyIfKnown(toDtoWithLinks(row), row, reach,
-            row.getUser() == null ? List.of() : rowsByHolder.getOrDefault(row.getUser().getId(), List.of())));
+        return rows.map(row -> {
+            List<UserRoleHospitalAssignment> holderRows =
+                row.getUser() == null ? List.of() : rowsByHolder.getOrDefault(row.getUser().getId(), List.of());
+            return withActions(showHolderOnlyIfKnown(toDtoWithLinks(row), row, reach, holderRows),
+                availableActions(row, caller, scope, reach, holderRows));
+        });
+    }
+
+    private static UserRoleHospitalAssignmentResponseDTO withActions(UserRoleHospitalAssignmentResponseDTO dto,
+                                                                     Set<AssignmentAction> actions) {
+        if (dto != null) {
+            dto.setAvailableActions(actions);
+        }
+        return dto;
     }
 
     /**
@@ -816,8 +970,22 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         UserAccountAccess.AssignmentScope scope = accountAccess.assignmentScope();
         return assignmentRepository.findById(id)
             .filter(scope::mayChange)
-            .filter(found -> !holderShielded(scope, found))
+            .filter(found -> isChangeable(scope, found, scope.everywhere() || found.getUser() == null
+                ? List.of() : assignmentRepository.findByUserId(found.getUser().getId())))
             .orElseThrow(() -> assignmentNotFound(id));
+    }
+
+    /**
+     * May the caller change this row at all? In its scope, and its holder not
+     * shielded. {@link #findChangeable} and {@link #availableActions} both ask
+     * this (QA R107-07).
+     *
+     * @param holderRows every row of the holder (unused for a super-admin's scope)
+     */
+    private static boolean isChangeable(UserAccountAccess.AssignmentScope scope, UserRoleHospitalAssignment row,
+                                        List<UserRoleHospitalAssignment> holderRows) {
+        return scope.mayChange(row)
+            && (scope.everywhere() || row.getUser() == null || !scope.shields(row.getUser(), holderRows));
     }
 
     /**
@@ -1124,7 +1292,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         // Rule 1c: a fresh code is how a switched-off row comes back on, so
         // nobody sends one to their own account.
         requireNotSelfGrant(target.getUser());
-        return toDtoWithLinks(reissueCode(target, resendNotifications));
+        return toCallerView(reissueCode(target, resendNotifications));
     }
 
     @Override
@@ -1173,12 +1341,11 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         // Only the registrar confirms, and that is decided BEFORE the code is
         // compared: anyone else gets the same refusal whatever code they send,
         // so the endpoint is no oracle for guessing the holder's code.
-        User registrar = assignment.getRegisteredBy();
         // By id, as a re-invite records the registrar (requireCallerAccount):
         // a phone-login registrar's principal name resolves no account.
         User actor = requireCallerAccount();
 
-        if (registrar == null || registrar.getId() == null || !registrar.getId().equals(actor.getId())) {
+        if (!isRegistrar(assignment, actor.getId())) {
             throw new BusinessException(MSG_ASSIGNMENT_ACTOR_MISMATCH);
         }
 
@@ -1266,9 +1433,8 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         }
         // QA D4804: the generic path shows no code for a child under 13 either.
         requireOwnAccountAge(assignment);
-        User registrar = assignment.getRegisteredBy();
         User actor = requireCallerAccount();
-        if (registrar == null || registrar.getId() == null || !registrar.getId().equals(actor.getId())) {
+        if (!isRegistrar(assignment, actor.getId())) {
             throw new BusinessException(MSG_ASSIGNMENT_CODE_REGISTRAR_ONLY);
         }
         String code = assignment.getConfirmationCode();
@@ -1350,6 +1516,12 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         }
         return java.util.Optional.of(receipt.map(PortalActivationSmsStatusDTO::confirmed)
             .orElseGet(() -> new PortalActivationSmsStatusDTO(null, null, null, false, false, false, true)));
+    }
+
+    /** Did this account register the row? Only the registrar confirms it or is shown its code. */
+    private static boolean isRegistrar(UserRoleHospitalAssignment assignment, UUID callerId) {
+        User registrar = assignment.getRegisteredBy();
+        return callerId != null && registrar != null && callerId.equals(registrar.getId());
     }
 
     private static boolean invitationComplete(UserRoleHospitalAssignment assignment) {
@@ -1779,6 +1951,24 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         this.minorPortalRights = minorPortalRights;
     }
 
+    /**
+     * {@link #requireOwnAccountAge}, asked without a refusal (and so without its
+     * audit): the same patients, the same age rule ({@code MinorPortalRightsGuard#mayHaveOwnAccount}).
+     */
+    private boolean ownAccountActivatable(UserRoleHospitalAssignment assignment) {
+        User holder = assignment.getUser();
+        if (minorPortalRights == null || holder == null || holder.getId() == null || !isPatientRole(assignment)) {
+            return true;
+        }
+        for (java.util.UUID patientId : patientRepository.findIdsByUserId(holder.getId())) {
+            Optional<Patient> patient = patientRepository.findByIdUnscoped(patientId);
+            if (patient.isPresent() && !minorPortalRights.mayHaveOwnAccount(patient.get())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /** QA D4269: a PATIENT invitation is not switched on, shown or re-sent when the patient is under 13. */
     private void requireOwnAccountAge(UserRoleHospitalAssignment assignment) {
         User holder = assignment.getUser();
@@ -2148,31 +2338,18 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         if (userId == null) {
             return 0;
         }
-        // QA D902: never the caller's own access, whatever their scope.
-        requireNotCallersOwnAccount(userId);
-        // Only an administrator of that hospital switches its staff off: holding
-        // any other role there (a nurse at B who administers A) is not enough.
         UserAccountAccess.AssignmentScope scope = accountAccess.assignmentScope();
-        if (!scope.everywhere() && (hospitalId == null || !scope.hospitalIds().contains(hospitalId))) {
-            throw new AccessDeniedException("Access denied");
-        }
         List<UserRoleHospitalAssignment> held = assignmentRepository.findByUserId(userId);
-        List<UserRoleHospitalAssignment> doomed = held.stream()
-            .filter(row -> isStaffAccessAt(row, hospitalId, staffAssignmentId))
-            .filter(UserRoleHospitalAssignmentServiceImpl::stillGrantsAccess)
-            .toList();
+        List<UserRoleHospitalAssignment> doomed = staffAccessAt(held, hospitalId, staffAssignmentId);
+        RuntimeException refusal = staffAccessRefusal(scope, userId, hospitalId, held, doomed);
+        if (refusal != null) {
+            throw refusal;
+        }
         if (doomed.isEmpty()) {
             return 0;
         }
-        // Every row or none: a staff record switched off while an
-        // administrator role at the same hospital stays on would again say
-        // "no longer has access" about someone who still has it.
-        boolean outOfReach = !scope.everywhere()
-            && (scope.shields(doomed.get(0).getUser(), held) || !doomed.stream().allMatch(scope::mayChange));
-        if (outOfReach) {
-            throw new ConflictException(com.example.hms.utility.MessageUtil.resolve(MSG_STAFF_ACCESS_OUT_OF_REACH));
-        }
-        // QA D902: on the rows as they are now, before retire() switches them off.
+        // QA D902: on the rows as they are now, before retire() switches them off
+        // (staffAccessRefusal asked the same without the lock).
         requireSuperAdminRemains(doomed);
         User actor = accountAccess.currentUserId().flatMap(userRepository::findById).orElse(null);
         // Built while the rows are still attached; written only once the
@@ -2188,6 +2365,78 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         log.info("🔒 Staff record deactivated: retired {} assignment(s) for user ID '{}' at hospital '{}'.",
             doomed.size(), userId, hospitalId);
         return doomed.size();
+    }
+
+    /** The rows {@link #retireStaffAccessAtHospital} switches off: staff access here that still grants access. */
+    private List<UserRoleHospitalAssignment> staffAccessAt(List<UserRoleHospitalAssignment> held, UUID hospitalId,
+                                                           UUID staffAssignmentId) {
+        return held.stream()
+            .filter(row -> isStaffAccessAt(row, hospitalId, staffAssignmentId))
+            .filter(UserRoleHospitalAssignmentServiceImpl::stillGrantsAccess)
+            .toList();
+    }
+
+    /**
+     * Why {@link #retireStaffAccessAtHospital} would refuse, or null when it
+     * takes the change: the one rule for the staff page's « Désactiver »
+     * endpoint and its button (QA R107-07). The last-super-admin check is
+     * asked here without its lock; the endpoint asks it again under the lock.
+     */
+    private RuntimeException staffAccessRefusal(UserAccountAccess.AssignmentScope scope, UUID userId, UUID hospitalId,
+                                                List<UserRoleHospitalAssignment> held,
+                                                List<UserRoleHospitalAssignment> doomed) {
+        // QA D902: never the caller's own access, whatever their scope.
+        if (accountAccess.currentUserId().map(userId::equals).orElse(false)) {
+            return new ConflictException(com.example.hms.utility.MessageUtil.resolve(MSG_REMOVE_OWN));
+        }
+        // Only an administrator of that hospital switches its staff off: holding
+        // any other role there (a nurse at B who administers A) is not enough.
+        if (!scope.everywhere() && (hospitalId == null || !scope.hospitalIds().contains(hospitalId))) {
+            return new AccessDeniedException("Access denied");
+        }
+        if (doomed.isEmpty()) {
+            return null;
+        }
+        // Every row or none: a staff record switched off while an
+        // administrator role at the same hospital stays on would again say
+        // "no longer has access" about someone who still has it.
+        boolean outOfReach = !scope.everywhere()
+            && (scope.shields(doomed.get(0).getUser(), held) || !doomed.stream().allMatch(scope::mayChange));
+        if (outOfReach) {
+            return new ConflictException(com.example.hms.utility.MessageUtil.resolve(MSG_STAFF_ACCESS_OUT_OF_REACH));
+        }
+        if (!superAdminRemainsWithout(doomed)) {
+            return new ConflictException(com.example.hms.utility.MessageUtil.resolve("users.assignment.lastSuperAdmin"));
+        }
+        return null;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<UUID> staffAccessRetirable(Collection<StaffAccessRef> refs) {
+        if (refs == null || refs.isEmpty()) {
+            return Set.of();
+        }
+        UserAccountAccess.AssignmentScope scope = accountAccess.assignmentScope();
+        Set<UUID> holderIds = refs.stream().map(StaffAccessRef::userId).filter(Objects::nonNull)
+            .collect(java.util.stream.Collectors.toSet());
+        Map<UUID, List<UserRoleHospitalAssignment>> rowsByHolder = holderIds.isEmpty() ? Map.of()
+            : assignmentRepository.findByUserIdIn(holderIds).stream()
+                .filter(row -> row.getUser() != null && row.getUser().getId() != null)
+                .collect(java.util.stream.Collectors.groupingBy(row -> row.getUser().getId()));
+        Set<UUID> retirable = new HashSet<>();
+        for (StaffAccessRef ref : refs) {
+            if (ref.userId() == null) {
+                retirable.add(ref.staffId());
+                continue;
+            }
+            List<UserRoleHospitalAssignment> held = rowsByHolder.getOrDefault(ref.userId(), List.of());
+            if (staffAccessRefusal(scope, ref.userId(), ref.hospitalId(), held,
+                    staffAccessAt(held, ref.hospitalId(), ref.assignmentId())) == null) {
+                retirable.add(ref.staffId());
+            }
+        }
+        return retirable;
     }
 
     /**
@@ -2280,7 +2529,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
      * administrator does it.
      */
     private void requireNotCallersOwn(UserRoleHospitalAssignment row) {
-        if (row.getUser() != null && accountAccess.isSelf(row.getUser())) {
+        if (isCallersOwn(row)) {
             throw new ConflictException(com.example.hms.utility.MessageUtil.resolve(MSG_REMOVE_OWN));
         }
     }
@@ -2293,6 +2542,11 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
      * Another administrator does it, and the grant is audited under that
      * person's name.
      */
+    /** The caller's own row ({@link #requireNotCallersOwn}, {@link #requireNotSelfGrant}). */
+    private boolean isCallersOwn(UserRoleHospitalAssignment row) {
+        return row.getUser() != null && accountAccess.isSelf(row.getUser());
+    }
+
     private void requireNotSelfGrant(User holder) {
         if (holder != null && accountAccess.isSelf(holder)) {
             throw new ConflictException(com.example.hms.utility.MessageUtil.resolve(MSG_GRANT_OWN));
@@ -2348,20 +2602,36 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
      * not counted as lost.
      */
     private void requireSuperAdminRemains(Collection<UserRoleHospitalAssignment> losing) {
-        Set<UUID> lost = losing.stream()
-            .filter(this::isLiveSuperAdmin)
-            .map(UserRoleHospitalAssignment::getId)
-            .filter(Objects::nonNull)
-            .collect(java.util.stream.Collectors.toSet());
+        Set<UUID> lost = liveSuperAdminRowIds(losing);
         if (lost.isEmpty()) {
             return;
         }
         roleRepository.lockRolesWithCodes(SUPER_ADMIN_CODES);
-        boolean anotherRemains = assignmentRepository.findLiveAssignmentsWithRoleCodes(SUPER_ADMIN_CODES).stream()
-            .anyMatch(row -> !lost.contains(row.getId()));
-        if (!anotherRemains) {
+        if (!anotherLiveSuperAdminBesides(lost)) {
             throw new ConflictException(com.example.hms.utility.MessageUtil.resolve("users.assignment.lastSuperAdmin"));
         }
+    }
+
+    private Set<UUID> liveSuperAdminRowIds(Collection<UserRoleHospitalAssignment> rows) {
+        return rows.stream()
+            .filter(this::isLiveSuperAdmin)
+            .map(UserRoleHospitalAssignment::getId)
+            .filter(Objects::nonNull)
+            .collect(java.util.stream.Collectors.toSet());
+    }
+
+    private boolean anotherLiveSuperAdminBesides(Set<UUID> lost) {
+        return assignmentRepository.findLiveAssignmentsWithRoleCodes(SUPER_ADMIN_CODES).stream()
+            .anyMatch(row -> !lost.contains(row.getId()));
+    }
+
+    /**
+     * {@link #requireSuperAdminRemains} asked without the lock, for the row's
+     * buttons (QA R107-07): the endpoint still decides under the lock.
+     */
+    private boolean superAdminRemainsWithout(Collection<UserRoleHospitalAssignment> losing) {
+        Set<UUID> lost = liveSuperAdminRowIds(losing);
+        return lost.isEmpty() || anotherLiveSuperAdminBesides(lost);
     }
 
     @Override

@@ -26,19 +26,35 @@ describe('AdminAssignmentsComponent — the organisation admin (platform admin r
   let organisationHospitals: jasmine.Spy;
   let toast: jasmine.SpyObj<ToastService>;
 
-  const row = (over: Partial<AssignmentResponse> = {}): AssignmentResponse => ({
-    id: 'a-1',
-    assignmentCode: 'ASG-1',
-    userId: 'user-nurse',
-    userName: 'Test Infirmier 1',
-    userEmail: 'infirmier1@example.test',
-    hospitalId: 'h-b',
-    hospitalName: 'Clinique Test B',
-    roleCode: 'ROLE_NURSE',
-    active: true,
-    confirmationVerified: true,
-    ...over,
-  });
+  const row = (over: Partial<AssignmentResponse> = {}): AssignmentResponse => {
+    const shaped: AssignmentResponse = {
+      id: 'a-1',
+      assignmentCode: 'ASG-1',
+      userId: 'user-nurse',
+      userName: 'Test Infirmier 1',
+      userEmail: 'infirmier1@example.test',
+      hospitalId: 'h-b',
+      hospitalName: 'Clinique Test B',
+      roleCode: 'ROLE_NURSE',
+      active: true,
+      confirmationVerified: true,
+      ...over,
+    };
+    // QA R107-07: the actions the server lists. Rule 1c on the caller's own row is the server's:
+    // no new code, no switch-off, no delete (UserRoleHospitalAssignmentServiceImpl#availableActions).
+    const own = shaped.userId === ME;
+    return {
+      availableActions: own
+        ? ['EDIT']
+        : [
+            'EDIT',
+            'REGENERATE_CODE',
+            ...(shaped.active ? (['DEACTIVATE'] as const) : []),
+            'DELETE',
+          ],
+      ...shaped,
+    };
+  };
 
   function render(
     activeRole: string,

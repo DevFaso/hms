@@ -15,6 +15,7 @@ import { PageResponse } from './maternity.service';
  */
 
 import { NotificationDeliveryStatus } from '../shared/delivery-warnings';
+import { ServerRowAction } from '../shared/server-actions';
 
 export interface AssignmentResponse {
   id: string;
@@ -43,6 +44,8 @@ export interface AssignmentResponse {
   profileCompletionUrl?: string;
   assignerConfirmationUrl?: string;
   profileChecklist?: string[];
+  /** QA R107-07: the row actions the server takes from this caller; no button without it. */
+  availableActions?: ServerRowAction[];
 }
 
 /** QA r65 D2764: a pending assignment's one-time activation code and when it stops working. */

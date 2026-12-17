@@ -50,6 +50,7 @@ import { RoleLabelPipe } from '../shared/pipes/role-label.pipe';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { refusalReason } from '../shared/refusal-reason';
+import { serverAllows } from '../shared/server-actions';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
@@ -232,11 +233,11 @@ export class AdminAssignmentsComponent implements OnInit {
     if (reactivate && /^[0-9a-f-]{36}$/i.test(reactivate)) {
       this.service.getById(reactivate).subscribe({
         next: (row) => {
-          if (this.roleContext.isSuperAdmin()) {
+          if (this.canReactivate(row)) {
             // QA D4319 (r82): « Réactiver » asks to reactivate THIS assignment, not to edit it.
             this.openReactivate(row);
           } else {
-            // The hospital administrator uses the existing confirmation-code flow.
+            // Anyone the server does not let switch it on uses the confirmation-code flow.
             this.openDetail(row);
           }
         },
@@ -369,13 +370,20 @@ export class AdminAssignmentsComponent implements OnInit {
    * administrator goes through the confirmation code, QA D915).
    */
   openReactivate(row: AssignmentResponse): void {
-    if (row.active || !this.roleContext.isSuperAdmin()) return;
+    if (!this.canReactivate(row)) return;
     this.selected.set(row);
     this.modal.set('reactivate');
   }
 
-  readonly canReactivate = (row: AssignmentResponse): boolean =>
-    !row.active && this.roleContext.isSuperAdmin() && !this.isOwnRow(row);
+  /**
+   * QA R107-07: whether the server takes this row action from the caller
+   * (`availableActions`, computed by the endpoints' own rules). Every row
+   * button asks this; none is shown from the row's own flags.
+   */
+  readonly can = serverAllows;
+
+  /** Only a super-administrator switches a row back on by hand: the server says when (REACTIVATE). */
+  readonly canReactivate = (row: AssignmentResponse): boolean => serverAllows(row, 'REACTIVATE');
 
   submitReactivate(): void {
     const row = this.selected();
@@ -428,7 +436,7 @@ export class AdminAssignmentsComponent implements OnInit {
   }
 
   showActivationCode(row: AssignmentResponse): void {
-    if (this.activationBusy() || row.active || row.confirmationVerified) return;
+    if (this.activationBusy() || !serverAllows(row, 'REVEAL_CODE')) return;
     this.activationBusy.set(true);
     this.activationError.set(null);
     this.service.revealActivationCode(row.id).subscribe({
@@ -632,7 +640,10 @@ export class AdminAssignmentsComponent implements OnInit {
     this.service.deactivate(row.id).subscribe({
       next: () => {
         this.toast.success(this.translate.instant('ASSIGN_ADMIN.DEACTIVATED'));
-        this.patchRow({ ...row, active: false });
+        // The row as the server now sees it, its actions included (QA R107-07):
+        // a switched-off row offers no « Désactiver » and may offer « Réactiver ».
+        this.patchRow({ ...row, active: false, availableActions: [] });
+        this.refreshRow(row.id);
       },
       // QA D902: a 409 says why in the reader's language (the platform's
       // last super-admin, your own assignment).
@@ -717,6 +728,15 @@ export class AdminAssignmentsComponent implements OnInit {
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
+    });
+  }
+
+  /** Re-reads one row (its state and its server-listed actions) after a change that returns nothing. */
+  private refreshRow(id: string): void {
+    this.service.getById(id).subscribe({
+      next: (fresh) => this.patchRow(fresh),
+      // The row stays as patched (no action offered) until the next load.
+      error: () => undefined,
     });
   }
 

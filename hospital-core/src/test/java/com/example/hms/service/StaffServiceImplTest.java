@@ -1624,4 +1624,45 @@ class StaffServiceImplTest {
 
         verify(assignmentService).retireStaffAccessAtHospital(user.getId(), hospitalId, linked.getId());
     }
+
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("QA R107-07: the staff list offers « Désactiver » and « Réactiver » only as the server takes them")
+    void withAvailableActions_followsTheEndpointsRules() {
+        UUID retirableId = UUID.randomUUID();
+        UUID refusedId = UUID.randomUUID();
+        UUID headId = UUID.randomUUID();
+        UUID reinvitable = UUID.randomUUID();
+        UUID outOfReach = UUID.randomUUID();
+        com.example.hms.payload.dto.StaffResponseDTO active = staffRow(retirableId, true, null);
+        com.example.hms.payload.dto.StaffResponseDTO refused = staffRow(refusedId, true, null);
+        com.example.hms.payload.dto.StaffResponseDTO head = staffRow(headId, true, null);
+        head.setHeadOfDepartment(true);
+        com.example.hms.payload.dto.StaffResponseDTO comesBack = staffRow(UUID.randomUUID(), false, reinvitable);
+        com.example.hms.payload.dto.StaffResponseDTO staysOff = staffRow(UUID.randomUUID(), false, outOfReach);
+        when(assignmentService.staffAccessRetirable(org.mockito.ArgumentMatchers.anyCollection()))
+            .thenReturn(java.util.Set.of(retirableId, headId));
+        when(assignmentRepository.findAllById(org.mockito.ArgumentMatchers.anyIterable())).thenReturn(List.of());
+        when(assignmentService.availableActionsFor(org.mockito.ArgumentMatchers.anyCollection())).thenReturn(java.util.Map.of(
+            reinvitable, java.util.Set.of(com.example.hms.payload.dto.AssignmentAction.REGENERATE_CODE),
+            outOfReach, java.util.Set.of(com.example.hms.payload.dto.AssignmentAction.DELETE)));
+
+        staffService.withAvailableActions(List.of(active, refused, head, comesBack, staysOff));
+
+        assertThat(active.getAvailableActions()).containsExactly(com.example.hms.payload.dto.AssignmentAction.DEACTIVATE);
+        assertThat(refused.getAvailableActions()).isEmpty();
+        // DELETE /staff/{id} refuses a head of department (409 staff.delete.isHead).
+        assertThat(head.getAvailableActions()).isEmpty();
+        assertThat(comesBack.getAvailableActions()).containsExactly(com.example.hms.payload.dto.AssignmentAction.REACTIVATE);
+        assertThat(staysOff.getAvailableActions()).isEmpty();
+    }
+
+    private static com.example.hms.payload.dto.StaffResponseDTO staffRow(UUID id, boolean active, UUID assignmentId) {
+        com.example.hms.payload.dto.StaffResponseDTO row = new com.example.hms.payload.dto.StaffResponseDTO();
+        row.setId(id.toString());
+        row.setUserId(UUID.randomUUID().toString());
+        row.setHospitalId(UUID.randomUUID().toString());
+        row.setActive(active);
+        row.setAssignmentId(assignmentId == null ? null : assignmentId.toString());
+        return row;
+    }
 }

@@ -59,7 +59,11 @@ public class StaffController {
         org.springframework.security.core.Authentication auth) {
         Locale locale = parseLocale(lang);
         List<StaffResponseDTO> rows = staffService.getAllStaff(locale);
-        return ResponseEntity.ok(readsFullRows(auth) ? rows : rows.stream().map(StaffController::directoryRow).toList());
+        if (!readsFullRows(auth)) {
+            return ResponseEntity.ok(rows.stream().map(StaffController::directoryRow).toList());
+        }
+        // QA R107-07: the administrators' list says which row actions the server takes.
+        return ResponseEntity.ok(managesStaff(auth) ? staffService.withAvailableActions(rows) : rows);
     }
 
     @Operation(summary = "Create staff profile")
@@ -187,6 +191,13 @@ public class StaffController {
         org.springframework.security.core.Authentication auth) {
         Page<StaffResponseDTO> rows = staffService.getStaffByHospitalIdAndActiveTrue(hospitalId, pageable);
         return ResponseEntity.ok(readsFullRows(auth) ? rows : rows.map(StaffController::directoryRow));
+    }
+
+    /** The authorities of {@code DELETE /staff/{id}}: whoever may act on a row of the staff list. */
+    static boolean managesStaff(org.springframework.security.core.Authentication auth) {
+        return auth != null && auth.getAuthorities().stream()
+            .map(org.springframework.security.core.GrantedAuthority::getAuthority)
+            .anyMatch(a -> "ROLE_SUPER_ADMIN".equals(a) || "ROLE_HOSPITAL_ADMIN".equals(a));
     }
 
     /** Whether the caller holds a role that reads the full staff row (authorities as expanded at sign-in). */
