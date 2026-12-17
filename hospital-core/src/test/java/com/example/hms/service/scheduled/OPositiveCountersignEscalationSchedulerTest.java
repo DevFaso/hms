@@ -22,6 +22,14 @@ class OPositiveCountersignEscalationSchedulerTest {
         new OPositiveCountersignEscalationScheduler(authority, incompatible);
 
     @Test
+    void dueMonitoringIsIndependentOfCountersignatures() {
+        UUID id = UUID.randomUUID();
+        when(incompatible.dueMonitoringIds()).thenReturn(List.of(id));
+        scheduler.runMonitoring();
+        verify(incompatible).remindMonitoring(id);
+    }
+
+    @Test
     @DisplayName("V381: an incompatible release is swept the same way, and a failure of one rule never holds the other")
     void incompatibleReleasesAreSweptToo() {
         UUID owed = UUID.randomUUID();

@@ -97,7 +97,7 @@ export class CatalogFormPipe implements PipeTransform {
 
 /** A standalone number, and the units a strength or a range endpoint can carry. */
 const NUM = '\\d+(?:[.,]\\d+)?';
-const UNIT = '(?:mg|g|kg|µg|μg|mcg|ug|ml|l|dl|cl|ui|iu|mui|mmol|meq|%|u)';
+const UNIT = '(?:ng|mg|g|kg|µg|μg|mcg|ug|ml|l|dl|cl|ui|iu|mui|mmol|meq|%|u)';
 
 /**
  * A number joined to its neighbour by `/` (a ratio, "1 / 2 mg") or by a hyphen, en dash or em dash
@@ -105,9 +105,9 @@ const UNIT = '(?:mg|g|kg|µg|μg|mcg|ug|ml|l|dl|cl|ui|iu|mui|mmol|meq|%|u)';
  * own. A joiner only counts when both operands are standalone numbers: not glued to letters
  * ("Vitamin D3 - 1000 IU") and not a package count ("500 mg - 30 gélules").
  */
-const JOINER_BEFORE = new RegExp(`(?:\\/|(?:^|[\\s(])${NUM}\\s*(?:${UNIT})?\\s*[-–—])\\s*$`, 'iu');
+const JOINER_BEFORE = new RegExp(`(?:^|[\\s(\\[])${NUM}\\s*(?:${UNIT})?\\s*[-–—/]\\s*$`, 'iu');
 const JOINER_AFTER = new RegExp(
-  `^\\s*(?:\\/|[-–—]\\s*${NUM}(?:\\s*${UNIT}(?![\\p{L}\\d])|(?![\\p{L}\\d.,]|\\s+\\p{L})))`,
+  `^\\s*(?:\\/|[-–—]\\s*(?!\\d+\\s*[×x]\\s*\\d+)${NUM}(?:\\s*${UNIT}(?![\\p{L}\\d])|(?![\\p{L}\\d.,]|\\s+\\p{L})))`,
   'iu',
 );
 
@@ -120,7 +120,9 @@ export function medicationDisplayLabel(value: string | null | undefined): string
     text.matchAll(/(?:^|\s)(?=\d)/gu),
     (match) => match.index + match[0].length,
   ).filter(
-    (start) => !/\d\s+$/u.test(text.slice(0, start)) && !JOINER_BEFORE.test(text.slice(0, start)),
+    (start) =>
+      !/(?:^|[^\p{L}\d])\d+\s+$/u.test(text.slice(0, start)) &&
+      !JOINER_BEFORE.test(text.slice(0, start)),
   );
   const parts = (part: string) => /^(\d+(?:[.,]\d+)?)\s*([\p{L}µμ%]+)\s+(.+)$/u.exec(part);
   for (let left = 0; left < starts.length; left++) {
@@ -154,7 +156,6 @@ export function medicationCatalogLabel(
 ): string {
   const name = medicationDisplayLabel(item.nameFr);
   const strength = [item.strength, item.strengthUnit].filter(Boolean).join(' ');
-  const compact = (value: string) => value.replace(/\s+/gu, '');
   const escaped = strength
     .trim()
     .split(/\s+/u)
@@ -168,16 +169,21 @@ export function medicationCatalogLabel(
     const preceding = name.slice(0, start).trimEnd();
     const following = name.slice(end).trimStart();
     return (
-      !(start > 0 && /[\d.,/]/u.test(name[start - 1])) &&
-      !/\d\s+$/u.test(name.slice(0, start)) &&
+      !(start > 0 && /[\d.,]/u.test(name[start - 1])) &&
+      !/(?:^|[^\p{L}\d])\d+\s+$/u.test(name.slice(0, start)) &&
       !JOINER_BEFORE.test(preceding) &&
       !JOINER_AFTER.test(following) &&
       !/[\p{L}\d.,/]/u.test(name[end] ?? '')
     );
   });
   const form = item.form ? catalogFormLabel(translate, item.form) : '';
-  const hasForm =
-    !!form && compact(name).toLocaleLowerCase().endsWith(compact(form).toLocaleLowerCase());
+  const words = (s: string) =>
+    s
+      .toLocaleLowerCase()
+      .split(/[^\p{L}\d]+/u)
+      .filter(Boolean)
+      .join(' ');
+  const hasForm = !!form && (' ' + words(name) + ' ').includes(' ' + words(form) + ' ');
   return [name, hasStrength ? '' : strength, hasForm ? '' : form].filter(Boolean).join(' ');
 }
 

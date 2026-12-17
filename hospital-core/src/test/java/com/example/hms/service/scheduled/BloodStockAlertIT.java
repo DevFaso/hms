@@ -59,11 +59,17 @@ class BloodStockAlertIT {
         user.setId(UUID.randomUUID());
         when(assignments.findLiveUsersAtHospitalWithRoleCodes(eq(hospital), anySet())).thenReturn(List.of(user));
         var inbox = mock(InBasketService.class);
-        var scheduler = new BloodStockAlertScheduler(stock, assignments, inbox, clock, new BloodStockAlertOccurrences(db));
+        var scheduler = new BloodStockAlertScheduler(stock, assignments, inbox, clock, new BloodStockAlertOccurrences(db),
+            new org.springframework.transaction.support.TransactionTemplate(
+                new org.springframework.jdbc.datasource.DataSourceTransactionManager(source)));
         scheduler.sweep();
         scheduler.sweep();
         when(group.getAvailable()).thenReturn(5L);
+        when(inbox.removeOpenItemsForReference(any(), eq("BLOOD_STOCK_ALERT")))
+            .thenThrow(new IllegalStateException("temporary")).thenReturn(1);
+        org.assertj.core.api.Assertions.assertThatThrownBy(scheduler::sweep).isInstanceOf(IllegalStateException.class);
         scheduler.sweep();
+        verify(inbox, times(2)).removeOpenItemsForReference(any(), eq("BLOOD_STOCK_ALERT"));
         verify(inbox, times(2)).createItem(any());
         when(group.getAvailable()).thenReturn(2L);
         scheduler.sweep();

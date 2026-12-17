@@ -47,9 +47,6 @@ public class OPositiveCountersignEscalationScheduler {
             for (java.util.UUID id : incompatibleNotices.pendingIds()) {
                 delivered += deliverIncompatible(id);
             }
-            for (java.util.UUID id : incompatibleNotices.dueMonitoringIds()) {
-                delivered += remindMonitoring(id);
-            }
             for (java.util.UUID id : incompatibleNotices.overdueCountersignIds()) {
                 escalated += escalateIncompatible(id);
             }
@@ -59,6 +56,15 @@ public class OPositiveCountersignEscalationScheduler {
         if (delivered > 0 || escalated > 0) {
             log.warn("Emergency release sweep filed {} owed notice(s) and {} overdue countersignature alert(s)",
                 delivered, escalated);
+        }
+    }
+
+    /** Poll independently of the quarter-hour countersignature sweep. */
+    @SchedulerLock(name = "OPositiveCountersignEscalationScheduler.monitoring", lockAtMostFor = "PT10M")
+    @Scheduled(cron = "${hms.transfusion.monitoring-cron:0 * * * * *}", zone = "UTC")
+    public void runMonitoring() {
+        for (java.util.UUID id : incompatibleNotices.dueMonitoringIds()) {
+            remindMonitoring(id);
         }
     }
 

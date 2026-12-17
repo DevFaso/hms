@@ -171,9 +171,8 @@ export class BedBoardComponent implements OnInit {
     return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name));
   });
   readonly visibleHospitals = computed(() =>
-    this.networkRows().filter((h) =>
-      h.name.toLowerCase().includes(this.searchTerm().toLowerCase().trim()),
-    ),
+    // QA R104-01: a hospital name typed with or without its accents.
+    this.networkRows().filter((h) => textMatches(h.name, this.searchTerm())),
   );
   readonly networkTotals = computed(() =>
     this.networkRows().reduce(

@@ -699,9 +699,16 @@ class IncompatibleReleaseDecisionsTest {
         decision.setNoticesFiledAt(NOW.minusHours(2));
         assertThat(notices.remindMonitoring(id)).isEqualTo(2);
         assertThat(decision.getMonitoringRemindedAt()).isEqualTo(NOW);
+        var reminder = ArgumentCaptor.forClass(CreateInBasketItemRequest.class);
+        verify(fixture.inBasket, atLeastOnce()).createRecurringItem(reminder.capture());
+        assertThat(reminder.getValue().getTitleKey()).isEqualTo("transfusion.incompatible.unrecorded.inBasketTitle");
         assertThat(notices.remindMonitoring(id)).isZero();
-        decision.setMonitoringRemindedAt(NOW.minusHours(1));
+        when(fixture.incompatibleRows.countAdministrations(unit.getId(), request.getId())).thenReturn(1L);
+        decision.setMonitoringRemindedAt(NOW.minusMinutes(61));
         assertThat(notices.remindMonitoring(id)).isEqualTo(2);
+        assertThat(decision.getMonitoringRemindedAt()).isEqualTo(NOW.minusMinutes(1));
+        verify(fixture.inBasket, atLeastOnce()).createRecurringItem(reminder.capture());
+        assertThat(reminder.getValue().getTitleKey()).isEqualTo(IncompatibleReleaseNotices.MONITORING_TITLE_KEY);
         decision.setMonitoringRemindedAt(NOW.minusHours(2));
         decision.setMonitoringOutcome(IncompatibleMonitoringOutcome.NOT_TRANSFUSED);
         assertThat(notices.remindMonitoring(id)).isZero();

@@ -43,6 +43,7 @@
   <app-patient-safety-header
     data-testid="postpartum-safety-header"
     [patientId]="patient()!.id"
+    [nameLabel]="'POSTPARTUM.MOTHER_TAB' | translate"
     [showName]="section() === 'newborn'"
     [bloodRequest]="section() === 'mother'"
   />

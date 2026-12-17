@@ -114,7 +114,7 @@ public class ControlledAdministrationWaste {
         if (stated == null || administration == null) {
             return;
         }
-        Optional<StockLot> lot = prescription == null ? Optional.empty() : lotOfFill(prescription);
+        Optional<StockLot> lot = prescription == null ? Optional.empty() : lotOfFill(prescription, administration.getAdministeredAt());
         // Before anything is kept: what is drawn is whole ampoules or tablets (a measured unit, ml or mg,
         // may be a fraction); only the discarded part of a counted unit is a fraction. The unit is the
         // fill's item's, else the one the prescription names; with neither it is unknown and nothing is refused.
@@ -180,13 +180,14 @@ public class ControlledAdministrationWaste {
      * dose came from is then not known, and none is guessed. The administration keeps no link to a fill or a
      * lot of its own, so the prescription's fills are the only source.
      */
-    private Optional<StockLot> lotOfFill(Prescription prescription) {
+    private Optional<StockLot> lotOfFill(Prescription prescription, java.time.LocalDateTime administeredAt) {
+        if (administeredAt == null) return Optional.empty();
         UUID hospitalId = prescription.getHospital() != null ? prescription.getHospital().getId() : null;
         if (hospitalId == null || prescription.getId() == null) {
             return Optional.empty();
         }
         List<StockLot> lots = dispenseRepository.findHandedOverLots(
-            prescription.getId(), hospitalId, PageRequest.of(0, 2));
+            prescription.getId(), hospitalId, administeredAt, PageRequest.of(0, 2));
         if (lots == null || lots.size() != 1 || lots.get(0) == null || lots.get(0).getInventoryItem() == null) {
             return Optional.empty();
         }

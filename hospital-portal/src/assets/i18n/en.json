@@ -9741,6 +9741,8 @@
     "REFILLS_ALLOWED_INVALID": "The number of refills is a whole number, from 0 to {{max}}.",
     "PRINT_ORDONNANCE": "Print the prescription",
     "ORDONNANCE_FAILED": "The prescription could not be printed. Try again.",
+    "SMS_UNAVAILABLE": "SMS is unavailable for this prescription. Use a paper copy.",
+    "SMS_RECALL_CONFIRM": "Permanently block new SMS offers to partner pharmacies for this prescription and recall any open offers? Patients may still receive dispensing notifications.",
     "SMS_SENSITIVE": "Sensitive: never send to a pharmacy by SMS",
     "CREATED_DATE": "Created on"
   },
@@ -15242,6 +15244,9 @@
     "PLATELET_O_TO_B": "Pending confirmation",
     "PLATELET_O_TO_B_DETAIL": "Group O platelets to a group B recipient. Permitted by this facility's protocol — this transfusion is not blocked or in question. The protocol excludes O platelets for A and AB recipients but not for B, and whether that difference is intended has not yet been confirmed with haematology. Raise it at the next review.",
     "CANCEL_REQUEST_CONFIRM": "Cancel the request",
+    "TESTED_GROUP": "Laboratory blood group",
+    "ON_HAND": "Available units",
+    "EXPIRING_SOON": "Expiring soon",
     "DECLARED_LABEL": "Group on the chart",
     "DECLARED_VALUE": "{{group}} (declared, not verified)",
     "DECLARED_GROUP": "Chart: {{group}} (not verified)",

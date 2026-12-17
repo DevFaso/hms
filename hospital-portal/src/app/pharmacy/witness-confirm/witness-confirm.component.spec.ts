@@ -161,6 +161,7 @@ describe('WitnessConfirmComponent (QA D2679)', () => {
     expect(fixture.componentInstance.isConfirmed()).toBeTrue();
 
     pick('w-totp');
+    pick('w-pass');
 
     expect(el('witness-confirmed')).toBeNull();
     expect(fixture.componentInstance.isConfirmed()).toBeFalse();

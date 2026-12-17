@@ -83,7 +83,7 @@ class ControlledAdministrationWitnessTest {
         when(assignments.existsActiveWitness(colleague, hospital.getId(),
             ControlledAdministrationWitness.WITNESS_ROLE_CODES)).thenReturn(true);
         when(users.findById(colleague)).thenReturn(Optional.of(other));
-        when(confirmation.isConfirmedForAdministration(colleague, nurse, hospital.getId())).thenReturn(true);
+        when(confirmation.consumeAdministration(colleague, nurse, hospital.getId())).thenReturn(true);
 
         assertThat(witness.resolve(morphine, MedicationAdministrationStatus.GIVEN, colleague, nurse)).isSameAs(other);
     }
@@ -97,7 +97,7 @@ class ControlledAdministrationWitnessTest {
         when(assignments.existsActiveWitness(colleague, hospital.getId(),
             ControlledAdministrationWitness.WITNESS_ROLE_CODES)).thenReturn(true);
         when(users.findById(colleague)).thenReturn(Optional.of(other));
-        when(confirmation.isConfirmedForAdministration(colleague, nurse, hospital.getId())).thenReturn(false);
+        when(confirmation.consumeAdministration(colleague, nurse, hospital.getId())).thenReturn(false);
 
         assertThatThrownBy(() -> witness.resolve(morphine, MedicationAdministrationStatus.GIVEN, colleague, nurse))
             .isInstanceOf(BusinessException.class)
@@ -114,12 +114,12 @@ class ControlledAdministrationWitnessTest {
         when(assignments.existsActiveWitness(colleague, hospital.getId(),
             ControlledAdministrationWitness.WITNESS_ROLE_CODES)).thenReturn(true);
         when(users.findById(colleague)).thenReturn(Optional.of(other));
-        when(confirmation.isConfirmedForAdministration(any(), any(), any())).thenReturn(false);
-        when(confirmation.isConfirmedForAdministration(colleague, nurse, hospital.getId())).thenReturn(true);
+        when(confirmation.consumeAdministration(any(), any(), any())).thenReturn(false);
+        when(confirmation.consumeAdministration(colleague, nurse, hospital.getId())).thenReturn(true);
 
         witness.resolve(morphine, MedicationAdministrationStatus.GIVEN, colleague, nurse);
 
-        verify(confirmation).isConfirmedForAdministration(colleague, nurse, hospital.getId());
+        verify(confirmation).consumeAdministration(colleague, nurse, hospital.getId());
     }
 
     /** QA R97-28: at the bedside the witness is never the person giving the dose. */

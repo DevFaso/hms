@@ -694,7 +694,7 @@ describe('DispensingComponent', () => {
       witnessedBy: 'user-2',
       method: 'PASSWORD',
       confirmedAt: '2026-12-13T10:00:00',
-      expiresAt: '2026-12-13T10:05:00',
+      expiresAt: new Date(Date.now() + 300000).toISOString(),
     });
     expect(component.dispenseBlockReason(false) ?? '').not.toContain('SUBMIT_GUARD.WITNESS');
     component.submitDispense();
@@ -908,6 +908,17 @@ describe('DispensingComponent', () => {
     expect(fixture.nativeElement.querySelector('#dispWitness')).toBeNull();
     component.submitDispense();
     expect(pharmacySvc.createDispense.calls.mostRecent().args[0].witnessedBy).toBeUndefined();
+  });
+
+  it('requires fresh confirmation after a witness change or expiry', () => {
+    component.changeWitness('a');
+    component.confirmWitness({ witnessedBy: 'a', expiresAt: '2099-01-01T00:00:00' });
+    expect(component.dispWitnessConfirmed()).toBeTrue();
+    component.changeWitness('b');
+    component.changeWitness('a');
+    expect(component.dispWitnessConfirmed()).toBeFalse();
+    component.confirmWitness({ witnessedBy: 'a', expiresAt: '2000-01-01T00:00:00' });
+    expect(component.dispWitnessConfirmed()).toBeFalse();
   });
 
   it('QA D654: cancelling a controlled fill asks for the witness and sends it', () => {

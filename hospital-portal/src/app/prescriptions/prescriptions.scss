@@ -631,7 +631,27 @@ td:has(> .action-group) {
   flex-direction: row;
   flex-wrap: nowrap;
   width: max-content;
-  max-width: none;
+}
+// The inline privacy confirmation includes prose and two labelled buttons.
+.action-group:has(> .btn-primary) {
+  flex-wrap: wrap;
+  max-width: min(16rem, 65vw);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1200px) {
+  .pharmacy-workspace div.data-table > table {
+    thead th,
+    tbody td {
+      padding-inline: 4px;
+    }
+    thead th {
+      white-space: normal;
+    }
+    tbody td {
+      overflow-wrap: anywhere;
+    }
+  }
 }
 .action-group .action-link {
   flex: 0 0 32px;

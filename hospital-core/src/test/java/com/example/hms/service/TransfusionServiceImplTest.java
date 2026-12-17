@@ -1251,6 +1251,9 @@ class TransfusionServiceImplTest {
             .thenReturn(List.of(u));
         when(unitRepository.findAssignable(eq(hospitalId), any())).thenReturn(List.of(u));
 
+        var level = org.mockito.Mockito.mock(BloodUnitRepository.StockLevel.class);
+        when(unitRepository.findHospitalStockLevels(eq(hospitalId), any(), any())).thenReturn(List.of(level));
+        assertThat(service.stockLevels()).containsExactly(level);
         assertThat(service.listUnits(null)).hasSize(1);
         assertThat(service.listUnits("available")).hasSize(1);
         assertThat(service.listAssignableUnits()).hasSize(1);

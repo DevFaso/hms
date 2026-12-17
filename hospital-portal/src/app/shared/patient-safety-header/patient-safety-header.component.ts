@@ -67,6 +67,7 @@ export class PatientSafetyHeaderComponent implements OnChanges, OnDestroy {
   readonly patientId = input<string | null | undefined>(null);
   readonly hospitalId = input<string | null | undefined>(null);
   /** Hide the name line where the host already shows the patient's name prominently. */
+  readonly nameLabel = input('');
   readonly showName = input<boolean>(true);
   /**
    * QA D3220: « Demander du sang » beside the blood group, on the cards where bleeding is watched (labour and
