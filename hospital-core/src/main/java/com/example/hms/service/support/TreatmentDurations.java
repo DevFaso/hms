@@ -3,6 +3,7 @@ package com.example.hms.service.support;
 import com.example.hms.utility.MessageUtil;
 
 import java.text.Normalizer;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -43,14 +44,11 @@ public final class TreatmentDurations {
     /** A count with no unit: whole or decimal, any length, a leading zero optional (« 3 », "2.5", ".5", "1.0000"). */
     private static final Pattern BARE_COUNT = Pattern.compile("^(?:\\d+(?:[.,]\\d+)?|[.,]\\d+)$");
     /**
-     * A whole count and a unit word inside other wording (« 10 jours puis arrêt »), for a course's end. The count is
-     * a complete number: not the « 5 » of « 1.5 months » (no digit, point or comma before it, no decimal after it).
+     * The course's length said explicitly inside other wording: « pendant 3 mois », "for 7 days", « durante 2
+     * semanas ». A whole count only (not the « 5 » of « 1.5 mois »). Wins over anything else in the text.
      */
-    private static final Pattern COUNT_AND_WORD =
-        Pattern.compile("(?<![\\d.,])(\\d{1,4})(?![.,]\\d)\\s*([a-z]{1,10})\\b");
-    /** A dosing interval, not a course length: « every 8 hours », « toutes les 6 h », « cada 12 horas », « q8h ». */
-    private static final Pattern INTERVAL_BEFORE =
-        Pattern.compile("(?:\\bevery|\\beach|\\btoutes les|\\btous les|\\bcada|\\bq)\\s*$");
+    private static final Pattern COURSE_MARKER = Pattern.compile(
+        "(?:^|\\s)(?:pendant|for|durante|during)\\s+(?:les\\s+|the\\s+|los\\s+|las\\s+)?(\\d{1,4})(?![.,]\\d)\\s*([a-z]{1,10})\\b");
 
     /** Every unit word read, accents removed, in EN, FR and ES (the portal's UNIT_WORDS lists the same). */
     private static final Map<String, Unit> UNIT_WORDS = Map.ofEntries(
@@ -89,24 +87,23 @@ public final class TreatmentDurations {
 
     /**
      * How many days a course written as {@code text} lasts, for its end date: the same day counts as the portal's
-     * {@code UNIT_DAYS} (a month 30, a year 365; hours none). The count and unit are read as {@link #parse} reads
-     * them, or else from the first « N unit » inside other wording. Empty when nothing gives a length.
+     * {@code UNIT_DAYS} (a month 30, a year 365; hours none). Read as {@link #parse} reads it, else from an
+     * explicit course length in the wording ({@link #COURSE_MARKER}). Other wording around a count (« 5 jours
+     * puis réévaluer », « 2 jours par semaine ») gives no end: the course may go on (QA R96-N5), never a guess.
      */
     public static Optional<Integer> courseDays(String text) {
         if (text == null || text.isBlank()) {
             return Optional.empty();
         }
+        // The portal's courseDays (shared/treatment-duration.ts) reads the same two steps; both tests share cases.
         Optional<Parsed> parsed = parse(text);
         if (parsed.isEmpty()) {
             String folded = normalize(text);
-            Matcher m = COUNT_AND_WORD.matcher(folded);
-            while (m.find() && parsed.isEmpty()) {
-                Unit unit = UNIT_WORDS.get(m.group(2));
-                // Hours inside wording are a dosing interval (« every 8 hours for 7 days »), never the course.
-                boolean interval = unit == Unit.HOUR
-                    || INTERVAL_BEFORE.matcher(folded.substring(0, m.start())).find();
-                if (unit != null && !interval) {
-                    parsed = Optional.of(new Parsed(Integer.parseInt(m.group(1)), unit));
+            for (Pattern rule : List.of(COURSE_MARKER)) {
+                Matcher m = rule.matcher(folded);
+                if (m.find() && UNIT_WORDS.containsKey(m.group(2))) {
+                    parsed = Optional.of(new Parsed(Integer.parseInt(m.group(1)), UNIT_WORDS.get(m.group(2))));
+                    break;
                 }
             }
         }

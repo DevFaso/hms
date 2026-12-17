@@ -122,6 +122,39 @@ export function parseTreatmentDuration(text: string | null | undefined): ParsedD
   return { kind: 'text', text: written };
 }
 
+// The course's length said inside other wording (« pendant 3 mois », « for 7 days »): a whole count only.
+const COURSE_MARKER =
+  /(?:^|\s)(?:pendant|for|durante|during)\s+(?:les\s+|the\s+|los\s+|las\s+)?(\d{1,4})(?![.,]\d)\s*([a-z]{1,10})\b/;
+
+/**
+ * How many days a course written as `text` lasts, for its end; null when nothing gives a length (never a guess).
+ * The same two steps as the server's TreatmentDurations.courseDays, so the chart and the server end a course on
+ * the same day: a plain count and unit, else an explicit course length in the wording (« pendant 3 mois »).
+ * Other wording around a count (« 5 jours puis réévaluer ») gives no end (QA R96-N5). Hours set no end.
+ */
+export function courseDays(text: string | null | undefined): number | null {
+  const parsed = parseTreatmentDuration(text);
+  let count: number | null = null;
+  let unit: DurationUnit | undefined;
+  if (parsed?.kind === 'count') {
+    count = parsed.count;
+    unit = parsed.unit;
+  } else if (parsed?.kind === 'text') {
+    const folded = fold(parsed.text);
+    for (const rule of [COURSE_MARKER]) {
+      const m = rule.exec(folded);
+      if (m && UNIT_WORDS[m[2]]) {
+        count = Number(m[1]);
+        unit = UNIT_WORDS[m[2]];
+        break;
+      }
+    }
+  }
+  if (count === null || !unit || count <= 0) return null;
+  const perUnit = UNIT_DAYS[unit];
+  return perUnit === null ? null : count * perUnit;
+}
+
 /** A duration written as a bare count (« 3 »): which unit was meant is not said. */
 export function isUnitlessDuration(text: string | null | undefined): boolean {
   return parseTreatmentDuration(text)?.kind === 'bare';

@@ -9,6 +9,7 @@ import {
   TreatmentDurationPipe,
   composeTreatmentDuration,
   formatTreatmentDuration,
+  courseDays,
   isUnitlessDuration,
   parseTreatmentDuration,
 } from './treatment-duration';
@@ -98,5 +99,43 @@ describe('treatment duration', () => {
     expect((fixture.nativeElement as HTMLElement).textContent?.trim()).toBe(
       '3 (unité non précisée)',
     );
+  });
+
+  // The same cases as the server's TreatmentDurationsTest: the chart and the server end a course on the same day.
+  it('reads a course length as the server does', () => {
+    const lasts: [string, number][] = [
+      ['7 days', 7],
+      ['3 jours', 3],
+      ['2 weeks', 14],
+      ['2 semaines', 14],
+      ['1 month', 30],
+      ['1 mois', 30],
+      ['3 meses', 90],
+      ['1 year', 365],
+      ['every 8 hours for 7 days', 7],
+      ['toutes les 6 h pendant 5 jours', 5],
+      ['cada 12 horas durante 2 semanas', 14],
+      ['every 2 days for 10 days', 10],
+      ['2 jours par semaine pendant 3 mois', 90],
+      ['3 days per week for 2 weeks', 14],
+      ['3 fois par jour pendant 10 jours', 10],
+    ];
+    for (const [text, days] of lasts) expect(courseDays(text)).withContext(text).toBe(days);
+    for (const none of [
+      '12 hours',
+      '3',
+      'en continu',
+      '0 days',
+      ' ',
+      '1.5 months',
+      '2,5 semaines',
+      'every 8 hours',
+      '2 jours par semaine',
+      '3 days per week',
+      '10 jours puis arrêt',
+      '5 jours puis réévaluer',
+    ]) {
+      expect(courseDays(none)).withContext(none).toBeNull();
+    }
   });
 });
