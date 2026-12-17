@@ -301,7 +301,8 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
     public UserRoleHospitalAssignmentResponseDTO assignRole(UserRoleHospitalAssignmentRequestDTO dto) {
         Locale locale = LocaleContextHolder.getLocale();
         UserRoleHospitalAssignment assignment = createAssignment(dto, locale, true, true);
-        return toDtoWithLinks(assignment);
+        // The assignments page puts this row straight into its list: it carries the caller's actions (QA R107-07).
+        return toCallerView(assignment);
     }
 
     @Override
