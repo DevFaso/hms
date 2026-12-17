@@ -257,13 +257,17 @@ export class PatientPortalActivationComponent {
     const last = this.sms();
     if (!last) return '';
     if (last.state === 'DELIVERED_TO_TERMINAL') return 'PORTAL_ACTIVATION.SMS.DELIVERED';
-    if (last.state === 'DELIVERY_IMPOSSIBLE') return 'PORTAL_ACTIVATION.SMS.FAILED';
-    if (last.unconfirmed) {
-      return last.receiptsTracked
+    let advice = 'PORTAL_ACTIVATION.SMS.AWAITING';
+    if (last.state === 'DELIVERY_IMPOSSIBLE') advice = 'PORTAL_ACTIVATION.SMS.FAILED';
+    else if (last.unconfirmed) {
+      advice = last.receiptsTracked
         ? 'PORTAL_ACTIVATION.SMS.UNCONFIRMED'
         : 'PORTAL_ACTIVATION.SMS.UNTRACKED';
     }
-    return 'PORTAL_ACTIVATION.SMS.AWAITING';
+    // Never point at « Afficher le code » when the server does not offer it (review of #1711).
+    return ADVICE_SHOWS_THE_CODE.includes(advice) && !this.can(this.state(), 'REVEAL_CODE')
+      ? 'PORTAL_ACTIVATION.SMS.NOT_CONFIRMED_NO_CODE'
+      : advice;
   });
   protected readonly showHelp = computed(
     () => !ADVICE_SHOWS_THE_CODE.includes(this.smsAdviceKey()),
@@ -316,8 +320,9 @@ export class PatientPortalActivationComponent {
     this.patients.revealPortalActivationCode(id).subscribe({
       next: (shown) => {
         this.busy.set(false);
-        // The page may have moved to another patient meanwhile: that patient never shows this code.
-        if (this.patientId() === id && !this.confirmed()) this.code.set(shown);
+        // The page may have moved to another patient meanwhile: that patient never shows this code. A reveal that
+        // lands after the state withdrew REVEAL_CODE (expired, confirmed) is not shown either.
+        if (this.patientId() === id && this.can(this.state(), 'REVEAL_CODE')) this.code.set(shown);
       },
       error: (err: HttpErrorResponse) => {
         this.busy.set(false);
@@ -377,6 +382,8 @@ export class PatientPortalActivationComponent {
           if (this.destroyed || this.patientId() !== id) return;
           this.loaded.set(true);
           this.state.set(current ?? null);
+          // A code on screen is only kept while the server still lets it be shown (an expired or burned code).
+          if (!this.can(this.state(), 'REVEAL_CODE')) this.code.set(null);
           if (this.confirmed() || this.noInvitation()) {
             this.code.set(null);
             this.stopCooldown();
@@ -402,6 +409,8 @@ export class PatientPortalActivationComponent {
           if (this.patientId() === id) {
             this.loaded.set(true);
             this.state.set(null);
+            // Without the server's state nothing can vouch for the code either.
+            this.code.set(null);
             this.error.set(this.translate.instant('PORTAL_ACTIVATION.STATE_FAILED'));
           }
         },

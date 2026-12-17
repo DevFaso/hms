@@ -76,6 +76,74 @@ describe('PatientPortalActivationComponent', () => {
     );
   });
 
+  // Review of #1711: a code on screen never outlives the server's REVEAL_CODE, whichever answer lands first.
+  const refresh = () => {
+    (
+      fixture.componentInstance as unknown as { loadState(id: string, polls: number): void }
+    ).loadState('p-1', 0);
+    fixture.detectChanges();
+  };
+  const shownCode = () => el().querySelector('[data-testid="portal-activation-code"]');
+  const aCode = {
+    assignmentId: 'a-1',
+    confirmationCode: '123456',
+    expiresAt: '2026-11-24T10:00:00',
+  };
+
+  it('drops a shown code when a refreshed state no longer lets it be shown', () => {
+    patients.revealPortalActivationCode.and.returnValue(of(aCode));
+    click('portal-activation-show');
+    expect(shownCode()).not.toBeNull();
+    patients.getPortalActivationState.and.returnValue(of(pending(null, ['RESEND_ACTIVATION'])));
+    refresh();
+    expect(shownCode()).toBeNull();
+  });
+
+  it('does not show a reveal that lands after the state withdrew REVEAL_CODE', () => {
+    const late = new Subject<typeof aCode>();
+    patients.revealPortalActivationCode.and.returnValue(late);
+    click('portal-activation-show');
+    patients.getPortalActivationState.and.returnValue(of(pending(null, ['RESEND_ACTIVATION'])));
+    refresh();
+    late.next(aCode);
+    late.complete();
+    fixture.detectChanges();
+    expect(shownCode()).toBeNull();
+  });
+
+  it('drops a shown code when the state cannot be read', () => {
+    patients.revealPortalActivationCode.and.returnValue(of(aCode));
+    click('portal-activation-show');
+    patients.getPortalActivationState.and.returnValue(
+      throwError(() => new HttpErrorResponse({ status: 500 })),
+    );
+    refresh();
+    expect(shownCode()).toBeNull();
+  });
+
+  it('never tells the desk to show a code the server does not offer', () => {
+    patients.getPortalActivationState.and.returnValue(
+      of(
+        pending(
+          {
+            state: 'ACCEPTED',
+            acceptedAt: '2026-11-28T10:00:00',
+            recipient: '+226*****56',
+            receiptsTracked: true,
+            unconfirmed: true,
+            awaiting: false,
+          },
+          ['RESEND_ACTIVATION'],
+        ),
+      ),
+    );
+    refresh();
+    const advice =
+      el().querySelector('[data-testid="portal-activation-sms-advice"]')?.textContent ?? '';
+    expect(advice).toContain('PORTAL_ACTIVATION.SMS.NOT_CONFIRMED_NO_CODE');
+    expect(el().querySelector('[data-testid="portal-activation-show"]')).toBeNull();
+  });
+
   it('says why the server refused, never shows a code', () => {
     patients.revealPortalActivationCode.and.returnValue(
       throwError(

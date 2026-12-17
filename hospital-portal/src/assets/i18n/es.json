@@ -17902,7 +17902,8 @@
       "DELIVERED": "El teléfono del paciente recibió el SMS.",
       "UNCONFIRMED": "El teléfono no ha confirmado la recepción del SMS. No cuente con él: pulse « Mostrar el código de activación » y entregue el código al paciente.",
       "UNTRACKED": "Recepción no confirmada: este servidor no recibe los acuses de recibo del operador. Si el paciente no recibió el SMS, pulse « Mostrar el código de activación » y entréguele el código.",
-      "FAILED": "El SMS no se pudo entregar al teléfono. Pulse « Mostrar el código de activación » y entregue el código al paciente."
+      "FAILED": "El SMS no se pudo entregar al teléfono. Pulse « Mostrar el código de activación » y entregue el código al paciente.",
+      "NOT_CONFIRMED_NO_CODE": "La recepción del SMS no está confirmada y el código de activación no se puede mostrar aquí."
     }
   },
   "INSURER_CLAIMS": {
