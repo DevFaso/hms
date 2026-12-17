@@ -33,7 +33,7 @@ class TreatmentDurationsTest {
     @ValueSource(strings = {"12 hours", "3", "en continu", "0 days", " ", "1.5 months", "2,5 semaines",
         "every 8 hours", "2 jours par semaine", "3 days per week",
         "10 jours puis arrêt", "5 jours puis réévaluer", "pendant 3 jours puis pendant 7 jours",
-        "for 2 weeks then for 1 week"})
+        "for 2 weeks then for 1 week", "pendant 3 jours puis 7 jours", "pendant 5 jours, 10 jours si besoin"})
     @DisplayName("hours, a bare count, wording without a count and zero give no end")
     void noLength(String text) {
         assertThat(TreatmentDurations.courseDays(text)).isEmpty();
@@ -58,6 +58,7 @@ class TreatmentDurationsTest {
     void unicodeSpaces() {
         assertThat(TreatmentDurations.courseDays("5\u00a0jours")).contains(5);
         assertThat(TreatmentDurations.courseDays("2\u202fsemaines")).contains(14);
+        assertThat(TreatmentDurations.courseDays("5\u200bjours")).contains(5);
         assertThat(TreatmentDurations.courseDays("every 8 hours for\u00a07\u00a0days")).contains(7);
         assertThat(TreatmentDurations.isUnitless("\u00a03\u00a0")).isTrue();
         assertThat(TreatmentDurations.isUnitless("\u202f2,5")).isTrue();

@@ -47,6 +47,17 @@ public final class TreatmentDurations {
      * The course's length said explicitly inside other wording: « pendant 3 mois », "for 7 days", « durante 2
      * semanas ». A whole count only (not the « 5 » of « 1.5 mois »). Wins over anything else in the text.
      */
+    /** Any count and word: the candidates {@link #isCourseLength} keeps or drops. */
+    private static final Pattern ANY_COUNT = Pattern.compile("(\\d{1,4})\\s*([a-z]{1,10})\\b");
+    /** A frequency after the count (« 2 jours par semaine », "3 days per week"): a rhythm, not a length. */
+    private static final Pattern FREQUENCY_AFTER =
+        Pattern.compile("^\\s*(?:par|per|a|por|/|each|every|chaque|cada|x)\\b");
+    /** An interval before the count (« every 2 days », « toutes les 6 h »): a rhythm, not a length. */
+    private static final Pattern INTERVAL_BEFORE =
+        Pattern.compile("(?:\\bevery|\\beach|\\btoutes les|\\btous les|\\bcada|\\bq)\\s*$");
+    /** A later phase (« pendant 3 jours puis 7 jours »): the whole course is not one length. */
+    private static final Pattern CONTINUATION =
+        Pattern.compile("\\b(?:puis|ensuite|apres|then|after|followed|luego|despues|seguido)\\b");
     private static final Pattern COURSE_MARKER = Pattern.compile(
         "(?:^|\\s)(?:pendant|for|durante|during)\\s+(?:les\\s+|the\\s+|los\\s+|las\\s+)?(\\d{1,4})(?![.,]\\d)\\s*([a-z]{1,10})\\b");
 
@@ -98,9 +109,10 @@ public final class TreatmentDurations {
         // The portal's courseDays (shared/treatment-duration.ts) reads the same two steps; both tests share cases.
         Optional<Parsed> parsed = parse(text);
         if (parsed.isEmpty()) {
-            // Exactly one explicit length: a taper (« pendant 3 jours puis pendant 7 jours ») has no single end
-            // that is safe to read, so two or more give none rather than the first.
-            Matcher m = COURSE_MARKER.matcher(normalize(text));
+            // One explicit length, and nothing else in the wording that could be another phase: a taper, a later
+            // phase (« puis 7 jours ») or a second length gives no end rather than the first.
+            String folded = normalize(text);
+            Matcher m = COURSE_MARKER.matcher(folded);
             List<Parsed> lengths = new java.util.ArrayList<>();
             while (m.find()) {
                 Unit unit = UNIT_WORDS.get(m.group(2));
@@ -108,7 +120,7 @@ public final class TreatmentDurations {
                     lengths.add(new Parsed(Integer.parseInt(m.group(1)), unit));
                 }
             }
-            if (lengths.size() == 1) {
+            if (lengths.size() == 1 && courseLengths(folded) == 1 && !CONTINUATION.matcher(folded).find()) {
                 parsed = Optional.of(lengths.get(0));
             }
         }
@@ -122,6 +134,22 @@ public final class TreatmentDurations {
             };
             return perUnit == null || p.count() <= 0 ? Optional.empty() : Optional.of(p.count() * perUnit);
         });
+    }
+
+    /** How many counts in the folded wording read as a length (not hours, not a frequency, not an interval). */
+    private static int courseLengths(String folded) {
+        Matcher m = ANY_COUNT.matcher(folded);
+        int n = 0;
+        while (m.find()) {
+            Unit unit = UNIT_WORDS.get(m.group(2));
+            boolean rhythm = unit == Unit.HOUR
+                || FREQUENCY_AFTER.matcher(folded.substring(m.end())).find()
+                || INTERVAL_BEFORE.matcher(folded.substring(0, m.start())).find();
+            if (unit != null && !rhythm) {
+                n++;
+            }
+        }
+        return n;
     }
 
     /** A duration written as a bare count (« 3 », "2.5"): which unit was meant is not said. */
@@ -164,7 +192,8 @@ public final class TreatmentDurations {
      * Java's {@code \\s} and {@code strip()} miss them where the portal's JavaScript does not.
      */
     private static String spaced(String text) {
-        return text.replaceAll("[\\p{Z}\\u0085\\u200B\\uFEFF]", " ").strip();
+        // The same characters as the portal's spaced() (shared/treatment-duration.ts).
+        return text.replaceAll("[\\p{Z}\\s\\u0085\\u200B\\uFEFF]", " ").strip();
     }
 
     private static String normalize(String text) {

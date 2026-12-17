@@ -103,9 +103,13 @@ const COUNT_AND_UNIT = /^(\d{1,4})\s*([a-z]{1,10})\.?$/;
 // A count with no unit: whole or decimal, any length, a leading zero optional (« 3 », « 2.5 », « .5 », « 1.0000 »).
 const BARE_COUNT = /^(?:\d+(?:[.,]\d+)?|[.,]\d+)$/;
 
+/** Every Unicode space (non-breaking, narrow, zero-width) as a plain one, trimmed: as the server's spaced(). */
+function spaced(text: string): string {
+  return text.replace(/[\p{Z}\s\u0085\u200B\uFEFF]/gu, ' ').trim();
+}
+
 function fold(text: string): string {
-  return text
-    .trim()
+  return spaced(text)
     .toLowerCase()
     .normalize('NFD')
     .replace(/\p{M}+/gu, '');
@@ -113,7 +117,7 @@ function fold(text: string): string {
 
 /** The stored duration read: a count and unit, a bare count, other wording, or null for none. */
 export function parseTreatmentDuration(text: string | null | undefined): ParsedDuration | null {
-  const written = (text ?? '').trim();
+  const written = spaced(text ?? '');
   if (!written) return null;
   const match = COUNT_AND_UNIT.exec(fold(written));
   const unit = match ? UNIT_WORDS[match[2]] : undefined;
@@ -125,6 +129,27 @@ export function parseTreatmentDuration(text: string | null | undefined): ParsedD
 // The course's length said inside other wording (« pendant 3 mois », « for 7 days »): a whole count only.
 const COURSE_MARKER =
   /(?:^|\s)(?:pendant|for|durante|during)\s+(?:les\s+|the\s+|los\s+|las\s+)?(\d{1,4})(?![.,]\d)\s*([a-z]{1,10})\b/;
+
+// The same candidates and rhythms as the server's TreatmentDurations.courseLengths.
+const ANY_COUNT = /(\d{1,4})\s*([a-z]{1,10})\b/g;
+const FREQUENCY_AFTER = /^\s*(?:par|per|a|por|\/|each|every|chaque|cada|x)\b/;
+const INTERVAL_BEFORE = /(?:\bevery|\beach|\btoutes les|\btous les|\bcada|\bq)\s*$/;
+const CONTINUATION = /\b(?:puis|ensuite|apres|then|after|followed|luego|despues|seguido)\b/;
+
+/** How many counts in the folded wording read as a length (not hours, not a frequency, not an interval). */
+function courseLengths(folded: string): number {
+  let n = 0;
+  for (const m of folded.matchAll(ANY_COUNT)) {
+    const unit = UNIT_WORDS[m[2]];
+    const start = m.index ?? 0;
+    const rhythm =
+      unit === 'HOUR' ||
+      FREQUENCY_AFTER.test(folded.slice(start + m[0].length)) ||
+      INTERVAL_BEFORE.test(folded.slice(0, start));
+    if (unit && !rhythm) n++;
+  }
+  return n;
+}
 
 /**
  * How many days a course written as `text` lasts, for its end; null when nothing gives a length (never a guess).
@@ -140,11 +165,12 @@ export function courseDays(text: string | null | undefined): number | null {
     count = parsed.count;
     unit = parsed.unit;
   } else if (parsed?.kind === 'text') {
-    // Exactly one explicit length: a taper (« pendant 3 jours puis pendant 7 jours ») gives none, never the first.
-    const lengths = [...fold(parsed.text).matchAll(new RegExp(COURSE_MARKER.source, 'g'))].filter(
+    // One explicit length and nothing that could be another phase (a taper, « puis 7 jours », a second length).
+    const folded = fold(parsed.text);
+    const lengths = [...folded.matchAll(new RegExp(COURSE_MARKER.source, 'g'))].filter(
       (m) => UNIT_WORDS[m[2]],
     );
-    if (lengths.length === 1) {
+    if (lengths.length === 1 && courseLengths(folded) === 1 && !CONTINUATION.test(folded)) {
       count = Number(lengths[0][1]);
       unit = UNIT_WORDS[lengths[0][2]];
     }
