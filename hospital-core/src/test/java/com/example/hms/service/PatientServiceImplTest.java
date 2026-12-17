@@ -2393,6 +2393,26 @@ class PatientServiceImplTest {
     }
 
     @Test
+    void withoutAHospital_theRegistrationMatchProposesNobody_andLooksNobodyUp() {
+        var boundary = org.mockito.Mockito.mock(com.example.hms.service.support.PatientOrganisationBoundary.class);
+        var throttle = org.mockito.Mockito.mock(com.example.hms.service.support.DeskAccountLookupThrottle.class);
+        patientService.setOrganisationBoundary(boundary);
+        patientService.setLookupThrottle(throttle);
+        patient.setPhoneNumberPrimary("+22670707070");
+        org.mockito.Mockito.lenient().when(patientRepository.findAllByPhoneSubscriber(any(), any()))
+            .thenReturn(List.of(patient));
+
+        assertThat(patientService.findRegistrationMatches("jane@example.test", "+22670707070", "Jane", "Doe",
+            LocalDate.of(1990, 1, 1), "000123456789", null)).isEmpty();
+        assertThat(patientService.findRegistrationMatches(null, "+22670707070", null)).isEmpty();
+
+        verify(patientRepository, never()).findAllByPhoneSubscriber(any(), any());
+        verify(patientRepository, never()).findAllByEmailIgnoreCase(any());
+        verify(patientRepository, never()).findAllByNationalUniqueIdHash(any());
+        verify(throttle, never()).recordMatchCheck(any());
+    }
+
+    @Test
     void aRecordOfTheSameOrganisation_isProposedOnAContactAsBefore() {
         var boundary = org.mockito.Mockito.mock(com.example.hms.service.support.PatientOrganisationBoundary.class);
         patientService.setOrganisationBoundary(boundary);
@@ -2724,6 +2744,32 @@ class PatientServiceImplTest {
             assertThat(mapped.getValue().getEmail()).isEqualTo("stored@example.test");
             assertThat(mapped.getValue().getEmergencyContactPhone()).isEqualTo("+22670001111");
             assertThat(patient.getVerifiedEmailRecipient()).isEqualTo("stored@example.test");
+        } finally {
+            com.example.hms.security.tenant.ActingScopeTestSupport.clear();
+        }
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("another organisation's full replace never rewrites a stored number in its own country's format")
+    void aForeignReplace_leavesTheStoredNumbersAsTheyAre() {
+        try {
+            PatientRequestDTO request = replaceAs(true, "+\u2022\u2022\u2022\u2022\u2022\u2022\u202234",
+                null);
+            patient.setPhoneNumberSecondary("70001122");
+            patient.setEmergencyContactPhone("70001111");
+            Hospital elsewhere = new Hospital();
+            elsewhere.setId(hospitalId);
+            elsewhere.setCountry("ML");
+            request.setHospitalId(hospitalId);
+            org.mockito.Mockito.lenient().when(hospitalRepository.findById(hospitalId))
+                .thenReturn(Optional.of(elsewhere));
+            org.mockito.Mockito.lenient().when(registrationRepository.isPatientRegisteredInHospitalFixed(patientId,
+                hospitalId)).thenReturn(true);
+
+            patientService.updatePatient(patientId, request, Locale.ENGLISH);
+
+            assertThat(patient.getPhoneNumberSecondary()).isEqualTo("70001122");
+            assertThat(patient.getEmergencyContactPhone()).isEqualTo("70001111");
         } finally {
             com.example.hms.security.tenant.ActingScopeTestSupport.clear();
         }

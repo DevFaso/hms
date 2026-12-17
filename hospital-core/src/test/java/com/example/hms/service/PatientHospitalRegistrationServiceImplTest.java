@@ -730,6 +730,56 @@ class PatientHospitalRegistrationServiceImplTest {
         assertThat(withoutRandomIds(details.toString())).doesNotContain("1234").doesNotContain("Awa");
     }
 
+    /** Runs {@code link} inside a transaction that is still open, then ends it as {@code committed} says. */
+    private void inATransactionThat(boolean committed, Runnable link) {
+        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+        try {
+            link.run();
+            // Nothing of the link's success is recorded while its transaction can still roll back.
+            verify(auditService, never()).logEvent(any());
+            for (var synchronization : org.springframework.transaction.support.TransactionSynchronizationManager
+                    .getSynchronizations()) {
+                if (committed) {
+                    synchronization.afterCommit();
+                }
+                synchronization.afterCompletion(committed
+                    ? org.springframework.transaction.support.TransactionSynchronization.STATUS_COMMITTED
+                    : org.springframework.transaction.support.TransactionSynchronization.STATUS_ROLLED_BACK);
+            }
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    void aLinkThatRollsBack_leavesNoSuccessAudit_andACommittedOneLeavesOne() {
+        anotherOrganisationsPatient();
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+        PatientHospitalRegistrationRequestDTO dto = identity().build();
+        linkGoesThrough(dto);
+
+        inATransactionThat(false, () -> service.registerPatient(dto));
+        verify(auditService, never()).logEvent(any());
+
+        inATransactionThat(true, () -> service.registerPatient(dto));
+        verify(auditService).logEvent(org.mockito.ArgumentMatchers.argThat(event ->
+            patientId.equals(event.getPatientId()) && hospitalId.equals(event.getHospitalId())));
+    }
+
+    @Test
+    void aSameOrganisationLinkThatRollsBack_leavesNoSuccessAudit() {
+        org.mockito.Mockito.lenient().when(organisationBoundary.sameOrganisation(any(), any())).thenReturn(true);
+        PatientHospitalRegistrationRequestDTO dto = PatientHospitalRegistrationRequestDTO.builder()
+            .patientId(patientId).hospitalId(hospitalId).build();
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        linkGoesThrough(dto);
+
+        inATransactionThat(false, () -> service.registerPatient(dto));
+        verify(auditService, never()).logEvent(any());
+    }
+
     // ── the record's home (PatientHome): hospital, else organisation stamp, else earliest registration ───────
 
     private Organization organisationOfTheLinkingHospital() {

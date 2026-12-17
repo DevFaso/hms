@@ -217,6 +217,28 @@ describe('PatientFormComponent', () => {
     });
   });
 
+  it("sends the guardian's phone with a link when the patient has none, as the match used it", () => {
+    Object.assign(component.form, {
+      hospitalId: 'h1',
+      firstName: 'Ina',
+      lastName: 'Doe',
+      dateOfBirth: '2020-05-06',
+      phoneNumberPrimary: '',
+      emergencyContactPhone: '+22670717171',
+    });
+    component.linkPresenceAttested = true;
+    component.linkExistingPatient(mockMatch());
+    expect(registrationSpy.create).toHaveBeenCalledWith({
+      patientId: 'p1',
+      hospitalId: 'h1',
+      firstName: 'Ina',
+      lastName: 'Doe',
+      dateOfBirth: '2020-05-06',
+      phone: '+22670717171',
+      patientPresentAttested: true,
+    });
+  });
+
   it('asks the presence statement again when the identity, the national ID or the matches change', (done) => {
     component.ngOnInit();
     component.linkPresenceAttested = true;

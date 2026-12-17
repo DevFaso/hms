@@ -554,12 +554,13 @@ export class PatientFormComponent implements OnInit {
   /**
    * The identity the desk typed, sent with a link. A record held by another
    * organisation is linked only when the name, date of birth and every
-   * identifier typed here match it. Without a phone or a national ID there is
-   * nothing to match on, so nothing is sent and only a same-organisation link
-   * can go through.
+   * identifier typed here match it. The phone is the one the match used: the
+   * patient's own, or a guardian's for a child without one (QA D1061). Without
+   * a phone or a national ID there is nothing to match on, so nothing is sent
+   * and only a same-organisation link can go through.
    */
   private linkIdentity(): Partial<RegistrationRequest> {
-    const phone = (this.form.phoneNumberPrimary ?? '').trim();
+    const phone = this.effectivePhone;
     const nationalUniqueId = (this.nationalUniqueIdChange.nationalUniqueId ?? '').trim();
     const firstName = (this.form.firstName ?? '').trim();
     const lastName = (this.form.lastName ?? '').trim();

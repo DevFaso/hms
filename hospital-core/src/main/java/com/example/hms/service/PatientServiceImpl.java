@@ -543,7 +543,11 @@ public class PatientServiceImpl implements PatientService {
         Hospital phoneHospital = phoneHospitalId == null ? null
             : hospitalRepository.findById(phoneHospitalId).orElse(null);
         String phoneCountry = phoneHospital == null ? null : phoneHospital.getCountry();
-        normalizeOtherPhones(patient, phoneCountry);
+        if (!foreignWriter) {
+            // Another organisation's writer leaves every contact field as stored: not even reformatted for its
+            // own country.
+            normalizeOtherPhones(patient, phoneCountry);
+        }
         PatientPrimaryPhoneService.AccountSync accountSync = foreignWriter
             ? PatientPrimaryPhoneService.AccountSync.NOT_ATTEMPTED
             : primaryPhone.writeByStaff(patient,
@@ -1423,6 +1427,12 @@ public class PatientServiceImpl implements PatientService {
     private List<RegistrationMatchDTO> registrationMatches(String email, String phone, String firstName,
                                                            String lastName, java.time.LocalDate dateOfBirth,
                                                            String nationalUniqueId, UUID hospitalId) {
+        // Asked for a hospital, or not at all: the rules below (whose record, its identity, the patient's sharing,
+        // the desk's budget) are a registering hospital's, so a view with none (a super-admin's global view)
+        // proposes nobody and looks nobody up.
+        if (hospitalId == null) {
+            return List.of();
+        }
         final String normEmail = email != null ? email.trim().toLowerCase(Locale.ROOT) : null;
         final String normPhone = phone != null ? phone.trim() : null;
 

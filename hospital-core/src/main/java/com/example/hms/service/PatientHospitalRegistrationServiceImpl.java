@@ -229,25 +229,21 @@ public class PatientHospitalRegistrationServiceImpl implements PatientHospitalRe
         details.put("crossOrganisation", true);
         details.put("patientPresentAttested", true);
         details.put("matchedOn", String.join(",", matchedOn));
-        try {
-            auditService.logEvent(AuditEventRequestDTO.builder()
-                .eventType(AuditEventType.PATIENT_UPDATE)
-                .status(AuditStatus.SUCCESS)
-                .entityType("PatientHospitalRegistration")
-                .resourceId(saved.getId() != null ? saved.getId().toString() : null)
-                .userId(actorUserId)
-                .userName(HospitalContextHolder.getContextOrEmpty().getPrincipalUsername())
-                .patientId(patient.getId())
-                .hospitalId(hospital.getId())
-                .hospitalName(hospital.getName())
-                .resourceName(patient.getId() != null ? patient.getId().toString() : null)
-                .eventDescription(CROSS_ORGANISATION_LINK_DESCRIPTION_PREFIX + hospital.getName()
-                    + "' from another organisation, patient present")
-                .details(details)
-                .build());
-        } catch (RuntimeException ex) {
-            log.warn("Failed to emit audit for registration {}: {}", saved.getId(), ex.getMessage());
-        }
+        logAfterCommit(AuditEventRequestDTO.builder()
+            .eventType(AuditEventType.PATIENT_UPDATE)
+            .status(AuditStatus.SUCCESS)
+            .entityType("PatientHospitalRegistration")
+            .resourceId(saved.getId() != null ? saved.getId().toString() : null)
+            .userId(actorUserId)
+            .userName(HospitalContextHolder.getContextOrEmpty().getPrincipalUsername())
+            .patientId(patient.getId())
+            .hospitalId(hospital.getId())
+            .hospitalName(hospital.getName())
+            .resourceName(patient.getId() != null ? patient.getId().toString() : null)
+            .eventDescription(CROSS_ORGANISATION_LINK_DESCRIPTION_PREFIX + hospital.getName()
+                + "' from another organisation, patient present")
+            .details(details)
+            .build());
     }
 
     /**
@@ -290,21 +286,33 @@ public class PatientHospitalRegistrationServiceImpl implements PatientHospitalRe
 
     /** Linking a patient grants this hospital ongoing chart access — auditable. */
     private void emitRegistrationAudit(PatientHospitalRegistration saved, Patient patient, Hospital hospital) {
-        try {
-            auditService.logEvent(AuditEventRequestDTO.builder()
-                .eventType(AuditEventType.PATIENT_UPDATE)
-                .status(AuditStatus.SUCCESS)
-                .entityType("PatientHospitalRegistration")
-                .resourceId(saved.getId() != null ? saved.getId().toString() : null)
-                .userName(HospitalContextHolder.getContextOrEmpty().getPrincipalUsername())
-                .hospitalName(hospital.getName())
-                .resourceName(patient.getId() != null ? patient.getId().toString() : null)
-                .eventDescription("Patient linked to hospital '" + hospital.getName() + "'")
-                .build());
-        } catch (RuntimeException ex) {
-            // Audit failure must never break the registration flow
-            log.warn("Failed to emit audit for registration {}: {}", saved.getId(), ex.getMessage());
-        }
+        logAfterCommit(AuditEventRequestDTO.builder()
+            .eventType(AuditEventType.PATIENT_UPDATE)
+            .status(AuditStatus.SUCCESS)
+            .entityType("PatientHospitalRegistration")
+            .resourceId(saved.getId() != null ? saved.getId().toString() : null)
+            .userName(HospitalContextHolder.getContextOrEmpty().getPrincipalUsername())
+            .hospitalName(hospital.getName())
+            .resourceName(patient.getId() != null ? patient.getId().toString() : null)
+            .eventDescription("Patient linked to hospital '" + hospital.getName() + "'")
+            .build());
+    }
+
+    /**
+     * A link's success is recorded once its transaction commits, in the audit's own transaction: a link that rolls
+     * back (a duplicate registration refused at commit) leaves no success row. The event is built here, in the
+     * link's transaction, of ids and names only; nothing is read after the commit. An audit failure never breaks
+     * the link. A refusal is audited as before, where it happens.
+     */
+    private void logAfterCommit(AuditEventRequestDTO event) {
+        com.example.hms.utility.TransactionCallbacks.afterCommit(() -> {
+            try {
+                auditService.logEvent(event);
+            } catch (RuntimeException ex) {
+                log.warn("Failed to emit audit for registration {}: {}", event.getResourceId(),
+                    ex.getClass().getSimpleName());
+            }
+        });
     }
 
     /**
