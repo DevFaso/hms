@@ -300,7 +300,13 @@
               }}</span>
               <span class="pac-time">
                 <span class="material-symbols-outlined" style="font-size: 14px">schedule</span>
-                {{ appt.startTime | clockTime }} {{ appt.location ? '· ' + appt.location : '' }}
+                {{ appt.startTime | clockTime }}
+                <!-- QA R107-04: the hospital, in the same label as the visits list -->
+                @if (appt.location) {
+                  <span class="pac-where"
+                    >· <span class="pli-hospital">{{ appt.location }}</span></span
+                  >
+                }
               </span>
             </div>
             <span class="pac-status" [attr.data-status]="appt.status">{{
@@ -437,7 +443,15 @@
               <span class="pac-detail">{{
                 appt.reason || appt.department || ('PORTAL.APPOINTMENTS.GENERAL_VISIT' | translate)
               }}</span>
-              <span class="pac-time">{{ appt.date | serverTime | dateTime: 'date' }}</span>
+              <span class="pac-time"
+                >{{ appt.date | serverTime | dateTime: 'date' }}
+                <!-- QA R107-04: a past visit names its hospital too, not only the upcoming ones -->
+                @if (appt.location) {
+                  <span class="pac-where"
+                    >· <span class="pli-hospital">{{ appt.location }}</span></span
+                  >
+                }
+              </span>
             </div>
             <span class="pac-status" [attr.data-status]="appt.status">{{
               appt.status | enumLabel: 'appointmentStatus'

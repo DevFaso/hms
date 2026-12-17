@@ -45,6 +45,8 @@ export function registerStaffStateLayoutChecks(): void {
                 roleCode: 'ROLE_NURSE',
                 employmentType: 'FULL_TIME',
                 active,
+                // QA R107-07: the server lists the row actions it takes.
+                availableActions: active ? ['DEACTIVATE'] : ['REACTIVATE'],
                 createdAt: '2026-11-25T10:00:00',
               },
             ],
@@ -84,6 +86,13 @@ export function registerStaffStateLayoutChecks(): void {
               roleName: 'ROLE_NURSE',
               active: false,
               confirmationVerified: false,
+              availableActions: [
+                'EDIT',
+                'REGENERATE_CODE',
+                'RESEND_ACTIVATION',
+                'REACTIVATE',
+                'DELETE',
+              ],
             },
           }),
         );
@@ -133,6 +142,13 @@ export function registerStaffStateLayoutChecks(): void {
           roleCode: 'ROLE_NURSE',
           active: false,
           confirmationVerified: false,
+          availableActions: [
+            'EDIT',
+            'REGENERATE_CODE',
+            'RESEND_ACTIVATION',
+            'DEACTIVATE',
+            'DELETE',
+          ],
         };
         await page.route(/\/api\/users(?:\?.*)?$/, (route) =>
           route.fulfill({

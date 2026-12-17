@@ -405,8 +405,21 @@ describe('AdminAssignmentsComponent — the signed-in account cannot remove its 
 describe('AdminAssignmentsComponent — no trash icon on the caller’s own row, rendered (QA D902)', () => {
   it('renders delete on another account’s row and not on the signed-in account’s', () => {
     const rows = [
-      { id: 'a-own', userId: 'u-me', active: true, roleCode: 'ROLE_SUPER_ADMIN' },
-      { id: 'a-other', userId: 'u-other', active: true, roleCode: 'ROLE_NURSE' },
+      // QA R107-07: the server lists no DELETE on the caller's own row (requireNotCallersOwn).
+      {
+        id: 'a-own',
+        userId: 'u-me',
+        active: true,
+        roleCode: 'ROLE_SUPER_ADMIN',
+        availableActions: ['EDIT'],
+      },
+      {
+        id: 'a-other',
+        userId: 'u-other',
+        active: true,
+        roleCode: 'ROLE_NURSE',
+        availableActions: ['EDIT', 'DEACTIVATE', 'DELETE'],
+      },
     ] as AssignmentResponse[];
     const service = jasmine.createSpyObj<AssignmentAdminService>('AssignmentAdminService', [
       'list',
@@ -450,6 +463,114 @@ describe('AdminAssignmentsComponent — no trash icon on the caller’s own row,
     expect(bodyRows.length).toBe(2);
     expect(bodyRows[0].querySelector('[data-test="assignment-delete"]')).toBeNull();
     expect(bodyRows[1].querySelector('[data-test="assignment-delete"]')).not.toBeNull();
+  });
+});
+
+/**
+ * QA R107-07: « Renvoyer l'activation » and « Nouveau code » were shown from
+ * the row's own flags and answered 404 on rows the caller may read but not
+ * change. Each row button now follows the server's `availableActions`.
+ */
+describe('AdminAssignmentsComponent — row buttons follow the server (QA R107-07)', () => {
+  function renderRows(rows: AssignmentResponse[]) {
+    const service = jasmine.createSpyObj<AssignmentAdminService>('AssignmentAdminService', [
+      'list',
+    ]);
+    service.list.and.returnValue(
+      of({ content: rows, totalElements: rows.length, totalPages: 1, number: 0 }) as never,
+    );
+    TestBed.configureTestingModule({
+      imports: [AdminAssignmentsComponent, TranslateModule.forRoot()],
+      providers: [
+        {
+          provide: AuthService,
+          useValue: { getUserProfile: () => ({ id: 'u-me' }), getUserId: () => 'u-me' },
+        },
+        { provide: AssignmentAdminService, useValue: service },
+        { provide: HospitalService, useValue: { list: () => of([]) } },
+        { provide: RoleService, useValue: { list: () => of([]) } },
+        {
+          provide: RoleContextService,
+          useValue: {
+            isSuperAdmin: () => true,
+            hasAnyActiveRole: () => true,
+            activeHospitalId: null,
+          },
+        },
+        {
+          provide: ToastService,
+          useValue: jasmine.createSpyObj('ToastService', ['success', 'error']),
+        },
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { queryParamMap: convertToParamMap({}) } },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(AdminAssignmentsComponent);
+    fixture.detectChanges();
+    return Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr'),
+    ) as HTMLElement[];
+  }
+  const BUTTONS = [
+    'assignment-edit',
+    'assignment-regenerate',
+    'assignment-resend',
+    'assignment-deactivate',
+    'assignment-reactivate',
+    'assignment-delete',
+  ];
+  const shown = (tr: HTMLElement) =>
+    BUTTONS.filter((test) => tr.querySelector(`[data-test="${test}"]`) !== null);
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('a pending row the server lists nothing for offers only the details, whatever its own flags say', () => {
+    const [tr] = renderRows([
+      {
+        id: 'a-1',
+        userId: 'u-x',
+        active: false,
+        confirmationVerified: false,
+        availableActions: [],
+      },
+    ] as AssignmentResponse[]);
+    expect(shown(tr)).toEqual([]);
+    expect(tr.querySelectorAll('button').length).toBe(1);
+  });
+
+  it('a row with no availableActions at all (an older server) offers no action either', () => {
+    const [tr] = renderRows([
+      { id: 'a-1', userId: 'u-x', active: false, confirmationVerified: false },
+    ] as AssignmentResponse[]);
+    expect(shown(tr)).toEqual([]);
+  });
+
+  it('each listed action gets its button, and only those', () => {
+    const [pendingRow, retired] = renderRows([
+      {
+        id: 'a-1',
+        userId: 'u-x',
+        active: false,
+        confirmationVerified: false,
+        availableActions: ['RESEND_ACTIVATION', 'DEACTIVATE'],
+      },
+      {
+        id: 'a-2',
+        userId: 'u-y',
+        active: false,
+        confirmationVerified: true,
+        availableActions: ['EDIT', 'REGENERATE_CODE', 'REACTIVATE', 'DELETE'],
+      },
+    ] as AssignmentResponse[]);
+    expect(shown(pendingRow)).toEqual(['assignment-resend', 'assignment-deactivate']);
+    expect(shown(retired)).toEqual([
+      'assignment-edit',
+      'assignment-regenerate',
+      'assignment-reactivate',
+      'assignment-delete',
+    ]);
   });
 });
 
@@ -532,8 +653,17 @@ describe('D4021: reactivation links use the existing confirmation policy', () =>
       service.list.and.returnValue(
         of({ content: [], number: 0, totalPages: 0, totalElements: 0 }) as never,
       );
+      // QA R107-07: the server lists REACTIVATE for a super-admin only, a new code for both.
       service.getById.and.returnValue(
-        of({ id, active: false, roleId: 'nurse', hospitalId: 'hospital' } as AssignmentResponse),
+        of({
+          id,
+          active: false,
+          roleId: 'nurse',
+          hospitalId: 'hospital',
+          availableActions: superAdmin
+            ? ['EDIT', 'REGENERATE_CODE', 'REACTIVATE']
+            : ['EDIT', 'REGENERATE_CODE'],
+        } as AssignmentResponse),
       );
       TestBed.configureTestingModule({
         providers: [
@@ -606,6 +736,7 @@ describe('D4021 rendered recovery dialog hand-off', () => {
       roleId: 'nurse',
       roleCode: 'ROLE_NURSE',
       hospitalId: 'hospital',
+      availableActions: ['EDIT', 'REGENERATE_CODE', 'RESEND_ACTIVATION', 'DEACTIVATE', 'DELETE'],
     } as AssignmentResponse;
     const service = jasmine.createSpyObj<AssignmentAdminService>('AssignmentAdminService', [
       'list',

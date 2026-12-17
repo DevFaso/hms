@@ -152,7 +152,7 @@
                   >
                     <span class="material-symbols-outlined">visibility</span>
                   </button>
-                  @if (fullAdmin) {
+                  @if (fullAdmin && can(row, 'EDIT')) {
                     <button
                       type="button"
                       class="icon-btn"
@@ -164,8 +164,9 @@
                       <span class="material-symbols-outlined">edit</span>
                     </button>
                   }
-                  <!-- Rule 1c: nobody sends a fresh activation code to their own account. -->
-                  @if (!isOwnRow(row)) {
+                  <!-- QA R107-07: each button only when the server takes the action (availableActions);
+                       the rules (own row, activated account, out of reach) are the server's. -->
+                  @if (can(row, 'REGENERATE_CODE')) {
                     <button
                       type="button"
                       class="icon-btn credential-action"
@@ -178,11 +179,11 @@
                       <span>{{ 'ASSIGN_ADMIN.REGENERATE' | translate }}</span>
                     </button>
                   }
-                  <!-- QA r22: an activated account has no activation message to re-send. -->
-                  @if (!row.confirmationVerified && !row.active) {
+                  @if (can(row, 'RESEND_ACTIVATION')) {
                     <button
                       type="button"
                       class="icon-btn credential-action"
+                      data-test="assignment-resend"
                       (click)="resendNotification(row)"
                       [title]="'ASSIGN_ADMIN.RESEND' | translate"
                       [attr.aria-label]="'ASSIGN_ADMIN.RESEND' | translate"
@@ -191,42 +192,41 @@
                       <span>{{ 'ASSIGN_ADMIN.RESEND' | translate }}</span>
                     </button>
                   }
-                  @if (!isOwnRow(row)) {
-                    @if (row.active) {
-                      <button
-                        type="button"
-                        class="icon-btn warn"
-                        (click)="deactivate(row)"
-                        [title]="'ASSIGN_ADMIN.DEACTIVATE' | translate"
-                        [attr.aria-label]="'ASSIGN_ADMIN.DEACTIVATE' | translate"
-                      >
-                        <span class="material-symbols-outlined">block</span>
-                      </button>
-                    }
-                    @if (canReactivate(row)) {
-                      <button
-                        type="button"
-                        class="icon-btn"
-                        data-test="assignment-reactivate"
-                        (click)="openReactivate(row)"
-                        [title]="'ASSIGN_ADMIN.REACTIVATE' | translate"
-                        [attr.aria-label]="'ASSIGN_ADMIN.REACTIVATE' | translate"
-                      >
-                        <span class="material-symbols-outlined">person_add</span>
-                      </button>
-                    }
-                    @if (fullAdmin) {
-                      <button
-                        type="button"
-                        class="icon-btn danger"
-                        data-test="assignment-delete"
-                        (click)="delete(row)"
-                        [title]="'COMMON.DELETE' | translate"
-                        [attr.aria-label]="'COMMON.DELETE' | translate"
-                      >
-                        <span class="material-symbols-outlined">delete</span>
-                      </button>
-                    }
+                  @if (can(row, 'DEACTIVATE')) {
+                    <button
+                      type="button"
+                      class="icon-btn warn"
+                      data-test="assignment-deactivate"
+                      (click)="deactivate(row)"
+                      [title]="'ASSIGN_ADMIN.DEACTIVATE' | translate"
+                      [attr.aria-label]="'ASSIGN_ADMIN.DEACTIVATE' | translate"
+                    >
+                      <span class="material-symbols-outlined">block</span>
+                    </button>
+                  }
+                  @if (can(row, 'REACTIVATE')) {
+                    <button
+                      type="button"
+                      class="icon-btn"
+                      data-test="assignment-reactivate"
+                      (click)="openReactivate(row)"
+                      [title]="'ASSIGN_ADMIN.REACTIVATE' | translate"
+                      [attr.aria-label]="'ASSIGN_ADMIN.REACTIVATE' | translate"
+                    >
+                      <span class="material-symbols-outlined">person_add</span>
+                    </button>
+                  }
+                  @if (fullAdmin && can(row, 'DELETE')) {
+                    <button
+                      type="button"
+                      class="icon-btn danger"
+                      data-test="assignment-delete"
+                      (click)="delete(row)"
+                      [title]="'COMMON.DELETE' | translate"
+                      [attr.aria-label]="'COMMON.DELETE' | translate"
+                    >
+                      <span class="material-symbols-outlined">delete</span>
+                    </button>
                   }
                 </div>
               </td>
@@ -598,48 +598,51 @@
           }
           <!-- QA r65 D2764: « Remettez le code en main propre » needs the code to be somewhere. -->
           @if (!row.confirmationVerified && !row.active) {
-            <section class="activation-code" data-testid="activation-code">
-              <h3>{{ 'PLATFORM_SETUP.ACTIVATION.TITLE' | translate }}</h3>
-              @if (isRegistrar(row)) {
-                @if (activationCode(); as shown) {
-                  <p class="activation-code-value" data-testid="activation-code-value">
-                    <code>{{ shown.confirmationCode }}</code>
-                  </p>
-                  <p class="form-static">{{ 'PLATFORM_SETUP.ACTIVATION.HOW_TO' | translate }}</p>
-                  @if (shown.expiresAt) {
-                    <p class="form-static" data-testid="activation-code-expiry">
-                      {{
-                        'PLATFORM_SETUP.ACTIVATION.EXPIRES'
-                          | translate: { date: (shown.expiresAt | serverTime | dateTime) }
-                      }}
+            <!-- QA R107-07: the code is shown only when the server would show it (REVEAL_CODE). -->
+            @if (can(row, 'REVEAL_CODE') || !isRegistrar(row)) {
+              <section class="activation-code" data-testid="activation-code">
+                <h3>{{ 'PLATFORM_SETUP.ACTIVATION.TITLE' | translate }}</h3>
+                @if (can(row, 'REVEAL_CODE')) {
+                  @if (activationCode(); as shown) {
+                    <p class="activation-code-value" data-testid="activation-code-value">
+                      <code>{{ shown.confirmationCode }}</code>
+                    </p>
+                    <p class="form-static">{{ 'PLATFORM_SETUP.ACTIVATION.HOW_TO' | translate }}</p>
+                    @if (shown.expiresAt) {
+                      <p class="form-static" data-testid="activation-code-expiry">
+                        {{
+                          'PLATFORM_SETUP.ACTIVATION.EXPIRES'
+                            | translate: { date: (shown.expiresAt | serverTime | dateTime) }
+                        }}
+                      </p>
+                    }
+                  } @else {
+                    <p class="form-static">{{ 'PLATFORM_SETUP.ACTIVATION.HELP' | translate }}</p>
+                    <button
+                      type="button"
+                      class="btn-secondary"
+                      data-testid="activation-code-show"
+                      [disabled]="activationBusy()"
+                      (click)="showActivationCode(row)"
+                    >
+                      {{ 'PLATFORM_SETUP.ACTIVATION.SHOW' | translate }}
+                    </button>
+                  }
+                  @if (activationError(); as reason) {
+                    <p class="field-error" role="alert" data-testid="activation-code-error">
+                      {{ reason }}
                     </p>
                   }
-                } @else {
-                  <p class="form-static">{{ 'PLATFORM_SETUP.ACTIVATION.HELP' | translate }}</p>
-                  <button
-                    type="button"
-                    class="btn-secondary"
-                    data-testid="activation-code-show"
-                    [disabled]="activationBusy()"
-                    (click)="showActivationCode(row)"
-                  >
-                    {{ 'PLATFORM_SETUP.ACTIVATION.SHOW' | translate }}
-                  </button>
-                }
-                @if (activationError(); as reason) {
-                  <p class="field-error" role="alert" data-testid="activation-code-error">
-                    {{ reason }}
+                } @else if (!isRegistrar(row)) {
+                  <p class="form-static" data-testid="activation-code-registrar-only">
+                    {{
+                      'PLATFORM_SETUP.ACTIVATION.REGISTRAR_ONLY'
+                        | translate: { name: row.registeredByUserName || '—' }
+                    }}
                   </p>
                 }
-              } @else {
-                <p class="form-static" data-testid="activation-code-registrar-only">
-                  {{
-                    'PLATFORM_SETUP.ACTIVATION.REGISTRAR_ONLY'
-                      | translate: { name: row.registeredByUserName || '—' }
-                  }}
-                </p>
-              }
-            </section>
+              </section>
+            }
           } @else {
             <p role="status">{{ 'PORTAL_ACTIVATION.CONFIRMED' | translate }}</p>
           }
@@ -655,7 +658,7 @@
           }
         </div>
         <div class="modal-actions">
-          @if (!row.active && !isOwnRow(row)) {
+          @if (!row.active && can(row, 'REGENERATE_CODE')) {
             <button
               type="button"
               class="btn-secondary"

@@ -84,8 +84,10 @@
                   @if (inv.visitDate) {
                     · {{ inv.visitDate | serverTime | dateTime: 'date' }}
                   }
+                } @else if (inv.facility) {
+                  <span class="pli-hospital">{{ inv.facility }}</span>
                 } @else {
-                  {{ inv.facility || ('PORTAL.BILLING.MEDICAL_SERVICES' | translate) }}
+                  {{ 'PORTAL.BILLING.MEDICAL_SERVICES' | translate }}
                 }
               </span>
               {{ ' '
@@ -112,9 +114,11 @@
               @if (inv.visitType && inv.facility) {
                 <!-- QA D1413: the title is the visit when it has one; the hospital is always named -->
                 {{ ' '
-                }}<span class="pli-meta" [attr.data-testid]="'invoice-hospital-' + inv.id">{{
-                  'PORTAL.BILLING.ISSUED_BY' | translate: { hospital: inv.facility }
-                }}</span>
+                }}<span
+                  class="pli-meta pli-hospital"
+                  [attr.data-testid]="'invoice-hospital-' + inv.id"
+                  >{{ 'PORTAL.BILLING.ISSUED_BY' | translate: { hospital: inv.facility } }}</span
+                >
               }
             </div>
             <div class="pli-end">

@@ -183,8 +183,15 @@ describe('StaffListComponent — no deactivate on your own card (QA D916)', () =
     const staffService = jasmine.createSpyObj<StaffService>('StaffService', ['list']);
     staffService.list.and.returnValue(
       of([
-        { id: 's-me', userId: 'me', name: 'Qa Econome', active: true },
-        { id: 's-other', userId: 'someone-else', name: 'Qa Veilleur', active: true },
+        // QA R107-07: the server lists no DEACTIVATE on the caller's own record (requireNotCallersOwn).
+        { id: 's-me', userId: 'me', name: 'Qa Econome', active: true, availableActions: [] },
+        {
+          id: 's-other',
+          userId: 'someone-else',
+          name: 'Qa Veilleur',
+          active: true,
+          availableActions: ['DEACTIVATE'],
+        },
       ] as StaffResponse[]),
     );
     TestBed.configureTestingModule({
@@ -243,6 +250,8 @@ describe('D4021: staff deactivation is visible and reactivation follows the assi
           assignmentId,
           active,
           jobTitle: 'NURSE',
+          // What the server lists before and after the switch-off (QA R107-07).
+          availableActions: active ? ['DEACTIVATE'] : ['REACTIVATE'],
         } as StaffResponse,
       ]),
     );
@@ -288,6 +297,46 @@ describe('D4021: staff deactivation is visible and reactivation follows the assi
     expect(toast.success).toHaveBeenCalledWith('Staff deactivated');
     expect(staff.deactivate).toHaveBeenCalledOnceWith('s-other');
     expect(staff.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('QA R107-07: staff row actions follow the server', () => {
+  it('offers neither « Désactiver » nor « Réactiver » the server would refuse', () => {
+    const staff = jasmine.createSpyObj<StaffService>('StaffService', ['list']);
+    staff.list.and.returnValue(
+      of([
+        // Active, but out of reach (another administrator, a head of department): no switch-off.
+        { id: 's-1', userId: 'u-1', name: 'Synthetic A', active: true, availableActions: [] },
+        // Switched off, its assignment out of reach: no recovery link.
+        {
+          id: 's-2',
+          userId: 'u-2',
+          name: 'Synthetic B',
+          active: false,
+          assignmentId: '00000000-0000-0000-0000-000000010707',
+          availableActions: [],
+        },
+      ] as Partial<StaffResponse>[] as StaffResponse[]),
+    );
+    TestBed.configureTestingModule({
+      imports: [StaffListComponent, TranslateModule.forRoot()],
+      providers: [
+        provideRouter([]),
+        { provide: StaffService, useValue: staff },
+        { provide: HospitalService, useValue: { getMyHospitalAsResponse: () => of(null) } },
+        { provide: UserService, useValue: { list: () => of({ content: [] }) } },
+        { provide: ToastService, useValue: jasmine.createSpyObj('ToastService', ['success']) },
+        { provide: RoleContextService, useValue: { isSuperAdmin: () => false } },
+        { provide: AuthService, useValue: authStub },
+        { provide: PermissionService, useValue: { hasPermission: () => true } },
+      ],
+    });
+    const fixture = TestBed.createComponent(StaffListComponent);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('[data-test="staff-deactivate"]')).toBeNull();
+    expect(root.querySelector('[data-test="staff-reactivate"]')).toBeNull();
+    TestBed.resetTestingModule();
   });
 });
 
