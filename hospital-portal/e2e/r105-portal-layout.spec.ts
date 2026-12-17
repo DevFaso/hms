@@ -568,6 +568,13 @@ test.describe('QA r105: the left-edge audit (R105-01)', () => {
       offends: false,
     },
     {
+      name: 'a short input beside a two-row wrapper whose button is on the second row',
+      html: bar(
+        '<div style="width:100%;display:grid;grid-template-columns:120px 1fr;grid-template-rows:auto auto"><input style="grid-row:1;width:120px;box-sizing:border-box"><span style="grid-column:2;grid-row:1 / span 2;display:flex;flex-direction:column"><span style="height:28px"></span><button type="button">Calendrier</button></span></div>',
+      ),
+      offends: true,
+    },
+    {
       name: 'a field running into the right padding',
       html: bar('<input style="width:calc(100% + 6px);box-sizing:border-box;margin-right:-6px">'),
       offends: true,

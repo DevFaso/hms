@@ -690,13 +690,19 @@ export async function auditLeftEdges(page: Page): Promise<LayoutOffender[]> {
       const action = `${loose}, ${control}`;
       const sharesLine = (node: Element, parent: Element) => {
         const r = node.getBoundingClientRect();
+        // #1713 review: the line is shared with a control or button itself, measured on its own
+        // box: a wrapper spanning two rows with its button on the second shares nothing with
+        // the first.
         return Array.from(parent.children).some((sib) => {
           if (sib === node || !visible(sib)) return false;
-          if (!sib.matches(action) && !Array.from(sib.querySelectorAll(action)).some(visible)) {
-            return false;
-          }
-          const o = sib.getBoundingClientRect();
-          return o.top < r.bottom - 1 && o.bottom > r.top + 1;
+          const actions = [
+            ...(sib.matches(action) ? [sib] : []),
+            ...Array.from(sib.querySelectorAll(action)),
+          ].filter(visible);
+          return actions.some((a) => {
+            const o = a.getBoundingClientRect();
+            return o.top < r.bottom - 1 && o.bottom > r.top + 1;
+          });
         });
       };
       const reported = new Set<Element>();
