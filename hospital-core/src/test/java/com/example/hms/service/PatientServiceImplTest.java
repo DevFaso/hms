@@ -2680,6 +2680,71 @@ class PatientServiceImplTest {
         verify(patientRepository).save(patient);
     }
 
+    /** A full replace of the record keeping its account, with a real validator and the given writer. */
+    private PatientRequestDTO replaceAs(boolean foreignWriter, String phone, String email) {
+        User current = new User();
+        current.setId(UUID.randomUUID());
+        patient.setUser(current);
+        patient.setEmail("stored@example.test");
+        patient.setVerifiedEmailRecipient("stored@example.test");
+        patient.setEmergencyContactPhone("+22670001111");
+        org.springframework.test.util.ReflectionTestUtils.setField(patientService, "addressHistoryRecorder",
+            mock(PatientAddressHistoryRecorder.class));
+        var boundary = mock(com.example.hms.service.support.PatientOrganisationBoundary.class);
+        patientService.setOrganisationBoundary(boundary);
+        org.mockito.Mockito.lenient().when(boundary.foreignAmong(any(), eq(hospitalId)))
+            .thenReturn(foreignWriter ? java.util.Set.of(patientId) : java.util.Set.of());
+        patientService.setValidator(jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator());
+        com.example.hms.security.tenant.ActingScopeTestSupport.actingAt(UUID.randomUUID(), hospitalId);
+        org.mockito.Mockito.lenient().when(patientRepository.findByIdUnscoped(patientId))
+            .thenReturn(Optional.of(patient));
+        org.mockito.Mockito.lenient().when(userRepository.findById(current.getId())).thenReturn(Optional.of(current));
+        org.mockito.Mockito.lenient().when(patientRepository.save(patient)).thenReturn(patient);
+        org.mockito.Mockito.lenient().when(patientMapper.toPatientDTO(any(), any()))
+            .thenReturn(PatientResponseDTO.builder().id(patientId).build());
+        org.mockito.Mockito.lenient().when(patientVitalSignService.getLatestSnapshot(any(), any()))
+            .thenReturn(Optional.empty());
+        return PatientRequestDTO.builder().userId(current.getId()).firstName("Jane").lastName("Doe")
+            .dateOfBirth(LocalDate.of(1990, 1, 1)).gender("F").phoneNumberPrimary(phone).email(email)
+            .emergencyContactPhone(phone).build();
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("another organisation's full replace: the masks are not checked, and the "
+        + "stored contacts reach the mapper before any setter")
+    void aForeignReplace_keepsTheStoredContactsBeforeMapping() {
+        try {
+            PatientRequestDTO request = replaceAs(true, "+\u2022\u2022\u2022\u2022\u2022\u2022\u202234",
+                "s\u2022\u2022\u2022@example.test");
+
+            patientService.updatePatient(patientId, request, Locale.ENGLISH);
+
+            var mapped = org.mockito.ArgumentCaptor.forClass(PatientRequestDTO.class);
+            verify(patientMapper).updatePatientFromDto(mapped.capture(), eq(patient), any());
+            assertThat(mapped.getValue().getEmail()).isEqualTo("stored@example.test");
+            assertThat(mapped.getValue().getEmergencyContactPhone()).isEqualTo("+22670001111");
+            assertThat(patient.getVerifiedEmailRecipient()).isEqualTo("stored@example.test");
+        } finally {
+            com.example.hms.security.tenant.ActingScopeTestSupport.clear();
+        }
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("the home organisation's full replace: the contacts are checked as before")
+    void aHomeReplace_checksTheContacts() {
+        try {
+            PatientRequestDTO request = replaceAs(false, "not a phone", "stored@example.test");
+
+            assertThatThrownBy(() -> patientService.updatePatient(patientId, request, Locale.ENGLISH))
+                .isInstanceOfSatisfying(jakarta.validation.ConstraintViolationException.class, e ->
+                    assertThat(e.getConstraintViolations()).extracting(v -> v.getPropertyPath().toString())
+                        .contains("phoneNumberPrimary"));
+            verify(patientMapper, never()).updatePatientFromDto(any(), any(), any());
+        } finally {
+            com.example.hms.security.tenant.ActingScopeTestSupport.clear();
+        }
+    }
+
     @Test
     @org.junit.jupiter.api.DisplayName("QA D819: the backfill never gives a staff account that also holds PATIENT a patient record")
     void backfillSkipsAStaffAccount() {

@@ -274,7 +274,8 @@ public class PatientController {
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'RECEPTIONIST','NURSE','MIDWIFE','HOSPITAL_ADMIN')")
     public ResponseEntity<PatientResponseDTO> createPatientByReceptionist(
-        @Valid @RequestBody PatientRequestDTO dto,
+        @org.springframework.validation.annotation.Validated({jakarta.validation.groups.Default.class,
+            PatientRequestDTO.HomeContacts.class}) @RequestBody PatientRequestDTO dto,
         @RequestHeader(name = "Accept-Language", required = false) String lang,
         Authentication auth
     ) {
@@ -333,6 +334,7 @@ public class PatientController {
     @PreAuthorize("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'RECEPTIONIST','NURSE','MIDWIFE','DOCTOR','HOSPITAL_ADMIN')")
     public ResponseEntity<PatientResponseDTO> updatePatient(
         @PathVariable UUID id,
+        // The contact fields are checked by the service, once it knows who writes (PatientRequestDTO.HomeContacts).
         @Valid @RequestBody PatientRequestDTO dto,
         @RequestHeader(name = "Accept-Language", required = false) String lang,
         Authentication auth

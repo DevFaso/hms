@@ -139,7 +139,8 @@ public class ExistingAccountPatientRegistrationService {
         PatientRequestDTO patient = request.getPatient();
         patient.setUserId(account.getId());
         patient.setHospitalId(hospitalId);
-        Set<ConstraintViolation<PatientRequestDTO>> violations = validator.validate(patient);
+        Set<ConstraintViolation<PatientRequestDTO>> violations = validator.validate(patient,
+            jakarta.validation.groups.Default.class, PatientRequestDTO.HomeContacts.class);
         if (!violations.isEmpty()) {
             throw new ConstraintViolationException(violations);
         }

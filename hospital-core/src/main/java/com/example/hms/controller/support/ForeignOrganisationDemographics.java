@@ -12,6 +12,7 @@ import com.example.hms.payload.dto.FrontDeskPatientSnapshotDTO;
 import com.example.hms.payload.dto.GuarantorResponseDTO;
 import com.example.hms.payload.dto.LabOrderResponseDTO;
 import com.example.hms.payload.dto.LabResultResponseDTO;
+import com.example.hms.payload.dto.PatientAddressHistoryDTO;
 import com.example.hms.payload.dto.PatientConsentResponseDTO;
 import com.example.hms.payload.dto.PatientHospitalRegistrationResponseDTO;
 import com.example.hms.payload.dto.PatientLookupDTO;
@@ -21,6 +22,7 @@ import com.example.hms.payload.dto.PrescriptionResponseDTO;
 import com.example.hms.payload.dto.RecentActivityDTO;
 import com.example.hms.payload.dto.registry.ProgramEnrollmentResponseDTO;
 import com.example.hms.payload.dto.highrisk.HighRiskPregnancyCarePlanResponseDTO;
+import com.example.hms.payload.dto.storyboard.PatientStoryboardDTO;
 import com.example.hms.security.tenant.ActingScopeResolver;
 import com.example.hms.service.PatientServiceImpl;
 import com.example.hms.service.support.PatientOrganisationBoundary;
@@ -53,8 +55,8 @@ import java.util.function.Consumer;
  * What a hospital of ANOTHER organisation reads of a patient's identity. The name, the sex, the date of birth,
  * the hospital's own record number and the clinical data hospitals share (allergies, the antibody flag,
  * read-only prescriptions) stay; the phone numbers and the e-mail are masked as in the registration match; the
- * username, the emergency contact, the street address and the other hospital's registration date, record number
- * and creation date are left out. A hospital of the patient's own organisation reads everything, unchanged.
+ * username, the emergency contact, the street address (the previous ones too) and the other hospital's registration
+ * date, record number and creation date are left out. A hospital of the patient's own organisation reads everything, unchanged.
  *
  * <p>One place, on the way out, for every answer of a caller acting at a hospital, whichever controller built it:
  * {@link #shape} is the one method, {@link #SHAPED} names its fields by type, and
@@ -102,7 +104,9 @@ public class ForeignOrganisationDemographics implements ResponseBodyAdvice<Objec
         Map.entry(DuplicateCandidateDTO.class, Set.of("phone", "email")),
         Map.entry(FrontDeskPatientSnapshotDTO.class, Set.of("phone", "email", "address")),
         Map.entry(GuarantorResponseDTO.class, Set.of("phone", "email", "address")),
-        Map.entry(ProgramEnrollmentResponseDTO.class, Set.of("phoneNumber")));
+        Map.entry(ProgramEnrollmentResponseDTO.class, Set.of("phoneNumber")),
+        Map.entry(PatientAddressHistoryDTO.class, Set.of("address")),
+        Map.entry(PatientStoryboardDTO.PatientHeaderDTO.class, Set.of("mrn")));
 
     private final ObjectProvider<PatientOrganisationBoundary> boundaryProvider;
 
@@ -175,6 +179,7 @@ public class ForeignOrganisationDemographics implements ResponseBodyAdvice<Objec
                 visit(doctorView.getLabResults(), each);
             }
             case PatientConsentResponseDTO consent -> visit(consent.getPatient(), each);
+            case PatientStoryboardDTO storyboard -> visit(storyboard.getPatient(), each);
             case RecentActivityDTO activity -> List.of(activity.getEncounters(), activity.getLabOrders(),
                     activity.getLabResults(), activity.getPrescriptions())
                 .forEach(list -> visit(list, each));
@@ -206,6 +211,8 @@ public class ForeignOrganisationDemographics implements ResponseBodyAdvice<Objec
             case FrontDeskPatientSnapshotDTO snapshot -> snapshot.getPatientId();
             case GuarantorResponseDTO guarantor -> guarantor.getPatientId();
             case ProgramEnrollmentResponseDTO enrollment -> enrollment.getPatientId();
+            case PatientAddressHistoryDTO previousAddress -> previousAddress.getPatientId();
+            case PatientStoryboardDTO.PatientHeaderDTO header -> header.getId();
             default -> null;
         };
     }
@@ -299,6 +306,14 @@ public class ForeignOrganisationDemographics implements ResponseBodyAdvice<Objec
             }
             case ProgramEnrollmentResponseDTO enrollment ->
                 enrollment.setPhoneNumber(maskPhone(enrollment.getPhoneNumber()));
+            // A previous street address is where the patient lived: left out, as the current one is.
+            case PatientAddressHistoryDTO previousAddress -> previousAddress.setAddress(null);
+            // The banner's number, when it is another hospital's (the primary registration it fell back to).
+            case PatientStoryboardDTO.PatientHeaderDTO header -> {
+                if (!actingHospitalId.equals(header.getMrnHospitalId())) {
+                    header.setMrn(null);
+                }
+            }
             default -> { /* not a shaped type: the guard keeps SHAPED and this switch equal */ }
         }
     }

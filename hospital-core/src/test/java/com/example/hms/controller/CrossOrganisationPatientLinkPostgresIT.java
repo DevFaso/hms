@@ -107,6 +107,7 @@ class CrossOrganisationPatientLinkPostgresIT extends BaseIT {
     @Autowired UserRepository users;
     @Autowired RoleRepository roles;
     @Autowired UserRoleHospitalAssignmentRepository assignments;
+    @Autowired com.example.hms.repository.PatientAddressHistoryRepository addressHistory;
 
     private Organization organisationA;
     private Organization organisationB;
@@ -295,6 +296,101 @@ class CrossOrganisationPatientLinkPostgresIT extends BaseIT {
         assertThat(stored.getOrganizationId()).isEqualTo(organisationA.getId());
         assertThat(read(deskB1, hospitalB1).getResponse().getContentAsString())
             .doesNotContain(PHONE, "+22670001111", "Contact " + tag);
+    }
+
+    @Test
+    @DisplayName("B1 sends back the masked contacts it read: accepted, nothing stored changes, both verified flags stay")
+    void aFullReplaceWithTheMaskedContactsKeepsTheVerifiedRecipients() throws Exception {
+        String email = patient.getEmail();
+        Patient verified = patients.findByIdUnscoped(patient.getId()).orElseThrow();
+        verified.setPhoneVerifiedAt(LocalDateTime.now());
+        verified.setVerifiedSmsRecipient(PHONE);
+        verified.setVerifiedEmailRecipient(email);
+        patients.saveAndFlush(verified);
+        assertThat(link(deskB1, hospitalB1, identity(Map.of())).getResponse().getStatus()).isEqualTo(201);
+
+        Map<String, Object> put = replaceBody(hospitalB1);
+        put.put("phoneNumberPrimary", com.example.hms.service.PatientServiceImpl.maskPhone(PHONE));
+        put.put("email", com.example.hms.service.PatientServiceImpl.maskEmail(email));
+        put.put("emergencyContactPhone", com.example.hms.service.PatientServiceImpl.maskPhone("+22670001111"));
+        assertThat(replace(deskB1, hospitalB1, put).getResponse().getStatus()).isEqualTo(200);
+
+        Patient stored = patients.findByIdUnscoped(patient.getId()).orElseThrow();
+        assertThat(stored.getPhoneNumberPrimary()).isEqualTo(PHONE);
+        assertThat(stored.getEmail()).isEqualTo(email);
+        assertThat(stored.getEmergencyContactPhone()).isEqualTo("+22670001111");
+        assertThat(stored.getCity()).isEqualTo("Bobo-Dioulasso");
+        assertThat(stored.getVerifiedSmsRecipient()).isEqualTo(PHONE);
+        assertThat(stored.getVerifiedEmailRecipient()).isEqualTo(email);
+        assertThat(stored.getPhoneVerifiedAt()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("the home organisation's full replace still checks the contacts it writes")
+    void theHomeOrganisationsContactsAreStillChecked() throws Exception {
+        Map<String, Object> invalid = replaceBody(hospitalA1);
+        invalid.put("phoneNumberPrimary", "not a phone");
+        MvcResult refused = replace(deskA1, hospitalA1, invalid);
+        assertThat(refused.getResponse().getStatus()).isEqualTo(400);
+        assertThat(refused.getResponse().getContentAsString()).contains("phoneNumberPrimary");
+
+        Map<String, Object> blank = replaceBody(hospitalA1);
+        blank.remove("phoneNumberPrimary");
+        assertThat(replace(deskA1, hospitalA1, blank).getResponse().getStatus()).isEqualTo(400);
+
+        Map<String, Object> valid = replaceBody(hospitalA1);
+        valid.put("phoneNumberPrimary", "70001212");
+        assertThat(replace(deskA1, hospitalA1, valid).getResponse().getStatus()).isEqualTo(200);
+        assertThat(patients.findByIdUnscoped(patient.getId()).orElseThrow().getPhoneNumberPrimary())
+            .isEqualTo("+22670001212");
+    }
+
+    @Test
+    @DisplayName("B1 reads the patient's previous addresses without the street")
+    void previousAddressesReachAnotherOrganisationWithoutTheStreet() throws Exception {
+        addressHistory.saveAndFlush(com.example.hms.model.PatientAddressHistory.builder()
+            .patient(patients.findByIdUnscoped(patient.getId()).orElseThrow())
+            .address("12 Old Street " + tag).city("Koudougou").country("Burkina Faso").build());
+        assertThat(link(deskB1, hospitalB1, identity(Map.of())).getResponse().getStatus()).isEqualTo(201);
+
+        MvcResult atB = history(deskB1, hospitalB1);
+        assertThat(atB.getResponse().getContentAsString()).contains("Koudougou").doesNotContain("Old Street");
+        MvcResult atA = history(deskA1, hospitalA1);
+        assertThat(atA.getResponse().getContentAsString()).contains("12 Old Street " + tag);
+    }
+
+    private MvcResult history(User desk, Hospital hospital) throws Exception {
+        MvcResult result = mvc.perform(get("/api/patients/{id}/address-history", patient.getId()).contextPath("/api")
+                .param("hospitalId", hospital.getId().toString()).with(as(desk, hospital)))
+            .andReturn();
+        SecurityContextHolder.clearContext();
+        HospitalContextHolder.clear();
+        assertThat(result.getResponse().getStatus()).as(result.getResponse().getContentAsString()).isEqualTo(200);
+        return result;
+    }
+
+    private Map<String, Object> replaceBody(Hospital hospital) {
+        Map<String, Object> put = new LinkedHashMap<>();
+        put.put("firstName", "Awa");
+        put.put("lastName", "Test" + tag);
+        put.put("dateOfBirth", "1991-03-04");
+        put.put("gender", "F");
+        put.put("phoneNumberPrimary", PHONE);
+        put.put("city", "Bobo-Dioulasso");
+        put.put("userId", patientAccount.getId().toString());
+        put.put("hospitalId", hospital.getId().toString());
+        return put;
+    }
+
+    private MvcResult replace(User desk, Hospital hospital, Map<String, Object> body) throws Exception {
+        MvcResult result = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .put("/api/patients/{id}", patient.getId()).contextPath("/api")
+                .param("hospitalId", hospital.getId().toString()).with(as(desk, hospital))
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body)))
+            .andReturn();
+        SecurityContextHolder.clearContext();
+        HospitalContextHolder.clear();
+        return result;
     }
 
     @Test

@@ -238,6 +238,14 @@ public class PatientServiceImpl implements PatientService {
      */
     private com.example.hms.service.support.PatientOrganisationBoundary organisationBoundary;
 
+    private jakarta.validation.Validator validator;
+
+    /** Checks a full replace's contact fields, once the writer is known (the edge checks the others). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setValidator(jakarta.validation.Validator validator) {
+        this.validator = validator;
+    }
+
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setOrganisationBoundary(com.example.hms.service.support.PatientOrganisationBoundary organisationBoundary) {
         this.organisationBoundary = organisationBoundary;
@@ -483,6 +491,16 @@ public class PatientServiceImpl implements PatientService {
     public PatientResponseDTO updatePatient(UUID id, PatientRequestDTO dto, Locale locale) {
         Patient patient = patientRepository.findByIdUnscoped(id)
             .orElseThrow(() -> new ResourceNotFoundException(MSG_PATIENT_NOT_FOUND, id));
+        // A hospital of another organisation reads the contact details masked (ForeignOrganisationDemographics):
+        // what it sends back for them is the mask, or nothing. They are neither checked nor written: the stored
+        // values go into the request before anything is set, so no setter sees the mask (a changed e-mail or phone
+        // drops its verified recipient).
+        boolean foreignWriter = actsFromAnotherOrganisation(patient);
+        if (foreignWriter) {
+            keepStoredContacts(dto, patient);
+        } else {
+            requireValidContacts(dto);
+        }
         requirePossibleIdentity(dto, patient);
 
         var identityChange = prepareNationalUniqueId(patient, dto.getNationalUniqueId(),
@@ -512,15 +530,8 @@ public class PatientServiceImpl implements PatientService {
         String storedConditions = patient.getChronicConditions();
         String storedBloodType = patient.getBloodType();
         String storedAllergies = patient.getAllergies();
-        // A hospital of another organisation reads the contact details masked (ForeignOrganisationDemographics):
-        // what it sends back for them is the mask, or nothing, and never replaces what is stored.
-        boolean foreignWriter = actsFromAnotherOrganisation(patient);
-        StoredContacts storedContacts = StoredContacts.of(patient);
         // The mapper leaves the primary phone alone: it is written below, with the account (D-SMS-1).
         patientMapper.updatePatientFromDto(dto, patient, user);
-        if (foreignWriter) {
-            storedContacts.restore(patient);
-        }
         if (!writesClinicalFields()) {
             patient.setMedicalHistorySummary(storedHistory);
             patient.setCareTeamNotes(storedCareTeamNotes);
@@ -679,28 +690,34 @@ public class PatientServiceImpl implements PatientService {
         request.setEmergencyContactRelationship(null);
     }
 
-    /** The contact fields of a record before a full replace, to put back for a writer who never read them. */
-    private record StoredContacts(String phoneSecondary, String email, String address, String addressLine1,
-                                  String addressLine2, String zipCode, String emergencyName, String emergencyPhone,
-                                  String emergencyRelationship) {
-        static StoredContacts of(Patient patient) {
-            return new StoredContacts(patient.getPhoneNumberSecondary(), patient.getEmail(), patient.getAddress(),
-                patient.getAddressLine1(), patient.getAddressLine2(), patient.getZipCode(),
-                patient.getEmergencyContactName(), patient.getEmergencyContactPhone(),
-                patient.getEmergencyContactRelationship());
+    /**
+     * The contact checks of a full replace ({@link PatientRequestDTO.HomeContacts}), for a writer of the patient's
+     * home organisation; every other field is checked at the edge. Another organisation reads the contacts masked,
+     * sends the mask back, and they are kept as stored ({@link #keepStoredContacts}).
+     */
+    private void requireValidContacts(PatientRequestDTO dto) {
+        if (validator == null) {
+            return;
         }
+        Set<jakarta.validation.ConstraintViolation<PatientRequestDTO>> violations =
+            validator.validate(dto, PatientRequestDTO.HomeContacts.class);
+        if (!violations.isEmpty()) {
+            throw new jakarta.validation.ConstraintViolationException(violations);
+        }
+    }
 
-        void restore(Patient patient) {
-            patient.setPhoneNumberSecondary(phoneSecondary);
-            patient.setEmail(email);
-            patient.setAddress(address);
-            patient.setAddressLine1(addressLine1);
-            patient.setAddressLine2(addressLine2);
-            patient.setZipCode(zipCode);
-            patient.setEmergencyContactName(emergencyName);
-            patient.setEmergencyContactPhone(emergencyPhone);
-            patient.setEmergencyContactRelationship(emergencyRelationship);
-        }
+    /** The request carries the stored contact fields, for a writer who only ever read them masked. */
+    private static void keepStoredContacts(PatientRequestDTO dto, Patient patient) {
+        dto.setPhoneNumberSecondary(patient.getPhoneNumberSecondary());
+        dto.setEmail(patient.getEmail());
+        dto.setAddress(patient.getAddress());
+        dto.setAddressLine1(patient.getAddressLine1());
+        dto.setAddressLine2(patient.getAddressLine2());
+        dto.setZipCode(patient.getZipCode());
+        dto.setEmergencyContactName(patient.getEmergencyContactName());
+        dto.setEmergencyContactPhone(patient.getEmergencyContactPhone());
+        dto.setEmergencyContactRelationship(patient.getEmergencyContactRelationship());
+        // The primary phone is not mapped: it is written with the account, and not at all for this writer.
     }
 
     /** D-SMS-1: says on the answer whether the sign-in account took the number the desk just wrote. */
@@ -3837,6 +3854,7 @@ public class PatientServiceImpl implements PatientService {
         return addressHistoryRepository.findByPatient_IdOrderByCreatedAtDesc(patientId).stream()
             .map(h -> com.example.hms.payload.dto.PatientAddressHistoryDTO.builder()
                 .id(h.getId())
+                .patientId(patientId)
                 .address(h.getAddress())
                 .city(h.getCity())
                 .country(h.getCountry())
