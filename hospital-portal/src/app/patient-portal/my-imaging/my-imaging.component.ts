@@ -21,6 +21,7 @@ import { EnumLabelPipe } from '../../shared/pipes/enum-label.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { printOnly } from '../../shared/print/print-only';
+import { openBlob } from '../../shared/download-file';
 import { DialogA11yDirective } from '../../shared/a11y/dialog-a11y.directive';
 import { refusalReason } from '../../shared/refusal-reason';
 import { PrintIdentityComponent } from '../../shared/print/print-identity.component';
@@ -158,18 +159,20 @@ export class MyImagingComponent implements OnInit {
       });
       return;
     }
-    // A PDF opens in the browser's own viewer, from the authenticated bytes.
+    // A PDF opens in the browser's own viewer, from the authenticated bytes;
+    // where the browser blocks that tab (it opens after the download, not on
+    // the click), the PDF is saved instead (shared/download-file.ts).
     this.imaging.image(image.id, this.grantorPatientId).subscribe({
       next: (blob) => {
-        const url = URL.createObjectURL(blob);
-        this.objectUrls.set(image.id, url);
         if (this.isPicture(image)) {
+          const url = URL.createObjectURL(blob);
+          this.objectUrls.set(image.id, url);
           this.viewer.set({
             url: this.sanitizer.bypassSecurityTrustUrl(url),
             caption: image.caption ?? null,
           });
         } else {
-          window.open(url, '_blank', 'noopener');
+          openBlob(blob, 'imagerie.pdf');
         }
       },
       error: () => undefined,

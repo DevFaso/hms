@@ -28,6 +28,7 @@ import { refusalReason } from '../../shared/refusal-reason';
 import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
 import { refuseFields } from '../../shared/forms/invalid-fields';
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
+import { saveBlob } from '../../shared/download-file';
 /**
  * The largest file the upload endpoint accepts: spring.servlet.multipart
  * max-file-size is 10MB (the backend is being aligned on this one number).
@@ -220,12 +221,7 @@ export class MyDocumentsComponent implements OnInit {
     this.portalService.downloadDocumentBlob(doc.id).subscribe({
       next: (blob) => {
         this.downloading.set(null);
-        const url = URL.createObjectURL(blob);
-        const anchor = document.createElement('a');
-        anchor.href = url;
-        anchor.download = doc.displayName || 'document';
-        anchor.click();
-        URL.revokeObjectURL(url);
+        saveBlob(blob, doc.displayName || 'document');
       },
       error: (err: unknown) => {
         this.downloading.set(null);
