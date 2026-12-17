@@ -34,12 +34,15 @@ public interface HospitalRepository extends JpaRepository<Hospital, UUID> {
      * QA R101-01: a typed hospital search finds a name, a city or a state whatever its accents ("segou" finds
      * "Ségou", "BOBO" finds "Bobo-Dioulasso"). Each column is folded as {@code PatientMatchKeys} folds a name
      * (lower case, accents removed) and compared with a pattern bound by
-     * {@link PatientMatchKeys#textContainsPattern} or {@link PatientMatchKeys#textStartsWithPattern}, its
+     * {@link PatientMatchKeys#textContainsPattern}, its
      * LIKE wildcards escaped, so a typed {@code %} or {@code _} is matched as written.
      */
     String LIKE_ESCAPED = " ESCAPE '\\'";
-    /** The name as the typeahead compares it: exactly the expression the V684 index is built on. */
+    /** The name, folded: the expression the V684 index is built on. */
     String FOLDED_NAME = PatientRepository.NFC_FOLD_OPEN + "h.name" + PatientRepository.NFC_FOLD_CLOSE;
+    /** The code, folded; a missing code is compared as empty. */
+    String FOLDED_CODE = PatientRepository.NFC_FOLD_OPEN + "COALESCE(CAST(h.code AS string), '')"
+        + PatientRepository.NFC_FOLD_CLOSE;
     /** The city, folded; a missing city is compared as empty. */
     String FOLDED_CITY = PatientRepository.NFC_FOLD_OPEN + "COALESCE(CAST(h.city AS string), '')"
         + PatientRepository.NFC_FOLD_CLOSE;
@@ -67,20 +70,18 @@ public interface HospitalRepository extends JpaRepository<Hospital, UUID> {
     boolean existsByNameIgnoreCaseAndZipCode(@Param("name") String name, @Param("zipCode") String zipCode);
 
     /**
-     * Hospital search backing the super-admin scope-chip typeahead and the
-     * legacy "search hospitals" admin pages. The {@code name} clause uses
-     * <b>prefix</b> match ({@code folded(name) LIKE 'memo%'}) so the
-     * functional B-tree index from
-     * {@code V684__hospital_folded_name_index_nfc.sql} (on the folded name read in NFC, QA R101-01;
-     * it takes over from V90's index on {@code LOWER(name)})
-     * is load-bearing rather than decorative — substring match would
-     * force a sequential scan on every keystroke at 10k+ tenants. See
-     * design call #3 / F2 in {@code docs/super-admin-cross-tenant-design.md}.
+     * Hospital search backing the hospital pickers (the super-admin scope chip, the bed board's ward
+     * target, the nursing-note and ADT-intake pickers, all through {@code GET /super-admin/hospitals/search}).
      *
-     * <p>{@code city} / {@code state} stay on substring match: the
-     * typeahead doesn't surface those fields, the legacy admin search
-     * exercises them rarely, and there's no equivalent index to make
-     * load-bearing.</p>
+     * <p>QA R108-02: the typed text is found anywhere in the name or the code, accents and letter case
+     * ignored, as the portal's {@code textMatches} finds it in a list it already holds: « yalgado » finds
+     * « Centre Hospitalier Yalgado », « hrf » finds the hospital coded HRF-01. It was a prefix match on the
+     * name alone ({@code folded(name) LIKE 'memo%'}), kept for the V684 folded-name index, so a picker found
+     * a hospital only by the first word of its full name. A contains match cannot use that B-tree index; a
+     * clinical network holds tens of hospitals, not the 10k tenants the index was sized for, and the
+     * query stays capped at the picker's page.</p>
+     *
+     * <p>{@code city} / {@code state} are matched the same way (substring).</p>
      *
      * <p><b>Postgres NULL-bind workaround.</b> All String parameters are
      * wrapped in {@code CAST(:p AS string)} so Postgres can type-infer the
@@ -97,14 +98,15 @@ public interface HospitalRepository extends JpaRepository<Hospital, UUID> {
      */
     default Slice<Hospital> searchHospitals(String name, String city, String state, Boolean active,
                                             Pageable pageable) {
-        return searchHospitalsByPattern(PatientMatchKeys.textStartsWithPattern(name),
+        return searchHospitalsByPattern(PatientMatchKeys.textContainsPattern(name),
             PatientMatchKeys.textContainsPattern(city), PatientMatchKeys.textContainsPattern(state), active,
             pageable);
     }
 
-    /** {@link #searchHospitals}, the typed name as a prefix pattern and the city and state as contains patterns. */
+    /** {@link #searchHospitals}: the typed name found in the name or the code, the city and state in theirs. */
     @Query("SELECT h FROM Hospital h LEFT JOIN FETCH h.organization WHERE "
-            + "(CAST(:namePattern AS string) IS NULL OR " + FOLDED_NAME + " LIKE :namePattern" + LIKE_ESCAPED + ") AND "
+            + "(CAST(:namePattern AS string) IS NULL OR " + FOLDED_NAME + " LIKE :namePattern" + LIKE_ESCAPED
+            + " OR " + FOLDED_CODE + " LIKE :namePattern" + LIKE_ESCAPED + ") AND "
             + "(CAST(:cityPattern AS string) IS NULL OR " + FOLDED_CITY
             + " LIKE :cityPattern" + LIKE_ESCAPED + ") AND "
             + "(CAST(:statePattern AS string) IS NULL OR " + FOLDED_STATE

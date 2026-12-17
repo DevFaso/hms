@@ -251,6 +251,30 @@ describe('BedBoardComponent', () => {
     expect(component.occupancy(0, 0)).toBe(0);
   });
 
+  it('QA R108-02: the network search finds any word of a hospital name, or its code, accents aside', () => {
+    roleCtx.set({ superAdmin: true, hospitalId: null, roles: ['ROLE_SUPER_ADMIN'] });
+    spyOn(TestBed.inject(HospitalService), 'list').and.returnValue(
+      of([
+        { id: 'h1', name: 'Centre Hospitalier Régional Démo', code: 'CHR-DEMO' },
+        { id: 'h2', name: 'Clinique Étoile Démo', code: 'CED-02' },
+      ] as HospitalResponse[]),
+    );
+    bedSpy.getWards.and.returnValue(of([]));
+    component.ngOnInit();
+    const found = () => component.visibleHospitals().map((h) => h.hospitalId);
+    for (const [term, ids] of [
+      ['regional', ['h1']],
+      ['ÉTOILE', ['h2']],
+      ['chr-demo', ['h1']],
+      ['ced', ['h2']],
+      ['demo', ['h1', 'h2']],
+      ['hopital', []],
+    ] as [string, string[]][]) {
+      component.searchTerm.set(term);
+      expect(found()).withContext(term).toEqual(ids);
+    }
+  });
+
   it('waits for hospital names before exposing inventory cards and preserves the names-failure fallback', () => {
     roleCtx.set({ superAdmin: true, hospitalId: null, roles: ['ROLE_SUPER_ADMIN'] });
     const names = new Subject<HospitalResponse[]>();
