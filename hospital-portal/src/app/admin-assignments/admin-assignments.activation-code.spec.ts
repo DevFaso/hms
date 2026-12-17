@@ -109,6 +109,39 @@ describe('AdminAssignmentsComponent — the activation code, handed over in pers
 
   afterEach(() => TestBed.resetTestingModule());
 
+  it('after a resend renews an expired code, the re-read row offers « Afficher le code » again (review of #1704)', () => {
+    const expired = {
+      ...pending(),
+      availableActions: ['EDIT', 'REGENERATE_CODE', 'RESEND_ACTIVATION'],
+    } as AssignmentResponse;
+    const { fixture, el } = render(expired);
+    expect(el('activation-code-show')).toBeNull();
+
+    const resend = jasmine.createSpy('resendNotification').and.returnValue(of([]));
+    const getById = jasmine.createSpy('getById').and.returnValue(of(pending()));
+    Object.assign(service, { resendNotification: resend, getById });
+
+    fixture.componentInstance.resendNotification(expired);
+    fixture.detectChanges();
+
+    expect(resend).toHaveBeenCalledOnceWith('a-1');
+    expect(getById).toHaveBeenCalledOnceWith('a-1');
+    expect(el('activation-code-show')).not.toBeNull();
+  });
+
+  it('a refused resend does not re-read the row', () => {
+    const { fixture } = render(pending());
+    const resend = jasmine
+      .createSpy('resendNotification')
+      .and.returnValue(throwError(() => new HttpErrorResponse({ status: 409 })));
+    const getById = jasmine.createSpy('getById');
+    Object.assign(service, { resendNotification: resend, getById });
+
+    fixture.componentInstance.resendNotification(pending());
+
+    expect(getById).not.toHaveBeenCalled();
+  });
+
   it('the registrar is offered « Afficher le code », and the code appears only once asked for', () => {
     const { fixture, el } = render(pending());
     service.revealActivationCode.and.returnValue(

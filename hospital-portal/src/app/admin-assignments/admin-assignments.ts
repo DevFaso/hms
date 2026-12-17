@@ -613,6 +613,9 @@ export class AdminAssignmentsComponent implements OnInit {
         if (!hasActivationSent(report) && warnings.length === 0) {
           this.toast.info(this.translate.instant('DELIVERY.NOTHING_TO_SEND'));
         }
+        // A resend may issue a fresh code (an expired one is renewed): re-read the row so its
+        // server-listed actions (« Afficher le code ») follow, here and in an open detail.
+        this.refreshRow(row.id);
       },
       // QA r22: the server refuses (409) to re-send the activation of an
       // account already activated; its localized reason is shown.
