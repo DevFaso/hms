@@ -3,6 +3,7 @@ package com.example.hms.controller;
 import com.example.hms.controller.support.ControllerAuthUtils;
 import com.example.hms.payload.dto.AssignmentActivationCodeDTO;
 import com.example.hms.payload.dto.NotificationDeliveryStatusDTO;
+import com.example.hms.payload.dto.PatientPortalActivationStateDTO;
 import com.example.hms.payload.dto.PortalActivationSmsStatusDTO;
 import com.example.hms.security.audit.WriteAudited;
 import com.example.hms.service.UserRoleHospitalAssignmentService;
@@ -66,6 +67,21 @@ public class PatientPortalActivationController {
         return ResponseEntity.ok()
             .cacheControl(CacheControl.noStore())
             .body(assignmentService.revealPatientActivationCode(patientId, hospitalId));
+    }
+
+    @Operation(summary = "What the desk may show and do with a patient's portal activation",
+        description = "QA R108-01: whether the patient has a portal invitation at the acting hospital, the actions "
+            + "the reveal and the re-send would take now (availableActions) and the latest activation SMS. Never 404: "
+            + "a patient with no invitation here answers invitation NONE.",
+        security = @SecurityRequirement(name = "bearerAuth"))
+    @PreAuthorize(DESK)
+    @GetMapping
+    public ResponseEntity<PatientPortalActivationStateDTO> state(@PathVariable UUID patientId, Authentication auth) {
+        authUtils.requireAuth(auth);
+        UUID hospitalId = authUtils.resolveHospitalScope(auth, null, true);
+        return ResponseEntity.ok()
+            .cacheControl(CacheControl.noStore())
+            .body(assignmentService.patientActivationState(patientId, hospitalId));
     }
 
     @Operation(summary = "What became of the patient's latest activation SMS",

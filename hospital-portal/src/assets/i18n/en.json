@@ -17876,6 +17876,9 @@
     "RESENT_NOWHERE": "The activation was not delivered: show the code and give it in person.",
     "RESEND_FAILED": "The activation could not be sent again.",
     "RESEND_WAIT": "You can send the activation again in {{time}}.",
+    "NONE": "This patient has no patient-portal invitation at this hospital.",
+    "NO_ACTION": "No activation action is possible here for this record (a recorded death, a child under 13, or a closed hospital).",
+    "STATE_FAILED": "The patient-portal activation could not be read. Reload the page to try again.",
     "SMS": {
       "LAST": "Last activation SMS ({{to}}): {{state}}",
       "STATE": {

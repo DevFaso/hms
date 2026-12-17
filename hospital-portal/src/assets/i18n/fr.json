@@ -17876,6 +17876,9 @@
     "RESENT_NOWHERE": "L’activation n’a pas pu être envoyée : affichez le code et remettez-le en main propre.",
     "RESEND_FAILED": "L’activation n’a pas pu être renvoyée.",
     "RESEND_WAIT": "Vous pourrez renvoyer l’activation dans {{time}}.",
+    "NONE": "Ce patient n’a pas d’invitation au portail patient dans cet établissement.",
+    "NO_ACTION": "Aucune action d’activation n’est possible ici pour ce dossier (décès enregistré, enfant de moins de 13 ans ou établissement fermé).",
+    "STATE_FAILED": "L’état de l’activation du portail n’a pas pu être lu. Rechargez la page pour réessayer.",
     "SMS": {
       "LAST": "Dernier SMS d’activation ({{to}}) : {{state}}",
       "STATE": {

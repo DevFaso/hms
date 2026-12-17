@@ -17876,6 +17876,9 @@
     "RESENT_NOWHERE": "La activación no se pudo enviar: muestre el código y entréguelo en persona.",
     "RESEND_FAILED": "No se pudo volver a enviar la activación.",
     "RESEND_WAIT": "Podrá volver a enviar la activación dentro de {{time}}.",
+    "NONE": "Este paciente no tiene invitación al portal del paciente en este hospital.",
+    "NO_ACTION": "No es posible ninguna acción de activación aquí para este expediente (fallecimiento registrado, menor de 13 años u hospital cerrado).",
+    "STATE_FAILED": "No se pudo leer el estado de la activación del portal. Vuelva a cargar la página para intentarlo de nuevo.",
     "SMS": {
       "LAST": "Último SMS de activación ({{to}}): {{state}}",
       "STATE": {
