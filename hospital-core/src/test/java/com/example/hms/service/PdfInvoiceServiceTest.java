@@ -7,6 +7,10 @@ import com.example.hms.enums.PaymentStatus;
 import com.example.hms.model.PaymentTransaction;
 import com.example.hms.model.BillingInvoice;
 import com.example.hms.model.Hospital;
+import com.example.hms.enums.PriceListCategory;
+import com.example.hms.model.PriceListItem;
+import com.example.hms.repository.PriceListItemRepository;
+import static org.mockito.Mockito.mock;
 import com.example.hms.model.InvoiceItem;
 import com.example.hms.model.Patient;
 import com.example.hms.model.PatientHospitalRegistration;
@@ -93,6 +97,62 @@ class PdfInvoiceServiceTest {
             .unitPrice(new BigDecimal("1500.00"))
             .totalPrice(new BigDecimal("1500.00"))
             .build());
+    }
+
+    @Test
+    void tariffCategoryLabelsThePdfWithinTheInvoiceHospitalAndProtectsMailedDelivery() throws Exception {
+        var item = new PriceListItem();
+        var renderer = rendererWithTariff(item);
+        item.setCategory(PriceListCategory.CONSULTATION);
+        var line = items.get(0);
+        line.setItemDescription("Visit");
+
+        assertThat(textOf(renderer.generateInvoicePdf(invoice, items, Locale.ENGLISH))).contains("Consultation");
+        assertThat(textOf(renderer.generateMailedInvoicePdf(invoice, items, List.of(), List.of(), Locale.ENGLISH)))
+            .contains("Consultation");
+        assertThat(line.getCoverageCategory()).isNull();
+        item.setCategory(PriceListCategory.DELIVERY);
+        assertThat(textOf(renderer.generateInvoicePdf(invoice, items, Locale.ENGLISH))).contains("Delivery");
+        assertThat(textOf(renderer.generateMailedInvoicePdf(invoice, items, List.of(), List.of(), Locale.ENGLISH)))
+            .doesNotContain("Delivery");
+        item.setHospitalId(UUID.randomUUID());
+        assertThat(textOf(renderer.generateInvoicePdf(invoice, items, Locale.ENGLISH))).doesNotContain("Delivery");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+        "en,DELIVERY,Delivery", "es,DELIVERY,Parto", "en,LAB_TEST,Blood glucose"
+    })
+    void sensitiveServiceDescriptionsStayOnThePrintedCopyOnly(String language, PriceListCategory category,
+                                                               String description) throws Exception {
+        var item = new PriceListItem();
+        var renderer = rendererWithTariff(item);
+        item.setCategory(category);
+        var line = items.get(0);
+        line.setItemDescription(description);
+        Locale locale = Locale.forLanguageTag(language);
+        assertThat(textOf(renderer.generateInvoicePdf(invoice, items, locale))).contains(description);
+        assertThat(textOf(renderer.generateMailedInvoicePdf(invoice, items, List.of(), List.of(), locale)))
+            .doesNotContain(description);
+
+        // A changed tariff must not override the privacy of the posted category.
+        line.setCoverageCategory(category);
+        item.setCategory(PriceListCategory.OTHER_SERVICE);
+        assertThat(textOf(renderer.generateInvoicePdf(invoice, items, locale))).contains(description);
+        assertThat(textOf(renderer.generateMailedInvoicePdf(invoice, items, List.of(), List.of(), locale)))
+            .doesNotContain(description);
+    }
+
+    private PdfInvoiceService rendererWithTariff(PriceListItem item) {
+        var renderer = new PdfInvoiceService(com.example.hms.i18n.TestMessageSources.bundles());
+        var tariffs = mock(PriceListItemRepository.class);
+        renderer.setPriceListItems(tariffs);
+        item.setId(UUID.randomUUID());
+        item.setHospitalId(invoice.getHospital().getId());
+        items.get(0).setPriceListItemId(item.getId());
+        when(tariffs.findUnscopedByHospitalIdAndIdIn(invoice.getHospital().getId(), Set.of(item.getId())))
+            .thenReturn(List.of(item));
+        return renderer;
     }
 
     private static String textOf(byte[] pdf) throws Exception {

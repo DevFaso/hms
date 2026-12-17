@@ -2,6 +2,13 @@ package com.example.hms.service;
 
 import com.example.hms.enums.ItemCategory;
 import com.example.hms.enums.PaymentStatus;
+import com.example.hms.enums.PriceListCategory;
+import com.example.hms.model.PriceListItem;
+import com.example.hms.repository.PriceListItemRepository;
+import com.example.hms.service.billing.BillingLineCategory;
+import java.util.UUID;
+import java.util.Objects;
+import java.util.stream.Collectors;
 import com.example.hms.model.BillingInvoice;
 import com.example.hms.model.InvoiceItem;
 import com.example.hms.model.PaymentTransaction;
@@ -57,6 +64,28 @@ public class PdfInvoiceService {
     private static final String PATIENT = "pdf.invoice.patient";
 
     private final MessageSource messageSource;
+    private PriceListItemRepository priceListItems;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setPriceListItems(PriceListItemRepository priceListItems) {
+        this.priceListItems = priceListItems;
+    }
+
+    private Map<UUID, PriceListCategory> tariffCategories(BillingInvoice invoice, List<InvoiceItem> items) {
+        UUID hospitalId = invoice.getHospital() == null ? null : invoice.getHospital().getId();
+        if (hospitalId == null || priceListItems == null) {
+            return Map.of();
+        }
+        var ids = items.stream().map(InvoiceItem::getPriceListItemId).filter(Objects::nonNull)
+            .collect(Collectors.toSet());
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        // The caller already authorized this invoice. A patient or proxy may have no staff assignment.
+        return priceListItems.findUnscopedByHospitalIdAndIdIn(hospitalId, ids).stream()
+            .filter(item -> hospitalId.equals(item.getHospitalId()) && item.getCategory() != null)
+            .collect(Collectors.toMap(PriceListItem::getId, PriceListItem::getCategory));
+    }
 
     /**
      * Scorecard M6: where the hospital's tax attachment is read from. Set by Spring; a renderer built by hand (a
@@ -118,7 +147,7 @@ public class PdfInvoiceService {
                                      List<com.example.hms.model.InvoiceAdjustment> adjustments,
                                      List<com.example.hms.payload.dto.billing.InvoicePayerShareDTO> payerShares,
                                      Locale locale) {
-        return renderInvoice(invoice, items, payments, adjustments, payerShares, locale, false);
+        return renderInvoice(invoice, new InvoiceDetails(items, payments, adjustments, payerShares), locale, false);
     }
 
     /**
@@ -133,15 +162,14 @@ public class PdfInvoiceService {
                                            List<com.example.hms.model.InvoiceAdjustment> adjustments,
                                            List<com.example.hms.payload.dto.billing.InvoicePayerShareDTO> payerShares,
                                            Locale locale) {
-        return renderInvoice(invoice, items, List.of(), adjustments, payerShares, locale, true);
+        return renderInvoice(invoice, new InvoiceDetails(items, List.of(), adjustments, payerShares), locale, true);
     }
 
-    private byte[] renderInvoice(BillingInvoice invoice,
-                                 List<InvoiceItem> items,
-                                 List<PaymentTransaction> payments,
-                                 List<com.example.hms.model.InvoiceAdjustment> adjustments,
-                                 List<com.example.hms.payload.dto.billing.InvoicePayerShareDTO> payerShares,
-                                 Locale locale, boolean mailed) {
+    private record InvoiceDetails(List<InvoiceItem> items, List<PaymentTransaction> payments,
+                                  List<com.example.hms.model.InvoiceAdjustment> adjustments,
+                                  List<com.example.hms.payload.dto.billing.InvoicePayerShareDTO> payerShares) { }
+
+    private byte[] renderInvoice(BillingInvoice invoice, InvoiceDetails details, Locale locale, boolean mailed) {
         PdfLabels t = PdfLabels.of(messageSource, locale);
         try (var doc = new PDDocument()) {
             var w = new Writer(doc);
@@ -160,32 +188,12 @@ public class PdfInvoiceService {
             w.text(BODY, 11, MARGIN, t.get("pdf.invoice.status", statusLabel(t, invoice)));
             w.qr(buildQrPng("hms://invoice/" + invoice.getId()));
             w.down(80);
-            coverageBlock(w, t, payerShares, mailed, true);
+            coverageBlock(w, t, details.payerShares(), mailed, true);
             cancellationBlock(w, t, invoice, mailed);
 
-            w.rule();
-            w.down(14);
-            w.row(BOLD,
-                t.get("pdf.invoice.col.description"),
-                t.get("pdf.invoice.col.category"),
-                t.get("pdf.invoice.col.qty"),
-                t.get("pdf.invoice.col.unitPrice"),
-                t.get("pdf.invoice.col.total"));
-            w.down(8);
-            w.rule();
-            for (var it : items) {
-                w.down(16);
-                w.row(BODY,
-                    mailed ? mailedDesignation(t, it) : designation(t, it),
-                    mailed ? mailedCategoryLabel(t, it) : lineCategoryLabel(t, it),
-                    it.getQuantity() != null ? String.valueOf(it.getQuantity()) : "",
-                    money(it.getUnitPrice(), t.locale()),
-                    money(lineTotal(it), t.locale()));
-                lineShares(w, t, invoice, it);
-                linePreAuthorisation(w, t, it, mailed);
-            }
+            invoiceLines(w, t, invoice, details.items(), mailed);
 
-            for (var adjustment : adjustments) {
+            for (var adjustment : details.adjustments()) {
                 w.down(16);
                 String kind = t.get("pdf.invoice.adjustment." + adjustment.getType().name());
                 // Owner decision 2026-12-05: a credit note is printed with its own sequential number.
@@ -206,7 +214,7 @@ public class PdfInvoiceService {
             w.rule();
             w.down(18);
             w.right(BOLD, 12, t.get(GRAND_TOTAL, money(total, t.locale())));
-            payerShareBlock(w, t, invoice, payerShares, mailed);
+            payerShareBlock(w, t, invoice, details.payerShares(), mailed);
             w.down(16);
             w.right(BODY, 11, t.get(AMOUNT_PAID, money(paid, t.locale())));
             w.down(16);
@@ -225,7 +233,7 @@ public class PdfInvoiceService {
                 w.right(BOLD, 11, t.get("pdf.invoice.refundDue", money(refundDue, t.locale())));
             }
 
-            List<PaymentTransaction> confirmed = payments.stream()
+            List<PaymentTransaction> confirmed = details.payments().stream()
                 .filter(p -> p.getStatus() == null || p.getStatus() == PaymentStatus.CONFIRMED)
                 .toList();
             if (!confirmed.isEmpty()) {
@@ -243,6 +251,33 @@ public class PdfInvoiceService {
             return w.finish();
         } catch (IOException e) {
             throw new IllegalStateException("Failed to generate invoice PDF", e);
+        }
+    }
+
+    private void invoiceLines(Writer w, PdfLabels t, BillingInvoice invoice, List<InvoiceItem> items,
+                              boolean mailed) throws IOException {
+        w.rule();
+        w.down(14);
+        w.row(BOLD,
+            t.get("pdf.invoice.col.description"),
+            t.get("pdf.invoice.col.category"),
+            t.get("pdf.invoice.col.qty"),
+            t.get("pdf.invoice.col.unitPrice"),
+            t.get("pdf.invoice.col.total"));
+        w.down(8);
+        w.rule();
+        var categories = tariffCategories(invoice, items);
+        for (var it : items) {
+            var category = BillingLineCategory.of(it, categories::get);
+            w.down(16);
+            w.row(BODY,
+                mailed ? mailedDesignation(t, it, category) : designation(t, it),
+                mailed ? mailedCategoryLabel(t, it, category) : lineCategoryLabel(t, it, category),
+                it.getQuantity() != null ? String.valueOf(it.getQuantity()) : "",
+                money(it.getUnitPrice(), t.locale()),
+                money(lineTotal(it), t.locale()));
+            lineShares(w, t, invoice, it);
+            linePreAuthorisation(w, t, it, mailed);
         }
     }
 
@@ -414,14 +449,18 @@ public class PdfInvoiceService {
      * protected category (« Accouchement » for a delivery); such a label prints the line's generic category instead,
      * as a revealing designation does.
      */
-    static String mailedCategoryLabel(PdfLabels t, InvoiceItem it) {
+    static String mailedCategoryLabel(PdfLabels t, InvoiceItem it, PriceListCategory category) {
         // A delivery is withheld by its category, whatever the words of the label in the reader's language
         // (« Delivery », « Parto » name no stem of the word list).
-        if (it.getCoverageCategory() == com.example.hms.enums.PriceListCategory.DELIVERY) {
+        if (hasCategory(it, category, PriceListCategory.DELIVERY)) {
             return categoryLabel(t, it.getItemCategory());
         }
-        String label = lineCategoryLabel(t, it);
+        String label = lineCategoryLabel(t, it, category);
         return revealing(label) ? categoryLabel(t, it.getItemCategory()) : label;
+    }
+
+    private static boolean hasCategory(InvoiceItem item, PriceListCategory resolved, PriceListCategory expected) {
+        return resolved == expected || item.getCoverageCategory() == expected;
     }
 
     /** K4: a policy number on the mailed copy, its last four characters only (« ****1234 »). */
@@ -434,11 +473,11 @@ public class PdfInvoiceService {
      * QA D2712: the category column. A line posted for an order prints what it bills (« Imagerie », « Acte /
      * procédure »: the category a plan rule reads), not the generic « Service » every order line was posted as.
      */
-    static String lineCategoryLabel(PdfLabels t, InvoiceItem it) {
-        if (it.getCoverageCategory() == null) {
+    static String lineCategoryLabel(PdfLabels t, InvoiceItem it, PriceListCategory category) {
+        if (category == null) {
             return categoryLabel(t, it.getItemCategory());
         }
-        return switch (it.getCoverageCategory()) {
+        return switch (category) {
             case CONSULTATION -> t.get("pdf.invoice.coverageCategory.CONSULTATION");
             case LAB_TEST -> t.get("pdf.invoice.coverageCategory.LAB_TEST");
             case IMAGING -> t.get("pdf.invoice.coverageCategory.IMAGING");
@@ -923,12 +962,14 @@ public class PdfInvoiceService {
     }
 
     /**
-     * K4: the line as the mailed copy prints it. A test or a medicine is named by its category only; any other
-     * line keeps its words unless they reveal a protected category.
+     * K4: mailed tests, medicines and deliveries show only the generic category.
+     * Other lines keep their wording unless it reveals a protected category.
      */
-    static String mailedDesignation(PdfLabels t, InvoiceItem it) {
+    static String mailedDesignation(PdfLabels t, InvoiceItem it, PriceListCategory resolved) {
         ItemCategory category = it.getItemCategory();
-        if (category == ItemCategory.LAB_TEST || category == ItemCategory.MEDICATION) {
+        if (category == ItemCategory.LAB_TEST || category == ItemCategory.MEDICATION
+                || hasCategory(it, resolved, PriceListCategory.LAB_TEST)
+                || hasCategory(it, resolved, PriceListCategory.DELIVERY)) {
             return categoryLabel(t, category);
         }
         String d = designation(t, it);
