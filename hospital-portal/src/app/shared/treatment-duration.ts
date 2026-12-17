@@ -139,9 +139,42 @@ const INTERVAL_BEFORE = /(?:\bevery|\beach|\btoutes les|\btous les|\bcada|\bq)\s
 const CONTINUATION =
   /\b(?:puis|ensuite|apres|then|after|followed|luego|despues|seguido|repeter|repeat|repeated|renouveler|renouvelable|renew|renewable|repetir|renovar|cycles?|ciclos?|cures?)\b/;
 
-/** The longest interval written in the wording (« toutes les 4 semaines »), in days; 0 for none. */
+// An interval without a count (« tous les mois », « every month ») or in one word (« mensuel », « monthly »).
+const UNIT_INTERVAL =
+  /\b(?:tous les|toutes les|chaque|every|each|cada|todos los|todas las)\s+([a-z]{1,10})\b/g;
+const INTERVAL_WORDS: Readonly<Record<string, number>> = {
+  daily: 1,
+  quotidien: 1,
+  quotidienne: 1,
+  diario: 1,
+  diaria: 1,
+  weekly: 7,
+  hebdomadaire: 7,
+  semanal: 7,
+  monthly: 30,
+  mensuel: 30,
+  mensuelle: 30,
+  mensual: 30,
+  yearly: 365,
+  annual: 365,
+  annuel: 365,
+  annuelle: 365,
+  anual: 365,
+};
+
+/**
+ * The longest interval written in the wording, in days; 0 for none: counted (« toutes les 4 semaines »), without
+ * a count (« tous les mois ») or one word (« mensuel »). As the server's TreatmentDurations.longestIntervalDays.
+ */
 function longestIntervalDays(folded: string): number {
   let longest = 0;
+  for (const m of folded.matchAll(UNIT_INTERVAL)) {
+    const unit = UNIT_WORDS[m[1]];
+    if (unit) longest = Math.max(longest, UNIT_DAYS[unit] ?? 0);
+  }
+  for (const w of folded.match(/[a-z]+/g) ?? []) {
+    longest = Math.max(longest, INTERVAL_WORDS[w] ?? 0);
+  }
   for (const m of folded.matchAll(ANY_COUNT)) {
     const unit = UNIT_WORDS[m[2]];
     if (unit && INTERVAL_BEFORE.test(folded.slice(0, m.index ?? 0))) {

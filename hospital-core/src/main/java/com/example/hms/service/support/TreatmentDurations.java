@@ -154,10 +154,37 @@ public final class TreatmentDurations {
         return p.count() * perUnit;
     }
 
-    /** The longest interval written in the wording (« toutes les 4 semaines »), in days; 0 for none. */
+    /** An interval without a count: « tous les mois », « chaque semaine », "every month", « cada mes ». */
+    private static final Pattern UNIT_INTERVAL = Pattern.compile(
+        "\\b(?:tous les|toutes les|chaque|every|each|cada|todos los|todas las)\\s+([a-z]{1,10})\\b");
+    /** An interval said as one word, in days (« mensuel », "monthly", « semanal »). */
+    private static final Map<String, Integer> INTERVAL_WORDS = Map.ofEntries(
+        Map.entry("daily", 1), Map.entry("quotidien", 1), Map.entry("quotidienne", 1), Map.entry("diario", 1),
+        Map.entry("diaria", 1), Map.entry("weekly", 7), Map.entry("hebdomadaire", 7), Map.entry("semanal", 7),
+        Map.entry("monthly", 30), Map.entry("mensuel", 30), Map.entry("mensuelle", 30), Map.entry("mensual", 30),
+        Map.entry("yearly", 365), Map.entry("annual", 365), Map.entry("annuel", 365), Map.entry("annuelle", 365),
+        Map.entry("anual", 365));
+    private static final Pattern WORD = Pattern.compile("[a-z]+");
+
+    /**
+     * The longest interval written in the wording, in days; 0 for none: a counted one (« toutes les 4 semaines »),
+     * one without a count (« tous les mois », "every month") or one word ("monthly", « mensuel »). The portal's
+     * longestIntervalDays reads the same.
+     */
     private static int longestIntervalDays(String folded) {
-        Matcher m = ANY_COUNT.matcher(folded);
         int longest = 0;
+        Matcher bare = UNIT_INTERVAL.matcher(folded);
+        while (bare.find()) {
+            Unit unit = UNIT_WORDS.get(bare.group(1));
+            if (unit != null) {
+                longest = Math.max(longest, days(new Parsed(1, unit)));
+            }
+        }
+        Matcher word = WORD.matcher(folded);
+        while (word.find()) {
+            longest = Math.max(longest, INTERVAL_WORDS.getOrDefault(word.group(), 0));
+        }
+        Matcher m = ANY_COUNT.matcher(folded);
         while (m.find()) {
             Unit unit = UNIT_WORDS.get(m.group(2));
             if (unit != null && INTERVAL_BEFORE.matcher(folded.substring(0, m.start())).find()) {
