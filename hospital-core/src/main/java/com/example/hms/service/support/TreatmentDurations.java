@@ -112,15 +112,20 @@ public final class TreatmentDurations {
             // One explicit length, and nothing else in the wording that could be another phase: a taper, a later
             // phase (« puis 7 jours ») or a second length gives no end rather than the first.
             String folded = normalize(text);
+            // The marked length must itself be that one length: « for 2 days per week over 6 weeks » marks a
+            // frequency, so it gives no end.
             Matcher m = COURSE_MARKER.matcher(folded);
             List<Parsed> lengths = new java.util.ArrayList<>();
+            List<Integer> at = new java.util.ArrayList<>();
             while (m.find()) {
                 Unit unit = UNIT_WORDS.get(m.group(2));
                 if (unit != null) {
                     lengths.add(new Parsed(Integer.parseInt(m.group(1)), unit));
+                    at.add(m.start(1));
                 }
             }
-            if (lengths.size() == 1 && courseLengths(folded) == 1 && !CONTINUATION.matcher(folded).find()) {
+            List<Integer> courseCounts = courseLengths(folded);
+            if (lengths.size() == 1 && courseCounts.equals(at) && !CONTINUATION.matcher(folded).find()) {
                 parsed = Optional.of(lengths.get(0));
             }
         }
@@ -136,20 +141,20 @@ public final class TreatmentDurations {
         });
     }
 
-    /** How many counts in the folded wording read as a length (not hours, not a frequency, not an interval). */
-    private static int courseLengths(String folded) {
+    /** Where the counts that read as a length start (not hours, not a frequency, not an interval). */
+    private static List<Integer> courseLengths(String folded) {
         Matcher m = ANY_COUNT.matcher(folded);
-        int n = 0;
+        List<Integer> starts = new java.util.ArrayList<>();
         while (m.find()) {
             Unit unit = UNIT_WORDS.get(m.group(2));
             boolean rhythm = unit == Unit.HOUR
                 || FREQUENCY_AFTER.matcher(folded.substring(m.end())).find()
                 || INTERVAL_BEFORE.matcher(folded.substring(0, m.start())).find();
             if (unit != null && !rhythm) {
-                n++;
+                starts.add(m.start(1));
             }
         }
-        return n;
+        return starts;
     }
 
     /** A duration written as a bare count (« 3 », "2.5"): which unit was meant is not said. */

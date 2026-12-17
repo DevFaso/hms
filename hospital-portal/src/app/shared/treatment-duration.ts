@@ -136,9 +136,9 @@ const FREQUENCY_AFTER = /^\s*(?:par|per|a|por|\/|each|every|chaque|cada|x)\b/;
 const INTERVAL_BEFORE = /(?:\bevery|\beach|\btoutes les|\btous les|\bcada|\bq)\s*$/;
 const CONTINUATION = /\b(?:puis|ensuite|apres|then|after|followed|luego|despues|seguido)\b/;
 
-/** How many counts in the folded wording read as a length (not hours, not a frequency, not an interval). */
-function courseLengths(folded: string): number {
-  let n = 0;
+/** Where the counts that read as a length start (not hours, not a frequency, not an interval). */
+function courseLengths(folded: string): number[] {
+  const starts: number[] = [];
   for (const m of folded.matchAll(ANY_COUNT)) {
     const unit = UNIT_WORDS[m[2]];
     const start = m.index ?? 0;
@@ -146,9 +146,9 @@ function courseLengths(folded: string): number {
       unit === 'HOUR' ||
       FREQUENCY_AFTER.test(folded.slice(start + m[0].length)) ||
       INTERVAL_BEFORE.test(folded.slice(0, start));
-    if (unit && !rhythm) n++;
+    if (unit && !rhythm) starts.push(start);
   }
-  return n;
+  return starts;
 }
 
 /**
@@ -170,7 +170,16 @@ export function courseDays(text: string | null | undefined): number | null {
     const lengths = [...folded.matchAll(new RegExp(COURSE_MARKER.source, 'g'))].filter(
       (m) => UNIT_WORDS[m[2]],
     );
-    if (lengths.length === 1 && courseLengths(folded) === 1 && !CONTINUATION.test(folded)) {
+    // The marked length must itself be that one length (« for 2 days per week over 6 weeks » marks a frequency).
+    const counts = courseLengths(folded);
+    const markedAt =
+      lengths.length === 1 ? (lengths[0].index ?? 0) + lengths[0][0].indexOf(lengths[0][1]) : -1;
+    if (
+      lengths.length === 1 &&
+      counts.length === 1 &&
+      counts[0] === markedAt &&
+      !CONTINUATION.test(folded)
+    ) {
       count = Number(lengths[0][1]);
       unit = UNIT_WORDS[lengths[0][2]];
     }
