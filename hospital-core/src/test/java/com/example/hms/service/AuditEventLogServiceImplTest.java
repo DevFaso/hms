@@ -682,7 +682,7 @@ class AuditEventLogServiceImplTest {
         AuditEventLogResponseDTO dto = new AuditEventLogResponseDTO();
 
         when(auditRepository.findByDateRange(from, to, pageable)).thenReturn(page);
-        when(auditMapper.toDto(log)).thenReturn(dto);
+        when(auditMapper.toPage(page)).thenReturn(new PageImpl<>(List.of(dto)));
 
         Page<AuditEventLogResponseDTO> result = auditService.getAuditLogsByDateRange(from, to, pageable);
 
@@ -696,6 +696,7 @@ class AuditEventLogServiceImplTest {
     void getAuditLogsByDateRange_nullBounds_returnsAllLogs() {
         PageRequest pageable = PageRequest.of(0, 20);
         Page<AuditEventLog> empty = Page.empty();
+        when(auditMapper.toPage(empty)).thenReturn(Page.empty());
 
         when(auditRepository.findByDateRange(null, null, pageable)).thenReturn(empty);
 
@@ -713,6 +714,7 @@ class AuditEventLogServiceImplTest {
         UUID hospitalId = UUID.randomUUID();
         PageRequest pageable = PageRequest.of(0, 20);
         Page<AuditEventLog> empty = Page.empty();
+        when(auditMapper.toPage(empty)).thenReturn(Page.empty());
 
         when(auditRepository.findAnchoredAtHospital(hospitalId, pageable))
             .thenReturn(empty);

@@ -121,6 +121,21 @@ public interface EncounterRepository
         UUID hospitalId, UUID patientId, UUID appointmentId, LocalDateTime encounterDate
     );
 
+    interface AuditVisitCode {
+        UUID getVisitId();
+        UUID getHospitalId();
+        UUID getPatientId();
+        String getCode();
+    }
+
+    @Query("""
+        select e.id as visitId, e.hospital.id as hospitalId, e.patient.id as patientId, e.code as code
+        from Encounter e where e.id in :visits and e.hospital.id in :hospitals and e.patient.id in :patients
+        """)
+    List<AuditVisitCode> auditVisitCodes(@Param("visits") Collection<UUID> visits,
+                                        @Param("hospitals") Collection<UUID> hospitals,
+                                        @Param("patients") Collection<UUID> patients);
+
     Optional<Encounter> findByIdAndHospital_Id(@org.springframework.lang.NonNull UUID id, UUID hospitalId);
 
     /** Owner decision 2026-12-12 (V690): the visits an admission ended when it began, read inside its hospital. */

@@ -116,8 +116,7 @@ public class AuditEventLogController {
 
     private Page<AuditEventLogResponseDTO> scopedPage(Set<UUID> scope, Specification<AuditEventLog> filter,
                                                       Pageable pageable) {
-        return auditRepository.findAll(AuditEventLogSpecifications.anchoredAt(scope).and(filter), newestFirst(pageable))
-            .map(auditMapper::toDto);
+        return auditMapper.toPage(auditRepository.findAll(AuditEventLogSpecifications.anchoredAt(scope).and(filter), newestFirst(pageable)));
     }
 
     private static Pageable newestFirst(Pageable pageable) {
@@ -192,15 +191,14 @@ public class AuditEventLogController {
             return scopedPage(scope, filter, pageable);
         }
         if (!types.isEmpty() || (search != null && !search.isBlank())) {
-            return auditRepository.findAll(
-                    AuditEventLogSpecifications.everyRow().and(filter), newestFirst(pageable))
-                .map(auditMapper::toDto);
+            return auditMapper.toPage(auditRepository.findAll(
+                    AuditEventLogSpecifications.everyRow().and(filter), newestFirst(pageable)));
         }
         if (fromDate != null || toDate != null) {
             return auditService.getAuditLogsByDateRange(fromDate, toDate, pageable);
         }
         Page<AuditEventLog> page = auditRepository.findAll(pageable);
-        return page.map(auditMapper::toDto);
+        return auditMapper.toPage(page);
     }
 
     @GetMapping("/hospital/{hospitalId}")
@@ -309,9 +307,8 @@ public class AuditEventLogController {
         if (scope != null) {
             return ResponseEntity.ok(scopedPage(scope, filter, pageable));
         }
-        return ResponseEntity.ok(auditRepository.findAll(
-                AuditEventLogSpecifications.everyRow().and(filter), newestFirst(pageable))
-            .map(auditMapper::toDto));
+        return ResponseEntity.ok(auditMapper.toPage(auditRepository.findAll(
+                AuditEventLogSpecifications.everyRow().and(filter), newestFirst(pageable))));
     }
 
     /** A blank status is no filter; an unknown one is the caller's error, in their language. */
@@ -342,8 +339,7 @@ public class AuditEventLogController {
                 AuditEventLogSpecifications.byTarget(entityType, resourceId), pageable));
         }
         return ResponseEntity.ok(
-            auditRepository.findByEntityTypeIgnoreCaseAndResourceId(entityType, resourceId, pageable)
-                .map(auditMapper::toDto)
+            auditMapper.toPage(auditRepository.findByEntityTypeIgnoreCaseAndResourceId(entityType, resourceId, pageable))
         );
     }
 }

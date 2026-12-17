@@ -124,12 +124,18 @@ export class InventoryDashboardComponent implements OnInit {
     );
   }
 
-  /**
-   * QA D3407 (r70): the selling price is the store manager's or the hospital admin's
-   * (RoleValidator.canSetPharmacyPrice); the pharmacist was offered the price field and the
-   * pencil, and the first item creation failed on the server's refusal.
-   */
   canSetPrice(): boolean {
+    return (
+      this.capabilities.canWrite('stockWrite') &&
+      this.roleContext.hasAnyActiveRoleExactly([
+        'ROLE_PHARMACIST',
+        'ROLE_STORE_MANAGER',
+        'ROLE_HOSPITAL_ADMIN',
+      ])
+    );
+  }
+
+  canSetFreeOfCharge(): boolean {
     return (
       this.capabilities.canWrite('stockWrite') &&
       this.roleContext.hasAnyActiveRoleExactly(['ROLE_STORE_MANAGER', 'ROLE_HOSPITAL_ADMIN'])
@@ -368,7 +374,7 @@ export class InventoryDashboardComponent implements OnInit {
     }
     refuseFields(root, [], CI_FIELD_IDS, '');
     this.saving.set(true);
-    // QA D3407: a price is sent only by those who may set it; the pharmacist's item has none yet.
+    // QA D3407: a price is sent only by those who may set it; an inventory clerk can still create an unpriced item.
     const request = this.canSetPrice()
       ? this.createForm
       : { ...this.createForm, unitPrice: undefined };
@@ -525,7 +531,7 @@ export class InventoryDashboardComponent implements OnInit {
    * here, by the people who set prices, and kept in the price history.
    */
   saveFreeOfCharge(item: InventoryItemResponse, reason: string): void {
-    if (!this.canSetPrice()) return;
+    if (!this.canSetFreeOfCharge()) return;
     const free = !item.freeOfCharge;
     this.freeOfChargeBusy.set(true);
     this.svc

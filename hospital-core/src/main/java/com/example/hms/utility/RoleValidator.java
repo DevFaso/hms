@@ -426,11 +426,10 @@ public class RoleValidator {
     }
 
     /**
-     * Policy rule 6: who grants an outpatient credit at {@code hospitalId}: finance (an accountant) or a hospital
-     * admin. Never the pharmacist, never billing alone. The social service has no role in the product yet.
+     * Credit and third-party cover share the hospital's approvers. The requester cannot approve.
      */
     public boolean canApproveOutpatientCredit(UUID userId, UUID hospitalId) {
-        return hasAnyCode(userId, hospitalId, ACCOUNTANT_ROLE, HOSPITAL_ADMIN_ROLE);
+        return canApproveThirdPartyCover(userId, hospitalId);
     }
 
     /**
@@ -510,10 +509,13 @@ public class RoleValidator {
     }
 
     /**
-     * Review of #1239: who sets or changes a pharmacy's selling price there - the store manager or a hospital admin,
-     * on an assignment AT that hospital. Never the pharmacist or the inventory clerk who also sells at that price.
+     * R107-08: sale prices are distinct from granting or withdrawing free supply.
      */
     public boolean canSetPharmacyPrice(UUID userId, UUID hospitalId) {
+        return hasAnyCode(userId, hospitalId, PHARMACIST_ROLE, "STORE_MANAGER", HOSPITAL_ADMIN_ROLE);
+    }
+
+    public boolean canSetFreeOfCharge(UUID userId, UUID hospitalId) {
         return hasAnyCode(userId, hospitalId, "STORE_MANAGER", HOSPITAL_ADMIN_ROLE);
     }
 

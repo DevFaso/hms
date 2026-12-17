@@ -62,6 +62,8 @@ public class LaborMapper {
             .transferReason(episode.getTransferReason())
             .transferHospitalId(episode.getTransferHospital() != null ? episode.getTransferHospital().getId() : null)
             .transferHospitalName(episode.getTransferHospital() != null ? episode.getTransferHospital().getName() : null)
+            .incomingTransferReason(episode.getTransferredFrom() != null
+                ? episode.getTransferredFrom().getTransferReason() : null)
             .transferredFromEpisodeId(episode.getTransferredFrom() != null ? episode.getTransferredFrom().getId() : null)
             .transferredFromHospitalName(episode.getTransferredFrom() != null && episode.getTransferredFrom().getHospital() != null
                 ? episode.getTransferredFrom().getHospital().getName() : null)

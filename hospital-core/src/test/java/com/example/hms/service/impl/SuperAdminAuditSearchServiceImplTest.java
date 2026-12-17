@@ -36,11 +36,14 @@ import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @DisplayName("SuperAdminAuditSearchServiceImpl (MVP-8)")
 class SuperAdminAuditSearchServiceImplTest {
 
+    private final com.example.hms.repository.EncounterRepository encounters =
+        mock(com.example.hms.repository.EncounterRepository.class);
     private AuditEventLogRepository repository;
     private SuperAdminAuditSearchServiceImpl service;
 
@@ -51,7 +54,8 @@ class SuperAdminAuditSearchServiceImplTest {
         // the service uses toDtoLite, but we still need a non-null PatientRepository.
         AuditEventLogMapper mapper = new AuditEventLogMapper(
             new com.example.hms.security.audit.AuditSubjectNames(mock(PatientRepository.class), mock(com.example.hms.repository.UserRepository.class),
-            mock(com.example.hms.repository.UserRoleHospitalAssignmentRepository.class), mock(com.example.hms.repository.PatientProxyRepository.class)));
+            mock(com.example.hms.repository.UserRoleHospitalAssignmentRepository.class), mock(com.example.hms.repository.PatientProxyRepository.class)),
+            encounters);
         service = new SuperAdminAuditSearchServiceImpl(repository, mapper);
     }
 
@@ -248,6 +252,24 @@ class SuperAdminAuditSearchServiceImplTest {
 
         Specification<AuditEventLog> spec = captureSpec();
         invokeSpec(spec, true);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void exportCsvSkipsLegacyVisitLookups() {
+        var row = event();
+        row.setHospitalId(UUID.randomUUID());
+        row.setPatientId(UUID.randomUUID());
+        row.setEventType(AuditEventType.ENCOUNTER_UPDATE);
+        row.setDisplayEventType(AuditEventType.CONSULTATION_FEE_NOT_REPEATED);
+        row.setEventDescription("Consultation fee not repeated on admission " + UUID.randomUUID()
+            + ": billing pending on visit " + UUID.randomUUID());
+        when(repository.findAll(any(Specification.class), any(PageRequest.class)))
+            .thenReturn(new PageImpl<>(List.of(row)));
+
+        assertThat(new String(service.exportCsv(AuditSearchFilter.empty(), 100)))
+            .contains("CONSULTATION_FEE_NOT_REPEATED").doesNotContain(row.getEventDescription());
+        verifyNoInteractions(encounters);
     }
 
     @Test

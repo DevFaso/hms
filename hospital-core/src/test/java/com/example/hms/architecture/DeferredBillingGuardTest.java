@@ -146,9 +146,9 @@ class DeferredBillingGuardTest {
             assertThat(roles.canApproveOutpatientCredit(user, hospital)).as(role + " grants a credit").isFalse();
             assertThat(roles.canReviewDispenseBillingOverride(user, hospital)).as(role + " reviews an override").isFalse();
         }
-        // Billing checks a voucher and never grants a credit alone; finance and the hospital admin do both.
+        // Billing, finance and the hospital admin can check both kinds of deferral.
         assertThat(rolesOf(Set.of("BILLING_SPECIALIST")).canApproveThirdPartyCover(user, hospital)).isTrue();
-        assertThat(rolesOf(Set.of("BILLING_SPECIALIST")).canApproveOutpatientCredit(user, hospital)).isFalse();
+        assertThat(rolesOf(Set.of("BILLING_SPECIALIST")).canApproveOutpatientCredit(user, hospital)).isTrue();
         for (String role : List.of("ACCOUNTANT", "HOSPITAL_ADMIN")) {
             assertThat(rolesOf(Set.of(role)).canApproveThirdPartyCover(user, hospital)).isTrue();
             assertThat(rolesOf(Set.of(role)).canApproveOutpatientCredit(user, hospital)).isTrue();
@@ -182,6 +182,40 @@ class DeferredBillingGuardTest {
     }
 
     /** A validator over a user who holds exactly {@code held} at the hospital asked about. */
+    @Test
+    @DisplayName("R107-08: pharmacy and billing actions require their listed assignment at this hospital")
+    void configurationRoleMatrix() {
+        UUID user = UUID.randomUUID();
+        UUID hospital = UUID.randomUUID();
+        UUID elsewhere = UUID.randomUUID();
+        for (String role : List.of("PHARMACIST", "STORE_MANAGER", "INVENTORY_CLERK", "PHARMACY_VERIFIER",
+                "ACCOUNTANT", "BILLING_SPECIALIST", "HOSPITAL_ADMIN", "SUPER_ADMIN", "DOCTOR")) {
+            UserRoleHospitalAssignmentRepository assignments = mock(UserRoleHospitalAssignmentRepository.class);
+            when(assignments.existsActiveByUserAndHospitalAndAnyRoleCode(any(), any(), anySet())).thenAnswer(call -> {
+                Set<String> codes = call.getArgument(2);
+                return user.equals(call.getArgument(0)) && hospital.equals(call.getArgument(1)) && codes.contains(role);
+            });
+            RoleValidator roles = new RoleValidator(assignments, mock(ActingScopeResolver.class));
+            for (UUID target : List.of(hospital, elsewhere)) {
+                boolean here = target.equals(hospital);
+                boolean admin = role.equals("HOSPITAL_ADMIN");
+                boolean store = admin || role.equals("STORE_MANAGER");
+                boolean billing = admin || role.equals("ACCOUNTANT") || role.equals("BILLING_SPECIALIST");
+                boolean pharmacist = role.equals("PHARMACIST");
+                assertThat(roles.canSetPharmacyPrice(user, target)).as("sale price: %s", role).isEqualTo(here && (store || pharmacist));
+                assertThat(roles.canSetFreeOfCharge(user, target)).as("free supply: %s", role).isEqualTo(here && store);
+                assertThat(roles.canMaintainPriceList(user, target)).as("tariffs: %s", role).isEqualTo(here && (admin || role.equals("ACCOUNTANT")));
+                assertThat(roles.canOverrideTariff(user, target)).as("override: %s", role).isEqualTo(here && (admin || role.equals("BILLING_SPECIALIST")));
+                assertThat(roles.canSetHospitalBillingPolicy(user, target)).as("policy: %s", role).isEqualTo(here && admin);
+                assertThat(roles.canRequestDispenseBillingDeferral(user, target)).as("request: %s", role).isEqualTo(here && (billing || pharmacist));
+                assertThat(roles.canApproveThirdPartyCover(user, target)).as("cover: %s", role).isEqualTo(here && billing);
+                assertThat(roles.canApproveOutpatientCredit(user, target)).as("credit: %s", role).isEqualTo(here && billing);
+                assertThat(roles.canReviewDispenseBillingOverride(user, target)).as("review: %s", role).isEqualTo(here && billing);
+                assertThat(roles.canOverrideDispenseBillingForUrgency(user, target)).as("urgency: %s", role).isEqualTo(here && (pharmacist || admin));
+            }
+        }
+    }
+
     private static RoleValidator rolesOf(Set<String> held) {
         UserRoleHospitalAssignmentRepository assignments = mock(UserRoleHospitalAssignmentRepository.class);
         when(assignments.existsActiveByUserAndHospitalAndAnyRoleCode(any(), any(), anySet())).thenAnswer(asked -> {
