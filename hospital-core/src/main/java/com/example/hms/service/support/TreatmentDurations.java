@@ -59,8 +59,10 @@ public final class TreatmentDurations {
      * A later phase (« pendant 3 jours puis 7 jours ») or a recurring course (« répéter », « renouveler », « cure »):
      * the whole treatment is not one length.
      */
-    private static final Pattern CONTINUATION = Pattern.compile("\\b(?:puis|ensuite|apres|then|after|followed|luego"
-        + "|despues|seguido|repeter|repeat|repeated|renouveler|renouvelable|renew|renewable|repetir|renovar"
+    private static final Pattern CONTINUATION = Pattern.compile("\\b(?:puis|ensuite"
+        // "after meals" is when to take it, not what follows the course.
+        + "|(?:apres|after|despues)(?!\\s+(?:(?:the|a|an|les|le|la|un|une|los|las|una|de|del|de las|de los|each|every|chaque|cada)\\s+)*(?:repas|meals?|food|eating|manger|comidas?|alimentos?|comer|desayuno|breakfast|lunch|dinner|supper|petit dejeuner|dejeuner|diner|cena|almuerzo|tetee?s?|feeds?|feeding)\\b)"
+        + "|then|followed|luego|seguido|repeter|repeat|repeated|renouveler|renouvelable|renew|renewable|repetir|renovar"
         + "|cycles?|ciclos?|cures?"
         // Alternation: one phase of a course that comes back (« un mois sur deux », "on alternate weeks").
         + "|altern\\w*|every other|sur (?:deux|trois|quatre|\\d+)|uno? de cada|de cada (?:dos|tres|\\d+)"
