@@ -143,7 +143,8 @@ const CONTINUATION =
 const UNIT_INTERVAL =
   /\b(?:tous les|toutes les|chaque|every|each|cada|todos los|todas las)\s+([a-z]{1,10})\b/g;
 // A rate per period anywhere (« par mois », « per month », « /semaine »), as the server's PER_PERIOD.
-const PER_PERIOD = /(?:\b(?:par|per|por|a)\s+(?:la\s+|le\s+|el\s+|the\s+)?|\/\s*)([a-z]{1,10})\b/g;
+const PER_PERIOD =
+  /(?:\b(?:par|per|por|al|a)\s+(?:la\s+|le\s+|el\s+|the\s+)?|\/\s*)([a-z]{1,10})\b/g;
 // What follows a recurrence word; a time of day or a meal there is a dosing time, not an interval.
 const RECURRENCE =
   /\b(?:tous les|toutes les|chaque|every|each|cada|todos los|todas las)\s+(\S+)(?:\s+(\S+))?/g;
@@ -179,13 +180,51 @@ function unresolvedRecurrence(folded: string): boolean {
     const first = m[1].replace(/[^a-z0-9]/g, '');
     const second = (m[2] ?? '').replace(/[^a-z0-9]/g, '');
     const resolved =
-      !!UNIT_WORDS[first] ||
+      isPeriod(first) ||
       DOSING_TIMES.has(first) ||
-      (/^\d{1,4}$/.test(first) && !!UNIT_WORDS[second]) ||
+      (/^\d{1,4}$/.test(first) && isPeriod(second)) ||
       /^\d{1,4}[a-z]{1,3}$/.test(first);
     if (!resolved) return true;
   }
+  // A rate whose period we do not know (« une fois par saison »): no end either.
+  for (const m of folded.matchAll(RATE_PERIOD)) {
+    if (!isPeriod(m[1]) && !DOSING_TIMES.has(m[1])) return true;
+  }
   return false;
+}
+
+// « N fois par X », « N times a/per X », « N vez(es) al/por X »: X must be a period we can measure.
+const RATE_PERIOD =
+  /\b(?:fois|times?|vez|veces)\s+(?:par|per|a|al|por|each|every)\s+(?:la\s+|le\s+|el\s+|the\s+)?([a-z]+)/g;
+// Periods longer than a unit word names, in days (the server's PERIOD_WORDS).
+const PERIOD_WORDS: Readonly<Record<string, number>> = {
+  quinzaine: 14,
+  quinzaines: 14,
+  fortnight: 14,
+  fortnights: 14,
+  quincena: 15,
+  quincenas: 15,
+  bimestre: 60,
+  bimestres: 60,
+  trimestre: 90,
+  trimestres: 90,
+  quarter: 90,
+  quarters: 90,
+  semestre: 180,
+  semestres: 180,
+  semester: 180,
+  semesters: 180,
+};
+
+/** A word naming a period: a unit word (hours included) or a longer period (« trimestre »). */
+function isPeriod(word: string): boolean {
+  return !!UNIT_WORDS[word] || word in PERIOD_WORDS;
+}
+
+/** The days a period word covers: a unit word or a longer period (« trimestre »); 0 otherwise. */
+function periodDays(word: string): number {
+  const unit = UNIT_WORDS[word];
+  return unit ? (UNIT_DAYS[unit] ?? 0) : (PERIOD_WORDS[word] ?? 0);
 }
 
 const INTERVAL_WORDS: Readonly<Record<string, number>> = {
@@ -214,14 +253,8 @@ const INTERVAL_WORDS: Readonly<Record<string, number>> = {
  */
 function longestIntervalDays(folded: string): number {
   let longest = 0;
-  for (const m of folded.matchAll(UNIT_INTERVAL)) {
-    const unit = UNIT_WORDS[m[1]];
-    if (unit) longest = Math.max(longest, UNIT_DAYS[unit] ?? 0);
-  }
-  for (const m of folded.matchAll(PER_PERIOD)) {
-    const unit = UNIT_WORDS[m[1]];
-    if (unit) longest = Math.max(longest, UNIT_DAYS[unit] ?? 0);
-  }
+  for (const m of folded.matchAll(UNIT_INTERVAL)) longest = Math.max(longest, periodDays(m[1]));
+  for (const m of folded.matchAll(PER_PERIOD)) longest = Math.max(longest, periodDays(m[1]));
   for (const w of folded.match(/[a-z]+/g) ?? []) {
     longest = Math.max(longest, INTERVAL_WORDS[w] ?? 0);
   }

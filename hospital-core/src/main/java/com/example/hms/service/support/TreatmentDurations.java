@@ -165,7 +165,7 @@ public final class TreatmentDurations {
      * "a month", « /semaine » (« pendant 5 jours consécutifs par mois »).
      */
     private static final Pattern PER_PERIOD = Pattern.compile(
-        "(?:\\b(?:par|per|por|a)\\s+(?:la\\s+|le\\s+|el\\s+|the\\s+)?|/\\s*)([a-z]{1,10})\\b");
+        "(?:\\b(?:par|per|por|al|a)\\s+(?:la\\s+|le\\s+|el\\s+|the\\s+)?|/\\s*)([a-z]{1,10})\\b");
     /** An interval said as one word, in days (« mensuel », "monthly", « semanal »). */
     private static final Map<String, Integer> INTERVAL_WORDS = Map.ofEntries(
         Map.entry("daily", 1), Map.entry("quotidien", 1), Map.entry("quotidienne", 1), Map.entry("diario", 1),
@@ -191,14 +191,44 @@ public final class TreatmentDurations {
         while (m.find()) {
             String first = m.group(1).replaceAll("[^a-z0-9]", "");
             String second = m.group(2) == null ? "" : m.group(2).replaceAll("[^a-z0-9]", "");
-            boolean resolved = UNIT_WORDS.containsKey(first) || DOSING_TIMES.contains(first)
-                || (first.matches("\\d{1,4}") && UNIT_WORDS.containsKey(second))
+            boolean resolved = isPeriod(first) || DOSING_TIMES.contains(first)
+                || (first.matches("\\d{1,4}") && isPeriod(second))
                 || first.matches("\\d{1,4}[a-z]{1,3}");
             if (!resolved) {
                 return true;
             }
         }
+        // A rate whose period we do not know (« une fois par saison »): no end either.
+        Matcher rate = RATE_PERIOD.matcher(folded);
+        while (rate.find()) {
+            if (!isPeriod(rate.group(1)) && !DOSING_TIMES.contains(rate.group(1))) {
+                return true;
+            }
+        }
         return false;
+    }
+
+    /** « N fois par X », "N times a/per X", « N vez(es) al/por X »: X must be a period we can measure. */
+    private static final Pattern RATE_PERIOD = Pattern.compile(
+        "\\b(?:fois|times?|vez|veces)\\s+(?:par|per|a|al|por|each|every)\\s+(?:la\\s+|le\\s+|el\\s+|the\\s+)?([a-z]+)");
+    /** Periods longer than a unit word names, in days (the portal's PERIOD_WORDS). */
+    private static final Map<String, Integer> PERIOD_WORDS = Map.ofEntries(
+        Map.entry("quinzaine", 14), Map.entry("quinzaines", 14), Map.entry("fortnight", 14),
+        Map.entry("fortnights", 14), Map.entry("quincena", 15), Map.entry("quincenas", 15),
+        Map.entry("bimestre", 60), Map.entry("bimestres", 60), Map.entry("trimestre", 90),
+        Map.entry("trimestres", 90), Map.entry("quarter", 90), Map.entry("quarters", 90),
+        Map.entry("semestre", 180), Map.entry("semestres", 180), Map.entry("semester", 180),
+        Map.entry("semesters", 180));
+
+    /** A word naming a period: a unit word (hours included) or a longer period (« trimestre »). */
+    private static boolean isPeriod(String word) {
+        return UNIT_WORDS.containsKey(word) || PERIOD_WORDS.containsKey(word);
+    }
+
+    /** The days a period word covers: a unit word (« mois », "week") or a longer period (« trimestre »); 0 else. */
+    private static int periodDays(String word) {
+        Unit unit = UNIT_WORDS.get(word);
+        return unit != null ? days(new Parsed(1, unit)) : PERIOD_WORDS.getOrDefault(word, 0);
     }
 
     /**
@@ -210,17 +240,11 @@ public final class TreatmentDurations {
         int longest = 0;
         Matcher bare = UNIT_INTERVAL.matcher(folded);
         while (bare.find()) {
-            Unit unit = UNIT_WORDS.get(bare.group(1));
-            if (unit != null) {
-                longest = Math.max(longest, days(new Parsed(1, unit)));
-            }
+            longest = Math.max(longest, periodDays(bare.group(1)));
         }
         Matcher per = PER_PERIOD.matcher(folded);
         while (per.find()) {
-            Unit unit = UNIT_WORDS.get(per.group(1));
-            if (unit != null) {
-                longest = Math.max(longest, days(new Parsed(1, unit)));
-            }
+            longest = Math.max(longest, periodDays(per.group(1)));
         }
         Matcher word = WORD.matcher(folded);
         while (word.find()) {

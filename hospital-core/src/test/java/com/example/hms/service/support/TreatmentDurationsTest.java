@@ -21,7 +21,7 @@ class TreatmentDurationsTest {
 
     @ParameterizedTest(name = "{0} lasts {1} days")
     @CsvSource({"7 days,7", "3 jours,3", "2 weeks,14", "2 semaines,14", "1 month,30", "1 mois,30",
-        "3 meses,90", "1 year,365", "every 8 hours for 7 days,7",
+        "3 meses,90", "1 year,365", "every 8 hours for 7 days,7", "2 fois par heure pendant 3 jours,3", "3 times an hour for 2 days,2",
         "toutes les 6 h pendant 5 jours,5", "cada 12 horas durante 2 semanas,14", "every 2 days for 10 days,10", "tous les jours pendant 10 jours,10", "every day for 7 days,7", "'pendant 7 jours, chaque matin',7", "'for 7 days, every evening',7",
         "2 jours par semaine pendant 3 mois,90", "3 days per week for 2 weeks,14", "3 fois par jour pendant 10 jours,10"})
     @DisplayName("a course's length counts days, weeks, months and years as the portal's UNIT_DAYS does")
@@ -35,6 +35,8 @@ class TreatmentDurationsTest {
         "10 jours puis arrêt", "5 jours puis réévaluer", "pendant 3 jours puis pendant 7 jours",
         "for 2 weeks then for 1 week", "pendant 3 jours puis 7 jours", "pendant 5 jours, 10 jours si besoin",
         "for 2 days per week over 6 weeks", "pendant 2 jours / semaine en continu", "pendant 5 jours, répéter toutes les 4 semaines",
+        "pendant 5 jours, une fois par trimestre", "for 7 days once a quarter", "durante 5 días una vez al semestre",
+        "pendant 5 jours chaque trimestre", "pendant 5 jours, une fois par saison",
         "pendant 5 jours, toutes les deux semaines", "for 5 days every two weeks", "durante 5 días cada dos meses",
         "pendant 5 jours un mois sur deux", "for 5 days, on alternate weeks", "for 5 days every other month",
         "pendant 5 jours en alternance", "durante 5 días, un mes de cada dos",
