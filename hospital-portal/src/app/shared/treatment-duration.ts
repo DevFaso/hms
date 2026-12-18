@@ -291,10 +291,11 @@ const INTERVAL_WORDS: Readonly<Record<string, number>> = {
 };
 
 /**
- * The longest interval written in the wording, in days; 0 for none: counted (« toutes les 4 semaines »), without
- * a count (« tous les mois ») or one word (« mensuel »). In hours, as the server's TreatmentDurations.longestIntervalHours.
+ * The longest dosing rhythm said without a count, in hours: « tous les jours », "daily", « par semaine ». It may
+ * equal the course ("twice daily for 1 day"): a course is not repeated by its own dosing. As the server's
+ * TreatmentDurations.longestRhythmHours.
  */
-function longestIntervalHours(folded: string): number {
+function longestRhythmHours(folded: string): number {
   let longest = 0;
   for (const m of folded.matchAll(UNIT_INTERVAL))
     longest = Math.max(longest, 24 * periodDays(m[1]));
@@ -302,6 +303,15 @@ function longestIntervalHours(folded: string): number {
   for (const w of folded.match(/[a-z]+/g) ?? []) {
     longest = Math.max(longest, 24 * (INTERVAL_WORDS[w] ?? 0));
   }
+  return longest;
+}
+
+/**
+ * The longest counted interval, in hours: "every 72 hours", « toutes les 4 semaines », "every other week". It must
+ * be shorter than the course: as long or longer, it repeats the course. As the server's longestRepeatHours.
+ */
+function longestRepeatHours(folded: string): number {
+  let longest = 0;
   // "every other day" is every two days, "every other week" every two weeks.
   for (const m of folded.matchAll(/\bevery other ([a-z]{1,10})\b/g)) {
     longest = Math.max(longest, 2 * (UNIT_WORDS[m[1]] === 'HOUR' ? 1 : 24 * periodDays(m[1])));
@@ -323,6 +333,11 @@ function longestIntervalHours(folded: string): number {
 function frequencyOf(after: string, unit: DurationUnit): boolean {
   const m = RECURRENCE_AFTER.exec(after);
   return !!m && periodDays(m[1]) > (UNIT_DAYS[unit] ?? 0);
+}
+
+/** The hours a matched course length (« 5 jours ») lasts. */
+function courseHours(length: RegExpMatchArray): number {
+  return 24 * Number(length[1]) * (UNIT_DAYS[UNIT_WORDS[length[2]]] ?? 0);
 }
 
 /** Where the counts that read as a length start (not hours, not a frequency, not an interval). */
@@ -372,8 +387,8 @@ export function courseDays(text: string | null | undefined): number | null {
       !CONTINUATION.test(folded) &&
       !unresolvedRecurrence(folded) &&
       // An interval at least as long as the course repeats it (« pendant 5 jours, toutes les 4 semaines »).
-      longestIntervalHours(folded) <
-        24 * Number(lengths[0][1]) * (UNIT_DAYS[UNIT_WORDS[lengths[0][2]]] ?? 0)
+      longestRhythmHours(folded) <= courseHours(lengths[0]) &&
+      longestRepeatHours(folded) < courseHours(lengths[0])
     ) {
       count = Number(lengths[0][1]);
       unit = UNIT_WORDS[lengths[0][2]];

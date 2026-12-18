@@ -144,7 +144,8 @@ public final class TreatmentDurations {
             // course: no end. A shorter one is dosing inside it (« every 2 days for 10 days »).
             if (lengths.size() == 1 && courseCounts.equals(at) && !CONTINUATION.matcher(folded).find()
                     && !unresolvedRecurrence(folded)
-                    && longestIntervalHours(folded) < 24L * days(lengths.get(0))) {
+                    && longestRhythmHours(folded) <= 24L * days(lengths.get(0))
+                    && longestRepeatHours(folded) < 24L * days(lengths.get(0))) {
                 parsed = Optional.of(lengths.get(0));
             }
         }
@@ -280,11 +281,15 @@ public final class TreatmentDurations {
     /**
      * The longest interval written in the wording, in days; 0 for none: a counted one (« toutes les 4 semaines »),
      * one without a count (« tous les mois », "every month") or one word ("monthly", « mensuel »). The portal's
-     * longestIntervalHours reads the same.
+     * longestRhythmHours and longestRepeatHours read the same.
      */
     private static final Pattern EVERY_OTHER = Pattern.compile("\\bevery other ([a-z]{1,10})\\b");
 
-    private static long longestIntervalHours(String folded) {
+    /**
+     * The longest dosing rhythm said without a count, in hours: « tous les jours », "daily", « par semaine ». It may
+     * equal the course ("twice daily for 1 day"): a course is not repeated by its own dosing.
+     */
+    private static long longestRhythmHours(String folded) {
         long longest = 0;
         Matcher bare = UNIT_INTERVAL.matcher(folded);
         while (bare.find()) {
@@ -298,6 +303,15 @@ public final class TreatmentDurations {
         while (word.find()) {
             longest = Math.max(longest, 24L * INTERVAL_WORDS.getOrDefault(word.group(), 0));
         }
+        return longest;
+    }
+
+    /**
+     * The longest counted interval, in hours: "every 72 hours", « toutes les 4 semaines », "every other week". It
+     * must be shorter than the course: as long or longer, it repeats the course (« pendant 5 jours, tous les 5 jours »).
+     */
+    private static long longestRepeatHours(String folded) {
+        long longest = 0;
         // "every other day" is every two days, "every other week" every two weeks.
         Matcher other = EVERY_OTHER.matcher(folded);
         while (other.find()) {
