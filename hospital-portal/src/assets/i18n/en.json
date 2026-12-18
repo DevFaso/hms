@@ -17418,6 +17418,7 @@
       "VERIFIED": "Relationship verified",
       "VERIFY": "I verified the relationship",
       "VERIFY_HINT": "Only a parent or guardian whose relationship the hospital verified can receive a result.",
+      "VERIFY_AT_HOME": "Not verified. Only the patient’s home facility can confirm this relationship.",
       "NO_GUARDIAN": "No parent or guardian has an active family access for this patient.",
       "RESULTS": "Released sensitive results",
       "UNNAMED_TEST": "Test",

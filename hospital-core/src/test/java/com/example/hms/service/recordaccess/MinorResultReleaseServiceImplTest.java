@@ -490,4 +490,20 @@ class MinorResultReleaseServiceImplTest {
         service.release(minorId, orderId, motherId, REASON, false, doctorId);
         verify(releaseRepository).save(any());
     }
+
+    @Test
+    @DisplayName("the overview says whether this hospital confirms a parent or guardian: the home organisation "
+        + "does, another does not, and neither does one whose home cannot be confirmed")
+    void theOverviewSaysWhoConfirmsAGuardian() {
+        assertThat(service.overview(minorId, doctorId).guardianVerifiable()).as("the home organisation").isTrue();
+
+        when(organisationBoundary.foreignAmong(java.util.Set.of(minorId), hospitalId))
+            .thenReturn(java.util.Set.of(minorId));
+        MinorReleaseOverviewDTO elsewhere = service.overview(minorId, doctorId);
+        assertThat(elsewhere.guardianVerifiable()).as("another organisation").isFalse();
+        assertThat(elsewhere.guardians()).as("the holders are still listed").isNotEmpty();
+
+        service.setOrganisationBoundary(null);
+        assertThat(service.overview(minorId, doctorId).guardianVerifiable()).as("no boundary").isFalse();
+    }
 }

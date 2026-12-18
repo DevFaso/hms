@@ -17418,6 +17418,7 @@
       "VERIFIED": "Vínculo verificado",
       "VERIFY": "He verificado el vínculo",
       "VERIFY_HINT": "Solo un progenitor o tutor cuyo vínculo ha verificado el establecimiento puede recibir un resultado.",
+      "VERIFY_AT_HOME": "Vínculo no verificado. Solo el establecimiento de origen del paciente puede confirmarlo.",
       "NO_GUARDIAN": "Ningún progenitor ni tutor tiene un acceso familiar activo para este paciente.",
       "RESULTS": "Resultados sensibles validados",
       "UNNAMED_TEST": "Prueba",

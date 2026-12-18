@@ -17418,6 +17418,7 @@
       "VERIFIED": "Lien vérifié",
       "VERIFY": "J’ai vérifié le lien de parenté",
       "VERIFY_HINT": "Seul un parent ou un tuteur dont le lien a été vérifié par l’établissement peut recevoir un résultat.",
+      "VERIFY_AT_HOME": "Lien non vérifié. Seul l’établissement d’origine du patient peut le confirmer.",
       "NO_GUARDIAN": "Aucun parent ni tuteur ne dispose d’un accès famille actif pour ce patient.",
       "RESULTS": "Résultats sensibles validés",
       "UNNAMED_TEST": "Examen",
