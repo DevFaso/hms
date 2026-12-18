@@ -1,4 +1,5 @@
 import { hospitalDateTimeInput, hospitalDateTimeToServer } from '../shared/hospital-wall-time';
+import { RevealOnArrivalDirective } from '../shared/a11y/reveal-on-arrival.directive';
 import { usableHospitalTimeZone } from '../shared/hospital-time-zone.service';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { PersonNamePipe } from '../shared/pipes/person-name.pipe';
@@ -96,6 +97,7 @@ const OPEN_STATUSES: ReadonlySet<string> = new Set([
   selector: 'app-admissions',
   standalone: true,
   imports: [
+    RevealOnArrivalDirective,
     DateTimeFieldComponent,
     DateFieldDirective,
     DateTimePipe,
@@ -231,6 +233,8 @@ export class AdmissionsComponent implements OnInit {
   loading = signal(true);
   searchTerm = '';
   activeTab = signal<'all' | 'admitted' | 'discharged'>('all');
+  /** QA R109-05: the tab a link named (`?tab=`), until it is scrolled into view and focused. */
+  readonly arrivalTab = signal<'admitted' | 'discharged' | null>(null);
   readonly statusFilter = signal<AdmissionStatus | ''>('');
   readonly typeFilter = signal<AdmissionType | ''>('');
   readonly acuityFilter = signal<AcuityLevel | ''>('');
@@ -598,7 +602,10 @@ export class AdmissionsComponent implements OnInit {
     this.scopeUrl.applyUrlScopeSync(this.route);
 
     const tab = this.route.snapshot.queryParamMap.get('tab');
-    if (tab === 'admitted' || tab === 'discharged') this.activeTab.set(tab);
+    if (tab === 'admitted' || tab === 'discharged') {
+      this.activeTab.set(tab);
+      this.arrivalTab.set(tab);
+    }
     this.load();
     this.loadAssignedHospitals();
     // ── TENANT ISOLATION: scope staff list to the stay's hospital ──

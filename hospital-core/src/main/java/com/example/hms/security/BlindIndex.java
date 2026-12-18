@@ -67,7 +67,10 @@ public final class BlindIndex {
         EMAIL,
         /** Full international digits ({@link PatientMatchKeys#internationalDigits}). */
         PHONE_INTERNATIONAL,
-        /** The national subscriber digits ({@link PatientMatchKeys#phoneKey}): narrows candidates only. */
+        /**
+         * The national subscriber digits ({@link PatientMatchKeys#phoneKey}): narrows candidates only. A value already
+         * in that form (the eight digits a caller narrowed on) is its own key: see {@link #subscriberKey}.
+         */
         PHONE_SUBSCRIBER,
         /** Trimmed, upper-cased. */
         CODE,
@@ -157,12 +160,29 @@ public final class BlindIndex {
         return switch (label.form) {
             case EMAIL -> value.trim().toLowerCase(Locale.ROOT);
             case PHONE_INTERNATIONAL -> PatientMatchKeys.internationalDigits(value);
-            case PHONE_SUBSCRIBER -> PatientMatchKeys.phoneKey(value);
+            case PHONE_SUBSCRIBER -> subscriberKey(value);
             case CODE -> value.trim().toUpperCase(Locale.ROOT);
             case COMPACT_CODE -> compactCode(value);
             case FAMILY_NAME -> PatientMatchKeys.compactName(value);
             case NAME_PART -> PatientMatchKeys.foldName(value);
         };
+    }
+
+    /**
+     * QA R109-01 / R107-06: the subscriber key of a number, made so that keying a key again gives the same key. The
+     * repositories narrow on the key a caller already computed ({@code "%" + PatientMatchKeys.phoneKey(typed)}), and
+     * the entry they look up is made from that key. {@link PatientMatchKeys#phoneKey} drops a leading {@code 00} (an
+     * international prefix), so the key of « +226 00 12 34 56 », {@code 00123456}, keyed again lost its first two
+     * digits and named nobody: the registration form's duplicate check never proposed that patient while the link,
+     * which compares the full numbers, accepted the same identity. Eight digits and nothing else are a subscriber key
+     * already and are kept as they are; every other value is keyed by {@link PatientMatchKeys#phoneKey}, unchanged.
+     */
+    static String subscriberKey(String value) {
+        String trimmed = value.strip();
+        if (PatientMatchKeys.isSubscriberKey(trimmed) && trimmed.chars().allMatch(c -> c >= '0' && c <= '9')) {
+            return trimmed;
+        }
+        return PatientMatchKeys.phoneKey(value);
     }
 
     private static String compactCode(String value) {

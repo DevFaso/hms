@@ -20,11 +20,19 @@
     </button>
   </div>
 
-  <form class="dialog-body" (ngSubmit)="submit()">
-    <fieldset class="edit-section">
+  <form
+    class="dialog-body"
+    (ngSubmit)="submit()"
+    (input)="notice.set(null)"
+    (change)="notice.set(null)"
+  >
+    <fieldset
+      class="edit-section"
+      [attr.aria-describedby]="identityLocked ? 'demoHomeFacilityOnly' : null"
+    >
       <legend>{{ 'PATIENTS.PERSONAL_INFO' | translate }}</legend>
       @if (identityLocked) {
-        <p class="field-hint" data-testid="demo-home-facility-only">
+        <p class="field-hint" id="demoHomeFacilityOnly" data-testid="demo-home-facility-only">
           {{ 'PATIENTS.HOME_FACILITY_ONLY' | translate }}
         </p>
       } @else {
@@ -114,12 +122,25 @@
       </div>
     </fieldset>
 
-    <fieldset class="edit-section">
+    <fieldset
+      class="edit-section"
+      [attr.aria-describedby]="
+        contactsLocked
+          ? identityLocked
+            ? 'demoHomeFacilityOnly'
+            : 'demoContactsHeldElsewhere'
+          : null
+      "
+    >
       <legend>{{ 'PATIENTS.CONTACT_INFO' | translate }}</legend>
       @if (contactsHeldElsewhere && !identityLocked) {
         <!-- The record's home organisation keeps its contact details; they are
              shown masked here and cannot be changed from this facility. -->
-        <p class="field-hint" data-testid="demo-contacts-held-elsewhere">
+        <p
+          class="field-hint"
+          id="demoContactsHeldElsewhere"
+          data-testid="demo-contacts-held-elsewhere"
+        >
           {{ 'PATIENTS.CONTACTS_HELD_ELSEWHERE' | translate }}
         </p>
       }
@@ -274,8 +295,17 @@
       </div>
     </fieldset>
 
-    <fieldset class="edit-section">
+    <fieldset
+      class="edit-section"
+      [attr.aria-describedby]="emergencyContactWithheld ? 'demoEcWithheld' : null"
+    >
       <legend>{{ 'PATIENTS.EMERGENCY_CONTACT' | translate }}</legend>
+      @if (emergencyContactWithheld) {
+        <!-- QA R109-03: blank because withheld from this facility, not because none is recorded. -->
+        <p class="field-hint" id="demoEcWithheld" data-testid="demo-ec-withheld">
+          {{ 'PATIENTS.EC_WITHHELD' | translate }}
+        </p>
+      }
       <div class="edit-grid">
         <div class="field-group">
           <label for="demoEcName">{{ 'PATIENTS.EC_NAME' | translate }}</label>
@@ -319,6 +349,8 @@
     @if (error()) {
       <p class="edit-error" role="alert">{{ error() }}</p>
     }
+    <!-- QA R109-02: « Enregistrer » with nothing changed: said here, next to the button. -->
+    <p class="edit-notice" role="status" data-testid="demo-nothing-changed">{{ notice() }}</p>
 
     <div class="dialog-footer">
       <button type="button" class="btn-secondary" (click)="dismissed.emit()">

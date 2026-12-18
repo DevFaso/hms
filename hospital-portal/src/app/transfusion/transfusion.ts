@@ -1,4 +1,5 @@
 import { FormControlStyleDirective } from '../shared/forms/form-control-style.directive';
+import { RevealOnArrivalDirective } from '../shared/a11y/reveal-on-arrival.directive';
 import {
   Component,
   DestroyRef,
@@ -81,6 +82,7 @@ type Tab = 'requests' | 'units' | 'opositive' | 'incompatible';
   selector: 'app-transfusion',
   standalone: true,
   imports: [
+    RevealOnArrivalDirective,
     DateTimeFieldComponent,
     DateFieldDirective,
     FormControlStyleDirective,
@@ -119,6 +121,8 @@ export class TransfusionComponent implements OnInit {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   tab = signal<Tab>('requests');
+  /** QA R109-05: the tab a link named (`?tab=units`), until it is scrolled into view and focused. */
+  readonly arrivalTab = signal<Tab | null>(null);
   loading = signal(false);
 
   requests = signal<TransfusionRequestResponse[]>([]);
@@ -421,6 +425,7 @@ export class TransfusionComponent implements OnInit {
     // The stock alert in the in-basket opens this screen on the stock (?tab=units).
     if (this.route.snapshot.queryParamMap.get('tab') === 'units') {
       this.setTab('units');
+      this.arrivalTab.set('units');
       return;
     }
     this.loadRequests();

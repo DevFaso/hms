@@ -144,14 +144,17 @@ class ForeignPatientWriteGuardTest {
     void everyProtectedChangeOfAFullReplaceIsRefused() throws Exception {
         Patient stored = storedRecord();
         PatientResponseDTO read = readByAnotherOrganisation(stored);
-        assertThatCode(() -> ForeignPatientWrite.refuseProtectedChanges(asRead(read), stored))
+        // QA R109-04: every field as read, the organisation the answer names included.
+        assertThat(asRead(read).getOrganizationId()).isNotNull();
+        assertThatCode(() -> ForeignPatientWrite.refuseProtectedChanges(asRead(read), stored, shownAt(stored, read)))
             .doesNotThrowAnyException();
 
         List<String> wrong = new ArrayList<>();
         for (Field field : compared(PatientRequestDTO.class)) {
             PatientRequestDTO changed = asRead(read);
             change(changed, field);
-            if (!refusal(() -> ForeignPatientWrite.refuseProtectedChanges(changed, stored)).equals(onlyNaming(field))) {
+            if (!refusal(() -> ForeignPatientWrite.refuseProtectedChanges(changed, stored, shownAt(stored, read)))
+                    .equals(onlyNaming(field))) {
                 wrong.add(field.getName());
             }
         }
@@ -202,8 +205,8 @@ class ForeignPatientWriteGuardTest {
                 Object other = request == PatientRequestDTO.class ? asRead(read) : new PatientProfileUpdateRequestDTO();
                 field.set(right, truth);
                 change(other, field);
-                assertThat(refusal(() -> write(right, stored))).as(request.getSimpleName() + "." + field.getName())
-                    .isEqualTo(refusal(() -> write(other, stored))).isEqualTo(onlyNaming(field));
+                assertThat(refusal(() -> write(right, stored, read))).as(request.getSimpleName() + "." + field.getName())
+                    .isEqualTo(refusal(() -> write(other, stored, read))).isEqualTo(onlyNaming(field));
                 checked.add(field.getName());
             }
         }
@@ -227,9 +230,9 @@ class ForeignPatientWriteGuardTest {
         assertThat(refusal(() -> ForeignPatientWrite.refuseProtectedChanges(sent, stored))).containsOnlyKeys("email");
     }
 
-    private static void write(Object request, Patient stored) {
+    private static void write(Object request, Patient stored, PatientResponseDTO read) {
         if (request instanceof PatientRequestDTO replace) {
-            ForeignPatientWrite.refuseProtectedChanges(replace, stored);
+            ForeignPatientWrite.refuseProtectedChanges(replace, stored, shownAt(stored, read));
         } else {
             ForeignPatientWrite.refuseProtectedChanges((PatientProfileUpdateRequestDTO) request, stored);
         }
@@ -260,14 +263,40 @@ class ForeignPatientWriteGuardTest {
     private static PatientRequestDTO asRead(PatientResponseDTO read) throws Exception {
         PatientRequestDTO sent = new PatientRequestDTO();
         for (Field field : compared(PatientRequestDTO.class)) {
-            // The answer's organisation is the reader's own hospital's, not a field of the record.
-            if (field.getType() != boolean.class && !"organizationId".equals(field.getName())) {
+            // QA R109-04: the answer's organisation (the reader's own hospital's) is sent back as read, too.
+            if (field.getType() != boolean.class) {
                 field.setAccessible(true);
                 field.set(sent, shown(read, field.getName()));
             }
         }
         sent.setActive(read.isActive());
         return sent;
+    }
+
+    /** The organisation the write accepts back: the one the answer at the reader's hospital names. */
+    private static UUID shownAt(Patient stored, PatientResponseDTO read) {
+        return PatientMapper.organizationIdShownAt(stored, read.getHospitalId());
+    }
+
+    @Test
+    @DisplayName("QA R109-04: the organisation the answer names is the one the write takes back; the record's home and "
+        + "any other are refused alike")
+    void theOrganisationReadIsTheOneTakenBack() throws Exception {
+        Patient stored = storedRecord();
+        PatientResponseDTO read = readByAnotherOrganisation(stored);
+        assertThat(read.getOrganizationId()).isEqualTo(shownAt(stored, read)).isNotEqualTo(stored.getOrganizationId());
+
+        PatientRequestDTO home = asRead(read);
+        home.setOrganizationId(stored.getOrganizationId());
+        PatientRequestDTO other = asRead(read);
+        other.setOrganizationId(UUID.randomUUID());
+        assertThat(refusal(() -> ForeignPatientWrite.refuseProtectedChanges(home, stored, shownAt(stored, read))))
+            .isEqualTo(refusal(() -> ForeignPatientWrite.refuseProtectedChanges(other, stored, shownAt(stored, read))))
+            .isEqualTo(Map.of("organizationId", ForeignPatientWrite.HOME_ONLY));
+        // A writer the answer was not scoped to (no registration at its hospital) sends nothing back but nothing.
+        assertThat(refusal(() -> ForeignPatientWrite.refuseProtectedChanges(asRead(read), stored, null)))
+            .isEqualTo(Map.of("organizationId", ForeignPatientWrite.HOME_ONLY));
+        assertThat(PatientMapper.organizationIdShownAt(stored, UUID.randomUUID())).isNull();
     }
 
     /** What the answer gives for a request field; nothing when it carries no such field. */

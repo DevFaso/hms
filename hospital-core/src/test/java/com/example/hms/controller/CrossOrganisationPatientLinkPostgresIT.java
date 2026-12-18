@@ -293,6 +293,11 @@ class CrossOrganisationPatientLinkPostgresIT extends BaseIT {
         // B1 reads that it may not change them.
         assertThat(json.readTree(read(deskB1, hospitalB1).getResponse().getContentAsString())
             .findValue("demographicsEditable").asBoolean()).isFalse();
+        // QA R109-03: and that the contacts it does not see are withheld, not missing; A1 is not told so.
+        assertThat(json.readTree(read(deskB1, hospitalB1).getResponse().getContentAsString())
+            .findValue("contactsWithheld").asBoolean()).isTrue();
+        assertThat(json.readTree(read(deskA1, hospitalA1).getResponse().getContentAsString())
+            .findValue("contactsWithheld").asBoolean()).isFalse();
         assertThat(read(deskB1, hospitalB1).getResponse().getContentAsString())
             .doesNotContain(PHONE, "+22670001111", "Contact " + tag);
     }
@@ -314,6 +319,29 @@ class CrossOrganisationPatientLinkPostgresIT extends BaseIT {
         Patient stored = patients.findByIdUnscoped(patient.getId()).orElseThrow();
         assertThat(stored.getPhoneNumberPrimary()).isEqualTo(PHONE);
         assertThat(stored.getEmergencyContactName()).isEqualTo("Contact " + tag);
+    }
+
+    @Test
+    @DisplayName("QA R109-04: B1 sends back by PUT exactly the record it read: accepted; another organisation is refused")
+    void aFullReplaceOfTheRecordAsReadPasses() throws Exception {
+        assertThat(link(deskB1, hospitalB1, identity(Map.of())).getResponse().getStatus()).isEqualTo(201);
+        String asRead = read(deskB1, hospitalB1).getResponse().getContentAsString();
+        @SuppressWarnings("unchecked")
+        Map<String, Object> put = json.readValue(asRead, Map.class);
+        assertThat(put.get("organizationId")).as("the answer names B1's organisation")
+            .isEqualTo(organisationB.getId().toString());
+
+        MvcResult replaced = replace(deskB1, hospitalB1, put);
+        assertThat(replaced.getResponse().getStatus()).as(replaced.getResponse().getContentAsString()).isEqualTo(200);
+        Patient stored = patients.findByIdUnscoped(patient.getId()).orElseThrow();
+        assertThat(stored.getOrganizationId()).isEqualTo(organisationA.getId());
+        assertThat(stored.getPhoneNumberPrimary()).isEqualTo(PHONE);
+
+        for (String other : List.of(organisationA.getId().toString(), UUID.randomUUID().toString())) {
+            Map<String, Object> changed = new LinkedHashMap<>(put);
+            changed.put("organizationId", other);
+            assertThat(refusedFields(replace(deskB1, hospitalB1, changed))).containsOnlyKeys("organizationId");
+        }
     }
 
     @Test
@@ -702,6 +730,35 @@ class CrossOrganisationPatientLinkPostgresIT extends BaseIT {
 
         // Inside the organisation the phone alone finds the record, as before.
         assertThat(match(deskA2, hospitalA2, Map.of("phone", "70 00 98 76"))).contains(patient.getId().toString());
+    }
+
+    @Test
+    @DisplayName("QA R109-01: a number whose national part starts with 00: the match proposes what the link accepts")
+    void matchAndLinkAgreeOnANumberStartingWithZeroZero() throws Exception {
+        // Fictional patient and number.
+        User account = users.save(User.builder().username("rz" + tag).passwordHash("synthetic")
+            .email("rz" + tag + "@example.test").firstName("Rasmata").lastName("Fictive" + tag).isActive(true)
+            .build());
+        Patient holder = patients.save(Patient.builder().user(account).firstName("Rasmata").lastName("Fictive" + tag)
+            .dateOfBirth(LocalDate.of(1990, 6, 1)).gender("F").phoneNumberPrimary("+22600123456")
+            .hospitalId(hospitalA1.getId()).organizationId(organisationA.getId()).build());
+        registrations.save(PatientHospitalRegistration.builder().patient(holder).hospital(hospitalA1)
+            .mrn("LZ" + tag).registrationDate(LocalDate.of(2026, 1, 5)).active(true).build());
+        Map<String, Object> typed = new LinkedHashMap<>();
+        typed.put("firstName", "Rasmata");
+        typed.put("lastName", "Fictive" + tag);
+        typed.put("dateOfBirth", "1990-06-01");
+        typed.put("phone", "+226 00 12 34 56");
+
+        assertThat(match(deskB1, hospitalB1, typed)).as("the registration form's duplicate check")
+            .contains(holder.getId().toString(), "\"sameIdentity\":true");
+        // Inside the organisation the phone alone finds it, too.
+        assertThat(match(deskA2, hospitalA2, Map.of("phone", "+226 00 12 34 56"))).contains(holder.getId().toString());
+
+        Map<String, Object> linkBody = new LinkedHashMap<>(typed);
+        linkBody.put("patientId", holder.getId().toString());
+        linkBody.put("patientPresentAttested", true);
+        assertThat(link(deskB1, hospitalB1, linkBody).getResponse().getStatus()).as("the link").isEqualTo(201);
     }
 
     // ── helpers ──────────────────────────────────────────────────────────────

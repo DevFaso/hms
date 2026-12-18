@@ -143,6 +143,46 @@ describe('Reception dashboard', () => {
     expect(root.querySelector('[data-testid="tab-newborns"] .badge')?.textContent).toBe('1');
     expect(root.querySelector('app-newborns-panel')?.textContent).toContain('Awa Test');
   });
+  it('QA R109-05: the in-basket link scrolls the newborns tab into view and focuses it, once', async () => {
+    TestBed.overrideProvider(ActivatedRoute, {
+      useValue: { snapshot: { queryParamMap: convertToParamMap({ tab: 'newborns' }) } },
+    });
+    const scrolled = spyOn(HTMLElement.prototype, 'scrollIntoView');
+    const fixture = TestBed.createComponent(ReceptionCockpitComponent);
+    document.body.appendChild(fixture.nativeElement);
+    try {
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const tab = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
+        '[data-testid="tab-newborns"]',
+      )!;
+      expect(document.activeElement).toBe(tab);
+      expect(scrolled.calls.count()).toBe(1);
+      expect(scrolled.calls.mostRecent().object as unknown).toBe(tab);
+      expect(scrolled.calls.mostRecent().args[0]).toEqual(
+        jasmine.objectContaining({ inline: 'nearest' }),
+      );
+      expect(fixture.componentInstance.arrivalTab()).toBeNull();
+
+      // The reader's own choice later never moves the focus back.
+      fixture.componentInstance.activeTab.set('queue');
+      fixture.detectChanges();
+      fixture.componentInstance.activeTab.set('newborns');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(scrolled.calls.count()).toBe(1);
+    } finally {
+      fixture.nativeElement.remove();
+    }
+  });
+  it('QA R109-05: opened without a tab in the link, the desk moves no focus', async () => {
+    const scrolled = spyOn(HTMLElement.prototype, 'scrollIntoView');
+    const fixture = TestBed.createComponent(ReceptionCockpitComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(scrolled).not.toHaveBeenCalled();
+    expect(fixture.componentInstance.arrivalTab()).toBeNull();
+  });
   it('keeps the selected calendar day in the overview heading', () => {
     const fixture = TestBed.createComponent(ReceptionCockpitComponent);
     fixture.componentInstance.selectedDate.set('2026-11-07');

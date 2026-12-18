@@ -1,4 +1,5 @@
 import { FrontDeskVisitHistoryComponent } from './front-desk-visit-history/front-desk-visit-history.component';
+import { RevealOnArrivalDirective } from '../shared/a11y/reveal-on-arrival.directive';
 import { LocaleNumberPipe } from '../shared/pipes/lab-value.pipe';
 import { MeasurePipe } from '../shared/pipes/measure.pipe';
 import { glucoseFromMgDl, glucoseMgDlToMmol } from '../shared/glucose-units';
@@ -23,6 +24,7 @@ import { OrderReviewPanelComponent } from './order-review-panel/order-review-pan
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { PatientService, PatientResponse } from '../services/patient.service';
+import { contactsWithheld } from './contacts-withheld';
 import { VitalSignService, VitalSignResponse } from '../services/vital-sign.service';
 import { EncounterService, EncounterResponse } from '../services/encounter.service';
 import { AppointmentService, AppointmentResponse } from '../services/appointment.service';
@@ -96,6 +98,7 @@ type TabKey = PatientRecordTab;
   selector: 'app-patient-detail',
   standalone: true,
   imports: [
+    RevealOnArrivalDirective,
     FrontDeskVisitHistoryComponent,
     BloodGroupStatusComponent,
     PatientPortalActivationComponent,
@@ -170,6 +173,12 @@ export class PatientDetailComponent implements OnInit {
   private tabAwaitingPatient = false;
   loading = signal(true);
   activeTab = signal<TabKey>('overview');
+  /** QA R109-05: the tab a link named (`?tab=`), until it is scrolled into view and focused. */
+  readonly arrivalTab = signal<TabKey | null>(null);
+  /** The section button stands for the link's tab when its section shows no sub-tabs. */
+  readonly arrivalSection = computed<SectionKey | null>(() =>
+    this.arrivalTab() !== null && this.sectionTabs().length <= 1 ? this.activeSection() : null,
+  );
   /**
    * Arrival from « Vérifier les coordonnées du patient » (/patient-notifications):
    * ?tab=administration&focus=verify&channel=SMS opens the recipient-verification card,
@@ -334,6 +343,8 @@ export class PatientDetailComponent implements OnInit {
     if (tab && this.navigationTabs().some((t) => t.key === tab)) {
       if (tab === 'administration') this.readVerifyArrival();
       this.setTab(tab as TabKey);
+      // The verification card a link points at takes the focus itself.
+      if (!this.verifyOnArrival()) this.arrivalTab.set(tab as TabKey);
     }
   }
 
@@ -908,6 +919,8 @@ export class PatientDetailComponent implements OnInit {
    * and its `scopeChange` output is no longer needed here.
    */
   readonly documentsScope = computed(() => this.scopedHospitalId());
+  /** QA R109-03: the emergency contact is held by the patient's home facility, not missing. */
+  readonly contactsWithheld = computed(() => contactsWithheld(this.patient()));
 
   /** Mirrors PatientDocumentStaffController.READ_ROLES: the roles that read every
    *  type of upload, no lab roles, no pharmacy (QA D112), never ROLE_PATIENT

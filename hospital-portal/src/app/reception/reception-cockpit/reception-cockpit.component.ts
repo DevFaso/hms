@@ -46,6 +46,7 @@ import { DashPipe } from '../../shared/pipes/dash.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
+import { RevealOnArrivalDirective } from '../../shared/a11y/reveal-on-arrival.directive';
 import { refuseInvalidDates } from '../../shared/forms/date-submit-guard';
 import { LocalDayService, followingToday } from '../../shared/local-day.service';
 import { textMatches } from '../../shared/person-search';
@@ -82,6 +83,7 @@ type StatusFilter =
     NewbornsPanelComponent,
     CheckinDialogComponent,
     CloseUnseenDialogComponent,
+    RevealOnArrivalDirective,
   ],
   templateUrl: './reception-cockpit.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -150,6 +152,8 @@ export class ReceptionCockpitComponent implements OnInit {
       ? 'newborns'
       : 'queue',
   );
+  /** QA R109-05: the tab the link named, until it is scrolled into view and focused. */
+  readonly arrivalTab = signal<Tab | null>(this.activeTab() === 'newborns' ? 'newborns' : null);
   statusFilter = signal<StatusFilter>('ALL');
   snapPatientId = signal<string | null>(null);
   showWalkIn = signal(false);

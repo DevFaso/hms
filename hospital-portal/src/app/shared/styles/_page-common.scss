@@ -723,6 +723,19 @@ div.data-table {
   resize: vertical;
 }
 
+// QA R109-02: the locked fields of a `.form-control` dialog (another organisation's record: its
+// identity and contact details in « Modifier les informations du patient ») looked like fields to type
+// in, white with a solid border. Disabled, they read as locked: a grey surface, a dashed border, muted
+// text and the not-allowed pointer. Global, so every `.form-control` of every screen gets it; it
+// outranks a component's own `.form-control` rule.
+:is(input, select, textarea).form-control:disabled {
+  background: var(--surface-page);
+  border-style: dashed;
+  color: var(--text-secondary);
+  cursor: not-allowed;
+  opacity: 1;
+}
+
 // ---------- Forms ----------
 .form-card {
   background: #fff;
