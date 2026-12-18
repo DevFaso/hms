@@ -4633,4 +4633,21 @@
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 
+    <!-- V712-V714: busy screens. The indexes the desks' list and dashboard reads need, measured on a made-up
+         hospital of 50 000 patients (BusyHospitalPerformanceIT): visits, appointments and coverage (V712), billing
+         (V713), pharmacy and laboratory (V714). Indexes only, IF NOT EXISTS; the entities declared most of them but
+         the changelog never created them. -->
+    <changeSet id="V712-busy-screen-visit-indexes" author="hms-team" runOnChange="false">
+        <sqlFile path="V712__busy_screen_visit_indexes.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <changeSet id="V713-busy-screen-billing-indexes" author="hms-team" runOnChange="false">
+        <sqlFile path="V713__busy_screen_billing_indexes.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <changeSet id="V714-busy-screen-pharmacy-lab-indexes" author="hms-team" runOnChange="false">
+        <sqlFile path="V714__busy_screen_pharmacy_lab_indexes.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
 </databaseChangeLog>

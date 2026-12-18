@@ -171,7 +171,7 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
             }
             java.util.Optional<BillingInvoiceResponseDTO> winner = replayTx.execute(status -> invoiceRepository
                 .findByHospital_IdAndClientRequestId(hospitalId, dto.getClientRequestId())
-                .map(invoiceMapper::toBillingInvoiceResponseDTO));
+                .map(invoiceMapper.listMapping()));
             if (winner.isEmpty()) {
                 throw lostRace;
             }
@@ -649,10 +649,10 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         UUID activeHospitalId = roleValidator.requireActiveHospitalId();
         if (activeHospitalId != null) {
             return invoiceRepository.findByPatient_IdAndHospital_Id(patientId, activeHospitalId, pageable)
-                .map(invoiceMapper::toBillingInvoiceResponseDTO);
+                .map(invoiceMapper.listMapping());
         }
         return invoiceRepository.findByPatient_Id(patientId, pageable)
-            .map(invoiceMapper::toBillingInvoiceResponseDTO);
+            .map(invoiceMapper.listMapping());
     }
 
     @Override
@@ -1130,7 +1130,7 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
         UUID activeHospitalId = roleValidator.requireActiveHospitalId();
         UUID effectiveHospitalId = activeHospitalId != null ? activeHospitalId : hospitalId;
         return invoiceRepository.findByHospital_Id(effectiveHospitalId, pageable)
-            .map(invoiceMapper::toBillingInvoiceResponseDTO);
+            .map(invoiceMapper.listMapping());
     }
 
     @Override
@@ -1148,7 +1148,7 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
                 .toList();
         }
         return overdue.stream()
-            .map(invoiceMapper::toBillingInvoiceResponseDTO)
+            .map(invoiceMapper.listMapping())
             .toList();
     }
 
@@ -1720,7 +1720,7 @@ public class BillingInvoiceServiceImpl implements BillingInvoiceService {
             typedBirthDate(typed),
             typedPhonePattern(typed),
             stableOrder(pageable)
-        ).map(invoiceMapper::toBillingInvoiceResponseDTO);
+        ).map(invoiceMapper.listMapping());
     }
 
     /**
