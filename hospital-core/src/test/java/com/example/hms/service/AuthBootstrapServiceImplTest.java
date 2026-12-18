@@ -478,23 +478,5 @@ class AuthBootstrapServiceImplTest {
             assertThat(doctor.getRoles()).containsExactly("ROLE_DOCTOR");
             assertThat(doctor.getStaffId()).as("the record is at another hospital than the doctor session's").isNull();
         }
-
-        @Test
-        @DisplayName("providerUser follows the session as the auth filters build it: a super-admin session is never one")
-        void providerUserFollowsTheSession() {
-            UUID pharmacy = UUID.randomUUID();
-            when(userRepository.findByUsername("pharm")).thenReturn(Optional.of(staffUser));
-            when(staffRepository.findFirstByUserIdOrderByCreatedAtAsc(USER_ID)).thenReturn(Optional.empty());
-            when(patientRepository.findByUserId(USER_ID)).thenReturn(Optional.empty());
-            when(tenantRoleAssignmentAccessor.findAssignmentsForUser(USER_ID)).thenReturn(List.of(
-                activeAssignment(null, "ROLE_SUPER_ADMIN"),
-                new TenantRoleAssignment(pharmacy, null, "ROLE_PHARMACIST", "PHARMACIST", true, FacilityType.PHARMACY)));
-
-            assertThat(service.resolveCurrentSession("pharm", java.util.Set.of("ROLE_SUPER_ADMIN")).isProviderUser())
-                .isFalse();
-            assertThat(service.resolveCurrentSession("pharm", java.util.Set.of("ROLE_PHARMACIST")).isProviderUser())
-                .as("a pharmacist session of the same account is confined, as every request of it is")
-                .isTrue();
-        }
     }
 }

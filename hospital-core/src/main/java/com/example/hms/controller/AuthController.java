@@ -443,7 +443,7 @@ public class AuthController {
             auditEventLogService.logEvent(com.example.hms.security.audit.SignInAuditRows.signedIn(user, false));
 
             // ── Hospital assignment context (source of truth: UserRoleHospitalAssignment) ──
-            var accountAssignments = assignmentRepository.findAllDetailedByUserId(user.getId());
+            var accountAssignments = accountAssignments(user.getId());
             var hospitalContext = resolveHospitalContext(accountAssignments, effectiveRoles);
 
             // Pull details from related profiles. The staff record is the session's only
@@ -2222,7 +2222,12 @@ public class AuthController {
 
     /** QA D5204: the hospitals the session's roles are held at, the only ones it may act at. */
     private HospitalContext resolveHospitalContext(UUID userId, List<String> sessionRoles) {
-        return resolveHospitalContext(assignmentRepository.findAllDetailedByUserId(userId), sessionRoles);
+        return resolveHospitalContext(accountAssignments(userId), sessionRoles);
+    }
+
+    /** The account's assignments, with their hospital and role, as the session answers read them. */
+    private List<com.example.hms.model.UserRoleHospitalAssignment> accountAssignments(UUID userId) {
+        return assignmentRepository.findAllDetailedByUserId(userId);
     }
 
     /** {@link #resolveHospitalContext(UUID, List)} over the account's assignments already read. */

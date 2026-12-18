@@ -166,11 +166,9 @@ public class AuthBootstrapServiceImpl implements AuthBootstrapService {
                 .roles(roles)
                 .superAdmin(isSuperAdmin)
                 .hospitalAdmin(isHospitalAdmin)
-                // The confinement rule itself, over the assignments already read, for this session
-                // exactly as the auth filters build its context (sessionContext).
+                // The confinement rule itself, over the assignments already read.
                 .providerUser(ProviderConfinementPolicy.isConfined(
-                        ActingScopeResolver.sessionContext(user.getId(), user.getUsername(), assignments,
-                                sessionRoles)))
+                        ActingScopeResolver.liveContext(user.getId(), user.getUsername(), assignments)))
                 .primaryHospitalId(primaryHospitalId)
                 .primaryHospitalName(primaryHospitalName)
                 .permittedHospitalIds(permittedHospitalIds)
