@@ -47,8 +47,10 @@ import java.util.UUID;
  *       there (a live assignment at that hospital in a role other than
  *       PATIENT: a patient registered there sees no other patient's status)
  *       through the session's roles, at the hospital its ws-ticket's session
- *       acted at ({@link WsTicketScope}), or be a VERIFIED super-admin (a live
- *       SUPER_ADMIN assignment, not the handshake's authority).</li>
+ *       acted at ({@link WsTicketScope}; a socket without a ticket hospital
+ *       subscribes to no tracker), or be a VERIFIED super-admin (a live
+ *       SUPER_ADMIN assignment, not the handshake's authority), held to the
+ *       ticket's hospital when it names one.</li>
  *   <li>Everything else — denied. This includes raw {@code /topic/messages},
  *       which only ever carries frames through the user-destination resolver.</li>
  * </ul>
@@ -290,10 +292,13 @@ public class WebSocketSubscriptionInterceptor implements ChannelInterceptor {
             // Global view (a ticket pinned to no hospital) or the hospital it is pinned to.
             return;
         }
-        if (scope != null && scope.hospitalId() == null) {
-            // A staff session whose ticket request named no hospital it acts at (several
-            // hospitals, none chosen): no tracker is this session's.
-            throw denied(user, destination, "the session acts at no single hospital");
+        if (scope == null || scope.hospitalId() == null) {
+            // A staff socket subscribes to the tracker of the hospital its ws-ticket's session
+            // acts at, and only through a ticket: a handshake without one (a bearer header)
+            // carries no hospital, and a ticket whose request named none (several hospitals,
+            // none chosen) acts at no single hospital. No tracker is such a socket's.
+            throw denied(user, destination, scope == null
+                ? "no ws-ticket hospital for the tracker" : "the session acts at no single hospital");
         }
 
         if (caller.getStaffHospitalIds() == null || !caller.getStaffHospitalIds().contains(hospitalId)) {

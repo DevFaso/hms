@@ -96,7 +96,7 @@ class WebSocketSubscriptionInterceptorTest {
                 frame(
                         StompCommand.SUBSCRIBE,
                         "/topic/patient-tracker/" + hospitalId,
-                        userWithRoles("ROLE_NURSE"));
+                        socket(hospitalId, "ROLE_NURSE"));
 
         assertThat(interceptor.preSend(message, channel)).isSameAs(message);
     }
@@ -179,6 +179,24 @@ class WebSocketSubscriptionInterceptorTest {
         assertThatThrownBy(() -> interceptor.preSend(broadcast, channel))
             .as("provider confinement is account-wide: resolved live, and confined")
             .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void aSocketWithoutATicketSubscribesToNoTracker() {
+        UUID otherWard = UUID.randomUUID();
+        holds(at(hospitalId, "ROLE_NURSE"), at(otherWard, "ROLE_NURSE"));
+
+        // A bearer-header handshake: the account works at both hospitals, the socket names none.
+        Message<byte[]> message = frame(StompCommand.SUBSCRIBE, "/topic/patient-tracker/" + otherWard,
+            userWithRoles("ROLE_NURSE"));
+        assertThatThrownBy(() -> interceptor.preSend(message, channel))
+            .isInstanceOf(AccessDeniedException.class);
+
+        // The broadcasts stay open to it.
+        session.clear();
+        Message<byte[]> broadcast = frame(StompCommand.SUBSCRIBE, "/topic/emergency-broadcast",
+            userWithRoles("ROLE_NURSE"));
+        assertThat(interceptor.preSend(broadcast, channel)).isSameAs(broadcast);
     }
 
     @Test

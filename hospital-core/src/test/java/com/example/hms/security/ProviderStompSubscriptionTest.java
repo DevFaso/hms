@@ -135,10 +135,13 @@ class ProviderStompSubscriptionTest {
         return new TenantRoleAssignment(null, null, "ROLE_SUPER_ADMIN", "SUPER_ADMIN", true, null);
     }
 
+    /** A ws-ticket socket, its ticket issued at {@code hospitalId} (as the portal's always is). */
     private Principal ticketUser(String role) {
         var details = new CustomUserDetails(userId, "pharm1", "n/a", true,
             List.of(new SimpleGrantedAuthority(role)));
-        return new UsernamePasswordAuthenticationToken(details, null, details.getAuthorities());
+        var socket = new UsernamePasswordAuthenticationToken(details, null, details.getAuthorities());
+        socket.setDetails(new WsTicketScope(hospitalId));
+        return socket;
     }
 
     private Principal keycloakUser(String preferredUsername, String role) {
