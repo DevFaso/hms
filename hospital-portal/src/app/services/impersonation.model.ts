@@ -1,6 +1,17 @@
 export interface ImpersonationStartRequest {
   targetUserId: string;
   reason: string;
+  /**
+   * The ONE role of the target the session acts through, chosen as the
+   * target chooses at sign-in (one of `GET /super-admin/impersonation/roles`).
+   * Required by the server when the target holds several roles.
+   */
+  role?: string;
+}
+
+/** `GET /super-admin/impersonation/roles`: the roles a support session may act through. */
+export interface ImpersonationRolesResponse {
+  roles: string[];
 }
 
 export interface ImpersonationStartResponse {
@@ -10,6 +21,8 @@ export interface ImpersonationStartResponse {
   impersonatorUsername: string;
   targetUserId: string;
   targetUsername: string;
+  /** The target's role the session acts through (absent from an older server). */
+  role?: string;
 }
 
 export interface ImpersonationActiveResponse {

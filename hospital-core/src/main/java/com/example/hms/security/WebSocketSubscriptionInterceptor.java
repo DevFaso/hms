@@ -45,9 +45,12 @@ import java.util.UUID;
  *       when a notification has no recipient username.</li>
  *   <li>{@code /topic/patient-tracker/{hospitalId}} — the caller must WORK
  *       there (a live assignment at that hospital in a role other than
- *       PATIENT: a patient registered there sees no other patient's status),
- *       or be a VERIFIED super-admin (a live SUPER_ADMIN assignment, not the
- *       handshake's authority).</li>
+ *       PATIENT: a patient registered there sees no other patient's status)
+ *       through the session's roles, at the hospital its ws-ticket's session
+ *       acted at ({@link WsTicketScope}; a socket without a ticket hospital
+ *       subscribes to no tracker), or be a VERIFIED super-admin (a live
+ *       SUPER_ADMIN assignment, not the handshake's authority), held to the
+ *       ticket's hospital when it names one.</li>
  *   <li>Everything else — denied. This includes raw {@code /topic/messages},
  *       which only ever carries frames through the user-destination resolver.</li>
  * </ul>
@@ -269,10 +272,6 @@ public class WebSocketSubscriptionInterceptor implements ChannelInterceptor {
 
     /** The caller works at the hospital (a non-PATIENT role there), or is a verified super-admin. */
     private static void authorizeTrackerSubscription(Principal user, HospitalContext caller, String destination) {
-        if (caller.isSuperAdmin()) {
-            return;
-        }
-
         UUID hospitalId;
         try {
             hospitalId =
@@ -280,6 +279,26 @@ public class WebSocketSubscriptionInterceptor implements ChannelInterceptor {
                             destination.substring(PatientTrackerEventPublisher.TOPIC_PREFIX.length()));
         } catch (IllegalArgumentException e) {
             throw denied(user, destination, "malformed hospital id");
+        }
+
+        // The socket acts at the hospital its ticket's session acted at: another hospital where
+        // the account also works is not this session's. Checked before the super-admin
+        // exemption, so a super-admin pinned to one hospital is held to it too.
+        WsTicketScope scope = WsTicketScope.of(user);
+        if (scope != null && scope.hospitalId() != null && !scope.hospitalId().equals(hospitalId)) {
+            throw denied(user, destination, "not the hospital the session acts at");
+        }
+        if (caller.isSuperAdmin()) {
+            // Global view (a ticket pinned to no hospital) or the hospital it is pinned to.
+            return;
+        }
+        if (scope == null || scope.hospitalId() == null) {
+            // A staff socket subscribes to the tracker of the hospital its ws-ticket's session
+            // acts at, and only through a ticket: a handshake without one (a bearer header)
+            // carries no hospital, and a ticket whose request named none (several hospitals,
+            // none chosen) acts at no single hospital. No tracker is such a socket's.
+            throw denied(user, destination, scope == null
+                ? "no ws-ticket hospital for the tracker" : "the session acts at no single hospital");
         }
 
         if (caller.getStaffHospitalIds() == null || !caller.getStaffHospitalIds().contains(hospitalId)) {
@@ -356,12 +375,15 @@ public class WebSocketSubscriptionInterceptor implements ChannelInterceptor {
     /**
      * The ws-ticket's account holds no role a pharmacy or laboratory accepts,
      * so it could not hold a provider assignment when the ticket was issued.
+     * Read from the ACCOUNT's roles (the principal's), never the socket's
+     * session authorities: provider confinement is account-wide, and a nurse
+     * session of an account that is also a pharmacist must not be vouched for.
      */
     private static boolean cannotHoldAProviderRole(Principal user) {
-        if (!(user instanceof Authentication auth) || !(auth.getPrincipal() instanceof HospitalUserDetails)) {
+        if (!(user instanceof Authentication auth) || !(auth.getPrincipal() instanceof HospitalUserDetails account)) {
             return false;
         }
-        for (GrantedAuthority authority : auth.getAuthorities()) {
+        for (GrantedAuthority authority : account.getAuthorities()) {
             String role = RoleFacilityCompatibility.bare(authority.getAuthority());
             if (RoleFacilityCompatibility.providerRoles(FacilityType.PHARMACY).contains(role)
                 || RoleFacilityCompatibility.providerRoles(FacilityType.LABORATORY).contains(role)) {

@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import static com.example.hms.config.SecurityConstants.HEADER_STRING;
@@ -51,6 +52,16 @@ public class SuperAdminImpersonationController {
         String bearerJwt = extractBearer(httpRequest);
         ImpersonationStartResponseDTO response = service.start(request, mfaToken, bearerJwt);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @GetMapping("/roles")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @Operation(summary = "The roles a support session as this user may act through, as they are offered at sign-in. "
+        + "The session acts through one of them (the start request's role).")
+    public ResponseEntity<java.util.Map<String, java.util.List<String>>> roles(
+        @RequestParam("targetUserId") java.util.UUID targetUserId
+    ) {
+        return ResponseEntity.ok(java.util.Map.of("roles", service.selectableRoles(targetUserId)));
     }
 
     @PostMapping("/stop")

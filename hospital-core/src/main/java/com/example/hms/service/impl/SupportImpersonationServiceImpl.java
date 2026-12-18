@@ -14,6 +14,7 @@ import com.example.hms.payload.dto.superadmin.ImpersonationStartResponseDTO;
 import com.example.hms.repository.UserRepository;
 import com.example.hms.security.ImpersonationSessionTracker;
 import com.example.hms.security.JwtTokenProvider;
+import com.example.hms.security.RoleExpansion;
 import com.example.hms.security.SecurityUtils;
 import com.example.hms.security.TokenBlacklistService;
 import com.example.hms.security.TokenUserDescriptor;
@@ -115,27 +116,8 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
             throw new BusinessException("support.session.active");
         }
 
-        List<TenantRoleAssignment> targetAssignments =
-            tenantRoleAssignmentAccessor.findAssignmentsForUser(target.getId());
-        boolean targetIsSuperAdmin = targetAssignments.stream()
-            .filter(TenantRoleAssignment::active)
-            .map(TenantRoleAssignment::roleCode)
-            .filter(java.util.Objects::nonNull)
-            .anyMatch(code -> code.equalsIgnoreCase("SUPER_ADMIN")
-                || code.equalsIgnoreCase(ROLE_SUPER_ADMIN));
-        if (targetIsSuperAdmin) {
-            throw new BusinessException("support.target.superAdmin");
-        }
-
-        List<String> targetRoles = targetAssignments.stream()
-            .filter(TenantRoleAssignment::active)
-            .map(this::roleLabel)
-            .filter(s -> s != null && !s.isBlank())
-            .distinct()
-            .toList();
-        if (targetRoles.isEmpty()) {
-            throw new BusinessException("support.target.noActiveRole");
-        }
+        // As at sign-in: the session acts through ONE role of the target, the one chosen.
+        String sessionRole = chooseRole(selectableRolesOf(target), request.getRole());
 
         // Last, once the request is known to be runnable: the step-up may
         // spend a backup code. Whether a code was verified decides the
@@ -143,7 +125,7 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
         boolean steppedUp = verifyMfaStepUp(actor.getId(), mfaToken);
 
         TokenUserDescriptor descriptor = new TokenUserDescriptor(
-            target.getId(), target.getUsername(), targetRoles);
+            target.getId(), target.getUsername(), List.of(sessionRole));
         // A verified TOTP step-up is the super admin's second factor: the token
         // carries it, so impersonating a provider user passes the provider MFA
         // gate (AC-13); the non-strict bypass of an unenrolled actor does not.
@@ -179,7 +161,67 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
             .impersonatorUsername(actor.getUsername())
             .targetUserId(target.getId())
             .targetUsername(target.getUsername())
+            .role(sessionRole)
             .build();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<String> selectableRoles(UUID targetUserId) {
+        if (targetUserId == null) {
+            throw new com.example.hms.exception.FieldBusinessException("targetUserId", "impersonation.targetRequired");
+        }
+        User target = userRepository.findById(targetUserId)
+            .orElseThrow(() -> new ResourceNotFoundException("user.notFound", targetUserId.toString()));
+        return selectableRolesOf(target);
+    }
+
+    /**
+     * The roles the target may sign in with ({@link RoleExpansion#selectableAtLogin} over their
+     * active role codes, {@code ROLE_}-prefixed): a super admin is refused, and so is an account
+     * with no active role.
+     */
+    private List<String> selectableRolesOf(User target) {
+        List<String> held = tenantRoleAssignmentAccessor.findAssignmentsForUser(target.getId()).stream()
+            .filter(TenantRoleAssignment::active)
+            .map(TenantRoleAssignment::roleCode)
+            .filter(code -> code != null && !code.isBlank())
+            .map(SupportImpersonationServiceImpl::roleCode)
+            .distinct()
+            .toList();
+        if (held.contains(ROLE_SUPER_ADMIN)) {
+            throw new BusinessException("support.target.superAdmin");
+        }
+        if (held.isEmpty()) {
+            throw new BusinessException("support.target.noActiveRole");
+        }
+        return RoleExpansion.selectableAtLogin(held);
+    }
+
+    /**
+     * The one role the session acts through: the one asked for, when the target may sign in with
+     * it; the only one, when they hold a single role and none was asked for. Several roles and no
+     * choice, or a role they do not hold, is refused: a support session never carries every role.
+     */
+    private static String chooseRole(List<String> selectable, String requested) {
+        if (requested == null || requested.isBlank()) {
+            if (selectable.size() == 1) {
+                return selectable.get(0);
+            }
+            throw new com.example.hms.exception.FieldBusinessException("role", "impersonation.roleRequired");
+        }
+        String asked = roleCode(requested);
+        return selectable.stream()
+            .filter(asked::equals)
+            .findFirst()
+            .orElseThrow(() -> new com.example.hms.exception.FieldBusinessException("role",
+                "impersonation.roleNotHeld"));
+    }
+
+    /** A role code as a session carries it: trimmed, upper case, {@code ROLE_}-prefixed. */
+    private static String roleCode(String code) {
+        String upper = code.trim().toUpperCase(java.util.Locale.ROOT);
+        return upper.startsWith("ROLE_") ? upper : "ROLE_" + upper;
     }
 
     @Override
@@ -370,13 +412,5 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
         } catch (RuntimeException ex) {
             log.error("[IMPERSONATION] Failed to emit boundary audit event {}", type, ex);
         }
-    }
-
-    private String roleLabel(TenantRoleAssignment assignment) {
-        String candidate = assignment.roleName();
-        if (candidate == null || candidate.isBlank()) {
-            candidate = assignment.roleCode();
-        }
-        return candidate;
     }
 }
