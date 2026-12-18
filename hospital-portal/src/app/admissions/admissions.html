@@ -88,6 +88,8 @@
         <button
           class="tab-btn"
           [class.active]="activeTab() === 'admitted'"
+          [appRevealOnArrival]="arrivalTab() === 'admitted'"
+          (revealed)="arrivalTab.set(null)"
           (click)="setTab('admitted')"
         >
           {{ 'ADMISSIONS.ADMITTED' | translate }}
@@ -95,6 +97,8 @@
         <button
           class="tab-btn"
           [class.active]="activeTab() === 'discharged'"
+          [appRevealOnArrival]="arrivalTab() === 'discharged'"
+          (revealed)="arrivalTab.set(null)"
           (click)="setTab('discharged')"
         >
           {{ 'ADMISSIONS.DISCHARGED' | translate }}

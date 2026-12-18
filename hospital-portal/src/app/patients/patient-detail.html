@@ -214,6 +214,8 @@
               [class.active]="activeSection() === section.key"
               [attr.aria-current]="activeSection() === section.key ? 'page' : null"
               [attr.data-testid]="section.key + '-section-button'"
+              [appRevealOnArrival]="arrivalSection() === section.key"
+              (revealed)="arrivalTab.set(null)"
               (click)="setSection(section.key)"
             >
               <span class="material-symbols-outlined" aria-hidden="true">{{ section.icon }}</span>
@@ -231,6 +233,8 @@
               [class.active]="activeTab() === tab.key"
               [attr.aria-current]="activeTab() === tab.key ? 'page' : null"
               [attr.data-testid]="tab.key + '-tab-button'"
+              [appRevealOnArrival]="arrivalTab() === tab.key"
+              (revealed)="arrivalTab.set(null)"
               [attr.title]="tab.fullLabel ? (tab.fullLabel | translate) : null"
               [attr.aria-label]="
                 tab.fullLabel
@@ -602,7 +606,11 @@
               <span class="material-symbols-outlined" aria-hidden="true">family_restroom</span>
               {{ 'PATIENTS.GUARDIAN_CONTACT' | translate }}
             </h3>
-            @if (!p.emergencyContactName && !p.emergencyContactPhone) {
+            @if (contactsWithheld()) {
+              <p class="address-history-empty" data-testid="guardian-withheld">
+                {{ 'PATIENTS.EC_WITHHELD' | translate }}
+              </p>
+            } @else if (!p.emergencyContactName && !p.emergencyContactPhone) {
               <p class="address-history-empty">{{ 'PATIENTS.EC_NONE' | translate }}</p>
             } @else {
               <div class="info-rows">

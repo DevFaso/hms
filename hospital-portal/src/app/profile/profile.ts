@@ -1,4 +1,5 @@
 import { LoginPreferencesComponent } from './login-preferences.component';
+import { RevealOnArrivalDirective } from '../shared/a11y/reveal-on-arrival.directive';
 import { PluralPipe } from '../shared/i18n/plural';
 import {
   isPatientImagingSelfRead,
@@ -64,6 +65,7 @@ const PASSWORD_FIELD_IDS = ['pwdNew', 'pwdConfirm'];
   selector: 'app-profile',
   standalone: true,
   imports: [
+    RevealOnArrivalDirective,
     LoginPreferencesComponent,
     PluralPipe,
     PortalWriteDirective,
@@ -108,6 +110,8 @@ export class ProfileComponent implements OnInit {
 
   /* ── State ── */
   activeTab = signal<ProfileTab>('overview');
+  /** QA R109-05: the tab a link named (`?tab=`), until it is scrolled into view and focused. */
+  readonly arrivalTab = signal<ProfileTab | null>(null);
   loading = signal(true);
   saving = signal(false);
   uploadingAvatar = signal(false);
@@ -796,6 +800,7 @@ export class ProfileComponent implements OnInit {
       const requested = params.get('tab') as ProfileTab | null;
       if (requested && ProfileComponent.VALID_TABS.includes(requested)) {
         this.activeTab.set(requested);
+        this.arrivalTab.set(requested);
       }
     });
     this.loadProfile();

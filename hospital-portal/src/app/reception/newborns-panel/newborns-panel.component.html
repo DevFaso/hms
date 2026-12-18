@@ -35,7 +35,7 @@
                     data-testid="register-newborn"
                     (click)="open(row)"
                   >
-                    {{ 'RECEPTION.NEWBORN_REGISTER' | translate }}
+                    {{ 'RECEPTION.NEWBORN_REGISTER' | plural: row.babiesToRegister }}
                   </button>
                 } @else {
                   —
@@ -62,12 +62,15 @@
     class="modal-panel"
     role="dialog"
     aria-modal="true"
-    [attr.aria-label]="'RECEPTION.NEWBORN_REGISTER' | translate"
+    aria-labelledby="nb-dialog-title"
     appDialogFocus
     (dialogDismiss)="close()"
   >
     <div class="modal-header">
-      <h2>{{ 'RECEPTION.NEWBORN_REGISTER' | translate }}</h2>
+      <!-- QA R109-06: twins are « les nouveau-nés », as many as the birth has to register. -->
+      <h2 id="nb-dialog-title">
+        {{ 'RECEPTION.NEWBORN_REGISTER' | plural: selected.babiesToRegister }}
+      </h2>
       <button
         type="button"
         class="btn-icon-close"
@@ -142,7 +145,7 @@
         [disabled]="saving()"
         (click)="submit()"
       >
-        {{ 'RECEPTION.NEWBORN_REGISTER' | translate }}
+        {{ 'RECEPTION.NEWBORN_REGISTER' | plural: selected.babiesToRegister }}
       </button>
     </div>
   </div>

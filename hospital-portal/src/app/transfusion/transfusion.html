@@ -38,7 +38,13 @@
       <button class="tab-btn" [class.active]="tab() === 'requests'" (click)="setTab('requests')">
         {{ 'TRANSFUSION.REQUESTS_TAB' | translate }}
       </button>
-      <button class="tab-btn" [class.active]="tab() === 'units'" (click)="setTab('units')">
+      <button
+        class="tab-btn"
+        [class.active]="tab() === 'units'"
+        [appRevealOnArrival]="arrivalTab() === 'units'"
+        (revealed)="arrivalTab.set(null)"
+        (click)="setTab('units')"
+      >
         {{ 'TRANSFUSION.UNITS_TAB' | translate }}
       </button>
       <button
