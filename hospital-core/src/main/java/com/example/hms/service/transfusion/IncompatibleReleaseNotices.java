@@ -249,11 +249,19 @@ public class IncompatibleReleaseNotices {
         List<CreateInBasketItemRequest> items = new ArrayList<>();
         CreateInBasketItemRequest monitoring = notice(decision, patient, encounterId, MONITORING_REFERENCE_TYPE,
             InBasketPriority.URGENT);
-        monitoring.setTitleKey(unrecorded ? UNRECORDED_TITLE_KEY : MONITORING_TITLE_KEY);
-        monitoring.setBodyKey(unrecorded ? UNRECORDED_BODY_KEY : MONITORING_BODY_KEY);
-        Object[] monitoringArgs = unrecorded ? unitArg : new Object[] {unit.getUnitNumber(), patientName,
-            IncompatibleReleaseAuthority.SLOW_START_FIRST_ML, IncompatibleReleaseAuthority.SLOW_START_SECOND_ML};
-        watchers.forEach(watcher -> items.add(copyFor(watcher, monitoring, unitArg, monitoringArgs)));
+        Object[] monitoringArgs;
+        if (unrecorded) {
+            monitoring.setTitleKey(UNRECORDED_TITLE_KEY);
+            monitoring.setBodyKey(UNRECORDED_BODY_KEY);
+            monitoringArgs = unitArg;
+        } else {
+            monitoring.setTitleKey(MONITORING_TITLE_KEY);
+            monitoring.setBodyKey(MONITORING_BODY_KEY);
+            monitoringArgs = new Object[] {unit.getUnitNumber(), patientName,
+                IncompatibleReleaseAuthority.SLOW_START_FIRST_ML, IncompatibleReleaseAuthority.SLOW_START_SECOND_ML};
+        }
+        Object[] bodyArgs = monitoringArgs;
+        watchers.forEach(watcher -> items.add(copyFor(watcher, monitoring, unitArg, bodyArgs)));
         return items;
     }
 
