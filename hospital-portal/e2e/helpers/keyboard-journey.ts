@@ -24,9 +24,25 @@ export async function announcedRefusal(page: Page, field: Locator): Promise<void
   await expect(alerts.first()).not.toHaveText('');
 }
 
+/**
+ * Waits for running animations (a dialog and its backdrop fading in) to end:
+ * colour contrast is judged on what lands, not mid-fade. WebKit draws the
+ * fade later than the other engines, and axe read the half-transparent
+ * backdrop as the text's background.
+ */
+export async function animationsSettled(page: Page): Promise<void> {
+  await page.evaluate(() =>
+    Promise.race([
+      Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))),
+      new Promise((r) => setTimeout(r, 1500)),
+    ]),
+  );
+}
+
 export async function accessibleAtWidths(page: Page, scope: string): Promise<void> {
   for (const width of testWidths([390, 1440])) {
     await page.setViewportSize({ width, height: 1000 });
+    await animationsSettled(page);
     const scan = await new AxeBuilder({ page })
       .include(scope)
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])

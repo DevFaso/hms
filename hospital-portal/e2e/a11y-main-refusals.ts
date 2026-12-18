@@ -3,7 +3,7 @@ import { test, expect } from './fixtures/test-fixtures';
 import { signInAs } from './helpers/role-session';
 import { installLocalIconFonts } from './helpers/local-icon-fonts';
 import { MAIN_FORM_JOURNEYS } from './helpers/main-form-journeys';
-import { announcedRefusal, tabTo } from './helpers/keyboard-journey';
+import { animationsSettled, announcedRefusal, tabTo } from './helpers/keyboard-journey';
 import { accessibleAtWidths } from './helpers/keyboard-journey';
 import fr from '../src/assets/i18n/fr.json';
 import { suiteWidths } from './helpers/suite-widths';
@@ -45,6 +45,7 @@ for (const journey of MAIN_FORM_JOURNEYS) {
       const invalid = dialog.locator('[aria-invalid="true"]').first();
       await announcedRefusal(page, invalid);
       expect(writes).toBe(0);
+      await animationsSettled(page);
       const scan = await new AxeBuilder({ page })
         .include('[role="dialog"]')
         .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
