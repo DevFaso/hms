@@ -70,6 +70,7 @@ import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -728,7 +729,7 @@ class IncompatibleReleaseDecisionsTest {
             decision.setMonitoringRemindedAt(NOW.minusHours(2));
             org.mockito.Mockito.clearInvocations(fixture.inBasket);
             assertThat(fixture.incompatibleNotices.remindMonitoring(decision.getId())).as(status.name()).isEqualTo(2);
-            verify(fixture.inBasket, org.mockito.Mockito.times(2)).createRecurringItem(reminder.capture());
+            verify(fixture.inBasket, times(2)).createRecurringItem(reminder.capture());
             assertThat(reminder.getAllValues().subList(reminder.getAllValues().size() - 2, reminder.getAllValues().size()))
                 .as(status.name())
                 .allSatisfy(item -> {
@@ -754,11 +755,11 @@ class IncompatibleReleaseDecisionsTest {
         var unit = incompatibleBag(request, "A-1", AboGroup.A, RhFactor.POSITIVE, null, null);
         var decision = release(request, unit, naming(doctor));
         when(fixture.incompatibleRows.countAdministrations(unit.getId(), request.getId())).thenReturn(1L);
-        var clock = new MovingClock(java.time.Instant.parse("2026-11-26T10:07:23Z"));
+        var movingClock = new MovingClock(java.time.Instant.parse("2026-11-26T10:07:23Z"));
         var notices = new IncompatibleReleaseNotices(fixture.incompatibleRows, assignmentRepository, userRepository,
-            fixture.onCallRepository, fixture.inBasket, fixture.audit, clock);
+            fixture.onCallRepository, fixture.inBasket, fixture.audit, movingClock);
         var scheduler = new com.example.hms.service.scheduled.OPositiveCountersignEscalationScheduler(fixture.notices, notices);
-        decision.setNoticesFiledAt(LocalDateTime.now(clock));
+        decision.setNoticesFiledAt(LocalDateTime.now(movingClock));
         when(fixture.incompatibleRows.findDueMonitoringIds(any())).thenAnswer(call -> {
             LocalDateTime cutoff = call.getArgument(0);
             LocalDateTime last = decision.getMonitoringRemindedAt() != null ? decision.getMonitoringRemindedAt()
@@ -767,7 +768,7 @@ class IncompatibleReleaseDecisionsTest {
         });
         List<LocalDateTime> sent = new ArrayList<>();
         org.mockito.Mockito.doAnswer(call -> {
-            sent.add(LocalDateTime.now(clock));
+            sent.add(LocalDateTime.now(movingClock));
             return null;
         }).when(fixture.inBasket).createRecurringItem(any());
 
@@ -777,18 +778,19 @@ class IncompatibleReleaseDecisionsTest {
             .getMethod("runMonitoring").getAnnotation(org.springframework.scheduling.annotation.Scheduled.class).cron();
         var schedule = org.springframework.scheduling.support.CronExpression.parse(
             cron.substring(cron.indexOf(':') + 1, cron.lastIndexOf('}')));
-        var tick = java.time.ZonedDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+        var tick = java.time.ZonedDateTime.ofInstant(movingClock.instant(), ZoneOffset.UTC);
         var end = tick.plusHours(6);
         int sweep = 0;
         while (tick.isBefore(end)) {
             tick = schedule.next(tick);
-            clock.set(tick.toInstant().plusSeconds(1 + (sweep++ * 7L) % 9));
+            movingClock.set(tick.toInstant().plusSeconds(1 + (sweep++ * 7L) % 9));
             scheduler.runMonitoring();
         }
 
-        List<LocalDateTime> reminders = sent.stream().distinct().toList();
+        // The movingClock runs in UTC: each time is read there before measuring the interval.
+        List<java.time.Instant> reminders = sent.stream().distinct().map(at -> at.toInstant(ZoneOffset.UTC)).toList();
         assertThat(reminders).as("six hours, six reminders").hasSize(6);
-        assertThat(java.time.Duration.between(decision.getNoticesFiledAt(), reminders.get(0)))
+        assertThat(java.time.Duration.between(decision.getNoticesFiledAt().toInstant(ZoneOffset.UTC), reminders.get(0)))
             .isBetween(java.time.Duration.ofMinutes(60), java.time.Duration.ofMinutes(61).plusSeconds(10));
         for (int i = 1; i < reminders.size(); i++) {
             // 60 minutes, give or take the seconds of jitter; never a whole extra sweep.
@@ -895,7 +897,7 @@ class IncompatibleReleaseDecisionsTest {
         verify(fixture.inBasket, never()).removeOpenItemsForReference(any(), any());
         ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> audit =
             ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
-        verify(fixture.audit, org.mockito.Mockito.times(2)).logEvent(audit.capture());
+        verify(fixture.audit, times(2)).logEvent(audit.capture());
         assertThat(audit.getAllValues()).allSatisfy(event -> {
             assertThat(event.getEventType()).isEqualTo(com.example.hms.enums.AuditEventType.INCOMPATIBLE_RELEASE_MONITORING_RECORDED);
             assertThat(event.getUserId()).isEqualTo(midwife);

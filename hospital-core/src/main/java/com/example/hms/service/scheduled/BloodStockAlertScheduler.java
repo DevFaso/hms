@@ -48,27 +48,35 @@ public class BloodStockAlertScheduler {
         LocalDate today = LocalDate.now(clock);
         var levels = stock.findStockLevels(today, today.plusDays(thresholds.expiryWarningDays()));
         for (var group : levels) {
-            UUID occurrence;
+            UUID occurrence = transitionOrNull(group);
+            if (occurrence != null) {
+                deliver(occurrence, group);
+            }
+        }
+    }
+
+    /**
+     * The occurrence change and the withdrawal it calls for, committed together or not at all; {@code null} when
+     * there is nothing to announce or when it failed (rolled back: the old occurrence stays on record and the next
+     * sweep withdraws it again; one group that fails holds no other hospital's or group's alert).
+     */
+    private UUID transitionOrNull(BloodUnitRepository.StockLevel group) {
+        try {
+            return transactions.execute(status -> transition(group));
+        } catch (RuntimeException ex) {
+            log.error("Blood stock alert transition failed at hospital {}, retried at the next sweep",
+                group.getHospitalId(), ex);
+            return null;
+        }
+    }
+
+    private void deliver(UUID occurrence, BloodUnitRepository.StockLevel group) {
+        var recipients = assignments.findLiveUsersAtHospitalWithRoleCodes(group.getHospitalId(), ROLES);
+        for (var recipient : recipients) {
             try {
-                // The occurrence change and the withdrawal it calls for commit together or not at all.
-                occurrence = transactions.execute(status -> transition(group));
+                inbox.createItem(item(occurrence, group, recipient.getId()));
             } catch (RuntimeException ex) {
-                // Rolled back: the old occurrence stays on record and the next sweep withdraws it again.
-                // One group that fails holds no other hospital's or group's alert.
-                log.error("Blood stock alert transition failed at hospital {}, retried at the next sweep",
-                    group.getHospitalId(), ex);
-                continue;
-            }
-            if (occurrence == null) {
-                continue;
-            }
-            var recipients = assignments.findLiveUsersAtHospitalWithRoleCodes(group.getHospitalId(), ROLES);
-            for (var recipient : recipients) {
-                try {
-                    inbox.createItem(item(occurrence, group, recipient.getId()));
-                } catch (RuntimeException ex) {
-                    log.error("Blood stock alert delivery failed at hospital {}", group.getHospitalId(), ex);
-                }
+                log.error("Blood stock alert delivery failed at hospital {}", group.getHospitalId(), ex);
             }
         }
     }
