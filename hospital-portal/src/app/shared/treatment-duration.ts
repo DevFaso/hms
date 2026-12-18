@@ -105,7 +105,8 @@ const BARE_COUNT = /^(?:\d+(?:[.,]\d+)?|[.,]\d+)$/;
 
 /** Every Unicode space (non-breaking, narrow, zero-width) as a plain one, trimmed: as the server's spaced(). */
 function spaced(text: string): string {
-  return text.replace(/[\p{Z}\s\u0085\u200B\uFEFF]/gu, ' ').trim();
+  // Any run of spaces reads as one (« every  other month »).
+  return text.replace(/[\p{Z}\s\u0085\u200B\uFEFF]+/gu, ' ').trim();
 }
 
 function fold(text: string): string {
@@ -133,7 +134,9 @@ const COURSE_MARKER =
 // The same candidates and rhythms as the server's TreatmentDurations.courseLengths.
 const ANY_COUNT = /(\d{1,4})\s*([a-z]{1,10})\b/g;
 // The slash stands alone: « 2 jours / semaine » has no word boundary after it.
-const FREQUENCY_AFTER = /^\s*(?:\/|(?:par|per|a|por|each|every|chaque|cada|x)\b)/;
+// « 2 jours par semaine », "3 days every week": a frequency. "every 8 hours" after a count is its own dosing
+// interval, weighed against the course by longestIntervalHours, not a frequency of the count.
+const FREQUENCY_AFTER = /^\s*(?:\/|(?:par|per|a|por|x)\b|(?:each|every|chaque|cada)\b(?!\s+\d))/;
 const INTERVAL_BEFORE = /(?:\bevery|\beach|\btoutes les|\btous les|\bcada|\bq)\s*$/;
 // A later phase or a recurring course (« répéter », « renouveler », « cure »): as the server's CONTINUATION.
 // A course that goes on past its first length: what comes next, a repeat, an alternation, or treatment
