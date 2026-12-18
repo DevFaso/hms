@@ -191,6 +191,17 @@ describe('LabComponent — performing laboratory', () => {
     fixture.detectChanges();
   }
 
+  it('a specimen label is saved as a specimen label when the browser blocks its print tab', async () => {
+    await setup(['ROLE_LAB_SCIENTIST'], []);
+    const print = fixture.debugElement.injector.get(
+      PrintLabelService,
+    ) as jasmine.SpyObj<PrintLabelService>;
+    const pdf = new Blob(['%PDF-1.4'], { type: 'application/pdf' });
+    print.getSpecimenLabelPdf.and.returnValue(of(pdf));
+    component.printSpecimenLabel({ id: 'sp-0042abcd-77' } as LabSpecimen);
+    expect(print.openForPrint).toHaveBeenCalledWith(pdf, 'etiquette-prelevement-sp0042ab.pdf');
+  });
+
   it('pages the complete priority-sorted list without changing its counters', async () => {
     const rows = Array.from({ length: 48 }, (_, i) =>
       order({ id: 'paged-' + i, priority: i === 47 ? 'STAT' : 'ROUTINE' }),
