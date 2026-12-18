@@ -102,6 +102,12 @@ describe('treatment duration', () => {
   });
 
   // The same cases as the server's TreatmentDurationsTest: the chart and the server end a course on the same day.
+  it('reads a long run of articles after "after" at once (no exponential backtracking)', () => {
+    const started = performance.now();
+    expect(courseDays('pendant 5 jours après ' + 'de las '.repeat(5000) + 'x')).toBeNull();
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
   it('reads a course length as the server does', () => {
     const lasts: [string, number][] = [
       ['7 days', 7],

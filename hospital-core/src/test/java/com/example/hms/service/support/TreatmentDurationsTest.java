@@ -67,6 +67,14 @@ class TreatmentDurationsTest {
     }
 
     @Test
+    @DisplayName("a long run of articles after \"after\" is read at once (no exponential backtracking)")
+    void noBacktrackingOnArticles() {
+        String wording = "pendant 5 jours après " + "de las ".repeat(5000) + "x";
+        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(1),
+            () -> assertThat(TreatmentDurations.courseDays(wording)).isEmpty());
+    }
+
+    @Test
     @DisplayName("a pasted non-breaking or narrow space reads as a space: the course ends, a bare count is unitless")
     void unicodeSpaces() {
         assertThat(TreatmentDurations.courseDays("5\u00a0jours")).contains(5);
