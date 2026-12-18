@@ -1537,6 +1537,9 @@ public class PatientServiceImpl implements PatientService {
             : organisationBoundary.foreignAmong(matches.keySet(), hospitalId);
         String callingCode = foreign.isEmpty() ? null : callingCodeAt(hospitalId);
         List<RegistrationMatchDTO> kept = new ArrayList<>();
+        // Another organisation's records come after this organisation's, in patient-id order: the order in which
+        // they were found (by phone, by e-mail, by identity) would tell which typed contact is theirs.
+        List<RegistrationMatchDTO> keptForeign = new ArrayList<>();
         for (Map.Entry<UUID, RegistrationMatchDTO> entry : matches.entrySet()) {
             if (!foreign.contains(entry.getKey())) {
                 kept.add(entry.getValue());
@@ -1552,9 +1555,12 @@ public class PatientServiceImpl implements PatientService {
                 // organisations.
                 entry.getValue().setSameIdentity(true);
                 entry.getValue().setMatchedOn(CROSS_ORGANISATION_MATCH);
-                kept.add(entry.getValue());
+                keptForeign.add(entry.getValue());
             }
         }
+        keptForeign.sort(java.util.Comparator.comparing(RegistrationMatchDTO::getPatientId,
+            java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())));
+        kept.addAll(keptForeign);
         return List.copyOf(kept);
     }
 
