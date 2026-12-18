@@ -26,7 +26,6 @@ const ALLOWED = new Set([
   'pharmacy/billing-deferrals.html saveRefundThreshold',
   'pharmacy/inventory-dashboard.html savePackSize',
   'pharmacy/inventory-dashboard.html savePrice',
-  'maternity/labor-tab.html submitEntry',
 ]);
 
 function componentSource(file) {

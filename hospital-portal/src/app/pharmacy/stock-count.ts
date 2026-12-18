@@ -67,6 +67,12 @@ export interface CountSheetLine {
   counted: number | null;
   state: 'idle' | 'saving' | 'saved' | 'refused';
   message: string | null;
+  /**
+   * Its field holds text the browser cannot read as a number: kept on the
+   * sheet whatever the search or the empty-lot filter, so the text is never
+   * dropped unseen and the sheet cannot be saved past it (PR #1714 review).
+   */
+  unreadable?: boolean;
 }
 
 type Tab = 'sheet' | 'counts' | 'balance';
@@ -377,17 +383,19 @@ export class StockCountComponent implements OnInit {
     const query = this.sheetSearch.trim();
     return (this.sheet() ?? []).filter(
       (line) =>
-        (this.showEmptyLots ||
+        line.unreadable === true ||
+        ((this.showEmptyLots ||
           line.book !== 0 ||
           line.stockLotId === null ||
           line.counted !== null) &&
-        (!query || textMatches(line.medication, query) || textMatches(line.lotNumber, query)),
+          (!query || textMatches(line.medication, query) || textMatches(line.lotNumber, query))),
     );
   }
 
   hiddenEmptyLots(): number {
     return (this.sheet() ?? []).filter(
-      (line) => line.book === 0 && line.stockLotId !== null && line.counted === null,
+      (line) =>
+        line.book === 0 && line.stockLotId !== null && line.counted === null && !line.unreadable,
     ).length;
   }
 
@@ -406,6 +414,12 @@ export class StockCountComponent implements OnInit {
 
   savedLines(): number {
     return (this.sheet() ?? []).filter((line) => line.state === 'saved').length;
+  }
+
+  /** Notes whether the line's field holds text that is not a number (it reads as empty). */
+  noteEntry(line: CountSheetLine, event: Event): void {
+    const field = event.target as HTMLInputElement | null;
+    line.unreadable = field?.validity?.badInput === true;
   }
 
   onCounted(line: CountSheetLine): void {

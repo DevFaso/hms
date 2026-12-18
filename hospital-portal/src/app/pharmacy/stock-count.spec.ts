@@ -233,6 +233,44 @@ describe('StockCountComponent (QA D4183)', () => {
     expect(c.visibleSheet().length).toBe(4);
   });
 
+  it('PR #1714 review: an unreadable count stays on the sheet through a search, and blocks the save', () => {
+    const c = render(['ROLE_PHARMACIST']);
+    document.body.appendChild(el);
+    startSheet(c);
+    api.record.and.returnValue(of(count()));
+    const lot = c.sheet()!.find((line) => line.stockLotId === 'l-1')!;
+    const noLot = c.sheet()!.find((line) => line.inventoryItemId === 'i-2')!;
+    const field = el.querySelector<HTMLInputElement>(`#${c.fieldId(lot)}`)!;
+    field.focus();
+    document.execCommand('insertText', false, '1e');
+    expect(field.validity.badInput).toBeTrue();
+    field.blur();
+
+    // A search that does not name the lot keeps it: its text is never dropped unseen.
+    c.sheetSearch = 'Compresses';
+    fixture.detectChanges();
+    expect(c.visibleSheet()).toContain(lot);
+    expect(el.querySelector(`#${c.fieldId(lot)}`)).toBe(field);
+    noLot.counted = 12;
+    fixture.detectChanges();
+
+    c.saveSheet();
+
+    expect(api.record).not.toHaveBeenCalled();
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect(toast.error).toHaveBeenCalledWith('COMMON.NUMBER_INVALID');
+
+    // Corrected: the lot follows the search again, and both lines are recorded.
+    field.focus();
+    field.select();
+    document.execCommand('insertText', false, '76');
+    lot.counted = 76;
+    fixture.detectChanges();
+    c.saveSheet();
+    expect(api.record).toHaveBeenCalledTimes(2);
+    el.remove();
+  });
+
   it('records only the lines typed, each with the book quantity and the revisions it was read with', () => {
     const c = render(['ROLE_PHARMACIST']);
     startSheet(c);
