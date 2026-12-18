@@ -192,13 +192,20 @@ class BusyScreensQueryCountPostgresIT extends BusyHospitalPostgresSupport {
                 updated_at)
             SELECT md5('opt' || g)::uuid, md5('p' || g)::uuid, now() - interval '10 days',
                    CASE WHEN g = 5 THEN now() - interval '1 day' END, now(), now() FROM generate_series(1, 5) g""");
-        // Two rows of one patient at the same instant, and an older row at the other hospital.
+        // Two more rows of one patient at the very instant of its latest reading here (a three-way tie at the
+        // top), and a later row at the other hospital, which the list must not read.
         jdbc.update("""
             INSERT INTO clinical.patient_vital_signs (id, patient_id, hospital_id, recorded_at, heart_rate_bpm,
                 clinically_significant, created_at, updated_at)
-            VALUES (md5('vs-tie')::uuid, md5('p2')::uuid, ?, now() + interval '1 hour', 88, false, now(), now()),
-                   (md5('vs-other')::uuid, md5('p3')::uuid, ?, now() + interval '2 hours', 120, false, now(), now())""",
-            h, o);
+            SELECT md5('vs-tie-' || n)::uuid, md5('p2')::uuid, ?, latest.at, 87 + n, false, now(), now()
+              FROM generate_series(1, 2) n,
+                   (SELECT coalesce(max(recorded_at), now()) AS at FROM clinical.patient_vital_signs
+                     WHERE patient_id = md5('p2')::uuid AND hospital_id = ?) latest""", h, h);
+        jdbc.update("""
+            INSERT INTO clinical.patient_vital_signs (id, patient_id, hospital_id, recorded_at, heart_rate_bpm,
+                clinically_significant, created_at, updated_at)
+            VALUES (md5('vs-other')::uuid, md5('p3')::uuid, ?, now() + interval '2 hours', 120, false, now(), now())""",
+            o);
     }
 
     /* ── the statements ──────────────────────────────────────────────── */
@@ -238,8 +245,10 @@ class BusyScreensQueryCountPostgresIT extends BusyHospitalPostgresSupport {
         String summary = json.writeValueAsString(reception.getDashboardSummary(today, HOSPITAL));
 
         reception.setDeskReads(null); // the per-row reads
-        assertThat(queue).isEqualTo(json.writeValueAsString(reception.getQueue(today, HOSPITAL, "ALL", null, null)));
-        assertThat(board).isEqualTo(json.writeValueAsString(reception.getFlowBoard(today, HOSPITAL, null)));
+        // Waiting times are read from the wall clock at each call: a minute may turn between the two reads, so they
+        // are compared within that minute and every other field exactly.
+        sameRowsWithinAMinute(queue, json.writeValueAsString(reception.getQueue(today, HOSPITAL, "ALL", null, null)));
+        sameRowsWithinAMinute(board, json.writeValueAsString(reception.getFlowBoard(today, HOSPITAL, null)));
         assertThat(insurance).isEqualTo(json.writeValueAsString(reception.getInsuranceIssues(today, HOSPITAL)));
         assertThat(payments).isEqualTo(json.writeValueAsString(reception.getPaymentsPending(today, HOSPITAL)));
         assertThat(summary).isEqualTo(json.writeValueAsString(reception.getDashboardSummary(today, HOSPITAL)));
@@ -267,7 +276,17 @@ class BusyScreensQueryCountPostgresIT extends BusyHospitalPostgresSupport {
             for (PatientResponseDTO row : listed) {
                 var expected = vitals.getLatestSnapshot(row.getId(), HOSPITAL)
                     .orElse(PatientResponseDTO.VitalSnapshot.builder().build());
-                if (!row.getId().equals(md5Uuid("p2"))) { // p2's two rows at one instant: either is the read's
+                if (row.getId().equals(md5Uuid("p2"))) {
+                    // Rows tied at the latest instant: either read may show any one of them, and both show one.
+                    List<Integer> tied = jdbc.queryForList("""
+                        SELECT heart_rate_bpm FROM clinical.patient_vital_signs
+                         WHERE patient_id = ? AND hospital_id = ? AND recorded_at = (SELECT max(recorded_at)
+                               FROM clinical.patient_vital_signs WHERE patient_id = ? AND hospital_id = ?)""",
+                        Integer.class, row.getId(), HOSPITAL, row.getId(), HOSPITAL);
+                    assertThat(tied).as("the seed ties p2's latest readings").hasSizeGreaterThanOrEqualTo(2);
+                    assertThat(row.getLastVitals().getHeartRate()).as("the list's p2").isIn(tied);
+                    assertThat(expected.getHeartRate()).as("the single read's p2").isIn(tied);
+                } else {
                     assertThat(row.getLastVitals()).as("vitals of %s", row.getId()).usingRecursiveComparison()
                         .isEqualTo(expected);
                 }
@@ -347,6 +366,31 @@ class BusyScreensQueryCountPostgresIT extends BusyHospitalPostgresSupport {
                 throw new IllegalStateException(e);
             }
         });
+    }
+
+    /** The same JSON, except that each {@code waitMinutes} may differ by the one minute that turned between reads. */
+    private void sameRowsWithinAMinute(String batch, String perRow) throws Exception {
+        tools.jackson.databind.JsonNode a = json.readTree(batch);
+        tools.jackson.databind.JsonNode b = json.readTree(perRow);
+        List<Long> waitsA = new ArrayList<>();
+        List<Long> waitsB = new ArrayList<>();
+        stripWaits(a, waitsA);
+        stripWaits(b, waitsB);
+        assertThat(a).isEqualTo(b);
+        assertThat(waitsA).hasSameSizeAs(waitsB);
+        for (int i = 0; i < waitsA.size(); i++) {
+            assertThat(Math.abs(waitsA.get(i) - waitsB.get(i))).as("wait %d", i).isLessThanOrEqualTo(1L);
+        }
+    }
+
+    private static void stripWaits(tools.jackson.databind.JsonNode node, List<Long> waits) {
+        if (node instanceof tools.jackson.databind.node.ObjectNode object) {
+            tools.jackson.databind.JsonNode wait = object.remove("waitMinutes");
+            if (wait != null) {
+                waits.add(wait.isNull() ? Long.MIN_VALUE : wait.asLong());
+            }
+        }
+        node.forEach(child -> stripWaits(child, waits));
     }
 
     private void asDesk() {
