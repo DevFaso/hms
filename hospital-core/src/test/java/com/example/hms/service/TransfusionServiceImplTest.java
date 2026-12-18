@@ -111,6 +111,9 @@ class TransfusionServiceImplTest {
      */
     @Spy private Clock clock = Clock.systemDefaultZone();
     @Spy private TransfusionMapper mapper = new TransfusionMapper(Clock.systemDefaultZone());
+    /** The defaults of the stock alert: at most 2 usable units is low, an expiry within 7 days is near. */
+    @Spy private com.example.hms.service.transfusion.BloodStockThresholds stockThresholds =
+        new com.example.hms.service.transfusion.BloodStockThresholds(2, 7);
 
     @InjectMocks private TransfusionServiceImpl service;
 
@@ -1251,12 +1254,48 @@ class TransfusionServiceImplTest {
             .thenReturn(List.of(u));
         when(unitRepository.findAssignable(eq(hospitalId), any())).thenReturn(List.of(u));
 
-        var level = org.mockito.Mockito.mock(BloodUnitRepository.StockLevel.class);
-        when(unitRepository.findHospitalStockLevels(eq(hospitalId), any(), any())).thenReturn(List.of(level));
-        assertThat(service.stockLevels()).containsExactly(level);
+        when(unitRepository.findHospitalStockLevels(eq(hospitalId), any(), any())).thenReturn(List.of());
+        assertThat(service.stockLevels()).isEmpty();
         assertThat(service.listUnits(null)).hasSize(1);
         assertThat(service.listUnits("available")).hasSize(1);
         assertThat(service.listAssignableUnits()).hasSize(1);
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("Blood stock: each product and group with its count and the low and near-expiry state of the stock alert")
+    void stockLevelsCarryTheStateOfTheStockAlert() {
+        var depleted = stockLevel("PACKED_RED_CELLS", "O", "NEGATIVE", 0, 0);
+        var atMinimum = stockLevel("PACKED_RED_CELLS", "A", "POSITIVE", 2, 0);
+        var expiring = stockLevel("FRESH_FROZEN_PLASMA", "AB", "POSITIVE", 6, 1);
+        var enough = stockLevel("PLATELETS", "B", "NEGATIVE", 3, 0);
+        java.time.LocalDate today = java.time.LocalDate.now(clock);
+        when(unitRepository.findHospitalStockLevels(hospitalId, today, today.plusDays(7)))
+            .thenReturn(List.of(depleted, atMinimum, expiring, enough));
+
+        var levels = service.stockLevels();
+
+        assertThat(levels).extracting(l -> l.getProduct() + "/" + l.getAbo() + "/" + l.getRh() + "/"
+                + l.getAvailable() + "/" + l.getExpiring() + "/" + l.isLowStock() + "/" + l.isNearExpiry())
+            .containsExactly(
+                "PACKED_RED_CELLS/O/NEGATIVE/0/0/true/false",
+                "PACKED_RED_CELLS/A/POSITIVE/2/0/true/false",
+                "FRESH_FROZEN_PLASMA/AB/POSITIVE/6/1/false/true",
+                "PLATELETS/B/NEGATIVE/3/0/false/false");
+        assertThat(levels).allSatisfy(l -> {
+            assertThat(l.getMinimumUnits()).isEqualTo(2);
+            assertThat(l.getExpiryWarningDays()).isEqualTo(7);
+        });
+    }
+
+    private static BloodUnitRepository.StockLevel stockLevel(String product, String abo, String rh,
+                                                             long available, long expiring) {
+        var level = org.mockito.Mockito.mock(BloodUnitRepository.StockLevel.class);
+        org.mockito.Mockito.lenient().when(level.getProduct()).thenReturn(product);
+        org.mockito.Mockito.lenient().when(level.getAbo()).thenReturn(abo);
+        org.mockito.Mockito.lenient().when(level.getRh()).thenReturn(rh);
+        org.mockito.Mockito.lenient().when(level.getAvailable()).thenReturn(available);
+        org.mockito.Mockito.lenient().when(level.getExpiring()).thenReturn(expiring);
+        return level;
     }
 
     /** QA D4955 (r82): for a plasma request of an A+ man the picker listed red cells, platelets, cryo and O plasma. */

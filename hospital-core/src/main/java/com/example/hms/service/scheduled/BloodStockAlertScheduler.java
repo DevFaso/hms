@@ -9,13 +9,14 @@ import com.example.hms.repository.UserRoleHospitalAssignmentRepository;
 import com.example.hms.service.InBasketService;
 import com.example.hms.service.i18n.NotificationLocales;
 import com.example.hms.service.i18n.NotificationLocalizer;
+import com.example.hms.service.transfusion.BloodStockThresholds;
 import com.example.hms.utility.MessageUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.time.Clock;
 import java.time.LocalDate;
@@ -38,20 +39,26 @@ public class BloodStockAlertScheduler {
     private final InBasketService inbox;
     private final Clock clock;
     private final BloodStockAlertOccurrences occurrences;
-    private final org.springframework.transaction.support.TransactionOperations transactions;
-
-    @Value("${hms.transfusion.stock.minimum-units:2}")
-    private int minimum = 2;
-    @Value("${hms.transfusion.stock.expiry-warning-days:7}")
-    private int warningDays = 7;
+    private final TransactionOperations transactions;
+    private final BloodStockThresholds thresholds;
 
     @Scheduled(cron = "${hms.transfusion.stock.alert-cron:0 0 * * * *}", zone = "UTC")
     @SchedulerLock(name = "BloodStockAlertScheduler.sweep", lockAtMostFor = "PT30M")
     public void sweep() {
         LocalDate today = LocalDate.now(clock);
-        var levels = stock.findStockLevels(today, today.plusDays(warningDays));
+        var levels = stock.findStockLevels(today, today.plusDays(thresholds.expiryWarningDays()));
         for (var group : levels) {
-            UUID occurrence = transactions.execute(status -> transition(group));
+            UUID occurrence;
+            try {
+                // The occurrence change and the withdrawal it calls for commit together or not at all.
+                occurrence = transactions.execute(status -> transition(group));
+            } catch (RuntimeException ex) {
+                // Rolled back: the old occurrence stays on record and the next sweep withdraws it again.
+                // One group that fails holds no other hospital's or group's alert.
+                log.error("Blood stock alert transition failed at hospital {}, retried at the next sweep",
+                    group.getHospitalId(), ex);
+                continue;
+            }
             if (occurrence == null) {
                 continue;
             }
@@ -68,13 +75,13 @@ public class BloodStockAlertScheduler {
 
     /** A failed withdrawal must leave the old reference available for the next sweep. */
     private UUID transition(BloodUnitRepository.StockLevel group) {
-        UUID recovered = occurrences.recover(group, minimum);
+        UUID recovered = occurrences.recover(group, thresholds);
         if (recovered != null) {
             inbox.removeOpenItemsForReference(recovered, REFERENCE_TYPE);
             return null;
         }
         UUID previous = occurrences.current(group);
-        UUID current = occurrences.observe(group, minimum);
+        UUID current = occurrences.observe(group, thresholds);
         if (previous != null && current != null && !previous.equals(current)) {
             inbox.removeOpenItemsForReference(previous, REFERENCE_TYPE);
         }
@@ -92,10 +99,10 @@ public class BloodStockAlertScheduler {
         // D5700: the reader's language renders the product and the Rh factor; no enum name is stored in the text.
         Object[] title = {NotificationLocalizer.key("transfusion.stock.alert.product." + group.getProduct()),
             group.getAbo(), NotificationLocalizer.key("transfusion.stock.alert.rh." + group.getRh())};
-        boolean low = group.getAvailable() <= minimum;
-        boolean expiring = group.getExpiring() > 0;
-        Object[] lowArgs = {group.getAvailable(), minimum};
-        Object[] expiringArgs = {group.getExpiring(), warningDays};
+        boolean low = thresholds.low(group);
+        boolean expiring = thresholds.nearExpiry(group);
+        Object[] lowArgs = {group.getAvailable(), thresholds.minimumUnits()};
+        Object[] expiringArgs = {group.getExpiring(), thresholds.expiryWarningDays()};
         String bodyKey;
         Object[] body;
         if (low && expiring) {
