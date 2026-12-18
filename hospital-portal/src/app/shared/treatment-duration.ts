@@ -287,19 +287,21 @@ const INTERVAL_WORDS: Readonly<Record<string, number>> = {
 
 /**
  * The longest interval written in the wording, in days; 0 for none: counted (« toutes les 4 semaines »), without
- * a count (« tous les mois ») or one word (« mensuel »). As the server's TreatmentDurations.longestIntervalDays.
+ * a count (« tous les mois ») or one word (« mensuel »). In hours, as the server's TreatmentDurations.longestIntervalHours.
  */
-function longestIntervalDays(folded: string): number {
+function longestIntervalHours(folded: string): number {
   let longest = 0;
-  for (const m of folded.matchAll(UNIT_INTERVAL)) longest = Math.max(longest, periodDays(m[1]));
-  for (const m of folded.matchAll(PER_PERIOD)) longest = Math.max(longest, periodDays(m[1]));
+  for (const m of folded.matchAll(UNIT_INTERVAL))
+    longest = Math.max(longest, 24 * periodDays(m[1]));
+  for (const m of folded.matchAll(PER_PERIOD)) longest = Math.max(longest, 24 * periodDays(m[1]));
   for (const w of folded.match(/[a-z]+/g) ?? []) {
-    longest = Math.max(longest, INTERVAL_WORDS[w] ?? 0);
+    longest = Math.max(longest, 24 * (INTERVAL_WORDS[w] ?? 0));
   }
   for (const m of folded.matchAll(ANY_COUNT)) {
-    const period = periodDays(m[2]);
-    if (period > 0 && INTERVAL_BEFORE.test(folded.slice(0, m.index ?? 0))) {
-      longest = Math.max(longest, Number(m[1]) * period);
+    // Counted in hours: "every 72 hours" is three days, longer than a two-day course.
+    const hours = UNIT_WORDS[m[2]] === 'HOUR' ? 1 : 24 * periodDays(m[2]);
+    if (hours > 0 && INTERVAL_BEFORE.test(folded.slice(0, m.index ?? 0))) {
+      longest = Math.max(longest, Number(m[1]) * hours);
     }
   }
   return longest;
@@ -350,8 +352,8 @@ export function courseDays(text: string | null | undefined): number | null {
       !CONTINUATION.test(folded) &&
       !unresolvedRecurrence(folded) &&
       // An interval at least as long as the course repeats it (« pendant 5 jours, toutes les 4 semaines »).
-      longestIntervalDays(folded) <
-        Number(lengths[0][1]) * (UNIT_DAYS[UNIT_WORDS[lengths[0][2]]] ?? 0)
+      longestIntervalHours(folded) <
+        24 * Number(lengths[0][1]) * (UNIT_DAYS[UNIT_WORDS[lengths[0][2]]] ?? 0)
     ) {
       count = Number(lengths[0][1]);
       unit = UNIT_WORDS[lengths[0][2]];

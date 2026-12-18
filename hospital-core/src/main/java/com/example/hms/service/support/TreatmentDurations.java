@@ -141,7 +141,7 @@ public final class TreatmentDurations {
             // course: no end. A shorter one is dosing inside it (« every 2 days for 10 days »).
             if (lengths.size() == 1 && courseCounts.equals(at) && !CONTINUATION.matcher(folded).find()
                     && !unresolvedRecurrence(folded)
-                    && longestIntervalDays(folded) < days(lengths.get(0))) {
+                    && longestIntervalHours(folded) < 24L * days(lengths.get(0))) {
                 parsed = Optional.of(lengths.get(0));
             }
         }
@@ -276,27 +276,28 @@ public final class TreatmentDurations {
     /**
      * The longest interval written in the wording, in days; 0 for none: a counted one (« toutes les 4 semaines »),
      * one without a count (« tous les mois », "every month") or one word ("monthly", « mensuel »). The portal's
-     * longestIntervalDays reads the same.
+     * longestIntervalHours reads the same.
      */
-    private static int longestIntervalDays(String folded) {
-        int longest = 0;
+    private static long longestIntervalHours(String folded) {
+        long longest = 0;
         Matcher bare = UNIT_INTERVAL.matcher(folded);
         while (bare.find()) {
-            longest = Math.max(longest, periodDays(bare.group(1)));
+            longest = Math.max(longest, 24L * periodDays(bare.group(1)));
         }
         Matcher per = PER_PERIOD.matcher(folded);
         while (per.find()) {
-            longest = Math.max(longest, periodDays(per.group(1)));
+            longest = Math.max(longest, 24L * periodDays(per.group(1)));
         }
         Matcher word = WORD.matcher(folded);
         while (word.find()) {
-            longest = Math.max(longest, INTERVAL_WORDS.getOrDefault(word.group(), 0));
+            longest = Math.max(longest, 24L * INTERVAL_WORDS.getOrDefault(word.group(), 0));
         }
         Matcher m = ANY_COUNT.matcher(folded);
         while (m.find()) {
-            int period = periodDays(m.group(2));
-            if (period > 0 && INTERVAL_BEFORE.matcher(folded.substring(0, m.start())).find()) {
-                longest = Math.max(longest, Integer.parseInt(m.group(1)) * period);
+            // Counted in hours: "every 72 hours" is three days, longer than a two-day course.
+            long hours = UNIT_WORDS.get(m.group(2)) == Unit.HOUR ? 1 : 24L * periodDays(m.group(2));
+            if (hours > 0 && INTERVAL_BEFORE.matcher(folded.substring(0, m.start())).find()) {
+                longest = Math.max(longest, Long.parseLong(m.group(1)) * hours);
             }
         }
         return longest;
