@@ -139,7 +139,7 @@ const INTERVAL_BEFORE = /(?:\bevery|\beach|\btoutes les|\btous les|\bcada|\bq)\s
 // A course that goes on past its first length: what comes next, a repeat, an alternation, or treatment
 // said to continue (« continuer au long cours », "ongoing", « de por vida »).
 const CONTINUATION =
-  /\b(?:puis|ensuite|(?:apres|after|despues)(?!\s+(?:(?:the|a|an|les|le|la|un|une|los|las|una|de|del|each|every|chaque|cada)\s+){0,3}(?:repas|meals?|food|eating|manger|comidas?|alimentos?|comer|desayuno|breakfast|lunch|dinner|supper|petit dejeuner|dejeuner|diner|cena|almuerzo|tetee?s?|feeds?|feeding)\b)|then|followed|luego|seguido|repeter|repeat|repeated|renouveler|renouvelable|renew|renewable|repetir|renovar|cycles?|ciclos?|cures?|altern\w*|every other|sur (?:deux|trois|quatre|\d+)|uno? de cada|de cada (?:dos|tres|\d+)|(?:continu|poursui)\w*(?!\s+(?:pendant|for|durante|during)\s+\d)|long cours|a vie|for life|de por vida|lifelong|indefini\w*|chroni\w*|cronic\w*|ongoing|maintenance|entretien|mantenimiento|long[- ]term|largo plazo|until further notice|nouvel ordre|nuevo aviso|permanent\w*|sine die)\b/;
+  /\b(?:puis|ensuite|(?:apres|after|despues)(?!\s+(?:(?:the|a|an|les|le|la|un|une|los|las|una|de|del|each|every|chaque|cada)\s+){0,3}(?:repas|meals?|food|eating|manger|comidas?|alimentos?|comer|desayuno|breakfast|lunch|dinner|supper|petit dejeuner|dejeuner|diner|cena|almuerzo|tetee?s?|feeds?|feeding)\b)|then|followed|luego|seguido|repeter|repeat|repeated|renouveler|renouvelable|renew|renewable|repetir|renovar|cycles?|ciclos?|cures?|altern\w*|sur (?:deux|trois|quatre|\d+)|uno? de cada|de cada (?:dos|tres|\d+)|(?:continu|poursui)\w*(?!\s+(?:pendant|for|durante|during)\s+\d)|long cours|a vie|for life|de por vida|lifelong|indefini\w*|chroni\w*|cronic\w*|ongoing|maintenance|entretien|mantenimiento|long[- ]term|largo plazo|until further notice|nouvel ordre|nuevo aviso|permanent\w*|sine die)\b/;
 
 // An interval without a count (« tous les mois », « every month ») or in one word (« mensuel », « monthly »).
 const UNIT_INTERVAL =
@@ -184,6 +184,7 @@ function unresolvedRecurrence(folded: string): boolean {
     const resolved =
       isPeriod(first) ||
       DOSING_TIMES.has(first) ||
+      (first === 'other' && isPeriod(second)) ||
       (/^\d{1,4}$/.test(first) && isPeriod(second)) ||
       /^\d{1,4}[a-z]{1,3}$/.test(first);
     if (!resolved) return true;
@@ -296,6 +297,10 @@ function longestIntervalHours(folded: string): number {
   for (const m of folded.matchAll(PER_PERIOD)) longest = Math.max(longest, 24 * periodDays(m[1]));
   for (const w of folded.match(/[a-z]+/g) ?? []) {
     longest = Math.max(longest, 24 * (INTERVAL_WORDS[w] ?? 0));
+  }
+  // "every other day" is every two days, "every other week" every two weeks.
+  for (const m of folded.matchAll(/\bevery other ([a-z]{1,10})\b/g)) {
+    longest = Math.max(longest, 2 * (UNIT_WORDS[m[1]] === 'HOUR' ? 1 : 24 * periodDays(m[1])));
   }
   for (const m of folded.matchAll(ANY_COUNT)) {
     // Counted in hours: "every 72 hours" is three days, longer than a two-day course.

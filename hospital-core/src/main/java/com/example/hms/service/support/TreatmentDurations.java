@@ -65,7 +65,7 @@ public final class TreatmentDurations {
         + "|then|followed|luego|seguido|repeter|repeat|repeated|renouveler|renouvelable|renew|renewable|repetir|renovar"
         + "|cycles?|ciclos?|cures?"
         // Alternation: one phase of a course that comes back (« un mois sur deux », "on alternate weeks").
-        + "|altern\\w*|every other|sur (?:deux|trois|quatre|\\d+)|uno? de cada|de cada (?:dos|tres|\\d+)"
+        + "|altern\\w*|sur (?:deux|trois|quatre|\\d+)|uno? de cada|de cada (?:dos|tres|\\d+)"
         // Treatment said to go on (« continuer au long cours », "ongoing", « de por vida »).
         + "|(?:continu|poursui)\\w*(?!\\s+(?:pendant|for|durante|during)\\s+\\d)|long cours|a vie|for life|de por vida|lifelong|indefini\\w*|chroni\\w*"
         + "|cronic\\w*|ongoing|maintenance|entretien|mantenimiento|long[- ]term|largo plazo|until further notice"
@@ -234,6 +234,7 @@ public final class TreatmentDurations {
             String first = m.group(1).replaceAll("[^a-z0-9]", "");
             String second = m.group(2) == null ? "" : m.group(2).replaceAll("[^a-z0-9]", "");
             boolean resolved = isPeriod(first) || DOSING_TIMES.contains(first)
+                || ("other".equals(first) && isPeriod(second))
                 || (first.matches("\\d{1,4}") && isPeriod(second))
                 || first.matches("\\d{1,4}[a-z]{1,3}");
             if (!resolved) {
@@ -278,6 +279,8 @@ public final class TreatmentDurations {
      * one without a count (« tous les mois », "every month") or one word ("monthly", « mensuel »). The portal's
      * longestIntervalHours reads the same.
      */
+    private static final Pattern EVERY_OTHER = Pattern.compile("\\bevery other ([a-z]{1,10})\\b");
+
     private static long longestIntervalHours(String folded) {
         long longest = 0;
         Matcher bare = UNIT_INTERVAL.matcher(folded);
@@ -291,6 +294,12 @@ public final class TreatmentDurations {
         Matcher word = WORD.matcher(folded);
         while (word.find()) {
             longest = Math.max(longest, 24L * INTERVAL_WORDS.getOrDefault(word.group(), 0));
+        }
+        // "every other day" is every two days, "every other week" every two weeks.
+        Matcher other = EVERY_OTHER.matcher(folded);
+        while (other.find()) {
+            long hours = UNIT_WORDS.get(other.group(1)) == Unit.HOUR ? 1 : 24L * periodDays(other.group(1));
+            longest = Math.max(longest, 2 * hours);
         }
         Matcher m = ANY_COUNT.matcher(folded);
         while (m.find()) {
