@@ -116,6 +116,13 @@ export class NewbornsPanelComponent {
         next: (babies) => {
           this.saving.set(false);
           this.birth.set(null);
+          if (babies.length === 0) {
+            // The birth changed while the form was open (no baby is recorded live-born any more): nothing was
+            // registered, so say that, and read the list again.
+            this.toast.info(this.translate.instant('RECEPTION.NEWBORNS_NONE_REGISTERED'));
+            this.registered.emit();
+            return;
+          }
           this.toast.success(
             this.translate.instant('RECEPTION.NEWBORNS_REGISTERED', {
               babies: babies

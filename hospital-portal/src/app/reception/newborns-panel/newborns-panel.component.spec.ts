@@ -18,7 +18,7 @@ const TWINS: PendingNewbornRegistration = {
 describe('NewbornsPanelComponent', () => {
   let fixture: ComponentFixture<NewbornsPanelComponent>;
   let reception: { registerNewborns: jasmine.Spy };
-  let toast: { success: jasmine.Spy; error: jasmine.Spy };
+  let toast: { success: jasmine.Spy; error: jasmine.Spy; info: jasmine.Spy };
   let desk: boolean;
 
   beforeEach(() => {
@@ -31,7 +31,11 @@ describe('NewbornsPanelComponent', () => {
         ]),
       ),
     };
-    toast = { success: jasmine.createSpy('success'), error: jasmine.createSpy('error') };
+    toast = {
+      success: jasmine.createSpy('success'),
+      error: jasmine.createSpy('error'),
+      info: jasmine.createSpy('info'),
+    };
     TestBed.configureTestingModule({
       imports: [NewbornsPanelComponent, TranslateModule.forRoot()],
       providers: [
@@ -116,6 +120,25 @@ describe('NewbornsPanelComponent', () => {
     expect(panel.saving()).toBeFalse();
     expect(panel.contactName()).toBe('Issa');
     expect(root.querySelector('.modal-panel')).not.toBeNull();
+  });
+
+  it('never says registered when the server registered no baby (the birth changed meanwhile), and rereads the list', () => {
+    render([TWINS]);
+    let reread = 0;
+    fixture.componentInstance.registered.subscribe(() => reread++);
+    reception.registerNewborns.and.returnValue(of([]));
+    const panel = fixture.componentInstance;
+    panel.open(TWINS);
+    panel.contactName.set('Issa');
+    panel.contactPhone.set('+22676111111');
+    panel.contactRelationship.set('Père');
+    panel.submit();
+    fixture.detectChanges();
+
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.info).toHaveBeenCalledWith('RECEPTION.NEWBORNS_NONE_REGISTERED');
+    expect(reread).toBe(1);
+    expect(panel.birth()).toBeNull();
   });
 
   it('a reader who does not register patients here sees the births without the action', () => {

@@ -10190,6 +10190,7 @@
     "NEWBORN_CONTACT_RELATIONSHIP": "Parentesco con el bebé",
     "NEWBORNS_REGISTERED": "Registrado: {{babies}}",
     "NEWBORN_REGISTER_FAILED": "No se pudo registrar al recién nacido. Inténtelo de nuevo.",
+    "NEWBORNS_NONE_REGISTERED": "No se registró ningún bebé: el registro del parto cambió. La lista se ha actualizado.",
     "RECALLS": "Recordatorios",
     "RECALL_ACTION_FAILED": "Error al actualizar el recordatorio",
     "RECALL_CANCELLED": "Recordatorio cancelado",

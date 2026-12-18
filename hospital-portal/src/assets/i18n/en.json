@@ -10190,6 +10190,7 @@
     "NEWBORN_CONTACT_RELATIONSHIP": "Relationship to the baby",
     "NEWBORNS_REGISTERED": "Registered: {{babies}}",
     "NEWBORN_REGISTER_FAILED": "The newborn could not be registered. Try again.",
+    "NEWBORNS_NONE_REGISTERED": "No baby was registered: the delivery record changed. The list has been refreshed.",
     "RECALLS": "Recalls",
     "RECALL_ACTION_FAILED": "Failed to update recall",
     "RECALL_CANCELLED": "Recall cancelled",

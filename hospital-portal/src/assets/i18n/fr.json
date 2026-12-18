@@ -10190,6 +10190,7 @@
     "NEWBORN_CONTACT_RELATIONSHIP": "Lien avec le bébé",
     "NEWBORNS_REGISTERED": "Enregistré : {{babies}}",
     "NEWBORN_REGISTER_FAILED": "Le nouveau-né n’a pas pu être enregistré. Réessayez.",
+    "NEWBORNS_NONE_REGISTERED": "Aucun bébé n’a été enregistré : le dossier d’accouchement a changé. La liste a été actualisée.",
     "RECALLS": "Rappels",
     "RECALL_ACTION_FAILED": "Échec de la mise à jour du rappel",
     "RECALL_CANCELLED": "Rappel annulé",
