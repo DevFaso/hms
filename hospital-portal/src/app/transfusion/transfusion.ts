@@ -64,6 +64,7 @@ import { IncompatibleReleasesComponent } from './incompatible-releases/incompati
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { LocalDayService } from '../shared/local-day.service';
 import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
+import { injectUnreadableNumberCheck } from '../shared/forms/number-entry';
 type Tab = 'requests' | 'units' | 'opositive' | 'incompatible';
 
 /**
@@ -102,6 +103,8 @@ type Tab = 'requests' | 'units' | 'opositive' | 'incompatible';
   styleUrl: './transfusion.scss',
 })
 export class TransfusionComponent implements OnInit {
+  /** Refuses a number field holding text the browser cannot read (shared/forms/number-entry.ts). */
+  private readonly refuseUnreadableNumbers = injectUnreadableNumberCheck();
   private readonly destroyRef = inject(DestroyRef);
   private readonly authorship = inject(AuthorshipService);
   private readonly transfusion = inject(TransfusionService);
@@ -1577,6 +1580,9 @@ export class TransfusionComponent implements OnInit {
 
   confirmComplete(administration: TransfusionAdministrationResponse): void {
     if (this.completeBusy()) return;
+    // A number the browser cannot read ("12,5" in a Firefox or Safari field)
+    // reads as empty: it is refused on its field, and nothing is sent.
+    if (this.refuseUnreadableNumbers()) return;
     this.completeBusy.set(true);
     this.transfusion
       .completeAdministration(administration.id, this.completeVolumeMl ?? undefined)

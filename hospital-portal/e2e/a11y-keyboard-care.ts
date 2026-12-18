@@ -203,6 +203,11 @@ for (const unitPrice of [0, 125]) {
     await page.keyboard.press('Enter');
     const form = page.getByTestId('dispense-form');
     await expect(form).toBeVisible();
+    // The dialog takes the focus once it is drawn: Escape is pressed from inside it,
+    // as a keyboard user does (WebKit draws it later than the other engines).
+    await expect(
+      page.locator('[data-testid="dispense-form"]:focus, [data-testid="dispense-form"] :focus'),
+    ).toHaveCount(1);
     await page.keyboard.press('Escape');
     await expect(form).toHaveCount(0);
     await expect(opener).toBeFocused();

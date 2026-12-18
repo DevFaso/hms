@@ -59,6 +59,7 @@ import {
 } from '../shared/cfa-amount';
 import { PersonNamePipe } from '../shared/pipes/person-name.pipe';
 import { refuseFields, type FieldRefusal } from '../shared/forms/invalid-fields';
+import { unreadableNumberRefusals, withUnreadableNumbers } from '../shared/forms/number-entry';
 import { emailAddresses, invalidEmailAddresses } from '../shared/forms/email-address';
 
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
@@ -1322,13 +1323,17 @@ export class BillingComponent implements OnInit {
         message: this.translate.instant(this.newItemReasonRequiredKey(inv)),
       });
     }
-    if (refusals.length > 0) {
-      refuseFields(this.host.nativeElement, refusals, [
-        'line-desc',
-        'line-qty',
-        'line-price',
-        'line-reason',
-      ]);
+    // An unreadable quantity or price ("2,5" in a Firefox or Safari field)
+    // reads as empty: it is refused as such, beside the other reasons.
+    const lineIds = ['line-desc', 'line-qty', 'line-price', 'line-reason'];
+    const lineRefusals = withUnreadableNumbers(
+      this.host.nativeElement,
+      lineIds,
+      refusals,
+      this.translate.instant('COMMON.NUMBER_INVALID'),
+    );
+    if (lineRefusals.length > 0) {
+      refuseFields(this.host.nativeElement, lineRefusals, lineIds);
       return;
     }
     this.itemSaving.set(true);
@@ -1424,7 +1429,13 @@ export class BillingComponent implements OnInit {
     const priceProblem = cfaPriceProblem(this.editLineUnitPrice());
     const reasonMissing =
       this.overrideReasonRequired(item) && this.editLineOverrideReason().trim() === '';
-    if (qtyKey || priceProblem || reasonMissing) {
+    const editIds = ['line-edit-qty', 'line-edit-price', 'line-edit-override-reason'];
+    // An unreadable quantity or price ("2,5" in a Firefox or Safari field)
+    // reads as empty: it is refused as such, beside the other reasons.
+    const unreadableKey = 'COMMON.NUMBER_INVALID';
+    const unreadable =
+      unreadableNumberRefusals(this.host.nativeElement, editIds, unreadableKey).length > 0;
+    if (qtyKey || priceProblem || reasonMissing || unreadable) {
       // QA D1296 class (round 28): every wrong field at once, each under its
       // own reason (the price said "required" when only the quantity was).
       // QA D1344 (round 29): a quantity of 0 says it must be above zero.
@@ -1446,11 +1457,16 @@ export class BillingComponent implements OnInit {
           message: this.translate.instant('BILLING.OVERRIDE_REASON_REQUIRED'),
         });
       }
-      refuseFields(this.host.nativeElement, refusals, [
-        'line-edit-qty',
-        'line-edit-price',
-        'line-edit-override-reason',
-      ]);
+      refuseFields(
+        this.host.nativeElement,
+        withUnreadableNumbers(
+          this.host.nativeElement,
+          editIds,
+          refusals,
+          this.translate.instant(unreadableKey),
+        ),
+        editIds,
+      );
       return;
     }
     this.itemSaving.set(true);
@@ -1913,7 +1929,14 @@ export class BillingComponent implements OnInit {
     // QA D1306 class (round 28): a refusal was a toast only, one field per
     // press. Every refused field is now marked at once, each under its own
     // reason, focused, and named in the toast.
-    const refusals = this.paymentRefusals(inv, amount);
+    // An unreadable amount ("1 500,5" in a Firefox or Safari field) reads as
+    // empty: it is refused as such, not as an amount left out.
+    const refusals = withUnreadableNumbers(
+      this.host.nativeElement,
+      PAYMENT_FIELD_IDS,
+      this.paymentRefusals(inv, amount),
+      this.translate.instant('COMMON.NUMBER_INVALID'),
+    );
     if (refusals.length > 0) {
       refuseFields(this.host.nativeElement, refusals, PAYMENT_FIELD_IDS);
       this.toast.error(joinReasons(refusals.map((r) => r.message)) ?? '');

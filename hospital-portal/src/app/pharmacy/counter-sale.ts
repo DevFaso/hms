@@ -32,6 +32,7 @@ import {
 import { allRows } from '../shared/all-pages';
 import { localDateString, isServerTimeToday } from '../shared/date-utils';
 import { FieldRefusal, refuseFields } from '../shared/forms/invalid-fields';
+import { withUnreadableNumbers } from '../shared/forms/number-entry';
 import {
   MOBILE_MONEY_OPERATORS,
   MobileMoneyOperator,
@@ -590,7 +591,14 @@ export class CounterSaleComponent implements OnInit {
     if (containsCardNumber(this.notes)) {
       refusals.push({ id: 'saleNotes', message: t('MOBILE_MONEY.CARD_NUMBER_REFUSED') });
     }
-    return refusals;
+    // An unreadable quantity ("2,5" in a Firefox or Safari field) reads as
+    // empty: it is refused as such, not as a quantity left out.
+    return withUnreadableNumbers(
+      this.host.nativeElement,
+      this.allFieldIds(),
+      refusals,
+      t('COMMON.NUMBER_INVALID'),
+    );
   }
 
   /**

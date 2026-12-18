@@ -14,6 +14,7 @@ import {
   KeyUsageReport,
   ReEncryptionReport,
 } from './key-ring.service';
+import { injectUnreadableNumberCheck } from '../shared/forms/number-entry';
 
 interface RingView {
   family: KeyRingFamily;
@@ -40,6 +41,8 @@ const RINGS: readonly { family: KeyRingFamily; titleKey: string }[] = [
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class KeyRingComponent {
+  /** Refuses a number field holding text the browser cannot read (shared/forms/number-entry.ts). */
+  private readonly refuseUnreadableNumbers = injectUnreadableNumberCheck();
   private readonly service = inject(KeyRingService);
   private readonly confirmService = inject(ConfirmService);
 
@@ -92,6 +95,9 @@ export class KeyRingComponent {
 
   async reEncrypt(): Promise<void> {
     const rows = this.maxRows();
+    // A number the browser cannot read ("12,5" in a Firefox or Safari field)
+    // reads as empty: it is refused on its field, and nothing is sent.
+    if (this.refuseUnreadableNumbers()) return;
     if (this.running() || !this.maxRowsValid() || rows === null) return;
     const confirmed = await this.confirmService.ask({
       titleKey: 'KEY_RING.CONFIRM_TITLE',

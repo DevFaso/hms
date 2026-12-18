@@ -56,6 +56,7 @@ import { ConfirmService } from '../../shared/confirm-dialog/confirm.service';
 import { KeyLabelPipe } from '../../shared/pipes/key-label.pipe';
 import { DateTimeFieldComponent } from '../../shared/forms/date-time-field.component';
 import { clearRefusedDates, refuseInvalidDates } from '../../shared/forms/date-submit-guard';
+import { saveBlob } from '../../shared/download-file';
 
 @Component({
   selector: 'app-super-admin-audit-search',
@@ -515,14 +516,7 @@ export class SuperAdminAuditSearchComponent implements OnInit {
   }
 
   private triggerBrowserDownload(blob: Blob, filename: string): void {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    saveBlob(blob, filename);
   }
 
   statusPillClass(status: string | null): string {

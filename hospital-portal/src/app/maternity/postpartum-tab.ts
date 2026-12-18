@@ -220,6 +220,7 @@ import { PatientSafetyHeaderComponent } from '../shared/patient-safety-header/pa
 import { inHospitalZone } from '../shared/hospital-clock';
 import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
 import { alertChips, alertsToRead } from './alert-display';
+import { injectUnreadableNumberCheck } from '../shared/forms/number-entry';
 @Component({
   selector: 'app-postpartum-tab',
   standalone: true,
@@ -246,6 +247,8 @@ export class PostpartumTabComponent {
   protected readonly alertChips = alertChips;
   protected readonly alertsToRead = alertsToRead;
 
+  /** Refuses a number field holding text the browser cannot read (shared/forms/number-entry.ts). */
+  private readonly refuseUnreadableNumbers = injectUnreadableNumberCheck();
   private readonly host = inject(ElementRef<HTMLElement>);
   private readonly postpartumService = inject(PostpartumService);
   private readonly laborService = inject(LaborService);
@@ -610,6 +613,9 @@ export class PostpartumTabComponent {
   submitObservation(): void {
     const patient = this.patient();
     if (!patient) return;
+    // A number the browser cannot read ("12,5" in a Firefox or Safari field)
+    // reads as empty: it is refused on its field, and nothing is sent.
+    if (this.refuseUnreadableNumbers()) return;
     this.observationForm.recordedByStaffId = this.auth.getUserProfile()?.staffId ?? undefined;
     // QA D86: without a care plan the backend needs the acting hospital.
     this.observationForm.hospitalId = this.actingHospitalId();
@@ -723,6 +729,9 @@ export class PostpartumTabComponent {
   submitAssessment(): void {
     const patient = this.patient();
     if (!patient) return;
+    // A number the browser cannot read ("12,5" in a Firefox or Safari field)
+    // reads as empty: it is refused on its field, and nothing is sent.
+    if (this.refuseUnreadableNumbers()) return;
     this.assessmentForm.recordedByStaffId = this.auth.getUserProfile()?.staffId ?? undefined;
     this.assessmentForm.followUpActions = [...this.selectedFollowUps];
     this.assessmentForm.hospitalId = this.actingHospitalId();

@@ -1368,6 +1368,58 @@ describe('NurseStationComponent — two-tier polling', () => {
       expect(nurseServiceSpy.captureVitals).toHaveBeenCalled();
     });
 
+    it('an unreadable temperature beside a valid heart rate is refused and marked; nothing is sent', () => {
+      document.body.appendChild(fixture.nativeElement);
+      component.recordVitals('p1', 'Awa');
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+      const temp = root.querySelector<HTMLInputElement>('#vf-temp')!;
+      // Typed through the browser's own editing path: "1e" is not a number in
+      // any engine, and the field reports an empty value (validity.badInput).
+      temp.focus();
+      document.execCommand('insertText', false, '1e');
+      expect(temp.value).toBe('');
+      expect(temp.validity.badInput).toBeTrue();
+      component.updateVitalsField('heartRateBpm', '80');
+      fixture.detectChanges();
+
+      root.querySelector<HTMLButtonElement>('[data-testid="vitals-save"]')!.click();
+
+      expect(nurseServiceSpy.captureVitals).not.toHaveBeenCalled();
+      expect(temp.getAttribute('aria-invalid')).toBe('true');
+      expect(root.querySelector('#vf-temp-invalid-msg')?.textContent).toBe('COMMON.NUMBER_INVALID');
+      expect(root.querySelector('#vf-hr')?.getAttribute('aria-invalid')).toBeNull();
+      expect(toastSpy.error).toHaveBeenCalledWith('COMMON.NUMBER_INVALID');
+
+      // Corrected: sent, with both readings.
+      nurseServiceSpy.captureVitals.and.returnValue(of({}));
+      temp.focus();
+      temp.select();
+      document.execCommand('insertText', false, '37.5');
+      component.updateVitalsField('temperatureCelsius', temp.value);
+      component.submitVitals();
+      expect(nurseServiceSpy.captureVitals).toHaveBeenCalledWith(
+        'p1',
+        jasmine.objectContaining({ temperatureCelsius: 37.5, heartRateBpm: 80 }),
+      );
+    });
+
+    it('an unreadable temperature alone says it is not a number, not that the dialog is empty', () => {
+      document.body.appendChild(fixture.nativeElement);
+      component.recordVitals('p1', 'Awa');
+      fixture.detectChanges();
+      const temp = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+        '#vf-temp',
+      )!;
+      temp.focus();
+      document.execCommand('insertText', false, '1e');
+      component.submitVitals();
+      expect(nurseServiceSpy.captureVitals).not.toHaveBeenCalled();
+      expect(
+        (fixture.nativeElement as HTMLElement).querySelector('#vf-temp-invalid-msg')?.textContent,
+      ).toBe('COMMON.NUMBER_INVALID');
+    });
+
     it('a method call that bypasses the button is refused the same way', () => {
       component.recordVitals('p1', 'Awa');
       fixture.detectChanges();

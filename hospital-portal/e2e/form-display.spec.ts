@@ -1,8 +1,9 @@
 import { test, expect } from './fixtures/test-fixtures';
 import { signInAs, TEST_ID } from './helpers/role-session';
 import { installLocalIconFonts } from './helpers/local-icon-fonts';
+import { DRAWER_MAX_WIDTH, suiteWidths } from './helpers/suite-widths';
 
-for (const width of [390, 1440]) {
+for (const width of suiteWidths([390, 1440])) {
   test(`automatic admissions has designed controls and explains disabled fields at ${width}px`, async ({
     page,
     baseURL,
@@ -83,7 +84,7 @@ for (const width of [390, 1440]) {
       path: editScreenshot,
       contentType: 'image/png',
     });
-    if (width === 390) {
+    if (width <= DRAWER_MAX_WIDTH) {
       await page.locator('.mobile-toggle').click();
       const navigation = page.locator('#primary-navigation');
       const link = navigation.locator('a[href="/admin/adt-intake-configs"]');
@@ -114,7 +115,7 @@ for (const width of [390, 1440]) {
   });
 }
 
-for (const width of [390, 1440]) {
+for (const width of suiteWidths([390, 1440])) {
   test(`integration and cost forms use the native design system at ${width}px`, async ({
     page,
     baseURL,

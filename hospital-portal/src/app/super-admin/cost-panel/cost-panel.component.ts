@@ -27,6 +27,7 @@ import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 import { earliestPeriodStart, latestPeriodEnd } from '../../shared/forms/date-rules';
 import { refuseInvalidDates } from '../../shared/forms/date-submit-guard';
 import { LocalDayService } from '../../shared/local-day.service';
+import { saveBlob } from '../../shared/download-file';
 interface WindowState {
   from: string;
   to: string;
@@ -319,12 +320,7 @@ export class CostPanelComponent implements OnInit {
     const r = this.report();
     if (!r || r.rows.length === 0) return;
     const blob = new Blob([this.toCsv(r)], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${this.translate.instant('COST_PANEL.EXPORT_FILE')}_${r.from}_${r.to}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+    saveBlob(blob, `${this.translate.instant('COST_PANEL.EXPORT_FILE')}_${r.from}_${r.to}.csv`);
   }
 
   /**
