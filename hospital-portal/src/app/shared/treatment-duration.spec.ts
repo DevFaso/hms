@@ -222,6 +222,8 @@ describe('treatment duration', () => {
       'twice daily for 1 month, stop the morning dose only',
       'pendant 2 semaines, arrêter le comprimé du matin',
       'pendant 10 jours puis arrêter la dose du soir',
+      'daily for 7 days, stop if rash develops otherwise continue indefinitely',
+      'pendant 7 jours, arrêter si éruption sinon poursuivre au long cours',
       'twice daily for 1 month, once daily thereafter',
       'pendant 10 jours, une fois par jour par la suite',
       'durante 7 días, posteriormente una vez al día',
