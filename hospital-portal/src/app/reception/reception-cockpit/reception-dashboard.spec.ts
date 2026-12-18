@@ -1,3 +1,4 @@
+import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -56,12 +57,14 @@ describe('Reception dashboard', () => {
       'getInsuranceIssues',
       'getPaymentsPending',
       'getFlowBoard',
+      'getPendingNewborns',
     ]);
     service.getDashboardSummary.and.returnValue(of(summary('2026-11-07')));
     service.getQueue.and.returnValue(of([row('Cdx One'), row('Cdx Two', 'SCHEDULED')]));
     service.getInsuranceIssues.and.returnValue(of([]));
     service.getPaymentsPending.and.returnValue(of([]));
     service.getFlowBoard.and.returnValue(of(flow));
+    service.getPendingNewborns.and.returnValue(of([]));
     TestBed.configureTestingModule({
       imports: [ReceptionCockpitComponent, TranslateModule.forRoot()],
       providers: [
@@ -118,6 +121,27 @@ describe('Reception dashboard', () => {
     );
     expect(chips.length).toBe(1);
     expect(chips[0].closest('tr')?.textContent).toContain('Cdx One');
+  });
+  it('counts the births waiting for registration on their tab, and opens it from the in-basket link', () => {
+    service.getPendingNewborns.and.returnValue(
+      of([
+        {
+          deliveryRecordId: 'd1',
+          motherPatientId: 'm1',
+          motherName: 'Awa Test',
+          birthDateTime: '2026-12-16T03:40:00',
+          babiesToRegister: 1,
+        },
+      ]),
+    );
+    TestBed.overrideProvider(ActivatedRoute, {
+      useValue: { snapshot: { queryParamMap: convertToParamMap({ tab: 'newborns' }) } },
+    });
+    const fixture = TestBed.createComponent(ReceptionCockpitComponent);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('[data-testid="tab-newborns"] .badge')?.textContent).toBe('1');
+    expect(root.querySelector('app-newborns-panel')?.textContent).toContain('Awa Test');
   });
   it('keeps the selected calendar day in the overview heading', () => {
     const fixture = TestBed.createComponent(ReceptionCockpitComponent);

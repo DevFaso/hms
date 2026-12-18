@@ -34,7 +34,11 @@ class PatientPrimaryPhoneWriterGuardTest {
 
     /** Receivers of a {@code setPhoneNumberPrimary} that are not the patient record, by file. */
     private static final Map<String, Set<String>> NOT_THE_RECORD = Map.of(
-        "NewbornRegistrationService.java", Set.of("record"));   // the registration REQUEST of a newborn
+        "NewbornRegistrationService.java", Set.of("record"),    // the registration REQUEST of a newborn
+        // response DTOs masked for a reader in another organisation, never the stored record
+        "ForeignOrganisationDemographics.java", Set.of("record", "lookup", "patient"),
+        // the PUT and PATCH requests of a writer from another organisation (ForeignPatientWrite), never the record
+        "ForeignPatientWrite.java", Set.of("sent", "kept"));
 
     /** Who may write the record without moving the account, and why. */
     private static final Map<String, String> RECORD_ONLY_CALLERS = Map.of(

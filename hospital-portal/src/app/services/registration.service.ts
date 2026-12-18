@@ -60,6 +60,19 @@ export interface RegistrationRequest {
   attendingPhysicianName?: string;
   stayStatus?: PatientStayStatus;
   readyForDischargeNote?: string;
+  /**
+   * The identity the desk typed, for a link to a record held by another
+   * organisation: names, date of birth, at least one of phone / national ID /
+   * record number (every one sent must match), and the desk's statement that
+   * the patient is present.
+   */
+  firstName?: string;
+  lastName?: string;
+  dateOfBirth?: string;
+  phone?: string;
+  nationalUniqueId?: string;
+  recordNumber?: string;
+  patientPresentAttested?: boolean;
 }
 
 export interface MultiHospitalSummaryRow {

@@ -131,6 +131,8 @@ class ReceptionServiceImplTest {
     @Mock private org.springframework.context.MessageSource messageSource;
     @Mock private com.example.hms.repository.PatientHospitalRegistrationRepository registrationRepo;
     @Mock private com.example.hms.service.BillingInvoiceService billingInvoiceService;
+    /** Every candidate is of the hospital's own organisation unless a test says otherwise. */
+    @Mock private com.example.hms.service.support.PatientOrganisationBoundary organisationBoundary;
     @Mock private org.springframework.beans.factory.ObjectProvider<EncounterService> encounterServiceProvider;
 
     @InjectMocks
@@ -1430,6 +1432,32 @@ class ReceptionServiceImplTest {
             assertThat(result).singleElement().satisfies(c -> {
                 assertThat(c.getPatientId()).isEqualTo(same.getId());
                 assertThat(c.getConfidenceScore()).isEqualTo(100);
+            });
+        }
+
+        @Test
+        @DisplayName("a record of another organisation: the phone typed neither finds nor ranks it, right or wrong")
+        void thePhoneSaysNothingOfAnotherOrganisationsRecord() {
+            LocalDate born = LocalDate.of(1991, 7, 22);
+            Patient named = registered("Aïcha", "Kaboré", born, "70161099", true);
+            Patient found = registered("Aicha", "Kabre", born, "70161099", true);
+            when(patientRepo.searchPatientsExtended(any(), any(), any(), any(), any(), eq(hospitalId), eq(true), any()))
+                    .thenReturn(new PageImpl<>(List.of(named)));
+            when(patientRepo.findAllByPhoneSubscriberAtHospital(any(), eq(hospitalId), any())).thenReturn(List.of());
+            when(patientRepo.findAllByPhoneSubscriberAtHospital(eq("%70161099"), eq(hospitalId), any()))
+                    .thenReturn(List.of(named, found));
+            when(organisationBoundary.foreignAmong(any(), eq(hospitalId)))
+                    .thenReturn(Set.of(named.getId(), found.getId()));
+
+            List<DuplicateCandidateDTO> right =
+                service.getDuplicateCandidates("Aicha Kabore", "1991-07-22", "+22670161099", hospitalId);
+            List<DuplicateCandidateDTO> wrong =
+                service.getDuplicateCandidates("Aicha Kabore", "1991-07-22", "+22670161000", hospitalId);
+
+            assertThat(right).usingRecursiveComparison().isEqualTo(wrong);
+            assertThat(right).singleElement().satisfies(c -> {
+                assertThat(c.getPatientId()).isEqualTo(named.getId());
+                assertThat(c.getConfidenceScore()).isEqualTo(80);
             });
         }
 

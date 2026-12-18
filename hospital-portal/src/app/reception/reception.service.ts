@@ -198,6 +198,29 @@ export interface WaitlistEntryResponse {
   createdBy: string | null;
 }
 
+/** A birth here whose babies have no patient record yet. */
+export interface PendingNewbornRegistration {
+  deliveryRecordId: string;
+  motherPatientId: string;
+  motherName: string;
+  birthDateTime: string;
+  babiesToRegister: number;
+}
+
+/** The contact the family gives for the babies, typed at the desk. */
+export interface NewbornContact {
+  contactName: string;
+  contactPhone: string;
+  contactRelationship: string;
+}
+
+export interface RegisteredNewborn {
+  patientId: string;
+  displayName: string;
+  mrn?: string | null;
+  birthOrder: number;
+}
+
 // ── P3 #22: Patient recall types ────────────────────────────────────────────
 
 export type RecallStatus = 'PENDING' | 'NOTIFIED' | 'SCHEDULED' | 'CLOSED' | 'CANCELLED';
@@ -414,6 +437,22 @@ export class ReceptionService {
   closeWaitlistEntry(id: string, reason: string): Observable<void> {
     // In the body only: free text in a query string lands in proxy and access logs.
     return this.http.post<void>(`${this.base}/waitlist/${id}/close`, { reason });
+  }
+
+  /** The births of this hospital whose babies wait to be registered as patients. */
+  getPendingNewborns(): Observable<PendingNewbornRegistration[]> {
+    return this.http.get<PendingNewbornRegistration[]>(`${this.base}/newborn-registrations`);
+  }
+
+  /** Registers the babies of a birth. Sent again, it answers with the babies already registered. */
+  registerNewborns(
+    deliveryRecordId: string,
+    contact: NewbornContact,
+  ): Observable<RegisteredNewborn[]> {
+    return this.http.post<RegisteredNewborn[]>(
+      `${this.base}/newborn-registrations/${deliveryRecordId}`,
+      contact,
+    );
   }
 
   // ── P3 #22: Patient recalls ────────────────────────────────────────────────

@@ -38,6 +38,28 @@ public class PatientHospitalRegistrationRequestDTO {
     @jakarta.validation.constraints.Size(max = 500)
     private String deactivationReason;
 
+    /*
+     * Linking a patient whose record belongs to another organisation: the identity of the person at the desk,
+     * as the desk reads it from them. All of it must match the record (the first and last name, the date of
+     * birth, and at least one of the phone, the national unique id or a record number the patient holds), and the
+     * desk attests that the patient is present. Ignored for a patient of the hospital's own organisation.
+     */
+    @jakarta.validation.constraints.Size(max = 100)
+    private String firstName;
+    @jakarta.validation.constraints.Size(max = 100)
+    private String lastName;
+    private java.time.LocalDate dateOfBirth;
+    @jakarta.validation.constraints.Size(max = 40)
+    @com.example.hms.validation.PhoneNumber
+    private String phone;
+    @jakarta.validation.constraints.Size(max = 40)
+    private String nationalUniqueId;
+    /** A record number another hospital gave the patient (their card), matched against their registrations. */
+    @jakarta.validation.constraints.Size(max = 60)
+    private String recordNumber;
+    /** The desk attests that the patient is present and asked to be registered here. */
+    private Boolean patientPresentAttested;
+
     private String currentRoom;
     private String currentBed;
     private String attendingPhysicianName;

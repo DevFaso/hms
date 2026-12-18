@@ -5,6 +5,10 @@
     "A site not listed fails the build; call refuseFields()/focusFirstInvalid(), then delete its pin."
   ],
   "pinned": {
+    "src/app/reception/newborns-panel/newborns-panel.component.ts::toast-only-refusal::submit::RECEPTION.NEWBORNS_NONE_REGISTERED": {
+      "count": 1,
+      "why": "Not a form refusal: the server registered no baby because the delivery changed while the form was open (#1703 review); there is no field to mark, the list is reread"
+    },
     "src/app/lab/lab.ts::toast-only-refusal::openLinkedOrder::LAB.LINKED_ORDER_NOT_FOUND": {
       "count": 1,
       "why": "Not a form refusal: a /lab?order= link (from the lab result drawer) names an order out of the reader's scope; there is no field to mark"
