@@ -50,10 +50,12 @@ public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, 
     // Read through the patient's blind-index entry when patients are read through their indexes
     // (PatientIndexReads.on()), by comparing the column as before otherwise.
 
-    @Query("SELECT bi FROM BillingInvoice bi WHERE LOWER(bi.patient.email) = LOWER(CAST(:email AS string))")
+    @Query("SELECT bi FROM BillingInvoice bi JOIN bi.patient p WHERE LOWER(p.email) = LOWER(CAST(:email AS string))"
+        + " AND " + PatientContactMatch.OF_OWN_ORGANISATION)
     List<BillingInvoice> plainFindByPatientEmail(@Param("email") String email);
 
-    @Query("SELECT bi FROM BillingInvoice bi WHERE bi.patient.emailBidx IN :entries")
+    @Query("SELECT bi FROM BillingInvoice bi JOIN bi.patient p WHERE p.emailBidx IN :entries"
+        + " AND " + PatientContactMatch.OF_OWN_ORGANISATION)
     List<BillingInvoice> indexedFindByPatientEmail(@Param("entries") Collection<String> entries);
 
     /** The invoices of the patients at this e-mail address, in any letter case. */
@@ -142,15 +144,17 @@ public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, 
                  AND CAST(:dob AS String) IS NULL AND CAST(:phonePattern AS String) IS NULL)
                 OR LOWER(bi.invoiceNumber) LIKE :query
                 OR""" + " " + PatientRepository.NAME_MATCH_ESCAPED + """
-                OR LOWER(p.email) LIKE :query
+                OR (""" + PatientContactMatch.OF_OWN_ORGANISATION + """
+                    AND LOWER(p.email) LIKE :query)
                 OR LOWER(enc.code) LIKE :query
                 OR EXISTS (SELECT 1 FROM PatientHospitalRegistration r
                            WHERE r.patient.id = bi.patient.id AND r.hospital.id = bi.hospital.id AND LOWER(r.mrn) LIKE :query)
                 OR CAST(p.dateOfBirth AS string) = :dob
            """
         // Plain strings: a text block strips the trailing space of "OR ".
-        + " OR " + PatientRepository.PRIMARY_PHONE_DIGITS + " LIKE :phonePattern"
-        + " OR " + PatientRepository.SECONDARY_PHONE_DIGITS + " LIKE :phonePattern)\n";
+        + " OR (" + PatientContactMatch.OF_OWN_ORGANISATION
+        + " AND (" + PatientRepository.PRIMARY_PHONE_DIGITS + " LIKE :phonePattern"
+        + " OR " + PatientRepository.SECONDARY_PHONE_DIGITS + " LIKE :phonePattern)))\n";
 
     /**
      * {@link #TERM_MATCH} read through the patients' indexes ({@code :terms}, a
@@ -165,15 +169,17 @@ public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, 
                  AND CAST(:phonePattern AS String) IS NULL)
                 OR LOWER(bi.invoiceNumber) LIKE :query
                 OR """ + PatientSearchTerms.NAME_HELD_BY_P + """
-                OR p.emailBidx IN :#{#terms.emails}
+                OR (""" + PatientContactMatch.OF_OWN_ORGANISATION + """
+                    AND p.emailBidx IN :#{#terms.emails})
                 OR LOWER(enc.code) LIKE :query
                 OR EXISTS (SELECT 1 FROM PatientHospitalRegistration r
                            WHERE r.patient.id = bi.patient.id AND r.hospital.id = bi.hospital.id
                              AND (r.mrnBidx IN :#{#terms.mrns}
                                   OR (:#{#terms.mrnColumnReadable} = true AND LOWER(r.mrn) LIKE :query)))
                 OR CAST(p.dateOfBirth AS string) = :dob
-                OR p.phonePrimarySub8Bidx IN :#{#terms.phones}
-                OR p.phoneSecondarySub8Bidx IN :#{#terms.phones})
+                OR (""" + PatientContactMatch.OF_OWN_ORGANISATION + """
+                    AND (p.phonePrimarySub8Bidx IN :#{#terms.phones}
+                         OR p.phoneSecondarySub8Bidx IN :#{#terms.phones})))
            """;
 
     String FILTERED_SELECT = """

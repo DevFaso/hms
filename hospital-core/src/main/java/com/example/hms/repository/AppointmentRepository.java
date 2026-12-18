@@ -42,11 +42,17 @@ public interface AppointmentRepository
     // (PatientIndexReads.on()), by comparing the columns as before otherwise: the queries named
     // plain…, which nothing but the default method next to each one calls (BlindIndexQueryGuardTest).
     // The hospital condition is part of each statement, and nothing is capped.
+    // A patient of another organisation than the caller's is never found by a number or an address
+    // (PatientContactMatch): its appointments are not among the answers.
 
-    @Query("SELECT a FROM Appointment a WHERE LOWER(a.patient.email) = LOWER(CAST(:email AS string))")
+    /** The patient {@code p} of the appointment is of the caller's own organisation. */
+    String OF_OWN_ORGANISATION = " AND " + PatientContactMatch.OF_OWN_ORGANISATION;
+
+    @Query("SELECT a FROM Appointment a JOIN a.patient p WHERE LOWER(p.email) = LOWER(CAST(:email AS string))"
+        + OF_OWN_ORGANISATION)
     List<Appointment> plainFindByPatientEmail(@Param("email") String email);
 
-    @Query("SELECT a FROM Appointment a WHERE a.patient.emailBidx IN :entries")
+    @Query("SELECT a FROM Appointment a JOIN a.patient p WHERE p.emailBidx IN :entries" + OF_OWN_ORGANISATION)
     List<Appointment> indexedFindByPatientEmail(@Param("entries") Collection<String> entries);
 
     /** The appointments of the patients at this e-mail address, in any letter case. */
@@ -58,10 +64,12 @@ public interface AppointmentRepository
         return plainFindByPatientEmail(email);
     }
 
-    @Query("SELECT a FROM Appointment a WHERE LOWER(a.patient.email) = LOWER(CAST(:email AS string)) AND a.hospital.id = :hospitalId")
+    @Query("SELECT a FROM Appointment a JOIN a.patient p WHERE LOWER(p.email) = LOWER(CAST(:email AS string))"
+        + " AND a.hospital.id = :hospitalId" + OF_OWN_ORGANISATION)
     List<Appointment> plainFindByPatientEmailAndHospitalId(@Param("email") String email, @Param("hospitalId") UUID hospitalId);
 
-    @Query("SELECT a FROM Appointment a WHERE a.patient.emailBidx IN :entries AND a.hospital.id = :hospitalId")
+    @Query("SELECT a FROM Appointment a JOIN a.patient p WHERE p.emailBidx IN :entries AND a.hospital.id = :hospitalId"
+        + OF_OWN_ORGANISATION)
     List<Appointment> indexedFindByPatientEmailAndHospitalId(@Param("entries") Collection<String> entries,
                                                              @Param("hospitalId") UUID hospitalId);
 
@@ -80,12 +88,13 @@ public interface AppointmentRepository
      * caller binds {@code :phonePattern} from PatientMatchKeys.
      */
     String PATIENT_PHONE_DIGITS = com.example.hms.utility.PatientMatchKeys.DIGITS_SQL_OPEN
-        + "a.patient.phoneNumberPrimary" + com.example.hms.utility.PatientMatchKeys.DIGITS_SQL_CLOSE;
+        + "p.phoneNumberPrimary" + com.example.hms.utility.PatientMatchKeys.DIGITS_SQL_CLOSE;
 
-    @Query("SELECT a FROM Appointment a WHERE " + PATIENT_PHONE_DIGITS + " LIKE :phonePattern")
+    @Query("SELECT a FROM Appointment a JOIN a.patient p WHERE " + PATIENT_PHONE_DIGITS + " LIKE :phonePattern"
+        + OF_OWN_ORGANISATION)
     List<Appointment> plainFindByPatientPhoneNumber(@Param("phonePattern") String phonePattern);
 
-    @Query("SELECT a FROM Appointment a WHERE a.patient.phonePrimarySub8Bidx IN :entries")
+    @Query("SELECT a FROM Appointment a JOIN a.patient p WHERE p.phonePrimarySub8Bidx IN :entries" + OF_OWN_ORGANISATION)
     List<Appointment> indexedFindByPatientPhoneNumber(@Param("entries") Collection<String> entries);
 
     /**
@@ -104,13 +113,13 @@ public interface AppointmentRepository
         return plainFindByPatientPhoneNumber(phonePattern);
     }
 
-    @Query("SELECT a FROM Appointment a WHERE " + PATIENT_PHONE_DIGITS + " LIKE :phonePattern"
-        + " AND a.hospital.id = :hospitalId")
+    @Query("SELECT a FROM Appointment a JOIN a.patient p WHERE " + PATIENT_PHONE_DIGITS + " LIKE :phonePattern"
+        + " AND a.hospital.id = :hospitalId" + OF_OWN_ORGANISATION)
     List<Appointment> plainFindByPatientPhoneNumberAndHospitalId(@Param("phonePattern") String phonePattern,
                                                                  @Param("hospitalId") UUID hospitalId);
 
-    @Query("SELECT a FROM Appointment a WHERE a.patient.phonePrimarySub8Bidx IN :entries"
-        + " AND a.hospital.id = :hospitalId")
+    @Query("SELECT a FROM Appointment a JOIN a.patient p WHERE p.phonePrimarySub8Bidx IN :entries"
+        + " AND a.hospital.id = :hospitalId" + OF_OWN_ORGANISATION)
     List<Appointment> indexedFindByPatientPhoneNumberAndHospitalId(@Param("entries") Collection<String> entries,
                                                                    @Param("hospitalId") UUID hospitalId);
 

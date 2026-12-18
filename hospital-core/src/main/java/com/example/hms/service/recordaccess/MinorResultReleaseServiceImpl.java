@@ -91,6 +91,13 @@ public class MinorResultReleaseServiceImpl implements MinorResultReleaseService 
     private final HospitalRepository hospitalRepository;
     private final ProxyRecordFilter proxyRecordFilter;
     private final AuditEventLogService auditEventLogService;
+    /** Whose record it is; set by the application, and by the tests that build the service by hand. */
+    private com.example.hms.service.support.PatientOrganisationBoundary organisationBoundary;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setOrganisationBoundary(com.example.hms.service.support.PatientOrganisationBoundary organisationBoundary) {
+        this.organisationBoundary = organisationBoundary;
+    }
 
     @Override
     @Transactional(readOnly = true)
@@ -258,6 +265,13 @@ public class MinorResultReleaseServiceImpl implements MinorResultReleaseService 
     private void stampVerified(PatientProxy grant, Patient patient, UUID hospitalId, UUID actorUserId) {
         if (grant.getRelationshipVerifiedAt() != null) {
             return;
+        }
+        // Confirming a parent or guardian makes the access a verified one: the act of the record's home
+        // organisation, as giving the access is (GuardianAccessService). A hospital of another organisation
+        // releases its own results to a parent the home organisation verified. Fails closed.
+        if (organisationBoundary == null || organisationBoundary
+                .foreignAmong(java.util.Set.of(patient.getId()), hospitalId).contains(patient.getId())) {
+            throw new BusinessException("proxyRelease.verifyAtHome");
         }
         grant.setRelationshipVerifiedAt(LocalDateTime.now(ZONE));
         grant.setRelationshipVerifiedByUserId(actorUserId);

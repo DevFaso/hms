@@ -61,6 +61,14 @@ public class PatientPhotoServiceImpl implements PatientPhotoService {
         this.ledger = ledger;
     }
 
+    /** Whose record it is; set by the application, and by the tests that build the service by hand. */
+    private com.example.hms.service.support.PatientOrganisationBoundary organisationBoundary;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setOrganisationBoundary(com.example.hms.service.support.PatientOrganisationBoundary organisationBoundary) {
+        this.organisationBoundary = organisationBoundary;
+    }
+
     /** For tests of the storage paths alone: no upload record, no malware check. */
     PatientPhotoServiceImpl(PatientRepository patientRepository, FileStorage storage) {
         this(patientRepository, storage, null);
@@ -78,6 +86,7 @@ public class PatientPhotoServiceImpl implements PatientPhotoService {
             // a distinct answer told a caller holding the id that the patient exists at another hospital.
             throw new ResourceNotFoundException("patient.notFound", patientId);
         }
+        requireHomeOrganisation(patientId, hospitalId);
         if (file == null || file.isEmpty()) {
             throw new com.example.hms.exception.FieldBusinessException("file", "patient.photo.required");
         }
@@ -171,6 +180,7 @@ public class PatientPhotoServiceImpl implements PatientPhotoService {
             throw new BusinessException("patient.photo.hospitalRequiredRemove");
         }
         Patient patient = loadScoped(patientId, hospitalId);
+        requireHomeOrganisation(patientId, hospitalId);
         String storedName = patient.getPhotoFilePath();
         patient.setPhotoFilePath(null);
         patient.setPhotoContentType(null);
@@ -189,6 +199,21 @@ public class PatientPhotoServiceImpl implements PatientPhotoService {
             throw new ResourceNotFoundException("patient.notFound", patientId);
         }
         return patient;
+    }
+
+    /**
+     * The photo is part of the record's identity, which belongs to its home organisation
+     * ({@code ForeignPatientWrite}): a hospital of another organisation the patient is also registered at shows
+     * it and changes nothing of it. Asked after the registration check, so a patient this hospital does not know
+     * still answers as an unknown one; the refusal is the one a change to any other identity field gets. Fails
+     * closed: a home the boundary does not confirm is not this hospital's.
+     */
+    private void requireHomeOrganisation(UUID patientId, UUID hospitalId) {
+        if (organisationBoundary == null
+            || organisationBoundary.foreignAmong(java.util.Set.of(patientId), hospitalId).contains(patientId)) {
+            throw new com.example.hms.exception.FieldBusinessException("photo",
+                com.example.hms.service.support.ForeignPatientWrite.HOME_ONLY);
+        }
     }
 
     /** The storage key of a stored photo name, or {@code null} when the name is not a plain file name. */

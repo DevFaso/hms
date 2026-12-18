@@ -102,6 +102,8 @@ class GuardianAccessServiceTest {
     @Mock private PhoneVerificationService phoneVerificationService;
     @Mock private RecordSharingOptOutService optOutService;
     @Mock private AuditEventLogService auditEventLogService;
+    /** Whose record it is: the acting hospital's own organisation's, unless a test says otherwise. */
+    @Mock private com.example.hms.service.support.PatientOrganisationBoundary organisationBoundary;
 
     private GuardianAccessService service;
     private Clock clock;
@@ -145,10 +147,12 @@ class GuardianAccessServiceTest {
     /** A service with a fresh refusal count for each desk user. */
     private GuardianAccessService newService() {
         MinorPortalRightsGuard rights = new MinorPortalRightsGuard(auditEventLogService, clock);
-        return new GuardianAccessService(patientRepository, registrationRepository, patientProxyRepository,
-            optOutRepository, assignmentRepository, hospitalRepository, accountLookup, phoneVerificationService,
-            new DeskAccountLookupThrottle(clock, auditEventLogService), optOutService, rights, auditEventLogService,
-            clock);
+        GuardianAccessService built = new GuardianAccessService(patientRepository, registrationRepository,
+            patientProxyRepository, optOutRepository, assignmentRepository, hospitalRepository, accountLookup,
+            phoneVerificationService, new DeskAccountLookupThrottle(clock, auditEventLogService), optOutService,
+            rights, auditEventLogService, clock);
+        built.setOrganisationBoundary(organisationBoundary);
+        return built;
     }
 
     @AfterEach
@@ -372,6 +376,55 @@ class GuardianAccessServiceTest {
         assertThatThrownBy(() -> service.grant(childId, request, deskUserId, false))
             .isInstanceOf(ResourceNotFoundException.class);
         verify(patientRepository, never()).findByIdUnscoped(childId);
+    }
+
+    @Test
+    @DisplayName("a hospital of another organisation, where the minor is also registered, gives no access: answered "
+        + "as an unknown patient before any account is looked up; it reads the overview and may withdraw an access")
+    void anotherOrganisationsDeskGivesNoAccess() {
+        UUID childId = child.getId();
+        when(organisationBoundary.foreignAmong(Set.of(childId), hospitalId)).thenReturn(Set.of(childId));
+        PatientProxy verified = PatientProxy.builder().grantorPatient(child).proxyUser(mother)
+            .status(ProxyStatus.ACTIVE).relationship(com.example.hms.enums.ProxyRelationship.PARENT)
+            .relationshipVerifiedAt(LocalDateTime.now(clock)).build();
+        verified.setId(UUID.randomUUID());
+        when(patientProxyRepository.findById(verified.getId())).thenReturn(Optional.of(verified));
+        GuardianHolderCodeRequestDTO code = new GuardianHolderCodeRequestDTO("awa.mere", GuardianRelationship.MOTHER);
+        GuardianAccessGrantRequestDTO request = grantRequest(GuardianRelationship.MOTHER);
+
+        assertThatThrownBy(() -> service.sendHolderCode(childId, code, deskUserId, true))
+            .isInstanceOf(ResourceNotFoundException.class);
+        Throwable refused = org.assertj.core.api.Assertions.catchThrowable(
+            () -> service.grant(childId, request, deskUserId, true));
+        // Exactly the answer for a patient this hospital does not know.
+        when(registrationRepository.existsByPatientIdAndHospitalId(childId, hospitalId)).thenReturn(false);
+        Throwable unknown = org.assertj.core.api.Assertions.catchThrowable(
+            () -> service.grant(childId, request, deskUserId, true));
+        when(registrationRepository.existsByPatientIdAndHospitalId(childId, hospitalId)).thenReturn(true);
+        assertThat(refused).isInstanceOf(ResourceNotFoundException.class).hasMessage(unknown.getMessage());
+        assertThat(refused.getClass()).isEqualTo(unknown.getClass());
+        // And nothing was looked up, sent or written.
+        verify(accountLookup, never()).find(any(), any());
+        verify(phoneVerificationService, never()).requestVerification(any(), any(), any(), any(), any());
+        verify(phoneVerificationService, never()).consumeBoundChallenge(any(), any(), any(), any(), any(), any());
+        verify(patientProxyRepository, never()).save(any());
+
+        assertThat(service.overview(childId).homeOrganisation()).isFalse();
+        service.revoke(childId, verified.getId(), "Décision du juge des enfants", deskUserId, true);
+        assertThat(verified.getStatus()).isEqualTo(ProxyStatus.REVOKED);
+    }
+
+    @Test
+    @DisplayName("the home organisation's overview says so; with no boundary to confirm it, nothing is given")
+    void onlyAConfirmedHomeGivesAccess() {
+        UUID childId = child.getId();
+        assertThat(service.overview(childId).homeOrganisation()).isTrue();
+
+        service.setOrganisationBoundary(null);
+        GuardianAccessGrantRequestDTO request = grantRequest(GuardianRelationship.MOTHER);
+        assertThatThrownBy(() -> service.grant(childId, request, deskUserId, true))
+            .isInstanceOf(ResourceNotFoundException.class);
+        assertThat(service.overview(childId).homeOrganisation()).isFalse();
     }
 
     @Test

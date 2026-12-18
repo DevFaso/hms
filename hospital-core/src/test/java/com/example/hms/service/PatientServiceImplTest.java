@@ -540,6 +540,40 @@ class PatientServiceImplTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("a lookup by e-mail or phone never answers another organisation's record, "
+        + "registered here or not; by record number it still does")
+    void lookupByContactLeavesOutAnotherOrganisationsRecord() {
+        Patient linked = new Patient();
+        linked.setId(UUID.randomUUID());
+        linked.setPhoneNumberPrimary("+22670001002");
+        PatientResponseDTO own = PatientResponseDTO.builder().id(patientId).build();
+        PatientResponseDTO foreign = PatientResponseDTO.builder().id(linked.getId()).build();
+        var boundary = mock(com.example.hms.service.support.PatientOrganisationBoundary.class);
+        when(boundary.foreignAmong(any(), any())).thenReturn(java.util.Set.of(linked.getId()));
+        patientService.setOrganisationBoundary(boundary);
+        when(registrationRepository.existsByPatientIdAndHospitalId(linked.getId(), hospitalId)).thenReturn(true);
+        when(registrationRepository.existsByPatientIdAndHospitalId(patientId, hospitalId)).thenReturn(true);
+        when(patientRepository.findAllByEmailIgnoreCase("family@example.com")).thenReturn(List.of(linked, patient));
+        when(patientRepository.findAllByPhoneSubscriber(any(), any())).thenReturn(List.of(linked));
+        when(patientRepository.findByMrn("MRN-B7")).thenReturn(List.of(linked));
+        when(patientMapper.toPatientDTOs(List.of(patient), hospitalId)).thenReturn(List.of(own));
+        when(patientMapper.toPatientDTOs(List.of(), hospitalId)).thenReturn(List.of());
+        when(patientMapper.toPatientDTOs(List.of(linked), hospitalId)).thenReturn(List.of(foreign));
+        when(patientVitalSignService.getLatestSnapshot(any(), any())).thenReturn(Optional.empty());
+
+        assertThat(patientService.lookupPatients(null, "family@example.com", null, null, null, hospitalId, Locale.ENGLISH))
+            .extracting(PatientResponseDTO::getId).containsExactly(patientId);
+        assertThat(patientService.lookupPatients("family@example.com", null, null, null, null, hospitalId, Locale.ENGLISH))
+            .extracting(PatientResponseDTO::getId).containsExactly(patientId);
+        assertThat(patientService.lookupPatients(null, null, "+22670001002", null, null, hospitalId, Locale.ENGLISH))
+            .isEmpty();
+        assertThat(patientService.lookupPatients("70 00 10 02", null, null, null, null, hospitalId, Locale.ENGLISH))
+            .isEmpty();
+        assertThat(patientService.lookupPatients(null, null, null, null, "MRN-B7", hospitalId, Locale.ENGLISH))
+            .extracting(PatientResponseDTO::getId).containsExactly(linked.getId());
+    }
+
+    @Test
     void lookupPatientsWithoutHospitalScopeIsRefusedForStaff() {
         when(patientRepository.findByMrn("MRN-A1")).thenReturn(List.of(patient));
         when(roleValidator.requireActiveHospitalId())

@@ -1330,15 +1330,19 @@ public class PatientServiceImpl implements PatientService {
         final String normMrn = mrn != null ? mrn.trim() : null;
 
         List<Patient> results;
+        // Found by a phone number or an e-mail address: kept for the caller's own organisation only, below.
+        boolean byContact = false;
         if (normEmail != null && !normEmail.isBlank()) {
             // Exact match only: candidates are searched across hospitals (then filtered to the caller's), so a
             // substring email match would let any staff role enumerate other
             // hospitals' patients two characters at a time.
             results = patientRepository.findAllByEmailIgnoreCase(normEmail);
+            byContact = true;
         } else if (normUsername != null && !normUsername.isBlank()) {
             results = patientRepository.findByUserUsername(normUsername).map(List::of).orElse(List.of());
         } else if (normPhone != null && !normPhone.isBlank()) {
             results = findByPhone(normPhone, callingCodeAt(hospitalId));
+            byContact = true;
         } else if (normMrn != null && !normMrn.isBlank()) {
             results = patientRepository.findByMrn(normMrn);
         } else if (normIdentifier != null && PatientMatchKeys.birthDate(normIdentifier) != null) {
@@ -1356,6 +1360,7 @@ public class PatientServiceImpl implements PatientService {
                 ? findByPhone(normIdentifier, callingCodeAt(hospitalId)) : List.of();
             if (!phoneHits.isEmpty()) {
                 results = phoneHits;
+                byContact = true;
             } else {
                 // Exact email match — see the email branch above for why no substring.
                 // Every holder, as the email branch: relatives share an address, and the
@@ -1364,6 +1369,7 @@ public class PatientServiceImpl implements PatientService {
                 List<Patient> emailHits = patientRepository.findAllByEmailIgnoreCase(normIdentifier);
                 if (!emailHits.isEmpty()) {
                     results = emailHits;
+                    byContact = true;
                 } else {
                     results = patientRepository.findByUserUsername(normIdentifier).map(List::of).orElse(List.of());
                 }
@@ -1392,7 +1398,27 @@ public class PatientServiceImpl implements PatientService {
             // mapper falls back to any hospital's MRN when given no scope) and the D504
             // sharing opt-out is applied — never the unscoped view of a scoped read.
             .toList();
+        if (byContact) {
+            scopedResults = ofTheCallersOrganisation(scopedResults, scopeHospitalId);
+        }
         return buildPatientDtos(scopedResults, scopeHospitalId);
+    }
+
+    /**
+     * The records of the organisation of {@code hospitalId} among {@code found}: what a lookup by phone number or
+     * e-mail address answers. A hospital of another organisation reads those masked, so a record found by one of
+     * them would confirm a value its caller is not shown ({@code PatientContactMatch}, the same rule for every
+     * search). Fails closed: a record the boundary does not confirm is left out.
+     */
+    private List<Patient> ofTheCallersOrganisation(List<Patient> found, UUID hospitalId) {
+        if (found.isEmpty()) {
+            return found;
+        }
+        if (organisationBoundary == null) {
+            return List.of();
+        }
+        Set<UUID> foreign = organisationBoundary.foreignAmong(found.stream().map(Patient::getId).toList(), hospitalId);
+        return found.stream().filter(patient -> !foreign.contains(patient.getId())).toList();
     }
 
     @Override
