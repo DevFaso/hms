@@ -105,7 +105,7 @@ function isScope(tag) {
 }
 
 /** The index of each token's parent element (-1 at the top). */
-function parents(tokens) {
+export function parents(tokens) {
   const parent = new Array(tokens.length).fill(-1);
   const stack = [];
   tokens.forEach((t, i) => {
@@ -120,7 +120,7 @@ function parents(tokens) {
   return parent;
 }
 
-function scopeOf(tokens, parent, index) {
+export function scopeOf(tokens, parent, index) {
   for (let k = parent[index]; k >= 0; k = parent[k]) {
     if (isScope(tokens[k])) return k;
   }
@@ -158,7 +158,7 @@ function starredControls(html, tokens, byId) {
   return out;
 }
 
-function handlerName(binding) {
+export function handlerName(binding) {
   return /^\s*(?:this\.)?([A-Za-z_$][\w$]*)\s*\(/.exec(binding ?? '')?.[1] ?? null;
 }
 

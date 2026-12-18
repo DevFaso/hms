@@ -40,6 +40,7 @@ import { DESK_PAYMENT_METHODS, deskMethodNeedsReference } from '../desk-payment-
 
 import { joinReasons } from '../../shared/required-fields';
 import { FieldRefusal, refuseFields } from '../../shared/forms/invalid-fields';
+import { withUnreadableNumbers } from '../../shared/forms/number-entry';
 import { CFA_WHOLE_AMOUNT_KEY } from '../../shared/cfa-amount';
 import {
   MOBILE_MONEY_OPERATORS,
@@ -214,7 +215,15 @@ export class CheckinDialogComponent implements OnInit {
   submit(): void {
     // QA D1306 (round 28) / D1320 (round 29): the refused fields are marked,
     // not only a toast, and all of them on one press.
-    const refusals = this.refusals();
+    // An unreadable copay ("1500,5" in a Firefox or Safari field) reads as
+    // empty, and a blank copay is fine: the patient was checked in with no
+    // copay, without a word. It is refused as such.
+    const refusals = withUnreadableNumbers(
+      this.host.nativeElement,
+      REFUSABLE_IDS,
+      this.refusals(),
+      this.translate.instant('COMMON.NUMBER_INVALID'),
+    );
     refuseFields(this.host.nativeElement, refusals, REFUSABLE_IDS);
     const appointmentId = this.queueItem?.appointmentId;
     if (!appointmentId || refusals.length > 0) {

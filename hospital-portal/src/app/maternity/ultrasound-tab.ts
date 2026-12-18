@@ -16,6 +16,7 @@ import {
 } from '@angular/core';
 import { CANCEL_REASON_REQUIRED_KEY, isOrderCancellable } from '../shared/order-lifecycle';
 import { blankFields, refuseFields } from '../shared/forms/invalid-fields';
+import { unreadableNumberRefusals } from '../shared/forms/number-entry';
 import { hasClinicalContent, isRecorded } from '../shared/forms/clinical-content';
 import { focusWhenRendered } from '../shared/a11y/focus-when-rendered';
 import { CommonModule } from '@angular/common';
@@ -57,6 +58,20 @@ export type UltrasoundReportForm = Omit<UltrasoundReportRequest, 'findingCategor
 
 /** The fields the report form may refuse. */
 const REPORT_FIELD_IDS = ['rep-date', 'rep-category', 'rep-summary', 'rep-fetuses', 'rep-anomaly'];
+/** The report's number fields, in the dialog's order. */
+const REPORT_NUMBER_IDS = [
+  'rep-fhr',
+  'rep-ga-w',
+  'rep-ga-d',
+  'rep-fetuses',
+  'rep-efw',
+  'rep-bpd',
+  'rep-hc',
+  'rep-ac',
+  'rep-fl',
+  'rep-nt',
+  'rep-crl',
+];
 /** QA D1525 review: 0 is "no fetus seen" (a finding); the server refuses outside 0..8. */
 export const MAX_FETUSES = 8;
 /** QA D1447: the order form's fields checked before sending. */
@@ -930,6 +945,19 @@ export class UltrasoundTabComponent implements OnInit {
     const order = this.reportTargetOrder();
     if (!order) return;
     const form = this.reportForm;
+    // A number the browser cannot read ("12,5" in a Firefox or Safari field)
+    // reads as empty: it is refused as such, before anything else, and
+    // nothing is sent.
+    const unreadable = unreadableNumberRefusals(
+      this.host.nativeElement,
+      REPORT_NUMBER_IDS,
+      this.translate.instant('COMMON.NUMBER_INVALID'),
+    );
+    if (unreadable.length > 0) {
+      refuseFields(this.host.nativeElement, unreadable, REPORT_NUMBER_IDS);
+      this.toast.error(unreadable[0].message);
+      return;
+    }
     // QA D1525 review: the same checks in the server's order, each refused on
     // the same field with the same message for the same input: the request's
     // own constraints (fetus count 0..8, the scan date), then the empty

@@ -11,7 +11,7 @@ test.use({ storageState: { cookies: [], origins: [] }, locale: 'fr-FR' });
  * dropped from the saved vital signs without a word. The field now says so as
  * soon as it is left, in every engine (shared/forms/number-entry.ts).
  */
-test('a vital sign the browser cannot read as a number is marked when it is left', async ({
+test('a vital sign the browser cannot read as a number is marked when it is left, and Save sends nothing until it is corrected', async ({
   page,
   baseURL,
 }) => {
@@ -32,8 +32,14 @@ test('a vital sign the browser cannot read as a number is marked when it is left
     }),
   );
   let writes = 0;
+  let sent: Record<string, unknown> | null = null;
   page.on('request', (request) => {
     if (request.method() === 'POST' && request.url().includes('/vitals')) writes++;
+  });
+  await page.route('**/patients/*/vitals', (r) => {
+    if (r.request().method() !== 'POST') return r.fallback();
+    sent = r.request().postDataJSON() as Record<string, unknown>;
+    return r.fulfill({ json: {} });
   });
   await page.goto('/nurse-station');
   await page.locator('.action-record').first().click();
@@ -51,11 +57,28 @@ test('a vital sign the browser cannot read as a number is marked when it is left
   await expect(temperature).toHaveAttribute('aria-invalid', 'true');
   await expect(temperature).toHaveAttribute('aria-describedby', /vf-temp-invalid-msg/);
 
+  // A valid heart rate beside it: Save used to send the set without the
+  // temperature, without a word. It is refused, the temperature still marked.
+  await page.locator('#vf-hr').fill('80');
+  const save = page.locator('[data-testid="vitals-save"]');
+  await save.click();
+  await expect(message).toHaveText(fr.COMMON.NUMBER_INVALID);
+  await expect(temperature).toHaveAttribute('aria-invalid', 'true');
+  await expect(temperature).toBeFocused();
+  expect(writes).toBe(0);
+
+  // Corrected, the mark goes. Typed with a decimal point: WebKit's number field
+  // in Playwright's build takes no comma, even in fr-FR ("37,5" left "5").
   await temperature.click();
   await page.keyboard.press('ControlOrMeta+a');
-  await page.keyboard.type('37,5');
+  await page.keyboard.type('37.5');
   await expect(temperature).toHaveValue('37.5');
   await expect(message).toHaveCount(0);
   await expect(temperature).not.toHaveAttribute('aria-invalid', 'true');
   expect(writes).toBe(0);
+
+  // Only now does Save send, with both readings.
+  await save.click();
+  await expect.poll(() => writes).toBe(1);
+  expect(sent).toMatchObject({ temperatureCelsius: 37.5, heartRateBpm: 80 });
 });

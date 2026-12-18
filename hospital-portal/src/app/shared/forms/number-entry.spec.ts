@@ -8,6 +8,9 @@ import {
   installNumberEntryCheck,
   invalidNumberInputs,
   markUnreadableNumber,
+  injectUnreadableNumberCheck,
+  unreadableNumberRefusals,
+  withUnreadableNumbers,
 } from './number-entry';
 import { SubmitGuardDirective, isBlank } from './submit-guard.directive';
 
@@ -163,4 +166,89 @@ describe('SubmitGuardDirective: a number field holding unreadable text', () => {
     expect(weight.value).toBe('70.5');
     expect(el.querySelector('#save-invalid-msg')).toBeNull();
   }));
+});
+
+describe('withUnreadableNumbers: a save that refuses field by field (QA D1342)', () => {
+  let host: HTMLElement;
+
+  beforeEach(() => {
+    host = document.createElement('div');
+    host.innerHTML =
+      '<input id="amt" type="number"><input id="ref" type="text"><input id="other" type="number">';
+    document.body.appendChild(host);
+  });
+
+  afterEach(() => host.remove());
+
+  it("refuses an unreadable field among its own, in place of the save's reason, in their order", () => {
+    typeInto(host.querySelector<HTMLInputElement>('#amt')!, '1e');
+    // Another screen's field is not this save's to refuse.
+    typeInto(host.querySelector<HTMLInputElement>('#other')!, '1e');
+    const own = [
+      { id: 'ref', message: 'Référence requise' },
+      { id: 'amt', message: 'Saisissez un montant' },
+    ];
+    expect(withUnreadableNumbers(host, ['amt', 'ref'], own, MESSAGE)).toEqual([
+      { id: 'amt', message: MESSAGE },
+      { id: 'ref', message: 'Référence requise' },
+    ]);
+    expect(unreadableNumberRefusals(host, ['amt', 'ref'], MESSAGE)).toEqual([
+      { id: 'amt', message: MESSAGE },
+    ]);
+  });
+
+  it("keeps the save's refusals as they are when every number is readable", () => {
+    typeInto(host.querySelector<HTMLInputElement>('#amt')!, '1500');
+    const own = [{ id: 'ref', message: 'Référence requise' }];
+    expect(withUnreadableNumbers(host, ['amt', 'ref'], own, MESSAGE)).toEqual(own);
+  });
+});
+
+@Component({
+  standalone: true,
+  imports: [FormsModule],
+  template: `
+    <input id="item-qty" name="itemQty" type="number" [(ngModel)]="itemQty" />
+    <input id="lot-qty" name="lotQty" type="number" [(ngModel)]="lotQty" />
+    <button id="save-lot" type="button" (click)="saveLot()">Enregistrer le lot</button>
+  `,
+})
+class LotSaveHostComponent {
+  itemQty: number | null = null;
+  lotQty: number | null = null;
+  saved = 0;
+  private readonly refuseUnreadableNumbers = injectUnreadableNumberCheck();
+
+  saveLot(): void {
+    if (this.refuseUnreadableNumbers(['lot-qty'])) return;
+    this.saved++;
+  }
+}
+
+describe('injectUnreadableNumberCheck: a save that is no guarded submit', () => {
+  it("refuses its own unreadable field, marks and focuses it, and ignores the others'", () => {
+    TestBed.configureTestingModule({
+      imports: [LotSaveHostComponent, TranslateModule.forRoot()],
+    });
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('fr', { COMMON: { NUMBER_INVALID: MESSAGE } });
+    translate.use('fr');
+    const fixture = TestBed.createComponent(LotSaveHostComponent);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(el);
+    const lot = el.querySelector<HTMLInputElement>('#lot-qty')!;
+    typeInto(lot, '1e');
+    el.querySelector<HTMLButtonElement>('#save-lot')!.click();
+    expect(fixture.componentInstance.saved).toBe(0);
+    expect(lot.getAttribute('aria-invalid')).toBe('true');
+    expect(el.querySelector('#lot-qty-invalid-msg')?.textContent).toBe(MESSAGE);
+    expect(document.activeElement).toBe(lot);
+
+    typeInto(lot, '12');
+    typeInto(el.querySelector<HTMLInputElement>('#item-qty')!, '1e');
+    el.querySelector<HTMLButtonElement>('#save-lot')!.click();
+    expect(fixture.componentInstance.saved).toBe(1);
+    el.remove();
+  });
 });

@@ -1,4 +1,7 @@
-import { focusFirstInvalid, invalidMessageId } from './invalid-fields';
+import { ElementRef, inject } from '@angular/core';
+import { TranslateService } from '@ngx-translate/core';
+
+import { FieldRefusal, focusFirstInvalid, invalidMessageId } from './invalid-fields';
 
 /**
  * A number field holding text the browser cannot read as a number.
@@ -29,6 +32,48 @@ export function invalidNumberInputs(root: ParentNode | null | undefined): HTMLIn
 const OWN_MARK = 'data-number-entry-invalid';
 
 let nextId = 0;
+
+/**
+ * The unreadable number fields among `ids` in `root`, each refused with
+ * `message`, in the order of `ids`.
+ */
+export function unreadableNumberRefusals(
+  root: ParentNode | null | undefined,
+  ids: readonly string[],
+  message: string,
+): FieldRefusal[] {
+  if (!root) return [];
+  return ids
+    .filter((id) => holdsUnreadableNumber(root.querySelector(`#${CSS.escape(id)}`)))
+    .map((id) => ({ id, message }));
+}
+
+/**
+ * For a save that refuses field by field with its own reasons (`refuseFields`
+ * with a list of {@link FieldRefusal}) and so carries no submit guard (QA
+ * D1342): its refusals, with every unreadable number field among `ids` refused
+ * as such — in place of the reason the save gave it (an unreadable amount
+ * reads as empty, so it was refused as "required"), or added when the save
+ * read it as a field left empty and let it go. In the order of `ids`, then
+ * the refusals of fields outside them. One press names the unreadable
+ * reading beside every other reason, and nothing is sent.
+ */
+export function withUnreadableNumbers(
+  root: ParentNode | null | undefined,
+  ids: readonly string[],
+  refusals: readonly FieldRefusal[],
+  message: string,
+): FieldRefusal[] {
+  const unreadable = unreadableNumberRefusals(root, ids, message);
+  if (unreadable.length === 0) return [...refusals];
+  const bad = new Set(unreadable.map((r) => r.id));
+  const merged = [...unreadable, ...refusals.filter((r) => !bad.has(r.id))];
+  const rank = (id: string) => {
+    const at = ids.indexOf(id);
+    return at < 0 ? ids.length : at;
+  };
+  return merged.sort((a, b) => rank(a.id) - rank(b.id));
+}
 
 /**
  * Marks `el` as holding no readable number: `aria-invalid`, and the shared
@@ -114,5 +159,31 @@ export function installNumberEntryCheck(doc: Document, message: () => string): (
     doc.removeEventListener('focusout', onLeave, true);
     doc.removeEventListener('change', onLeave, true);
     doc.removeEventListener('input', onEdit, true);
+  };
+}
+
+/**
+ * For a save that is no guarded submit: called in a component's field
+ * initialiser, returns a check that marks every unreadable number field of
+ * the component (or only those among `ids`: a row's own fields), focuses the
+ * first and says whether there was one — the save then sends nothing.
+ *
+ * ```ts
+ * private readonly refuseUnreadableNumbers = injectUnreadableNumberCheck();
+ * save(): void {
+ *   if (this.refuseUnreadableNumbers()) return;
+ * ```
+ *
+ * `scripts/lib/number-entry-submit.test.mjs` fails the build for a save of a
+ * number field that neither carries the submit guard nor refuses this way.
+ */
+export function injectUnreadableNumberCheck(): (ids?: readonly string[]) => boolean {
+  const host = inject<ElementRef<HTMLElement>>(ElementRef);
+  const translate = inject(TranslateService);
+  return (ids) => {
+    const root = host.nativeElement;
+    const found = invalidNumberInputs(root);
+    const bad = ids ? found.filter((el) => ids.includes(el.id)) : found;
+    return refuseUnreadableNumbers(root, translate.instant('COMMON.NUMBER_INVALID'), bad);
   };
 }

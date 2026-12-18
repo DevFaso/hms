@@ -39,6 +39,7 @@ import { DashPipe } from '../../shared/pipes/dash.pipe';
 import { missingRequiredMessage } from '../../shared/required-fields';
 
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
+import { injectUnreadableNumberCheck } from '../../shared/forms/number-entry';
 /** QA D1425: the vaccination form's fields checked before sending. */
 const IMMUNIZATION_CHECKED_IDS = ['im-display', 'im-date', 'im-dose', 'im-total', 'im-next-due'];
 
@@ -99,6 +100,8 @@ type FamilyFilter = 'all' | 'genetic' | 'screening-needed';
 export class MedicalHistoryTabComponent implements OnInit {
   @Input({ required: true }) patientId = '';
 
+  /** Refuses a number field holding text the browser cannot read (shared/forms/number-entry.ts). */
+  private readonly refuseUnreadableNumbers = injectUnreadableNumberCheck();
   private readonly historyService = inject(MedicalHistoryService);
   private readonly auth = inject(AuthService);
   private readonly roleContext = inject(RoleContextService);
@@ -258,6 +261,9 @@ export class MedicalHistoryTabComponent implements OnInit {
 
   submitSocial(): void {
     if (!this.hospitalId()) return;
+    // A number the browser cannot read ("12,5" in a Firefox or Safari field)
+    // reads as empty: it is refused on its field, and nothing is sent.
+    if (this.refuseUnreadableNumbers()) return;
     if (!this.socialForm.patientId || !this.socialForm.recordedDate) return;
     if (!hasClinicalContent(this.socialForm, SOCIAL_CONTENT_FIELDS)) {
       // QA D1148: an empty version was stored and superseded the record.

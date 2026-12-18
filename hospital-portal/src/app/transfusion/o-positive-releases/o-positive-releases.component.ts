@@ -24,6 +24,7 @@ import { refusalReason, refusedFieldReasons } from '../../shared/refusal-reason'
 import { refuseFields } from '../../shared/forms/invalid-fields';
 import { FormControlStyleDirective } from '../../shared/forms/form-control-style.directive';
 import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive';
+import { injectUnreadableNumberCheck } from '../../shared/forms/number-entry';
 
 /**
  * Emergency O RhD positive releases (V380, owner decision 2026-11-25): the hospital's protocol, and every
@@ -50,6 +51,8 @@ import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive'
   changeDetection: ChangeDetectionStrategy.Eager,
 })
 export class OPositiveReleasesComponent implements OnInit {
+  /** Refuses a number field holding text the browser cannot read (shared/forms/number-entry.ts). */
+  private readonly refuseUnreadableNumbers = injectUnreadableNumberCheck();
   private readonly transfusion = inject(TransfusionService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
@@ -144,6 +147,9 @@ export class OPositiveReleasesComponent implements OnInit {
 
   saveProtocol(): void {
     if (this.savingProtocol()) return;
+    // A number the browser cannot read ("12,5" in a Firefox or Safari field)
+    // reads as empty: it is refused on its field, and nothing is sent.
+    if (this.refuseUnreadableNumbers()) return;
     this.savingProtocol.set(true);
     this.transfusion
       .setPositiveProtocol({

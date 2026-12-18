@@ -1,0 +1,213 @@
+/**
+ * A number field whose text the browser cannot read (`validity.badInput`:
+ * "37,5" in a Firefox or Safari field, "1e" in Chrome) reports an empty
+ * value, exactly like a field left empty. A save that reads `value` (or the
+ * model an `(input)` handler filled from it) then sends the reading as
+ * missing, without a word: the nurse-station vitals Save dropped an
+ * unreadable temperature beside a valid heart rate (shared/forms/number-entry.ts).
+ *
+ * Rule, over every template: every action that SENDS a number field is
+ * refused while the field holds unreadable text. An action sends the field
+ * when it is a write action (below) of the smallest element around the field
+ * that holds one: the row of an inline line editor sends its own quantity,
+ * the dialog sends its fields. It is checked when
+ *
+ * - it carries `appSubmitGuard` and sits in the same form, dialog or
+ *   `[data-submit-scope]` as the field (the guard refuses every unreadable
+ *   number field of its root, even when its reason is falsy:
+ *   shared/forms/submit-guard.directive.ts), or
+ * - its handler (or a method the handler calls) refuses unreadable numbers
+ *   itself (`withUnreadableNumbers`, `unreadableNumberRefusals`,
+ *   `refuseUnreadableNumbers` — the check `injectUnreadableNumberCheck`
+ *   gives a component is called by that name —, `invalidNumberInputs`,
+ *   `holdsUnreadableNumber` in shared/forms/number-entry.ts). A handler
+ *   that refuses field by field with its own reasons may not carry a guard
+ *   (QA D1342, round29-front-office.test.mjs), and a guarded save must be
+ *   driven empty by a spec (the form-behaviour gate): most saves refuse in
+ *   the handler.
+ *
+ * A write action is a submit of a form (its `(ngSubmit)`), or a button whose
+ * handler (or a method it calls) subscribes, awaits a request, or emits a
+ * value to its host. A field outside every form, dialog and scope is read by
+ * no guard (the guard's root is its form, dialog or scope): it sits in a
+ * `data-submit-scope` with the action that sends it, or the action refuses
+ * by itself.
+ */
+import { tags } from './html-tags.mjs';
+import { closeIndexOf } from './dialog-scan.mjs';
+import { memberBody } from './disabled-control-scan.mjs';
+import { handlerName, parents, scopeOf } from './required-field-scan.mjs';
+
+const unquote = (v) => (v ?? '').replace(/^["']|["']$/g, '').trim();
+
+/** A handler that refuses an unreadable number field by itself. */
+export const SELF_CHECK =
+  /\b(?:refuseUnreadableNumbers|invalidNumberInputs|holdsUnreadableNumber|unreadableNumberRefusals|withUnreadableNumbers)\(/;
+
+/** A handler body that sends something: a request, or a value to its host. */
+const SENDS = /\.subscribe\(|\bfirstValueFrom\(|\blastValueFrom\(|\.emit\(\s*[^)\s]/;
+
+/**
+ * Handlers that never send the field beside them, whatever they write: a
+ * reset to the default, a toggle, a print, a removal, a reload.
+ */
+const NOT_SENDING =
+  /^(?:reset|toggle|print|clear|edit|open|remove|delete|cancel|refresh|reload|load|download|export|dismiss|undo|discard)/;
+
+/** The bodies a handler runs: its own, and those of the component methods it calls. */
+function bodies(componentTs, name) {
+  // memberBody reads `name(…) {`; an `async name(…)` is the same member.
+  const ts = componentTs.replace(
+    /^( {2}(?:(?:public|private|protected|override)\s+)*)async\s+/gm,
+    '$1',
+  );
+  const own = memberBody(ts, name);
+  const out = [own];
+  for (const m of own.matchAll(/\bthis\.([A-Za-z_$][\w$]*)\s*\(/g)) {
+    if (m[1] !== name) out.push(memberBody(ts, m[1]));
+  }
+  return out;
+}
+
+function guarded(tag) {
+  return tag.attrs.has('[appSubmitGuard]') || tag.attrs.has('appSubmitGuard');
+}
+
+function isNumberInput(tag) {
+  return tag.type === 'open' && tag.name === 'input' && unquote(tag.attrs.get('type')) === 'number';
+}
+
+/** The innermost `<form>` around token `i` (-1 when none). */
+function formOf(tokens, parent, i) {
+  for (let k = parent[i]; k >= 0; k = parent[k]) if (tokens[k].name === 'form') return k;
+  return -1;
+}
+
+/** Whether `inner` is token `outer` itself or lies inside it. */
+function within(tokens, outer, inner) {
+  return inner >= outer && inner <= closeIndexOf(tokens, outer);
+}
+
+/**
+ * The write actions of a template: `{ index, handlers, host, secondary }` for
+ * each button (or submit input) that sends something, and each shared
+ * component (`<app-confirm-dialog (confirmed)="…">`) whose output handler
+ * does — its own button sends the fields projected into it.
+ */
+function writeActions(tokens, parent, componentTs) {
+  const out = [];
+  const sends = (handlers) =>
+    handlers.some((h) => !NOT_SENDING.test(h) && bodies(componentTs, h).some((b) => SENDS.test(b)));
+  tokens.forEach((t, i) => {
+    if (t.type !== 'open') return;
+    if (t.name.includes('-')) {
+      const handlers = [...t.attrs.entries()]
+        .filter(([name]) => /^\([\w.]+\)$/.test(name))
+        .map(([, value]) => handlerName(unquote(value)))
+        .filter(Boolean);
+      if (sends(handlers)) out.push({ index: i, handlers, host: t.name, secondary: false });
+      return;
+    }
+    const isButton = t.name === 'button';
+    const isSubmitInput = t.name === 'input' && unquote(t.attrs.get('type')) === 'submit';
+    if (!isButton && !isSubmitInput) return;
+    const form = formOf(tokens, parent, i);
+    const type = unquote(t.attrs.get('type')) || (isButton ? 'submit' : '');
+    const click = handlerName(unquote(t.attrs.get('(click)')));
+    const submits = form >= 0 && type === 'submit';
+    const ngSubmit = submits
+      ? handlerName(
+          unquote(tokens[form].attrs.get('(ngSubmit)') ?? tokens[form].attrs.get('(submit)')),
+        )
+      : null;
+    const handlers = [click, ngSubmit].filter(Boolean);
+    if (!submits && !sends(handlers)) return;
+    // A non-submit button of a form that has a submit of its own (and no
+    // `data-submit-scope` of its own inside the form): its guard reads only
+    // the fields it lists (submit-guard.directive.ts isSecondaryAction).
+    const secondary =
+      !submits &&
+      form >= 0 &&
+      scopeOf(tokens, parent, i) === form &&
+      tokens
+        .slice(form, closeIndexOf(tokens, form))
+        .some(
+          (b) =>
+            b.type === 'open' &&
+            b.name === 'button' &&
+            (unquote(b.attrs.get('type')) || 'submit') === 'submit',
+        );
+    out.push({ index: i, handlers, host: null, secondary });
+  });
+  return out;
+}
+
+/** The smallest element around token `i` (itself included when `self`) holding one of `targets`. */
+function smallestAround(tokens, parent, i, targets, self) {
+  for (let k = self ? i : parent[i]; k >= 0; k = parent[k]) {
+    const hit = targets.filter((x) => x !== i && within(tokens, k, x));
+    if (hit.length > 0) return hit;
+  }
+  return targets.filter((x) => x !== i);
+}
+
+/** The literal ids a guarded button lists in `[submitGuardFields]`. */
+function listedIds(tag) {
+  return new Set(
+    [...(tag.attrs.get('[submitGuardFields]') ?? '').matchAll(/'([^']+)'/g)].map((m) => m[1]),
+  );
+}
+
+/**
+ * The number fields of a template that an action sends without refusing
+ * unreadable text.
+ *
+ * A field and an action go together when the action is in the smallest
+ * element around the field that holds an action, and the field is in the
+ * smallest element around the action that holds a number field: the Save of
+ * a lot row sends that row's quantity, not the item's own quantity higher up
+ * in the same form.
+ *
+ * @param {string} html the template
+ * @param {string} [componentTs] the component's source (handlers are read there)
+ * @param {Set<string>} [guardedHosts] shared components (by selector) whose
+ *   confirm button carries the submit guard over the fields projected into them
+ * @returns {{ line: number, id: string, actionLine: number }[]}
+ */
+export function uncheckedNumberFindings(html, componentTs = '', guardedHosts = new Set()) {
+  const tokens = tags(html);
+  const parent = parents(tokens);
+  const writes = writeActions(tokens, parent, componentTs);
+  if (writes.length === 0) return [];
+  const byIndex = new Map(writes.map((w) => [w.index, w]));
+  const numbers = [];
+  tokens.forEach((t, i) => {
+    if (isNumberInput(t)) numbers.push(i);
+  });
+  const out = [];
+  for (const i of numbers) {
+    const t = tokens[i];
+    const id = unquote(t.attrs.get('id'));
+    const scope = scopeOf(tokens, parent, i);
+    for (const a of smallestAround(tokens, parent, i, [...byIndex.keys()], false)) {
+      const w = byIndex.get(a);
+      // A shared component's projected fields are sent by its own button.
+      if (w.host && !within(tokens, a, i)) {
+        // A component beside the field (a picker): not the field's action.
+        continue;
+      }
+      if (!smallestAround(tokens, parent, a, numbers, !!w.host).includes(i)) continue;
+      const action = tokens[a];
+      if (w.host && guardedHosts.has(w.host)) continue;
+      const reads =
+        guarded(action) &&
+        scope >= 0 &&
+        scopeOf(tokens, parent, a) === scope &&
+        (!w.secondary || action.attrs.has('submitGuardRequired') || listedIds(action).has(id));
+      if (reads) continue;
+      if (w.handlers.some((h) => bodies(componentTs, h).some((b) => SELF_CHECK.test(b)))) continue;
+      out.push({ line: t.line, id, actionLine: action.line, handler: w.handlers.join('/') });
+    }
+  }
+  return out;
+}

@@ -21,6 +21,7 @@ import {
 import { isNeverSeenVisit } from '../core/encounter-start';
 import { VITAL_SIGN_LIMITS, VitalSignField } from '../shared/vital-sign-limits';
 import { refuseFields } from '../shared/forms/invalid-fields';
+import { withUnreadableNumbers } from '../shared/forms/number-entry';
 import { joinReasons } from '../shared/required-fields';
 
 /** The vitals dialog's input of each bounded reading (nurse-station.html). */
@@ -36,6 +37,9 @@ const VITAL_FIELD_IDS: Record<VitalSignField, string> = {
   heightCm: 'vf-height',
   headCircumferenceCm: 'vf-head-circumference',
 };
+
+/** Every number field of the vitals dialog, in its order (the pain score is not a bounded reading). */
+const VITAL_DIALOG_NUMBER_IDS: readonly string[] = [...Object.values(VITAL_FIELD_IDS), 'vf-pain'];
 
 /** One refused reading: its input and its own reason (already translated). */
 export interface VitalRefusal {
@@ -1322,7 +1326,20 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     // It is not a reading, so it alone does not make the set "not empty".
     const { onOxygen, ...readings } = this.vitalsForm();
     const form: NurseVitalCaptureRequest = { ...readings, onOxygen: onOxygen === true };
-    if (!this.vitalsHasReading()) {
+    // A reading the browser cannot read as a number ("37,5" in a Firefox or
+    // Safari field) reports an empty value: it was dropped from the saved set
+    // beside a valid one, without a word. It is refused, with the implausible
+    // readings, on the same press (the save refuses each field with its own
+    // reason, so it carries no submit guard: QA D1342).
+    const refusals = withUnreadableNumbers(
+      this.host.nativeElement,
+      VITAL_DIALOG_NUMBER_IDS,
+      this.implausibleVitals(form),
+      this.translate.instant('COMMON.NUMBER_INVALID'),
+    );
+    // With no reading there is no implausible one: only an unreadable field
+    // makes the dialog other than empty.
+    if (!this.vitalsHasReading() && refusals.length === 0) {
       // QA D1330 (D1256 class, round 29): refused inline, Température marked,
       // as triage does (the submit guard stops the click first; this is the
       // same refusal for a caller that reaches the method another way).
@@ -1336,10 +1353,9 @@ export class NurseStationComponent implements OnInit, OnDestroy, AfterViewChecke
     // QA D1306 class (round 28, found by #1027): an implausible reading was
     // refused by a toast naming the first one only, and no field was marked.
     // Every implausible reading is marked at once, each with its own bounds.
-    const refusals = this.implausibleVitals(form);
     if (refusals.length > 0) {
-      refuseFields(this.host.nativeElement, refusals, Object.values(VITAL_FIELD_IDS));
-      this.toast.error(joinReasons(refusals.map((r) => r.message)) ?? '');
+      refuseFields(this.host.nativeElement, refusals, VITAL_DIALOG_NUMBER_IDS);
+      this.toast.error(joinReasons([...new Set(refusals.map((r) => r.message))]) ?? '');
       return;
     }
     this.markVitalRefusals([]);

@@ -1,0 +1,173 @@
+// A number field whose text the browser cannot read (`validity.badInput`)
+// reports an empty value: a save that does not refuse it sends the reading
+// as missing, without a word (the nurse-station vitals Save dropped an
+// unreadable temperature beside a valid heart rate). Rule and its terms:
+// lib/number-entry-submit-scan.mjs. Every action that sends a number field
+// carries the submit guard in the field's form, dialog or scope, or refuses
+// unreadable numbers itself (shared/forms/number-entry.ts).
+//
+// Allowlist: the screens below are being changed by other open pull requests;
+// each entry is fixed in the follow-up once they merge, never left silently.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { templatesIn } from './inline-templates.mjs';
+import { tags } from './html-tags.mjs';
+import { uncheckedNumberFindings } from './number-entry-submit-scan.mjs';
+
+const appDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'src', 'app');
+const rel = (file) => relative(appDir, file).split('\\').join('/');
+
+/** `file handler` pairs owned by open pull requests (the PR-1714 review, F1). */
+const ALLOWED = new Set([
+  'pharmacy/billing-deferrals.html saveRefundThreshold',
+  'pharmacy/inventory-dashboard.html savePackSize',
+  'pharmacy/inventory-dashboard.html savePrice',
+  'maternity/labor-tab.html submitEntry',
+]);
+
+function componentSource(file) {
+  if (file.endsWith('.ts')) return readFileSync(file, 'utf8');
+  const ts = file.replace(/\.html$/, '.ts');
+  return existsSync(ts) ? readFileSync(ts, 'utf8') : '';
+}
+
+/**
+ * Shared components (by selector) that project their host's fields
+ * (`<ng-content>`) and whose own buttons carry the submit guard: the guard's
+ * root (their dialog) holds the projected fields.
+ */
+function guardedHosts(templates) {
+  const out = new Set();
+  for (const { file, text } of templates) {
+    if (!text.includes('<ng-content')) continue;
+    const buttons = tags(text).filter((t) => t.type === 'open' && t.name === 'button');
+    if (!buttons.some((b) => b.attrs.has('appSubmitGuard') || b.attrs.has('[appSubmitGuard]')))
+      continue;
+    const selector = /selector:\s*'([\w-]+)'/.exec(componentSource(file))?.[1];
+    if (selector) out.add(selector);
+  }
+  return out;
+}
+
+function findings() {
+  const templates = templatesIn(appDir);
+  const hosts = guardedHosts(templates);
+  const out = [];
+  for (const { file, text, lineOffset } of templates) {
+    for (const f of uncheckedNumberFindings(text, componentSource(file), hosts)) {
+      out.push({ key: `${rel(file)} ${f.handler}`, at: `${rel(file)}:${f.line + lineOffset}` });
+    }
+  }
+  return out;
+}
+
+test('every action that sends a number field refuses text the browser cannot read', () => {
+  const all = findings();
+  const found = [
+    ...new Set(all.filter((f) => !ALLOWED.has(f.key)).map((f) => `${f.at} ← ${f.key}`)),
+  ];
+  assert.deepEqual(
+    found,
+    [],
+    "add appSubmitGuard (in the field's form, dialog or data-submit-scope), or refuse with withUnreadableNumbers in the handler",
+  );
+  // An allowlist entry that no longer matches is fixed: drop it.
+  const stale = [...ALLOWED].filter((key) => !all.some((f) => f.key === key));
+  assert.deepEqual(stale, [], 'fixed: remove from ALLOWED');
+});
+
+const TS = `
+  submitVitals(): void {
+    this.api.captureVitals(this.form).subscribe();
+  }
+  save(): void {
+    const refusals = withUnreadableNumbers(this.host.nativeElement, IDS, [], 'x');
+    this.api.save().subscribe();
+  }
+  async keep(): Promise<void> {
+    await firstValueFrom(this.api.keep());
+  }
+  resetAge(): void {
+    this.api.reset().subscribe();
+  }
+`;
+
+test('self-test: an unguarded dialog save is found; a guard or a handler check clears it', () => {
+  const dialog = (button) => `
+    <div role="dialog">
+      <input id="vf-temp" type="number" />
+      <div class="actions"><button (click)="close()">x</button>${button}</div>
+    </div>`;
+  const unguarded = uncheckedNumberFindings(
+    dialog('<button (click)="submitVitals()">ok</button>'),
+    TS,
+  );
+  assert.deepEqual(
+    unguarded.map((f) => [f.id, f.handler]),
+    [['vf-temp', 'submitVitals']],
+  );
+  assert.deepEqual(
+    uncheckedNumberFindings(
+      dialog('<button appSubmitGuard (click)="submitVitals()">ok</button>'),
+      TS,
+    ),
+    [],
+  );
+  assert.deepEqual(uncheckedNumberFindings(dialog('<button (click)="save()">ok</button>'), TS), []);
+  // An async handler that awaits a request sends too.
+  assert.equal(
+    uncheckedNumberFindings(dialog('<button (click)="keep()">ok</button>'), TS).length,
+    1,
+  );
+  // A reset to the default does not send the field beside it.
+  assert.deepEqual(
+    uncheckedNumberFindings(dialog('<button (click)="resetAge()">r</button>'), TS),
+    [],
+  );
+});
+
+test('self-test: outside any form or scope a guard reads nothing; a data-submit-scope makes it count', () => {
+  const page = (scope) => `
+    <section class="card"${scope}>
+      <input id="max" type="number" />
+      <button appSubmitGuard (click)="submitVitals()">run</button>
+    </section>`;
+  assert.equal(uncheckedNumberFindings(page(''), TS).length, 1);
+  assert.deepEqual(uncheckedNumberFindings(page(' data-submit-scope'), TS), []);
+});
+
+test("self-test: a row's Save sends its own quantity, not the form's; a form's secondary action reads only what it lists", () => {
+  const form = (rowScope, rowGuard) => `
+    <form (ngSubmit)="submitVitals()">
+      <input id="qty" type="number" />
+      <div class="lot-row"${rowScope}>
+        <input id="lot-qty" type="number" />
+        <button type="button"${rowGuard} (click)="save2()">save lot</button>
+      </div>
+      <button type="submit" appSubmitGuard>save</button>
+    </form>`;
+  const ts = `${TS}\n  save2(): void {\n    this.api.lot().subscribe();\n  }\n`;
+  assert.deepEqual(
+    uncheckedNumberFindings(form('', ''), ts).map((f) => f.id),
+    ['lot-qty'],
+  );
+  // Guarded but secondary (no scope of its own): it reads only listed fields.
+  assert.deepEqual(
+    uncheckedNumberFindings(form('', ' appSubmitGuard'), ts).map((f) => f.id),
+    ['lot-qty'],
+  );
+  assert.deepEqual(uncheckedNumberFindings(form(' data-submit-scope', ' appSubmitGuard'), ts), []);
+});
+
+test('self-test: fields projected into a shared dialog are sent by its button', () => {
+  const html = `
+    <app-confirm-dialog (confirmed)="submitVitals()">
+      <input id="volume" type="number" />
+    </app-confirm-dialog>`;
+  assert.equal(uncheckedNumberFindings(html, TS).length, 1);
+  assert.deepEqual(uncheckedNumberFindings(html, TS, new Set(['app-confirm-dialog'])), []);
+});

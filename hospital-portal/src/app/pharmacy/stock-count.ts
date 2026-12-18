@@ -33,6 +33,7 @@ import {
 import { allRows } from '../shared/all-pages';
 import { refusalReason, refusedFieldReasons } from '../shared/refusal-reason';
 import { refuseFields } from '../shared/forms/invalid-fields';
+import { unreadableNumberRefusals } from '../shared/forms/number-entry';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { ReasonDialogComponent } from '../shared/reason-dialog/reason-dialog.component';
 import { FocusOnRenderDirective } from '../shared/a11y/focus-on-render.directive';
@@ -417,6 +418,20 @@ export class StockCountComponent implements OnInit {
   /** Records every typed line, one request each, in order; a refused line says why and the others go on. */
   saveSheet(): void {
     if (!this.canCount()) return;
+    // A count the browser cannot read as a number ("12,5" in a Firefox or
+    // Safari field) reads as empty: the line was skipped as not typed, and
+    // the others saved without a word. It is refused, and nothing is sent.
+    const sheetIds = this.visibleSheet().map((line) => this.fieldId(line));
+    const unreadable = unreadableNumberRefusals(
+      this.host.nativeElement,
+      sheetIds,
+      this.translate.instant('COMMON.NUMBER_INVALID'),
+    );
+    if (unreadable.length > 0) {
+      refuseFields(this.host.nativeElement, unreadable, sheetIds);
+      this.toast.error(unreadable[0].message);
+      return;
+    }
     const lines = this.unsavedLines();
     if (lines.length === 0) {
       // The first line still to count is marked: a refusal is never a message alone.

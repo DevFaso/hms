@@ -148,6 +148,7 @@
                       appFormControl
                       type="number"
                       min="0"
+                      [id]="'lot-qty-' + lot.id"
                       [(ngModel)]="lot.quantity"
                       [name]="'lotQuantity-' + lot.id"
                     />
@@ -197,6 +198,7 @@
                     appFormControl
                     type="number"
                     min="0"
+                    id="new-lot-qty"
                     [(ngModel)]="newLot.quantity"
                     name="newLotQuantity"
                   />
