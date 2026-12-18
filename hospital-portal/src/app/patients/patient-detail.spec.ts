@@ -573,6 +573,15 @@ describe('PatientDetailComponent', () => {
     expect(component.canChangeRestriction()).toBeTrue();
   });
 
+  it('on a record held by another organisation, the photo is not changed here', () => {
+    roleContextSpy.hasAnyActiveRole.and.returnValue(true);
+    fixture.detectChanges();
+    component.patient.set({ ...mockPatient, demographicsEditable: false });
+    expect(component.canEditPhoto()).toBeFalse();
+    component.patient.set({ ...mockPatient, demographicsEditable: true });
+    expect(component.canEditPhoto()).toBeTrue();
+  });
+
   it('r96: with the patient-record capability the edit opens', () => {
     roleContextSpy.hasAnyActiveRole.and.returnValue(true);
     fixture.detectChanges();

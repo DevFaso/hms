@@ -18617,6 +18617,7 @@
     "BAND_AGE_15_17": "De 15 à 17 ans : le patient peut fermer seul le partage ; pour le rouvrir, le patient et un parent ou le tuteur légal sont présents et d’accord. Un parent ou le tuteur légal est nécessaire pour donner un accès.",
     "BAND_ADULT": "Majeur : le patient gère lui-même ses accès.",
     "RESTRICTED_NOTE": "Les catégories sensibles (VIH, santé sexuelle, santé mentale…) ne sont jamais montrées automatiquement à un parent. L’accès prend fin aux 18 ans du patient.",
+    "HOME_ONLY": "Seul l’établissement d’origine du patient peut donner à un parent ou au tuteur légal l’accès à ce dossier, ou rouvrir le partage. Ici, vous pouvez voir qui détient un accès et en retirer un.",
     "LOAD_FAILED": "Les accès familiaux de ce patient n’ont pas pu être chargés.",
     "GRANTS_TITLE": "Accès familiaux",
     "NO_GRANTS": "Aucun accès familial.",

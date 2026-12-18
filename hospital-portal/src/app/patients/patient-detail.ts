@@ -807,6 +807,8 @@ export class PatientDetailComponent implements OnInit {
   /** Mirrors PatientPhotoController.WRITE_ROLES exactly (P3 #21). */
   canEditPhoto(): boolean {
     if (!this.capabilities.canWrite('patientRecordWrite')) return false;
+    // The photo belongs to the identity, which only the home organisation of the record changes.
+    if (this.patient()?.demographicsEditable === false) return false;
     return this.roleContext.hasAnyActiveRole([
       'ROLE_HOSPITAL_ADMIN',
       'ROLE_RECEPTIONIST',
