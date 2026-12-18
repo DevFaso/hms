@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateModule } from '@ngx-translate/core';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { ControlledRegisterComponent } from './controlled-register';
 import { PharmacyService } from '../services/pharmacy.service';
 import { ToastService } from '../core/toast.service';
@@ -88,7 +88,102 @@ describe('ControlledRegisterComponent (QA D967)', () => {
     expect(component.from <= component.to).toBeTrue();
   });
 
+  it('QA R105-06: the period is bounded to the year the server reads, both ends counted', () => {
+    component.from = '2026-01-01';
+    component.to = '2026-01-31';
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('#register-to')!.getAttribute('max')).toBe('2027-01-01');
+    expect(host.querySelector('#register-from')!.getAttribute('min')).toBe('2025-01-31');
+  });
+
+  it('#1709 review: a 367-day period is refused for both exports, a pharmacy change and the read; 366 days is read', () => {
+    const host = fixture.nativeElement as HTMLElement;
+    svc.exportControlledRegister.and.returnValue(of(new Blob(['x'])) as never);
+    spyOn(component as unknown as { download: () => void }, 'download');
+    const click = (testId: string): void =>
+      (host.querySelector(`[data-testid="${testId}"]`) as HTMLButtonElement).click();
+    const readAll = (): void => {
+      click('register-export-csv');
+      click('register-export-pdf');
+      component.onPharmacyChange();
+      component.load();
+      fixture.detectChanges();
+    };
+
+    // 01/01/2025 – 02/01/2026: 367 days, both ends counted. The field shows its refusal, but
+    // the day reaches the model all the same.
+    component.from = '2025-01-01';
+    component.to = '2026-01-02';
+    fixture.detectChanges();
+    svc.getControlledRegister.calls.reset();
+    readAll();
+    expect(svc.exportControlledRegister).not.toHaveBeenCalled();
+    expect(svc.getControlledRegister).not.toHaveBeenCalled();
+    expect(component.periodValid()).toBeFalse();
+    expect(host.querySelector('#register-to')!.getAttribute('aria-invalid')).toBe('true');
+    expect(component.periodReason()).toBe('DATE_FIELD.TOO_LATE');
+
+    // 01/01/2025 – 01/01/2026: 366 days, the longest the server reads.
+    component.to = '2026-01-01';
+    fixture.detectChanges();
+    readAll();
+    expect(svc.exportControlledRegister.calls.allArgs().map((a) => a[0])).toEqual(['csv', 'pdf']);
+    expect(svc.getControlledRegister).toHaveBeenCalledTimes(2);
+    expect(svc.getControlledRegister).toHaveBeenCalledWith(
+      'ph-1',
+      '2025-01-01',
+      '2026-01-01',
+      undefined,
+    );
+    expect(component.periodValid()).toBeTrue();
+  });
+
+  it("#1709 review: a pharmacy changed while the first one's read is in flight never shows the first one's register", () => {
+    const pending = new Subject<unknown>();
+    svc.getControlledRegister.and.returnValue(pending as never);
+    component.load();
+    expect(component.loading()).toBeTrue();
+
+    // A period past a year, then another pharmacy: nothing is read for it.
+    component.from = '2025-01-01';
+    component.to = '2026-01-02';
+    component.selectedPharmacyId = 'ph-2';
+    component.onPharmacyChange();
+    expect(component.loading()).toBeFalse();
+
+    // The first pharmacy's late answer is dropped.
+    pending.next({ data: register });
+    fixture.detectChanges();
+    expect(component.register()).toBeNull();
+  });
+
   /** QA R97-28: what was discarded at administration with no lot attributed is listed, never missing. */
+  it('keeps the movement unit and lot without presenting a historical waste row as a full ledger', () => {
+    const drug = register.drugs[0];
+    const entry = {
+      ...drug.entries[0],
+      movementType: 'ADMINISTRATION_WASTE',
+      unitSnapshot: 'ampoule',
+      lotNumber: 'LOT-X',
+      balanceAfter: null,
+    };
+    svc.getControlledRegister.and.returnValue(
+      of({
+        data: {
+          ...register,
+          drugs: [{ ...drug, unit: 'box', openingBalance: null, entries: [entry] }],
+        },
+      }) as never,
+    );
+    component.load();
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('tbody')?.textContent).toContain('ampoule');
+    expect(host.querySelector('tbody')?.textContent).toContain('LOT-X');
+    expect(host.querySelector('.balances')).toBeNull();
+  });
+
   it('lists a quantity discarded at administration that no lot could be attributed to', () => {
     const host = fixture.nativeElement as HTMLElement;
     expect(host.querySelector('[data-testid="register-unattributed-waste"]')).toBeNull();

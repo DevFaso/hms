@@ -385,6 +385,19 @@ public class PrescriptionController {
                 .body(safeMessage);
     }
 
+    @GetMapping("/{id}/sms-eligible")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'DOCTOR','NURSE','MIDWIFE','PHARMACIST')")
+    public ResponseEntity<Boolean> smsEligible(Authentication auth, @PathVariable UUID id) {
+        return ResponseEntity.ok(smsDispatchService.mayOffer(auth, id));
+    }
+
+    @PostMapping("/{id}/sms-sensitive")
+    @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'DOCTOR')")
+    public ResponseEntity<Void> markSmsSensitive(@PathVariable UUID id) {
+        prescriptionService.markSmsSensitive(id);
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/{id}/dispatch-sms")
     @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'DOCTOR','NURSE','MIDWIFE','PHARMACIST')")
     @Operation(summary = "Hand a prescription to a community or partner pharmacy by SMS",

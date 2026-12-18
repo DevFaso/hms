@@ -224,6 +224,27 @@
   }
 
   <!-- ══ Active episode ══ -->
+  <ng-template #incomingHandover let-episode>
+    @if (episode.transferredFromEpisodeId) {
+      <p class="saved-note" role="note" data-testid="labor-continues">
+        {{
+          'LABOR.TRANSFER.CONTINUES'
+            | translate: { hospital: episode.transferredFromHospitalName || '—' }
+        }}
+        @if (episode.incomingTransferReason) {
+          <br />
+          <strong>{{ 'LABOR.TRANSFER.REASON' | translate }}{{ 'COMMON.COLON' | translate }}</strong>
+          {{ episode.incomingTransferReason }}
+        }
+      </p>
+    }
+  </ng-template>
+  @if (activeEpisode() || latestEpisode(); as episode) {
+    <ng-container
+      [ngTemplateOutlet]="incomingHandover"
+      [ngTemplateOutletContext]="{ $implicit: episode }"
+    />
+  }
   @if (activeEpisode(); as episode) {
     <div class="view-section action-form">
       @if (activeLabourNeedsReview(episode)) {
@@ -274,14 +295,6 @@
           </button>
         }
       </div>
-      @if (episode.transferredFromEpisodeId) {
-        <p class="saved-note" role="note" data-testid="labor-continues">
-          {{
-            'LABOR.TRANSFER.CONTINUES'
-              | translate: { hospital: episode.transferredFromHospitalName || '—' }
-          }}
-        </p>
-      }
       @if (activeEpisodeForeign()) {
         <!-- QA D1631: another hospital's labour (shared patient) is read only
              here: where, since when, its status, and no record button. -->
@@ -587,7 +600,15 @@
           <tbody>
             @for (episode of episodes(); track episode.id) {
               <tr class="data-row">
-                <td>{{ episode.admittedAt | serverTime | dateTime }}</td>
+                <td>
+                  {{ episode.admittedAt | serverTime | dateTime }}
+                  @if (episode.id !== (activeEpisode() || latestEpisode())?.id) {
+                    <ng-container
+                      [ngTemplateOutlet]="incomingHandover"
+                      [ngTemplateOutletContext]="{ $implicit: episode }"
+                    />
+                  }
+                </td>
                 <td>{{ 'LABOR.STATUS_' + episode.status | translate }}</td>
                 <td>
                   {{ episode.outcome ? ('LABOR.OUTCOME_' + episode.outcome | translate) : '—' }}
@@ -1240,16 +1261,23 @@
               {{ entry.pulseBpm | measure: 'bpm' }} ·
               {{ entry.temperatureCelsius | measure: '°C' }}
             </td>
-            <td>
-              @for (alert of entry.alerts; track $index) {
+            <!-- QA R105-05: one chip per kind of alert, then each alert's own sentence as text
+                 (two crossed lines read as two identical « Progression » chips, the why in a tooltip). -->
+            <td data-testid="partograph-entry-alerts">
+              @for (chip of alertChips(entry.alerts); track chip.type) {
                 <span
-                  class="risk-badge {{
-                    alert.severity === 'URGENT' ? 'risk-high' : 'risk-moderate'
-                  }}"
-                  [title]="alert.message"
+                  class="{{ alertSeverityClass(chip.severity) }}"
+                  data-testid="partograph-alert-chip"
+                  >{{ 'LABOR.ALERT_' + chip.type | translate }}</span>{{ ' ' }}
+              }
+              @for (alert of alertsToRead(entry.alerts); track $index) {
+                <p
+                  class="saved-note alert-sentence"
+                  [attr.data-severity]="alert.severity"
+                  data-testid="partograph-alert-sentence"
                 >
-                  {{ 'LABOR.ALERT_' + alert.type | translate }}
-                </span>
+                  {{ alert.message }}
+                </p>
               }
             </td>
             <!-- QA D1068: the drugs given and the free-text note of each observation. -->

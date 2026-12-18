@@ -130,6 +130,7 @@ public class ReceptionServiceImpl implements ReceptionService {
     private final PatientOutreachNotifier outreachNotifier;
     private final MessageSource messageSource;
     private final com.example.hms.service.BillingInvoiceService billingInvoiceService;
+    private final com.example.hms.service.support.PatientOrganisationBoundary organisationBoundary;
     /** QA D788: the flow board's "completed" drop is a check-out. Lazy: EncounterService is a large graph. */
     private final org.springframework.beans.factory.ObjectProvider<EncounterService> encounterServiceProvider;
 
@@ -851,6 +852,10 @@ public class ReceptionServiceImpl implements ReceptionService {
      * phone 20, with 40 to be offered: a same-name record is offered even with
      * another date of birth (a transposed date must not hide it), and a shared
      * family number alone is not.
+     *
+     * <p>A record whose home is another organisation is proposed on its name and date of birth only: this desk
+     * reads its phone masked, so the number typed neither finds nor ranks it. The registration form's match step
+     * ({@code POST /patients/registration-match}) is where an identity is checked across organisations.</p>
      */
     @Override
     public List<DuplicateCandidateDTO> getDuplicateCandidates(String name, String dob, String phone,
@@ -900,20 +905,26 @@ public class ReceptionServiceImpl implements ReceptionService {
                     .forEach(p -> candidates.putIfAbsent(p.getId(), p));
             }
         }
+        Set<UUID> foundByPhoneOnly = new java.util.HashSet<>();
         String phoneKey = PatientMatchKeys.phoneKey(phone);
         if (PatientMatchKeys.isSubscriberKey(phoneKey)) {
             patientRepo.findAllByPhoneSubscriberAtHospital("%" + phoneKey, hospitalId,
                     PageRequest.of(0, PatientRepository.PHONE_SUBSCRIBER_CAP)).stream()
                 .filter(Patient::isActive)
-                .forEach(p -> candidates.putIfAbsent(p.getId(), p));
+                .filter(p -> candidates.putIfAbsent(p.getId(), p) == null)
+                .forEach(p -> foundByPhoneOnly.add(p.getId()));
         }
+        Set<UUID> foreign = candidates.isEmpty() ? Set.of()
+            : organisationBoundary.foreignAmong(candidates.keySet(), hospitalId);
+        candidates.keySet().removeIf(id -> foreign.contains(id) && foundByPhoneOnly.contains(id));
 
         // Scored once, first: a shared family number alone (20) is dropped
         // before anyone's registrations are read for an MRN.
         String callingCode = com.example.hms.utility.PhoneNumbers.callingCodeForCountry(
                 hospitalRepo.findById(hospitalId).map(Hospital::getCountry).orElse(null));
         Map<Patient, Integer> scored = new java.util.LinkedHashMap<>();
-        candidates.values().forEach(p -> scored.put(p, computeConfidenceScore(p, name, dobValue, phone, callingCode)));
+        candidates.values().forEach(p -> scored.put(p, computeConfidenceScore(p, name, dobValue,
+                foreign.contains(p.getId()) ? null : phone, callingCode)));
         return scored.entrySet().stream()
                 .filter(e -> e.getValue() >= 40)
                 .map(e -> {

@@ -59,6 +59,7 @@ class ControlledAdministrationWasteTest {
         nurse.setId(nurseId);
         witness.setId(UUID.randomUUID());
         dose.setId(UUID.randomUUID());
+        dose.setAdministeredAt(java.time.LocalDateTime.now().minusHours(1));
         when(resolver.isControlled(morphine)).thenReturn(true);
         when(users.findById(nurseId)).thenReturn(Optional.of(nurse));
     }
@@ -89,7 +90,7 @@ class ControlledAdministrationWasteTest {
 
     /** What the repository answers: the distinct lots of the handed-over fills at the prescription's hospital. */
     private void handedOverFrom(StockLot... lots) {
-        when(dispenses.findHandedOverLots(eq(morphine.getId()), eq(hospital.getId()), any()))
+        when(dispenses.findHandedOverLots(eq(morphine.getId()), eq(hospital.getId()), eq(dose.getAdministeredAt()), any()))
             .thenReturn(List.of(lots));
     }
 
@@ -204,7 +205,7 @@ class ControlledAdministrationWasteTest {
 
         waste.keep(dose, morphine, new ControlledAdministrationWaste.Stated(q("1"), q("0.5")), nurseId, witness);
 
-        verify(dispenses).findHandedOverLots(eq(morphine.getId()), eq(hospital.getId()), any());
+        verify(dispenses).findHandedOverLots(eq(morphine.getId()), eq(hospital.getId()), eq(dose.getAdministeredAt()), any());
         verify(ledger, never()).save(any());
         assertThat(dose.getWasteQuantity()).isEqualByComparingTo("0.5");
     }
@@ -243,7 +244,7 @@ class ControlledAdministrationWasteTest {
         StockLot noItem = new StockLot();
         handedOverFrom(noItem);
         waste.keep(dose, morphine, half, nurseId, witness);
-        when(dispenses.findHandedOverLots(eq(morphine.getId()), eq(hospital.getId()), any())).thenReturn(null);
+        when(dispenses.findHandedOverLots(eq(morphine.getId()), eq(hospital.getId()), eq(dose.getAdministeredAt()), any())).thenReturn(null);
         waste.keep(dose, morphine, half, nurseId, witness);
 
         oneFill();

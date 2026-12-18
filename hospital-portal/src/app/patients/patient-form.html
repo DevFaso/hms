@@ -492,6 +492,22 @@
             }
           </div>
         }
+        @if (hasLinkableMatch()) {
+          <!-- The desk states the patient is here; across organisations the
+               link also needs the name, date of birth and phone or national ID
+               typed above to match the record. -->
+          <label class="checkbox-label link-attestation">
+            <input
+              type="checkbox"
+              name="linkPresenceAttested"
+              id="patient-link-presence-attested"
+              data-testid="patient-link-presence-attested"
+              [(ngModel)]="linkPresenceAttested"
+              (ngModelChange)="linkError = null"
+            />
+            {{ 'PATIENTS.LINK_PRESENCE_ATTESTATION' | translate }}
+          </label>
+        }
         @if (linkError) {
           <p class="link-error" role="alert">{{ linkError }}</p>
         }

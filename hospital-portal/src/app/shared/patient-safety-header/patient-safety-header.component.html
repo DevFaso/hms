@@ -16,7 +16,9 @@
       <dl class="psh-facts">
         @if (showName()) {
           <div class="psh-fact psh-fact-name">
-            <dt class="psh-visually-hidden">{{ 'PATIENT_SAFETY.NAME' | translate }}</dt>
+            <dt [class.psh-visually-hidden]="!nameLabel()">
+              {{ nameLabel() || ('PATIENT_SAFETY.NAME' | translate) }}
+            </dt>
             <dd class="psh-name" data-testid="patient-safety-name">{{ p.fullName }}</dd>
           </div>
         }

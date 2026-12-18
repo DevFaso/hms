@@ -847,7 +847,13 @@
         </div>
       </div>
       @if (duplicateMatches().length > 0) {
-        <div class="duplicate-warning" role="alert" data-testid="lab-duplicate-warning">
+        <!-- QA R105-04: brought into view and focused when « Créer » shows it. -->
+        <div
+          class="duplicate-warning"
+          role="alert"
+          data-testid="lab-duplicate-warning"
+          appRevealOnShow
+        >
           <p class="duplicate-warning-title">{{ 'LAB.DUPLICATE.TITLE' | translate }}</p>
           <p>{{ 'LAB.DUPLICATE.BODY' | translate }}</p>
           <ul>

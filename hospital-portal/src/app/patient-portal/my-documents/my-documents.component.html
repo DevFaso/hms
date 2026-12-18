@@ -134,6 +134,16 @@
             </div>
           </div>
           <div class="doc-details">
+            <!-- QA R107-04: the hospital that issued it; the patient's own upload has none -->
+            @if (doc.hospitalName) {
+              <span>
+                <span class="material-symbols-outlined detail-icon">local_hospital</span>
+                {{ 'PORTAL.HOSPITAL_LABEL' | translate }}{{ 'COMMON.COLON' | translate }}
+                <span class="pli-hospital" [attr.data-testid]="'doc-hospital-' + doc.id">{{
+                  doc.hospitalName
+                }}</span>
+              </span>
+            }
             @if (doc.collectionDate) {
               <span>
                 <span class="material-symbols-outlined detail-icon">calendar_today</span>

@@ -96,6 +96,8 @@ describe('PrescriptionsComponent — SMS dispatch modal', () => {
     prescriptionService = jasmine.createSpyObj<PrescriptionService>('PrescriptionService', [
       'list',
       'page',
+      'smsEligible',
+      'markSmsSensitive',
       'dispatchSms',
     ]);
     pageFromList(prescriptionService);
@@ -499,6 +501,15 @@ describe('PrescriptionsComponent — SMS dispatch modal', () => {
       .not.toBeNull();
   });
 
+  it('checks eligibility before showing the consent script and hides SMS after a flag', () => {
+    const order = { id: 'rx-1', status: 'SIGNED' } as PrescriptionResponse;
+    prescriptionService.smsEligible.and.returnValue(of(false));
+    component.openDispatchModal(order);
+    expect(prescriptionService.smsEligible).toHaveBeenCalledWith(order.id);
+    expect(component.showDispatchModal()).toBeFalse();
+    expect(component.canDispatchSms({ ...order, smsSensitive: true })).toBeFalse();
+  });
+
   it('offers the SMS dispatch again on an order whose last SMS failed', () => {
     expect(
       component.canDispatchSms({ status: 'TRANSMISSION_FAILED' } as PrescriptionResponse),
@@ -656,6 +667,14 @@ describe('PrescriptionsComponent — signing', () => {
     fixture = TestBed.createComponent(PrescriptionsComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
+  });
+
+  it('offers the privacy action to the physician who signed a midwife draft', () => {
+    spyOn(component, 'ownPrescriberStaffId').and.returnValue('signer');
+    const order = { ...rx('signed', 'SIGNED'), staffId: 'midwife', signedByStaffId: 'signer' };
+    expect(component.canMarkSensitive(order)).toBeTrue();
+    expect(component.canMarkSensitive({ ...order, signedByStaffId: 'other' })).toBeFalse();
+    expect(component.canMarkSensitive({ ...order, smsSensitive: true })).toBeFalse();
   });
 
   it('QA D934: a doctor is offered Sign on a nurse or midwife draft, not on a colleague doctor draft', () => {
@@ -1073,7 +1092,9 @@ describe('PrescriptionsComponent — signing', () => {
       fixture.detectChanges();
       return event;
     };
+    input.focus();
     const first = press();
+    expect(document.activeElement).toBe(input);
     expect(first.defaultPrevented).toBeTrue();
     expect(fixture.nativeElement.querySelector('#rx-catalog-choices')).toBeNull();
     expect(closeModal).not.toHaveBeenCalled();
@@ -1107,12 +1128,21 @@ describe('PrescriptionsComponent — signing', () => {
       fixture.detectChanges();
     };
     key('ArrowDown');
+    TestBed.tick();
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
+    key('Escape');
+    TestBed.tick();
+    scroll.calls.reset();
+    key('ArrowDown');
+    TestBed.tick();
     expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
     key('Enter', true);
     key('ArrowDown', true);
     expect(component.form.medicationCatalogItemId).toBeFalsy();
     expect(input.getAttribute('aria-activedescendant')).toBe('rx-catalog-option-a');
     expect(fixture.nativeElement.querySelector('#rx-catalog-choices')).not.toBeNull();
+    input.dispatchEvent(new Event('blur'));
+    expect(component.catalogActiveIndex()).toBe(-1);
   }));
 
   it('renders the French name in a choice only when it differs from the label', () => {

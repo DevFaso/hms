@@ -75,8 +75,7 @@ public class AuditEventLogServiceImpl implements AuditEventLogService, RequiredA
     @Override
     @Transactional(readOnly = true)
     public Page<AuditEventLogResponseDTO> getAuditLogsByUser(UUID userId, Pageable pageable) {
-        return auditRepository.findByUserId(userId, pageable)
-            .map(auditMapper::toDto);
+        return auditMapper.toPage(auditRepository.findByUserId(userId, pageable));
 
     }
 
@@ -89,8 +88,7 @@ public class AuditEventLogServiceImpl implements AuditEventLogService, RequiredA
     @Override
     @Transactional(readOnly = true)
     public Page<AuditEventLogResponseDTO> getOwnActivity(UUID userId, Pageable pageable) {
-        return auditRepository.findOwnActivity(userId, NOT_OWN_ACTIVITY, pageable)
-            .map(auditMapper::toDto);
+        return auditMapper.toPage(auditRepository.findOwnActivity(userId, NOT_OWN_ACTIVITY, pageable));
     }
 
     @Override
@@ -104,7 +102,7 @@ public class AuditEventLogServiceImpl implements AuditEventLogService, RequiredA
             logs = auditRepository.findByEventTypeAndStatus(type, status, pageable);
         }
 
-        return logs.map(auditMapper::toDto);
+        return auditMapper.toPage(logs);
 
     }
 
@@ -112,24 +110,21 @@ public class AuditEventLogServiceImpl implements AuditEventLogService, RequiredA
     @Override
     @Transactional(readOnly = true)
     public Page<AuditEventLogResponseDTO> getAuditLogsByTarget(String entityType, String resourceId, Pageable pageable) {
-        return auditRepository
-            .findByEntityTypeIgnoreCaseAndResourceId(entityType.trim(), resourceId.trim(), pageable)
-            .map(auditMapper::toDto);
+        return auditMapper.toPage(auditRepository
+            .findByEntityTypeIgnoreCaseAndResourceId(entityType.trim(), resourceId.trim(), pageable));
     }
 
     @Override
     @Transactional(readOnly = true)
     public Page<AuditEventLogResponseDTO> getAuditLogsByDateRange(LocalDateTime fromDate, LocalDateTime toDate, Pageable pageable) {
-        return auditRepository.findByDateRange(fromDate, toDate, pageable)
-            .map(auditMapper::toDto);
+        return auditMapper.toPage(auditRepository.findByDateRange(fromDate, toDate, pageable));
     }
 
     @Override
     @Transactional(readOnly = true)
     public Page<AuditEventLogResponseDTO> getAuditLogsByHospital(UUID hospitalId, Pageable pageable) {
-        return auditRepository
-            .findAnchoredAtHospital(hospitalId, pageable)
-            .map(auditMapper::toDto);
+        return auditMapper.toPage(auditRepository
+            .findAnchoredAtHospital(hospitalId, pageable));
     }
 
 

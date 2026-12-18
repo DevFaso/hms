@@ -180,12 +180,14 @@ class DeceasedPatientCareGuardTest {
         AuditEventLog#termSearchAuditLogs | a read over POST: the typed term travels in the body (QA D3750)
         Patient#termSearchPatients | a read over POST: the typed term travels in the body (QA D3750)
         PatientPortal#termSearchMyNotifications | a read over POST: the typed term travels in the body (QA D3750)
+        Prescription#markSmsSensitive | restricts sharing and recalls open offers, never initiates care
         Prescription#search | a read over POST: the typed term travels in the body (QA D3750)
         SuperAdminAuditSearch#search,exportCsv | reads over POST: the audit filters travel in the body
         Patient#createPatientAllergy,updatePatientAllergy,deactivatePatientAllergy,createPatientDiagnosis,updatePatientDiagnosis,deletePatientDiagnosis,createPatientChartUpdate | late documentation: a final diagnosis is routinely written after a death
         MobilePushDevice#register,unregister | installation settings for the authenticated account, no clinical care
         PatientPanel#end | closes a panel assignment
         PatientChannelPreference#update | QA D2203: the family can still ask the desk to stop messages; never care
+        NewbornRegistration#register | the record of a baby already born here, its mother dead or not: a registration, no care
         PatientRecipientVerification#request,confirm | security-only proof of the contact already on file; no care or clinical message is created (PatientRecipientChallengeServiceTest and PatientRecipientVerificationGuardTest)
         PatientSelfRecipientVerification#request,confirm | own-account security-only contact proof, like account housekeeping; no care or clinical message is created
         PatientPortal#updateMyProfile,updateNotificationPreferences,markNotificationRead,markAllNotificationsRead | account housekeeping

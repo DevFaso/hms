@@ -20,6 +20,14 @@ import java.util.UUID;
 @AllArgsConstructor
 @Builder
 public class PatientRequestDTO {
+
+    /**
+     * The checks of the contact fields, which only the patient's home organisation writes: another organisation
+     * reads them masked, and a full replace it sends keeps them as stored, unchecked. Every other path validates
+     * this group with {@link jakarta.validation.groups.Default}.
+     */
+    public interface HomeContacts {
+    }
     /** The staff's reason for keeping a possible duplicate as a separate person. */
     @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY)
     @Size(max = 2000, message = "{patient.duplicateReview.reasonTooLong}")
@@ -58,7 +66,7 @@ public class PatientRequestDTO {
         flags = jakarta.validation.constraints.Pattern.Flag.CASE_INSENSITIVE, message = "{patient.gender.invalid}")
     private String gender;
 
-    @Size(max = 255, message = "{patient.address.size}")
+    @Size(max = 255, message = "{patient.address.size}", groups = HomeContacts.class)
     private String address;
 
     private String addressLine1;
@@ -73,19 +81,19 @@ public class PatientRequestDTO {
     @Size(max = 100, message = "{patient.ethnicity.size}")
     private String ethnicity;
 
-    @NotBlank(message = "{patient.phoneNumberPrimary.required}")
+    @NotBlank(message = "{patient.phoneNumberPrimary.required}", groups = HomeContacts.class)
     // QA D1019: the number as the desk writes it ("+226 65 11 22 33", 16
     // characters) is stored in E.164 after this check; 15 refused a normal
     // written form. 30 leaves room for separators, the column holds 100.
-    @Size(max = 30, message = "{patient.phoneNumberPrimary.size}")
-    @com.example.hms.validation.PhoneNumber
+    @Size(max = 30, message = "{patient.phoneNumberPrimary.size}", groups = HomeContacts.class)
+    @com.example.hms.validation.PhoneNumber(groups = HomeContacts.class)
     private String phoneNumberPrimary;
 
-    @com.example.hms.validation.PhoneNumber
+    @com.example.hms.validation.PhoneNumber(groups = HomeContacts.class)
     private String phoneNumberSecondary;
 
     // Optional since V107 — phone-first: most patients have no email address.
-    @Email(message = "{patient.email.invalid}")
+    @Email(message = "{patient.email.invalid}", groups = HomeContacts.class)
     private String email;
 
     /**
@@ -97,7 +105,7 @@ public class PatientRequestDTO {
 
     // Guardian/emergency contact info - optional here, validated manually if under 18
     private String emergencyContactName;
-    @com.example.hms.validation.PhoneNumber
+    @com.example.hms.validation.PhoneNumber(groups = HomeContacts.class)
     private String emergencyContactPhone;
     private String emergencyContactRelationship;
 
@@ -117,7 +125,8 @@ public class PatientRequestDTO {
     private String careTeamNotes;
     private List<String> chronicConditions;
 
-    @NotNull(message = "{patient.userId.required}")
+    // Another organisation's writer does not read the account, so it does not send it.
+    @NotNull(message = "{patient.userId.required}", groups = HomeContacts.class)
     private UUID userId;
 
     private UUID organizationId;

@@ -229,7 +229,8 @@
                       }
                     </details>
                   }
-                  @if (user.deleted) {
+                  <!-- QA R107-07: restore, like edit and delete, only on an account the server says the caller administers. -->
+                  @if (user.deleted && isManageable(user)) {
                     <button
                       class="action-link restore"
                       [title]="'USERS.RESTORE_USER' | translate"
@@ -240,7 +241,7 @@
                     >
                       <span class="material-symbols-outlined" aria-hidden="true">restore</span>
                     </button>
-                  } @else if (!isSelf(user) && isManageable(user)) {
+                  } @else if (!user.deleted && !isSelf(user) && isManageable(user)) {
                     <button
                       class="action-link delete"
                       [title]="'COMMON.DELETE' | translate"

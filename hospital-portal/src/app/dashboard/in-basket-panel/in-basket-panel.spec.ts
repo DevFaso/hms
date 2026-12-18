@@ -438,6 +438,7 @@ describe('InBasketPanelComponent', () => {
             referenceId: 'order-7',
           }),
           mockItem({ id: 'bb-1', referenceType: 'BLOOD_UNIT_TO_RECOVER', referenceId: 'unit-3' }),
+          mockItem({ id: 'bb-2', referenceType: 'BLOOD_STOCK_ALERT', referenceId: 'stock-1' }),
           mockItem({ id: 'lab-1' }),
         ]),
       ),
@@ -447,13 +448,47 @@ describe('InBasketPanelComponent', () => {
     fixture.detectChanges();
 
     const buttons = fixture.nativeElement.querySelectorAll('[data-testid="in-basket-open-work"]');
-    expect(buttons.length).toBe(2);
+    expect(buttons.length).toBe(3);
     (buttons[0] as HTMLButtonElement).click();
     expect(router.navigate).toHaveBeenCalledWith(['/imaging'], {
       queryParams: { order: 'order-7' },
     });
     (buttons[1] as HTMLButtonElement).click();
     expect(router.navigate).toHaveBeenCalledWith(['/transfusions'], undefined);
+    (buttons[2] as HTMLButtonElement).click();
+    expect(router.navigate).toHaveBeenCalledWith(['/transfusions'], {
+      queryParams: { tab: 'units' },
+    });
+  });
+
+  it('a birth waiting for registration opens the desk tab that completes it, for who registers patients', () => {
+    inBasketSpy.getItems.and.returnValue(
+      of(
+        mockPage([
+          mockItem({
+            id: 'nb-1',
+            referenceType: 'NEWBORN_REGISTRATION',
+            referenceId: 'delivery-1',
+          }),
+        ]),
+      ),
+    );
+    const registers = spyOn(
+      TestBed.inject(RoleContextService),
+      'hasAnyActiveRoleExactly',
+    ).and.callFake((roles) => roles.includes('ROLE_RECEPTIONIST'));
+    const router = TestBed.inject(Router);
+    spyOn(router, 'navigate').and.resolveTo(true);
+    fixture.detectChanges();
+
+    const button = fixture.nativeElement.querySelector('[data-testid="in-basket-open-work"]');
+    expect(button.textContent).toContain('inBasket.openNewbornRegistration');
+    button.click();
+    expect(router.navigate).toHaveBeenCalledWith(['/reception'], {
+      queryParams: { tab: 'newborns' },
+    });
+    registers.and.returnValue(false);
+    expect(component.workLink(component.items()[0])).toBeNull();
   });
 
   it('r100 (R100-1): an alert time reads in the hospital zone whatever the browser zone is', () => {

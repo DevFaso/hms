@@ -937,6 +937,17 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     re: /^Lab test no longer point-of-care$/,
     params: [],
   },
+  // A link from another organisation: identity matched and the patient present (match names in details).
+  {
+    key: 'AUDIT.DESC.PATIENT_LINKED_ACROSS_ORGANISATIONS',
+    re: /^Patient linked to hospital '(.*)' from another organisation, patient present$/,
+    params: ['hospital'],
+  },
+  {
+    key: 'AUDIT.DESC.PATIENT_LINK_REFUSED',
+    re: /^Patient link refused at the desk$/,
+    params: [],
+  },
   {
     key: 'AUDIT.DESC.PATIENT_LINKED',
     re: /^Patient linked to hospital '(.*)'$/,
@@ -1081,13 +1092,24 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
   },
   {
     key: 'AUDIT.DESC.CONSULTATION_BILLING_PENDING',
-    re: /^Consultation fee not repeated on admission (\S+): billing pending on visit (\S+)$/,
-    params: ['admission', 'visit'],
+    re: /^Consultation fee not repeated: billing pending on visit (\S+)$/,
+    params: ['visit'],
   },
   {
     key: 'AUDIT.DESC.CONSULTATION_FEE_NOT_REPEATED',
-    re: /^Consultation fee not repeated on admission (\S+): already billed on visit (\S+)$/,
-    params: ['admission', 'visit'],
+    re: /^Consultation fee not repeated: already billed on visit (\S+)$/,
+    params: ['visit'],
+  },
+  // Earlier events contain only internal keys. Keep the distinction without printing those keys.
+  {
+    key: 'AUDIT.DESC.LEGACY_CONSULTATION_PENDING',
+    re: /^Consultation fee not repeated on admission \S+: billing pending on visit \S+$/,
+    params: [],
+  },
+  {
+    key: 'AUDIT.DESC.LEGACY_CONSULTATION_BILLED',
+    re: /^Consultation fee not repeated on admission \S+: already billed on visit \S+$/,
+    params: [],
   },
   {
     key: 'AUDIT.DESC.CHECKED_IN',

@@ -161,6 +161,32 @@ export class PatientDemographicsEditComponent implements OnInit {
     return earliestBirthDate(this.clock.todayDate());
   }
 
+  /**
+   * A record held by another organisation reaches this facility with its
+   * contact details masked (•), and the server keeps the stored ones on a
+   * save. The fields are shown read-only, so a masked value is never typed
+   * over or sent back.
+   */
+  get contactsHeldElsewhere(): boolean {
+    const p = this.patient as unknown as Record<string, unknown>;
+    return ['phoneNumberPrimary', 'phoneNumberSecondary', 'email'].some(
+      (k) => typeof p[k] === 'string' && (p[k] as string).includes('\u2022'),
+    );
+  }
+
+  /**
+   * The record reaches this facility from another organisation: its identity, contact details and standing are
+   * changed by its home facility only (the server refuses such a change). Only the shared clinical fields stay open.
+   */
+  get identityLocked(): boolean {
+    return this.patient.demographicsEditable === false;
+  }
+
+  /** The contact fields: locked with the identity, or when they arrive masked. */
+  get contactsLocked(): boolean {
+    return this.identityLocked || this.contactsHeldElsewhere;
+  }
+
   ngOnInit(): void {
     for (const key of Object.keys(this.form) as (keyof PatientDemographicsPatch)[]) {
       this.form[key] = this.original(key);
@@ -266,7 +292,8 @@ export class PatientDemographicsEditComponent implements OnInit {
       'gender',
       'phoneNumberPrimary',
     ];
-    const missing = required.filter((k) => !(this.form[k] ?? '').trim());
+    // A locked field is not this facility's to fill: it is sent back unchanged (or not at all).
+    const missing = this.identityLocked ? [] : required.filter((k) => !(this.form[k] ?? '').trim());
     // QA D1072: every missing field is marked under itself and the first one focused.
     refuseFields(
       this.host.nativeElement,

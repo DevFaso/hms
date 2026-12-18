@@ -17,6 +17,7 @@ public record ControlledRegisterEntryDTO(
         /** Signed: what came in is positive, what went out negative. */
         BigDecimal quantity,
         String lotNumber,
+        String unitSnapshot,
         BigDecimal balanceAfter,
         String patientName,
         String prescriberName,

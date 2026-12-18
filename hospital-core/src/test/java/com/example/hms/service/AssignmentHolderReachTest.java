@@ -422,6 +422,9 @@ class AssignmentHolderReachTest {
         verify(assignmentRepository).save(any());
         verify(eventPublisher).publishEvent(any(com.example.hms.event.AssignmentCreatedEvent.class));
         assertThat(created.getUserName()).isEqualTo("Awa Sanou");
+        // The page inserts the created row as is: it must carry the caller's actions (review of #1704).
+        assertThat(created.getAvailableActions()).as("the new row's server-listed actions").isNotNull()
+            .contains(com.example.hms.payload.dto.AssignmentAction.RESEND_ACTIVATION);
     }
 
     // ------------------------------------- rows given before this rule existed

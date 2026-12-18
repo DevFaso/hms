@@ -5,6 +5,8 @@ import {
   DestroyRef,
   ElementRef,
   Injector,
+  OnChanges,
+  SimpleChanges,
   computed,
   inject,
   input,
@@ -64,7 +66,19 @@ import { serverDateOrInstant } from '../../shared/date-utils';
     }
   `,
 })
-export class WitnessConfirmComponent {
+export class WitnessConfirmComponent implements OnChanges {
+  private selection = 0;
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['witnessId']) {
+      this.selection++;
+      this.clearExpiry();
+      this.lastConfirmation.set(null);
+      this.secret.set('');
+      this.confirming.set(false);
+    }
+  }
+
   /** The colleague picked as the witness, or nothing yet. */
   readonly witnessId = input<string | null | undefined>(null);
   readonly candidates = input<readonly StockWitnessCandidate[]>([]);
@@ -134,8 +148,10 @@ export class WitnessConfirmComponent {
           .get(PharmacyService)
           .confirmWitness(id, secret)
           .pipe(map((res) => res?.data ?? null)));
+    const selection = this.selection;
     call(witnessId, this.secret()).subscribe({
       next: (confirmation) => {
+        if (selection !== this.selection) return;
         this.confirming.set(false);
         this.secret.set('');
         this.lastConfirmation.set(confirmation);
@@ -143,6 +159,7 @@ export class WitnessConfirmComponent {
         if (confirmation) this.confirmed.emit(confirmation);
       },
       error: (err: unknown) => {
+        if (selection !== this.selection) return;
         this.confirming.set(false);
         // A refused secret is never kept on screen; the reason is said under the field.
         this.secret.set('');

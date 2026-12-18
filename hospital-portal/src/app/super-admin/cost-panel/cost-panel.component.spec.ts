@@ -3,6 +3,8 @@ import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { CostPanelComponent } from './cost-panel.component';
+import { localDateString } from '../../shared/date-utils';
+import { shiftDay } from '../../shared/local-day.service';
 import { ChargebackReport, ChargebackService } from '../../services/chargeback.service';
 
 describe('CostPanelComponent', () => {
@@ -93,6 +95,86 @@ describe('CostPanelComponent', () => {
     const to = fixture.nativeElement.querySelector('[data-testid="cost-to"]') as HTMLInputElement;
     expect(from.value).toBe('28/10/2026');
     expect(to.value).toBe('27/11/2026');
+  });
+
+  it('QA R105-06: the window is bounded to the 92 days the server reports on, on both fields', async () => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const from = fixture.nativeElement.querySelector('[data-testid="cost-from"]') as HTMLElement;
+    const to = fixture.nativeElement.querySelector('[data-testid="cost-to"]') as HTMLElement;
+    // 28/10/2026 – 27/11/2026: « Au » up to 91 days after « Du », « Du » from 91 days before « Au ».
+    expect(to.getAttribute('max')).toBe('2027-01-27');
+    expect(from.getAttribute('min')).toBe('2026-08-28');
+  });
+
+  it('#1709 review: with « Au » left empty the server reads to today, so « Du » stays bounded, an older one is refused, and the read names that today', async () => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const from = el.querySelector('[data-testid="cost-from"]') as HTMLInputElement;
+    const to = el.querySelector('[data-testid="cost-to"]') as HTMLInputElement;
+    const typeIn = (input: HTMLInputElement, text: string): void => {
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+      input.dispatchEvent(new Event('blur'));
+      fixture.detectChanges();
+    };
+    const shown = (iso: string): string => iso.split('-').reverse().join('/');
+
+    typeIn(to, '');
+    const earliest = shiftDay(localDateString(), -91);
+    expect(from.getAttribute('min')).toBe(earliest);
+
+    const reads = svc.report.calls.count();
+    typeIn(from, shown(shiftDay(earliest, -1)));
+    expect(from.getAttribute('aria-invalid')).toBe('true');
+    (el.querySelector('[data-testid="cost-reload"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(svc.report.calls.count()).toBe(reads);
+    // The report on screen stays.
+    expect(el.querySelector('[data-hospital-id="h-1"]')).not.toBeNull();
+
+    // 92 days to today, both ends counted, is read.
+    typeIn(from, shown(earliest));
+    expect(from.getAttribute('aria-invalid')).not.toBe('true');
+    (el.querySelector('[data-testid="cost-reload"]') as HTMLButtonElement).click();
+    expect(svc.report.calls.count()).toBe(reads + 1);
+    // The read names the « Au » the fields were checked against, so the server reads the same period.
+    expect(svc.report.calls.mostRecent().args).toEqual([earliest, localDateString()]);
+  });
+
+  it('#1709 review: with « Au » left empty, a « Du » after today is refused and nothing is read', async () => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const from = el.querySelector('[data-testid="cost-from"]') as HTMLInputElement;
+    const to = el.querySelector('[data-testid="cost-to"]') as HTMLInputElement;
+    const typeIn = (input: HTMLInputElement, text: string): void => {
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+      input.dispatchEvent(new Event('blur'));
+      fixture.detectChanges();
+    };
+    const shown = (iso: string): string => iso.split('-').reverse().join('/');
+    const today = localDateString();
+
+    typeIn(to, '');
+    expect(from.getAttribute('max')).toBe(today);
+    const reads = svc.report.calls.count();
+    typeIn(from, shown(shiftDay(today, 1)));
+    expect(from.getAttribute('aria-invalid')).toBe('true');
+    (el.querySelector('[data-testid="cost-reload"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(svc.report.calls.count()).toBe(reads);
+    expect(el.querySelector('[data-hospital-id="h-1"]')).not.toBeNull();
+
+    // Today itself is a one-day period: read.
+    typeIn(from, shown(today));
+    (el.querySelector('[data-testid="cost-reload"]') as HTMLButtonElement).click();
+    expect(svc.report.calls.mostRecent().args).toEqual([today, today]);
   });
 
   it('D4307: one total, the one the server computed', () => {

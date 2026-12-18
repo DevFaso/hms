@@ -1,3 +1,4 @@
+import { textMatches } from '../shared/person-search';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { EnumLabelService } from '../core/enum-label.service';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -47,7 +48,6 @@ import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { MeasurePipe } from '../shared/pipes/measure.pipe';
 import { ReasonDialogComponent } from '../shared/reason-dialog/reason-dialog.component';
-import { textMatches } from '../shared/person-search';
 
 /**
  * The ward board (Tier 2 items 30, 31 and 32).
@@ -171,9 +171,8 @@ export class BedBoardComponent implements OnInit {
     return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name));
   });
   readonly visibleHospitals = computed(() =>
-    this.networkRows().filter((h) =>
-      h.name.toLowerCase().includes(this.searchTerm().toLowerCase().trim()),
-    ),
+    // QA R104-01: a hospital name typed with or without its accents.
+    this.networkRows().filter((h) => textMatches(h.name, this.searchTerm())),
   );
   readonly networkTotals = computed(() =>
     this.networkRows().reduce(

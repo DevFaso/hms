@@ -119,6 +119,22 @@ class PatientAccountRegistrationServiceTest {
     }
 
     @Test
+    void anUnreadablePhoneFailsTheWholeRegistration() {
+        UserResponseDTO user = new UserResponseDTO();
+        user.setId(UUID.randomUUID());
+        when(userService.createUserWithRolesAndHospital(any())).thenReturn(user);
+        PatientRequestDTO badPhone = validPatient();
+        badPhone.setPhoneNumberPrimary("not a phone");
+
+        AdminSignupRequest req = signup(UUID.randomUUID(), badPhone);
+        assertThatThrownBy(() -> service.registerPatient(req, Locale.ENGLISH))
+            .isInstanceOfSatisfying(ConstraintViolationException.class, e ->
+                assertThat(e.getConstraintViolations()).extracting(v -> v.getPropertyPath().toString())
+                    .contains("phoneNumberPrimary"));
+        verify(patientService, never()).createPatientByStaff(any(), any());
+    }
+
+    @Test
     void registerPatientIsTransactional() throws NoSuchMethodException {
         assertThat(PatientAccountRegistrationService.class
             .getMethod("registerPatient", AdminSignupRequest.class, Locale.class)

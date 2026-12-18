@@ -367,6 +367,17 @@ class MfaServiceTest {
     }
 
     @Test
+    void witnessAttemptsAreSeparateFromPersonalStepUp() {
+        activeAuthenticator();
+        refusedWith(MfaStepUpRefusedException.Reason.INVALID,
+            () -> mfaService.requireWitnessStepUp(userId, "ABCDEF", "test action"));
+        verify(attemptStore).recordFailure("witness:" + userId, MfaService.STEP_UP_MAX_FAILURES,
+            MfaService.STEP_UP_WINDOW_MS, MfaService.STEP_UP_LOCK_MS);
+        verify(attemptStore, never()).recordFailure(eq(MfaService.STEP_UP_KEY_PREFIX + userId),
+            anyInt(), anyLong(), anyLong());
+    }
+
+    @Test
     void stepUp_wrongCode_isRefusedAsInvalid_countedAndNeverAudited() {
         activeAuthenticator();
 

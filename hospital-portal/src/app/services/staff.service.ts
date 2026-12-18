@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
 import { allRows, PageSlice } from '../shared/all-pages';
+import { ServerRowAction } from '../shared/server-actions';
 
 export interface StaffResponse {
   id: string;
@@ -32,6 +33,12 @@ export interface StaffResponse {
   endDate?: string;
   active: boolean;
   headOfDepartment?: boolean;
+  /**
+   * QA R107-07: the row actions the server takes from this caller (DEACTIVATE:
+   * DELETE /staff/{id}; REACTIVATE: the reactivation link leads to a step the
+   * caller may take). Set on the administrators' list only.
+   */
+  availableActions?: ServerRowAction[];
   createdAt: string;
   updatedAt?: string;
 }

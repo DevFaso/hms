@@ -79,6 +79,32 @@ describe('MyDocumentsComponent', () => {
     expect(component.totalElements()).toBe(60);
   });
 
+  // QA R107-04: a document a hospital issued names that hospital; the patient's own upload, none.
+  it('names the issuing hospital on a document a hospital issued, and none on an upload', () => {
+    portalService.listDocuments.and.returnValue(
+      of({
+        content: [
+          {
+            ...mockDoc,
+            id: 'cert',
+            documentType: 'MEDICAL_CERTIFICATE' as const,
+            issuedByHospital: true,
+            hospitalName: 'Test Hospital B',
+          },
+          { ...mockDoc, id: 'own', hospitalName: null },
+        ],
+        totalElements: 2,
+      }),
+    );
+    component.loadDocuments();
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.querySelector('[data-testid="doc-hospital-cert"]')?.textContent?.trim()).toBe(
+      'Test Hospital B',
+    );
+    expect(root.querySelector('[data-testid="doc-hospital-own"]')).toBeNull();
+  });
+
   it('should create', () => {
     expect(component).toBeTruthy();
   });

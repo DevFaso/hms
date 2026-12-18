@@ -789,6 +789,16 @@ div.data-table {
   .page-header {
     flex-direction: column;
     gap: 0.75rem;
+    // QA R105-02: stacked, the header reads from the page's left edge. A page's own
+    // `align-items: center` (meant to centre the title and buttons on one line) centred each
+    // stacked block instead: /on-call's title, icon and refresh button each stood at their own
+    // indent above the left-aligned filters and rows (14 pages did the same). !important: the
+    // pages set it in their own stylesheets, which outrank this shared one.
+    align-items: flex-start !important;
+  }
+
+  .page-header > :is(form, .search-box, .search-bar, [class*='search']) {
+    align-self: stretch;
   }
 
   .page-title {
@@ -1358,6 +1368,26 @@ div.data-table {
   }
 }
 
+// QA r104 (the inbox tab, the audit search's source tabs): at a phone width a row of tabs wider
+// than its card scrolled sideways (QA D4085, styles.scss), which read as a tab cut at the card's
+// edge: « Toutes les sources » ended at « Toutes les sourc ». On a phone every tab bar wraps
+// instead, each tab whole, so none is out of sight; above 768 px the bar still scrolls with its cue.
+@media (max-width: 768px) {
+  :is(
+    [role='tablist']:not([aria-orientation='vertical']),
+    .tabs,
+    .tab-bar,
+    .tab-nav,
+    .tab-strip,
+    .section-tabs,
+    .rec-tabs
+  ) {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    animation: none;
+  }
+}
+
 // Follow-up to #1681 (R103-05), for every page: at phone and tablet width the row stacks. The
 // row's flex-end alignment, meant to line the fields up on their baseline side by side, put each
 // stacked field at its own right edge (a date field narrower than a select sat further right).
@@ -1384,6 +1414,59 @@ div.data-table {
 
   .filter-row > .clear-filters-btn {
     align-self: flex-start;
+  }
+
+  // QA R105-01: the same stacking for every filter bar (.filter-bar, .filters-bar), which pages
+  // style in their own stylesheets: /mortality's « Du / Au » stood side by side, /on-call's dates
+  // kept a desktop width, and the selects of /lab-outbox, /patient-notifications and
+  // /pharmacy/drug-interactions began after their label on the same line. On a phone each field
+  // of a bar (a label, a field group, a select, an input, a search box) takes a full line from the
+  // bar's left edge and its control fills that line; buttons and chips keep wrapping side by side.
+  // !important: a page's own bar rule outranks this shared one, as with the print block above.
+  :is(.filter-bar, .filters-bar) {
+    flex-wrap: wrap !important;
+    justify-content: flex-start !important;
+  }
+
+  :is(.filter-bar, .filters-bar)
+    > :not(
+      button,
+      a,
+      .btn,
+      [class*='btn'],
+      [class*='chip'],
+      [class*='pill'],
+      [class*='badge'],
+      [class*='spinner'],
+      .material-symbols-outlined,
+      .material-icons
+    ) {
+    flex: 1 1 100% !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    margin-left: 0 !important;
+  }
+
+  :is(.filter-bar, .filters-bar)
+    :is(input:not([type='checkbox'], [type='radio']), select):not(
+      :is(.search-box, .search-bar, .search-input-wrap, [class*='search']) *
+    ) {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  // A group of selects inside a bar (/patient-education's category and type) wraps too, one
+  // select per line, so neither is squeezed to half the phone's width.
+  :is(.filter-bar, .filters-bar)
+    > :not(.search-box, .search-bar, .search-input-wrap, [class*='search']):has(> select) {
+    flex-wrap: wrap !important;
+  }
+
+  :is(.filter-bar, .filters-bar)
+    > :not(.search-box, .search-bar, .search-input-wrap, [class*='search'])
+    > select {
+    flex: 1 1 100% !important;
   }
 }
 

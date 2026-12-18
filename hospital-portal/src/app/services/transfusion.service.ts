@@ -707,6 +707,10 @@ export class TransfusionService {
     return this.http.post<BloodUnitResponse>(`${this.baseUrl}/units`, req);
   }
 
+  stockLevels(): Observable<BloodStockLevel[]> {
+    return this.http.get<BloodStockLevel[]>(this.baseUrl + '/stock-levels');
+  }
+
   listUnits(status?: BloodUnitStatus): Observable<BloodUnitResponse[]> {
     let params = new HttpParams();
     if (status) params = params.set('status', status);
@@ -973,4 +977,12 @@ export class TransfusionService {
       `${this.baseUrl}/reactions/patient/${patientId}`,
     );
   }
+}
+
+export interface BloodStockLevel {
+  product: string;
+  abo: string;
+  rh: string;
+  available: number;
+  expiring: number;
 }

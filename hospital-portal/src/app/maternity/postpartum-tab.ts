@@ -219,6 +219,7 @@ export const GLUCOSE_UNITS: readonly GlucoseUnit[] = ['MG_DL', 'MMOL_L'];
 import { PatientSafetyHeaderComponent } from '../shared/patient-safety-header/patient-safety-header.component';
 import { inHospitalZone } from '../shared/hospital-clock';
 import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
+import { alertChips, alertsToRead } from './alert-display';
 @Component({
   selector: 'app-postpartum-tab',
   standalone: true,
@@ -241,6 +242,10 @@ import { DateTimeFieldComponent } from '../shared/forms/date-time-field.componen
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PostpartumTabComponent {
+  /** QA R105-05: chips by kind, then every alert's sentence as text. */
+  protected readonly alertChips = alertChips;
+  protected readonly alertsToRead = alertsToRead;
+
   private readonly host = inject(ElementRef<HTMLElement>);
   private readonly postpartumService = inject(PostpartumService);
   private readonly laborService = inject(LaborService);

@@ -36,6 +36,13 @@ public class RecordSharingOptOutServiceImpl implements RecordSharingOptOutServic
     private final PatientRepository patientRepository;
     private final AuditEventLogService auditEventLogService;
     private final MessageSource messageSource;
+    /** Whose record it is; set by the application, and by the tests that build the service by hand. */
+    private com.example.hms.service.support.PatientOrganisationBoundary organisationBoundary;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setOrganisationBoundary(com.example.hms.service.support.PatientOrganisationBoundary organisationBoundary) {
+        this.organisationBoundary = organisationBoundary;
+    }
 
     public RecordSharingOptOutServiceImpl(PatientRecordSharingOptOutRepository optOutRepository,
                                           PatientRepository patientRepository,
@@ -59,6 +66,7 @@ public class RecordSharingOptOutServiceImpl implements RecordSharingOptOutServic
     @Override
     @Transactional
     public RecordSharingOptOutDTO optOut(UUID patientId, String reason, UUID actorUserId, Locale locale) {
+        // Closing sharing only narrows who reads the record: any hospital the patient is registered at records it.
         Patient patient = requirePatient(patientId, actorUserId);
         if (optOutRepository.existsByPatient_IdAndRevokedAtIsNull(patientId)) {
             throw new ConflictException(messageSource.getMessage(
@@ -79,7 +87,7 @@ public class RecordSharingOptOutServiceImpl implements RecordSharingOptOutServic
     @Override
     @Transactional
     public RecordSharingOptOutDTO revoke(UUID patientId, UUID actorUserId, Locale locale) {
-        Patient patient = requirePatient(patientId, actorUserId);
+        Patient patient = requireWriter(patientId, actorUserId);
         PatientRecordSharingOptOut row = optOutRepository
             .findFirstByPatient_IdAndRevokedAtIsNullOrderByOptedOutAtDesc(patientId)
             .orElseThrow(() -> new ConflictException(messageSource.getMessage(
@@ -99,7 +107,7 @@ public class RecordSharingOptOutServiceImpl implements RecordSharingOptOutServic
                                                      com.example.hms.enums.IdentityDocumentType documentType,
                                                      String documentReference, Boolean minorCoApproved,
                                                      Locale locale) {
-        Patient patient = requirePatient(patientId, actorUserId);
+        Patient patient = requireWriter(patientId, actorUserId);
         PatientRecordSharingOptOut row = optOutRepository
             .findFirstByPatient_IdAndRevokedAtIsNullOrderByOptedOutAtDesc(patientId)
             .orElseThrow(() -> new ConflictException(messageSource.getMessage(
@@ -131,6 +139,20 @@ public class RecordSharingOptOutServiceImpl implements RecordSharingOptOutServic
      * A refusal is 404, not 403: the row's existence is itself tenant data.
      */
     private Patient requirePatient(UUID patientId, UUID actorUserId) {
+        return reach(patientId, actorUserId, false);
+    }
+
+    /**
+     * As {@link #requirePatient}, to re-open sharing: the patient themself, a super-admin in global view, or staff
+     * of a hospital of the record's home organisation. Staff of another organisation, where the patient is also
+     * registered, get the answer for an unknown patient: re-opening widens who reads the record, which is the
+     * patient's and their home's to decide.
+     */
+    private Patient requireWriter(UUID patientId, UUID actorUserId) {
+        return reach(patientId, actorUserId, true);
+    }
+
+    private Patient reach(UUID patientId, UUID actorUserId, boolean write) {
         if (patientId == null) {
             throw new ResourceNotFoundException(MSG_PATIENT_NOT_FOUND, patientId);
         }
@@ -143,7 +165,12 @@ public class RecordSharingOptOutServiceImpl implements RecordSharingOptOutServic
         Optional<Patient> found = (globalView || self)
             ? patientRepository.findByIdUnscoped(patientId)
             : patientRepository.findById(patientId);
-        return found.orElseThrow(() -> new ResourceNotFoundException(MSG_PATIENT_NOT_FOUND, patientId));
+        Patient patient = found.orElseThrow(() -> new ResourceNotFoundException(MSG_PATIENT_NOT_FOUND, patientId));
+        if (write && !globalView && !self
+            && (organisationBoundary == null || !organisationBoundary.actingHospitalIsHome(patientId))) {
+            throw new ResourceNotFoundException(MSG_PATIENT_NOT_FOUND, patientId);
+        }
+        return patient;
     }
 
     /**

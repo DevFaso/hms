@@ -132,6 +132,9 @@ class ServiceWriteTenantLoadCoverageTest {
         entry("PatientNotificationRenderer.resultStillReleased#findById", "V312 sweep: is the subject named by the"
             + " claimed row still released; nothing is returned"),
         entry("AppointmentServiceImpl.resolvePatient#findByIdUnscoped", PATIENT),
+        entry("PatientHospitalRegistrationServiceImpl.findNamedPatient#findByIdUnscoped", "QA D756: the link names a"
+            + " patient registered elsewhere; the caller registers only at its own acting hospital, and a patient of"
+            + " another organisation is linked only on a matching, attested identity, else answers as an unknown one"),
         entry("MinorPortalWriteGate.requireOwnRecordWrite#findByIdUnscoped", "QA D6502: the caller's OWN rows "
             + "(ids from findIdsByUserId), read for their date of birth; it refuses, never writes"),
         entry("AppointmentServiceImpl.resolveStaff#findById", ACTOR),
@@ -191,6 +194,9 @@ class ServiceWriteTenantLoadCoverageTest {
             + "account a restore puts back, by its own user id; read for the date of birth only, nothing returned"),
         entry("UserRoleHospitalAssignmentServiceImpl.requireOwnAccountAge#findByIdUnscoped", "QA D4269: the patient "
             + "rows linked to the invitation's holder, by its user id; read for the date of birth only, nothing returned"),
+        entry("UserRoleHospitalAssignmentServiceImpl.ownAccountActivatable#findByIdUnscoped", "QA R107-07: "
+            + "requireOwnAccountAge asked without a refusal, for the row's availableActions; the same patient rows "
+            + "linked to the invitation's holder, by its user id; read for the date of birth only, nothing returned"),
         entry("PatientPortalServiceImpl.verifyProxyAccess#findByIdUnscoped", "QA D1212 (round 23): the grantor's"
             + " record, read only after the caller's active, unexpired, in-scope proxy grant FROM that grantor is verified;"
             + " the grant is patient-owned, not a hospital's, so the proxy's tenancy is not the bound"),
@@ -214,9 +220,8 @@ class ServiceWriteTenantLoadCoverageTest {
         entry("PrescriptionServiceImpl.resolveEncounterContext#findById", UNSWEPT),
         entry("PrescriptionServiceImpl.resolvePatient#findByIdUnscoped", PATIENT),
         entry("PrescriptionServiceImpl.resolveStaffContext#findById", ACTOR),
-        entry("PrescriptionSmsDispatchServiceImpl.dispatch#findById", SYSTEM),
         entry("RecordAccessPolicyImpl.unlessRestricted#findByIdUnscoped", "the access policy itself decides reach"),
-        entry("RecordSharingOptOutServiceImpl.requirePatient#findByIdUnscoped", PATIENT),
+        entry("RecordSharingOptOutServiceImpl.reach#findByIdUnscoped", PATIENT),
         entry("ReferralExpiryPersistence.tryExpire#findById", SYSTEM),
         entry("UnsignedNoteFollowUp.remindOverdue#findById", SYSTEM + " (the note the reminder row names; the reminder stays at that row's hospital, for its author)"),
         entry("SignableReportLocator.owningHospitalId#findById", "resolves the owning hospital FOR the caller's check"),

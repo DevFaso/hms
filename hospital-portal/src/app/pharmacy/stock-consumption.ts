@@ -60,6 +60,7 @@ import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
 import { LocalDayService, followingPeriod } from '../shared/local-day.service';
 import { textMatches } from '../shared/person-search';
+import { earliestPeriodStart, latestPeriodEnd } from '../shared/forms/date-rules';
 @Component({
   selector: 'app-stock-consumption',
   standalone: true,
@@ -128,6 +129,18 @@ export class StockConsumptionComponent implements OnInit {
   }
   get restoreTo(): string {
     return this.reportable(this.from, this.defaultTo) ? this.defaultTo : this.to;
+  }
+
+  /**
+   * QA R105-06: a period longer than the server reports on is refused in the form, on the field
+   * (« Date trop éloignée : au plus tard le … »), like any other out-of-bounds day, instead of the
+   * server's refusal replacing the report.
+   */
+  get earliestFrom(): string | null {
+    return earliestPeriodStart(this.to, MAX_PERIOD_DAYS + 1);
+  }
+  get latestTo(): string | null {
+    return latestPeriodEnd(this.from, MAX_PERIOD_DAYS + 1);
   }
 
   private reportable(from: string, to: string): boolean {

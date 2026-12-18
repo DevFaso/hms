@@ -139,6 +139,9 @@ public interface PatientHospitalRegistrationRepository
         @Param("columnReadable") boolean columnReadable, @Param("mrn") String mrn);
     boolean existsByPatientIdAndHospitalId(UUID patientId, UUID hospitalId);
 
+    /** Whether the patient holds any registration, active or not (a home resolves from the earliest). */
+    boolean existsByPatientId(UUID patientId);
+
     /** The patient holds a registration (any state) at one of these hospitals. */
     boolean existsByPatientIdAndHospitalIdIn(UUID patientId, java.util.Collection<UUID> hospitalIds);
 

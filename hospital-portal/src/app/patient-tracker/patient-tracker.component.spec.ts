@@ -223,6 +223,18 @@ describe('PatientTrackerComponent', () => {
     expect(component.visibleCount()).toBe(2);
     expect(trackerSpy.getTrackerBoard.calls.count()).toBe(1);
   });
+  it('QA R104-01: finds a card by its department typed without its accents or case', () => {
+    const ped = mockItem({ encounterId: 'ped', departmentName: 'Pédiatrie' });
+    const card = mockItem({ encounterId: 'card', departmentName: 'Cardiologie' });
+    trackerSpy.getTrackerBoard.and.returnValue(
+      of(mockBoard({ arrived: [ped, card], inProgress: [] })),
+    );
+    fixture.detectChanges();
+    component.searchTerm.set('PEDIATRIE');
+    expect(component.getVisibleColumnItems('arrived').map((i) => i.encounterId)).toEqual(['ped']);
+    fixture.destroy();
+  });
+
   it('ignores late refresh responses and labels the retained board after a failure', () => {
     const old = new Subject<PatientTrackerBoard>();
     trackerSpy.getTrackerBoard.and.returnValue(old);

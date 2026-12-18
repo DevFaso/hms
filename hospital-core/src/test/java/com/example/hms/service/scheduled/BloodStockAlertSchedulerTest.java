@@ -28,7 +28,8 @@ class BloodStockAlertSchedulerTest {
         var inbox = mock(InBasketService.class);
         var clock = Clock.fixed(Instant.parse("2026-12-01T12:00:00Z"), ZoneOffset.UTC);
         var occurrences = mock(BloodStockAlertOccurrences.class);
-        var scheduler = new BloodStockAlertScheduler(stock, assignments, inbox, clock, occurrences);
+        var scheduler = new BloodStockAlertScheduler(stock, assignments, inbox, clock, occurrences,
+            org.springframework.transaction.support.TransactionOperations.withoutTransaction());
         var group = mock(BloodUnitRepository.StockLevel.class);
         var hospital = UUID.randomUUID();
         when(group.getHospitalId()).thenReturn(hospital);
@@ -60,7 +61,8 @@ class BloodStockAlertSchedulerTest {
         var inbox = mock(InBasketService.class);
         var clock = Clock.fixed(Instant.parse("2026-12-01T12:00:00Z"), ZoneOffset.UTC);
         var occurrences = mock(BloodStockAlertOccurrences.class);
-        var scheduler = new BloodStockAlertScheduler(stock, mock(UserRoleHospitalAssignmentRepository.class), inbox, clock, occurrences);
+        var scheduler = new BloodStockAlertScheduler(stock, mock(UserRoleHospitalAssignmentRepository.class), inbox, clock, occurrences,
+            org.springframework.transaction.support.TransactionOperations.withoutTransaction());
         var group = mock(BloodUnitRepository.StockLevel.class);
         var ended = UUID.randomUUID();
         when(occurrences.recover(group, 2)).thenReturn(ended);
@@ -79,7 +81,8 @@ class BloodStockAlertSchedulerTest {
         var inbox = mock(InBasketService.class);
         var clock = Clock.fixed(Instant.parse("2026-12-01T12:00:00Z"), ZoneOffset.UTC);
         var occurrences = mock(BloodStockAlertOccurrences.class);
-        var scheduler = new BloodStockAlertScheduler(stock, assignments, inbox, clock, occurrences);
+        var scheduler = new BloodStockAlertScheduler(stock, assignments, inbox, clock, occurrences,
+            org.springframework.transaction.support.TransactionOperations.withoutTransaction());
         var hospital = UUID.randomUUID();
         var low = group(hospital, 2, 0);
         var lowAndExpiring = group(hospital, 2, 1);

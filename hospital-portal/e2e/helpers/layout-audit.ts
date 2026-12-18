@@ -71,7 +71,8 @@ export interface LayoutOffender {
     | 'hidden-last-column'
     | 'card-overflow'
     | 'toast-over-dialog'
-    | 'nested-border';
+    | 'nested-border'
+    | 'left-edge';
   selector: string;
   detail: string;
 }
@@ -597,6 +598,151 @@ export async function auditNestedBorders(page: Page): Promise<LayoutOffender[]> 
       field.blur();
     }
     before?.focus?.({ preventScroll: true });
+    return out as LayoutOffender[];
+  });
+}
+
+/**
+ * QA R105-01 / R105-02 (`left-edge`, at a phone width): a stacked page header or filter bar reads
+ * from one left edge. A page header that the shared phone rule turns into a column must not centre
+ * its blocks (/on-call: title, icon and refresh button each at their own indent above the filters),
+ * and in a filter bar (.filter-bar, .filters-bar) each field starts at the bar's left edge and
+ * fills the line (/mortality's « Du / Au » side by side, /lab-outbox's select after its label,
+ * /on-call's dates at a desktop width). Buttons and chips may still wrap side by side.
+ */
+export async function auditLeftEdges(page: Page): Promise<LayoutOffender[]> {
+  return page.evaluate(() => {
+    const out: { kind: string; selector: string; detail: string }[] = [];
+    const visible = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
+    };
+    const name = (el: Element) =>
+      [el.tagName.toLowerCase(), ...Array.from(el.classList).filter((c) => !c.startsWith('ng-'))]
+        .slice(0, 3)
+        .join('.');
+    // #1709 review: the content box, inside the border as well as the padding.
+    const contentEdges = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      const s = getComputedStyle(el);
+      const px = (v: string) => Number.parseFloat(v) || 0;
+      return {
+        left: r.left + px(s.borderLeftWidth) + px(s.paddingLeft),
+        right: r.right - px(s.borderRightWidth) - px(s.paddingRight),
+      };
+    };
+    for (const header of document.querySelectorAll('.page-header')) {
+      if (!visible(header)) continue;
+      const s = getComputedStyle(header);
+      if (s.display !== 'flex' || !s.flexDirection.startsWith('column')) continue;
+      const { left } = contentEdges(header);
+      for (const child of Array.from(header.children).filter(visible)) {
+        const off = child.getBoundingClientRect().left - left;
+        if (Math.abs(off) > 2) {
+          out.push({
+            kind: 'left-edge',
+            selector: name(child),
+            detail: `stacked page header: starts ${Math.round(off)}px from its left edge`,
+          });
+        }
+      }
+    }
+    const loose =
+      'button, a, .btn, [class*="btn"], [class*="chip"], [class*="pill"], [class*="badge"]';
+    const searchy = '.search-box, .search-bar, .search-input-wrap, [class*="search"]';
+    const control =
+      'input:not([type="checkbox"], [type="radio"], [type="hidden"]), select, textarea';
+    for (const bar of document.querySelectorAll('.filter-bar, .filters-bar')) {
+      if (!visible(bar) || bar.closest('[role="dialog"], .modal, .modal-content')) continue;
+      const { left, right } = contentEdges(bar);
+      const fields = Array.from(bar.children).filter(
+        (c) =>
+          visible(c) &&
+          !c.matches(loose) &&
+          !c.matches('.material-symbols-outlined, .material-icons'),
+      );
+      for (const field of fields) {
+        const r = field.getBoundingClientRect();
+        if (Math.abs(r.left - left) > 2) {
+          out.push({
+            kind: 'left-edge',
+            selector: `${name(bar)} > ${name(field)}`,
+            detail: `filter field starts ${Math.round(r.left - left)}px from the bar's left edge`,
+          });
+        } else if (Math.abs(right - r.right) > 2) {
+          out.push({
+            kind: 'left-edge',
+            selector: `${name(bar)} > ${name(field)}`,
+            detail:
+              right > r.right
+                ? `filter field stops ${Math.round(right - r.right)}px short of the bar's right edge`
+                : `filter field runs ${Math.round(r.right - right)}px past the bar's right edge`,
+          });
+        }
+      }
+      // #1709 review: a full-width wrapper (a label, a field group) may still hold a short or
+      // indented control, so each control inside a field is measured, and so is every wrapper
+      // between it and the field (#1710 review: a narrow wrapper round a full-width select), each
+      // against the content box of the element holding it (a padded card such as /mortality's
+      // .filter-row keeps its own inset). A search box inside the field keeps its icon beside its
+      // input, and an element sharing its line with another control or a button, bare or wrapped
+      // (a date-and-time pair, a date field's calendar), is not held to its parent's width.
+      const action = `${loose}, ${control}`;
+      // #1713 review: the line is the control's own (`line`), not the wrapper's, all the way up:
+      // a narrow wrapper spanning two rows does not share the control's line with a button that
+      // sits beside its second row.
+      const sharesLine = (node: Element, parent: Element, line: DOMRect) => {
+        const r = line;
+        // #1713 review: the line is shared with a control or button itself, measured on its own
+        // box: a wrapper spanning two rows with its button on the second shares nothing with
+        // the first.
+        return Array.from(parent.children).some((sib) => {
+          // #1713 review: a wrapper with no box of its own (display: contents) still holds a
+          // visible button; visibility is tested on the action, not on the wrapper.
+          if (sib === node) return false;
+          const actions = [
+            ...(sib.matches(action) ? [sib] : []),
+            ...Array.from(sib.querySelectorAll(action)),
+          ].filter(visible);
+          return actions.some((a) => {
+            const o = a.getBoundingClientRect();
+            return o.top < r.bottom - 1 && o.bottom > r.top + 1;
+          });
+        });
+      };
+      const reported = new Set<Element>();
+      for (const field of fields) {
+        for (const el of Array.from(field.querySelectorAll(control))) {
+          if (!visible(el)) continue;
+          const search = el.closest(searchy);
+          if (search && (search === field || field.contains(search))) continue;
+          const line = el.getBoundingClientRect();
+          for (let node: Element = el; node !== field && node.parentElement;) {
+            const parent: Element = node.parentElement;
+            if (!reported.has(node) && !sharesLine(node, parent, line)) {
+              const r = node.getBoundingClientRect();
+              const edge = contentEdges(parent);
+              const where = `${name(bar)} > … ${name(node)}`;
+              let detail = '';
+              if (Math.abs(r.left - edge.left) > 2) {
+                detail = `filter control starts ${Math.round(r.left - edge.left)}px from its field's left edge`;
+              } else if (Math.abs(edge.right - r.right) > 2) {
+                detail =
+                  edge.right > r.right
+                    ? `filter control stops ${Math.round(edge.right - r.right)}px short of its field's right edge`
+                    : `filter control runs ${Math.round(r.right - edge.right)}px past its field's right edge`;
+              }
+              if (detail) {
+                reported.add(node);
+                out.push({ kind: 'left-edge', selector: where, detail });
+                break;
+              }
+            }
+            node = parent;
+          }
+        }
+      }
+    }
     return out as LayoutOffender[];
   });
 }

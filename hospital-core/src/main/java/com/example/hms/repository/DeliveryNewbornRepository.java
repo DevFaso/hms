@@ -14,6 +14,9 @@ public interface DeliveryNewbornRepository extends JpaRepository<DeliveryNewborn
 
     List<DeliveryNewborn> findByDeliveryRecord_IdOrderByBirthOrderAsc(UUID deliveryRecordId);
 
+    /** The babies these deliveries registered, in one query. */
+    List<DeliveryNewborn> findByDeliveryRecord_IdIn(java.util.Collection<UUID> deliveryRecordIds);
+
     /** The delivery a baby was registered from, if any. */
     Optional<DeliveryNewborn> findByNewbornPatient_Id(UUID newbornPatientId);
 

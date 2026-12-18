@@ -38,7 +38,7 @@ type Step = 'approve' | 'reject' | 'cancel' | 'review';
 
 /**
  * Policy rule 6 (provisional, V345): the work list of « à facturer ». Billing checks a third-party cover against
- * its claim or voucher; finance or the hospital admin grants an outpatient credit, with a reason and an optional
+ * its claim or voucher; billing, finance or the hospital admin grants an outpatient credit, with a reason and an optional
  * limit; finance reviews each urgency override the counter made. Never the same person: the server shows each
  * reader only the steps that are theirs. The page also holds the hospital's billing policy (rules 1 and 6).
  */

@@ -51,7 +51,8 @@ class AuditTextDataMinimisationTest {
         mock(UserRoleHospitalAssignmentRepository.class);
     private final AuditEventLogMapper mapper =
         new AuditEventLogMapper(new AuditSubjectNames(patientRepository, userRepository, assignmentsRead,
-            mock(com.example.hms.repository.PatientProxyRepository.class)));
+            mock(com.example.hms.repository.PatientProxyRepository.class)),
+            mock(com.example.hms.repository.EncounterRepository.class));
 
     private final AuditEventLogServiceImpl auditService = new AuditEventLogServiceImpl(
         userRepository, auditRepository, mapper, mock(UserRoleHospitalAssignmentRepository.class),

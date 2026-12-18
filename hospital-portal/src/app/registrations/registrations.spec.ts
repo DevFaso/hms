@@ -235,6 +235,16 @@ describe('RegistrationsComponent dashboard', () => {
     expect(c.filtered().length).toBe(3);
   });
 
+  it('QA R104-01: finds a stay by its hospital typed without its accents or case', () => {
+    const c = make().componentInstance;
+    c.registrations.set([
+      row({ id: 'accent', hospitalName: 'Clinique Démonstration' }),
+      row({ id: 'other', hospitalName: 'Centre Exemple' }),
+    ]);
+    c.searchTerm.set('DEMONSTRATION');
+    expect(c.filtered().map((r) => r.id)).toEqual(['accent']);
+  });
+
   it('pages only the loaded set and clamps the final page after a deletion', () => {
     const c = make().componentInstance;
     c.registrations.set(Array.from({ length: 21 }, (_, i) => row({ id: `cdx-${i}` })));

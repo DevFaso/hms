@@ -28,7 +28,7 @@ public interface BloodUnitRepository extends JpaRepository<BloodUnit, UUID> {
     }
 
     /** Historical groups remain visible when the last usable bag is gone. */
-    @Query(value = """
+    String STOCK_LEVELS = """
         WITH inventory AS (
             SELECT u.*, (u.status IN ('AVAILABLE','RETURNED') AND u.expires_on > :today
               AND NOT EXISTS (SELECT 1 FROM clinical.transfusion_administrations a WHERE a.blood_unit_id = u.id)) AS usable
@@ -39,7 +39,13 @@ public interface BloodUnitRepository extends JpaRepository<BloodUnit, UUID> {
                count(*) FILTER (WHERE usable AND expires_on <= :through) AS expiring
         FROM inventory
         GROUP BY hospital_id, product_type, abo_group, rh_factor
-        """, nativeQuery = true)
+        """;
+
+    @Query(value = STOCK_LEVELS + " HAVING hospital_id = :hospitalId ORDER BY product_type, abo_group, rh_factor", nativeQuery = true)
+    List<StockLevel> findHospitalStockLevels(@Param("hospitalId") UUID hospitalId, @Param("today") LocalDate today,
+                                            @Param("through") LocalDate through);
+
+    @Query(value = STOCK_LEVELS, nativeQuery = true)
     List<StockLevel> findStockLevels(@Param("today") LocalDate today, @Param("through") LocalDate through);
 
     /** The label on the bag is unique per facility — enforced by uq_blood_unit_number. */

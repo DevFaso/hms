@@ -118,6 +118,7 @@ class AuditEventLogTest {
                 user,                          // user
                 assignment,                    // assignment
                 AuditEventType.LOGIN,          // eventType
+                null,                          // displayEventType is derived on read
                 "User logged in",              // eventDescription
                 ts,                            // eventTimestamp
                 "192.168.1.1",                 // ipAddress

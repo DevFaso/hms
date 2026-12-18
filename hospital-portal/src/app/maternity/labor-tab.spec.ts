@@ -956,6 +956,51 @@ describe('LaborTabComponent', () => {
       'Antécédent de césarienne',
     );
   });
+  it('QA R105-05: two progress alerts read as one chip and two sentences, with no tooltip', () => {
+    useFrench();
+    laborSpy.episodes.and.returnValue(of([episode('e1', 'ACTIVE')]));
+    laborSpy.entries.and.returnValue(
+      of([
+        entry('pe1', [
+          {
+            type: 'LABOR_PROGRESS',
+            severity: 'CAUTION',
+            code: 'labor-alert-line',
+            message: 'Dilatation 5 cm : ligne d’alerte franchie',
+            triggeredBy: 'cervicalDilationCm',
+            createdAt: '2026-08-20T08:01:00',
+          },
+          {
+            type: 'LABOR_PROGRESS',
+            severity: 'URGENT',
+            code: 'labor-action-line',
+            message: 'Dilatation 5 cm : ligne d’action franchie',
+            triggeredBy: 'cervicalDilationCm',
+            createdAt: '2026-08-20T08:01:00',
+          },
+        ]),
+      ]),
+    );
+    const fixture = TestBed.createComponent(LaborTabComponent);
+    fixture.componentInstance.onPatientChange({ id: 'p1' } as PatientResponse);
+    fixture.detectChanges();
+
+    const cell = (fixture.nativeElement as HTMLElement).querySelector(
+      '[data-testid="partograph-entry-alerts"]',
+    )!;
+    const chips = cell.querySelectorAll('[data-testid="partograph-alert-chip"]');
+    expect(chips.length).toBe(1);
+    expect(chips[0].classList).toContain('risk-high');
+    const sentences = Array.from(
+      cell.querySelectorAll('[data-testid="partograph-alert-sentence"]'),
+      (p) => p.textContent?.trim(),
+    );
+    expect(sentences).toEqual([
+      'Dilatation 5 cm : ligne d’action franchie',
+      'Dilatation 5 cm : ligne d’alerte franchie',
+    ]);
+    expect(cell.querySelector('[title]')).toBeNull();
+  });
 });
 
 describe('LaborTabComponent recent-delivery override (rendered, QA D1339 / D1340)', () => {
@@ -1349,6 +1394,7 @@ describe('LaborTabComponent labour transfer (provisional rule, 2026-11-12)', () 
       admittedAt: '2026-08-20T09:00:00',
       transferredFromEpisodeId: 'eB',
       transferredFromHospitalName: 'Hôpital B',
+      incomingTransferReason: 'Plateau technique',
     };
     const closed: LaborEpisodeResponse = {
       ...atB(),
@@ -1359,7 +1405,9 @@ describe('LaborTabComponent labour transfer (provisional rule, 2026-11-12)', () 
     const host = fixture.nativeElement as HTMLElement;
     expect(laborSpy.entries).toHaveBeenCalledWith('p1', 'eB');
     expect(fixture.componentInstance.previousEntries().length).toBe(1);
-    expect(host.querySelector('[data-testid="labor-continues"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="labor-continues"]')?.textContent).toContain(
+      'Plateau technique',
+    );
     expect(host.querySelector('[data-testid="labor-previous-partograph"]')).not.toBeNull();
     // A records on its own episode.
     expect(buttons(fixture).some((t) => t.includes('LABOR.NEW_ENTRY'))).toBeTrue();

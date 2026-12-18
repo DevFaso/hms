@@ -138,6 +138,16 @@ public interface UserRoleHospitalAssignmentService {
      */
     int retireStaffAccessAtHospital(UUID userId, UUID hospitalId, UUID staffAssignmentId);
 
+    /** A staff record's access at its hospital, as {@link #retireStaffAccessAtHospital} takes it. */
+    record StaffAccessRef(UUID staffId, UUID userId, UUID hospitalId, UUID assignmentId) { }
+
+    /**
+     * QA R107-07: the staff records whose access {@link #retireStaffAccessAtHospital}
+     * would switch off for the current caller (none of its refusals applies),
+     * by its own rule; keyed by {@link StaffAccessRef#staffId}.
+     */
+    java.util.Set<UUID> staffAccessRetirable(java.util.Collection<StaffAccessRef> refs);
+
     /**
      * QA D902: refuses (409) when switching this account off would leave the
      * platform with no live super-admin assignment. For
@@ -159,6 +169,14 @@ public interface UserRoleHospitalAssignmentService {
      * Assign a user/role combination across multiple hospitals or organizations in one request.
      */
     UserRoleAssignmentBatchResponseDTO assignRoleToMultipleScopes(UserRoleAssignmentMultiRequestDTO requestDTO);
+
+    /**
+     * QA R107-07: for each row, the actions the current caller may take on it
+     * ({@link com.example.hms.payload.dto.AssignmentAction}), decided by the
+     * rules the matching endpoints refuse with. Keyed by assignment id.
+     */
+    java.util.Map<UUID, java.util.Set<com.example.hms.payload.dto.AssignmentAction>> availableActionsFor(
+        java.util.Collection<com.example.hms.model.UserRoleHospitalAssignment> rows);
 
     /**
      * Regenerate an assignment code (and optional notifications).

@@ -1319,8 +1319,9 @@ export class AdmissionsComponent implements OnInit {
           (a.roomBed ?? '').toLowerCase().includes(term) ||
           (a.encounterCode ?? '').toLowerCase().includes(term) ||
           (a.patientMrn ?? '').toLowerCase().includes(term) ||
-          (a.hospitalName ?? '').toLowerCase().includes(term) ||
-          (a.departmentName ?? '').toLowerCase().includes(term),
+          // QA R104-01: a hospital name typed with or without its accents.
+          textMatches(a.hospitalName, term) ||
+          textMatches(a.departmentName, term),
       );
     }
     const timestamp = (a: AdmissionResponse): number => {

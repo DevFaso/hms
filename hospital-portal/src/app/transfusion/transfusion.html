@@ -214,6 +214,30 @@
 
   <!-- ══ Units ══ -->
   @if (!loading() && tab() === 'units') {
+    @if (levels().length) {
+      <div class="data-table" data-testid="blood-stock">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">{{ 'TRANSFUSION.PRODUCT' | translate }}</th>
+              <th scope="col">{{ 'TRANSFUSION.GROUP' | translate }}</th>
+              <th scope="col">{{ 'TRANSFUSION.ON_HAND' | translate }}</th>
+              <th scope="col">{{ 'TRANSFUSION.EXPIRING_SOON' | translate }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (level of levels(); track level) {
+              <tr>
+                <td>{{ level.product | enumLabel: 'bloodProductType' }}</td>
+                <td>{{ level.abo }}{{ level.rh === 'POSITIVE' ? '+' : '−' }}</td>
+                <td>{{ level.available }}</td>
+                <td>{{ level.expiring }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
     @if (units().length === 0) {
       <div class="empty-state">
         <span class="material-symbols-outlined empty-icon">water_drop</span>
@@ -444,7 +468,7 @@
               </span>
             </div>
             <div class="detail-field">
-              <span class="field-label">{{ 'TRANSFUSION.GROUP' | translate }}</span>
+              <span class="field-label">{{ 'TRANSFUSION.TESTED_GROUP' | translate }}</span>
               <span class="field-value">
                 @if (req.patientAboGroup) {
                   {{ req.patientAboGroup }}{{ req.patientRhFactor === 'POSITIVE' ? '+' : '−' }}

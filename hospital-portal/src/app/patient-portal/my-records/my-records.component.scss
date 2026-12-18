@@ -82,6 +82,7 @@
   display: flex;
   justify-content: space-between;
   align-items: baseline;
+  gap: 12px;
   padding: 6px 0;
   border-bottom: 1px solid #f1f5f9;
 
@@ -99,6 +100,8 @@
 .card-item-detail {
   font-size: 13px;
   color: var(--text-secondary);
+  // QA R107-04: the detail now carries the hospital; it wraps against the right edge.
+  text-align: end;
 }
 
 .card-item-abnormal {
