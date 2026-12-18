@@ -136,8 +136,10 @@ const ANY_COUNT = /(\d{1,4})\s*([a-z]{1,10})\b/g;
 const FREQUENCY_AFTER = /^\s*(?:\/|(?:par|per|a|por|each|every|chaque|cada|x)\b)/;
 const INTERVAL_BEFORE = /(?:\bevery|\beach|\btoutes les|\btous les|\bcada|\bq)\s*$/;
 // A later phase or a recurring course (« répéter », « renouveler », « cure »): as the server's CONTINUATION.
+// A course that goes on past its first length: what comes next, a repeat, an alternation, or treatment
+// said to continue (« continuer au long cours », "ongoing", « de por vida »).
 const CONTINUATION =
-  /\b(?:puis|ensuite|apres|then|after|followed|luego|despues|seguido|repeter|repeat|repeated|renouveler|renouvelable|renew|renewable|repetir|renovar|cycles?|ciclos?|cures?|altern\w*|every other|sur (?:deux|trois|quatre|\d+)|uno? de cada|de cada (?:dos|tres|\d+))\b/;
+  /\b(?:puis|ensuite|apres|then|after|followed|luego|despues|seguido|repeter|repeat|repeated|renouveler|renouvelable|renew|renewable|repetir|renovar|cycles?|ciclos?|cures?|altern\w*|every other|sur (?:deux|trois|quatre|\d+)|uno? de cada|de cada (?:dos|tres|\d+)|continu\w*|poursui\w*|long cours|a vie|for life|de por vida|lifelong|indefini\w*|chroni\w*|cronic\w*|ongoing|maintenance|entretien|mantenimiento|long[- ]term|largo plazo|until further notice|nouvel ordre|nuevo aviso|permanent\w*|sine die)\b/;
 
 // An interval without a count (« tous les mois », « every month ») or in one word (« mensuel », « monthly »).
 const UNIT_INTERVAL =
