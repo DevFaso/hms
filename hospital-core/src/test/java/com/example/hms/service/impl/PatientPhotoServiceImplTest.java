@@ -39,6 +39,7 @@ import static org.mockito.Mockito.when;
 class PatientPhotoServiceImplTest {
 
     @Mock private PatientRepository patientRepository;
+    @Mock private com.example.hms.service.support.PatientOrganisationBoundary organisationBoundary;
 
     @TempDir
     Path tempDir;
@@ -52,6 +53,8 @@ class PatientPhotoServiceImplTest {
     @BeforeEach
     void setUp() {
         service = new PatientPhotoServiceImpl(patientRepository, new com.example.hms.storage.LocalFileStorage(tempDir));
+        // The acting hospital is of the record's home organisation unless a test says otherwise.
+        service.setOrganisationBoundary(organisationBoundary);
 
         hospitalId = UUID.randomUUID();
         Hospital hospital = new Hospital();
@@ -231,6 +234,36 @@ class PatientPhotoServiceImplTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("a hospital of another organisation, where the patient is also registered, changes nothing of the "
+        + "photo: the refusal of any identity field, the stored photo kept; it still shows it")
+    void anotherOrganisationKeepsThePhoto() throws Exception {
+        service.upload(patientId, hospitalId, jpeg("face.jpg", new byte[] {1, 2, 3}));
+        String stored = patient.getPhotoFilePath();
+        when(organisationBoundary.foreignAmong(Set.of(patientId), hospitalId)).thenReturn(Set.of(patientId));
+        MockMultipartFile other = jpeg("other.jpg", new byte[] {9});
+
+        assertThatThrownBy(() -> service.upload(patientId, hospitalId, other))
+            .isInstanceOfSatisfying(com.example.hms.exception.FieldBusinessException.class, refused ->
+                assertThat(refused.getFieldErrors()).containsOnlyKeys("photo"));
+        assertThatThrownBy(() -> service.delete(patientId, hospitalId))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class);
+
+        assertThat(patient.getPhotoFilePath()).isEqualTo(stored);
+        assertThat(service.load(patientId, hospitalId).bytes()).isNotEmpty();
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("whose record it is fails closed: with no boundary to confirm the home, the photo is not changed")
+    void onlyAConfirmedHomeChangesThePhoto() {
+        service.setOrganisationBoundary(null);
+        MockMultipartFile file = jpeg("face.jpg", new byte[] {1});
+
+        assertThatThrownBy(() -> service.upload(patientId, hospitalId, file))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class);
+        assertThat(patient.getPhotoFilePath()).isNull();
+    }
+
+    @Test
     void deleteRequiresAHospitalScope() {
         assertThatThrownBy(() -> service.delete(patientId, null))
             .isInstanceOf(BusinessException.class)
@@ -318,6 +351,7 @@ class PatientPhotoServiceImplTest {
         com.example.hms.upload.UploadLedger ledger = org.mockito.Mockito.mock(com.example.hms.upload.UploadLedger.class);
         PatientPhotoServiceImpl recorded = new PatientPhotoServiceImpl(patientRepository,
             new com.example.hms.storage.LocalFileStorage(tempDir), ledger);
+        recorded.setOrganisationBoundary(organisationBoundary);
         when(ledger.record(any())).thenReturn(com.example.hms.upload.UploadScanStatus.CLEAN);
 
         recorded.upload(patientId, hospitalId, jpeg("face.jpg", new byte[] {1}));
