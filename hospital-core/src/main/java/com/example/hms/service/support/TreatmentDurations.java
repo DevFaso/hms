@@ -84,7 +84,7 @@ public final class TreatmentDurations {
         "\\b(?:(?:then|puis|ensuite|and|et|y|afterwards?|thereafter|luego|despues|a continuacion|posteriormente|par la suite)\\s+)?(?:stop|stopping|discontinue|discontinued|cease|arreter|arret|stopper|cesser|suspendre|detener|parar|suspender|interrumpir)\\b(?:\\s+(?:the\\s+|le\\s+|el\\s+)?(?:treatment|traitement|tratamiento|medication|medicament|medicamento))?(?:\\s+(?:thereafter|afterwards?|ensuite|par la suite|despues|luego|posteriormente))?(?=\\s*(?:[.,;:!?)]|$))"
         // A stop only on a condition ("stop sooner if a rash develops") keeps the course's own end: the stop and its
         // condition are set aside up to "otherwise" / « sinon » / « si no », so what follows them still reads.
-        + "|\\b(?:stop|stopping|discontinue|discontinued|cease|arreter|stopper|cesser|suspendre|detener|parar|suspender|interrumpir)\\b(?:\\s+(?:sooner|earlier|early|plus tot|antes))?\\s+(?:if|si|en cas|en caso|in case|when|quand|lorsque|cuando|as soon as|des que)\\b(?:(?!\\b(?:otherwise|else|sinon|autrement|de lo contrario|si no|sino)\\b)[^.,;])*");
+        + "|\\b(?:stop|stopping|discontinue|discontinued|cease|arreter|stopper|cesser|suspendre|detener|parar|suspender|interrumpir)\\b(?:\\s+(?:sooner|earlier|early|plus tot|antes))?\\s+(?:if|si|en cas|en caso|in case|when|quand|lorsque|cuando|as soon as|des que)\\b(?:(?!\\b(?:otherwise|else|sinon|autrement|de lo contrario|si no|sino|then|puis|ensuite|luego|despues)\\b)[^.,;()])*");
     private static final Pattern COURSE_MARKER = Pattern.compile(
         "(?:^|\\s)(?:pendant|for|durante|during)\\s+(?:les\\s+|the\\s+|los\\s+|las\\s+)?(\\d{1,4})(?![.,]\\d)\\s*([a-z]{1,10})\\b");
 
