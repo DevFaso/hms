@@ -7,6 +7,7 @@ import { Subject, of, throwError } from 'rxjs';
 
 import { TransfusionComponent } from './transfusion';
 import {
+  BloodStockLevel,
   BloodUnitResponse,
   CrossmatchResponse,
   PatientBloodGroupResponse,
@@ -61,6 +62,27 @@ function mockUnit(overrides: Partial<BloodUnitResponse> = {}): BloodUnitResponse
   } as BloodUnitResponse;
 }
 
+/** One line of the blood stock, with the stock alert's defaults (low at 2 units or fewer, expiry within 7 days). */
+function stockLevel(overrides: Partial<BloodStockLevel> = {}): BloodStockLevel {
+  const level: BloodStockLevel = {
+    product: 'PACKED_RED_CELLS',
+    abo: 'O',
+    rh: 'NEGATIVE',
+    available: 5,
+    expiring: 0,
+    lowStock: false,
+    nearExpiry: false,
+    minimumUnits: 2,
+    expiryWarningDays: 7,
+    ...overrides,
+  };
+  return {
+    ...level,
+    lowStock: overrides.lowStock ?? level.available <= level.minimumUnits,
+    nearExpiry: overrides.nearExpiry ?? level.expiring > 0,
+  };
+}
+
 describe('TransfusionComponent', () => {
   let component: TransfusionComponent;
   let txSpy: jasmine.SpyObj<TransfusionService>;
@@ -104,7 +126,7 @@ describe('TransfusionComponent', () => {
     txSpy.listVerifierCandidates.and.returnValue(of([]));
     txSpy.listRequests.and.returnValue(of([mockRequest()]));
     txSpy.stockLevels.and.returnValue(
-      of([{ product: 'RED_CELLS', abo: 'O', rh: 'POSITIVE', available: 2, expiring: 1 }]),
+      of([stockLevel({ abo: 'O', rh: 'POSITIVE', available: 2, expiring: 1 })]),
     );
     txSpy.listUnits.and.returnValue(of([mockUnit()]));
     txSpy.listAssignableUnits.and.returnValue(of([mockUnit()]));
@@ -174,10 +196,49 @@ describe('TransfusionComponent', () => {
     expect(component.units()[0].id).toBe('latest');
   });
 
+  it('shows the blood stock by product and group with the low-stock and expiry state of the stock alert', () => {
+    txSpy.stockLevels.and.returnValue(
+      of([
+        stockLevel({ abo: 'O', rh: 'NEGATIVE', available: 0 }),
+        stockLevel({ abo: 'A', rh: 'POSITIVE', available: 2, expiring: 1 }),
+        stockLevel({ product: 'PLATELETS', abo: 'B', rh: 'POSITIVE', available: 4, expiring: 1 }),
+        stockLevel({ product: 'FRESH_FROZEN_PLASMA', abo: 'AB', rh: 'NEGATIVE', available: 6 }),
+      ]),
+    );
+    const fixture = TestBed.createComponent(TransfusionComponent);
+    fixture.componentInstance.setTab('units');
+    fixture.detectChanges();
+    const host: HTMLElement = fixture.nativeElement;
+    const section = host.querySelector('[data-testid="blood-stock"]') as HTMLElement;
+    expect(section).withContext('the stock is on the screen').not.toBeNull();
+    expect(host.querySelector('[data-testid="blood-stock-hint"]')?.textContent).toContain(
+      'TRANSFUSION.STOCK_HINT',
+    );
+    const row = (id: string) =>
+      host.querySelector(`[data-testid="blood-stock-${id}"]`) as HTMLElement;
+    const depleted = row('PACKED_RED_CELLS-O-NEGATIVE');
+    expect(depleted.textContent).toContain('O−');
+    expect(depleted.querySelector('.stock-available')?.textContent?.trim()).toBe('0');
+    expect(depleted.querySelector('[data-testid="stock-low"]')).not.toBeNull();
+    expect(depleted.classList).toContain('stock-row-low');
+    const both = row('PACKED_RED_CELLS-A-POSITIVE');
+    expect(both.textContent).toContain('A+');
+    expect(both.querySelector('[data-testid="stock-low"]')).not.toBeNull();
+    expect(both.querySelector('[data-testid="stock-expiring"]')).not.toBeNull();
+    const expiring = row('PLATELETS-B-POSITIVE');
+    expect(expiring.querySelector('[data-testid="stock-low"]')).toBeNull();
+    expect(expiring.querySelector('[data-testid="stock-expiring"]')).not.toBeNull();
+    const enough = row('FRESH_FROZEN_PLASMA-AB-NEGATIVE');
+    expect(enough.querySelector('[data-testid="stock-ok"]')).not.toBeNull();
+    expect(enough.querySelector('[data-testid="stock-low"]')).toBeNull();
+    expect(enough.classList).not.toContain('stock-row-low');
+  });
+
   it('lazily loads units when the tab is first opened', () => {
     component.setTab('units');
     expect(txSpy.listUnits).toHaveBeenCalled();
     expect(component.levels()[0].available).toBe(2);
+    expect(component.levels()[0].lowStock).toBeTrue();
 
     txSpy.listUnits.calls.reset();
     component.setTab('requests');
@@ -508,7 +569,7 @@ describe('TransfusionComponent — platelet pairing pending confirmation', () =>
     txSpy.listVerifierCandidates.and.returnValue(of([]));
     txSpy.listRequests.and.returnValue(of([mockRequest()]));
     txSpy.stockLevels.and.returnValue(
-      of([{ product: 'RED_CELLS', abo: 'O', rh: 'POSITIVE', available: 2, expiring: 1 }]),
+      of([stockLevel({ abo: 'O', rh: 'POSITIVE', available: 2, expiring: 1 })]),
     );
     txSpy.listUnits.and.returnValue(of([]));
     txSpy.listAssignableUnits.and.returnValue(of([]));

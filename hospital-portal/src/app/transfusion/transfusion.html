@@ -215,28 +215,69 @@
   <!-- ══ Units ══ -->
   @if (!loading() && tab() === 'units') {
     @if (levels().length) {
-      <div class="data-table" data-testid="blood-stock">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">{{ 'TRANSFUSION.PRODUCT' | translate }}</th>
-              <th scope="col">{{ 'TRANSFUSION.GROUP' | translate }}</th>
-              <th scope="col">{{ 'TRANSFUSION.ON_HAND' | translate }}</th>
-              <th scope="col">{{ 'TRANSFUSION.EXPIRING_SOON' | translate }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (level of levels(); track level) {
+      <section class="blood-stock" data-testid="blood-stock" aria-labelledby="blood-stock-title">
+        <h2 id="blood-stock-title" class="blood-stock-title">
+          {{ 'TRANSFUSION.STOCK_TITLE' | translate }}
+        </h2>
+        <p class="blood-stock-hint" data-testid="blood-stock-hint">
+          {{
+            'TRANSFUSION.STOCK_HINT'
+              | translate
+                : { minimum: levels()[0].minimumUnits, days: levels()[0].expiryWarningDays }
+          }}
+        </p>
+        <div class="data-table">
+          <table>
+            <thead>
               <tr>
-                <td>{{ level.product | enumLabel: 'bloodProductType' }}</td>
-                <td>{{ level.abo }}{{ level.rh === 'POSITIVE' ? '+' : '−' }}</td>
-                <td>{{ level.available }}</td>
-                <td>{{ level.expiring }}</td>
+                <th scope="col">{{ 'TRANSFUSION.PRODUCT' | translate }}</th>
+                <th scope="col">{{ 'TRANSFUSION.GROUP' | translate }}</th>
+                <th scope="col">{{ 'TRANSFUSION.ON_HAND' | translate }}</th>
+                <th scope="col">{{ 'TRANSFUSION.EXPIRING_SOON' | translate }}</th>
+                <th scope="col">{{ 'TRANSFUSION.STOCK_STATE' | translate }}</th>
               </tr>
-            }
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              @for (level of levels(); track level.product + level.abo + level.rh) {
+                <tr
+                  [class.stock-row-low]="level.lowStock"
+                  [attr.data-testid]="
+                    'blood-stock-' + level.product + '-' + level.abo + '-' + level.rh
+                  "
+                >
+                  <td>{{ level.product | enumLabel: 'bloodProductType' }}</td>
+                  <td>
+                    <span class="group-badge"
+                      >{{ level.abo }}{{ level.rh === 'POSITIVE' ? '+' : '−' }}</span
+                    >
+                  </td>
+                  <td class="stock-count stock-available">{{ level.available }}</td>
+                  <td class="stock-count">{{ level.expiring }}</td>
+                  <td class="stock-state">
+                    @if (level.lowStock) {
+                      <span class="stock-badge stock-low" data-testid="stock-low">{{
+                        'TRANSFUSION.STOCK_LOW' | translate
+                      }}</span>
+                    }
+                    @if (level.nearExpiry) {
+                      {{ ' '
+                      }}<span class="stock-badge stock-expiring" data-testid="stock-expiring">{{
+                        'TRANSFUSION.STOCK_EXPIRING' | translate
+                      }}</span>
+                    }
+                    @if (!level.lowStock && !level.nearExpiry) {
+                      {{ ' '
+                      }}<span class="stock-badge stock-ok" data-testid="stock-ok">{{
+                        'TRANSFUSION.STOCK_OK' | translate
+                      }}</span>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
     }
     @if (units().length === 0) {
       <div class="empty-state">

@@ -12,6 +12,7 @@ import {
 import { isOrderCancellable } from '../shared/order-lifecycle';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
+import { ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 
@@ -21,6 +22,7 @@ import {
   AntibodyStatusResponse,
   AntibodyWorkupStatus,
   BloodProductType,
+  BloodStockLevel,
   BloodUnitResponse,
   BloodUnitReturnOutcome,
   BloodUnitStatus,
@@ -111,6 +113,7 @@ export class TransfusionComponent implements OnInit {
   private readonly patients = inject(PatientService);
   private readonly toast = inject(ToastService);
   private readonly roleContext = inject(RoleContextService);
+  private readonly route = inject(ActivatedRoute);
 
   private readonly translate = inject(TranslateService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -123,7 +126,7 @@ export class TransfusionComponent implements OnInit {
   selectedRequest = signal<TransfusionRequestResponse | null>(null);
 
   units = signal<BloodUnitResponse[]>([]);
-  readonly levels = signal<import('../services/transfusion.service').BloodStockLevel[]>([]);
+  readonly levels = signal<BloodStockLevel[]>([]);
   private unitRequest = 0;
   /** "Fetched for the current scope" — an empty list is a valid answer, not "not loaded yet". */
   readonly requestsLoaded = signal(false);
@@ -415,7 +418,8 @@ export class TransfusionComponent implements OnInit {
   stopBusy = signal(false);
 
   ngOnInit(): void {
-    if (new URLSearchParams(location.search).get('tab') === 'units') {
+    // The stock alert in the in-basket opens this screen on the stock (?tab=units).
+    if (this.route.snapshot.queryParamMap.get('tab') === 'units') {
       this.setTab('units');
       return;
     }
