@@ -77,6 +77,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -176,12 +177,22 @@ public class ReceptionServiceImpl implements ReceptionService {
     @Override
     public List<ReceptionQueueItemDTO> getQueue(LocalDate date, UUID hospitalId, String status,
                                                   UUID departmentId, UUID providerId) {
+        return queue(date, hospitalId, status, departmentId, providerId).items();
+    }
+
+    /** The queue's rows and the facts they were built from, for the worklists that read both. */
+    private record Queue(List<ReceptionQueueItemDTO> items, DeskFacts facts) {
+    }
+
+    private Queue queue(LocalDate date, UUID hospitalId, String status, UUID departmentId, UUID providerId) {
         List<ReceptionQueueItemDTO> items = new ArrayList<>();
-        for (VisitRow row : visitRows(date, hospitalId, departmentId, providerId)) {
+        List<VisitRow> rows = visitRows(date, hospitalId, departmentId, providerId);
+        DeskFacts facts = deskFacts(rows, hospitalId);
+        for (VisitRow row : rows) {
             if (ReceptionQueueFilters.opens(status, row.filters())) {
                 ReceptionQueueItemDTO item = row.isWalkIn()
-                        ? buildWalkInQueueItem(row)
-                        : buildQueueItem(row, hospitalId);
+                        ? buildWalkInQueueItem(row, facts)
+                        : buildQueueItem(row, hospitalId, facts);
                 // QA D6201 (r94): a carried-over visit says its own day; its time alone read as today's.
                 item.setVisitDate(row.visitDate());
                 item.setCarriedOver(row.carriedOverFrom(date));
@@ -189,7 +200,121 @@ public class ReceptionServiceImpl implements ReceptionService {
             }
         }
         items.sort(Comparator.comparing(i -> i.getAppointmentTime() == null ? "" : i.getAppointmentTime()));
-        return items;
+        return new Queue(items, facts);
+    }
+
+    /**
+     * Busy screens: what each row of the desk's day asks of its patient at this hospital (coverage,
+     * self-pay declaration, balance, registration state) and of its appointment (pre-check-in
+     * consent). With {@link ReceptionDeskReads} wired it is read once for the whole day, a handful
+     * of statements; without it (a unit test) each question is asked per row, as the rule reads it.
+     * Both answer every question by the same repository rule.
+     */
+    private interface DeskFacts {
+        List<PatientInsurance> insurances(UUID patientId, UUID hospitalId);
+
+        Optional<PatientHospitalRegistration> registration(UUID patientId, UUID hospitalId);
+
+        boolean registrationInactive(UUID patientId, UUID hospitalId);
+
+        boolean owes(UUID patientId, UUID hospitalId);
+
+        boolean preCheckInConsent(UUID appointmentId);
+    }
+
+    /** One question per row, straight to the repositories. */
+    private final DeskFacts perRow = new DeskFacts() {
+        @Override
+        public List<PatientInsurance> insurances(UUID patientId, UUID hospitalId) {
+            return insuranceRepo.findByPatient_IdAndAssignment_Hospital_Id(patientId, hospitalId);
+        }
+
+        @Override
+        public Optional<PatientHospitalRegistration> registration(UUID patientId, UUID hospitalId) {
+            return registrationRepo.findByPatientIdAndHospitalId(patientId, hospitalId);
+        }
+
+        @Override
+        public boolean registrationInactive(UUID patientId, UUID hospitalId) {
+            return registrationRepo.existsByPatientIdAndHospitalIdAndActiveFalse(patientId, hospitalId);
+        }
+
+        @Override
+        public boolean owes(UUID patientId, UUID hospitalId) {
+            return invoiceRepo.existsOutstandingBalance(patientId, hospitalId);
+        }
+
+        @Override
+        public boolean preCheckInConsent(UUID appointmentId) {
+            return consentRepo.existsByAppointment_IdAndSourceAndStatus(appointmentId,
+                    com.example.hms.enums.TreatmentConsentSource.PRE_CHECK_IN,
+                    com.example.hms.enums.TreatmentConsentStatus.ACTIVE);
+        }
+    };
+
+    private DeskFacts deskFacts(List<VisitRow> rows, UUID hospitalId) {
+        if (deskReads == null || hospitalId == null || rows.isEmpty()) {
+            return perRow;
+        }
+        Set<UUID> patientIds = new java.util.LinkedHashSet<>();
+        Set<UUID> preCheckedIn = new java.util.LinkedHashSet<>();
+        for (VisitRow row : rows) {
+            Patient patient = row.isWalkIn() ? row.encounter().getPatient() : row.appointment().getPatient();
+            if (patient != null && patient.getId() != null) {
+                patientIds.add(patient.getId());
+            }
+            if (!row.isWalkIn() && Boolean.TRUE.equals(row.appointment().getPreCheckedIn())
+                    && row.appointment().getId() != null) {
+                preCheckedIn.add(row.appointment().getId());
+            }
+        }
+        Map<UUID, List<PatientInsurance>> insurances = deskReads.insurancesHeldAt(patientIds, hospitalId);
+        Map<UUID, List<PatientHospitalRegistration>> registrations = deskReads.registrationsAt(patientIds, hospitalId);
+        Set<UUID> owing = deskReads.owingAt(patientIds, hospitalId);
+        Set<UUID> consented = preCheckedIn.isEmpty() ? Set.of() : deskReads.appointmentsWithConsent(preCheckedIn,
+                com.example.hms.enums.TreatmentConsentSource.PRE_CHECK_IN,
+                com.example.hms.enums.TreatmentConsentStatus.ACTIVE);
+        return new DeskFacts() {
+            private boolean read(UUID patientId, UUID askedHospitalId) {
+                return hospitalId.equals(askedHospitalId) && patientIds.contains(patientId);
+            }
+
+            @Override
+            public List<PatientInsurance> insurances(UUID patientId, UUID askedHospitalId) {
+                return read(patientId, askedHospitalId) ? insurances.get(patientId)
+                        : perRow.insurances(patientId, askedHospitalId);
+            }
+
+            @Override
+            public Optional<PatientHospitalRegistration> registration(UUID patientId, UUID askedHospitalId) {
+                List<PatientHospitalRegistration> held = read(patientId, askedHospitalId)
+                        ? registrations.get(patientId) : null;
+                // More than one registration here is the single read's own failure: let it say so.
+                if (held == null || held.size() > 1) {
+                    return perRow.registration(patientId, askedHospitalId);
+                }
+                return held.stream().findFirst();
+            }
+
+            @Override
+            public boolean registrationInactive(UUID patientId, UUID askedHospitalId) {
+                return read(patientId, askedHospitalId)
+                        ? registrations.get(patientId).stream().anyMatch(registration -> !registration.isActive())
+                        : perRow.registrationInactive(patientId, askedHospitalId);
+            }
+
+            @Override
+            public boolean owes(UUID patientId, UUID askedHospitalId) {
+                return read(patientId, askedHospitalId) ? owing.contains(patientId)
+                        : perRow.owes(patientId, askedHospitalId);
+            }
+
+            @Override
+            public boolean preCheckInConsent(UUID appointmentId) {
+                return preCheckedIn.contains(appointmentId) ? consented.contains(appointmentId)
+                        : perRow.preCheckInConsent(appointmentId);
+            }
+        };
     }
 
     /**
@@ -412,23 +537,25 @@ public class ReceptionServiceImpl implements ReceptionService {
     @Override
     public List<InsuranceIssueDTO> getInsuranceIssues(LocalDate date, UUID hospitalId) {
         LocalDate today = LocalDate.now();
-        return getQueue(date, hospitalId, ReceptionQueueFilters.ALL, null, null).stream()
+        Queue queue = queue(date, hospitalId, ReceptionQueueFilters.ALL, null, null);
+        DeskFacts facts = queue.facts();
+        return queue.items().stream()
                 .filter(ReceptionQueueItemDTO::isHasInsuranceIssue)
                 .map(item -> {
-                    List<PatientInsurance> insurances = insuranceRepo
-                            .findByPatient_IdAndAssignment_Hospital_Id(item.getPatientId(), hospitalId);
+                    List<PatientInsurance> insurances = facts.insurances(item.getPatientId(), hospitalId);
                     return buildInsuranceIssueItem(item, SelfPayStanding.issueOf(insurances,
-                            selfPayDeclared(item.getPatientId(), hospitalId, insurances), today), insurances);
+                            selfPayDeclared(item.getPatientId(), hospitalId, insurances, facts), today), insurances);
                 })
                 .toList();
     }
 
     /** QA R97-01: the registration's self-pay declaration; false for a patient not registered here. */
-    private boolean selfPayDeclared(UUID patientId, UUID hospitalId, List<PatientInsurance> insurances) {
+    private boolean selfPayDeclared(UUID patientId, UUID hospitalId, List<PatientInsurance> insurances,
+                                    DeskFacts facts) {
         if (patientId == null || hospitalId == null) {
             return false;
         }
-        return registrationRepo.findByPatientIdAndHospitalId(patientId, hospitalId)
+        return facts.registration(patientId, hospitalId)
                 .map(registration -> SelfPayStanding.stands(registration.getSelfPayDeclaredAt(), insurances))
                 .orElse(false);
     }
@@ -528,6 +655,12 @@ public class ReceptionServiceImpl implements ReceptionService {
                 .toList();
         // QA D4236 (r81): each row says what is owed and on which invoice, read once per patient.
         java.util.Map<UUID, List<BillingInvoice>> openByPatient = new java.util.HashMap<>();
+        if (deskReads != null && hospitalId != null && !rows.isEmpty()) {
+            // Busy screens: every owing patient's invoices in one read, each patient's in the single read's order.
+            deskReads.invoicesAt(rows.stream().map(ReceptionQueueItemDTO::getPatientId).toList(), hospitalId,
+                    EVERY_INVOICE_NEWEST_FIRST.getSort())
+                .forEach((patientId, invoices) -> openByPatient.put(patientId, stillOpen(invoices)));
+        }
         for (ReceptionQueueItemDTO row : rows) {
             List<BillingInvoice> open = openByPatient.computeIfAbsent(row.getPatientId(),
                     patientId -> openInvoicesOf(patientId, hospitalId));
@@ -546,7 +679,12 @@ public class ReceptionServiceImpl implements ReceptionService {
         if (page == null) {
             return List.of();
         }
-        return page.getContent().stream()
+        return stillOpen(page.getContent());
+    }
+
+    /** Of a patient's invoices, newest first, those that still ask the patient for money, in that order. */
+    private List<BillingInvoice> stillOpen(List<BillingInvoice> invoices) {
+        return invoices.stream()
                 .filter(inv -> inv.getStatus() != InvoiceStatus.PAID
                         && inv.getStatus() != InvoiceStatus.CANCELLED
                         && inv.getStatus() != InvoiceStatus.DRAFT)
@@ -594,7 +732,7 @@ public class ReceptionServiceImpl implements ReceptionService {
         };
     }
 
-    private ReceptionQueueItemDTO buildQueueItem(VisitRow row, UUID hospitalId) {
+    private ReceptionQueueItemDTO buildQueueItem(VisitRow row, UUID hospitalId, DeskFacts facts) {
         Appointment appt = row.appointment();
         Encounter encounter = row.encounter();
         Patient p = appt.getPatient();
@@ -618,23 +756,21 @@ public class ReceptionServiceImpl implements ReceptionService {
                 .waitMinutes(computeWaitMinutes(encounter))
                 .encounterId(encounter != null ? encounter.getId() : null)
                 .hasInsuranceIssue(ReceptionQueueFilters.expectedAtTheDesk(row.status())
-                        && detectInsuranceIssue(pid, hospitalId))
-                .hasOutstandingBalance(detectOutstandingBalance(pid, hospitalId))
+                        && detectInsuranceIssue(pid, hospitalId, facts))
+                .hasOutstandingBalance(facts.owes(pid, hospitalId))
                 // QA D1489: the row does not offer a check-in that can only be refused.
                 .patientDeceased(com.example.hms.service.support.DeceasedPatientGuard.careBlocked(p))
                 .registrationInactive(ReceptionQueueFilters.expectedAtTheDesk(row.status())
-                        && registrationRepo.existsByPatientIdAndHospitalIdAndActiveFalse(pid, hospitalId))
+                        && facts.registrationInactive(pid, hospitalId))
                 // QA D1591: what the patient did at pre-check-in, consent included.
                 .preCheckedIn(Boolean.TRUE.equals(appt.getPreCheckedIn()))
                 .preCheckinTimestamp(Boolean.TRUE.equals(appt.getPreCheckedIn()) ? appt.getPreCheckinTimestamp() : null)
                 .preCheckInConsent(Boolean.TRUE.equals(appt.getPreCheckedIn())
-                        && consentRepo.existsByAppointment_IdAndSourceAndStatus(appt.getId(),
-                                com.example.hms.enums.TreatmentConsentSource.PRE_CHECK_IN,
-                                com.example.hms.enums.TreatmentConsentStatus.ACTIVE))
+                        && facts.preCheckInConsent(appt.getId()))
                 .build();
     }
 
-    private ReceptionQueueItemDTO buildWalkInQueueItem(VisitRow row) {
+    private ReceptionQueueItemDTO buildWalkInQueueItem(VisitRow row, DeskFacts facts) {
         Encounter walkIn = row.encounter();
         Patient p = walkIn.getPatient();
         UUID walkInHospitalId = walkIn.getHospital() != null ? walkIn.getHospital().getId() : null;
@@ -665,8 +801,8 @@ public class ReceptionServiceImpl implements ReceptionService {
                 .encounterId(walkIn.getId())
                 .hasInsuranceIssue(walkInHospitalId != null
                         && ReceptionQueueFilters.expectedAtTheDesk(row.status())
-                        && detectInsuranceIssue(p.getId(), walkInHospitalId))
-                .hasOutstandingBalance(walkInHospitalId != null && detectOutstandingBalance(p.getId(), walkInHospitalId))
+                        && detectInsuranceIssue(p.getId(), walkInHospitalId, facts))
+                .hasOutstandingBalance(walkInHospitalId != null && facts.owes(p.getId(), walkInHospitalId))
                 .build();
     }
 
@@ -796,19 +932,14 @@ public class ReceptionServiceImpl implements ReceptionService {
         };
     }
 
-    private boolean detectInsuranceIssue(UUID patientId, UUID hospitalId) {
-        List<PatientInsurance> insurances = insuranceRepo
-                .findByPatient_IdAndAssignment_Hospital_Id(patientId, hospitalId);
+    private boolean detectInsuranceIssue(UUID patientId, UUID hospitalId, DeskFacts facts) {
+        List<PatientInsurance> insurances = facts.insurances(patientId, hospitalId);
         LocalDate today = LocalDate.now();
         // QA R97-01: one reading (SelfPayStanding), the worklist's own; a self-pay patient is no problem. The
         // declaration is read only when it can matter: no coverage in force.
         boolean declared = !SelfPayStanding.hasCoverageInForce(insurances, today)
-                && selfPayDeclared(patientId, hospitalId, insurances);
+                && selfPayDeclared(patientId, hospitalId, insurances, facts);
         return SelfPayStanding.issueOf(insurances, declared, today) != null;
-    }
-
-    private boolean detectOutstandingBalance(UUID patientId, UUID hospitalId) {
-        return invoiceRepo.existsOutstandingBalance(patientId, hospitalId);
     }
 
     private int computeWaitMinutes(Encounter encounter) {
@@ -1646,6 +1777,14 @@ public class ReceptionServiceImpl implements ReceptionService {
     @org.springframework.beans.factory.annotation.Autowired
     public void setTariffResolver(TariffResolver tariffResolver) {
         this.tariffResolver = tariffResolver;
+    }
+
+    /** Busy screens: the desk's day read for all its patients at once. A required setter; a unit test may omit it. */
+    private ReceptionDeskReads deskReads;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setDeskReads(ReceptionDeskReads deskReads) {
+        this.deskReads = deskReads;
     }
 
     /** QA D3985: the pharmacy fills the patient still owes. A required setter; a unit test may omit it. */

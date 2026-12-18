@@ -38,6 +38,10 @@ public interface PatientAllergyRepository extends JpaRepository<PatientAllergy, 
     @Query("SELECT COUNT(o) > 0 FROM PatientRecordSharingOptOut o WHERE o.patient.id = :patientId AND o.revokedAt IS NULL")
     boolean hasActiveSharingOptOut(@Param("patientId") UUID patientId);
 
+    /** Busy screens: {@link #hasActiveSharingOptOut} for a set of patients: those who hold one. */
+    @Query("SELECT DISTINCT o.patient.id FROM PatientRecordSharingOptOut o WHERE o.patient.id IN :patientIds AND o.revokedAt IS NULL")
+    List<UUID> findPatientsWithActiveSharingOptOut(@Param("patientIds") java.util.Collection<UUID> patientIds);
+
     Optional<PatientAllergy> findByIdAndPatient_IdAndHospital_Id(UUID id, UUID patientId, UUID hospitalId);
 
     /** E9 #56 — idempotency guard for the free-text import: has this patient any row from that source? */

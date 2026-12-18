@@ -32,6 +32,15 @@ public interface PatientTreatmentConsentRepository extends JpaRepository<Patient
                                                      com.example.hms.enums.TreatmentConsentSource source,
                                                      TreatmentConsentStatus status);
 
+    /** Busy screens: {@link #existsByAppointment_IdAndSourceAndStatus} for a set of appointments: those it holds for. */
+    @Query("""
+        SELECT DISTINCT c.appointment.id FROM PatientTreatmentConsent c
+         WHERE c.appointment.id IN :appointmentIds AND c.source = :source AND c.status = :status
+        """)
+    List<UUID> findAppointmentIdsWithConsent(@Param("appointmentIds") java.util.Collection<UUID> appointmentIds,
+                                             @Param("source") com.example.hms.enums.TreatmentConsentSource source,
+                                             @Param("status") TreatmentConsentStatus status);
+
     /** QA D1591: the visit's consents already given, which its check-in carries onto the encounter. */
     List<PatientTreatmentConsent> findByAppointment_IdAndStatus(UUID appointmentId, TreatmentConsentStatus status);
 }

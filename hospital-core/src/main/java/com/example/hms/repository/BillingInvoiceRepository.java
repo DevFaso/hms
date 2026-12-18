@@ -86,6 +86,74 @@ public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, 
         @Param("eligibleStatuses") List<InvoiceStatus> eligibleStatuses
     );
 
+    /** Busy screens: {@link #findOverdue} at one hospital, counted in the database. */
+    @Query("""
+           SELECT COUNT(bi)
+             FROM BillingInvoice bi
+            WHERE bi.hospital.id = :hospitalId
+              AND bi.dueDate < :referenceDate
+              AND bi.status IN :eligibleStatuses
+           """)
+    long countOverdueAtHospital(
+        @Param("hospitalId") UUID hospitalId,
+        @Param("referenceDate") LocalDate referenceDate,
+        @Param("eligibleStatuses") List<InvoiceStatus> eligibleStatuses
+    );
+
+    /**
+     * Busy screens: the hospital admin's invoice aging, summed in the database instead of over every
+     * invoice of the hospital loaded with its patient. One row: for each bucket (not yet due, 1-30,
+     * 31-60, 61-90 and over 90 days past due) its count and what is still owed on it, the total less
+     * what the hospital keeps ({@code HospitalAdminDashboardServiceImpl.stillOwed}: paid less refunded,
+     * never below zero).
+     */
+    @Query("""
+           SELECT
+                   SUM(CASE WHEN bi.dueDate >= :today THEN 1 ELSE 0 END),
+                   SUM(CASE WHEN bi.dueDate >= :today THEN (COALESCE(bi.totalAmount, 0) - CASE WHEN COALESCE(bi.amountPaid, 0) - COALESCE(bi.amountRefunded, 0) >= 0 THEN COALESCE(bi.amountPaid, 0) - COALESCE(bi.amountRefunded, 0) ELSE 0 END) ELSE 0 END),
+                   SUM(CASE WHEN bi.dueDate <= :oneDayAgo AND bi.dueDate >= :thirtyDaysAgo THEN 1 ELSE 0 END),
+                   SUM(CASE WHEN bi.dueDate <= :oneDayAgo AND bi.dueDate >= :thirtyDaysAgo THEN (COALESCE(bi.totalAmount, 0) - CASE WHEN COALESCE(bi.amountPaid, 0) - COALESCE(bi.amountRefunded, 0) >= 0 THEN COALESCE(bi.amountPaid, 0) - COALESCE(bi.amountRefunded, 0) ELSE 0 END) ELSE 0 END),
+                   SUM(CASE WHEN bi.dueDate <= :thirtyOneDaysAgo AND bi.dueDate >= :sixtyDaysAgo THEN 1 ELSE 0 END),
+                   SUM(CASE WHEN bi.dueDate <= :thirtyOneDaysAgo AND bi.dueDate >= :sixtyDaysAgo THEN (COALESCE(bi.totalAmount, 0) - CASE WHEN COALESCE(bi.amountPaid, 0) - COALESCE(bi.amountRefunded, 0) >= 0 THEN COALESCE(bi.amountPaid, 0) - COALESCE(bi.amountRefunded, 0) ELSE 0 END) ELSE 0 END),
+                   SUM(CASE WHEN bi.dueDate <= :sixtyOneDaysAgo AND bi.dueDate >= :ninetyDaysAgo THEN 1 ELSE 0 END),
+                   SUM(CASE WHEN bi.dueDate <= :sixtyOneDaysAgo AND bi.dueDate >= :ninetyDaysAgo THEN (COALESCE(bi.totalAmount, 0) - CASE WHEN COALESCE(bi.amountPaid, 0) - COALESCE(bi.amountRefunded, 0) >= 0 THEN COALESCE(bi.amountPaid, 0) - COALESCE(bi.amountRefunded, 0) ELSE 0 END) ELSE 0 END),
+                   SUM(CASE WHEN bi.dueDate < :ninetyDaysAgo THEN 1 ELSE 0 END),
+                   SUM(CASE WHEN bi.dueDate < :ninetyDaysAgo THEN (COALESCE(bi.totalAmount, 0) - CASE WHEN COALESCE(bi.amountPaid, 0) - COALESCE(bi.amountRefunded, 0) >= 0 THEN COALESCE(bi.amountPaid, 0) - COALESCE(bi.amountRefunded, 0) ELSE 0 END) ELSE 0 END)
+             FROM BillingInvoice bi
+            WHERE bi.hospital.id = :hospitalId
+              AND bi.status IN :openStatuses
+           """)
+    List<Object[]> agingAtHospital(
+        @Param("hospitalId") UUID hospitalId,
+        @Param("openStatuses") List<InvoiceStatus> openStatuses,
+        @Param("today") LocalDate today,
+        @Param("oneDayAgo") LocalDate oneDayAgo,
+        @Param("thirtyDaysAgo") LocalDate thirtyDaysAgo,
+        @Param("thirtyOneDaysAgo") LocalDate thirtyOneDaysAgo,
+        @Param("sixtyDaysAgo") LocalDate sixtyDaysAgo,
+        @Param("sixtyOneDaysAgo") LocalDate sixtyOneDaysAgo,
+        @Param("ninetyDaysAgo") LocalDate ninetyDaysAgo
+    );
+
+    /**
+     * Busy screens: one row over every invoice of the hospital: its count, the sum of the totals and of the
+     * amounts paid (the collection rate), and the count and the sum of total less paid of the cancelled ones
+     * (the write-offs).
+     */
+    @Query("""
+           SELECT COUNT(bi),
+                  SUM(bi.totalAmount),
+                  SUM(bi.amountPaid),
+                  SUM(CASE WHEN bi.status = :cancelled THEN 1 ELSE 0 END),
+                  SUM(CASE WHEN bi.status = :cancelled THEN bi.totalAmount - bi.amountPaid ELSE 0 END)
+             FROM BillingInvoice bi
+            WHERE bi.hospital.id = :hospitalId
+           """)
+    List<Object[]> collectionAtHospital(
+        @Param("hospitalId") UUID hospitalId,
+        @Param("cancelled") InvoiceStatus cancelled
+    );
+
     @Query("""
            SELECT COALESCE(SUM(ii.totalPrice), 0)
              FROM InvoiceItem ii
@@ -126,6 +194,25 @@ public interface BillingInvoiceRepository extends JpaRepository<BillingInvoice, 
         @Param("patientId") UUID patientId,
         @Param("hospitalId") UUID hospitalId
     );
+
+    /** Busy screens: {@link #existsOutstandingBalance} for a set of patients in one statement: those it holds for. */
+    @Query("""
+           SELECT DISTINCT bi.patient.id
+           FROM BillingInvoice bi
+           WHERE bi.patient.id IN :patientIds
+             AND bi.hospital.id = :hospitalId
+             AND bi.status NOT IN ('PAID', 'CANCELLED', 'DRAFT')
+             AND bi.totalAmount > bi.amountPaid
+           """)
+    List<UUID> findPatientsWithOutstandingBalance(
+        @Param("patientIds") java.util.Collection<UUID> patientIds,
+        @Param("hospitalId") UUID hospitalId
+    );
+
+    /** Busy screens: {@link #findByPatient_IdAndHospital_Id} for a set of patients, every row, in {@code sort}. */
+    @EntityGraph(attributePaths = {"patient", "hospital"})
+    List<BillingInvoice> findByPatient_IdInAndHospital_Id(java.util.Collection<UUID> patientIds, UUID hospitalId,
+                                                         org.springframework.data.domain.Sort sort);
 
     /**
      * QA D1310 (round 28): the list's search box. A term matches the invoice
