@@ -35,7 +35,7 @@ class TreatmentDurationsTest {
         "10 jours puis arrêt", "5 jours puis réévaluer", "pendant 3 jours puis pendant 7 jours",
         "for 2 weeks then for 1 week", "pendant 3 jours puis 7 jours", "pendant 5 jours, 10 jours si besoin",
         "for 2 days per week over 6 weeks", "pendant 2 jours / semaine en continu", "pendant 5 jours, répéter toutes les 4 semaines",
-        "pendant 5 jours, une fois par trimestre", "for 7 days once a quarter", "durante 5 días una vez al semestre",
+        "pendant 5 jours, une fois par trimestre", "for 7 days once a quarter", "durante 5 días una vez al semestre", "pendant 5 jours, tous les 2 trimestres", "for 7 days every 2 quarters", "durante 5 días cada 2 quincenas",
         "pendant 5 jours chaque trimestre", "pendant 5 jours, une fois par saison",
         "pendant 5 jours, toutes les deux semaines", "for 5 days every two weeks", "durante 5 días cada dos meses",
         "pendant 5 jours un mois sur deux", "for 5 days, on alternate weeks", "for 5 days every other month",

@@ -259,9 +259,9 @@ function longestIntervalDays(folded: string): number {
     longest = Math.max(longest, INTERVAL_WORDS[w] ?? 0);
   }
   for (const m of folded.matchAll(ANY_COUNT)) {
-    const unit = UNIT_WORDS[m[2]];
-    if (unit && INTERVAL_BEFORE.test(folded.slice(0, m.index ?? 0))) {
-      longest = Math.max(longest, Number(m[1]) * (UNIT_DAYS[unit] ?? 0));
+    const period = periodDays(m[2]);
+    if (period > 0 && INTERVAL_BEFORE.test(folded.slice(0, m.index ?? 0))) {
+      longest = Math.max(longest, Number(m[1]) * period);
     }
   }
   return longest;

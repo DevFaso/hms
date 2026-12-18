@@ -252,9 +252,9 @@ public final class TreatmentDurations {
         }
         Matcher m = ANY_COUNT.matcher(folded);
         while (m.find()) {
-            Unit unit = UNIT_WORDS.get(m.group(2));
-            if (unit != null && INTERVAL_BEFORE.matcher(folded.substring(0, m.start())).find()) {
-                longest = Math.max(longest, days(new Parsed(Integer.parseInt(m.group(1)), unit)));
+            int period = periodDays(m.group(2));
+            if (period > 0 && INTERVAL_BEFORE.matcher(folded.substring(0, m.start())).find()) {
+                longest = Math.max(longest, Integer.parseInt(m.group(1)) * period);
             }
         }
         return longest;
