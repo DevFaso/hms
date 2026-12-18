@@ -1,5 +1,6 @@
 import { ChunkRecoveryService } from './core/chunk-recovery.service';
 import { installDecimalCommaSupport } from './shared/decimal-comma';
+import { installNumberEntryCheck } from './shared/forms/number-entry';
 import { installFocusRescue } from './shared/a11y/focus-rescue';
 import { installDesignConventions } from './shared/a11y/design-conventions';
 import {
@@ -134,6 +135,12 @@ export const appConfig: ApplicationConfig = {
     provideAppInitializer(() => restoreSessionOnStartup()),
     // QA D505: comma decimals in every numeric input, whatever the browser locale.
     provideAppInitializer(() => installDecimalCommaSupport(inject(DOCUMENT))),
+    // Firefox and Safari accept any text in a number field and then report it
+    // empty: the field is marked as soon as it is left (shared/forms/number-entry.ts).
+    provideAppInitializer(() => {
+      const translate = inject(TranslateService);
+      installNumberEntryCheck(inject(DOCUMENT), () => translate.instant('COMMON.NUMBER_INVALID'));
+    }),
     // QA D1202 / D1198 / D1199 / D1197: focus never falls to the page body when
     // the control that held it goes away (shared/a11y/focus-rescue.ts).
     provideAppInitializer(() => installFocusRescue(inject(DOCUMENT))),

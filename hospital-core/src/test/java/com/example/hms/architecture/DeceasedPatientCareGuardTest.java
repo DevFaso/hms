@@ -187,6 +187,7 @@ class DeceasedPatientCareGuardTest {
         MobilePushDevice#register,unregister | installation settings for the authenticated account, no clinical care
         PatientPanel#end | closes a panel assignment
         PatientChannelPreference#update | QA D2203: the family can still ask the desk to stop messages; never care
+        NewbornRegistration#register | the record of a baby already born here, its mother dead or not: a registration, no care
         PatientRecipientVerification#request,confirm | security-only proof of the contact already on file; no care or clinical message is created (PatientRecipientChallengeServiceTest and PatientRecipientVerificationGuardTest)
         PatientSelfRecipientVerification#request,confirm | own-account security-only contact proof, like account housekeeping; no care or clinical message is created
         PatientPortal#updateMyProfile,updateNotificationPreferences,markNotificationRead,markAllNotificationsRead | account housekeeping

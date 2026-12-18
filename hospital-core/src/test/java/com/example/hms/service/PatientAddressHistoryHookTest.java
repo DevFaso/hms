@@ -106,6 +106,16 @@ class PatientAddressHistoryHookTest {
 
         when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
         when(patientRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        // A writer of the record's own organisation, acting at its hospital.
+        var ownOrganisation = mock(com.example.hms.service.support.PatientOrganisationBoundary.class);
+        org.mockito.Mockito.lenient().when(ownOrganisation.foreignAmong(any(), any())).thenReturn(Set.of());
+        patientService.setOrganisationBoundary(ownOrganisation);
+        com.example.hms.security.tenant.ActingScopeTestSupport.actingAt(UUID.randomUUID(), hospitalId);
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void clearActingScope() {
+        com.example.hms.security.context.HospitalContextHolder.clear();
     }
 
     @Test

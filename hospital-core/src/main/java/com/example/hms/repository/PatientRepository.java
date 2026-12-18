@@ -60,6 +60,13 @@ public interface PatientRepository extends JpaRepository<Patient, UUID>, Patient
         """)
     List<Patient> findNationalIdPatientInScope(@Param("id") UUID id);
 
+    /**
+     * Every record holding a national ID by its keyed hash, unscoped: for the registration form's duplicate check,
+     * which proposes another organisation's record only on its full identity (PatientServiceImpl).
+     */
+    @Query("SELECT p FROM Patient p WHERE p.nationalUniqueIdHash = :hash")
+    List<Patient> findAllByNationalUniqueIdHash(@Param("hash") String hash);
+
     @Query("SELECT CASE WHEN COUNT(p) > 0 THEN true ELSE false END FROM Patient p "
         + "WHERE p.nationalUniqueIdHash = :hash AND (:exclude IS NULL OR p.id <> :exclude)")
     boolean existsOtherNationalUniqueIdHash(@Param("hash") String hash, @Param("exclude") UUID exclude);

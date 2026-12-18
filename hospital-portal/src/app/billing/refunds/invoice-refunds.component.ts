@@ -31,6 +31,7 @@ import { KeyLabelPipe } from '../../shared/pipes/key-label.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { DialogA11yDirective } from '../../shared/a11y/dialog-a11y.directive';
 import { refuseFields } from '../../shared/forms/invalid-fields';
+import { withUnreadableNumbers } from '../../shared/forms/number-entry';
 import { markServerFieldErrors } from '../../shared/forms/server-field-errors';
 import { refusalReason } from '../../shared/refusal-reason';
 import { joinReasons } from '../../shared/required-fields';
@@ -278,11 +279,19 @@ export class InvoiceRefundsComponent {
         message: this.translate.instant('BILLING.REFUNDS.REASON_REQUIRED'),
       });
     }
-    if (refused.length > 0) {
+    // An unreadable amount ("1500,5" in a Firefox or Safari field) reads as
+    // empty: it is refused as such, not as an amount left out.
+    const checked = withUnreadableNumbers(
+      this.host.nativeElement,
+      REQUEST_FIELD_IDS,
+      refused,
+      this.translate.instant('COMMON.NUMBER_INVALID'),
+    );
+    if (checked.length > 0) {
       // The submit is never dead: every missing field is marked where it is typed, the first one focused.
       // QA D1256 class: every reason said at once, in one message too.
-      refuseFields(this.host.nativeElement, refused, REQUEST_FIELD_IDS);
-      this.toast.error(joinReasons(refused.map((r) => r.message)) ?? '');
+      refuseFields(this.host.nativeElement, checked, REQUEST_FIELD_IDS);
+      this.toast.error(joinReasons(checked.map((r) => r.message)) ?? '');
       return;
     }
     const invoiceId = this.invoice().id;

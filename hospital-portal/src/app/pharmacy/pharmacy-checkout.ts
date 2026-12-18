@@ -40,6 +40,7 @@ import { PluralKeyPipe } from '../shared/pipes/plural-key.pipe';
 import { PatientIdLineComponent } from '../shared/patient-id-line/patient-id-line.component';
 import { cfaAmountMessageKey, cfaAmountProblem } from '../shared/cfa-amount';
 import { FieldRefusal, refuseFields } from '../shared/forms/invalid-fields';
+import { withUnreadableNumbers } from '../shared/forms/number-entry';
 import {
   MOBILE_MONEY_OPERATORS,
   MobileMoneyOperator,
@@ -420,9 +421,17 @@ export class PharmacyCheckoutComponent implements OnInit {
         message: this.translate.instant('MOBILE_MONEY.CARD_NUMBER_REFUSED'),
       });
     }
-    if (refusals.length > 0 || amount === null) {
-      refuseFields(this.host.nativeElement, refusals, CHECKOUT_FIELDS);
-      this.toast.error(refusals.map((r) => r.message).join(' '));
+    // An unreadable amount ("1500,5" in a Firefox or Safari field) reads as
+    // empty: it is refused as such, not as an amount left out.
+    const checked = withUnreadableNumbers(
+      this.host.nativeElement,
+      CHECKOUT_FIELDS,
+      refusals,
+      this.translate.instant('COMMON.NUMBER_INVALID'),
+    );
+    if (checked.length > 0 || amount === null) {
+      refuseFields(this.host.nativeElement, checked, CHECKOUT_FIELDS);
+      this.toast.error(checked.map((r) => r.message).join(' '));
       return;
     }
     refuseFields(this.host.nativeElement, [], CHECKOUT_FIELDS);

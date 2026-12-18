@@ -11,6 +11,11 @@ import { TranslateService } from '@ngx-translate/core';
 
 import { invalidMessageId, refuseFields } from './invalid-fields';
 import { invalidPhoneInputs, refuseInvalidPhones } from './phone-field.directive';
+import {
+  holdsUnreadableNumber,
+  invalidNumberInputs,
+  refuseUnreadableNumbers,
+} from './number-entry';
 
 /** Under each blank field the guard marks. */
 const FIELD_KEY = 'COMMON.FIELD_REQUIRED';
@@ -20,6 +25,8 @@ const MISSING_FIELDS_KEY = 'COMMON.MISSING_REQUIRED_FIELDS';
 const BLOCKED_KEY = 'COMMON.SUBMIT_BLOCKED_REQUIRED';
 /** Next to the button when a phone field holds a number the server refuses (QA D1289). */
 const PHONE_KEY = 'USERS.PHONE_INVALID';
+/** Under a number field, and next to the button, when its text is not a number (number-entry.ts). */
+const NUMBER_KEY = 'COMMON.NUMBER_INVALID';
 
 /**
  * QA D1124 / D1089 (NOT_FIXED in rounds 18–20): a submit button is never
@@ -159,7 +166,11 @@ export class SubmitGuardDirective {
     const wholeForm = this.submitGuardRequired() || !this.isSecondaryAction();
     const phones = invalidPhoneInputs(root).filter((el) => wholeForm || all.includes(el.id));
     const badPhones = phones.length > 0;
-    if (!reason && !badPhones) {
+    // A number field whose text the browser cannot read reports an empty value
+    // (number-entry.ts): it is refused, never sent as a missing reading.
+    const numbers = invalidNumberInputs(root).filter((el) => wholeForm || all.includes(el.id));
+    const badNumbers = numbers.length > 0;
+    if (!reason && !badPhones && !badNumbers) {
       // Every required field is filled now: an earlier refusal goes away (a
       // phone-only refusal marked no listed field, but left its message).
       this.clear();
@@ -175,9 +186,19 @@ export class SubmitGuardDirective {
     }
     // After refuseFields, which clears the marks of the fields it does not refuse.
     if (badPhones) refuseInvalidPhones(root, phones);
+    // A blank required field keeps the focus a refusal gives it first.
+    if (badNumbers) {
+      refuseUnreadableNumbers(
+        root,
+        this.translate.instant(NUMBER_KEY),
+        numbers,
+        blank.length === 0 && !badPhones,
+      );
+    }
     const said = [
       reason ? this.messageFor(reason, root, blank) : '',
       badPhones ? this.translate.instant(PHONE_KEY) : '',
+      badNumbers ? this.translate.instant(NUMBER_KEY) : '',
     ].filter((t) => t !== '');
     this.showMessage(said.join(' '));
     this.watch(root);
@@ -216,13 +237,16 @@ export class SubmitGuardDirective {
     const wholeForm = this.submitGuardRequired() || !this.isSecondaryAction();
     const badPhones =
       invalidPhoneInputs(root).filter((el) => wholeForm || all.includes(el.id)).length > 0;
-    if (!reason && !badPhones) {
+    const badNumbers =
+      invalidNumberInputs(root).filter((el) => wholeForm || all.includes(el.id)).length > 0;
+    if (!reason && !badPhones && !badNumbers) {
       this.clear();
       return;
     }
     const said = [
       reason ? this.messageFor(reason, root, blank) : '',
       badPhones ? this.translate.instant(PHONE_KEY) : '',
+      badNumbers ? this.translate.instant(NUMBER_KEY) : '',
     ].filter((t) => t !== '');
     msg.textContent = said.join(' ');
   }
@@ -420,6 +444,9 @@ export function isBlank(el: Element | null): boolean {
   }
   if (el instanceof HTMLInputElement) {
     if (el.type === 'checkbox' || el.type === 'radio') return !el.checked;
+    // Text the browser cannot read as a number is an answer, refused as such
+    // (number-entry.ts), not a field left empty.
+    if (holdsUnreadableNumber(el)) return false;
     return el.value.trim() === '';
   }
   if (el instanceof HTMLSelectElement) {

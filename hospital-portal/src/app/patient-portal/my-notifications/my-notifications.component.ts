@@ -42,6 +42,7 @@ export class MyNotificationsComponent implements OnInit {
     MEDICATION_REFILL: { path: '/my-medications' },
     DISCHARGE_SUMMARY: { path: '/my-summaries' },
     BREAK_GLASS_OPT_OUT_OVERRIDE: { path: '/my-sharing' },
+    RECORD_LINKED_BY_OTHER_ORGANISATION: { path: '/my-sharing' },
     PHARMACY_EVENT: { path: '/my-medications' },
   };
 

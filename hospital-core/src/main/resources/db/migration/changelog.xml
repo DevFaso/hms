@@ -4625,6 +4625,14 @@
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 
+    <!-- V691: every patient record names its home hospital. Records holding neither hospital_id nor
+         organization_id take the hospital of their earliest registration and its organisation, as the
+         application read it until now. Idempotent (both-NULL guard). V692-V694 are reserved and unused. -->
+    <changeSet id="V691-patient-home-from-first-registration" author="hms-team" runOnChange="false">
+        <sqlFile path="V691__patient_home_from_first_registration.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
     <!-- V712-V714: busy screens. The indexes the desks' list and dashboard reads need, measured on a made-up
          hospital of 50 000 patients (BusyHospitalPerformanceIT): visits, appointments and coverage (V712), billing
          (V713), pharmacy and laboratory (V714). Indexes only, IF NOT EXISTS; the entities declared most of them but

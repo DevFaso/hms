@@ -2684,7 +2684,8 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
     component.printLotLabel();
 
     expect(pharmacySvc.getStockLotLabel).toHaveBeenCalledWith('lot-9');
-    expect(open).toHaveBeenCalledWith(blob);
+    // Saved under this name when the browser blocks the print tab.
+    expect(open).toHaveBeenCalledWith(blob, 'etiquette-lot-lot9.pdf');
     expect(windowOpen).not.toHaveBeenCalledWith(
       '/pharmacy/stock-lots/lot-9/label.pdf',
       jasmine.anything(),

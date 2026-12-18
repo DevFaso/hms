@@ -30,7 +30,7 @@ import { HospitalScopeHintComponent } from '../shared/hospital-scope-chip/hospit
 import { HospitalScopeChipComponent } from '../shared/hospital-scope-chip/hospital-scope-chip.component';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
-import { PrintLabelService } from '../services/print-label.service';
+import { PrintLabelService, printFileName } from '../services/print-label.service';
 
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { refusalReason } from '../shared/refusal-reason';
@@ -591,7 +591,7 @@ export class StockRoutingComponent implements OnInit {
       next: (blob) => {
         if (scope !== this.scopeSeq) return;
         this.printingCopy.set(false);
-        this.printService.openForPrint(blob);
+        this.printService.openForPrint(blob, printFileName('ordonnance', prescriptionId));
       },
       error: (err: unknown) => {
         if (scope !== this.scopeSeq) return;

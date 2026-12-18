@@ -8,6 +8,7 @@ import { allRows } from '../shared/all-pages';
 import { FocusOnRenderDirective } from '../shared/a11y/focus-on-render.directive';
 import { refusalReason } from '../shared/refusal-reason';
 import { blankFields, refuseFields } from '../shared/forms/invalid-fields';
+import { unreadableNumberRefusals } from '../shared/forms/number-entry';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { PluralKeyPipe } from '../shared/i18n/plural-key';
 import { KeyLabelPipe } from '../shared/pipes/key-label.pipe';
@@ -356,6 +357,19 @@ export class StockAdjustmentComponent implements OnInit {
     if (!line) return;
     const root = this.host.nativeElement;
     const ids = ['destroyQty', 'destroyReason', 'destroyWitness'];
+    // A number the browser cannot read ("12,5" in a Firefox or Safari field)
+    // reads as empty: it is refused as such, before anything else, and
+    // nothing is sent.
+    const unreadable = unreadableNumberRefusals(
+      root,
+      ids,
+      this.translate.instant('COMMON.NUMBER_INVALID'),
+    );
+    if (unreadable.length > 0) {
+      refuseFields(root, unreadable, ids);
+      this.toast.error(unreadable[0].message);
+      return;
+    }
     const qty = Number(this.destroyQuantity);
     const missing = [
       ...(Number.isFinite(qty) && qty > 0 && qty <= line.heldQuantity ? [] : ['destroyQty']),

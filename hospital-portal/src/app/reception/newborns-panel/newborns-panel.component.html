@@ -1,0 +1,149 @@
+<div class="recalls-panel" data-testid="newborns-panel">
+  @if (births().length === 0) {
+    <div class="empty-state">{{ 'RECEPTION.NO_NEWBORNS_TO_REGISTER' | translate }}</div>
+  } @else {
+    <p class="field-hint">{{ 'RECEPTION.NEWBORNS_TO_REGISTER_HINT' | translate }}</p>
+    <table class="recalls-table">
+      <thead>
+        <tr>
+          <th>{{ 'RECEPTION.NEWBORN_MOTHER' | translate }}</th>
+          <th>{{ 'RECEPTION.NEWBORN_BORN_AT' | translate }}</th>
+          <th>{{ 'RECEPTION.NEWBORN_COUNT' | translate }}</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of births(); track row.deliveryRecordId) {
+          <tr>
+            <td>
+              <button
+                type="button"
+                class="patient-link"
+                (click)="patientClicked.emit(row.motherPatientId)"
+              >
+                {{ row.motherName }}
+              </button>
+            </td>
+            <td>{{ row.birthDateTime | serverTime | dateTime: 'dateTime' }}</td>
+            <td>{{ row.babiesToRegister }}</td>
+            <td class="actions-cell">
+              <div class="cell-box row-actions">
+                @if (canRegister()) {
+                  <button
+                    type="button"
+                    class="btn-sm btn-primary"
+                    data-testid="register-newborn"
+                    (click)="open(row)"
+                  >
+                    {{ 'RECEPTION.NEWBORN_REGISTER' | translate }}
+                  </button>
+                } @else {
+                  —
+                }
+              </div>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  }
+</div>
+
+@if (birth(); as selected) {
+  <div
+    class="modal-backdrop"
+    (click)="close()"
+    (keydown.enter)="close()"
+    tabindex="0"
+    role="button"
+    [attr.aria-label]="'COMMON.CANCEL' | translate"
+  ></div>
+  <div
+    class="modal-panel"
+    role="dialog"
+    aria-modal="true"
+    [attr.aria-label]="'RECEPTION.NEWBORN_REGISTER' | translate"
+    appDialogFocus
+    (dialogDismiss)="close()"
+  >
+    <div class="modal-header">
+      <h2>{{ 'RECEPTION.NEWBORN_REGISTER' | translate }}</h2>
+      <button
+        type="button"
+        class="btn-icon-close"
+        (click)="close()"
+        [title]="'RECEPTION.CLOSE' | translate"
+        [attr.aria-label]="'RECEPTION.CLOSE' | translate"
+      >
+        <span class="material-symbols-outlined">close</span>
+      </button>
+    </div>
+    <div class="modal-body">
+      <p>
+        {{
+          'RECEPTION.NEWBORN_REGISTER_INTRO'
+            | translate: { mother: selected.motherName, count: selected.babiesToRegister }
+        }}
+      </p>
+      <div class="form-group">
+        <label class="form-label" for="nb-contact-name"
+          >{{ 'RECEPTION.NEWBORN_CONTACT_NAME' | translate }} *</label
+        >
+        <input
+          required
+          id="nb-contact-name"
+          class="form-input"
+          type="text"
+          maxlength="100"
+          autocomplete="off"
+          [ngModel]="contactName()"
+          (ngModelChange)="contactName.set($event)"
+        />
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="nb-contact-phone"
+          >{{ 'RECEPTION.NEWBORN_CONTACT_PHONE' | translate }} *</label
+        >
+        <input
+          required
+          id="nb-contact-phone"
+          class="form-input"
+          type="tel"
+          appPhoneField
+          autocomplete="off"
+          [ngModel]="contactPhone()"
+          (ngModelChange)="contactPhone.set($event)"
+        />
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="nb-contact-relationship"
+          >{{ 'RECEPTION.NEWBORN_CONTACT_RELATIONSHIP' | translate }} *</label
+        >
+        <input
+          required
+          id="nb-contact-relationship"
+          class="form-input"
+          type="text"
+          maxlength="50"
+          autocomplete="off"
+          [ngModel]="contactRelationship()"
+          (ngModelChange)="contactRelationship.set($event)"
+        />
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn-secondary" [disabled]="saving()" (click)="close()">
+        {{ 'COMMON.CANCEL' | translate }}
+      </button>
+      <button
+        type="button"
+        class="btn-primary"
+        data-testid="newborn-submit"
+        [disabled]="saving()"
+        (click)="submit()"
+      >
+        {{ 'RECEPTION.NEWBORN_REGISTER' | translate }}
+      </button>
+    </div>
+  </div>
+}

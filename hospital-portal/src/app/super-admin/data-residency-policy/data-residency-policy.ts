@@ -12,6 +12,7 @@ import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { InlineSubFormDirective } from '../../shared/a11y/inline-sub-form.directive';
 import { InlineDiscardAskComponent } from '../../shared/a11y/inline-discard-ask.component';
 import { KeyLabelPipe } from '../../shared/pipes/key-label.pipe';
+import { injectUnreadableNumberCheck } from '../../shared/forms/number-entry';
 
 /**
  * QA D867: the export formats TenantExportPackager knows, shown by name.
@@ -49,6 +50,8 @@ interface EditState {
   styleUrl: './data-residency-policy.scss',
 })
 export class DataResidencyPolicyComponent implements OnInit {
+  /** Refuses a number field holding text the browser cannot read (shared/forms/number-entry.ts). */
+  private readonly refuseUnreadableNumbers = injectUnreadableNumberCheck();
   private readonly service = inject(RegionPolicyService);
 
   readonly loading = signal(true);
@@ -141,6 +144,9 @@ export class DataResidencyPolicyComponent implements OnInit {
   submitEdit(): void {
     const state = this.editing();
     if (!state) return;
+    // A number the browser cannot read ("12,5" in a Firefox or Safari field)
+    // reads as empty: it is refused on its field, and nothing is sent.
+    if (this.refuseUnreadableNumbers()) return;
     this.editing.set({ ...state, busy: true, errorKey: null });
 
     const body = {

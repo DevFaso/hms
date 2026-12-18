@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateModule } from '@ngx-translate/core';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { StockCountComponent } from './stock-count';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { PharmacyService } from '../services/pharmacy.service';
@@ -231,6 +231,142 @@ describe('StockCountComponent (QA D4183)', () => {
     expect(c.hiddenEmptyLots()).toBe(1);
     c.showEmptyLots = true;
     expect(c.visibleSheet().length).toBe(4);
+  });
+
+  it('PR #1714 review: an unreadable count stays on the sheet through a search, and blocks the save', () => {
+    const c = render(['ROLE_PHARMACIST']);
+    document.body.appendChild(el);
+    startSheet(c);
+    api.record.and.returnValue(of(count()));
+    const lot = c.sheet()!.find((line) => line.stockLotId === 'l-1')!;
+    const noLot = c.sheet()!.find((line) => line.inventoryItemId === 'i-2')!;
+    const field = el.querySelector<HTMLInputElement>(`#${c.fieldId(lot)}`)!;
+    field.focus();
+    document.execCommand('insertText', false, '1e');
+    expect(field.validity.badInput).toBeTrue();
+    field.blur();
+
+    // A search that does not name the lot keeps it: its text is never dropped unseen.
+    c.sheetSearch = 'Compresses';
+    fixture.detectChanges();
+    expect(c.visibleSheet()).toContain(lot);
+    expect(el.querySelector(`#${c.fieldId(lot)}`)).toBe(field);
+    noLot.counted = 12;
+    fixture.detectChanges();
+
+    c.saveSheet();
+
+    expect(api.record).not.toHaveBeenCalled();
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect(toast.error).toHaveBeenCalledWith('COMMON.NUMBER_INVALID');
+
+    // Corrected digit by digit: the row stays on the sheet while the field is
+    // being typed in, and follows the search again only once it is left.
+    field.focus();
+    field.select();
+    document.execCommand('insertText', false, '7');
+    lot.counted = 7;
+    fixture.detectChanges();
+    expect(c.visibleSheet()).toContain(lot);
+    document.execCommand('insertText', false, '6');
+    lot.counted = 76;
+    fixture.detectChanges();
+    expect(c.visibleSheet()).toContain(lot);
+    field.blur();
+    fixture.detectChanges();
+    expect(c.visibleSheet()).not.toContain(lot);
+    c.saveSheet();
+    expect(api.record).toHaveBeenCalledTimes(2);
+    el.remove();
+  });
+
+  it('PR #1714 review: a line waiting its turn is locked and sends the quantity it was checked with', async () => {
+    const c = render(['ROLE_PHARMACIST']);
+    startSheet(c);
+    const first = new Subject<StockCountResponse>();
+    api.record.and.returnValues(first.asObservable(), of(count()));
+    const lot = c.sheet()!.find((line) => line.stockLotId === 'l-1')!;
+    const noLot = c.sheet()!.find((line) => line.inventoryItemId === 'i-2')!;
+    lot.counted = 76;
+    noLot.counted = 12;
+
+    c.saveSheet();
+    fixture.detectChanges();
+    // ngModel applies a disabled state on the next microtask.
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    // While the first request is pending, the queued line's field is locked.
+    // (The item without a lot sorts first: the lot waits its turn.)
+    expect(el.querySelector<HTMLInputElement>(`#${c.fieldId(lot)}`)!.disabled).toBeTrue();
+    // Even if its model changed meanwhile, it sends what was checked, never 0.
+    lot.counted = null;
+    first.next(count());
+    first.complete();
+    expect(api.record).toHaveBeenCalledTimes(2);
+    expect(api.record.calls.argsFor(1)[0]).toEqual(
+      jasmine.objectContaining({ inventoryItemId: 'i-1', countedQuantity: 76 }),
+    );
+  });
+
+  it('PR #1714 review: an unreadable count stays marked when the sheet is refreshed', () => {
+    const c = render(['ROLE_PHARMACIST']);
+    document.body.appendChild(el);
+    startSheet(c);
+    api.record.and.returnValue(of(count()));
+    const lotKey = c.sheet()!.find((line) => line.stockLotId === 'l-1')!.key;
+    const typed = el.querySelector<HTMLInputElement>(`#counted-${lotKey.replace(':', '-')}`)!;
+    typed.focus();
+    document.execCommand('insertText', false, '1e');
+    typed.blur();
+    c.sheet()!.find((line) => line.inventoryItemId === 'i-2')!.counted = 12;
+
+    c.refreshSheet();
+    fixture.detectChanges();
+    const lot = c.sheet()!.find((line) => line.key === lotKey)!;
+    expect(lot.unreadable).toBeTrue();
+
+    c.saveSheet();
+
+    expect(api.record).not.toHaveBeenCalled();
+    expect(el.querySelector(`#${c.fieldId(lot)}`)?.getAttribute('aria-invalid')).toBe('true');
+    el.remove();
+  });
+
+  it('PR #1714 review: an unreadable count redrawn empty by a tab switch still blocks the save', () => {
+    const c = render(['ROLE_PHARMACIST']);
+    document.body.appendChild(el);
+    startSheet(c);
+    api.record.and.returnValue(of(count()));
+    const lot = c.sheet()!.find((line) => line.stockLotId === 'l-1')!;
+    const noLot = c.sheet()!.find((line) => line.inventoryItemId === 'i-2')!;
+    const typed = el.querySelector<HTMLInputElement>(`#${c.fieldId(lot)}`)!;
+    typed.focus();
+    document.execCommand('insertText', false, '1e');
+    typed.blur();
+    noLot.counted = 12;
+
+    // To the recorded counts and back: the sheet's fields are drawn again, empty.
+    c.setTab('counts');
+    fixture.detectChanges();
+    c.setTab('sheet');
+    fixture.detectChanges();
+    const redrawn = el.querySelector<HTMLInputElement>(`#${c.fieldId(lot)}`)!;
+    expect(redrawn).not.toBe(typed);
+    expect(redrawn.validity.badInput).toBeFalse();
+
+    c.saveSheet();
+
+    expect(api.record).not.toHaveBeenCalled();
+    expect(redrawn.getAttribute('aria-invalid')).toBe('true');
+    expect(toast.error).toHaveBeenCalledWith('COMMON.NUMBER_INVALID');
+
+    // Left empty on purpose: the line is cleared, and the other count is recorded.
+    redrawn.focus();
+    redrawn.blur();
+    c.saveSheet();
+    expect(api.record).toHaveBeenCalledTimes(1);
+    el.remove();
   });
 
   it('records only the lines typed, each with the book quantity and the revisions it was read with', () => {

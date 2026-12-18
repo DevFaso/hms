@@ -1950,6 +1950,8 @@
         >
           {{ 'COMMON.CANCEL' | translate }}
         </button>
+        <!-- No submit guard (QA D1342): submitVitals refuses every field with its own
+             reason on one press, an unreadable number among them (withUnreadableNumbers). -->
         <button
           class="modal-btn modal-confirm"
           data-testid="vitals-save"

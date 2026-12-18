@@ -317,6 +317,14 @@ public class PatientMapper {
         if (dto == null) return null;
         Patient patient = new Patient();
         mapCommonFields(dto, patient);
+        // The home hospital and organisation are set when a record is created, never by an update: who owns a
+        // record decides what other organisations read of it (PatientOrganisationBoundary).
+        if (dto.getOrganizationId() != null) {
+            patient.setOrganizationId(dto.getOrganizationId());
+        }
+        if (dto.getHospitalId() != null) {
+            patient.setHospitalId(dto.getHospitalId());
+        }
         com.example.hms.service.PatientPrimaryPhoneService.onNewRecord(patient, dto.getPhoneNumberPrimary());
         patient.setUser(user);
         return patient;
@@ -359,12 +367,6 @@ public class PatientMapper {
     patient.setCareTeamNotes(dto.getCareTeamNotes());
     patient.setChronicConditions(joinChronicConditions(dto.getChronicConditions()));
         patient.setActive(dto.isActive());
-        if (dto.getOrganizationId() != null) {
-            patient.setOrganizationId(dto.getOrganizationId());
-        }
-        if (dto.getHospitalId() != null) {
-            patient.setHospitalId(dto.getHospitalId());
-        }
         if (dto.getDepartmentId() != null) {
             patient.setDepartmentId(dto.getDepartmentId());
         }

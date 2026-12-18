@@ -25,6 +25,7 @@ import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { PatientIdLineComponent } from '../shared/patient-id-line/patient-id-line.component';
 import { ReasonDialogComponent } from '../shared/reason-dialog/reason-dialog.component';
 import { refusalReason } from '../shared/refusal-reason';
+import { saveBlob } from '../shared/download-file';
 
 interface StatusOption {
   value: PharmacyClaimStatus;
@@ -234,12 +235,6 @@ export class PharmacyClaimsComponent implements OnInit {
   }
 
   private download(blob: Blob, filename: string): void {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    a.click();
-    // Defer revoke so Safari/WebKit has time to start reading the blob.
-    setTimeout(() => URL.revokeObjectURL(url), 0);
+    saveBlob(blob, filename);
   }
 }

@@ -111,6 +111,15 @@ public interface PatientService {
                                                        String lastName, java.time.LocalDate dateOfBirth,
                                                        UUID hospitalId);
 
+    /**
+     * The match with the national ID the form has typed too. A record whose home is another organisation is
+     * proposed only when the names, the date of birth and a phone or national ID all match it (every one typed
+     * matching); otherwise the answer is as if it did not exist.
+     */
+    List<RegistrationMatchDTO> findRegistrationMatches(String email, String phone, String firstName,
+                                                       String lastName, java.time.LocalDate dateOfBirth,
+                                                       String nationalUniqueId, UUID hospitalId);
+
     PatientTimelineResponseDTO getDoctorTimeline(
         UUID patientId,
         UUID hospitalId,

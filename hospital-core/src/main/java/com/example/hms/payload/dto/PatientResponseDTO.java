@@ -141,6 +141,13 @@ public class PatientResponseDTO {
     private boolean deathDisputed;
     /** The one rule ({@code DeceasedPatientGuard.careBlocked}), for the screens. */
     private boolean careBlockedByDeath;
+    /**
+     * Whether the caller may change the record's identity, contact details and other fields outside the shared
+     * clinical data (ForeignPatientWrite). False when the record reaches the caller from another organisation
+     * (ForeignOrganisationDemographics), whose such changes the server refuses.
+     */
+    @Builder.Default
+    private boolean demographicsEditable = true;
     /** E8 #54 — every read of this chart needs a live break-the-glass session. */
     private boolean chartRestricted;
     private String chartRestrictionReason;
