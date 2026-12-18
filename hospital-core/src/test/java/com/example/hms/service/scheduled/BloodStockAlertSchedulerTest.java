@@ -138,6 +138,38 @@ class BloodStockAlertSchedulerTest {
         assertThat(captor.getValue().getHospitalId()).isEqualTo(other);
     }
 
+    @Test
+    void aHospitalWhoseRecipientsCannotBeReadHoldsNoOtherHospital() {
+        var stock = mock(BloodUnitRepository.class);
+        var assignments = mock(UserRoleHospitalAssignmentRepository.class);
+        var inbox = mock(InBasketService.class);
+        var clock = Clock.fixed(Instant.parse("2026-12-01T12:00:00Z"), ZoneOffset.UTC);
+        var occurrences = mock(BloodStockAlertOccurrences.class);
+        var scheduler = new BloodStockAlertScheduler(stock, assignments, inbox, clock, occurrences,
+            org.springframework.transaction.support.TransactionOperations.withoutTransaction(), THRESHOLDS);
+        var broken = UUID.randomUUID();
+        var other = UUID.randomUUID();
+        var first = group(broken, 1, 0);
+        var second = group(other, 1, 0);
+        var today = LocalDate.now(clock);
+        when(stock.findStockLevels(today, today.plusDays(7))).thenReturn(List.of(first, second));
+        when(occurrences.observe(first, THRESHOLDS)).thenReturn(UUID.randomUUID());
+        var occurrence = UUID.randomUUID();
+        when(occurrences.observe(second, THRESHOLDS)).thenReturn(occurrence);
+        when(assignments.findLiveUsersAtHospitalWithRoleCodes(eq(broken), anySet()))
+            .thenThrow(new IllegalStateException("temporary"));
+        var user = new User();
+        user.setId(UUID.randomUUID());
+        when(assignments.findLiveUsersAtHospitalWithRoleCodes(eq(other), anySet())).thenReturn(List.of(user));
+
+        scheduler.sweep();
+
+        var captor = ArgumentCaptor.forClass(CreateInBasketItemRequest.class);
+        verify(inbox).createItem(captor.capture());
+        assertThat(captor.getValue().getReferenceId()).isEqualTo(occurrence);
+        assertThat(captor.getValue().getHospitalId()).isEqualTo(other);
+    }
+
     private static BloodUnitRepository.StockLevel group(UUID hospital, long available, long expiring) {
         var group = mock(BloodUnitRepository.StockLevel.class);
         when(group.getHospitalId()).thenReturn(hospital);

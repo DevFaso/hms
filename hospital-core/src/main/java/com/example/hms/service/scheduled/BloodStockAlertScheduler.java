@@ -3,6 +3,7 @@ package com.example.hms.service.scheduled;
 import com.example.hms.config.SecurityConstants;
 import com.example.hms.enums.InBasketItemType;
 import com.example.hms.enums.InBasketPriority;
+import com.example.hms.model.User;
 import com.example.hms.payload.dto.clinical.CreateInBasketItemRequest;
 import com.example.hms.repository.BloodUnitRepository;
 import com.example.hms.repository.UserRoleHospitalAssignmentRepository;
@@ -20,6 +21,7 @@ import org.springframework.transaction.support.TransactionOperations;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -71,7 +73,15 @@ public class BloodStockAlertScheduler {
     }
 
     private void deliver(UUID occurrence, BloodUnitRepository.StockLevel group) {
-        var recipients = assignments.findLiveUsersAtHospitalWithRoleCodes(group.getHospitalId(), ROLES);
+        List<User> recipients;
+        try {
+            recipients = assignments.findLiveUsersAtHospitalWithRoleCodes(group.getHospitalId(), ROLES);
+        } catch (RuntimeException ex) {
+            // Its recipients could not be read: this group's alert is not delivered now (the occurrence stays
+            // recorded); the other groups and hospitals are still delivered.
+            log.error("Blood stock alert recipients could not be read at hospital {}", group.getHospitalId(), ex);
+            return;
+        }
         for (var recipient : recipients) {
             try {
                 inbox.createItem(item(occurrence, group, recipient.getId()));
