@@ -145,10 +145,11 @@ const INTERVAL_BEFORE = /(?:\bevery|\beach|\btoutes les|\btous les|\bcada|\bq)\s
 const CONTINUATION =
   /\b(?:puis|ensuite|(?:apres|after|despues)(?!\s+(?:(?:the|a|an|les|le|la|un|une|los|las|una|de|del|each|every|chaque|cada)\s+){0,3}(?:repas|meals?|food|eating|manger|comidas?|alimentos?|comer|desayuno|breakfast|lunch|dinner|supper|petit dejeuner|dejeuner|diner|cena|almuerzo|tetee?s?|feeds?|feeding)\b)|then|followed|thereafter|afterwards?|subsequently|par la suite|posteriormente|a continuacion|luego|seguido|repeter|repeat|repeated|renouveler|renouvelable|renew|renewable|repetir|renovar|cycles?|ciclos?|cures?|altern\w*|sur (?:deux|trois|quatre|\d+)|uno? de cada|de cada (?:dos|tres|\d+)|(?:continu|poursui)\w*(?!\s+(?:pendant|for|durante|during)\s+\d)|long cours|a vie|for life|de por vida|lifelong|indefini\w*|chroni\w*|cronic\w*|ongoing|maintenance|entretien|mantenimiento|long[- ]term|largo plazo|until further notice|nouvel ordre|nuevo aviso|permanent\w*|sine die)\b/;
 
-// The course said to stop (« puis arrêter », "stop thereafter", « luego suspender »): no later phase, so
-// its words are set aside before looking for one. As the server's CESSATION.
+// The whole course said to stop, at the end of a clause (« puis arrêter. », "stop thereafter", « luego suspender
+// el tratamiento »): no later phase, so its words are set aside before looking for one. "then stop the morning
+// dose" stops part of it, and is not set aside. As the server's CESSATION.
 const CESSATION =
-  /\b(?:(?:then|puis|ensuite|and|et|y|afterwards?|thereafter|luego|despues|a continuacion|posteriormente|par la suite)\s+)?(?:stop|stopping|discontinue|discontinued|cease|arreter|arret|stopper|cesser|suspendre|detener|parar|suspender|interrumpir)\b(?:\s+(?:(?:the|le|la|el|treatment|traitement|tratamiento)\s+){0,2}(?:thereafter|afterwards?|ensuite|par la suite|despues|luego|posteriormente))?/g;
+  /\b(?:(?:then|puis|ensuite|and|et|y|afterwards?|thereafter|luego|despues|a continuacion|posteriormente|par la suite)\s+)?(?:stop|stopping|discontinue|discontinued|cease|arreter|arret|stopper|cesser|suspendre|detener|parar|suspender|interrumpir)\b(?:\s+(?:the\s+|le\s+|el\s+)?(?:treatment|traitement|tratamiento|medication|medicament|medicamento))?(?:\s+(?:thereafter|afterwards?|ensuite|par la suite|despues|luego|posteriormente))?(?=\s*(?:[.,;:!?)]|$))/g;
 
 // An interval without a count (« tous les mois », « every month ») or in one word (« mensuel », « monthly »).
 const UNIT_INTERVAL =

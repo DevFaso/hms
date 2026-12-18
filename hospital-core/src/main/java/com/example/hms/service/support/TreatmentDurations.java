@@ -74,11 +74,12 @@ public final class TreatmentDurations {
         + "|cronic\\w*|ongoing|maintenance|entretien|mantenimiento|long[- ]term|largo plazo|until further notice"
         + "|nouvel ordre|nuevo aviso|permanent\\w*|sine die)\\b");
     /**
-     * The course said to stop (« puis arrêter », "stop thereafter", « luego suspender »): no later phase, so its
-     * words are set aside before looking for one. As the portal's CESSATION.
+     * The whole course said to stop, at the end of a clause (« puis arrêter. », "stop thereafter", « luego suspender
+     * el tratamiento »): no later phase, so its words are set aside before looking for one. "then stop the morning
+     * dose" stops part of it, and is not set aside. As the portal's CESSATION.
      */
     private static final Pattern CESSATION = Pattern.compile(
-        "\\b(?:(?:then|puis|ensuite|and|et|y|afterwards?|thereafter|luego|despues|a continuacion|posteriormente|par la suite)\\s+)?(?:stop|stopping|discontinue|discontinued|cease|arreter|arret|stopper|cesser|suspendre|detener|parar|suspender|interrumpir)\\b(?:\\s+(?:(?:the|le|la|el|treatment|traitement|tratamiento)\\s+){0,2}(?:thereafter|afterwards?|ensuite|par la suite|despues|luego|posteriormente))?");
+        "\\b(?:(?:then|puis|ensuite|and|et|y|afterwards?|thereafter|luego|despues|a continuacion|posteriormente|par la suite)\\s+)?(?:stop|stopping|discontinue|discontinued|cease|arreter|arret|stopper|cesser|suspendre|detener|parar|suspender|interrumpir)\\b(?:\\s+(?:the\\s+|le\\s+|el\\s+)?(?:treatment|traitement|tratamiento|medication|medicament|medicamento))?(?:\\s+(?:thereafter|afterwards?|ensuite|par la suite|despues|luego|posteriormente))?(?=\\s*(?:[.,;:!?)]|$))");
     private static final Pattern COURSE_MARKER = Pattern.compile(
         "(?:^|\\s)(?:pendant|for|durante|during)\\s+(?:les\\s+|the\\s+|los\\s+|las\\s+)?(\\d{1,4})(?![.,]\\d)\\s*([a-z]{1,10})\\b");
 
