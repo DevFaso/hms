@@ -70,8 +70,10 @@ test('a vital sign the browser cannot read as a number is marked when it is left
   // Corrected, the mark goes. Typed with a decimal point: WebKit's number field
   // in Playwright's build takes no comma, even in fr-FR ("37,5" left "5").
   await temperature.click();
-  await page.keyboard.press('ControlOrMeta+a');
-  await page.keyboard.type('37.5');
+  // Select-all then typing replaced only part of the text in Playwright's
+  // WebKit build (« e » then "37.5" left "5"); fill() replaces it whole in
+  // every engine and still fires the input event the check listens to.
+  await temperature.fill('37.5');
   await expect(temperature).toHaveValue('37.5');
   await expect(message).toHaveCount(0);
   await expect(temperature).not.toHaveAttribute('aria-invalid', 'true');
