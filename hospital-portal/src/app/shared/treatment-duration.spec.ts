@@ -137,6 +137,8 @@ describe('treatment duration', () => {
       ['for 7 days, stop sooner if rash develops', 7],
       ['pendant 10 jours, arrêter si éruption cutanée', 10],
       ['durante 5 días, suspender si hay fiebre', 5],
+      ['daily for 7 days, stop if symptoms continue', 7],
+      ['pendant 7 jours, arrêter si les symptômes persistent ou continuent', 7],
       ['pendant 10 jours puis arrêter', 10],
       ['durante 5 días y luego suspender', 5],
       ['durante 5 días y luego suspender el tratamiento', 5],
