@@ -1004,6 +1004,7 @@ export class EnumLabelService implements OnDestroy {
       ANNOUNCEMENT: 'Announcement',
       APPOINTMENT_REMINDER: 'Appointment Reminder',
       BREAK_GLASS_OPT_OUT_OVERRIDE: 'Emergency access to your record',
+      RECORD_LINKED_BY_OTHER_ORGANISATION: 'Your record was linked by another facility',
       CHAT_MESSAGE: 'New message',
       CONSULTATION_UPDATE: 'Specialist consultation',
       CRITICAL_IMAGING_FINDING: 'Critical Imaging Finding',

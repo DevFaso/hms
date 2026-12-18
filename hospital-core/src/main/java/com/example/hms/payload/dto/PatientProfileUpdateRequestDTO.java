@@ -51,14 +51,14 @@ public class PatientProfileUpdateRequestDTO {
     private String gender;
 
     @Size(max = 100)
-    @com.example.hms.validation.PhoneNumber
+    @com.example.hms.validation.PhoneNumber(groups = PatientRequestDTO.HomeContacts.class)
     private String phoneNumberPrimary;
 
     @Size(max = 100)
-    @com.example.hms.validation.PhoneNumber
+    @com.example.hms.validation.PhoneNumber(groups = PatientRequestDTO.HomeContacts.class)
     private String phoneNumberSecondary;
 
-    @Email(message = "{validation.email.invalid}")
+    @Email(message = "{validation.email.invalid}", groups = PatientRequestDTO.HomeContacts.class)
     @Size(max = 150)
     private String email;
 

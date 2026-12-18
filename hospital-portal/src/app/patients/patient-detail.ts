@@ -509,9 +509,16 @@ export class PatientDetailComponent implements OnInit {
     return this.roleContext.hasAnyActiveRole(['ROLE_HOSPITAL_ADMIN', 'ROLE_SUPER_ADMIN']);
   }
 
-  /** r96: the restriction is read by the administrators; applying or lifting it needs a role held at the hospital. */
+  /**
+   * r96: the restriction is read by the administrators; applying or lifting it needs a role held at the hospital,
+   * of the record's home organisation (the server refuses another organisation's).
+   */
   canChangeRestriction(): boolean {
-    return this.capabilities.canWrite('patientRecordWrite') && this.canManageRestriction();
+    return (
+      this.capabilities.canWrite('patientRecordWrite') &&
+      this.canManageRestriction() &&
+      this.patient()?.demographicsEditable !== false
+    );
   }
 
   /** r96: "Modifier" and the history entry open the identity form only for a role held at the hospital. */

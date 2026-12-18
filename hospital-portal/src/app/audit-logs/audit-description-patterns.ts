@@ -937,6 +937,17 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     re: /^Lab test no longer point-of-care$/,
     params: [],
   },
+  // A link from another organisation: identity matched and the patient present (match names in details).
+  {
+    key: 'AUDIT.DESC.PATIENT_LINKED_ACROSS_ORGANISATIONS',
+    re: /^Patient linked to hospital '(.*)' from another organisation, patient present$/,
+    params: ['hospital'],
+  },
+  {
+    key: 'AUDIT.DESC.PATIENT_LINK_REFUSED',
+    re: /^Patient link refused at the desk$/,
+    params: [],
+  },
   {
     key: 'AUDIT.DESC.PATIENT_LINKED',
     re: /^Patient linked to hospital '(.*)'$/,

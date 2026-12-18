@@ -54,6 +54,7 @@ class RecordSharingOptOutServiceImplTest {
     @Mock private MessageSource messageSource;
 
     @InjectMocks private RecordSharingOptOutServiceImpl service;
+    @Mock private com.example.hms.service.support.PatientOrganisationBoundary organisationBoundary;
 
     private final UUID patientId = UUID.randomUUID();
     private final UUID actorUserId = UUID.randomUUID();
@@ -66,6 +67,27 @@ class RecordSharingOptOutServiceImplTest {
         when(patientRepository.findById(patientId)).thenReturn(Optional.of(patient));
         when(messageSource.getMessage(anyString(), any(), any())).thenReturn("msg");
         when(optOutRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        // Staff act at a hospital of the record's home organisation unless a test says otherwise.
+        service.setOrganisationBoundary(organisationBoundary);
+        when(organisationBoundary.actingHospitalIsHome(any())).thenReturn(true);
+    }
+
+    @Test
+    @DisplayName("staff of another organisation, where the patient is also registered, do not re-open sharing")
+    void anotherOrganisationsStaffChangeNoSwitch() {
+        when(organisationBoundary.actingHospitalIsHome(patientId)).thenReturn(false);
+        when(optOutRepository.findFirstByPatient_IdAndRevokedAtIsNullOrderByOptedOutAtDesc(patientId))
+            .thenReturn(Optional.of(PatientRecordSharingOptOut.builder().optedOutAt(LocalDateTime.now()).build()));
+
+        assertThatThrownBy(() -> service.revoke(patientId, actorUserId, Locale.ENGLISH))
+            .isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.revokeWithGuardian(patientId, actorUserId, null, null, null, null,
+            Locale.ENGLISH)).isInstanceOf(ResourceNotFoundException.class);
+        verify(optOutRepository, never()).save(any());
+        // Reading it, and closing sharing, stay open to them: closing only narrows who reads the record.
+        assertThat(service.status(patientId, actorUserId, Locale.ENGLISH)).isNotNull();
+        when(optOutRepository.existsByPatient_IdAndRevokedAtIsNull(patientId)).thenReturn(false);
+        assertThat(service.optOut(patientId, "x", actorUserId, Locale.ENGLISH).inForce()).isTrue();
     }
 
     @Test

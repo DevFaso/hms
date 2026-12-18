@@ -3,6 +3,7 @@ package com.example.hms.service;
 import com.example.hms.enums.AuditEventType;
 import com.example.hms.enums.AuditStatus;
 import com.example.hms.enums.PatientStayStatus;
+import com.example.hms.exception.BusinessException;
 import com.example.hms.exception.PatientAlreadyRegisteredException;
 import com.example.hms.exception.FieldBusinessException;
 import com.example.hms.exception.ResourceNotFoundException;
@@ -19,6 +20,9 @@ import com.example.hms.repository.HospitalRepository;
 import com.example.hms.repository.PatientHospitalRegistrationRepository;
 import com.example.hms.repository.PatientRepository;
 import com.example.hms.security.context.HospitalContextHolder;
+import com.example.hms.service.support.CrossOrganisationIdentity;
+import com.example.hms.service.support.PatientHome;
+import com.example.hms.utility.PhoneNumbers;
 import com.example.hms.utility.RoleValidator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -36,6 +40,10 @@ import java.util.UUID;
 @Slf4j
 public class PatientHospitalRegistrationServiceImpl implements PatientHospitalRegistrationService {
     private static final String REGISTRATION_NOT_FOUND_KEY = "registration.notFound";
+    /** The one answer for a patient the link step does not link (unknown, or not linkable from here). */
+    static final String MSG_NOT_LINKED = "registration.link.notLinked";
+    static final String MSG_LIMIT_REACHED = "registration.link.limitReached";
+    static final String CROSS_ORGANISATION_LINK_DESCRIPTION_PREFIX = "Patient linked to hospital '";
 
 
     private final PatientHospitalRegistrationRepository registrationRepository;
@@ -45,32 +53,34 @@ public class PatientHospitalRegistrationServiceImpl implements PatientHospitalRe
     private final RoleValidator roleValidator;
     private final AuditEventLogService auditService;
     private final PatientMrnGenerator mrnGenerator;
+    private final com.example.hms.service.support.PatientOrganisationBoundary organisationBoundary;
+    private final com.example.hms.repository.PatientRecordSharingOptOutRepository optOutRepository;
+    private final com.example.hms.service.support.DeskAccountLookupThrottle lookupThrottle;
+    private final CrossOrganisationLinkNotifier linkNotifier;
 
     // -------------------- CREATE --------------------
+
+    /**
+     * Registers an existing patient at the caller's hospital.
+     *
+     * <p>A patient of the hospital's own organisation is linked as before, named by id, username or e-mail. A
+     * patient whose home is another organisation is linked only on the identity of the person at the desk: the
+     * first and last name and the date of birth, and at least one of the phone, the national unique id or a record
+     * number they hold, all matching the record; the desk attests that the patient is present; and the patient's
+     * record sharing is open. Such a link is audited with the attestation and what matched, and the patient is
+     * told in their portal.
+     *
+     * <p>Every patient this step does not link, whatever the reason (no such patient, another organisation's
+     * without a matching identity, sharing closed), gets the one answer {@link #notLinked()}: the step does not say
+     * who exists. Every link from outside the record's organisation (or naming nobody) takes a place in the desk's
+     * link budget before the record is compared, refused or not ({@code DeskAccountLookupThrottle}, apart from the
+     * duplicate-check budget); a desk that used it up gets "limit reached", whatever it names.
+     */
     @Override
     @Transactional
     public PatientHospitalRegistrationResponseDTO registerPatient(PatientHospitalRegistrationRequestDTO dto) {
         validateRequest(dto);
-
-        final Patient patient;
-        if (!isBlank(dto.getPatientUsername())) {
-            String identifier = dto.getPatientUsername().trim();
-            patient = patientRepository.findByUsernameOrEmail(identifier)
-                .orElseThrow(() -> new ResourceNotFoundException("patient.notFoundByIdentifier", identifier));
-        } else {
-            // QA D756: "Link to this hospital" sends the id of a patient who is
-            // registered ELSEWHERE - the tenant-scoped findById cannot see them
-            // by definition, so the link always answered 404. The lookup is
-            // unscoped, like the username path above; the write is authorised
-            // below: the caller may only register at their own acting hospital,
-            // and the link is audited.
-            // QA D1258: no patient named at all is a 400 naming the field.
-            if (dto.getPatientId() == null) {
-                throw new FieldBusinessException("patientId", "registration.patient.required");
-            }
-            patient = patientRepository.findByIdUnscoped(dto.getPatientId())
-                .orElseThrow(() -> new ResourceNotFoundException("patient.notFound", dto.getPatientId()));
-        }
+        boolean identityGiven = requireCompleteIdentityIfGiven(dto);
 
         // A patient registers at a hospital only; a provider facility answers as
         // an unknown one (provider plan AC-10, AC-11; the entity refuses it too).
@@ -91,6 +101,35 @@ public class PatientHospitalRegistrationServiceImpl implements PatientHospitalRe
         UUID activeHospitalId = roleValidator.requireActiveHospitalId();
         if (activeHospitalId != null && !activeHospitalId.equals(hospital.getId())) {
             throw new AccessDeniedException("Cannot register a patient at another hospital.");
+        }
+
+        // Before any patient is looked up: a desk that used up its refusals gets one answer, whatever it names.
+        UUID actorUserId = HospitalContextHolder.getContextOrEmpty().getPrincipalUserId();
+        if (lookupThrottle.blocked(actorUserId)) {
+            lookupThrottle.auditLinkLimited(actorUserId, hospital.getId());
+            throw new BusinessException(MSG_LIMIT_REACHED);
+        }
+
+        // QA D756: the patient may be registered ELSEWHERE, so the lookup is
+        // unscoped; what this step may do with them is decided just below.
+        Patient patient = findNamedPatient(dto).orElse(null);
+        // Under the record's lock from here to the commit: two hospitals linking it at once run one after the other,
+        // and the second sees the home the first gave it.
+        organisationBoundary.lockHome(patient);
+        boolean sameOrganisation = patient != null && organisationBoundary.sameOrganisation(patient, hospital);
+        List<String> matchedOn = List.of();
+        if (!sameOrganisation) {
+            // The attempt takes its place in the desk's link budget before the record is compared, in one step with
+            // the budget's own check: links running at once cannot pass it together, refused or not.
+            if (!lookupThrottle.reserveLinkAttempt(actorUserId)) {
+                lookupThrottle.auditLinkLimited(actorUserId, hospital.getId());
+                throw new BusinessException(MSG_LIMIT_REACHED);
+            }
+            matchedOn = patient == null || !identityGiven ? List.of() : matchedIdentifiers(patient, dto, hospital);
+            if (matchedOn.isEmpty() || optOutRepository.existsByPatient_IdAndRevokedAtIsNull(patient.getId())) {
+                lookupThrottle.auditLinkRefusal(actorUserId, hospital.getId());
+                throw notLinked();
+            }
         }
 
         // Prevent duplicate registration for same hospital
@@ -118,13 +157,103 @@ public class PatientHospitalRegistrationServiceImpl implements PatientHospitalRe
         registration.setActive(true);
         registration.setRegistrationDate(LocalDate.now());
 
+        // A record for which no home resolves (lockHome above gave one from an earlier registration) takes this
+        // hospital as its home, as a record created here would; one that has a home keeps it.
         PatientHospitalRegistration saved = registrationRepository.save(registration);
+        if (PatientHome.claimIfNone(patient, hospital)) {
+            patientRepository.save(patient);
+        }
 
         log.info("Registered patient {} at hospital {}", patient.getId(), hospital.getId());
 
-        emitRegistrationAudit(saved, patient, hospital);
+        if (sameOrganisation) {
+            emitRegistrationAudit(saved, patient, hospital);
+        } else {
+            emitCrossOrganisationLinkAudit(saved, patient, hospital, actorUserId, matchedOn);
+            linkNotifier.notifyLinked(patient, hospital);
+        }
 
         return mapper.toResponseDTO(saved);
+    }
+
+    /** The patient the request names, by username or e-mail, else by id. Unscoped: see the caller. */
+    private java.util.Optional<Patient> findNamedPatient(PatientHospitalRegistrationRequestDTO dto) {
+        if (!isBlank(dto.getPatientUsername())) {
+            return patientRepository.findByUsernameOrEmail(dto.getPatientUsername().trim());
+        }
+        // QA D1258: no patient named at all is a 400 naming the field.
+        if (dto.getPatientId() == null) {
+            throw new FieldBusinessException("patientId", "registration.patient.required");
+        }
+        return patientRepository.findByIdUnscoped(dto.getPatientId());
+    }
+
+    /**
+     * The identity block, judged before any patient is looked up so a refusal here says nothing about who exists:
+     * absent, the request names its patient alone (enough inside the organisation only); present, it is complete
+     * and attested, or the step refuses it on its fields.
+     *
+     * @return whether the request carries an identity
+     */
+    private boolean requireCompleteIdentityIfGiven(PatientHospitalRegistrationRequestDTO dto) {
+        boolean anyGiven = !isBlank(dto.getFirstName()) || !isBlank(dto.getLastName()) || dto.getDateOfBirth() != null
+            || !isBlank(dto.getPhone()) || !isBlank(dto.getNationalUniqueId()) || !isBlank(dto.getRecordNumber())
+            || dto.getPatientPresentAttested() != null;
+        if (!anyGiven) {
+            return false;
+        }
+        boolean strongGiven = !isBlank(dto.getPhone()) || !isBlank(dto.getNationalUniqueId())
+            || !isBlank(dto.getRecordNumber());
+        com.example.hms.exception.RequiredFields.check()
+            .require(!isBlank(dto.getFirstName()), "firstName", "registration.link.firstNameRequired")
+            .require(!isBlank(dto.getLastName()), "lastName", "registration.link.lastNameRequired")
+            .require(dto.getDateOfBirth() != null, "dateOfBirth", "registration.link.dateOfBirthRequired")
+            .require(strongGiven, "phone", "registration.link.identifierRequired")
+            .require(Boolean.TRUE.equals(dto.getPatientPresentAttested()), "patientPresentAttested",
+                "registration.link.attestationRequired")
+            .orThrow();
+        return true;
+    }
+
+    /** What of the typed identity matches the stored record, by name; the rule is {@link CrossOrganisationIdentity}. */
+    private List<String> matchedIdentifiers(Patient patient, PatientHospitalRegistrationRequestDTO dto,
+                                            Hospital hospital) {
+        return CrossOrganisationIdentity.matchedOn(patient, dto.getFirstName(), dto.getLastName(),
+            dto.getDateOfBirth(), dto.getPhone(), dto.getNationalUniqueId(), dto.getRecordNumber(),
+            PhoneNumbers.callingCodeForCountry(hospital.getCountry()),
+            () -> registrationRepository.findByPatientId(patient.getId()).stream()
+                .map(PatientHospitalRegistration::getMrn)
+                .toList());
+    }
+
+    /** The one answer for a patient this step does not link: as for a patient that does not exist. */
+    private static ResourceNotFoundException notLinked() {
+        return new ResourceNotFoundException(MSG_NOT_LINKED);
+    }
+
+    /** The cross-organisation link: who, where, that the patient was attested present, and what matched. */
+    private void emitCrossOrganisationLinkAudit(PatientHospitalRegistration saved, Patient patient,
+                                                Hospital hospital, UUID actorUserId, List<String> matchedOn) {
+        java.util.Map<String, Object> details = new java.util.LinkedHashMap<>();
+        details.put("patientId", String.valueOf(patient.getId()));
+        details.put("crossOrganisation", true);
+        details.put("patientPresentAttested", true);
+        details.put("matchedOn", String.join(",", matchedOn));
+        logAfterCommit(AuditEventRequestDTO.builder()
+            .eventType(AuditEventType.PATIENT_UPDATE)
+            .status(AuditStatus.SUCCESS)
+            .entityType("PatientHospitalRegistration")
+            .resourceId(saved.getId() != null ? saved.getId().toString() : null)
+            .userId(actorUserId)
+            .userName(HospitalContextHolder.getContextOrEmpty().getPrincipalUsername())
+            .patientId(patient.getId())
+            .hospitalId(hospital.getId())
+            .hospitalName(hospital.getName())
+            .resourceName(patient.getId() != null ? patient.getId().toString() : null)
+            .eventDescription(CROSS_ORGANISATION_LINK_DESCRIPTION_PREFIX + hospital.getName()
+                + "' from another organisation, patient present")
+            .details(details)
+            .build());
     }
 
     /**
@@ -167,21 +296,33 @@ public class PatientHospitalRegistrationServiceImpl implements PatientHospitalRe
 
     /** Linking a patient grants this hospital ongoing chart access — auditable. */
     private void emitRegistrationAudit(PatientHospitalRegistration saved, Patient patient, Hospital hospital) {
-        try {
-            auditService.logEvent(AuditEventRequestDTO.builder()
-                .eventType(AuditEventType.PATIENT_UPDATE)
-                .status(AuditStatus.SUCCESS)
-                .entityType("PatientHospitalRegistration")
-                .resourceId(saved.getId() != null ? saved.getId().toString() : null)
-                .userName(HospitalContextHolder.getContextOrEmpty().getPrincipalUsername())
-                .hospitalName(hospital.getName())
-                .resourceName(patient.getId() != null ? patient.getId().toString() : null)
-                .eventDescription("Patient linked to hospital '" + hospital.getName() + "'")
-                .build());
-        } catch (RuntimeException ex) {
-            // Audit failure must never break the registration flow
-            log.warn("Failed to emit audit for registration {}: {}", saved.getId(), ex.getMessage());
-        }
+        logAfterCommit(AuditEventRequestDTO.builder()
+            .eventType(AuditEventType.PATIENT_UPDATE)
+            .status(AuditStatus.SUCCESS)
+            .entityType("PatientHospitalRegistration")
+            .resourceId(saved.getId() != null ? saved.getId().toString() : null)
+            .userName(HospitalContextHolder.getContextOrEmpty().getPrincipalUsername())
+            .hospitalName(hospital.getName())
+            .resourceName(patient.getId() != null ? patient.getId().toString() : null)
+            .eventDescription("Patient linked to hospital '" + hospital.getName() + "'")
+            .build());
+    }
+
+    /**
+     * A link's success is recorded once its transaction commits, in the audit's own transaction: a link that rolls
+     * back (a duplicate registration refused at commit) leaves no success row. The event is built here, in the
+     * link's transaction, of ids and names only; nothing is read after the commit. An audit failure never breaks
+     * the link. A refusal is audited as before, where it happens.
+     */
+    private void logAfterCommit(AuditEventRequestDTO event) {
+        com.example.hms.utility.TransactionCallbacks.afterCommit(() -> {
+            try {
+                auditService.logEvent(event);
+            } catch (RuntimeException ex) {
+                log.warn("Failed to emit audit for registration {}: {}", event.getResourceId(),
+                    ex.getClass().getSimpleName());
+            }
+        });
     }
 
     /**
@@ -349,6 +490,8 @@ public class PatientHospitalRegistrationServiceImpl implements PatientHospitalRe
             .orElseThrow(() -> new ResourceNotFoundException(REGISTRATION_NOT_FOUND_KEY, id));
         // QA r5 tenancy sweep: a write loads under the tenant guard.
         com.example.hms.security.tenant.TenantOwnership.requireOwnedByActingHospital(registration.getHospital(), REGISTRATION_NOT_FOUND_KEY, id);
+        // The record's home is stored before the registration goes, so removing it never moves the home.
+        organisationBoundary.lockHome(registration.getPatient());
         registrationRepository.delete(registration);
         log.info("🗑️ Deregistered Patient Registration ID '{}'", id);
     }

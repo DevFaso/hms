@@ -1,11 +1,13 @@
 package com.example.hms.service;
 
+import static com.example.hms.testsupport.RandomIds.withoutRandomIds;
 import com.example.hms.enums.FacilityType;
 import com.example.hms.enums.PatientStayStatus;
 import com.example.hms.exception.PatientAlreadyRegisteredException;
 import com.example.hms.exception.ResourceNotFoundException;
 import com.example.hms.mapper.PatientHospitalRegistrationMapper;
 import com.example.hms.model.Hospital;
+import com.example.hms.model.Organization;
 import com.example.hms.model.Patient;
 import com.example.hms.model.PatientHospitalRegistration;
 import com.example.hms.payload.dto.PatientHospitalRegistrationRequestDTO;
@@ -45,6 +47,10 @@ class PatientHospitalRegistrationServiceImplTest {
     @Mock private PatientHospitalRegistrationMapper mapper;
     @Mock private com.example.hms.utility.RoleValidator roleValidator;
     @Mock private AuditEventLogService auditService;
+    @Mock private com.example.hms.service.support.PatientOrganisationBoundary organisationBoundary;
+    @Mock private com.example.hms.repository.PatientRecordSharingOptOutRepository optOutRepository;
+    @Mock private com.example.hms.service.support.DeskAccountLookupThrottle lookupThrottle;
+    @Mock private CrossOrganisationLinkNotifier linkNotifier;
 
     @InjectMocks private PatientHospitalRegistrationServiceImpl service;
 
@@ -77,6 +83,10 @@ class PatientHospitalRegistrationServiceImplTest {
         registration.setHospital(hospital);
 
         responseDTO = new PatientHospitalRegistrationResponseDTO();
+        // The existing cases are links inside the organisation; the cross-organisation rules are below.
+        org.mockito.Mockito.lenient().when(organisationBoundary.sameOrganisation(any(), any())).thenReturn(true);
+        // Within the desk's link budget unless a test says otherwise.
+        org.mockito.Mockito.lenient().when(lookupThrottle.reserveLinkAttempt(any())).thenReturn(true);
         // QA D763: the one MRN generator, real, over the mocked repository.
         org.springframework.test.util.ReflectionTestUtils.setField(service, "mrnGenerator",
             new PatientMrnGenerator(registrationRepository));
@@ -214,7 +224,6 @@ class PatientHospitalRegistrationServiceImplTest {
         PatientHospitalRegistrationRequestDTO dto = PatientHospitalRegistrationRequestDTO.builder()
             .patientId(patientId).hospitalId(hospitalId).build();
 
-        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
         // Caller is pinned to a DIFFERENT hospital than the write target
         when(roleValidator.requireActiveHospitalId()).thenReturn(UUID.randomUUID());
@@ -274,10 +283,12 @@ class PatientHospitalRegistrationServiceImplTest {
         PatientHospitalRegistrationRequestDTO dto = PatientHospitalRegistrationRequestDTO.builder()
             .patientId(patientId).hospitalId(hospitalId).build();
 
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
         when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.registerPatient(dto))
-            .isInstanceOf(ResourceNotFoundException.class);
+            .isInstanceOf(ResourceNotFoundException.class)
+            .extracting("messageKey").isEqualTo(PatientHospitalRegistrationServiceImpl.MSG_NOT_LINKED);
     }
 
     @Test
@@ -285,7 +296,6 @@ class PatientHospitalRegistrationServiceImplTest {
         PatientHospitalRegistrationRequestDTO dto = PatientHospitalRegistrationRequestDTO.builder()
             .patientId(patientId).hospitalId(hospitalId).build();
 
-        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.registerPatient(dto))
@@ -555,7 +565,7 @@ class PatientHospitalRegistrationServiceImplTest {
         when(registrationRepository.findByMrnAndHospitalName("mrn-TEST123", "General Hospital"))
             .thenReturn(Optional.of(registration));
         when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.empty());
-        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+        org.mockito.Mockito.lenient().when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
         PatientHospitalRegistrationRequestDTO reactivate = PatientHospitalRegistrationRequestDTO.builder()
             .hospitalName("General Hospital").active(true).build();
 
@@ -613,7 +623,10 @@ class PatientHospitalRegistrationServiceImplTest {
     void deregisterPatient_byUUID_success() {
         when(registrationRepository.findById(registrationId)).thenReturn(Optional.of(registration));
         service.deregisterPatient(registrationId);
-        verify(registrationRepository).delete(registration);
+        // The record's home is stored, under its lock, before the registration it may have been read from goes.
+        var order = org.mockito.Mockito.inOrder(organisationBoundary, registrationRepository);
+        order.verify(organisationBoundary).lockHome(registration.getPatient());
+        order.verify(registrationRepository).delete(registration);
     }
 
     @Test
@@ -629,5 +642,365 @@ class PatientHospitalRegistrationServiceImplTest {
     void getPatientsRegisteredInMultipleHospitals_delegates() {
         when(registrationRepository.findPatientsRegisteredInMultipleHospitals()).thenReturn(List.of());
         assertThat(service.getPatientsRegisteredInMultipleHospitals()).isEmpty();
+    }
+
+    // ---- linking a patient of another organisation ----
+
+    private static final String PHONE = "+22670001234";
+
+    private void anotherOrganisationsPatient() {
+        org.mockito.Mockito.lenient().when(organisationBoundary.sameOrganisation(any(), any())).thenReturn(false);
+        patient.setFirstName("Awa");
+        patient.setLastName("Test");
+        patient.setPhoneNumberPrimary(PHONE);
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+    }
+
+    private PatientHospitalRegistrationRequestDTO.PatientHospitalRegistrationRequestDTOBuilder identity() {
+        return PatientHospitalRegistrationRequestDTO.builder().patientId(patientId).hospitalId(hospitalId)
+            .firstName("awa").lastName("TEST").dateOfBirth(LocalDate.of(1990, 1, 1)).phone("70 00 12 34")
+            .patientPresentAttested(true);
+    }
+
+    private void linkGoesThrough(PatientHospitalRegistrationRequestDTO dto) {
+        when(registrationRepository.existsByPatientIdAndHospitalId(patientId, hospitalId)).thenReturn(false);
+        when(registrationRepository.existsByMrnAndHospitalId(anyString(), eq(hospitalId))).thenReturn(false);
+        when(mapper.toEntity(dto, patient, hospital)).thenReturn(registration);
+        when(registrationRepository.save(registration)).thenReturn(registration);
+        when(mapper.toResponseDTO(registration)).thenReturn(responseDTO);
+    }
+
+    private void assertNotLinked(PatientHospitalRegistrationRequestDTO dto) {
+        assertThatThrownBy(() -> service.registerPatient(dto))
+            .isInstanceOf(ResourceNotFoundException.class)
+            .extracting("messageKey").isEqualTo(PatientHospitalRegistrationServiceImpl.MSG_NOT_LINKED);
+        verify(registrationRepository, never()).save(any());
+        verify(linkNotifier, never()).notifyLinked(any(), any());
+        verify(lookupThrottle).reserveLinkAttempt(any());
+        verify(lookupThrottle).auditLinkRefusal(any(), eq(hospitalId));
+    }
+
+    @Test
+    void anotherOrganisationsPatient_byBareId_isRefusedAsAnUnknownOne() {
+        anotherOrganisationsPatient();
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+
+        assertNotLinked(PatientHospitalRegistrationRequestDTO.builder().patientId(patientId).hospitalId(hospitalId).build());
+    }
+
+    @Test
+    void anotherOrganisationsPatient_byUsernameOrEmail_isRefusedAsAnUnknownOne() {
+        anotherOrganisationsPatient();
+        when(patientRepository.findByUsernameOrEmail("awa@example.org")).thenReturn(Optional.of(patient));
+
+        assertNotLinked(PatientHospitalRegistrationRequestDTO.builder().patientUsername("awa@example.org")
+            .hospitalId(hospitalId).build());
+    }
+
+    @Test
+    void unknownUsername_getsTheSameAnswerAsAnotherOrganisationsPatient() {
+        anotherOrganisationsPatient();
+        when(patientRepository.findByUsernameOrEmail("nobody")).thenReturn(Optional.empty());
+        when(patientRepository.findByUsernameOrEmail("awa.t")).thenReturn(Optional.of(patient));
+
+        Throwable unknown = catchThrowable(() -> service.registerPatient(PatientHospitalRegistrationRequestDTO.builder()
+            .patientUsername("nobody").hospitalId(hospitalId).build()));
+        Throwable foreign = catchThrowable(() -> service.registerPatient(PatientHospitalRegistrationRequestDTO.builder()
+            .patientUsername("awa.t").hospitalId(hospitalId).build()));
+
+        assertThat(unknown).isInstanceOf(ResourceNotFoundException.class);
+        assertThat(foreign).hasSameClassAs(unknown).hasMessage(unknown.getMessage());
+    }
+
+    @Test
+    void anotherOrganisationsPatient_onAMatchingIdentity_isLinkedAuditedAndTold() {
+        anotherOrganisationsPatient();
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+        PatientHospitalRegistrationRequestDTO dto = identity().build();
+        linkGoesThrough(dto);
+
+        assertThat(service.registerPatient(dto)).isEqualTo(responseDTO);
+
+        verify(linkNotifier).notifyLinked(patient, hospital);
+        org.mockito.ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> audit =
+            org.mockito.ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
+        verify(auditService).logEvent(audit.capture());
+        assertThat(audit.getValue().getPatientId()).isEqualTo(patientId);
+        assertThat(audit.getValue().getEventDescription()).contains("from another organisation, patient present");
+        @SuppressWarnings("unchecked")
+        java.util.Map<String, Object> details = (java.util.Map<String, Object>) audit.getValue().getDetails();
+        assertThat(details).containsEntry("crossOrganisation", true).containsEntry("patientPresentAttested", true)
+            .containsEntry("matchedOn", "PHONE");
+        // The audit names what matched, never the values typed.
+        assertThat(withoutRandomIds(details.toString())).doesNotContain("1234").doesNotContain("Awa");
+    }
+
+    /** Runs {@code link} inside a transaction that is still open, then ends it as {@code committed} says. */
+    private void inATransactionThat(boolean committed, Runnable link) {
+        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+        try {
+            link.run();
+            // Nothing of the link's success is recorded while its transaction can still roll back.
+            verify(auditService, never()).logEvent(any());
+            for (var synchronization : org.springframework.transaction.support.TransactionSynchronizationManager
+                    .getSynchronizations()) {
+                if (committed) {
+                    synchronization.afterCommit();
+                }
+                synchronization.afterCompletion(committed
+                    ? org.springframework.transaction.support.TransactionSynchronization.STATUS_COMMITTED
+                    : org.springframework.transaction.support.TransactionSynchronization.STATUS_ROLLED_BACK);
+            }
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    void aLinkThatRollsBack_leavesNoSuccessAudit_andACommittedOneLeavesOne() {
+        anotherOrganisationsPatient();
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+        PatientHospitalRegistrationRequestDTO dto = identity().build();
+        linkGoesThrough(dto);
+
+        inATransactionThat(false, () -> service.registerPatient(dto));
+        verify(auditService, never()).logEvent(any());
+
+        inATransactionThat(true, () -> service.registerPatient(dto));
+        verify(auditService).logEvent(org.mockito.ArgumentMatchers.argThat(event ->
+            patientId.equals(event.getPatientId()) && hospitalId.equals(event.getHospitalId())));
+    }
+
+    @Test
+    void aSameOrganisationLinkThatRollsBack_leavesNoSuccessAudit() {
+        org.mockito.Mockito.lenient().when(organisationBoundary.sameOrganisation(any(), any())).thenReturn(true);
+        PatientHospitalRegistrationRequestDTO dto = PatientHospitalRegistrationRequestDTO.builder()
+            .patientId(patientId).hospitalId(hospitalId).build();
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        linkGoesThrough(dto);
+
+        inATransactionThat(false, () -> service.registerPatient(dto));
+        verify(auditService, never()).logEvent(any());
+    }
+
+    // ── the record's home (PatientHome): hospital, else organisation stamp, read from the record only ─────────
+
+    private Organization organisationOfTheLinkingHospital() {
+        Organization organisation = new Organization();
+        organisation.setId(UUID.randomUUID());
+        hospital.setOrganization(organisation);
+        return organisation;
+    }
+
+    @Test
+    void aLinkKeepsTheHomeHospitalOfTheRecord() {
+        anotherOrganisationsPatient();
+        organisationOfTheLinkingHospital();
+        UUID home = UUID.randomUUID();
+        UUID homeOrganisation = UUID.randomUUID();
+        patient.setHospitalId(home);
+        patient.setOrganizationId(homeOrganisation);
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+        PatientHospitalRegistrationRequestDTO dto = identity().build();
+        linkGoesThrough(dto);
+
+        service.registerPatient(dto);
+
+        assertThat(patient.getHospitalId()).isEqualTo(home);
+        assertThat(patient.getOrganizationId()).isEqualTo(homeOrganisation);
+        verify(patientRepository, never()).save(patient);
+    }
+
+    @Test
+    void aLinkKeepsTheOrganisationStampOfARecordWithoutAHomeHospital() {
+        anotherOrganisationsPatient();
+        organisationOfTheLinkingHospital();
+        UUID stamped = UUID.randomUUID();
+        patient.setHospitalId(null);
+        patient.setOrganizationId(stamped);
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+        PatientHospitalRegistrationRequestDTO dto = identity().build();
+        linkGoesThrough(dto);
+
+        service.registerPatient(dto);
+
+        assertThat(patient.getHospitalId()).isNull();
+        assertThat(patient.getOrganizationId()).isEqualTo(stamped);
+        verify(patientRepository, never()).save(patient);
+    }
+
+    @Test
+    void aLinkTakesTheRecordsLockFirst_andKeepsTheHomeItsEarlierRegistrationGave() {
+        anotherOrganisationsPatient();
+        organisationOfTheLinkingHospital();
+        patient.setHospitalId(null);
+        patient.setOrganizationId(null);
+        UUID earlier = UUID.randomUUID();
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+        // Under the lock, a record known only by an earlier registration is given that hospital (the boundary's).
+        org.mockito.Mockito.doAnswer(call -> {
+            patient.setHospitalId(earlier);
+            return null;
+        }).when(organisationBoundary).lockHome(patient);
+        PatientHospitalRegistrationRequestDTO dto = identity().build();
+        linkGoesThrough(dto);
+
+        service.registerPatient(dto);
+
+        var order = org.mockito.Mockito.inOrder(organisationBoundary, registrationRepository);
+        order.verify(organisationBoundary).lockHome(patient);
+        order.verify(organisationBoundary).sameOrganisation(patient, hospital);
+        order.verify(registrationRepository).save(any());
+        assertThat(patient.getHospitalId()).isEqualTo(earlier);
+        verify(patientRepository, never()).save(patient);
+    }
+
+    @Test
+    void aRecordWithNoHomeAtAllTakesTheLinkingHospital() {
+        anotherOrganisationsPatient();
+        Organization organisation = organisationOfTheLinkingHospital();
+        patient.setHospitalId(null);
+        patient.setOrganizationId(null);
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+        PatientHospitalRegistrationRequestDTO dto = identity().build();
+        linkGoesThrough(dto);
+
+        service.registerPatient(dto);
+
+        assertThat(patient.getHospitalId()).isEqualTo(hospitalId);
+        assertThat(patient.getOrganizationId()).isEqualTo(organisation.getId());
+        verify(patientRepository).save(patient);
+    }
+
+    @Test
+    void anotherOrganisationsPatient_byRecordNumber_isLinked() {
+        anotherOrganisationsPatient();
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+        PatientHospitalRegistration elsewhere = PatientHospitalRegistration.builder().mrn("TNM0042").build();
+        when(registrationRepository.findByPatientId(patientId)).thenReturn(List.of(elsewhere));
+        PatientHospitalRegistrationRequestDTO dto = identity().phone(null).recordNumber(" tnm0042 ").build();
+        linkGoesThrough(dto);
+
+        assertThat(service.registerPatient(dto)).isEqualTo(responseDTO);
+    }
+
+    @Test
+    void anotherOrganisationsPatient_whoseNameDiffers_isRefused() {
+        anotherOrganisationsPatient();
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+
+        assertNotLinked(identity().lastName("Other").build());
+    }
+
+    @Test
+    void anotherOrganisationsPatient_whoseBirthDateDiffers_isRefused() {
+        anotherOrganisationsPatient();
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+
+        assertNotLinked(identity().dateOfBirth(LocalDate.of(1990, 1, 2)).build());
+    }
+
+    @Test
+    void anotherOrganisationsPatient_whosePhoneDiffers_isRefused() {
+        anotherOrganisationsPatient();
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+
+        assertNotLinked(identity().phone("70 00 99 99").build());
+    }
+
+    @Test
+    void anotherOrganisationsPatient_everyIdentifierTypedMustMatch() {
+        anotherOrganisationsPatient();
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+        patient.setNationalUniqueId("123456789012");
+
+        // The phone matches, the national id typed beside it does not.
+        assertNotLinked(identity().nationalUniqueId("123456789099").build());
+    }
+
+    @Test
+    void anotherOrganisationsPatient_whoClosedSharing_isRefusedAsAnUnknownOne() {
+        anotherOrganisationsPatient();
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+        when(optOutRepository.existsByPatient_IdAndRevokedAtIsNull(patientId)).thenReturn(true);
+
+        assertNotLinked(identity().build());
+    }
+
+    @Test
+    void anIdentityWithoutTheAttestation_isRefusedOnItsField_beforeAnyPatientIsLookedUp() {
+        PatientHospitalRegistrationRequestDTO dto = identity().patientPresentAttested(false).build();
+
+        assertThatThrownBy(() -> service.registerPatient(dto))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .extracting("field").isEqualTo("patientPresentAttested");
+        verify(patientRepository, never()).findByIdUnscoped(any());
+    }
+
+    @Test
+    void anIdentityWithoutAStrongIdentifier_isRefusedOnItsField_beforeAnyPatientIsLookedUp() {
+        PatientHospitalRegistrationRequestDTO dto = identity().phone(null).build();
+
+        assertThatThrownBy(() -> service.registerPatient(dto))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .extracting("field").isEqualTo("phone");
+        verify(patientRepository, never()).findByIdUnscoped(any());
+    }
+
+    @Test
+    void aDeskThatUsedUpItsRefusals_getsLimitReached_whateverItNames() {
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(lookupThrottle.blocked(any())).thenReturn(true);
+
+        assertThatThrownBy(() -> service.registerPatient(identity().build()))
+            .isInstanceOf(com.example.hms.exception.BusinessException.class)
+            .extracting("messageKey").isEqualTo(PatientHospitalRegistrationServiceImpl.MSG_LIMIT_REACHED);
+        verify(patientRepository, never()).findByIdUnscoped(any());
+        verify(lookupThrottle).auditLinkLimited(any(), eq(hospitalId));
+    }
+
+    @Test
+    void aLinkFromAnotherOrganisation_takesItsPlaceInTheBudgetBeforeTheRecordIsCompared() {
+        anotherOrganisationsPatient();
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+        when(lookupThrottle.reserveLinkAttempt(any())).thenReturn(false);
+
+        assertThatThrownBy(() -> service.registerPatient(identity().build()))
+            .isInstanceOf(com.example.hms.exception.BusinessException.class)
+            .extracting("messageKey").isEqualTo(PatientHospitalRegistrationServiceImpl.MSG_LIMIT_REACHED);
+        verify(optOutRepository, never()).existsByPatient_IdAndRevokedAtIsNull(any());
+        verify(registrationRepository, never()).save(any());
+        verify(lookupThrottle).auditLinkLimited(any(), eq(hospitalId));
+    }
+
+    @Test
+    void aLinkFromAnotherOrganisationThatGoesThrough_alsoTookItsPlace() {
+        anotherOrganisationsPatient();
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+        PatientHospitalRegistrationRequestDTO dto = identity().build();
+        linkGoesThrough(dto);
+
+        service.registerPatient(dto);
+
+        verify(lookupThrottle).reserveLinkAttempt(any());
+        verify(lookupThrottle, never()).auditLinkRefusal(any(), any());
+    }
+
+    @Test
+    void aPatientOfTheOrganisation_isLinkedByIdAsBefore_withoutNotice() {
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        PatientHospitalRegistrationRequestDTO dto = PatientHospitalRegistrationRequestDTO.builder()
+            .patientId(patientId).hospitalId(hospitalId).build();
+        linkGoesThrough(dto);
+
+        assertThat(service.registerPatient(dto)).isEqualTo(responseDTO);
+        verify(linkNotifier, never()).notifyLinked(any(), any());
+        verify(optOutRepository, never()).existsByPatient_IdAndRevokedAtIsNull(any());
     }
 }

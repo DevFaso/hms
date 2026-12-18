@@ -228,6 +228,12 @@ class PatientServiceImplTest {
     /** The accounts PatientPrimaryPhoneService asks about a number (D-SMS-1). */
     private UserRepository accountPhoneHolders;
 
+    @org.junit.jupiter.api.AfterEach
+    void clearActingScope() {
+        com.example.hms.security.context.HospitalContextHolder.clear();
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
+    }
+
     @BeforeEach
     void setUp() {
         // QA D763: the one MRN generator, real, over the mocked repository.
@@ -242,6 +248,16 @@ class PatientServiceImplTest {
                 org.mockito.Mockito.mock(com.example.hms.utility.RoleValidator.class)));
         patientId = UUID.randomUUID();
         hospitalId = UUID.randomUUID();
+        // The application's collaborators of the organisation rules, by default: a writer and a desk of the
+        // record's own organisation, acting at the hospital, within budget. Tests of another organisation override.
+        var ownOrganisation = mock(com.example.hms.service.support.PatientOrganisationBoundary.class);
+        lenient().when(ownOrganisation.foreignAmong(any(), any())).thenReturn(java.util.Set.of());
+        patientService.setOrganisationBoundary(ownOrganisation);
+        var budget = mock(com.example.hms.service.support.DeskAccountLookupThrottle.class);
+        lenient().when(budget.reserveMatchCheck(any())).thenReturn(true);
+        patientService.setLookupThrottle(budget);
+        patientService.setSharingOptOuts(mock(com.example.hms.repository.PatientRecordSharingOptOutRepository.class));
+        com.example.hms.security.tenant.ActingScopeTestSupport.actingAt(UUID.randomUUID(), hospitalId);
 
         // Pre-E8 behaviour by default: only the acting hospital is readable and
         // nothing is categorised, so no row is foreign and none is withheld.
@@ -346,6 +362,25 @@ class PatientServiceImplTest {
         } finally {
             org.springframework.security.core.context.SecurityContextHolder.clearContext();
         }
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("another organisation neither sets nor lifts the chart restriction, which holds everywhere")
+    void anotherOrganisationLeavesTheChartRestrictionAlone() {
+        var boundary = mock(com.example.hms.service.support.PatientOrganisationBoundary.class);
+        when(boundary.foreignAmong(any(), eq(hospitalId))).thenReturn(java.util.Set.of(patientId));
+        patientService.setOrganisationBoundary(boundary);
+        patient.setChartRestricted(true);
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+        lenient().when(registrationRepository.isPatientRegisteredInHospitalFixed(patientId, hospitalId)).thenReturn(true);
+        lenient().when(registrationRepository.existsByPatientIdAndHospitalId(patientId, hospitalId)).thenReturn(true);
+
+        assertThatThrownBy(() -> patientService.setChartRestriction(patientId,
+            com.example.hms.payload.dto.ChartRestrictionRequestDTO.builder().restricted(false).build(),
+            UUID.randomUUID(), hospitalId))
+            .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        assertThat(patient.isChartRestricted()).isTrue();
+        verify(patientRepository, never()).save(any());
     }
 
     @Test
@@ -596,6 +631,10 @@ class PatientServiceImplTest {
 
         assertThat(result).isEqualTo(responseDTO);
         verify(patientRepository).save(savedPatient);
+        // The record's lock is taken before its home is settled, as on every path that gives one.
+        var order = org.mockito.Mockito.inOrder(patientRepository, registrationRepository);
+        order.verify(patientRepository).lockByIdUnscoped(patientId);
+        order.verify(registrationRepository).save(any(PatientHospitalRegistration.class));
         verify(patientInsuranceService).addInsuranceToPatient(argThat(dto -> patientId.equals(dto.getPatientId())), eq(Locale.ENGLISH));
     }
 
@@ -2288,6 +2327,176 @@ class PatientServiceImplTest {
         });
     }
 
+    /** The registering hospital is in another organisation than the record's home. */
+    private com.example.hms.service.support.DeskAccountLookupThrottle actingOutsideTheRecordsOrganisation(
+            com.example.hms.repository.PatientRecordSharingOptOutRepository optOuts) {
+        var boundary = org.mockito.Mockito.mock(com.example.hms.service.support.PatientOrganisationBoundary.class);
+        var throttle = org.mockito.Mockito.mock(com.example.hms.service.support.DeskAccountLookupThrottle.class);
+        lenient().when(throttle.reserveMatchCheck(any())).thenReturn(true);
+        patientService.setOrganisationBoundary(boundary);
+        patientService.setLookupThrottle(throttle);
+        patientService.setSharingOptOuts(optOuts);
+        lenient().when(boundary.foreignAmong(any(), eq(hospitalId))).thenReturn(java.util.Set.of(patientId));
+        patient.setPhoneNumberPrimary("+22670707070");
+        when(patientRepository.findAllByPhoneSubscriber(eq("%70707070"), any())).thenReturn(List.of(patient));
+        return throttle;
+    }
+
+    @Test
+    void anotherOrganisationsRecord_isNotProposedOnAContactAlone_andAFormBeingFilledIsNotCounted() {
+        var throttle = actingOutsideTheRecordsOrganisation(
+            org.mockito.Mockito.mock(com.example.hms.repository.PatientRecordSharingOptOutRepository.class));
+
+        assertThat(patientService.findRegistrationMatches(null, "+22670707070", hospitalId)).isEmpty();
+        assertThat(patientService.findRegistrationMatches(null, "+22670707070", "Jane", null, null, hospitalId))
+            .isEmpty();
+        verify(throttle, never()).reserveMatchCheck(any());
+    }
+
+    @Test
+    void anotherOrganisationsRecord_isProposedOnItsFullIdentity_andEveryCompleteCheckCountsTheSame() {
+        var throttle = actingOutsideTheRecordsOrganisation(
+            org.mockito.Mockito.mock(com.example.hms.repository.PatientRecordSharingOptOutRepository.class));
+
+        assertThat(patientService.findRegistrationMatches(null, "+22670707070", "Jane", "Smith",
+            LocalDate.of(1990, 1, 1), hospitalId)).isEmpty();
+        assertThat(patientService.findRegistrationMatches(null, "+22670707070", "Jane", "Doe",
+            LocalDate.of(1991, 1, 1), hospitalId)).isEmpty();
+        verify(throttle, org.mockito.Mockito.times(2)).reserveMatchCheck(any());
+
+        assertThat(patientService.findRegistrationMatches(null, "+22670707070", "JANE", "doe",
+            LocalDate.of(1990, 1, 1), hospitalId)).singleElement().satisfies(m -> {
+                assertThat(m.getPatientId()).isEqualTo(patientId);
+                assertThat(m.getSameIdentity()).isTrue();
+            });
+        // A check that proposes the record counts as one that proposes nobody.
+        verify(throttle, org.mockito.Mockito.times(3)).reserveMatchCheck(any());
+    }
+
+    @Test
+    void anotherOrganisationsRecord_isProposedForItsIdentity_whateverElseTheDeskTyped() {
+        actingOutsideTheRecordsOrganisation(
+            org.mockito.Mockito.mock(com.example.hms.repository.PatientRecordSharingOptOutRepository.class));
+        org.mockito.Mockito.lenient().when(patientRepository.findAllByEmailIgnoreCase(any())).thenReturn(List.of());
+        org.mockito.Mockito.lenient().when(patientRepository.findAllByEmailIgnoreCase("jane@example.test"))
+            .thenReturn(List.of(patient));
+
+        var previousRing = com.example.hms.security.BlindIndexKeyHolder.getRing();
+        com.example.hms.security.BlindIndexKeyHolder.setRingForTesting(
+            com.example.hms.security.index.IndexTestKeys.single());
+        try {
+            patient.setNationalUniqueId("000123456789");
+            org.mockito.Mockito.lenient().when(patientRepository.findAllByNationalUniqueIdHash(any()))
+                .thenReturn(List.of(patient));
+            // The same reason with the record's e-mail, with another one, or with none; by phone or national ID.
+            for (String email : new String[] {"jane@example.test", "other@example.test", null}) {
+                assertThat(patientService.findRegistrationMatches(email, "+22670707070", "Jane", "Doe",
+                    LocalDate.of(1990, 1, 1), hospitalId)).singleElement()
+                    .satisfies(m -> assertThat(m.getMatchedOn()).as("phone, e-mail %s", email).isEqualTo("IDENTITY"));
+                assertThat(patientService.findRegistrationMatches(email, null, "Jane", "Doe",
+                    LocalDate.of(1990, 1, 1), "000123456789", hospitalId)).singleElement()
+                    .satisfies(m -> assertThat(m.getMatchedOn()).as("ID, e-mail %s", email).isEqualTo("IDENTITY"));
+            }
+        } finally {
+            com.example.hms.security.BlindIndexKeyHolder.setRingForTesting(previousRing);
+        }
+    }
+
+    @Test
+    void anotherOrganisationsRecord_isNotProposedWhenItsSharingIsClosed_orTheDeskIsOverItsBudget() {
+        var optOuts = org.mockito.Mockito.mock(com.example.hms.repository.PatientRecordSharingOptOutRepository.class);
+        var throttle = actingOutsideTheRecordsOrganisation(optOuts);
+        when(optOuts.existsByPatient_IdAndRevokedAtIsNull(patientId)).thenReturn(true);
+        assertThat(patientService.findRegistrationMatches(null, "+22670707070", "Jane", "Doe",
+            LocalDate.of(1990, 1, 1), hospitalId)).isEmpty();
+
+        when(throttle.reserveMatchCheck(any())).thenReturn(false);
+        assertThat(patientService.findRegistrationMatches(null, "+22670707070", "Jane", "Doe",
+            LocalDate.of(1990, 1, 1), hospitalId)).isEmpty();
+        verify(throttle, org.mockito.Mockito.times(2)).reserveMatchCheck(any());
+        verify(throttle).auditMatchLimited(any(), eq(hospitalId));
+    }
+
+    @Test
+    void aCompleteIdentityThatNobodyHolds_countsAsMuchAsOneThatDoesNotMatch() {
+        var boundary = org.mockito.Mockito.mock(com.example.hms.service.support.PatientOrganisationBoundary.class);
+        var throttle = org.mockito.Mockito.mock(com.example.hms.service.support.DeskAccountLookupThrottle.class);
+        lenient().when(throttle.reserveMatchCheck(any())).thenReturn(true);
+        patientService.setOrganisationBoundary(boundary);
+        patientService.setLookupThrottle(throttle);
+        when(patientRepository.findAllByPhoneSubscriber(eq("%70990011"), any())).thenReturn(List.of());
+
+        assertThat(patientService.findRegistrationMatches(null, "+22670990011", "Jane", "Doe",
+            LocalDate.of(1990, 1, 1), hospitalId)).isEmpty();
+        verify(throttle).reserveMatchCheck(any());
+    }
+
+    @Test
+    void anotherOrganisationsRecord_isFoundByItsNationalId_withTheNamesAndBirthDate() {
+        var previousRing = com.example.hms.security.BlindIndexKeyHolder.getRing();
+        com.example.hms.security.BlindIndexKeyHolder.setRingForTesting(
+            com.example.hms.security.index.IndexTestKeys.single());
+        try {
+            var optOuts = org.mockito.Mockito.mock(com.example.hms.repository.PatientRecordSharingOptOutRepository.class);
+            var boundary = org.mockito.Mockito.mock(com.example.hms.service.support.PatientOrganisationBoundary.class);
+            var throttle = org.mockito.Mockito.mock(com.example.hms.service.support.DeskAccountLookupThrottle.class);
+        lenient().when(throttle.reserveMatchCheck(any())).thenReturn(true);
+            patientService.setOrganisationBoundary(boundary);
+            patientService.setLookupThrottle(throttle);
+            patientService.setSharingOptOuts(optOuts);
+            when(boundary.foreignAmong(any(), eq(hospitalId))).thenReturn(java.util.Set.of(patientId));
+            patient.setPhoneNumberPrimary("+22670707070");
+            patient.setNationalUniqueId("000123456789");
+            when(patientRepository.findAllByNationalUniqueIdHash(any())).thenReturn(List.of(patient));
+
+            // No phone, no e-mail: the national ID, the names and the birth date find the record.
+            assertThat(patientService.findRegistrationMatches(null, null, "Jane", "Doe", LocalDate.of(1990, 1, 1),
+                "0001 2345 6789", hospitalId)).singleElement().satisfies(m -> {
+                    assertThat(m.getPatientId()).isEqualTo(patientId);
+                    assertThat(m.getSameIdentity()).isTrue();
+                });
+            // The same national ID under other names proposes nothing.
+            assertThat(patientService.findRegistrationMatches(null, null, "Jane", "Smith", LocalDate.of(1990, 1, 1),
+                "000123456789", hospitalId)).isEmpty();
+            verify(throttle, never()).auditMatchLimited(any(), any());
+        } finally {
+            com.example.hms.security.BlindIndexKeyHolder.setRingForTesting(previousRing);
+        }
+    }
+
+    @Test
+    void withoutAHospital_theRegistrationMatchProposesNobody_andLooksNobodyUp() {
+        var boundary = org.mockito.Mockito.mock(com.example.hms.service.support.PatientOrganisationBoundary.class);
+        var throttle = org.mockito.Mockito.mock(com.example.hms.service.support.DeskAccountLookupThrottle.class);
+        lenient().when(throttle.reserveMatchCheck(any())).thenReturn(true);
+        patientService.setOrganisationBoundary(boundary);
+        patientService.setLookupThrottle(throttle);
+        patient.setPhoneNumberPrimary("+22670707070");
+        org.mockito.Mockito.lenient().when(patientRepository.findAllByPhoneSubscriber(any(), any()))
+            .thenReturn(List.of(patient));
+
+        assertThat(patientService.findRegistrationMatches("jane@example.test", "+22670707070", "Jane", "Doe",
+            LocalDate.of(1990, 1, 1), "000123456789", null)).isEmpty();
+        assertThat(patientService.findRegistrationMatches(null, "+22670707070", null)).isEmpty();
+
+        verify(patientRepository, never()).findAllByPhoneSubscriber(any(), any());
+        verify(patientRepository, never()).findAllByEmailIgnoreCase(any());
+        verify(patientRepository, never()).findAllByNationalUniqueIdHash(any());
+        verify(throttle, never()).reserveMatchCheck(any());
+    }
+
+    @Test
+    void aRecordOfTheSameOrganisation_isProposedOnAContactAsBefore() {
+        var boundary = org.mockito.Mockito.mock(com.example.hms.service.support.PatientOrganisationBoundary.class);
+        patientService.setOrganisationBoundary(boundary);
+        when(boundary.foreignAmong(any(), eq(hospitalId))).thenReturn(java.util.Set.of());
+        patient.setPhoneNumberPrimary("+22670707070");
+        when(patientRepository.findAllByPhoneSubscriber(eq("%70707070"), any())).thenReturn(List.of(patient));
+
+        assertThat(patientService.findRegistrationMatches(null, "+22670707070", hospitalId))
+            .singleElement().satisfies(m -> assertThat(m.getPatientId()).isEqualTo(patientId));
+    }
+
     @Test
     void qaD1064_noIdentityMatchOutsideAnOrganisation() {
         when(hospitalRepository.findById(hospitalId)).thenReturn(Optional.of(hospital));
@@ -2562,6 +2771,250 @@ class PatientServiceImplTest {
 
         verify(accountLinkGuard, never()).requireLinkable(any(), any(), any());
         verify(patientRepository).save(patient);
+    }
+
+    /** A full replace of the record keeping its account, with a real validator and the given writer. */
+    private PatientRequestDTO replaceAs(boolean foreignWriter, String phone, String email) {
+        User current = new User();
+        current.setId(UUID.randomUUID());
+        patient.setUser(current);
+        patient.setEmail("stored@example.test");
+        patient.setVerifiedEmailRecipient("stored@example.test");
+        patient.setEmergencyContactPhone("+22670001111");
+        patient.setPhoneNumberPrimary(STORED_PHONE);
+        patient.setGender("FEMALE");
+        org.springframework.test.util.ReflectionTestUtils.setField(patientService, "addressHistoryRecorder",
+            mock(PatientAddressHistoryRecorder.class));
+        var boundary = mock(com.example.hms.service.support.PatientOrganisationBoundary.class);
+        patientService.setOrganisationBoundary(boundary);
+        org.mockito.Mockito.lenient().when(boundary.foreignAmong(any(), eq(hospitalId)))
+            .thenReturn(foreignWriter ? java.util.Set.of(patientId) : java.util.Set.of());
+        patientService.setValidator(jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator());
+        com.example.hms.security.tenant.ActingScopeTestSupport.actingAt(UUID.randomUUID(), hospitalId);
+        org.mockito.Mockito.lenient().when(patientRepository.findByIdUnscoped(patientId))
+            .thenReturn(Optional.of(patient));
+        org.mockito.Mockito.lenient().when(userRepository.findById(current.getId())).thenReturn(Optional.of(current));
+        org.mockito.Mockito.lenient().when(patientRepository.save(patient)).thenReturn(patient);
+        org.mockito.Mockito.lenient().when(patientMapper.toPatientDTO(any(), any()))
+            .thenReturn(PatientResponseDTO.builder().id(patientId).build());
+        org.mockito.Mockito.lenient().when(patientVitalSignService.getLatestSnapshot(any(), any()))
+            .thenReturn(Optional.empty());
+        return PatientRequestDTO.builder().userId(current.getId()).firstName("Jane").lastName("Doe")
+            .dateOfBirth(LocalDate.of(1990, 1, 1)).gender("F").phoneNumberPrimary(phone).email(email).build();
+    }
+
+    private static final String STORED_PHONE = "+22670001234";
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("another organisation's full replace: the masks are not checked, and the "
+        + "stored contacts reach the mapper before any setter")
+    void aForeignReplace_keepsTheStoredContactsBeforeMapping() {
+        try {
+            PatientRequestDTO request = replaceAs(true, PatientServiceImpl.maskPhone(STORED_PHONE),
+                "s\u2022\u2022\u2022@example.test");
+            request.setUserId(null);
+
+            patientService.updatePatient(patientId, request, Locale.ENGLISH);
+
+            var mapped = org.mockito.ArgumentCaptor.forClass(PatientRequestDTO.class);
+            verify(patientMapper).updatePatientFromDto(mapped.capture(), eq(patient), any());
+            assertThat(mapped.getValue().getEmail()).isEqualTo("stored@example.test");
+            assertThat(mapped.getValue().getEmergencyContactPhone()).isEqualTo("+22670001111");
+            assertThat(patient.getVerifiedEmailRecipient()).isEqualTo("stored@example.test");
+        } finally {
+            com.example.hms.security.tenant.ActingScopeTestSupport.clear();
+        }
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("another organisation's full replace that changes the account, identity or standing "
+        + "is refused, every such field named, and nothing is written")
+    void aForeignReplace_refusesEveryProtectedChange_namingEach() {
+        try {
+            PatientRequestDTO request = replaceAs(true, "+22670009999", "other@example.test");
+            UUID otherAccount = UUID.randomUUID();
+            request.setUserId(otherAccount);
+            request.setFirstName("Someone");
+            request.setCity("Elsewhere");
+            request.setActive(false);
+            request.setDepartmentId(UUID.randomUUID());
+            request.setNationalUniqueId("000123456789");
+            request.setCareTeamNotes("Seen at the clinic");
+
+            assertThatThrownBy(() -> patientService.updatePatient(patientId, request, Locale.ENGLISH))
+                .isInstanceOfSatisfying(com.example.hms.exception.FieldBusinessException.class, e ->
+                    assertThat(e.getFieldErrors()).containsOnlyKeys("userId", "firstName", "city", "active",
+                        "departmentId", "nationalUniqueId", "phoneNumberPrimary", "email"));
+
+            verify(userRepository, never()).findById(otherAccount);
+            verify(patientMapper, never()).updatePatientFromDto(any(), any(), any());
+            verify(patientRepository, never()).save(any());
+            assertThat(patient.getFirstName()).isEqualTo("Jane");
+        } finally {
+            com.example.hms.security.tenant.ActingScopeTestSupport.clear();
+        }
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("another organisation's full replace sending back what it read passes: the shared "
+        + "clinical data is written, the account and the rest are the stored ones")
+    void aForeignReplace_sendingBackWhatItRead_passes() {
+        try {
+            PatientRequestDTO request = replaceAs(true, PatientServiceImpl.maskPhone(STORED_PHONE),
+                PatientServiceImpl.maskEmail("stored@example.test"));
+            UUID storedAccount = patient.getUser().getId();
+            request.setFirstName("  Jane ");
+            request.setNationalUniqueId(null);
+            request.setUserId(null);
+            request.setCareTeamNotes("Seen at the clinic");
+
+            patientService.updatePatient(patientId, request, Locale.ENGLISH);
+
+            var mapped = org.mockito.ArgumentCaptor.forClass(PatientRequestDTO.class);
+            verify(patientMapper).updatePatientFromDto(mapped.capture(), eq(patient), org.mockito.ArgumentMatchers.isNull());
+            assertThat(mapped.getValue().getUserId()).isEqualTo(storedAccount);
+            assertThat(mapped.getValue().getFirstName()).isEqualTo("Jane");
+            assertThat(mapped.getValue().getEmail()).isEqualTo("stored@example.test");
+            assertThat(mapped.getValue().getCareTeamNotes()).isEqualTo("Seen at the clinic");
+        } finally {
+            com.example.hms.security.tenant.ActingScopeTestSupport.clear();
+        }
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("another organisation's partial update: a protected change is refused by name, the "
+        + "same values sent back pass")
+    void aForeignPatch_refusesAProtectedChange_andPassesTheSameValues() {
+        try {
+            replaceAs(true, STORED_PHONE, null);
+            com.example.hms.payload.dto.PatientProfileUpdateRequestDTO changed =
+                new com.example.hms.payload.dto.PatientProfileUpdateRequestDTO();
+            changed.setFirstName("Someone");
+            changed.setDateOfBirth(LocalDate.of(1991, 2, 2));
+
+            assertThatThrownBy(() -> patientService.patchPatient(patientId, changed, null, Locale.ENGLISH))
+                .isInstanceOfSatisfying(com.example.hms.exception.FieldBusinessException.class, e ->
+                    assertThat(e.getFieldErrors()).containsOnlyKeys("firstName", "dateOfBirth"));
+            assertThat(patient.getFirstName()).isEqualTo("Jane");
+            verify(patientRepository, never()).save(any());
+
+            com.example.hms.payload.dto.PatientProfileUpdateRequestDTO same =
+                new com.example.hms.payload.dto.PatientProfileUpdateRequestDTO();
+            same.setFirstName("Jane");
+            same.setDateOfBirth(LocalDate.of(1990, 1, 1));
+            same.setPhoneNumberPrimary(PatientServiceImpl.maskPhone(STORED_PHONE));
+            same.setEmail(PatientServiceImpl.maskEmail("stored@example.test"));
+            same.setEmergencyContactName("");
+
+            patientService.patchPatient(patientId, same, null, Locale.ENGLISH);
+
+            assertThat(patient.getFirstName()).isEqualTo("Jane");
+            assertThat(patient.getPhoneNumberPrimary()).isEqualTo(STORED_PHONE);
+            assertThat(patient.getEmail()).isEqualTo("stored@example.test");
+        } finally {
+            com.example.hms.security.tenant.ActingScopeTestSupport.clear();
+        }
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("another organisation's write: a contact or account it does not read in clear gets "
+        + "one refusal, right or wrong, before anything else is looked up")
+    void aForeignWrite_refusesAnUnreadFieldTheSameWhateverWasSent() {
+        try {
+            replaceAs(true, null, null);
+            UUID storedAccount = patient.getUser().getId();
+            var mask = PatientServiceImpl.maskPhone(STORED_PHONE);
+            java.util.function.BiFunction<String, UUID, Throwable> replace = (phone, account) -> {
+                PatientRequestDTO sent = replaceAs(true, phone, null);
+                sent.setUserId(account);
+                return org.assertj.core.api.Assertions.catchThrowable(
+                    () -> patientService.updatePatient(patientId, sent, Locale.ENGLISH));
+            };
+            assertThat(replace.apply(STORED_PHONE, null)).usingRecursiveComparison().ignoringFields("stackTrace")
+                .isEqualTo(replace.apply("+22670009999", null));
+            assertThat(replace.apply(mask, storedAccount)).usingRecursiveComparison().ignoringFields("stackTrace")
+                .isEqualTo(replace.apply(mask, UUID.randomUUID()));
+
+            java.util.function.Function<String, Throwable> patch = email -> {
+                var sent = new com.example.hms.payload.dto.PatientProfileUpdateRequestDTO();
+                sent.setEmail(email);
+                return org.assertj.core.api.Assertions.catchThrowable(
+                    () -> patientService.patchPatient(patientId, sent, null, Locale.ENGLISH));
+            };
+            assertThat(patch.apply("stored@example.test")).isInstanceOf(
+                com.example.hms.exception.FieldBusinessException.class).usingRecursiveComparison()
+                .ignoringFields("stackTrace").isEqualTo(patch.apply("other@example.test"));
+
+            verify(patientRepository, never()).existsEmailOnOtherPatient(any(), any());
+            verify(userRepository, never()).findById(any());
+            verify(patientRepository, never()).save(any());
+            verify(auditEventLogService, never()).logEvent(any());
+        } finally {
+            com.example.hms.security.tenant.ActingScopeTestSupport.clear();
+        }
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("another organisation's full replace never rewrites a stored number in its own country's format")
+    void aForeignReplace_leavesTheStoredNumbersAsTheyAre() {
+        try {
+            PatientRequestDTO request = replaceAs(true, PatientServiceImpl.maskPhone(STORED_PHONE),
+                PatientServiceImpl.maskEmail("stored@example.test"));
+            request.setUserId(null);
+            patient.setPhoneNumberSecondary("70001122");
+            patient.setEmergencyContactPhone("70001111");
+            request.setPhoneNumberSecondary(PatientServiceImpl.maskPhone("70001122"));
+            Hospital elsewhere = new Hospital();
+            elsewhere.setId(hospitalId);
+            elsewhere.setCountry("ML");
+            request.setHospitalId(hospitalId);
+            org.mockito.Mockito.lenient().when(hospitalRepository.findById(hospitalId))
+                .thenReturn(Optional.of(elsewhere));
+            org.mockito.Mockito.lenient().when(registrationRepository.isPatientRegisteredInHospitalFixed(patientId,
+                hospitalId)).thenReturn(true);
+
+            patientService.updatePatient(patientId, request, Locale.ENGLISH);
+
+            assertThat(patient.getPhoneNumberSecondary()).isEqualTo("70001122");
+            assertThat(patient.getEmergencyContactPhone()).isEqualTo("70001111");
+        } finally {
+            com.example.hms.security.tenant.ActingScopeTestSupport.clear();
+        }
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("the home organisation's full replace: the contacts are checked as before")
+    void aHomeReplace_checksTheContacts() {
+        try {
+            PatientRequestDTO request = replaceAs(false, "not a phone", "stored@example.test");
+
+            assertThatThrownBy(() -> patientService.updatePatient(patientId, request, Locale.ENGLISH))
+                .isInstanceOfSatisfying(jakarta.validation.ConstraintViolationException.class, e ->
+                    assertThat(e.getConstraintViolations()).extracting(v -> v.getPropertyPath().toString())
+                        .contains("phoneNumberPrimary"));
+            verify(patientMapper, never()).updatePatientFromDto(any(), any(), any());
+        } finally {
+            com.example.hms.security.tenant.ActingScopeTestSupport.clear();
+        }
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("the home organisation's partial update: the contacts are checked as before")
+    void aHomePatch_checksTheContacts() {
+        try {
+            replaceAs(false, STORED_PHONE, null);
+            var sent = new com.example.hms.payload.dto.PatientProfileUpdateRequestDTO();
+            sent.setPhoneNumberPrimary(PatientServiceImpl.maskPhone(STORED_PHONE));
+            sent.setEmail("not an address");
+
+            assertThatThrownBy(() -> patientService.patchPatient(patientId, sent, null, Locale.ENGLISH))
+                .isInstanceOfSatisfying(jakarta.validation.ConstraintViolationException.class, e ->
+                    assertThat(e.getConstraintViolations()).extracting(v -> v.getPropertyPath().toString())
+                        .containsExactlyInAnyOrder("phoneNumberPrimary", "email"));
+            verify(patientRepository, never()).save(any());
+        } finally {
+            com.example.hms.security.tenant.ActingScopeTestSupport.clear();
+        }
     }
 
     @Test

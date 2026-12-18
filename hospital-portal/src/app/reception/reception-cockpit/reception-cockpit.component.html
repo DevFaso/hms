@@ -166,6 +166,17 @@
       >
         {{ 'RECEPTION.RECALLS' | translate }}
       </button>
+      <button
+        [class.active]="activeTab() === 'newborns'"
+        [attr.aria-pressed]="activeTab() === 'newborns'"
+        data-testid="tab-newborns"
+        (click)="activeTab.set('newborns')"
+      >
+        {{ 'RECEPTION.NEWBORNS_TO_REGISTER' | translate }}
+        @if (newborns().length) {
+          <span class="badge danger">{{ newborns().length }}</span>
+        }
+      </button>
     </div>
 
     <!-- Tab: Queue -->
@@ -440,6 +451,28 @@
     @if (activeTab() === 'recalls') {
       <div class="tab-content">
         <app-recalls-panel (patientClicked)="openSnapshot($event)" />
+      </div>
+    }
+
+    <!-- Tab: the births here whose babies have no patient record yet -->
+    @if (activeTab() === 'newborns') {
+      <div class="tab-content">
+        @if (newbornsLoading()) {
+          <p class="panel-loading" role="status">{{ 'COMMON.LOADING' | translate }}</p>
+        } @else if (newbornsFailed()) {
+          <div class="dashboard-error" role="alert">
+            <p>{{ 'RECEPTION.PANEL_UNAVAILABLE' | translate }}</p>
+            <button type="button" class="btn-secondary" (click)="loadAll()">
+              {{ 'COMMON.RETRY' | translate }}
+            </button>
+          </div>
+        } @else {
+          <app-newborns-panel
+            [births]="newborns()"
+            (patientClicked)="openSnapshot($event)"
+            (registered)="reloadAfterChange()"
+          />
+        }
       </div>
     }
   </section>

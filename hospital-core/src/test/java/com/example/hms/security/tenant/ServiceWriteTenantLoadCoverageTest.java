@@ -132,6 +132,9 @@ class ServiceWriteTenantLoadCoverageTest {
         entry("PatientNotificationRenderer.resultStillReleased#findById", "V312 sweep: is the subject named by the"
             + " claimed row still released; nothing is returned"),
         entry("AppointmentServiceImpl.resolvePatient#findByIdUnscoped", PATIENT),
+        entry("PatientHospitalRegistrationServiceImpl.findNamedPatient#findByIdUnscoped", "QA D756: the link names a"
+            + " patient registered elsewhere; the caller registers only at its own acting hospital, and a patient of"
+            + " another organisation is linked only on a matching, attested identity, else answers as an unknown one"),
         entry("MinorPortalWriteGate.requireOwnRecordWrite#findByIdUnscoped", "QA D6502: the caller's OWN rows "
             + "(ids from findIdsByUserId), read for their date of birth; it refuses, never writes"),
         entry("AppointmentServiceImpl.resolveStaff#findById", ACTOR),
@@ -218,7 +221,7 @@ class ServiceWriteTenantLoadCoverageTest {
         entry("PrescriptionServiceImpl.resolvePatient#findByIdUnscoped", PATIENT),
         entry("PrescriptionServiceImpl.resolveStaffContext#findById", ACTOR),
         entry("RecordAccessPolicyImpl.unlessRestricted#findByIdUnscoped", "the access policy itself decides reach"),
-        entry("RecordSharingOptOutServiceImpl.requirePatient#findByIdUnscoped", PATIENT),
+        entry("RecordSharingOptOutServiceImpl.reach#findByIdUnscoped", PATIENT),
         entry("ReferralExpiryPersistence.tryExpire#findById", SYSTEM),
         entry("UnsignedNoteFollowUp.remindOverdue#findById", SYSTEM + " (the note the reminder row names; the reminder stays at that row's hospital, for its author)"),
         entry("SignableReportLocator.owningHospitalId#findById", "resolves the owning hospital FOR the caller's check"),

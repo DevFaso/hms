@@ -132,6 +132,11 @@ export interface PatientResponse {
   deceasedAt?: string | null;
   /** A doctor has disputed the death at this hospital: care is permitted here pending review. */
   deathDisputed?: boolean;
+  /**
+   * False when the record reaches this facility from another organisation: its identity, contact details and
+   * standing are changed by its home facility only, and the server refuses such a change from here.
+   */
+  demographicsEditable?: boolean;
   /** E8 #54 — every read of this chart needs a live break-the-glass session. */
   chartRestricted?: boolean;
   chartRestrictionReason?: string | null;
@@ -483,6 +488,11 @@ export interface RegistrationMatchQuery {
   lastName?: string;
   /** yyyy-MM-dd */
   dateOfBirth?: string;
+  /**
+   * With the names and date of birth: a record held by another organisation is
+   * proposed only when they and the phone or national ID typed all match it.
+   */
+  nationalUniqueId?: string;
 }
 
 export interface AllergyListResult {
@@ -715,6 +725,7 @@ export class PatientService {
       firstName: params.firstName,
       lastName: params.lastName,
       dateOfBirth: params.dateOfBirth,
+      nationalUniqueId: params.nationalUniqueId,
     });
     return this.http.post<RegistrationMatch[]>('/patients/registration-match', body, {
       params: httpParams,
