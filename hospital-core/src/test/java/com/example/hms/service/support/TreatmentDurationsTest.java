@@ -21,7 +21,7 @@ class TreatmentDurationsTest {
 
     @ParameterizedTest(name = "{0} lasts {1} days")
     @CsvSource({"7 days,7", "3 jours,3", "2 weeks,14", "2 semaines,14", "1 month,30", "1 mois,30",
-        "3 meses,90", "1 year,365", "every 8 hours for 7 days,7", "2 fois par heure pendant 3 jours,3", "3 times an hour for 2 days,2", "quincenal durante 2 meses,60",
+        "3 meses,90", "1 year,365", "every 8 hours for 7 days,7", "2 fois par heure pendant 3 jours,3", "3 times an hour for 2 days,2", "quincenal durante 2 meses,60", "continue for 7 days,7", "continuer pendant 10 jours,10", "continuar durante 2 semanas,14", "poursuivre pendant 5 jours,5",
         "toutes les 6 h pendant 5 jours,5", "cada 12 horas durante 2 semanas,14", "every 2 days for 10 days,10", "tous les jours pendant 10 jours,10", "every day for 7 days,7", "'pendant 7 jours, chaque matin',7", "'for 7 days, every evening',7",
         "2 jours par semaine pendant 3 mois,90", "3 days per week for 2 weeks,14", "3 fois par jour pendant 10 jours,10"})
     @DisplayName("a course's length counts days, weeks, months and years as the portal's UNIT_DAYS does")

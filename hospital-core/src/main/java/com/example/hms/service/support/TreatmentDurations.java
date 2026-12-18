@@ -65,7 +65,7 @@ public final class TreatmentDurations {
         // Alternation: one phase of a course that comes back (« un mois sur deux », "on alternate weeks").
         + "|altern\\w*|every other|sur (?:deux|trois|quatre|\\d+)|uno? de cada|de cada (?:dos|tres|\\d+)"
         // Treatment said to go on (« continuer au long cours », "ongoing", « de por vida »).
-        + "|continu\\w*|poursui\\w*|long cours|a vie|for life|de por vida|lifelong|indefini\\w*|chroni\\w*"
+        + "|(?:continu|poursui)\\w*(?!\\s+(?:pendant|for|durante|during)\\s+\\d)|long cours|a vie|for life|de por vida|lifelong|indefini\\w*|chroni\\w*"
         + "|cronic\\w*|ongoing|maintenance|entretien|mantenimiento|long[- ]term|largo plazo|until further notice"
         + "|nouvel ordre|nuevo aviso|permanent\\w*|sine die)\\b");
     private static final Pattern COURSE_MARKER = Pattern.compile(
