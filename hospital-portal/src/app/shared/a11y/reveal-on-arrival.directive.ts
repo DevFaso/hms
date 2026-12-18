@@ -41,7 +41,13 @@ export class RevealOnArrivalDirective {
 
   constructor() {
     effect(() => {
-      if (!this.appRevealOnArrival() || this.done) return;
+      if (!this.appRevealOnArrival()) {
+        // The link's tab was revealed and forgotten, or another was chosen: a later link to this tab
+        // (the same component kept by the router) is a new arrival, revealed again.
+        this.done = false;
+        return;
+      }
+      if (this.done) return;
       untracked(() =>
         // After the render that draws the tab, and after the shell's focus on <main> that every
         // navigation makes (a microtask, before this render).
