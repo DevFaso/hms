@@ -72,7 +72,9 @@ public final class TreatmentDurations {
         // Treatment said to go on (« continuer au long cours », "ongoing", « de por vida »).
         + "|(?:continu|poursui)\\w*(?!\\s+(?:pendant|for|durante|during)\\s+\\d)|long cours|a vie|for life|de por vida|lifelong|indefini\\w*|chroni\\w*"
         + "|cronic\\w*|ongoing|maintenance|entretien|mantenimiento|long[- ]term|largo plazo|until further notice"
-        + "|nouvel ordre|nuevo aviso|permanent\\w*|sine die)\\b");
+        + "|nouvel ordre|nuevo aviso|permanent\\w*|sine die"
+        // A stop left once the whole-course stops are set aside (CESSATION) stops part of the treatment.
+        + "|stop|stopping|discontinue|discontinued|cease|arreter|arret|stopper|cesser|suspendre|detener|parar|suspender|interrumpir)\\b");
     /**
      * The whole course said to stop, at the end of a clause (« puis arrêter. », "stop thereafter", « luego suspender
      * el tratamiento »): no later phase, so its words are set aside before looking for one. "then stop the morning

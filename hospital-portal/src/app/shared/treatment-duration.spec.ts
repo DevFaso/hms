@@ -216,6 +216,8 @@ describe('treatment duration', () => {
       'for 3 days every 2 weeks',
       '3 days every week',
       'twice daily for 1 month then stop the morning dose',
+      'twice daily for 1 month, stop the morning dose only',
+      'pendant 2 semaines, arrêter le comprimé du matin',
       'pendant 10 jours puis arrêter la dose du soir',
       'twice daily for 1 month, once daily thereafter',
       'pendant 10 jours, une fois par jour par la suite',
