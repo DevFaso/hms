@@ -65,7 +65,7 @@ public final class TreatmentDurations {
     private static final Pattern CONTINUATION = Pattern.compile("\\b(?:puis|ensuite"
         // "after meals" is when to take it, not what follows the course.
         + "|(?:apres|after|despues)(?!\\s+(?:(?:the|a|an|les|le|la|un|une|los|las|una|de|del|each|every|chaque|cada)\\s+){0,3}(?:repas|meals?|food|eating|manger|comidas?|alimentos?|comer|desayuno|breakfast|lunch|dinner|supper|petit dejeuner|dejeuner|diner|cena|almuerzo|tetee?s?|feeds?|feeding)\\b)"
-        + "|then|followed|luego|seguido|repeter|repeat|repeated|renouveler|renouvelable|renew|renewable|repetir|renovar"
+        + "|then|followed|thereafter|afterwards?|subsequently|par la suite|posteriormente|a continuacion|luego|seguido|repeter|repeat|repeated|renouveler|renouvelable|renew|renewable|repetir|renovar"
         + "|cycles?|ciclos?|cures?"
         // Alternation: one phase of a course that comes back (« un mois sur deux », "on alternate weeks").
         + "|altern\\w*|sur (?:deux|trois|quatre|\\d+)|uno? de cada|de cada (?:dos|tres|\\d+)"
