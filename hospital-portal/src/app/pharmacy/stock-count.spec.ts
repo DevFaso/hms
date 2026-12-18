@@ -309,6 +309,30 @@ describe('StockCountComponent (QA D4183)', () => {
     );
   });
 
+  it('PR #1714 review: an unreadable count stays marked when the sheet is refreshed', () => {
+    const c = render(['ROLE_PHARMACIST']);
+    document.body.appendChild(el);
+    startSheet(c);
+    api.record.and.returnValue(of(count()));
+    const lotKey = c.sheet()!.find((line) => line.stockLotId === 'l-1')!.key;
+    const typed = el.querySelector<HTMLInputElement>(`#counted-${lotKey.replace(':', '-')}`)!;
+    typed.focus();
+    document.execCommand('insertText', false, '1e');
+    typed.blur();
+    c.sheet()!.find((line) => line.inventoryItemId === 'i-2')!.counted = 12;
+
+    c.refreshSheet();
+    fixture.detectChanges();
+    const lot = c.sheet()!.find((line) => line.key === lotKey)!;
+    expect(lot.unreadable).toBeTrue();
+
+    c.saveSheet();
+
+    expect(api.record).not.toHaveBeenCalled();
+    expect(el.querySelector(`#${c.fieldId(lot)}`)?.getAttribute('aria-invalid')).toBe('true');
+    el.remove();
+  });
+
   it('PR #1714 review: an unreadable count redrawn empty by a tab switch still blocks the save', () => {
     const c = render(['ROLE_PHARMACIST']);
     document.body.appendChild(el);

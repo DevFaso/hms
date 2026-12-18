@@ -359,6 +359,8 @@ export class StockCountComponent implements OnInit {
       return {
         ...fresh,
         counted: old.counted,
+        // A count typed as text that is not a number stays marked: the redrawn field is empty.
+        unreadable: old.unreadable,
         clientRequestId: unmoved ? old.clientRequestId : fresh.clientRequestId,
         state: unmoved ? old.state : 'idle',
         message: unmoved ? old.message : null,
