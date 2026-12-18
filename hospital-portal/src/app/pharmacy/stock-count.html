@@ -193,8 +193,8 @@
                           [disabled]="line.state === 'saved' || line.state === 'saving'"
                           [(ngModel)]="line.counted"
                           (ngModelChange)="onCounted(line)"
-                          (input)="noteEntry(line, $event)"
-                          (blur)="noteEntry(line, $event)"
+                          (input)="noteEntry(line, $event, false)"
+                          (blur)="noteEntry(line, $event, true)"
                         />
                         @if (line.state === 'saved') {
                           <small class="line-saved" role="status">

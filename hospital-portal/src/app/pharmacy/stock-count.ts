@@ -416,10 +416,16 @@ export class StockCountComponent implements OnInit {
     return (this.sheet() ?? []).filter((line) => line.state === 'saved').length;
   }
 
-  /** Notes whether the line's field holds text that is not a number (it reads as empty). */
-  noteEntry(line: CountSheetLine, event: Event): void {
+  /**
+   * Notes that the line's field holds text that is not a number (it reads as
+   * empty). The mark is lifted only when the field is left readable (or empty):
+   * the row stays on the sheet through a multi-digit correction, and the
+   * filters apply again once the field is left.
+   */
+  noteEntry(line: CountSheetLine, event: Event, leaving: boolean): void {
     const field = event.target as HTMLInputElement | null;
-    line.unreadable = field?.validity?.badInput === true;
+    if (field?.validity?.badInput === true) line.unreadable = true;
+    else if (leaving) line.unreadable = false;
   }
 
   onCounted(line: CountSheetLine): void {
@@ -436,11 +442,17 @@ export class StockCountComponent implements OnInit {
     // Safari field) reads as empty: the line was skipped as not typed, and
     // the others saved without a word. It is refused, and nothing is sent.
     const sheetIds = this.visibleSheet().map((line) => this.fieldId(line));
-    const unreadable = unreadableNumberRefusals(
-      this.host.nativeElement,
-      sheetIds,
-      this.translate.instant('COMMON.NUMBER_INVALID'),
-    );
+    const notANumber = this.translate.instant('COMMON.NUMBER_INVALID');
+    const unreadable = unreadableNumberRefusals(this.host.nativeElement, sheetIds, notANumber);
+    // A line marked unreadable whose field was redrawn since (a tab switch
+    // empties it) is still refused: its count was never read, and is not
+    // dropped while the others are recorded. Leaving the field empty clears it.
+    for (const line of this.sheet() ?? []) {
+      const id = this.fieldId(line);
+      if (line.unreadable && !unreadable.some((r) => r.id === id)) {
+        unreadable.push({ id, message: notANumber });
+      }
+    }
     if (unreadable.length > 0) {
       refuseFields(this.host.nativeElement, unreadable, sheetIds);
       this.toast.error(unreadable[0].message);

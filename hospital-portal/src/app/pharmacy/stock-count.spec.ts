@@ -260,14 +260,59 @@ describe('StockCountComponent (QA D4183)', () => {
     expect(field.getAttribute('aria-invalid')).toBe('true');
     expect(toast.error).toHaveBeenCalledWith('COMMON.NUMBER_INVALID');
 
-    // Corrected: the lot follows the search again, and both lines are recorded.
+    // Corrected digit by digit: the row stays on the sheet while the field is
+    // being typed in, and follows the search again only once it is left.
     field.focus();
     field.select();
-    document.execCommand('insertText', false, '76');
+    document.execCommand('insertText', false, '7');
+    lot.counted = 7;
+    fixture.detectChanges();
+    expect(c.visibleSheet()).toContain(lot);
+    document.execCommand('insertText', false, '6');
     lot.counted = 76;
     fixture.detectChanges();
+    expect(c.visibleSheet()).toContain(lot);
+    field.blur();
+    fixture.detectChanges();
+    expect(c.visibleSheet()).not.toContain(lot);
     c.saveSheet();
     expect(api.record).toHaveBeenCalledTimes(2);
+    el.remove();
+  });
+
+  it('PR #1714 review: an unreadable count redrawn empty by a tab switch still blocks the save', () => {
+    const c = render(['ROLE_PHARMACIST']);
+    document.body.appendChild(el);
+    startSheet(c);
+    api.record.and.returnValue(of(count()));
+    const lot = c.sheet()!.find((line) => line.stockLotId === 'l-1')!;
+    const noLot = c.sheet()!.find((line) => line.inventoryItemId === 'i-2')!;
+    const typed = el.querySelector<HTMLInputElement>(`#${c.fieldId(lot)}`)!;
+    typed.focus();
+    document.execCommand('insertText', false, '1e');
+    typed.blur();
+    noLot.counted = 12;
+
+    // To the recorded counts and back: the sheet's fields are drawn again, empty.
+    c.setTab('counts');
+    fixture.detectChanges();
+    c.setTab('sheet');
+    fixture.detectChanges();
+    const redrawn = el.querySelector<HTMLInputElement>(`#${c.fieldId(lot)}`)!;
+    expect(redrawn).not.toBe(typed);
+    expect(redrawn.validity.badInput).toBeFalse();
+
+    c.saveSheet();
+
+    expect(api.record).not.toHaveBeenCalled();
+    expect(redrawn.getAttribute('aria-invalid')).toBe('true');
+    expect(toast.error).toHaveBeenCalledWith('COMMON.NUMBER_INVALID');
+
+    // Left empty on purpose: the line is cleared, and the other count is recorded.
+    redrawn.focus();
+    redrawn.blur();
+    c.saveSheet();
+    expect(api.record).toHaveBeenCalledTimes(1);
     el.remove();
   });
 
