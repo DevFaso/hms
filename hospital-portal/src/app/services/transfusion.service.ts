@@ -979,10 +979,19 @@ export class TransfusionService {
   }
 }
 
+/** The stock of one product and blood group, with the state the stock alert uses (GET /transfusions/stock-levels). */
 export interface BloodStockLevel {
   product: string;
   abo: string;
   rh: string;
+  /** Usable units: on hand or returned fit for use, in date, never hung. */
   available: number;
+  /** Of those, the units that expire within the warning window. */
   expiring: number;
+  /** At or below the minimum: the stock alert is open for this group. */
+  lowStock: boolean;
+  /** A usable unit expires within the warning window. */
+  nearExpiry: boolean;
+  minimumUnits: number;
+  expiryWarningDays: number;
 }
