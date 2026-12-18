@@ -190,7 +190,9 @@
                             'STOCK_COUNT.SHEET.COUNTED_FOR'
                               | translate: { medicine: line.medication, lot: line.lotNumber ?? '' }
                           "
-                          [disabled]="line.state === 'saved' || line.state === 'saving'"
+                          [disabled]="
+                            line.state === 'saved' || line.state === 'saving' || sheetSaving()
+                          "
                           [(ngModel)]="line.counted"
                           (ngModelChange)="onCounted(line)"
                           (input)="noteEntry(line, $event, false)"

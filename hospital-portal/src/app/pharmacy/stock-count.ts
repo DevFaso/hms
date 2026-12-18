@@ -490,6 +490,10 @@ export class StockCountComponent implements OnInit {
     }
     this.sheetSaving.set(true);
     const reason = this.sheetReason();
+    // The quantities are read once, as checked: a line still waiting its turn
+    // is not re-read (its field is locked meanwhile, and an edit then would
+    // otherwise send what the field reads, an empty field becoming 0).
+    const quantities = new Map(lines.map((line) => [line, Number(line.counted)]));
     from(lines)
       .pipe(
         concatMap((line) => {
@@ -503,7 +507,7 @@ export class StockCountComponent implements OnInit {
               expectedUnit: line.unit ?? 'UNIT',
               expectedItemRevision: line.itemRevision,
               expectedLotRevision: line.lotRevision,
-              countedQuantity: Number(line.counted),
+              countedQuantity: quantities.get(line) ?? Number(line.counted),
               reason,
             })
             .pipe(

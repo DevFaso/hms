@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateModule } from '@ngx-translate/core';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { StockCountComponent } from './stock-count';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { PharmacyService } from '../services/pharmacy.service';
@@ -278,6 +278,35 @@ describe('StockCountComponent (QA D4183)', () => {
     c.saveSheet();
     expect(api.record).toHaveBeenCalledTimes(2);
     el.remove();
+  });
+
+  it('PR #1714 review: a line waiting its turn is locked and sends the quantity it was checked with', async () => {
+    const c = render(['ROLE_PHARMACIST']);
+    startSheet(c);
+    const first = new Subject<StockCountResponse>();
+    api.record.and.returnValues(first.asObservable(), of(count()));
+    const lot = c.sheet()!.find((line) => line.stockLotId === 'l-1')!;
+    const noLot = c.sheet()!.find((line) => line.inventoryItemId === 'i-2')!;
+    lot.counted = 76;
+    noLot.counted = 12;
+
+    c.saveSheet();
+    fixture.detectChanges();
+    // ngModel applies a disabled state on the next microtask.
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    // While the first request is pending, the queued line's field is locked.
+    // (The item without a lot sorts first: the lot waits its turn.)
+    expect(el.querySelector<HTMLInputElement>(`#${c.fieldId(lot)}`)!.disabled).toBeTrue();
+    // Even if its model changed meanwhile, it sends what was checked, never 0.
+    lot.counted = null;
+    first.next(count());
+    first.complete();
+    expect(api.record).toHaveBeenCalledTimes(2);
+    expect(api.record.calls.argsFor(1)[0]).toEqual(
+      jasmine.objectContaining({ inventoryItemId: 'i-1', countedQuantity: 76 }),
+    );
   });
 
   it('PR #1714 review: an unreadable count redrawn empty by a tab switch still blocks the save', () => {
