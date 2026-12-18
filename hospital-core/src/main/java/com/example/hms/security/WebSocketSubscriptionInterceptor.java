@@ -270,10 +270,6 @@ public class WebSocketSubscriptionInterceptor implements ChannelInterceptor {
 
     /** The caller works at the hospital (a non-PATIENT role there), or is a verified super-admin. */
     private static void authorizeTrackerSubscription(Principal user, HospitalContext caller, String destination) {
-        if (caller.isSuperAdmin()) {
-            return;
-        }
-
         UUID hospitalId;
         try {
             hospitalId =
@@ -283,14 +279,25 @@ public class WebSocketSubscriptionInterceptor implements ChannelInterceptor {
             throw denied(user, destination, "malformed hospital id");
         }
 
+        // The socket acts at the hospital its ticket's session acted at: another hospital where
+        // the account also works is not this session's. Checked before the super-admin
+        // exemption, so a super-admin pinned to one hospital is held to it too.
+        WsTicketScope scope = WsTicketScope.of(user);
+        if (scope != null && scope.hospitalId() != null && !scope.hospitalId().equals(hospitalId)) {
+            throw denied(user, destination, "not the hospital the session acts at");
+        }
+        if (caller.isSuperAdmin()) {
+            // Global view (a ticket pinned to no hospital) or the hospital it is pinned to.
+            return;
+        }
+        if (scope != null && scope.hospitalId() == null) {
+            // A staff session whose ticket request named no hospital it acts at (several
+            // hospitals, none chosen): no tracker is this session's.
+            throw denied(user, destination, "the session acts at no single hospital");
+        }
+
         if (caller.getStaffHospitalIds() == null || !caller.getStaffHospitalIds().contains(hospitalId)) {
             throw denied(user, destination, "no active staff assignment at hospital");
-        }
-        // The socket acts at the hospital its ticket's session acted at: another hospital where
-        // the account also works is not this session's.
-        UUID sessionHospital = WsTicketScope.hospitalOf(user);
-        if (sessionHospital != null && !sessionHospital.equals(hospitalId)) {
-            throw denied(user, destination, "not the hospital the session acts at");
         }
     }
 
@@ -363,12 +370,15 @@ public class WebSocketSubscriptionInterceptor implements ChannelInterceptor {
     /**
      * The ws-ticket's account holds no role a pharmacy or laboratory accepts,
      * so it could not hold a provider assignment when the ticket was issued.
+     * Read from the ACCOUNT's roles (the principal's), never the socket's
+     * session authorities: provider confinement is account-wide, and a nurse
+     * session of an account that is also a pharmacist must not be vouched for.
      */
     private static boolean cannotHoldAProviderRole(Principal user) {
-        if (!(user instanceof Authentication auth) || !(auth.getPrincipal() instanceof HospitalUserDetails)) {
+        if (!(user instanceof Authentication auth) || !(auth.getPrincipal() instanceof HospitalUserDetails account)) {
             return false;
         }
-        for (GrantedAuthority authority : auth.getAuthorities()) {
+        for (GrantedAuthority authority : account.getAuthorities()) {
             String role = RoleFacilityCompatibility.bare(authority.getAuthority());
             if (RoleFacilityCompatibility.providerRoles(FacilityType.PHARMACY).contains(role)
                 || RoleFacilityCompatibility.providerRoles(FacilityType.LABORATORY).contains(role)) {

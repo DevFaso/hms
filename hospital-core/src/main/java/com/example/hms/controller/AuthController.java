@@ -2089,6 +2089,8 @@ public class AuthController {
         if (sessionRoles == null || sessionRoles.isEmpty()) {
             return ResponseEntity.status(401).build();
         }
+        // null when the request is pinned to no hospital: a super-admin's global view, a patient,
+        // or staff at several hospitals naming none (that socket then subscribes to no tracker).
         UUID hospitalId = com.example.hms.security.tenant.ActingScopeResolver.pinnedHospitalIdOf(
                 com.example.hms.security.context.HospitalContextHolder.getContextOrEmpty());
         String ticket = wsTicketService.issue(authentication.getName(), sessionRoles, hospitalId);

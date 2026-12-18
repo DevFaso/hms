@@ -139,6 +139,49 @@ class WebSocketSubscriptionInterceptorTest {
     }
 
     @Test
+    void aSuperAdminPinnedToAHospitalIsHeldToIt() {
+        holds(at(null, "ROLE_SUPER_ADMIN"));
+        Message<byte[]> elsewhere = frame(StompCommand.SUBSCRIBE, "/topic/patient-tracker/" + UUID.randomUUID(),
+            socket(hospitalId, "ROLE_SUPER_ADMIN"));
+        assertThatThrownBy(() -> interceptor.preSend(elsewhere, channel))
+            .isInstanceOf(AccessDeniedException.class);
+
+        session.clear();
+        Message<byte[]> global = frame(StompCommand.SUBSCRIBE, "/topic/patient-tracker/" + UUID.randomUUID(),
+            socket(null, "ROLE_SUPER_ADMIN"));
+        assertThat(interceptor.preSend(global, channel)).as("global view").isSameAs(global);
+    }
+
+    @Test
+    void aStaffSocketPinnedToNoHospitalSubscribesToNoTracker() {
+        holds(at(hospitalId, "ROLE_NURSE"), at(UUID.randomUUID(), "ROLE_NURSE"));
+        Message<byte[]> message = frame(StompCommand.SUBSCRIBE, "/topic/patient-tracker/" + hospitalId,
+            socket(null, "ROLE_NURSE"));
+        assertThatThrownBy(() -> interceptor.preSend(message, channel))
+            .as("several hospitals, none chosen: no tracker is the session's")
+            .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void aNurseSessionOfAPharmacistAccountIsNotVouchedForOnTheBroadcasts() {
+        UUID pharmacy = UUID.randomUUID();
+        holds(at(hospitalId, "ROLE_NURSE"),
+            new TenantRoleAssignment(pharmacy, null, "ROLE_PHARMACIST", "ROLE_PHARMACIST", true, FacilityType.PHARMACY));
+        // The account holds both roles; the socket's session carries the nurse role only.
+        var account = new CustomUserDetails(userId, "nurse1", "n/a", true,
+            List.of(new SimpleGrantedAuthority("ROLE_NURSE"), new SimpleGrantedAuthority("ROLE_PHARMACIST")));
+        UsernamePasswordAuthenticationToken socket = UsernamePasswordAuthenticationToken.authenticated(
+            account, null, List.of(new SimpleGrantedAuthority("ROLE_NURSE")));
+        socket.setDetails(new WsTicketScope(hospitalId));
+        interceptor.preSend(frame(StompCommand.CONNECT, null, socket), channel);
+
+        Message<byte[]> broadcast = frame(StompCommand.SUBSCRIBE, "/topic/emergency-broadcast", socket);
+        assertThatThrownBy(() -> interceptor.preSend(broadcast, channel))
+            .as("provider confinement is account-wide: resolved live, and confined")
+            .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
     void aSocketFollowsItsSessionsRole() {
         UUID adminHospital = UUID.randomUUID();
         holds(at(hospitalId, "ROLE_NURSE"), at(adminHospital, "ROLE_HOSPITAL_ADMIN"));
