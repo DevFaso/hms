@@ -2403,6 +2403,55 @@ class PatientServiceImplTest {
     }
 
     @Test
+    void anotherOrganisationsRecord_comesInTheSamePlace_whetherTheEmailTypedIsItsOwnOrNot() {
+        // #1703 review: a local namesake (same names and birth date, found in the organisation) and another
+        // organisation's record found by its national ID. Had the order followed the e-mail lookup, a right guess
+        // would put the foreign record first and a wrong one last, so the order would confirm the hidden address.
+        var boundary = org.mockito.Mockito.mock(com.example.hms.service.support.PatientOrganisationBoundary.class);
+        var throttle = org.mockito.Mockito.mock(com.example.hms.service.support.DeskAccountLookupThrottle.class);
+        when(throttle.reserveMatchCheck(any())).thenReturn(true);
+        patientService.setOrganisationBoundary(boundary);
+        patientService.setLookupThrottle(throttle);
+        patientService.setSharingOptOuts(
+            org.mockito.Mockito.mock(com.example.hms.repository.PatientRecordSharingOptOutRepository.class));
+        when(boundary.foreignAmong(any(), eq(hospitalId))).thenReturn(java.util.Set.of(patientId));
+        com.example.hms.model.Organization organization = new com.example.hms.model.Organization();
+        organization.setId(UUID.randomUUID());
+        hospital.setOrganization(organization);
+        when(hospitalRepository.findById(hospitalId)).thenReturn(Optional.of(hospital));
+        Patient local = new Patient();
+        local.setId(UUID.randomUUID());
+        local.setFirstName("Jane");
+        local.setLastName("Doe");
+        local.setDateOfBirth(LocalDate.of(1990, 1, 1));
+        local.setHospitalRegistrations(new java.util.HashSet<>());
+        when(patientRepository.findByDateOfBirthInOrganization(LocalDate.of(1990, 1, 1), organization.getId()))
+            .thenReturn(List.of(local));
+        org.mockito.Mockito.lenient().when(patientRepository.findAllByEmailIgnoreCase(any())).thenReturn(List.of());
+        org.mockito.Mockito.lenient().when(patientRepository.findAllByEmailIgnoreCase("jane@example.test"))
+            .thenReturn(List.of(patient));
+
+        var previousRing = com.example.hms.security.BlindIndexKeyHolder.getRing();
+        com.example.hms.security.BlindIndexKeyHolder.setRingForTesting(
+            com.example.hms.security.index.IndexTestKeys.single());
+        try {
+            patient.setNationalUniqueId("000123456789");
+            org.mockito.Mockito.lenient().when(patientRepository.findAllByNationalUniqueIdHash(any()))
+                .thenReturn(List.of(patient));
+            List<List<UUID>> orders = new java.util.ArrayList<>();
+            for (String email : new String[] {"jane@example.test", "other@example.test", null}) {
+                orders.add(patientService.findRegistrationMatches(email, null, "Jane", "Doe",
+                    LocalDate.of(1990, 1, 1), "000123456789", hospitalId).stream()
+                    .map(m -> m.getPatientId()).toList());
+            }
+            assertThat(orders).as("the same answer, in the same order, for each e-mail typed")
+                .containsOnly(List.of(local.getId(), patientId));
+        } finally {
+            com.example.hms.security.BlindIndexKeyHolder.setRingForTesting(previousRing);
+        }
+    }
+
+    @Test
     void anotherOrganisationsRecord_isNotProposedWhenItsSharingIsClosed_orTheDeskIsOverItsBudget() {
         var optOuts = org.mockito.Mockito.mock(com.example.hms.repository.PatientRecordSharingOptOutRepository.class);
         var throttle = actingOutsideTheRecordsOrganisation(optOuts);
