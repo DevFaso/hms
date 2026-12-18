@@ -505,7 +505,10 @@ public class PatientServiceImpl implements PatientService {
         // before anything is checked or set, so no setter sees what it sent (the masked contacts it read back).
         boolean foreignWriter = actsFromAnotherOrganisation(patient);
         if (foreignWriter) {
-            com.example.hms.service.support.ForeignPatientWrite.refuseProtectedChanges(sent, patient);
+            // QA R109-04: the organisation the answer at the acting hospital named, sent back as read, passes.
+            com.example.hms.service.support.ForeignPatientWrite.refuseProtectedChanges(sent, patient,
+                com.example.hms.mapper.PatientMapper.organizationIdShownAt(patient,
+                    com.example.hms.security.tenant.ActingScopeResolver.pinnedHospitalIdOrNull()));
         }
         PatientRequestDTO dto = foreignWriter
             ? com.example.hms.service.support.ForeignPatientWrite.keepAllBut(sent, patient) : sent;

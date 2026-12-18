@@ -248,6 +248,45 @@ class BlindIndexTest {
     }
 
     @Test
+    @DisplayName("QA R109-01: a subscriber number starting 00 is one entry, from the whole number or from its key")
+    void subscriberStartingWithZeroZero() {
+        // Fictional numbers: the national part starts with 00.
+        String stored = BlindIndex.of(Label.PATIENT_PHONE_SUB8, "+22600123456");
+        assertThat(BlindIndex.normalise(Label.PATIENT_PHONE_SUB8, "+226 00 12 34 56")).isEqualTo("00123456");
+        assertThat(BlindIndex.of(Label.PATIENT_PHONE_SUB8, "0022600123456")).isEqualTo(stored);
+        // What the repositories look up: the key the caller narrowed on.
+        assertThat(BlindIndex.of(Label.PATIENT_PHONE_SUB8, "00123456")).isEqualTo(stored);
+        assertThat(BlindIndex.candidates(Label.PATIENT_PHONE_SUB8, "00123456")).containsExactly(stored);
+    }
+
+    /**
+     * QA R109-01 / R107-06, the class: the repositories look an identifier up by the entry of a value a caller has
+     * already normalised (a phone's subscriber key, a folded name), so for every label normalising twice must give
+     * what normalising once gave. A label whose form is not idempotent finds nobody for the values it changes the
+     * second time, as the subscriber key of a number starting 00 did.
+     */
+    @Test
+    @DisplayName("every label: normalising a normalised value changes nothing")
+    void normalisationIsIdempotentForEveryLabel() {
+        List<String> typed = List.of("+226 70 00 10 02", "70001002", "0022670001002", "226 70 00 10 02",
+            "+226 00 12 34 56", "0022600123456", "00 12 34 56", "00123456", "+225 07 01 23 45 67", "7000",
+            "(00) 70-00.10/02", " Awa.Kabore@Exemple.TEST ", "mrn-000123", "ab 12-34/56", "Kaboré  Awa",
+            "N'Diaye-Ki Zerbo", "Ouédraogo", "x-77");
+        // The whole-number phone labels: a value that is no whole number (an international prefix with six digits
+        // after it, « 00 12 34 56 ») keys to a fragment that names no subscriber, and is left out here.
+        Set<Label> wholeNumber = Set.of(Label.PATIENT_PHONE_E164, Label.USER_PHONE_E164, Label.RECOVERY_CONTACT_PHONE,
+            Label.OTP_PHONE);
+        for (Label label : Label.values()) {
+            for (String value : typed) {
+                String once = BlindIndex.normalise(label, value);
+                if (once != null && !(wholeNumber.contains(label) && once.length() <= 8)) {
+                    assertThat(BlindIndex.normalise(label, once)).as(label + " of «" + value + "»").isEqualTo(once);
+                }
+            }
+        }
+    }
+
+    @Test
     @DisplayName("record numbers, policy numbers and aliases ignore case; a policy number ignores separators")
     void codeNormalisation() {
         assertThat(BlindIndex.of(Label.REGISTRATION_MRN, HOSPITAL_A, " mrn-000123 "))
