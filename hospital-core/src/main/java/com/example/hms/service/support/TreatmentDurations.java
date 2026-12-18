@@ -51,7 +51,10 @@ public final class TreatmentDurations {
     private static final Pattern ANY_COUNT = Pattern.compile("(\\d{1,4})\\s*([a-z]{1,10})\\b");
     /** A frequency after the count (« 2 jours par semaine », "3 days per week"): a rhythm, not a length. */
     private static final Pattern FREQUENCY_AFTER =
-        Pattern.compile("^\\s*(?:/|(?:par|per|a|por|x)\\b|(?:each|every|chaque|cada)\\b(?!\\s+\\d))");
+        Pattern.compile("^\\s*(?:/|(?:par|per|a|por|x)\\b)");
+    /** "every week" after a count: a frequency of the count only when that period is longer than its unit. */
+    private static final Pattern RECURRENCE_AFTER =
+        Pattern.compile("^\\s*(?:each|every|chaque|cada)\\s+(?:la\\s+|le\\s+|the\\s+)?([a-z]{1,10})\\b");
     /** An interval before the count (« every 2 days », « toutes les 6 h »): a rhythm, not a length. */
     private static final Pattern INTERVAL_BEFORE =
         Pattern.compile("(?:\\bevery|\\beach|\\btoutes les|\\btous les|\\bcada|\\bq)\\s*$");
@@ -318,14 +321,25 @@ public final class TreatmentDurations {
         List<Integer> starts = new java.util.ArrayList<>();
         while (m.find()) {
             Unit unit = UNIT_WORDS.get(m.group(2));
+            String after = folded.substring(m.end());
             boolean rhythm = unit == Unit.HOUR
-                || FREQUENCY_AFTER.matcher(folded.substring(m.end())).find()
+                || FREQUENCY_AFTER.matcher(after).find()
+                || (unit != null && frequencyOf(after, unit))
                 || INTERVAL_BEFORE.matcher(folded.substring(0, m.start())).find();
             if (unit != null && !rhythm) {
                 starts.add(m.start(1));
             }
         }
         return starts;
+    }
+
+    /**
+     * « 3 jours chaque semaine », "3 days every week": a frequency, since a week is longer than a day. "every day",
+     * "every morning", "every other day" or "every 8 hours" after a course is its dosing, not a frequency of it.
+     */
+    private static boolean frequencyOf(String after, Unit unit) {
+        Matcher m = RECURRENCE_AFTER.matcher(after);
+        return m.find() && periodDays(m.group(1)) > days(new Parsed(1, unit));
     }
 
     /** A duration written as a bare count (« 3 », "2.5"): which unit was meant is not said. */

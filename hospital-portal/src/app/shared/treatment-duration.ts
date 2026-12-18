@@ -134,9 +134,10 @@ const COURSE_MARKER =
 // The same candidates and rhythms as the server's TreatmentDurations.courseLengths.
 const ANY_COUNT = /(\d{1,4})\s*([a-z]{1,10})\b/g;
 // The slash stands alone: « 2 jours / semaine » has no word boundary after it.
-// « 2 jours par semaine », "3 days every week": a frequency. "every 8 hours" after a count is its own dosing
-// interval, weighed against the course by longestIntervalHours, not a frequency of the count.
-const FREQUENCY_AFTER = /^\s*(?:\/|(?:par|per|a|por|x)\b|(?:each|every|chaque|cada)\b(?!\s+\d))/;
+// « 2 jours par semaine », "3 days per week": a frequency of the count, not a length.
+const FREQUENCY_AFTER = /^\s*(?:\/|(?:par|per|a|por|x)\b)/;
+// "every week" after a count: a frequency of the count only when that period is longer than its unit.
+const RECURRENCE_AFTER = /^\s*(?:each|every|chaque|cada)\s+(?:la\s+|le\s+|the\s+)?([a-z]{1,10})\b/;
 const INTERVAL_BEFORE = /(?:\bevery|\beach|\btoutes les|\btous les|\bcada|\bq)\s*$/;
 // A later phase or a recurring course (« répéter », « renouveler », « cure »): as the server's CONTINUATION.
 // A course that goes on past its first length: what comes next, a repeat, an alternation, or treatment
@@ -315,15 +316,26 @@ function longestIntervalHours(folded: string): number {
   return longest;
 }
 
+/**
+ * « 3 jours chaque semaine », "3 days every week": a frequency, since a week is longer than a day. "every day",
+ * "every morning", "every other day" or "every 8 hours" after a course is its dosing, not a frequency of it.
+ */
+function frequencyOf(after: string, unit: DurationUnit): boolean {
+  const m = RECURRENCE_AFTER.exec(after);
+  return !!m && periodDays(m[1]) > (UNIT_DAYS[unit] ?? 0);
+}
+
 /** Where the counts that read as a length start (not hours, not a frequency, not an interval). */
 function courseLengths(folded: string): number[] {
   const starts: number[] = [];
   for (const m of folded.matchAll(ANY_COUNT)) {
     const unit = UNIT_WORDS[m[2]];
     const start = m.index ?? 0;
+    const after = folded.slice(start + m[0].length);
     const rhythm =
       unit === 'HOUR' ||
-      FREQUENCY_AFTER.test(folded.slice(start + m[0].length)) ||
+      FREQUENCY_AFTER.test(after) ||
+      (!!unit && frequencyOf(after, unit)) ||
       INTERVAL_BEFORE.test(folded.slice(0, start));
     if (unit && !rhythm) starts.push(start);
   }
