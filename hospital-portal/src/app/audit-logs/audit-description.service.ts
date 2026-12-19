@@ -158,6 +158,11 @@ function labApprovalCode(value: string): string {
   return LEGACY_LAB_APPROVAL_STATUS[key] ?? value;
 }
 
+// Match the stored description first. Shorten references only in the rendered billing text.
+const BILLING_DESCRIPTION =
+  /\b(?:invoice|billing|billed|consultation fee|refund|payment|claim|payer|tariff|cash session|credit note|pre-authorisation|price list|deferral|write-off|insurance)\b/i;
+const INTERNAL_REFERENCE = /\b([a-f\d]{8})-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}\b/gi;
+
 /** The parts of an audit row its description is read from. */
 export interface DescribableAuditRow {
   eventDescription?: string | null;
@@ -199,11 +204,13 @@ export class AuditDescriptionService {
       return this.translate.instant(WRITE_ACTION_KEYS[write[1]], { entity });
     }
     if (!description) return '--';
+    const display = (text: string): string =>
+      BILLING_DESCRIPTION.test(description) ? text.replaceAll(INTERNAL_REFERENCE, '$1…') : text;
     for (const pattern of AUDIT_DESCRIPTION_PATTERNS) {
       const match = pattern.re.exec(description);
-      if (match) return this.render(pattern, match);
+      if (match) return display(this.render(pattern, match));
     }
-    return description.replaceAll(RAW_TOKEN, (token) => this.label(token));
+    return display(description.replaceAll(RAW_TOKEN, (token) => this.label(token)));
   }
 
   private render(pattern: AuditDescriptionPattern, match: RegExpExecArray): string {

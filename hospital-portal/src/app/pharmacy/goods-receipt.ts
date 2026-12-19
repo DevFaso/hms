@@ -2,6 +2,7 @@ import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { PharmacyEyebrowComponent } from '../shared/pharmacy-eyebrow/pharmacy-eyebrow.component';
 import { HospitalOfPipe } from '../shared/hospital-names/hospital-of.pipe';
+import { needsSalePrice } from './sale-price';
 import { map } from 'rxjs';
 import { allRows } from '../shared/all-pages';
 import { refusalReason } from '../shared/refusal-reason';
@@ -125,6 +126,8 @@ export class GoodsReceiptComponent implements OnInit {
   }
 
   /** The item chosen in the form, or undefined. */
+  readonly needsSalePrice = needsSalePrice;
+
   selectedItem(): InventoryItemResponse | undefined {
     return this.inventoryItems().find((i) => i.id === this.selectedInventoryItemId);
   }

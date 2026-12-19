@@ -2336,6 +2336,8 @@ class LaborServiceImplTest {
         assertThat(taken.getTransferredFromHospitalName()).isEqualTo("Hôpital B");
         assertThat(taken.getIncomingTransferReason()).isEqualTo("Plateau technique");
         assertThat(taken.getTransferReason()).isNull();
+        assertThat(taken.getTransferredAt()).isNull();
+        assertThat(taken.getIncomingTransferredAt()).isNotNull();
     }
 
     @Test
@@ -2492,6 +2494,9 @@ class LaborServiceImplTest {
         assertThat(opened.getHospitalId()).isEqualTo(hospitalId);
         assertThat(opened.getTransferredFromEpisodeId()).isEqualTo(atB.getId());
         assertThat(opened.getIncomingTransferReason()).isEqualTo("Arrivée par ses propres moyens");
+        assertThat(opened.getIncomingTransferredAt()).isNotNull().isEqualTo(atB.getTransferredAt());
+        assertThat(opened.getTransferReason()).isNull();
+        assertThat(opened.getTransferredAt()).isNull();
         verify(patientRegistrationGuard).requireRegisteredAt(patientId, hospitalId);
 
         var notice = ArgumentCaptor.forClass(com.example.hms.service.maternity.ObstetricAlertEscalationService.UrgentAlert.class);

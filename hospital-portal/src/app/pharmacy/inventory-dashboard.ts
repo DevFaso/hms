@@ -1,11 +1,14 @@
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { PharmacyEyebrowComponent } from '../shared/pharmacy-eyebrow/pharmacy-eyebrow.component';
 import { HospitalOfPipe } from '../shared/hospital-names/hospital-of.pipe';
+import { map } from 'rxjs';
+import { needsSalePrice } from './sale-price';
 import { allRows } from '../shared/all-pages';
 import { refusalReason } from '../shared/refusal-reason';
 import { FocusOnRenderDirective } from '../shared/a11y/focus-on-render.directive';
 import {
   Component,
+  computed,
   ElementRef,
   inject,
   OnInit,
@@ -91,7 +94,14 @@ export class InventoryDashboardComponent implements OnInit {
   readonly readsOnly = () => !this.capabilities.canWrite('stockWrite');
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
-  searchTerm = '';
+  private readonly search = signal('');
+  get searchTerm(): string {
+    return this.search();
+  }
+  set searchTerm(value: string) {
+    this.search.set(value);
+    this.currentPage = 0;
+  }
   private scopeVersion = 0;
   private stockVersion = 0;
   private alertsVersion = 0;
@@ -100,13 +110,34 @@ export class InventoryDashboardComponent implements OnInit {
   stockFailed = signal(false);
   alertsFailed = signal(false);
   expiryFailed = signal(false);
-  visibleStock(): InventoryItemResponse[] {
+  readonly onlyUnpriced = signal(false);
+  readonly needsSalePrice = needsSalePrice;
+
+  readonly unpricedCount = computed(() => this.inventoryItems().filter(needsSalePrice).length);
+
+  private readonly matchingStock = computed(() => {
     const query = this.searchTerm.trim();
     return this.inventoryItems().filter(
       (item) =>
-        !query || [item.medicationName, item.medicationCode].some((v) => textMatches(v, query)),
+        (!this.onlyUnpriced() || needsSalePrice(item)) &&
+        (!query || [item.medicationName, item.medicationCode].some((v) => textMatches(v, query))),
     );
+  });
+
+  get totalPages(): number {
+    return Math.ceil(this.matchingStock().length / this.pageSize);
   }
+
+  visibleStock(): InventoryItemResponse[] {
+    const start = this.currentPage * this.pageSize;
+    return this.matchingStock().slice(start, start + this.pageSize);
+  }
+
+  toggleUnpriced(): void {
+    this.onlyUnpriced.update((value) => !value);
+    this.currentPage = 0;
+  }
+
   stockCount(status: string): number {
     return this.inventoryItems().filter((item) => this.getStockStatusClass(item) === status).length;
   }
@@ -170,7 +201,6 @@ export class InventoryDashboardComponent implements OnInit {
   stockLoading = signal(false);
   currentPage = 0;
   pageSize = 20;
-  totalPages = 0;
 
   // Reorder alerts
   alertItems = signal<InventoryItemResponse[]>([]);
@@ -216,7 +246,7 @@ export class InventoryDashboardComponent implements OnInit {
     this.expiringLots.set([]);
     this.editingPriceId.set(null);
     this.searchTerm = '';
-    this.totalPages = 0;
+    this.onlyUnpriced.set(false);
     this.currentPage = 0;
     this.loadTabData();
   }
@@ -241,22 +271,32 @@ export class InventoryDashboardComponent implements OnInit {
     const version = ++this.stockVersion;
     this.stockFailed.set(false);
     this.stockLoading.set(true);
-    this.svc
-      .listInventoryByPharmacy(this.selectedPharmacyId, this.currentPage, this.pageSize)
-      .subscribe({
-        next: (res) => {
-          if (scope !== this.scopeVersion || version !== this.stockVersion) return;
-          const page = res?.data;
-          this.inventoryItems.set(page?.content ?? []);
-          this.totalPages = page?.totalPages ?? 0;
-          this.stockLoading.set(false);
-        },
-        error: () => {
-          if (scope !== this.scopeVersion || version !== this.stockVersion) return;
-          this.stockFailed.set(true);
-          this.stockLoading.set(false);
-        },
-      });
+    const pharmacyId = this.selectedPharmacyId;
+    // Each request reads page zero of the remaining IDs. Keep allRows' own page limit
+    // independent of the server's shrinking total and repeated page number.
+    let afterId: string | undefined;
+    allRows<InventoryItemResponse>((_, size) =>
+      this.svc.listInventoryByPharmacy(pharmacyId, 0, size, afterId).pipe(
+        map(({ data }) => {
+          const nextId = data.content.at(-1)?.id;
+          if (afterId && nextId === afterId) throw new Error('Inventory cursor did not advance');
+          afterId = nextId;
+          return { content: data.content, last: data.totalPages <= 1 };
+        }),
+      ),
+    ).subscribe({
+      next: (items) => {
+        if (scope !== this.scopeVersion || version !== this.stockVersion) return;
+        this.inventoryItems.set(items);
+        this.currentPage = Math.min(this.currentPage, Math.max(0, this.totalPages - 1));
+        this.stockLoading.set(false);
+      },
+      error: () => {
+        if (scope !== this.scopeVersion || version !== this.stockVersion) return;
+        this.stockFailed.set(true);
+        this.stockLoading.set(false);
+      },
+    });
   }
 
   loadReorderAlerts(): void {
@@ -325,14 +365,12 @@ export class InventoryDashboardComponent implements OnInit {
   prevPage(): void {
     if (this.currentPage > 0) {
       this.currentPage--;
-      this.loadStockLevels();
     }
   }
 
   nextPage(): void {
     if (this.currentPage < this.totalPages - 1) {
       this.currentPage++;
-      this.loadStockLevels();
     }
   }
 
@@ -514,6 +552,7 @@ export class InventoryDashboardComponent implements OnInit {
               r.id === item.id ? { ...r, unitPrice: saved?.unitPrice ?? price } : r,
             ),
           );
+          this.currentPage = Math.min(this.currentPage, Math.max(0, this.totalPages - 1));
           this.editingPriceId.set(null);
           this.toast.success(this.translate.instant('PHARMACY.PRICE_SAVED'));
         },
@@ -559,6 +598,7 @@ export class InventoryDashboardComponent implements OnInit {
                 : r,
             ),
           );
+          this.currentPage = Math.min(this.currentPage, Math.max(0, this.totalPages - 1));
           this.freeOfChargeBusy.set(false);
           this.freeOfChargeFor.set(null);
           this.toast.success(

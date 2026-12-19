@@ -32,7 +32,9 @@ import com.example.hms.validation.PickedDayNotInFutureValidator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -323,11 +325,15 @@ public class InventoryServiceImpl implements InventoryService {
 
     @Override
     @Transactional(readOnly = true)
-    public Page<InventoryItemResponseDTO> listByPharmacy(UUID pharmacyId, Pageable pageable) {
+    public Page<InventoryItemResponseDTO> listByPharmacy(UUID pharmacyId, Pageable pageable, UUID afterId) {
         Pharmacy pharmacy = resolvePharmacy(pharmacyId);
         enforceHospitalScope(pharmacy);
-        return inventoryItemRepository.findByPharmacyIdAndActiveTrue(pharmacyId, pageable)
-                .map(inventoryItemMapper::toResponseDTO);
+        // A deactivation on a previous page cannot move an unread item behind this cursor.
+        Page<InventoryItem> items = afterId == null
+                ? inventoryItemRepository.findByPharmacyIdAndActiveTrue(pharmacyId, pageable)
+                : inventoryItemRepository.findByPharmacyIdAndActiveTrueAndIdGreaterThan(pharmacyId, afterId,
+                        PageRequest.of(0, pageable.getPageSize(), Sort.by("id")));
+        return items.map(inventoryItemMapper::toResponseDTO);
     }
 
     @Override

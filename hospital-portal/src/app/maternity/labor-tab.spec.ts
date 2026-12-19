@@ -1395,6 +1395,7 @@ describe('LaborTabComponent labour transfer (provisional rule, 2026-11-12)', () 
       transferredFromEpisodeId: 'eB',
       transferredFromHospitalName: 'Hôpital B',
       incomingTransferReason: 'Plateau technique',
+      incomingTransferredAt: '2026-08-20T09:00:00',
     };
     const closed: LaborEpisodeResponse = {
       ...atB(),
@@ -1405,6 +1406,9 @@ describe('LaborTabComponent labour transfer (provisional rule, 2026-11-12)', () 
     const host = fixture.nativeElement as HTMLElement;
     expect(laborSpy.entries).toHaveBeenCalledWith('p1', 'eB');
     expect(fixture.componentInstance.previousEntries().length).toBe(1);
+    expect(
+      host.querySelector('[data-testid="incoming-transfer-time"]')?.textContent?.trim(),
+    ).toBeTruthy();
     expect(host.querySelector('[data-testid="labor-continues"]')?.textContent).toContain(
       'Plateau technique',
     );
