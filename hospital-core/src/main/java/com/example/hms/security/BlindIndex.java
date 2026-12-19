@@ -68,8 +68,8 @@ public final class BlindIndex {
         /** Full international digits ({@link PatientMatchKeys#internationalDigits}). */
         PHONE_INTERNATIONAL,
         /**
-         * The national subscriber digits ({@link PatientMatchKeys#phoneKey}): narrows candidates only. A value already
-         * in that form (the eight digits a caller narrowed on) is its own key: see {@link #subscriberKey}.
+         * The national subscriber digits ({@link PatientMatchKeys#phoneKey}): narrows candidates only. A key a caller
+         * already computed is looked up with {@link #candidatesOfKey}, never normalised again.
          */
         PHONE_SUBSCRIBER,
         /** Trimmed, upper-cased. */
@@ -160,29 +160,12 @@ public final class BlindIndex {
         return switch (label.form) {
             case EMAIL -> value.trim().toLowerCase(Locale.ROOT);
             case PHONE_INTERNATIONAL -> PatientMatchKeys.internationalDigits(value);
-            case PHONE_SUBSCRIBER -> subscriberKey(value);
+            case PHONE_SUBSCRIBER -> PatientMatchKeys.phoneKey(value);
             case CODE -> value.trim().toUpperCase(Locale.ROOT);
             case COMPACT_CODE -> compactCode(value);
             case FAMILY_NAME -> PatientMatchKeys.compactName(value);
             case NAME_PART -> PatientMatchKeys.foldName(value);
         };
-    }
-
-    /**
-     * QA R109-01 / R107-06: the subscriber key of a number, made so that keying a key again gives the same key. The
-     * repositories narrow on the key a caller already computed ({@code "%" + PatientMatchKeys.phoneKey(typed)}), and
-     * the entry they look up is made from that key. {@link PatientMatchKeys#phoneKey} drops a leading {@code 00} (an
-     * international prefix), so the key of « +226 00 12 34 56 », {@code 00123456}, keyed again lost its first two
-     * digits and named nobody: the registration form's duplicate check never proposed that patient while the link,
-     * which compares the full numbers, accepted the same identity. Eight digits and nothing else are a subscriber key
-     * already and are kept as they are; every other value is keyed by {@link PatientMatchKeys#phoneKey}, unchanged.
-     */
-    static String subscriberKey(String value) {
-        String trimmed = value.strip();
-        if (PatientMatchKeys.isSubscriberKey(trimmed) && trimmed.chars().allMatch(c -> c >= '0' && c <= '9')) {
-            return trimmed;
-        }
-        return PatientMatchKeys.phoneKey(value);
     }
 
     private static String compactCode(String value) {
@@ -221,6 +204,22 @@ public final class BlindIndex {
     public static List<String> candidates(Label label, String value) {
         requireScope(label, false);
         return everyEntry(label, null, value);
+    }
+
+    /**
+     * QA R109-01 / R107-06 (review of #1720): the entries of a key a caller has already computed with the label's own
+     * normalisation (the subscriber key of a typed number, {@code PatientMatchKeys.phoneKey}), hashed as it is. One
+     * rule, two steps: a raw value is keyed once ({@link #normalise}, at write and in {@link #candidates}), and a key
+     * is hashed without being keyed again. Keying a key again is what lost the duplicate check: {@code phoneKey} reads
+     * a leading {@code 00} as an international prefix, so the key of « +226 00 12 34 56 », {@code 00123456}, keyed
+     * again named nobody. For a label without scope; empty for a blank key.
+     */
+    public static List<String> candidatesOfKey(Label label, String key) {
+        requireScope(label, false);
+        if (key == null || key.isBlank()) {
+            return List.of();
+        }
+        return everyEntryOf(label, null, key.strip());
     }
 
     /** {@link #candidates(Label, String)} for a scoped label. */
@@ -315,6 +314,11 @@ public final class BlindIndex {
         if (normalised == null) {
             return List.of();
         }
+        return everyEntryOf(label, scope, normalised);
+    }
+
+    /** One entry per key in the ring, the active key's first, for a value already in its compared form. */
+    private static List<String> everyEntryOf(Label label, String scope, String normalised) {
         EncryptionKeyRing ring = requireRing();
         List<String> entries = new ArrayList<>();
         entries.add(entry(ring.activeKeyId(), ring.activeKey(), label, scope, normalised));

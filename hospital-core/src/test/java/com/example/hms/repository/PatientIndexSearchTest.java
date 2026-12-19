@@ -645,6 +645,20 @@ class PatientIndexSearchTest {
         }
     }
 
+    @Test
+    @DisplayName("review of #1720: a number stored as « 00 12 34 56 » is found by either local spelling, as by the columns")
+    void localSpellingsOfAStoredNumberStartingWithZeroZero() {
+        // Fictional number, written the way an older record kept it (national digits, spaced).
+        UUID holder = fixture.patient(here, "Rasmata", null, "Fictive", "00 12 34 56", null);
+        for (String typed : List.of("00 12 34 56", "00123456")) {
+            PatientIndexReads.setCompleteForTesting(true);
+            List<UUID> throughTheIndexes = idsByPhone(typed);
+            PatientIndexReads.setCompleteForTesting(false);
+            List<UUID> byTheColumns = idsByPhone(typed);
+            assertThat(throughTheIndexes).as(typed).contains(holder).containsExactlyInAnyOrderElementsOf(byTheColumns);
+        }
+    }
+
     // ── Keys ──────────────────────────────────────────────────────────────
 
     @Test

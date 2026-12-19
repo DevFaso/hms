@@ -364,6 +364,9 @@ public class ForeignOrganisationDemographics implements ResponseBodyAdvice<Objec
             if (!java.util.Objects.equals(actingHospitalId, patient.getHospitalId())) {
                 patient.setHospitalId(NIL);
                 patient.setHospitalName("");
+                // Review of #1720: an answer not built on this hospital's registration names the record's own
+                // organisation, its home: left out, as the write accepts only its omission then.
+                patient.setOrganizationId(NIL);
             }
         }
     }
