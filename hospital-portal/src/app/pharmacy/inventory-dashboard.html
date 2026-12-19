@@ -112,7 +112,7 @@
           <span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>
           <div>
             <strong>{{ inventoryItems().length }}</strong><span>{{
-              'PHARMACY_DASH.LOADED' | translate
+              'COMMON.TOTAL' | translate
             }}</span>
           </div>
         </div>
@@ -147,8 +147,19 @@
           ><input
             [(ngModel)]="searchTerm"
             [attr.aria-label]="'PHARMACY_DASH.SEARCH_STOCK' | translate"
-            [placeholder]="'PHARMACY_DASH.SEARCH_STOCK' | translate" /></label
-        ><span class="workspace-note">{{ 'PHARMACY_DASH.PAGE_SCOPE' | translate }}</span>
+            [placeholder]="'PHARMACY_DASH.SEARCH_STOCK' | translate"
+        /></label>
+        @if (canSetPrice()) {
+          <button
+            type="button"
+            class="btn-secondary"
+            data-testid="unpriced-filter"
+            [attr.aria-pressed]="onlyUnpriced()"
+            (click)="toggleUnpriced()"
+          >
+            {{ 'R81_DISPENSING.FREE.UNPRICED' | translate }} ({{ unpricedCount() }})
+          </button>
+        }
       </div>
     }
     @if (stockFailed()) {
@@ -438,7 +449,7 @@
                       <span class="price-text" [attr.data-testid]="'price-' + item.id">{{
                         (item.unitPrice ?? null) !== null ? (item.unitPrice | cfa: 'XOF') : '—'
                       }}</span>
-                      @if (!item.unitPrice) {
+                      @if (needsSalePrice(item)) {
                         {{ ' '
                         }}<span
                           class="badge badge-warning"

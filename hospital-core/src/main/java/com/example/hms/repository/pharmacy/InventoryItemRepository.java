@@ -28,6 +28,8 @@ public interface InventoryItemRepository extends JpaRepository<InventoryItem, UU
 
     Page<InventoryItem> findByPharmacyIdAndActiveTrue(UUID pharmacyId, Pageable pageable);
 
+    Page<InventoryItem> findByPharmacyIdAndActiveTrueAndIdGreaterThan(UUID pharmacyId, UUID afterId, Pageable pageable);
+
     /** QA D138: whether this pharmacy keeps stock here at all, so a fill must name a lot. */
     boolean existsByPharmacyIdAndActiveTrue(UUID pharmacyId);
 

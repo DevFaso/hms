@@ -54,6 +54,25 @@ describe('AuditDescriptionService (QA D894)', () => {
     }
   });
 
+  it('shortens billing references after translation without changing the stored description', () => {
+    const source = '01234567-89ab-cdef-0123-456789abcdef';
+    const target = 'fedcba98-7654-3210-fedc-ba9876543210';
+    for (const lang of ['en', 'fr', 'es']) {
+      for (const event of [
+        `Recorded consultation billed on admission ${source} although visit ${target} of the episode already carries one`,
+        `Draft line ${source} of invoice ${target} deleted`,
+        `Payer plan ${source} of payer ${target} created`,
+        `Payment reversal requested: refund ${source} on invoice ${target}`,
+      ]) {
+        const result = describeIn(lang, event);
+        expect(result).not.toContain(source);
+        expect(result).not.toContain(target);
+        expect(result).toContain('01234567…');
+        expect(result).toContain('fedcba98…');
+      }
+    }
+  });
+
   it('describes a pending consultation without claiming that it was billed', () => {
     const event = 'Consultation fee not repeated: billing pending on visit ENC-20261216-ABC123';
     for (const [lang, wording] of [

@@ -352,6 +352,21 @@ class InventoryServiceImplTest {
     class ListByPharmacy {
 
         @Test
+        void cursorReadsTheFirstRemainingItemsAtTheSamePharmacyInIdOrder() {
+            UUID afterId = UUID.randomUUID();
+            when(pharmacyRepository.findById(pharmacyId)).thenReturn(Optional.of(pharmacy));
+            stubHospitalScope();
+            var firstRemaining = PageRequest.of(0, 200, org.springframework.data.domain.Sort.by("id"));
+            when(inventoryItemRepository.findByPharmacyIdAndActiveTrueAndIdGreaterThan(pharmacyId, afterId, firstRemaining))
+                    .thenReturn(new PageImpl<>(List.of(inventoryItem)));
+            when(inventoryItemMapper.toResponseDTO(inventoryItem)).thenReturn(buildItemResponse());
+
+            var page = service.listByPharmacy(pharmacyId, PageRequest.of(1, 200), afterId);
+
+            assertThat(page.getContent()).extracting(InventoryItemResponseDTO::getId).containsExactly(inventoryItemId);
+        }
+
+        @Test
         @DisplayName("returns page of items")
         void returnsPage() {
             Pageable pageable = PageRequest.of(0, 20);
@@ -364,7 +379,7 @@ class InventoryServiceImplTest {
                     .thenReturn(entityPage);
             when(inventoryItemMapper.toResponseDTO(inventoryItem)).thenReturn(responseDTO);
 
-            Page<InventoryItemResponseDTO> result = service.listByPharmacy(pharmacyId, pageable);
+            Page<InventoryItemResponseDTO> result = service.listByPharmacy(pharmacyId, pageable, null);
 
             assertThat(result.getContent()).hasSize(1);
             assertThat(result.getContent().get(0).getId()).isEqualTo(inventoryItemId);
@@ -377,7 +392,7 @@ class InventoryServiceImplTest {
 
             when(pharmacyRepository.findById(pharmacyId)).thenReturn(Optional.empty());
 
-            assertThatThrownBy(() -> service.listByPharmacy(pharmacyId, pageable))
+            assertThatThrownBy(() -> service.listByPharmacy(pharmacyId, pageable, null))
                     .isInstanceOf(ResourceNotFoundException.class)
                     .hasFieldOrPropertyWithValue("messageKey", "pharmacy.notFound");
         }
