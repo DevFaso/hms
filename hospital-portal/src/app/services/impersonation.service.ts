@@ -5,6 +5,7 @@ import { Observable, map, tap } from 'rxjs';
 import { AuthService, JwtPayload, LoginUserProfile } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
 import { SessionScopeService } from '../core/session-scope.service';
+import { SessionEndService } from '../core/session-end.service';
 import {
   ImpersonationActiveResponse,
   ImpersonationRolesResponse,
@@ -82,6 +83,14 @@ export class ImpersonationService {
     // Clean up the interval on destroy (e.g. test teardown). The service
     // is `providedIn: 'root'` so DestroyRef fires on root-injector shutdown.
     this.destroyRef.onDestroy(() => this.stopCountdown());
+    // Review of #1729: a sign-out during a support session lets it go: the
+    // target account's name leaves the banner, and the countdown stops, so it
+    // never fires a stop into the next person's session.
+    const subscription = inject(SessionEndService).sessionEnded$.subscribe(() => {
+      this.stopCountdown();
+      this.active.set(null);
+    });
+    this.destroyRef.onDestroy(() => subscription.unsubscribe());
   }
 
   /** True while an impersonation token is active. The 401 interceptor checks

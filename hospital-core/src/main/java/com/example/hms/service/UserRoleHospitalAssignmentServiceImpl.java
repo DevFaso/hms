@@ -1631,12 +1631,14 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
     }
 
     /**
-     * Whether the patient is registered at the hospital. Without the repository (a unit test that builds this service
+     * Whether the patient holds an ACTIVE registration at the hospital: a deactivated registration keeps its row, and a
+     * desk the patient has left must not reveal or re-send their code (review of #1729). Without the repository (a unit test that builds this service
      * with mocks and never sets it) every patient counts as registered, as before review of #1711; the application
      * context always injects it ({@link #setRegistrations} is required).
      */
     private boolean registeredHere(UUID patientId, UUID hospitalId) {
-        return registrations == null || registrations.existsByPatientIdAndHospitalId(patientId, hospitalId);
+        return registrations == null
+            || registrations.findByPatientIdAndHospitalIdAndActiveTrue(patientId, hospitalId).isPresent();
     }
 
     /**

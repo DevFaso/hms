@@ -6,6 +6,7 @@ import { of, Subject } from 'rxjs';
 
 import { ImpersonationService } from './impersonation.service';
 import { AuthService, LoginUserProfile, SessionBootstrapResponse } from '../auth/auth.service';
+import { SessionEndService } from '../core/session-end.service';
 import { RoleContextService } from '../core/role-context.service';
 
 /**
@@ -181,6 +182,33 @@ describe('ImpersonationService', () => {
 
     expect(service.active()?.impersonating).toBeTrue();
     expect(service.isActive()).toBeTrue();
+  });
+
+  it('a sign-out during a support session lets it go: no target name, no countdown (review of #1729)', () => {
+    const targetJwt = fakeJwt({
+      sub: 'patient.fictif',
+      roles: ['ROLE_PATIENT'],
+      hospitalIds: ['h2'],
+    });
+    service.start({ targetUserId: 'u1', reason: 'support' }, '123456').subscribe();
+    http.expectOne('/super-admin/impersonation/start').flush({
+      accessToken: targetJwt,
+      expiresAt: '2099-01-01T00:00:00Z',
+      impersonatorUserId: 'super-id',
+      impersonatorUsername: 'super.admin',
+      targetUserId: 'u1',
+      targetUsername: 'patient.fictif',
+    });
+    expect(service.active()?.targetUsername).toBe('patient.fictif');
+    expect(service.remainingMs()).not.toBeNull();
+
+    TestBed.inject(SessionEndService).end();
+
+    expect(service.active()).toBeNull();
+    expect(service.isActive()).toBeFalse();
+    expect(service.expiresAt()).toBeNull();
+    expect(service.remainingMs()).toBeNull();
+    expect((service as unknown as { countdownHandle: unknown }).countdownHandle).toBeNull();
   });
 
   it('selectableRoles() reads the target roles a support session may act through', () => {

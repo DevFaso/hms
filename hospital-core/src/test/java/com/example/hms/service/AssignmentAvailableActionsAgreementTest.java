@@ -55,6 +55,9 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.when;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
  * QA R107-07 guard, server half: for every row state and caller the
@@ -318,10 +321,10 @@ class AssignmentAvailableActionsAgreementTest {
         assertThat(listed).as("%s: neither the code nor a re-send at an archived hospital", who)
             .doesNotContain(AssignmentAction.REVEAL_CODE, AssignmentAction.RESEND_ACTIVATION);
         setUp();
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.revealActivationCode(ROW_ID))
+        assertThatThrownBy(() -> service.revealActivationCode(ROW_ID))
             .as("%s: the registrar is not shown a code the activation would refuse", who)
             .isInstanceOf(com.example.hms.exception.ConflictException.class);
-        org.mockito.Mockito.verifyNoInteractions(auditEventLogService);
+        verifyNoInteractions(auditEventLogService);
     }
 
     /** The row as the list shows it to the caller. */
@@ -376,7 +379,7 @@ class AssignmentAvailableActionsAgreementTest {
     }
 
     private void setUp() {
-        org.mockito.Mockito.reset(assignmentRepository, accountAccess, roleValidator, userRepository,
+        reset(assignmentRepository, accountAccess, roleValidator, userRepository,
             patientRepository, minorPortalRights);
         clearInvocations(eventPublisher, auditEventLogService);
         UserRoleHospitalAssignment row = buildRow();

@@ -14,6 +14,7 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 
 /**
  * The blind index of an identifier: a keyed, one-way hash that is stored next to the encrypted value
@@ -241,7 +242,7 @@ public final class BlindIndex {
         if (normalised == null) {
             return null;
         }
-        return shortToken(requireRing().activeKey(), label, normalised);
+        return shortToken(activeKeyOf(requireRing()), label, normalised);
     }
 
     /**
@@ -257,7 +258,7 @@ public final class BlindIndex {
         }
         EncryptionKeyRing ring = requireRing();
         List<String> tokens = new ArrayList<>();
-        tokens.add(shortToken(ring.activeKey(), label, normalised));
+        tokens.add(shortToken(activeKeyOf(ring), label, normalised));
         for (String id : ring.keyIds()) {
             if (!id.equals(ring.activeKeyId())) {
                 tokens.add(shortToken(ring.key(id).orElseThrow(), label, normalised));
@@ -306,7 +307,7 @@ public final class BlindIndex {
             return null;
         }
         EncryptionKeyRing ring = requireRing();
-        return entry(ring.activeKeyId(), ring.activeKey(), label, scope, normalised);
+        return entry(ring.activeKeyId(), activeKeyOf(ring), label, scope, normalised);
     }
 
     private static List<String> everyEntry(Label label, String scope, String value) {
@@ -321,7 +322,7 @@ public final class BlindIndex {
     private static List<String> everyEntryOf(Label label, String scope, String normalised) {
         EncryptionKeyRing ring = requireRing();
         List<String> entries = new ArrayList<>();
-        entries.add(entry(ring.activeKeyId(), ring.activeKey(), label, scope, normalised));
+        entries.add(entry(ring.activeKeyId(), activeKeyOf(ring), label, scope, normalised));
         for (String id : ring.keyIds()) {
             if (!id.equals(ring.activeKeyId())) {
                 entries.add(entry(id, ring.key(id).orElseThrow(), label, scope, normalised));
@@ -330,8 +331,16 @@ public final class BlindIndex {
         return List.copyOf(entries);
     }
 
+    /**
+     * The ring's active key. {@link #requireRing} refuses the empty ring, the only ring without one, so this never
+     * throws in practice; it says so to the reader and to static analysis (Sonar quality gate on #1729).
+     */
+    private static SecretKey activeKeyOf(EncryptionKeyRing ring) {
+        return Objects.requireNonNull(ring.activeKey(), "the blind index key ring has no active key");
+    }
+
     private static String entry(String keyId, SecretKey key, Label label, String scope, String normalised) {
-        byte[] hash = hash(key, label, scope, normalised);
+        byte[] hash = hash(Objects.requireNonNull(key), label, scope, Objects.requireNonNull(normalised));
         return keyId + SEPARATOR + Base64.getUrlEncoder().withoutPadding().encodeToString(hash);
     }
 

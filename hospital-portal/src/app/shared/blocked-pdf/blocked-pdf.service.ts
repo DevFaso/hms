@@ -1,4 +1,6 @@
-import { Injectable, signal } from '@angular/core';
+import { DestroyRef, Injectable, inject, signal } from '@angular/core';
+
+import { AuthService } from '../../auth/auth.service';
 
 import { openBlob, saveBlob } from '../download-file';
 
@@ -19,11 +21,34 @@ export interface BlockedPdf {
  */
 @Injectable({ providedIn: 'root' })
 export class BlockedPdfService {
+  private readonly auth = inject(AuthService, { optional: true });
+
   /** The PDF the reader may choose to save; null when there is none. */
   readonly blocked = signal<BlockedPdf | null>(null);
 
+  /**
+   * Set by a sign-out, cleared by the next sign-in. A PDF still on its way when
+   * the session ended arrives to nobody: it is neither opened nor offered.
+   */
+  private ended = false;
+
+  constructor() {
+    // Review of #1729: the offer lives outside the router outlet, in this root
+    // service; a sign-out lets the document go, so the next person at a shared
+    // workstation is never offered the previous patient's PDF on the login page.
+    const subscription = this.auth?.sessionEnded$?.subscribe(() => {
+      this.ended = true;
+      this.blocked.set(null);
+    });
+    inject(DestroyRef).onDestroy(() => subscription?.unsubscribe());
+  }
+
   /** Opens `blob` in a tab; returns whether it opened. Blocked, it offers the save instead. */
   open(blob: Blob, filename: string): boolean {
+    if (this.ended) {
+      if (!this.auth?.currentProfile()) return false;
+      this.ended = false;
+    }
     const opened = openBlob(blob);
     this.blocked.set(opened ? null : { blob, filename });
     return opened;
