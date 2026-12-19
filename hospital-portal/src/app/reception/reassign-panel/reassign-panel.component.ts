@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { AppointmentResponse, AppointmentService } from '../../services/appointment.service';
@@ -17,6 +17,7 @@ import { EnumLabelPipe } from '../../shared/pipes/enum-label.pipe';
   imports: [RouterLink, TranslateModule, ClockTimePipe, DateTimePipe, EnumLabelPipe],
   templateUrl: './reassign-panel.component.html',
   styleUrl: './reassign-panel.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ReassignPanelComponent implements OnInit {
   private readonly appointments = inject(AppointmentService);

@@ -631,6 +631,11 @@ export class StaffListComponent implements OnInit {
     return assignmentReactivationHref(member.assignmentId);
   }
 
+  /** QA r111 P3-04: the assignment's activation-code tools; shown only behind REGENERATE_CODE. */
+  activationCodeHref(member: StaffResponse): string | null {
+    return assignmentReactivationHref(member.assignmentId);
+  }
+
   /** QA r111 P3-01: what the deactivation does to the member's future work, shown before confirming. */
   readonly deactivationImpact = signal<StaffDeactivationImpact | null>(null);
   readonly impactLoading = signal(false);

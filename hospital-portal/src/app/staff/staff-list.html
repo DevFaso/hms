@@ -350,7 +350,7 @@
                           <span>{{ 'STAFF.REACTIVATE' | translate }}</span>
                         </a>
                       } @else if (
-                        can(member, 'REGENERATE_CODE') && reactivationHref(member);
+                        can(member, 'REGENERATE_CODE') && activationCodeHref(member);
                         as href
                       ) {
                         <!-- QA r111 P3-04: the assignment's own activation-code tools (new code, reveal). -->
