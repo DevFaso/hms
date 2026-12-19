@@ -763,11 +763,23 @@ export class PrescriptionsComponent implements OnInit {
       : composeTreatmentDuration(count, this.durationUnit);
   }
 
+  /**
+   * Whether a number field holds text the browser cannot read as a number ("1e"): its value and model are then
+   * empty, the same as a field left blank, and only `validity.badInput` tells the two apart.
+   */
+  private unreadableNumber(id: string): boolean {
+    const field = this.host.nativeElement.querySelector<HTMLInputElement>(`#${id}`);
+    return !!field?.validity?.badInput;
+  }
+
   /** A count typed without its unit (as wording), or a count that is not a whole number of at least one. */
   private durationInvalid(): boolean {
     if (!this.durationTouched || this.editingSigned()) return false;
     if (this.durationUnit === 'TEXT') return isUnitlessDuration(this.durationText);
-    if (this.durationCount === null || (this.durationCount as unknown) === '') return false;
+    // "1e" reads as an empty count: refused, not sent as no duration (review of #1711).
+    if (this.durationCount === null || (this.durationCount as unknown) === '') {
+      return this.unreadableNumber('rx-duration');
+    }
     const count = Number(this.durationCount);
     return !Number.isInteger(count) || count < 1 || count > 9999;
   }
@@ -817,7 +829,9 @@ export class PrescriptionsComponent implements OnInit {
   private writtenRefills(): number | null {
     if (this.refillsControlled()) return 0;
     const raw = this.form.refillsAllowed;
-    if (raw == null || `${raw}`.trim() === '') return 0;
+    // "1e" reads as an empty field: refused, not sent as no refills (review of #1711).
+    if (raw == null || `${raw}`.trim() === '')
+      return this.unreadableNumber('rx-refillsAllowed') ? null : 0;
     const refills = Number(raw);
     return Number.isInteger(refills) && refills >= 0 && refills <= MAX_WRITTEN_REFILLS
       ? refills

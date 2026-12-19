@@ -13,6 +13,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { signal } from '@angular/core';
 import { BehaviorSubject, Observable, of, Subject, throwError } from 'rxjs';
 import { map } from 'rxjs/operators';
+import { typeNotANumber, typeNumber } from '../nurse-station/witness-picker/witness-picker.testing';
 
 import {
   ATTENTION_REASONS,
@@ -1240,6 +1241,44 @@ describe('PrescriptionsComponent — signing', () => {
       component.submitForm();
       expect(prescriptionService.create).not.toHaveBeenCalled();
       expect(component['formError']()).toBe('PRESCRIPTIONS.DURATION_UNIT_REQUIRED');
+    });
+
+    it('refuses a count the browser cannot read ("1e") instead of sending no duration', () => {
+      newOrder();
+      fixture.detectChanges();
+      const field = (fixture.nativeElement as HTMLElement).querySelector(
+        '#rx-duration',
+      ) as HTMLInputElement;
+      typeNotANumber(field);
+      c()['durationCount'] = null;
+      c().onDurationChange();
+      component.submitForm();
+      expect(prescriptionService.create).not.toHaveBeenCalled();
+      expect(component['formError']()).toBe('PRESCRIPTIONS.DURATION_UNIT_REQUIRED');
+      // A field left empty is still no duration.
+      typeNumber(field, '');
+      component.submitForm();
+      expect(prescriptionService.create).toHaveBeenCalledWith(
+        jasmine.objectContaining({ duration: '' }),
+      );
+    });
+
+    it('refuses refills the browser cannot read ("1e") instead of sending none', () => {
+      newOrder();
+      fixture.detectChanges();
+      const field = (fixture.nativeElement as HTMLElement).querySelector(
+        '#rx-refillsAllowed',
+      ) as HTMLInputElement;
+      typeNotANumber(field);
+      component.form.refillsAllowed = null as unknown as number;
+      component.submitForm();
+      expect(prescriptionService.create).not.toHaveBeenCalled();
+      typeNumber(field, '');
+      component.form.refillsAllowed = null as unknown as number;
+      component.submitForm();
+      expect(prescriptionService.create).toHaveBeenCalledWith(
+        jasmine.objectContaining({ refillsAllowed: 0 }),
+      );
     });
 
     it("keeps the prescriber's own wording, and sends none when none is given", () => {
