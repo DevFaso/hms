@@ -22,6 +22,7 @@ import com.example.hms.repository.scheduling.SessionTemplateRepository;
 import com.example.hms.service.AppointmentSlotRules;
 import com.example.hms.utility.RoleValidator;
 import com.example.hms.utility.DisplayDates;
+import com.example.hms.service.support.ActivePractitionerGuard;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -47,6 +48,11 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Slf4j
 public class SlotInventoryServiceImpl implements SlotInventoryService {
+
+    private static final String FIELD_SLOT = "slotId";
+    /** QA r111 P3-06: the slot time in an audit target, "2026-12-19 09:00" (data for the journal, not a notice). */
+    private static final java.time.format.DateTimeFormatter AUDIT_SLOT_TIME =
+        java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", java.util.Locale.ROOT);
 
     /**
      * V312: the booking confirmation SMS, queued in the patient notification
@@ -109,6 +115,10 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
         int applied = 0;
 
         for (SessionTemplate template : templates) {
+            // QA r111 P3-01: a practitioner who has left gets no new slots, even from a template still on file.
+            if (!ActivePractitionerGuard.isActive(template.getStaff())) {
+                continue;
+            }
             boolean used = false;
             for (LocalDate date = start; !date.isAfter(end); date = date.plusDays(1)) {
                 if (!template.appliesOn(date)) {
@@ -137,6 +147,16 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
 
         log.info("Slot generation for hospital {}: {} template(s), {} created, {} already present",
             hospitalId, applied, created, skipped);
+
+        // QA r111 P3-06: the journal says how many slots were made and how many already existed, over which days;
+        // a run that made none reads as such, not as « Création : Créneau ».
+        java.util.Map<String, Object> details = new java.util.LinkedHashMap<>();
+        details.put("slotsCreated", created);
+        details.put("skippedExisting", skipped);
+        details.put("templatesApplied", applied);
+        details.put("from", start.toString());
+        details.put("to", end.toString());
+        com.example.hms.security.audit.WriteAuditDetail.describe(null, (UUID) null, null, details);
 
         return SlotGenerationResultDTO.builder()
             .from(start).to(end)
@@ -221,6 +241,8 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
                 // Never offer a slot in the past, even on today's date.
                 now, now, Pageable.unpaged())
             .stream()
+            // QA r111 P3-01: never offer a slot of a practitioner who has left.
+            .filter(slot -> ActivePractitionerGuard.isActive(slot.getStaff()))
             .filter(slot -> !clinicianBookedOver(slot, booked))
             .sorted(Comparator.comparing(AppointmentSlot::getStartAt, Comparator.nullsLast(Comparator.naturalOrder()))
                 .thenComparing(AppointmentSlot::getId, Comparator.nullsLast(Comparator.naturalOrder())))
@@ -272,6 +294,7 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
         // QA D1013: a waitlist offer holds the slot first; never hold a time
         // the clinician is already booked over.
         requireClinicianFree(slot);
+        ActivePractitionerGuard.require(slot.getStaff(), FIELD_SLOT);
 
         int minutes = holdMinutes > 0 ? holdMinutes : 10;
         slot.setStatus(SlotStatus.HELD);
@@ -302,9 +325,17 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
             throw new BusinessException("slot.booked.block");
         }
         clearHold(slot);
+        List<java.util.Map<String, String>> changes = com.example.hms.security.audit.AdminAuditDetail.changes();
+        com.example.hms.security.audit.AdminAuditDetail.change(changes, "status", slot.getStatus(), SlotStatus.BLOCKED);
         slot.setStatus(SlotStatus.BLOCKED);
         slot.setBlockedReason(reason);
-        return toDto(slotRepository.save(slot));
+        AppointmentSlot saved = slotRepository.save(slot);
+        // QA r111 P3-06: the journal names the slot blocked (its practitioner and time), with its status change.
+        com.example.hms.security.audit.WriteAuditDetail.describe(null, saved.getId(), null,
+            com.example.hms.security.audit.AdminAuditDetail.of(
+                ActivePractitionerGuard.displayName(saved.getStaff()) + " · "
+                    + AUDIT_SLOT_TIME.format(saved.getStartAt()), changes));
+        return toDto(saved);
     }
 
     @Override
@@ -355,7 +386,7 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
         }
         com.example.hms.service.support.DeceasedPatientGuard.refuseNewCare(patient);
 
-        Staff staff = slot.getStaff();
+        Staff staff = ActivePractitionerGuard.require(slot.getStaff(), FIELD_SLOT);
         if (staff.getUser() == null) {
             throw new BusinessException("slot.clinician.noUser");
         }

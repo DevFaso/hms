@@ -49,6 +49,10 @@ public class AppointmentResponseDTO {
     /** QA D1429: why this visit was booked outside any published free slot. */
     private String overbookReason;
 
+    /** QA r111 P3-01: the practitioner left; reception reassigns or cancels the visit. */
+    private boolean needsReassignment;
+    private java.time.LocalDateTime reassignmentFlaggedAt;
+
     private LocalDate appointmentDate;
     private LocalTime startTime;
     private LocalTime endTime;

@@ -324,6 +324,41 @@ class AppointmentStatusTransitionTest {
     }
 
     @Test
+    void r111_p3_01_aCancelledHandedOverVisitLeavesTheReassignList() {
+        appointment.setStatus(AppointmentStatus.CONFIRMED);
+        appointment.setAppointmentDate(LocalDate.now().plusDays(1));
+        appointment.setStartTime(LocalTime.of(9, 0));
+        appointment.setEndTime(LocalTime.of(10, 0));
+        appointment.setNeedsReassignment(true);
+        appointment.setReassignmentFlaggedAt(java.time.LocalDateTime.now().minusDays(1));
+        when(appointmentRepository.save(any())).thenReturn(appointment);
+        when(appointmentMapper.toAppointmentResponseDTO(appointment))
+            .thenReturn(AppointmentResponseDTO.builder().id(appointmentId).build());
+
+        appointmentService.confirmOrCancelAppointment(appointmentId, "cancel", "Praticien parti", null, "doctor_b");
+
+        org.assertj.core.api.Assertions.assertThat(appointment.isNeedsReassignment()).isFalse();
+        org.assertj.core.api.Assertions.assertThat(appointment.getReassignmentFlaggedAt()).isNull();
+    }
+
+    @Test
+    void r111_p3_01_aConfirmedHandedOverVisitStaysOnTheReassignList() {
+        appointment.setStatus(AppointmentStatus.SCHEDULED);
+        appointment.setAppointmentDate(LocalDate.now().plusDays(1));
+        appointment.setStartTime(LocalTime.of(9, 0));
+        appointment.setEndTime(LocalTime.of(10, 0));
+        appointment.setNeedsReassignment(true);
+        when(appointmentRepository.save(any())).thenReturn(appointment);
+        when(appointmentMapper.toAppointmentResponseDTO(appointment))
+            .thenReturn(AppointmentResponseDTO.builder().id(appointmentId).build());
+
+        appointmentService.confirmOrCancelAppointment(appointmentId, "confirm", null, null, "doctor_b");
+
+        // Confirming does not give the visit a new practitioner: it still needs one.
+        org.assertj.core.api.Assertions.assertThat(appointment.isNeedsReassignment()).isTrue();
+    }
+
+    @Test
     void rescheduleActionEmitsTheRescheduledWebhook() {
         appointment.setStatus(AppointmentStatus.CONFIRMED);
         appointment.setAppointmentDate(LocalDate.now().plusDays(1));

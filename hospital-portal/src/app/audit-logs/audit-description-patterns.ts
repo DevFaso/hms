@@ -27,6 +27,8 @@ export type AuditParamDomain =
   // switch's state read as « activé » / « désactivé », not `ff.platform.billing enabled=true`.
   | 'featureKey'
   | 'flagState'
+  // QA R111-P3-07: a break-glass review outcome, read as the review screen's own label.
+  | 'breakGlassOutcome'
   | `phrase:${string}`;
 
 export interface AuditDescriptionPattern {
@@ -1004,6 +1006,19 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     key: 'AUDIT.DESC.BREAK_GLASS_DECLARED',
     re: /^Break-the-glass session declared \(TTL (\S+) min\): (.*)$/,
     params: ['minutes', 'reason'],
+  },
+  // QA R111-P3-07: the outcome is a code (JUSTIFIED), read as its label; the reviewer's note follows it.
+  {
+    key: 'AUDIT.DESC.BREAK_GLASS_REVIEWED_NOTE',
+    re: /^Break-the-glass session reviewed: ([A-Z][A-Z_]*) — (.*)$/,
+    params: ['outcome', 'note'],
+    localise: { outcome: 'breakGlassOutcome' },
+  },
+  {
+    key: 'AUDIT.DESC.BREAK_GLASS_REVIEWED',
+    re: /^Break-the-glass session reviewed: ([A-Z][A-Z_]*)$/,
+    params: ['outcome'],
+    localise: { outcome: 'breakGlassOutcome' },
   },
   {
     key: 'AUDIT.DESC.BREAK_GLASS_REVIEWED',

@@ -166,6 +166,17 @@ public class Appointment extends BaseEntity {
     @Column(name = "overbook_reason", length = 500)
     private String overbookReason;
 
+    /**
+     * QA r111 P3-01 (V710): the practitioner was deactivated after this visit was booked. The visit keeps its
+     * status; reception reassigns or cancels it from the "to reassign" list, which clears the flag.
+     */
+    @Builder.Default
+    @Column(name = "needs_reassignment", nullable = false)
+    private boolean needsReassignment = false;
+
+    @Column(name = "reassignment_flagged_at")
+    private java.time.LocalDateTime reassignmentFlaggedAt;
+
     /** Timestamp when the patient was checked in by the receptionist (MVP 1). */
     @Column(name = "checked_in_at")
     private LocalDateTime checkedInAt;

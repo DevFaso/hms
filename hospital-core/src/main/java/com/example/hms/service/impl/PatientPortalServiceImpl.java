@@ -833,7 +833,9 @@ public class PatientPortalServiceImpl implements PatientPortalService {
             }
         } else {
             List<Staff> available = staffRepository.findActiveProvidersByHospitalAndDepartment(
-                    dto.getHospitalId(), dto.getDepartmentId());
+                    dto.getHospitalId(), dto.getDepartmentId()).stream()
+                    .filter(com.example.hms.service.support.ActivePractitionerGuard::isActive)
+                    .toList();
             if (available.isEmpty()) {
                 throw new BusinessException(MessageUtil.resolve("portal.booking.noProvider"));
             }
@@ -842,6 +844,8 @@ public class PatientPortalServiceImpl implements PatientPortalService {
             staff = clinicianWithPublishedSlot(available, dto);
         }
 
+        // QA r111 P3-01: a practitioner whose hospital access was withdrawn is not booked.
+        com.example.hms.service.support.ActivePractitionerGuard.require(staff, "staffId");
         staffRepository.findLockedById(staff.getId());
         java.time.LocalDateTime requestedStart = java.time.LocalDateTime.of(dto.getDate(), dto.getStartTime());
         // QA D1093: a patient's own booking takes exactly one published, free

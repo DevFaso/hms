@@ -1781,6 +1781,7 @@ class ReceptionServiceImplTest {
             req.setPreferredProviderId(staffId);
             Staff clinician = mock(Staff.class);
             when(clinician.getHospital()).thenReturn(hospital);
+            when(clinician.isActive()).thenReturn(true);
             when(staffRepo.findByIdAndActiveTrue(staffId)).thenReturn(Optional.of(clinician));
             org.mockito.ArgumentCaptor<AppointmentWaitlist> saved =
                 org.mockito.ArgumentCaptor.forClass(AppointmentWaitlist.class);

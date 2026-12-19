@@ -26,6 +26,10 @@ public interface AppointmentSlotRepository extends JpaRepository<AppointmentSlot
     /** QA D1063: one clinician's slots on one day, to refuse a booking over a live hold. */
     List<AppointmentSlot> findByStaff_IdAndSlotDate(UUID staffId, LocalDate slotDate);
 
+    /** QA r111 P3-01: the practitioner's slots after {@code from} in the given statuses (free ones, on deactivation). */
+    List<AppointmentSlot> findByStaff_IdAndStartAtAfterAndStatusInOrderByStartAtAsc(
+        UUID staffId, LocalDateTime from, java.util.Collection<com.example.hms.enums.SlotStatus> statuses);
+
     List<AppointmentSlot> findBySessionTemplate_IdAndSlotDateBetween(
         UUID sessionTemplateId, LocalDate from, LocalDate to);
 

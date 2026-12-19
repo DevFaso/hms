@@ -388,7 +388,8 @@ public class PrenatalSchedulingServiceImpl implements PrenatalSchedulingService 
         if (!staff.getHospital().getId().equals(hospitalId)) {
             throw new com.example.hms.exception.FieldBusinessException("staffId", "maternity.schedule.staffNotInHospital");
         }
-        return staff;
+        // QA r111 P3-01: prenatal visits are not scheduled with a practitioner who has left.
+        return com.example.hms.service.support.ActivePractitionerGuard.require(staff, "staffId");
     }
 
     private void ensurePatientBelongsToHospital(Patient patient, UUID hospitalId) {
@@ -728,6 +729,7 @@ public class PrenatalSchedulingServiceImpl implements PrenatalSchedulingService 
             if (!appointment.getHospital().getId().equals(staff.getHospital().getId())) {
                 throw new com.example.hms.exception.FieldBusinessException("newStaffId", "maternity.schedule.staffNotInAppointmentHospital");
             }
+            com.example.hms.service.support.ActivePractitionerGuard.requireIfChanged(appointment.getStaff(), staff, "newStaffId");
             return staff.getId();
         }
         return appointment.getStaff() != null ? appointment.getStaff().getId() : null;

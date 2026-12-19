@@ -40,6 +40,7 @@ import { WaitlistPanelComponent } from '../waitlist-panel/waitlist-panel.compone
 import { NewbornsPanelComponent } from '../newborns-panel/newborns-panel.component';
 import { ActivatedRoute } from '@angular/router';
 import { RecallsPanelComponent } from '../recalls-panel/recalls-panel.component';
+import { ReassignPanelComponent } from '../reassign-panel/reassign-panel.component';
 import { CheckinDialogComponent } from '../checkin-dialog/checkin-dialog.component';
 import { KeyLabelPipe } from '../../shared/pipes/key-label.pipe';
 import { DashPipe } from '../../shared/pipes/dash.pipe';
@@ -50,7 +51,15 @@ import { RevealOnArrivalDirective } from '../../shared/a11y/reveal-on-arrival.di
 import { refuseInvalidDates } from '../../shared/forms/date-submit-guard';
 import { LocalDayService, followingToday } from '../../shared/local-day.service';
 import { textMatches } from '../../shared/person-search';
-type Tab = 'queue' | 'insurance' | 'payments' | 'flowboard' | 'waitlist' | 'recalls' | 'newborns';
+type Tab =
+  | 'queue'
+  | 'insurance'
+  | 'payments'
+  | 'flowboard'
+  | 'waitlist'
+  | 'recalls'
+  | 'reassign'
+  | 'newborns';
 type StatusFilter =
   | 'ALL'
   | 'SCHEDULED'
@@ -80,6 +89,7 @@ type StatusFilter =
     WalkInDialogComponent,
     WaitlistPanelComponent,
     RecallsPanelComponent,
+    ReassignPanelComponent,
     NewbornsPanelComponent,
     CheckinDialogComponent,
     CloseUnseenDialogComponent,

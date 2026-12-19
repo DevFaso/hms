@@ -1,0 +1,59 @@
+import { provideRouter } from '@angular/router';
+import { TestBed } from '@angular/core/testing';
+import { TranslateModule } from '@ngx-translate/core';
+import { of, throwError } from 'rxjs';
+
+import { ReassignPanelComponent } from './reassign-panel.component';
+import { AppointmentResponse, AppointmentService } from '../../services/appointment.service';
+
+/** QA r111 P3-01: reception works through the visits of a deactivated practitioner, none cancelled. */
+describe('ReassignPanelComponent (QA r111 P3-01)', () => {
+  function render(toReassign: jasmine.Spy) {
+    TestBed.configureTestingModule({
+      imports: [ReassignPanelComponent, TranslateModule.forRoot()],
+      providers: [provideRouter([]), { provide: AppointmentService, useValue: { toReassign } }],
+    });
+    const fixture = TestBed.createComponent(ReassignPanelComponent);
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('lists each visit to reassign with a link to its appointment page', () => {
+    const row = {
+      id: 'appt-1',
+      appointmentDate: '2026-12-20',
+      startTime: '09:00:00',
+      patientName: 'Rappel FICTIF',
+      staffName: 'Essai FICTIF',
+      departmentName: 'Consultation FICTIF',
+      status: 'SCHEDULED',
+      needsReassignment: true,
+    } as unknown as AppointmentResponse;
+    const toReassign = jasmine
+      .createSpy('toReassign')
+      .and.returnValue(of({ content: [row], totalElements: 1 }));
+    const root = render(toReassign);
+    expect(toReassign).toHaveBeenCalledWith(0, 100);
+    expect(root.querySelectorAll('[data-test="reassign-row"]').length).toBe(1);
+    expect(root.querySelector('[data-test="reassign-open"]')?.getAttribute('href')).toBe(
+      '/appointments/appt-1',
+    );
+  });
+
+  it('says so when nothing is left to reassign', () => {
+    const root = render(
+      jasmine.createSpy('toReassign').and.returnValue(of({ content: [], totalElements: 0 })),
+    );
+    expect(root.querySelector('[data-test="reassign-empty"]')).not.toBeNull();
+  });
+
+  it('shows the failure instead of an empty list', () => {
+    const root = render(
+      jasmine.createSpy('toReassign').and.returnValue(throwError(() => new Error('down'))),
+    );
+    expect(root.querySelector('[data-test="reassign-empty"]')).toBeNull();
+    expect(root.querySelector('[role="alert"]')).not.toBeNull();
+  });
+});

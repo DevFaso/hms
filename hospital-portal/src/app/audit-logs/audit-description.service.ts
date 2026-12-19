@@ -34,7 +34,28 @@ export const WRITE_ROUTE_KEYS: Readonly<Record<string, string>> = {
   // QA D4283: a patient giving or taking back family access to their record.
   'POST /me/patient/proxies': 'AUDIT.WRITE_ROUTE.FAMILY_ACCESS_GRANTED',
   'DELETE /me/patient/proxies/{proxyId}': 'AUDIT.WRITE_ROUTE.FAMILY_ACCESS_REVOKED',
+  // QA r111 P3-06: administration writes name their target ({{target}}, kept on the row's details).
+  // DELETE /staff/{id} keeps the record and switches it off: a deactivation, never « Suppression ».
+  'POST /staff': 'AUDIT.WRITE_ROUTE.STAFF_CREATED',
+  'PUT /staff/{id}': 'AUDIT.WRITE_ROUTE.STAFF_UPDATED',
+  'DELETE /staff/{id}': 'AUDIT.WRITE_ROUTE.STAFF_DEACTIVATED',
+  'POST /departments': 'AUDIT.WRITE_ROUTE.DEPARTMENT_CREATED',
+  'PUT /departments/{id}': 'AUDIT.WRITE_ROUTE.DEPARTMENT_UPDATED',
+  'DELETE /departments/{id}': 'AUDIT.WRITE_ROUTE.DEPARTMENT_DELETED',
+  'POST /session-templates': 'AUDIT.WRITE_ROUTE.TEMPLATE_CREATED',
+  'PUT /session-templates/{id}': 'AUDIT.WRITE_ROUTE.TEMPLATE_UPDATED',
+  'PUT /session-templates/{id}/deactivate': 'AUDIT.WRITE_ROUTE.TEMPLATE_DEACTIVATED',
+  'PUT /session-templates/{id}/reactivate': 'AUDIT.WRITE_ROUTE.TEMPLATE_REACTIVATED',
+  'POST /slots/generate': 'AUDIT.WRITE_ROUTE.SLOTS_GENERATED',
+  'POST /slots/{id}/block': 'AUDIT.WRITE_ROUTE.SLOT_BLOCKED',
 };
+
+/** QA r111 P3-06: one field an administration write changed, as its audit row keeps it. */
+export interface AuditFieldChange {
+  field: string;
+  from: string | null;
+  to: string | null;
+}
 
 /** A write description without the API prefix some rows carry: « POST /api/x » reads as « POST /x ». */
 function routeOf(description: string): string {
@@ -68,6 +89,8 @@ export interface AuditRowDetail {
    * also ordered it; null when the row does not say.
    */
   selfAcknowledged?: boolean;
+  /** QA r111 P3-06: the fields an administration write changed, old and new. */
+  changes?: AuditFieldChange[];
 }
 
 /**
@@ -109,14 +132,53 @@ export function auditRowDetail(details: string | null | undefined): AuditRowDeta
   const sections = text('sections');
   const selfAcknowledged =
     typeof data['selfAcknowledged'] === 'boolean' ? data['selfAcknowledged'] : null;
-  if (recipients.length === 0 && !reason && !beneficiary && selfAcknowledged === null) return null;
+  const changes = auditFieldChanges(data);
+  if (
+    recipients.length === 0 &&
+    !reason &&
+    !beneficiary &&
+    selfAcknowledged === null &&
+    changes.length === 0
+  )
+    return null;
   const detail: AuditRowDetail = beneficiary
     ? { recipients, reason, attachment, beneficiary, relationship, sections }
     : { recipients, reason, attachment };
   // Review of #1411: present only on the rows of a critical acknowledgement or read-back.
   if (selfAcknowledged !== null) detail.selfAcknowledged = selfAcknowledged;
+  if (changes.length > 0) detail.changes = changes;
   return detail;
 }
+
+function auditFieldChanges(data: Record<string, unknown>): AuditFieldChange[] {
+  const raw = data['changes'];
+  if (!Array.isArray(raw)) return [];
+  const value = (v: unknown): string | null =>
+    typeof v === 'string' && v.trim() ? v.trim() : null;
+  const changes: AuditFieldChange[] = [];
+  for (const entry of raw as unknown[]) {
+    if (!entry || typeof entry !== 'object') continue;
+    const one = entry as Record<string, unknown>;
+    const field = value(one['field']);
+    if (field) changes.push({ field, from: value(one['from']), to: value(one['to']) });
+  }
+  return changes;
+}
+
+/** The row's details JSON as an object, or null. */
+function detailsObject(details: string | null | undefined): Record<string, unknown> | null {
+  if (!details) return null;
+  try {
+    const parsed: unknown = JSON.parse(details);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+const WEEKDAYS = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
+/** QA r111 P3-06: a changed field whose values are dates (yyyy-MM-dd), shown in the reader's format. */
+const DATE_VALUE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** A raw enum token in free text: ROLE_PATIENT, SUBMIT_FOR_QA, PENDING_QA_REVIEW. */
 const RAW_TOKEN = /\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/g;
@@ -167,6 +229,8 @@ const INTERNAL_REFERENCE = /\b([a-f\d]{8})-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f
 export interface DescribableAuditRow {
   eventDescription?: string | null;
   entityType?: string | null;
+  /** QA r111 P3-06: the row's details JSON, where a route names its target. */
+  details?: string | null;
 }
 
 /**
@@ -196,7 +260,7 @@ export class AuditDescriptionService {
     const write = WRITE_DESCRIPTION.exec(description);
     // QA D4226: a route that names its own action reads as that action.
     const routeKey = WRITE_ROUTE_KEYS[routeOf(description)];
-    if (routeKey) return this.translate.instant(routeKey);
+    if (routeKey) return this.routeText(routeKey, row);
     if (write) {
       const entity = row.entityType
         ? this.entityLabel(row.entityType)
@@ -211,6 +275,73 @@ export class AuditDescriptionService {
       if (match) return display(this.render(pattern, match));
     }
     return display(description.replaceAll(RAW_TOKEN, (token) => this.label(token)));
+  }
+
+  /**
+   * QA r111 P3-06: a named route's text, with the target its row keeps (a staff member, a department, a
+   * template's day and hours, a slot) or, on a row written before targets were kept, the entity.
+   */
+  private routeText(key: string, row: DescribableAuditRow): string {
+    const data = detailsObject(row.details);
+    const text = (k: string): string =>
+      data && (typeof data[k] === 'string' || typeof data[k] === 'number') ? String(data[k]) : '';
+    if (key === 'AUDIT.WRITE_ROUTE.SLOTS_GENERATED') {
+      if (!data || typeof data['slotsCreated'] !== 'number')
+        return this.translate.instant(`${key}_PLAIN`);
+      return this.translate.instant(key, {
+        created: text('slotsCreated'),
+        skipped: text('skippedExisting'),
+        from: this.dateText(text('from')),
+        to: this.dateText(text('to')),
+      });
+    }
+    const day = text('day');
+    const dayLabel = WEEKDAYS.includes(day) ? this.weekday(day) : '';
+    const target = [dayLabel, text('target')].filter(Boolean).join(' ');
+    return this.translate.instant(key, {
+      target: target || (row.entityType ? this.entityLabel(row.entityType) : ''),
+    });
+  }
+
+  /** QA r111 P3-06: a changed field's name in the reader's language. */
+  fieldLabel(field: string): string {
+    const slug = field.replaceAll(/([a-z0-9])([A-Z])/g, '$1_$2').toUpperCase();
+    const label = this.lookup(slug, 'AUDIT.FIELD', true);
+    return label === slug ? field : label;
+  }
+
+  /** QA r111 P3-06: a changed field's value in the reader's language; empty reads as « — ». */
+  fieldValue(field: string, value: string | null): string {
+    if (value === null || value === '') return '—';
+    if (field === 'active') {
+      return this.translate.instant(
+        value === 'true' ? 'AUDIT.FIELD_VALUE.ACTIVE' : 'AUDIT.FIELD_VALUE.INACTIVE',
+      );
+    }
+    if (field === 'dayOfWeek' && WEEKDAYS.includes(value)) return this.weekday(value);
+    if (field === 'status')
+      return this.lookup(`STATUS_${value}`, 'SLOT_ADMIN', false).replace(/^STATUS_/, '');
+    if (field === 'role') return this.label(value.startsWith('ROLE_') ? value : `ROLE_${value}`);
+    if (field === 'jobTitle' || field === 'employmentType') {
+      return this.enumLabels.knownLabel(value, field) ?? value;
+    }
+    if (DATE_VALUE.test(value)) return this.dateText(value);
+    return value;
+  }
+
+  private weekday(day: string): string {
+    return this.translate.instant(`SLOT_ADMIN.DAY_${WEEKDAYS.indexOf(day) + 1}`);
+  }
+
+  private dateText(iso: string): string {
+    if (!DATE_VALUE.test(iso)) return iso;
+    const [y, m, d] = iso.split('-').map(Number);
+    const lang = this.translate.getCurrentLang() || 'fr';
+    return new Date(y, m - 1, d).toLocaleDateString(lang, {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    });
   }
 
   private render(pattern: AuditDescriptionPattern, match: RegExpExecArray): string {
@@ -239,6 +370,10 @@ export class AuditDescriptionService {
     if (domain === 'featureKey') {
       const titleKey = featureKeyTitleKey(value);
       return titleKey ? this.translate.instant(titleKey) : value;
+    }
+    if (domain === 'breakGlassOutcome') {
+      const label = this.lookup(`OUTCOME_${value}`, 'BREAK_GLASS_REVIEW', false);
+      return label === `OUTCOME_${value}` ? value : label;
     }
     if (domain === 'flagState') return this.lookup(value.toUpperCase(), 'AUDIT.FLAG_STATE', false);
     return this.label(value, domain);

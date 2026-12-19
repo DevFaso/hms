@@ -90,6 +90,9 @@ public class TreatmentPlanServiceImpl implements TreatmentPlanService {
         Staff signOff = fetchOptionalStaff(requestDTO.getSignOffStaffId());
 
         validateHospitalContext(hospital, assignment, author, supervising, signOff);
+        // QA r111 P3-01: supervision and sign-off are not given to a practitioner who has left.
+        com.example.hms.service.support.ActivePractitionerGuard.require(supervising, "supervisingStaffId");
+        com.example.hms.service.support.ActivePractitionerGuard.require(signOff, "signOffStaffId");
         // QA D503 class: the author is the caller, not a colleague named in the body.
         com.example.hms.security.CallerIdentity.requireCallerUnlessSuperAdmin(author);
         // QA D1127: a plan is not written straight as APPROVED; another clinician approves it.
@@ -119,6 +122,8 @@ public class TreatmentPlanServiceImpl implements TreatmentPlanService {
         Staff signOff = fetchOptionalStaff(requestDTO.getSignOffStaffId());
 
         validateHospitalContext(hospital, assignment, author, supervising, signOff);
+        com.example.hms.service.support.ActivePractitionerGuard.requireIfChanged(plan.getSupervisingStaff(), supervising, "supervisingStaffId");
+        com.example.hms.service.support.ActivePractitionerGuard.requireIfChanged(plan.getSignOffBy(), signOff, "signOffStaffId");
         // QA D503 class: an edit keeps the plan's author; naming a new one must name the caller.
         if (plan.getAuthor() == null || !java.util.Objects.equals(plan.getAuthor().getId(), author.getId())) {
             com.example.hms.security.CallerIdentity.requireCallerUnlessSuperAdmin(author);
@@ -274,7 +279,8 @@ public class TreatmentPlanServiceImpl implements TreatmentPlanService {
             .label(requestDTO.getLabel())
             .instructions(requestDTO.getInstructions())
             .dueOn(requestDTO.getDueOn())
-            .assignedStaff(optionalStaff(requestDTO.getAssignedStaffId()))
+            // QA r111 P3-01: a follow-up is not assigned to a practitioner who has left.
+            .assignedStaff(com.example.hms.service.support.ActivePractitionerGuard.require(optionalStaff(requestDTO.getAssignedStaffId()), "assignedStaffId"))
             .build();
         TreatmentPlanFollowUp saved = treatmentPlanFollowUpRepository.save(followUp);
         plan.addFollowUp(saved);
@@ -289,7 +295,8 @@ public class TreatmentPlanServiceImpl implements TreatmentPlanService {
         followUp.setLabel(requestDTO.getLabel());
         followUp.setInstructions(requestDTO.getInstructions());
         followUp.setDueOn(requestDTO.getDueOn());
-        followUp.setAssignedStaff(optionalStaff(requestDTO.getAssignedStaffId()));
+        followUp.setAssignedStaff(com.example.hms.service.support.ActivePractitionerGuard.requireIfChanged(followUp.getAssignedStaff(),
+            optionalStaff(requestDTO.getAssignedStaffId()), "assignedStaffId"));
         TreatmentPlanFollowUp saved = treatmentPlanFollowUpRepository.save(followUp);
         return treatmentPlanMapper.toFollowUpDTO(saved);
     }
@@ -428,6 +435,12 @@ public class TreatmentPlanServiceImpl implements TreatmentPlanService {
     }
 
     private void applyFollowUps(TreatmentPlan plan, List<TreatmentPlanFollowUpRequestDTO> followUps) {
+        // QA r111 P3-01: a follow-up already assigned keeps its practitioner; a new assignment needs an active one.
+        Set<UUID> alreadyAssigned = plan.getFollowUps() == null ? Set.of() : plan.getFollowUps().stream()
+            .map(TreatmentPlanFollowUp::getAssignedStaff)
+            .filter(Objects::nonNull)
+            .map(Staff::getId)
+            .collect(Collectors.toSet());
         plan.clearFollowUps();
         if (CollectionUtils.isEmpty(followUps)) {
             return;
@@ -443,7 +456,10 @@ public class TreatmentPlanServiceImpl implements TreatmentPlanService {
                 .label(req.getLabel())
                 .instructions(req.getInstructions())
                 .dueOn(req.getDueOn())
-                .assignedStaff(req.getAssignedStaffId() != null ? staffMap.get(req.getAssignedStaffId()) : null)
+                .assignedStaff(req.getAssignedStaffId() == null ? null
+                    : alreadyAssigned.contains(req.getAssignedStaffId()) ? staffMap.get(req.getAssignedStaffId())
+                    : com.example.hms.service.support.ActivePractitionerGuard.require(
+                        staffMap.get(req.getAssignedStaffId()), "assignedStaffId"))
                 .build())
             .toList();
         entities.forEach(plan::addFollowUp);

@@ -1,0 +1,128 @@
+package com.example.hms.service;
+
+import com.example.hms.enums.AppointmentStatus;
+import com.example.hms.enums.SlotStatus;
+import com.example.hms.model.Appointment;
+import com.example.hms.model.Staff;
+import com.example.hms.model.scheduling.AppointmentSlot;
+import com.example.hms.model.scheduling.SessionTemplate;
+import com.example.hms.payload.dto.staff.StaffDeactivationImpactDTO;
+import com.example.hms.repository.AppointmentRepository;
+import com.example.hms.repository.scheduling.AppointmentSlotRepository;
+import com.example.hms.repository.scheduling.SessionTemplateRepository;
+import com.example.hms.utility.HospitalCalendar;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.Comparator;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+
+/**
+ * QA r111 P3-01: deactivating a staff member left their weekly templates generating slots, their free slots on sale
+ * and their future visits with nobody to see the patient. This is what a deactivation does to that work, and what
+ * the admin is shown before confirming:
+ * <ul>
+ *   <li>free future slots (open or held) are blocked, so nobody books them;</li>
+ *   <li>active weekly templates are stopped, so no new slot is generated;</li>
+ *   <li>future visits are flagged "to reassign" for reception, never cancelled: the patient is still expected.</li>
+ * </ul>
+ * Only the staff member's own hospital is touched: the rows are read by their staff id, which belongs to one hospital.
+ */
+@Service
+@RequiredArgsConstructor
+public class StaffDeactivationEffects {
+
+    /** Visits still to come that somebody must see: the ones handed over. */
+    static final Set<AppointmentStatus> HANDED_OVER = EnumSet.of(
+        AppointmentStatus.SCHEDULED, AppointmentStatus.CONFIRMED, AppointmentStatus.PENDING,
+        AppointmentStatus.RESCHEDULED);
+    static final Set<SlotStatus> FREE = EnumSet.of(SlotStatus.OPEN, SlotStatus.HELD);
+    static final String BLOCKED_REASON = "Practitioner deactivated";
+
+    private final AppointmentRepository appointmentRepository;
+    private final AppointmentSlotRepository slotRepository;
+    private final SessionTemplateRepository templateRepository;
+
+    @Transactional(readOnly = true)
+    public StaffDeactivationImpactDTO preview(Staff staff) {
+        return describe(staff, futureAppointments(staff), templateRepository.findByStaff_IdAndActiveTrue(staff.getId()),
+            freeSlots(staff), null);
+    }
+
+    @Transactional
+    public StaffDeactivationImpactDTO apply(Staff staff) {
+        List<Appointment> appointments = futureAppointments(staff);
+        List<SessionTemplate> templates = templateRepository.findByStaff_IdAndActiveTrue(staff.getId());
+        List<AppointmentSlot> slots = freeSlots(staff);
+        LocalDateTime now = HospitalCalendar.now(staff.getHospital());
+
+        for (AppointmentSlot slot : slots) {
+            slot.setStatus(SlotStatus.BLOCKED);
+            slot.setHeldUntil(null);
+            slot.setHeldByUserId(null);
+            slot.setBlockedReason(BLOCKED_REASON);
+        }
+        slotRepository.saveAll(slots);
+        templates.forEach(template -> template.setActive(false));
+        templateRepository.saveAll(templates);
+        for (Appointment appointment : appointments) {
+            if (!appointment.isNeedsReassignment()) {
+                appointment.setNeedsReassignment(true);
+                appointment.setReassignmentFlaggedAt(now);
+            }
+        }
+        appointmentRepository.saveAll(appointments);
+        return describe(staff, appointments, templates, slots, now);
+    }
+
+    private List<Appointment> futureAppointments(Staff staff) {
+        LocalDate today = HospitalCalendar.today(staff.getHospital());
+        return appointmentRepository
+            .findByStaff_IdAndAppointmentDateGreaterThanEqualAndStatusInOrderByAppointmentDateAscStartTimeAsc(
+                staff.getId(), today, HANDED_OVER);
+    }
+
+    private List<AppointmentSlot> freeSlots(Staff staff) {
+        return slotRepository.findByStaff_IdAndStartAtAfterAndStatusInOrderByStartAtAsc(
+            staff.getId(), HospitalCalendar.now(staff.getHospital()), FREE);
+    }
+
+    private static StaffDeactivationImpactDTO describe(Staff staff, List<Appointment> appointments,
+                                                       List<SessionTemplate> templates, List<AppointmentSlot> slots,
+                                                       LocalDateTime appliedAt) {
+        return StaffDeactivationImpactDTO.builder()
+            .futureAppointments(appointments.size())
+            .activeTemplates(templates.size())
+            .openSlots(slots.size())
+            .appointments(appointments.stream().map(a -> StaffDeactivationImpactDTO.AppointmentItem.builder()
+                .id(String.valueOf(a.getId()))
+                .date(a.getAppointmentDate())
+                .startTime(a.getStartTime())
+                .status(a.getStatus() != null ? a.getStatus().name() : null)
+                .departmentName(a.getDepartment() != null ? a.getDepartment().getName() : null)
+                .build()).toList())
+            .templates(templates.stream()
+                .sorted(Comparator.comparing(SessionTemplate::getDayOfWeek).thenComparing(SessionTemplate::getStartTime))
+                .map(t -> StaffDeactivationImpactDTO.TemplateItem.builder()
+                    .id(String.valueOf(t.getId()))
+                    .dayOfWeek(t.getDayOfWeek())
+                    .startTime(t.getStartTime())
+                    .endTime(t.getEndTime())
+                    .visitTypeName(t.getVisitType() != null ? t.getVisitType().getName() : null)
+                    .effectiveFrom(t.getEffectiveFrom())
+                    .effectiveTo(t.getEffectiveTo())
+                    .build()).toList())
+            .firstOpenSlot(slots.stream().map(AppointmentSlot::getSlotDate).filter(Objects::nonNull)
+                .min(Comparator.naturalOrder()).orElse(null))
+            .lastOpenSlot(slots.stream().map(AppointmentSlot::getSlotDate).filter(Objects::nonNull)
+                .max(Comparator.naturalOrder()).orElse(null))
+            .appliedAt(appliedAt)
+            .build();
+    }
+}

@@ -398,7 +398,7 @@ export class AppointmentFormComponent implements OnInit {
               return of(this.allStaff);
             }
             // Unrestricted / multi-hospital user only — safe to fetch staff here.
-            return this.staffService.list().pipe(map((list) => list.filter(isClinicalProvider)));
+            return this.staffService.assignable().pipe(map((list) => list.filter(isClinicalProvider)));
           }
           return of(this.allStaff);
         }),

@@ -1,7 +1,6 @@
 import { textMatches } from '../shared/person-search';
 import { EmailAddressComponent } from '../shared/email-address.component';
 import { assignmentReactivationHref } from '../shared/assignment-reactivation';
-import { allRows } from '../shared/all-pages';
 import {
   Component,
   computed,
@@ -14,13 +13,20 @@ import {
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { NavAccessService } from '../core/nav-access.service';
-import { StaffService, StaffResponse, StaffUpsertRequest } from '../services/staff.service';
+import { ClockTimePipe } from '../shared/pipes/clock-time.pipe';
+import { DateTimePipe } from '../shared/pipes/date-time.pipe';
+import {
+  StaffDeactivationImpact,
+  StaffEligibleUser,
+  StaffService,
+  StaffResponse,
+  StaffUpsertRequest,
+} from '../services/staff.service';
 import {
   HospitalService,
   HospitalResponse,
   isOpenForAssignment,
 } from '../services/hospital.service';
-import { UserService, UserSummary } from '../services/user.service';
 import { ToastService } from '../core/toast.service';
 import { DepartmentLookupService } from '../services/department-lookup.service';
 import { RoleContextService } from '../core/role-context.service';
@@ -52,11 +58,6 @@ export function joinReasons(reasons: unknown[]): string {
   return parts.length ? `${parts.join('. ')}.` : '';
 }
 
-/** A user whose only role is ROLE_PATIENT (a patient portal account). */
-function isPatientOnlyUser(u: Pick<UserSummary, 'roleName'>): boolean {
-  return (u.roleName ?? '').toUpperCase().replace(/^ROLE_/, '') === 'PATIENT';
-}
-
 /** QA D541 — the legacy HOSPITAL_ADMINISTRATOR rows still match the one "hospital admin" filter. */
 function canonicalJobTitle(title: string | null | undefined): string {
   return title === 'HOSPITAL_ADMINISTRATOR' ? 'HOSPITAL_ADMIN' : (title ?? '');
@@ -77,6 +78,8 @@ function canonicalJobTitle(title: string | null | undefined): string {
     RoleLabelPipe,
     ModalDialogDirective,
     CardSortComponent,
+    ClockTimePipe,
+    DateTimePipe,
   ],
   templateUrl: './staff-list.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -86,7 +89,6 @@ export class StaffListComponent implements OnInit {
   private readonly staffService = inject(StaffService);
   private readonly departmentLookup = inject(DepartmentLookupService);
   private readonly hospitalService = inject(HospitalService);
-  private readonly userService = inject(UserService);
   private readonly toast = inject(ToastService);
   private readonly roleContext = inject(RoleContextService);
   private readonly permissions = inject(PermissionService);
@@ -191,7 +193,7 @@ export class StaffListComponent implements OnInit {
   showFilters = signal(false);
 
   hospitals = signal<HospitalResponse[]>([]);
-  users = signal<UserSummary[]>([]);
+  users = signal<StaffEligibleUser[]>([]);
 
   // Create / Edit
   showModal = signal(false);
@@ -333,15 +335,8 @@ export class StaffListComponent implements OnInit {
   ngOnInit(): void {
     this.loadStaff();
     this.loadAssignedHospitals();
-    // QA D790: the account picker of the create form reads the administrators'
-    // directory; the staff page's readers (reception, lab managers) never open it.
-    if (this.canManageStaff) {
-      // QA D1347: every user (all pages), not the first 500.
-      allRows((page, size) => this.userService.list(page, size)).subscribe({
-        // QA D122: a patient account is never offered as a new staff member.
-        next: (list) => this.users.set(list.filter((u) => !isPatientOnlyUser(u))),
-      });
-    }
+    // QA r111 P3-05: the account picker is filled per hospital, when the form opens
+    // (loadDepartmentsFor), from GET /staff/eligible-users: never the user directory.
   }
 
   /** ── TENANT ISOLATION: only SUPER_ADMIN may choose from all hospitals ── */
@@ -477,6 +472,7 @@ export class StaffListComponent implements OnInit {
     this.departmentNames.set([]);
     this.departmentsFailed.set(false);
     const hospital = this.hospitals().find((h) => h.name === hospitalName);
+    this.loadEligibleUsers(hospital?.id);
     if (!hospital) return;
     this.departmentLookup.getActiveDepartments(hospital.id).subscribe({
       next: (list) =>
@@ -487,6 +483,30 @@ export class StaffListComponent implements OnInit {
         ),
       error: () => this.departmentsFailed.set(true),
     });
+  }
+
+  /**
+   * QA r111 P3-05 (privacy): the accounts the form may link at this hospital, as the server
+   * decides them: name and username, no patient account, no e-mail address. The account of the
+   * record being edited stays listed even when it no longer qualifies (it is the current value).
+   */
+  private loadEligibleUsers(hospitalId: string | undefined): void {
+    this.users.set(this.currentUserOption());
+    if (!hospitalId || !this.canManageStaff) return;
+    this.staffService.eligibleUsers(hospitalId).subscribe({
+      next: (list) => {
+        const current = this.currentUserOption();
+        const merged = [...current, ...list.filter((u) => !current.some((c) => c.username === u.username))];
+        this.users.set(merged);
+      },
+      error: () => this.users.set(this.currentUserOption()),
+    });
+  }
+
+  private currentUserOption(): StaffEligibleUser[] {
+    const member = this.editing();
+    if (!member?.username) return [];
+    return [{ id: member.userId ?? member.username, name: member.name ?? member.username, username: member.username }];
   }
 
   // ---------- Create ----------
@@ -509,7 +529,8 @@ export class StaffListComponent implements OnInit {
     const rawSpec = member.specialization ?? '';
     const validSpec = this.specializations.includes(rawSpec) ? rawSpec : '';
     this.form = {
-      userEmail: member.email,
+      // QA r111 P3-05: the account is named by its username (the server takes either).
+      userEmail: member.username || member.email,
       hospitalName: member.hospitalName ?? '',
       departmentName: member.departmentName ?? '',
       specialization: validSpec,
@@ -591,27 +612,67 @@ export class StaffListComponent implements OnInit {
   /** QA R107-07: whether the server takes this row action from the caller (`availableActions`). */
   readonly can = serverAllows;
 
+  /** QA r111 P3-04: Actif, Inactif, or En attente d'activation (the server's status, when it sends one). */
+  statusKey(member: StaffResponse): string {
+    if (member.status === 'PENDING_ACTIVATION') return 'STAFF.STATUS_PENDING_ACTIVATION';
+    return member.active ? 'COMMON.ACTIVE' : 'COMMON.INACTIVE';
+  }
+
   reactivationHref(member: StaffResponse): string | null {
     return assignmentReactivationHref(member.assignmentId);
   }
 
+  /** QA r111 P3-01: what the deactivation does to the member's future work, shown before confirming. */
+  readonly deactivationImpact = signal<StaffDeactivationImpact | null>(null);
+  readonly impactLoading = signal(false);
+  readonly impactFailed = signal(false);
+
   confirmDelete(member: StaffResponse): void {
     this.deletingStaff.set(member);
     this.showDeleteConfirm.set(true);
+    this.deactivationImpact.set(null);
+    this.impactFailed.set(false);
+    this.impactLoading.set(true);
+    this.staffService.deactivationImpact(member.id).subscribe({
+      next: (impact) => {
+        this.deactivationImpact.set(impact);
+        this.impactLoading.set(false);
+      },
+      error: () => {
+        this.impactFailed.set(true);
+        this.impactLoading.set(false);
+      },
+    });
   }
 
   cancelDelete(): void {
     this.showDeleteConfirm.set(false);
     this.deletingStaff.set(null);
+    this.deactivationImpact.set(null);
+  }
+
+  /** « Lundi », « Monday »: the day of a weekly template (1 = Monday, as the server sends it). */
+  weekdayLabel(day: number): string {
+    return this.translate.instant('SLOT_ADMIN.DAY_' + day);
   }
 
   executeDelete(): void {
     const member = this.deletingStaff();
     if (!member) return;
     this.deleting.set(true);
+    const impact = this.deactivationImpact();
     this.staffService.deactivate(member.id).subscribe({
       next: () => {
-        this.toast.success(this.translate.instant('STAFF.DEACTIVATED'));
+        // QA r111 P3-01: the toast says what happened to the member's future work.
+        this.toast.success(
+          impact && impact.futureAppointments + impact.activeTemplates + impact.openSlots > 0
+            ? this.translate.instant('STAFF.DEACTIVATED_WITH_EFFECTS', {
+                appointments: impact.futureAppointments,
+                templates: impact.activeTemplates,
+                slots: impact.openSlots,
+              })
+            : this.translate.instant('STAFF.DEACTIVATED'),
+        );
         this.cancelDelete();
         this.deleting.set(false);
         this.loadStaff();

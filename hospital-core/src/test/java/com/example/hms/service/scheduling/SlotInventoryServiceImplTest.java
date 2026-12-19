@@ -667,4 +667,53 @@ class SlotInventoryServiceImplTest {
             .hasFieldOrPropertyWithValue("messageKey", "slot.search.tooLong");
         verify(slotRepository, never()).searchOpen(any(), any(), any(), any(), any(), any(), any(), any(), any());
     }
+
+    /* ── QA r111 P3-01: a deactivated practitioner gets no new slot and no new booking ── */
+
+    @Test
+    void p3_01_generationSkipsTheTemplateOfADeactivatedPractitioner() {
+        staff.setActive(false);
+
+        SlotGenerationResultDTO result = service.generate(MONDAY, MONDAY);
+
+        assertThat(result.getSlotsCreated()).isZero();
+        verify(slotRepository, never()).save(any());
+    }
+
+    @Test
+    void p3_01_aSlotOfADeactivatedPractitionerCannotBeHeld() {
+        AppointmentSlot slot = openSlot();
+        staff.setActive(false);
+        UUID id = slot.getId();
+
+        assertThatThrownBy(() -> service.hold(id, 10))
+            .isInstanceOf(BusinessException.class)
+            .hasFieldOrPropertyWithValue("messageKey", "practitioner.inactive");
+        assertThat(slot.getStatus()).isEqualTo(SlotStatus.OPEN);
+    }
+
+    @Test
+    void p3_01_aSlotOfADeactivatedPractitionerCannotBeBooked() {
+        AppointmentSlot slot = bookableSlot();
+        staff.setActive(false);
+        UUID id = slot.getId();
+
+        assertThatThrownBy(() -> service.book(id, patientId, null))
+            .isInstanceOf(BusinessException.class)
+            .hasFieldOrPropertyWithValue("messageKey", "practitioner.inactive");
+        verify(appointmentRepository, never()).save(any());
+    }
+
+    @Test
+    void p3_01_aPractitionerWhoseAccessWasRetiredIsNotBookableEither() {
+        AppointmentSlot slot = bookableSlot();
+        UserRoleHospitalAssignment retired = new UserRoleHospitalAssignment();
+        retired.setActive(false);
+        staff.setAssignment(retired);
+        UUID id = slot.getId();
+
+        assertThatThrownBy(() -> service.book(id, patientId, null))
+            .isInstanceOf(BusinessException.class)
+            .hasFieldOrPropertyWithValue("messageKey", "practitioner.inactive");
+    }
 }

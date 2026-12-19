@@ -30,6 +30,14 @@
     }
   </div>
 
+  <!-- QA r111 P3-01: the practitioner left; reception reassigns or cancels. -->
+  @if (appointment()?.needsReassignment) {
+    <div class="reassign-banner" role="status" data-test="appointment-needs-reassignment">
+      <span class="material-symbols-outlined" aria-hidden="true">person_off</span>
+      {{ 'RECEPTION.REASSIGN.BANNER' | translate }}
+    </div>
+  }
+
   <!-- Loading -->
   @if (loading()) {
     <div class="loading-state">

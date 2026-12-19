@@ -13,12 +13,21 @@ import com.example.hms.repository.DepartmentRepository;
 import com.example.hms.repository.StaffRepository;
 import com.example.hms.repository.scheduling.SessionTemplateRepository;
 import com.example.hms.repository.scheduling.VisitTypeRepository;
+import com.example.hms.security.audit.AdminAuditDetail;
+import com.example.hms.security.audit.WriteAuditDetail;
+import com.example.hms.service.support.ActivePractitionerGuard;
 import com.example.hms.utility.RoleValidator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.TextStyle;
 import java.util.List;
 import java.util.UUID;
 
@@ -32,6 +41,9 @@ public class SessionTemplateServiceImpl implements SessionTemplateService {
     private final StaffRepository staffRepository;
     private final DepartmentRepository departmentRepository;
     private final RoleValidator roleValidator;
+
+    private static final String FIELD_STAFF = "staffId";
+    private static final DateTimeFormatter HOURS = DateTimeFormatter.ofPattern("HH:mm");
 
     @Override
     @Transactional(readOnly = true)
@@ -49,7 +61,9 @@ public class SessionTemplateServiceImpl implements SessionTemplateService {
         UUID hospitalId = requireHospital();
         validateWindow(request);
 
-        Staff staff = resolveStaff(request.getStaffId(), hospitalId);
+        Staff staff = ActivePractitionerGuard.require(resolveStaff(request.getStaffId(), hospitalId), FIELD_STAFF);
+        refuseOverlap(staff.getId(), request.getDayOfWeek().shortValue(), request.getStartTime(), request.getEndTime(),
+            request.getEffectiveFrom(), request.getEffectiveTo(), null);
         SessionTemplate entity = SessionTemplate.builder()
             // The staff member is verified to belong to the active hospital,
             // so their hospital reference IS the active hospital.
@@ -66,7 +80,9 @@ public class SessionTemplateServiceImpl implements SessionTemplateService {
             .notes(request.getNotes())
             .active(true)
             .build();
-        return toDto(templateRepository.save(entity));
+        SessionTemplate saved = templateRepository.save(entity);
+        describeAudit(saved, null);
+        return toDto(saved);
     }
 
     @Override
@@ -76,7 +92,14 @@ public class SessionTemplateServiceImpl implements SessionTemplateService {
         validateWindow(request);
         UUID hospitalId = entity.getHospital().getId();
 
-        entity.setStaff(resolveStaff(request.getStaffId(), hospitalId));
+        Staff staff = ActivePractitionerGuard.requireIfChanged(entity.getStaff(),
+            resolveStaff(request.getStaffId(), hospitalId), FIELD_STAFF);
+        TemplateAuditSnapshot before = TemplateAuditSnapshot.of(entity);
+        if (entity.isActive()) {
+            refuseOverlap(staff.getId(), request.getDayOfWeek().shortValue(), request.getStartTime(),
+                request.getEndTime(), request.getEffectiveFrom(), request.getEffectiveTo(), entity.getId());
+        }
+        entity.setStaff(staff);
         entity.setDepartment(resolveDepartment(request.getDepartmentId(), hospitalId));
         entity.setVisitType(resolveVisitType(request.getVisitTypeId(), hospitalId));
         entity.setDayOfWeek(request.getDayOfWeek().shortValue());
@@ -90,26 +113,80 @@ public class SessionTemplateServiceImpl implements SessionTemplateService {
         // slots already materialised for past dates keep their history, and
         // already-generated future slots are left for the admin to block or
         // regenerate deliberately (the entity javadoc's editing rule).
-        return toDto(templateRepository.save(entity));
+        SessionTemplate saved = templateRepository.save(entity);
+        describeAudit(saved, before.changesTo(TemplateAuditSnapshot.of(saved)));
+        return toDto(saved);
     }
 
     @Override
     @Transactional
     public SessionTemplateResponseDTO deactivate(UUID id) {
         SessionTemplate entity = loadScoped(id);
+        List<java.util.Map<String, String>> changes = AdminAuditDetail.changes();
+        AdminAuditDetail.change(changes, "active", entity.isActive(), false);
         entity.setActive(false);
-        return toDto(templateRepository.save(entity));
+        SessionTemplate saved = templateRepository.save(entity);
+        describeAudit(saved, changes);
+        return toDto(saved);
     }
 
     @Override
     @Transactional
     public SessionTemplateResponseDTO reactivate(UUID id) {
         SessionTemplate entity = loadScoped(id);
+        if (!entity.isActive()) {
+            ActivePractitionerGuard.require(entity.getStaff(), FIELD_STAFF);
+            refuseOverlap(entity.getStaff().getId(), entity.getDayOfWeek(), entity.getStartTime(), entity.getEndTime(),
+                entity.getEffectiveFrom(), entity.getEffectiveTo(), entity.getId());
+        }
+        List<java.util.Map<String, String>> changes = AdminAuditDetail.changes();
+        AdminAuditDetail.change(changes, "active", entity.isActive(), true);
         entity.setActive(true);
-        return toDto(templateRepository.save(entity));
+        SessionTemplate saved = templateRepository.save(entity);
+        describeAudit(saved, changes);
+        return toDto(saved);
     }
 
     /* ---------------- helpers ---------------- */
+
+    /**
+     * QA r111 P3-06: the journal names the template written (its practitioner, day and hours) and, on an edit, each
+     * field that changed, old and new. The day is a code the portal reads in the reader's language.
+     */
+    private static void describeAudit(SessionTemplate template, List<java.util.Map<String, String>> changes) {
+        java.util.Map<String, Object> details = AdminAuditDetail.of(
+            ActivePractitionerGuard.displayName(template.getStaff()) + " · "
+                + template.getStartTime().format(HOURS) + "–" + template.getEndTime().format(HOURS), changes);
+        details.put(AdminAuditDetail.DAY, DayOfWeek.of(template.getDayOfWeek()).name());
+        WriteAuditDetail.describe(null, template.getId(), null, details);
+    }
+
+    /** QA r111 P3-06: the template fields an edit can change, as the audit row compares them. */
+    private record TemplateAuditSnapshot(String staff, String department, String visitType, String day, String start,
+                                         String end, Integer slotMinutes, LocalDate from, LocalDate to) {
+        static TemplateAuditSnapshot of(SessionTemplate t) {
+            return new TemplateAuditSnapshot(ActivePractitionerGuard.displayName(t.getStaff()),
+                t.getDepartment() != null ? t.getDepartment().getName() : null,
+                t.getVisitType() != null ? t.getVisitType().getName() : null,
+                DayOfWeek.of(t.getDayOfWeek()).name(),
+                t.getStartTime().format(HOURS), t.getEndTime().format(HOURS), t.getSlotMinutes(),
+                t.getEffectiveFrom(), t.getEffectiveTo());
+        }
+
+        List<java.util.Map<String, String>> changesTo(TemplateAuditSnapshot after) {
+            List<java.util.Map<String, String>> changes = AdminAuditDetail.changes();
+            AdminAuditDetail.change(changes, "staff", staff, after.staff);
+            AdminAuditDetail.change(changes, "department", department, after.department);
+            AdminAuditDetail.change(changes, "visitType", visitType, after.visitType);
+            AdminAuditDetail.change(changes, "dayOfWeek", day, after.day);
+            AdminAuditDetail.change(changes, "startTime", start, after.start);
+            AdminAuditDetail.change(changes, "endTime", end, after.end);
+            AdminAuditDetail.change(changes, "slotMinutes", slotMinutes, after.slotMinutes);
+            AdminAuditDetail.change(changes, "effectiveFrom", from, after.from);
+            AdminAuditDetail.change(changes, "effectiveTo", to, after.to);
+            return changes;
+        }
+    }
 
     private void validateWindow(SessionTemplateRequestDTO request) {
         if (!request.getEndTime().isAfter(request.getStartTime())) {
@@ -125,6 +202,28 @@ public class SessionTemplateServiceImpl implements SessionTemplateService {
         if (request.getEffectiveTo() != null
             && request.getEffectiveTo().isBefore(request.getEffectiveFrom())) {
             throw new FieldBusinessException("effectiveTo", "sessionTemplate.effective.inverted");
+        }
+    }
+
+    /**
+     * QA r111 P3-03: two active weekly templates of the same practitioner on the same day whose hours and validity
+     * periods overlap would generate double slots for one person. Touching windows (09:00-10:00 then 10:00-11:00)
+     * are not an overlap.
+     */
+    private void refuseOverlap(UUID staffId, short dayOfWeek, LocalTime start, LocalTime end,
+                               LocalDate from, LocalDate to, UUID self) {
+        for (SessionTemplate other : templateRepository.findByStaff_IdAndActiveTrue(staffId)) {
+            if ((self != null && self.equals(other.getId())) || other.getDayOfWeek() != dayOfWeek) {
+                continue;
+            }
+            boolean hoursOverlap = start.isBefore(other.getEndTime()) && other.getStartTime().isBefore(end);
+            boolean periodsOverlap = (to == null || !to.isBefore(other.getEffectiveFrom()))
+                && (other.getEffectiveTo() == null || !other.getEffectiveTo().isBefore(from));
+            if (hoursOverlap && periodsOverlap) {
+                throw new FieldBusinessException("startTime", "sessionTemplate.overlap",
+                    DayOfWeek.of(dayOfWeek).getDisplayName(TextStyle.FULL, LocaleContextHolder.getLocale()),
+                    other.getStartTime().format(HOURS), other.getEndTime().format(HOURS));
+            }
         }
     }
 

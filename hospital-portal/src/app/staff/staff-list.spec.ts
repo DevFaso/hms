@@ -240,7 +240,18 @@ describe('D4021: staff deactivation is visible and reactivation follows the assi
       'list',
       'deactivate',
       'update',
+      'deactivationImpact',
     ]);
+    // QA r111 P3-01: the dialog loads what the deactivation does first; nothing here.
+    staff.deactivationImpact.and.returnValue(
+      of({
+        futureAppointments: 0,
+        activeTemplates: 0,
+        openSlots: 0,
+        appointments: [],
+        templates: [],
+      }),
+    );
     staff.list.and.callFake(() =>
       of([
         {

@@ -231,6 +231,14 @@ public interface AppointmentRepository
 
     List<Appointment> findByStaff_IdAndAppointmentDate(UUID staffId, LocalDate date); // ✅ Fixed
 
+    /** QA r111 P3-01: the practitioner's visits still to come, in the statuses a deactivation hands over. */
+    List<Appointment> findByStaff_IdAndAppointmentDateGreaterThanEqualAndStatusInOrderByAppointmentDateAscStartTimeAsc(
+        UUID staffId, LocalDate from, Collection<com.example.hms.enums.AppointmentStatus> statuses);
+
+    /** QA r111 P3-01: reception's "to reassign" list for one hospital, earliest first. */
+    org.springframework.data.domain.Page<Appointment> findByHospital_IdAndNeedsReassignmentTrueOrderByAppointmentDateAscStartTimeAsc(
+        UUID hospitalId, org.springframework.data.domain.Pageable pageable);
+
     List<Appointment> findByHospital_IdAndStaff_Id(UUID hospitalId, UUID staffId); // ✅ Fixed
 
     List<Appointment> findByHospital_IdAndPatient_Id(UUID hospitalId, UUID patientId);

@@ -1,0 +1,69 @@
+package com.example.hms.service.support;
+
+import com.example.hms.exception.FieldBusinessException;
+import com.example.hms.model.Staff;
+import com.example.hms.model.UserRoleHospitalAssignment;
+
+import java.util.Objects;
+
+/**
+ * QA r111 P3-01/P3-02: a deactivated staff member could still be booked, put on a template, given a shift or named
+ * on a referral, because each write resolved the staff member by id and checked only the hospital.
+ *
+ * <p>The one check every write that NAMES a practitioner goes through: an appointment, a weekly template, a shift,
+ * an on-call slot, a referral, an admission, an order, a care-team assignment. It runs after the write's own
+ * tenant check, so a caller who cannot see the staff member keeps the same 404. Which entry points call it, and
+ * which name a practitioner without assigning work (who did what, recorded after the fact), is listed in
+ * {@code ActivePractitionerGuardCoverageTest}, which fails until a new entry point is classified.
+ *
+ * <p>An update calls {@link #requireIfChanged}: work already assigned to someone who has since left stays editable
+ * (it can be cancelled or handed over), and only naming them again for new work is refused.
+ */
+public final class ActivePractitionerGuard {
+
+    public static final String INACTIVE_KEY = "practitioner.inactive";
+
+    private ActivePractitionerGuard() {
+    }
+
+    /** Active for new work: the staff row and its hospital assignment are both active. */
+    public static boolean isActive(Staff staff) {
+        if (staff == null || !staff.isActive()) {
+            return false;
+        }
+        if (staff.getUser() != null && (!staff.getUser().isActive() || staff.getUser().isDeleted())) {
+            return false;
+        }
+        UserRoleHospitalAssignment assignment = staff.getAssignment();
+        return assignment == null || !Boolean.FALSE.equals(assignment.getActive());
+    }
+
+    /**
+     * Refuses new work for a practitioner who is not active.
+     *
+     * @param field the request field that named them, so the form shows the message beside it
+     */
+    public static Staff require(Staff staff, String field) {
+        if (staff != null && !isActive(staff)) {
+            throw new FieldBusinessException(field, INACTIVE_KEY, displayName(staff));
+        }
+        return staff;
+    }
+
+    /** On an update: refuses only when the practitioner is new on this record. */
+    public static Staff requireIfChanged(Staff previous, Staff next, String field) {
+        if (next != null && (previous == null || !Objects.equals(previous.getId(), next.getId()))) {
+            require(next, field);
+        }
+        return next;
+    }
+
+    /** The practitioner's name for a message: never an id or an e-mail. */
+    public static String displayName(Staff staff) {
+        String name = staff.getFullName();
+        if (name == null || name.isBlank()) {
+            name = staff.getName();
+        }
+        return name == null || name.isBlank() ? "—" : name;
+    }
+}

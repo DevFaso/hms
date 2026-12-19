@@ -280,4 +280,110 @@ class SessionTemplateServiceImplTest {
         when(templateRepository.findById(ended.getId())).thenReturn(java.util.Optional.of(ended));
         assertThat(service.deactivate(ended.getId()).isExpired()).isTrue();
     }
+
+    /* ---------------- QA r111 P3-01 / P3-03 / P3-06 ---------------- */
+
+    private SessionTemplate existing(int day, int fromHour, int toHour) {
+        SessionTemplate other = SessionTemplate.builder()
+            .hospital(hospital).staff(staff).department(department)
+            .dayOfWeek((short) day).startTime(LocalTime.of(fromHour, 0)).endTime(LocalTime.of(toHour, 0))
+            .slotMinutes(20).effectiveFrom(LocalDate.of(2026, 9, 1)).active(true).build();
+        other.setId(UUID.randomUUID());
+        return other;
+    }
+
+    @Test
+    void p3_03_aTemplateOverlappingAnotherOfTheSamePractitionerIsRefused() {
+        when(templateRepository.findByStaff_IdAndActiveTrue(staff.getId()))
+            .thenReturn(java.util.List.of(existing(1, 8, 11)));
+
+        assertThatThrownBy(() -> service.create(valid()))
+            .isInstanceOf(BusinessException.class)
+            .hasFieldOrPropertyWithValue("messageKey", "sessionTemplate.overlap");
+        verify(templateRepository, never()).save(any());
+    }
+
+    @Test
+    void p3_03_backToBackWindowsAndOtherDaysAreAccepted() {
+        when(templateRepository.findByStaff_IdAndActiveTrue(staff.getId()))
+            .thenReturn(java.util.List.of(existing(1, 7, 9), existing(1, 12, 14), existing(2, 9, 12)));
+
+        service.create(valid());
+
+        verify(templateRepository).save(any(SessionTemplate.class));
+    }
+
+    @Test
+    void p3_03_aTemplateWhoseValidityEndedBeforeIsNoOverlap() {
+        SessionTemplate past = existing(1, 9, 12);
+        past.setEffectiveFrom(LocalDate.of(2026, 1, 1));
+        past.setEffectiveTo(LocalDate.of(2026, 8, 31));
+        when(templateRepository.findByStaff_IdAndActiveTrue(staff.getId())).thenReturn(java.util.List.of(past));
+
+        service.create(valid());
+
+        verify(templateRepository).save(any(SessionTemplate.class));
+    }
+
+    @Test
+    void p3_03_anEditDoesNotCollideWithItself() {
+        SessionTemplate self = existing(1, 9, 12);
+        when(templateRepository.findById(self.getId())).thenReturn(Optional.of(self));
+        when(templateRepository.findByStaff_IdAndActiveTrue(staff.getId())).thenReturn(java.util.List.of(self));
+
+        service.update(self.getId(), valid());
+
+        verify(templateRepository).save(self);
+    }
+
+    @Test
+    void p3_01_noNewTemplateForAPractitionerWhoWasDeactivated() {
+        staff.setActive(false);
+
+        assertThatThrownBy(() -> service.create(valid()))
+            .isInstanceOf(BusinessException.class)
+            .hasFieldOrPropertyWithValue("messageKey", "practitioner.inactive");
+        verify(templateRepository, never()).save(any());
+    }
+
+    @Test
+    void p3_01_aStoppedTemplateOfADeactivatedPractitionerCannotBeRestarted() {
+        SessionTemplate stopped = existing(1, 9, 12);
+        stopped.setActive(false);
+        staff.setActive(false);
+        when(templateRepository.findById(stopped.getId())).thenReturn(Optional.of(stopped));
+
+        assertThatThrownBy(() -> service.reactivate(stopped.getId()))
+            .isInstanceOf(BusinessException.class)
+            .hasFieldOrPropertyWithValue("messageKey", "practitioner.inactive");
+        assertThat(stopped.isActive()).isFalse();
+    }
+
+    @Test
+    void p3_06_theAuditRowNamesTheTemplateAndItsChanges() {
+        org.springframework.mock.web.MockHttpServletRequest request = new org.springframework.mock.web.MockHttpServletRequest();
+        org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
+            new org.springframework.web.context.request.ServletRequestAttributes(request));
+        try {
+            staff.setName("Essai FICTIF");
+            SessionTemplate self = existing(1, 9, 12);
+            when(templateRepository.findById(self.getId())).thenReturn(Optional.of(self));
+            SessionTemplateRequestDTO edit = valid();
+            edit.setDayOfWeek(7);
+            edit.setEndTime(LocalTime.of(11, 0));
+
+            service.update(self.getId(), edit);
+
+            Object detail = request.getAttribute(com.example.hms.security.audit.WriteAuditDetail.class.getName());
+            assertThat(detail).isInstanceOf(com.example.hms.security.audit.WriteAuditDetail.Detail.class);
+            java.util.Map<String, Object> details =
+                ((com.example.hms.security.audit.WriteAuditDetail.Detail) detail).details();
+            assertThat(details).containsEntry("target", "Essai FICTIF · 09:00–11:00").containsEntry("day", "SUNDAY");
+            assertThat(details.get("changes").toString())
+                .contains("field=dayOfWeek, from=MONDAY, to=SUNDAY")
+                .contains("field=endTime, from=12:00, to=11:00");
+        } finally {
+            org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+        }
+    }
 }

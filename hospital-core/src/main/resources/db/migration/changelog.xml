@@ -4649,5 +4649,9 @@
         <sqlFile path="V714__busy_screen_pharmacy_lab_indexes.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <changeSet id="V710-appointment-needs-reassignment" author="hms-team" runOnChange="false">
+        <sqlFile path="V710__appointment_needs_reassignment.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
 
 </databaseChangeLog>
