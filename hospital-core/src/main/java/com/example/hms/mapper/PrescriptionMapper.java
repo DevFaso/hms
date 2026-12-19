@@ -238,6 +238,7 @@ public class PrescriptionMapper {
             .clarificationResponse(p.getClarificationResponse())
             .clarificationResolvedAt(p.getClarificationResolvedAt())
             .withdrawalReason(p.getWithdrawalReason())
+            .stoppedAfterAllergyReview(p.getAllergyReviewDecision() == com.example.hms.enums.AllergyReviewDecision.STOP)
             // QA D1101: the override reason the prescriber gave, for the
             // pharmacist, the co-signer and the chart.
             .overrideReason(p.getOverrideReason())

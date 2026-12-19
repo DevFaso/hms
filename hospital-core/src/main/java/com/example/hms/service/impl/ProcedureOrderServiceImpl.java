@@ -286,6 +286,7 @@ public class ProcedureOrderServiceImpl implements ProcedureOrderService {
             : null;
 
         requireRescheduleNotInPast(updateDTO, procedureOrder);
+        confirmProcedureStep(procedureOrder, updateDTO);
 
         if (updateDTO.getStatus() != null) {
             procedureOrder.setStatus(updateDTO.getStatus());
@@ -470,6 +471,8 @@ public class ProcedureOrderServiceImpl implements ProcedureOrderService {
             .procedureCategory(order.getProcedureCategory())
             .indication(order.getIndication())
             .clinicalNotes(order.getClinicalNotes())
+            .operativeNote(order.getOperativeNote())
+            .checklistConfirmed(order.isChecklistConfirmed())
             .urgency(order.getUrgency())
             .status(order.getStatus())
             .scheduledDatetime(order.getScheduledDatetime())
@@ -520,5 +523,30 @@ public class ProcedureOrderServiceImpl implements ProcedureOrderService {
         return encounter.getHospital() != null && encounter.getPatient() != null
             && encounter.getHospital().getId().equals(hospital.getId())
             && encounter.getPatient().getId().equals(patient.getId());
+    }
+
+    private static void confirmProcedureStep(ProcedureOrder order, ProcedureOrderUpdateDTO update) {
+        boolean finishing = update.getStatus() == ProcedureOrderStatus.COMPLETED;
+        if (!finishing && update.getStatus() != ProcedureOrderStatus.IN_PROGRESS) {
+            return;
+        }
+        if (finishing && (update.getOperativeNote() == null || update.getOperativeNote().isBlank())) {
+            throw new com.example.hms.exception.FieldBusinessException("operativeNote", "procedureOrder.operativeNote.required");
+        }
+        boolean hasChecklist = order.getPreProcedureInstructions() != null && !order.getPreProcedureInstructions().isBlank();
+        if (!finishing && hasChecklist && !update.isChecklistConfirmed()) {
+            throw new com.example.hms.exception.FieldBusinessException("checklistConfirmed", "procedureOrder.checklist.required");
+        }
+        if (!update.isProcedureConfirmed()) {
+            throw new com.example.hms.exception.FieldBusinessException("procedureConfirmed", "procedureOrder.confirm.required");
+        }
+        if (finishing) {
+            if (order.getStatus() != ProcedureOrderStatus.IN_PROGRESS) {
+                throw new com.example.hms.exception.FieldBusinessException("status", "procedureOrder.start.required");
+            }
+            order.setOperativeNote(update.getOperativeNote().strip());
+        } else if (hasChecklist) {
+            order.setChecklistConfirmed(true);
+        }
     }
 }

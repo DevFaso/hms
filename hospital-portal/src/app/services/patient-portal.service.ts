@@ -186,6 +186,7 @@ interface LabResultApiResponse {
 }
 
 export interface MedicationSummary {
+  stoppedAfterAllergyReview?: boolean;
   id: string;
   medicationName: string;
   dosage: string;
@@ -824,6 +825,7 @@ function distinctClinicians(list: MessageableClinician[]): MessageableClinician[
 }
 
 export interface PortalPrescription {
+  stoppedAfterAllergyReview?: boolean;
   id: string;
   medicationName: string;
   dosage: string;
@@ -855,6 +857,7 @@ export interface PortalPrescription {
 
 /** Raw shape returned by backend PrescriptionResponseDTO. */
 interface PrescriptionApiResponse {
+  stoppedAfterAllergyReview?: boolean;
   id: string;
   asNeeded?: boolean;
   prnMinIntervalHours?: number | null;
@@ -1490,6 +1493,7 @@ export class PatientPortalService {
           prescribedBy: p.staffFullName ?? '',
           prescribedDate: p.createdAt ?? '',
           status: p.status ?? '',
+          stoppedAfterAllergyReview: p.stoppedAfterAllergyReview,
           asNeeded: p.asNeeded === true,
           prnMinIntervalHours: p.prnMinIntervalHours ?? null,
           readyForCollectionAt: p.readyForCollectionAt ?? undefined,

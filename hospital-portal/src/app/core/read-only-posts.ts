@@ -40,6 +40,7 @@ export const READ_ONLY_POST_ROUTES: readonly string[] = [
   '/patients/national-unique-id/{patientId}/reveal',
   '/patients/registration-match',
   '/patients/search',
+  '/patients/blood-group-picker',
   '/patients/term-search',
   '/patients/{id}/doctor-record',
   '/patients/{id}/doctor-timeline',

@@ -1384,4 +1384,5 @@
     <string name="login_identifier">Nom d’utilisateur, e-mail ou téléphone</string>
     <string name="login_choices_verified">Contact vérifié. Vous pouvez maintenant activer la connexion dans vos paramètres.</string>
     <string name="login_choices_staff">Les comptes du personnel peuvent déjà se connecter avec un e-mail ou un téléphone.</string>
+    <string name="medication_allergy_stopped">Arrêté après revue d’allergie</string>
 </resources>

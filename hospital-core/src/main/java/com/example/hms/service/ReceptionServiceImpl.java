@@ -1757,13 +1757,19 @@ public class ReceptionServiceImpl implements ReceptionService {
         if (tariffResolver == null || invoiceCoverage == null) {
             return new CheckInCoverage(null, null, null);
         }
-        com.example.hms.model.Department department = appointment == null ? null : appointment.getDepartment();
+        Encounter visit = new Encounter();
+        visit.setEncounterType(EncounterType.CONSULTATION);
+        visit.setAppointment(appointment);
+        if (appointment != null) {
+            visit.setDepartment(appointment.getDepartment());
+            visit.setStaff(appointment.getStaff());
+        }
+        var keys = com.example.hms.service.billing.ConsultationTariffContext.keysFor(visit,
+            tariffResolver.businessTimeOf(LocalDateTime.now()), tariffResolver.bookingKind(appointment, hospitalId));
         java.util.Optional<TariffResolver.Tariff> tariff = java.util.Optional.empty();
-        for (com.example.hms.enums.PriceListSystemKey key : com.example.hms.service.billing.ConsultationTariffContext
-                .keysFor(EncounterType.CONSULTATION, department == null ? null : department.getName(),
-                        department == null ? null : department.getCode(),
-                        tariffResolver.businessTimeOf(LocalDateTime.now()))) {
-            tariff = tariffResolver.peek(hospitalId, com.example.hms.enums.PriceListLinkType.SYSTEM, key.name(), day);
+        for (var key : keys) {
+            tariff = tariffResolver.peek(hospitalId, com.example.hms.enums.PriceListLinkType.SYSTEM, key.name(), day)
+                .map(item -> com.example.hms.service.billing.ConsultationTariffContext.labelFallback(keys, key, item));
             if (tariff.isPresent()) {
                 break;
             }

@@ -1384,4 +1384,5 @@
     <string name="login_identifier">Nombre de usuario, correo electrónico o teléfono</string>
     <string name="login_choices_verified">Contacto verificado. Ya puedes activar el acceso en tus ajustes.</string>
     <string name="login_choices_staff">Las cuentas del personal ya pueden acceder con correo electrónico o teléfono.</string>
+    <string name="medication_allergy_stopped">Suspendido tras la revisión de alergias</string>
 </resources>

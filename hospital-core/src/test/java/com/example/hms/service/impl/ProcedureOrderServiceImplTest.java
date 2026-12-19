@@ -250,7 +250,9 @@ class ProcedureOrderServiceImplTest {
     @Test void updateProcedureOrder_success() {
         ProcedureOrderUpdateDTO u = new ProcedureOrderUpdateDTO();
         u.setStatus(ProcedureOrderStatus.COMPLETED);
-        when(procedureOrderRepository.findById(orderId)).thenReturn(Optional.of(buildOrder(ProcedureOrderStatus.SCHEDULED)));
+        u.setProcedureConfirmed(true);
+        u.setOperativeNote("Review complete");
+        when(procedureOrderRepository.findById(orderId)).thenReturn(Optional.of(buildOrder(ProcedureOrderStatus.IN_PROGRESS)));
         when(procedureOrderRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         ProcedureOrderResponseDTO r = service.updateProcedureOrder(orderId, u);
         assertThat(r.getStatus()).isEqualTo(ProcedureOrderStatus.COMPLETED);
@@ -639,11 +641,12 @@ class ProcedureOrderServiceImplTest {
             ProcedureOrderUpdateDTO.builder().siteMarked(true).build(),
             ProcedureOrderUpdateDTO.builder().status(ProcedureOrderStatus.PRE_OP_CLEARANCE_PENDING).build(),
             ProcedureOrderUpdateDTO.builder().status(ProcedureOrderStatus.READY_FOR_PROCEDURE).build(),
-            ProcedureOrderUpdateDTO.builder().status(ProcedureOrderStatus.IN_PROGRESS).build(),
+            ProcedureOrderUpdateDTO.builder().status(ProcedureOrderStatus.IN_PROGRESS).procedureConfirmed(true).checklistConfirmed(true).build(),
             ProcedureOrderUpdateDTO.builder().status(ProcedureOrderStatus.POSTPONED).build(),
-            ProcedureOrderUpdateDTO.builder().status(ProcedureOrderStatus.COMPLETED).build());
+            ProcedureOrderUpdateDTO.builder().status(ProcedureOrderStatus.COMPLETED).procedureConfirmed(true).operativeNote("Done").build());
         for (ProcedureOrderUpdateDTO step : steps) {
-            when(procedureOrderRepository.findById(orderId)).thenReturn(Optional.of(buildOrder(ProcedureOrderStatus.ORDERED)));
+            when(procedureOrderRepository.findById(orderId)).thenReturn(Optional.of(buildOrder(
+                step.getStatus() == ProcedureOrderStatus.COMPLETED ? ProcedureOrderStatus.IN_PROGRESS : ProcedureOrderStatus.ORDERED)));
             ProcedureOrderResponseDTO r = service.updateProcedureOrder(orderId, step);
             assertThat(r).as(step.toString()).isNotNull();
             if (step.getStatus() != null) {
@@ -682,5 +685,25 @@ class ProcedureOrderServiceImplTest {
         assertThat(cancelled.getCancelledAt()).isEqualTo(firstStamp);
         assertThat(cancelled.getCancellationReason()).isEqualTo("Patient declined");
         verify(procedureOrderRepository, never()).save(any());
+    }
+
+    @Test void startRequiresChecklistAndConfirmationAndFinishRequiresNote() {
+        ProcedureOrder order = buildOrder(ProcedureOrderStatus.SCHEDULED);
+        order.setPreProcedureInstructions("Check equipment");
+        when(procedureOrderRepository.findById(orderId)).thenReturn(Optional.of(order));
+        var step = ProcedureOrderUpdateDTO.builder().status(ProcedureOrderStatus.IN_PROGRESS).procedureConfirmed(true).build();
+        assertThatThrownBy(() -> service.updateProcedureOrder(orderId, step)).isInstanceOf(BusinessException.class);
+        step.setChecklistConfirmed(true);
+        step.setProcedureConfirmed(false);
+        assertThatThrownBy(() -> service.updateProcedureOrder(orderId, step)).isInstanceOf(BusinessException.class);
+        when(procedureOrderRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        step.setProcedureConfirmed(true);
+        assertThat(service.updateProcedureOrder(orderId, step).isChecklistConfirmed()).isTrue();
+        step.setStatus(ProcedureOrderStatus.COMPLETED);
+        step.setOperativeNote("   ");
+        assertThatThrownBy(() -> service.updateProcedureOrder(orderId, step)).isInstanceOf(BusinessException.class);
+        assertThat(order.getStatus()).isEqualTo(ProcedureOrderStatus.IN_PROGRESS);
+        step.setOperativeNote("  Complete  ");
+        assertThat(service.updateProcedureOrder(orderId, step).getOperativeNote()).isEqualTo("Complete");
     }
 }

@@ -26,6 +26,17 @@ describe('PatientService term search (QA D1274)', () => {
 
   afterEach(() => http.verify());
 
+  it('requests only the transfusion projection in the active hospital', () => {
+    let selected: PatientResponse | undefined;
+    service.bloodGroupCandidates('TEST').subscribe((rows) => (selected = rows[0]));
+    const req = http.expectOne('/patients/blood-group-picker');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ search: 'TEST' });
+    req.flush([{ patientId: 'test', firstName: '', lastName: '', bloodType: 'A+' }]);
+    expect(selected?.id).toBe('test');
+    expect(selected?.bloodType).toBe('A+');
+  });
+
   it('list(): a day-first birth date also searches by birth date, ISO, and merges once', () => {
     let got: PatientResponse[] = [];
     service.list('h1', '15/03/2020').subscribe((r) => (got = r));

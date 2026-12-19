@@ -166,13 +166,15 @@ export class ProcedureOrdersComponent implements OnInit {
 
   /* ── Detail + lifecycle actions ── */
   viewedOrder = signal<ProcedureOrderResponse | null>(null);
-  /** 'schedule' | 'consent' | 'cancel' inline action form inside the detail. */
-  detailAction = signal<'schedule' | 'consent' | 'cancel' | null>(null);
+  /** 'schedule' | 'consent' | 'cancel' | 'start' | 'finish' inline action form inside the detail. */
+  detailAction = signal<'schedule' | 'consent' | 'cancel' | 'start' | 'finish' | null>(null);
   actionBusy = signal(false);
   scheduleDatetime = '';
   consentBy = '';
   consentFormLocation = '';
   cancelReason = '';
+  operativeNote = '';
+  checklistConfirmed = false;
 
   ngOnInit(): void {
     this.load();
@@ -366,9 +368,11 @@ export class ProcedureOrdersComponent implements OnInit {
     this.detailAction.set(null);
   }
 
-  openAction(action: 'schedule' | 'consent' | 'cancel'): void {
+  openAction(action: 'schedule' | 'consent' | 'cancel' | 'start' | 'finish'): void {
     const order = this.viewedOrder();
     this.detailAction.set(action);
+    this.operativeNote = '';
+    this.checklistConfirmed = false;
     if (action === 'schedule') {
       this.scheduleDatetime = order?.scheduledDatetime
         ? toLocalInputValue(order.scheduledDatetime)
@@ -423,6 +427,37 @@ export class ProcedureOrdersComponent implements OnInit {
       },
       'PROCEDURES.CONSENT_RECORDED',
     );
+  }
+
+  stepIncomplete(): boolean {
+    return this.detailAction() === 'finish'
+      ? !this.operativeNote.trim()
+      : !!this.viewedOrder()?.preProcedureInstructions?.trim() && !this.checklistConfirmed;
+  }
+
+  confirmStep(): void {
+    const order = this.viewedOrder();
+    const action = this.detailAction();
+    if (
+      !order ||
+      this.actionBusy() ||
+      (action !== 'start' && action !== 'finish') ||
+      this.stepIncomplete()
+    )
+      return;
+    const step: ProcedureOrderUpdate =
+      action === 'start'
+        ? {
+            status: 'IN_PROGRESS',
+            procedureConfirmed: true,
+            checklistConfirmed: this.checklistConfirmed,
+          }
+        : {
+            status: 'COMPLETED',
+            procedureConfirmed: true,
+            operativeNote: this.operativeNote.trim(),
+          };
+    this.applyUpdate(order, step, 'PROCEDURES.STATUS_UPDATED');
   }
 
   setStatus(status: ProcedureOrderStatus): void {

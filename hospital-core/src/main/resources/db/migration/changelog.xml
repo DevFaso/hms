@@ -4650,4 +4650,10 @@
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 
+    <changeSet id="V701-procedure-operative-note" author="hms-team">
+        <sqlFile path="V701__procedure_operative_note.sql" relativeToChangelogFile="true"/>
+    </changeSet>
+    <changeSet id="V702-withdraw-allergy-stops" author="hms-team">
+        <sqlFile path="V702__withdraw_allergy_stops.sql" relativeToChangelogFile="true"/>
+    </changeSet>
 </databaseChangeLog>

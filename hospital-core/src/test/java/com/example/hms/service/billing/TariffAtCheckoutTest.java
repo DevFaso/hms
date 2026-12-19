@@ -337,7 +337,7 @@ class TariffAtCheckoutTest {
     /** The consultation lines of the draft: the visit's lab and imaging orders are billed beside them. */
     private static List<InvoiceItem> consultationLines(BillingInvoice draft) {
         return draft.getInvoiceItems().stream()
-            .filter(line -> line.getItemDescription().startsWith("Consultation")).toList();
+            .filter(line -> BillingLineCategory.isConsultation(line, ignored -> null)).toList();
     }
 
     private void anEmergencyWalkInArrivingAt(LocalDateTime arrival) {
@@ -403,8 +403,10 @@ class TariffAtCheckoutTest {
 
         BillingInvoice draft = listener.chargeVisit(event(LocalDateTime.of(2026, 11, 27, 6, 30))).orElseThrow();
 
-        assertThat(consultationLines(draft)).extracting(InvoiceItem::getItemDescription, InvoiceItem::getUnitPrice)
-            .containsExactly(tuple("Consultation générale", new BigDecimal("2000.00")));
+        assertThat(consultationLines(draft)).singleElement().satisfies(line -> {
+            assertThat(line.getItemDescription()).contains("Consultation générale").isNotEqualTo("Consultation générale");
+            assertThat(line.getUnitPrice()).isEqualByComparingTo("2000.00");
+        });
     }
 
     @Test
@@ -438,5 +440,19 @@ class TariffAtCheckoutTest {
 
         assertThat(consultationLines(draft)).extracting(InvoiceItem::getItemDescription, InvoiceItem::getUnitPrice)
             .containsExactly(tuple("Consultation spécialisée pédiatrie", new BigDecimal("5000.00")));
+    }
+
+    @Test void antenatalMidwifeVisitUsesTheHospitalCpnRateOnce() {
+        theTestClinicGrid(hospitalId);
+        tariff(hospitalId, PriceListLinkType.SYSTEM, "CONSULTATION_PRENATAL", "CS-CPN", "1500", TODAY.minusDays(30));
+        encounter.setAdmissionId(null);
+        encounter.setEncounterType(com.example.hms.enums.EncounterType.CONSULTATION);
+        var midwife = new com.example.hms.model.Staff();
+        midwife.setJobTitle(com.example.hms.enums.JobTitle.MIDWIFE);
+        encounter.setStaff(midwife);
+        encounter.setChiefComplaint("CPN");
+        BillingInvoice draft = listener.chargeVisit(event(LocalDateTime.of(2026, 11, 27, 9, 30))).orElseThrow();
+        assertThat(consultationLines(draft)).extracting(InvoiceItem::getItemDescription, InvoiceItem::getUnitPrice)
+            .containsExactly(tuple("CS-CPN", new BigDecimal("1500.00")));
     }
 }

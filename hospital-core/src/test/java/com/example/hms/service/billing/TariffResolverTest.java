@@ -214,4 +214,15 @@ class TariffResolverTest {
         when(prices.findInForce(active.getId(), hospital, TODAY)).thenReturn(List.of(otherHospital, tomorrow));
         assertThat(resolver.peekItem(hospital, active.getId(), TODAY)).isEmpty();
     }
+
+    @Test void anUnlinkedImportedCpnRowPricesPreviewAndInvoiceAtThisHospital() {
+        var cpn = item(hospital, "CPN");
+        cpn.setCode("CS-CPN");
+        when(items.unlinkedConsultation(hospital, "CS-CPN")).thenReturn(List.of(cpn));
+        when(items.unlinkedConsultationForCharge(hospital, "CS-CPN")).thenReturn(List.of(cpn));
+        when(prices.findInForce(cpn.getId(), hospital, TODAY)).thenReturn(List.of(version(cpn, "1500", TODAY, null)));
+        var quoted = resolver.peek(hospital, PriceListLinkType.SYSTEM, "CONSULTATION_PRENATAL", TODAY);
+        assertThat(quoted).isPresent();
+        assertThat(resolver.resolve(hospital, PriceListLinkType.SYSTEM, "CONSULTATION_PRENATAL", TODAY)).isEqualTo(quoted);
+    }
 }

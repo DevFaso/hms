@@ -620,6 +620,19 @@ export class PatientService {
     );
   }
 
+  bloodGroupCandidates(search: string): Observable<PatientResponse[]> {
+    type Candidate = Pick<PatientResponse, 'firstName' | 'lastName' | 'mrn' | 'bloodType'> & {
+      patientId: string;
+    };
+    return this.http
+      .post<Candidate[]>('/patients/blood-group-picker', { search })
+      .pipe(
+        map((rows) =>
+          rows.map(({ patientId, ...row }) => ({ ...row, id: patientId, active: true })),
+        ),
+      );
+  }
+
   list(hospitalId?: string, search?: string): Observable<PatientResponse[]> {
     let params = new HttpParams();
     if (hospitalId) params = params.set('hospitalId', hospitalId);

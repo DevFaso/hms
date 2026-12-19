@@ -178,6 +178,7 @@ class DeceasedPatientCareGuardTest {
         Reception#getDuplicateCandidates | a read over POST: what the desk typed travels in the body
         Appointment#termSearchAppointments | a read over POST: the typed term travels in the body (QA D3750)
         AuditEventLog#termSearchAuditLogs | a read over POST: the typed term travels in the body (QA D3750)
+        Patient#bloodGroupPicker | a scoped identity lookup for transfusion, no care is given
         Patient#termSearchPatients | a read over POST: the typed term travels in the body (QA D3750)
         PatientPortal#termSearchMyNotifications | a read over POST: the typed term travels in the body (QA D3750)
         Prescription#markSmsSensitive | restricts sharing and recalls open offers, never initiates care

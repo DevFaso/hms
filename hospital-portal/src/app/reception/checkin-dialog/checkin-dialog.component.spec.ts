@@ -130,6 +130,23 @@ describe('CheckinDialogComponent', () => {
     ).not.toBe('');
   });
 
+  it('shows the quoted CPN tariff and uses its share instead of the general fee', () => {
+    component.coverage.set({
+      ...component.coverage()!,
+      consultationLabel: 'CS-CPN',
+      consultationFee: 1500,
+      suggestedPayerShare: 1125,
+      suggestedCopay: 375,
+    });
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-testid="checkin-consultation-label"]')?.textContent).toContain(
+      'CS-CPN',
+    );
+    host.querySelector<HTMLButtonElement>('[data-testid="checkin-use-suggested-copay"]')!.click();
+    expect(component.copayAmount()).toBe(375);
+  });
+
   it('QA D3258 (r70): suggests the patient share of the consultation; the desk takes it in one press', () => {
     const host = fixture.nativeElement as HTMLElement;
     expect(host.querySelector('[data-testid="checkin-suggested-copay"]')).not.toBeNull();

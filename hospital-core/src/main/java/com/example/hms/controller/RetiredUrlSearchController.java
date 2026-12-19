@@ -53,6 +53,7 @@ public class RetiredUrlSearchController {
 
     /** A search or lookup that is now a POST at the same path, its identifiers in the body. */
     @GetMapping({
+        "/patients/blood-group-picker",
         "/patients/search",
         "/patients/lookup",
         "/patients/registration-match",

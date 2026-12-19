@@ -318,6 +318,14 @@ describe('MyMedicationsComponent — refill visibility', () => {
     ).not.toBeNull();
   });
 
+  it('marks an allergy stop without offering another refill', async () => {
+    await render(
+      med({ status: 'DISCONTINUED', refillable: false, stoppedAfterAllergyReview: true }),
+    );
+    expect(fixture.nativeElement.querySelector('[data-testid="med-refill-btn-rx-1"]')).toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('PRESCRIPTIONS.ALLERGY_STOPPED');
+  });
+
   it('suppresses a duplicate request while one is awaiting review', async () => {
     await render(med({ refillRequestStatus: 'REQUESTED', refillRequestOpen: true }));
     expect(fixture.nativeElement.querySelector('[data-testid="med-refill-btn-rx-1"]')).toBeNull();

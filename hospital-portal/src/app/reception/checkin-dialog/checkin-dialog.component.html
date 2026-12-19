@@ -170,6 +170,9 @@
           </p>
         }
         @if (coverage()?.suggestedCopay !== null && coverage()?.suggestedCopay !== undefined) {
+          @if (coverage()?.consultationLabel; as tariff) {
+            <p data-testid="checkin-consultation-label">{{ tariff }}</p>
+          }
           <p class="checkin-coverage__copay" data-testid="checkin-suggested-copay">
             <span>{{
               (hasCoverage() && coverage()?.suggestedPayerShare

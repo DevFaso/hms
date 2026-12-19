@@ -313,6 +313,51 @@
           </div>
         }
 
+        @if (o.operativeNote) {
+          <div class="view-section">
+            <h3>{{ 'PROCEDURES.OPERATIVE_NOTE' | translate }}</h3>
+            <p>{{ o.operativeNote }}</p>
+          </div>
+        }
+        @if (detailAction() === 'start' || detailAction() === 'finish') {
+          <div
+            class="view-section action-form"
+            data-submit-scope
+            appInlineSubForm
+            #stepForm="inlineSubForm"
+            inlineSubFormReturn="[data-proc-action='start'],[data-proc-action='finish']"
+            (dismissed)="cancelAction()"
+          >
+            @if (detailAction() === 'finish') {
+              <h3>{{ 'PROCEDURES.CONFIRM_FINISH' | translate }}</h3>
+              <label for="proc-note">{{ 'PROCEDURES.OPERATIVE_NOTE' | translate }} *</label>
+              <textarea id="proc-note" required rows="4" [(ngModel)]="operativeNote"></textarea>
+            } @else {
+              <h3>{{ 'PROCEDURES.CONFIRM_START' | translate }}</h3>
+              @if (o.preProcedureInstructions?.trim()) {
+                <p>{{ o.preProcedureInstructions }}</p>
+                <label for="proc-check">{{ 'PROCEDURES.CHECKLIST_DONE' | translate }} *</label>
+                <input type="checkbox" required id="proc-check" [(ngModel)]="checklistConfirmed" />
+              }
+            }
+            <div class="modal-actions">
+              <button type="button" class="btn-secondary" (click)="cancelAction()">
+                {{ 'COMMON.CANCEL' | translate }}
+              </button>
+              <button
+                type="button"
+                class="btn-primary"
+                [disabled]="actionBusy()"
+                [appSubmitGuard]="stepIncomplete()"
+                [submitGuardFields]="detailAction() === 'finish' ? ['proc-note'] : ['proc-check']"
+                (click)="confirmStep()"
+              >
+                {{ 'COMMON.CONFIRM' | translate }}
+              </button>
+            </div>
+            <app-inline-discard-ask [form]="stepForm" />
+          </div>
+        }
         @if (detailAction() === 'schedule') {
           <!-- QA D1155 sibling: Escape here closes only this step, and asks before dropping typed text. -->
           <div
@@ -453,7 +498,8 @@
               type="button"
               class="btn-secondary"
               [disabled]="actionBusy()"
-              (click)="setStatus('IN_PROGRESS')"
+              data-proc-action="start"
+              (click)="openAction('start')"
             >
               {{ 'PROCEDURES.START' | translate }}
             </button>
@@ -463,7 +509,8 @@
               type="button"
               class="btn-secondary"
               [disabled]="actionBusy()"
-              (click)="setStatus('COMPLETED')"
+              data-proc-action="finish"
+              (click)="openAction('finish')"
             >
               {{ 'PROCEDURES.COMPLETE' | translate }}
             </button>
