@@ -273,7 +273,8 @@ tr.expiring-soon td {
   flex-wrap: wrap;
   align-items: center;
   gap: 4px;
-  max-width: 13rem;
+  /* QA R108-04: wide enough for the reason's hint (« Motif du changement de prix ») to be read whole. */
+  max-width: 15rem;
   white-space: normal;
 }
 
@@ -282,6 +283,14 @@ tr.expiring-soon td {
   min-width: 0;
   width: 100%;
   padding: 4px 6px;
+}
+
+/* QA R108-04: on a phone the row is a card and the editor has the card's width to itself: its
+   reason box takes it, so its hint (« Motif du changement de prix ») is read whole. */
+@media (max-width: 599px) {
+  .price-editor {
+    max-width: min(100%, 20rem);
+  }
 }
 
 .price-text {

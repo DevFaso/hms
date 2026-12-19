@@ -20,8 +20,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * {@link OrganisationAccentSearchTest}, every case of it, on a real PostgreSQL built by the changelog, and the
- * index the typeahead's prefix match needs: V684 rebuilds V683's index on the folded name read in composed form, the same expression
- * {@code HospitalRepository.FOLDED_NAME} compares, so the planner can answer the prefix with it.
+ * folded-name index: V684 rebuilds V683's index on the folded name read in composed form, the same expression
+ * {@code HospitalRepository.FOLDED_NAME} compares. QA R108-02: the typeahead no longer matches a prefix (it finds
+ * any word of the name, or the code), so the index no longer serves it; the index and its migration stay.
  */
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @DisplayName("Hospitals and provider organisations found whatever their accents, on PostgreSQL")
@@ -53,7 +54,7 @@ class OrganisationAccentSearchPostgresIT extends OrganisationAccentSearchTest {
     @Autowired private JdbcTemplate jdbc;
 
     @Test
-    @DisplayName("V684: the typeahead's folded-name prefix match is answered by the folded-name index")
+    @DisplayName("V684: a folded-name prefix comparison can be answered by the folded-name index")
     void theFoldedNamePrefixIsAnIndexScan() {
         // Few rows: without this the planner rightly prefers reading the table. The question is whether the
         // index CAN answer the comparison, which it only can when its expression is the query's.
@@ -62,17 +63,15 @@ class OrganisationAccentSearchPostgresIT extends OrganisationAccentSearchTest {
             + PatientMatchKeys.NAME_FOLD_TO + "')";
         // The comparison as Hibernate writes it (the typed prefix bound, as the repository binds it).
         List<String> plan = jdbc.queryForList("EXPLAIN SELECT h.id FROM hospital.hospitals h WHERE " + folded
-            + " LIKE ? ESCAPE '\\'", String.class, PatientMatchKeys.textStartsWithPattern("Hôpital"));
+            + " LIKE ? ESCAPE '\\'", String.class, "hopital%");
 
         assertThat(String.join("\n", plan)).contains("idx_hospitals_folded_name");
     }
 
     @Test
-    @DisplayName("V684: the typeahead's own query reads the folded-name index")
-    void theTypeaheadQueryReadsTheFoldedNameIndex() {
-        // Review of #1675: the repository's query itself, as Hibernate writes it, not a copy of its expression.
-        // On a handful of rows the planner rightly walks the LOWER(name) index in the list's order; a register
-        // of some size (fictitious centres, analysed) is what a selective typed prefix is answered on.
+    @DisplayName("QA R108-02: over a register of some size, the typeahead finds a word of the name or the code")
+    void theTypeaheadFindsAWordOrACodeOverALargeRegister() {
+        // Fictitious centres, analysed, so the planner reads the register as it would a real one.
         jdbc.update("""
             INSERT INTO hospital.hospitals
             SELECT (jsonb_populate_record(NULL::hospital.hospitals, to_jsonb(h) || jsonb_build_object(
@@ -81,11 +80,12 @@ class OrganisationAccentSearchPostgresIT extends OrganisationAccentSearchTest {
             FROM hospital.hospitals h, generate_series(1, 5000) g
             WHERE h.code = 'CPF-03'""");
         jdbc.execute("ANALYZE hospital.hospitals");
-        String scans = "SELECT pg_stat_get_xact_numscans('hospital.idx_hospitals_folded_name'::regclass)";
-        Long before = jdbc.queryForObject(scans, Long.class);
-        assertThat(names(hospitals.searchHospitals("Hôpital", null, null, true, FIRST_PAGE).getContent()))
+        assertThat(names(hospitals.searchHospitals("régional", null, null, true, FIRST_PAGE).getContent()))
             .containsExactly("Hôpital Régional Fictif");
-        assertThat(jdbc.queryForObject(scans, Long.class)).as("scans of the folded-name index").isGreaterThan(before);
+        assertThat(names(hospitals.searchHospitals("fill-4999", null, null, true, FIRST_PAGE).getContent()))
+            .containsExactly("Centre de remplissage 4999");
+        assertThat(hospitals.searchHospitals("remplissage", null, null, true, FIRST_PAGE).getContent())
+            .as("capped at the picker's page").hasSize(FIRST_PAGE.getPageSize());
     }
 
     @Test

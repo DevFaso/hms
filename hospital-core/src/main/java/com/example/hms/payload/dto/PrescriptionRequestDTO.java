@@ -111,6 +111,9 @@ public class PrescriptionRequestDTO {
     private String route;
 
     @Size(max = 100)
+    // QA R108-03: with its unit (« 5 jours »), never a bare count. On create; an edit that changes it is held to
+    // the same rule in PrescriptionServiceImpl#updatePrescription, so a legacy order is not refused unchanged.
+    @com.example.hms.validation.TreatmentDurationUnit(groups = com.example.hms.validation.OnCreate.class)
     private String duration;
 
     @Size(max = 1024)

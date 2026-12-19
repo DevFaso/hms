@@ -17,6 +17,7 @@ import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { MedicationRoutePipe } from '../../shared/pipes/medication-route.pipe';
 import { printOnly } from '../../shared/print/print-only';
+import { TreatmentDurationPipe } from '../../shared/treatment-duration';
 
 /**
  * QA D2353 (r63): the prescription as a document the patient can show at an
@@ -29,6 +30,7 @@ import { printOnly } from '../../shared/print/print-only';
   selector: 'app-prescription-document',
   standalone: true,
   imports: [
+    TreatmentDurationPipe,
     PatientRegimenPipe,
     DecimalPipe,
     ServerTimePipe,

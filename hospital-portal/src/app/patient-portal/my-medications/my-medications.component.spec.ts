@@ -771,6 +771,17 @@ describe('MyMedicationsComponent — prescription document (QA D2353)', () => {
     expect(text('rx-instructions-rx-a')).toBe('Pendant les repas');
   });
 
+  // QA R108-03: « Durée du traitement : 3 » - the unit is shown, in the reader's language, and never guessed.
+  it('shows the duration with its unit, and says when the prescriber gave none', async () => {
+    await render([rx({ duration: '2 weeks' }), rx({ id: 'rx-b', duration: '3' })]);
+    fixture.componentInstance.toggleRx('rx-a');
+    fixture.detectChanges();
+    expect(text('rx-duration-rx-a')).toBe('2 semaines');
+    fixture.componentInstance.toggleRx('rx-b');
+    fixture.detectChanges();
+    expect(text('rx-duration-rx-b')).toBe('3 (unité non précisée)');
+  });
+
   it("opens the visit's prescription as one document, with prescriber, date, medicines and instructions", async () => {
     await render([
       rx(),

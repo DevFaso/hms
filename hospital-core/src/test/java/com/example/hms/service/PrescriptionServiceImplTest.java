@@ -789,6 +789,42 @@ class PrescriptionServiceImplTest {
         verify(prescriptionRepository).save(existing);
     }
 
+    /** QA R108-03: an edit that writes a bare count is refused on the field; one echoing a legacy « 3 » is not. */
+    @Test
+    void updatePrescriptionRefusesADurationChangedToABareCount() {
+        UUID prescriptionId = UUID.randomUUID();
+        Prescription existing = new Prescription();
+        existing.setId(prescriptionId);
+        existing.setDuration("5 days");
+        UserRoleHospitalAssignment staffAssignment = new UserRoleHospitalAssignment();
+        staffAssignment.setId(UUID.randomUUID());
+        staffAssignment.setHospital(encounter.getHospital());
+        staff.setAssignment(staffAssignment);
+        UUID currentUser = staff.getUser().getId();
+        when(prescriptionRepository.findByIdForUpdate(prescriptionId)).thenReturn(Optional.of(existing));
+        when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+        when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
+        when(encounterRepository.findById(encounterId)).thenReturn(Optional.of(encounter));
+        when(authService.getCurrentUserId()).thenReturn(currentUser);
+        when(roleValidator.canCreatePrescription(currentUser, hospitalId)).thenReturn(true);
+        when(prescriptionRepository.save(existing)).thenReturn(existing);
+        when(prescriptionMapper.toResponseDTO(existing))
+            .thenReturn(PrescriptionResponseDTO.builder().id(prescriptionId).build());
+
+        PrescriptionRequestDTO bare = buildRequest();
+        bare.setDuration("3");
+        assertThatThrownBy(() -> prescriptionService.updatePrescription(prescriptionId, bare, Locale.ENGLISH))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .hasFieldOrPropertyWithValue("field", "duration");
+        verify(prescriptionRepository, never()).save(existing);
+
+        existing.setDuration("3");
+        PrescriptionRequestDTO echoed = buildRequest();
+        echoed.setDuration("3");
+        prescriptionService.updatePrescription(prescriptionId, echoed, Locale.ENGLISH);
+        verify(prescriptionRepository).save(existing);
+    }
+
     /**
      * QA round 30 (user decision 2026-11-02): an as-needed order names its
      * minimum interval on every path that writes it - here the service, which

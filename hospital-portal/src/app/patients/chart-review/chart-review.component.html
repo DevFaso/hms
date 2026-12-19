@@ -405,7 +405,7 @@
                     </td>
                     <td>
                       {{ m.frequency || '—' }} · {{ (m.route | medicationRoute) || '—' }} ·
-                      {{ m.duration || '—' }}
+                      {{ (m.duration | treatmentDuration) || '—' }}
                     </td>
                     <td>
                       <span class="chart-review__pill" [ngClass]="statusClass(m.status)">

@@ -75,4 +75,22 @@ class OrderSetItemPrnRulesTest {
         assertThatThrownBy(() -> OrderSetItemPrnRules.requireValid(List.of(confirmed)))
             .hasFieldOrPropertyWithValue("field", "orderItems[0].asNeeded");
     }
+
+    /** QA R108-03: an item's duration is written with its unit; a set saved before still applies. */
+    @Test
+    void aDurationWithoutItsUnitIsRefusedWhenTheSetIsWritten() {
+        Map<String, Object> bare = Map.of("orderType", "MEDICATION", "medicationName", "Amoxicilline",
+            "frequency", "TID", "duration", "3");
+        Map<String, Object> number = Map.of("orderType", "MEDICATION", "medicationName", "Amoxicilline",
+            "frequency", "TID", "duration", 3);
+        Map<String, Object> withUnit = Map.of("orderType", "MEDICATION", "medicationName", "Amoxicilline",
+            "frequency", "TID", "duration", "3 jours");
+        assertThatThrownBy(() -> OrderSetItemPrnRules.requireValid(List.of(withUnit, bare)))
+            .isInstanceOf(FieldBusinessException.class)
+            .hasFieldOrPropertyWithValue("field", "orderItems[1].duration");
+        assertThatThrownBy(() -> OrderSetItemPrnRules.requireValid(List.of(number)))
+            .hasFieldOrPropertyWithValue("field", "orderItems[0].duration");
+        assertThatCode(() -> OrderSetItemPrnRules.requireValid(List.of(withUnit))).doesNotThrowAnyException();
+        assertThatCode(() -> OrderSetItemPrnRules.requireValidToApply(List.of(bare))).doesNotThrowAnyException();
+    }
 }

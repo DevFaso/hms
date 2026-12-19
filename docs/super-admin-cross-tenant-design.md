@@ -166,6 +166,18 @@ is wrong or data is just missing.
    equivalent index, rarely-queried admin search path). V90
    migration comment updated with the prefix semantics + history.
 
+   **Status (2026-12-17): REVERSED by QA R108-02.** The prefix UX
+   tested poorly: the bed board's « Filtrer par hôpital » found a
+   hospital only by the first word of its full name, never by another
+   word or by its code. `searchHospitals` now finds the typed text
+   anywhere in the folded name **or the code**
+   (`PatientMatchKeys.textContainsPattern`), as the portal's
+   `textMatches` does; `TypedSearchPrefixGuardTest` fails on any
+   prefix-only typed search. The folded-name B-tree (V684) no longer
+   serves the typeahead; the query stays capped at the picker's page of
+   20. A `pg_trgm` GIN index is the follow-up if a register of
+   thousands of tenants makes the scan show up.
+
 4. **Audit.** Every cross-tenant read goes through the existing audit
    layer (the one commit `2678681f` wired the recent-activity counters
    into). Super-admin views must be traceable.

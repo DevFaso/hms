@@ -97,6 +97,14 @@ import {
 import { AllergyHoldDialogComponent } from '../shared/allergy-acknowledgement/allergy-hold-dialog.component';
 import { AllergyReviewDialogComponent } from '../shared/allergy-acknowledgement/allergy-review-dialog.component';
 import { PatientSafetyHeaderComponent } from '../shared/patient-safety-header/patient-safety-header.component';
+import {
+  DurationUnit,
+  PRESCRIBED_DURATION_UNITS,
+  TreatmentDurationPipe,
+  composeTreatmentDuration,
+  isUnitlessDuration,
+  parseTreatmentDuration,
+} from '../shared/treatment-duration';
 /**
  * The prescriber's list tabs (gap G10).
  *
@@ -247,11 +255,14 @@ const RX_WORDING_FIELDS: ReadonlySet<string> = new Set([
 const RX_PRN_INTERVAL_IDS = ['rx-prnMinIntervalHours'];
 const RX_FREQUENCY_IDS = ['rx-frequency'];
 const RX_ROUTE_IDS = ['rx-route'];
+/** QA R108-03: the duration's count (or wording) and its unit. */
+const RX_DURATION_IDS = ['rx-duration', 'rx-duration-unit'];
 
 @Component({
   selector: 'app-prescriptions',
   standalone: true,
   imports: [
+    TreatmentDurationPipe,
     PharmacyEyebrowComponent,
     AllergyHoldDialogComponent,
     AllergyReviewDialogComponent,
@@ -704,6 +715,75 @@ export class PrescriptionsComponent implements OnInit {
   /** D109: administration routes the prescriber picks from (codes the MAR compares). */
   readonly routes: readonly string[] = ['PO', 'IV', 'IM', 'SC', 'SL', 'PR', 'TOP', 'INH', 'NEB'];
 
+  // ── QA R108-03: the treatment duration is written as a count and its unit ──
+
+  /** The units the form offers, then « autre (texte libre) » for wording such as « en continu ». */
+  protected readonly durationUnits = PRESCRIBED_DURATION_UNITS;
+  protected readonly durationUnitKeys: Readonly<Record<string, string>> = {
+    DAY: 'PRESCRIPTIONS.DURATION_UNITS.DAY',
+    WEEK: 'PRESCRIPTIONS.DURATION_UNITS.WEEK',
+    MONTH: 'PRESCRIPTIONS.DURATION_UNITS.MONTH',
+  };
+  protected durationCount: number | null = null;
+  protected durationUnit: DurationUnit | 'TEXT' = 'DAY';
+  protected durationText = '';
+  /** An edit sends the stored text back unless the prescriber changed the duration (a signed order compares it). */
+  private durationTouched = false;
+
+  /** The duration fields as the stored text opens them: « 5 jours » is 5 + days; anything else is wording. */
+  private openDuration(stored: string | null | undefined): void {
+    const parsed = parseTreatmentDuration(stored);
+    this.durationTouched = false;
+    if (
+      parsed?.kind === 'count' &&
+      (PRESCRIBED_DURATION_UNITS as readonly string[]).includes(parsed.unit)
+    ) {
+      this.durationCount = parsed.count;
+      this.durationUnit = parsed.unit;
+      this.durationText = '';
+      return;
+    }
+    this.durationCount = null;
+    this.durationUnit = parsed ? 'TEXT' : 'DAY';
+    this.durationText = parsed ? (stored ?? '').trim() : '';
+  }
+
+  onDurationChange(): void {
+    this.durationTouched = true;
+    this.formError.set('');
+  }
+
+  /** The text the order carries: a count and unit (« 3 days »), the prescriber's wording, or none. */
+  private writtenDuration(): string {
+    if (!this.durationTouched) return this.form.duration ?? '';
+    if (this.durationUnit === 'TEXT') return this.durationText.trim();
+    const count = Number(this.durationCount);
+    return this.durationCount === null || !Number.isInteger(count) || count < 1
+      ? ''
+      : composeTreatmentDuration(count, this.durationUnit);
+  }
+
+  /**
+   * Whether a number field holds text the browser cannot read as a number ("1e"): its value and model are then
+   * empty, the same as a field left blank, and only `validity.badInput` tells the two apart.
+   */
+  private unreadableNumber(id: string): boolean {
+    const field = this.host.nativeElement.querySelector<HTMLInputElement>(`#${id}`);
+    return !!field?.validity?.badInput;
+  }
+
+  /** A count typed without its unit (as wording), or a count that is not a whole number of at least one. */
+  private durationInvalid(): boolean {
+    if (!this.durationTouched || this.editingSigned()) return false;
+    if (this.durationUnit === 'TEXT') return isUnitlessDuration(this.durationText);
+    // "1e" reads as an empty count: refused, not sent as no duration (review of #1711).
+    if (this.durationCount === null || (this.durationCount as unknown) === '') {
+      return this.unreadableNumber('rx-duration');
+    }
+    const count = Number(this.durationCount);
+    return !Number.isInteger(count) || count < 1 || count > 9999;
+  }
+
   emptyForm(): PrescriptionRequest {
     return {
       patientId: '',
@@ -749,7 +829,9 @@ export class PrescriptionsComponent implements OnInit {
   private writtenRefills(): number | null {
     if (this.refillsControlled()) return 0;
     const raw = this.form.refillsAllowed;
-    if (raw == null || `${raw}`.trim() === '') return 0;
+    // "1e" reads as an empty field: refused, not sent as no refills (review of #1711).
+    if (raw == null || `${raw}`.trim() === '')
+      return this.unreadableNumber('rx-refillsAllowed') ? null : 0;
     const refills = Number(raw);
     return Number.isInteger(refills) && refills >= 0 && refills <= MAX_WRITTEN_REFILLS
       ? refills
@@ -1083,6 +1165,7 @@ export class PrescriptionsComponent implements OnInit {
     this.frequencyBeforeEdit = undefined;
     this.frequencyStored = '';
     this.form = this.emptyForm();
+    this.openDuration('');
     this.createdWithAdvisories.set(false);
     this.resetCatalogPick();
     // QA D123: a clinician prescribing opens the form with THEMSELVES as the
@@ -1136,6 +1219,7 @@ export class PrescriptionsComponent implements OnInit {
       smsSensitive: !!p.smsSensitive,
       medicationCatalogItemId: p.medicationCatalogItemId ?? null,
     };
+    this.openDuration(p.duration);
     // QA R101-02: the linked product's form, so the route warning and the
     // required choice hold on a reopened draft as on a fresh pick.
     this.productForm.set(p.medicationCatalogItemId ? (p.medicationForm ?? null) : null);
@@ -1413,9 +1497,18 @@ export class PrescriptionsComponent implements OnInit {
       return;
     }
     refuseFields(this.host.nativeElement, [], RX_REFILLS_IDS, '');
+    // QA R108-03: « 3 » alone says nothing of days or weeks; the server refuses it too.
+    if (this.durationInvalid()) {
+      const message = this.translate.instant('PRESCRIPTIONS.DURATION_UNIT_REQUIRED');
+      refuseFields(this.host.nativeElement, RX_DURATION_IDS, RX_DURATION_IDS, message);
+      this.formError.set(message);
+      return;
+    }
+    refuseFields(this.host.nativeElement, [], RX_DURATION_IDS, '');
     this.saving.set(true);
     const body: PrescriptionRequest = {
       ...this.form,
+      duration: this.writtenDuration(),
       refillsAllowed: this.editingSigned() || this.editingIssued() ? undefined : (refills ?? 0),
       asNeeded: !!this.form.asNeeded,
       prnMinIntervalHours: this.prnIntervalShown() ? this.form.prnMinIntervalHours : null,

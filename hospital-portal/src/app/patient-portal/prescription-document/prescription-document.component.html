@@ -89,7 +89,9 @@
               @if (item.duration) {
                 <div>
                   <dt>{{ 'PORTAL_RX_DOC.DURATION' | translate }}</dt>
-                  <dd [attr.data-testid]="'rx-doc-duration-' + item.id">{{ item.duration }}</dd>
+                  <dd [attr.data-testid]="'rx-doc-duration-' + item.id">
+                    {{ item.duration | treatmentDuration }}
+                  </dd>
                 </div>
               }
               @if (item.quantity !== null && item.quantity !== undefined) {

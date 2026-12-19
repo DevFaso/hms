@@ -237,7 +237,7 @@
                   }}</span>
                 }
               </td>
-              <td>{{ p.duration || '—' }}</td>
+              <td>{{ (p.duration | treatmentDuration) || '—' }}</td>
               <td>
                 {{ p.staffFullName || '—' }}
                 @if (isForeign(p)) {
@@ -544,7 +544,7 @@
             <div class="detail-field">
               <span class="field-label">{{ 'PRESCRIPTIONS.DURATION' | translate }}</span><span
                 class="field-value"
-                >{{ rx.duration || '—' }}</span
+                >{{ (rx.duration | treatmentDuration) || '—' }}</span
               >
             </div>
             <!-- Gap G13: what was ordered, and how many refills of it. -->
@@ -1497,13 +1497,47 @@
           <div class="form-row">
             <div class="field">
               <label for="rx-duration">{{ 'PRESCRIPTIONS.DURATION' | translate }}</label>
-              <input
-                id="rx-duration"
-                type="text"
-                [(ngModel)]="form.duration"
-                [readonly]="editingSigned()"
-                [placeholder]="'PRESCRIPTIONS.DURATION_PLACEHOLDER' | translate"
-              />
+              <!-- QA R108-03: a count and its unit (« 3 » alone was shown as « Durée du traitement : 3 »). -->
+              <div class="duration-input" data-testid="rx-duration-fields">
+                @if (durationUnit === 'TEXT') {
+                  <input
+                    id="rx-duration"
+                    type="text"
+                    [(ngModel)]="durationText"
+                    (ngModelChange)="onDurationChange()"
+                    [readonly]="editingSigned()"
+                    [placeholder]="'PRESCRIPTIONS.DURATION_PLACEHOLDER' | translate"
+                  />
+                } @else {
+                  <input
+                    id="rx-duration"
+                    type="number"
+                    min="1"
+                    max="9999"
+                    step="1"
+                    inputmode="numeric"
+                    [(ngModel)]="durationCount"
+                    (ngModelChange)="onDurationChange()"
+                    [readonly]="editingSigned()"
+                  />
+                }
+                <select
+                  id="rx-duration-unit"
+                  [attr.aria-label]="'PRESCRIPTIONS.DURATION_UNIT' | translate"
+                  [(ngModel)]="durationUnit"
+                  (ngModelChange)="onDurationChange()"
+                  [disabled]="editingSigned()"
+                >
+                  @for (unit of durationUnits; track unit) {
+                    <option [ngValue]="unit">
+                      {{ durationUnitKeys[unit] | translate }}
+                    </option>
+                  }
+                  <option ngValue="TEXT">
+                    {{ 'PRESCRIPTIONS.DURATION_UNITS.TEXT' | translate }}
+                  </option>
+                </select>
+              </div>
             </div>
             <div class="field">
               <label for="rx-status">{{ 'COMMON.STATUS' | translate }}</label>

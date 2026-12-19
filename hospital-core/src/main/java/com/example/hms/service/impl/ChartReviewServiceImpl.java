@@ -714,7 +714,9 @@ public class ChartReviewServiceImpl implements ChartReviewService {
             .title(joinNonBlank(" — ", m.getMedicationName(), m.getDosage()))
             // QA D1025: the route in the reader's language, never "INTRAVENOUS".
             .summary(joinNonBlank(", ", m.getFrequency(),
-                com.example.hms.service.emar.MedicationRoutes.label(m.getRoute()), m.getDuration()))
+                com.example.hms.service.emar.MedicationRoutes.label(m.getRoute()),
+                // QA R108-03: the duration with its unit, in the reader's language.
+                com.example.hms.service.support.TreatmentDurations.label(m.getDuration())))
             .status(m.getStatus())
             .build()));
 
