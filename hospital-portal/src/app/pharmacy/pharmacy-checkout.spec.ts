@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { typeKeys } from '../shared/forms/number-entry.testing';
 import { TranslateModule } from '@ngx-translate/core';
 import { Observable, of } from 'rxjs';
 import { PharmacyCheckoutComponent } from './pharmacy-checkout';
@@ -107,6 +108,46 @@ describe('PharmacyCheckoutComponent (QA D264)', () => {
     c.loadDispense(); // the same dispense loaded again keeps its key
     c.submit();
     expect(svc.createPayment.calls.mostRecent().args[0].clientRequestId).toBe(first);
+  });
+
+  it('QA R110-02: a priced fill shows its amount as text; nothing can be typed over the amount due', () => {
+    const c = create(3600, false);
+    fixture.detectChanges();
+    c.pickDispense('d-1');
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const amount = host.querySelector('#amount') as HTMLElement;
+    expect(amount.tagName).toBe('OUTPUT');
+    expect(amount.getAttribute('aria-labelledby')).toBe('amount-label');
+    expect(host.querySelector('#amount-label')?.textContent?.trim()).toBe(
+      'PHARMACY_CHECKOUT.AMOUNT_XOF',
+    );
+    expect(host.querySelector('input[type="number"]')).toBeNull();
+    expect(c.hasCharge()).toBeTrue();
+  });
+
+  it('QA R110-02: an unpriced fill\'s amount typed "1" then "e" stays refused; nothing is recorded', async () => {
+    const c = create(null, false);
+    fixture.detectChanges();
+    c.pickDispense('d-1');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const host = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(host);
+    try {
+      const amount = host.querySelector<HTMLInputElement>('#amount')!;
+      typeKeys(amount, ['1', 'e'], () => fixture.detectChanges());
+      expect(amount.validity.badInput).toBeTrue();
+      svc.createPayment.and.returnValue(of({ data: { id: 'pay-1' } }) as never);
+      c.submit();
+      fixture.detectChanges();
+      expect(svc.createPayment).not.toHaveBeenCalled();
+      expect(amount.validity.badInput).toBeTrue();
+      expect(c.amount).toBeNull();
+      expect(host.querySelector('#amount-invalid-msg')?.textContent).toBe('COMMON.NUMBER_INVALID');
+    } finally {
+      host.remove();
+    }
   });
 
   it('takes the amount from the dispense charge and fixes it', () => {
@@ -419,7 +460,9 @@ describe('PharmacyCheckoutComponent (QA D264)', () => {
       expect(view.isTopUp()).toBeTrue();
       expect(view.isPaid()).toBeFalse();
       expect(view.amount).toBe(225);
-      expect((el.querySelector('#amount') as HTMLInputElement).readOnly).toBeTrue();
+      // QA R110-02: the fixed amount is text, not a box that ignores what is typed into it.
+      expect(el.querySelector('#amount')?.tagName).toBe('OUTPUT');
+      expect(el.querySelector('input[type="number"]')).toBeNull();
       expect(el.querySelector('[data-testid="checkout-top-up"]')?.textContent).toContain(
         'R82_PHARMACY.CHECKOUT.TOP_UP_TITLE',
       );

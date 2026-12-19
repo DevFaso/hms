@@ -22,7 +22,7 @@ import {
   PatientTrackerEvent,
 } from '../services/patient-tracker-ws.service';
 import { expectEmptySubmitRefusal } from '../testing/form-refusal-behaviour';
-import { typeNotANumber, typeNumber } from './witness-picker/witness-picker.testing';
+import { typeKeys, typeNotANumber, typeNumber } from '../shared/forms/number-entry.testing';
 import { fieldControlFor } from '../shared/forms/server-field-errors';
 
 describe('NurseStationComponent — two-tier polling', () => {
@@ -1402,6 +1402,28 @@ describe('NurseStationComponent — two-tier polling', () => {
         'p1',
         jasmine.objectContaining({ temperatureCelsius: 37.5, heartRateBpm: 80 }),
       );
+    });
+
+    it('QA R110-01: "37" then "e" typed key by key stays in Température, and the set is not saved without it', () => {
+      document.body.appendChild(fixture.nativeElement);
+      component.recordVitals('p1', 'Awa');
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+      const temp = root.querySelector<HTMLInputElement>('#vf-temp')!;
+      const hr = root.querySelector<HTMLInputElement>('#vf-hr')!;
+      typeKeys(hr, ['8', '0'], () => fixture.detectChanges());
+      // Each key gets its change detection, as in the app: "37" is a reading, "37e" is not.
+      typeKeys(temp, ['3', '7', 'e'], () => fixture.detectChanges());
+      // The binding wrote the emptied model back and wiped the text; the shared check keeps it.
+      expect(temp.validity.badInput).toBeTrue();
+      expect(component.vitalsForm().temperatureCelsius).toBeUndefined();
+
+      root.querySelector<HTMLButtonElement>('[data-testid="vitals-save"]')!.click();
+      fixture.detectChanges();
+
+      expect(nurseServiceSpy.captureVitals).not.toHaveBeenCalled();
+      expect(temp.validity.badInput).toBeTrue();
+      expect(root.querySelector('#vf-temp-invalid-msg')?.textContent).toBe('COMMON.NUMBER_INVALID');
     });
 
     it('an unreadable temperature alone says it is not a number, not that the dialog is empty', () => {

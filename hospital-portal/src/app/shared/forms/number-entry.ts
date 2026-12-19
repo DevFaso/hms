@@ -20,6 +20,16 @@ export function holdsUnreadableNumber(el: Element | null): boolean {
   return el instanceof HTMLInputElement && el.type === 'number' && !!el.validity?.badInput;
 }
 
+/**
+ * Whether field `id` of `root` holds text the browser cannot read as a number. For a block reason or a save
+ * that reads the field's model: an empty model with this true is "not a number", never "left empty", and
+ * its own reason for the field ("required", "greater than zero") gives way to `COMMON.NUMBER_INVALID`
+ * (QA R110-04: one message for the field at a time).
+ */
+export function unreadableNumberIn(root: ParentNode | null | undefined, id: string): boolean {
+  return !!root && holdsUnreadableNumber(root.querySelector(`#${CSS.escape(id)}`));
+}
+
 /** The rendered, enabled number fields of `root` whose text is not a number. */
 export function invalidNumberInputs(root: ParentNode | null | undefined): HTMLInputElement[] {
   if (!root) return [];

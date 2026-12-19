@@ -1,0 +1,123 @@
+// QA R110-01 / R110-02 / R110-04 (class: a number field whose unreadable text —
+// `validity.badInput`, an empty value — is treated as empty or replaced by a
+// default). Every `<input type="number">` in every template (each `.html`, and
+// each inline `template:`) is bound to the shared check, NumberEntryDirective
+// (src/app/shared/forms/number-entry.directive.ts): its component imports it.
+// Rule and terms: lib/number-entry-directive-scan.mjs.
+//
+// Exceptions only through ALLOWED below, each with its reason; an entry that no
+// longer matches fails too (it is fixed: drop it).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { basename, dirname, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { templatesIn } from './inline-templates.mjs';
+import { DIRECTIVE, numberInputs, unboundNumberInputs } from './number-entry-directive-scan.mjs';
+
+const appDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'src', 'app');
+const rel = (file) => relative(appDir, file).split('\\').join('/');
+
+/**
+ * `file` (relative to src/app) → why its number fields are not bound to the
+ * shared check. Empty: every number field of the portal is bound.
+ */
+const ALLOWED = new Map([]);
+
+function componentSourceOf(file) {
+  if (file.endsWith('.ts')) return readFileSync(file, 'utf8');
+  const ts = file.replace(/\.html$/, '.ts');
+  return existsSync(ts) ? readFileSync(ts, 'utf8') : '';
+}
+
+function findings() {
+  const out = [];
+  for (const { file, text, lineOffset } of templatesIn(appDir)) {
+    const templateFile = file.endsWith('.html') ? basename(file) : null;
+    for (const f of unboundNumberInputs(
+      { html: text, lineOffset, templateFile },
+      componentSourceOf(file),
+    )) {
+      out.push({ file: rel(file), at: `${rel(file)}:${f.line} #${f.id || '?'} — ${f.reason}` });
+    }
+  }
+  return out;
+}
+
+test(`every number field of the portal is bound to the shared bad-input check (${DIRECTIVE})`, () => {
+  const all = findings();
+  assert.deepEqual(
+    all.filter((f) => !ALLOWED.has(f.file)).map((f) => f.at),
+    [],
+    `import ${DIRECTIVE} (shared/forms/number-entry.directive.ts) in the component, or add the file to ALLOWED with its reason`,
+  );
+  for (const [file, reason] of ALLOWED) {
+    assert.ok(reason && reason.trim().length > 10, `ALLOWED ${file}: give the reason`);
+  }
+  const stale = [...ALLOWED.keys()].filter((file) => !all.some((f) => f.file === file));
+  assert.deepEqual(stale, [], 'bound now: remove from ALLOWED');
+});
+
+test('the scan sees the number fields it guards (there are well over a hundred)', () => {
+  const count = templatesIn(appDir).reduce((n, t) => n + numberInputs(t.text).length, 0);
+  assert.ok(count > 150, `only ${count} number fields found: the scan lost its way`);
+});
+
+const HTML = `
+  <label for="vf-temp">Température</label>
+  <input
+    id="vf-temp"
+    type="number"
+    [value]="temp ?? ''"
+    (input)="setTemp($any($event.target).value)"
+  />
+  <input id="vf-note" type="text" />`;
+
+test('self-test: a template whose component does not import the directive is found, field by field', () => {
+  const ts = `
+    @Component({ selector: 'app-x', standalone: true, imports: [FormsModule], templateUrl: './x.html' })
+    export class X {}`;
+  assert.deepEqual(
+    unboundNumberInputs({ html: HTML, templateFile: 'x.html' }, ts).map((f) => [f.line, f.id]),
+    [[3, 'vf-temp']],
+  );
+});
+
+test('self-test: importing it (directly, or through a constant array) clears the template', () => {
+  const direct = `
+    @Component({ selector: 'app-x', imports: [FormsModule, NumberEntryDirective], templateUrl: './x.html' })
+    export class X {}`;
+  assert.deepEqual(unboundNumberInputs({ html: HTML, templateFile: 'x.html' }, direct), []);
+  const viaConstant = `
+    const SHARED = [NumberEntryDirective, TranslateModule];
+    @Component({ selector: 'app-x', imports: [...SHARED], templateUrl: './x.html' })
+    export class X {}`;
+  assert.deepEqual(unboundNumberInputs({ html: HTML, templateFile: 'x.html' }, viaConstant), []);
+});
+
+test('self-test: a comment or a string naming the directive is not an import; nor is another component of the file', () => {
+  const comment = `
+    // imports: [NumberEntryDirective]
+    @Component({ selector: 'app-x', imports: [FormsModule], templateUrl: './x.html' })
+    export class X {}
+    @Component({ selector: 'app-y', imports: [NumberEntryDirective], templateUrl: './y.html' })
+    export class Y {}`;
+  assert.equal(unboundNumberInputs({ html: HTML, templateFile: 'x.html' }, comment).length, 1);
+});
+
+test('self-test: an inline template is matched to its own decorator by line', () => {
+  const ts = [
+    '@Component({ selector: \'app-a\', imports: [NumberEntryDirective], template: `<input type="number" />` })',
+    'export class A {}',
+    '@Component({ selector: \'app-b\', imports: [], template: `<input id="b" type="number" />` })',
+    'export class B {}',
+  ].join('\n');
+  assert.deepEqual(unboundNumberInputs({ html: '<input type="number" />', lineOffset: 0 }, ts), []);
+  assert.deepEqual(
+    unboundNumberInputs({ html: '<input id="b" type="number" />', lineOffset: 2 }, ts).map(
+      (f) => f.line,
+    ),
+    [3],
+  );
+});

@@ -1,3 +1,8 @@
+import { NumberEntryDirective } from '../../../shared/forms/number-entry.directive';
+import {
+  holdsUnreadableNumber,
+  injectUnreadableNumberCheck,
+} from '../../../shared/forms/number-entry';
 import { DateTimePipe } from '../../../shared/pipes/date-time.pipe';
 import { refusalReason } from '../../../shared/refusal-reason';
 import {
@@ -48,6 +53,7 @@ const PHONE_FIELD_IDS = ['phone', 'ecPhone'];
   selector: 'app-pre-checkin-form',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     DateTimePipe,
     PhoneFieldDirective,
     SubmitGuardDirective,
@@ -70,6 +76,7 @@ export class PreCheckinFormComponent implements OnInit, OnChanges {
   private readonly portal = inject(PatientPortalService);
   private readonly translate = inject(TranslateService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly refuseUnreadableNumbers = injectUnreadableNumberCheck();
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly destroyRef = inject(DestroyRef);
   readonly currentContact = signal<PatientProfileDTO | null>(null);
@@ -179,8 +186,28 @@ export class PreCheckinFormComponent implements OnInit, OnChanges {
     ) {
       return;
     }
+    // QA R110 (R110-01 class): a numeric answer typed as text that is not a number ("1e") reads as an empty
+    // value; it was kept as 0 and sent two steps later. The questionnaires step is not left with one.
+    if (
+      this.step() === 'questionnaires' &&
+      s !== 'questionnaires' &&
+      this.refuseUnreadableNumbers()
+    ) {
+      return;
+    }
     this.step.set(s);
     this.errorMessage.set(null);
+  }
+
+  /**
+   * A numeric answer as typed: a number, or the unanswered '' the form starts with when the field is empty
+   * (it was kept as 0, the value of `+''`). Text that is not a number leaves the answer as it was: the field
+   * keeps the text and is refused.
+   */
+  onNumberAnswer(questionnaireId: string, questionId: string, field: HTMLInputElement): void {
+    if (holdsUnreadableNumber(field)) return;
+    const raw = field.value.trim();
+    this.onAnswerChange(questionnaireId, questionId, raw === '' ? '' : Number(raw));
   }
 
   get canSubmit(): boolean {

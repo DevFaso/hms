@@ -40,6 +40,7 @@ import { missingRequiredMessage } from '../../shared/required-fields';
 
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 import { injectUnreadableNumberCheck } from '../../shared/forms/number-entry';
+import { NumberEntryDirective } from '../../shared/forms/number-entry.directive';
 /** QA D1425: the vaccination form's fields checked before sending. */
 const IMMUNIZATION_CHECKED_IDS = ['im-display', 'im-date', 'im-dose', 'im-total', 'im-next-due'];
 
@@ -81,6 +82,7 @@ type FamilyFilter = 'all' | 'genetic' | 'screening-needed';
   selector: 'app-medical-history-tab',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     DateFieldDirective,
     DateTimePipe,
     DashPipe,

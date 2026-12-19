@@ -6,8 +6,8 @@
 // carries the submit guard in the field's form, dialog or scope, or refuses
 // unreadable numbers itself (shared/forms/number-entry.ts).
 //
-// Allowlist: the screens below are being changed by other open pull requests;
-// each entry is fixed in the follow-up once they merge, never left silently.
+// Allowlist: a screen being changed by another open pull request; each entry is
+// fixed in the follow-up once it merges, never left silently.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -21,12 +21,8 @@ import { uncheckedNumberFindings } from './number-entry-submit-scan.mjs';
 const appDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'src', 'app');
 const rel = (file) => relative(appDir, file).split('\\').join('/');
 
-/** `file handler` pairs owned by open pull requests (the PR-1714 review, F1). */
-const ALLOWED = new Set([
-  'pharmacy/billing-deferrals.html saveRefundThreshold',
-  'pharmacy/inventory-dashboard.html savePackSize',
-  'pharmacy/inventory-dashboard.html savePrice',
-]);
+/** `file handler` pairs owned by open pull requests. Empty: QA R110 fixed the three of the PR-1714 review. */
+const ALLOWED = new Set([]);
 
 function componentSource(file) {
   if (file.endsWith('.ts')) return readFileSync(file, 'utf8');

@@ -221,10 +221,12 @@ import { inHospitalZone } from '../shared/hospital-clock';
 import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
 import { alertChips, alertsToRead } from './alert-display';
 import { injectUnreadableNumberCheck } from '../shared/forms/number-entry';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 @Component({
   selector: 'app-postpartum-tab',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     DateTimeFieldComponent,
     DateTimePipe,
     ModalDialogDirective,

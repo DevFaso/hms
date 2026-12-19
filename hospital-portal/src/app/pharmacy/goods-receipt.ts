@@ -44,10 +44,12 @@ const GR_FIELD_IDS = ['grItem', 'grLot', 'grExpiry', 'grQty', 'grQtyIn', 'grWitn
 import { WitnessConfirmComponent } from './witness-confirm/witness-confirm.component';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { textMatches } from '../shared/person-search';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 @Component({
   selector: 'app-goods-receipt',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     DateFieldDirective,
     DateTimePipe,
     PharmacyEyebrowComponent,

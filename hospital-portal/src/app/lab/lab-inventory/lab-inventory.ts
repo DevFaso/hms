@@ -33,6 +33,7 @@ import { FormControlStyleDirective } from '../../shared/forms/form-control-style
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 import { refuseInvalidDates } from '../../shared/forms/date-submit-guard';
 import { injectUnreadableNumberCheck } from '../../shared/forms/number-entry';
+import { NumberEntryDirective } from '../../shared/forms/number-entry.directive';
 /**
  * QA D1193 (round 22): a field the server refuses is named with its label, not
  * shown as the bare constraint ("ne doit pas être vide").
@@ -54,6 +55,7 @@ const LOT_FIELD_LABELS: Readonly<Record<string, string>> = {
   selector: 'app-lab-inventory',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     DateFieldDirective,
     DateTimePipe,
     FormControlStyleDirective,

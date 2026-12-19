@@ -97,10 +97,12 @@ export const PHARMACY_CHECKOUT_METHODS: readonly {
 ];
 
 import { PhonePipe } from '../shared/pipes/phone.pipe';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 @Component({
   selector: 'app-pharmacy-checkout',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     MedicationLabelPipe,
     ServerTimePipe,
     CommonModule,

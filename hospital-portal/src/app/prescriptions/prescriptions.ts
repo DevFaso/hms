@@ -75,6 +75,7 @@ import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { isStepUpRefusal } from '../services/step-up';
 import { MfaService } from '../auth/mfa.service';
 import { refuseFields } from '../shared/forms/invalid-fields';
+import { unreadableNumberIn } from '../shared/forms/number-entry';
 
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { refusalReason } from '../shared/refusal-reason';
@@ -105,6 +106,7 @@ import {
   isUnitlessDuration,
   parseTreatmentDuration,
 } from '../shared/treatment-duration';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 /**
  * The prescriber's list tabs (gap G10).
  *
@@ -262,6 +264,7 @@ const RX_DURATION_IDS = ['rx-duration', 'rx-duration-unit'];
   selector: 'app-prescriptions',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     TreatmentDurationPipe,
     PharmacyEyebrowComponent,
     AllergyHoldDialogComponent,
@@ -765,11 +768,10 @@ export class PrescriptionsComponent implements OnInit {
 
   /**
    * Whether a number field holds text the browser cannot read as a number ("1e"): its value and model are then
-   * empty, the same as a field left blank, and only `validity.badInput` tells the two apart.
+   * empty, the same as a field left blank, and only `validity.badInput` tells the two apart (the shared check).
    */
   private unreadableNumber(id: string): boolean {
-    const field = this.host.nativeElement.querySelector<HTMLInputElement>(`#${id}`);
-    return !!field?.validity?.badInput;
+    return unreadableNumberIn(this.host.nativeElement, id);
   }
 
   /** A count typed without its unit (as wording), or a count that is not a whole number of at least one. */

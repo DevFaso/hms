@@ -89,6 +89,7 @@ import {
 } from '../shared/mobile-money-operator';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 type BillingTab = 'all' | 'draft' | 'cancelled' | 'outstanding' | 'paid' | 'overdue';
 
 /** QA D4223: an address as the server compares it (case and outer spaces ignored). */
@@ -132,6 +133,7 @@ export function lineQuantityMessageKey(qty: number | string | null | undefined):
   selector: 'app-billing',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     DateFieldDirective,
     KeyLabelPipe,
     SubmitGuardDirective,

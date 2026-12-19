@@ -48,6 +48,7 @@ import {
   containsCardNumber,
   isMobileMoney,
 } from '../../shared/mobile-money-operator';
+import { NumberEntryDirective } from '../../shared/forms/number-entry.directive';
 
 /** The fields the check-in may refuse (QA D1306, D1320). */
 const REFUSABLE_IDS = [
@@ -72,6 +73,7 @@ export function copayAmountMessageKey(amount: number | string | null | undefined
   selector: 'app-checkin-dialog',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     ClockTimePipe,
     DateTimePipe,
     ServerTimePipe,

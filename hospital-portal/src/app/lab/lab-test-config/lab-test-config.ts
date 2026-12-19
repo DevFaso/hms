@@ -45,6 +45,7 @@ import {
 } from '../../shared/sensitivity/sensitivity-category';
 import { SERVICE_RULE_ROLES } from '../../core/action-permissions';
 import { saveBlob } from '../../shared/download-file';
+import { NumberEntryDirective } from '../../shared/forms/number-entry.directive';
 
 /** Every reflex-rule field submitReflexRule() may refuse. */
 const REFLEX_FIELD_IDS = ['reflexTrigger', 'reflexTest', 'reflexValue'];
@@ -77,6 +78,7 @@ const DEF_CONTROL_IDS = [...new Set(Object.values(DEF_FIELD_IDS))];
   selector: 'app-lab-test-config',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     PluralPipe,
     HospitalOfPipe,
     LabSensitivityRecommendationsComponent,

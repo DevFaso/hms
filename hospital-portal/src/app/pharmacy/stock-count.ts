@@ -103,10 +103,12 @@ function newRequestId(): string {
  */
 import { CatalogFormPipe } from './catalog-label';
 import { textMatches } from '../shared/person-search';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 @Component({
   selector: 'app-stock-count',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     PharmacyEyebrowComponent,
     CatalogFormPipe,
     CommonModule,

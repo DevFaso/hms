@@ -1166,7 +1166,7 @@
     "evidence": [".form-row input, .form-row textarea, .form-row select"],
     "control": "input"
   },
-  "src/app/patient-portal/my-appointments/pre-checkin-form/pre-checkin-form.component.html::input::767d327492f9a81a1278::0": {
+  "src/app/patient-portal/my-appointments/pre-checkin-form/pre-checkin-form.component.html::input::4e426cb1a21ca84a31ab::0": {
     "reason": "Existing field-group input/select/textarea rules supply full-width padding, border, radius and focus styling within the pre-check-in card; another control skin would duplicate the field layout.",
     "evidence": [".form-row input, .form-row textarea, .form-row select"],
     "control": "input"
@@ -1581,7 +1581,7 @@
     "evidence": ["input:not([type=checkbox]):not([type=radio]),\nselect,\ntextarea"],
     "control": "dispenseId"
   },
-  "src/app/pharmacy/pharmacy-checkout.html::input::7a4971978f79008f6353::0": {
+  "src/app/pharmacy/pharmacy-checkout.html::input::6fb6709d66c2b4985c2c::0": {
     "reason": "Existing module-specific control styling supplies padding via .pharmacy-checkout .form-row input,\n.pharmacy-checkout .form-row textarea, input:not([type=checkbox]):not([type=radio]),\nselect,\ntextarea. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [
       ".pharmacy-checkout .form-row input,\n.pharmacy-checkout .form-row textarea",

@@ -160,10 +160,12 @@ import { inHospitalZone } from '../shared/hospital-clock';
 import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { textMatches } from '../shared/person-search';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 @Component({
   selector: 'app-stock-adjustment',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     DateFieldDirective,
     PharmacyEyebrowComponent,
     HospitalOfPipe,
