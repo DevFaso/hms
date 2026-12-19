@@ -109,6 +109,16 @@ const TS = `
     if (!refusals.length) return;
     this.api.save().subscribe();
   }
+  invertedVariable(): void {
+    const valid = !this.refuseUnreadableNumbers();
+    if (valid) return;
+    this.api.save().subscribe();
+  }
+  invertedCount(): void {
+    const none = withUnreadableNumbers(this.host.nativeElement, IDS, [], 'x').length === 0;
+    if (none) return;
+    this.api.save().subscribe();
+  }
   calledOnly(): void {
     this.refuseUnreadableNumbers();
     this.api.save().subscribe();
@@ -167,6 +177,8 @@ test('self-test: an unguarded dialog save is found; a guard or a handler check c
     'inverted',
     'invertedRefusals',
     'invertedLength',
+    'invertedVariable',
+    'invertedCount',
   ]) {
     assert.equal(
       uncheckedNumberFindings(dialog(`<button (click)="${handler}()">ok</button>`), TS).length,

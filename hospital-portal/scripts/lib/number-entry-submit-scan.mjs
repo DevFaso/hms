@@ -125,7 +125,12 @@ function blocksOnCheck(componentTs, body) {
   for (const m of body.matchAll(/\b(?:const|let)\s+([A-Za-z_$][\w$]*)\s*=\s*([^;]*)/g)) {
     const [, name, value] = m;
     const callee = /^\s*this\.([A-Za-z_$][\w$]*)\s*\(/.exec(value)?.[1];
-    if (!SELF_CHECK.test(value) && !(callee && returnsCheck(callee))) continue;
+    // The initializer must hold the refusal itself, not its negation: `const valid = !this.refuseUnreadableNumbers()`
+    // tested by `if (valid) return;` returns on a refusal-free form and sends the unreadable one (PR #1728 review).
+    const holdsRefusal = SELF_CHECK.test(value)
+      ? testsForRefusal(value, SELF_CHECK)
+      : Boolean(callee && returnsCheck(callee));
+    if (!holdsRefusal) continue;
     if (conditions.some((c) => testsForRefusal(c, new RegExp(`\\b${name}\\b`)))) return true;
   }
   return false;
