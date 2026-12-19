@@ -349,7 +349,10 @@
                           >
                           <span>{{ 'STAFF.REACTIVATE' | translate }}</span>
                         </a>
-                      } @else if (can(member, 'REGENERATE_CODE') && reactivationHref(member); as href) {
+                      } @else if (
+                        can(member, 'REGENERATE_CODE') && reactivationHref(member);
+                        as href
+                      ) {
                         <!-- QA r111 P3-04: the assignment's own activation-code tools (new code, reveal). -->
                         <a
                           class="action-link"
@@ -625,23 +628,33 @@
             {{ 'STAFF.DEACTIVATE_WARNING' | translate }}
           </p>
           <!-- QA r111 P3-01: the member's future work, and what the deactivation does to it. -->
-          <section class="deactivation-impact" data-test="staff-deactivation-impact" aria-live="polite">
+          <section
+            class="deactivation-impact"
+            data-test="staff-deactivation-impact"
+            aria-live="polite"
+          >
             @if (impactLoading()) {
               <p class="impact-note">{{ 'STAFF.IMPACT.LOADING' | translate }}</p>
             } @else if (impactFailed()) {
-              <p class="impact-note impact-error" role="alert">{{ 'STAFF.IMPACT.FAILED' | translate }}</p>
+              <p class="impact-note impact-error" role="alert">
+                {{ 'STAFF.IMPACT.FAILED' | translate }}
+              </p>
             } @else if (deactivationImpact(); as impact) {
               @if (impact.futureAppointments + impact.activeTemplates + impact.openSlots === 0) {
-                <p class="impact-note" data-test="impact-none">{{ 'STAFF.IMPACT.NONE' | translate }}</p>
+                <p class="impact-note" data-test="impact-none">
+                  {{ 'STAFF.IMPACT.NONE' | translate }}
+                </p>
               } @else {
                 <ul class="impact-counts">
                   <li data-test="impact-appointments">
-                    {{ 'STAFF.IMPACT.APPOINTMENTS' | translate }} <strong>{{ impact.futureAppointments }}</strong>
-                    — {{ 'STAFF.IMPACT.APPOINTMENTS_EFFECT' | translate }}
+                    {{ 'STAFF.IMPACT.APPOINTMENTS' | translate }}
+                    <strong>{{ impact.futureAppointments }}</strong> —
+                    {{ 'STAFF.IMPACT.APPOINTMENTS_EFFECT' | translate }}
                   </li>
                   <li data-test="impact-templates">
-                    {{ 'STAFF.IMPACT.TEMPLATES' | translate }} <strong>{{ impact.activeTemplates }}</strong>
-                    — {{ 'STAFF.IMPACT.TEMPLATES_EFFECT' | translate }}
+                    {{ 'STAFF.IMPACT.TEMPLATES' | translate }}
+                    <strong>{{ impact.activeTemplates }}</strong> —
+                    {{ 'STAFF.IMPACT.TEMPLATES_EFFECT' | translate }}
                   </li>
                   <li data-test="impact-slots">
                     {{ 'STAFF.IMPACT.SLOTS' | translate }} <strong>{{ impact.openSlots }}</strong>

@@ -14,14 +14,20 @@
       </button>
     </div>
   } @else if (!rows().length) {
-    <p class="panel-empty" data-test="reassign-empty">{{ 'RECEPTION.REASSIGN.EMPTY' | translate }}</p>
+    <p class="panel-empty" data-test="reassign-empty">
+      {{ 'RECEPTION.REASSIGN.EMPTY' | translate }}
+    </p>
   } @else {
     <p class="reassign-count" data-test="reassign-count">
       {{ 'RECEPTION.REASSIGN.COUNT' | translate }} <strong>{{ total() }}</strong>
     </p>
     <div class="table-wrap">
       <table class="reassign-table">
-        <caption class="visually-hidden">{{ 'RECEPTION.REASSIGN.TITLE' | translate }}</caption>
+        <caption class="visually-hidden">
+          {{
+            'RECEPTION.REASSIGN.TITLE' | translate
+          }}
+        </caption>
         <thead>
           <tr>
             <th scope="col">{{ 'RECEPTION.REASSIGN.WHEN' | translate }}</th>
@@ -29,7 +35,9 @@
             <th scope="col">{{ 'RECEPTION.REASSIGN.FORMER_PRACTITIONER' | translate }}</th>
             <th scope="col">{{ 'RECEPTION.REASSIGN.DEPARTMENT' | translate }}</th>
             <th scope="col">{{ 'RECEPTION.REASSIGN.STATUS' | translate }}</th>
-            <th scope="col"><span class="visually-hidden">{{ 'COMMON.ACTIONS' | translate }}</span></th>
+            <th scope="col">
+              <span class="visually-hidden">{{ 'COMMON.ACTIONS' | translate }}</span>
+            </th>
           </tr>
         </thead>
         <tbody>

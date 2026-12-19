@@ -496,7 +496,10 @@ export class StaffListComponent implements OnInit {
     this.staffService.eligibleUsers(hospitalId).subscribe({
       next: (list) => {
         const current = this.currentUserOption();
-        const merged = [...current, ...list.filter((u) => !current.some((c) => c.username === u.username))];
+        const merged = [
+          ...current,
+          ...list.filter((u) => !current.some((c) => c.username === u.username)),
+        ];
         this.users.set(merged);
       },
       error: () => this.users.set(this.currentUserOption()),
@@ -506,7 +509,13 @@ export class StaffListComponent implements OnInit {
   private currentUserOption(): StaffEligibleUser[] {
     const member = this.editing();
     if (!member?.username) return [];
-    return [{ id: member.userId ?? member.username, name: member.name ?? member.username, username: member.username }];
+    return [
+      {
+        id: member.userId ?? member.username,
+        name: member.name ?? member.username,
+        username: member.username,
+      },
+    ];
   }
 
   // ---------- Create ----------
