@@ -95,6 +95,20 @@ const TS = `
     if (this.refuseUnreadableNumbers()) return;
     this.api.save().subscribe();
   }
+  inverted(): void {
+    if (!this.refuseUnreadableNumbers()) return;
+    this.api.save().subscribe();
+  }
+  invertedRefusals(): void {
+    const refusals = withUnreadableNumbers(this.host.nativeElement, IDS, [], 'x');
+    if (refusals.length === 0) return;
+    this.api.save().subscribe();
+  }
+  invertedLength(): void {
+    const refusals = withUnreadableNumbers(this.host.nativeElement, IDS, [], 'x');
+    if (!refusals.length) return;
+    this.api.save().subscribe();
+  }
   calledOnly(): void {
     this.refuseUnreadableNumbers();
     this.api.save().subscribe();
@@ -146,7 +160,14 @@ test('self-test: an unguarded dialog save is found; a guard or a handler check c
     );
   }
   // Calling the check and sending regardless is no refusal (PR #1714 review).
-  for (const handler of ['ignores', 'calledOnly']) {
+  // A negated test returns when nothing is refused and sends the unreadable input (PR #1728 review).
+  for (const handler of [
+    'ignores',
+    'calledOnly',
+    'inverted',
+    'invertedRefusals',
+    'invertedLength',
+  ]) {
     assert.equal(
       uncheckedNumberFindings(dialog(`<button (click)="${handler}()">ok</button>`), TS).length,
       1,

@@ -87,16 +87,46 @@ function returningConditions(body) {
  * returns. Calling the check and sending regardless is no refusal (PR #1714
  * review: a fixture that ignored the result passed).
  */
+/**
+ * Whether `cond` tests `ref` (the check's call, or the refusals it built) for a
+ * refusal: `ref`, `ref.length`, `ref.length > 0`. A negated test returns when
+ * nothing is refused and goes on to send exactly the unreadable input
+ * (`if (!this.refuseUnreadableNumbers()) return;`, `if (!refusals.length)`,
+ * `refusals.length === 0`), so it is no refusal (PR #1728 review).
+ */
+function testsForRefusal(cond, ref) {
+  const re = new RegExp(ref.source, 'g');
+  for (const m of cond.matchAll(re)) {
+    const before = cond
+      .slice(0, m.index)
+      .replace(/(?:[\w$]+\s*\??\.\s*)*$/, '')
+      .trimEnd();
+    if (/(?:^|[^!])!$/.test(before) && !/!!$/.test(before)) continue;
+    let after = cond.slice(m.index + m[0].length);
+    if (m[0].endsWith('(')) {
+      const end = closing(cond, m.index + m[0].length - 1);
+      after = end < 0 ? '' : cond.slice(end);
+    }
+    if (
+      /^\s*(?:\.length)?\s*(?:===?\s*(?:0|false|null|undefined)\b|<\s*1\b|<=\s*0\b)/.test(after)
+    ) {
+      continue;
+    }
+    return true;
+  }
+  return false;
+}
+
 function blocksOnCheck(componentTs, body) {
   const conditions = returningConditions(body);
-  if (conditions.some((c) => SELF_CHECK.test(c))) return true;
+  if (conditions.some((c) => testsForRefusal(c, SELF_CHECK))) return true;
   const returnsCheck = (name) =>
     new RegExp(`\\breturn\\s+${SELF_CHECK.source}`).test(memberBody(componentTs, name));
   for (const m of body.matchAll(/\b(?:const|let)\s+([A-Za-z_$][\w$]*)\s*=\s*([^;]*)/g)) {
     const [, name, value] = m;
     const callee = /^\s*this\.([A-Za-z_$][\w$]*)\s*\(/.exec(value)?.[1];
     if (!SELF_CHECK.test(value) && !(callee && returnsCheck(callee))) continue;
-    if (conditions.some((c) => new RegExp(`\\b${name}\\b`).test(c))) return true;
+    if (conditions.some((c) => testsForRefusal(c, new RegExp(`\\b${name}\\b`)))) return true;
   }
   return false;
 }
