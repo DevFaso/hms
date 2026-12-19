@@ -17,6 +17,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import {
+  PendingNewbornRegistration,
   ReceptionService,
   ReceptionDashboardSummary,
   ReceptionQueueItem,
@@ -36,6 +37,8 @@ import {
 import { CloseUnseenDialogComponent } from '../close-unseen-dialog/close-unseen-dialog.component';
 import { WalkInDialogComponent } from '../walkin-dialog/walkin-dialog.component';
 import { WaitlistPanelComponent } from '../waitlist-panel/waitlist-panel.component';
+import { NewbornsPanelComponent } from '../newborns-panel/newborns-panel.component';
+import { ActivatedRoute } from '@angular/router';
 import { RecallsPanelComponent } from '../recalls-panel/recalls-panel.component';
 import { CheckinDialogComponent } from '../checkin-dialog/checkin-dialog.component';
 import { KeyLabelPipe } from '../../shared/pipes/key-label.pipe';
@@ -43,10 +46,11 @@ import { DashPipe } from '../../shared/pipes/dash.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
+import { RevealOnArrivalDirective } from '../../shared/a11y/reveal-on-arrival.directive';
 import { refuseInvalidDates } from '../../shared/forms/date-submit-guard';
 import { LocalDayService, followingToday } from '../../shared/local-day.service';
 import { textMatches } from '../../shared/person-search';
-type Tab = 'queue' | 'insurance' | 'payments' | 'flowboard' | 'waitlist' | 'recalls';
+type Tab = 'queue' | 'insurance' | 'payments' | 'flowboard' | 'waitlist' | 'recalls' | 'newborns';
 type StatusFilter =
   | 'ALL'
   | 'SCHEDULED'
@@ -76,8 +80,10 @@ type StatusFilter =
     WalkInDialogComponent,
     WaitlistPanelComponent,
     RecallsPanelComponent,
+    NewbornsPanelComponent,
     CheckinDialogComponent,
     CloseUnseenDialogComponent,
+    RevealOnArrivalDirective,
   ],
   templateUrl: './reception-cockpit.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -102,6 +108,10 @@ export class ReceptionCockpitComponent implements OnInit {
   readonly insuranceLoading = signal(false);
   readonly paymentsLoading = signal(false);
   readonly flowLoading = signal(false);
+  readonly newbornsLoading = signal(false);
+  readonly newbornsFailed = signal(false);
+  /** The births here whose babies have no patient record yet, whatever the day shown. */
+  readonly newborns = signal<PendingNewbornRegistration[]>([]);
   readonly summaryFailed = signal(false);
   readonly queueFailed = signal(false);
   readonly insuranceFailed = signal(false);
@@ -136,7 +146,14 @@ export class ReceptionCockpitComponent implements OnInit {
   /** The day the desk opens on: read from the clock now (r101 review), then the reader's. */
   // Follow-up to #1674 (day change): the day shown follows the calendar past midnight until the reader picks one.
   selectedDate = followingToday(() => this.loadAll());
-  activeTab = signal<Tab>('queue');
+  /** « ?tab=newborns » (the in-basket task's link) opens the newborns to register. */
+  activeTab = signal<Tab>(
+    inject(ActivatedRoute, { optional: true })?.snapshot.queryParamMap.get('tab') === 'newborns'
+      ? 'newborns'
+      : 'queue',
+  );
+  /** QA R109-05: the tab the link named, until it is scrolled into view and focused. */
+  readonly arrivalTab = signal<Tab | null>(this.activeTab() === 'newborns' ? 'newborns' : null);
   statusFilter = signal<StatusFilter>('ALL');
   snapPatientId = signal<string | null>(null);
   showWalkIn = signal(false);
@@ -203,6 +220,7 @@ export class ReceptionCockpitComponent implements OnInit {
     this.insuranceIssues.set([]);
     this.paymentsPending.set([]);
     this.flowBoard.set(null);
+    this.newborns.set([]);
     this.loadPart(
       this.receptionService.getDashboardSummary(date),
       this.summaryLoading,
@@ -238,6 +256,13 @@ export class ReceptionCockpitComponent implements OnInit {
       this.flowLoading,
       this.flowFailed,
       (value) => this.flowBoard.set(value),
+      request,
+    );
+    this.loadPart(
+      this.receptionService.getPendingNewborns(),
+      this.newbornsLoading,
+      this.newbornsFailed,
+      (value) => this.newborns.set(value ?? []),
       request,
     );
   }

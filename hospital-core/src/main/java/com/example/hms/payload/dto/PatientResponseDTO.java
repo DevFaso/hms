@@ -141,6 +141,19 @@ public class PatientResponseDTO {
     private boolean deathDisputed;
     /** The one rule ({@code DeceasedPatientGuard.careBlocked}), for the screens. */
     private boolean careBlockedByDeath;
+    /**
+     * Whether the caller may change the record's identity, contact details and other fields outside the shared
+     * clinical data (ForeignPatientWrite). False when the record reaches the caller from another organisation
+     * (ForeignOrganisationDemographics), whose such changes the server refuses.
+     */
+    @Builder.Default
+    private boolean demographicsEditable = true;
+    /**
+     * QA R109-03: the emergency contact and the street address were left out of this answer because the record
+     * reaches the caller from another organisation (ForeignOrganisationDemographics), not because none is recorded.
+     * The screens say « visible only to the patient's home facility » instead of « none recorded ».
+     */
+    private boolean contactsWithheld;
     /** E8 #54 — every read of this chart needs a live break-the-glass session. */
     private boolean chartRestricted;
     private String chartRestrictionReason;

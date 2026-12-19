@@ -374,6 +374,18 @@ describe('SchedulingComponent', () => {
     expect(component).toBeTruthy();
   });
 
+  it('the week, which scrolls sideways below 900 px, is a named region a keyboard can reach', () => {
+    fixture.detectChanges();
+    const grid = fixture.nativeElement.querySelector('.week-grid') as HTMLElement;
+    expect(grid.getAttribute('tabindex')).toBe('0');
+    expect(grid.getAttribute('role')).toBe('region');
+    expect(grid.getAttribute('aria-label')).toBe(
+      component.isSchedulingAdmin
+        ? 'SCHEDULING.WEEKLY_SCHEDULE'
+        : 'SCHEDULING.WEEKLY_STAFF_AVAILABILITY',
+    );
+  });
+
   it('loads shifts and leaves on init for scheduling admins', () => {
     fixture.detectChanges();
     expect(schedulingSpy.listShifts).toHaveBeenCalled();

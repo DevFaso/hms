@@ -38,12 +38,12 @@ describe('Patient record tabs: the create action for each role that may create (
       'getById',
       'addressHistory',
       'downloadRecordPdf',
-      'getPortalActivationSmsStatus',
+      'getPortalActivationState',
     ]);
     patientSpy.getById.and.returnValue(
       of({ id: 'p1', firstName: 'A', lastName: 'B', dateOfBirth: '1990-01-01', gender: 'MALE' }),
     );
-    patientSpy.getPortalActivationSmsStatus.and.returnValue(of(null));
+    patientSpy.getPortalActivationState.and.returnValue(of({ invitation: 'NONE' }));
     const vitalSpy = jasmine.createSpyObj('VitalSignService', ['getRecent', 'getGrowthChart']);
     vitalSpy.getRecent.and.returnValue(of({ items: [], withheld: false }));
     const encounterSpy = jasmine.createSpyObj('EncounterService', ['list', 'listForPatient']);

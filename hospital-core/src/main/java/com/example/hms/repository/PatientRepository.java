@@ -60,6 +60,13 @@ public interface PatientRepository extends JpaRepository<Patient, UUID>, Patient
         """)
     List<Patient> findNationalIdPatientInScope(@Param("id") UUID id);
 
+    /**
+     * Every record holding a national ID by its keyed hash, unscoped: for the registration form's duplicate check,
+     * which proposes another organisation's record only on its full identity (PatientServiceImpl).
+     */
+    @Query("SELECT p FROM Patient p WHERE p.nationalUniqueIdHash = :hash")
+    List<Patient> findAllByNationalUniqueIdHash(@Param("hash") String hash);
+
     @Query("SELECT CASE WHEN COUNT(p) > 0 THEN true ELSE false END FROM Patient p "
         + "WHERE p.nationalUniqueIdHash = :hash AND (:exclude IS NULL OR p.id <> :exclude)")
     boolean existsOtherNationalUniqueIdHash(@Param("hash") String hash, @Param("exclude") UUID exclude);
@@ -222,11 +229,19 @@ public interface PatientRepository extends JpaRepository<Patient, UUID>, Patient
 
     /**
      * {@code :phonePattern} (built by {@link PatientMatchKeys#phoneContainsPattern})
-     * against the digits of either number, however it was stored.
+     * against the digits of either number, however it was stored. A record of another organisation than the
+     * caller's is never found by its numbers or its address ({@link PatientContactMatch}).
      */
     String PHONE_MATCH = "(:phonePattern IS NULL"
-        + " OR " + PRIMARY_PHONE_DIGITS + " LIKE :phonePattern"
-        + " OR " + SECONDARY_PHONE_DIGITS + " LIKE :phonePattern)";
+        + " OR (" + PatientContactMatch.OF_OWN_ORGANISATION
+        + " AND (" + PRIMARY_PHONE_DIGITS + " LIKE :phonePattern"
+        + " OR " + SECONDARY_PHONE_DIGITS + " LIKE :phonePattern)))";
+
+    /**
+     * {@code :emailPattern} (the lower-cased address inside {@code %…%}) against the e-mail address.
+     */
+    String EMAIL_MATCH = "(:emailPattern IS NULL"
+        + " OR (" + PatientContactMatch.OF_OWN_ORGANISATION + " AND LOWER(p.email) LIKE :emailPattern))";
 
     /**
      * Extended search for patients by MRN, name, DOB, phone, email, hospital, and active status.
@@ -240,7 +255,7 @@ public interface PatientRepository extends JpaRepository<Patient, UUID>, Patient
           )
           AND (:dob IS NULL OR CAST(p.dateOfBirth AS string) = :dob)
           AND """ + PHONE_MATCH + """
-          AND (:emailPattern IS NULL OR LOWER(p.email) LIKE :emailPattern)
+          AND """ + EMAIL_MATCH + """
           AND (:active IS NULL OR p.active = :active)
         """ + NAME_RANK_ORDER,
         countQuery = """
@@ -251,7 +266,7 @@ public interface PatientRepository extends JpaRepository<Patient, UUID>, Patient
           )
           AND (:dob IS NULL OR CAST(p.dateOfBirth AS string) = :dob)
           AND """ + PHONE_MATCH + """
-          AND (:emailPattern IS NULL OR LOWER(p.email) LIKE :emailPattern)
+          AND """ + EMAIL_MATCH + """
           AND (:active IS NULL OR p.active = :active)
         """
     )
@@ -888,7 +903,8 @@ public interface PatientRepository extends JpaRepository<Patient, UUID>, Patient
     @Query("""
         SELECT p FROM Patient p
         WHERE LOWER(p.user.username) = LOWER(CAST(:identifier AS string))
-        OR LOWER(p.email) = LOWER(CAST(:identifier AS string))
+        OR (""" + PatientContactMatch.OF_OWN_ORGANISATION + """
+            AND LOWER(p.email) = LOWER(CAST(:identifier AS string)))
     """)
     Optional<Patient> plainFindByUsernameOrEmail(@Param("identifier") String identifier);
 
@@ -903,7 +919,7 @@ public interface PatientRepository extends JpaRepository<Patient, UUID>, Patient
     }
 
     @Query("SELECT p FROM Patient p WHERE LOWER(p.user.username) = LOWER(CAST(:identifier AS string))"
-        + " OR p.emailBidx IN :entries")
+        + " OR (" + PatientContactMatch.OF_OWN_ORGANISATION + " AND p.emailBidx IN :entries)")
     Optional<Patient> indexedFindByUsernameOrEmail(@Param("identifier") String identifier,
                                                    @Param("entries") Collection<String> entries);
 

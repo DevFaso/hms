@@ -283,6 +283,12 @@ export class UserListComponent implements OnInit, OnDestroy {
   impersonateTarget = signal<UserSummary | null>(null);
   impersonateReason = '';
   impersonateMfaCode = '';
+  /**
+   * The target's roles a support session may act through (as at their
+   * sign-in); `null` while they load. The session acts through ONE of them.
+   */
+  impersonateRoles = signal<string[] | null>(null);
+  impersonateRole = '';
   impersonating = signal(false);
   impersonateError = signal<string | null>(null);
 
@@ -986,6 +992,22 @@ export class UserListComponent implements OnInit, OnDestroy {
     this.impersonateReason = '';
     this.impersonateMfaCode = '';
     this.impersonateError.set(null);
+    this.impersonateRoles.set(null);
+    this.impersonateRole = '';
+    // As at sign-in: a target with several roles is acted as through ONE of
+    // them, which the super admin chooses; a single role needs no choice.
+    this.impersonation.selectableRoles(user.id).subscribe({
+      next: (roles) => {
+        if (this.impersonateTarget()?.id !== user.id) return;
+        this.impersonateRoles.set(roles);
+        this.impersonateRole = roles.length === 1 ? roles[0] : '';
+      },
+      error: () => {
+        if (this.impersonateTarget()?.id !== user.id) return;
+        this.impersonateRoles.set([]);
+        this.impersonateError.set(this.translate.instant('IMPERSONATION.ROLES_FAILED'));
+      },
+    });
   }
 
   closeImpersonate(): void {
@@ -993,6 +1015,8 @@ export class UserListComponent implements OnInit, OnDestroy {
     this.impersonateReason = '';
     this.impersonateMfaCode = '';
     this.impersonateError.set(null);
+    this.impersonateRoles.set(null);
+    this.impersonateRole = '';
   }
 
   submitImpersonate(): void {
@@ -1009,10 +1033,28 @@ export class UserListComponent implements OnInit, OnDestroy {
       );
       return;
     }
+    const roles = this.impersonateRoles();
+    if (roles === null) {
+      // The target's roles are not known yet: the session cannot be told which one to act as.
+      this.impersonateError.set(this.translate.instant('IMPERSONATION.ROLES_LOADING'));
+      return;
+    }
+    if (roles.length > 1 && !roles.includes(this.impersonateRole)) {
+      refuseFields(
+        this.host.nativeElement,
+        ['impersonate-role'],
+        ['impersonate-role'],
+        this.translate.instant('IMPERSONATION.ROLE_REQUIRED'),
+      );
+      return;
+    }
     this.impersonating.set(true);
     this.impersonateError.set(null);
     this.impersonation
-      .start({ targetUserId: target.id, reason }, this.impersonateMfaCode.trim() || undefined)
+      .start(
+        { targetUserId: target.id, reason, role: this.impersonateRole || undefined },
+        this.impersonateMfaCode.trim() || undefined,
+      )
       .subscribe({
         next: () => {
           this.impersonating.set(false);

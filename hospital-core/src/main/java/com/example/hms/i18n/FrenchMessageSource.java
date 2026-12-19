@@ -90,7 +90,8 @@ public class FrenchMessageSource extends ReloadableResourceBundleMessageSource {
                 "sms.pharmacy.readyCancelled", "sms.activation.staff" -> 1;
             case "sms.activation.registrar", "sms.appointment.reminder", "sms.appointment.confirmation",
                 "sms.waitlist.offer", "email.patient.appointmentReminder.body" -> 2;
-            case "breakGlass.patient.optOutOverridden", "sms.recall.due", "sms.activation.patient",
+            case "breakGlass.patient.optOutOverridden", "registration.patient.linkedByOtherOrganisation",
+                "sms.recall.due", "sms.activation.patient",
                 "sms.pharmacy.outOfStock.partner", "email.patient.resultAvailable.body",
                 "labor.transfer.notice.in", "labor.transfer.notice.leftWithoutHandover" -> 0;
             default -> -1;

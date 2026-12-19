@@ -38,6 +38,7 @@ describe('ReceptionCockpitComponent', () => {
     getInsuranceIssues: () => of([]),
     getPaymentsPending: () => of([]),
     getFlowBoard: () => of({ columns: [] }),
+    getPendingNewborns: () => of([]),
     updateEncounterStatus: () => of({}),
   };
 

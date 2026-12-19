@@ -122,6 +122,30 @@ describe('PatientFormComponent', () => {
     }, 700);
   });
 
+  it('sends the national ID with the identity, so a record of another organisation can be proposed', (done) => {
+    patientSpy.registrationMatch.and.returnValue(of([]));
+    component.ngOnInit();
+    Object.assign(component.form, {
+      firstName: 'Awa',
+      lastName: 'Ouedraogo',
+      dateOfBirth: '1992-05-04',
+      phoneNumberPrimary: '+22670707070',
+    });
+    component.onNationalUniqueIdUpdated({ nationalUniqueId: 'B1234567' });
+    setTimeout(() => {
+      expect(patientSpy.registrationMatch).toHaveBeenCalledWith({
+        email: undefined,
+        phone: '+22670707070',
+        hospitalId: 'h1',
+        firstName: 'Awa',
+        lastName: 'Ouedraogo',
+        dateOfBirth: '1992-05-04',
+        nationalUniqueId: 'B1234567',
+      });
+      done();
+    }, 700);
+  });
+
   it('does not query registration-match for a too-short phone and no email', (done) => {
     component.ngOnInit();
     component.registrationMatches = [mockMatch()];
@@ -156,15 +180,112 @@ describe('PatientFormComponent', () => {
 
   it('links the matched patient to this hospital and navigates to their record', () => {
     component.form.hospitalId = 'h1';
+    component.linkPresenceAttested = true;
     component.linkExistingPatient(mockMatch());
     expect(registrationSpy.create).toHaveBeenCalledWith({ patientId: 'p1', hospitalId: 'h1' });
     expect(toastSpy.success).toHaveBeenCalled();
     expect(routerSpy.navigate).toHaveBeenCalledWith(['/patients', 'p1']);
   });
 
+  it('refuses a link until the desk states the patient is present', () => {
+    component.form.hospitalId = 'h1';
+    component.linkExistingPatient(mockMatch());
+    expect(registrationSpy.create).not.toHaveBeenCalled();
+    expect(component.linkError).toBe('PATIENTS.LINK_ATTESTATION_REQUIRED');
+  });
+
+  it('sends the typed identity and the presence statement with a link', () => {
+    Object.assign(component.form, {
+      hospitalId: 'h1',
+      firstName: ' Jane ',
+      lastName: 'Doe',
+      dateOfBirth: '1990-01-01',
+      phoneNumberPrimary: '+22670707070',
+    });
+    component.onNationalUniqueIdUpdated({ nationalUniqueId: 'B1234567' });
+    component.linkPresenceAttested = true;
+    component.linkExistingPatient(mockMatch());
+    expect(registrationSpy.create).toHaveBeenCalledWith({
+      patientId: 'p1',
+      hospitalId: 'h1',
+      firstName: 'Jane',
+      lastName: 'Doe',
+      dateOfBirth: '1990-01-01',
+      phone: '+22670707070',
+      nationalUniqueId: 'B1234567',
+      patientPresentAttested: true,
+    });
+  });
+
+  it("sends the guardian's phone with a link when the patient has none, as the match used it", () => {
+    Object.assign(component.form, {
+      hospitalId: 'h1',
+      firstName: 'Ina',
+      lastName: 'Doe',
+      dateOfBirth: '2020-05-06',
+      phoneNumberPrimary: '',
+      emergencyContactPhone: '+22670717171',
+    });
+    component.linkPresenceAttested = true;
+    component.linkExistingPatient(mockMatch());
+    expect(registrationSpy.create).toHaveBeenCalledWith({
+      patientId: 'p1',
+      hospitalId: 'h1',
+      firstName: 'Ina',
+      lastName: 'Doe',
+      dateOfBirth: '2020-05-06',
+      phone: '+22670717171',
+      patientPresentAttested: true,
+    });
+  });
+
+  it('asks the presence statement again when the identity, the national ID or the matches change', (done) => {
+    component.ngOnInit();
+    component.linkPresenceAttested = true;
+    component.form.lastName = 'Other';
+    component.onNameOrDobChange();
+    expect(component.linkPresenceAttested).toBeFalse();
+
+    component.linkPresenceAttested = true;
+    component.onNationalUniqueIdUpdated({ nationalUniqueId: 'B1234567' });
+    expect(component.linkPresenceAttested).toBeFalse();
+
+    patientSpy.registrationMatch.and.returnValue(of([mockMatch({ patientId: 'p2' })]));
+    component.form.phoneNumberPrimary = '+22670707071';
+    component.onIdentifierChange();
+    component.linkPresenceAttested = true;
+    setTimeout(() => {
+      expect(component.registrationMatches[0]?.patientId).toBe('p2');
+      expect(component.linkPresenceAttested).toBeFalse();
+      done();
+    }, 700);
+  });
+
+  it('asks the presence statement again after a refused link', () => {
+    registrationSpy.create.and.returnValue(throwError(() => ({ status: 404 })));
+    component.form.hospitalId = 'h1';
+    component.linkPresenceAttested = true;
+    component.linkExistingPatient(mockMatch());
+    expect(component.linkPresenceAttested).toBeFalse();
+  });
+
+  it('sends no partial identity when there is no phone or national ID to match on', () => {
+    Object.assign(component.form, {
+      hospitalId: 'h1',
+      firstName: 'Jane',
+      lastName: 'Doe',
+      dateOfBirth: '1990-01-01',
+      phoneNumberPrimary: '',
+    });
+    component.linkPresenceAttested = true;
+    component.linkExistingPatient(mockMatch());
+    expect(registrationSpy.create).toHaveBeenCalledWith({ patientId: 'p1', hospitalId: 'h1' });
+  });
+
   it('surfaces a conflict toast when the link registration returns 409', () => {
     registrationSpy.create.and.returnValue(throwError(() => ({ status: 409 })));
     component.form.hospitalId = 'h1';
+    component.linkPresenceAttested = true;
     component.linkExistingPatient(mockMatch());
     expect(toastSpy.error).toHaveBeenCalled();
     expect(component.linking).toBeFalse();
@@ -176,6 +297,7 @@ describe('PatientFormComponent', () => {
       throwError(() => ({ status: 404, error: { message: 'Patient introuvable' } })),
     );
     component.form.hospitalId = 'h1';
+    component.linkPresenceAttested = true;
     component.linkExistingPatient(mockMatch());
     expect(component.linkError).toBe('Patient introuvable');
     expect(toastSpy.error).toHaveBeenCalledWith('Patient introuvable');

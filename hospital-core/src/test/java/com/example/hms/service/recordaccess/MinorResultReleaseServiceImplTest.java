@@ -70,6 +70,8 @@ class MinorResultReleaseServiceImplTest {
     @Mock private HospitalRepository hospitalRepository;
     @Mock private ProxyRecordFilter proxyRecordFilter;
     @Mock private AuditEventLogService auditEventLogService;
+    /** Whose record it is: the acting hospital's own organisation's, unless a test says otherwise. */
+    @Mock private com.example.hms.service.support.PatientOrganisationBoundary organisationBoundary;
 
     @InjectMocks private MinorResultReleaseServiceImpl service;
 
@@ -91,6 +93,7 @@ class MinorResultReleaseServiceImplTest {
     @BeforeEach
     void setUp() {
         HospitalContextHolder.setContext(HospitalContext.builder().activeHospitalId(hospitalId).build());
+        service.setOrganisationBoundary(organisationBoundary);
         hospital.setId(hospitalId);
         minor = patient(15);
         mother = grant(minor, ProxyRelationship.PARENT, "Awa", "Sawadogo");
@@ -466,5 +469,41 @@ class MinorResultReleaseServiceImplTest {
         assertThat(mother.getRelationshipVerifiedByUserId()).isEqualTo(doctorId);
         verify(patientProxyRepository).save(mother);
         verify(auditEventLogService).logEvent(any());
+    }
+
+    @Test
+    @DisplayName("a hospital of another organisation does not confirm a parent or guardian: alone or with a release, "
+        + "refused and nothing written; a parent the home organisation verified still receives its result")
+    void anotherOrganisationConfirmsNoGuardian() {
+        when(organisationBoundary.foreignAmong(java.util.Set.of(minorId), hospitalId))
+            .thenReturn(java.util.Set.of(minorId));
+
+        assertThatThrownBy(() -> service.verifyGuardian(minorId, motherId, doctorId))
+            .isInstanceOf(BusinessException.class).extracting("messageKey").isEqualTo("proxyRelease.verifyAtHome");
+        assertThatThrownBy(() -> service.release(minorId, orderId, motherId, REASON, true, doctorId))
+            .isInstanceOf(BusinessException.class).extracting("messageKey").isEqualTo("proxyRelease.verifyAtHome");
+        assertThat(mother.getRelationshipVerifiedAt()).isNull();
+        verify(patientProxyRepository, never()).save(any());
+        verify(releaseRepository, never()).save(any());
+
+        mother.setRelationshipVerifiedAt(LocalDateTime.now());
+        service.release(minorId, orderId, motherId, REASON, false, doctorId);
+        verify(releaseRepository).save(any());
+    }
+
+    @Test
+    @DisplayName("the overview says whether this hospital confirms a parent or guardian: the home organisation "
+        + "does, another does not, and neither does one whose home cannot be confirmed")
+    void theOverviewSaysWhoConfirmsAGuardian() {
+        assertThat(service.overview(minorId, doctorId).guardianVerifiable()).as("the home organisation").isTrue();
+
+        when(organisationBoundary.foreignAmong(java.util.Set.of(minorId), hospitalId))
+            .thenReturn(java.util.Set.of(minorId));
+        MinorReleaseOverviewDTO elsewhere = service.overview(minorId, doctorId);
+        assertThat(elsewhere.guardianVerifiable()).as("another organisation").isFalse();
+        assertThat(elsewhere.guardians()).as("the holders are still listed").isNotEmpty();
+
+        service.setOrganisationBoundary(null);
+        assertThat(service.overview(minorId, doctorId).guardianVerifiable()).as("no boundary").isFalse();
     }
 }

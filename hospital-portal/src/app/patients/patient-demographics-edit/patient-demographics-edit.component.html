@@ -20,18 +20,32 @@
     </button>
   </div>
 
-  <form class="dialog-body" (ngSubmit)="submit()">
-    <fieldset class="edit-section">
+  <form
+    class="dialog-body"
+    (ngSubmit)="submit()"
+    (input)="notice.set(null)"
+    (change)="notice.set(null)"
+  >
+    <fieldset
+      class="edit-section"
+      [attr.aria-describedby]="identityLocked ? 'demoHomeFacilityOnly' : null"
+    >
       <legend>{{ 'PATIENTS.PERSONAL_INFO' | translate }}</legend>
-      <app-national-unique-id-editor
-        [patientId]="patient.id"
-        [masked]="patient.nationalUniqueIdMasked"
-        [scope]="identityScope"
-        inputId="demoNationalUniqueId"
-        [serverError]="nationalUniqueIdError"
-        (updated)="onNationalUniqueIdUpdated($event)"
-        (ready)="nationalUniqueIdReady = $event"
-      />
+      @if (identityLocked) {
+        <p class="field-hint" id="demoHomeFacilityOnly" data-testid="demo-home-facility-only">
+          {{ 'PATIENTS.HOME_FACILITY_ONLY' | translate }}
+        </p>
+      } @else {
+        <app-national-unique-id-editor
+          [patientId]="patient.id"
+          [masked]="patient.nationalUniqueIdMasked"
+          [scope]="identityScope"
+          inputId="demoNationalUniqueId"
+          [serverError]="nationalUniqueIdError"
+          (updated)="onNationalUniqueIdUpdated($event)"
+          (ready)="nationalUniqueIdReady = $event"
+        />
+      }
       <div class="edit-grid">
         <div class="field-group">
           <label for="demoFirstName"
@@ -43,6 +57,7 @@
             class="form-control"
             maxlength="100"
             required
+            [disabled]="identityLocked"
             [(ngModel)]="form.firstName"
           />
         </div>
@@ -53,6 +68,7 @@
             name="middleName"
             class="form-control"
             maxlength="100"
+            [disabled]="identityLocked"
             [(ngModel)]="form.middleName"
           />
         </div>
@@ -66,6 +82,7 @@
             class="form-control"
             maxlength="100"
             required
+            [disabled]="identityLocked"
             [(ngModel)]="form.lastName"
           />
         </div>
@@ -81,6 +98,7 @@
             required
             [min]="earliest"
             [max]="today"
+            [disabled]="identityLocked"
             [(ngModel)]="form.dateOfBirth"
           />
         </div>
@@ -93,6 +111,7 @@
             id="demoGender"
             name="gender"
             class="form-control"
+            [disabled]="identityLocked"
             [(ngModel)]="form.gender"
           >
             @for (g of genders; track g) {
@@ -103,8 +122,28 @@
       </div>
     </fieldset>
 
-    <fieldset class="edit-section">
+    <fieldset
+      class="edit-section"
+      [attr.aria-describedby]="
+        contactsLocked
+          ? identityLocked
+            ? 'demoHomeFacilityOnly'
+            : 'demoContactsHeldElsewhere'
+          : null
+      "
+    >
       <legend>{{ 'PATIENTS.CONTACT_INFO' | translate }}</legend>
+      @if (contactsHeldElsewhere && !identityLocked) {
+        <!-- The record's home organisation keeps its contact details; they are
+             shown masked here and cannot be changed from this facility. -->
+        <p
+          class="field-hint"
+          id="demoContactsHeldElsewhere"
+          data-testid="demo-contacts-held-elsewhere"
+        >
+          {{ 'PATIENTS.CONTACTS_HELD_ELSEWHERE' | translate }}
+        </p>
+      }
       <div class="edit-grid">
         <div class="field-group">
           <label for="demoPhone"
@@ -118,6 +157,7 @@
             class="form-control"
             maxlength="100"
             required
+            [disabled]="contactsLocked"
             [(ngModel)]="form.phoneNumberPrimary"
           />
         </div>
@@ -130,6 +170,7 @@
             appPhoneField
             class="form-control"
             maxlength="100"
+            [disabled]="contactsLocked"
             [(ngModel)]="form.phoneNumberSecondary"
           />
         </div>
@@ -141,6 +182,7 @@
             type="email"
             class="form-control"
             maxlength="150"
+            [disabled]="contactsLocked"
             [(ngModel)]="form.email"
           />
         </div>
@@ -151,6 +193,7 @@
             name="addressLine1"
             class="form-control"
             maxlength="255"
+            [disabled]="contactsLocked"
             [(ngModel)]="form.addressLine1"
           />
         </div>
@@ -161,6 +204,7 @@
             name="city"
             class="form-control"
             maxlength="100"
+            [disabled]="identityLocked"
             [(ngModel)]="form.city"
           />
         </div>
@@ -171,6 +215,7 @@
             name="state"
             class="form-control"
             maxlength="100"
+            [disabled]="identityLocked"
             [(ngModel)]="form.state"
           />
         </div>
@@ -181,6 +226,7 @@
             name="postalCode"
             class="form-control"
             maxlength="100"
+            [disabled]="contactsLocked"
             [(ngModel)]="form.postalCode"
           />
         </div>
@@ -191,6 +237,7 @@
             name="ethnicity"
             class="form-control"
             maxlength="100"
+            [disabled]="identityLocked"
             [(ngModel)]="form.ethnicity"
           />
         </div>
@@ -241,14 +288,24 @@
             name="country"
             class="form-control"
             maxlength="100"
+            [disabled]="identityLocked"
             [(ngModel)]="form.country"
           />
         </div>
       </div>
     </fieldset>
 
-    <fieldset class="edit-section">
+    <fieldset
+      class="edit-section"
+      [attr.aria-describedby]="emergencyContactWithheld ? 'demoEcWithheld' : null"
+    >
       <legend>{{ 'PATIENTS.EMERGENCY_CONTACT' | translate }}</legend>
+      @if (emergencyContactWithheld) {
+        <!-- QA R109-03: blank because withheld from this facility, not because none is recorded. -->
+        <p class="field-hint" id="demoEcWithheld" data-testid="demo-ec-withheld">
+          {{ 'PATIENTS.EC_WITHHELD' | translate }}
+        </p>
+      }
       <div class="edit-grid">
         <div class="field-group">
           <label for="demoEcName">{{ 'PATIENTS.EC_NAME' | translate }}</label>
@@ -257,6 +314,7 @@
             name="emergencyContactName"
             class="form-control"
             maxlength="100"
+            [disabled]="contactsLocked"
             [(ngModel)]="form.emergencyContactName"
           />
         </div>
@@ -268,6 +326,7 @@
             class="form-control"
             maxlength="50"
             [placeholder]="'PATIENTS.EC_RELATIONSHIP_PLACEHOLDER' | translate"
+            [disabled]="contactsLocked"
             [(ngModel)]="form.emergencyContactRelationship"
           />
         </div>
@@ -280,6 +339,7 @@
             appPhoneField
             class="form-control"
             maxlength="20"
+            [disabled]="contactsLocked"
             [(ngModel)]="form.emergencyContactPhone"
           />
         </div>
@@ -289,6 +349,8 @@
     @if (error()) {
       <p class="edit-error" role="alert">{{ error() }}</p>
     }
+    <!-- QA R109-02: « Enregistrer » with nothing changed: said here, next to the button. -->
+    <p class="edit-notice" role="status" data-testid="demo-nothing-changed">{{ notice() }}</p>
 
     <div class="dialog-footer">
       <button type="button" class="btn-secondary" (click)="dismissed.emit()">

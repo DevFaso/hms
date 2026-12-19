@@ -158,9 +158,9 @@ public class PatientMapper {
                 outHospitalName = scopedHospital.getName();
                 outPrimaryHospitalName = scopedHospital.getName();
             }
-            var org = safeInit(scopedHospital.getOrganization());
-            if (org != null && org.getId() != null) {
-                outOrganizationId = org.getId();
+            UUID shown = organizationIdShownAt(patient, scopedHospitalId);
+            if (shown != null) {
+                outOrganizationId = shown;
             }
             if (scopedRegistration != null && scopedRegistration.getRegistrationDate() != null) {
                 outRegistrationDate = scopedRegistration.getRegistrationDate();
@@ -317,6 +317,14 @@ public class PatientMapper {
         if (dto == null) return null;
         Patient patient = new Patient();
         mapCommonFields(dto, patient);
+        // The home hospital and organisation are set when a record is created, never by an update: who owns a
+        // record decides what other organisations read of it (PatientOrganisationBoundary).
+        if (dto.getOrganizationId() != null) {
+            patient.setOrganizationId(dto.getOrganizationId());
+        }
+        if (dto.getHospitalId() != null) {
+            patient.setHospitalId(dto.getHospitalId());
+        }
         com.example.hms.service.PatientPrimaryPhoneService.onNewRecord(patient, dto.getPhoneNumberPrimary());
         patient.setUser(user);
         return patient;
@@ -359,12 +367,6 @@ public class PatientMapper {
     patient.setCareTeamNotes(dto.getCareTeamNotes());
     patient.setChronicConditions(joinChronicConditions(dto.getChronicConditions()));
         patient.setActive(dto.isActive());
-        if (dto.getOrganizationId() != null) {
-            patient.setOrganizationId(dto.getOrganizationId());
-        }
-        if (dto.getHospitalId() != null) {
-            patient.setHospitalId(dto.getHospitalId());
-        }
         if (dto.getDepartmentId() != null) {
             patient.setDepartmentId(dto.getDepartmentId());
         }
@@ -388,7 +390,23 @@ public class PatientMapper {
         }
     }
 
-    private PatientHospitalRegistration resolveScopedRegistration(Patient patient, UUID scopedHospitalId) {
+    /**
+     * QA R109-04: the organisation an answer scoped to a hospital names: the organisation of that hospital, where the
+     * patient holds an active registration, else (a hospital with none) the record's own. {@code null} when the
+     * patient holds no active registration there: such an answer is not scoped to it. One definition, for the answer
+     * and for the write that receives it back ({@code ForeignPatientWrite.refuseProtectedChanges}).
+     */
+    public static UUID organizationIdShownAt(Patient patient, UUID scopedHospitalId) {
+        PatientHospitalRegistration registration = resolveScopedRegistration(patient, scopedHospitalId);
+        Hospital hospital = registration != null ? safeInit(registration.getHospital()) : null;
+        if (hospital == null || hospital.getId() == null) {
+            return null;
+        }
+        var org = safeInit(hospital.getOrganization());
+        return org != null && org.getId() != null ? org.getId() : patient.getOrganizationId();
+    }
+
+    private static PatientHospitalRegistration resolveScopedRegistration(Patient patient, UUID scopedHospitalId) {
         if (patient == null || scopedHospitalId == null) {
             return null;
         }

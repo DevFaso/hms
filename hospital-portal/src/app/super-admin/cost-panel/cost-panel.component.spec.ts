@@ -145,6 +145,38 @@ describe('CostPanelComponent', () => {
     expect(svc.report.calls.mostRecent().args).toEqual([earliest, localDateString()]);
   });
 
+  it('#1709 review: with « Au » left empty, a « Du » after today is refused and nothing is read', async () => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const from = el.querySelector('[data-testid="cost-from"]') as HTMLInputElement;
+    const to = el.querySelector('[data-testid="cost-to"]') as HTMLInputElement;
+    const typeIn = (input: HTMLInputElement, text: string): void => {
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+      input.dispatchEvent(new Event('blur'));
+      fixture.detectChanges();
+    };
+    const shown = (iso: string): string => iso.split('-').reverse().join('/');
+    const today = localDateString();
+
+    typeIn(to, '');
+    expect(from.getAttribute('max')).toBe(today);
+    const reads = svc.report.calls.count();
+    typeIn(from, shown(shiftDay(today, 1)));
+    expect(from.getAttribute('aria-invalid')).toBe('true');
+    (el.querySelector('[data-testid="cost-reload"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(svc.report.calls.count()).toBe(reads);
+    expect(el.querySelector('[data-hospital-id="h-1"]')).not.toBeNull();
+
+    // Today itself is a one-day period: read.
+    typeIn(from, shown(today));
+    (el.querySelector('[data-testid="cost-reload"]') as HTMLButtonElement).click();
+    expect(svc.report.calls.mostRecent().args).toEqual([today, today]);
+  });
+
   it('D4307: one total, the one the server computed', () => {
     fixture.detectChanges();
     expect(text('cost-total').replace(/[^\d]/g, '')).toContain('2702');

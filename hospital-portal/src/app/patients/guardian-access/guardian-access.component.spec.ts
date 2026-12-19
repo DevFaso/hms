@@ -144,6 +144,26 @@ describe('GuardianAccessComponent', () => {
     expect(el('guardian-band')?.textContent).toContain('GUARDIAN_ACCESS.BAND_AGE_15_17');
   });
 
+  it('at a facility of another organisation, lists who holds an access but offers neither a grant nor the sharing', async () => {
+    setUp(true);
+    http.expectOne('/patients/p-1/guardian-access').flush(overview({ homeOrganisation: false }));
+    fixture.detectChanges();
+    expect(el('guardian-home-only')?.textContent).toContain('GUARDIAN_ACCESS.HOME_ONLY');
+    expect(el('guardian-grant-g-1')).not.toBeNull();
+    expect(el('guardian-grant')).toBeNull();
+    expect(el('guardian-send-code')).toBeNull();
+  });
+
+  it('at the home facility, the grant form stays', async () => {
+    setUp(true);
+    http
+      .expectOne('/patients/p-1/guardian-access')
+      .flush(overview({ homeOrganisation: true, grants: [] }));
+    fixture.detectChanges();
+    expect(el('guardian-home-only')).toBeNull();
+    expect(el('guardian-grant')).not.toBeNull();
+  });
+
   it('gives access only once the check is recorded and the parent read back the code', async () => {
     setUp(true);
     http.expectOne('/patients/p-1/guardian-access').flush(overview({ grants: [] }));

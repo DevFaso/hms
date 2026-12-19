@@ -27,6 +27,7 @@ import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 import { earliestPeriodStart, latestPeriodEnd } from '../../shared/forms/date-rules';
 import { refuseInvalidDates } from '../../shared/forms/date-submit-guard';
 import { LocalDayService } from '../../shared/local-day.service';
+import { saveBlob } from '../../shared/download-file';
 interface WindowState {
   from: string;
   to: string;
@@ -81,6 +82,7 @@ const COST_MAX_WINDOW_DAYS = 92;
             name="from"
             appDateField
             [attr.min]="earliestFrom()"
+            [attr.max]="latestFrom()"
             [(ngModel)]="window.from"
             data-testid="cost-from"
           />
@@ -280,6 +282,14 @@ export class CostPanelComponent implements OnInit {
     // so the bound on « Du » follows today then, rather than going away.
     return earliestPeriodStart(this.window.to || this.clock.today(), COST_MAX_WINDOW_DAYS);
   }
+  /**
+   * #1709 review: with « Au » left empty the read ends today (see `fetch`), so « Du » may be no
+   * later than today; a later one would send a reversed period. A given « Au » bounds « Du »
+   * through its own `min`.
+   */
+  protected latestFrom(): string | null {
+    return this.window.to ? null : this.clock.today();
+  }
   protected latestTo(): string | null {
     return latestPeriodEnd(this.window.from, COST_MAX_WINDOW_DAYS);
   }
@@ -310,12 +320,7 @@ export class CostPanelComponent implements OnInit {
     const r = this.report();
     if (!r || r.rows.length === 0) return;
     const blob = new Blob([this.toCsv(r)], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${this.translate.instant('COST_PANEL.EXPORT_FILE')}_${r.from}_${r.to}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+    saveBlob(blob, `${this.translate.instant('COST_PANEL.EXPORT_FILE')}_${r.from}_${r.to}.csv`);
   }
 
   /**

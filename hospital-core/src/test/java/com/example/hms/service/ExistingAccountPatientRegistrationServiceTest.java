@@ -171,6 +171,19 @@ class ExistingAccountPatientRegistrationServiceTest {
     }
 
     @Test
+    @DisplayName("the record's contact fields are checked too: an unreadable phone registers nothing")
+    void anUnreadablePhoneRegistersNothing() {
+        ExistingAccountPatientRequestDTO request = request();
+        request.getPatient().setPhoneNumberPrimary("not a phone");
+
+        assertThatThrownBy(() -> service.register(request, deskUserId, Locale.FRENCH))
+            .isInstanceOfSatisfying(jakarta.validation.ConstraintViolationException.class, e ->
+                assertThat(e.getConstraintViolations()).extracting(v -> v.getPropertyPath().toString())
+                    .contains("phoneNumberPrimary"));
+        verify(patientService, never()).createPatientOnConfirmedStaffAccount(any(), any());
+    }
+
+    @Test
     @DisplayName("F5: a code not read back for this step (another purpose, desk or hospital) registers nothing")
     void withoutTheCodeNothingIsWritten() {
         when(phoneVerificationService.consumeBoundChallenge(challengeId, nurse.getPhoneNumber(),

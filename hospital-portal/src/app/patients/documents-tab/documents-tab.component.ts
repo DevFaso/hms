@@ -30,6 +30,7 @@ import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { blobRefusalReason } from '../../shared/blob-refusal';
 import { DashPipe } from '../../shared/pipes/dash.pipe';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
+import { saveBlob } from '../../shared/download-file';
 
 /** Same order as the patient's own upload form; labels reuse its keys. */
 export const DOCUMENT_TYPE_OPTIONS: { value: PatientDocumentType; labelKey: string }[] = [
@@ -205,13 +206,7 @@ export class DocumentsTabComponent implements OnInit, OnChanges {
     this.documentsService.downloadBlob(this.patientId, doc.id).subscribe({
       next: (blob) => {
         this.downloading.set(null);
-        const url = URL.createObjectURL(blob);
-        const anchor = document.createElement('a');
-        anchor.href = url;
-        anchor.download = doc.displayName || 'document';
-        anchor.click();
-        // Defer revoke so Safari/WebKit has time to start reading the blob.
-        setTimeout(() => URL.revokeObjectURL(url), 0);
+        saveBlob(blob, doc.displayName || 'document');
       },
       error: (err: unknown) => {
         this.downloading.set(null);

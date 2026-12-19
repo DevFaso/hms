@@ -48,6 +48,7 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 
 import java.math.BigDecimal;
@@ -93,6 +94,66 @@ class HospitalAdminDashboardServiceImplTest {
 
     private static final UUID HOSPITAL_ID = UUID.randomUUID();
     private static final LocalDate TODAY = LocalDate.now();
+
+    /**
+     * Busy screens: the dashboard sums the invoices in the database (agingAtHospital,
+     * collectionAtHospital, countOverdueAtHospital). Here those sums are taken over the invoices each
+     * test stubs on findByHospital_Id and findOverdue, by the queries' own conditions;
+     * BusyScreensQueryCountPostgresIT holds the queries to the same sums on PostgreSQL.
+     */
+    @org.junit.jupiter.api.BeforeEach
+    void sumTheStubbedInvoices() {
+        org.mockito.Mockito.lenient().when(billingInvoiceRepository.agingAtHospital(any(), anyList(), any(), any(), any(),
+                any(), any(), any(), any()))
+            .thenAnswer(call -> {
+                UUID hospitalId = call.getArgument(0);
+                List<InvoiceStatus> open = call.getArgument(1);
+                LocalDate today = call.getArgument(2);
+                List<BillingInvoice> rows = stubbedInvoices(hospitalId).stream()
+                    .filter(i -> open.contains(i.getStatus())).toList();
+                Object[] row = new Object[10];
+                long[][] ranges = {{Long.MIN_VALUE, 0}, {1, 30}, {31, 60}, {61, 90}, {91, Long.MAX_VALUE}};
+                for (int b = 0; b < ranges.length; b++) {
+                    long from = ranges[b][0];
+                    long to = ranges[b][1];
+                    List<BillingInvoice> in = rows.stream().filter(i -> {
+                        long days = java.time.temporal.ChronoUnit.DAYS.between(i.getDueDate(), today);
+                        return days >= from && days <= to;
+                    }).toList();
+                    row[2 * b] = (long) in.size();
+                    row[2 * b + 1] = in.isEmpty() ? null : in.stream()
+                        .map(HospitalAdminDashboardServiceImpl::stillOwed).reduce(BigDecimal.ZERO, BigDecimal::add);
+                }
+                return java.util.Collections.singletonList(row);
+            });
+        org.mockito.Mockito.lenient().when(billingInvoiceRepository.collectionAtHospital(any(), any()))
+            .thenAnswer(call -> {
+                List<BillingInvoice> rows = stubbedInvoices(call.getArgument(0));
+                List<BillingInvoice> cancelled = rows.stream()
+                    .filter(i -> i.getStatus() == InvoiceStatus.CANCELLED).toList();
+                return java.util.Collections.singletonList(new Object[] {(long) rows.size(),
+                    rows.isEmpty() ? null : rows.stream().map(BillingInvoice::getTotalAmount)
+                        .reduce(BigDecimal.ZERO, BigDecimal::add),
+                    rows.isEmpty() ? null : rows.stream().map(BillingInvoice::getAmountPaid)
+                        .reduce(BigDecimal.ZERO, BigDecimal::add),
+                    (long) cancelled.size(),
+                    rows.isEmpty() ? null : cancelled.stream().map(i -> i.getTotalAmount().subtract(i.getAmountPaid()))
+                        .reduce(BigDecimal.ZERO, BigDecimal::add)});
+            });
+        org.mockito.Mockito.lenient().when(billingInvoiceRepository.countOverdueAtHospital(any(), any(), anyList()))
+            .thenAnswer(call -> {
+                UUID hospitalId = call.getArgument(0);
+                List<BillingInvoice> overdue = billingInvoiceRepository.findOverdue(call.getArgument(1), call.getArgument(2));
+                return overdue == null ? 0L : overdue.stream()
+                    .filter(i -> i.getHospital() != null && hospitalId.equals(i.getHospital().getId())).count();
+            });
+    }
+
+    /** The invoices the test stubbed for the hospital, every page. */
+    private List<BillingInvoice> stubbedInvoices(UUID hospitalId) {
+        var page = billingInvoiceRepository.findByHospital_Id(hospitalId, PageRequest.of(0, Integer.MAX_VALUE));
+        return page == null ? List.of() : page.getContent();
+    }
 
     // ── Helper builders ─────────────────────────────────────────
 

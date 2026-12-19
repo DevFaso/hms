@@ -96,6 +96,11 @@ export interface GuardianAccessOverview {
   sharingClosed: boolean;
   grants: GuardianGrant[];
   withdrawals?: GuardianWithdrawal[];
+  /**
+   * The acting hospital is of the patient's home organisation. When false the server gives no access and re-opens no
+   * sharing from here (it answers another organisation's desk as for an unknown patient): the forms are not offered.
+   */
+  homeOrganisation?: boolean;
 }
 
 /** What POST .../guardian-access/holder-code answers: the code went to the account's own phone. */
@@ -256,231 +261,238 @@ interface HolderCodeSent {
             </ul>
           }
 
-          <h4>{{ 'GUARDIAN_ACCESS.GRANT_TITLE' | translate }}</h4>
-          <p class="hint">{{ 'GUARDIAN_ACCESS.GRANT_HELP' | translate }}</p>
-          <div class="row" data-submit-scope>
-            <label>
-              {{ 'GUARDIAN_ACCESS.HOLDER' | translate }} *
-              <input
-                type="text"
-                id="guardianHolder"
-                required
-                class="keneya-form-control"
-                maxlength="255"
-                autocomplete="off"
-                data-testid="guardian-holder"
-                [ngModel]="holderIdentifier()"
-                (ngModelChange)="onHolder($event)"
-              />
-            </label>
-            <button
-              type="button"
-              class="btn-secondary"
-              data-testid="guardian-send-code"
-              [disabled]="busy()"
-              [appSubmitGuard]="sendCodeGuard()"
-              [submitGuardFields]="['guardianHolder']"
-              (click)="sendHolderCode()"
-            >
-              {{ 'GUARDIAN_ACCESS.SEND_CODE' | translate }}
-            </button>
-          </div>
-          @if (codeSent(); as c) {
-            <p role="status" data-testid="guardian-code-sent">
-              {{
-                'GUARDIAN_ACCESS.CODE_SENT'
-                  | translate
-                    : {
-                        phone: c.maskedPhone || '—',
-                        relationship: codeSentRelationshipKey() | translate,
-                      }
-              }}
+          @if (o.homeOrganisation === false) {
+            <!-- Giving an access and re-opening sharing belong to the patient's home facility: the server refuses another's. -->
+            <p class="hint" data-testid="guardian-home-only">
+              {{ 'GUARDIAN_ACCESS.HOME_ONLY' | translate }}
             </p>
-            @if (!codeConfirmed()) {
-              <div class="row" data-submit-scope>
-                <label>
-                  {{ 'GUARDIAN_ACCESS.CODE' | translate }} *
-                  <input
-                    type="text"
-                    id="guardianCode"
-                    required
-                    class="keneya-form-control"
-                    inputmode="numeric"
-                    maxlength="6"
-                    autocomplete="one-time-code"
-                    data-testid="guardian-code"
-                    [ngModel]="code()"
-                    (ngModelChange)="code.set($event)"
-                  />
-                </label>
-                <button
-                  type="button"
-                  class="btn-secondary"
-                  data-testid="guardian-confirm-code"
-                  [disabled]="busy()"
-                  [appSubmitGuard]="code().trim().length < 4"
-                  [submitGuardFields]="['guardianCode']"
-                  (click)="confirmCode()"
-                >
-                  {{ 'GUARDIAN_ACCESS.CONFIRM_CODE' | translate }}
-                </button>
-              </div>
-            } @else {
-              <p role="status" data-testid="guardian-code-confirmed">
-                {{ 'GUARDIAN_ACCESS.CODE_CONFIRMED' | translate }}
-              </p>
-            }
-          }
-          <div data-submit-scope>
-            <h4>{{ 'GUARDIAN_ACCESS.CHECK_TITLE' | translate }}</h4>
-            <p class="hint">{{ 'GUARDIAN_ACCESS.CHECK_HELP' | translate }}</p>
-            <div class="form-grid">
+          } @else {
+            <h4>{{ 'GUARDIAN_ACCESS.GRANT_TITLE' | translate }}</h4>
+            <p class="hint">{{ 'GUARDIAN_ACCESS.GRANT_HELP' | translate }}</p>
+            <div class="row" data-submit-scope>
               <label>
-                {{ 'GUARDIAN_ACCESS.RELATIONSHIP' | translate }} *
-                <select
-                  id="guardianRelationship"
-                  required
-                  class="keneya-form-control"
-                  data-testid="guardian-relationship"
-                  [ngModel]="relationship()"
-                  (ngModelChange)="onRelationship($event)"
-                >
-                  <option [ngValue]="null">{{ 'COMMON.SELECT' | translate }}</option>
-                  @for (r of relationships; track r) {
-                    <option [ngValue]="r">{{ 'GUARDIAN_ACCESS.REL_' + r | translate }}</option>
-                  }
-                </select>
-              </label>
-              <label>
-                {{ 'GUARDIAN_ACCESS.DOC_TYPE' | translate }} *
-                <select
-                  id="guardianDocType"
-                  required
-                  class="keneya-form-control"
-                  data-testid="guardian-doc-type"
-                  [ngModel]="documentType()"
-                  (ngModelChange)="documentType.set($event)"
-                >
-                  <option [ngValue]="null">{{ 'COMMON.SELECT' | translate }}</option>
-                  @for (d of documentTypes; track d) {
-                    <option [ngValue]="d">{{ 'GUARDIAN_ACCESS.DOC_' + d | translate }}</option>
-                  }
-                </select>
-              </label>
-              <label>
-                {{ 'GUARDIAN_ACCESS.DOC_REF' | translate }} *
+                {{ 'GUARDIAN_ACCESS.HOLDER' | translate }} *
                 <input
                   type="text"
-                  id="guardianDocRef"
+                  id="guardianHolder"
                   required
-                  minlength="3"
                   class="keneya-form-control"
-                  maxlength="100"
+                  maxlength="255"
                   autocomplete="off"
-                  data-testid="guardian-doc-ref"
-                  [ngModel]="documentReference()"
-                  (ngModelChange)="documentReference.set($event)"
+                  data-testid="guardian-holder"
+                  [ngModel]="holderIdentifier()"
+                  (ngModelChange)="onHolder($event)"
                 />
               </label>
-            </div>
-            <label class="check">
-              <input
-                type="checkbox"
-                data-testid="guardian-in-person"
-                [ngModel]="inPersonChecked()"
-                (ngModelChange)="inPersonChecked.set($event)"
-              />
-              {{ 'GUARDIAN_ACCESS.IN_PERSON' | translate }}
-            </label>
-
-            <div class="actions">
               <button
                 type="button"
-                class="btn-primary"
-                data-testid="guardian-grant"
+                class="btn-secondary"
+                data-testid="guardian-send-code"
                 [disabled]="busy()"
-                [appSubmitGuard]="grantGuard()"
-                submitGuardRequired
-                (click)="grant()"
+                [appSubmitGuard]="sendCodeGuard()"
+                [submitGuardFields]="['guardianHolder']"
+                (click)="sendHolderCode()"
               >
-                {{ 'GUARDIAN_ACCESS.GRANT' | translate }}
+                {{ 'GUARDIAN_ACCESS.SEND_CODE' | translate }}
               </button>
             </div>
-
-            <h4>{{ 'GUARDIAN_ACCESS.SHARING_TITLE' | translate }}</h4>
-            @if (o.sharingClosed) {
-              <p data-testid="guardian-sharing-closed">
-                {{ 'GUARDIAN_ACCESS.SHARING_CLOSED' | translate }}
+            @if (codeSent(); as c) {
+              <p role="status" data-testid="guardian-code-sent">
+                {{
+                  'GUARDIAN_ACCESS.CODE_SENT'
+                    | translate
+                      : {
+                          phone: c.maskedPhone || '—',
+                          relationship: codeSentRelationshipKey() | translate,
+                        }
+                }}
               </p>
-              @if (o.ageBand === 'AGE_15_17') {
-                <label class="check">
-                  <input
-                    type="checkbox"
-                    data-testid="guardian-minor-agrees"
-                    [ngModel]="minorCoApproved()"
-                    (ngModelChange)="minorCoApproved.set($event)"
-                  />
-                  {{ 'GUARDIAN_ACCESS.MINOR_AGREES' | translate }}
-                </label>
+              @if (!codeConfirmed()) {
+                <div class="row" data-submit-scope>
+                  <label>
+                    {{ 'GUARDIAN_ACCESS.CODE' | translate }} *
+                    <input
+                      type="text"
+                      id="guardianCode"
+                      required
+                      class="keneya-form-control"
+                      inputmode="numeric"
+                      maxlength="6"
+                      autocomplete="one-time-code"
+                      data-testid="guardian-code"
+                      [ngModel]="code()"
+                      (ngModelChange)="code.set($event)"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    class="btn-secondary"
+                    data-testid="guardian-confirm-code"
+                    [disabled]="busy()"
+                    [appSubmitGuard]="code().trim().length < 4"
+                    [submitGuardFields]="['guardianCode']"
+                    (click)="confirmCode()"
+                  >
+                    {{ 'GUARDIAN_ACCESS.CONFIRM_CODE' | translate }}
+                  </button>
+                </div>
+              } @else {
+                <p role="status" data-testid="guardian-code-confirmed">
+                  {{ 'GUARDIAN_ACCESS.CODE_CONFIRMED' | translate }}
+                </p>
               }
+            }
+            <div data-submit-scope>
+              <h4>{{ 'GUARDIAN_ACCESS.CHECK_TITLE' | translate }}</h4>
+              <p class="hint">{{ 'GUARDIAN_ACCESS.CHECK_HELP' | translate }}</p>
+              <div class="form-grid">
+                <label>
+                  {{ 'GUARDIAN_ACCESS.RELATIONSHIP' | translate }} *
+                  <select
+                    id="guardianRelationship"
+                    required
+                    class="keneya-form-control"
+                    data-testid="guardian-relationship"
+                    [ngModel]="relationship()"
+                    (ngModelChange)="onRelationship($event)"
+                  >
+                    <option [ngValue]="null">{{ 'COMMON.SELECT' | translate }}</option>
+                    @for (r of relationships; track r) {
+                      <option [ngValue]="r">{{ 'GUARDIAN_ACCESS.REL_' + r | translate }}</option>
+                    }
+                  </select>
+                </label>
+                <label>
+                  {{ 'GUARDIAN_ACCESS.DOC_TYPE' | translate }} *
+                  <select
+                    id="guardianDocType"
+                    required
+                    class="keneya-form-control"
+                    data-testid="guardian-doc-type"
+                    [ngModel]="documentType()"
+                    (ngModelChange)="documentType.set($event)"
+                  >
+                    <option [ngValue]="null">{{ 'COMMON.SELECT' | translate }}</option>
+                    @for (d of documentTypes; track d) {
+                      <option [ngValue]="d">{{ 'GUARDIAN_ACCESS.DOC_' + d | translate }}</option>
+                    }
+                  </select>
+                </label>
+                <label>
+                  {{ 'GUARDIAN_ACCESS.DOC_REF' | translate }} *
+                  <input
+                    type="text"
+                    id="guardianDocRef"
+                    required
+                    minlength="3"
+                    class="keneya-form-control"
+                    maxlength="100"
+                    autocomplete="off"
+                    data-testid="guardian-doc-ref"
+                    [ngModel]="documentReference()"
+                    (ngModelChange)="documentReference.set($event)"
+                  />
+                </label>
+              </div>
+              <label class="check">
+                <input
+                  type="checkbox"
+                  data-testid="guardian-in-person"
+                  [ngModel]="inPersonChecked()"
+                  (ngModelChange)="inPersonChecked.set($event)"
+                />
+                {{ 'GUARDIAN_ACCESS.IN_PERSON' | translate }}
+              </label>
+
               <div class="actions">
                 <button
                   type="button"
                   class="btn-primary"
-                  data-testid="guardian-sharing-reopen"
+                  data-testid="guardian-grant"
                   [disabled]="busy()"
-                  [appSubmitGuard]="reopenGuard()"
-                  [submitGuardFields]="[
-                    'guardianRelationship',
-                    'guardianDocType',
-                    'guardianDocRef',
-                  ]"
-                  (click)="reopenSharing()"
+                  [appSubmitGuard]="grantGuard()"
+                  submitGuardRequired
+                  (click)="grant()"
                 >
-                  {{ 'GUARDIAN_ACCESS.SHARING_REOPEN' | translate }}
+                  {{ 'GUARDIAN_ACCESS.GRANT' | translate }}
                 </button>
               </div>
-            } @else {
-              <p data-testid="guardian-sharing-open">
-                {{ 'GUARDIAN_ACCESS.SHARING_OPEN' | translate }}
-              </p>
-            }
-          </div>
 
-          <div data-submit-scope>
-            <h4>{{ 'GUARDIAN_ACCESS.REFUSE_TITLE' | translate }}</h4>
-            <div class="form-grid">
-              <label>
-                {{ 'GUARDIAN_ACCESS.REFUSE_REASON' | translate }} *
-                <select
-                  id="guardianRefusalReason"
-                  required
-                  class="keneya-form-control"
-                  data-testid="guardian-refusal-reason"
-                  [ngModel]="refusalReason()"
-                  (ngModelChange)="refusalReason.set($event)"
+              <h4>{{ 'GUARDIAN_ACCESS.SHARING_TITLE' | translate }}</h4>
+              @if (o.sharingClosed) {
+                <p data-testid="guardian-sharing-closed">
+                  {{ 'GUARDIAN_ACCESS.SHARING_CLOSED' | translate }}
+                </p>
+                @if (o.ageBand === 'AGE_15_17') {
+                  <label class="check">
+                    <input
+                      type="checkbox"
+                      data-testid="guardian-minor-agrees"
+                      [ngModel]="minorCoApproved()"
+                      (ngModelChange)="minorCoApproved.set($event)"
+                    />
+                    {{ 'GUARDIAN_ACCESS.MINOR_AGREES' | translate }}
+                  </label>
+                }
+                <div class="actions">
+                  <button
+                    type="button"
+                    class="btn-primary"
+                    data-testid="guardian-sharing-reopen"
+                    [disabled]="busy()"
+                    [appSubmitGuard]="reopenGuard()"
+                    [submitGuardFields]="[
+                      'guardianRelationship',
+                      'guardianDocType',
+                      'guardianDocRef',
+                    ]"
+                    (click)="reopenSharing()"
+                  >
+                    {{ 'GUARDIAN_ACCESS.SHARING_REOPEN' | translate }}
+                  </button>
+                </div>
+              } @else {
+                <p data-testid="guardian-sharing-open">
+                  {{ 'GUARDIAN_ACCESS.SHARING_OPEN' | translate }}
+                </p>
+              }
+            </div>
+
+            <div data-submit-scope>
+              <h4>{{ 'GUARDIAN_ACCESS.REFUSE_TITLE' | translate }}</h4>
+              <div class="form-grid">
+                <label>
+                  {{ 'GUARDIAN_ACCESS.REFUSE_REASON' | translate }} *
+                  <select
+                    id="guardianRefusalReason"
+                    required
+                    class="keneya-form-control"
+                    data-testid="guardian-refusal-reason"
+                    [ngModel]="refusalReason()"
+                    (ngModelChange)="refusalReason.set($event)"
+                  >
+                    <option [ngValue]="null">{{ 'COMMON.SELECT' | translate }}</option>
+                    @for (r of refusalReasons; track r) {
+                      <option [ngValue]="r">{{ 'GUARDIAN_ACCESS.REASON_' + r | translate }}</option>
+                    }
+                  </select>
+                </label>
+              </div>
+              <div class="actions">
+                <button
+                  type="button"
+                  class="btn-secondary"
+                  data-testid="guardian-refuse"
+                  [disabled]="busy()"
+                  [appSubmitGuard]="refuseGuard()"
+                  [submitGuardFields]="['guardianRefusalReason']"
+                  (click)="refuse()"
                 >
-                  <option [ngValue]="null">{{ 'COMMON.SELECT' | translate }}</option>
-                  @for (r of refusalReasons; track r) {
-                    <option [ngValue]="r">{{ 'GUARDIAN_ACCESS.REASON_' + r | translate }}</option>
-                  }
-                </select>
-              </label>
+                  {{ 'GUARDIAN_ACCESS.REFUSE' | translate }}
+                </button>
+              </div>
             </div>
-            <div class="actions">
-              <button
-                type="button"
-                class="btn-secondary"
-                data-testid="guardian-refuse"
-                [disabled]="busy()"
-                [appSubmitGuard]="refuseGuard()"
-                [submitGuardFields]="['guardianRefusalReason']"
-                (click)="refuse()"
-              >
-                {{ 'GUARDIAN_ACCESS.REFUSE' | translate }}
-              </button>
-            </div>
-          </div>
+          }
         </section>
       }
     } @else if (canManage && loadFailed()) {

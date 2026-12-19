@@ -34,6 +34,7 @@ import { DashPipe } from '../shared/pipes/dash.pipe';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { earliestPeriodStart, latestPeriodEnd } from '../shared/forms/date-rules';
 import { showDate } from '../shared/forms/date-text';
+import { saveBlob } from '../shared/download-file';
 /** The period's two date inputs. */
 const REGISTER_PERIOD_IDS = ['register-from', 'register-to'];
 /** The longest period the server reads, both ends counted (`ControlledDrugRegisterService.MAX_DAYS`). */
@@ -297,11 +298,6 @@ export class ControlledRegisterComponent implements OnInit {
   }
 
   private download(blob: Blob, filename: string): void {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 0);
+    saveBlob(blob, filename);
   }
 }

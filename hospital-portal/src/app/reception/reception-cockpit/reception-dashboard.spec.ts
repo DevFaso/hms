@@ -1,3 +1,4 @@
+import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -56,12 +57,14 @@ describe('Reception dashboard', () => {
       'getInsuranceIssues',
       'getPaymentsPending',
       'getFlowBoard',
+      'getPendingNewborns',
     ]);
     service.getDashboardSummary.and.returnValue(of(summary('2026-11-07')));
     service.getQueue.and.returnValue(of([row('Cdx One'), row('Cdx Two', 'SCHEDULED')]));
     service.getInsuranceIssues.and.returnValue(of([]));
     service.getPaymentsPending.and.returnValue(of([]));
     service.getFlowBoard.and.returnValue(of(flow));
+    service.getPendingNewborns.and.returnValue(of([]));
     TestBed.configureTestingModule({
       imports: [ReceptionCockpitComponent, TranslateModule.forRoot()],
       providers: [
@@ -118,6 +121,67 @@ describe('Reception dashboard', () => {
     );
     expect(chips.length).toBe(1);
     expect(chips[0].closest('tr')?.textContent).toContain('Cdx One');
+  });
+  it('counts the births waiting for registration on their tab, and opens it from the in-basket link', () => {
+    service.getPendingNewborns.and.returnValue(
+      of([
+        {
+          deliveryRecordId: 'd1',
+          motherPatientId: 'm1',
+          motherName: 'Awa Test',
+          birthDateTime: '2026-12-16T03:40:00',
+          babiesToRegister: 1,
+        },
+      ]),
+    );
+    TestBed.overrideProvider(ActivatedRoute, {
+      useValue: { snapshot: { queryParamMap: convertToParamMap({ tab: 'newborns' }) } },
+    });
+    const fixture = TestBed.createComponent(ReceptionCockpitComponent);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('[data-testid="tab-newborns"] .badge')?.textContent).toBe('1');
+    expect(root.querySelector('app-newborns-panel')?.textContent).toContain('Awa Test');
+  });
+  it('QA R109-05: the in-basket link scrolls the newborns tab into view and focuses it, once', async () => {
+    TestBed.overrideProvider(ActivatedRoute, {
+      useValue: { snapshot: { queryParamMap: convertToParamMap({ tab: 'newborns' }) } },
+    });
+    const scrolled = spyOn(HTMLElement.prototype, 'scrollIntoView');
+    const fixture = TestBed.createComponent(ReceptionCockpitComponent);
+    document.body.appendChild(fixture.nativeElement);
+    try {
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const tab = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
+        '[data-testid="tab-newborns"]',
+      )!;
+      expect(document.activeElement).toBe(tab);
+      expect(scrolled.calls.count()).toBe(1);
+      expect(scrolled.calls.mostRecent().object as unknown).toBe(tab);
+      expect(scrolled.calls.mostRecent().args[0]).toEqual(
+        jasmine.objectContaining({ inline: 'nearest' }),
+      );
+      expect(fixture.componentInstance.arrivalTab()).toBeNull();
+
+      // The reader's own choice later never moves the focus back.
+      fixture.componentInstance.activeTab.set('queue');
+      fixture.detectChanges();
+      fixture.componentInstance.activeTab.set('newborns');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(scrolled.calls.count()).toBe(1);
+    } finally {
+      fixture.nativeElement.remove();
+    }
+  });
+  it('QA R109-05: opened without a tab in the link, the desk moves no focus', async () => {
+    const scrolled = spyOn(HTMLElement.prototype, 'scrollIntoView');
+    const fixture = TestBed.createComponent(ReceptionCockpitComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(scrolled).not.toHaveBeenCalled();
+    expect(fixture.componentInstance.arrivalTab()).toBeNull();
   });
   it('keeps the selected calendar day in the overview heading', () => {
     const fixture = TestBed.createComponent(ReceptionCockpitComponent);

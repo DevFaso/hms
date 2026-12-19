@@ -21,8 +21,6 @@ import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -145,17 +143,16 @@ class CrossHospitalPatientPortalPostgresIT extends CrossHospitalPostgresSupport 
         assertThat(proxies.findByGrantorPatient_IdAndStatus(teen.getId(), ProxyStatus.ACTIVE)).isEmpty();
     }
 
-    @ParameterizedTest(name = "parent linked at the desk of hospital {0}")
-    @ValueSource(strings = {"A", "B"})
-    @DisplayName("A parent linked at one hospital's desk reads the 16-year-old's ordinary rows from both hospitals; "
-        + "a sensitive row follows the rule of the hospital that recorded it, never the linking hospital's")
-    void theParentReadsWhatEachHospitalsRuleAllows(String deskLetter) throws Exception {
+    @Test
+    @DisplayName("A parent linked at the desk of the minor's home hospital reads the 16-year-old's ordinary rows from "
+        + "both hospitals; a sensitive row follows the rule of the hospital that recorded it, never the linking "
+        + "hospital's")
+    void theParentReadsWhatEachHospitalsRuleAllows() throws Exception {
         Patient teen = minorAtBothHospitals();
         Patient parent = adultParentAt(hospitalA);
-        Hospital desk = "A".equals(deskLetter) ? hospitalA : hospitalB;
-        Map<StaffRole, Staff> deskStaff = "A".equals(deskLetter) ? atA : atB;
+        Hospital desk = hospitalA;
 
-        linkParentAtDesk(teen, parent, deskStaff.get(StaffRole.RECEPTIONIST));
+        linkParentAtDesk(teen, parent, atA.get(StaffRole.RECEPTIONIST));
 
         PatientProxy grant = proxies.findByGrantorPatient_IdAndStatus(teen.getId(), ProxyStatus.ACTIVE).stream()
             .findFirst().orElseThrow();
@@ -170,7 +167,7 @@ class CrossHospitalPatientPortalPostgresIT extends CrossHospitalPostgresSupport 
         assertLabelled(meds, "XhOrdinaryB" + tag, hospitalB);
         // STI at 16: A (adolescent age 18) shows it to a verified parent; B (default 12) hides it.
         assertLabelled(meds, "XhStiA" + tag, hospitalA);
-        assertThat(meds).as("B's STI row, hidden by B's adolescent age whichever desk linked the parent")
+        assertThat(meds).as("B's STI row, hidden by B's adolescent age though A's desk linked the parent")
             .doesNotContainKey("XhStiB" + tag);
         // Violence: never a parent's, at either hospital.
         assertThat(meds).doesNotContainKeys("XhViolenceA" + tag, "XhViolenceB" + tag);
@@ -221,6 +218,56 @@ class CrossHospitalPatientPortalPostgresIT extends CrossHospitalPostgresSupport 
 
         mvc.perform(get("/me/patient/proxy-access/{id}/medications", teen.getId()).with(asPatient(parent)))
             .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("B's desk, of another organisation than the minor's home, cannot link a parent though the minor is "
+        + "registered there too: answered as an unknown patient, no code sent, no access; A's desk still can")
+    void aDeskOfAnotherOrganisationCannotLinkAParent() throws Exception {
+        Patient teen = minorAtBothHospitals();
+        Patient parent = adultParentAt(hospitalB);
+        String holder = parent.getUser().getUsername();
+
+        UUID nobody = UUID.randomUUID();
+        String unknown = mvc.perform(post("/patients/{id}/guardian-access/holder-code", nobody)
+                .with(as(atB.get(StaffRole.RECEPTIONIST))).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("holderIdentifier", holder, "relationship", "MOTHER"))))
+            .andExpect(status().isNotFound()).andReturn().getResponse().getContentAsString();
+        String refused = mvc.perform(post("/patients/{id}/guardian-access/holder-code", teen.getId())
+                .with(as(atB.get(StaffRole.RECEPTIONIST))).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("holderIdentifier", holder, "relationship", "MOTHER"))))
+            .andExpect(status().isNotFound()).andReturn().getResponse().getContentAsString();
+        // The same answer as for a patient that does not exist: the message, not only the status.
+        String refusedMessage = JsonPath.read(refused, "$.message");
+        String unknownMessage = JsonPath.read(unknown, "$.message");
+        assertThat(refusedMessage.replace(teen.getId().toString(), "(id)"))
+            .isEqualTo(unknownMessage.replace(nobody.toString(), "(id)"));
+        verify(smsGateway, never()).sendSms(anyList(), anyString(), anyString());
+
+        Map<String, Object> grant = new HashMap<>();
+        grant.put("holderIdentifier", holder);
+        grant.put("relationship", "MOTHER");
+        grant.put("documentType", "NATIONAL_ID_CARD");
+        grant.put("documentReference", "CNIB-" + tag);
+        grant.put("inPersonChecked", true);
+        grant.put("phoneVerificationId", UUID.randomUUID().toString());
+        mvc.perform(post("/patients/{id}/guardian-access/grants", teen.getId())
+                .with(as(atB.get(StaffRole.RECEPTIONIST)))
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(grant)))
+            .andExpect(status().isNotFound());
+        assertThat(proxies.findByGrantorPatient_IdAndStatus(teen.getId(), ProxyStatus.ACTIVE)).isEmpty();
+        mvc.perform(get("/me/patient/proxy-access/{id}/medications", teen.getId()).with(asPatient(parent)))
+            .andExpect(status().isForbidden());
+
+        // B's desk reads who holds an access, and that giving one is the home hospital's.
+        mvc.perform(get("/patients/{id}/guardian-access", teen.getId()).with(as(atB.get(StaffRole.RECEPTIONIST))))
+            .andExpect(status().isOk())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                .jsonPath("$.homeOrganisation").value(false));
+
+        // The home hospital's desk links the same parent, as before.
+        linkParentAtDesk(teen, parent, atA.get(StaffRole.RECEPTIONIST));
+        assertThat(proxies.findByGrantorPatient_IdAndStatus(teen.getId(), ProxyStatus.ACTIVE)).hasSize(1);
     }
 
     // ── the desk flow ──────────────────────────────────────────────────────

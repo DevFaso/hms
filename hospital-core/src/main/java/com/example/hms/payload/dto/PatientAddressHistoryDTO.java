@@ -18,6 +18,8 @@ import java.util.UUID;
 public class PatientAddressHistoryDTO {
 
     private UUID id;
+    /** Whose address it was: the answer shaping reads it. */
+    private UUID patientId;
     private String address;
     private String city;
     private String country;

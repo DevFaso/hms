@@ -139,6 +139,9 @@ public interface PatientHospitalRegistrationRepository
         @Param("columnReadable") boolean columnReadable, @Param("mrn") String mrn);
     boolean existsByPatientIdAndHospitalId(UUID patientId, UUID hospitalId);
 
+    /** Whether the patient holds any registration, active or not (a home resolves from the earliest). */
+    boolean existsByPatientId(UUID patientId);
+
     /** The patient holds a registration (any state) at one of these hospitals. */
     boolean existsByPatientIdAndHospitalIdIn(UUID patientId, java.util.Collection<UUID> hospitalIds);
 
@@ -228,7 +231,8 @@ public interface PatientHospitalRegistrationRepository
           AND (
                 r.mrnBidx IN :mrnEntries
              OR (:columnReadable = true AND LOWER(r.mrn) = LOWER(CAST(:identifier AS string)))
-             OR p.emailBidx IN :#{#terms.emails}
+             OR (""" + PatientContactMatch.OF_OWN_ORGANISATION + """
+                 AND p.emailBidx IN :#{#terms.emails})
              OR LOWER(COALESCE(u.username, '')) = LOWER(CAST(:identifier AS string))
              OR (:columnReadable = true
                  AND LOWER(COALESCE(r.patientFullName, '')) = LOWER(CAST(:identifier AS string)))
@@ -247,7 +251,8 @@ public interface PatientHospitalRegistrationRepository
           AND r.active = true
           AND (
                 LOWER(r.mrn) = LOWER(CAST(:identifier AS string))
-             OR LOWER(COALESCE(p.email, '')) = LOWER(CAST(:identifier AS string))
+             OR (""" + PatientContactMatch.OF_OWN_ORGANISATION + """
+                 AND LOWER(COALESCE(p.email, '')) = LOWER(CAST(:identifier AS string)))
              OR LOWER(COALESCE(p.user.username, '')) = LOWER(CAST(:identifier AS string))
              OR LOWER(COALESCE(r.patientFullName, '')) = LOWER(CAST(:identifier AS string))
              OR LOWER(CONCAT(COALESCE(p.firstName, ''), ' ', COALESCE(p.lastName, ''))) = LOWER(CAST(:identifier AS string))

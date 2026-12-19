@@ -144,7 +144,18 @@
             </button>
           </div>
         }
-        <div class="week-grid">
+        <!-- Below 900 px the week scrolls sideways: a keyboard reaches and scrolls it too. -->
+        <div
+          class="week-grid"
+          tabindex="0"
+          role="region"
+          [attr.aria-label]="
+            (isSchedulingAdmin
+              ? 'SCHEDULING.WEEKLY_SCHEDULE'
+              : 'SCHEDULING.WEEKLY_STAFF_AVAILABILITY'
+            ) | translate
+          "
+        >
           @for (day of getWeekDays(); track day.date) {
             <div class="day-column" [class.today]="day.isToday">
               <div class="day-header">

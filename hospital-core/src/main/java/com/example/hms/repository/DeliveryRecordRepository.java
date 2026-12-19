@@ -8,6 +8,29 @@ import java.util.UUID;
 
 public interface DeliveryRecordRepository extends JpaRepository<DeliveryRecord, UUID> {
 
+    /**
+     * The delivery, locked to the end of the transaction: its babies are registered one attempt at a time
+     * ({@code NewbornRegistrationService}), so a second attempt sees what the first registered.
+     */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select d from DeliveryRecord d where d.id = :id")
+    Optional<DeliveryRecord> lockById(@org.springframework.data.repository.query.Param("id") UUID id);
+
+    /** {@link #lockById} for a delivery of this hospital only: another hospital's is not found, nor locked. */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query(
+        "select d from DeliveryRecord d where d.id = :id and d.hospital.id = :hospitalId")
+    Optional<DeliveryRecord> lockByIdAtHospital(@org.springframework.data.repository.query.Param("id") UUID id,
+        @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId);
+
+    /**
+     * The births of this hospital whose babies wait for reception to register them, oldest first. Every one: the
+     * mark is cleared as soon as a birth's live-born babies are registered.
+     */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = "patient")
+    java.util.List<DeliveryRecord> findByHospital_IdAndNewbornRegistrationPendingTrueOrderByBirthDateTimeAscIdAsc(
+        UUID hospitalId);
+
     Optional<DeliveryRecord> findByEpisode_Id(UUID episodeId);
 
     boolean existsByEpisode_Id(UUID episodeId);

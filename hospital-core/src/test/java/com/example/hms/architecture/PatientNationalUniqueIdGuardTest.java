@@ -20,7 +20,13 @@ class PatientNationalUniqueIdGuardTest {
     private static final Set<String> READERS = Set.of("model/Patient.java", "mapper/PatientMapper.java",
         "service/PatientNationalUniqueIdService.java", "service/empi/PatientNationalUniqueIdAliases.java",
         "service/impl/PatientPortalServiceImpl.java", "service/PatientServiceImpl.java",
-        "controller/PatientNationalUniqueIdController.java");
+        "controller/PatientNationalUniqueIdController.java",
+        // the cross-organisation identity rule compares the typed identifier with the stored one (never logged)
+        "service/support/CrossOrganisationIdentity.java",
+        // hands the national ID the desk typed for a link to that rule
+        "service/PatientHospitalRegistrationServiceImpl.java",
+        // asks only whether another organisation's write carries an identifier (refused); never the stored one
+        "service/support/ForeignPatientWrite.java");
 
     @Test
     void optionalEncryptedFieldHasANonUniqueKeyedLookupAndRegisteredMigration() throws Exception {

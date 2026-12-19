@@ -42,7 +42,7 @@ import {
   StockWitnessCandidate,
 } from '../services/pharmacy.service';
 import { AuthService } from '../auth/auth.service';
-import { PrintLabelService } from '../services/print-label.service';
+import { PrintLabelService, printFileName } from '../services/print-label.service';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { MedicationRoutePipe } from '../shared/pipes/medication-route.pipe';
 import { CountUnitPipe } from '../shared/pipes/count-unit.pipe';
@@ -987,7 +987,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
     // QA D966: fetched with the session (the interceptors add /api and the
     // token), then opened for printing; a refusal is said, not a blank tab.
     this.svc.getStockLotLabel(lotId).subscribe({
-      next: (blob) => this.printService.openForPrint(blob),
+      next: (blob) => this.printService.openForPrint(blob, printFileName('etiquette-lot', lotId)),
       error: (err: unknown) =>
         this.toast.error(
           refusalReason(err) ?? this.translate.instant('PHARMACY.PRINT_LABEL_FAILED'),

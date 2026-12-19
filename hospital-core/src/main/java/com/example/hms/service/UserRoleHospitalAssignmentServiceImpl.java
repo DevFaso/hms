@@ -243,6 +243,18 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
     }
 
     /**
+     * Review of #1711: the activation state of a patient this hospital does not hold answers exactly as an
+     * unknown patient (404). Setter-injected and optional, like the receipts below, so the unit tests that
+     * build this service with mocks keep their constructor.
+     */
+    private com.example.hms.repository.PatientHospitalRegistrationRepository registrations;
+
+    @Autowired(required = false)
+    void setRegistrations(com.example.hms.repository.PatientHospitalRegistrationRepository registrations) {
+        this.registrations = registrations;
+    }
+
+    /**
      * QA D4712: the activation SMS's delivery state. Setter-injected and
      * optional: unit tests that build this service with mocks keep their
      * constructor, and then nothing is tracked.
@@ -1470,7 +1482,8 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         UserRoleHospitalAssignment assignment = pendingPatientInvitation(patientId, hospitalId);
         String code = assignment.getConfirmationCode();
         LocalDateTime expiresAt = confirmationExpiry(assignment);
-        if (code == null || code.isBlank() || codeExpired(expiresAt)) {
+        // QA R108-01: the same test patientActivationState lists REVEAL_CODE by.
+        if (!codeShowable(assignment)) {
             // A dead code handed over fails at the patient's first try; « Renvoyer » issues a new one.
             throw new BusinessException(MSG_ASSIGNMENT_CODE_EXPIRED);
         }
@@ -1483,6 +1496,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
     @Transactional(noRollbackFor = UnconfirmedSmsDelivery.class)
     public void resendPatientActivation(UUID patientId, UUID hospitalId) {
         UserRoleHospitalAssignment assignment = pendingPatientInvitation(patientId, hospitalId);
+        // QA R108-01: patientActivationState lists RESEND_ACTIVATION only at an open hospital (atClosedHospital).
         FacilityAssignmentGuard.requireOpenForAssignment(assignment.getHospital());
         // QA r22 class: never re-send an activation that is already done (checked here, at the send).
         if (assignment.getConfirmationVerifiedAt() != null) {
@@ -1554,33 +1568,101 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
     }
 
     private UserRoleHospitalAssignment pendingPatientInvitation(UUID patientId, UUID hospitalId, boolean requirePending) {
-        if (patientId == null || hospitalId == null) {
-            throw new ResourceNotFoundException(MSG_PATIENT_INVITATION_NOT_FOUND);
-        }
-        if (!com.example.hms.security.ClinicalActor.holdsOwnRoleQuietly(
-                org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication(),
-                "RECEPTIONIST", "HOSPITAL_ADMIN")) {
-            throw new ResourceNotFoundException(MSG_PATIENT_INVITATION_NOT_FOUND);
-        }
-        com.example.hms.model.Patient patient = patientRepository.findByIdUnscoped(patientId)
-            .filter(p -> p.getUser() != null && p.getUser().getId() != null)
+        DeskPatientInvitation found = deskPatientInvitation(patientId, hospitalId)
             .orElseThrow(() -> new ResourceNotFoundException(MSG_PATIENT_INVITATION_NOT_FOUND));
+        com.example.hms.model.Patient patient = found.patient();
         // QA r70 review: no portal account is opened, and no code sent, for a patient recorded as deceased.
+        // QA R108-01: asked after the invitation was found here, so a patient the desk does not serve answers
+        // as missing whatever their record says (DeceasedPatientGuard: after the caller's own scope check).
         com.example.hms.service.support.DeceasedPatientGuard.refuseNewCare(patient);
         // QA D4269: the desk hands over or re-sends no code for a child under 13 (a parent or the guardian acts).
         if (minorPortalRights != null) {
             minorPortalRights.requireActivatable(patient);
         }
-        UUID userId = patient.getUser().getId();
-        UserRoleHospitalAssignment assignment = assignmentRepository.findByUserId(userId).stream()
-            .filter(this::isPatientRole)
-            .filter(a -> a.getHospital() != null && hospitalId.equals(a.getHospital().getId()))
-            .findFirst()
-            .orElseThrow(() -> new ResourceNotFoundException(MSG_PATIENT_INVITATION_NOT_FOUND));
+        UserRoleHospitalAssignment assignment = found.assignment();
         if (requirePending && invitationComplete(assignment)) {
             throw new BusinessException(MSG_ASSIGNMENT_ALREADY_CONFIRMED);
         }
         return assignment;
+    }
+
+    /** The patient record and its PATIENT invitation at the acting hospital, as the desk finds them. */
+    private record DeskPatientInvitation(com.example.hms.model.Patient patient, UserRoleHospitalAssignment assignment) {
+    }
+
+    /**
+     * The desk's lookup, shared by the reveal, the re-send, the SMS status and {@link #patientActivationState}:
+     * the caller holds the receptionist or hospital-administrator role AT that hospital (the request's own roles),
+     * the patient has an account, and that account has a PATIENT assignment at the hospital. Empty otherwise,
+     * with nothing read about the patient past the role check.
+     */
+    private Optional<DeskPatientInvitation> deskPatientInvitation(UUID patientId, UUID hospitalId) {
+        if (patientId == null || hospitalId == null) {
+            return Optional.empty();
+        }
+        if (!com.example.hms.security.ClinicalActor.holdsOwnRoleQuietly(
+                org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication(),
+                "RECEPTIONIST", "HOSPITAL_ADMIN")) {
+            return Optional.empty();
+        }
+        Optional<com.example.hms.model.Patient> patient = patientRepository.findByIdUnscoped(patientId)
+            .filter(p -> p.getUser() != null && p.getUser().getId() != null);
+        if (patient.isEmpty()) {
+            return Optional.empty();
+        }
+        UUID userId = patient.get().getUser().getId();
+        return assignmentRepository.findByUserId(userId).stream()
+            .filter(this::isPatientRole)
+            .filter(a -> a.getHospital() != null && hospitalId.equals(a.getHospital().getId()))
+            .findFirst()
+            .map(a -> new DeskPatientInvitation(patient.get(), a));
+    }
+
+    /**
+     * QA R108-01: the « Compte portail » card offered « Afficher le code d'activation » and « Renvoyer
+     * l'activation » whatever the endpoints would answer, and read the SMS status on load, which answered 404
+     * for every patient without an invitation here. This is the one answer to "what may the desk do with this
+     * patient's activation now?", built from the predicates {@link #revealPatientActivationCode} and
+     * {@link #resendPatientActivation} refuse with ({@link #pendingPatientInvitation}: the lookup, the death and
+     * the age rule, the completed invitation; {@link #codeShowable}; {@link #atClosedHospital}). The re-send
+     * cooldown is still answered on submit, in words (the card counts it down). Refuses nothing and audits
+     * nothing: the minors' rule is asked without its refusal ({@code MinorPortalRightsGuard#mayHaveOwnAccount}).
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public com.example.hms.payload.dto.PatientPortalActivationStateDTO patientActivationState(UUID patientId,
+                                                                                            UUID hospitalId) {
+        // A patient not registered here (another hospital's, or none) answers the unknown patient's 404, the
+        // same status and text: never a "no invitation" that tells the caller the id exists (multi-tenancy skill).
+        if (registrations != null && (patientId == null || hospitalId == null
+                || !registrations.existsByPatientIdAndHospitalId(patientId, hospitalId))) {
+            throw new ResourceNotFoundException("patient.notFound", patientId);
+        }
+        Optional<DeskPatientInvitation> found = deskPatientInvitation(patientId, hospitalId);
+        if (found.isEmpty()) {
+            return com.example.hms.payload.dto.PatientPortalActivationStateDTO.none();
+        }
+        UserRoleHospitalAssignment assignment = found.get().assignment();
+        com.example.hms.model.Patient patient = found.get().patient();
+        Optional<PortalActivationSmsStatusDTO> sms = smsDeliveryReceipts == null
+            ? Optional.empty()
+            : smsDeliveryReceipts.latestActivationSms(assignment.getId(), hospitalId);
+        if (invitationComplete(assignment)) {
+            return new com.example.hms.payload.dto.PatientPortalActivationStateDTO(
+                com.example.hms.payload.dto.PatientPortalActivationStateDTO.Invitation.CONFIRMED, Set.of(),
+                sms.map(PortalActivationSmsStatusDTO::confirmed).orElse(null));
+        }
+        Set<AssignmentAction> actions = java.util.EnumSet.noneOf(AssignmentAction.class);
+        boolean actionable = !com.example.hms.service.support.DeceasedPatientGuard.careBlocked(patient)
+            && (minorPortalRights == null || minorPortalRights.mayHaveOwnAccount(patient));
+        if (actionable && codeShowable(assignment)) {
+            actions.add(AssignmentAction.REVEAL_CODE);
+        }
+        if (actionable && !atClosedHospital(assignment)) {
+            actions.add(AssignmentAction.RESEND_ACTIVATION);
+        }
+        return new com.example.hms.payload.dto.PatientPortalActivationStateDTO(
+            com.example.hms.payload.dto.PatientPortalActivationStateDTO.Invitation.PENDING, actions, sms.orElse(null));
     }
 
     /** When the row's code stops working, on the clock it was stamped on (restartInvitation: the server's zone). */

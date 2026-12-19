@@ -8,6 +8,7 @@ import { compactBody } from '../shared/identifier-body';
 import type { NationalUniqueIdChange } from '../patients/national-unique-id';
 import type { NotificationDeliveryStatus } from '../shared/delivery-warnings';
 import type { BloodGroupStatus } from '../shared/blood-group-status/blood-group-status';
+import type { ServerRowAction } from '../shared/server-actions';
 
 /** QA r70 D3206: a patient's pending portal activation code (server clock, no zone). */
 export interface PortalActivationCode {
@@ -30,6 +31,19 @@ export interface PortalActivationSmsStatus {
   unconfirmed: boolean;
   /** Still inside the confirmation window. */
   awaiting: boolean;
+}
+
+/**
+ * QA R108-01: what the desk's « Compte portail » card may show and offer, as the server decides it
+ * (GET /patients/{id}/portal-activation, never 404). NONE: no invitation at the acting hospital the desk may see;
+ * the card then reads nothing more. `availableActions` lists REVEAL_CODE and RESEND_ACTIVATION when their endpoints
+ * take them (shared/server-actions.ts `serverAllows`).
+ */
+export interface PortalActivationState {
+  invitation: 'NONE' | 'PENDING' | 'CONFIRMED';
+  availableActions?: readonly ServerRowAction[] | null;
+  /** The latest activation SMS; null when none was tracked or there is no invitation. */
+  sms?: PortalActivationSmsStatus | null;
 }
 
 export interface PatientAddressHistoryEntry {
@@ -132,6 +146,11 @@ export interface PatientResponse {
   deceasedAt?: string | null;
   /** A doctor has disputed the death at this hospital: care is permitted here pending review. */
   deathDisputed?: boolean;
+  /**
+   * False when the record reaches this facility from another organisation: its identity, contact details and
+   * standing are changed by its home facility only, and the server refuses such a change from here.
+   */
+  demographicsEditable?: boolean;
   /** E8 #54 — every read of this chart needs a live break-the-glass session. */
   chartRestricted?: boolean;
   chartRestrictionReason?: string | null;
@@ -483,6 +502,11 @@ export interface RegistrationMatchQuery {
   lastName?: string;
   /** yyyy-MM-dd */
   dateOfBirth?: string;
+  /**
+   * With the names and date of birth: a record held by another organisation is
+   * proposed only when they and the phone or national ID typed all match it.
+   */
+  nationalUniqueId?: string;
 }
 
 export interface AllergyListResult {
@@ -648,11 +672,13 @@ export class PatientService {
     );
   }
 
-  /** QA D4712: the latest activation SMS's delivery state; null when none was tracked (204). */
-  getPortalActivationSmsStatus(id: string): Observable<PortalActivationSmsStatus | null> {
-    return this.http.get<PortalActivationSmsStatus | null>(
-      `/patients/${id}/portal-activation/sms-status`,
-    );
+  /**
+   * QA R108-01: the desk card's state: the invitation's stage, the actions the server takes now and the latest
+   * activation SMS (QA D4712). Replaces the card's read of `/sms-status`, which answered 404 on load for every
+   * patient without an invitation at the acting hospital.
+   */
+  getPortalActivationState(id: string): Observable<PortalActivationState> {
+    return this.http.get<PortalActivationState>(`/patients/${id}/portal-activation`);
   }
 
   getById(id: string, hospitalId?: string): Observable<PatientResponse> {
@@ -715,6 +741,7 @@ export class PatientService {
       firstName: params.firstName,
       lastName: params.lastName,
       dateOfBirth: params.dateOfBirth,
+      nationalUniqueId: params.nationalUniqueId,
     });
     return this.http.post<RegistrationMatch[]>('/patients/registration-match', body, {
       params: httpParams,

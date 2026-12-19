@@ -7,8 +7,6 @@ import com.example.hms.model.Prescription;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * QA D720 / D737: the one rule for a course's status (ACTIVE, COMPLETED,
@@ -24,9 +22,6 @@ public final class MedicationCourseStatus {
     public static final String COMPLETED = "COMPLETED";
     public static final String DISCONTINUED = "DISCONTINUED";
     public static final String ON_HOLD = "ON_HOLD";
-
-    private static final Pattern DAYS_PATTERN = Pattern.compile("(\\d{1,5})\\s?days?", Pattern.CASE_INSENSITIVE);
-    private static final Pattern WEEKS_PATTERN = Pattern.compile("(\\d{1,5})\\s?weeks?", Pattern.CASE_INSENSITIVE);
 
     private MedicationCourseStatus() {
     }
@@ -55,21 +50,9 @@ public final class MedicationCourseStatus {
         if (start == null || duration == null || duration.isBlank()) {
             return null;
         }
-        Matcher days = DAYS_PATTERN.matcher(duration);
-        if (days.find()) {
-            int n = parseInt(days.group(1));
-            if (n > 0) {
-                return start.plusDays(n);
-            }
-        }
-        Matcher weeks = WEEKS_PATTERN.matcher(duration);
-        if (weeks.find()) {
-            int n = parseInt(weeks.group(1));
-            if (n > 0) {
-                return start.plusWeeks(n);
-            }
-        }
-        return null;
+        // One reading of a duration's length for every course end (portal UNIT_DAYS): months and years count too.
+        return com.example.hms.service.support.TreatmentDurations.courseDays(duration)
+            .map(start::plusDays).orElse(null);
     }
 
     private static String fromOrderStatus(PrescriptionStatus status, LocalDate endDate) {
@@ -82,13 +65,5 @@ public final class MedicationCourseStatus {
             case DRAFT, PENDING_SIGNATURE, TRANSMISSION_FAILED -> ON_HOLD;
             default -> ended ? COMPLETED : ACTIVE;
         };
-    }
-
-    private static int parseInt(String raw) {
-        try {
-            return Integer.parseInt(raw);
-        } catch (NumberFormatException ex) {
-            return 0;
-        }
     }
 }

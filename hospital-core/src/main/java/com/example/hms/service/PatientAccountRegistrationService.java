@@ -62,7 +62,8 @@ public class PatientAccountRegistrationService {
         }
         patient.setUserId(user.getId());
         patient.setHospitalId(patientHospitalId);
-        Set<ConstraintViolation<PatientRequestDTO>> violations = validator.validate(patient);
+        Set<ConstraintViolation<PatientRequestDTO>> violations = validator.validate(patient,
+            jakarta.validation.groups.Default.class, PatientRequestDTO.HomeContacts.class);
         if (!violations.isEmpty()) {
             // Rolls the account back with it.
             throw new ConstraintViolationException(violations);

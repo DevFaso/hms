@@ -28,7 +28,8 @@ public interface SupportImpersonationService {
      * subsequent /auth/token/refresh on the original cookie is refused —
      * closing the privilege-escalation hole flagged as Copilot review #4.
      *
-     * @param request   target user id + reason
+     * @param request   target user id + reason + the target's role the session acts through
+     *                  (one of {@link #selectableRoles}; required when there are several)
      * @param mfaToken  X-Mfa-Token header value (may be null when MFA not enrolled)
      * @param bearerJwt current request's raw bearer token (the original super-
      *                  admin access token), blacklisted on success
@@ -36,6 +37,14 @@ public interface SupportImpersonationService {
     ImpersonationStartResponseDTO start(ImpersonationStartRequestDTO request,
                                         String mfaToken,
                                         String bearerJwt);
+
+    /**
+     * The roles a support session as {@code targetUserId} may act through, as the target is
+     * offered them at sign-in ({@code RoleExpansion.selectableAtLogin} over their active role
+     * codes): the portal offers the choice before the session starts. Refused like
+     * {@link #start} for a missing account, a super admin and an account with no active role.
+     */
+    java.util.List<String> selectableRoles(java.util.UUID targetUserId);
 
     /**
      * Record IMPERSONATION_ENDED, blacklist the impersonation JWT (closes

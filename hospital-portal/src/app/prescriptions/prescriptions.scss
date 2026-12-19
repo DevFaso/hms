@@ -413,6 +413,20 @@
   grid-template-columns: 1fr 1fr;
   gap: 1rem;
 }
+/* QA R108-03: the duration's count and its unit side by side; they wrap on a narrow screen. */
+.duration-input {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  input {
+    flex: 1 1 6rem;
+    min-width: 0;
+  }
+  select {
+    flex: 1 1 8rem;
+    min-width: 0;
+  }
+}
 .field {
   display: flex;
   flex-direction: column;

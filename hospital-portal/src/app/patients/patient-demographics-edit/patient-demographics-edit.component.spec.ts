@@ -96,6 +96,247 @@ describe('PatientDemographicsEditComponent (QA D926)', () => {
     expect(toast.success).toHaveBeenCalled();
   });
 
+  it('keeps the masked contacts of a record from another organisation read-only and unsent', async () => {
+    patients = jasmine.createSpyObj<PatientService>('PatientService', ['patchDemographics']);
+    toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error', 'warning']);
+    TestBed.configureTestingModule({
+      imports: [PatientDemographicsEditComponent, TranslateModule.forRoot()],
+      providers: [
+        { provide: PatientService, useValue: patients },
+        { provide: ToastService, useValue: toast },
+      ],
+    });
+    const fixture = TestBed.createComponent(PatientDemographicsEditComponent);
+    const masked: PatientResponse = {
+      ...patient,
+      phoneNumberPrimary: '+\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u202214',
+      email: 'i\u2022\u2022\u2022@example.org',
+      address: undefined,
+      emergencyContactName: undefined,
+      emergencyContactPhone: undefined,
+      emergencyContactRelationship: undefined,
+    };
+    fixture.componentInstance.patient = masked;
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const c = fixture.componentInstance;
+    const el = fixture.nativeElement as HTMLElement;
+    expect(c.contactsHeldElsewhere).toBeTrue();
+    expect(el.querySelector('[data-testid="demo-contacts-held-elsewhere"]')).not.toBeNull();
+    for (const id of ['#demoPhone', '#demoEmail']) {
+      const input = el.querySelector<HTMLInputElement>(id);
+      expect(input).withContext(id).not.toBeNull();
+      expect(input!.disabled).withContext(id).toBeTrue();
+    }
+    patients.patchDemographics.and.returnValue(of({ ...masked, city: 'Bobo-Dioulasso' }));
+    c.form.city = 'Bobo-Dioulasso';
+    c.submit();
+    const body = patients.patchDemographics.calls.mostRecent().args[1];
+    expect(body.city).toBe('Bobo-Dioulasso');
+    expect('phoneNumberPrimary' in body).toBeFalse();
+    expect('email' in body).toBeFalse();
+  });
+
+  it('locks every field but the shared clinical ones on a record another organisation holds, and says why', async () => {
+    patients = jasmine.createSpyObj<PatientService>('PatientService', ['patchDemographics']);
+    toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error', 'warning']);
+    TestBed.configureTestingModule({
+      imports: [PatientDemographicsEditComponent, TranslateModule.forRoot()],
+      providers: [
+        { provide: PatientService, useValue: patients },
+        { provide: ToastService, useValue: toast },
+      ],
+    });
+    TestBed.inject(RoleContextService).setRoles(['ROLE_NURSE']);
+    const fixture = TestBed.createComponent(PatientDemographicsEditComponent);
+    const held: PatientResponse = {
+      ...patient,
+      phoneNumberPrimary: '',
+      demographicsEditable: false,
+    };
+    fixture.componentInstance.patient = held;
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const c = fixture.componentInstance;
+    const el = fixture.nativeElement as HTMLElement;
+
+    expect(el.querySelector('[data-testid="demo-home-facility-only"]')).not.toBeNull();
+    expect(el.querySelector('app-national-unique-id-editor')).toBeNull();
+    const locked = [
+      '#demoFirstName',
+      '#demoMiddleName',
+      '#demoLastName',
+      '#demoDob',
+      '#demoGender',
+      '#demoPhone',
+      '#demoPhone2',
+      '#demoEmail',
+      '#demoAddress',
+      '#demoCity',
+      '#demoState',
+      '#demoPostal',
+      '#demoEthnicity',
+      '#demoCountry',
+      '#demoEcName',
+      '#demoEcRelation',
+      '#demoEcPhone',
+    ];
+    for (const id of locked) {
+      const field = el.querySelector<HTMLInputElement | HTMLSelectElement>(id);
+      expect(field).withContext(id).not.toBeNull();
+      expect(field!.disabled).withContext(id).toBeTrue();
+    }
+    expect(el.querySelector<HTMLTextAreaElement>('#demoMedicalHistory')!.disabled).toBeFalse();
+
+    // The blank stored phone is not this facility's to fill: the clinical change is sent alone.
+    patients.patchDemographics.and.returnValue(of(held));
+    c.form.medicalHistorySummary = 'HTA';
+    c.submit();
+    expect(patients.patchDemographics).toHaveBeenCalledWith('p-1', {
+      medicalHistorySummary: 'HTA',
+    });
+  });
+
+  describe("QA R109-02 / R109-03: another organisation's record", () => {
+    async function open(record: PatientResponse, roles: string[] = ['ROLE_RECEPTIONIST']) {
+      patients = jasmine.createSpyObj<PatientService>('PatientService', ['patchDemographics']);
+      toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error', 'warning']);
+      TestBed.configureTestingModule({
+        imports: [PatientDemographicsEditComponent, TranslateModule.forRoot()],
+        providers: [
+          { provide: PatientService, useValue: patients },
+          { provide: ToastService, useValue: toast },
+        ],
+      });
+      TestBed.inject(RoleContextService).setRoles(roles);
+      const fixture = TestBed.createComponent(PatientDemographicsEditComponent);
+      fixture.componentInstance.patient = record;
+      document.body.appendChild(fixture.nativeElement);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      return fixture;
+    }
+    const held = {
+      ...patient,
+      phoneNumberPrimary: '+\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u202214',
+      address: undefined,
+      emergencyContactName: undefined,
+      emergencyContactPhone: undefined,
+      emergencyContactRelationship: undefined,
+      demographicsEditable: false,
+      contactsWithheld: true,
+    } as PatientResponse;
+
+    it('« Enregistrer » with nothing changed sends nothing, keeps the dialog open and says why', async () => {
+      const fixture = await open(held);
+      const el = fixture.nativeElement as HTMLElement;
+      const dismissed = jasmine.createSpy('dismissed');
+      fixture.componentInstance.dismissed.subscribe(dismissed);
+      try {
+        el.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+        fixture.detectChanges();
+
+        expect(patients.patchDemographics).not.toHaveBeenCalled();
+        expect(dismissed).not.toHaveBeenCalled();
+        const status = el.querySelector<HTMLElement>(
+          '[role="status"][data-testid="demo-nothing-changed"]',
+        )!;
+        expect(status.textContent!.trim()).toBe('PATIENTS.EDIT_NOTHING_CHANGED_HOME_ONLY');
+      } finally {
+        el.remove();
+      }
+    });
+
+    it('the locked fields look locked, and their group names the reason', async () => {
+      const fixture = await open(held);
+      const el = fixture.nativeElement as HTMLElement;
+      try {
+        const name = el.querySelector<HTMLInputElement>('#demoFirstName')!;
+        const history = el.querySelector<HTMLInputElement>('#demoEcName')!;
+        for (const field of [name, history]) {
+          expect(field.disabled).toBeTrue();
+          const style = getComputedStyle(field);
+          expect(style.borderTopStyle).withContext(field.id).toBe('dashed');
+          expect(style.cursor).withContext(field.id).toBe('not-allowed');
+          expect(style.backgroundColor).withContext(field.id).not.toBe('rgb(255, 255, 255)');
+          expect(style.backgroundColor).withContext(field.id).not.toBe('rgba(0, 0, 0, 0)');
+        }
+        const groups = Array.from(el.querySelectorAll<HTMLFieldSetElement>('fieldset'));
+        for (const group of groups) {
+          const describedBy = group.getAttribute('aria-describedby');
+          expect(describedBy).withContext(group.querySelector('legend')!.textContent!).toBeTruthy();
+          const hint = el.querySelector<HTMLElement>('#' + describedBy);
+          expect(hint).withContext(describedBy!).not.toBeNull();
+          expect(hint!.textContent!.trim()).withContext(describedBy!).not.toBe('');
+        }
+      } finally {
+        el.remove();
+      }
+    });
+
+    it('the emergency contact reads « visible only to the home facility », not blank', async () => {
+      const fixture = await open(held);
+      const el = fixture.nativeElement as HTMLElement;
+      try {
+        expect(el.querySelector('[data-testid="demo-ec-withheld"]')!.textContent!.trim()).toBe(
+          'PATIENTS.EC_WITHHELD',
+        );
+      } finally {
+        el.remove();
+      }
+    });
+
+    it('a record of this organisation: no lock, no withheld note; nothing changed is said too', async () => {
+      const fixture = await open(patient);
+      const el = fixture.nativeElement as HTMLElement;
+      const dismissed = jasmine.createSpy('dismissed');
+      fixture.componentInstance.dismissed.subscribe(dismissed);
+      try {
+        const name = el.querySelector<HTMLInputElement>('#demoFirstName')!;
+        expect(name.disabled).toBeFalse();
+        expect(getComputedStyle(name).borderTopStyle).toBe('solid');
+        expect(el.querySelector('[data-testid="demo-ec-withheld"]')).toBeNull();
+        expect(
+          Array.from(el.querySelectorAll('fieldset')).map((f) =>
+            f.getAttribute('aria-describedby'),
+          ),
+        ).toEqual([null, null, null]);
+
+        el.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+        fixture.detectChanges();
+        expect(dismissed).not.toHaveBeenCalled();
+        expect(el.querySelector('[data-testid="demo-nothing-changed"]')!.textContent!.trim()).toBe(
+          'PATIENTS.EDIT_NOTHING_CHANGED',
+        );
+        // Typing again clears the note.
+        name.value = 'Ibrahima';
+        name.dispatchEvent(new Event('input', { bubbles: true }));
+        fixture.detectChanges();
+        expect(el.querySelector('[data-testid="demo-nothing-changed"]')!.textContent!.trim()).toBe(
+          '',
+        );
+      } finally {
+        el.remove();
+      }
+    });
+  });
+
+  it('leaves the identity editable on a record of this organisation', () => {
+    const fixture = create();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(fixture.componentInstance.identityLocked).toBeFalse();
+    expect(el.querySelector('[data-testid="demo-home-facility-only"]')).toBeNull();
+    expect(el.querySelector<HTMLInputElement>('#demoFirstName')!.disabled).toBeFalse();
+  });
+
+  it('leaves the contacts editable on a record of this organisation', () => {
+    const c = create().componentInstance;
+    expect(c.contactsHeldElsewhere).toBeFalse();
+  });
+
   it('D-SMS-1: tells the desk when the sign-in account kept its number, and why', () => {
     const cases: [PatientResponse['accountPhoneSyncIssue'], string][] = [
       ['PHONE_ON_ANOTHER_ACCOUNT', 'PATIENTS.ACCOUNT_PHONE_KEPT_TAKEN'],

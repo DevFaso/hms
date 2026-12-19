@@ -72,4 +72,11 @@ public interface PatientVitalSignService {
      */
     Optional<PatientResponseDTO.VitalSnapshot> getLatestSnapshot(UUID patientId,
                                                                  UUID hospitalId);
+
+    /**
+     * Busy screens: {@link #getLatestSnapshot} at one hospital for a set of patients, read in a few
+     * statements instead of one per patient. A patient with no vital sign here has no entry.
+     */
+    java.util.Map<UUID, PatientResponseDTO.VitalSnapshot> getLatestSnapshots(java.util.Collection<UUID> patientIds,
+                                                                            UUID hospitalId);
 }

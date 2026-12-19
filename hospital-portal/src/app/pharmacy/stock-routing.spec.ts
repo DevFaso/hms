@@ -859,7 +859,8 @@ describe('StockRoutingComponent', () => {
 
       expect(pharmacySvc.printForPatient).toHaveBeenCalledWith('rx-1');
       expect(pharmacySvc.getPrintedPrescriptionCopy).toHaveBeenCalledWith('rx-1');
-      expect(printSvc.openForPrint).toHaveBeenCalled();
+      // Saved as the prescription it is when the browser blocks the print tab.
+      expect(printSvc.openForPrint).toHaveBeenCalledWith(jasmine.any(Blob), 'ordonnance-rx1.pdf');
     });
 
     it('says so when the copy cannot be opened, instead of a silent "printed"', () => {

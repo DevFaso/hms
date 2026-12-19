@@ -156,6 +156,8 @@ public class TransfusionServiceImpl implements TransfusionService {
      * stale, a unit dates — so "now" has to be something a test can move.
      */
     private final Clock clock;
+    /** The stock alert's thresholds: the screen says « low » exactly when the alert does. */
+    private final com.example.hms.service.transfusion.BloodStockThresholds stockThresholds;
 
     /**
      * QA D3351: the positive antibody screen rule (rule set TRANSFUSION_POSITIVE_ANTIBODY_SCREEN). Setter
@@ -452,13 +454,23 @@ public class TransfusionServiceImpl implements TransfusionService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<com.example.hms.repository.BloodUnitRepository.StockLevel> stockLevels() {
+    public List<com.example.hms.payload.dto.transfusion.BloodStockLevelDTO> stockLevels() {
         LocalDate today = LocalDate.now(clock);
-        return unitRepository.findHospitalStockLevels(requireHospital(), today, today.plusDays(expiryWarningDays));
+        return unitRepository.findHospitalStockLevels(requireHospital(), today,
+                today.plusDays(stockThresholds.expiryWarningDays())).stream()
+            .map(level -> com.example.hms.payload.dto.transfusion.BloodStockLevelDTO.builder()
+                .product(level.getProduct())
+                .abo(level.getAbo())
+                .rh(level.getRh())
+                .available(level.getAvailable())
+                .expiring(level.getExpiring())
+                .lowStock(stockThresholds.low(level))
+                .nearExpiry(stockThresholds.nearExpiry(level))
+                .minimumUnits(stockThresholds.minimumUnits())
+                .expiryWarningDays(stockThresholds.expiryWarningDays())
+                .build())
+            .toList();
     }
-
-    @org.springframework.beans.factory.annotation.Value("${hms.transfusion.stock.expiry-warning-days:7}")
-    private int expiryWarningDays = 7;
 
     @Override
     @Transactional(readOnly = true)

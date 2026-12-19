@@ -30,6 +30,7 @@
     "e2e:slow-network": "playwright test --config=playwright.slow-network.config.ts",
     "e2e:form-display": "playwright test --config=playwright.form-display.config.ts",
     "e2e:layout": "playwright test layout-overflow.spec.ts login-layout.spec.ts --project=chromium --workers=3",
+    "e2e:cross-browser": "playwright test --config=playwright.cross-browser.config.ts",
     "lint": "eslint \"{src,scripts}/**/*.{ts,html,mjs,js}\"",
     "lint:fix": "npm run lint -- --fix",
     "format": "prettier \"{src,scripts}/**/*.{ts,html,scss,md,json,mjs,js}\" --write",
@@ -101,8 +102,8 @@
     "@angular/router": "22.3.3",
     "@angular/ssr": "^22.3.1",
     "@fullcalendar/angular": "7.1.5",
-    "@grafana/faro-web-sdk": "^2.16.0",
-    "@grafana/faro-web-tracing": "^2.16.0",
+    "@grafana/faro-web-sdk": "^2.16.1",
+    "@grafana/faro-web-tracing": "^2.16.1",
     "@ngx-translate/core": "17.0.0",
     "@ngx-translate/http-loader": "17.0.0",
     "@stomp/stompjs": "^7.5.0",
@@ -139,10 +140,10 @@
     "karma-jasmine": "5.1.0",
     "karma-jasmine-html-reporter": "^2.3.0",
     "postcss": "8.5.35",
-    "prettier": "^3.10.2",
-    "puppeteer": "^26.1.0",
+    "prettier": "^3.10.3",
+    "puppeteer": "^26.2.0",
     "sass": "^1.109.0",
     "typescript": "6.0.3",
-    "typescript-eslint": "^8.75.0"
+    "typescript-eslint": "^8.76.0"
   }
 }

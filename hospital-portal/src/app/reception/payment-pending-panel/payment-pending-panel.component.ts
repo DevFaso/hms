@@ -30,6 +30,7 @@ import { DESK_PAYMENT_METHODS, deskMethodNeedsReference } from '../desk-payment-
 import { BillingService, PaymentRow } from '../../services/billing.service';
 import { saveResponse } from '../../shared/download-file';
 import { FieldRefusal, refuseFields } from '../../shared/forms/invalid-fields';
+import { withUnreadableNumbers } from '../../shared/forms/number-entry';
 import { amountStillDue, pendingDeclared } from '../../shared/payment-prefill';
 import { formatCfa } from '../../shared/i18n/app-locale';
 
@@ -273,8 +274,16 @@ export class PaymentPendingPanelComponent {
         message: this.translate.instant('MOBILE_MONEY.CARD_NUMBER_REFUSED'),
       });
     }
-    if (refusals.length > 0 || !invoiceId || !amount) {
-      refuseFields(this.host.nativeElement, refusals, PAY_FIELDS);
+    // An unreadable amount ("1500,5" in a Firefox or Safari field) reads as
+    // empty: it is refused as such, not as an amount left out.
+    const checked = withUnreadableNumbers(
+      this.host.nativeElement,
+      PAY_FIELDS,
+      refusals,
+      this.translate.instant('COMMON.NUMBER_INVALID'),
+    );
+    if (checked.length > 0 || !invoiceId || !amount) {
+      refuseFields(this.host.nativeElement, checked, PAY_FIELDS);
       return;
     }
     refuseFields(this.host.nativeElement, [], PAY_FIELDS);

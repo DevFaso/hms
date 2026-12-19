@@ -28,7 +28,7 @@ import {
 import { HospitalService, HospitalResponse } from '../services/hospital.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ReceptionService, DuplicateCandidate } from '../reception/reception.service';
-import { RegistrationService } from '../services/registration.service';
+import { RegistrationRequest, RegistrationService } from '../services/registration.service';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { switchMap, catchError, debounceTime, distinctUntilChanged, map, Subject } from 'rxjs';
 import { of } from 'rxjs';
@@ -151,6 +151,9 @@ export class PatientFormComponent implements OnInit {
   onNationalUniqueIdUpdated(change: NationalUniqueIdChange): void {
     this.nationalUniqueIdChange = change;
     delete this.serverFieldErrors['nationalUniqueId'];
+    this.linkPresenceAttested = false;
+    // A record held by another organisation is proposed on the national ID too.
+    this.matchCheckSubject.next(this.currentMatchQuery());
   }
   hospitals: HospitalResponse[] = [];
   /** true when the logged-in user already has a hospital in their JWT / context */
@@ -213,6 +216,11 @@ export class PatientFormComponent implements OnInit {
   linking = false;
   /** QA D756: the link failure stays on the card, not only in a toast. */
   linkError: string | null = null;
+  /**
+   * The desk confirms the patient is at the desk before a link. Across
+   * organisations the server also needs the identity typed on this form.
+   */
+  linkPresenceAttested = false;
   private matchCheckSubject = new Subject<MatchQuery>();
 
   // ── SMS phone verification (IKODDI OTP; hidden when not configured) ─────
@@ -312,7 +320,8 @@ export class PatientFormComponent implements OnInit {
             a.phone === b.phone &&
             a.firstName === b.firstName &&
             a.lastName === b.lastName &&
-            a.dateOfBirth === b.dateOfBirth,
+            a.dateOfBirth === b.dateOfBirth &&
+            a.nationalUniqueId === b.nationalUniqueId,
         ),
         switchMap((q) => {
           // A new identifier pair re-arms the card: a dismissal only ever
@@ -328,6 +337,8 @@ export class PatientFormComponent implements OnInit {
       .subscribe((matches) => {
         if (matches === null) return; // check failed — keep the previous state
         this.registrationMatches = matches;
+        // Other records on the card: the statement is asked again before any link.
+        this.linkPresenceAttested = false;
       });
   }
 
@@ -359,6 +370,8 @@ export class PatientFormComponent implements OnInit {
   /** Called when first name, last name, date of birth, or primary phone changes. */
   onNameOrDobChange(): void {
     this.duplicateReviewReason = '';
+    // The desk's statement was about the identity on screen; another one needs it again.
+    this.linkPresenceAttested = false;
     const name = `${this.form.firstName} ${this.form.lastName}`.trim();
     const dob = this.form.dateOfBirth ?? '';
     const phone = this.effectivePhone;
@@ -382,6 +395,7 @@ export class PatientFormComponent implements OnInit {
       firstName: (this.form.firstName ?? '').trim(),
       lastName: (this.form.lastName ?? '').trim(),
       dateOfBirth: this.form.dateOfBirth ?? '',
+      nationalUniqueId: (this.nationalUniqueIdChange.nationalUniqueId ?? '').trim(),
     };
   }
 
@@ -404,6 +418,9 @@ export class PatientFormComponent implements OnInit {
       params.firstName = q.firstName;
       params.lastName = q.lastName;
       params.dateOfBirth = q.dateOfBirth;
+      if (q.nationalUniqueId) {
+        params.nationalUniqueId = q.nationalUniqueId;
+      }
     }
     return params;
   }
@@ -483,6 +500,11 @@ export class PatientFormComponent implements OnInit {
       });
   }
 
+  /** At least one match on the card can be linked here (not already registered). */
+  hasLinkableMatch(): boolean {
+    return this.identityMatches.some((m) => !m.alreadyRegisteredHere);
+  }
+
   /** Register the matched existing patient at THIS hospital instead of duplicating. */
   linkExistingPatient(match: RegistrationMatch): void {
     if (!this.form.hospitalId) {
@@ -493,10 +515,18 @@ export class PatientFormComponent implements OnInit {
       this.toast.error(message);
       return;
     }
+    if (!this.linkPresenceAttested) {
+      this.linkError = this.translate.instant('PATIENTS.LINK_ATTESTATION_REQUIRED');
+      return;
+    }
     this.linking = true;
     this.linkError = null;
     this.registrationService
-      .create({ patientId: match.patientId, hospitalId: this.form.hospitalId })
+      .create({
+        patientId: match.patientId,
+        hospitalId: this.form.hospitalId,
+        ...this.linkIdentity(),
+      })
       .subscribe({
         next: () => {
           this.toast.success(this.translate.instant('PATIENTS.LINKED_SUCCESS'));
@@ -504,6 +534,8 @@ export class PatientFormComponent implements OnInit {
         },
         error: (err) => {
           this.linking = false;
+          // A refused link asks for the statement again, for this record or another one on the card.
+          this.linkPresenceAttested = false;
           const serverMessage: unknown = err?.error?.message;
           const fallback =
             err?.status === 409
@@ -517,6 +549,33 @@ export class PatientFormComponent implements OnInit {
           this.toast.error(msg);
         },
       });
+  }
+
+  /**
+   * The identity the desk typed, sent with a link. A record held by another
+   * organisation is linked only when the name, date of birth and every
+   * identifier typed here match it. The phone is the one the match used: the
+   * patient's own, or a guardian's for a child without one (QA D1061). Without
+   * a phone or a national ID there is nothing to match on, so nothing is sent
+   * and only a same-organisation link can go through.
+   */
+  private linkIdentity(): Partial<RegistrationRequest> {
+    const phone = this.effectivePhone;
+    const nationalUniqueId = (this.nationalUniqueIdChange.nationalUniqueId ?? '').trim();
+    const firstName = (this.form.firstName ?? '').trim();
+    const lastName = (this.form.lastName ?? '').trim();
+    const dateOfBirth = (this.form.dateOfBirth ?? '').trim();
+    if ((!phone && !nationalUniqueId) || !firstName || !lastName || !dateOfBirth) {
+      return {};
+    }
+    return {
+      firstName,
+      lastName,
+      dateOfBirth,
+      ...(phone ? { phone } : {}),
+      ...(nationalUniqueId ? { nationalUniqueId } : {}),
+      patientPresentAttested: true,
+    };
   }
 
   /** Staff confirmed the match is a different person (e.g. a shared family phone). */
@@ -790,6 +849,7 @@ interface MatchQuery {
   firstName: string;
   lastName: string;
   dateOfBirth: string;
+  nationalUniqueId: string;
 }
 
 /** QA D1072: the fields the browser-side check requires, in reading order. */

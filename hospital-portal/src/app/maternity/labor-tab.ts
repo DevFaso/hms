@@ -68,6 +68,7 @@ import { RuleStatusComponent } from '../shared/rule-status/rule-status.component
 import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
 import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
 import { alertChips, alertSeverityClass, alertsToRead } from './alert-display';
+import { injectUnreadableNumberCheck } from '../shared/forms/number-entry';
 /**
  * QA D808: the bounds PartographEntryRequestDTO puts on each number. The
  * server refused a dilation of 15 with a bare "≤ 10"; the form now refuses it
@@ -266,6 +267,7 @@ export class LaborTabComponent {
     );
   }
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly refuseUnreadableNumbers = injectUnreadableNumberCheck();
   private readonly laborService = inject(LaborService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
@@ -604,6 +606,12 @@ export class LaborTabComponent {
     const patient = this.patient();
     const episode = this.activeEpisode();
     if (!patient || !episode) return;
+    // An unreadable number (« 1e », « 140 bpm ») reads as missing: refused here, never
+    // sent as an entry without that observation (number-entry.ts).
+    const entryNumbers = Array.from(
+      this.host.nativeElement.querySelectorAll<HTMLInputElement>('input[type="number"][id^="pe-"]'),
+    ).map((el) => el.id);
+    if (this.refuseUnreadableNumbers(entryNumbers)) return;
     const form = this.entryForm;
     const hasObservation = [
       form.fetalHeartRateBpm,

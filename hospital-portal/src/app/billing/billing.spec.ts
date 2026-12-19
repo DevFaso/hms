@@ -2674,7 +2674,7 @@ describe('BillingComponent', () => {
       expect(component.reversingPayment()).toBeNull();
     });
 
-    it('downloads a receipt', () => {
+    it('downloads a receipt', fakeAsync(() => {
       fixture.detectChanges();
       component.viewInvoice(component.invoices()[0]);
       spyOn(URL, 'createObjectURL').and.returnValue('blob:x');
@@ -2684,8 +2684,11 @@ describe('BillingComponent', () => {
       component.downloadReceipt(pending);
       expect(billingSpy.getReceiptPdf).toHaveBeenCalledWith('inv-1', 'p9');
       expect(click).toHaveBeenCalled();
+      // Released on the next task: Firefox and Safari read the file after the click.
+      expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+      tick();
       expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:x');
-    });
+    }));
 
     it('reports a failed receipt download', () => {
       fixture.detectChanges();

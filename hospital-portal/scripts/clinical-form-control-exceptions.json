@@ -492,7 +492,7 @@
     ],
     "control": "pacs-password"
   },
-  "src/app/imaging/pacs-settings/pacs-settings.component.html::input::5dde6423753c40608d68::0": {
+  "src/app/imaging/pacs-settings/pacs-settings.component.html::input::da97c213fc5afee73e35::0": {
     "reason": "Existing module-specific control styling supplies padding via .pacs-field input[type=url],\n.pacs-field input[type=text],\n.pacs-field input[type=password],\n.pacs-field select. Preserve this established field layout rather than applying a second visual skin.",
     "evidence": [
       ".pacs-field input[type=url],\n.pacs-field input[type=text],\n.pacs-field input[type=password],\n.pacs-field select"

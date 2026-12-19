@@ -42,6 +42,7 @@ import { missingRequiredMessage } from '../shared/required-fields';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { LocalDayService } from '../shared/local-day.service';
 import { TimeFieldDirective } from '../shared/forms/time-field.directive';
+import { injectUnreadableNumberCheck } from '../shared/forms/number-entry';
 /**
  * QA D1273 (round 26): the statuses a prenatal visit can be moved from — the
  * ones the server's state machine lets a reschedule leave
@@ -84,6 +85,8 @@ const REMINDABLE = new Set(['PENDING', 'SCHEDULED', 'CONFIRMED', 'RESCHEDULED'])
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PrenatalTabComponent implements OnInit {
+  /** Refuses a number field holding text the browser cannot read (shared/forms/number-entry.ts). */
+  private readonly refuseUnreadableNumbers = injectUnreadableNumberCheck();
   private readonly prenatalService = inject(PrenatalService);
   private readonly auth = inject(AuthService);
   private readonly roleContext = inject(RoleContextService);
@@ -342,6 +345,9 @@ export class PrenatalTabComponent implements OnInit {
     if (!this.capabilities.canWrite('appointmentWrite')) return;
     const target = this.reminderTarget();
     if (!target) return;
+    // A number the browser cannot read ("12,5" in a Firefox or Safari field)
+    // reads as empty: it is refused on its field, and nothing is sent.
+    if (this.refuseUnreadableNumbers()) return;
     this.reminderBusy.set(true);
     this.prenatalService
       .sendReminder(

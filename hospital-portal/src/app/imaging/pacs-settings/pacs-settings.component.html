@@ -128,10 +128,14 @@
           name="viewerUrlTemplate"
           type="text"
           maxlength="500"
-          placeholder="https://pacs.example.org/ohif/viewer?StudyInstanceUIDs={studyInstanceUid}"
+          aria-describedby="pacs-viewer-template-hint"
           [(ngModel)]="form.viewerUrlTemplate"
         />
-        <small>{{ 'IMAGING_PACS.SETTINGS.VIEWER_TEMPLATE_HINT' | translate }}</small>
+        <!-- QA R108-04: the example template is read in the hint, which wraps; as a placeholder it was
+             cut to its first half on a phone. -->
+        <small id="pacs-viewer-template-hint">{{
+          'IMAGING_PACS.SETTINGS.VIEWER_TEMPLATE_HINT' | translate
+        }}</small>
       </div>
 
       <div class="pacs-actions">

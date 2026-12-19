@@ -183,6 +183,43 @@ describe('ImpersonationService', () => {
     expect(service.isActive()).toBeTrue();
   });
 
+  it('selectableRoles() reads the target roles a support session may act through', () => {
+    let roles: string[] | undefined;
+    service.selectableRoles('u1').subscribe((r) => (roles = r));
+
+    const req = http.expectOne(
+      (r) => r.url === '/super-admin/impersonation/roles' && r.params.get('targetUserId') === 'u1',
+    );
+    expect(req.request.method).toBe('GET');
+    req.flush({ roles: ['ROLE_NURSE', 'ROLE_HOSPITAL_ADMIN'] });
+
+    expect(roles).toEqual(['ROLE_NURSE', 'ROLE_HOSPITAL_ADMIN']);
+  });
+
+  it('start() sends the chosen role of the target', () => {
+    service
+      .start({ targetUserId: 'u1', reason: 'validating refill bug', role: 'ROLE_NURSE' })
+      .subscribe();
+
+    const req = http.expectOne('/super-admin/impersonation/start');
+    expect(req.request.body).toEqual({
+      targetUserId: 'u1',
+      reason: 'validating refill bug',
+      role: 'ROLE_NURSE',
+    });
+    req.flush({
+      accessToken: fakeJwt({ sub: 'nurse.alice', roles: ['ROLE_NURSE'] }),
+      expiresAt: '2099-01-01T00:00:00Z',
+      impersonatorUserId: 'super-id',
+      impersonatorUsername: 'super.admin',
+      targetUserId: 'u1',
+      targetUsername: 'nurse.alice',
+      role: 'ROLE_NURSE',
+    });
+    // The re-hydration the start triggers.
+    http.match('auth/session/bootstrap').forEach((r) => r.flush({}));
+  });
+
   it('stop() restores original token, profile, and role context', () => {
     snapshot('super-admin.jwt', {
       id: 'super-id',

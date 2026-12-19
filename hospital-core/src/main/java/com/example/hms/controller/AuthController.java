@@ -442,9 +442,18 @@ public class AuthController {
             endTrackedImpersonation(user.getId(), "the super admin signed in again");
             auditEventLogService.logEvent(com.example.hms.security.audit.SignInAuditRows.signedIn(user, false));
 
-            // Pull details from related profiles
+            // ── Hospital assignment context (source of truth: UserRoleHospitalAssignment) ──
+            var accountAssignments = accountAssignments(user.getId());
+            var hospitalContext = resolveHospitalContext(accountAssignments, effectiveRoles);
+
+            // Pull details from related profiles. The staff record is the session's only
+            // (SessionStaffRecord): a patient session, or a session at another hospital than the
+            // record's, is not described by it.
             var patient = user.getPatientProfile();
-            var staff = user.getStaffProfile();
+            var staff = com.example.hms.security.SessionStaffRecord.describes(user.getStaffProfile(),
+                    com.example.hms.security.SessionStaffRecord.workRowsOf(accountAssignments,
+                            com.example.hms.security.ActingHospitalRoles.sessionRoles(effectiveRoles)))
+                    ? user.getStaffProfile() : null;
 
             String profileType;
             if (staff != null) {
@@ -456,9 +465,6 @@ public class AuthController {
             }
 
             String preferredRole = jwtTokenProvider.resolvePreferredRole(effectiveRoles);
-
-            // ── Hospital assignment context (source of truth: UserRoleHospitalAssignment) ──
-            var hospitalContext = resolveHospitalContext(user.getId(), effectiveRoles);
 
             var body = JwtResponse.builder()
                     .tokenType("Bearer")
@@ -2066,7 +2072,9 @@ public class AuthController {
     /**
      * Issue a single-use, 1-minute ticket for WebSocket handshake authentication.
      * The client passes this as {@code ?ticket=<value>} on the {@code /ws-chat} endpoint
-     * instead of sending the JWT as a query parameter.
+     * instead of sending the JWT as a query parameter. The ticket carries the session's roles
+     * and the hospital this request acts at ({@code X-Hospital-Id}), so the socket acts as the
+     * session, not as the account.
      */
     @WriteAudited(skip = true, reason = "emits LOGOUT / TOKEN_REFRESH itself, or is a check that mutates nothing")
     @PostMapping("/ws-ticket")
@@ -2074,8 +2082,18 @@ public class AuthController {
         if (authentication == null || !authentication.isAuthenticated()) {
             return ResponseEntity.status(401).build();
         }
-        String username = authentication.getName();
-        String ticket = wsTicketService.issue(username);
+        // The ticket carries this session (its roles, the hospital this request acts at), never
+        // the account: the socket it opens acts exactly as the session does over HTTP.
+        java.util.Set<String> sessionRoles =
+                com.example.hms.security.ActingHospitalRoles.sessionRolesOf(authentication);
+        if (sessionRoles == null || sessionRoles.isEmpty()) {
+            return ResponseEntity.status(401).build();
+        }
+        // null when the request is pinned to no hospital: a super-admin's global view, a patient,
+        // or staff at several hospitals naming none (that socket then subscribes to no tracker).
+        UUID hospitalId = com.example.hms.security.tenant.ActingScopeResolver.pinnedHospitalIdOf(
+                com.example.hms.security.context.HospitalContextHolder.getContextOrEmpty());
+        String ticket = wsTicketService.issue(authentication.getName(), sessionRoles, hospitalId);
         return ResponseEntity.ok(Map.of("ticket", ticket));
     }
 
@@ -2206,8 +2224,19 @@ public class AuthController {
 
     /** QA D5204: the hospitals the session's roles are held at, the only ones it may act at. */
     private HospitalContext resolveHospitalContext(UUID userId, List<String> sessionRoles) {
+        return resolveHospitalContext(accountAssignments(userId), sessionRoles);
+    }
+
+    /** The account's assignments, with their hospital and role, as the session answers read them. */
+    private List<com.example.hms.model.UserRoleHospitalAssignment> accountAssignments(UUID userId) {
+        return assignmentRepository.findAllDetailedByUserId(userId);
+    }
+
+    /** {@link #resolveHospitalContext(UUID, List)} over the account's assignments already read. */
+    private HospitalContext resolveHospitalContext(
+            List<com.example.hms.model.UserRoleHospitalAssignment> accountAssignments, List<String> sessionRoles) {
         var carried = com.example.hms.security.ActingHospitalRoles.sessionRoles(sessionRoles);
-        var assignments = assignmentRepository.findAllDetailedByUserId(userId).stream()
+        var assignments = accountAssignments.stream()
                 .filter(a -> Boolean.TRUE.equals(a.getActive()) && a.getHospital() != null)
                 .filter(a -> com.example.hms.security.ActingHospitalRoles.carries(a, carried))
                 .toList();

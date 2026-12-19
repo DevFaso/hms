@@ -26,4 +26,7 @@ public class ImpersonationStartResponseDTO {
     private String impersonatorUsername;
     private UUID targetUserId;
     private String targetUsername;
+
+    @Schema(description = "The target's role the session acts through.")
+    private String role;
 }

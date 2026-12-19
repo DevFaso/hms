@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed, fakeAsync, flush } from '@angular/core/testing';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { of, throwError } from 'rxjs';
@@ -119,6 +119,22 @@ describe('MyImagingComponent (D2342)', () => {
     expect(imaging.image).toHaveBeenCalledOnceWith('i1', null);
     expect(host().querySelectorAll('[data-testid="my-imaging-images"] .thumb').length).toBe(2);
   });
+
+  it('a PDF the browser will not open in a tab is saved instead of doing nothing', fakeAsync(() => {
+    imaging.studies.and.returnValue(of([study()]));
+    create();
+    imaging.image.and.returnValue(of(new Blob(['%PDF'], { type: 'application/pdf' })));
+    // Safari blocks a tab opened once the document has arrived from the server.
+    spyOn(window, 'open').and.returnValue(null);
+    const saved: string[] = [];
+    spyOn(HTMLAnchorElement.prototype, 'click').and.callFake(function (this: HTMLAnchorElement) {
+      saved.push(this.download);
+    });
+    fixture.componentInstance.openImage(study().images[1]);
+    expect(window.open).toHaveBeenCalledTimes(1);
+    expect(saved).toEqual(['imagerie.pdf']);
+    flush();
+  }));
 
   it('prints the study alone: its card is the print root while the print runs', () => {
     imaging.studies.and.returnValue(of([study()]));

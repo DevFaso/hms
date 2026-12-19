@@ -461,6 +461,36 @@ describe('InBasketPanelComponent', () => {
     });
   });
 
+  it('a birth waiting for registration opens the desk tab that completes it, for who registers patients', () => {
+    inBasketSpy.getItems.and.returnValue(
+      of(
+        mockPage([
+          mockItem({
+            id: 'nb-1',
+            referenceType: 'NEWBORN_REGISTRATION',
+            referenceId: 'delivery-1',
+          }),
+        ]),
+      ),
+    );
+    const registers = spyOn(
+      TestBed.inject(RoleContextService),
+      'hasAnyActiveRoleExactly',
+    ).and.callFake((roles) => roles.includes('ROLE_RECEPTIONIST'));
+    const router = TestBed.inject(Router);
+    spyOn(router, 'navigate').and.resolveTo(true);
+    fixture.detectChanges();
+
+    const button = fixture.nativeElement.querySelector('[data-testid="in-basket-open-work"]');
+    expect(button.textContent).toContain('inBasket.openNewbornRegistration');
+    button.click();
+    expect(router.navigate).toHaveBeenCalledWith(['/reception'], {
+      queryParams: { tab: 'newborns' },
+    });
+    registers.and.returnValue(false);
+    expect(component.workLink(component.items()[0])).toBeNull();
+  });
+
   it('r100 (R100-1): an alert time reads in the hospital zone whatever the browser zone is', () => {
     const before = displayTimeZone();
     try {

@@ -60,9 +60,9 @@ describe('PatientDetailComponent', () => {
       'addressHistory',
       'downloadRecordPdf',
       // QA D4712: the portal-activation card reads its SMS state when it renders.
-      'getPortalActivationSmsStatus',
+      'getPortalActivationState',
     ]);
-    patientServiceSpy.getPortalActivationSmsStatus.and.returnValue(of(null));
+    patientServiceSpy.getPortalActivationState.and.returnValue(of({ invitation: 'NONE' }));
     vitalServiceSpy = jasmine.createSpyObj('VitalSignService', ['getRecent', 'getGrowthChart']);
     encounterServiceSpy = jasmine.createSpyObj('EncounterService', ['list', 'listForPatient']);
     appointmentServiceSpy = jasmine.createSpyObj('AppointmentService', ['list']);
@@ -551,6 +551,35 @@ describe('PatientDetailComponent', () => {
     component.restrictionReason.set('Motif suffisant');
     component.setChartRestriction(true);
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it('on a record held by another organisation, the restriction is neither applied nor lifted here', () => {
+    roleContextSpy.hasAnyActiveRole.and.returnValue(true);
+    const send = jasmine.createSpy('setChartRestriction');
+    (patientServiceSpy as unknown as Record<string, unknown>)['setChartRestriction'] = send;
+    fixture.detectChanges();
+    component.patient.set({ ...mockPatient, demographicsEditable: false });
+    expect(component.canChangeRestriction()).toBeFalse();
+    component.setSection('administration');
+    fixture.detectChanges();
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('[data-testid="restriction-card"]'),
+    ).toBeNull();
+    component.restrictionReason.set('Motif suffisant');
+    component.setChartRestriction(true);
+    expect(send).not.toHaveBeenCalled();
+
+    component.patient.set({ ...mockPatient, demographicsEditable: true });
+    expect(component.canChangeRestriction()).toBeTrue();
+  });
+
+  it('on a record held by another organisation, the photo is not changed here', () => {
+    roleContextSpy.hasAnyActiveRole.and.returnValue(true);
+    fixture.detectChanges();
+    component.patient.set({ ...mockPatient, demographicsEditable: false });
+    expect(component.canEditPhoto()).toBeFalse();
+    component.patient.set({ ...mockPatient, demographicsEditable: true });
+    expect(component.canEditPhoto()).toBeTrue();
   });
 
   it('r96: with the patient-record capability the edit opens', () => {

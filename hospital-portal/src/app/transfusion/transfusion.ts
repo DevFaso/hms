@@ -1,4 +1,5 @@
 import { FormControlStyleDirective } from '../shared/forms/form-control-style.directive';
+import { RevealOnArrivalDirective } from '../shared/a11y/reveal-on-arrival.directive';
 import {
   Component,
   DestroyRef,
@@ -12,6 +13,7 @@ import {
 import { isOrderCancellable } from '../shared/order-lifecycle';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
+import { ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 
@@ -21,6 +23,7 @@ import {
   AntibodyStatusResponse,
   AntibodyWorkupStatus,
   BloodProductType,
+  BloodStockLevel,
   BloodUnitResponse,
   BloodUnitReturnOutcome,
   BloodUnitStatus,
@@ -64,6 +67,7 @@ import { IncompatibleReleasesComponent } from './incompatible-releases/incompati
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { LocalDayService } from '../shared/local-day.service';
 import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
+import { injectUnreadableNumberCheck } from '../shared/forms/number-entry';
 type Tab = 'requests' | 'units' | 'opositive' | 'incompatible';
 
 /**
@@ -78,6 +82,7 @@ type Tab = 'requests' | 'units' | 'opositive' | 'incompatible';
   selector: 'app-transfusion',
   standalone: true,
   imports: [
+    RevealOnArrivalDirective,
     DateTimeFieldComponent,
     DateFieldDirective,
     FormControlStyleDirective,
@@ -102,17 +107,22 @@ type Tab = 'requests' | 'units' | 'opositive' | 'incompatible';
   styleUrl: './transfusion.scss',
 })
 export class TransfusionComponent implements OnInit {
+  /** Refuses a number field holding text the browser cannot read (shared/forms/number-entry.ts). */
+  private readonly refuseUnreadableNumbers = injectUnreadableNumberCheck();
   private readonly destroyRef = inject(DestroyRef);
   private readonly authorship = inject(AuthorshipService);
   private readonly transfusion = inject(TransfusionService);
   private readonly patients = inject(PatientService);
   private readonly toast = inject(ToastService);
   private readonly roleContext = inject(RoleContextService);
+  private readonly route = inject(ActivatedRoute);
 
   private readonly translate = inject(TranslateService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   tab = signal<Tab>('requests');
+  /** QA R109-05: the tab a link named (`?tab=units`), until it is scrolled into view and focused. */
+  readonly arrivalTab = signal<Tab | null>(null);
   loading = signal(false);
 
   requests = signal<TransfusionRequestResponse[]>([]);
@@ -120,7 +130,7 @@ export class TransfusionComponent implements OnInit {
   selectedRequest = signal<TransfusionRequestResponse | null>(null);
 
   units = signal<BloodUnitResponse[]>([]);
-  readonly levels = signal<import('../services/transfusion.service').BloodStockLevel[]>([]);
+  readonly levels = signal<BloodStockLevel[]>([]);
   private unitRequest = 0;
   /** "Fetched for the current scope" — an empty list is a valid answer, not "not loaded yet". */
   readonly requestsLoaded = signal(false);
@@ -412,8 +422,10 @@ export class TransfusionComponent implements OnInit {
   stopBusy = signal(false);
 
   ngOnInit(): void {
-    if (new URLSearchParams(location.search).get('tab') === 'units') {
+    // The stock alert in the in-basket opens this screen on the stock (?tab=units).
+    if (this.route.snapshot.queryParamMap.get('tab') === 'units') {
       this.setTab('units');
+      this.arrivalTab.set('units');
       return;
     }
     this.loadRequests();
@@ -1577,6 +1589,9 @@ export class TransfusionComponent implements OnInit {
 
   confirmComplete(administration: TransfusionAdministrationResponse): void {
     if (this.completeBusy()) return;
+    // A number the browser cannot read ("12,5" in a Firefox or Safari field)
+    // reads as empty: it is refused on its field, and nothing is sent.
+    if (this.refuseUnreadableNumbers()) return;
     this.completeBusy.set(true);
     this.transfusion
       .completeAdministration(administration.id, this.completeVolumeMl ?? undefined)

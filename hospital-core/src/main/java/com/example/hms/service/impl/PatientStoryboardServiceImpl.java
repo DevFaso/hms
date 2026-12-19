@@ -178,12 +178,14 @@ public class PatientStoryboardServiceImpl implements PatientStoryboardService {
         LocalDate dob = patient.getDateOfBirth();
         Integer age = dob != null ? Period.between(dob, LocalDate.now()).getYears() : null;
         String mrn = hospitalId != null ? patient.getMrnForHospital(hospitalId) : null;
+        UUID mrnHospitalId = mrn != null ? hospitalId : null;
         if (mrn == null) {
             // Fall back to the primary registration MRN so the banner still has an identifier
             // even if no explicit hospital scope was supplied.
             Hospital primary = patient.getPrimaryHospital();
             if (primary != null && primary.getId() != null) {
                 mrn = patient.getMrnForHospital(primary.getId());
+                mrnHospitalId = mrn != null ? primary.getId() : null;
             }
         }
         Optional<com.example.hms.model.PatientVitalSign> weighing = latestWeighing(patient.getId(), hospitalId);
@@ -193,6 +195,7 @@ public class PatientStoryboardServiceImpl implements PatientStoryboardService {
             .lastName(patient.getLastName())
             .fullName(patient.getFullName())
             .mrn(mrn)
+            .mrnHospitalId(mrnHospitalId)
             .dateOfBirth(dob)
             .ageYears(age)
             .gender(patient.getGender())

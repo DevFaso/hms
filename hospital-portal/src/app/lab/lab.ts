@@ -40,7 +40,7 @@ import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { AuthService } from '../auth/auth.service';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { PrintLabelService } from '../services/print-label.service';
+import { PrintLabelService, printFileName } from '../services/print-label.service';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { encounterOptionLabel, takeRequestedEncounter } from '../shared/encounter-option-label';
 import { shortOrderCode } from '../shared/lab/order-code';
@@ -1644,7 +1644,7 @@ export class LabComponent implements OnInit {
     this.printService.getSpecimenLabelPdf(specimen.id).subscribe({
       next: (blob) => {
         this.printingSpecimenId.set(null);
-        this.printService.openForPrint(blob);
+        this.printService.openForPrint(blob, printFileName('etiquette-prelevement', specimen.id));
       },
       error: (err) => {
         this.printingSpecimenId.set(null);

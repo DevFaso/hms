@@ -29,7 +29,7 @@ export class RevealOnShowDirective {
         typeof window !== 'undefined' &&
         window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
       el.focus({ preventScroll: true });
-      el.scrollIntoView?.({ block: 'start', behavior: reducedMotion ? 'auto' : 'smooth' });
+      el.scrollIntoView?.({ block: 'start', behavior: reducedMotion ? 'instant' : 'smooth' });
     });
   }
 }
