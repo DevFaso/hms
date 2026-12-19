@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { EnumLabelService } from '../core/enum-label.service';
 import { bareRole } from '../core/role-token';
+import { displayDate } from '../shared/pipes/date-time.pipe';
 import {
   AUDIT_DESCRIPTION_PATTERNS,
   AuditDescriptionPattern,
@@ -335,13 +336,7 @@ export class AuditDescriptionService {
 
   private dateText(iso: string): string {
     if (!DATE_VALUE.test(iso)) return iso;
-    const [y, m, d] = iso.split('-').map(Number);
-    const lang = this.translate.getCurrentLang() || 'fr';
-    return new Date(y, m - 1, d).toLocaleDateString(lang, {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-    });
+    return displayDate(iso, this.translate.getCurrentLang() || 'fr', 'date') || iso;
   }
 
   private render(pattern: AuditDescriptionPattern, match: RegExpExecArray): string {

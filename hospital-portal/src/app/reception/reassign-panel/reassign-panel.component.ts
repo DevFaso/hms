@@ -4,6 +4,7 @@ import { TranslateModule } from '@ngx-translate/core';
 import { AppointmentResponse, AppointmentService } from '../../services/appointment.service';
 import { ClockTimePipe } from '../../shared/pipes/clock-time.pipe';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
+import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { EnumLabelPipe } from '../../shared/pipes/enum-label.pipe';
 
 /**
@@ -14,7 +15,14 @@ import { EnumLabelPipe } from '../../shared/pipes/enum-label.pipe';
 @Component({
   selector: 'app-reassign-panel',
   standalone: true,
-  imports: [RouterLink, TranslateModule, ClockTimePipe, DateTimePipe, EnumLabelPipe],
+  imports: [
+    RouterLink,
+    TranslateModule,
+    ClockTimePipe,
+    DateTimePipe,
+    ServerTimePipe,
+    EnumLabelPipe,
+  ],
   templateUrl: './reassign-panel.component.html',
   styleUrl: './reassign-panel.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

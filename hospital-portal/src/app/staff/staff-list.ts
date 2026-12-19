@@ -15,6 +15,7 @@ import { RouterLink } from '@angular/router';
 import { NavAccessService } from '../core/nav-access.service';
 import { ClockTimePipe } from '../shared/pipes/clock-time.pipe';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
+import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import {
   StaffDeactivationImpact,
   StaffEligibleUser,
@@ -80,6 +81,7 @@ function canonicalJobTitle(title: string | null | undefined): string {
     CardSortComponent,
     ClockTimePipe,
     DateTimePipe,
+    ServerTimePipe,
   ],
   templateUrl: './staff-list.html',
   changeDetection: ChangeDetectionStrategy.Eager,

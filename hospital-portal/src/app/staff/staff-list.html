@@ -659,8 +659,8 @@
                   <li data-test="impact-slots">
                     {{ 'STAFF.IMPACT.SLOTS' | translate }} <strong>{{ impact.openSlots }}</strong>
                     @if (impact.firstOpenSlot && impact.lastOpenSlot) {
-                      ({{ impact.firstOpenSlot | dateTime: 'date' }} –
-                      {{ impact.lastOpenSlot | dateTime: 'date' }})
+                      ({{ impact.firstOpenSlot | serverTime | dateTime: 'date' }} –
+                      {{ impact.lastOpenSlot | serverTime | dateTime: 'date' }})
                     }
                     — {{ 'STAFF.IMPACT.SLOTS_EFFECT' | translate }}
                   </li>
@@ -670,7 +670,7 @@
                   <ul class="impact-list" data-test="impact-appointment-list">
                     @for (a of impact.appointments; track a.id) {
                       <li>
-                        {{ a.date | dateTime: 'date' }} · {{ a.startTime | clockTime }}
+                        {{ a.date | serverTime | dateTime: 'date' }} · {{ a.startTime | clockTime }}
                         @if (a.departmentName) {
                           · {{ a.departmentName }}
                         }
