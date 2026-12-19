@@ -29,7 +29,7 @@ import java.util.UUID;
  *       finance afterwards), or</li>
  *   <li>the order is charged to the patient's open stay.</li>
  * </ul>
- * Either way the release is audited and the hospital's accountants and hospital administrators, who set the
+ * Either way the release is audited and the hospital's store managers and hospital administrators, who set the
  * selling price, are told (a notification: neither role reads the in-basket). The notification is marked read when
  * the item is priced or documented free. An ordinary outpatient fill of an unpriced item stays refused.
  *
@@ -44,9 +44,9 @@ public class UnpricedFillRelease {
     /** The notification type; its subject is {@link #referenceOf}. */
     public static final String NOTIFICATION_TYPE = "PHARMACY_PRICE_NEEDED";
 
-    /** Who sets a pharmacy's selling price: the accountant and the hospital administrators. */
+    /** Who sets a pharmacy's selling price: the store manager and the hospital administrators. */
     static final Set<String> PRICE_ROLE_CODES =
-        Set.of(SecurityConstants.ROLE_ACCOUNTANT, SecurityConstants.ROLE_HOSPITAL_ADMIN);
+        Set.of(SecurityConstants.ROLE_STORE_MANAGER, SecurityConstants.ROLE_HOSPITAL_ADMIN);
 
     static final String MESSAGE_KEY = "pharmacy.unpricedFill.task.body";
 
@@ -69,7 +69,7 @@ public class UnpricedFillRelease {
     }
 
     /**
-     * Tells, after the fill commits, each accountant and hospital administrator of the hospital (never the
+     * Tells, after the fill commits, each store manager and hospital administrator of the hospital (never the
      * person who handed over) that {@code medication} left {@code pharmacy} with no price. Each notification is
      * written in its own transaction: a failure never undoes the fill, and the item stays listed as unpriced in the
      * inventory.

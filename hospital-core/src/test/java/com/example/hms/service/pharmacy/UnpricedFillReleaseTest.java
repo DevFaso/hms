@@ -75,7 +75,7 @@ class UnpricedFillReleaseTest {
     }
 
     @Test
-    @DisplayName("the accountants and hospital admins are told, each once, never the person who handed over")
+    @DisplayName("the store managers and hospital admins are told, each once, never the person who handed over")
     void thePriceRolesAreToldNeverTheActor() {
         Pharmacy pharmacy = pharmacy();
         MedicationCatalogItem syrup = new MedicationCatalogItem();
@@ -91,7 +91,7 @@ class UnpricedFillReleaseTest {
             eq(new Object[]{"Sirop de paracétamol", "Réserve Médecine"}), eq("aminata.magasin"),
             eq(UnpricedFillRelease.NOTIFICATION_TYPE), eq(subject));
         verify(notifications, never()).createNotification(any(), any(), eq("pharmacien.nuit"), any(), any());
-        assertThat(UnpricedFillRelease.PRICE_ROLE_CODES).containsExactlyInAnyOrder("ROLE_ACCOUNTANT",
+        assertThat(UnpricedFillRelease.PRICE_ROLE_CODES).containsExactlyInAnyOrder("ROLE_STORE_MANAGER",
             "ROLE_HOSPITAL_ADMIN");
     }
 

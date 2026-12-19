@@ -653,10 +653,8 @@ describe('ShellComponent — MVP-5 nav role filter', () => {
     expect(routes).toContain('/pharmacy/reconciliation');
     // QA D2925: the accountant records the payer's answer to a claim.
     expect(routes).toContain('/pharmacy/claims');
-    // Finance sets prices in inventory. Receiving and adjusting stock stay separate.
-    expect(routes).toContain('/pharmacy/inventory');
-    expect(routes).not.toContain('/pharmacy/goods-receipt');
-    expect(routes).not.toContain('/pharmacy/stock-adjustment');
+    // The stock pages of the pharmacy block stay closed to finance.
+    expect(routes).not.toContain('/pharmacy/inventory');
   });
 
   it('QA D2927: the billing specialist reaches the deferrals page from the menu', () => {

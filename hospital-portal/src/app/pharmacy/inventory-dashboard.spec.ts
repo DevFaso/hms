@@ -13,8 +13,8 @@ import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 
 describe('InventoryDashboardComponent savePrice (QA D264)', () => {
   it('does not send the stale quantityOnHand, so a stock movement cannot block the price', () => {
-    const svc = jasmine.createSpyObj<PharmacyService>('PharmacyService', ['setSalePrice']);
-    svc.setSalePrice.and.returnValue(of({ data: { unitPrice: 250 } } as any));
+    const svc = jasmine.createSpyObj<PharmacyService>('PharmacyService', ['updateInventoryItem']);
+    svc.updateInventoryItem.and.returnValue(of({ data: { unitPrice: 250 } } as any));
     const toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error']);
     TestBed.configureTestingModule({
       imports: [InventoryDashboardComponent, TranslateModule.forRoot()],
@@ -44,27 +44,27 @@ describe('InventoryDashboardComponent savePrice (QA D264)', () => {
 
     // Review of #1239: a changed price with no reason is refused here, and nothing is sent.
     c.savePrice(item, '250');
-    expect(svc.setSalePrice).not.toHaveBeenCalled();
+    expect(svc.updateInventoryItem).not.toHaveBeenCalled();
     expect(toast.error).toHaveBeenCalledWith('PHARMACY_MONEY.PRICE.REASON_REQUIRED');
 
     c.savePrice(item, '250', '  Nouveau tarif fournisseur ');
 
-    const req = svc.setSalePrice.calls.mostRecent().args[1];
+    const req = svc.updateInventoryItem.calls.mostRecent().args[1];
     expect('quantityOnHand' in req).toBeFalse();
     expect(req.unitPrice).toBe(250);
     expect(req.priceChangeReason).toBe('Nouveau tarif fournisseur');
     expect(toast.success).toHaveBeenCalled();
 
     // Review of #1380 (F1): 0 is never a selling price; nothing is sent.
-    svc.setSalePrice.calls.reset();
+    svc.updateInventoryItem.calls.reset();
     c.savePrice(item, '0', 'gratuité');
-    expect(svc.setSalePrice).not.toHaveBeenCalled();
+    expect(svc.updateInventoryItem).not.toHaveBeenCalled();
     expect(toast.error).toHaveBeenCalledWith('PHARMACY.PRICE_INVALID');
 
     // The same price again is no price change: it needs no reason and sends none.
-    svc.setSalePrice.calls.reset();
+    svc.updateInventoryItem.calls.reset();
     c.savePrice({ ...item, unitPrice: 250 } as InventoryItemResponse, '250');
-    expect('priceChangeReason' in svc.setSalePrice.calls.mostRecent().args[1]).toBeFalse();
+    expect('priceChangeReason' in svc.updateInventoryItem.calls.mostRecent().args[1]).toBeFalse();
   });
 });
 
@@ -72,18 +72,13 @@ describe('InventoryDashboardComponent price column (QA D835)', () => {
   function render(
     unitPrice: number | null,
     priceSetter: (roles: string[]) => boolean = () => true,
-    stockWrite = true,
   ) {
     const svc = jasmine.createSpyObj<PharmacyService>('PharmacyService', [
-      'listPricingStores',
       'listStores',
       'listInventoryByPharmacy',
       'getReorderAlertsByPharmacy',
-      'setSalePrice',
+      'updateInventoryItem',
     ]);
-    svc.listPricingStores.and.returnValue(
-      of({ content: [{ id: 'ph-1', name: 'Store' }], totalPages: 1 }) as never,
-    );
     svc.listStores.and.returnValue(
       of({ content: [{ id: 'ph-1', name: 'Pharmacie centrale' }] }) as never,
     );
@@ -109,16 +104,13 @@ describe('InventoryDashboardComponent price column (QA D835)', () => {
         },
       }) as never,
     );
-    svc.setSalePrice.and.returnValue(of({ data: { unitPrice: 30 } }) as never);
+    svc.updateInventoryItem.and.returnValue(of({ data: { unitPrice: 30 } }) as never);
     TestBed.configureTestingModule({
       imports: [InventoryDashboardComponent, TranslateModule.forRoot()],
       providers: [
         {
           provide: ActingCapabilitiesService,
-          useValue: {
-            canWrite: (group: string) => group === 'moneyWrite' || stockWrite,
-            refresh: () => undefined,
-          },
+          useValue: { canWrite: () => true, refresh: () => undefined },
         },
         provideRouter([]),
         { provide: PharmacyService, useValue: svc },
@@ -149,13 +141,13 @@ describe('InventoryDashboardComponent price column (QA D835)', () => {
     }
   });
 
-  it('R107-08: the pharmacist cannot set sale prices or declare free supply', () => {
+  it('R107-08: the pharmacist may set sale prices but cannot declare free supply', () => {
     const { fixture } = render(25, (roles: string[]) => roles.includes('ROLE_PHARMACIST'));
     const host = fixture.nativeElement as HTMLElement;
     expect(host.querySelector('[data-testid="price-inv-1"]')?.textContent).toContain('25');
-    expect(host.querySelector('[data-testid="price-edit-inv-1"]')).toBeNull();
+    expect(host.querySelector('[data-testid="price-edit-inv-1"]')).not.toBeNull();
     expect(host.querySelector('[data-testid="free-toggle-inv-1"]')).toBeNull();
-    expect(fixture.componentInstance.canSetPrice()).toBeFalse();
+    expect(fixture.componentInstance.canSetPrice()).toBeTrue();
     expect(fixture.componentInstance.canSetFreeOfCharge()).toBeFalse();
   });
 
@@ -196,16 +188,8 @@ describe('InventoryDashboardComponent price column (QA D835)', () => {
   });
 
   it('counts all unpriced rows across pages and excludes documented free supply', () => {
-    const { fixture, svc } = render(25, (roles) => roles.includes('ROLE_ACCOUNTANT'), false);
-    expect(svc.listPricingStores).toHaveBeenCalled();
-    expect(svc.listStores).not.toHaveBeenCalled();
-    expect(fixture.nativeElement.querySelector('[data-testid="price-edit-inv-1"]')).not.toBeNull();
-    expect(fixture.nativeElement.querySelector('[data-testid="pack-size-inv-1"]')).toBeNull();
+    const { fixture, svc } = render(25);
     const c = fixture.componentInstance;
-    c.setTab('alerts');
-    c.setTab('expiry');
-    expect(c.activeTab()).toBe('stock');
-    expect(svc.getReorderAlertsByPharmacy).not.toHaveBeenCalled();
     const row = c.inventoryItems()[0];
     svc.listInventoryByPharmacy.and.returnValues(
       of({
@@ -235,7 +219,6 @@ describe('InventoryDashboardComponent price column (QA D835)', () => {
     c.savePrice(c.visibleStock()[0], '30', 'Tarif');
     expect(c.unpricedCount()).toBe(1);
     expect(c.visibleStock().map((r) => r.id)).toEqual(['unset']);
-    expect(c.canSetFreeOfCharge()).toBeFalse();
   });
 
   it('re-asks for the write capabilities when the stock list is retried', () => {
@@ -289,7 +272,7 @@ describe('InventoryDashboardComponent price column (QA D835)', () => {
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     fixture.detectChanges();
     // Review of #1239: a changed price with no reason is refused under the reason box.
-    expect(svc.setSalePrice).not.toHaveBeenCalled();
+    expect(svc.updateInventoryItem).not.toHaveBeenCalled();
     const reason = fixture.nativeElement.querySelector(
       '[data-testid="price-reason-inv-1"]',
     ) as HTMLInputElement;
@@ -297,8 +280,8 @@ describe('InventoryDashboardComponent price column (QA D835)', () => {
     reason.value = 'Nouveau tarif fournisseur';
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     fixture.detectChanges();
-    expect(svc.setSalePrice).toHaveBeenCalled();
-    expect(svc.setSalePrice.calls.mostRecent().args[1].priceChangeReason).toBe(
+    expect(svc.updateInventoryItem).toHaveBeenCalled();
+    expect(svc.updateInventoryItem.calls.mostRecent().args[1].priceChangeReason).toBe(
       'Nouveau tarif fournisseur',
     );
     expect(fixture.nativeElement.querySelector('[data-testid="price-input-inv-1"]')).toBeNull();
@@ -348,13 +331,15 @@ describe('InventoryDashboardComponent price column (QA D835)', () => {
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       fixture.detectChanges();
       tick();
-      expect(svc.setSalePrice).not.toHaveBeenCalled();
+      expect(svc.updateInventoryItem).not.toHaveBeenCalled();
       expect(host.querySelector('[data-testid="inline-discard-ask"]')).not.toBeNull();
       host.querySelector<HTMLButtonElement>('[data-testid="inline-discard"]')!.click();
       fixture.detectChanges();
       tick();
       expect(host.querySelector('[data-testid="price-input-inv-1"]')).toBeNull();
-      expect(svc.setSalePrice).withContext('Escape never saves the price').not.toHaveBeenCalled();
+      expect(svc.updateInventoryItem)
+        .withContext('Escape never saves the price')
+        .not.toHaveBeenCalled();
       expect(host.querySelector('[data-testid="price-inv-1"]')!.textContent).toContain('25');
       expect(document.activeElement).toBe(host.querySelector('[data-testid="price-edit-inv-1"]'));
     } finally {

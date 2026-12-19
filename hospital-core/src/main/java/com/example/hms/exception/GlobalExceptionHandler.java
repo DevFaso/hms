@@ -1329,20 +1329,12 @@ public class GlobalExceptionHandler {
         }
         // QA D2120/D2122: when the clinical gate (ClinicalActor.holdsOwnRole) is what refused,
         // say why in the caller's language. The code stays ACCESS_DENIED for every 403.
-        String message = deferralDecision(req)
-            ? localized("pharmacy.deferral.approversOnly", "Only a hospital administrator or accountant can decide a billing deferral.")
-            : clinicalRefusalMessage(req);
+        String message = clinicalRefusalMessage(req);
         // The opaque default is localized now (D174), so clients that hid it by
         // comparing the English literal key on this code instead.
         Map<String, Object> body = errorBody(HttpStatus.FORBIDDEN, message, req);
         body.put(FIELD_CODE, CODE_ACCESS_DENIED);
         return new ResponseEntity<>(body, HttpStatus.FORBIDDEN);
-    }
-
-    private static boolean deferralDecision(WebRequest request) {
-        return request instanceof org.springframework.web.context.request.ServletWebRequest web
-            && "POST".equals(web.getRequest().getMethod())
-            && web.getRequest().getRequestURI().matches(".*/pharmacy/billing-deferrals/[^/]+/(approve|reject)/?");
     }
 
     /** The request path for a log line, with line breaks removed so a crafted URI cannot forge a log entry. */

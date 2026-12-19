@@ -1,7 +1,6 @@
 package com.example.hms.architecture;
 
 import com.example.hms.controller.pharmacy.DispenseBillingDeferralController;
-import com.example.hms.controller.pharmacy.InventoryController;
 import com.example.hms.repository.UserRoleHospitalAssignmentRepository;
 import com.example.hms.security.tenant.ActingScopeResolver;
 import com.example.hms.testsupport.SourceScan;
@@ -46,17 +45,6 @@ import static org.mockito.Mockito.when;
  */
 @DisplayName("No fill leaves « à facturer » without a deferral somebody else answers for (policy rule 6)")
 class DeferredBillingGuardTest {
-
-    @Test
-    void financePriceWriteAcceptsNoStockOrFreeSupplyFields() throws NoSuchMethodException {
-        Method write = InventoryController.class.getMethod("setSalePrice", UUID.class, InventoryController.SalePrice.class);
-        assertThat(write.getAnnotation(PreAuthorize.class).value())
-            .isEqualTo("T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'ACCOUNTANT','HOSPITAL_ADMIN')");
-        assertThat(InventoryController.SalePrice.class.getRecordComponents())
-            .extracting(java.lang.reflect.RecordComponent::getName)
-            .containsExactlyInAnyOrder("unitPrice", "priceChangeReason");
-    }
-
 
     private static final Path MAIN = Path.of("src/main/java/com/example/hms");
     private static final String GATE = "DispenseBillingDeferralService.java";
@@ -158,9 +146,9 @@ class DeferredBillingGuardTest {
             assertThat(roles.canApproveOutpatientCredit(user, hospital)).as(role + " grants a credit").isFalse();
             assertThat(roles.canReviewDispenseBillingOverride(user, hospital)).as(role + " reviews an override").isFalse();
         }
-        // Billing can request a deferral, but only accounting or the hospital admin decides it.
-        assertThat(rolesOf(Set.of("BILLING_SPECIALIST")).canApproveThirdPartyCover(user, hospital)).isFalse();
-        assertThat(rolesOf(Set.of("BILLING_SPECIALIST")).canApproveOutpatientCredit(user, hospital)).isFalse();
+        // Billing, finance and the hospital admin can check both kinds of deferral.
+        assertThat(rolesOf(Set.of("BILLING_SPECIALIST")).canApproveThirdPartyCover(user, hospital)).isTrue();
+        assertThat(rolesOf(Set.of("BILLING_SPECIALIST")).canApproveOutpatientCredit(user, hospital)).isTrue();
         for (String role : List.of("ACCOUNTANT", "HOSPITAL_ADMIN")) {
             assertThat(rolesOf(Set.of(role)).canApproveThirdPartyCover(user, hospital)).isTrue();
             assertThat(rolesOf(Set.of(role)).canApproveOutpatientCredit(user, hospital)).isTrue();
@@ -186,9 +174,6 @@ class DeferredBillingGuardTest {
             if (path.endsWith("/approve") || path.endsWith("/reject") || path.endsWith("/review")) {
                 decided.add(path);
                 String gate = method.getAnnotation(PreAuthorize.class).value();
-                if (!path.endsWith("/review")) {
-                    assertThat(gate).contains("'ACCOUNTANT'", "'HOSPITAL_ADMIN'").doesNotContain("'BILLING_SPECIALIST'");
-                }
                 assertThat(PHARMACY_ROLES).as(path + " admits a pharmacy role: " + gate)
                     .noneMatch(role -> gate.contains("'" + role + "'"));
             }
@@ -215,17 +200,16 @@ class DeferredBillingGuardTest {
                 boolean here = target.equals(hospital);
                 boolean admin = role.equals("HOSPITAL_ADMIN");
                 boolean store = admin || role.equals("STORE_MANAGER");
-                boolean finance = admin || role.equals("ACCOUNTANT");
-                boolean billing = finance || role.equals("BILLING_SPECIALIST");
+                boolean billing = admin || role.equals("ACCOUNTANT") || role.equals("BILLING_SPECIALIST");
                 boolean pharmacist = role.equals("PHARMACIST");
-                assertThat(roles.canSetPharmacyPrice(user, target)).as("sale price: %s", role).isEqualTo(here && finance);
+                assertThat(roles.canSetPharmacyPrice(user, target)).as("sale price: %s", role).isEqualTo(here && (store || pharmacist));
                 assertThat(roles.canSetFreeOfCharge(user, target)).as("free supply: %s", role).isEqualTo(here && store);
                 assertThat(roles.canMaintainPriceList(user, target)).as("tariffs: %s", role).isEqualTo(here && (admin || role.equals("ACCOUNTANT")));
                 assertThat(roles.canOverrideTariff(user, target)).as("override: %s", role).isEqualTo(here && (admin || role.equals("BILLING_SPECIALIST")));
                 assertThat(roles.canSetHospitalBillingPolicy(user, target)).as("policy: %s", role).isEqualTo(here && admin);
                 assertThat(roles.canRequestDispenseBillingDeferral(user, target)).as("request: %s", role).isEqualTo(here && (billing || pharmacist));
-                assertThat(roles.canApproveThirdPartyCover(user, target)).as("cover: %s", role).isEqualTo(here && finance);
-                assertThat(roles.canApproveOutpatientCredit(user, target)).as("credit: %s", role).isEqualTo(here && finance);
+                assertThat(roles.canApproveThirdPartyCover(user, target)).as("cover: %s", role).isEqualTo(here && billing);
+                assertThat(roles.canApproveOutpatientCredit(user, target)).as("credit: %s", role).isEqualTo(here && billing);
                 assertThat(roles.canReviewDispenseBillingOverride(user, target)).as("review: %s", role).isEqualTo(here && billing);
                 assertThat(roles.canOverrideDispenseBillingForUrgency(user, target)).as("urgency: %s", role).isEqualTo(here && (pharmacist || admin));
             }

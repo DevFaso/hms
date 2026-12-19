@@ -20,10 +20,13 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Policy rule 6 (provisional, V345). Billing staff review urgency overrides in the in-basket.
- * Approval requests go to the hospital's accountants and administrators by notification
- * because accountants cannot read the in-basket.
- * The deferrals page remains available even if delivery after commit fails.
+ * Policy rule 6 (provisional, V345): the task a deferral leaves for somebody else. An urgency override files one for
+ * the review that must follow it; a third-party cover asked for files one for the check of the claim or voucher. The
+ * task is closed when the override is reviewed or the request is decided or withdrawn.
+ *
+ * <p>The task goes to the billing staff of the hospital, the finance-side role that reads the in-basket; accountants
+ * and hospital admins work the same items from the deferrals page, which lists every one of them whether or not a
+ * task could be filed. Filed after commit, in its own transaction: a failure to file never undoes a hand-over.
  */
 @Component
 @RequiredArgsConstructor
@@ -38,10 +41,11 @@ public class DispenseBillingDeferralFollowUp {
 
     static final String REVIEW_TITLE_KEY = "pharmacy.deferral.followUp.reviewTitle";
     static final String REVIEW_BODY_KEY = "pharmacy.deferral.followUp.reviewBody";
+    static final String APPROVAL_TITLE_KEY = "pharmacy.deferral.followUp.approvalTitle";
     static final String APPROVAL_BODY_KEY = "pharmacy.deferral.followUp.approvalBody";
 
-    /** Who decides cover and credit requests: the hospital's accountants and hospital admins. */
-    static final Set<String> APPROVER_ROLE_CODES =
+    /** Who grants an outpatient credit: the hospital's accountants and hospital admins. */
+    static final Set<String> CREDIT_APPROVER_ROLE_CODES =
         Set.of(SecurityConstants.ROLE_ACCOUNTANT, SecurityConstants.ROLE_HOSPITAL_ADMIN);
     static final String CREDIT_REQUESTED_KEY = "pharmacy.deferral.followUp.creditRequested";
     static final String NOTIFICATION_TYPE = "PHARMACY_BILLING_DEFERRAL";
@@ -60,36 +64,38 @@ public class DispenseBillingDeferralFollowUp {
     private final org.springframework.transaction.PlatformTransactionManager transactionManager;
 
     /**
-     * An urgency override was made: billing staff review it.
+     * An urgency override was made: finance reviews it.
      *
      * @param medicationName what was handed over; QA D3301: never written in the task (its readers are billing)
      */
     public void reviewNeeded(DispenseBillingDeferral deferral, String patientName, String medicationName) {
-        fileReview(deferral, patientName);
+        file(deferral, patientName, REVIEW_TITLE_KEY, REVIEW_BODY_KEY, InBasketPriority.NORMAL);
     }
 
     /**
-     * A request for cover or credit needs an independent decision.
+     * A third-party cover was asked for: billing checks the claim or voucher.
      *
      * @param medicationName what is to be handed over; QA D3301: never written in the task or the bell
      */
     public void approvalNeeded(DispenseBillingDeferral deferral, String patientName, String medicationName) {
         if (deferral.getKind() == DispenseBillingDeferralKind.THIRD_PARTY_COVER) {
-            notifyApprovers(deferral, patientName, APPROVAL_BODY_KEY);
+            file(deferral, patientName, APPROVAL_TITLE_KEY, APPROVAL_BODY_KEY, InBasketPriority.URGENT);
         } else if (deferral.getKind() == DispenseBillingDeferralKind.OUTPATIENT_CREDIT) {
-            notifyApprovers(deferral, patientName, CREDIT_REQUESTED_KEY);
+            notifyCreditApprovers(deferral, patientName);
         }
     }
 
     /**
-     * Notify approvers at the hospital after commit, excluding the requester.
+     * An outpatient credit is granted by an accountant or a hospital admin, who do not read the in-basket: each of
+     * them at the hospital gets a notification (the bell), never the person who asked. Sent after commit; a
+     * failure to notify never undoes the request, which stays listed on the deferrals page.
      *
      * <p>QA D2927 (r66): each notification is written in a transaction of its OWN (REQUIRES_NEW). After the
      * commit the request's transaction is over but still bound to the thread: a plain save joined it and was never
      * flushed, so five requests wrote no row and logged no warning. The notification names the deferral, so it is
      * marked read when the request is decided or withdrawn ({@link #close}).
      */
-    private void notifyApprovers(DispenseBillingDeferral deferral, String patientName, String messageKey) {
+    private void notifyCreditApprovers(DispenseBillingDeferral deferral, String patientName) {
         UUID deferralId = deferral.getId();
         UUID hospitalId = deferral.getHospitalId();
         UUID actorId = deferral.getRequestedBy();
@@ -99,30 +105,30 @@ public class DispenseBillingDeferralFollowUp {
         Object[] args = {WITHOUT_THE_MEDICINE, java.util.Objects.toString(patientName, "")};
         TransactionCallbacks.afterCommit(() -> {
             try {
-                assignmentRepository.findLiveUsersAtHospitalWithRoleCodes(hospitalId, APPROVER_ROLE_CODES)
+                assignmentRepository.findLiveUsersAtHospitalWithRoleCodes(hospitalId, CREDIT_APPROVER_ROLE_CODES)
                     .stream()
                     .filter(user -> !java.util.Objects.equals(user.getId(), actorId))
                     .map(com.example.hms.model.User::getUsername)
                     .filter(username -> username != null && !username.isBlank())
                     .distinct()
-                    .forEach(username -> notifyInOwnTransaction(username, messageKey, args, deferralId));
+                    .forEach(username -> notifyInOwnTransaction(username, args, deferralId));
             } catch (RuntimeException ex) {
-                log.warn("Approvers not notified of deferral {}: {}", deferralId, ex.getMessage());
+                log.warn("Credit approvers not notified of deferral {}: {}", deferralId, ex.getMessage());
             }
         });
     }
 
     /** One approver's notification, committed on its own: a failure for one never loses the others'. */
-    private void notifyInOwnTransaction(String username, String messageKey, Object[] args, UUID deferralId) {
+    private void notifyInOwnTransaction(String username, Object[] args, UUID deferralId) {
         try {
             org.springframework.transaction.support.TransactionTemplate own =
                 new org.springframework.transaction.support.TransactionTemplate(transactionManager);
             own.setPropagationBehavior(
                 org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-            own.executeWithoutResult(status -> notificationService.createNotification(messageKey, args,
+            own.executeWithoutResult(status -> notificationService.createNotification(CREDIT_REQUESTED_KEY, args,
                 username, NOTIFICATION_TYPE, deferralId));
         } catch (RuntimeException ex) {
-            log.warn("An approver was not notified of deferral {}: {}", deferralId,
+            log.warn("A credit approver was not notified of deferral {}: {}", deferralId,
                 ex.getClass().getSimpleName());
         }
     }
@@ -131,12 +137,13 @@ public class DispenseBillingDeferralFollowUp {
     public void close(DispenseBillingDeferral deferral) {
         if (deferral != null && deferral.getId() != null) {
             inBasketService.removeAllItemsForReference(deferral.getId(), REFERENCE_TYPE);
-            // QA D2927 (r66): the notification of a request is answered with it.
+            // QA D2927 (r66): the bell of a credit request is answered with it.
             notificationService.markReadForSubject(deferral.getId(), Set.of(NOTIFICATION_TYPE));
         }
     }
 
-    private void fileReview(DispenseBillingDeferral deferral, String patientName) {
+    private void file(DispenseBillingDeferral deferral, String patientName,
+                      String titleKey, String bodyKey, InBasketPriority priority) {
         UUID deferralId = deferral.getId();
         UUID hospitalId = deferral.getHospitalId();
         UUID patientId = deferral.getPatientId();
@@ -149,7 +156,7 @@ public class DispenseBillingDeferralFollowUp {
             try {
                 List<com.example.hms.model.User> recipients = recipients(hospitalId, actorId);
                 for (com.example.hms.model.User user : recipients) {
-                    CreateInBasketItemRequest item = reviewTask(deferralId, hospitalId, bodyArgs);
+                    CreateInBasketItemRequest item = task(deferralId, hospitalId, priority, titleKey, bodyKey, bodyArgs);
                     item.setRecipientUserId(user.getId());
                     item.setPatientId(patientId);
                     item.setPatientName(patientName);
@@ -176,18 +183,19 @@ public class DispenseBillingDeferralFollowUp {
     }
 
     /** One task about a deferral: keyed, so each reader gets it in their language. */
-    private static CreateInBasketItemRequest reviewTask(UUID deferralId, UUID hospitalId, Object[] bodyArgs) {
+    private static CreateInBasketItemRequest task(UUID deferralId, UUID hospitalId, InBasketPriority priority,
+                                                  String titleKey, String bodyKey, Object[] bodyArgs) {
         CreateInBasketItemRequest item = new CreateInBasketItemRequest();
         item.setHospitalId(hospitalId);
         item.setItemType(InBasketItemType.TASK);
-        item.setPriority(InBasketPriority.NORMAL);
+        item.setPriority(priority);
         item.setReferenceId(deferralId);
         item.setReferenceType(REFERENCE_TYPE);
-        item.setTitleKey(REVIEW_TITLE_KEY);
-        item.setTitle(MessageUtil.resolve(NotificationLocales.STAFF, REVIEW_TITLE_KEY));
-        item.setBodyKey(REVIEW_BODY_KEY);
+        item.setTitleKey(titleKey);
+        item.setTitle(MessageUtil.resolve(NotificationLocales.STAFF, titleKey));
+        item.setBodyKey(bodyKey);
         item.setBodyArgs(bodyArgs);
-        item.setBody(MessageUtil.resolve(NotificationLocales.STAFF, REVIEW_BODY_KEY, bodyArgs));
+        item.setBody(MessageUtil.resolve(NotificationLocales.STAFF, bodyKey, bodyArgs));
         return item;
     }
 }

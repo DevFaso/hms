@@ -91,7 +91,7 @@ export class InventoryDashboardComponent implements OnInit {
    * Lane K-W12: a platform administrator reads this page; its writes go through a role held at the
    * hospital (the server gates them with ClinicalActor.actsWithOwnRole), so they are not offered.
    */
-  readonly readsOnly = () => this.financeOnly() || !this.capabilities.canWrite('stockWrite');
+  readonly readsOnly = () => !this.capabilities.canWrite('stockWrite');
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   private readonly search = signal('');
@@ -157,19 +157,11 @@ export class InventoryDashboardComponent implements OnInit {
 
   canSetPrice(): boolean {
     return (
-      this.capabilities.canWrite('moneyWrite') &&
-      this.roleContext.hasAnyActiveRoleExactly(['ROLE_ACCOUNTANT', 'ROLE_HOSPITAL_ADMIN'])
-    );
-  }
-
-  financeOnly(): boolean {
-    return (
-      this.roleContext.hasAnyActiveRoleExactly(['ROLE_ACCOUNTANT']) &&
-      !this.roleContext.hasAnyActiveRoleExactly([
-        'ROLE_HOSPITAL_ADMIN',
-        'ROLE_STORE_MANAGER',
-        'ROLE_INVENTORY_CLERK',
+      this.capabilities.canWrite('stockWrite') &&
+      this.roleContext.hasAnyActiveRoleExactly([
         'ROLE_PHARMACIST',
+        'ROLE_STORE_MANAGER',
+        'ROLE_HOSPITAL_ADMIN',
       ])
     );
   }
@@ -234,9 +226,7 @@ export class InventoryDashboardComponent implements OnInit {
     this.capabilities.refresh();
     this.pharmacyFailed.set(false);
     // Keep the upstream complete pharmacy selector (QA D1347).
-    allRows((page, size) =>
-      this.financeOnly() ? this.svc.listPricingStores(page, size) : this.svc.listStores(page, size),
-    ).subscribe({
+    allRows((page, size) => this.svc.listStores(page, size)).subscribe({
       next: (list) => {
         this.pharmacies.set(list);
         this.pharmaciesLoaded.set(true);
@@ -262,7 +252,6 @@ export class InventoryDashboardComponent implements OnInit {
   }
 
   setTab(tab: 'stock' | 'alerts' | 'expiry'): void {
-    if (tab !== 'stock' && this.financeOnly()) return;
     this.activeTab.set(tab);
     this.loadTabData();
   }
@@ -543,7 +532,18 @@ export class InventoryDashboardComponent implements OnInit {
       return;
     }
     this.svc
-      .setSalePrice(item.id, { unitPrice: price, ...(changed ? { priceChangeReason: why } : {}) })
+      .updateInventoryItem(item.id, {
+        pharmacyId: item.pharmacyId,
+        medicationCatalogItemId: item.medicationCatalogItemId,
+        // No quantityOnHand: the server refuses any value that differs from the live stock,
+        // and the row's value is stale after any movement since the page loaded.
+        reorderThreshold: item.reorderThreshold,
+        reorderQuantity: item.reorderQuantity,
+        unit: item.unit,
+        unitPrice: price,
+        ...(changed ? { priceChangeReason: why } : {}),
+        active: item.active,
+      })
       .subscribe({
         next: (res) => {
           const saved = res?.data;

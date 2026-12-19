@@ -54,13 +54,6 @@ class PharmacyPageEndpointRolesTest {
      * {@code page#serviceMethod} to the role check that gates it in the page.
      */
     static final Map<String, String> GATED = Map.ofEntries(
-            // R107-08: the accountant uses a store-only picker and the pricing column.
-            Map.entry("inventory-dashboard#listPricingStores", "this.financeOnly() ? this.svc.listPricingStores"),
-            Map.entry("inventory-dashboard#listStores", ": this.svc.listStores(page, size)"),
-            Map.entry("inventory-dashboard#getReorderAlertsByPharmacy", "@if (!financeOnly()) {"),
-            Map.entry("inventory-dashboard#getExpiringSoon", "@if (!financeOnly()) {"),
-            Map.entry("inventory-dashboard#listMedications", "if (this.readsOnly()) return;"),
-            Map.entry("inventory-dashboard#setSalePrice", "if (!this.canSetPrice()) return;"),
             Map.entry("inventory-dashboard#triggerReorderAlerts", "actionRoles('inventoryReorderTrigger')"),
             Map.entry("medication-catalog#createMedication", "canManage()"),
             Map.entry("medication-catalog#updateMedication", "canManage()"),

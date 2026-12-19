@@ -132,8 +132,6 @@ class ClientMoneyFieldGuardTest {
         FIELDS.put("PriceListItemRequestDTO.unitPrice", Treatment.setsPrice("the hospital's price list itself"));
         FIELDS.put("PriceListPriceRequestDTO.unitPrice", Treatment.setsPrice("a price version of the price list"));
         FIELDS.put("TreatmentRequestDTO.price", Treatment.setsPrice("a service's own price"));
-        FIELDS.put("InventoryController.SalePrice.unitPrice", Treatment.setsPrice(
-            "the hospital accountant or administrator sets the pharmacy sale price, with a reason and history"));
         FIELDS.put("InventoryItemRequestDTO.unitPrice", Treatment.setsPrice("the pharmacy's selling price (list price)"));
         FIELDS.put("StockLotRequestDTO.unitCost", Treatment.noServerPrice("the purchase cost on the supplier's invoice"));
         FIELDS.put("StockTransactionRequestDTO.unitCost", Treatment.noServerPrice("the purchase cost of a movement"));

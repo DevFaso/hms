@@ -98,6 +98,7 @@ class DeferralFillAmountTest {
         when(prescriptionRepository.findById(prescriptionId)).thenReturn(Optional.of(prescription));
         when(roleValidator.canApproveThirdPartyCover(accountant, hospitalId)).thenReturn(true);
         when(roleValidator.canApproveOutpatientCredit(accountant, hospitalId)).thenReturn(true);
+        when(roleValidator.canApproveThirdPartyCover(billing, hospitalId)).thenReturn(true);
         when(roleValidator.canRequestDispenseBillingDeferral(any(), eq(hospitalId))).thenReturn(true);
         // The prepared fill: 1 000 F, nothing paid yet.
         when(coverShare.preparedFill(prescriptionId, hospitalId)).thenReturn(Optional.of(
@@ -167,7 +168,7 @@ class DeferralFillAmountTest {
     void d3408_aCoverLeavesTheInsurerShareOnly() {
         DispenseBillingDeferral row = stored(DispenseBillingDeferralKind.THIRD_PARTY_COVER,
                 DispenseBillingDeferralStatus.REQUESTED);
-        when(roleValidator.getCurrentUserId()).thenReturn(accountant);
+        when(roleValidator.getCurrentUserId()).thenReturn(billing);
         when(coverShare.planShare(patientId, hospitalId, new BigDecimal("1000"), prescriptionId))
                 .thenReturn(Optional.of(new BigDecimal("750")));
 
@@ -283,7 +284,7 @@ class DeferralFillAmountTest {
     void d3408_aCoverNeedsAPlanAndAPreparedFill() {
         DispenseBillingDeferral row = stored(DispenseBillingDeferralKind.THIRD_PARTY_COVER,
                 DispenseBillingDeferralStatus.REQUESTED);
-        when(roleValidator.getCurrentUserId()).thenReturn(accountant);
+        when(roleValidator.getCurrentUserId()).thenReturn(billing);
         when(coverShare.planShare(any(), any(), any(), any())).thenReturn(Optional.empty());
         UUID id = row.getId();
         DispenseBillingDeferralDecisionDTO voucher = new DispenseBillingDeferralDecisionDTO(null, "MTA-BON-0002", null);

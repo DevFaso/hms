@@ -95,19 +95,6 @@ class PharmacyRegistryControllerTest {
     }
 
     @Test
-    void pricingStoresUsesTheActingHospitalEvenWithARequestedHospital() throws Exception {
-        when(authUtils.resolveHospitalScope(any(), isNull(), eq(false))).thenReturn(hospitalId);
-        when(pharmacyService.listStores(eq(hospitalId), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of(sampleResponse())));
-
-        mockMvc.perform(get("/pharmacy-registry/pricing-stores")
-                        .param("hospitalId", UUID.randomUUID().toString()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content[0].name").value("Pharmacie Centrale"));
-        verify(pharmacyService).listStores(eq(hospitalId), any(Pageable.class));
-    }
-
-    @Test
     void list_returnsPaginatedResults() throws Exception {
         // The controller now resolves hospitalId via authUtils.resolveHospitalScope
         // (added so super-admins in global view can list across tenants).

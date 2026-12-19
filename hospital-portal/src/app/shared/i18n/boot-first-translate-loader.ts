@@ -8,7 +8,6 @@ import {
   defer,
   finalize,
   firstValueFrom,
-  map,
   retry,
   tap,
   throwError,
@@ -16,7 +15,6 @@ import {
   timer,
 } from 'rxjs';
 
-import { withPharmacyGuidance } from './pharmacy-guidance';
 import { TRANSLATIONS_WAIT_MS } from './translations-ready';
 
 const I18N_DIR = './assets/i18n/';
@@ -204,10 +202,9 @@ export class BootFirstTranslateLoader implements TranslateLoader {
    * hold a route for ever (no page, and no retry screen either).
    */
   private whole(lang: string): Observable<TranslationObject> {
-    return this.http.get<TranslationObject>(`${I18N_DIR}${lang}.json`).pipe(
-      timeout(TRANSLATIONS_WAIT_MS),
-      map((bundle) => withPharmacyGuidance(bundle, lang)),
-    );
+    return this.http
+      .get<TranslationObject>(`${I18N_DIR}${lang}.json`)
+      .pipe(timeout(TRANSLATIONS_WAIT_MS));
   }
 }
 

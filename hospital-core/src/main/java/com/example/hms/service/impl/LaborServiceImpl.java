@@ -665,8 +665,6 @@ public class LaborServiceImpl implements LaborService {
             .activePhaseStartAt(source.getActivePhaseStartAt())
             .status(LaborStatus.ACTIVE)
             .transferredFrom(source)
-            .transferReason(source.getTransferReason())
-            .transferredAt(source.getTransferredAt())
             .build();
     }
 

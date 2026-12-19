@@ -103,8 +103,6 @@ const SILENT_403_POST_PATTERNS = [
  * prescriber off the list with no word on why.
  */
 const PAGE_HANDLED_403_ACTION_PATTERNS = [
-  /\/pharmacy\/billing-deferrals\/[^/?]+\/(approve|reject)(\?|$)/,
-  /\/pharmacy\/inventory\/items\/[^/?]+\/sale-price(\?|$)/,
   /\/prescriptions\/[^/?]+\/(sign|cosign|pharmacist-verify)(\?|$)/,
   // QA D618 (D176/D527): a refused discharge is reported in the open form;
   // the redirect replaced the page and lost everything typed.

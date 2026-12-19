@@ -71,7 +71,7 @@ public class ImpersonationLimits implements HandlerInterceptor {
      */
     public static final List<String> MONEY_PATHS = List.of(
         "/billing-invoices/**", "/invoice-items/**", "/billing/price-list/**", "/billing/payers/**",
-        "/pharmacy/payments/**", "/pharmacy/inventory/items/*/sale-price",
+        "/pharmacy/payments/**",
         "/pharmacy-sales/**", "/me/patient/billing/invoices/*/pay",
         // Review round 2 of #1244: a claim sent or answered by a money desk is cover for a fill, so every claim
         // write is a money write (it was only the settlement).

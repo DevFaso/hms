@@ -19,14 +19,10 @@ describe('PharmacyService', () => {
 
   it('sends the inventory cursor only when resuming a scan', () => {
     service.listInventoryByPharmacy('store', 1, 20).subscribe();
-    http
-      .expectOne((r) => !r.params.has('inventoryItemId') && r.params.get('page') === '1')
-      .flush({});
+    http.expectOne((r) => !r.params.has('afterId') && r.params.get('page') === '1').flush({});
     service.listInventoryByPharmacy('store', 0, 200, 'last-item').subscribe();
     http
-      .expectOne(
-        (r) => r.params.get('inventoryItemId') === 'last-item' && r.params.get('page') === '0',
-      )
+      .expectOne((r) => r.params.get('afterId') === 'last-item' && r.params.get('page') === '0')
       .flush({});
   });
 

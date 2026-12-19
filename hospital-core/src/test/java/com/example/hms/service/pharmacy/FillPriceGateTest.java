@@ -70,9 +70,10 @@ class FillPriceGateTest {
                 assertThat(refusal.getMessageKey()).isEqualTo(FillPriceGate.NO_PRICE_KEY);
                 assertThat(refusal.getField()).isEqualTo("pharmacyId");
                 assertThat(refusal.getMessage())
-                    .isEqualTo("À « Réserve de service Médecine », aucun prix de vente n’est fixé pour "
-                        + "Sirop Paracétamol 120 mg/5 mL. Avant la délivrance, demandez à l’administrateur "
-                        + "de l’établissement ou au comptable de le fixer dans l’inventaire.");
+                    .isEqualTo("Sirop Paracétamol 120 mg/5 mL n’a pas de prix de vente à « Réserve de service Médecine » : "
+                        + "la délivrance est refusée. Demandez au responsable du magasin ou à un administrateur de "
+                        + "l’établissement de fixer le prix de vente de cet article dans l’inventaire, ou de le "
+                        + "déclarer gratuit avec un motif.");
             });
     }
 

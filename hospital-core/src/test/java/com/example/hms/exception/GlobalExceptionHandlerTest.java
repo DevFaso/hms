@@ -882,21 +882,6 @@ class GlobalExceptionHandlerTest {
         }
 
         @Test
-        void deferralDecisionsExplainTheRequiredRolesAndKeepTheForbiddenCode() {
-            for (String action : java.util.List.of("approve", "reject")) {
-                var servlet = new org.springframework.mock.web.MockHttpServletRequest(
-                    "POST", "/api/pharmacy/billing-deferrals/" + java.util.UUID.randomUUID() + "/" + action);
-                var response = handler.handleAccessDenied(
-                    new org.springframework.security.access.AccessDeniedException("internal"),
-                    new org.springframework.web.context.request.ServletWebRequest(servlet));
-                assertThat(response.getStatusCode().value()).isEqualTo(403);
-                assertThat(messageOf(response)).contains("administrateur", "comptable", "report de facturation");
-                assertThat(response.getBody()).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
-                    .containsEntry("code", "ACCESS_DENIED");
-            }
-        }
-
-        @Test
         @DisplayName("access denied is answered in French")
         void accessDeniedInFrench() {
             ResponseEntity<Object> response = handler.handleAccessDenied(

@@ -826,9 +826,9 @@ class DispenseReadyForCollectionTest {
             dto.setStockLotId(stockLotId);
 
             assertThatThrownBy(() -> service.markReadyForCollection(dto))
-                    .hasMessageContaining("À « Réserve de service Médecine », aucun prix de vente")
-                    .hasMessageContaining("administrateur de l’établissement ou au comptable")
-                    .hasMessageContaining("fixer dans l’inventaire");
+                    .hasMessageContaining("n’a pas de prix de vente à « Réserve de service Médecine »")
+                    .hasMessageContaining("responsable du magasin")
+                    .hasMessageContaining("fixer le prix de vente");
         }
 
         @Test
