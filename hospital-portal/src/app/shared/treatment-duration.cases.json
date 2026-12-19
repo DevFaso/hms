@@ -30,7 +30,12 @@
     ["pendant 7 jours le soir au coucher", 7],
     ["for 7 days, morning and evening, with meals, then stop.", 7],
     ["pendant 3 mois", 90],
-    ["during 2 weeks", 14]
+    ["during 2 weeks", 14],
+    ["7 days then stop", 7],
+    ["10 jours puis arrêter", 10],
+    ["5 días y luego suspender el tratamiento", 5],
+    ["2 weeks, stop thereafter.", 14],
+    ["10 jours puis arrêt", 10]
   ],
   "none": [
     "every 8 hours for 7 days",
@@ -80,7 +85,6 @@
     "every 8 hours",
     "2 jours par semaine",
     "3 days per week",
-    "10 jours puis arrêt",
     "5 jours puis réévaluer",
     "pendant 3 jours puis pendant 7 jours",
     "for 2 weeks then for 1 week",
@@ -163,6 +167,9 @@
     "7 days with meals",
     "for 7 days, then stop if no rash",
     "for 7 days twice daily",
-    "for 1.5 months"
+    "for 1.5 months",
+    "7 days then stop if rash",
+    "7 days, then stop the morning dose",
+    "7 days then stop then 7 days"
   ]
 }

@@ -133,8 +133,9 @@ export function parseTreatmentDuration(text: string | null | undefined): ParsedD
 // (a condition, "but", a second count, a frequency, a later phase, treatment said to go on) gives no end: the
 // medicine stays active and its duration shows as written. Each step is one bounded alternation read where the
 // last one stopped (sticky), so nothing backtracks across steps. Both tests read treatment-duration.cases.json.
+// Without "for" a count may be followed only by a whole-course stop ("7 days then stop"), nothing else.
 const COURSE_HEAD =
-  /^(?:for|pendant|durante|during)\s+(?:(?:the|les|los|las)\s+)?(\d{1,4})\s*([a-z]{1,10})\b/;
+  /^(?:(for|pendant|durante|during)\s+(?:(?:the|les|los|las)\s+)?)?(\d{1,4})\s*([a-z]{1,10})\b/;
 // What may stand between two parts: a comma or a space, and "and" / « et » / « y ».
 const SEP = String.raw`(?:\s*[,;]\s*|\s+)(?:(?:and|et|y)\s+)?`;
 const MEAL = String.raw`(?:meals?|food|eating|breakfast|lunch|dinner|supper|repas|manger|petit dejeuner|dejeuner|diner|comidas?|alimentos?|comer|desayuno|almuerzo|cena)`;
@@ -167,8 +168,9 @@ const END = /\s*[.!]?\s*$/y;
 /** The course length of a text of the allowlisted shape, read part by part; null for any other text. */
 function allowlistedCourse(folded: string): { count: number; unit: DurationUnit } | null {
   const head = COURSE_HEAD.exec(folded);
-  const unit = head ? UNIT_WORDS[head[2]] : undefined;
+  const unit = head ? UNIT_WORDS[head[3]] : undefined;
   if (!head || !unit) return null;
+  const marked = head[1] !== undefined;
   let at = head[0].length;
   const step = (pattern: RegExp): boolean => {
     pattern.lastIndex = at;
@@ -176,10 +178,10 @@ function allowlistedCourse(folded: string): { count: number; unit: DurationUnit 
     if (m) at = pattern.lastIndex;
     return !!m;
   };
-  let more = true;
+  let more = marked;
   while (more) more = step(WHEN_TO_TAKE);
-  step(WHOLE_COURSE_STOP);
-  return step(END) ? { count: Number(head[1]), unit } : null;
+  const stopped = step(WHOLE_COURSE_STOP);
+  return (marked || stopped) && step(END) ? { count: Number(head[2]), unit } : null;
 }
 
 /**

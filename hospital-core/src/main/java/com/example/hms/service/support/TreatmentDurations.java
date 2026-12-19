@@ -52,9 +52,12 @@ public final class TreatmentDurations {
      * The portal's courseDays (shared/treatment-duration.ts) reads the same; both tests read
      * treatment-duration.cases.json.
      */
-    /** The course length opening the text: « pendant 3 mois », "for 7 days", « durante 2 semanas ». */
+    /**
+     * The course length opening the text: « pendant 3 mois », "for 7 days", « durante 2 semanas ». Without "for" a
+     * count may be followed only by a whole-course stop ("7 days then stop"), never by anything else.
+     */
     private static final Pattern COURSE_HEAD = Pattern.compile(
-        "(?:for|pendant|durante|during)\\s+(?:(?:the|les|los|las)\\s+)?(\\d{1,4})\\s*([a-z]{1,10})\\b");
+        "(?:(for|pendant|durante|during)\\s+(?:(?:the|les|los|las)\\s+)?)?(\\d{1,4})\\s*([a-z]{1,10})\\b");
     /** What may stand between two parts: a comma or a space, and "and" / « et » / « y ». */
     private static final String SEP = "(?:\\s*[,;]\\s*|\\s+)(?:(?:and|et|y)\\s+)?";
     private static final String MEAL = "(?:meals?|food|eating|breakfast|lunch|dinner|supper|repas|manger"
@@ -135,21 +138,23 @@ public final class TreatmentDurations {
         if (!head.lookingAt()) {
             return Optional.empty();
         }
-        Unit unit = UNIT_WORDS.get(head.group(2));
+        Unit unit = UNIT_WORDS.get(head.group(3));
         if (unit == null) {
             return Optional.empty();
         }
+        boolean marked = head.group(1) != null;
         int at = head.end();
         Matcher when = WHEN_TO_TAKE.matcher(folded);
-        while (when.region(at, folded.length()).lookingAt()) {
+        while (marked && when.region(at, folded.length()).lookingAt()) {
             at = when.end();
         }
         Matcher stop = WHOLE_COURSE_STOP.matcher(folded);
-        if (stop.region(at, folded.length()).lookingAt()) {
+        boolean stopped = stop.region(at, folded.length()).lookingAt();
+        if (stopped) {
             at = stop.end();
         }
-        return END.matcher(folded).region(at, folded.length()).matches()
-            ? Optional.of(new Parsed(Integer.parseInt(head.group(1)), unit))
+        return (marked || stopped) && END.matcher(folded).region(at, folded.length()).matches()
+            ? Optional.of(new Parsed(Integer.parseInt(head.group(2)), unit))
             : Optional.empty();
     }
 

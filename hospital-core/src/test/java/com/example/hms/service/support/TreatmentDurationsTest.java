@@ -34,13 +34,13 @@ class TreatmentDurationsTest {
     static Stream<Arguments> lasts() throws IOException {
         List<Arguments> out = new ArrayList<>();
         JsonMapper.builder().build().readTree(CASES.toFile()).get("lasts")
-            .forEach(c -> out.add(Arguments.of(c.get(0).asText(), c.get(1).asInt())));
+            .forEach(c -> out.add(Arguments.of(c.get(0).asString(), c.get(1).asInt())));
         return out.stream();
     }
 
     static Stream<String> none() throws IOException {
         List<String> out = new ArrayList<>();
-        JsonMapper.builder().build().readTree(CASES.toFile()).get("none").forEach(c -> out.add(c.asText()));
+        JsonMapper.builder().build().readTree(CASES.toFile()).get("none").forEach(c -> out.add(c.asString()));
         return out.stream();
     }
 
@@ -73,7 +73,7 @@ class TreatmentDurationsTest {
             "for 7 days, stop if rash develops but continue indefinitely if tolerated",
             "for 7 days unless rash develops", "for 7 days if tolerated, then reassess");
         assertThat(lasts().map(a -> a.get()[0]).toList())
-            .contains("for 7 days", "7 jours", "pendant 7 jours puis arrêter", "for 7 days with meals");
+            .contains("for 7 days", "7 jours", "pendant 7 jours puis arrêter", "for 7 days with meals", "7 days then stop");
     }
 
     @ParameterizedTest
