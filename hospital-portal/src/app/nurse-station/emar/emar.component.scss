@@ -204,6 +204,12 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
+
+  /* QA R108-04: beside its « Scanner » button in the narrow dose panel the field shrank to 93 px and
+     cut its hint; it keeps 9rem and the button wraps under it instead. */
+  .emar__input {
+    flex: 1 1 9rem;
+  }
 }
 
 .emar__input {

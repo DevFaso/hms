@@ -44,6 +44,7 @@ import { RoleContextService } from '../../core/role-context.service';
 import { IMAGING_PAGE_ROLES } from '../../shared/imaging-access';
 import { ImagingImagesComponent } from '../../imaging/imaging-images/imaging-images.component';
 import { isChartRestricted } from '../chart-restricted';
+import { TreatmentDurationPipe } from '../../shared/treatment-duration';
 
 type LoadState = 'loading' | 'ready' | 'empty' | 'error' | 'restricted';
 
@@ -90,6 +91,7 @@ const FIRST_PAGES: Record<ChartReviewTab, number> = {
   selector: 'app-chart-review',
   standalone: true,
   imports: [
+    TreatmentDurationPipe,
     NoteAddendaComponent,
     DateTimePipe,
     LabCorrectionBadgeComponent,

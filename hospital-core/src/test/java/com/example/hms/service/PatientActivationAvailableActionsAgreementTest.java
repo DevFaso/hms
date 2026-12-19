@@ -1,0 +1,329 @@
+package com.example.hms.service;
+
+import com.example.hms.enums.HospitalLifecycleState;
+import com.example.hms.exception.ResourceNotFoundException;
+import com.example.hms.mapper.UserRoleHospitalAssignmentMapper;
+import com.example.hms.model.Hospital;
+import com.example.hms.model.Patient;
+import com.example.hms.model.Role;
+import com.example.hms.model.User;
+import com.example.hms.model.UserRoleHospitalAssignment;
+import com.example.hms.payload.dto.AssignmentAction;
+import com.example.hms.payload.dto.PatientPortalActivationStateDTO;
+import com.example.hms.payload.dto.PatientPortalActivationStateDTO.Invitation;
+import com.example.hms.payload.dto.PortalActivationSmsStatusDTO;
+import com.example.hms.repository.EncounterRepository;
+import com.example.hms.repository.HospitalRepository;
+import com.example.hms.repository.OrganizationRepository;
+import com.example.hms.repository.PatientRepository;
+import com.example.hms.repository.RoleRepository;
+import com.example.hms.repository.StaffRepository;
+import com.example.hms.repository.UserRepository;
+import com.example.hms.repository.UserRoleHospitalAssignmentRepository;
+import com.example.hms.repository.UserRoleRepository;
+import com.example.hms.security.provider.FacilityAssignmentGuard;
+import com.example.hms.service.recordaccess.MinorPortalRightsGuard;
+import com.example.hms.service.sms.SmsDeliveryReceiptService;
+import com.example.hms.service.support.AssignmentReferences;
+import com.example.hms.service.support.UserAccountAccess;
+import com.example.hms.utility.ActivationDeliveryTracker;
+import com.example.hms.utility.RoleValidator;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.Spy;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.MessageSource;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.when;
+
+/**
+ * QA R108-01 guard, server half: on the patient page the desk's « Afficher le code d'activation » and « Renvoyer
+ * l'activation » are shown only from {@code GET /patients/{id}/portal-activation}'s {@code availableActions}, so for
+ * every invitation state and caller the desk meets, an action is listed exactly when its endpoint
+ * ({@code POST /code}, {@code POST /resend}) takes it. And the state says {@link Invitation#NONE} exactly when the
+ * SMS status would answer 404, so the card never asks for it on a patient without an invitation here.
+ *
+ * <p>A new refusal added to {@code revealPatientActivationCode} or {@code resendPatientActivation} without the
+ * matching clause in {@code patientActivationState} (or the reverse) fails here. The re-send cooldown is out of
+ * scope, as in {@code AssignmentAvailableActionsAgreementTest}: it is answered on submit, and the card counts it down.
+ */
+@ExtendWith(com.example.hms.i18n.EnglishMessageBundles.class)
+@ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
+class PatientActivationAvailableActionsAgreementTest {
+
+    @Mock private SmsService smsService;
+    @Mock private EmailService emailService;
+    @Mock private AuditEventLogService auditEventLogService;
+    @Mock private AssignmentLinkService assignmentLinkService;
+    @Mock private UserRepository userRepository;
+    @Mock private RoleRepository roleRepository;
+    @Mock private HospitalRepository hospitalRepository;
+    @Mock private UserRoleRepository userRoleRepository;
+    @Mock private UserRoleHospitalAssignmentRepository assignmentRepository;
+    @Mock private OrganizationRepository organizationRepository;
+    @Spy private UserRoleHospitalAssignmentMapper mapper = new UserRoleHospitalAssignmentMapper();
+    @Mock private MessageSource messageSource;
+    @Mock private FacilityAssignmentGuard facilityAssignmentGuard;
+    @Mock private RoleValidator roleValidator;
+    @Mock private com.example.hms.security.LoginAttemptService loginAttemptService;
+    @Mock private StaffRepository staffRepository;
+    @Mock private EncounterRepository encounterRepository;
+    @Mock private UserAccountAccess accountAccess;
+    @Mock private ApplicationEventPublisher eventPublisher;
+    @Mock private AssignmentReferences assignmentReferences;
+    @Mock private PatientRepository patientRepository;
+    @Mock private com.example.hms.service.support.ActivationCodeBurner activationCodeBurner;
+    @Mock private org.springframework.beans.factory.ObjectProvider<org.springframework.security.crypto.password.PasswordEncoder>
+        passwordEncoderProvider;
+    @Mock private PasswordResetService passwordResetService;
+    @Mock private MinorPortalRightsGuard minorPortalRights;
+    @Mock private SmsDeliveryReceiptService receipts;
+
+    @InjectMocks
+    private UserRoleHospitalAssignmentServiceImpl service;
+
+    private static final UUID HOSPITAL_ID = UUID.fromString("00000000-0000-0000-0000-0000000000a1");
+    private static final UUID OTHER_HOSPITAL_ID = UUID.fromString("00000000-0000-0000-0000-0000000000a2");
+    private static final UUID PATIENT_ID = UUID.fromString("00000000-0000-0000-0000-0000000000f1");
+    private static final UUID ROW_ID = UUID.fromString("00000000-0000-0000-0000-0000000000b1");
+    private static final UUID HOLDER_ID = UUID.fromString("00000000-0000-0000-0000-0000000000c1");
+    private static final UUID CALLER_ID = UUID.fromString("00000000-0000-0000-0000-0000000000d1");
+
+    /** Who opens the patient page: the two desk roles the endpoints admit, and a clinician who is not one. */
+    enum Caller {
+        RECEPTIONIST("ROLE_RECEPTIONIST"), HOSPITAL_ADMIN("ROLE_HOSPITAL_ADMIN"), NURSE("ROLE_NURSE");
+
+        final String role;
+
+        Caller(String role) {
+            this.role = role;
+        }
+    }
+
+    /** The patient record and its PATIENT invitation, as a change to the default (pending, fresh code, here). */
+    enum InvitationState {
+        PENDING_FRESH_CODE(c -> { }),
+        PENDING_CODE_EXPIRED(c -> c.row.setConfirmationSentAt(LocalDateTime.now().minusDays(30))),
+        PENDING_CODE_BURNED(c -> c.row.setConfirmationCode(null)),
+        PENDING_NEVER_SENT(c -> c.row.setConfirmationSentAt(null)),
+        CONFIRMED_ACTIVE(c -> {
+            c.row.setActive(true);
+            c.row.setConfirmationVerifiedAt(LocalDateTime.now().minusDays(2));
+        }),
+        VERIFIED_SWITCHED_OFF(c -> c.row.setConfirmationVerifiedAt(LocalDateTime.now().minusDays(2))),
+        AT_ARCHIVED_HOSPITAL(c -> c.row.getHospital().setLifecycleState(HospitalLifecycleState.ARCHIVED)),
+        PATIENT_RECORDED_DECEASED(c -> c.patient.setDeceasedAt(LocalDateTime.now().minusDays(1))),
+        CHILD_UNDER_13(c -> c.child = true),
+        NO_PORTAL_ACCOUNT(c -> c.patient.setUser(null)),
+        INVITATION_AT_ANOTHER_HOSPITAL(c -> c.row.getHospital().setId(OTHER_HOSPITAL_ID)),
+        STAFF_ROW_ONLY(c -> c.row.setRole(role("ROLE_NURSE"))),
+        NO_PATIENT_RECORD(c -> c.patientExists = false);
+
+        final Consumer<Case> shape;
+
+        InvitationState(Consumer<Case> shape) {
+            this.shape = shape;
+        }
+    }
+
+    /** One fresh world: the patient, the invitation row, and the switches a state flips. */
+    static final class Case {
+        final Patient patient = new Patient();
+        final UserRoleHospitalAssignment row = new UserRoleHospitalAssignment();
+        boolean child;
+        boolean patientExists = true;
+    }
+
+    private final AtomicReference<Case> current = new AtomicReference<>();
+
+    static Stream<Arguments> cases() {
+        return Stream.of(Caller.values()).flatMap(who -> Stream.of(InvitationState.values())
+            .map(state -> Arguments.of(who, state)));
+    }
+
+    @AfterEach
+    void clear() {
+        SecurityContextHolder.clearContext();
+        ActivationDeliveryTracker.close();
+    }
+
+    @ParameterizedTest(name = "{0} / {1}")
+    @MethodSource("cases")
+    void theListedActionsAreExactlyTheOnesTheEndpointsTake(Caller who, InvitationState state) {
+        setUp(who, state);
+        PatientPortalActivationStateDTO shown = service.patientActivationState(PATIENT_ID, HOSPITAL_ID);
+        assertThat(shown).as("the state always answers").isNotNull();
+        assertThat(shown.availableActions()).as("the state always lists its actions").isNotNull();
+
+        List<String> disagreements = new ArrayList<>();
+        for (AssignmentAction action : List.of(AssignmentAction.REVEAL_CODE, AssignmentAction.RESEND_ACTIVATION)) {
+            setUp(who, state);
+            String outcome = attempt(action, who);
+            if ("taken".equals(outcome) != shown.availableActions().contains(action)) {
+                disagreements.add(action + ": listed=" + shown.availableActions().contains(action)
+                    + ", endpoint=" + outcome);
+            }
+        }
+        assertThat(disagreements).as("%s on a %s patient: state=%s", who, state, shown).isEmpty();
+        assertThat(shown.availableActions())
+            .as("nothing but the two desk actions is offered on the patient page")
+            .isSubsetOf(AssignmentAction.REVEAL_CODE, AssignmentAction.RESEND_ACTIVATION);
+    }
+
+    /** The card asks for no SMS status the server would answer 404 to: NONE is exactly that case. */
+    @ParameterizedTest(name = "{0} / {1}")
+    @MethodSource("cases")
+    void noneIsExactlyWhereTheInvitationIsMissing(Caller who, InvitationState state) {
+        setUp(who, state);
+        PatientPortalActivationStateDTO shown = service.patientActivationState(PATIENT_ID, HOSPITAL_ID);
+
+        setUp(who, state);
+        boolean missing;
+        try {
+            service.patientActivationSmsStatus(PATIENT_ID, HOSPITAL_ID);
+            missing = false;
+        } catch (ResourceNotFoundException notFound) {
+            missing = true;
+        } catch (RuntimeException otherRefusal) {
+            // The death or the age rule: the invitation exists, the status is refused for another reason.
+            missing = false;
+        }
+        assertThat(shown.invitation() == Invitation.NONE)
+            .as("%s on a %s patient: state=%s, sms-status 404=%s", who, state, shown.invitation(), missing)
+            .isEqualTo(missing);
+        if (shown.invitation() == Invitation.NONE) {
+            assertThat(shown.availableActions()).isEmpty();
+            assertThat(shown.sms()).isNull();
+        }
+    }
+
+    /** The state reads the tracked SMS of the invitation it found, and refuses nothing (no audit of a refusal). */
+    @ParameterizedTest(name = "{0} / {1}")
+    @MethodSource("cases")
+    void theStateNeverRefusesAndAuditsNothing(Caller who, InvitationState state) {
+        setUp(who, state);
+        assertThatCode(() -> service.patientActivationState(PATIENT_ID, HOSPITAL_ID)).doesNotThrowAnyException();
+        org.mockito.Mockito.verifyNoInteractions(auditEventLogService);
+        org.mockito.Mockito.verify(minorPortalRights, org.mockito.Mockito.never()).requireActivatable(any());
+    }
+
+    /** "taken" when the endpoint returns, else the refusal's class. */
+    private String attempt(AssignmentAction action, Caller who) {
+        try {
+            switch (action) {
+                case REVEAL_CODE -> service.revealPatientActivationCode(PATIENT_ID, HOSPITAL_ID);
+                case RESEND_ACTIVATION -> {
+                    ActivationDeliveryTracker.open();
+                    service.resendPatientActivation(PATIENT_ID, HOSPITAL_ID);
+                }
+                default -> throw new IllegalStateException("not a desk action: " + action);
+            }
+            return "taken";
+        } catch (RuntimeException refused) {
+            return refused.getClass().getSimpleName() + " (" + who + ")";
+        } finally {
+            ActivationDeliveryTracker.close();
+        }
+    }
+
+    private void setUp(Caller who, InvitationState state) {
+        org.mockito.Mockito.reset(assignmentRepository, patientRepository, minorPortalRights, auditEventLogService,
+            accountAccess, userRepository, receipts, smsService, emailService);
+        Case c = new Case();
+        Hospital hospital = new Hospital();
+        hospital.setId(HOSPITAL_ID);
+        hospital.setName("Hospital A");
+        hospital.setCode("HA01");
+        User holder = new User();
+        holder.setId(HOLDER_ID);
+        holder.setUsername("patient-0001");
+        holder.setActive(false);
+        c.patient.setId(PATIENT_ID);
+        c.patient.setUser(holder);
+        c.patient.setDateOfBirth(LocalDate.now().minusYears(30));
+        c.row.setId(ROW_ID);
+        c.row.setUser(holder);
+        c.row.setRole(role("ROLE_PATIENT"));
+        c.row.setHospital(hospital);
+        c.row.setActive(false);
+        c.row.setAssignmentCode("HA01-ROW-0001");
+        c.row.setConfirmationCode("123456");
+        c.row.setConfirmationSentAt(LocalDateTime.now().minusMinutes(30));
+        state.shape.accept(c);
+        current.set(c);
+
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("desk", "x",
+            List.of(new SimpleGrantedAuthority(who.role))));
+        User caller = new User();
+        caller.setId(CALLER_ID);
+        caller.setUsername("desk");
+        when(accountAccess.currentUserId()).thenReturn(Optional.of(CALLER_ID));
+        when(userRepository.findById(CALLER_ID)).thenReturn(Optional.of(caller));
+        when(messageSource.getMessage(anyString(), any(), anyString(), any())).thenAnswer(inv -> inv.getArgument(2));
+
+        when(patientRepository.findByIdUnscoped(PATIENT_ID))
+            .thenAnswer(inv -> c.patientExists ? Optional.of(c.patient) : Optional.empty());
+        when(patientRepository.findIdsByUserId(HOLDER_ID)).thenReturn(List.of(PATIENT_ID));
+        when(assignmentRepository.findByUserId(HOLDER_ID)).thenAnswer(inv -> List.of(c.row));
+        when(assignmentRepository.findById(ROW_ID)).thenAnswer(inv -> Optional.of(c.row));
+        when(assignmentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(assignmentRepository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
+        // The re-send claim, as its SQL decides it (no cooldown in play here).
+        when(assignmentRepository.claimDeskActivationResend(eq(ROW_ID), anyString(), any(), any(), any()))
+            .thenAnswer(inv -> {
+                UserRoleHospitalAssignment r = c.row;
+                boolean closed = r.getHospital() != null
+                    && FacilityAssignmentGuard.isClosed(r.getHospital().getLifecycleState());
+                return !Boolean.TRUE.equals(r.getActive()) && r.getConfirmationVerifiedAt() == null && !closed ? 1 : 0;
+            });
+
+        // QA D4269: the guard's refusal and its no-audit question answer alike (MinorPortalRightsGuard).
+        when(minorPortalRights.mayHaveOwnAccount(any())).thenReturn(!c.child);
+        if (c.child) {
+            doThrow(new com.example.hms.exception.BusinessException("portal.minor.noAccountUnder13"))
+                .when(minorPortalRights).requireActivatable(any());
+        }
+        service.setMinorPortalRights(minorPortalRights);
+        service.setPasswordResetService(passwordResetService);
+        when(receipts.latestActivationSms(ROW_ID, HOSPITAL_ID)).thenReturn(Optional.of(
+            new PortalActivationSmsStatusDTO("ACCEPTED", LocalDateTime.now().minusMinutes(30), "+000*****00",
+                false, true, false)));
+        service.setSmsDeliveryReceipts(receipts);
+    }
+
+    private static Role role(String code) {
+        Role role = new Role();
+        role.setId(UUID.nameUUIDFromBytes(code.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        role.setCode(code);
+        role.setName(code);
+        return role;
+    }
+}

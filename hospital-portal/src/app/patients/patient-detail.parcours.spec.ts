@@ -47,10 +47,10 @@ describe('PatientDetailComponent — journey tab (QA PR12)', () => {
     role = roleContextStub({ superAdmin: true, hospitalId: HOSPITAL, roles });
     const patients = jasmine.createSpyObj<PatientService>('PatientService', [
       'getById',
-      'getPortalActivationSmsStatus',
+      'getPortalActivationState',
     ]);
     patients.getById.and.returnValue(of(patient));
-    patients.getPortalActivationSmsStatus.and.returnValue(of(null as never));
+    patients.getPortalActivationState.and.returnValue(of({ invitation: 'NONE' }));
     encounters = jasmine.createSpyObj<EncounterService>('EncounterService', ['listForPatient']);
     encounters.listForPatient.and.returnValue(of({ items, withheld: false }));
     notes = jasmine.createSpyObj<NursingNoteService>('NursingNoteService', ['listRecent']);

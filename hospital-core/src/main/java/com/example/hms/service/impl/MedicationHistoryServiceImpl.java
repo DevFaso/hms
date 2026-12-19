@@ -50,7 +50,6 @@ public class MedicationHistoryServiceImpl implements MedicationHistoryService {
 
     private static final String PHARMACY_FILL_NOT_FOUND_KEY = "pharmacyFill.notFound";
     private static final String HOSPITAL_NOT_FOUND_KEY = "hospital.notFound";
-    private static final String NON_DIGIT_REGEX = "\\D";
 
 
     private final PharmacyFillRepository pharmacyFillRepository;
@@ -601,24 +600,8 @@ public class MedicationHistoryServiceImpl implements MedicationHistoryService {
             return null;
         }
         
-        try {
-            // Parse duration like "10 days", "2 weeks", "1 month"
-            String durationLower = duration.toLowerCase().trim();
-            
-            if (durationLower.contains("day")) {
-                int days = Integer.parseInt(durationLower.replaceAll(NON_DIGIT_REGEX, ""));
-                return startDate.plusDays(days);
-            } else if (durationLower.contains("week")) {
-                int weeks = Integer.parseInt(durationLower.replaceAll(NON_DIGIT_REGEX, ""));
-                return startDate.plusWeeks(weeks);
-            } else if (durationLower.contains("month")) {
-                int months = Integer.parseInt(durationLower.replaceAll(NON_DIGIT_REGEX, ""));
-                return startDate.plusMonths(months);
-            }
-        } catch (RuntimeException e) {
-            log.debug("Could not parse duration '{}'; returning null for end date calculation.", duration);
-        }
-        
-        return null;
+        // The one reading of a course's length (TreatmentDurations.courseDays, the portal's UNIT_DAYS), in EN/FR/ES.
+        return com.example.hms.service.support.TreatmentDurations.courseDays(duration)
+            .map(startDate::plusDays).orElse(null);
     }
 }

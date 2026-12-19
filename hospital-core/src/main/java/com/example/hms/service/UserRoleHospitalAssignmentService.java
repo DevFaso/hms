@@ -219,6 +219,14 @@ public interface UserRoleHospitalAssignmentService {
         UUID patientId, UUID hospitalId);
 
     /**
+     * QA R108-01: the desk card's state for that patient at {@code hospitalId}: whether there is an invitation,
+     * the actions {@link #revealPatientActivationCode} and {@link #resendPatientActivation} would take now, and the
+     * latest activation SMS. Never refuses: a patient with no invitation here (or out of the caller's reach)
+     * answers {@link com.example.hms.payload.dto.PatientPortalActivationStateDTO.Invitation#NONE}.
+     */
+    com.example.hms.payload.dto.PatientPortalActivationStateDTO patientActivationState(UUID patientId, UUID hospitalId);
+
+    /**
      * Fetch a public view of an assignment by its human-facing assignment code.
      */
     UserRoleAssignmentPublicViewDTO getAssignmentPublicView(String assignmentCode);
