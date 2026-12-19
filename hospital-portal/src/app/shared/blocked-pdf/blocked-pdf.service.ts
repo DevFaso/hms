@@ -1,6 +1,7 @@
 import { DestroyRef, Injectable, inject, signal } from '@angular/core';
 
 import { AuthService } from '../../auth/auth.service';
+import { DocumentContextService } from '../../core/document-context.service';
 
 import { openBlob, saveBlob } from '../download-file';
 
@@ -40,7 +41,15 @@ export class BlockedPdfService {
       this.ended = true;
       this.blocked.set(null);
     });
-    inject(DestroyRef).onDestroy(() => subscription?.unsubscribe());
+    // Review of #1729: the offer belongs to the page, patient and hospital it was asked from. Moving to another
+    // patient's chart, or another hospital, lets it go: patient A's wristband is never offered on patient B's chart.
+    const pageChange = inject(DocumentContextService, {
+      optional: true,
+    })?.contextChanged$.subscribe(() => this.blocked.set(null));
+    inject(DestroyRef).onDestroy(() => {
+      subscription?.unsubscribe();
+      pageChange?.unsubscribe();
+    });
   }
 
   /** Opens `blob` in a tab; returns whether it opened. Blocked, it offers the save instead. */

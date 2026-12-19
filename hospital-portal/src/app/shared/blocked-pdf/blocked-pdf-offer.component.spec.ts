@@ -6,6 +6,7 @@ import { Router, RouterOutlet, provideRouter } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 
 import { AuthService } from '../../auth/auth.service';
+import { RoleContextService } from '../../core/role-context.service';
 import { sessionDocumentInterceptor } from '../../interceptors/session-document.interceptor';
 import { ImpersonationService } from '../../services/impersonation.service';
 import { PrintLabelService, printFileName } from '../../services/print-label.service';
@@ -43,7 +44,10 @@ describe('Blocked PDF offer across a sign-out (review of #1729)', () => {
       providers: [
         provideHttpClient(withInterceptors([sessionDocumentInterceptor])),
         provideHttpClientTesting(),
-        provideRouter([{ path: 'login', component: SignInPageStub }]),
+        provideRouter([
+          { path: 'login', component: SignInPageStub },
+          { path: 'patients/:id', component: SignInPageStub },
+        ]),
       ],
     });
     backend = TestBed.inject(HttpTestingController);
@@ -182,5 +186,53 @@ describe('Blocked PDF offer across a sign-out (review of #1729)', () => {
     expect(offer(fixture.nativeElement)).toBeNull();
     impersonation.forceStop();
     backend.match(() => true);
+  });
+  it("patient A's wristband is never offered on patient B's chart (review of #1729)", async () => {
+    const fixture = TestBed.createComponent(RootHost);
+    const print = TestBed.inject(PrintLabelService);
+    await router.navigateByUrl('/patients/a');
+    print
+      .getWristbandPdf('a')
+      .subscribe((blob) => print.openForPrint(blob, printFileName('bracelet', 'a')));
+    backend.expectOne('/patients/a/wristband.pdf').flush(new Blob(['%PDF-1.4']));
+    fixture.detectChanges();
+    expect(offer(fixture.nativeElement)).not.toBeNull();
+
+    // A tab of the same chart keeps it: the same patient is on screen.
+    await router.navigateByUrl('/patients/a?tab=labs');
+    fixture.detectChanges();
+    expect(offer(fixture.nativeElement)).not.toBeNull();
+
+    // Another patient's chart lets it go; a second wristband of A still on its way never arrives there.
+    print
+      .getWristbandPdf('a')
+      .subscribe((blob) => print.openForPrint(blob, printFileName('bracelet', 'a')));
+    const pending = backend.expectOne('/patients/a/wristband.pdf');
+    await router.navigateByUrl('/patients/b');
+    fixture.detectChanges();
+
+    expect(pending.cancelled).toBeTrue();
+    expect(offer(fixture.nativeElement)).toBeNull();
+    expect(window.open).toHaveBeenCalledTimes(1);
+  });
+
+  it('a change of acting hospital lets the offer go (review of #1729)', () => {
+    const fixture = TestBed.createComponent(RootHost);
+    const print = TestBed.inject(PrintLabelService);
+    const roles = TestBed.inject(RoleContextService);
+    roles.activeHospitalId = 'hospital-1';
+    fixture.detectChanges();
+    print
+      .getWristbandPdf('a')
+      .subscribe((blob) => print.openForPrint(blob, printFileName('bracelet', 'a')));
+    backend.expectOne('/patients/a/wristband.pdf').flush(new Blob(['%PDF-1.4']));
+    fixture.detectChanges();
+    expect(offer(fixture.nativeElement)).not.toBeNull();
+
+    roles.activeHospitalId = 'hospital-2';
+    TestBed.flushEffects();
+    fixture.detectChanges();
+
+    expect(offer(fixture.nativeElement)).toBeNull();
   });
 });
