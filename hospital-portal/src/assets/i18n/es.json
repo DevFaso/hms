@@ -12238,7 +12238,7 @@
     "VERIFIED": "Verificado",
     "WORK_QUEUE": "Cola de trabajo",
     "WORK_QUEUE_LOAD_FAILED": "Error al cargar la cola de trabajo",
-    "QUEUE_SEARCH": "Paciente, expediente o medicamento",
+    "QUEUE_SEARCH": "Paciente, historia o fármaco",
     "QUEUE_SEARCH_CLEAR": "Borrar",
     "QUEUE_SEARCH_EMPTY": "Ninguna receta de la cola coincide con «{{term}}».",
     "WITNESS_CONFIRM_PASSWORD": "Contraseña del testigo",
@@ -16146,7 +16146,7 @@
   "R81_DISPENSING": {
     "CHECKOUT": {
       "SEARCH": "Buscar una dispensación",
-      "SEARCH_PLACEHOLDER": "Paciente, historia o medicamento",
+      "SEARCH_PLACEHOLDER": "Paciente, historia o fármaco",
       "FILLS_SHOWN": "{{count}} dispensaciones por cobrar",
       "FILLS_SHOWN_ONE": "{{count}} dispensación por cobrar",
       "NOT_PRICED": "sin precio fijado"
@@ -16165,7 +16165,7 @@
       "LOAD_FAILED": "No se pudieron cargar los pagos.",
       "EMPTY": "Ningún pago registrado en esta farmacia.",
       "SEARCH": "Buscar un recibo",
-      "SEARCH_PLACEHOLDER": "Recibo, paciente, historia o medicamento",
+      "SEARCH_PLACEHOLDER": "Recibo, paciente o fármaco",
       "SHOWN": "{{count}} recibos mostrados",
       "SHOWN_ONE": "{{count}} recibo mostrado",
       "COL_RECEIPT": "N.º de recibo",

@@ -16165,7 +16165,7 @@
       "LOAD_FAILED": "Les paiements n’ont pas pu être chargés.",
       "EMPTY": "Aucun paiement enregistré dans cette pharmacie.",
       "SEARCH": "Rechercher un reçu",
-      "SEARCH_PLACEHOLDER": "Reçu, patient, dossier ou médicament",
+      "SEARCH_PLACEHOLDER": "Reçu, patient ou médicament",
       "SHOWN": "{{count}} reçus affichés",
       "SHOWN_ONE": "{{count}} reçu affiché",
       "COL_RECEIPT": "N° de reçu",

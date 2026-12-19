@@ -16165,7 +16165,7 @@
       "LOAD_FAILED": "The payments could not be loaded.",
       "EMPTY": "No payment recorded at this pharmacy.",
       "SEARCH": "Find a receipt",
-      "SEARCH_PLACEHOLDER": "Receipt, patient, MRN or medication",
+      "SEARCH_PLACEHOLDER": "Receipt, patient or drug",
       "SHOWN": "{{count}} receipts shown",
       "SHOWN_ONE": "{{count}} receipt shown",
       "COL_RECEIPT": "Receipt no.",
