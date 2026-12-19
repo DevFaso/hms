@@ -304,6 +304,26 @@ class AssignmentAvailableActionsAgreementTest {
             .isEmpty();
     }
 
+    /**
+     * Review of #1711: activateVerifiedAssignment refuses a row at a closed hospital (QA D789), so its code is a
+     * dead one. Asserted outright, not only as agreement: the code is neither listed nor handed to its registrar,
+     * and neither is a re-send, for every caller.
+     */
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = Caller.class, names = {"SUPER_ADMIN", "HOSPITAL_ADMIN"})
+    void anArchivedHospitalHandsOverNoCode(Caller who) {
+        this.caller = who;
+        this.state = RowState.AT_ARCHIVED_HOSPITAL;
+        Set<AssignmentAction> listed = freshServiceView();
+        assertThat(listed).as("%s: neither the code nor a re-send at an archived hospital", who)
+            .doesNotContain(AssignmentAction.REVEAL_CODE, AssignmentAction.RESEND_ACTIVATION);
+        setUp();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.revealActivationCode(ROW_ID))
+            .as("%s: the registrar is not shown a code the activation would refuse", who)
+            .isInstanceOf(com.example.hms.exception.ConflictException.class);
+        org.mockito.Mockito.verifyNoInteractions(auditEventLogService);
+    }
+
     /** The row as the list shows it to the caller. */
     private Set<AssignmentAction> freshServiceView() {
         setUp();

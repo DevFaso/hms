@@ -410,7 +410,7 @@ describe('PatientPortalActivationComponent', () => {
       expect(has('portal-activation-no-action')).toBeFalse();
     });
 
-    it('shows only the code when the server takes no re-send (a closed hospital)', () => {
+    it('shows only the code when the server lists no re-send', () => {
       load(pending(null, ['REVEAL_CODE']));
       expect(has('portal-activation-show')).toBeTrue();
       expect(has('portal-activation-resend')).toBeFalse();

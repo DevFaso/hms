@@ -106,6 +106,7 @@ class PatientActivationAvailableActionsAgreementTest {
     @Mock private PasswordResetService passwordResetService;
     @Mock private MinorPortalRightsGuard minorPortalRights;
     @Mock private SmsDeliveryReceiptService receipts;
+    @Mock private com.example.hms.repository.PatientHospitalRegistrationRepository registrations;
 
     @InjectMocks
     private UserRoleHospitalAssignmentServiceImpl service;
@@ -160,6 +161,8 @@ class PatientActivationAvailableActionsAgreementTest {
         final UserRoleHospitalAssignment row = new UserRoleHospitalAssignment();
         boolean child;
         boolean patientExists = true;
+        /** Registered at HOSPITAL_ID (PatientHospitalRegistration), as every state above but the review cases. */
+        boolean registered = true;
     }
 
     private final AtomicReference<Case> current = new AtomicReference<>();
@@ -255,9 +258,14 @@ class PatientActivationAvailableActionsAgreementTest {
     }
 
     private void setUp(Caller who, InvitationState state) {
+        setUp(who, state, true);
+    }
+
+    private void setUp(Caller who, InvitationState state, boolean registered) {
         org.mockito.Mockito.reset(assignmentRepository, patientRepository, minorPortalRights, auditEventLogService,
-            accountAccess, userRepository, receipts, smsService, emailService);
+            accountAccess, userRepository, receipts, smsService, emailService, registrations);
         Case c = new Case();
+        c.registered = registered;
         Hospital hospital = new Hospital();
         hospital.setId(HOSPITAL_ID);
         hospital.setName("Hospital A");
@@ -317,6 +325,62 @@ class PatientActivationAvailableActionsAgreementTest {
             new PortalActivationSmsStatusDTO("ACCEPTED", LocalDateTime.now().minusMinutes(30), "+000*****00",
                 false, true, false)));
         service.setSmsDeliveryReceipts(receipts);
+        // The application context always injects it (review of #1711): the matrix runs as production does.
+        when(registrations.existsByPatientIdAndHospitalId(PATIENT_ID, HOSPITAL_ID)).thenAnswer(inv -> c.registered);
+        service.setRegistrations(registrations);
+    }
+
+    /** Review of #1711: a patient registered here without an invitation is NONE (200), never the unknown 404. */
+    @org.junit.jupiter.api.Test
+    void aRegisteredPatientWithoutAnInvitationIsNone() {
+        setUp(Caller.RECEPTIONIST, InvitationState.STAFF_ROW_ONLY, true);
+        PatientPortalActivationStateDTO shown = service.patientActivationState(PATIENT_ID, HOSPITAL_ID);
+        assertThat(shown.invitation()).isEqualTo(Invitation.NONE);
+        assertThat(shown.availableActions()).isEmpty();
+    }
+
+    /**
+     * Review of #1711: the four entry points hold one hospital scope. A patient not registered here whose PATIENT
+     * assignment remains is unknown to the state (404) AND to the reveal, the re-send and the SMS status (404): no
+     * code shown, nothing sent, nothing audited.
+     */
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
+    @org.junit.jupiter.params.provider.EnumSource(value = Caller.class, names = {"RECEPTIONIST", "HOSPITAL_ADMIN"})
+    void aPatientNotRegisteredHereIsUnknownToEveryPath(Caller who) {
+        setUp(who, InvitationState.PENDING_FRESH_CODE, false);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.patientActivationState(PATIENT_ID, HOSPITAL_ID))
+            .isInstanceOf(ResourceNotFoundException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> service.revealPatientActivationCode(PATIENT_ID, HOSPITAL_ID))
+            .as("reveal").isInstanceOf(ResourceNotFoundException.class);
+        ActivationDeliveryTracker.open();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.resendPatientActivation(PATIENT_ID, HOSPITAL_ID))
+            .as("re-send").isInstanceOf(ResourceNotFoundException.class);
+        ActivationDeliveryTracker.close();
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> service.patientActivationSmsStatus(PATIENT_ID, HOSPITAL_ID))
+            .as("sms status").isInstanceOf(ResourceNotFoundException.class);
+        org.mockito.Mockito.verifyNoInteractions(auditEventLogService, smsService, emailService);
+        org.mockito.Mockito.verify(assignmentRepository, org.mockito.Mockito.never())
+            .claimDeskActivationResend(any(), anyString(), any(), any(), any());
+    }
+
+    /**
+     * Review of #1711: a closed hospital takes no activation (activateVerifiedAssignment, QA D789), so with a fresh
+     * code it offers NEITHER action, and the reveal refuses as the re-send does. Asserted outright: the agreement
+     * matrix alone passes when the state and the endpoint share the same wrong policy.
+     */
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
+    @org.junit.jupiter.params.provider.EnumSource(value = Caller.class, names = {"RECEPTIONIST", "HOSPITAL_ADMIN"})
+    void anArchivedHospitalOffersNeitherAction(Caller who) {
+        setUp(who, InvitationState.AT_ARCHIVED_HOSPITAL, true);
+        PatientPortalActivationStateDTO shown = service.patientActivationState(PATIENT_ID, HOSPITAL_ID);
+        assertThat(shown.invitation()).isEqualTo(Invitation.PENDING);
+        assertThat(shown.availableActions()).isEmpty();
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> service.revealPatientActivationCode(PATIENT_ID, HOSPITAL_ID))
+            .isInstanceOf(com.example.hms.exception.ConflictException.class);
+        org.mockito.Mockito.verifyNoInteractions(auditEventLogService);
     }
 
     private static Role role(String code) {
