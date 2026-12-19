@@ -288,6 +288,7 @@ class SuperAdminOwnRoleWriteGuardTest {
 
     /** A write whose flag is not its controller's: withdrawing a release request is the desk's, like filing it. */
     private static final Map<String, Predicate<ActingCapabilities>> FLAG_OF = Map.of(
+        "InventoryController#setSalePrice", ActingCapabilities::moneyWrite,
         "RoiWorklistController#cancel", ActingCapabilities::patientRecordWrite);
 
     @AfterEach

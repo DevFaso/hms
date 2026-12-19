@@ -37,9 +37,9 @@ import { RuleStatusComponent } from '../shared/rule-status/rule-status.component
 type Step = 'approve' | 'reject' | 'cancel' | 'review';
 
 /**
- * Policy rule 6 (provisional, V345): the work list of « à facturer ». Billing checks a third-party cover against
- * its claim or voucher; billing, finance or the hospital admin grants an outpatient credit, with a reason and an optional
- * limit; finance reviews each urgency override the counter made. Never the same person: the server shows each
+ * An accountant or hospital administrator checks third-party cover against the claim or voucher
+ * and decides outpatient credit requests. Urgency overrides are reviewed separately.
+ * The person who requested the deferral cannot decide it. The server shows each
  * reader only the steps that are theirs. The page also holds the hospital's billing policy (rules 1 and 6).
  */
 @Component({
@@ -76,6 +76,7 @@ export class BillingDeferralsComponent implements OnInit {
   readonly loading = signal(false);
   readonly failed = signal(false);
   readonly busy = signal<string | null>(null);
+  readonly decisionDenied = signal(false);
   /** The row a step is being filled in for, and which step. */
   readonly acting = signal<{ id: string; step: Step } | null>(null);
 
@@ -137,6 +138,7 @@ export class BillingDeferralsComponent implements OnInit {
     this.stepNote = '';
     this.stepCover = step === 'approve' ? (row.coverReference ?? '') : '';
     this.stepLimit = null;
+    this.decisionDenied.set(false);
     this.acting.set({ id: row.id, step });
   }
 
@@ -251,6 +253,7 @@ export class BillingDeferralsComponent implements OnInit {
     doneKey: string,
   ): void {
     if (this.busy()) return;
+    this.decisionDenied.set(false);
     this.busy.set(row.id);
     call.subscribe({
       next: () => {
@@ -261,6 +264,13 @@ export class BillingDeferralsComponent implements OnInit {
       },
       error: (err: unknown) => {
         this.busy.set(null);
+        if (
+          (err as { status?: number } | null)?.status === 403 &&
+          (this.acting()?.step === 'approve' || this.acting()?.step === 'reject')
+        ) {
+          this.decisionDenied.set(true);
+          return;
+        }
         const ids = {
           note: this.fieldId(row, 'note'),
           reason: this.fieldId(row, 'note'),

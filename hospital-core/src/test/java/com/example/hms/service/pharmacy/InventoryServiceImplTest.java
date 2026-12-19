@@ -352,6 +352,21 @@ class InventoryServiceImplTest {
     class ListByPharmacy {
 
         @Test
+        void cursorReadsTheFirstRemainingItemsAtTheSamePharmacyInIdOrder() {
+            UUID afterId = UUID.randomUUID();
+            when(pharmacyRepository.findById(pharmacyId)).thenReturn(Optional.of(pharmacy));
+            stubHospitalScope();
+            var firstRemaining = PageRequest.of(0, 200, org.springframework.data.domain.Sort.by("id"));
+            when(inventoryItemRepository.findByPharmacyIdAndActiveTrueAndIdGreaterThan(pharmacyId, afterId, firstRemaining))
+                    .thenReturn(new PageImpl<>(List.of(inventoryItem)));
+            when(inventoryItemMapper.toResponseDTO(inventoryItem)).thenReturn(buildItemResponse());
+
+            var page = service.listByPharmacy(pharmacyId, PageRequest.of(1, 200), afterId);
+
+            assertThat(page.getContent()).extracting(InventoryItemResponseDTO::getId).containsExactly(inventoryItemId);
+        }
+
+        @Test
         @DisplayName("returns page of items")
         void returnsPage() {
             Pageable pageable = PageRequest.of(0, 20);
@@ -364,7 +379,7 @@ class InventoryServiceImplTest {
                     .thenReturn(entityPage);
             when(inventoryItemMapper.toResponseDTO(inventoryItem)).thenReturn(responseDTO);
 
-            Page<InventoryItemResponseDTO> result = service.listByPharmacy(pharmacyId, pageable);
+            Page<InventoryItemResponseDTO> result = service.listByPharmacy(pharmacyId, pageable, null);
 
             assertThat(result.getContent()).hasSize(1);
             assertThat(result.getContent().get(0).getId()).isEqualTo(inventoryItemId);
@@ -377,7 +392,7 @@ class InventoryServiceImplTest {
 
             when(pharmacyRepository.findById(pharmacyId)).thenReturn(Optional.empty());
 
-            assertThatThrownBy(() -> service.listByPharmacy(pharmacyId, pageable))
+            assertThatThrownBy(() -> service.listByPharmacy(pharmacyId, pageable, null))
                     .isInstanceOf(ResourceNotFoundException.class)
                     .hasFieldOrPropertyWithValue("messageKey", "pharmacy.notFound");
         }
@@ -1589,7 +1604,7 @@ class InventoryServiceImplTest {
     }
 
     @org.junit.jupiter.api.Test
-    @org.junit.jupiter.api.DisplayName("review of #1239: the store manager changes a price only with a reason, free of card data")
+    @org.junit.jupiter.api.DisplayName("review of #1239: an authorised user changes a price only with a reason, free of card data")
     void aPriceChangeNeedsAReason() {
         stubPricedItem(true);
         InventoryItemRequestDTO blank = priceRequest("300", "  ");
@@ -1738,7 +1753,7 @@ class InventoryServiceImplTest {
     }
 
     @org.junit.jupiter.api.Test
-    @org.junit.jupiter.api.DisplayName("review of #1239: a new item is priced only by the store manager or an admin; its first price opens the history")
+    @org.junit.jupiter.api.DisplayName("review of #1239: a new item is priced only by an accountant or hospital admin; its first price opens the history")
     void aNewItemIsPricedByTheStoreManager() {
         stubNewItem();
         InventoryItemRequestDTO dto = priceRequest("250", null);

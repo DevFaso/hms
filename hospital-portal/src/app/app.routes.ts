@@ -1688,6 +1688,7 @@ export const routes: Routes = [
         canActivate: [RoleGuard],
         data: {
           roles: [
+            'ROLE_ACCOUNTANT',
             'ROLE_PHARMACIST',
             'ROLE_INVENTORY_CLERK',
             'ROLE_STORE_MANAGER',

@@ -1335,6 +1335,11 @@ export class PharmacyService {
     return this.http.get<Page<PharmacyResponse>>('/pharmacy-registry', { params });
   }
 
+  listPricingStores(page: number, size: number): Observable<Page<PharmacyResponse>> {
+    const params = new HttpParams().set('page', page).set('size', size);
+    return this.http.get<Page<PharmacyResponse>>('/pharmacy-registry/pricing-stores', { params });
+  }
+
   searchPharmacies(query: string, page = 0, size = 20): Observable<Page<PharmacyResponse>> {
     const params = new HttpParams().set('q', query).set('page', page).set('size', size);
     return this.http.get<Page<PharmacyResponse>>('/pharmacy-registry/search', { params });
@@ -1369,8 +1374,10 @@ export class PharmacyService {
     pharmacyId: string,
     page = 0,
     size = 20,
+    afterId?: string,
   ): Observable<ApiResponse<Page<InventoryItemResponse>>> {
-    const params = new HttpParams().set('page', page).set('size', size);
+    let params = new HttpParams().set('page', page).set('size', size);
+    if (afterId) params = params.set('inventoryItemId', afterId);
     return this.http.get<ApiResponse<Page<InventoryItemResponse>>>(
       `/pharmacy/inventory/items/pharmacy/${pharmacyId}`,
       { params },
@@ -1383,6 +1390,16 @@ export class PharmacyService {
 
   createInventoryItem(req: InventoryItemRequest): Observable<ApiResponse<InventoryItemResponse>> {
     return this.http.post<ApiResponse<InventoryItemResponse>>('/pharmacy/inventory/items', req);
+  }
+
+  setSalePrice(
+    id: string,
+    request: { unitPrice: number; priceChangeReason?: string },
+  ): Observable<ApiResponse<InventoryItemResponse>> {
+    return this.http.put<ApiResponse<InventoryItemResponse>>(
+      `/pharmacy/inventory/items/${id}/sale-price`,
+      request,
+    );
   }
 
   updateInventoryItem(

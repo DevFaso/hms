@@ -82,6 +82,7 @@ export interface LaborEpisodeResponse {
   transferredFromEpisodeId?: string | null;
   transferredFromHospitalName?: string | null;
   incomingTransferReason?: string | null;
+  incomingTransferredAt?: string | null;
 }
 
 /** A labour transfer (with a handover) or an arrival without one: the reason is required. */

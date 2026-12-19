@@ -235,6 +235,11 @@
                 (dismissed)="stop()"
                 (ngSubmit)="submitStep(r, a.step)"
               >
+                @if (decisionDenied()) {
+                  <p class="field-hint" role="alert" data-testid="deferral-decision-denied">
+                    {{ 'PHARMACY_MONEY.DEFERRAL.REQUEST_HINT' | translate }}
+                  </p>
+                }
                 @if (a.step === 'approve' && r.kind === 'THIRD_PARTY_COVER') {
                   <div class="field">
                     <label [for]="fieldId(r, 'cover')"

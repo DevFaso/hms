@@ -106,6 +106,13 @@
           </div>
         </div>
         <!-- QA D3401 (r70): an item with a pack size is received in packs or in units, said every time. -->
+        @if (selectedItem(); as selected) {
+          @if (needsSalePrice(selected)) {
+            <p class="field-hint" role="status" data-testid="receipt-no-sale-price">
+              {{ 'PHARMACY_CHECKOUT.NO_PRICE' | translate }}
+            </p>
+          }
+        }
         @if (hasPackSize() && selectedItem(); as item) {
           <div class="form-row">
             <div class="field received-in">
