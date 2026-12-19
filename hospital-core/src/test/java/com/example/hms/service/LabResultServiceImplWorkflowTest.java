@@ -265,7 +265,10 @@ class LabResultServiceImplWorkflowTest {
         actor.setId(actorId);
         actor.setFirstName("Casey");
         actor.setLastName("Clinician");
-        resultAssignment.setUser(actor);
+        UserRoleHospitalAssignment reviewer = new UserRoleHospitalAssignment();
+        reviewer.setUser(actor);
+        reviewer.setHospital(labOrder.getHospital());
+
 
         LabResultResponseDTO responseDTO = LabResultResponseDTO.builder()
             .id(labResultId.toString())
@@ -277,7 +280,7 @@ class LabResultServiceImplWorkflowTest {
         when(authService.getCurrentUserId()).thenReturn(actorId);
         when(roleValidator.isLabScientist(actorId, hospitalId)).thenReturn(true);
         when(assignmentRepository.findFirstByUser_IdAndHospital_IdAndActiveTrue(actorId, hospitalId))
-            .thenReturn(Optional.of(resultAssignment));
+            .thenReturn(Optional.of(reviewer));
         when(labResultRepository.save(labResult)).thenReturn(labResult);
         when(labResultMapper.toResponseDTO(labResult)).thenReturn(responseDTO);
 
@@ -306,15 +309,15 @@ class LabResultServiceImplWorkflowTest {
         when(roleValidator.isLabScientist(actorId, hospitalId)).thenReturn(true);
 
         assertThatThrownBy(() -> labResultService.releaseLabResult(labResultId, false, Locale.US))
-            .isInstanceOf(com.example.hms.exception.ConflictException.class);
+            .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
         assertThat(labResult.isReleased()).isFalse();
         verify(labResultRepository, never()).save(any());
         verify(auditEventLogService, never()).logEvent(any());
     }
 
-    /** D58: a confirmed self-release goes through and leaves its own audit row. */
+    /** D58: the author releasing their own result even with a legacy confirmation is refused, not released. */
     @Test
-    void releaseLabResult_confirmedSelfRelease_isReleasedAndAuditedAsASelfRelease() {
+    void releaseLabResult_byItsAuthorWithLegacyConfirmation_isRefusedAndNothingIsReleased() {
         UUID labResultId = UUID.randomUUID();
         UUID actorId = UUID.randomUUID();
         LabResult labResult = buildLabResult(labResultId);
@@ -325,22 +328,12 @@ class LabResultServiceImplWorkflowTest {
         when(labResultRepository.findById(labResultId)).thenReturn(Optional.of(labResult));
         when(authService.getCurrentUserId()).thenReturn(actorId);
         when(roleValidator.isLabScientist(actorId, hospitalId)).thenReturn(true);
-        when(labResultRepository.save(labResult)).thenReturn(labResult);
-        when(labResultMapper.toResponseDTO(labResult)).thenReturn(LabResultResponseDTO.builder().build());
 
-        labResultService.releaseLabResult(labResultId, true, Locale.US);
-
-        assertThat(labResult.isReleased()).isTrue();
-        ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> audit =
-            ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
-        verify(auditEventLogService).logEvent(audit.capture());
-        assertThat(audit.getValue().getEventType()).isEqualTo(com.example.hms.enums.AuditEventType.LAB_RESULT_SELF_RELEASED);
-        assertThat(audit.getValue().getUserId()).isEqualTo(actorId);
-        assertThat(audit.getValue().getResourceId()).isEqualTo(labResultId.toString());
-        assertThat(audit.getValue().getEventDescription()).startsWith("Self-release");
-        // QA D638: the row is anchored at the hospital and names the patient by id.
-        assertThat(audit.getValue().getHospitalId()).isNotNull();
-        assertThat(audit.getValue().getPatientId()).isNotNull();
+        assertThatThrownBy(() -> labResultService.releaseLabResult(labResultId, true, Locale.US))
+            .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
+        assertThat(labResult.isReleased()).isFalse();
+        verify(labResultRepository, never()).save(any());
+        verify(auditEventLogService, never()).logEvent(any());
     }
 
     /** D58: a second person's release needs no confirmation and is no self-release. */

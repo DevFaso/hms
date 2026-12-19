@@ -331,29 +331,15 @@ class LabOrderEndToEndIT extends BaseIT {
             .andExpect(status().isForbidden());
         assertThat(labResultRepository.findById(resultId).orElseThrow().isReleased()).isFalse();
 
-        // 5. The scientist who entered the result releases it (D58): one click
-        //    is refused, because a self-release must be explicit...
-        mockMvc.perform(post(RESULT_RELEASE, resultId).contextPath(API).with(signedInAs(scientist)).with(csrf()))
-            .andExpect(status().isConflict());
+        // Neither the ordinary nor the legacy confirmed request lets an author release.
+        for (String confirmed : List.of("false", "true")) {
+            mockMvc.perform(post(RESULT_RELEASE, resultId).contextPath(API).param("selfRelease", confirmed)
+                    .with(signedInAs(scientist)).with(csrf()))
+                .andExpect(status().isForbidden());
+        }
         assertThat(labResultRepository.findById(resultId).orElseThrow().isReleased()).isFalse();
-        //    ...and the confirmed self-release goes through, marked as one. The
-        //    only result of the order is now released, so the order is
-        //    COMPLETED (B2).
-        mockMvc.perform(post(RESULT_RELEASE, resultId).contextPath(API).param("selfRelease", "true")
-                .with(signedInAs(scientist)).with(csrf())
-                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content(criticalCall(resultId)))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.released").value(true))
-            .andExpect(jsonPath("$.selfReleased").value(true));
+        releaseAs(director, resultId);
         assertThat(orderStatus(orderId)).isEqualTo(LabOrderStatus.COMPLETED);
-        // QA D638 self-release row: the release's own audit row is in the table,
-        // anchored at the hospital and naming the patient (ids only).
-        assertThat(applicationContext.getBean(com.example.hms.repository.AuditEventLogRepository.class).findAll())
-            .anyMatch(row -> row.getEventType() == com.example.hms.enums.AuditEventType.LAB_RESULT_SELF_RELEASED
-                && resultId.toString().equals(row.getResourceId())
-                && patient.getId().equals(row.getPatientId())
-                && hospital.getName().equals(row.getHospitalName()));
-        // the second order still has its unreleased result
         assertThat(orderStatus(secondOrderId)).isEqualTo(LabOrderStatus.RESULTED);
 
         // 6. The ordering doctor's review queue now shows exactly that result.
@@ -797,7 +783,7 @@ class LabOrderEndToEndIT extends BaseIT {
         List<com.example.hms.model.AuditEventLog> steps = applicationContext
             .getBean(com.example.hms.repository.AuditEventLogRepository.class).findAll().stream()
             .filter(row -> id.toString().equals(row.getResourceId())
-                && row.getEventType() == com.example.hms.enums.AuditEventType.CONFIGURATION_CHANGED)
+                && row.getEventType() == com.example.hms.enums.AuditEventType.LAB_APPROVAL_STEP)
             .toList();
         assertThat(steps).hasSize(4)
             .allMatch(row -> hospital.getName().equals(row.getHospitalName()));
@@ -1045,6 +1031,57 @@ class LabOrderEndToEndIT extends BaseIT {
     // ── HTTP helpers ─────────────────────────────────────────────────────
 
     /** Places and collects a fresh order, posts a normal result on it as {@code actor}, and checks it is RESULTED. */
+    @Test
+    void sampleHistoryDistinguishesRejectionRecollectionAndReceipt() throws Exception {
+        UUID order = placeOrder(LocalDateTime.now().minusHours(2));
+        String first = collectSpecimen(order);
+        mockMvc.perform(post(API + "/lab-specimens/{id}/reject", first).contextPath(API)
+            .with(signedInAs(technician)).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+            .content(objectMapper.writeValueAsBytes(java.util.Map.of("reason", "  Insufficient volume  "))))
+            .andExpect(status().isOk());
+        String second = collectSpecimen(order);
+        mockMvc.perform(post(SPECIMEN_RECEIVE, second).contextPath(API)
+            .with(signedInAs(technician)).with(csrf())).andExpect(status().isOk());
+        var rows = applicationContext.getBean(com.example.hms.repository.AuditEventLogRepository.class)
+            .findAll().stream().filter(row -> first.equals(row.getResourceId()) || second.equals(row.getResourceId()))
+            .toList();
+        assertThat(rows).extracting(row -> row.getEventType().name()).contains(
+            "LAB_SPECIMEN_COLLECTED", "LAB_SPECIMEN_REJECTED", "LAB_SPECIMEN_RECOLLECTED", "LAB_SPECIMEN_RECEIVED");
+        assertThat(rows).anyMatch(row -> "LAB_SPECIMEN_REJECTED".equals(row.getEventType().name())
+            && row.getDetails().contains("Insufficient volume"));
+    }
+
+    @Test
+    void correctionIsAssignedAndAuditedBeforeIndependentRelease() throws Exception {
+        UUID order = placeOrder(LocalDateTime.now().minusHours(2));
+        collectSpecimen(order);
+        UUID id = idOf(postResult(scientist, order, "4").andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString());
+        String path = LAB_RESULTS + "/{id}";
+        byte[] change = objectMapper.writeValueAsBytes(LabResultRequestDTO.builder()
+            .labOrderId(order).assignmentId(scientist.assignmentId()).patientId(patient.getId())
+            .resultValue(NORMAL_VALUE).resultUnit("mmol/L").resultDate(LocalDateTime.now()).build());
+        mockMvc.perform(put(path, id).contextPath(API).with(signedInAs(scientist)).with(csrf())
+            .contentType(MediaType.APPLICATION_JSON).content(change)).andExpect(status().isForbidden());
+        mockMvc.perform(post(path + "/return", id).contextPath(API).with(signedInAs(director)).with(csrf())
+            .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"  Verify units  \"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.returnReason").value("Verify units"));
+        mockMvc.perform(get(path, id).contextPath(API).with(signedInAs(doctor))).andExpect(status().isNotFound());
+        assertThat(labResultRepository.findPendingReleaseHandledBy(hospital.getId(),
+            org.springframework.data.domain.PageRequest.of(0, 20))).extracting(LabResult::getId).doesNotContain(id);
+        mockMvc.perform(put(path, id).contextPath(API).with(signedInAs(scientist)).with(csrf())
+            .contentType(MediaType.APPLICATION_JSON).content(change)).andExpect(status().isOk());
+        assertThat(labResultRepository.findPendingReleaseHandledBy(hospital.getId(),
+            org.springframework.data.domain.PageRequest.of(0, 20))).extracting(LabResult::getId).contains(id);
+        releaseAs(director, id);
+        var rows = applicationContext.getBean(com.example.hms.repository.AuditEventLogRepository.class)
+            .findAll().stream().filter(row -> id.toString().equals(row.getResourceId())).toList();
+        assertThat(rows).extracting(row -> row.getEventType().name()).contains(
+            "LAB_RESULT_RETURNED", "LAB_RETURN_REASON", "LAB_RESULT_CORRECTED",
+            "LAB_RESULT_RESUBMITTED", "LAB_RESULT_RELEASED");
+        assertThat(rows).anyMatch(row -> row.getDetails() != null && row.getDetails().contains("Verify units"));
+    }
+
     private UUID resultedOrderPostedBy(Actor actor) throws Exception {
         UUID orderId = placeOrder(LocalDateTime.now().minusHours(2));
         collectSpecimen(orderId);
@@ -1061,13 +1098,13 @@ class LabOrderEndToEndIT extends BaseIT {
     }
 
     /** D107: a hand-entered result needs a collected specimen first. */
-    private void collectSpecimen(UUID orderId) throws Exception {
-        mockMvc.perform(post(LAB_ORDER_SPECIMENS, orderId)
+    private String collectSpecimen(UUID orderId) throws Exception {
+        return jsonData(mockMvc.perform(post(LAB_ORDER_SPECIMENS, orderId)
                 .contextPath(API)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsBytes(LabSpecimenRequestDTO.builder().specimenType("BLOOD").build()))
                 .with(signedInAs(technician)).with(csrf()))
-            .andExpect(status().isCreated());
+            .andExpect(status().isCreated()).andReturn(), "id");
     }
 
     @Test
@@ -1101,9 +1138,7 @@ class LabOrderEndToEndIT extends BaseIT {
             finalizeCultureReport(cultureId);
             assertThat(orderStatus(orderId)).isNotEqualTo(LabOrderStatus.COMPLETED);
         }
-        mockMvc.perform(post(RESULT_RELEASE, resultId).contextPath(API).param("selfRelease", "true")
-            .with(signedInAs(scientist)).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(criticalCall(resultId)))
-            .andExpect(status().isOk());
+        releaseAs(director, resultId);
         if (!cultureFirst) {
             assertThat(orderStatus(orderId)).isNotEqualTo(LabOrderStatus.COMPLETED);
             finalizeCultureReport(cultureId);

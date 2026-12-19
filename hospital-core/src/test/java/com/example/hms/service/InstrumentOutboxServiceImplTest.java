@@ -539,7 +539,7 @@ class InstrumentOutboxServiceImplTest {
 
         ArgumentCaptor<AuditEventRequestDTO> audit = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
         verify(auditEventLogService).logEvent(audit.capture());
-        assertThat(audit.getValue().getEventType()).isEqualTo(AuditEventType.DATA_ACCESS);
+        assertThat(audit.getValue().getEventType()).isEqualTo(AuditEventType.LAB_OUTBOX_VIEWED);
         assertThat(audit.getValue().getEntityType()).isEqualTo(InstrumentOutboxServiceImpl.AUDIT_ENTITY_TYPE);
         assertThat(audit.getValue().getResourceId()).isEqualTo(row.getId().toString());
         assertThat(audit.getValue().getPatientId()).isEqualTo(patient.getId());

@@ -1018,3 +1018,8 @@
   color: var(--text-secondary);
   font-style: italic;
 }
+
+.return-reason {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

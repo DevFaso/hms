@@ -1,0 +1,53 @@
+package com.example.hms.security.audit;
+
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Map;
+import java.util.regex.Pattern;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** A new lab write must state its action or explain where that action is recorded. */
+class LabActionAuditGuardTest {
+    private static final Path ROOT = Path.of("src/main/java/com/example/hms");
+    private static final Pattern WRITE = Pattern.compile(
+        "(?ms)^    @(?:Post|Put|Patch|Delete)Mapping.*?public [^({]+?\\s+(\\w+)\\(.*?^    \\}");
+    private static final Pattern GENERIC = Pattern.compile(
+        "AuditEventType\\.(?:DATA_(?:CREATE|UPDATE|DELETE|ACCESS)|CONFIGURATION_CHANGED|LAB_(?:SPECIMEN|RESULT)_UPDATED)\\b");
+    private static final Map<String, String> DELEGATED = Map.of(
+        "LabInventoryController.search", "ReadsOnly inventory search has no mutation",
+        "LabResultController.acknowledgeLabResult", "LabResultServiceImpl emits LAB_RESULT_ACKNOWLEDGED",
+        "LabResultController.readBackCriticalValue", "LabResultServiceImpl emits LAB_CRITICAL_READ_BACK",
+        "LabTestDefinitionController.processApproval", "LabTestDefinitionServiceImpl emits LAB_APPROVAL_STEP",
+        "LabTestDefinitionController.createNewVersion", "LabTestDefinitionServiceImpl emits LAB_APPROVAL_STEP",
+        "LabTestDefinitionController.applySensitivityRecommendations",
+            "LabTestDefinitionServiceImpl emits LAB_SENSITIVITY_RECOMMENDATION_APPLIED per definition");
+
+    @Test
+    void everyLabWriteNamesItsAction() throws IOException {
+        var delegated = new java.util.HashSet<String>();
+        for (String folder : java.util.List.of("controller", "service")) {
+            try (var files = Files.walk(ROOT.resolve(folder))) {
+                for (Path path : files.filter(p -> p.getFileName().toString().matches("(?:Lab[A-Z]|SuperAdminLab|MicroCulture|InstrumentOutbox|MllpInboundLab).*\\.java")).toList()) {
+                    String source = Files.readString(path).replaceAll("(?s)/\\*.*?\\*/|(?m)//[^\\n]*", "");
+                    assertThat(GENERIC.matcher(source).find()).as("%s uses a generic audit type", path).isFalse();
+                    if (!folder.equals("controller")) continue;
+                    var writes = WRITE.matcher(source);
+                    while (writes.find()) {
+                        String key = path.getFileName().toString().replace(".java", "") + "." + writes.group(1);
+                        if (DELEGATED.containsKey(key)) {
+                            assertThat(DELEGATED.get(key)).isNotBlank();
+                            delegated.add(key);
+                        } else {
+                            assertThat(writes.group()).as(key).contains("AuditEventType.LAB_");
+                        }
+                    }
+                }
+            }
+        }
+        assertThat(delegated).containsExactlyInAnyOrderElementsOf(DELEGATED.keySet());
+    }
+}

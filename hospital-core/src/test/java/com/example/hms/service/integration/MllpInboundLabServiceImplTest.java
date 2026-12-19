@@ -152,7 +152,7 @@ class MllpInboundLabServiceImplTest {
         ArgumentCaptor<AuditEventRequestDTO> auditCaptor =
             ArgumentCaptor.forClass(AuditEventRequestDTO.class);
         verify(auditEventLogService).logEvent(auditCaptor.capture());
-        assertThat(auditCaptor.getValue().getEventType()).isEqualTo(AuditEventType.LAB_RESULT_UPDATED);
+        assertThat(auditCaptor.getValue().getEventType()).isEqualTo(AuditEventType.LAB_RESULT_INGESTED);
         assertThat(auditCaptor.getValue().getEntityType()).isEqualTo("LabResult");
     }
 
@@ -435,7 +435,7 @@ class MllpInboundLabServiceImplTest {
         ArgumentCaptor<AuditEventRequestDTO> audits = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
         verify(auditEventLogService, times(2)).logEvent(audits.capture());
         assertThat(audits.getAllValues()).extracting(AuditEventRequestDTO::getEventType)
-            .containsExactlyInAnyOrder(AuditEventType.LAB_RESULT_UPDATED, AuditEventType.LAB_RESULT_RELEASED);
+            .containsExactlyInAnyOrder(AuditEventType.LAB_RESULT_INGESTED, AuditEventType.LAB_RESULT_RELEASED);
         for (AuditEventRequestDTO audit : audits.getAllValues()) {
             assertThat(audit.getEventDescription())
                 .endsWith("via \"MLLP:APP/FAC\" (msgCtrlId=\"M1)\\u000aLAB_RESULT_DELETED by admin "
@@ -611,7 +611,7 @@ class MllpInboundLabServiceImplTest {
 
         ArgumentCaptor<AuditEventRequestDTO> auditCaptor = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
         verify(auditEventLogService).logEvent(auditCaptor.capture());
-        assertThat(auditCaptor.getValue().getEventType()).isEqualTo(AuditEventType.LAB_RESULT_UPDATED);
+        assertThat(auditCaptor.getValue().getEventType()).isEqualTo(AuditEventType.LAB_RESULT_INGESTED);
     }
 
     @Test
@@ -664,7 +664,7 @@ class MllpInboundLabServiceImplTest {
         // The order stayed where the bench has it, and no release audit was written.
         assertThat(labOrder.getStatus()).isEqualTo(LabOrderStatus.IN_PROGRESS);
         verify(auditEventLogService, times(4)).logEvent(argThat(
-            a -> a.getEventType() == AuditEventType.LAB_RESULT_UPDATED));
+            a -> a.getEventType() == AuditEventType.LAB_RESULT_INGESTED));
         verify(auditEventLogService, never()).logEvent(argThat(
             a -> a.getEventType() == AuditEventType.LAB_RESULT_RELEASED));
     }

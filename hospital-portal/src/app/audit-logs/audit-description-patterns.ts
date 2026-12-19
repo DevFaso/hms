@@ -163,6 +163,18 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     localise: { step: 'labDefinitionAction', status: 'labApprovalStatus' },
   },
   {
+    key: 'AUDIT.DESC.LAB_RETURN_REASON',
+    re: /^Reason for laboratory result return$/,
+  },
+  {
+    key: 'AUDIT.DESC.LAB_RESULT_CORRECTED',
+    re: /^Laboratory result corrected$/,
+  },
+  {
+    key: 'AUDIT.DESC.LAB_AMENDMENT_APPLIED',
+    re: /^Laboratory amendment published$/,
+  },
+  {
     key: 'AUDIT.DESC.LAB_SELF_RELEASE',
     re: /^(?:Self-release: the result was released by the user who entered it\.|Autovalidation : le résultat a été libéré par la personne qui l'a saisi\.|Autovalidación: el resultado fue liberado por la persona que lo registró\.)$/,
   },

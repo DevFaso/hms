@@ -126,6 +126,7 @@ public class LabResultResponseDTO {
     private LocalDateTime supersededReleasedAt;
     /** The user who entered the result (its assignment's user), so a client can ask for the self-release confirmation up front. */
     private String enteredByUserId;
+    private String returnReason;
     private LocalDateTime signedAt;
     private String signedBy;
     private String signatureValue;

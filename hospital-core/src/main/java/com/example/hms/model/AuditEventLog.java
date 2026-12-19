@@ -126,7 +126,7 @@ public class AuditEventLog extends BaseEntity {
     private String hospitalName;
 
     /** Use regular text column for details to avoid LOB stream errors. */
-    @Column(name = "details", length = 2048)
+    @Column(name = "details", columnDefinition = "text")
     private String details;
 
     /** External/resource identifier (UUID-as-text or other). */

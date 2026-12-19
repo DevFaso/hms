@@ -65,6 +65,7 @@ class LabResultServiceImplNullScopeTest {
 
     @Mock private com.example.hms.repository.LabSpecimenRepository labSpecimenRepository;
 
+    @Mock private AuditEventLogService auditEventLogService;
     @Mock private LabResultRepository labResultRepository;
     @Mock private LabResultEntryGuard labResultEntryGuard;
     @Mock private LabOrderRepository labOrderRepository;
@@ -133,7 +134,10 @@ class LabResultServiceImplNullScopeTest {
                 org.mockito.ArgumentMatchers.anyBoolean(), any()))
             .thenReturn(List.of(result));
         when(criticalValueNotificationService.recordReadBack(any(), any(), any(), any(), any(), any())).thenReturn(result);
-        when(authService.getCurrentUserId()).thenReturn(UUID.randomUUID());
+        com.example.hms.model.User user = new com.example.hms.model.User();
+        user.setId(UUID.randomUUID());
+        labAssignment.setUser(user);
+        when(authService.getCurrentUserId()).thenReturn(user.getId());
     }
 
     /** D81: a released result is immutable; a correction is a new result on the order. */
@@ -328,6 +332,7 @@ class LabResultServiceImplNullScopeTest {
             LabResultRequestDTO amended = request();
             amended.setResultValue("4.2");
 
+            result.setReturnReason("Check units");
             service.updateLabResult(result.getId(), amended, Locale.ENGLISH);
 
             assertThat(result.getCriticalNotifiedAt()).isNull();
@@ -350,6 +355,7 @@ class LabResultServiceImplNullScopeTest {
             LocalDateTime paged = LocalDateTime.now().minusMinutes(5);
             result.setCriticalNotifiedAt(paged);
 
+            result.setReturnReason("Check units");
             service.updateLabResult(result.getId(), request(), Locale.ENGLISH);
 
             assertThat(result.getCriticalNotifiedAt()).isEqualTo(paged);

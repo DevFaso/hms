@@ -271,8 +271,9 @@ class LabOrderCrossHospitalIT extends BaseIT {
         mockMvc.perform(post(API + "/lab-results/{id}/release", resultId).with(acting(scientistC)))
             .andExpect(status().isNotFound());
         // scientistB entered the result, so the release is an explicit self-release (D58).
-        mockMvc.perform(post(API + "/lab-results/{id}/release", resultId).param("selfRelease", "true")
-                .with(acting(scientistB)))
+        Actor reviewer = actor("reviewB", hospitalB, ROLE_LAB_SCIENTIST, JobTitle.LABORATORY_SCIENTIST);
+        mockMvc.perform(post(API + "/lab-results/{id}/release", resultId)
+                .with(acting(reviewer)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.released", is(true)));
 

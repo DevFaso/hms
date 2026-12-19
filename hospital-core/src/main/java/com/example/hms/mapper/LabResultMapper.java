@@ -120,6 +120,7 @@ public class LabResultMapper {
             .criticalReadBackRefusedValue(ofRefusedReadBack(result, result.getCriticalReadBackValue()))
             .acknowledgedAt(result.getAcknowledgedAt())
             .acknowledgedBy(result.getAcknowledgedByDisplay())
+        .returnReason(result.getReturnReason())
         .released(result.isReleased())
         .releasedAt(result.getReleasedAt())
         .releasedByFullName(result.getReleasedByDisplay())

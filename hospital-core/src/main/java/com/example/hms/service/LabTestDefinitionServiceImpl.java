@@ -640,7 +640,7 @@ public class LabTestDefinitionServiceImpl implements LabTestDefinitionService {
         details.put("to", after);
         details.put("testCode", definition.getTestCode());
         com.example.hms.payload.dto.AuditEventRequestDTO request = com.example.hms.payload.dto.AuditEventRequestDTO.builder()
-            .eventType(com.example.hms.enums.AuditEventType.CONFIGURATION_CHANGED)
+            .eventType(com.example.hms.enums.AuditEventType.LAB_POC_CHANGED)
             .status(com.example.hms.enums.AuditStatus.SUCCESS)
             .userId(actor.getId())
             .hospitalName(hospital != null ? hospital.getName() : null)
@@ -675,7 +675,7 @@ public class LabTestDefinitionServiceImpl implements LabTestDefinitionService {
         details.put("to", String.valueOf(after));
         details.put("testCode", definition.getTestCode());
         com.example.hms.payload.dto.AuditEventRequestDTO request = com.example.hms.payload.dto.AuditEventRequestDTO.builder()
-            .eventType(com.example.hms.enums.AuditEventType.CONFIGURATION_CHANGED)
+            .eventType(com.example.hms.enums.AuditEventType.LAB_SENSITIVITY_CHANGED)
             .status(com.example.hms.enums.AuditStatus.SUCCESS)
             .userId(actor.getId())
             .hospitalName(hospital != null ? hospital.getName() : null)
@@ -1105,7 +1105,7 @@ public class LabTestDefinitionServiceImpl implements LabTestDefinitionService {
         // step leaves no row, and a failed audit does not undo the step.
         com.example.hms.model.Hospital hospital = definition.getHospital();
         com.example.hms.payload.dto.AuditEventRequestDTO request = com.example.hms.payload.dto.AuditEventRequestDTO.builder()
-            .eventType(com.example.hms.enums.AuditEventType.CONFIGURATION_CHANGED)
+            .eventType(com.example.hms.enums.AuditEventType.LAB_APPROVAL_STEP)
             .status(com.example.hms.enums.AuditStatus.SUCCESS)
             .userId(actor.getId())
             .hospitalName(hospital != null ? hospital.getName() : null)

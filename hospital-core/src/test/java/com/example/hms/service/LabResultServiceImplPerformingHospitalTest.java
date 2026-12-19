@@ -140,6 +140,9 @@ class LabResultServiceImplPerformingHospitalTest {
         when(roleValidator.requireActiveHospitalId()).thenReturn(performing.getId());
         when(authService.getCurrentUserId()).thenReturn(labUserId);
         when(roleValidator.hasRole(labUserId, performing.getId(), "ROLE_LAB_SCIENTIST")).thenReturn(true);
+        var author = new com.example.hms.model.User();
+        author.setId(labUserId);
+        labAssignment.setUser(author);
         when(assignmentRepository.findById(labAssignment.getId())).thenReturn(Optional.of(labAssignment));
         when(labResultMapper.toEntity(any(), any(), any())).thenReturn(result);
         when(labResultRepository.save(any(LabResult.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -380,6 +383,9 @@ class LabResultServiceImplPerformingHospitalTest {
         when(roleValidator.requireActiveHospitalId()).thenReturn(performing.getId());
         when(authService.getCurrentUserId()).thenReturn(labUserId);
         when(roleValidator.hasRole(labUserId, performing.getId(), "ROLE_LAB_SCIENTIST")).thenReturn(true);
+        var author = new com.example.hms.model.User();
+        author.setId(labUserId);
+        labAssignment.setUser(author);
         when(assignmentRepository.findById(labAssignment.getId())).thenReturn(Optional.of(labAssignment));
         when(labResultMapper.toEntity(any(), any(), any())).thenReturn(result);
         when(labResultRepository.save(any(LabResult.class))).thenAnswer(inv -> inv.getArgument(0));

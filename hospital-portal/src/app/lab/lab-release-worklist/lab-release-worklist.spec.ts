@@ -361,27 +361,36 @@ describe('LabReleaseWorklistComponent', () => {
     expect(host().querySelector('[data-testid="release-just-released"]')).not.toBeNull();
   });
 
-  it('D58: says so when the reader entered the result, and sends it as a self-release', () => {
+  it('refuses a result entered by the reviewer', () => {
     setup(['ROLE_LAB_SCIENTIST'], false, 'user-1');
     fixture.detectChanges();
     const mine = result({ enteredByUserId: 'user-1' });
     flushWorklist([mine]);
-
     component.askRelease(mine);
-    fixture.detectChanges();
-    expect(host().querySelector('[data-testid="self-release-note"]')).not.toBeNull();
-    expect(host().querySelector('[data-testid="release-confirm-submit"]')?.textContent).toContain(
-      'LAB_RELEASE.SELF_RELEASE_CONFIRM',
-    );
+    expect(component.releaseTarget()).toBeNull();
+    expect(host().querySelector('[data-testid="release-action-result-1"]')).toBeNull();
+  });
 
-    component.confirmRelease();
-    const release = httpMock.expectOne(
-      (r) => r.url === '/lab-results/result-1/release' && r.method === 'POST',
-    );
-    expect(release.request.params.get('selfRelease')).toBe('true');
-    release.flush({ ...mine, released: true, selfReleased: true });
+  it('returns a result only with a trimmed reason and reloads the queue', () => {
+    setup(['ROLE_LAB_DIRECTOR'], false, 'user-1');
+    fixture.detectChanges();
+    flushWorklist([result({ enteredByUserId: 'user-2' })]);
+    fixture.detectChanges();
+    host().querySelector<HTMLButtonElement>('[data-testid="return-action-result-1"]')!.click();
+    fixture.detectChanges();
+    expect(host().querySelector('#return-reason')?.getAttribute('maxlength')).toBe('500');
+    for (const reason of ['   ', 'x'.repeat(501)]) {
+      component.returnReason = reason;
+      component.confirmReturn();
+      httpMock.expectNone((r) => r.method === 'POST');
+    }
+    component.returnReason = '  Verify units  ';
+    component.confirmReturn();
+    const req = httpMock.expectOne('/lab-results/result-1/return');
+    expect(req.request.body).toEqual({ reason: 'Verify units' });
+    req.flush({});
     flushWorklist([]);
-    expect(toast.success).toHaveBeenCalled();
+    expect(component.returnTarget()).toBeNull();
   });
 
   it("D58: a colleague's result is released without the self-release flag", () => {
@@ -400,31 +409,6 @@ describe('LabReleaseWorklistComponent', () => {
     );
     expect(release.request.params.has('selfRelease')).toBeFalse();
     release.flush({ ...theirs, released: true });
-    flushWorklist([]);
-  });
-
-  it('D58: when the API answers 409 the dialog stays and asks for an explicit self-release', () => {
-    setup(['ROLE_LAB_SCIENTIST']);
-    fixture.detectChanges();
-    flushWorklist([result()]);
-
-    component.askRelease(result());
-    component.confirmRelease();
-    httpMock
-      .expectOne((r) => r.url === '/lab-results/result-1/release' && r.method === 'POST')
-      .flush({ message: 'self-release' }, { status: 409, statusText: 'Conflict' });
-    fixture.detectChanges();
-
-    expect(component.releaseTarget()).not.toBeNull();
-    expect(host().querySelector('[data-testid="self-release-note"]')).not.toBeNull();
-    expect(toast.error).not.toHaveBeenCalled();
-
-    component.confirmRelease();
-    const retry = httpMock.expectOne(
-      (r) => r.url === '/lab-results/result-1/release' && r.method === 'POST',
-    );
-    expect(retry.request.params.get('selfRelease')).toBe('true');
-    retry.flush({ ...result(), released: true, selfReleased: true });
     flushWorklist([]);
   });
 

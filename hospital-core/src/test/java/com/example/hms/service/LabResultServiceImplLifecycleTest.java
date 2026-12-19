@@ -59,6 +59,7 @@ class LabResultServiceImplLifecycleTest {
 
     @Mock private com.example.hms.repository.LabSpecimenRepository labSpecimenRepository;
 
+    @Mock private AuditEventLogService auditEventLogService;
     @Mock private LabResultRepository labResultRepository;
     @Mock private LabResultEntryGuard labResultEntryGuard;
     @Mock private LabOrderRepository labOrderRepository;
@@ -160,7 +161,13 @@ class LabResultServiceImplLifecycleTest {
         LabResult result = new LabResult();
         result.setId(UUID.randomUUID());
         result.setLabOrder(labOrder);
-        result.setAssignment(assignment);
+        // Lifecycle releases are performed by a colleague of the original author.
+        UserRoleHospitalAssignment original = new UserRoleHospitalAssignment();
+        original.setHospital(hospital);
+        com.example.hms.model.User author = new com.example.hms.model.User();
+        author.setId(UUID.randomUUID());
+        original.setUser(author);
+        result.setAssignment(original);
         result.setResultValue("4.1");
         result.setResultDate(LocalDateTime.now());
         result.setReleased(released);
@@ -179,6 +186,58 @@ class LabResultServiceImplLifecycleTest {
     }
 
     /** Everything createLabResult needs from its collaborators, for a lab scientist at the order's hospital. */
+    @Test
+    void returnedResultMustBeCorrectedByItsAuthorBeforeASecondPersonReleasesIt() {
+        stubEntryPath();
+        UUID reviewer = UUID.randomUUID();
+        LabResult result = resultOn(order, false);
+        result.setAssignment(assignment);
+        when(labResultRepository.findById(result.getId())).thenReturn(Optional.of(result));
+        when(roleValidator.isLabScientist(reviewer, hospitalId)).thenReturn(true);
+        LabResultRequestDTO request = entryRequest();
+        request.setResultValue("4.8");
+        assertThatThrownBy(() -> service.updateLabResult(result.getId(), request, Locale.ENGLISH))
+            .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
+        when(roleValidator.isLabScientist(actorId, hospitalId)).thenReturn(true);
+        assertThatThrownBy(() -> service.returnForCorrection(result.getId(), "Verify units"))
+            .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
+        when(authService.getCurrentUserId()).thenReturn(reviewer);
+        for (String reason : new String[] {null, "   ", "x".repeat(501)}) {
+            assertThatThrownBy(() -> service.returnForCorrection(result.getId(), reason))
+                .isInstanceOf(com.example.hms.exception.FieldBusinessException.class);
+        }
+        service.returnForCorrection(result.getId(), "  Verify units  ");
+        assertThat(result.getReturnReason()).isEqualTo("Verify units");
+        assertThatThrownBy(() -> service.releaseLabResult(result.getId(), Locale.ENGLISH))
+            .isInstanceOf(com.example.hms.exception.BusinessException.class);
+        assertThatThrownBy(() -> service.updateLabResult(result.getId(), request, Locale.ENGLISH))
+            .isInstanceOf(com.example.hms.exception.ClientSafeAccessDeniedException.class);
+        when(authService.getCurrentUserId()).thenReturn(actorId);
+        service.updateLabResult(result.getId(), request, Locale.ENGLISH);
+        assertThat(result.getResultValue()).isEqualTo("4.8");
+        assertThat(result.getReturnReason()).isNull();
+        assertThat(result.isReleased()).isFalse();
+        when(authService.getCurrentUserId()).thenReturn(reviewer);
+        service.releaseLabResult(result.getId(), Locale.ENGLISH);
+        assertThat(result.isReleased()).isTrue();
+        var events = org.mockito.ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
+        verify(auditEventLogService, org.mockito.Mockito.times(2)).logEvent(events.capture());
+        assertThat(events.getAllValues()).extracting(e -> e.getEventType().name())
+            .containsExactly("LAB_RETURN_REASON", "LAB_RESULT_CORRECTED");
+        assertThat(events.getAllValues().get(0).getDetails().toString()).contains("Verify units");
+        assertThat(events.getValue().getDetails().toString()).contains("4.1", "4.8");
+    }
+
+    @Test
+    void anotherHospitalCannotReturnAResult() {
+        LabResult result = resultOn(order, false);
+        when(labResultRepository.findById(result.getId())).thenReturn(Optional.of(result));
+        when(roleValidator.requireActiveHospitalId()).thenReturn(UUID.randomUUID());
+        assertThatThrownBy(() -> service.returnForCorrection(result.getId(), "Verify units"))
+            .isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class);
+        assertThat(result.getReturnReason()).isNull();
+    }
+
     private void stubEntryPath() {
         // Entry reads the order unlocked and takes the write lock only for the
         // status decision (follow-up 2), so both finders are exercised.
@@ -942,6 +1001,7 @@ class LabResultServiceImplLifecycleTest {
     @Test
     @DisplayName("QA D288 — a numeric test refuses text on entry and on amendment")
     void aNumericTestRefusesTextOnEntryAndAmendment() {
+        when(authService.getCurrentUserId()).thenReturn(actorId);
         // the refusal comes before the author, assignment and save steps
         when(labOrderRepository.findById(order.getId())).thenReturn(Optional.of(order));
         when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
@@ -955,6 +1015,8 @@ class LabResultServiceImplLifecycleTest {
             .hasFieldOrPropertyWithValue("messageKey", "lab.result.value.notNumeric");
 
         LabResult existing = resultOn(order, false);
+        existing.setAssignment(assignment);
+        existing.setReturnReason("Check the value");
         when(labResultRepository.findById(existing.getId())).thenReturn(Optional.of(existing));
         assertThatThrownBy(() -> service.updateLabResult(existing.getId(), request, Locale.ENGLISH))
             .isInstanceOf(com.example.hms.exception.BusinessException.class)
@@ -967,6 +1029,8 @@ class LabResultServiceImplLifecycleTest {
     void amendingToAPositiveAnswerFlagsItAbnormal() {
         stubEntryPath();
         LabResult existing = resultOn(order, false);
+        existing.setAssignment(assignment);
+        existing.setReturnReason("Check the value");
         when(labResultRepository.findById(existing.getId())).thenReturn(Optional.of(existing));
         LabResultRequestDTO request = entryRequest();
         request.setResultValue("Positif");
@@ -1000,6 +1064,8 @@ class LabResultServiceImplLifecycleTest {
     void aDecimalCommaIsSavedAsAPointOnAmendment() {
         stubEntryPath();
         LabResult existing = resultOn(order, false);
+        existing.setAssignment(assignment);
+        existing.setReturnReason("Check the value");
         when(labResultRepository.findById(existing.getId())).thenReturn(Optional.of(existing));
         LabResultRequestDTO request = entryRequest();
         request.setResultValue("7,9");
@@ -2149,6 +2215,8 @@ class LabResultServiceImplLifecycleTest {
         org.mockito.Mockito.lenient().when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
         stubEntryPath();
         LabResult existing = resultOn(order, false);
+        existing.setAssignment(assignment);
+        existing.setReturnReason("Check the value");
         existing.setSignedAt(java.time.LocalDateTime.now());
         existing.setSignedByDisplay("Dr A");
         existing.setAcknowledged(true);
@@ -2167,6 +2235,8 @@ class LabResultServiceImplLifecycleTest {
     void qaD1428_aSignedResultIsNotDeleted() {
         when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
         LabResult existing = resultOn(order, false);
+        existing.setAssignment(assignment);
+        existing.setReturnReason("Check the value");
         existing.setSignedAt(java.time.LocalDateTime.now());
         when(labResultRepository.findById(existing.getId())).thenReturn(Optional.of(existing));
 
@@ -2209,6 +2279,8 @@ class LabResultServiceImplLifecycleTest {
         when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
         order.setStatus(LabOrderStatus.RESULTED);
         LabResult existing = resultOn(order, false);
+        existing.setAssignment(assignment);
+        existing.setReturnReason("Check the value");
         when(labResultRepository.findById(existing.getId())).thenReturn(Optional.of(existing));
         when(labResultRepository.findByLabOrder_Id(order.getId())).thenReturn(java.util.List.of());
         when(labOrderRepository.findStatusById(order.getId())).thenReturn(LabOrderStatus.RESULTED);

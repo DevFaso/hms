@@ -92,6 +92,17 @@
     >
       {{ 'LAB_RESULTS.PENDING_RELEASE' | translate }} ({{ stats().pending }})
     </button>
+    @if (canEnterResults()) {
+      <button
+        [class.active]="activeTab() === 'corrections'"
+        (click)="setTab('corrections')"
+        [attr.aria-pressed]="activeTab() === 'corrections'"
+        data-testid="my-corrections"
+      >
+        {{ 'LAB_RELEASE.TO_CORRECT' | translate }} ({{ corrections().length }})
+      </button>
+    }
+
     @if (canSeeCritical()) {
       <button
         class="tab tab-critical"
@@ -228,9 +239,12 @@
                       >{{ 'LAB_RESULTS.SELF_RELEASED' | translate }}</span
                     >
                   }
+                } @else if (r.returnReason) {
+                  <strong>{{ 'LAB_RELEASE.TO_CORRECT' | translate }}</strong>
+                  <p class="return-reason">{{ r.returnReason }}</p>
                 } @else {
                   @if (r.supersedesResultId) {
-                    <span class="status-badge status-correction">{{
+                    &ngsp;<span class="status-badge status-correction">{{
                       'LAB_RESULTS.CORRECTION' | translate
                     }}</span>
                   }
@@ -252,7 +266,7 @@
                   >
                     <span class="material-symbols-outlined">visibility</span>
                   </button>
-                  @if (!r.released) {
+                  @if (canResubmit(r)) {
                     <button
                       class="action-link edit-link"
                       [title]="'COMMON.EDIT' | translate"
@@ -283,7 +297,7 @@
                       <span class="material-symbols-outlined">verified</span>
                     </button>
                   }
-                  @if (canSign() && !r.signedAt) {
+                  @if (canSign() && !r.signedAt && !r.returnReason) {
                     <button
                       class="action-link sign-link"
                       [title]="'LAB_RESULTS.SIGN' | translate"
@@ -293,7 +307,7 @@
                       <span class="material-symbols-outlined">draw</span>
                     </button>
                   }
-                  @if (canReadBack() && !r.acknowledged && isCritical(r)) {
+                  @if (!r.returnReason && canReadBack() && !r.acknowledged && isCritical(r)) {
                     <!--
                       Critical values get a read-back instead of a bare
                       acknowledge: the clinician repeats the value and the server
@@ -329,7 +343,7 @@
                   >
                     <span class="material-symbols-outlined">timeline</span>
                   </button>
-                  @if (!r.released && !r.signedAt && canDeleteResult()) {
+                  @if (!r.released && !r.returnReason && !r.signedAt && canDeleteResult()) {
                     <button
                       class="action-link delete-link"
                       [title]="'COMMON.DELETE' | translate"
@@ -1077,7 +1091,7 @@
             saving()
               ? ('COMMON.SAVING' | translate)
               : editing()
-                ? ('COMMON.UPDATE' | translate)
+                ? ('LAB_RELEASE.RESUBMIT' | translate)
                 : ((correcting() ? 'LAB_RESULTS.SAVE_CORRECTION' : 'COMMON.CREATE') | translate)
           }}
         </button>
@@ -1101,24 +1115,14 @@
       appModalDialog
       (escaped)="cancelSelfRelease()"
       (keydown.escape)="$event.stopPropagation()"
-      [attr.aria-label]="
-        (isSelfRelease(target)
-          ? 'LAB_RESULTS.SELF_RELEASE_TITLE'
-          : 'LAB_RESULTS.UNGRADED_RELEASE_TITLE'
-        ) | translate
-      "
+      [attr.aria-label]="'LAB_RESULTS.UNGRADED_RELEASE_TITLE' | translate"
       tabindex="-1"
       (click)="$event.stopPropagation()"
       data-testid="self-release-modal"
     >
       <div class="modal-header">
         <h2>
-          {{
-            (isSelfRelease(target)
-              ? 'LAB_RESULTS.SELF_RELEASE_TITLE'
-              : 'LAB_RESULTS.UNGRADED_RELEASE_TITLE'
-            ) | translate
-          }}
+          {{ 'LAB_RESULTS.UNGRADED_RELEASE_TITLE' | translate }}
         </h2>
         <button
           [attr.aria-label]="'COMMON.CLOSE' | translate"
@@ -1129,15 +1133,6 @@
         </button>
       </div>
       <div class="modal-body">
-        @if (isSelfRelease(target)) {
-          <p>
-            {{
-              'LAB_RESULTS.SELF_RELEASE_BODY'
-                | translate
-                  : { test: target.labTestName || '—', patient: target.patientFullName || '—' }
-            }}
-          </p>
-        }
         @if (target.unitMismatch) {
           <!-- QA D1092: no range can grade this value; releasing it is a reviewed decision -->
           <p role="note" data-testid="release-ungraded-note">
@@ -1163,12 +1158,7 @@
           (click)="confirmSelfRelease()"
           data-testid="self-release-confirm"
         >
-          {{
-            (isSelfRelease(target)
-              ? 'LAB_RESULTS.SELF_RELEASE_CONFIRM'
-              : 'LAB_RESULTS.UNGRADED_RELEASE_CONFIRM'
-            ) | translate
-          }}
+          {{ 'LAB_RESULTS.UNGRADED_RELEASE_CONFIRM' | translate }}
         </button>
       </div>
     </div>

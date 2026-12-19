@@ -58,6 +58,14 @@ import java.util.UUID;
 @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true)
 public class LabResult extends BaseEntity {
 
+    // A reason exists exactly while the original author owns the correction.
+    @Column(name = "return_reason", length = 500)
+    private String returnReason;
+
+    @jakarta.persistence.Version
+    @Column(name = "workflow_version", nullable = false)
+    private long workflowVersion;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "lab_order_id", nullable = false,
         foreignKey = @ForeignKey(name = "fk_labresult_order"))

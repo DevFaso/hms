@@ -61,7 +61,8 @@ public final class ClinicalLabResultView {
         if (rows == null || rows.isEmpty()) {
             return List.of();
         }
-        List<LabResult> live = rows.stream().filter(Objects::nonNull).toList();
+        List<LabResult> live = rows.stream().filter(Objects::nonNull)
+            .filter(row -> row.getReturnReason() == null).toList();
         Set<UUID> hidden = new HashSet<>(supersededIds(live));
         hidden.addAll(SupersededLabResults.supersededRowIds(live, live));
         hidden.addAll(legacyDuplicateIds(live, hidden));

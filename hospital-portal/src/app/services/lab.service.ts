@@ -143,8 +143,9 @@ export interface LabResultResponse {
   supersededResultValue?: string | null;
   supersededResultUnit?: string | null;
   supersededReleasedAt?: string | null;
-  /** The user who entered the result, so a self-release can be confirmed up front. */
+  /** The user who entered the result, so only a colleague can validate it. */
   enteredByUserId?: string | null;
+  returnReason?: string | null;
   signedAt: string | null;
   signedBy: string | null;
   signatureValue: string | null;
@@ -776,6 +777,12 @@ export class LabService {
    * content: the worklist counts what is waiting and pages through it, and a
    * total that has been thrown away cannot be shown.
    */
+  returnForCorrection(id: string, reason: string): Observable<LabResultResponse> {
+    return this.http.post<LabResultResponse>(`/lab-results/${id}/return`, {
+      reason: reason.trim(),
+    });
+  }
+
   listPendingRelease(page: number, size: number): Observable<LabResultPage> {
     const params = new HttpParams().set('page', String(page)).set('size', String(size));
     return this.http
@@ -891,18 +898,16 @@ export class LabService {
   }
 
   /**
-   * D58: `selfRelease` confirms that the caller, who entered the result,
-   * releases it without a second reviewer. Without it the API answers 409 for
-   * a self-release.
+   * A different reviewer is mandatory, even for older clients.
    */
   releaseResult(
     id: string,
-    selfRelease = false,
+    _selfRelease = false,
     ungradedConfirmed = false,
     release: LabResultReleaseRequest = {},
   ): Observable<LabResultResponse> {
     let params = new HttpParams();
-    if (selfRelease) params = params.set('selfRelease', 'true');
+    // The legacy positional argument is retained for callers, never transmitted.
     // QA D1092: the releaser confirms they reviewed a value no range could grade.
     if (ungradedConfirmed) params = params.set('ungradedConfirmed', 'true');
     // r63: the body documents a critical result's communication and a QC override.

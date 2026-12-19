@@ -305,7 +305,7 @@ export class LabResultsComponent implements OnInit {
   }
 
   searchTerm = '';
-  activeTab = signal<'all' | 'released' | 'pending' | 'critical'>('all');
+  activeTab = signal<'all' | 'released' | 'pending' | 'corrections' | 'critical'>('all');
 
   stats = signal({ total: 0, released: 0, pending: 0 });
 
@@ -580,7 +580,14 @@ export class LabResultsComponent implements OnInit {
     return this.canEnterResults() && !!r.released && !r.supersededByResultId;
   }
 
+  readonly corrections = computed(() => this.results().filter((r) => this.canResubmit(r)));
+
+  canResubmit(r: LabResultResponse): boolean {
+    return !r.released && !!r.returnReason && this.isSelfRelease(r) && this.canEnterResults();
+  }
+
   openEdit(r: LabResultResponse): void {
+    if (!this.canResubmit(r)) return;
     this.orders.set(this.pickableOrders(r.labOrderId));
     this.form = {
       labOrderId: r.labOrderId ?? '',
@@ -742,7 +749,9 @@ export class LabResultsComponent implements OnInit {
       next: (saved) => {
         this.ordersWithSavedResults.add(payload.labOrderId);
         this.toast.success(
-          this.translate.instant(this.editing() ? 'LAB_RESULTS.UPDATED' : 'LAB_RESULTS.CREATED'),
+          this.translate.instant(
+            this.editing() ? 'LAB_RELEASE.RESUBMITTED' : 'LAB_RESULTS.CREATED',
+          ),
         );
         // QA D1394: the server graded it and could not: say so at once, not at release.
         if (labReleaseNeedsReview(saved ?? {})) {
@@ -811,7 +820,12 @@ export class LabResultsComponent implements OnInit {
     // Both halves read live. A role snapshot taken at construction goes stale
     // the moment the scope changes in place, and pairing it with a live scope
     // signal brought the button back for a user the endpoint refuses.
-    if (r.released || !this.roleContext.hasAnyActiveRole(LabResultsComponent.RELEASE_ROLES)) {
+    if (
+      r.released ||
+      r.returnReason ||
+      this.isSelfRelease(r) ||
+      !this.roleContext.hasAnyActiveRole(LabResultsComponent.RELEASE_ROLES)
+    ) {
       return false;
     }
     const performing = r.performingHospitalId;
@@ -828,17 +842,13 @@ export class LabResultsComponent implements OnInit {
     return performing === this.roleContext.effectiveHospitalIdForRequest();
   }
 
-  /**
-   * D58: the reader entered this result. A self-release is allowed (many
-   * laboratories here are one technician) but never one click: it is confirmed
-   * in a dialog that says so, and the API records it as a self-release.
-   */
   isSelfRelease(r: LabResultResponse): boolean {
     const me = this.auth.getUserId();
     return !!me && !!r.enteredByUserId && r.enteredByUserId === me;
   }
 
   releaseResult(r: LabResultResponse): void {
+    if (this.isSelfRelease(r) || r.returnReason) return;
     // r63 D2305: a critical result is released with the call recorded (who was
     // told, when, the read-back); that form lives on the release worklist.
     if (labSeverityFlag(r) === 'CRITICAL') {
@@ -848,7 +858,7 @@ export class LabResultsComponent implements OnInit {
     }
     // QA D1092: a value no range can grade is released only once someone
     // has read the warning, in the same confirmation dialog.
-    if (this.isSelfRelease(r) || labReleaseNeedsReview(r)) {
+    if (labReleaseNeedsReview(r)) {
       this.selfReleaseTarget.set(r);
       return;
     }
@@ -859,7 +869,7 @@ export class LabResultsComponent implements OnInit {
     const target = this.selfReleaseTarget();
     if (!target) return;
     this.selfReleaseTarget.set(null);
-    this.sendRelease(target, this.isSelfRelease(target), labReleaseNeedsReview(target));
+    this.sendRelease(target, false, labReleaseNeedsReview(target));
   }
 
   cancelSelfRelease(): void {
@@ -873,13 +883,6 @@ export class LabResultsComponent implements OnInit {
         this.loadResults();
       },
       error: (err: unknown) => {
-        // 409: the API knows this reader entered the result — ask, explicitly.
-        if (!selfRelease && (err as { status?: number } | null)?.status === 409) {
-          this.selfReleaseTarget.set(r);
-          return;
-        }
-        // r63 D2304 / D2305: a release that must be documented (a rejected QC run,
-        // a critical value) is refused here with the reason; the worklist asks for it.
         const field = (err as { error?: { field?: string } } | null)?.error?.field ?? '';
         if (field === 'qcOverrideReason' || field.startsWith('critical')) {
           this.toast.error(
@@ -916,11 +919,11 @@ export class LabResultsComponent implements OnInit {
     this.stats.set({
       total: list.length,
       released: list.filter((r) => r.released).length,
-      pending: list.filter((r) => !r.released).length,
+      pending: list.filter((r) => !r.released && !r.returnReason).length,
     });
   }
 
-  setTab(tab: 'all' | 'released' | 'pending' | 'critical'): void {
+  setTab(tab: 'all' | 'released' | 'pending' | 'corrections' | 'critical'): void {
     this.activeTab.set(tab);
     if (tab === 'critical') {
       this.loadCritical();
@@ -948,10 +951,12 @@ export class LabResultsComponent implements OnInit {
   applyFilter(resetPage = true): void {
     const tab = this.activeTab();
     let list = tab === 'critical' ? this.criticalList() : this.results();
-    if (tab === 'released') {
+    if (tab === 'corrections') {
+      list = this.corrections();
+    } else if (tab === 'released') {
       list = list.filter((r) => r.released);
     } else if (tab === 'pending') {
-      list = list.filter((r) => !r.released);
+      list = list.filter((r) => !r.released && !r.returnReason);
     }
     const term = this.searchTerm.toLowerCase().trim();
     if (term) {

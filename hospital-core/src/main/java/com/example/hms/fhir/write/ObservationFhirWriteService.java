@@ -137,6 +137,10 @@ public class ObservationFhirWriteService {
                 OperationOutcome.IssueType.NOTFOUND
             ));
 
+        if (!existing.isReleased()) {
+            throw unprocessable("Pending laboratory results require the laboratory correction workflow.",
+                OperationOutcome.IssueType.BUSINESSRULE);
+        }
         observationMapper.applyFhirLabResultUpdates(existing, fhirIn);
         LabResult saved = labResultRepository.save(existing);
         emitAudit(saved,
@@ -194,7 +198,7 @@ public class ObservationFhirWriteService {
     private void emitAudit(LabResult result, String description) {
         try {
             AuditEventRequestDTO request = AuditEventRequestDTO.builder()
-                .eventType(AuditEventType.LAB_RESULT_UPDATED)
+                .eventType(AuditEventType.LAB_NOTE_APPENDED)
                 .status(AuditStatus.SUCCESS)
                 .entityType(AUDIT_ENTITY_TYPE)
                 .resourceId(result.getId() == null ? null : result.getId().toString())

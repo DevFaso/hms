@@ -41,6 +41,7 @@ public class LabQcTargetController {
     }
 
     @PutMapping
+    @com.example.hms.security.audit.WriteAudited(eventType = com.example.hms.enums.AuditEventType.LAB_QC_TARGET_SAVED)
     @PreAuthorize("hasRole('LAB_DIRECTOR')")
     @Operation(summary = "Set a QC target", description = "Creates or replaces the target mean and SD for one test and "
         + "control level at the acting hospital. Lab director only; saving is the approval.")

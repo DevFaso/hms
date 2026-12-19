@@ -63,6 +63,8 @@ public interface LabResultService {
     /** QA D211: an unreleased result is not found for a non-laboratory reader. */
     LabResultResponseDTO getLabResultById(UUID id, Locale locale, boolean includeUnreleased);
 
+    LabResultResponseDTO returnForCorrection(UUID id, String reason);
+
     LabResultResponseDTO updateLabResult(UUID id, LabResultRequestDTO requestDTO, Locale locale);
 
     void deleteLabResult(UUID id, Locale locale);
@@ -84,9 +86,7 @@ public interface LabResultService {
         Locale locale);
 
     /**
-     * Releases a result. When the caller also entered it (a single-reviewer
-     * laboratory, D58) the release must be confirmed explicitly with
-     * {@code selfReleaseConfirmed}; it is then audited as a self-release.
+     * Legacy confirmation flags never authorize a user to release their own entry.
      */
     LabResultResponseDTO releaseLabResult(UUID id, boolean selfReleaseConfirmed, Locale locale);
 
@@ -99,7 +99,7 @@ public interface LabResultService {
     LabResultResponseDTO releaseLabResult(UUID id, boolean selfReleaseConfirmed, boolean ungradedConfirmed,
                                           Locale locale);
 
-    /** A release that has not confirmed a self-release. */
+    /** A release by an independent reviewer. */
     LabResultResponseDTO releaseLabResult(UUID id, Locale locale);
 
     /**
