@@ -21,7 +21,7 @@ import { EnumLabelPipe } from '../../shared/pipes/enum-label.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { printOnly } from '../../shared/print/print-only';
-import { openBlob } from '../../shared/download-file';
+import { BlockedPdfService } from '../../shared/blocked-pdf/blocked-pdf.service';
 import { DialogA11yDirective } from '../../shared/a11y/dialog-a11y.directive';
 import { refusalReason } from '../../shared/refusal-reason';
 import { PrintIdentityComponent } from '../../shared/print/print-identity.component';
@@ -53,6 +53,7 @@ import { PrintIdentityComponent } from '../../shared/print/print-identity.compon
 export class MyImagingComponent implements OnInit {
   private readonly imaging = inject(PatientImagingService);
   private readonly sanitizer = inject(DomSanitizer);
+  private readonly pdf = inject(BlockedPdfService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   /**
@@ -161,7 +162,8 @@ export class MyImagingComponent implements OnInit {
     }
     // A PDF opens in the browser's own viewer, from the authenticated bytes;
     // where the browser blocks that tab (it opens after the download, not on
-    // the click), the PDF is saved instead (shared/download-file.ts).
+    // the click), the reader is offered the save, never given it unasked
+    // (shared/blocked-pdf/blocked-pdf.service.ts).
     this.imaging.image(image.id, this.grantorPatientId).subscribe({
       next: (blob) => {
         if (this.isPicture(image)) {
@@ -172,7 +174,7 @@ export class MyImagingComponent implements OnInit {
             caption: image.caption ?? null,
           });
         } else {
-          openBlob(blob, 'imagerie.pdf');
+          this.pdf.open(blob, 'imagerie.pdf');
         }
       },
       error: () => undefined,

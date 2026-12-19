@@ -70,6 +70,10 @@
     "KEEP_INPUT": "Votre saisie reste sur cette page. Avant de recharger, copiez tout texte non enregistré ; le rechargement l’efface. Le rechargement ne soumet pas de nouveau un formulaire.",
     "RELOAD": "Recharger la page et réessayer"
   },
+  "BLOCKED_PDF": {
+    "MESSAGE": "Le navigateur a bloqué l’onglet où le PDF devait s’ouvrir. Rien n’a été enregistré sur cet ordinateur.",
+    "DOWNLOAD": "Télécharger le PDF"
+  },
   "ORGANIZATION_DETAIL": {
     "INFORMATION": "Informations de l’organisation",
     "EMAIL": "E-mail du contact",

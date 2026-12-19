@@ -70,6 +70,10 @@
     "KEEP_INPUT": "Lo escrito permanece en esta página. Antes de recargar, copie el texto sin guardar; la recarga lo borra. Recargar no vuelve a enviar un formulario.",
     "RELOAD": "Recargar la página y reintentar"
   },
+  "BLOCKED_PDF": {
+    "MESSAGE": "El navegador bloqueó la pestaña en la que debía abrirse el PDF. No se ha guardado nada en este equipo.",
+    "DOWNLOAD": "Descargar el PDF"
+  },
   "ORGANIZATION_DETAIL": {
     "INFORMATION": "Datos de la organización",
     "EMAIL": "Correo de contacto",

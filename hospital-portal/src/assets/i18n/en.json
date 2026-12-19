@@ -70,6 +70,10 @@
     "KEEP_INPUT": "Your input stays on this page. Before reloading, copy any unsaved text; reloading clears it. Reloading does not resubmit a form.",
     "RELOAD": "Reload page and retry loading"
   },
+  "BLOCKED_PDF": {
+    "MESSAGE": "The browser blocked the tab the PDF was to open in. Nothing has been saved to this computer.",
+    "DOWNLOAD": "Download PDF"
+  },
   "ORGANIZATION_DETAIL": {
     "INFORMATION": "Organisation details",
     "EMAIL": "Contact email",

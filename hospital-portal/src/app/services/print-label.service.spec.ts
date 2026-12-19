@@ -1,20 +1,25 @@
 import { TestBed, fakeAsync, flush } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { TranslateModule } from '@ngx-translate/core';
 
 import { PrintLabelService, printFileName } from './print-label.service';
+import { BlockedPdfService } from '../shared/blocked-pdf/blocked-pdf.service';
+import { BlockedPdfOfferComponent } from '../shared/blocked-pdf/blocked-pdf-offer.component';
 
 /**
- * A browser that blocks the print tab (Safari, once the PDF has arrived)
- * saves the PDF instead (shared/download-file.ts openBlob). A prescription
- * was saved as "etiquette.pdf": the saved name says what is printed.
+ * A browser that blocks the print tab (Safari, once the PDF has arrived) used
+ * to save the PDF to the downloads unasked: on a shared workstation the
+ * patient's document stayed on disk. Now the reader is offered the save, and
+ * it is named for what it is ("ordonnance-…", never "etiquette.pdf").
  */
-describe('PrintLabelService: a blocked print tab saves the PDF under its own name', () => {
+describe('PrintLabelService: a blocked print tab offers the save and writes nothing unasked', () => {
   let service: PrintLabelService;
   let saved: string[];
 
   beforeEach(() => {
     TestBed.configureTestingModule({
+      imports: [BlockedPdfOfferComponent, TranslateModule.forRoot()],
       providers: [provideHttpClient(), provideHttpClientTesting()],
     });
     service = TestBed.inject(PrintLabelService);
@@ -24,12 +29,46 @@ describe('PrintLabelService: a blocked print tab saves the PDF under its own nam
     spyOn(HTMLAnchorElement.prototype, 'click').and.callFake(function (this: HTMLAnchorElement) {
       saved.push(this.download);
     });
-    spyOn(window, 'open').and.returnValue(null);
   });
 
-  it('a prescription is saved as an ordonnance, never as a label', fakeAsync(() => {
+  it('a blocked tab alone makes no download; "Télécharger le PDF" saves it as an ordonnance', fakeAsync(() => {
+    spyOn(window, 'open').and.returnValue(null);
+    const fixture = TestBed.createComponent(BlockedPdfOfferComponent);
     service.openForPrint(new Blob(['%PDF']), printFileName('ordonnance', 'rx-1a2b3c4d-9999'));
+    fixture.detectChanges();
+    flush();
+    expect(saved).toEqual([]);
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-testid="blocked-pdf-offer"]')?.getAttribute('role')).toBe(
+      'alert',
+    );
+
+    el.querySelector<HTMLButtonElement>('[data-testid="blocked-pdf-download"]')!.click();
+    fixture.detectChanges();
     expect(saved).toEqual(['ordonnance-rx1a2b3c.pdf']);
+    expect(el.querySelector('[data-testid="blocked-pdf-offer"]')).toBeNull();
+    flush();
+  }));
+
+  it('dismissed, nothing is saved and the offer goes', fakeAsync(() => {
+    spyOn(window, 'open').and.returnValue(null);
+    const fixture = TestBed.createComponent(BlockedPdfOfferComponent);
+    service.openForPrint(new Blob(['%PDF']), printFileName('bracelet', 'p-1'));
+    fixture.detectChanges();
+    (fixture.nativeElement as HTMLElement)
+      .querySelector<HTMLButtonElement>('[data-testid="blocked-pdf-dismiss"]')!
+      .click();
+    fixture.detectChanges();
+    flush();
+    expect(saved).toEqual([]);
+    expect(TestBed.inject(BlockedPdfService).blocked()).toBeNull();
+  }));
+
+  it('a tab that opens offers nothing', fakeAsync(() => {
+    spyOn(window, 'open').and.returnValue({ opener: window } as unknown as Window);
+    service.openForPrint(new Blob(['%PDF']), printFileName('ordonnance', 'rx-1'));
+    expect(TestBed.inject(BlockedPdfService).blocked()).toBeNull();
+    expect(saved).toEqual([]);
     flush();
   }));
 
@@ -42,8 +81,10 @@ describe('PrintLabelService: a blocked print tab saves the PDF under its own nam
     expect(printFileName('ordonnance', '')).toBe('ordonnance.pdf');
   });
 
-  it('a call that names nothing saves a neutral name, never "etiquette.pdf"', fakeAsync(() => {
+  it('a print that names nothing is offered as "document.pdf", never "etiquette.pdf"', fakeAsync(() => {
+    spyOn(window, 'open').and.returnValue(null);
     service.openForPrint(new Blob(['%PDF']));
+    TestBed.inject(BlockedPdfService).download();
     expect(saved).toEqual(['document.pdf']);
     flush();
   }));
