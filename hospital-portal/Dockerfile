@@ -34,7 +34,7 @@ RUN node scripts/write-csp-script-hashes.mjs dist/hospital-portal/browser/index.
       nginx/security-headers.conf /app/security-headers.conf
 
 # Runtime stage — nginx to serve static files
-FROM nginx:alpine@sha256:15306c4d74667b1bc983f3683fd35331b2eceb1325c860df6905b568b3a0ebbb
+FROM nginx:alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
 
 # Remove default nginx config
 RUN rm /etc/nginx/conf.d/default.conf
