@@ -144,6 +144,27 @@ public final class TreatmentDurations {
         });
     }
 
+    /**
+     * The day a course written as {@code text} and started on {@code start} ends, on the calendar: the same reading
+     * as {@link #courseDays} (the same texts end, the same give none), but a month or a year is a calendar month or
+     * year, so a one-month course started on 31 January ends on the last day of February (review of #1711: a dated
+     * medication history moved by up to three days when months became 30 days). Empty when either is missing or the
+     * text gives no end.
+     */
+    public static Optional<java.time.LocalDate> courseEnd(java.time.LocalDate start, String text) {
+        if (start == null || courseDays(text).isEmpty()) {
+            return Optional.empty();
+        }
+        Parsed p = parse(text).or(() -> allowlistedCourse(normalize(text))).orElseThrow();
+        return Optional.of(switch (p.unit()) {
+            case HOUR -> start;
+            case DAY -> start.plusDays(p.count());
+            case WEEK -> start.plusWeeks(p.count());
+            case MONTH -> start.plusMonths(p.count());
+            case YEAR -> start.plusYears(p.count());
+        });
+    }
+
     /** The course length of a text of the allowlisted shape, read part by part; empty for any other text. */
     private static Optional<Parsed> allowlistedCourse(String folded) {
         int at = 0;
