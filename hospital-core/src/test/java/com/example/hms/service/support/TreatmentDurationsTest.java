@@ -71,9 +71,12 @@ class TreatmentDurationsTest {
         assertThat(none().toList()).contains("for 5 days quarterly", "for 7 days (stop if rash) then continue for life",
             "every 2 days for 10 days", "2 jours par semaine pendant 3 mois", "pendant 3 jours puis 7 jours",
             "for 7 days, stop if rash develops but continue indefinitely if tolerated",
-            "for 7 days unless rash develops", "for 7 days if tolerated, then reassess");
+            "for 7 days unless rash develops", "for 7 days if tolerated, then reassess",
+            "3 days per week for 2 weeks", "twice daily for 1 day");
         assertThat(lasts().map(a -> a.get()[0]).toList())
-            .contains("for 7 days", "7 jours", "pendant 7 jours puis arrêter", "for 7 days with meals", "7 days then stop", "7 days with meals then stop");
+            .contains("for 7 days", "7 jours", "pendant 7 jours puis arrêter", "for 7 days with meals", "7 days then stop", "7 days with meals then stop",
+                "every 8 hours for 7 days", "toutes les 8 h pendant 7 jours", "twice daily for 7 days",
+                "3 fois par jour pendant 7 jours");
     }
 
     @ParameterizedTest
@@ -105,6 +108,7 @@ class TreatmentDurationsTest {
         assertThat(TreatmentDurations.courseDays("2\u202fsemaines")).contains(14);
         assertThat(TreatmentDurations.courseDays("5\u200bjours")).contains(5);
         assertThat(TreatmentDurations.courseDays("for\u00a07\u00a0days")).contains(7);
+        assertThat(TreatmentDurations.courseDays("every 8\u00a0hours for\u00a07\u00a0days")).contains(7);
         assertThat(TreatmentDurations.isUnitless("\u00a03\u00a0")).isTrue();
         assertThat(TreatmentDurations.isUnitless("\u202f2,5")).isTrue();
     }

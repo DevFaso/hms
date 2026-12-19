@@ -59,6 +59,17 @@ public final class TreatmentDurations {
      */
     private static final Pattern COURSE_HEAD = Pattern.compile(
         "(?:(for|pendant|durante|during)\\s+(?:(?:the|les|los|las)\\s+)?)?(\\d{1,4})\\s*([a-z]{1,10})\\b");
+    /**
+     * One dosing rhythm before a marked course ("every 8 hours for 7 days", « 3 fois par jour pendant 7 jours »,
+     * "twice daily for 7 days"): every N hours (group 1), or so many times a day. Nothing else may stand before the
+     * course: "every 2 days", "3 days per week", "quarterly" give no end. The rhythm must be shorter than the course.
+     */
+    private static final Pattern DOSING_RHYTHM = Pattern.compile("(?:"
+        + "(?:every|toutes les|tous les|cada)\\s+(\\d{1,4})\\s*(?:h|hr|hrs|hours?|heures?|horas?)"
+        + "|(?:(?:\\d{1,2}|one|two|three|four|une|deux|trois|quatre|una|dos|tres|cuatro)\\s+(?:times?|fois|veces|vez)"
+        + "|once|twice|thrice)\\s+(?:(?:a|per|par|al|por)\\s+(?:day|jour|dia)|daily)"
+        + "|daily|par jour|al dia|por dia"
+        + ")\\b(?:\\s*[,;]\\s*|\\s+)");
     /** What may stand between two parts: a comma or a space, and "and" / « et » / « y ». */
     private static final String SEP = "(?:\\s*[,;]\\s*|\\s+)(?:(?:and|et|y)\\s+)?";
     private static final String MEAL = "(?:meals?|food|eating|breakfast|lunch|dinner|supper|repas|manger"
@@ -135,8 +146,18 @@ public final class TreatmentDurations {
 
     /** The course length of a text of the allowlisted shape, read part by part; empty for any other text. */
     private static Optional<Parsed> allowlistedCourse(String folded) {
+        int at = 0;
+        long rhythmHours = 0;
+        Matcher rhythm = DOSING_RHYTHM.matcher(folded);
+        if (rhythm.lookingAt()) {
+            rhythmHours = rhythm.group(1) == null ? 24 : Long.parseLong(rhythm.group(1));
+            if (rhythmHours <= 0) {
+                return Optional.empty();
+            }
+            at = rhythm.end();
+        }
         Matcher head = COURSE_HEAD.matcher(folded);
-        if (!head.lookingAt()) {
+        if (!head.region(at, folded.length()).lookingAt()) {
             return Optional.empty();
         }
         Unit unit = UNIT_WORDS.get(head.group(3));
@@ -144,7 +165,12 @@ public final class TreatmentDurations {
             return Optional.empty();
         }
         boolean marked = head.group(1) != null;
-        int at = head.end();
+        Parsed course = new Parsed(Integer.parseInt(head.group(2)), unit);
+        // A rhythm stands only before a marked course, and only when it is shorter than that course.
+        if (rhythmHours > 0 && (!marked || rhythmHours >= 24L * days(course))) {
+            return Optional.empty();
+        }
+        at = head.end();
         Matcher when = WHEN_TO_TAKE.matcher(folded);
         while (when.region(at, folded.length()).lookingAt()) {
             at = when.end();
@@ -155,7 +181,7 @@ public final class TreatmentDurations {
             at = stop.end();
         }
         return (marked || stopped) && END.matcher(folded).region(at, folded.length()).matches()
-            ? Optional.of(new Parsed(Integer.parseInt(head.group(2)), unit))
+            ? Optional.of(course)
             : Optional.empty();
     }
 

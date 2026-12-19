@@ -135,7 +135,19 @@ export function parseTreatmentDuration(text: string | null | undefined): ParsedD
 // last one stopped (sticky), so nothing backtracks across steps. Both tests read treatment-duration.cases.json.
 // Without "for" a count ends only when a whole-course stop closes the text ("7 days with meals then stop").
 const COURSE_HEAD =
-  /^(?:(for|pendant|durante|during)\s+(?:(?:the|les|los|las)\s+)?)?(\d{1,4})\s*([a-z]{1,10})\b/;
+  /(?:(for|pendant|durante|during)\s+(?:(?:the|les|los|las)\s+)?)?(\d{1,4})\s*([a-z]{1,10})\b/y;
+// One dosing rhythm before a marked course ("every 8 hours for 7 days", « 3 fois par jour pendant 7 jours »,
+// "twice daily for 7 days"): every N hours (group 1), or so many times a day. Nothing else may stand before the
+// course ("every 2 days", "3 days per week", "quarterly" give no end). It must be shorter than the course.
+const DOSING_RHYTHM = new RegExp(
+  '(?:' +
+    String.raw`(?:every|toutes les|tous les|cada)\s+(\d{1,4})\s*(?:h|hr|hrs|hours?|heures?|horas?)` +
+    String.raw`|(?:(?:\d{1,2}|one|two|three|four|une|deux|trois|quatre|una|dos|tres|cuatro)\s+(?:times?|fois|veces|vez)` +
+    String.raw`|once|twice|thrice)\s+(?:(?:a|per|par|al|por)\s+(?:day|jour|dia)|daily)` +
+    String.raw`|daily|par jour|al dia|por dia` +
+    String.raw`)\b(?:\s*[,;]\s*|\s+)`,
+  'y',
+);
 // What may stand between two parts: a comma or a space, and "and" / « et » / « y ».
 const SEP = String.raw`(?:\s*[,;]\s*|\s+)(?:(?:and|et|y)\s+)?`;
 const MEAL = String.raw`(?:meals?|food|eating|breakfast|lunch|dinner|supper|repas|manger|petit dejeuner|dejeuner|diner|comidas?|alimentos?|comer|desayuno|almuerzo|cena)`;
@@ -167,11 +179,19 @@ const END = /\s*[.!]?\s*$/y;
 
 /** The course length of a text of the allowlisted shape, read part by part; null for any other text. */
 function allowlistedCourse(folded: string): { count: number; unit: DurationUnit } | null {
+  DOSING_RHYTHM.lastIndex = 0;
+  const rhythm = DOSING_RHYTHM.exec(folded);
+  const rhythmHours = rhythm ? (rhythm[1] === undefined ? 24 : Number(rhythm[1])) : 0;
+  if (rhythm && rhythmHours <= 0) return null;
+  COURSE_HEAD.lastIndex = rhythm ? DOSING_RHYTHM.lastIndex : 0;
   const head = COURSE_HEAD.exec(folded);
   const unit = head ? UNIT_WORDS[head[3]] : undefined;
   if (!head || !unit) return null;
   const marked = head[1] !== undefined;
-  let at = head[0].length;
+  const count = Number(head[2]);
+  // A rhythm stands only before a marked course, and only when it is shorter than that course.
+  if (rhythm && (!marked || rhythmHours >= 24 * count * (UNIT_DAYS[unit] ?? 0))) return null;
+  let at = COURSE_HEAD.lastIndex;
   const step = (pattern: RegExp): boolean => {
     pattern.lastIndex = at;
     const m = pattern.exec(folded);
@@ -181,7 +201,7 @@ function allowlistedCourse(folded: string): { count: number; unit: DurationUnit 
   let more = true;
   while (more) more = step(WHEN_TO_TAKE);
   const stopped = step(WHOLE_COURSE_STOP);
-  return (marked || stopped) && step(END) ? { count: Number(head[2]), unit } : null;
+  return (marked || stopped) && step(END) ? { count, unit } : null;
 }
 
 /**
