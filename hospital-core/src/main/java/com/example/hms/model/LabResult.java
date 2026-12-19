@@ -63,6 +63,7 @@ public class LabResult extends BaseEntity {
     private String returnReason;
 
     @jakarta.persistence.Version
+    @org.hibernate.annotations.ColumnDefault("0")
     @Column(name = "workflow_version", nullable = false)
     private long workflowVersion;
 
