@@ -59,7 +59,7 @@ dependencies {
     implementation 'tools.jackson.datatype:jackson-datatype-hibernate7'
 
     // Hypersistence Utils (Hibernate JSON types)
-    implementation 'io.hypersistence:hypersistence-utils-hibernate-73:3.16.0'
+    implementation 'io.hypersistence:hypersistence-utils-hibernate-73:3.16.1'
 
     // PDF generation
     implementation 'org.apache.pdfbox:pdfbox:2.0.34'
