@@ -139,7 +139,13 @@ function blocksOnCheck(componentTs, body) {
     // tested by `if (valid) return;` returns on a refusal-free form and sends the unreadable one (PR #1728 review).
     const holdsRefusal = SELF_CHECK.test(value)
       ? testsForRefusal(value, SELF_CHECK)
-      : Boolean(callee && returnsCheck(callee));
+      : Boolean(
+          callee &&
+          returnsCheck(callee) &&
+          // The helper holds the refusal; the initializer must keep it, not compare it away
+          // (`this.refusals().length === 0`, `!this.refusals()`; PR #1728 review).
+          testsForRefusal(value, new RegExp(`\\bthis\\.${callee}\\s*\\(`)),
+        );
     if (!holdsRefusal) continue;
     if (conditions.some((c) => testsForRefusal(c, new RegExp(`\\b${name}\\b`)))) return true;
   }
