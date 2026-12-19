@@ -143,7 +143,7 @@ const COURSE_HEAD =
 const DOSING_RHYTHM = new RegExp(
   '(?:' +
     String.raw`(?:every|toutes les|tous les|cada)\s+(\d{1,4})\s*(?:h|hr|hrs|hours?|heures?|horas?)` +
-    String.raw`|(?:(?:\d{1,2}|one|two|three|four|une|deux|trois|quatre|una|dos|tres|cuatro)\s+(?:times?|fois|veces|vez)` +
+    String.raw`|(?:(?:0?[1-9]|[1-9]\d|one|two|three|four|une|deux|trois|quatre|una|dos|tres|cuatro)\s+(?:times?|fois|veces|vez)` +
     String.raw`|once|twice|thrice)\s+(?:(?:a|per|par|al|por)\s+(?:day|jour|dia)|daily)` +
     String.raw`|daily|par jour|al dia|por dia` +
     String.raw`)\b(?:\s*[,;]\s*|\s+)`,

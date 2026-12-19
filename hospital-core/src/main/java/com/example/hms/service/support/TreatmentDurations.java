@@ -67,7 +67,7 @@ public final class TreatmentDurations {
      */
     private static final Pattern DOSING_RHYTHM = Pattern.compile("(?:"
         + "(?:every|toutes les|tous les|cada)\\s+(\\d{1,4})\\s*(?:h|hr|hrs|hours?|heures?|horas?)"
-        + "|(?:(?:\\d{1,2}|one|two|three|four|une|deux|trois|quatre|una|dos|tres|cuatro)\\s+(?:times?|fois|veces|vez)"
+        + "|(?:(?:0?[1-9]|[1-9]\\d|one|two|three|four|une|deux|trois|quatre|una|dos|tres|cuatro)\\s+(?:times?|fois|veces|vez)"
         + "|once|twice|thrice)\\s+(?:(?:a|per|par|al|por)\\s+(?:day|jour|dia)|daily)"
         + "|daily|par jour|al dia|por dia"
         + ")\\b(?:\\s*[,;]\\s*|\\s+)");

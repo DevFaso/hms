@@ -55,9 +55,15 @@
     ["par jour pendant 7 jours", 7],
     ["twice daily for 1 day", 1],
     ["deux fois par jour pendant 1 jour", 1],
-    ["3 veces al día durante 1 día", 1]
+    ["3 veces al día durante 1 día", 1],
+    ["01 fois par jour pendant 1 jour", 1],
+    ["12 times a day for 1 day", 1]
   ],
   "none": [
+    "0 times daily for 1 day",
+    "0 fois par jour pendant 1 jour",
+    "00 times a day for 1 day",
+    "0 veces al día durante 1 día",
     "toutes les 24 h pendant 1 jour",
     "2 fois par heure pendant 3 jours",
     "3 times an hour for 2 days",
