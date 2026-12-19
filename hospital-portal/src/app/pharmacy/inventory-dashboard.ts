@@ -433,20 +433,22 @@ export class InventoryDashboardComponent implements OnInit {
     if (!this.packTargetUnit.trim()) missing.push('packTargetUnit');
     if (!this.packReason.trim()) missing.push('packReason');
     if (!this.packCountedIn) missing.push('packCountedInUnits');
-    if (missing.length) {
-      const message = this.translate.instant(
-        missing.length === 1 && missing[0] === 'packCountedInUnits'
-          ? 'PHARMACY_MONEY.PACK.COUNTED_IN_REQUIRED'
-          : 'PHARMACY_MONEY.PACK.INVALID',
-      );
-      // QA R110: "1e" units per pack is refused as not a number, in place of the pack's own reason.
-      const refusals = withUnreadableNumbers(
-        this.host.nativeElement,
-        ['packUnitsPerPack'],
-        missing.map((id) => ({ id, message })),
-        this.translate.instant('COMMON.NUMBER_INVALID'),
-      );
-      refuseFields(this.host.nativeElement, refusals, missing);
+    const message = this.translate.instant(
+      missing.length === 1 && missing[0] === 'packCountedInUnits'
+        ? 'PHARMACY_MONEY.PACK.COUNTED_IN_REQUIRED'
+        : 'PHARMACY_MONEY.PACK.INVALID',
+    );
+    // QA R110: "1e" units per pack is refused as not a number, in place of the pack's own reason.
+    const refusals = withUnreadableNumbers(
+      this.host.nativeElement,
+      ['packUnitsPerPack'],
+      missing.map((id) => ({ id, message })),
+      this.translate.instant('COMMON.NUMBER_INVALID'),
+    );
+    if (refusals.length > 0) {
+      refuseFields(this.host.nativeElement, refusals, [
+        ...new Set([...missing, 'packUnitsPerPack']),
+      ]);
       this.toast.error(joinMessages(refusals));
       return;
     }
@@ -485,15 +487,16 @@ export class InventoryDashboardComponent implements OnInit {
     const price = Number(raw);
     const priceId = `price-input-${item.id}`;
     // Review of #1380 (F1): 0 is never a selling price; free is documented with a reason.
-    if (raw === '' || !Number.isInteger(price) || price < 1) {
-      // QA D1306 (round 28): the price box is marked, not only a toast. QA R110: "1e" reads as an empty
-      // price; it is refused as not a number, and only that.
-      const refusals = withUnreadableNumbers(
-        this.host.nativeElement,
-        [priceId],
-        [{ id: priceId, message: this.translate.instant('PHARMACY.PRICE_INVALID') }],
-        this.translate.instant('COMMON.NUMBER_INVALID'),
-      );
+    // QA D1306 (round 28): the price box is marked, not only a toast. QA R110: "1e"
+    // reads as an empty price; it is refused as not a number, and only that.
+    const invalid = raw === '' || !Number.isInteger(price) || price < 1;
+    const refusals = withUnreadableNumbers(
+      this.host.nativeElement,
+      [priceId],
+      invalid ? [{ id: priceId, message: this.translate.instant('PHARMACY.PRICE_INVALID') }] : [],
+      this.translate.instant('COMMON.NUMBER_INVALID'),
+    );
+    if (refusals.length > 0) {
       refuseFields(this.host.nativeElement, refusals, [priceId]);
       this.toast.error(refusals[0].message);
       return;

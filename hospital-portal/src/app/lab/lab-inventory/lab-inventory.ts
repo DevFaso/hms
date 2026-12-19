@@ -74,9 +74,9 @@ const LOT_FIELD_LABELS: Readonly<Record<string, string>> = {
 })
 export class LabInventoryComponent implements OnInit {
   /** The page's element (absent when the class is built outside a template, as some specs do). */
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef, { optional: true });
   /** Refuses a number field holding text the browser cannot read (shared/forms/number-entry.ts). */
   private readonly refuseUnreadableNumbers = injectUnreadableNumberCheck();
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef, { optional: true });
   private readonly instrumentService = inject(LabInstrumentService);
   private readonly auth = inject(AuthService);
   private readonly toast = inject(ToastService);

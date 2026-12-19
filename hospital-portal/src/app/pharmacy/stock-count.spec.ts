@@ -355,16 +355,34 @@ describe('StockCountComponent (QA D4183)', () => {
     expect(redrawn).not.toBe(typed);
     expect(redrawn.validity.badInput).toBeFalse();
 
-    c.saveSheet();
+    const save = el.querySelector<HTMLButtonElement>('[data-testid="sheet-save"]')!;
+    save.click();
+    fixture.detectChanges();
 
     expect(api.record).not.toHaveBeenCalled();
     expect(redrawn.getAttribute('aria-invalid')).toBe('true');
     expect(toast.error).toHaveBeenCalledWith('COMMON.NUMBER_INVALID');
+    // The refusal put the focus on the line.
+    expect(document.activeElement).toBe(redrawn);
 
-    // Left empty on purpose: the line is cleared, and the other count is recorded.
-    redrawn.focus();
+    // Save pressed again without touching the count: pressing it takes the
+    // focus out of the field (a blur, no edit). The unread count is still
+    // refused, and the other line is not recorded without it.
     redrawn.blur();
-    c.saveSheet();
+    save.click();
+    fixture.detectChanges();
+    expect(api.record).not.toHaveBeenCalled();
+    expect(redrawn.getAttribute('aria-invalid')).toBe('true');
+
+    // Cleared by an edit (typed, then deleted): the line is left uncounted on
+    // purpose, and the other count is recorded.
+    redrawn.focus();
+    document.execCommand('insertText', false, '5');
+    document.execCommand('delete');
+    expect(redrawn.value).toBe('');
+    redrawn.blur();
+    save.click();
+    fixture.detectChanges();
     expect(api.record).toHaveBeenCalledTimes(1);
     el.remove();
   });

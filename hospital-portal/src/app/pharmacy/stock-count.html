@@ -195,8 +195,8 @@
                           "
                           [(ngModel)]="line.counted"
                           (ngModelChange)="onCounted(line)"
-                          (input)="noteEntry(line, $event, false)"
-                          (blur)="noteEntry(line, $event, true)"
+                          (input)="noteEntry(line, $event)"
+                          (blur)="leaveEntry(line)"
                         />
                         @if (line.state === 'saved') {
                           <small class="line-saved" role="status">

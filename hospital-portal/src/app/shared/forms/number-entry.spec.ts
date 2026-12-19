@@ -7,12 +7,14 @@ import {
   holdsUnreadableNumber,
   installNumberEntryCheck,
   invalidNumberInputs,
+  clearUnreadableNumber,
   markUnreadableNumber,
   injectUnreadableNumberCheck,
   unreadableNumberRefusals,
   withUnreadableNumbers,
 } from './number-entry';
 import { SubmitGuardDirective, isBlank } from './submit-guard.directive';
+import { refuseFields } from './invalid-fields';
 
 const MESSAGE = 'Saisissez un nombre : des chiffres uniquement, par exemple 37,5.';
 
@@ -250,5 +252,119 @@ describe('injectUnreadableNumberCheck: a save that is no guarded submit', () => 
     el.querySelector<HTMLButtonElement>('#save-lot')!.click();
     expect(fixture.componentInstance.saved).toBe(1);
     el.remove();
+  });
+});
+
+@Component({
+  standalone: true,
+  imports: [FormsModule, SubmitGuardDirective],
+  template: `
+    <form (ngSubmit)="itemSaved = itemSaved + 1">
+      <input id="item-qty" name="itemQty" type="number" [(ngModel)]="itemQty" />
+      <div class="lot-row" data-submit-scope>
+        <input id="draft-lot-qty" name="lotQty" type="number" [(ngModel)]="lotQty" />
+        <button id="add-lot" type="button" appSubmitGuard (click)="lotSaved = lotSaved + 1">
+          Ajouter le lot
+        </button>
+      </div>
+      <button id="save-item" type="submit" appSubmitGuard>Enregistrer</button>
+    </form>
+  `,
+})
+class ItemWithLotRowHostComponent {
+  itemQty: number | null = null;
+  lotQty: number | null = null;
+  itemSaved = 0;
+  lotSaved = 0;
+}
+
+describe('SubmitGuardDirective: each Save of one form reads the number fields it sends', () => {
+  let fixture: ComponentFixture<ItemWithLotRowHostComponent>;
+  let el: HTMLElement;
+  const click = (id: string) => {
+    el.querySelector<HTMLButtonElement>(`#${id}`)!.click();
+    fixture.detectChanges();
+    tick();
+  };
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [ItemWithLotRowHostComponent, TranslateModule.forRoot()],
+    });
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('fr', { COMMON: { NUMBER_INVALID: MESSAGE } });
+    translate.use('fr');
+    fixture = TestBed.createComponent(ItemWithLotRowHostComponent);
+    fixture.detectChanges();
+    el = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(el);
+  });
+
+  afterEach(() => el.remove());
+
+  it("a bad draft lot quantity blocks the lot's own Save, not the item's", fakeAsync(() => {
+    typeInto(el.querySelector<HTMLInputElement>('#item-qty')!, '12');
+    typeInto(el.querySelector<HTMLInputElement>('#draft-lot-qty')!, '1e');
+    fixture.detectChanges();
+    click('add-lot');
+    expect(fixture.componentInstance.lotSaved).toBe(0);
+    expect(el.querySelector('#draft-lot-qty')?.getAttribute('aria-invalid')).toBe('true');
+    click('save-item');
+    expect(fixture.componentInstance.itemSaved).toBe(1);
+  }));
+
+  it("a bad item quantity blocks the item's Save, not the lot's", fakeAsync(() => {
+    typeInto(el.querySelector<HTMLInputElement>('#item-qty')!, '1e');
+    typeInto(el.querySelector<HTMLInputElement>('#draft-lot-qty')!, '5');
+    fixture.detectChanges();
+    click('save-item');
+    expect(fixture.componentInstance.itemSaved).toBe(0);
+    expect(el.querySelector('#item-qty')?.getAttribute('aria-invalid')).toBe('true');
+    click('add-lot');
+    expect(fixture.componentInstance.lotSaved).toBe(1);
+  }));
+});
+
+describe("number entry: another check's mark on the same field", () => {
+  let host: HTMLElement;
+
+  beforeEach(() => {
+    host = document.createElement('div');
+    host.innerHTML = '<input id="t" type="number">';
+    document.body.appendChild(host);
+  });
+
+  afterEach(() => host.remove());
+
+  it('a range error shown before the text became unreadable is put back, not wiped, when it clears', () => {
+    const field = host.querySelector<HTMLInputElement>('#t')!;
+    refuseFields(host, [{ id: 't', message: 'Entre 30 et 45 °C' }], ['t']);
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+
+    markUnreadableNumber(field, MESSAGE);
+    expect(host.querySelector('#t-invalid-msg')?.textContent).toBe(MESSAGE);
+
+    clearUnreadableNumber(field);
+    expect(host.querySelector('#t-invalid-msg')?.textContent).toBe('Entre 30 et 45 °C');
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect(field.getAttribute('aria-describedby')).toContain('t-invalid-msg');
+  });
+
+  it('its own mark alone goes entirely', () => {
+    const field = host.querySelector<HTMLInputElement>('#t')!;
+    markUnreadableNumber(field, MESSAGE);
+    clearUnreadableNumber(field);
+    expect(host.querySelector('#t-invalid-msg')).toBeNull();
+    expect(field.hasAttribute('aria-invalid')).toBeFalse();
+    expect(field.hasAttribute('aria-describedby')).toBeFalse();
+  });
+});
+
+describe('injectUnreadableNumberCheck: a component built outside a template', () => {
+  it('works without an element (nothing to read) instead of throwing', () => {
+    TestBed.configureTestingModule({ imports: [TranslateModule.forRoot()] });
+    const check = TestBed.runInInjectionContext(() => injectUnreadableNumberCheck());
+    expect(check()).toBeFalse();
+    expect(check(['any'])).toBeFalse();
   });
 });

@@ -1426,6 +1426,31 @@ describe('NurseStationComponent — two-tier polling', () => {
       expect(root.querySelector('#vf-temp-invalid-msg')?.textContent).toBe('COMMON.NUMBER_INVALID');
     });
 
+    it('PR #1714 review: a reading that turns unreadable mid-typing keeps what was typed (it was wiped)', () => {
+      document.body.appendChild(fixture.nativeElement);
+      component.recordVitals('p1', 'Awa');
+      fixture.detectChanges();
+      const temp = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+        '#vf-temp',
+      )!;
+      temp.focus();
+      document.execCommand('insertText', false, '37');
+      fixture.detectChanges();
+      expect(component.vitalsForm().temperatureCelsius).toBe(37);
+      // The next key makes the text unreadable (Safari reads "37," and "37."
+      // as empty; Chrome reads "37e" so): the field reads as empty. The model
+      // used to follow, and its binding wrote "" back over the digits.
+      document.execCommand('insertText', false, 'e');
+      fixture.detectChanges();
+      expect(temp.validity.badInput).toBeTrue();
+      // Corrected with the keyboard, the reading is exactly what is shown.
+      document.execCommand('delete');
+      document.execCommand('insertText', false, '.5');
+      fixture.detectChanges();
+      expect(temp.value).toBe('37.5');
+      expect(component.vitalsForm().temperatureCelsius).toBe(37.5);
+    });
+
     it('an unreadable temperature alone says it is not a number, not that the dialog is empty', () => {
       document.body.appendChild(fixture.nativeElement);
       component.recordVitals('p1', 'Awa');

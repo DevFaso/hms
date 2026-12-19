@@ -44,6 +44,63 @@ const unquote = (v) => (v ?? '').replace(/^["']|["']$/g, '').trim();
 export const SELF_CHECK =
   /\b(?:refuseUnreadableNumbers|invalidNumberInputs|holdsUnreadableNumber|unreadableNumberRefusals|withUnreadableNumbers)\(/;
 
+/** The end (exclusive) of the bracketed text opening at `open` ('(' or '{'), or -1. */
+function closing(text, open) {
+  const pair = { '(': ')', '{': '}' }[text[open]];
+  let depth = 0;
+  let quote = '';
+  for (let i = open; i < text.length; i++) {
+    const ch = text[i];
+    if (quote) {
+      if (ch === '\\') i++;
+      else if (ch === quote) quote = '';
+    } else if (ch === "'" || ch === '"' || ch === '`') quote = ch;
+    else if (ch === text[open]) depth++;
+    else if (ch === pair && --depth === 0) return i + 1;
+  }
+  return -1;
+}
+
+/** The conditions of the `if` statements of `body` whose branch returns: `if (cond) return;` or `{ … return … }`. */
+function returningConditions(body) {
+  const out = [];
+  for (const m of body.matchAll(/\bif\s*\(/g)) {
+    const open = m.index + m[0].length - 1;
+    const end = closing(body, open);
+    if (end < 0) continue;
+    const rest = body.slice(end).trimStart();
+    const start = body.indexOf('{', end);
+    const stop = rest.startsWith('{') ? closing(body, start) : -1;
+    const branch = rest.startsWith('{')
+      ? body.slice(start, Math.max(stop, start))
+      : rest.split(';')[0];
+    if (/\breturn\b/.test(branch)) out.push(body.slice(open + 1, end - 1));
+  }
+  return out;
+}
+
+/**
+ * Whether a handler body refuses an unreadable number: the check's result
+ * decides a branch that returns — `if (this.refuseUnreadableNumbers()) return;`,
+ * or the refusals it built (`const refusals = withUnreadableNumbers(…)`,
+ * directly or through a method that returns them) tested by an `if` that
+ * returns. Calling the check and sending regardless is no refusal (PR #1714
+ * review: a fixture that ignored the result passed).
+ */
+function blocksOnCheck(componentTs, body) {
+  const conditions = returningConditions(body);
+  if (conditions.some((c) => SELF_CHECK.test(c))) return true;
+  const returnsCheck = (name) =>
+    new RegExp(`\\breturn\\s+${SELF_CHECK.source}`).test(memberBody(componentTs, name));
+  for (const m of body.matchAll(/\b(?:const|let)\s+([A-Za-z_$][\w$]*)\s*=\s*([^;]*)/g)) {
+    const [, name, value] = m;
+    const callee = /^\s*this\.([A-Za-z_$][\w$]*)\s*\(/.exec(value)?.[1];
+    if (!SELF_CHECK.test(value) && !(callee && returnsCheck(callee))) continue;
+    if (conditions.some((c) => new RegExp(`\\b${name}\\b`).test(c))) return true;
+  }
+  return false;
+}
+
 /** A handler body that sends something: a request, or a value to its host. */
 const SENDS = /\.subscribe\(|\bfirstValueFrom\(|\blastValueFrom\(|\.emit\(\s*[^)\s]/;
 
@@ -55,12 +112,16 @@ const NOT_SENDING =
   /^(?:reset|toggle|print|clear|edit|open|remove|delete|cancel|refresh|reload|load|download|export|dismiss|undo|discard)/;
 
 /** The bodies a handler runs: its own, and those of the component methods it calls. */
-function bodies(componentTs, name) {
-  // memberBody reads `name(…) {`; an `async name(…)` is the same member.
-  const ts = componentTs.replace(
+/** The source with `async` dropped from member headers: memberBody reads `name(…) {`. */
+function withoutAsync(componentTs) {
+  return componentTs.replace(
     /^( {2}(?:(?:public|private|protected|override)\s+)*)async\s+/gm,
     '$1',
   );
+}
+
+function bodies(componentTs, name) {
+  const ts = withoutAsync(componentTs);
   const own = memberBody(ts, name);
   const out = [own];
   for (const m of own.matchAll(/\bthis\.([A-Za-z_$][\w$]*)\s*\(/g)) {
@@ -205,7 +266,9 @@ export function uncheckedNumberFindings(html, componentTs = '', guardedHosts = n
         scopeOf(tokens, parent, a) === scope &&
         (!w.secondary || action.attrs.has('submitGuardRequired') || listedIds(action).has(id));
       if (reads) continue;
-      if (w.handlers.some((h) => bodies(componentTs, h).some((b) => SELF_CHECK.test(b)))) continue;
+      const ts = withoutAsync(componentTs);
+      if (w.handlers.some((h) => bodies(componentTs, h).some((b) => blocksOnCheck(ts, b))))
+        continue;
       out.push({ line: t.line, id, actionLine: action.line, handler: w.handlers.join('/') });
     }
   }

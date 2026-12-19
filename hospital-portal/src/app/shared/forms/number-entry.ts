@@ -40,6 +40,10 @@ export function invalidNumberInputs(root: ParentNode | null | undefined): HTMLIn
 
 /** Set on a field this check marked, so it only ever clears its own mark. */
 const OWN_MARK = 'data-number-entry-invalid';
+/** The text of another check's message this check replaced, put back when it clears. */
+const PRIOR_TEXT = 'data-number-entry-prior-message';
+/** Set when the field was already marked invalid by another check. */
+const PRIOR_INVALID = 'data-number-entry-prior-invalid';
 
 let nextId = 0;
 
@@ -94,6 +98,12 @@ export function markUnreadableNumber(el: HTMLInputElement, message: string): voi
   if (!el.id) el.id = `number-entry-${++nextId}`;
   const msgId = invalidMessageId(el.id);
   let msg = el.ownerDocument.getElementById(msgId);
+  if (el.getAttribute(OWN_MARK) !== 'true') {
+    // Another check's mark on the field (a range refused on the last Save) is
+    // kept, to be put back when this one goes (PR #1714 review).
+    if (msg) el.setAttribute(PRIOR_TEXT, msg.textContent ?? '');
+    if (el.getAttribute('aria-invalid') === 'true') el.setAttribute(PRIOR_INVALID, 'true');
+  }
   if (!msg) {
     msg = el.ownerDocument.createElement('small');
     msg.id = msgId;
@@ -109,13 +119,27 @@ export function markUnreadableNumber(el: HTMLInputElement, message: string): voi
   el.setAttribute('aria-describedby', described.join(' '));
 }
 
-/** Removes the mark {@link markUnreadableNumber} set, and nothing a form set itself. */
+/**
+ * Removes the mark {@link markUnreadableNumber} set, and nothing another check
+ * set: a message and `aria-invalid` that were there before it are put back,
+ * for that check to lift on its own terms.
+ */
 export function clearUnreadableNumber(el: HTMLInputElement): void {
   if (el.getAttribute(OWN_MARK) !== 'true') return;
   const msgId = invalidMessageId(el.id);
-  el.ownerDocument.getElementById(msgId)?.remove();
+  const msg = el.ownerDocument.getElementById(msgId);
+  const prior = el.getAttribute(PRIOR_TEXT);
+  const wasInvalid = el.getAttribute(PRIOR_INVALID) === 'true';
   el.removeAttribute(OWN_MARK);
-  el.removeAttribute('aria-invalid');
+  el.removeAttribute(PRIOR_TEXT);
+  el.removeAttribute(PRIOR_INVALID);
+  if (prior !== null && msg) {
+    msg.textContent = prior;
+    if (!wasInvalid) el.removeAttribute('aria-invalid');
+    return;
+  }
+  msg?.remove();
+  if (!wasInvalid) el.removeAttribute('aria-invalid');
   const rest = (el.getAttribute('aria-describedby') ?? '')
     .split(/\s+/)
     .filter((t) => t !== '' && t !== msgId);
@@ -188,10 +212,13 @@ export function installNumberEntryCheck(doc: Document, message: () => string): (
  * number field that neither carries the submit guard nor refuses this way.
  */
 export function injectUnreadableNumberCheck(): (ids?: readonly string[]) => boolean {
-  const host = inject<ElementRef<HTMLElement>>(ElementRef);
+  // Optional, as the components that use it may be built outside a template
+  // (a class a spec constructs with no element): there is no field to read then.
+  const host = inject<ElementRef<HTMLElement>>(ElementRef, { optional: true });
   const translate = inject(TranslateService);
   return (ids) => {
-    const root = host.nativeElement;
+    const root = host?.nativeElement;
+    if (!root) return false;
     const found = invalidNumberInputs(root);
     const bad = ids ? found.filter((el) => ids.includes(el.id)) : found;
     return refuseUnreadableNumbers(root, translate.instant('COMMON.NUMBER_INVALID'), bad);

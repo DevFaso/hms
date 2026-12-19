@@ -35,8 +35,9 @@ import { refusalReason, refusedFieldReasons } from '../../shared/refusal-reason'
 import { refuseFields } from '../../shared/forms/invalid-fields';
 import {
   injectUnreadableNumberCheck,
-  unreadableNumberRefusals,
+  withUnreadableNumbers,
 } from '../../shared/forms/number-entry';
+import { joinReasons } from '../../shared/required-fields';
 import { SensitivitySelectComponent } from '../../shared/sensitivity/sensitivity-select';
 import { LabSensitivityRecommendationsComponent } from '../lab-sensitivity-recommendations/lab-sensitivity-recommendations.component';
 import {
@@ -708,25 +709,21 @@ export class LabTestConfigComponent implements OnInit {
   }
 
   submitReflexRule(): void {
-    // A number the browser cannot read ("12,5" in a Firefox or Safari field)
-    // reads as empty: it is refused as such, before anything else, and
-    // nothing is sent.
-    const unreadable = unreadableNumberRefusals(
+    const req = this.buildReflexRequest();
+    // A threshold the browser cannot read ("12,5" in a Firefox or Safari
+    // field) reads as empty: it is refused as such, with the blank fields, on
+    // the same press, and nothing is sent (PR #1714 review).
+    const validation = this.translate.instant('LAB_TEST_CONFIG.REFLEX_VALIDATION');
+    const refusals = withUnreadableNumbers(
       this.host.nativeElement,
       REFLEX_FIELD_IDS,
+      req ? [] : this.reflexBlankFields().map((id) => ({ id, message: validation })),
       this.translate.instant('COMMON.NUMBER_INVALID'),
     );
-    if (unreadable.length > 0) {
-      refuseFields(this.host.nativeElement, unreadable, REFLEX_FIELD_IDS);
-      this.toast.error(unreadable[0].message);
-      return;
-    }
-    const req = this.buildReflexRequest();
-    if (!req) {
-      const message = this.translate.instant('LAB_TEST_CONFIG.REFLEX_VALIDATION');
+    if (!req || refusals.length > 0) {
       // QA D1306 (round 28): the blank fields are marked, not only a toast.
-      refuseFields(this.host.nativeElement, this.reflexBlankFields(), REFLEX_FIELD_IDS, message);
-      this.toast.error(message);
+      refuseFields(this.host.nativeElement, refusals, REFLEX_FIELD_IDS);
+      this.toast.error(joinReasons([...new Set(refusals.map((r) => r.message))]) ?? validation);
       return;
     }
     refuseFields(this.host.nativeElement, [], REFLEX_FIELD_IDS, '');

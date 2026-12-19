@@ -67,13 +67,22 @@ test('a vital sign the browser cannot read as a number is marked when it is left
   await expect(temperature).toBeFocused();
   expect(writes).toBe(0);
 
-  // Corrected, the mark goes. Typed with a decimal point: WebKit's number field
-  // in Playwright's build takes no comma, even in fr-FR ("37,5" left "5").
+  // Corrected with the keyboard, as a nurse does: the unreadable text is
+  // erased key by key, then the reading typed, and the reading sent must be
+  // exactly 37.5. In Playwright's WebKit, select-all then "37.5" (or "37,5")
+  // left "5". The cause found (reproduced in Chromium with "37e", the Karma
+  // spec beside the dialog): while the text is unreadable the field reads as
+  // empty, the dialog's model followed, and its [value] binding wrote "" back
+  // over the digits typed so far. WebKit reads "37," — and, by the HTML number
+  // grammar, "37." — that way mid-typing. The dialog now leaves the model alone
+  // while the field is unreadable (numberInputValue). The comma form « 37,5 »
+  // the French message shows stays unreadable in WebKit's number field, so it
+  // is not asserted here.
   await temperature.click();
-  // Select-all then typing replaced only part of the text in Playwright's
-  // WebKit build (« e » then "37.5" left "5"); fill() replaces it whole in
-  // every engine and still fires the input event the check listens to.
-  await temperature.fill('37.5');
+  await page.keyboard.press('End');
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Backspace');
+  await expect(temperature).toHaveValue('');
+  await page.keyboard.type('37.5');
   await expect(temperature).toHaveValue('37.5');
   await expect(message).toHaveCount(0);
   await expect(temperature).not.toHaveAttribute('aria-invalid', 'true');
@@ -82,5 +91,7 @@ test('a vital sign the browser cannot read as a number is marked when it is left
   // Only now does Save send, with both readings.
   await save.click();
   await expect.poll(() => writes).toBe(1);
-  expect(sent).toMatchObject({ temperatureCelsius: 37.5, heartRateBpm: 80 });
+  expect(sent).toMatchObject({ heartRateBpm: 80 });
+  // Exactly the reading typed: never a part of it ("5") left by the correction.
+  expect((sent as Record<string, unknown> | null)?.['temperatureCelsius']).toBe(37.5);
 });

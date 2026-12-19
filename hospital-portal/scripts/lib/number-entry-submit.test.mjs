@@ -81,7 +81,31 @@ const TS = `
   }
   save(): void {
     const refusals = withUnreadableNumbers(this.host.nativeElement, IDS, [], 'x');
+    if (refusals.length > 0) {
+      refuseFields(this.host.nativeElement, refusals, IDS);
+      return;
+    }
     this.api.save().subscribe();
+  }
+  ignores(): void {
+    const refusals = withUnreadableNumbers(this.host.nativeElement, IDS, [], 'x');
+    this.api.save().subscribe();
+  }
+  guarded(): void {
+    if (this.refuseUnreadableNumbers()) return;
+    this.api.save().subscribe();
+  }
+  calledOnly(): void {
+    this.refuseUnreadableNumbers();
+    this.api.save().subscribe();
+  }
+  pay(): void {
+    const refusals = this.payRefusals();
+    if (refusals.length > 0) return;
+    this.api.pay().subscribe();
+  }
+  private payRefusals(): FieldRefusal[] {
+    return withUnreadableNumbers(this.host.nativeElement, IDS, [], 'x');
   }
   async keep(): Promise<void> {
     await firstValueFrom(this.api.keep());
@@ -112,7 +136,23 @@ test('self-test: an unguarded dialog save is found; a guard or a handler check c
     ),
     [],
   );
-  assert.deepEqual(uncheckedNumberFindings(dialog('<button (click)="save()">ok</button>'), TS), []);
+  // A check whose result decides a branch that returns refuses: directly, by
+  // the refusals it built, or by those a method built and returned.
+  for (const handler of ['save', 'guarded', 'pay']) {
+    assert.deepEqual(
+      uncheckedNumberFindings(dialog(`<button (click)="${handler}()">ok</button>`), TS),
+      [],
+      handler,
+    );
+  }
+  // Calling the check and sending regardless is no refusal (PR #1714 review).
+  for (const handler of ['ignores', 'calledOnly']) {
+    assert.equal(
+      uncheckedNumberFindings(dialog(`<button (click)="${handler}()">ok</button>`), TS).length,
+      1,
+      handler,
+    );
+  }
   // An async handler that awaits a request sends too.
   assert.equal(
     uncheckedNumberFindings(dialog('<button (click)="keep()">ok</button>'), TS).length,
