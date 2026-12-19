@@ -62,7 +62,8 @@ public final class TreatmentDurations {
     /**
      * One dosing rhythm before a marked course ("every 8 hours for 7 days", « 3 fois par jour pendant 7 jours »,
      * "twice daily for 7 days"): every N hours (group 1), or so many times a day. Nothing else may stand before the
-     * course: "every 2 days", "3 days per week", "quarterly" give no end. The rhythm must be shorter than the course.
+     * course: "every 2 days", "3 days per week", "quarterly" give no end. An interval must be shorter than the course;
+     * a times-a-day rhythm is a frequency and is not compared with it (#1711 Low: "twice daily for 1 day" ends).
      */
     private static final Pattern DOSING_RHYTHM = Pattern.compile("(?:"
         + "(?:every|toutes les|tous les|cada)\\s+(\\d{1,4})\\s*(?:h|hr|hrs|hours?|heures?|horas?)"
@@ -147,12 +148,17 @@ public final class TreatmentDurations {
     /** The course length of a text of the allowlisted shape, read part by part; empty for any other text. */
     private static Optional<Parsed> allowlistedCourse(String folded) {
         int at = 0;
-        long rhythmHours = 0;
+        boolean rhythmSeen = false;
+        // "every N hours" is an interval; "twice daily", « 3 fois par jour » is a frequency, no interval (#1711 Low).
+        long intervalHours = 0;
         Matcher rhythm = DOSING_RHYTHM.matcher(folded);
         if (rhythm.lookingAt()) {
-            rhythmHours = rhythm.group(1) == null ? 24 : Long.parseLong(rhythm.group(1));
-            if (rhythmHours <= 0) {
-                return Optional.empty();
+            rhythmSeen = true;
+            if (rhythm.group(1) != null) {
+                intervalHours = Long.parseLong(rhythm.group(1));
+                if (intervalHours <= 0) {
+                    return Optional.empty();
+                }
             }
             at = rhythm.end();
         }
@@ -166,8 +172,12 @@ public final class TreatmentDurations {
         }
         boolean marked = head.group(1) != null;
         Parsed course = new Parsed(Integer.parseInt(head.group(2)), unit);
-        // A rhythm stands only before a marked course, and only when it is shorter than that course.
-        if (rhythmHours > 0 && (!marked || rhythmHours >= 24L * days(course))) {
+        // A rhythm stands only before a marked course. An interval must be shorter than that course ("every 48 hours
+        // for 2 days" gives no end); so many times a day is not compared with it ("twice daily for 1 day" ends).
+        if (rhythmSeen && !marked) {
+            return Optional.empty();
+        }
+        if (intervalHours > 0 && intervalHours >= 24L * days(course)) {
             return Optional.empty();
         }
         at = head.end();
