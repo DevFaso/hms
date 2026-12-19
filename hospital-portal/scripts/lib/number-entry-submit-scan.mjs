@@ -120,8 +120,18 @@ function testsForRefusal(cond, ref) {
 function blocksOnCheck(componentTs, body) {
   const conditions = returningConditions(body);
   if (conditions.some((c) => testsForRefusal(c, SELF_CHECK))) return true;
-  const returnsCheck = (name) =>
-    new RegExp(`\\breturn\\s+${SELF_CHECK.source}`).test(memberBody(componentTs, name));
+  // A helper counts only if every value it returns holds the refusal itself: `return withUnreadableNumbers(…)`,
+  // never `return withUnreadableNumbers(…).length === 0` or `return !this.refuseUnreadableNumbers()` (PR #1728
+  // review: a helper answering "valid" passed through a variable).
+  const returnsCheck = (name) => {
+    const returns = [...memberBody(componentTs, name).matchAll(/\breturn\s+([^;]*)/g)].map(
+      (r) => r[1],
+    );
+    return (
+      returns.length > 0 &&
+      returns.every((expr) => SELF_CHECK.test(expr) && testsForRefusal(expr, SELF_CHECK))
+    );
+  };
   for (const m of body.matchAll(/\b(?:const|let)\s+([A-Za-z_$][\w$]*)\s*=\s*([^;]*)/g)) {
     const [, name, value] = m;
     const callee = /^\s*this\.([A-Za-z_$][\w$]*)\s*\(/.exec(value)?.[1];
