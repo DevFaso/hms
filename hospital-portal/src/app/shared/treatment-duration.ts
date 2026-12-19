@@ -133,7 +133,7 @@ export function parseTreatmentDuration(text: string | null | undefined): ParsedD
 // (a condition, "but", a second count, a frequency, a later phase, treatment said to go on) gives no end: the
 // medicine stays active and its duration shows as written. Each step is one bounded alternation read where the
 // last one stopped (sticky), so nothing backtracks across steps. Both tests read treatment-duration.cases.json.
-// Without "for" a count may be followed only by a whole-course stop ("7 days then stop"), nothing else.
+// Without "for" a count ends only when a whole-course stop closes the text ("7 days with meals then stop").
 const COURSE_HEAD =
   /^(?:(for|pendant|durante|during)\s+(?:(?:the|les|los|las)\s+)?)?(\d{1,4})\s*([a-z]{1,10})\b/;
 // What may stand between two parts: a comma or a space, and "and" / « et » / « y ».
@@ -178,7 +178,7 @@ function allowlistedCourse(folded: string): { count: number; unit: DurationUnit 
     if (m) at = pattern.lastIndex;
     return !!m;
   };
-  let more = marked;
+  let more = true;
   while (more) more = step(WHEN_TO_TAKE);
   const stopped = step(WHOLE_COURSE_STOP);
   return (marked || stopped) && step(END) ? { count: Number(head[2]), unit } : null;

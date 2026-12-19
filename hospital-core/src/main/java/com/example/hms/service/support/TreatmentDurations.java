@@ -54,7 +54,8 @@ public final class TreatmentDurations {
      */
     /**
      * The course length opening the text: « pendant 3 mois », "for 7 days", « durante 2 semanas ». Without "for" a
-     * count may be followed only by a whole-course stop ("7 days then stop"), never by anything else.
+     * count ends only when a whole-course stop closes the text ("7 days with meals then stop"); "7 days with meals"
+     * alone may be a dosing note, so it gives no end.
      */
     private static final Pattern COURSE_HEAD = Pattern.compile(
         "(?:(for|pendant|durante|during)\\s+(?:(?:the|les|los|las)\\s+)?)?(\\d{1,4})\\s*([a-z]{1,10})\\b");
@@ -145,7 +146,7 @@ public final class TreatmentDurations {
         boolean marked = head.group(1) != null;
         int at = head.end();
         Matcher when = WHEN_TO_TAKE.matcher(folded);
-        while (marked && when.region(at, folded.length()).lookingAt()) {
+        while (when.region(at, folded.length()).lookingAt()) {
             at = when.end();
         }
         Matcher stop = WHOLE_COURSE_STOP.matcher(folded);

@@ -73,7 +73,7 @@ class TreatmentDurationsTest {
             "for 7 days, stop if rash develops but continue indefinitely if tolerated",
             "for 7 days unless rash develops", "for 7 days if tolerated, then reassess");
         assertThat(lasts().map(a -> a.get()[0]).toList())
-            .contains("for 7 days", "7 jours", "pendant 7 jours puis arrêter", "for 7 days with meals", "7 days then stop");
+            .contains("for 7 days", "7 jours", "pendant 7 jours puis arrêter", "for 7 days with meals", "7 days then stop", "7 days with meals then stop");
     }
 
     @ParameterizedTest
