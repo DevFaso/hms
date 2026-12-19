@@ -110,7 +110,17 @@ export function statefulRootServices(src) {
   return out;
 }
 
-/** Whether the class body subscribes to the end of the session. */
+/**
+ * Whether the class body lets its data go when the person on screen changes:
+ * it subscribes to `identityEnded$` (the session ended, or a support session
+ * switched identity; review of #1729). `sessionEnded$` alone misses the
+ * switch, and does not count.
+ */
 export function subscribesToSessionEnd(body) {
-  return /\bsessionEnded\$\s*\??\.\s*(?:pipe\([^]*?\)\s*\.)?subscribe\s*\(/.test(body);
+  return /\bidentityEnded\$\s*\??\.\s*(?:pipe\([^]*?\)\s*\.)?subscribe\s*\(/.test(body);
+}
+
+/** Whether the class body raises the identity change itself (the support-session service). */
+export function raisesIdentityChange(body) {
+  return /\.changeIdentity\s*\(\s*\)/.test(body);
 }

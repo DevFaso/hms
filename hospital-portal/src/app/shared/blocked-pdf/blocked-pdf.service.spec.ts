@@ -17,7 +17,7 @@ describe('BlockedPdfService (review of #1729: nothing outlives the session)', ()
       providers: [
         {
           provide: AuthService,
-          useValue: { sessionEnded$: sessionEnd.asObservable(), currentProfile: profile },
+          useValue: { identityEnded$: sessionEnd.asObservable(), currentProfile: profile },
         },
       ],
     });

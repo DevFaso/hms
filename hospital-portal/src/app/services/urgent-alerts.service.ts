@@ -90,7 +90,7 @@ export class UrgentAlertsService {
   constructor() {
     // Review of #1729: the reader's alerts name patients, and the marks are keyed by patient. A sign-out lets
     // both go, and drops a read still on its way, so the next person at this workstation starts from none.
-    const subscription = inject(SessionEndService).sessionEnded$.subscribe(() => {
+    const subscription = inject(SessionEndService).identityEnded$.subscribe(() => {
       this.resetMine();
       this.resetMarks();
     });

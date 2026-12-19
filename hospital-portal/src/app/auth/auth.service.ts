@@ -136,6 +136,8 @@ export class AuthService {
   // root service can let its patient data go without building this service.
   private readonly sessionEnd = inject(SessionEndService);
   readonly sessionEnded$ = this.sessionEnd.sessionEnded$;
+  /** The session ended or a support session switched identity: patient data on screen goes. */
+  readonly identityEnded$ = this.sessionEnd.identityEnded$;
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.endSession());

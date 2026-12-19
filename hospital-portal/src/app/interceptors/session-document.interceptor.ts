@@ -19,5 +19,5 @@ import { SessionEndService } from '../core/session-end.service';
  */
 export const sessionDocumentInterceptor: HttpInterceptorFn = (req, next) => {
   if (req.responseType !== 'blob') return next(req);
-  return next(req).pipe(takeUntil(inject(SessionEndService).sessionEnded$));
+  return next(req).pipe(takeUntil(inject(SessionEndService).identityEnded$));
 };

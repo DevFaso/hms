@@ -36,7 +36,7 @@ export class BlockedPdfService {
     // Review of #1729: the offer lives outside the router outlet, in this root
     // service; a sign-out lets the document go, so the next person at a shared
     // workstation is never offered the previous patient's PDF on the login page.
-    const subscription = this.auth?.sessionEnded$?.subscribe(() => {
+    const subscription = this.auth?.identityEnded$?.subscribe(() => {
       this.ended = true;
       this.blocked.set(null);
     });

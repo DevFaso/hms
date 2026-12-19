@@ -78,6 +78,7 @@ export class ImpersonationService {
   });
 
   private countdownHandle: ReturnType<typeof setInterval> | null = null;
+  private readonly sessionEnd = inject(SessionEndService);
 
   constructor() {
     // Clean up the interval on destroy (e.g. test teardown). The service
@@ -86,7 +87,7 @@ export class ImpersonationService {
     // Review of #1729: a sign-out during a support session lets it go: the
     // target account's name leaves the banner, and the countdown stops, so it
     // never fires a stop into the next person's session.
-    const subscription = inject(SessionEndService).sessionEnded$.subscribe(() => {
+    const subscription = this.sessionEnd.sessionEnded$.subscribe(() => {
       this.stopCountdown();
       this.active.set(null);
     });
@@ -251,6 +252,9 @@ export class ImpersonationService {
     this.expiresAt.set(null);
     this.remainingMs.set(null);
 
+    // Review of #1729: the target's patient data (a blocked PDF, toasts, alerts) and
+    // the documents still on their way leave before the original profile returns.
+    this.sessionEnd.changeIdentity();
     const held = this.auth.releaseOriginalSession();
     const original = held.token;
 
@@ -282,6 +286,8 @@ export class ImpersonationService {
     accessToken: string,
     response: ImpersonationStartResponse,
   ): void {
+    // Review of #1729: the super-admin's patient data leaves before the target's profile is shown.
+    this.sessionEnd.changeIdentity();
     const claims = this.decodeJwt(accessToken);
     const roles = this.normalizeRoles(claims?.roles);
     this.roleContext.setRoles(roles);

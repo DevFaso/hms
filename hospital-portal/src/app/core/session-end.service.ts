@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { Observable, Subject } from 'rxjs';
+import { Observable, Subject, merge } from 'rxjs';
 
 /**
  * The end of a signed-in session (sign-out, the server ending it, another
@@ -16,10 +16,24 @@ import { Observable, Subject } from 'rxjs';
 @Injectable({ providedIn: 'root' })
 export class SessionEndService {
   private readonly ended = new Subject<void>();
+  private readonly identityChanged = new Subject<void>();
   readonly sessionEnded$: Observable<void> = this.ended.asObservable();
+
+  /**
+   * The person whose data is on screen is no longer the same: the session
+   * ended, or a support session started or stopped (the profile is replaced
+   * without a sign-out). Root services holding patient data, and document
+   * requests still running, let it go on this stream (review of #1729).
+   */
+  readonly identityEnded$: Observable<void> = merge(this.ended, this.identityChanged);
 
   /** Raised by AuthService only. */
   end(): void {
     this.ended.next();
+  }
+
+  /** Raised by ImpersonationService before it replaces the profile (start and stop). */
+  changeIdentity(): void {
+    this.identityChanged.next();
   }
 }

@@ -58,7 +58,7 @@ export class ConfirmService {
     // Review of #1729: the dialog is attached to <body>, outside the router
     // outlet, and its question can name a patient. A sign-out answers it « no »
     // (nothing is done) and removes it: the sign-in page never shows it.
-    const subscription = inject(SessionEndService).sessionEnded$.subscribe(() =>
+    const subscription = inject(SessionEndService).identityEnded$.subscribe(() =>
       this.answerOpen?.(false),
     );
     inject(DestroyRef).onDestroy(() => subscription.unsubscribe());

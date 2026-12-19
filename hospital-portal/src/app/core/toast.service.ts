@@ -17,7 +17,7 @@ export class ToastService {
     // Review of #1729: a toast can name a patient (« Fusion confirmée : … »). The
     // list outlives the shell, so a sign-out clears it: the next session's shell
     // never shows the previous one's messages.
-    const subscription = inject(SessionEndService).sessionEnded$.subscribe(() =>
+    const subscription = inject(SessionEndService).identityEnded$.subscribe(() =>
       this.toasts.set([]),
     );
     inject(DestroyRef).onDestroy(() => subscription.unsubscribe());

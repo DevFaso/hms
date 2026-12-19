@@ -19,7 +19,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { componentSources } from './component-sources.mjs';
-import { statefulRootServices, subscribesToSessionEnd } from './session-end-reset.mjs';
+import {
+  raisesIdentityChange,
+  statefulRootServices,
+  subscribesToSessionEnd,
+} from './session-end-reset.mjs';
 
 /** Root services that hold patient data: each must subscribe to sessionEnded$. */
 const PATIENT_DATA = {
@@ -34,8 +38,16 @@ const PATIENT_DATA = {
     'whether this reader may read the register of urgent alerts',
   'src/app/patient-portal/minor-read-only.service.ts#MinorReadOnlyService':
     "a minor patient's own rights in the portal",
+};
+
+/**
+ * Root services that replace the person on screen without a sign-out: each
+ * raises SessionEndService.changeIdentity() so the services above let the
+ * previous person's data go, and resets itself on sessionEnded$.
+ */
+const IDENTITY_SOURCES = {
   'src/app/services/impersonation.service.ts#ImpersonationService':
-    "a support session: the target account's name and its countdown",
+    "a support session: the target account's name and its countdown; start and stop switch the profile",
 };
 
 /** Root services that keep state but nothing of a patient: what, and why. */
@@ -98,7 +110,14 @@ test('every stateful root service is listed; each one holding patient data lets 
     for (const service of statefulRootServices(text)) {
       const key = `${file}#${service.name}`;
       seen.add(key);
-      if (key in PATIENT_DATA) {
+      if (key in IDENTITY_SOURCES) {
+        // It replaces the profile: it must raise the change for everyone else, and reset itself on sign-out.
+        if (
+          !raisesIdentityChange(service.body) ||
+          !/\bsessionEnded\$\s*\.\s*subscribe\s*\(/.test(service.body)
+        )
+          notSubscribed.push(`${file}:${service.line} ${service.name} (identity source)`);
+      } else if (key in PATIENT_DATA) {
         if (!subscribesToSessionEnd(service.body))
           notSubscribed.push(`${file}:${service.line} ${service.name}`);
       } else if (!(key in NO_PATIENT_DATA)) {
@@ -109,18 +128,24 @@ test('every stateful root service is listed; each one holding patient data lets 
   assert.deepEqual(
     notSubscribed,
     [],
-    'holds patient data: subscribe to sessionEnded$ (core/session-end.service.ts) and let it go',
+    'holds patient data: subscribe to identityEnded$ (core/session-end.service.ts) and let it go; an identity source raises changeIdentity()',
   );
   assert.deepEqual(
     unlisted,
     [],
     'a root service that keeps state: if it can hold anything of a patient, add it to PATIENT_DATA and subscribe to sessionEnded$; otherwise add it to NO_PATIENT_DATA with what it holds',
   );
-  const stale = [...Object.keys(PATIENT_DATA), ...Object.keys(NO_PATIENT_DATA)].filter(
-    (k) => !seen.has(k),
-  );
+  const stale = [
+    ...Object.keys(PATIENT_DATA),
+    ...Object.keys(IDENTITY_SOURCES),
+    ...Object.keys(NO_PATIENT_DATA),
+  ].filter((k) => !seen.has(k));
   assert.deepEqual(stale, [], 'listed but no longer a stateful root service: remove it');
-  for (const [key, why] of Object.entries({ ...PATIENT_DATA, ...NO_PATIENT_DATA })) {
+  for (const [key, why] of Object.entries({
+    ...PATIENT_DATA,
+    ...IDENTITY_SOURCES,
+    ...NO_PATIENT_DATA,
+  })) {
     assert.ok(why.trim().length >= 10, `${key}: say what it holds`);
   }
 });
@@ -152,12 +177,18 @@ test('self-test: state is found, a subscription is recognised, comments are not 
   const body = (text) => statefulRootServices(service(`readonly x = signal(1);\n${text}`))[0].body;
   assert.ok(
     subscribesToSessionEnd(
-      body('constructor() { this.auth.sessionEnded$.subscribe(() => this.x.set(0)); }'),
+      body('constructor() { this.auth.identityEnded$.subscribe(() => this.x.set(0)); }'),
     ),
   );
   assert.ok(
-    subscribesToSessionEnd(body('constructor() { this.auth.sessionEnded$?.subscribe(() => 0); }')),
+    subscribesToSessionEnd(body('constructor() { this.auth.identityEnded$?.subscribe(() => 0); }')),
   );
-  assert.ok(!subscribesToSessionEnd(body('// this.auth.sessionEnded$.subscribe(() => 0);')));
-  assert.ok(!subscribesToSessionEnd(body("readonly note = 'sessionEnded$.subscribe(';")));
+  assert.ok(!subscribesToSessionEnd(body('// this.auth.identityEnded$.subscribe(() => 0);')));
+  // Review of #1729: the sign-out alone misses a support session switching identity.
+  assert.ok(
+    !subscribesToSessionEnd(body('constructor() { this.auth.sessionEnded$.subscribe(() => 0); }')),
+  );
+  assert.ok(raisesIdentityChange(body('stop() { this.sessionEnd.changeIdentity(); }')));
+  assert.ok(!raisesIdentityChange(body('// nothing')));
+  assert.ok(!subscribesToSessionEnd(body("readonly note = 'identityEnded$.subscribe(';")));
 });

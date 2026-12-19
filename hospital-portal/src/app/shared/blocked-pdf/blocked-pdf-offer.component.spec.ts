@@ -7,6 +7,7 @@ import { TranslateModule } from '@ngx-translate/core';
 
 import { AuthService } from '../../auth/auth.service';
 import { sessionDocumentInterceptor } from '../../interceptors/session-document.interceptor';
+import { ImpersonationService } from '../../services/impersonation.service';
 import { PrintLabelService, printFileName } from '../../services/print-label.service';
 import { BlockedPdfOfferComponent } from './blocked-pdf-offer.component';
 
@@ -124,5 +125,62 @@ describe('Blocked PDF offer across a sign-out (review of #1729)', () => {
     fixture.detectChanges();
     expect(window.open).toHaveBeenCalledTimes(1);
     expect(offer(fixture.nativeElement)).not.toBeNull();
+  });
+  it("a support session ends: the target's PDF offer and the PDF still on its way are gone (review of #1729)", () => {
+    const fixture = TestBed.createComponent(RootHost);
+    const print = TestBed.inject(PrintLabelService);
+    const impersonation = TestBed.inject(ImpersonationService);
+    // A PDF opened as the target, blocked and offered; a second one still on its way.
+    print
+      .getWristbandPdf('p-target')
+      .subscribe((blob) => print.openForPrint(blob, printFileName('bracelet', 'p-target')));
+    backend.expectOne('/patients/p-target/wristband.pdf').flush(new Blob(['%PDF-1.4']));
+    print
+      .getWristbandPdf('p-pending')
+      .subscribe((blob) => print.openForPrint(blob, printFileName('bracelet', 'p-pending')));
+    const pending = backend.expectOne('/patients/p-pending/wristband.pdf');
+    fixture.detectChanges();
+    expect(offer(fixture.nativeElement)).not.toBeNull();
+
+    // The support session ends (expiry or 401): the super-admin's own profile returns, no sign-out.
+    impersonation.forceStop();
+    fixture.detectChanges();
+
+    expect(pending.cancelled).toBeTrue();
+    expect(window.open).toHaveBeenCalledTimes(1);
+    expect(offer(fixture.nativeElement)).toBeNull();
+    // The restored session re-reads its scope; nothing else to answer here.
+    backend.match(() => true);
+  });
+
+  it("a support session starts: the super-admin's PDF offer is gone before the target's profile shows (review of #1729)", () => {
+    const fixture = TestBed.createComponent(RootHost);
+    const print = TestBed.inject(PrintLabelService);
+    const impersonation = TestBed.inject(ImpersonationService);
+    print
+      .getWristbandPdf('p-own')
+      .subscribe((blob) => print.openForPrint(blob, printFileName('bracelet', 'p-own')));
+    backend.expectOne('/patients/p-own/wristband.pdf').flush(new Blob(['%PDF-1.4']));
+    fixture.detectChanges();
+    expect(offer(fixture.nativeElement)).not.toBeNull();
+
+    impersonation
+      .start({ targetUserId: 'target-1', reason: 'support ticket' } as Parameters<
+        ImpersonationService['start']
+      >[0])
+      .subscribe();
+    backend.expectOne('/super-admin/impersonation/start').flush({
+      accessToken: 'h.e30.s',
+      impersonatorUserId: 'super-1',
+      impersonatorUsername: 'super.admin',
+      targetUserId: 'target-1',
+      targetUsername: 'target.user',
+      expiresAt: new Date(Date.now() + 300_000).toISOString(),
+    });
+    fixture.detectChanges();
+
+    expect(offer(fixture.nativeElement)).toBeNull();
+    impersonation.forceStop();
+    backend.match(() => true);
   });
 });
