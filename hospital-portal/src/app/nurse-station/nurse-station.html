@@ -1802,6 +1802,7 @@
           <div class="vitals-glucose-entry">
             <input
               id="vf-glucose"
+              #glucose="numberEntry"
               class="keneya-form-control"
               type="number"
               [step]="glucoseUnit() === 'MG_DL' ? 1 : glucoseUnit() === 'G_L' ? 0.01 : 0.1"
@@ -1827,8 +1828,12 @@
             </select>
           </div>
           <small id="vf-glucose-equivalents" class="field-hint" aria-live="polite">
-            @if (glucoseEquivalents(); as other) {
-              {{ 'NURSE.BLOOD_GLUCOSE_EQUIVALENT' | translate: { other: other } }}
+            <!-- Review of #1728: "7" then "7e" keeps the model at 7; while the field holds no number,
+                 no equivalent is shown (nor recalculated on a unit change). -->
+            @if (!glucose.unreadable()) {
+              @if (glucoseEquivalents(); as other) {
+                {{ 'NURSE.BLOOD_GLUCOSE_EQUIVALENT' | translate: { other: other } }}
+              }
             }
           </small>
         </div>
