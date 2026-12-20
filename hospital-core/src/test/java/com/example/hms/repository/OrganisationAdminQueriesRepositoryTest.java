@@ -137,6 +137,31 @@ class OrganisationAdminQueriesRepositoryTest {
             .isEmpty();
     }
 
+    @Test
+    @DisplayName("QA r112 R112-05: a hospital administrator's Assignments list holds no patient row either")
+    void hospitalAdministratorListingHoldsNoPatientRow() {
+        assign("nurse-a", hospitalA, nurse);
+        assign("nurse-b", hospitalB, nurse);
+        assign("patient-b", hospitalB, patient);
+        em.flush();
+
+        // Administers B, acting there: B's staff rows, never its patients.
+        Specification<UserRoleHospitalAssignment> administered = com.example.hms.service
+            .UserRoleHospitalAssignmentServiceImpl.scopedListing(new com.example.hms.service.support.UserAccountAccess
+                .AssignmentScope(false, Set.of(hospitalB.getId()), Set.of()), hospitalB.getId(), null);
+        assertThat(assignments.findAll(administered))
+            .extracting(a -> a.getUser().getUsername())
+            .containsExactly("nurse-b");
+
+        // Administers B, reaches A through the organisation, names nothing: still no patient row.
+        Specification<UserRoleHospitalAssignment> both = com.example.hms.service
+            .UserRoleHospitalAssignmentServiceImpl.scopedListing(new com.example.hms.service.support.UserAccountAccess
+                .AssignmentScope(false, Set.of(hospitalB.getId()), Set.of(hospitalA.getId())), null, null);
+        assertThat(assignments.findAll(both))
+            .extracting(a -> a.getUser().getUsername())
+            .containsExactlyInAnyOrder("nurse-a", "nurse-b");
+    }
+
     // ── rule 1b: the totals ─────────────────────────────────────────────────
 
     @Test
