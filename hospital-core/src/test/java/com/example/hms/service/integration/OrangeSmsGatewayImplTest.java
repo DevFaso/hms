@@ -580,6 +580,23 @@ class OrangeSmsGatewayImplTest {
         assertThat(sendRequests.get(0).body()).contains("tel:+22670707070");
     }
 
+    @Test
+    @DisplayName("simulated failure (dev QA): simulatesFailure answers true exactly for a number the send would fail")
+    void simulatesFailureMatchesTheSend() {
+        allowlist = SmsRecipientAllowlist.parse("+22600000001,+22670707070", "Orange");
+        OrangeSmsGatewayImpl simulating = simulatingGateway("+22600000001");
+
+        assertThat(simulating.simulatesFailure("+22600000001")).isTrue();
+        assertThat(simulating.simulatesFailure("+226 00 00 00 01")).as("same normalisation as the send").isTrue();
+        assertThat(simulating.simulatesFailure("+22670707070")).as("allowlisted, not simulated").isFalse();
+        assertThat(simulating.simulatesFailure(" ")).isFalse();
+        allowlist = SmsRecipientAllowlist.parse("+22670707070", "Orange");
+        assertThat(simulatingGateway("+22600000001").simulatesFailure("+22600000001"))
+            .as("simulated but not allowlisted: refused by the allowlist, not a simulated failure").isFalse();
+        assertThat(tokenRequests).isEmpty();
+        assertThat(sendRequests).isEmpty();
+    }
+
     private OrangeSmsGatewayImpl simulatingGateway(String simulated) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(2));

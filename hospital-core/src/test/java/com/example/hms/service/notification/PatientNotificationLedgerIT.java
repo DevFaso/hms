@@ -68,6 +68,11 @@ class PatientNotificationLedgerIT extends BaseIT {
     @Autowired private Clock clock;
     @Autowired private com.example.hms.repository.PatientHospitalRegistrationRepository registrations;
     @Autowired private com.example.hms.repository.NotificationPreferenceRepository preferences;
+    @Autowired private com.example.hms.repository.AppointmentRepository appointments;
+    @Autowired private com.example.hms.repository.ImagingReportRepository imagingReports;
+    @Autowired private com.example.hms.repository.UltrasoundReportRepository ultrasoundReports;
+    @Autowired private com.example.hms.service.i18n.PatientLocaleResolver localeResolver;
+    @Autowired private org.springframework.context.MessageSource messageSource;
 
     private Hospital hospital;
     private Hospital otherHospital;
@@ -504,6 +509,106 @@ class PatientNotificationLedgerIT extends BaseIT {
         assertThat(retried.getManualRetries()).isEqualTo(1);
         assertThat(smsRowsFor(orderId)).hasSize(1);
         provider.verify(); // not one request reached the provider
+    }
+
+    private static final String SIMULATED = "+22600000901";
+    private static final String NOT_SIMULATED = "+22600000902";
+
+    /** The SMS transport, gateway and verification of a dev deployment with {@link #SIMULATED} on the list. */
+    private record SimulatedDev(SmsService sms, PatientRecipientVerification verification,
+                                MockRestServiceServer provider) {
+    }
+
+    private SimulatedDev simulatedDev() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://ikoddi.test/api/v1");
+        MockRestServiceServer provider = MockRestServiceServer.bindTo(builder).build();
+        com.example.hms.service.integration.SmsRecipientAllowlist allowlist =
+            com.example.hms.service.integration.SmsRecipientAllowlist.parse(SIMULATED + "," + NOT_SIMULATED, "IKODDI");
+        com.example.hms.service.integration.IkoddiGateway gateway =
+            com.example.hms.service.integration.SimulatedSmsGateways.ikoddi(builder.build(), allowlist,
+                com.example.hms.service.integration.SmsSimulatedFailures.parse(SIMULATED, allowlist,
+                    new String[] {"dev"}, "IKODDI"));
+        SmsService sms = new com.example.hms.service.IkoddiSmsServiceImpl(gateway,
+            Mockito.mock(com.example.hms.service.AuditEventLogService.class));
+        PatientRecipientVerification verification = new PatientRecipientVerification(
+            new org.springframework.beans.factory.support.StaticListableBeanFactory(
+                java.util.Map.of("smsGateway", gateway))
+                .getBeanProvider(com.example.hms.service.integration.SimulatedSmsFailureCheck.class));
+        return new SimulatedDev(sms, verification, provider);
+    }
+
+    /** The production renderer with {@code verification}; the lab result {@code orderId} reads as released. */
+    private PatientNotificationRenderer rendererWith(PatientRecipientVerification verification, UUID orderId) {
+        com.example.hms.repository.LabOrderRepository orders =
+            Mockito.mock(com.example.hms.repository.LabOrderRepository.class);
+        com.example.hms.model.LabOrder order = new com.example.hms.model.LabOrder();
+        order.setStatus(com.example.hms.enums.LabOrderStatus.COMPLETED);
+        Mockito.when(orders.findById(orderId)).thenReturn(java.util.Optional.of(order));
+        com.example.hms.repository.LabResultRepository results =
+            Mockito.mock(com.example.hms.repository.LabResultRepository.class);
+        com.example.hms.model.LabResult released = new com.example.hms.model.LabResult();
+        released.setReleased(true);
+        Mockito.when(results.findByLabOrder_Id(orderId)).thenReturn(List.of(released));
+        return new PatientNotificationRenderer(repository, patientRepository, hospitalRepository, appointments,
+            orders, results, imagingReports, ultrasoundReports, consent, localeResolver, messageSource, clock,
+            properties, verification);
+    }
+
+    private PatientNotificationLedger queueingLedger(SmsService sms) {
+        // Queued "an hour from now", out of reach of the scheduled sweep running in this context.
+        return new PatientNotificationLedger(repository, patientRepository, consent, sms,
+            Mockito.mock(EmailService.class), Clock.offset(clock, java.time.Duration.ofHours(1)), transactionManager);
+    }
+
+    @Test
+    @DisplayName("K3: an unverified number on the simulated-failure list passes verification in the real renderer, "
+        + "goes RETRYING, then FAILED after the last attempt; the identical event adds no row")
+    void simulatedNumberPassesVerificationAndEndsFailed() {
+        patient.setPhoneNumberPrimary(SIMULATED);
+        patient = patientRepository.saveAndFlush(patient);
+        assertThat(patient.getVerifiedSmsRecipient()).as("never verified").isNull();
+        SimulatedDev dev = simulatedDev();
+        PatientNotificationLedger ledger = queueingLedger(dev.sms());
+        UUID orderId = UUID.randomUUID();
+        PatientNotificationRenderer renders = rendererWith(dev.verification(), orderId);
+
+        assertThat(ledger.enqueue(PatientNotificationEvent.LAB_RESULT_AVAILABLE, hospital.getId(), patient.getId(),
+            orderId)).containsExactly(NotificationChannel.SMS);
+        assertThat(ledger.enqueue(PatientNotificationEvent.LAB_RESULT_AVAILABLE, hospital.getId(), patient.getId(),
+            orderId)).as("the identical event again").isEmpty();
+        PatientNotificationDelivery queued = smsRowsFor(orderId).get(0);
+        int max = properties.getMaxAttempts();
+        for (int attempt = 1; attempt <= max; attempt++) {
+            sweepAt(renders, dev.sms(), attempt);
+            PatientNotificationDelivery reloaded = repository.findById(queued.getId()).orElseThrow();
+            assertThat(reloaded.getErrorCode()).as("attempt " + attempt).isEqualTo("PROVIDER_UNREACHABLE");
+            assertThat(reloaded.getAttempts()).isEqualTo(attempt);
+            assertThat(reloaded.getStatus()).isEqualTo(attempt < max
+                ? NotificationDeliveryStatus.RETRYING : NotificationDeliveryStatus.FAILED);
+        }
+        assertThat(ledger.enqueue(PatientNotificationEvent.LAB_RESULT_AVAILABLE, hospital.getId(), patient.getId(),
+            orderId)).as("the identical event after FAILED").isEmpty();
+        assertThat(smsRowsFor(orderId)).hasSize(1);
+        dev.provider().verify(); // not one request reached the provider
+    }
+
+    @Test
+    @DisplayName("K3: with the simulated-failure list set, an unverified number not on it is still SKIPPED as "
+        + "RECIPIENT_UNVERIFIED")
+    void unverifiedNumberOffTheSimulatedListIsStillSkipped() {
+        patient.setPhoneNumberPrimary(NOT_SIMULATED);
+        patient = patientRepository.saveAndFlush(patient);
+        SimulatedDev dev = simulatedDev();
+        UUID orderId = UUID.randomUUID();
+
+        assertThat(queueingLedger(dev.sms()).enqueue(PatientNotificationEvent.LAB_RESULT_AVAILABLE, hospital.getId(),
+            patient.getId(), orderId)).containsExactly(NotificationChannel.SMS);
+        sweepAt(rendererWith(dev.verification(), orderId), dev.sms(), 1);
+
+        PatientNotificationDelivery row = smsRowsFor(orderId).get(0);
+        assertThat(row.getStatus()).isEqualTo(NotificationDeliveryStatus.SKIPPED);
+        assertThat(row.getErrorCode()).isEqualTo("RECIPIENT_UNVERIFIED");
+        dev.provider().verify();
     }
 
     private void sweepAt(PatientNotificationRenderer renders, SmsService sms, int attempt) {
