@@ -56,6 +56,27 @@ class LabActionAuditGuardTest {
     }
 
     @Test
+    void labMetadataIsTypedAndScopedToItsWriter() {
+        var readBack = com.example.hms.enums.AuditEventType.LAB_CRITICAL_READ_BACK;
+        assertThat(LabAuditDetails.safe(readBack, """
+            {"selfAcknowledged":false,"criticalReadBack":"true","testCode":"hidden","from":true}
+            """)).isEqualTo("{\"selfAcknowledged\":false}");
+        assertThat(LabAuditDetails.safe(readBack, """
+            {"selfAcknowledged":"true","criticalReadBack":{"value":true}}
+            """)).isNull();
+        assertThat(LabAuditDetails.safe(com.example.hms.enums.AuditEventType.LAB_POC_CHANGED, """
+            {"testCode":"TEST","from":false,"to":true,"selfAcknowledged":true}
+            """)).isEqualTo("{\"testCode\":\"TEST\",\"from\":false,\"to\":true}");
+        assertThat(LabAuditDetails.safe(com.example.hms.enums.AuditEventType.LAB_SENSITIVITY_CHANGED, """
+            {"testCode":"TEST","from":"null","to":"GENETIC","mapping":"hidden"}
+            """)).isEqualTo("{\"testCode\":\"TEST\",\"from\":\"null\",\"to\":\"GENETIC\"}");
+        String version = com.example.hms.service.recordaccess.RecommendedLabSensitivity.VERSION;
+        assertThat(LabAuditDetails.safe(com.example.hms.enums.AuditEventType.LAB_SENSITIVITY_RECOMMENDATION_APPLIED, """
+            {"testCode":"TEST","from":"hidden","to":"GENETIC","matchedOn":"CODE","mapping":"%s"}
+            """.formatted(version))).contains("TEST", "GENETIC", "CODE", version).doesNotContain("hidden");
+    }
+
+    @Test
     void labEventsNeverExposeClinicalValuesEvenFromLegacyOrNestedDetails() {
         String unsafe = """
             {"reason":"verify","changedFields":["resultValue","secret-result"],

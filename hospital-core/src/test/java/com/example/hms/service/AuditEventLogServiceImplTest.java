@@ -61,6 +61,33 @@ class AuditEventLogServiceImplTest {
 
     // ─── Helpers ──────────────────────────────────────────────────────
 
+    @Test
+    void criticalReadBackBySenderSurvivesStorageAndHistoricalDisplay() {
+        var json = tools.jackson.databind.json.JsonMapper.builder().build();
+        var mapper = new AuditEventLogMapper(
+            new com.example.hms.security.audit.AuditSubjectNames(patientRepository, userRepository,
+                assignmentRepository, mock(com.example.hms.repository.PatientProxyRepository.class)),
+            mock(com.example.hms.repository.EncounterRepository.class));
+        var payload = java.util.Map.of("criticalReadBack", true, "selfAcknowledged", true, "resultValue", "hidden");
+        when(objectMapper.writeValueAsString(payload)).thenReturn(json.writeValueAsString(payload));
+        when(auditRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(auditMapper.toDto(any())).thenAnswer(inv -> mapper.toDto(inv.getArgument(0)));
+
+        var request = buildSystemBootstrapRequest();
+        request.setEventType(AuditEventType.LAB_CRITICAL_READ_BACK);
+        request.setEntityType("LabResult");
+        request.setDetails(payload);
+        var response = auditService.logEvent(request);
+        var saved = org.mockito.ArgumentCaptor.forClass(AuditEventLog.class);
+        verify(auditRepository).save(saved.capture());
+        var expected = json.readTree("{\"criticalReadBack\":true,\"selfAcknowledged\":true}");
+        assertThat(json.readTree(saved.getValue().getDetails()).toString()).isEqualTo(expected.toString());
+        assertThat(response.getDetails()).isEqualTo(saved.getValue().getDetails());
+
+        saved.getValue().setDetails(json.writeValueAsString(payload));
+        assertThat(mapper.toDto(saved.getValue()).getDetails()).isEqualTo(expected.toString());
+    }
+
     private AuditEventRequestDTO buildSystemBootstrapRequest() {
         return AuditEventRequestDTO.builder()
                 .userId(null)
