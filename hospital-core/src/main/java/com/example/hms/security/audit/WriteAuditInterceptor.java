@@ -160,7 +160,7 @@ public class WriteAuditInterceptor implements HandlerInterceptor {
             resourceId = firstNonNull(detail.resourceId(), resourceId);
             patientId = firstNonNull(detail.patientId(), patientId);
         }
-        String target = PlatformAudit.target(detail);
+        String target = PlatformAudit.target(request);
         UserRoleHospitalAssignment assignment = resolveAssignment(actorId, auth);
 
         auditService.logEvent(AuditEventRequestDTO.builder()

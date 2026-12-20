@@ -76,7 +76,7 @@ public class IntegrationMessageRecorder {
     private void noteInbound(IntegrationMessageEvent event) {
         String sender = event.getIntegrationId();
         if (health == null || event.getDirection() != IntegrationMessageDirection.INBOUND
-                || sender == null || !sender.startsWith("MLLP:")) return;
+                || !MllpRecordingContext.isMllp(sender)) return;
         String key = truncate(sender, 100);
         if (event.getStatus() == IntegrationMessageStatus.FAILED) {
             health.recordFailure(key, event.getOrganizationId(), event.getErrorMessage(), null);

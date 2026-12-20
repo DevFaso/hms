@@ -25,7 +25,7 @@ class PlatformAuditGuardTest {
         assertThat(senders).contains("HL7_SENDER_ADDED", "HL7_SENDER_UPDATED", "HL7_SENDER_DEACTIVATED",
             "sender.getSendingApplication()", "sender.getSendingFacility()");
         assertThat(lifecycle).contains("PROVIDER_SUSPENDED", "PROVIDER_RESTORED", "hospital.getName()");
-        assertThat(source("security/audit/WriteAuditInterceptor")).contains("PlatformAudit.target(detail)",
+        assertThat(source("security/audit/WriteAuditInterceptor")).contains("PlatformAudit.target(request)",
             ".resourceName(target)", "Platform target: ");
     }
 

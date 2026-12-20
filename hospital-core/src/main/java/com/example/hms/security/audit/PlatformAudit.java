@@ -1,7 +1,9 @@
 package com.example.hms.security.audit;
 
 import com.example.hms.enums.AuditEventType;
-import java.util.Map;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
 import java.util.UUID;
 
 public final class PlatformAudit {
@@ -10,11 +12,12 @@ public final class PlatformAudit {
     private PlatformAudit() {}
 
     public static void describe(AuditEventType action, UUID id, String name) {
-        WriteAuditDetail.describe(action, id, null, Map.of(TARGET, String.valueOf(name)));
+        WriteAuditDetail.describe(action, id, null);
+        RequestAttributes request = RequestContextHolder.getRequestAttributes();
+        if (request != null) request.setAttribute(TARGET, name, RequestAttributes.SCOPE_REQUEST);
     }
 
-    static String target(WriteAuditDetail.Detail detail) {
-        return detail != null && detail.details() != null && detail.details().get(TARGET) instanceof String name
-            ? name : null;
+    static String target(HttpServletRequest request) {
+        return request.getAttribute(TARGET) instanceof String name ? name : null;
     }
 }

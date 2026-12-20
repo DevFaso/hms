@@ -177,7 +177,7 @@ class OruR01EndToEndIngestionTest {
         verify(messageRecorder).recordMessage(
             eq("MLLP:MINDRAY^BS-240^L/LAB-A^FACILITY-1^L"), any(),
             eq(IntegrationMessageDirection.INBOUND), eq("ORU^R01"),
-            eq(mindray), eq(IntegrationMessageStatus.RECEIVED), any());
+            eq(mindray), eq(IntegrationMessageStatus.RECEIVED), any(), any());
 
         ArgumentCaptor<AuditEventRequestDTO> auditCap = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
         verify(auditEventLogService).logEvent(auditCap.capture());
@@ -340,7 +340,7 @@ class OruR01EndToEndIngestionTest {
         // One RECEIVED integration row for the whole message.
         verify(messageRecorder, times(1)).recordMessage(
             any(), any(), eq(IntegrationMessageDirection.INBOUND), eq("ORU^R01"),
-            eq(sysmex), eq(IntegrationMessageStatus.RECEIVED), any());
+            eq(sysmex), eq(IntegrationMessageStatus.RECEIVED), any(), any());
         // One audit event per persisted row.
         verify(auditEventLogService, times(3)).logEvent(any(AuditEventRequestDTO.class));
     }
