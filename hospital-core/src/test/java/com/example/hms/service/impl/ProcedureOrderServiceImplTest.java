@@ -252,20 +252,20 @@ class ProcedureOrderServiceImplTest {
         u.setStatus(ProcedureOrderStatus.COMPLETED);
         u.setProcedureConfirmed(true);
         u.setOperativeNote("Review complete");
-        when(procedureOrderRepository.findById(orderId)).thenReturn(Optional.of(buildOrder(ProcedureOrderStatus.IN_PROGRESS)));
+        when(procedureOrderRepository.findWithLockById(orderId)).thenReturn(Optional.of(buildOrder(ProcedureOrderStatus.IN_PROGRESS)));
         when(procedureOrderRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         ProcedureOrderResponseDTO r = service.updateProcedureOrder(orderId, u);
         assertThat(r.getStatus()).isEqualTo(ProcedureOrderStatus.COMPLETED);
     }
 
     @Test void updateProcedureOrder_completedOrder_throws() {
-        when(procedureOrderRepository.findById(orderId)).thenReturn(Optional.of(buildOrder(ProcedureOrderStatus.COMPLETED)));
+        when(procedureOrderRepository.findWithLockById(orderId)).thenReturn(Optional.of(buildOrder(ProcedureOrderStatus.COMPLETED)));
         ProcedureOrderUpdateDTO u = new ProcedureOrderUpdateDTO();
         assertThatThrownBy(() -> service.updateProcedureOrder(orderId, u)).isInstanceOf(BusinessException.class);
     }
 
     @Test void updateProcedureOrder_cancelledOrder_throws() {
-        when(procedureOrderRepository.findById(orderId)).thenReturn(Optional.of(buildOrder(ProcedureOrderStatus.CANCELLED)));
+        when(procedureOrderRepository.findWithLockById(orderId)).thenReturn(Optional.of(buildOrder(ProcedureOrderStatus.CANCELLED)));
         ProcedureOrderUpdateDTO u = new ProcedureOrderUpdateDTO();
         assertThatThrownBy(() -> service.updateProcedureOrder(orderId, u)).isInstanceOf(BusinessException.class);
     }
@@ -273,7 +273,7 @@ class ProcedureOrderServiceImplTest {
     @Test void updateProcedureOrder_scheduledDateSetsStatus() {
         ProcedureOrderUpdateDTO u = new ProcedureOrderUpdateDTO();
         u.setScheduledDatetime(LocalDateTime.now().plusDays(3));
-        when(procedureOrderRepository.findById(orderId)).thenReturn(Optional.of(buildOrder(ProcedureOrderStatus.ORDERED)));
+        when(procedureOrderRepository.findWithLockById(orderId)).thenReturn(Optional.of(buildOrder(ProcedureOrderStatus.ORDERED)));
         when(procedureOrderRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         ProcedureOrderResponseDTO r = service.updateProcedureOrder(orderId, u);
         assertThat(r.getStatus()).isEqualTo(ProcedureOrderStatus.SCHEDULED);
@@ -289,7 +289,7 @@ class ProcedureOrderServiceImplTest {
         consented.setConsentObtained(true);
         LocalDateTime planned = LocalDateTime.now().plusDays(2);
         consented.setScheduledDatetime(planned);
-        when(procedureOrderRepository.findById(orderId)).thenReturn(Optional.of(consented));
+        when(procedureOrderRepository.findWithLockById(orderId)).thenReturn(Optional.of(consented));
         ProcedureOrderUpdateDTO u = new ProcedureOrderUpdateDTO();
         u.setScheduledDatetime(LocalDateTime.of(2020, 1, 1, 9, 0));
 
@@ -306,7 +306,7 @@ class ProcedureOrderServiceImplTest {
         ProcedureOrder order = buildOrder(ProcedureOrderStatus.SCHEDULED);
         LocalDateTime earlier = LocalDateTime.now().minusHours(3);
         order.setScheduledDatetime(earlier);
-        when(procedureOrderRepository.findById(orderId)).thenReturn(Optional.of(order));
+        when(procedureOrderRepository.findWithLockById(orderId)).thenReturn(Optional.of(order));
         when(procedureOrderRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         ProcedureOrderUpdateDTO u = new ProcedureOrderUpdateDTO();
         u.setScheduledDatetime(earlier);
@@ -351,7 +351,7 @@ class ProcedureOrderServiceImplTest {
     }
 
     @Test void cancelProcedureOrder_success() {
-        when(procedureOrderRepository.findById(orderId)).thenReturn(Optional.of(buildOrder(ProcedureOrderStatus.ORDERED)));
+        when(procedureOrderRepository.findWithLockById(orderId)).thenReturn(Optional.of(buildOrder(ProcedureOrderStatus.ORDERED)));
         when(procedureOrderRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         ProcedureOrderResponseDTO r = service.cancelProcedureOrder(orderId, "No longer needed");
         assertThat(r.getStatus()).isEqualTo(ProcedureOrderStatus.CANCELLED);
@@ -359,19 +359,19 @@ class ProcedureOrderServiceImplTest {
     }
 
     @Test void cancelProcedureOrder_alreadyCompleted_throws() {
-        when(procedureOrderRepository.findById(orderId)).thenReturn(Optional.of(buildOrder(ProcedureOrderStatus.COMPLETED)));
+        when(procedureOrderRepository.findWithLockById(orderId)).thenReturn(Optional.of(buildOrder(ProcedureOrderStatus.COMPLETED)));
         assertThatThrownBy(() -> service.cancelProcedureOrder(orderId, "r")).isInstanceOf(BusinessException.class);
     }
 
     @Test void cancelProcedureOrder_alreadyCancelled_throws() {
-        when(procedureOrderRepository.findById(orderId)).thenReturn(Optional.of(buildOrder(ProcedureOrderStatus.CANCELLED)));
+        when(procedureOrderRepository.findWithLockById(orderId)).thenReturn(Optional.of(buildOrder(ProcedureOrderStatus.CANCELLED)));
         assertThatThrownBy(() -> service.cancelProcedureOrder(orderId, "r")).isInstanceOf(BusinessException.class);
     }
 
     /** QA D1098 (round 19): every cancel states why, on both cancel paths. */
     @Test void cancelProcedureOrder_refusesABlankReason_D1098() {
         ProcedureOrder order = buildOrder(ProcedureOrderStatus.ORDERED);
-        when(procedureOrderRepository.findById(orderId)).thenReturn(Optional.of(order));
+        when(procedureOrderRepository.findWithLockById(orderId)).thenReturn(Optional.of(order));
         assertThatThrownBy(() -> service.cancelProcedureOrder(orderId, " "))
             .isInstanceOf(BusinessException.class)
             .extracting(e -> ((BusinessException) e).getMessageKey()).isEqualTo("order.lifecycle.cancelReasonRequired");
@@ -380,7 +380,7 @@ class ProcedureOrderServiceImplTest {
 
     @Test void updateProcedureOrder_refusesACancelWithoutAReason_D1098() {
         ProcedureOrder order = buildOrder(ProcedureOrderStatus.SCHEDULED);
-        when(procedureOrderRepository.findById(orderId)).thenReturn(Optional.of(order));
+        when(procedureOrderRepository.findWithLockById(orderId)).thenReturn(Optional.of(order));
         ProcedureOrderUpdateDTO u = new ProcedureOrderUpdateDTO();
         u.setStatus(ProcedureOrderStatus.CANCELLED);
         assertThatThrownBy(() -> service.updateProcedureOrder(orderId, u))
@@ -508,7 +508,7 @@ class ProcedureOrderServiceImplTest {
     @Test void decision20261028_theOrderingClinicianCancelsTheirOwnOrder() {
         Staff author = orderer();
         com.example.hms.security.CallerIdentityTestSupport.actAs(author, hospital);
-        when(procedureOrderRepository.findById(orderId)).thenReturn(Optional.of(buildOrder(ProcedureOrderStatus.SCHEDULED)));
+        when(procedureOrderRepository.findWithLockById(orderId)).thenReturn(Optional.of(buildOrder(ProcedureOrderStatus.SCHEDULED)));
         when(procedureOrderRepository.save(any())).thenAnswer(i -> i.getArgument(0));
 
         ProcedureOrderResponseDTO r = service.cancelProcedureOrder(orderId, "Patient declined");
@@ -522,7 +522,7 @@ class ProcedureOrderServiceImplTest {
         Staff author = orderer();
         Staff colleague = signInAsColleague();
         ProcedureOrder order = buildOrder(ProcedureOrderStatus.SCHEDULED);
-        when(procedureOrderRepository.findById(orderId)).thenReturn(Optional.of(order));
+        when(procedureOrderRepository.findWithLockById(orderId)).thenReturn(Optional.of(order));
         when(roleValidator.draftsForPhysicianSignature(author.getUser().getId(), hospitalId)).thenReturn(false);
 
         assertThatThrownBy(() -> service.cancelProcedureOrder(orderId, "r"))
@@ -536,7 +536,7 @@ class ProcedureOrderServiceImplTest {
     @Test void decision20261028_aPhysicianOfTheHospitalCancelsANursesOrMidwifesOrder() {
         Staff author = orderer();
         Staff physician = signInAsColleague();
-        when(procedureOrderRepository.findById(orderId)).thenReturn(Optional.of(buildOrder(ProcedureOrderStatus.ORDERED)));
+        when(procedureOrderRepository.findWithLockById(orderId)).thenReturn(Optional.of(buildOrder(ProcedureOrderStatus.ORDERED)));
         when(procedureOrderRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(roleValidator.draftsForPhysicianSignature(author.getUser().getId(), hospitalId)).thenReturn(true);
         when(roleValidator.isSigningPhysician(physician.getUser().getId(), hospitalId)).thenReturn(true);
@@ -548,7 +548,7 @@ class ProcedureOrderServiceImplTest {
     @Test void decision20261028_aNurseCannotCancelAColleagueNursesOrder() {
         Staff author = orderer();
         Staff nurse = signInAsColleague();
-        when(procedureOrderRepository.findById(orderId)).thenReturn(Optional.of(buildOrder(ProcedureOrderStatus.ORDERED)));
+        when(procedureOrderRepository.findWithLockById(orderId)).thenReturn(Optional.of(buildOrder(ProcedureOrderStatus.ORDERED)));
         when(roleValidator.draftsForPhysicianSignature(author.getUser().getId(), hospitalId)).thenReturn(true);
         when(roleValidator.isSigningPhysician(nurse.getUser().getId(), hospitalId)).thenReturn(false);
 
@@ -561,7 +561,7 @@ class ProcedureOrderServiceImplTest {
         orderer();
         Staff admin = signInAsColleague();
         com.example.hms.security.tenant.ActingScopeTestSupport.globalSuperAdmin(admin.getUser().getId());
-        when(procedureOrderRepository.findById(orderId)).thenReturn(Optional.of(buildOrder(ProcedureOrderStatus.ORDERED)));
+        when(procedureOrderRepository.findWithLockById(orderId)).thenReturn(Optional.of(buildOrder(ProcedureOrderStatus.ORDERED)));
         when(procedureOrderRepository.save(any())).thenAnswer(i -> i.getArgument(0));
 
         assertThat(service.cancelProcedureOrder(orderId, "Entered for the wrong patient").getStatus())
@@ -572,7 +572,7 @@ class ProcedureOrderServiceImplTest {
     @Test void decision20261028_theRefusalIsTranslated() {
         Staff author = orderer();
         signInAsColleague();
-        when(procedureOrderRepository.findById(orderId)).thenReturn(Optional.of(buildOrder(ProcedureOrderStatus.ORDERED)));
+        when(procedureOrderRepository.findWithLockById(orderId)).thenReturn(Optional.of(buildOrder(ProcedureOrderStatus.ORDERED)));
         when(roleValidator.draftsForPhysicianSignature(author.getUser().getId(), hospitalId)).thenReturn(false);
         org.springframework.context.MessageSource bundles = com.example.hms.i18n.TestMessageSources.bundles();
         com.example.hms.utility.MessageUtil.setMessageSource(bundles);
@@ -596,7 +596,7 @@ class ProcedureOrderServiceImplTest {
         Staff author = orderer();
         signInAsColleague();
         ProcedureOrder order = buildOrder(ProcedureOrderStatus.SCHEDULED);
-        when(procedureOrderRepository.findById(orderId)).thenReturn(Optional.of(order));
+        when(procedureOrderRepository.findWithLockById(orderId)).thenReturn(Optional.of(order));
         when(roleValidator.draftsForPhysicianSignature(author.getUser().getId(), hospitalId)).thenReturn(false);
         ProcedureOrderUpdateDTO u = new ProcedureOrderUpdateDTO();
         u.setStatus(ProcedureOrderStatus.CANCELLED);
@@ -612,7 +612,7 @@ class ProcedureOrderServiceImplTest {
     @Test void decision20261028_theAuthorsCancelThroughTheUpdateIsStampedLikePostCancel() {
         Staff author = orderer();
         com.example.hms.security.CallerIdentityTestSupport.actAs(author, hospital);
-        when(procedureOrderRepository.findById(orderId)).thenReturn(Optional.of(buildOrder(ProcedureOrderStatus.SCHEDULED)));
+        when(procedureOrderRepository.findWithLockById(orderId)).thenReturn(Optional.of(buildOrder(ProcedureOrderStatus.SCHEDULED)));
         when(procedureOrderRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         ProcedureOrderUpdateDTO u = new ProcedureOrderUpdateDTO();
         u.setStatus(ProcedureOrderStatus.CANCELLED);
@@ -645,7 +645,7 @@ class ProcedureOrderServiceImplTest {
             ProcedureOrderUpdateDTO.builder().status(ProcedureOrderStatus.POSTPONED).build(),
             ProcedureOrderUpdateDTO.builder().status(ProcedureOrderStatus.COMPLETED).procedureConfirmed(true).operativeNote("Done").build());
         for (ProcedureOrderUpdateDTO step : steps) {
-            when(procedureOrderRepository.findById(orderId)).thenReturn(Optional.of(buildOrder(
+            when(procedureOrderRepository.findWithLockById(orderId)).thenReturn(Optional.of(buildOrder(
                 step.getStatus() == ProcedureOrderStatus.COMPLETED ? ProcedureOrderStatus.IN_PROGRESS : ProcedureOrderStatus.ORDERED)));
             ProcedureOrderResponseDTO r = service.updateProcedureOrder(orderId, step);
             assertThat(r).as(step.toString()).isNotNull();
@@ -670,7 +670,7 @@ class ProcedureOrderServiceImplTest {
         LocalDateTime firstStamp = LocalDateTime.now().minusDays(1);
         cancelled.setCancelledAt(firstStamp);
         cancelled.setCancellationReason("Patient declined");
-        when(procedureOrderRepository.findById(orderId)).thenReturn(Optional.of(cancelled));
+        when(procedureOrderRepository.findWithLockById(orderId)).thenReturn(Optional.of(cancelled));
 
         assertThatThrownBy(() -> service.cancelProcedureOrder(orderId, "Rewritten")).isInstanceOf(BusinessException.class);
         ProcedureOrderUpdateDTO recancel = new ProcedureOrderUpdateDTO();
@@ -690,7 +690,7 @@ class ProcedureOrderServiceImplTest {
     @Test void startRequiresChecklistAndConfirmationAndFinishRequiresNote() {
         ProcedureOrder order = buildOrder(ProcedureOrderStatus.SCHEDULED);
         order.setPreProcedureInstructions("Check equipment");
-        when(procedureOrderRepository.findById(orderId)).thenReturn(Optional.of(order));
+        when(procedureOrderRepository.findWithLockById(orderId)).thenReturn(Optional.of(order));
         var step = ProcedureOrderUpdateDTO.builder().status(ProcedureOrderStatus.IN_PROGRESS).procedureConfirmed(true).build();
         assertThatThrownBy(() -> service.updateProcedureOrder(orderId, step)).isInstanceOf(BusinessException.class);
         step.setChecklistConfirmed(true);

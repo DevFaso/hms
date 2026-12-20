@@ -375,7 +375,7 @@ public class ProcedureOrderServiceImpl implements ProcedureOrderService {
     // Helper methods
 
     private ProcedureOrder getProcedureOrderEntity(UUID orderId) {
-        ProcedureOrder order = procedureOrderRepository.findById(orderId)
+        ProcedureOrder order = procedureOrderRepository.findWithLockById(orderId)
             .orElseThrow(() -> procedureOrderNotFound(orderId));
         return requireInScope(order);
     }
