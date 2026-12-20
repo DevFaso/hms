@@ -49,6 +49,7 @@ import {
   containsCardNumber,
   isMobileMoney,
 } from '../../shared/mobile-money-operator';
+import { NumberEntryDirective } from '../../shared/forms/number-entry.directive';
 
 interface OpenInvoice {
   id: string;
@@ -64,6 +65,7 @@ interface OpenInvoice {
   selector: 'app-payment-pending-panel',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     DashPipe,
     CommonModule,
     FormsModule,

@@ -6,6 +6,7 @@ import { CriticalEscalationSettings, LabService } from '../../services/lab.servi
 import { ToastService } from '../../core/toast.service';
 import { refusalReason } from '../../shared/refusal-reason';
 import { injectUnreadableNumberCheck } from '../../shared/forms/number-entry';
+import { NumberEntryDirective } from '../../shared/forms/number-entry.directive';
 
 /**
  * QA r70 (scorecard C5), provisional rule CRITICAL_RESULT_ESCALATION: a hospital's own steps of the
@@ -15,7 +16,7 @@ import { injectUnreadableNumberCheck } from '../../shared/forms/number-entry';
 @Component({
   selector: 'app-critical-escalation-settings',
   standalone: true,
-  imports: [FormsModule, TranslateModule],
+  imports: [NumberEntryDirective, FormsModule, TranslateModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="escalation-settings" data-testid="escalation-settings">

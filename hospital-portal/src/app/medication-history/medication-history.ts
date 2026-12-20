@@ -38,6 +38,7 @@ import { PhoneFieldDirective } from '../shared/forms/phone-field.directive';
 import { missingRequiredMessage } from '../shared/required-fields';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 /**
  * Medication-history workspace (Phase 3 task 15): the /medication-history
  * timeline (prescriptions + external pharmacy fills with overlap/interaction
@@ -49,6 +50,7 @@ import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    NumberEntryDirective,
     DateFieldDirective,
     DateTimePipe,
     CountUnitPipe,

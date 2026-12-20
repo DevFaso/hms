@@ -13,6 +13,7 @@ import { InlineSubFormDirective } from '../../shared/a11y/inline-sub-form.direct
 import { InlineDiscardAskComponent } from '../../shared/a11y/inline-discard-ask.component';
 import { KeyLabelPipe } from '../../shared/pipes/key-label.pipe';
 import { injectUnreadableNumberCheck } from '../../shared/forms/number-entry';
+import { NumberEntryDirective } from '../../shared/forms/number-entry.directive';
 
 /**
  * QA D867: the export formats TenantExportPackager knows, shown by name.
@@ -36,6 +37,7 @@ interface EditState {
   selector: 'app-data-residency-policy',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     DateTimePipe,
     KeyLabelPipe,
     FormsModule,

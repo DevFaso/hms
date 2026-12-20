@@ -27,6 +27,7 @@ import { ToastService } from '../../core/toast.service';
 import { PlanAssignmentsComponent } from './plan-assignments.component';
 import { featureKeyTitleKey, splitFeatureKeys } from '../../shared/feature-key-labels';
 import { PluralPipe } from '../../shared/i18n/plural';
+import { NumberEntryDirective } from '../../shared/forms/number-entry.directive';
 
 /** QA D4310: which plans the list shows. */
 export type PlanStatusFilter = 'ACTIVE' | 'INACTIVE' | 'ALL';
@@ -56,6 +57,7 @@ const FRESH_REQUEST: SubscriptionPlanRequest = {
   selector: 'app-super-admin-subscriptions',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     FormsModule,
     RouterLink,
     TranslateModule,

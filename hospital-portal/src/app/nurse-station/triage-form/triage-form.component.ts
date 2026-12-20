@@ -43,6 +43,8 @@ import { PatientService } from '../../services/patient.service';
 import { offersFundalHeight } from '../../shared/patient-measures';
 
 import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive';
+import { NumberEntryDirective } from '../../shared/forms/number-entry.directive';
+import { unreadableNumberIn } from '../../shared/forms/number-entry';
 type ConsciousnessOption = 'ALERT' | 'NEW_CONFUSION' | 'VOICE' | 'PAIN' | 'UNRESPONSIVE';
 
 /** Each bounded reading of the form and the id of its input. */
@@ -57,11 +59,14 @@ const TRIAGE_VITAL_INPUTS: readonly (readonly [VitalSignField, string])[] = [
   ['heightCm', 'height'],
 ];
 const TRIAGE_VITAL_IDS = TRIAGE_VITAL_INPUTS.map(([, id]) => id);
+/** The inputs of the vital signs {@link TriageFormComponent.hasVitalSign} reads (one of them is required). */
+const REQUIRED_VITAL_IDS = TRIAGE_VITAL_IDS.slice(0, 6);
 
 @Component({
   selector: 'app-triage-form',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     SubmitGuardDirective,
     OrganDamageSymptomsComponent,
     MaternalConcernsComponent,
@@ -276,15 +281,25 @@ export class TriageFormComponent {
    * rule only on the next press.
    */
   submitBlockReason(): string | boolean {
-    if (!this.hasVitalSign()) return this.translate.instant('TRIAGE.VITAL_REQUIRED') as string;
+    if (!this.hasVitalSign() && !this.vitalUnreadable())
+      return this.translate.instant('TRIAGE.VITAL_REQUIRED') as string;
     return !this.encounter?.id || !this.esiChosen();
+  }
+
+  /**
+   * QA R110 (R110-04 class): a vital sign typed as text that is not a number ("37e") is a reading the
+   * nurse gave, refused as not a number by the shared check; the triage does not also say "enter at least
+   * one vital sign" for it (one message at a time).
+   */
+  private vitalUnreadable(): boolean {
+    return REQUIRED_VITAL_IDS.some((id) => unreadableNumberIn(this.host.nativeElement, id));
   }
 
   /** The fields the submit guard marks, matching {@link submitBlockReason}: each blank one. */
   submitGuardFieldIds(): string[] {
     return [
       ...(this.esiChosen() ? [] : ['esiScore']),
-      ...(this.hasVitalSign() ? [] : ['temperature']),
+      ...(this.hasVitalSign() || this.vitalUnreadable() ? [] : ['temperature']),
     ];
   }
 

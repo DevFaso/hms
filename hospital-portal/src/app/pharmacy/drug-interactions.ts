@@ -22,6 +22,7 @@ import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { refuseFields } from '../shared/forms/invalid-fields';
 import { textMatches } from '../shared/person-search';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 
 /** The dialog's inputs its submit may refuse. */
 const DDI_FIELD_IDS = [
@@ -44,6 +45,7 @@ const DDI_FIELD_IDS = [
   selector: 'app-drug-interactions',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     PharmacyEyebrowComponent,
     SubmitGuardDirective,
     ModalDialogDirective,

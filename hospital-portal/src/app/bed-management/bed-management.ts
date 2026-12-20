@@ -37,6 +37,7 @@ import { refusalReason } from '../shared/refusal-reason';
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { refuseFields } from '../shared/forms/invalid-fields';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 /**
  * Ward & bed administration (P0 #4). First writer for the V25 ward/bed
  * schema — makes the dashboard occupancy tiles real.
@@ -45,6 +46,7 @@ import { refuseFields } from '../shared/forms/invalid-fields';
   selector: 'app-bed-management',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     HospitalTypeaheadComponent,
     SubmitGuardDirective,
     ModalDialogDirective,

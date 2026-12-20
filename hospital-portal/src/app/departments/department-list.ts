@@ -23,6 +23,7 @@ import { PhoneFieldDirective } from '../shared/forms/phone-field.directive';
 import { missingRequiredMessage } from '../shared/required-fields';
 import { storedLang } from '../shared/i18n/app-locale';
 import { AdolescentAgeSettingComponent } from '../shared/sensitivity/adolescent-age-setting';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 
 /** The backend's DepartmentResponseDTO (guarded by scripts/check-department-dto.test.mjs). */
 export interface Department {
@@ -70,6 +71,7 @@ interface DepartmentRequest {
   selector: 'app-department-list',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     RouterLink,
     AdolescentAgeSettingComponent,
     PhoneFieldDirective,

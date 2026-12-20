@@ -22,6 +22,7 @@ import { CountUnitPipe } from '../../shared/pipes/count-unit.pipe';
 import { CatalogFormPipe } from '../../pharmacy/catalog-label';
 import { FormControlStyleDirective } from '../../shared/forms/form-control-style.directive';
 import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive';
+import { NumberEntryDirective } from '../../shared/forms/number-entry.directive';
 
 function folded(text: string): string {
   return text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -38,6 +39,7 @@ function folded(text: string): string {
   selector: 'app-ward-stock',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     FormsModule,
     TranslateModule,
     CountUnitPipe,

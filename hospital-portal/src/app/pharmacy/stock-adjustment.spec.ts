@@ -778,6 +778,49 @@ describe('StockAdjustmentComponent (D82 / D108)', () => {
     fixture.nativeElement.remove();
   });
 
+  it('PR #1714 review: an unreadable destruction quantity is refused with the blank reason and witness, on one press', () => {
+    create();
+    svc.listQuarantine.and.returnValue(
+      of({
+        data: [
+          {
+            inventoryItemId: 'item-mor',
+            medicationName: 'Morphine 10 mg/mL',
+            unit: 'ampoule',
+            controlled: true,
+            stockLotId: 'lot-mor',
+            lotNumber: 'LOT-MOR-1',
+            heldQuantity: 2,
+          },
+        ],
+      }) as never,
+    );
+    const fixture = TestBed.createComponent(StockAdjustmentComponent);
+    document.body.appendChild(fixture.nativeElement);
+    const c = fixture.componentInstance;
+    c.selectedPharmacyId = 'ph-1';
+    c.loadQuarantine();
+    fixture.detectChanges();
+    c.openDestroy(c.quarantine()[0]);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const qty = root.querySelector<HTMLInputElement>('#destroyQty')!;
+    // "1e" is not a number in any engine: the field reads as empty (validity.badInput).
+    qty.focus();
+    document.execCommand('insertText', false, '1e');
+    expect(qty.validity.badInput).toBeTrue();
+
+    c.confirmDestroy();
+
+    expect(svc.destroyQuarantined).not.toHaveBeenCalled();
+    expect(root.querySelector('#destroyQty-invalid-msg')?.textContent).toBe(
+      'COMMON.NUMBER_INVALID',
+    );
+    expect(root.querySelector('#destroyReason')?.getAttribute('aria-invalid')).toBe('true');
+    expect(root.querySelector('#destroyWitness')?.getAttribute('aria-invalid')).toBe('true');
+    fixture.nativeElement.remove();
+  });
+
   describe('QA D964: a transfer sends first expired, first out', () => {
     function withTwoLots(c: StockAdjustmentComponent): void {
       svc.listLotsByInventoryItem.and.returnValue(

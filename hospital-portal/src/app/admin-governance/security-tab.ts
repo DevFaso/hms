@@ -20,11 +20,13 @@ import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { saveBlob } from '../shared/download-file';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 /** Security baselines, pending approvals, rule-set templates + simulation. */
 @Component({
   selector: 'app-gov-security-tab',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     DateTimePipe,
     GovernanceNamePipe,
     SubmitGuardDirective,

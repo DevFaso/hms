@@ -68,6 +68,7 @@ import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { LocalDayService } from '../shared/local-day.service';
 import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
 import { injectUnreadableNumberCheck } from '../shared/forms/number-entry';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 type Tab = 'requests' | 'units' | 'opositive' | 'incompatible';
 
 /**
@@ -82,6 +83,7 @@ type Tab = 'requests' | 'units' | 'opositive' | 'incompatible';
   selector: 'app-transfusion',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     RevealOnArrivalDirective,
     DateTimeFieldComponent,
     DateFieldDirective,

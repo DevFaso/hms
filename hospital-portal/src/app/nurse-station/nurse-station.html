@@ -1732,7 +1732,7 @@
             max="44"
             [placeholder]="'NURSE.VITALS_PLACEHOLDER.TEMP' | translate"
             [value]="vitalsForm().temperatureCelsius ?? ''"
-            (input)="updateVitalsField('temperatureCelsius', $any($event.target).value)"
+            (numberInput)="updateVitalsField('temperatureCelsius', $event)"
           />
         </div>
         <div class="vitals-field">
@@ -1744,7 +1744,7 @@
             max="300"
             [placeholder]="'NURSE.VITALS_PLACEHOLDER.HEART_RATE' | translate"
             [value]="vitalsForm().heartRateBpm ?? ''"
-            (input)="updateVitalsField('heartRateBpm', $any($event.target).value)"
+            (numberInput)="updateVitalsField('heartRateBpm', $event)"
           />
         </div>
         <div class="vitals-field">
@@ -1756,7 +1756,7 @@
             max="60"
             [placeholder]="'NURSE.VITALS_PLACEHOLDER.RESP_RATE' | translate"
             [value]="vitalsForm().respiratoryRateBpm ?? ''"
-            (input)="updateVitalsField('respiratoryRateBpm', $any($event.target).value)"
+            (numberInput)="updateVitalsField('respiratoryRateBpm', $event)"
           />
         </div>
         <div class="vitals-field">
@@ -1768,7 +1768,7 @@
             max="300"
             [placeholder]="'NURSE.VITALS_PLACEHOLDER.SYSTOLIC' | translate"
             [value]="vitalsForm().systolicBpMmHg ?? ''"
-            (input)="updateVitalsField('systolicBpMmHg', $any($event.target).value)"
+            (numberInput)="updateVitalsField('systolicBpMmHg', $event)"
           />
         </div>
         <div class="vitals-field">
@@ -1780,7 +1780,7 @@
             max="200"
             [placeholder]="'NURSE.VITALS_PLACEHOLDER.DIASTOLIC' | translate"
             [value]="vitalsForm().diastolicBpMmHg ?? ''"
-            (input)="updateVitalsField('diastolicBpMmHg', $any($event.target).value)"
+            (numberInput)="updateVitalsField('diastolicBpMmHg', $event)"
           />
         </div>
         <div class="vitals-field">
@@ -1792,7 +1792,7 @@
             max="100"
             [placeholder]="'NURSE.VITALS_PLACEHOLDER.SPO2' | translate"
             [value]="vitalsForm().spo2Percent ?? ''"
-            (input)="updateVitalsField('spo2Percent', $any($event.target).value)"
+            (numberInput)="updateVitalsField('spo2Percent', $event)"
           />
         </div>
         <div class="vitals-field">
@@ -1809,7 +1809,7 @@
               [placeholder]="'NURSE.VITALS_PLACEHOLDER.GLUCOSE' | translate"
               [value]="glucoseMmol()"
               aria-describedby="vf-glucose-equivalents"
-              (input)="updateGlucoseMmol($any($event.target).value)"
+              (numberInput)="updateGlucoseMmol($event)"
             />
             <!-- QA D6100: the lab reports g/L or mmol/L; the unit is chosen, never assumed -->
             <select
@@ -1842,7 +1842,7 @@
             max="400"
             [placeholder]="'NURSE.VITALS_PLACEHOLDER.WEIGHT' | translate"
             [value]="vitalsForm().weightKg ?? ''"
-            (input)="updateVitalsField('weightKg', $any($event.target).value)"
+            (numberInput)="updateVitalsField('weightKg', $event)"
           />
         </div>
         <div class="vitals-field">
@@ -1855,7 +1855,7 @@
             max="250"
             [placeholder]="'NURSE.VITALS_PLACEHOLDER.HEIGHT' | translate"
             [value]="vitalsForm().heightCm ?? ''"
-            (input)="updateVitalsField('heightCm', $any($event.target).value)"
+            (numberInput)="updateVitalsField('heightCm', $event)"
           />
         </div>
         <!-- QA D1077: head circumference only on the growth age rule. -->
@@ -1872,7 +1872,7 @@
               max="70"
               [placeholder]="'NURSE.VITALS_PLACEHOLDER.HEAD_CIRCUMFERENCE' | translate"
               [value]="vitalsForm().headCircumferenceCm ?? ''"
-              (input)="updateVitalsField('headCircumferenceCm', $any($event.target).value)"
+              (numberInput)="updateVitalsField('headCircumferenceCm', $event)"
             />
           </div>
         }
@@ -1911,7 +1911,7 @@
             max="10"
             step="1"
             [value]="vitalsForm().painScale ?? ''"
-            (input)="updateVitalsField('painScale', $any($event.target).value)"
+            (numberInput)="updateVitalsField('painScale', $event)"
           />
         </div>
         <!-- r54 (provisional): optional organ-damage signs, read by the server's severe-pressure rule. -->

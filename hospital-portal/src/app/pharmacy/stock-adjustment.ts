@@ -8,7 +8,7 @@ import { allRows } from '../shared/all-pages';
 import { FocusOnRenderDirective } from '../shared/a11y/focus-on-render.directive';
 import { refusalReason } from '../shared/refusal-reason';
 import { blankFields, refuseFields } from '../shared/forms/invalid-fields';
-import { unreadableNumberRefusals } from '../shared/forms/number-entry';
+import { withUnreadableNumbers } from '../shared/forms/number-entry';
 import { EnumLabelPipe } from '../shared/pipes/enum-label.pipe';
 import { PluralKeyPipe } from '../shared/i18n/plural-key';
 import { KeyLabelPipe } from '../shared/pipes/key-label.pipe';
@@ -48,7 +48,7 @@ import { serverInstant } from '../shared/date-utils';
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { DashPipe } from '../shared/pipes/dash.pipe';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
-import { missingRequiredMessage } from '../shared/required-fields';
+import { joinReasons, missingRequiredMessage } from '../shared/required-fields';
 import { PharmacyMoneyService } from '../services/pharmacy-money.service';
 import {
   BillingDeferralService,
@@ -160,10 +160,12 @@ import { inHospitalZone } from '../shared/hospital-clock';
 import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { textMatches } from '../shared/person-search';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 @Component({
   selector: 'app-stock-adjustment',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     DateFieldDirective,
     PharmacyEyebrowComponent,
     HospitalOfPipe,
@@ -357,31 +359,27 @@ export class StockAdjustmentComponent implements OnInit {
     if (!line) return;
     const root = this.host.nativeElement;
     const ids = ['destroyQty', 'destroyReason', 'destroyWitness'];
-    // A number the browser cannot read ("12,5" in a Firefox or Safari field)
-    // reads as empty: it is refused as such, before anything else, and
-    // nothing is sent.
-    const unreadable = unreadableNumberRefusals(
-      root,
-      ids,
-      this.translate.instant('COMMON.NUMBER_INVALID'),
-    );
-    if (unreadable.length > 0) {
-      refuseFields(root, unreadable, ids);
-      this.toast.error(unreadable[0].message);
-      return;
-    }
     const qty = Number(this.destroyQuantity);
     const missing = [
       ...(Number.isFinite(qty) && qty > 0 && qty <= line.heldQuantity ? [] : ['destroyQty']),
       ...(this.destroyReason.trim() ? [] : ['destroyReason']),
       ...(line.controlled && !this.destroyWitness ? ['destroyWitness'] : []),
     ];
-    if (missing.length > 0) {
-      const message = this.translate.instant('PHARMACY.QUARANTINE.DESTROY_INVALID', {
-        max: line.heldQuantity,
-      });
-      refuseFields(root, missing, ids, message);
-      this.toast.error(message);
+    const invalid = this.translate.instant('PHARMACY.QUARANTINE.DESTROY_INVALID', {
+      max: line.heldQuantity,
+    });
+    // A quantity the browser cannot read ("12,5" in a Firefox or Safari field)
+    // reads as empty: it is refused as such, and the blank reason and witness
+    // are refused on the same press (PR #1714 review).
+    const refusals = withUnreadableNumbers(
+      root,
+      ids,
+      missing.map((id) => ({ id, message: invalid })),
+      this.translate.instant('COMMON.NUMBER_INVALID'),
+    );
+    if (refusals.length > 0) {
+      refuseFields(root, refusals, ids);
+      this.toast.error(joinReasons([...new Set(refusals.map((r) => r.message))]) ?? '');
       return;
     }
     refuseFields(root, [], ids, '');

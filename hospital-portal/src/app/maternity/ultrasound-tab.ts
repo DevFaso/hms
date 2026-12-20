@@ -49,6 +49,7 @@ import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
 import { TimeFieldDirective } from '../shared/forms/time-field.directive';
 import { textMatches } from '../shared/person-search';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 type UltrasoundWorklist = 'all' | 'pending' | 'high-risk' | 'follow-up' | 'anomalies';
 
 /** The report form: the finding stays empty until the clinician picks one (QA D1150). */
@@ -306,6 +307,7 @@ export function noFetusContradictsObservation(
   selector: 'app-ultrasound-tab',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     TimeFieldDirective,
     DateFieldDirective,
     DateTimePipe,
