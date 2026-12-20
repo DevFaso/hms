@@ -48,6 +48,7 @@ import { KeyLabelPipe } from '../../shared/pipes/key-label.pipe';
 import { DashPipe } from '../../shared/pipes/dash.pipe';
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 import { LocalDayService } from '../../shared/local-day.service';
+import { NumberEntryDirective } from '../../shared/forms/number-entry.directive';
 type WaitlistStatus = 'ALL' | 'WAITING' | 'OFFERED' | 'CLOSED';
 /** Every status a waitlist entry can hold (ReceptionServiceImpl WAITLIST_STATUS_*). */
 const WAITLIST_STATUSES: readonly Exclude<WaitlistStatus, 'ALL'>[] = [
@@ -65,6 +66,7 @@ const OFFER_SLOT_IDS = ['waitlist-offer-slots'];
   selector: 'app-waitlist-panel',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     DateFieldDirective,
     DateTimePipe,
     DashPipe,

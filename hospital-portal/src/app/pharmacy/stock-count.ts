@@ -33,7 +33,7 @@ import {
 import { allRows } from '../shared/all-pages';
 import { refusalReason, refusedFieldReasons } from '../shared/refusal-reason';
 import { refuseFields } from '../shared/forms/invalid-fields';
-import { unreadableNumberRefusals } from '../shared/forms/number-entry';
+import { numberRefusal, unreadableNumberRefusals } from '../shared/forms/number-entry';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { ReasonDialogComponent } from '../shared/reason-dialog/reason-dialog.component';
 import { FocusOnRenderDirective } from '../shared/a11y/focus-on-render.directive';
@@ -73,6 +73,12 @@ export interface CountSheetLine {
    * dropped unseen and the sheet cannot be saved past it (PR #1714 review).
    */
   unreadable?: boolean;
+  /**
+   * Kept on the sheet while its field is being corrected: a row that held an
+   * unreadable count does not vanish under the search at the first digit,
+   * only once the field is left.
+   */
+  keepShown?: boolean;
 }
 
 type Tab = 'sheet' | 'counts' | 'balance';
@@ -103,10 +109,12 @@ function newRequestId(): string {
  */
 import { CatalogFormPipe } from './catalog-label';
 import { textMatches } from '../shared/person-search';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 @Component({
   selector: 'app-stock-count',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     PharmacyEyebrowComponent,
     CatalogFormPipe,
     CommonModule,
@@ -386,6 +394,7 @@ export class StockCountComponent implements OnInit {
     return (this.sheet() ?? []).filter(
       (line) =>
         line.unreadable === true ||
+        line.keepShown === true ||
         ((this.showEmptyLots ||
           line.book !== 0 ||
           line.stockLotId === null ||
@@ -397,7 +406,11 @@ export class StockCountComponent implements OnInit {
   hiddenEmptyLots(): number {
     return (this.sheet() ?? []).filter(
       (line) =>
-        line.book === 0 && line.stockLotId !== null && line.counted === null && !line.unreadable,
+        line.book === 0 &&
+        line.stockLotId !== null &&
+        line.counted === null &&
+        !line.unreadable &&
+        !line.keepShown,
     ).length;
   }
 
@@ -419,15 +432,48 @@ export class StockCountComponent implements OnInit {
   }
 
   /**
-   * Notes that the line's field holds text that is not a number (it reads as
-   * empty). The mark is lifted only when the field is left readable (or empty):
-   * the row stays on the sheet through a multi-digit correction, and the
-   * filters apply again once the field is left.
+   * Notes, on each edit, whether the line's field holds text that is not a
+   * number (it reads as empty). The mark is lifted only by an edit that leaves
+   * the field readable or empty (or {@link leaveUncounted}), never by leaving the field: a second Save
+   * moves the focus out of a field redrawn empty (a tab switch), and that
+   * blur used to drop the unread count while the other lines were recorded
+   * (PR #1714 review). The row stays on the sheet through a multi-digit
+   * correction; the filters apply again once the field is left
+   * ({@link leaveEntry}).
    */
-  noteEntry(line: CountSheetLine, event: Event, leaving: boolean): void {
+  noteEntry(line: CountSheetLine, event: Event): void {
     const field = event.target as HTMLInputElement | null;
-    if (field?.validity?.badInput === true) line.unreadable = true;
-    else if (leaving) line.unreadable = false;
+    line.unreadable = field?.validity?.badInput === true;
+    if (line.unreadable) line.keepShown = true;
+  }
+
+  /**
+   * "Leave uncounted" on a line whose count could not be read: the line is
+   * left out on purpose, its field emptied, and only its own refusal goes; the
+   * other lines are recorded on the next Save. A field redrawn empty (a tab
+   * switch) still held the unread mark with nothing left to correct, and the
+   * Backspace that cleared it needs a hardware key that a soft keyboard or an
+   * assistive input may not send (PR #1728 review): this is a button.
+   */
+  leaveUncounted(line: CountSheetLine): void {
+    line.unreadable = false;
+    line.counted = null;
+    const field = this.host.nativeElement.querySelector<HTMLInputElement>(
+      `#${CSS.escape(this.fieldId(line))}`,
+    );
+    if (!field) return;
+    // A value the page writes drops text the browser could not read.
+    field.value = '';
+    // ngModel already holds null after "1e", so the null above writes nothing and the control kept
+    // numberInvalid with the message gone (PR #1728 review). The field is read again as an edit is:
+    // the control revalidates, and the number check lifts its own mark and the Save's.
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    field.focus();
+  }
+
+  /** The field is left: a corrected row follows the search and filters again. */
+  leaveEntry(line: CountSheetLine): void {
+    if (!line.unreadable) line.keepShown = false;
   }
 
   onCounted(line: CountSheetLine): void {
@@ -448,11 +494,12 @@ export class StockCountComponent implements OnInit {
     const unreadable = unreadableNumberRefusals(this.host.nativeElement, sheetIds, notANumber);
     // A line marked unreadable whose field was redrawn since (a tab switch
     // empties it) is still refused: its count was never read, and is not
-    // dropped while the others are recorded. Leaving the field empty clears it.
+    // dropped while the others are recorded. Only an edit clears it, or the
+    // line's "Leave uncounted" ({@link leaveUncounted}).
     for (const line of this.sheet() ?? []) {
       const id = this.fieldId(line);
       if (line.unreadable && !unreadable.some((r) => r.id === id)) {
-        unreadable.push({ id, message: notANumber });
+        unreadable.push(numberRefusal(id, notANumber));
       }
     }
     if (unreadable.length > 0) {

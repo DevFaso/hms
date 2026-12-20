@@ -44,6 +44,7 @@ import {
   isMobileMoney,
   mobileMoneyOperatorLabelKey,
 } from '../../shared/mobile-money-operator';
+import { NumberEntryDirective } from '../../shared/forms/number-entry.directive';
 
 /** The pay dialog's fields a refusal can mark (QA D1245). */
 const PAY_FIELDS = ['payAmount', 'payOperator', 'payRef'];
@@ -52,6 +53,7 @@ const PAY_FIELDS = ['payAmount', 'payOperator', 'payRef'];
   selector: 'app-my-billing',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     DateTimePipe,
     PortalWriteDirective,
     FiscalNoticeComponent,

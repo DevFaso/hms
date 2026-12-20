@@ -38,6 +38,7 @@ import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { HospitalScopeChipComponent } from '../shared/hospital-scope-chip/hospital-scope-chip.component';
 import { refusalReason } from '../shared/refusal-reason';
 import { injectUnreadableNumberCheck } from '../shared/forms/number-entry';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 /**
  * Patient-education workspace (Phase 3 task 18): resource library + assign/
  * progress views against /patient-education. Backend role quirks honored:
@@ -50,6 +51,7 @@ import { injectUnreadableNumberCheck } from '../shared/forms/number-entry';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    NumberEntryDirective,
     DateTimePipe,
     HospitalScopeChipComponent,
     SubmitGuardDirective,

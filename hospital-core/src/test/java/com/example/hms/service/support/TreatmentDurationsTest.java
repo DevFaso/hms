@@ -72,11 +72,13 @@ class TreatmentDurationsTest {
             "every 2 days for 10 days", "2 jours par semaine pendant 3 mois", "pendant 3 jours puis 7 jours",
             "for 7 days, stop if rash develops but continue indefinitely if tolerated",
             "for 7 days unless rash develops", "for 7 days if tolerated, then reassess",
-            "3 days per week for 2 weeks", "twice daily for 1 day");
+            "3 days per week for 2 weeks", "every 48 hours for 2 days");
         assertThat(lasts().map(a -> a.get()[0]).toList())
             .contains("for 7 days", "7 jours", "pendant 7 jours puis arrêter", "for 7 days with meals", "7 days then stop", "7 days with meals then stop",
                 "every 8 hours for 7 days", "toutes les 8 h pendant 7 jours", "twice daily for 7 days",
-                "3 fois par jour pendant 7 jours");
+                "3 fois par jour pendant 7 jours",
+                // #1711 Low: a times-a-day rhythm is a frequency, not compared with the course length.
+                "twice daily for 1 day", "deux fois par jour pendant 1 jour");
     }
 
     @ParameterizedTest

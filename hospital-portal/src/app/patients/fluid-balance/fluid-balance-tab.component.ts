@@ -28,6 +28,7 @@ import { ActingCapabilitiesService } from '../../core/acting-capabilities.servic
 import { refuseFields } from '../../shared/forms/invalid-fields';
 import { DateTimeFieldComponent } from '../../shared/forms/date-time-field.component';
 import { refuseInvalidDates } from '../../shared/forms/date-submit-guard';
+import { NumberEntryDirective } from '../../shared/forms/number-entry.directive';
 
 type WindowPreset = '24h' | '48h' | '7d';
 
@@ -48,6 +49,7 @@ const IO_FIELDS = [IO_ROUTE_ID, IO_VOLUME_ID];
   selector: 'app-fluid-balance-tab',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     DateTimeFieldComponent,
     DateTimePipe,
     ModalDialogDirective,

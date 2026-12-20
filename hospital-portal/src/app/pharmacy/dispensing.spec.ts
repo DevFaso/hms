@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { typeKeys } from '../shared/forms/number-entry.testing';
 import { PrintLabelService } from '../services/print-label.service';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -320,6 +321,41 @@ describe('DispensingComponent', () => {
       quantityUnit: 'comprimé',
     } as any);
     expect(component.form.unit).toBe('comprimé');
+  });
+
+  it('QA R110-04: a quantity that is not a number says so, once — never also "greater than zero"', async () => {
+    const el: HTMLElement = fixture.nativeElement;
+    document.body.appendChild(el);
+    component.selectPrescription({
+      ...mockWorkQueue.data.content[0],
+      quantityUnit: 'comprimé',
+    } as any);
+    fixture.detectChanges();
+    // ngModel writes the prefilled quantity a tick later; the pharmacist types after that.
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+    const qty = el.querySelector<HTMLInputElement>('#qtyDispensed')!;
+    typeKeys(qty, ['1', 'e'], () => fixture.detectChanges());
+    expect(qty.validity.badInput).toBeTrue();
+    expect(component.dispenseBlockReason(false) ?? '').not.toContain('SUBMIT_GUARD.QUANTITY');
+
+    el.querySelector<HTMLButtonElement>('[data-testid="dispense-submit"]')!.click();
+    fixture.detectChanges();
+    expect(pharmacySvc.createDispense).not.toHaveBeenCalled();
+    const said = el.querySelector('[data-testid="submit-guard-reason"]')?.textContent ?? '';
+    expect(said).toContain('COMMON.NUMBER_INVALID');
+    expect(said).not.toContain('SUBMIT_GUARD.QUANTITY');
+    expect(el.querySelectorAll('#qtyDispensed-invalid-msg').length).toBe(1);
+    expect(el.querySelector('#qtyDispensed-invalid-msg')?.textContent).toBe(
+      'COMMON.NUMBER_INVALID',
+    );
+    expect(qty.validity.badInput).toBeTrue();
+    // An empty quantity still says "greater than zero" (negative control).
+    qty.select();
+    document.execCommand('delete');
+    fixture.detectChanges();
+    expect(component.dispenseBlockReason(false)).toContain('SUBMIT_GUARD.QUANTITY');
+    el.remove();
   });
 
   it('QA D1124 / D1141: "Dispenser" stays clickable and says why it refuses (no unit, no attestation)', () => {
