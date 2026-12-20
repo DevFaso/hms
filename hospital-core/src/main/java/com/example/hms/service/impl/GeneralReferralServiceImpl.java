@@ -219,6 +219,8 @@ public class GeneralReferralServiceImpl implements GeneralReferralService {
             throw new ResourceNotFoundException("generalReferral.receivingProvider.notFound", receivingProviderId);
         }
         requirePhysicianAt(receivingProvider, receivingHospitalId);
+        // QA r112 R112-01: the receiver takes the referral on; someone who has left is never named.
+        com.example.hms.service.support.ActivePractitionerGuard.require(receivingProvider, "receivingProviderId");
         // QA D955: the referral goes to someone else; the referrer cannot be named its receiver.
         requireReceiverIsNotReferrer(receivingProvider, referral.getReferringProvider());
         ReferralStatus before = referral.getStatus();

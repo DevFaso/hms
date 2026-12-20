@@ -125,7 +125,7 @@ public class DepartmentServiceImpl implements DepartmentService {
         Hospital hospital = resolveHospitalAndSyncDto(dto);
         ensureDepartmentUniqueness(dto, hospital, effectiveLocale);
 
-        Staff headOfDepartment = resolveHeadOfDepartment(dto, effectiveLocale);
+        Staff headOfDepartment = resolveHeadOfDepartment(dto, hospital, effectiveLocale);
         UserRoleHospitalAssignment assignment = resolveCreatorAssignment(hospital);
 
         Department department = departmentMapper.toDepartment(dto, hospital, headOfDepartment, assignment);
@@ -151,6 +151,8 @@ public class DepartmentServiceImpl implements DepartmentService {
         if (!newHead.getHospital().getId().equals(department.getHospital().getId())) {
             throw BusinessRuleException.ofKey("department.head.wrongHospital");
         }
+        // QA r112 R112-01: a department head is given work; someone who has left is never named.
+        com.example.hms.service.support.ActivePractitionerGuard.requireIfChanged(department.getHeadOfDepartment(), newHead, "staffId");
 
         department.setHeadOfDepartment(newHead);
         departmentRepository.save(department);
@@ -297,6 +299,8 @@ public class DepartmentServiceImpl implements DepartmentService {
                 // R48: an address that matches nobody here is a typo to correct, never silently ignored.
                 .orElseThrow(() -> new FieldBusinessException(FIELD_HEAD_EMAIL, "department.head.emailUnknown"));
             newHeadOfDepartment = staffService.getStaffEntityById(UUID.fromString(staffDto.getId()), locale);
+            // QA r112 R112-01: naming a new head refuses someone who has left; the current head stays editable.
+            com.example.hms.service.support.ActivePractitionerGuard.requireIfChanged(currentHead, newHeadOfDepartment, FIELD_HEAD_EMAIL);
         }
         // R48: an edit never drops what it does not touch. No head email in the
         // request keeps the head (the portal's form cannot show the current one);
@@ -601,18 +605,21 @@ public class DepartmentServiceImpl implements DepartmentService {
         }
     }
 
-    private Staff resolveHeadOfDepartment(DepartmentRequestDTO dto, Locale locale) {
+    private Staff resolveHeadOfDepartment(DepartmentRequestDTO dto, Hospital hospital, Locale locale) {
         if (dto.getHeadOfDepartmentEmail() == null || dto.getHeadOfDepartmentEmail().isBlank()) {
             return null;
         }
-
-        List<StaffResponseDTO> staffList = staffService.getStaffByUserEmail(dto.getHeadOfDepartmentEmail(), locale);
-        if (staffList.isEmpty()) {
-            return null;
-        }
-
-        StaffResponseDTO staffDto = staffList.get(0);
-        return staffService.getStaffEntityById(UUID.fromString(staffDto.getId()), locale);
+        // QA r112 R112-01: the head is a staff member of THIS hospital (the first staff row anywhere used to be
+        // taken, another hospital's included), active, and an address matching nobody here is refused on the
+        // field as on an edit (R48), never silently dropped.
+        String targetHospitalId = hospital.getId() == null ? null : hospital.getId().toString();
+        StaffResponseDTO staffDto = staffService.getStaffByUserEmail(dto.getHeadOfDepartmentEmail(), locale)
+            .stream()
+            .filter(s -> s != null && Objects.equals(targetHospitalId, s.getHospitalId()))
+            .findFirst()
+            .orElseThrow(() -> new FieldBusinessException(FIELD_HEAD_EMAIL, "department.head.emailUnknown"));
+        Staff head = staffService.getStaffEntityById(UUID.fromString(staffDto.getId()), locale);
+        return com.example.hms.service.support.ActivePractitionerGuard.require(head, FIELD_HEAD_EMAIL);
     }
 
     private UserRoleHospitalAssignment resolveCreatorAssignment(Hospital hospital) {

@@ -196,7 +196,7 @@ public class ObgynReferralServiceImpl implements ObgynReferralService {
         // anyone else answers as an unknown user.
         if (referral.getHospital() == null || staffRepository
             .findByUserIdAndHospitalId(request.getObgynUserId(), referral.getHospital().getId())
-            .filter(com.example.hms.model.Staff::isActive).isEmpty()) {
+            .filter(staff -> com.example.hms.service.support.ActivePractitionerGuard.isActive(staff)).isEmpty()) {
             throw new ResourceNotFoundException(USER_NOT_FOUND_WITH_ID, request.getObgynUserId());
         }
         User assignedObgyn = userRepository.findByIdWithRolesAndProfiles(request.getObgynUserId())
