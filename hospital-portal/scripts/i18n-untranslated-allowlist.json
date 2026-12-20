@@ -23,6 +23,7 @@
     "APPOINTMENTS.PAGE_LABEL": "Page {{page}}",
     "APPOINTMENTS.PATIENT": "Patient",
     "ASSIGN_ADMIN.CODE": "Code",
+    "ASSIGN_ADMIN.DELIVERY.CHANNEL.SMS": "SMS",
     "ASSIGN_ADMIN.MESSAGE": "Message",
     "ASSIGN_ADMIN.OK": "OK",
     "AUDIT.DESCRIPTION": "Description",

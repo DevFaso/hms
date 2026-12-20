@@ -14013,6 +14013,36 @@
     "ASSESSMENT_EMPTY": "Record at least one finding (an APGAR score, a vital sign or the examination) before saving."
   },
   "ASSIGN_ADMIN": {
+    "DELIVERY": {
+      "FILTER": "Activation messages not delivered",
+      "CHANNEL": {
+        "SMS": "SMS",
+        "EMAIL": "Email"
+      },
+      "OUTCOME": {
+        "SENT": "sent",
+        "QUEUED": "queued for sending",
+        "FAILED": "not delivered",
+        "SKIPPED": "not sent",
+        "UNKNOWN": "delivery not confirmed"
+      },
+      "REASON": {
+        "RECIPIENT_NOT_ALLOWED": "number not allowed on this server",
+        "NO_CONTACT": "no contact on file",
+        "MOCK_CHANNEL": "SMS sending is switched off on this server",
+        "TRANSPORT_NOT_CONFIGURED": "sending is not set up on this server",
+        "PROVIDER_UNREACHABLE": "provider unreachable",
+        "PROVIDER_REJECTED": "refused by the provider",
+        "PROVIDER_AUTH_FAILED": "the provider refused the platform’s credentials",
+        "NUMBER_NOT_SUPPORTED": "number not supported",
+        "PROVIDER_NO_ANSWER": "no answer from the provider",
+        "CODE_MISSING": "no activation code to send",
+        "SEND_FAILED": "sending failed"
+      },
+      "ATTEMPTS": "{{count}} attempts",
+      "ATTEMPTS_ONE": "{{count}} attempt",
+      "CODE_SHOWN": "code handed over in person"
+    },
     "DEACTIVATE_CONFIRM": "Deactivate this assignment? The user loses this role at this hospital.",
     "TITLE": "Assignment Administration",
     "SUBTITLE": "User-role-hospital assignments, confirmation codes and bulk import",

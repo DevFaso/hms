@@ -2735,4 +2735,191 @@ class UserRoleHospitalAssignmentServiceImplTest {
 
         assertThat(service.revealActivationCode(assignment.getId()).confirmationCode()).isEqualTo(VALID_PIN);
     }
+
+    // -----------------------------------------------------------------------
+    // R112-K3-02: the activation outcome is kept for the administrator (V716)
+    // -----------------------------------------------------------------------
+
+    private com.example.hms.service.activation.ActivationDeliveryLedger ledger() {
+        var ledger = mock(com.example.hms.service.activation.ActivationDeliveryLedger.class);
+        service.setActivationDeliveryLedger(ledger);
+        return ledger;
+    }
+
+    /** Every String handed to the ledger: none may carry the full number or address. */
+    private static void assertNoFullContact(com.example.hms.service.activation.ActivationDeliveryLedger ledger,
+                                            String... fullContacts) {
+        org.mockito.ArgumentCaptor<String> strings = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(ledger, org.mockito.Mockito.atLeastOnce()).record(any(), any(), any(), strings.capture(),
+            strings.capture(), strings.capture(), strings.capture());
+        for (String full : fullContacts) {
+            assertThat(strings.getAllValues()).filteredOn(java.util.Objects::nonNull)
+                .noneMatch(value -> value.contains(full));
+        }
+    }
+
+    @Test
+    void r112K3_registrationKeepsEachChannelsOutcomeForTheAdministrator() {
+        var ledger = ledger();
+        assignee.setPhoneNumber("+22670123456");
+        when(assignmentRepository.findById(assignment.getId())).thenReturn(Optional.of(assignment));
+        when(smsService.sendTracked(eq("+22670123456"), anyString()))
+            .thenThrow(new IllegalStateException("sms.provider.unreachable"));
+
+        service.sendNotifications(assignment.getId());
+
+        verify(ledger).record(assignment.getId(), hospital.getId(), assignee.getId(), "SMS", "FAILED",
+            "sms.provider.unreachable", "+226*****56");
+        verify(ledger).record(assignment.getId(), hospital.getId(), assignee.getId(), "EMAIL", "QUEUED",
+            null, "j***@hospital.com");
+        assertNoFullContact(ledger, "70123456", "jdoe@hospital.com");
+    }
+
+    @Test
+    void r112K3_aLedgerFailureNeverStopsTheSend() {
+        var ledger = ledger();
+        assignee.setPhoneNumber("+22670123456");
+        when(assignmentRepository.findById(assignment.getId())).thenReturn(Optional.of(assignment));
+        doThrow(new IllegalStateException("database down")).when(ledger)
+            .record(any(), any(), any(), anyString(), anyString(), any(), any());
+
+        service.sendNotifications(assignment.getId());
+
+        verify(smsService).sendTracked(eq("+22670123456"), anyString());
+        verify(emailService).sendRoleAssignmentConfirmationEmail(eq("jdoe@hospital.com"), anyString(), anyString(),
+            anyString(), anyString(), anyString(), any(), org.mockito.ArgumentMatchers.anyBoolean());
+    }
+
+    @Test
+    void r112K3_aRefusedDeskResendIsKeptAlthoughTheResendFails() {
+        try {
+            var ledger = ledger();
+            deskCaller("ROLE_RECEPTIONIST");
+            UUID patientId = pendingPatientInvitation();
+            assignee.setPhoneNumber("+22670000003");
+            when(assignmentRepository.claimDeskActivationResend(eq(assignment.getId()), anyString(), any(), any(),
+                any())).thenReturn(1);
+            when(smsService.sendTracked(anyString(), anyString()))
+                .thenThrow(new IllegalStateException("sms.provider.rejected"));
+            UUID hospitalId = hospital.getId();
+
+            assertThatThrownBy(() -> service.resendPatientActivation(patientId, hospitalId))
+                .isInstanceOf(BusinessException.class);
+
+            verify(ledger).record(assignment.getId(), hospital.getId(), assignee.getId(), "SMS", "FAILED",
+                "sms.provider.rejected", "+226*****03");
+            assertNoFullContact(ledger, "70000003");
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
+    void r112K3_aSuccessfulResendIsKeptAndSupersedesTheFailure() {
+        try {
+            var ledger = ledger();
+            deskCaller("ROLE_RECEPTIONIST");
+            UUID patientId = pendingPatientInvitation();
+            assignee.setPhoneNumber("+22670000003");
+            acceptedActivationSms();
+            when(assignmentRepository.claimDeskActivationResend(eq(assignment.getId()), anyString(), any(), any(),
+                any())).thenReturn(1);
+
+            service.resendPatientActivation(patientId, hospital.getId());
+
+            verify(ledger).record(assignment.getId(), hospital.getId(), assignee.getId(), "SMS", "SENT", null,
+                "+226*****03");
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
+    void r112K3_showingTheCodeInPersonResolvesTheDeliveryProblem() {
+        try {
+            var ledger = ledger();
+            deskCaller("ROLE_RECEPTIONIST");
+            UUID patientId = pendingPatientInvitation();
+
+            service.revealPatientActivationCode(patientId, hospital.getId());
+
+            verify(ledger).resolve(assignment.getId(), "CODE_SHOWN");
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
+    void r112K3_enteringTheCodeResolvesTheDeliveryProblem() {
+        var ledger = ledger();
+        when(assignmentRepository.findByAssignmentCode(VALID_CODE)).thenReturn(Optional.of(assignment));
+        when(assignmentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        service.verifyAssignmentByCode(VALID_CODE, VALID_PIN);
+
+        verify(ledger).resolve(assignment.getId(), "ACTIVATED");
+    }
+
+    @Test
+    void r112K3_theListingShowsTheLastOutcomeOfPendingInvitationsOnly() {
+        var ledger = ledger();
+        when(roleValidator.requireActiveHospitalId()).thenReturn(null); // super-admin: the plain page
+        UserRoleHospitalAssignment done = new UserRoleHospitalAssignment();
+        done.setId(UUID.randomUUID());
+        done.setActive(true);
+        done.setRole(role);
+        done.setUser(assignee);
+        done.setHospital(hospital);
+        assignment.setActive(false);
+        when(assignmentRepository.findAll(any(org.springframework.data.domain.Pageable.class)))
+            .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(assignment, done)));
+        when(mapper.toResponseDTO(any(UserRoleHospitalAssignment.class))).thenAnswer(inv -> {
+            UserRoleHospitalAssignment row = inv.getArgument(0);
+            UserRoleHospitalAssignmentResponseDTO dto = new UserRoleHospitalAssignmentResponseDTO();
+            dto.setId(row.getId());
+            dto.setUserName("John Doe");
+            return dto;
+        });
+        var failed = com.example.hms.payload.dto.ActivationDeliveryStateDTO.builder()
+            .channel("SMS").outcome("SKIPPED").reasonCode("RECIPIENT_NOT_ALLOWED").target("+226*****56")
+            .attemptCount(1).needsAttention(true).build();
+        when(ledger.latestFor(java.util.Set.of(assignment.getId())))
+            .thenReturn(java.util.Map.of(assignment.getId(), List.of(failed)));
+
+        var page = service.getAllAssignments(org.springframework.data.domain.PageRequest.of(0, 10), null);
+
+        assertThat(page.getContent()).filteredOn(dto -> assignment.getId().equals(dto.getId())).singleElement()
+            .satisfies(dto -> assertThat(dto.getLastActivationDelivery()).singleElement()
+                .satisfies(d -> assertThat(d.getTarget()).isEqualTo("+226*****56")));
+        assertThat(page.getContent()).filteredOn(dto -> done.getId().equals(dto.getId())).singleElement()
+            .satisfies(dto -> assertThat(dto.getLastActivationDelivery()).isNull());
+    }
+
+    @Test
+    void r112K3_aHolderTheCallerMayNotNameShowsNoContactEvenMasked() {
+        var ledger = ledger();
+        when(roleValidator.requireActiveHospitalId()).thenReturn(null);
+        assignment.setActive(false);
+        when(assignmentRepository.findAll(any(org.springframework.data.domain.Pageable.class)))
+            .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(assignment)));
+        // The holder's name and e-mail were taken away (showHolderOnlyIfKnown): the row names no one.
+        when(mapper.toResponseDTO(any(UserRoleHospitalAssignment.class))).thenAnswer(inv -> {
+            UserRoleHospitalAssignmentResponseDTO dto = new UserRoleHospitalAssignmentResponseDTO();
+            dto.setId(assignment.getId());
+            return dto;
+        });
+        when(ledger.latestFor(java.util.Set.of(assignment.getId()))).thenReturn(java.util.Map.of(assignment.getId(),
+            List.of(com.example.hms.payload.dto.ActivationDeliveryStateDTO.builder().channel("SMS")
+                .outcome("FAILED").reasonCode("PROVIDER_UNREACHABLE").target("+226*****56").attemptCount(1)
+                .needsAttention(true).build())));
+
+        var page = service.getAllAssignments(org.springframework.data.domain.PageRequest.of(0, 10), null);
+
+        assertThat(page.getContent()).singleElement()
+            .satisfies(dto -> assertThat(dto.getLastActivationDelivery()).singleElement()
+                .satisfies(d -> {
+                    assertThat(d.getOutcome()).isEqualTo("FAILED");
+                    assertThat(d.getTarget()).isNull();
+                }));
+    }
 }

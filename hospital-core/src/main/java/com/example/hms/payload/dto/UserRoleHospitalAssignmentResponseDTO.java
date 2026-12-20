@@ -22,6 +22,12 @@ public class UserRoleHospitalAssignmentResponseDTO {
      * with resendNotifications=true). Null when nothing was sent.
      */
     private java.util.List<NotificationDeliveryStatusDTO> activationDelivery;
+
+    /**
+     * R112-K3-02: the last activation-message outcome per channel, kept since the registration or the last
+     * re-send (V716). Set on the listing for an invitation still waiting for its code; null otherwise.
+     */
+    private java.util.List<ActivationDeliveryStateDTO> lastActivationDelivery;
     /**
      * A registrar's confirmation of a never-used account that no e-mail or SMS
      * can reach: its username and first (temporary) password, in this response

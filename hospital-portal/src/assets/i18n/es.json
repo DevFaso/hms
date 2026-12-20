@@ -14013,6 +14013,36 @@
     "ASSESSMENT_EMPTY": "Registre al menos un hallazgo (una puntuación de APGAR, un signo vital o la exploración) antes de guardar."
   },
   "ASSIGN_ADMIN": {
+    "DELIVERY": {
+      "FILTER": "Mensajes de activación no entregados",
+      "CHANNEL": {
+        "SMS": "SMS",
+        "EMAIL": "Correo electrónico"
+      },
+      "OUTCOME": {
+        "SENT": "enviado",
+        "QUEUED": "en cola de envío",
+        "FAILED": "no entregado",
+        "SKIPPED": "no enviado",
+        "UNKNOWN": "entrega no confirmada"
+      },
+      "REASON": {
+        "RECIPIENT_NOT_ALLOWED": "número no autorizado en este servidor",
+        "NO_CONTACT": "sin contacto registrado",
+        "MOCK_CHANNEL": "el envío de SMS está desactivado en este servidor",
+        "TRANSPORT_NOT_CONFIGURED": "el envío no está configurado en este servidor",
+        "PROVIDER_UNREACHABLE": "proveedor inaccesible",
+        "PROVIDER_REJECTED": "rechazado por el proveedor",
+        "PROVIDER_AUTH_FAILED": "el proveedor rechazó las credenciales de la plataforma",
+        "NUMBER_NOT_SUPPORTED": "número no admitido",
+        "PROVIDER_NO_ANSWER": "sin respuesta del proveedor",
+        "CODE_MISSING": "ningún código de activación que enviar",
+        "SEND_FAILED": "fallo del envío"
+      },
+      "ATTEMPTS": "{{count}} intentos",
+      "ATTEMPTS_ONE": "{{count}} intento",
+      "CODE_SHOWN": "código entregado en persona"
+    },
     "DEACTIVATE_CONFIRM": "¿Desactivar esta asignación? El usuario pierde este rol en este centro.",
     "TITLE": "Administración de asignaciones",
     "SUBTITLE": "Asignaciones usuario-rol-hospital, códigos de confirmación e importación masiva",
