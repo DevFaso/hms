@@ -79,7 +79,7 @@ public class ActivationDeliveryState extends BaseEntity {
     private String reasonCode;
 
     /** {@code +226*****56} or {@code j***@example.org}: never the full contact. */
-    @Column(name = "target_masked", length = 64)
+    @Column(name = "target_masked", length = 320)
     private String targetMasked;
 
     @Column(name = "attempted_at", nullable = false)

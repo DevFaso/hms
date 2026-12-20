@@ -150,4 +150,18 @@ class ActivationDeliveryVisibilityRepositoryTest {
                 .doesNotContain(a.getUser().getPhoneNumber().substring(4)));
         assertThat(deliveries.deleteByAssignment(a.getId())).isEqualTo(1);
     }
+
+    @Test
+    @DisplayName("a masked e-mail with a long domain is stored whole, not lost to a column limit")
+    void longMaskedEmail() {
+        UserRoleHospitalAssignment a = pending("longmail", hospitalA);
+        String masked = "a***@" + "d".repeat(200) + ".example.test";
+        em.persist(ActivationDeliveryState.builder()
+            .assignmentId(a.getId()).hospitalId(a.getHospital().getId()).userId(a.getUser().getId())
+            .channel("EMAIL").outcome("FAILED").reasonCode("PROVIDER_UNREACHABLE").targetMasked(masked)
+            .attemptedAt(LocalDateTime.now()).attemptCount(1).build());
+        em.flush();
+        assertThat(deliveries.findByAssignmentIdAndChannel(a.getId(), "EMAIL")).get()
+            .satisfies(row -> assertThat(row.getTargetMasked()).isEqualTo(masked));
+    }
 }

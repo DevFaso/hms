@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS security.activation_delivery_state (
     channel        VARCHAR(10)   NOT NULL,
     outcome        VARCHAR(16)   NOT NULL,
     reason_code    VARCHAR(40),
-    target_masked  VARCHAR(64),
+    target_masked  VARCHAR(320),
     attempted_at   TIMESTAMP     NOT NULL,
     attempt_count  INTEGER       NOT NULL DEFAULT 1,
     resolved_at    TIMESTAMP,
