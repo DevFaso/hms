@@ -878,6 +878,11 @@ export class LabResultsComponent implements OnInit {
   }
 
   private sendRelease(r: LabResultResponse, selfRelease: boolean, ungradedConfirmed = false): void {
+    if (r.workflowVersion == null) {
+      this.toast.error(this.translate.instant('LAB_RESULTS.LOAD_ERROR'));
+      this.loadResults();
+      return;
+    }
     this.labService
       .releaseResult(r.id, selfRelease, ungradedConfirmed, { workflowVersion: r.workflowVersion })
       .subscribe({

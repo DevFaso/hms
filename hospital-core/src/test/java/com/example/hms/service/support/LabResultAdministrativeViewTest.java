@@ -50,6 +50,7 @@ class LabResultAdministrativeViewTest {
 
         LabResultResponseDTO admin = LabResultAdministrativeView.criticalResult(clinical);
 
+        assertThat(admin.getWorkflowVersion()).isNull();
         Set<String> leaked = new TreeSet<>();
         for (Field field : fields()) {
             field.setAccessible(true);

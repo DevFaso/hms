@@ -2341,12 +2341,14 @@ class LabResultServiceImplLifecycleTest {
         own.setReturnReason("Check");
         LabResult other = resultOn(order, false);
         other.setAssignment(null);
+        other.setReturnReason("Check");
         LabOrder foreign = new LabOrder();
         Hospital elsewhere = new Hospital();
         elsewhere.setId(UUID.randomUUID());
         foreign.setHospital(elsewhere);
         LabResult away = resultOn(foreign, false);
         away.setAssignment(assignment);
+        away.setReturnReason("Check");
         when(labResultRepository.findMyCorrections(actorId, hospitalId)).thenReturn(java.util.List.of(own, other, away));
         UUID patient = order.getPatient().getId();
         when(recordAccessPolicy.decide(actorId, patient, hospitalId)).thenReturn(

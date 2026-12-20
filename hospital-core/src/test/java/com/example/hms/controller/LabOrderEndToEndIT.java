@@ -1063,6 +1063,8 @@ class LabOrderEndToEndIT extends BaseIT {
         collectSpecimen(order);
         UUID id = idOf(postResult(scientist, order, "4").andExpect(status().isCreated())
             .andReturn().getResponse().getContentAsString());
+        mockMvc.perform(post(RESULT_RELEASE, id).contextPath(API).with(signedInAs(director)).with(csrf()))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors.workflowVersion").exists());
         String previousReview = reviewVersion(id);
         String path = LAB_RESULTS + "/{id}";
         byte[] change = objectMapper.writeValueAsBytes(LabResultRequestDTO.builder()

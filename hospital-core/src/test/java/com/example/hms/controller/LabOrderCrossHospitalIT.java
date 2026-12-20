@@ -268,6 +268,8 @@ class LabOrderCrossHospitalIT extends BaseIT {
 
         // 7. B releases it (a normal value may already be auto-verified; the
         //    call must succeed at B and be refused at C either way).
+        mockMvc.perform(post(API + "/lab-results/{id}/release", resultId).with(acting(scientistC)))
+                .andExpect(status().isNotFound());
         String review = objectMapper.writeValueAsString(java.util.Map.of("workflowVersion",
                 objectMapper.readTree(resultJson).get("workflowVersion").asLong()));
         mockMvc.perform(post(API + "/lab-results/{id}/release", resultId)

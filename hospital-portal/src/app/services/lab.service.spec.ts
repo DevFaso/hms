@@ -91,11 +91,12 @@ describe('LabService', () => {
     it('should POST to /lab-results/:id/release', () => {
       const mockResp = { id: 'result-1', released: true };
 
-      service.releaseResult('result-1').subscribe((res) => {
+      service.releaseResult('result-1', false, false, { workflowVersion: 0 }).subscribe((res) => {
         expect(res.id).toBe('result-1');
       });
 
       const httpReq = httpMock.expectOne('/lab-results/result-1/release');
+      expect(httpReq.request.body.workflowVersion).toBe(0);
       expect(httpReq.request.method).toBe('POST');
       httpReq.flush(mockResp);
     });

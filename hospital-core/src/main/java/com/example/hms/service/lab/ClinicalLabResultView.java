@@ -63,6 +63,21 @@ public final class ClinicalLabResultView {
         }
         List<LabResult> live = rows.stream().filter(Objects::nonNull)
             .filter(row -> row.getReturnReason() == null).toList();
+        return withoutSuperseded(live);
+    }
+
+    /** Only the assigned author's worklist may see a returned draft. Never include it in current(). */
+    public static List<LabResult> correctionsForAuthor(Collection<LabResult> rows, UUID actor, UUID hospital,
+            java.util.function.Predicate<LabResult> chartAccess) {
+        if (actor == null || hospital == null || rows == null) return List.of();
+        return withoutSuperseded(rows.stream().filter(Objects::nonNull)
+            .filter(row -> !row.isReleased() && row.getReturnReason() != null)
+            .filter(row -> row.getLabOrder() != null && row.getLabOrder().isHandledBy(hospital))
+            .filter(row -> com.example.hms.mapper.LabResultMapper.enteredBy(row, actor))
+            .filter(chartAccess).toList());
+    }
+
+    private static List<LabResult> withoutSuperseded(List<LabResult> live) {
         Set<UUID> hidden = new HashSet<>(supersededIds(live));
         hidden.addAll(SupersededLabResults.supersededRowIds(live, live));
         hidden.addAll(legacyDuplicateIds(live, hidden));

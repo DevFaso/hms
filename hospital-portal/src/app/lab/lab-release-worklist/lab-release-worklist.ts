@@ -418,6 +418,11 @@ export class LabReleaseWorklistComponent implements OnInit {
     ) {
       return;
     }
+    if (target.workflowVersion == null) {
+      this.releaseError.set(this.translate.instant('LAB_RELEASE.LOAD_ERROR'));
+      this.load();
+      return;
+    }
     // The in-flight guard is set BEFORE the call is dispatched; a guard read
     // after the dispatch guards nothing (the #443 lesson).
     this.releasingId.set(target.id);

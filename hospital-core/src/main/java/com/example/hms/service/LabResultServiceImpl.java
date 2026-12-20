@@ -1749,7 +1749,9 @@ public class LabResultServiceImpl implements LabResultService {
     public LabResultResponseDTO releaseLabResult(UUID id, boolean selfReleaseConfirmed, boolean ungradedConfirmed,
                                                  com.example.hms.payload.dto.LabResultReleaseRequestDTO release,
                                                  Locale locale) {
-        return doReleaseLabResult(id, ungradedConfirmed, release);
+        // HTTP validation requires a version, but only after the scoped lookup and access checks.
+        return doReleaseLabResult(id, ungradedConfirmed, release == null
+            ? new com.example.hms.payload.dto.LabResultReleaseRequestDTO() : release);
     }
 
     /** The release itself; every public entry point runs it in its own transaction. */
@@ -1772,6 +1774,15 @@ public class LabResultServiceImpl implements LabResultService {
 
         validateReleasePermissions(actorId, hospitalId, roleValidator.requireActiveHospitalId());
 
+        if (release != null) {
+            Long displayed = release.getWorkflowVersion();
+            if (displayed == null) {
+                throw new com.example.hms.exception.FieldBusinessException("workflowVersion", "lab.result.versionRequired");
+            }
+            if (displayed.longValue() != labResult.getWorkflowVersion()) {
+                throw new ConflictException(com.example.hms.utility.MessageUtil.resolveOrRaw("lab.result.staleReview"));
+            }
+        }
         if (labResult.isReleased()) {
             // Not a no-op: a result released by a path that does not touch the
             // order (MLLP inbound, or a release from before this lifecycle
@@ -1781,10 +1792,6 @@ public class LabResultServiceImpl implements LabResultService {
             return labResultMapper.toResponseDTO(labResult);
         }
 
-        Long displayed = release == null ? null : release.getWorkflowVersion();
-        if (labResult.getWorkflowVersion() != (displayed == null ? 0L : displayed.longValue())) {
-            throw new ConflictException(com.example.hms.utility.MessageUtil.resolveOrRaw("lab.result.staleReview"));
-        }
         requireWaiting(labResult);
         requireIndependentReviewer(labResult, actorId);
         // QA D1092: a value no range can grade (its unit matches none and
@@ -3008,10 +3015,9 @@ public class LabResultServiceImpl implements LabResultService {
         UUID hospital = roleValidator.requireActiveHospitalId();
         UUID actor = authService.getCurrentUserId();
         if (hospital == null || actor == null) throw new BusinessException("lab.result.releaseScopeRequired");
-        List<LabResult> visible = labResultRepository.findMyCorrections(actor, hospital).stream()
-            .filter(row -> LabResultMapper.enteredBy(row, actor) && row.getLabOrder().isHandledBy(hospital))
-            .filter(row -> mayCorrect(row, actor, hospital))
-            .toList();
+        List<LabResult> visible = ClinicalLabResultView.correctionsForAuthor(
+            labResultRepository.findMyCorrections(actor, hospital), actor, hospital,
+            row -> mayCorrect(row, actor, hospital));
         recordPerformedHereReach(visible);
         return visible.stream().map(labResultMapper::toResponseDTO).toList();
     }

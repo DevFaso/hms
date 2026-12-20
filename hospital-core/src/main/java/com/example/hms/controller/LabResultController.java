@@ -206,10 +206,6 @@ public class LabResultController {
             @org.springframework.web.bind.annotation.RequestBody(required = false)
             com.example.hms.payload.dto.LabResultReleaseRequestDTO release,
             @RequestHeader(name = "Accept-Language", required = false) Locale locale) {
-        if (release == null || release.getWorkflowVersion() == null) {
-            throw new com.example.hms.exception.ConflictException(
-                com.example.hms.utility.MessageUtil.resolveOrRaw("lab.result.staleReview"));
-        }
         return ResponseEntity.ok(auditLabResult(com.example.hms.enums.AuditEventType.LAB_RESULT_RELEASED,
             labResultService.releaseLabResult(id, selfRelease, ungradedConfirmed, release, locale)));
     }

@@ -22,6 +22,7 @@ import { enterDateTime } from '../../testing/date-time-entry';
 function mockResult(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     id: 'result-1',
+    workflowVersion: 5,
     labOrderId: 'order-1',
     labOrderCode: 'LAB-001',
     patientId: 'patient-1',
@@ -1650,6 +1651,7 @@ describe('LabResultsComponent — QA lab-results defects', () => {
     const req = httpMock.expectOne(
       (r) => r.url === '/lab-results/result-1/release' && r.method === 'POST',
     );
+    expect(req.request.body.workflowVersion).toBe(5);
     expect(req.request.params.has('selfRelease')).toBeFalse();
     req.flush({ message: 'self' }, { status: 409, statusText: 'Conflict' });
 

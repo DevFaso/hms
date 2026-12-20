@@ -95,8 +95,6 @@ class ClinicalLabResultReadPathGuardTest {
         Map.entry("com/example/hms/service/LabResultServiceImpl.java#getPendingRelease", "the laboratory's release worklist"),
         Map.entry("com/example/hms/service/LabResultServiceImpl.java#updateLabResult", "laboratory write"),
         Map.entry("com/example/hms/service/LabResultServiceImpl.java#returnForCorrection", "laboratory write"),
-        Map.entry("com/example/hms/service/LabResultServiceImpl.java#myCorrections",
-            "Author worklist only: returned drafts scoped to the entering user, performing hospital and chart access"),
         Map.entry("com/example/hms/service/LabResultServiceImpl.java#deleteLabResult", "laboratory write"),
         Map.entry("com/example/hms/service/LabResultServiceImpl.java#requireNoLiveResult", "write guard"),
         Map.entry("com/example/hms/service/LabResultServiceImpl.java#requireSupersedable", "write guard"),

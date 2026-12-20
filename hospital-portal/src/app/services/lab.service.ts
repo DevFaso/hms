@@ -214,7 +214,7 @@ export interface LabResultComponent {
 
 /** r63: what a release documents (POST /lab-results/{id}/release body). */
 export interface LabResultReleaseRequest {
-  workflowVersion?: number;
+  workflowVersion: number;
   /** D2305: for a CRITICAL result, who was told, when (ISO local date-time) and the read-back. */
   criticalCommunicatedTo?: string;
   criticalCommunicatedAt?: string;
@@ -910,7 +910,7 @@ export class LabService {
     id: string,
     _selfRelease = false,
     ungradedConfirmed = false,
-    release: LabResultReleaseRequest = {},
+    release: LabResultReleaseRequest,
   ): Observable<LabResultResponse> {
     let params = new HttpParams();
     // The legacy positional argument is retained for callers, never transmitted.
