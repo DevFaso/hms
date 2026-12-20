@@ -291,8 +291,8 @@ public class StaffServiceImpl implements StaffService {
 
         requireHospitalScope(hospital.getId(), locale);
 
-        User user = resolveStaffUser(dto);
-
+        // Review of #1734 (privacy): the department and role are checked before the account too, so none of
+        // their refusals can tell a known account from an unknown one.
         Department department = null;
         if (dto.getDepartmentName() != null && !dto.getDepartmentName().isBlank()) {
             department = departmentRepository.findByHospitalIdAndNameIgnoreCase(hospital.getId(), dto.getDepartmentName())
@@ -306,6 +306,8 @@ public class StaffServiceImpl implements StaffService {
             role = roleRepository.findByCode(dto.getRoleName().toUpperCase())
                 .orElseThrow(() -> new ResourceNotFoundException("role.notfound.byname", dto.getRoleName()));
         }
+
+        User user = resolveStaffUser(dto);
 
         UserRoleHospitalAssignment assignment;
         if (role != null) {
@@ -345,19 +347,7 @@ public class StaffServiceImpl implements StaffService {
 
         requireHospitalScope(hospital.getId(), locale);
 
-        User user = resolveStaffUser(dto);
-        // r81: a staff record belongs to one account. An edit keeps it; another person is a
-        // new staff record, created where that person holds a role.
-        if (existingStaff.getUser() != null && !existingStaff.getUser().getId().equals(user.getId())) {
-            // Review of #1734 (privacy): only an account that already holds a staff role at the record's own
-            // hospital is told apart; any other gets the answer an unknown one gets.
-            UUID recordHospitalId = existingStaff.getHospital() != null ? existingStaff.getHospital().getId() : null;
-            if (recordHospitalId == null || activeStaffAssignmentAt(user.getId(), recordHospitalId).isEmpty()) {
-                throw accountUnavailable();
-            }
-            throw new com.example.hms.exception.FieldBusinessException("userEmail", "staff.user.unchangeable");
-        }
-
+        // Review of #1734 (privacy): the department and role are checked before the account too.
         Department department = null;
         if (dto.getDepartmentName() != null && !dto.getDepartmentName().isBlank()) {
             department = departmentRepository.findByHospitalIdAndNameIgnoreCase(hospital.getId(), dto.getDepartmentName())
@@ -370,6 +360,19 @@ public class StaffServiceImpl implements StaffService {
         if (dto.getRoleName() != null && !dto.getRoleName().isBlank()) {
             role = roleRepository.findByCode(dto.getRoleName().toUpperCase())
                 .orElseThrow(() -> new ResourceNotFoundException("role.notfound.byname", dto.getRoleName()));
+        }
+
+        User user = resolveStaffUser(dto);
+        // r81: a staff record belongs to one account. An edit keeps it; another person is a
+        // new staff record, created where that person holds a role.
+        if (existingStaff.getUser() != null && !existingStaff.getUser().getId().equals(user.getId())) {
+            // Review of #1734 (privacy): only an account that already holds a staff role at the record's own
+            // hospital is told apart; any other gets the answer an unknown one gets.
+            UUID recordHospitalId = existingStaff.getHospital() != null ? existingStaff.getHospital().getId() : null;
+            if (recordHospitalId == null || activeStaffAssignmentAt(user.getId(), recordHospitalId).isEmpty()) {
+                throw accountUnavailable();
+            }
+            throw new com.example.hms.exception.FieldBusinessException("userEmail", "staff.user.unchangeable");
         }
 
         UserRoleHospitalAssignment assignment;

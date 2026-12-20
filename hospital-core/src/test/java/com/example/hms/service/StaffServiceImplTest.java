@@ -768,7 +768,7 @@ class StaffServiceImplTest {
             .specialization(com.example.hms.enums.Specialization.CARDIOLOGY)
             .build();
 
-        when(userRepository.findByEmail("doctor@test.com")).thenReturn(Optional.of(user));
+        // Review of #1734: the department is checked before the account, which is never looked up here.
         when(hospitalRepository.findByName("Test Hospital")).thenReturn(Optional.of(hospital));
         when(departmentRepository.findByHospitalIdAndNameIgnoreCase(hospital.getId(), "Cardiology")).thenReturn(Optional.of(dept));
 

@@ -302,6 +302,43 @@ class StaffServiceR111Test {
     }
 
     @Test
+    void privacyAnUnknownRoleOrDepartmentIsRefusedBeforeAnyAccountIsLookedUp() {
+        // Review of #1734: at the caller's own hospital, an unknown role or department answers the same for
+        // another hospital's account and an unknown one, because the account is never looked up.
+        com.example.hms.model.Hospital mine = new com.example.hms.model.Hospital();
+        mine.setId(UUID.randomUUID());
+        mine.setName("Clinique A FICTIF");
+        when(hospitalRepository.findByName("Clinique A FICTIF")).thenReturn(Optional.of(mine));
+        when(roleRepository.findByCode("ROLE_INVENTE")).thenReturn(Optional.empty());
+        when(departmentRepository.findByHospitalIdAndNameIgnoreCase(mine.getId(), "Service FICTIF"))
+            .thenReturn(Optional.empty());
+        User elsewhere = new User();
+        elsewhere.setId(UUID.randomUUID());
+        when(userRepository.findById(elsewhere.getId())).thenReturn(Optional.of(elsewhere));
+
+        for (UUID accountId : java.util.List.of(elsewhere.getId(), UUID.randomUUID())) {
+            com.example.hms.payload.dto.StaffRequestDTO role = new com.example.hms.payload.dto.StaffRequestDTO();
+            role.setUserId(accountId);
+            role.setHospitalName("Clinique A FICTIF");
+            role.setJobTitle("NURSE");
+            role.setRoleName("ROLE_INVENTE");
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.createStaff(role, java.util.Locale.FRENCH))
+                .isInstanceOfSatisfying(com.example.hms.exception.ResourceNotFoundException.class,
+                    refused -> assertThat(refused.getMessageKey()).isEqualTo("role.notfound.byname"));
+
+            com.example.hms.payload.dto.StaffRequestDTO dept = new com.example.hms.payload.dto.StaffRequestDTO();
+            dept.setUserId(accountId);
+            dept.setHospitalName("Clinique A FICTIF");
+            dept.setJobTitle("NURSE");
+            dept.setDepartmentName("Service FICTIF");
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.createStaff(dept, java.util.Locale.FRENCH))
+                .isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class)
+                .extracting("messageKey").isNotEqualTo("staff.user.unavailable");
+        }
+        verify(userRepository, org.mockito.Mockito.never()).findById(any());
+    }
+
+    @Test
     void aUsernameShapedLikeAnIdStillNamesItsAccount() {
         // Review of #1734: a login is free text, and one that looks like an id is still a login, never taken for
         // another account's id.
