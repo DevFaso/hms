@@ -24,6 +24,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { ReceptionQueueItem, ReceptionService } from '../reception.service';
 import { ToastService } from '../../core/toast.service';
+import { DocumentContextService } from '../../core/document-context.service';
 import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
 import { DialogFocusDirective } from '../../shared/a11y/dialog-focus.directive';
 import { DESK_PAYMENT_METHODS, deskMethodNeedsReference } from '../desk-payment-methods';
@@ -105,6 +106,10 @@ export class PaymentPendingPanelComponent {
   @Output() paymentCollected = new EventEmitter<void>();
 
   private readonly receptionService = inject(ReceptionService);
+  /** Review of #1729: another patient's payment lets the previous patient's receipt go. */
+  private readonly documentContext = inject(DocumentContextService);
+  /** The patient whose documents this page last asked for: a close and reopen of it is no change. */
+  private documentSubjectId: string | null = null;
   private readonly http = inject(HttpClient);
   private readonly toast = inject(ToastService);
   /** r96: a platform administrator holding no role at the hospital reads what is owed; a payment is taken by a role held there. */
@@ -143,6 +148,10 @@ export class PaymentPendingPanelComponent {
 
   openPayDialog(item: ReceptionQueueItem): void {
     if (!this.capabilities.canWrite('moneyWrite')) return;
+    // Review of #1729: another patient's payment on the same panel: the previous patient's
+    // receipt still on its way is cancelled.
+    if (this.documentSubjectId !== item.patientId) this.documentContext.subjectChanged();
+    this.documentSubjectId = item.patientId;
     this.payKey = newPaymentRequestKey();
     this.payingItem.set(item);
     this.payAmount.set(null);

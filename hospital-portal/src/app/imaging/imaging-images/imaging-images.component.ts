@@ -17,6 +17,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { Subscription } from 'rxjs';
 
 import { ToastService } from '../../core/toast.service';
+import { DocumentContextService } from '../../core/document-context.service';
 import {
   IMAGING_IMAGE_EXTENSIONS,
   IMAGING_IMAGE_MAX_BYTES,
@@ -89,6 +90,8 @@ export class ImagingImagesComponent implements OnChanges, OnDestroy {
   @Input() compact = false;
 
   private readonly imagesService = inject(ImagingImagesService);
+  /** Review of #1729: the images of another order let the previous order's go. */
+  private readonly documentContext = inject(DocumentContextService);
   private readonly sanitizer = inject(DomSanitizer);
   private readonly translate = inject(TranslateService);
   private readonly toast = inject(ToastService);
@@ -141,6 +144,7 @@ export class ImagingImagesComponent implements OnChanges, OnDestroy {
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['orderId'] && this.orderId) {
+      if (!changes['orderId'].firstChange) this.leaveOrder();
       this.load();
     }
   }
@@ -150,6 +154,21 @@ export class ImagingImagesComponent implements OnChanges, OnDestroy {
     this.subs.unsubscribe();
     this.revokeAll();
     this.clearViewerUrl();
+  }
+
+  /**
+   * Review of #1729: the host shows another order in this same block (another
+   * report in the drawer). The previous order's images, thumbnails and open
+   * viewer go at once, and its pictures still on their way are cancelled:
+   * nothing of order A stays on screen under order B, even if B's list fails.
+   */
+  private leaveOrder(): void {
+    this.documentContext.subjectChanged();
+    this.closeViewer();
+    this.revokeAll();
+    this.thumbs.set({});
+    this.images.set([]);
+    this.withdrawnImages.set([]);
   }
 
   load(): void {

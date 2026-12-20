@@ -7,9 +7,12 @@ import {
   inject,
   input,
   signal,
+  untracked,
 } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
 import { Subscription } from 'rxjs';
+
+import { DocumentContextService } from '../../core/document-context.service';
 import {
   ImagingPacsService,
   ImagingStudyInstance,
@@ -41,6 +44,8 @@ export type ImagingViewerUiState = 'IDLE' | 'LOADING' | 'ERROR' | ImagingViewerS
 })
 export class ImagingStudyViewerComponent {
   private readonly pacs = inject(ImagingPacsService);
+  /** Review of #1729: another report's study lets the previous one's frames go. */
+  private readonly documentContext = inject(DocumentContextService);
 
   /** The report whose study is shown. */
   readonly reportId = input.required<string>();
@@ -88,8 +93,18 @@ export class ImagingStudyViewerComponent {
   private readySub: Subscription | null = null;
 
   constructor() {
+    let shownReportId: string | null = null;
     effect(() => {
       const reportId = this.reportId();
+      // Review of #1729: the same viewer, given another report (another patient's study): the
+      // previous study's frames go, and a frame still on its way is cancelled.
+      if (shownReportId !== null && shownReportId !== reportId) {
+        untracked(() => {
+          this.documentContext.subjectChanged();
+          this.close();
+        });
+      }
+      shownReportId = reportId;
       this.readySub?.unsubscribe();
       this.ready.set(false);
       this.readySub = this.pacs.viewerReady(reportId).subscribe({
