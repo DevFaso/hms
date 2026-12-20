@@ -164,4 +164,37 @@ class StaffDeactivationEffectsTest {
             .noneMatch(name -> name.toLowerCase().contains("patient"));
         assertThat(impact.getAppointments()).hasSize(1);
     }
+
+    @Test
+    @DisplayName("review of #1732: a disabled account or retired assignment hands the work over; an active one keeps it")
+    void accountOrAssignmentSwitchedOffHandsTheWorkOver() {
+        com.example.hms.model.User user = new com.example.hms.model.User();
+        user.setActive(true);
+        staff.setUser(user);
+        com.example.hms.model.UserRoleHospitalAssignment assignment = new com.example.hms.model.UserRoleHospitalAssignment();
+        assignment.setActive(true);
+        staff.setAssignment(assignment);
+
+        effects.applyToNoLongerActive(List.of(staff));
+
+        assertThat(open.getStatus()).as("still active for new work: nothing changes").isEqualTo(SlotStatus.OPEN);
+        assertThat(template.isActive()).isTrue();
+        assertThat(visit.isNeedsReassignment()).isFalse();
+        verify(slotRepository, never()).saveAll(any());
+
+        user.setActive(false);
+        effects.applyToNoLongerActive(List.of(staff));
+
+        assertThat(open.getStatus()).isEqualTo(SlotStatus.BLOCKED);
+        assertThat(held.getStatus()).isEqualTo(SlotStatus.BLOCKED);
+        assertThat(template.isActive()).isFalse();
+        assertThat(visit.isNeedsReassignment()).isTrue();
+        assertThat(visit.getStatus()).as("handed over, never cancelled").isEqualTo(AppointmentStatus.SCHEDULED);
+        LocalDateTime flaggedAt = visit.getReassignmentFlaggedAt();
+
+        user.setActive(true);
+        assignment.setActive(false);
+        effects.applyToNoLongerActive(List.of(staff));
+        assertThat(visit.getReassignmentFlaggedAt()).as("repeating it changes nothing").isEqualTo(flaggedAt);
+    }
 }

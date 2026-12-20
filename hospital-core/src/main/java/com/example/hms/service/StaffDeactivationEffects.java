@@ -53,6 +53,22 @@ public class StaffDeactivationEffects {
             freeSlots(staff), null);
     }
 
+    /**
+     * QA r111 P3-01 (review): the effects for each of these staff rows that is no longer active for new work,
+     * whichever path switched it off: the staff record itself, the user account (disabled or deleted) or the
+     * hospital assignment (retired). Rows still active are left alone. Repeating it changes nothing.
+     */
+    @Transactional
+    public void applyToNoLongerActive(java.util.Collection<Staff> staff) {
+        if (staff == null) {
+            return;
+        }
+        staff.stream()
+            .filter(Objects::nonNull)
+            .filter(row -> !com.example.hms.service.support.ActivePractitionerGuard.isActive(row))
+            .forEach(this::apply);
+    }
+
     @Transactional
     public StaffDeactivationImpactDTO apply(Staff staff) {
         List<Appointment> appointments = futureAppointments(staff);
