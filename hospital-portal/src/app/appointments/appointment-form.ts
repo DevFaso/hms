@@ -259,9 +259,15 @@ export class AppointmentFormComponent implements OnInit {
     this.slotCheck$
       .pipe(
         debounceTime(220),
-        switchMap(() => this.readTimeRefusal()),
+        switchMap(() => {
+          // Review of #1735: an answer counts only for the clinician, day and time it was asked about.
+          const asked = this.slotKey();
+          return this.readTimeRefusal().pipe(map((refusal) => ({ asked, refusal })));
+        }),
       )
-      .subscribe((refusal) => this.timeRefusal.set(refusal));
+      .subscribe(({ asked, refusal }) => {
+        if (asked === this.slotKey()) this.timeRefusal.set(refusal);
+      });
   }
 
   /** QA D1474: a time that cannot be booked at all asks for no overbook reason. */
@@ -271,7 +277,14 @@ export class AppointmentFormComponent implements OnInit {
 
   /** The clinician, the date or the time changed: is it still a published free slot? */
   checkSlot(): void {
+    // Review of #1735: a refusal is of the time it was given for; a new choice is not held to it while it is checked.
+    this.timeRefusal.set(null);
     this.slotCheck$.next();
+  }
+
+  private slotKey(): string {
+    const { staffId, appointmentDate, startTime } = this.form;
+    return `${staffId ?? ''}|${appointmentDate ?? ''}|${startTime?.slice(0, 5) ?? ''}`;
   }
 
   /** Only the desk's warning: the server still decides at the booking, so a failed read says nothing. */

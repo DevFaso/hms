@@ -110,18 +110,27 @@ public class PatientNotificationRenderer {
      * @return the message, or null when the row was skipped (and recorded so) or is no longer open
      */
     public Prepared prepare(UUID deliveryId) {
+        return prepare(deliveryId, null);
+    }
+
+    /**
+     * @param attemptBeforeClaim the row's {@code lastAttemptAt} as it stood before the sweep's claim
+     *        restamped it: a skip, which sends nothing, puts it back (review of #1735)
+     * @return the message, or null when the row was skipped (and recorded so) or is no longer open
+     */
+    public Prepared prepare(UUID deliveryId, java.time.LocalDateTime attemptBeforeClaim) {
         PatientNotificationDelivery row = repository.findById(deliveryId).orElse(null);
         if (row == null || !row.getStatus().isOpen()) {
             return null;
         }
         if (!row.getEventType().isQueued()) {
             // A direct event's only row is the trace of an opt-out; there is nothing to render.
-            return skip(row, PatientNotificationErrorCode.OPTED_OUT);
+            return skip(row, PatientNotificationErrorCode.OPTED_OUT, null, attemptBeforeClaim);
         }
         Patient patient = patientRepository.findByIdUnscoped(row.getPatientId()).orElse(null);
         RecipientRefusal refusal = recipientRefusal(row, patient);
         if (refusal != null) {
-            return skip(row, refusal.code(), refusal.decision());
+            return skip(row, refusal.code(), refusal.decision(), attemptBeforeClaim);
         }
         String recipient = recipientOf(row, patient);
         Locale locale = localeResolver.resolve(patient, Locale.forLanguageTag(fallbackLocale));
@@ -131,13 +140,13 @@ public class PatientNotificationRenderer {
         Object[] args;
         if (row.getEventType().isResult()) {
             if (!resultStillReleased(row.getEventType(), row.getSubjectId())) {
-                return skip(row, PatientNotificationErrorCode.SUBJECT_WITHDRAWN);
+                return skip(row, PatientNotificationErrorCode.SUBJECT_WITHDRAWN, null, attemptBeforeClaim);
             }
             args = new Object[] {hospitalName};
         } else {
             LocalDateTime startsAt = liveAppointmentStart(row.getSubjectId());
             if (startsAt == null) {
-                return skip(row, PatientNotificationErrorCode.SUBJECT_WITHDRAWN);
+                return skip(row, PatientNotificationErrorCode.SUBJECT_WITHDRAWN, null, attemptBeforeClaim);
             }
             args = new Object[] {
                 DisplayDates.date(startsAt.toLocalDate(), locale),
@@ -247,20 +256,15 @@ public class PatientNotificationRenderer {
         return appointment.getAppointmentDate().atTime(appointment.getStartTime());
     }
 
-    private Prepared skip(PatientNotificationDelivery row, PatientNotificationErrorCode code) {
-        return skip(row, code, null);
-    }
-
     private Prepared skip(PatientNotificationDelivery row, PatientNotificationErrorCode code,
-                          PatientChannelConsent.Decision decision) {
+                          PatientChannelConsent.Decision decision, java.time.LocalDateTime attemptBeforeClaim) {
         row.setStatus(NotificationDeliveryStatus.SKIPPED);
         row.setErrorCode(code.name());
         // QA r111 P3-10: the sweep's claim counted an attempt, but nothing was sent: a message held back here
-        // (unverified contact, opt-out, voided order) shows no attempt it never made.
+        // (unverified contact, opt-out, voided order) shows no attempt it never made, nor (review of #1735) the
+        // claim's time as the time of the last one: the last real attempt's time is put back.
         row.setAttempts(Math.max(0, row.getAttempts() - 1));
-        if (row.getAttempts() == 0) {
-            row.setLastAttemptAt(null);
-        }
+        row.setLastAttemptAt(row.getAttempts() == 0 ? null : attemptBeforeClaim);
         if (code == PatientNotificationErrorCode.OPTED_OUT && decision != null) {
             var refusal = patientRepository.findNotificationAccountScoped(row.getPatientId(), row.getHospitalId())
                 .map(decision::scopeTo);

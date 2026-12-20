@@ -420,6 +420,30 @@ class PatientNotificationLedgerIT extends BaseIT {
     }
 
     @Test
+    @DisplayName("review of #1735: a retry skipped by the sweep keeps its real attempt and that attempt's time")
+    void aSkippedRetryKeepsItsRealAttemptTime() {
+        patient.setVerifiedSmsRecipient(patient.getPhoneNumberPrimary());
+        patient.setVerifiedEmailRecipient(patient.getEmail());
+        patientRepository.saveAndFlush(patient);
+        java.time.LocalDateTime realAttemptAt = dueAt.minusHours(2).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        PatientNotificationDelivery retry = row(UUID.randomUUID(), hospital.getId());
+        retry.setStatus(NotificationDeliveryStatus.RETRYING);
+        retry.setAttempts(1);
+        retry.setLastAttemptAt(realAttemptAt);
+        PatientNotificationDelivery saved = repository.saveAndFlush(retry);
+        PatientNotificationDispatchService sweepAtDueTime = new PatientNotificationDispatchService(repository,
+            renderer, smsService, emailService, properties,
+            Clock.offset(clock, java.time.Duration.ofHours(1).plusSeconds(1)), transactionManager);
+
+        sweepAtDueTime.dispatchPending();
+
+        PatientNotificationDelivery reloaded = repository.findById(saved.getId()).orElseThrow();
+        assertThat(reloaded.getStatus()).isEqualTo(NotificationDeliveryStatus.SKIPPED);
+        assertThat(reloaded.getAttempts()).isEqualTo(1);
+        assertThat(reloaded.getLastAttemptAt()).isEqualTo(realAttemptAt);
+    }
+
+    @Test
     @DisplayName("skipped reason counts include all pages of only the selected hospital")
     void skippedReasonCountsStayWithinHospital() {
         PatientNotificationDelivery own = row(UUID.randomUUID(), hospital.getId());

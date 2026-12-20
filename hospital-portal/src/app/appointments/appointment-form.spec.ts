@@ -581,6 +581,38 @@ describe('AppointmentFormComponent — prefill from the prenatal calendar', () =
       expect(component.needsOverbookReason()).toBeFalse();
     }));
 
+    it('review of #1735: a free time picked right after a refused one is not held to that refusal', fakeAsync(() => {
+      const component = create({});
+      askAt(component, 'Ce créneau est déjà réservé', ['09:20']);
+      expect(component.timeRefusal()).toContain('réservé');
+
+      component.pickFreeSlot('09:20');
+
+      // Before the debounced check answers, the new time is not refused.
+      expect(component.timeRefusal()).toBeNull();
+      tick(300);
+      TestBed.inject(HttpTestingController).match(() => true);
+    }));
+
+    it('review of #1735: a late answer for a time no longer chosen is not applied', fakeAsync(() => {
+      const component = create({});
+      const service = TestBed.inject(AppointmentService) as jasmine.SpyObj<AppointmentService>;
+      const late = new Subject<{ refusal?: string }>();
+      service.bookingTimeCheck.and.returnValue(late);
+      component.form.staffId = 's-1';
+      component.form.appointmentDate = inDays(5);
+      component.form.startTime = '09:00';
+      component.checkSlot();
+      tick(300);
+
+      // The desk changes the time without the form hearing of it yet (typing), then the old answer lands.
+      component.form.startTime = '09:30';
+      late.next({ refusal: 'Ce créneau est déjà réservé' });
+
+      expect(component.timeRefusal()).toBeNull();
+      TestBed.inject(HttpTestingController).match(() => true);
+    }));
+
     it('a free off-slot time still asks its reason', fakeAsync(() => {
       const component = create({});
       askAt(component, undefined, ['09:20']);

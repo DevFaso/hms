@@ -36,6 +36,13 @@ public interface PatientNotificationDeliveryRepository extends JpaRepository<Pat
                                    Pageable pageable);
 
     /**
+     * Review of #1735: the row's last attempt time as it stands before a claim restamps it. A claimed row that
+     * the renderer then skips (nothing sent) puts it back, so the history never shows a send at the claim's time.
+     */
+    @Query("select d.lastAttemptAt from PatientNotificationDelivery d where d.id = :id")
+    Optional<LocalDateTime> findLastAttemptAt(@Param("id") UUID id);
+
+    /**
      * The atomic claim: of two sweeps on two instances exactly one gets 1. Counting the attempt and
      * pushing {@code nextAttemptAt} to the lease happen together, so a crash between the claim and
      * the outcome retries the row once the lease runs out instead of stranding it.

@@ -215,17 +215,19 @@ class PatientNotificationRendererTest {
         assertThat(first.getAttempts()).isZero();
         assertThat(first.getLastAttemptAt()).isNull();
 
-        // A row already tried once for real keeps that attempt and its time.
+        // A row already tried once for real keeps that attempt and (review of #1735) its own time, not the
+        // time of the claim that found nothing to send.
+        java.time.LocalDateTime realAttemptAt = java.time.LocalDateTime.now().minusHours(3);
         java.time.LocalDateTime claimedAt = java.time.LocalDateTime.now();
         PatientNotificationDelivery retried = row(PatientNotificationEvent.LAB_RESULT_AVAILABLE, order.getId(),
             NotificationChannel.EMAIL);
         retried.setAttempts(2);
         retried.setLastAttemptAt(claimedAt);
 
-        renderer.prepare(retried.getId());
+        renderer.prepare(retried.getId(), realAttemptAt);
 
         assertThat(retried.getAttempts()).isEqualTo(1);
-        assertThat(retried.getLastAttemptAt()).isEqualTo(claimedAt);
+        assertThat(retried.getLastAttemptAt()).isEqualTo(realAttemptAt);
     }
 
     @Test
