@@ -15,6 +15,8 @@ import { ActingCapabilitiesService } from '../../core/acting-capabilities.servic
 import { clearTypeThenLeaveEmpty } from '../../testing/day-picker-clear';
 import { crossMidnight } from '../../testing/local-day-clock';
 import { LocalDayService } from '../../shared/local-day.service';
+import { AppointmentService, AppointmentToReassign } from '../../services/appointment.service';
+import { PageSlice } from '../../shared/all-pages';
 
 describe('ReceptionCockpitComponent', () => {
   let component: ReceptionCockpitComponent;
@@ -507,5 +509,60 @@ describe('ReceptionCockpitComponent', () => {
     expect(component.checkinQueueItem()).toBeTruthy();
     component.onCheckedIn();
     expect(component.checkinQueueItem()).toBeNull();
+  });
+
+  describe('QA r112 R112-04: visits to reassign are announced on the desk', () => {
+    function withCount(total: number): void {
+      spyOn(TestBed.inject(AppointmentService), 'toReassign').and.returnValue(
+        of({ content: [], totalElements: total } as unknown as PageSlice<AppointmentToReassign>),
+      );
+      component.reloadAfterChange();
+      fixture.detectChanges();
+    }
+
+    it('shows the count on the tab and a banner that opens the list', () => {
+      withCount(3);
+      const root = fixture.nativeElement as HTMLElement;
+      expect(root.querySelector('[data-testid="reassign-count"]')?.textContent?.trim()).toBe('3');
+      expect(root.querySelector('[data-testid="reassign-banner"]')).not.toBeNull();
+      (root.querySelector('[data-testid="reassign-banner-open"]') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      expect(component.activeTab()).toBe('reassign');
+      expect(root.querySelector('[data-testid="reassign-banner-open"]'))
+        .withContext('already on the list')
+        .toBeNull();
+    });
+
+    it('shows neither badge nor banner when nothing waits', () => {
+      withCount(0);
+      const root = fixture.nativeElement as HTMLElement;
+      expect(root.querySelector('[data-testid="reassign-count"]')).toBeNull();
+      expect(root.querySelector('[data-testid="reassign-banner"]')).toBeNull();
+    });
+
+    it('follows the panel once the list is read again', () => {
+      withCount(3);
+      component.onReassignTotal(1);
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+      expect(root.querySelector('[data-testid="reassign-count"]')?.textContent?.trim()).toBe('1');
+    });
+
+    it('fits a 390 px screen: the banner wraps, nothing overflows, the button stays tappable', () => {
+      const host = fixture.nativeElement as HTMLElement;
+      host.style.display = 'block';
+      host.style.width = '390px';
+      document.body.appendChild(host);
+      withCount(12);
+      const banner = host.querySelector('[data-testid="reassign-banner"]') as HTMLElement;
+      const button = host.querySelector('[data-testid="reassign-banner-open"]') as HTMLElement;
+      expect(banner.getBoundingClientRect().width).toBeLessThanOrEqual(390);
+      expect(banner.scrollWidth).toBeLessThanOrEqual(banner.clientWidth);
+      expect(button.getBoundingClientRect().right).toBeLessThanOrEqual(
+        banner.getBoundingClientRect().right + 0.5,
+      );
+      expect(button.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+      host.remove();
+    });
   });
 });

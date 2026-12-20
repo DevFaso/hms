@@ -10075,7 +10075,10 @@
       "STATUS": "Estado",
       "OPEN": "Reasignar o cancelar",
       "BANNER": "El profesional de esta cita fue desactivado. Reprográmela con otro profesional o cancélela.",
-      "PAGINATION": "Páginas de la lista por reasignar"
+      "PAGINATION": "Páginas de la lista por reasignar",
+      "BANNER_COUNT": "{{count}} cita(s) por reasignar: su profesional fue desactivado.",
+      "BANNER_OPEN": "Ver la lista",
+      "COUNT_LABEL": "{{count}} cita(s) por reasignar"
     },
     "MORE_INVOICES_ONE": "+ {{count}} factura más",
     "MORE_INVOICES": "+ {{count}} facturas más",

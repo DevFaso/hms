@@ -10075,7 +10075,10 @@
       "STATUS": "Statut",
       "OPEN": "Réaffecter ou annuler",
       "BANNER": "Le praticien de ce rendez-vous a été désactivé. Reprogrammez-le avec un autre praticien, ou annulez-le.",
-      "PAGINATION": "Pages de la liste à réaffecter"
+      "PAGINATION": "Pages de la liste à réaffecter",
+      "BANNER_COUNT": "{{count}} rendez-vous à réaffecter : leur praticien a été désactivé.",
+      "BANNER_OPEN": "Voir la liste",
+      "COUNT_LABEL": "{{count}} rendez-vous à réaffecter"
     },
     "MORE_INVOICES_ONE": "+ {{count}} autre facture",
     "MORE_INVOICES": "+ {{count}} autres factures",

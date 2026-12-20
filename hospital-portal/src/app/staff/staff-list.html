@@ -719,9 +719,8 @@
                   <ul class="impact-list" data-test="impact-shift-list">
                     @for (sh of impact.shifts; track sh.id) {
                       <li>
-                        {{ sh.date | serverTime | dateTime: 'date' }} · {{ sh.startTime | clockTime }}–{{
-                          sh.endTime | clockTime
-                        }}
+                        {{ sh.date | serverTime | dateTime: 'date' }} ·
+                        {{ sh.startTime | clockTime }}–{{ sh.endTime | clockTime }}
                         @if (sh.departmentName) {
                           · {{ sh.departmentName }}
                         }
