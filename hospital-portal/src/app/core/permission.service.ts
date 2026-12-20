@@ -51,7 +51,7 @@ export class PermissionService {
   // 'Register Patients' is held by exactly the roles POST /patients and
   // POST /users/admin-register admit (receptionist, nurse, midwife, hospital
   // admin, super-admin). A doctor offered the form got a 403 (QA D55).
-  private readonly ROLE_PERMISSIONS: Record<string, string[]> = {
+  private static readonly ROLE_PERMISSIONS: Record<string, string[]> = {
     ROLE_SUPER_ADMIN: ['*'],
     ROLE_HOSPITAL_ADMIN: [
       'View Dashboard',
@@ -528,6 +528,10 @@ export class PermissionService {
   }
 
   /** Drop backend-loaded permissions (call on logout / user switch). */
+  static builtInAccess(code: string): readonly string[] {
+    return [...(this.ROLE_PERMISSIONS[code] ?? [])];
+  }
+
   clear(): void {
     this.loadGeneration++;
     this.backendPermissions.set(null);
@@ -539,7 +543,7 @@ export class PermissionService {
     }
     const roles = this.auth.getRoles();
     for (const role of roles) {
-      const perms = this.ROLE_PERMISSIONS[role];
+      const perms = PermissionService.ROLE_PERMISSIONS[role];
       if (perms?.includes('*') || perms?.includes(permission)) {
         return true;
       }
@@ -562,7 +566,7 @@ export class PermissionService {
       return this.hasPermission(permission);
     }
     const grants = (role: string) => {
-      const perms = this.ROLE_PERMISSIONS[role];
+      const perms = PermissionService.ROLE_PERMISSIONS[role];
       return !!perms && (perms.includes('*') || perms.includes(permission));
     };
     if (roles.some(grants)) {

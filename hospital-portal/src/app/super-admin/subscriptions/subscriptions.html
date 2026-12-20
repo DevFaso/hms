@@ -196,9 +196,10 @@
         <label>
           <span>{{ 'SUBSCRIPTIONS.FORM.INCLUDED_SEATS' | translate }}</span>
           <input
+            class="keneya-form-control"
             id="plan-seats"
             type="number"
-            min="0"
+            min="1"
             data-server-field="includedSeats"
             [ngModel]="form().includedSeats"
             (ngModelChange)="updateForm('includedSeats', +$event)"

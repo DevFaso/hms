@@ -21,6 +21,8 @@ export const ANY_AUTHENTICATED = 'ANY_AUTHENTICATED';
 export const SHELL_STARTUP_ENDPOINTS: Readonly<
   Record<string, typeof ANY_AUTHENTICATED | readonly string[]>
 > = {
+  'GET /me/hospital-modules': ANY_AUTHENTICATED,
+  'GET /me/hospital-plan': ['ROLE_HOSPITAL_ADMIN', 'ROLE_SUPER_ADMIN'],
   'GET /me/dashboard-config': ANY_AUTHENTICATED,
   'GET /notifications': ANY_AUTHENTICATED,
   'GET /chat/unread-count': ANY_AUTHENTICATED,

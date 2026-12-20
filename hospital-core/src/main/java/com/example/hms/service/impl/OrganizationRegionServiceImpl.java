@@ -79,6 +79,9 @@ public class OrganizationRegionServiceImpl implements OrganizationRegionService 
         if (request.getReason() == null || request.getReason().isBlank()) {
             throw new FieldBusinessException("reason", "organizationRegion.reason.required");
         }
+        if (!request.isRegionConfirmed()) {
+            throw new FieldBusinessException("regionConfirmed", "organizationRegion.confirmation.required");
+        }
         Organization org = loadOrThrow(organizationId);
         OrganizationRegion previous = org.getRegion();
         OrganizationRegion next = request.getRegion();
@@ -167,6 +170,8 @@ public class OrganizationRegionServiceImpl implements OrganizationRegionService 
                 .userName(context.getPrincipalUsername())
                 .eventType(AuditEventType.ORGANIZATION_REGION_UPDATED)
                 .eventDescription(description)
+                .details(java.util.Map.of("oldRegion", String.valueOf(previous), "newRegion", String.valueOf(next),
+                    "reason", reason.strip()))
                 .resourceId(org.getId().toString())
                 .resourceName(org.getName())
                 .entityType(ENTITY_TYPE_ORGANIZATION)

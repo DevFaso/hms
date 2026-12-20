@@ -4650,4 +4650,10 @@
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 
+    <changeSet id="V703-hospital-module-usage" author="hms-team" dbms="postgresql">
+        <sqlFile path="V703__hospital_module_usage.sql" relativeToChangelogFile="true" splitStatements="false"/>
+    </changeSet>
+    <changeSet id="V704-active-staff-seats" author="hms-team" dbms="postgresql">
+        <sqlFile path="V704__active_staff_seats.sql" relativeToChangelogFile="true" splitStatements="false"/>
+    </changeSet>
 </databaseChangeLog>

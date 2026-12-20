@@ -30,4 +30,6 @@ public class OrganizationRegionUpdateRequestDTO {
     @NotBlank(message = "{organizationRegion.reason.required}")
     @Size(max = 1000, message = "{organizationRegion.reason.size}")
     private String reason;
+
+    private boolean regionConfirmed;
 }

@@ -308,6 +308,10 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<Object> handleDataIntegrityViolation(DataIntegrityViolationException ex, WebRequest request) {
         String detail = ex.getMostSpecificCause().getMessage();
+        if (detail != null && detail.contains("subscription.seats.full")) {
+            return buildErrorResponse(HttpStatus.CONFLICT,
+                localized("subscription.seats.full", "The subscription has no available staff seats."), request);
+        }
         log.error("Data integrity violation at path {}: {}",
             logPath(request), detail, ex);
         String taken = takenAccountIdentifier(detail);
