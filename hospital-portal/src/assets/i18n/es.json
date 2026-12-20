@@ -14041,6 +14041,7 @@
         "SEND_FAILED": "fallo del envío"
       },
       "ATTEMPTS": "{{count}} intentos",
+      "ATTEMPTS_ONE": "{{count}} intento",
       "CODE_SHOWN": "código entregado en persona"
     },
     "DEACTIVATE_CONFIRM": "¿Desactivar esta asignación? El usuario pierde este rol en este centro.",

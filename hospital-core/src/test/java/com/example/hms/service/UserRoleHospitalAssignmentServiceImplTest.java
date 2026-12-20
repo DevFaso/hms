@@ -2877,6 +2877,7 @@ class UserRoleHospitalAssignmentServiceImplTest {
             UserRoleHospitalAssignment row = inv.getArgument(0);
             UserRoleHospitalAssignmentResponseDTO dto = new UserRoleHospitalAssignmentResponseDTO();
             dto.setId(row.getId());
+            dto.setUserName("John Doe");
             return dto;
         });
         var failed = com.example.hms.payload.dto.ActivationDeliveryStateDTO.builder()
@@ -2888,8 +2889,37 @@ class UserRoleHospitalAssignmentServiceImplTest {
         var page = service.getAllAssignments(org.springframework.data.domain.PageRequest.of(0, 10), null);
 
         assertThat(page.getContent()).filteredOn(dto -> assignment.getId().equals(dto.getId())).singleElement()
-            .satisfies(dto -> assertThat(dto.getLastActivationDelivery()).containsExactly(failed));
+            .satisfies(dto -> assertThat(dto.getLastActivationDelivery()).singleElement()
+                .satisfies(d -> assertThat(d.getTarget()).isEqualTo("+226*****56")));
         assertThat(page.getContent()).filteredOn(dto -> done.getId().equals(dto.getId())).singleElement()
             .satisfies(dto -> assertThat(dto.getLastActivationDelivery()).isNull());
+    }
+
+    @Test
+    void r112K3_aHolderTheCallerMayNotNameShowsNoContactEvenMasked() {
+        var ledger = ledger();
+        when(roleValidator.requireActiveHospitalId()).thenReturn(null);
+        assignment.setActive(false);
+        when(assignmentRepository.findAll(any(org.springframework.data.domain.Pageable.class)))
+            .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(assignment)));
+        // The holder's name and e-mail were taken away (showHolderOnlyIfKnown): the row names no one.
+        when(mapper.toResponseDTO(any(UserRoleHospitalAssignment.class))).thenAnswer(inv -> {
+            UserRoleHospitalAssignmentResponseDTO dto = new UserRoleHospitalAssignmentResponseDTO();
+            dto.setId(assignment.getId());
+            return dto;
+        });
+        when(ledger.latestFor(java.util.Set.of(assignment.getId()))).thenReturn(java.util.Map.of(assignment.getId(),
+            List.of(com.example.hms.payload.dto.ActivationDeliveryStateDTO.builder().channel("SMS")
+                .outcome("FAILED").reasonCode("PROVIDER_UNREACHABLE").target("+226*****56").attemptCount(1)
+                .needsAttention(true).build())));
+
+        var page = service.getAllAssignments(org.springframework.data.domain.PageRequest.of(0, 10), null);
+
+        assertThat(page.getContent()).singleElement()
+            .satisfies(dto -> assertThat(dto.getLastActivationDelivery()).singleElement()
+                .satisfies(d -> {
+                    assertThat(d.getOutcome()).isEqualTo("FAILED");
+                    assertThat(d.getTarget()).isNull();
+                }));
     }
 }

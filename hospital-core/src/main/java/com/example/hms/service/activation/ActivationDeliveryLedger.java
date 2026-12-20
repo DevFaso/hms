@@ -156,10 +156,6 @@ public class ActivationDeliveryLedger {
         return ActivationDeliveryState.OUTCOME_SKIPPED.equals(outcome) && !REASON_NO_CONTACT.equals(reasonCode);
     }
 
-    /** The outcomes {@link #needsAttention} may hold for. */
-    public static final List<String> ATTENTION_OUTCOMES = List.of(ActivationDeliveryState.OUTCOME_FAILED,
-        ActivationDeliveryState.OUTCOME_UNKNOWN, ActivationDeliveryState.OUTCOME_SKIPPED);
-
     /** Maps one delivery report to the stored outcome and its fixed reason code. */
     public static Outcome map(String reportedOutcome, String failureKey) {
         return switch (reportedOutcome) {

@@ -14041,6 +14041,7 @@
         "SEND_FAILED": "échec de l’envoi"
       },
       "ATTEMPTS": "{{count}} tentatives",
+      "ATTEMPTS_ONE": "{{count}} tentative",
       "CODE_SHOWN": "code remis en main propre"
     },
     "DEACTIVATE_CONFIRM": "Désactiver cette affectation ? L’utilisateur perd ce rôle dans cet établissement.",

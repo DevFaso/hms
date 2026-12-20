@@ -100,7 +100,8 @@ describe('AdminAssignmentsComponent — failed activation messages (R112-K3-02)'
     const fixture = TestBed.createComponent(AdminAssignmentsComponent);
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
-    const lines = () => Array.from(root.querySelectorAll<HTMLElement>('[data-testid="assignment-delivery"]'));
+    const lines = () =>
+      Array.from(root.querySelectorAll<HTMLElement>('[data-testid="assignment-delivery"]'));
     return { fixture, component: fixture.componentInstance, root, lines };
   }
 
@@ -125,27 +126,44 @@ describe('AdminAssignmentsComponent — failed activation messages (R112-K3-02)'
     const { lines } = render(
       pending({
         lastActivationDelivery: [
-          { channel: 'SMS', outcome: 'FAILED', reasonCode: 'SOMETHING_NEW', attemptCount: 1, needsAttention: true },
+          {
+            channel: 'SMS',
+            outcome: 'FAILED',
+            reasonCode: 'SOMETHING_NEW',
+            attemptCount: 1,
+            needsAttention: true,
+          },
         ],
       }),
     );
-    expect(lines()[0].textContent!.replace(/\s+/g, ' ')).toContain('SMS non remis — échec de l’envoi');
+    expect(lines()[0].textContent!.replace(/\s+/g, ' ')).toContain(
+      'SMS non remis — échec de l’envoi',
+    );
   });
 
   it('a sent message is shown without a warning, and an activated account shows nothing', () => {
-    const sent: ActivationDeliveryState = { channel: 'SMS', outcome: 'SENT', attemptCount: 1, needsAttention: false };
+    const sent: ActivationDeliveryState = {
+      channel: 'SMS',
+      outcome: 'SENT',
+      attemptCount: 1,
+      needsAttention: false,
+    };
     let view = render(pending({ lastActivationDelivery: [sent] }));
     expect(view.lines().length).toBe(1);
     expect(view.lines()[0].classList).not.toContain('delivery-problem');
     TestBed.resetTestingModule();
 
-    view = render(pending({ active: true, confirmationVerified: true, lastActivationDelivery: [smsRefused] }));
+    view = render(
+      pending({ active: true, confirmationVerified: true, lastActivationDelivery: [smsRefused] }),
+    );
     expect(view.lines().length).toBe(0);
   });
 
   it('« Messages d’activation non remis » asks the server for those invitations only', () => {
     const { root } = render(pending());
-    const box = root.querySelector<HTMLInputElement>('[data-testid="assignments-delivery-filter"] input')!;
+    const box = root.querySelector<HTMLInputElement>(
+      '[data-testid="assignments-delivery-filter"] input',
+    )!;
     box.click();
 
     expect(service.list.calls.mostRecent().args[2]).toEqual(

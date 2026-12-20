@@ -14041,6 +14041,7 @@
         "SEND_FAILED": "sending failed"
       },
       "ATTEMPTS": "{{count}} attempts",
+      "ATTEMPTS_ONE": "{{count}} attempt",
       "CODE_SHOWN": "code handed over in person"
     },
     "DEACTIVATE_CONFIRM": "Deactivate this assignment? The user loses this role at this hospital.",

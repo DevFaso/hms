@@ -48,6 +48,7 @@ export const ASSIGNMENT_FULL_ADMIN_ROLES: readonly string[] = [
 type HospitalOption = Pick<HospitalResponse, 'id' | 'name'> & { lifecycleState?: string | null };
 import { deliveryWarningKeys, hasActivationSent } from '../shared/delivery-warnings';
 import { RoleLabelPipe } from '../shared/pipes/role-label.pipe';
+import { PluralKeyPipe } from '../shared/pipes/plural-key.pipe';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { refusalReason } from '../shared/refusal-reason';
@@ -95,6 +96,7 @@ type ModalKind = 'create' | 'multi' | 'edit' | 'detail' | 'regen' | 'import' | '
     FormsModule,
     TranslateModule,
     RoleLabelPipe,
+    PluralKeyPipe,
   ],
   templateUrl: './admin-assignments.html',
   styleUrl: './admin-assignments.scss',

@@ -168,15 +168,19 @@
                         — {{ reasonKey | translate }}
                       }
                       @if (d.target) {
-                        <span class="cell-sub">({{ d.target }})</span>
+                        {{ ' ' }}<span class="cell-sub">({{ d.target }})</span>
                       }
                       @if (d.attemptCount > 1) {
-                        <span class="cell-sub">{{
-                          'ASSIGN_ADMIN.DELIVERY.ATTEMPTS' | translate: { count: d.attemptCount }
+                        {{ ' '
+                        }}<span class="cell-sub">{{
+                          d.attemptCount
+                            | pluralKey: 'ASSIGN_ADMIN.DELIVERY.ATTEMPTS'
+                            | translate: { count: d.attemptCount }
                         }}</span>
                       }
                       @if (d.resolution === 'CODE_SHOWN') {
-                        <span class="cell-sub">{{
+                        {{ ' '
+                        }}<span class="cell-sub">{{
                           'ASSIGN_ADMIN.DELIVERY.CODE_SHOWN' | translate
                         }}</span>
                       }

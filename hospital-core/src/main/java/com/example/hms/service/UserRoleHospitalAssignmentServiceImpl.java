@@ -817,8 +817,8 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
             dto.setAvailableActions(availableActions(assignment, actionCaller(), scope, reach, holderRows));
             // R112-K3-02: the row the page puts back into its list keeps the last delivery outcome.
             if (activationDeliveryLedger != null && assignment.getId() != null && !invitationComplete(assignment)) {
-                dto.setLastActivationDelivery(
-                    activationDeliveryLedger.latestFor(Set.of(assignment.getId())).get(assignment.getId()));
+                dto.setLastActivationDelivery(deliveriesShownWith(dto,
+                    activationDeliveryLedger.latestFor(Set.of(assignment.getId())).get(assignment.getId())));
             }
         }
         return dto;
@@ -1021,11 +1021,24 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         if (!deliveries.isEmpty()) {
             page.getContent().forEach(dto -> {
                 if (dto != null && dto.getId() != null) {
-                    dto.setLastActivationDelivery(deliveries.get(dto.getId()));
+                    dto.setLastActivationDelivery(deliveriesShownWith(dto, deliveries.get(dto.getId())));
                 }
             });
         }
         return page;
+    }
+
+    /**
+     * R112-K3-02: a row whose holder the caller may not name ({@link #showHolderOnlyIfKnown} took the name
+     * and e-mail away) shows the outcome without even the masked contact.
+     */
+    private static List<com.example.hms.payload.dto.ActivationDeliveryStateDTO> deliveriesShownWith(
+            UserRoleHospitalAssignmentResponseDTO dto, List<com.example.hms.payload.dto.ActivationDeliveryStateDTO> rows) {
+        if (rows == null || dto.getUserName() != null || dto.getUserEmail() != null) {
+            return rows;
+        }
+        rows.forEach(row -> row.setTarget(null));
+        return rows;
     }
 
     /** {@link #showHolderOnlyIfKnown} for a page of rows, every holder's rows read at once. */
