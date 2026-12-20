@@ -600,8 +600,8 @@ public class MedicationHistoryServiceImpl implements MedicationHistoryService {
             return null;
         }
         
-        // The one reading of a course's length (TreatmentDurations.courseDays, the portal's UNIT_DAYS), in EN/FR/ES.
-        return com.example.hms.service.support.TreatmentDurations.courseDays(duration)
-            .map(startDate::plusDays).orElse(null);
+        // The one reading of a course's length (TreatmentDurations), in EN/FR/ES, ended on the calendar: a month
+        // from 31 January ends on the last day of February, as it did before review of #1711 (plusMonths).
+        return com.example.hms.service.support.TreatmentDurations.courseEnd(startDate, duration).orElse(null);
     }
 }

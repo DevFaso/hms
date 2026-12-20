@@ -54,6 +54,9 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
+import com.example.hms.model.PatientHospitalRegistration;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -62,6 +65,12 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
  * QA R108-01 guard, server half: on the patient page the desk's « Afficher le code d'activation » and « Renvoyer
@@ -106,6 +115,7 @@ class PatientActivationAvailableActionsAgreementTest {
     @Mock private PasswordResetService passwordResetService;
     @Mock private MinorPortalRightsGuard minorPortalRights;
     @Mock private SmsDeliveryReceiptService receipts;
+    @Mock private com.example.hms.repository.PatientHospitalRegistrationRepository registrations;
 
     @InjectMocks
     private UserRoleHospitalAssignmentServiceImpl service;
@@ -160,6 +170,8 @@ class PatientActivationAvailableActionsAgreementTest {
         final UserRoleHospitalAssignment row = new UserRoleHospitalAssignment();
         boolean child;
         boolean patientExists = true;
+        /** Registered at HOSPITAL_ID (PatientHospitalRegistration), as every state above but the review cases. */
+        boolean registered = true;
     }
 
     private final AtomicReference<Case> current = new AtomicReference<>();
@@ -231,8 +243,8 @@ class PatientActivationAvailableActionsAgreementTest {
     void theStateNeverRefusesAndAuditsNothing(Caller who, InvitationState state) {
         setUp(who, state);
         assertThatCode(() -> service.patientActivationState(PATIENT_ID, HOSPITAL_ID)).doesNotThrowAnyException();
-        org.mockito.Mockito.verifyNoInteractions(auditEventLogService);
-        org.mockito.Mockito.verify(minorPortalRights, org.mockito.Mockito.never()).requireActivatable(any());
+        verifyNoInteractions(auditEventLogService);
+        verify(minorPortalRights, never()).requireActivatable(any());
     }
 
     /** "taken" when the endpoint returns, else the refusal's class. */
@@ -255,9 +267,14 @@ class PatientActivationAvailableActionsAgreementTest {
     }
 
     private void setUp(Caller who, InvitationState state) {
-        org.mockito.Mockito.reset(assignmentRepository, patientRepository, minorPortalRights, auditEventLogService,
-            accountAccess, userRepository, receipts, smsService, emailService);
+        setUp(who, state, true);
+    }
+
+    private void setUp(Caller who, InvitationState state, boolean registered) {
+        reset(assignmentRepository, patientRepository, minorPortalRights, auditEventLogService,
+            accountAccess, userRepository, receipts, smsService, emailService, registrations);
         Case c = new Case();
+        c.registered = registered;
         Hospital hospital = new Hospital();
         hospital.setId(HOSPITAL_ID);
         hospital.setName("Hospital A");
@@ -317,6 +334,153 @@ class PatientActivationAvailableActionsAgreementTest {
             new PortalActivationSmsStatusDTO("ACCEPTED", LocalDateTime.now().minusMinutes(30), "+000*****00",
                 false, true, false)));
         service.setSmsDeliveryReceipts(receipts);
+        // The application context always injects it (review of #1711): the matrix runs as production does.
+        // Only an ACTIVE registration counts (review of #1729): a deactivated one keeps its row.
+        lenient().when(registrations.findByPatientIdAndHospitalIdAndActiveTrue(PATIENT_ID, HOSPITAL_ID))
+            .thenAnswer(inv -> c.registered
+                ? Optional.of(new PatientHospitalRegistration()) : Optional.empty());
+        lenient().when(registrations.existsByPatientIdAndHospitalId(PATIENT_ID, HOSPITAL_ID))
+            .thenAnswer(inv -> c.registered);
+        service.setRegistrations(registrations);
+    }
+
+    /** Review of #1711: a patient registered here without an invitation is NONE (200), never the unknown 404. */
+    @Test
+    void aRegisteredPatientWithoutAnInvitationIsNone() {
+        setUp(Caller.RECEPTIONIST, InvitationState.STAFF_ROW_ONLY, true);
+        PatientPortalActivationStateDTO shown = service.patientActivationState(PATIENT_ID, HOSPITAL_ID);
+        assertThat(shown.invitation()).isEqualTo(Invitation.NONE);
+        assertThat(shown.availableActions()).isEmpty();
+    }
+
+    /**
+     * Review of #1711: the four entry points hold one hospital scope. A patient not registered here whose PATIENT
+     * assignment remains is unknown to the state (404) AND to the reveal, the re-send and the SMS status (404): no
+     * code shown, nothing sent, nothing audited.
+     */
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = Caller.class, names = {"RECEPTIONIST", "HOSPITAL_ADMIN"})
+    void aPatientNotRegisteredHereIsUnknownToEveryPath(Caller who) {
+        setUp(who, InvitationState.PENDING_FRESH_CODE, false);
+        assertThatThrownBy(() -> service.patientActivationState(PATIENT_ID, HOSPITAL_ID))
+            .isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(
+                () -> service.revealPatientActivationCode(PATIENT_ID, HOSPITAL_ID))
+            .as("reveal").isInstanceOf(ResourceNotFoundException.class);
+        ActivationDeliveryTracker.open();
+        assertThatThrownBy(() -> service.resendPatientActivation(PATIENT_ID, HOSPITAL_ID))
+            .as("re-send").isInstanceOf(ResourceNotFoundException.class);
+        ActivationDeliveryTracker.close();
+        assertThatThrownBy(
+                () -> service.patientActivationSmsStatus(PATIENT_ID, HOSPITAL_ID))
+            .as("sms status").isInstanceOf(ResourceNotFoundException.class);
+        verifyNoInteractions(auditEventLogService, smsService, emailService);
+        verify(assignmentRepository, never())
+            .claimDeskActivationResend(any(), anyString(), any(), any(), any());
+    }
+
+    /**
+     * Review of #1729 (Rex): the check is the ACTIVE registration at the ACTING hospital, not "registered somewhere"
+     * nor "active somewhere". The patient's registration here was deactivated and one at another hospital is active;
+     * every patient-level and any-hospital check is made to answer « yes », so a check that used any of them would
+     * let the desk act. All four paths answer 404. Positive control: once the registration here is active again, the
+     * same desk acts.
+     */
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = Caller.class, names = {"RECEPTIONIST", "HOSPITAL_ADMIN"})
+    void anActiveRegistrationElsewhereDoesNotOpenTheDeskHere(Caller who) {
+        setUp(who, InvitationState.PENDING_FRESH_CODE, true);
+        PatientHospitalRegistration here = new PatientHospitalRegistration();
+        here.setActive(false);
+        PatientHospitalRegistration elsewhere = new PatientHospitalRegistration();
+        elsewhere.setActive(true);
+        when(registrations.findByPatientIdAndHospitalIdAndActiveTrue(PATIENT_ID, HOSPITAL_ID)).thenReturn(Optional.empty());
+        when(registrations.findByPatientIdAndHospitalIdAndActiveTrue(PATIENT_ID, OTHER_HOSPITAL_ID))
+            .thenReturn(Optional.of(elsewhere));
+        when(registrations.existsByPatientIdAndHospitalId(PATIENT_ID, HOSPITAL_ID)).thenReturn(true);
+        when(registrations.existsByPatientIdAndHospitalId(PATIENT_ID, OTHER_HOSPITAL_ID)).thenReturn(true);
+        when(registrations.findByPatientIdAndHospitalId(PATIENT_ID, HOSPITAL_ID)).thenReturn(Optional.of(here));
+        when(registrations.existsByPatientId(PATIENT_ID)).thenReturn(true);
+        when(registrations.existsByPatientIdAndHospitalIdIn(eq(PATIENT_ID), any())).thenReturn(true);
+        when(registrations.findByPatientId(PATIENT_ID)).thenReturn(List.of(here, elsewhere));
+
+        assertThatThrownBy(() -> service.patientActivationState(PATIENT_ID, HOSPITAL_ID))
+            .as("state (the advertised actions)").isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.revealPatientActivationCode(PATIENT_ID, HOSPITAL_ID))
+            .as("reveal").isInstanceOf(ResourceNotFoundException.class);
+        ActivationDeliveryTracker.open();
+        try {
+            assertThatThrownBy(() -> service.resendPatientActivation(PATIENT_ID, HOSPITAL_ID))
+                .as("re-send").isInstanceOf(ResourceNotFoundException.class);
+        } finally {
+            ActivationDeliveryTracker.close();
+        }
+        assertThatThrownBy(() -> service.patientActivationSmsStatus(PATIENT_ID, HOSPITAL_ID))
+            .as("sms status").isInstanceOf(ResourceNotFoundException.class);
+        verifyNoInteractions(auditEventLogService, smsService, emailService);
+
+        // Positive control: the registration here is active again.
+        here.setActive(true);
+        when(registrations.findByPatientIdAndHospitalIdAndActiveTrue(PATIENT_ID, HOSPITAL_ID)).thenReturn(Optional.of(here));
+        assertThatCode(() -> service.patientActivationState(PATIENT_ID, HOSPITAL_ID)).as("state")
+            .doesNotThrowAnyException();
+        assertThatCode(() -> service.revealPatientActivationCode(PATIENT_ID, HOSPITAL_ID)).as("reveal")
+            .doesNotThrowAnyException();
+        assertThatCode(() -> service.patientActivationSmsStatus(PATIENT_ID, HOSPITAL_ID)).as("sms status")
+            .doesNotThrowAnyException();
+        ActivationDeliveryTracker.open();
+        try {
+            assertThatCode(() -> service.resendPatientActivation(PATIENT_ID, HOSPITAL_ID)).as("re-send")
+                .doesNotThrowAnyException();
+        } finally {
+            ActivationDeliveryTracker.close();
+        }
+    }
+
+    /**
+     * Review of #1729: a registration that ended keeps its row (active = false). A patient whose registration here
+     * was deactivated, with a PATIENT assignment left behind, is unknown to all four paths: no code, nothing sent,
+     * nothing audited.
+     */
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = Caller.class, names = {"RECEPTIONIST", "HOSPITAL_ADMIN"})
+    void aDeactivatedRegistrationIsUnknownToEveryPath(Caller who) {
+        setUp(who, InvitationState.PENDING_FRESH_CODE, true);
+        // The row is still there; it is no longer active.
+        when(registrations.findByPatientIdAndHospitalIdAndActiveTrue(PATIENT_ID, HOSPITAL_ID)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.patientActivationState(PATIENT_ID, HOSPITAL_ID))
+            .as("state").isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(
+                () -> service.revealPatientActivationCode(PATIENT_ID, HOSPITAL_ID))
+            .as("reveal").isInstanceOf(ResourceNotFoundException.class);
+        ActivationDeliveryTracker.open();
+        assertThatThrownBy(() -> service.resendPatientActivation(PATIENT_ID, HOSPITAL_ID))
+            .as("re-send").isInstanceOf(ResourceNotFoundException.class);
+        ActivationDeliveryTracker.close();
+        assertThatThrownBy(
+                () -> service.patientActivationSmsStatus(PATIENT_ID, HOSPITAL_ID))
+            .as("sms status").isInstanceOf(ResourceNotFoundException.class);
+        verifyNoInteractions(auditEventLogService, smsService, emailService);
+        verify(assignmentRepository, never())
+            .claimDeskActivationResend(any(), anyString(), any(), any(), any());
+    }
+
+    /**
+     * Review of #1711: a closed hospital takes no activation (activateVerifiedAssignment, QA D789), so with a fresh
+     * code it offers NEITHER action, and the reveal refuses as the re-send does. Asserted outright: the agreement
+     * matrix alone passes when the state and the endpoint share the same wrong policy.
+     */
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = Caller.class, names = {"RECEPTIONIST", "HOSPITAL_ADMIN"})
+    void anArchivedHospitalOffersNeitherAction(Caller who) {
+        setUp(who, InvitationState.AT_ARCHIVED_HOSPITAL, true);
+        PatientPortalActivationStateDTO shown = service.patientActivationState(PATIENT_ID, HOSPITAL_ID);
+        assertThat(shown.invitation()).isEqualTo(Invitation.PENDING);
+        assertThat(shown.availableActions()).isEmpty();
+        assertThatThrownBy(
+                () -> service.revealPatientActivationCode(PATIENT_ID, HOSPITAL_ID))
+            .isInstanceOf(com.example.hms.exception.ConflictException.class);
+        verifyNoInteractions(auditEventLogService);
     }
 
     private static Role role(String code) {

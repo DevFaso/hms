@@ -25,7 +25,7 @@ export class UrgentRegisterAccessService {
 
   constructor() {
     // A sign-out forgets the answer: the next account is never offered the previous one's entry.
-    const subscription = this.auth.sessionEnded$?.subscribe(() => this.reset());
+    const subscription = this.auth.identityEnded$?.subscribe(() => this.reset());
     inject(DestroyRef).onDestroy(() => subscription?.unsubscribe());
   }
 

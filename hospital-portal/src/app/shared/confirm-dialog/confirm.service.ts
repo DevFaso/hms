@@ -1,12 +1,14 @@
 import {
   ApplicationRef,
   ComponentRef,
+  DestroyRef,
   EnvironmentInjector,
   Injectable,
   createComponent,
   inject,
 } from '@angular/core';
 
+import { SessionEndService } from '../../core/session-end.service';
 import { ConfirmDialogComponent } from './confirm-dialog.component';
 
 /** What the confirmation says. Keys are translated by the dialog. */
@@ -49,6 +51,18 @@ export class ConfirmService {
   private readonly appRef = inject(ApplicationRef);
   private readonly injector = inject(EnvironmentInjector);
   private open: ComponentRef<ConfirmDialogComponent> | null = null;
+  /** Answers the open question; null when none is open. */
+  private answerOpen: ((answer: boolean) => void) | null = null;
+
+  constructor() {
+    // Review of #1729: the dialog is attached to <body>, outside the router
+    // outlet, and its question can name a patient. A sign-out answers it « no »
+    // (nothing is done) and removes it: the sign-in page never shows it.
+    const subscription = inject(SessionEndService).identityEnded$.subscribe(() =>
+      this.answerOpen?.(false),
+    );
+    inject(DestroyRef).onDestroy(() => subscription.unsubscribe());
+  }
 
   ask(request: ConfirmRequest): Promise<boolean> {
     // One question at a time: a second ask while one is open is a "no".
@@ -74,11 +88,13 @@ export class ConfirmService {
         ref.destroy();
         host.remove();
         this.open = null;
+        this.answerOpen = null;
         resolve(answer);
       };
       const confirmed = ref.instance.confirmed.subscribe(() => finish(true));
       const cancelled = ref.instance.cancelled.subscribe(() => finish(false));
       this.open = ref;
+      this.answerOpen = finish;
       this.appRef.attachView(ref.hostView);
       ref.changeDetectorRef.detectChanges();
     });

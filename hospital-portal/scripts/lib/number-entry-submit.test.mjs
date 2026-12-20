@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 
 import { templatesIn } from './inline-templates.mjs';
 import { tags } from './html-tags.mjs';
-import { uncheckedNumberFindings } from './number-entry-submit-scan.mjs';
+import { nestedNumbersWithoutSave, uncheckedNumberFindings } from './number-entry-submit-scan.mjs';
 
 const appDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'src', 'app');
 const rel = (file) => relative(appDir, file).split('\\').join('/');
@@ -253,4 +253,70 @@ test('self-test: fields projected into a shared dialog are sent by its button', 
     </app-confirm-dialog>`;
   assert.equal(uncheckedNumberFindings(html, TS).length, 1);
   assert.deepEqual(uncheckedNumberFindings(html, TS, new Set(['app-confirm-dialog'])), []);
+});
+
+// #1728 review (owner's guard): the submit guard skips a number field inside a dialog, `.modal` or
+// `[data-submit-scope]` nested in its root (submit-guard.directive.ts reads()), because that container
+// has its own Save. A nested container WITHOUT a Save of its own would let "1e" go out as empty.
+// No template has that layout (checked 2026-12-20); this keeps it so.
+test('a number field in a nested dialog or scope has a Save of its own there, or the enclosing guard lists it', () => {
+  const all = [];
+  for (const { file, text, lineOffset } of templatesIn(appDir)) {
+    for (const f of nestedNumbersWithoutSave(text)) {
+      all.push(
+        `${relative(appDir, file).split('\\').join('/')}:${f.line + lineOffset} #${f.id || '?'} (guard at line ${f.actionLine + lineOffset})`,
+      );
+    }
+  }
+  assert.deepEqual(
+    all,
+    [],
+    "the enclosing appSubmitGuard skips this field (submit-guard.directive.ts reads()): give its container a Save of its own, or list the field in the guard's [submitGuardFields]",
+  );
+});
+
+test('self-test: a nested editor without its own Save is found; with its own Save, listed, or a plain field, it is not', () => {
+  const page = (inner) =>
+    `<form (ngSubmit)="save()">
+  <input id="qty" type="number" />
+  ${inner}
+  <button type="submit" appSubmitGuard [submitGuardFields]="['qty'${inner.includes('LIST') ? ", 'dose'" : ''}]">Save</button>
+</form>`;
+  const ids = (html) => nestedNumbersWithoutSave(html).map((f) => f.id);
+  // Nested editor, no Save of its own: the form's Save skips it.
+  assert.deepEqual(ids(page('<div data-submit-scope><input id="dose" type="number" /></div>')), [
+    'dose',
+  ]);
+  assert.deepEqual(
+    ids(
+      page(
+        '<div class="modal" role="dialog"><input id="dose" type="number" /><button type="button" (click)="close()">Fermer</button></div>',
+      ),
+    ),
+    ['dose'],
+  );
+  // Its own Save (a guarded button, or a submit) reads it.
+  assert.deepEqual(
+    ids(
+      page(
+        '<div data-submit-scope><input id="dose" type="number" /><button type="button" appSubmitGuard (click)="saveRow()">Enregistrer</button></div>',
+      ),
+    ),
+    [],
+  );
+  assert.deepEqual(
+    ids(
+      page(
+        '<div class="modal"><input id="dose" type="number" /><input type="submit" value="OK" /></div>',
+      ),
+    ),
+    [],
+  );
+  // Listed by the enclosing guard: always read.
+  assert.deepEqual(
+    ids(page('<div data-submit-scope><input id="dose" type="number" /></div><!-- LIST -->')),
+    [],
+  );
+  // A plain field of the form.
+  assert.deepEqual(ids(page('')), []);
 });

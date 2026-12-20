@@ -325,3 +325,59 @@ export function uncheckedNumberFindings(html, componentTs = '', guardedHosts = n
   }
   return out;
 }
+
+/**
+ * #1728 review (owner's guard): the submit guard reads every number field of
+ * its root except one inside a `.modal`, dialog or `[data-submit-scope]`
+ * nested in that root (submit-guard.directive.ts `reads()`): such a container
+ * has its own Save, which reads it. A number field in a nested container with
+ * NO Save of its own (no `appSubmitGuard`, no submit button, not a form with
+ * its own submit) would be skipped by the enclosing Save and sent as empty
+ * ("1e" read as nothing).
+ *
+ * Returns `{ line, id, actionLine }` for each such field and enclosing guard,
+ * unless the guard lists the field in `[submitGuardFields]` (a listed field is
+ * always read).
+ */
+export function nestedNumbersWithoutSave(html) {
+  const tokens = tags(html);
+  const parent = parents(tokens);
+  const out = [];
+  const isSubmit = (b, k) => {
+    if (b.type !== 'open') return false;
+    if (b.name === 'input') return unquote(b.attrs.get('type')) === 'submit';
+    if (b.name !== 'button') return false;
+    const type = unquote(b.attrs.get('type'));
+    return type === 'submit' || (!type && formOf(tokens, parent, k) >= 0);
+  };
+  const hasOwnSave = (scope) => {
+    const end = closeIndexOf(tokens, scope);
+    if (
+      tokens[scope].name === 'form' &&
+      (tokens[scope].attrs.has('(ngSubmit)') || tokens[scope].attrs.has('(submit)'))
+    )
+      return true;
+    for (let k = scope + 1; k < end; k++) {
+      const b = tokens[k];
+      if (b.type === 'open' && (guarded(b) || isSubmit(b, k))) return true;
+    }
+    return false;
+  };
+  tokens.forEach((a, ai) => {
+    if (a.type !== 'open' || !guarded(a)) return;
+    const root = scopeOf(tokens, parent, ai);
+    if (root < 0) return;
+    const listed = listedIds(a);
+    const end = closeIndexOf(tokens, root);
+    for (let i = root + 1; i < end; i++) {
+      if (!isNumberInput(tokens[i])) continue;
+      const own = scopeOf(tokens, parent, i);
+      if (own === root || own < 0 || !within(tokens, root, own)) continue;
+      const id = unquote(tokens[i].attrs.get('id') ?? tokens[i].attrs.get('[id]'));
+      if (listed.has(id)) continue;
+      if (hasOwnSave(own)) continue;
+      out.push({ line: tokens[i].line, id, actionLine: a.line });
+    }
+  });
+  return out;
+}

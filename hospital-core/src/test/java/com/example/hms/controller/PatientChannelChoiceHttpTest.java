@@ -49,7 +49,8 @@ class PatientChannelChoiceHttpTest {
         var hospital = UUID.randomUUID(); var recorder = UUID.randomUUID();
         var stored = new ArrayList<NotificationPreference>();
         when(patients.findByIdUnscoped(patient.getId())).thenReturn(Optional.of(patient));
-        when(registrations.existsByPatientIdAndHospitalId(patient.getId(), hospital)).thenReturn(true);
+        when(registrations.findByPatientIdAndHospitalIdAndActiveTrue(patient.getId(), hospital))
+            .thenReturn(Optional.of(new com.example.hms.model.PatientHospitalRegistration()));
         when(users.lockForNotificationPreferences(account.getId())).thenReturn(Optional.of(account));
         when(auth.resolveUserId(any())).thenReturn(Optional.of(recorder));
         when(auth.resolveHospitalScope(any(), any(), any(), eq(true))).thenReturn(hospital);

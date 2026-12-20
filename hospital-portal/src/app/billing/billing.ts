@@ -35,6 +35,7 @@ import {
 import { PatientPickerComponent } from '../shared/patient-picker/patient-picker.component';
 import { PatientResponse } from '../services/patient.service';
 import { ToastService } from '../core/toast.service';
+import { DocumentContextService } from '../core/document-context.service';
 import { PermissionService } from '../core/permission.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
@@ -163,6 +164,10 @@ export function lineQuantityMessageKey(qty: number | string | null | undefined):
 })
 export class BillingComponent implements OnInit {
   private readonly billingService = inject(BillingService);
+  /** Review of #1729: another invoice in the detail lets the previous invoice's PDFs go. */
+  private readonly documentContext = inject(DocumentContextService);
+  /** The invoice whose documents this page last asked for: a close and reopen of it is no change. */
+  private documentSubjectId: string | null = null;
   private readonly route = inject(ActivatedRoute);
   /** QA D3980: the price list a line typed at the till is picked from. */
   private readonly priceListService = inject(PriceListService);
@@ -1186,6 +1191,10 @@ export class BillingComponent implements OnInit {
   }
 
   viewInvoice(inv: BillingInvoiceResponse): void {
+    // Review of #1729: another invoice (another patient's, often) on the same page: the previous
+    // invoice's receipt or PDF still on its way is cancelled.
+    if (this.documentSubjectId !== inv.id) this.documentContext.subjectChanged();
+    this.documentSubjectId = inv.id;
     this.selectedInvoice.set(inv);
     this.resetNewItem();
     if (this.canEditLines(inv)) this.ensurePriceList();

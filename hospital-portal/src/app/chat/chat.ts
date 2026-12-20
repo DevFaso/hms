@@ -235,6 +235,8 @@ export class ChatComponent implements OnInit, OnDestroy {
             this.attachmentUrls.update((m) => ({ ...m, [id]: URL.createObjectURL(blob) }));
           },
           error: () => this.fetchingAttachmentIds.delete(id),
+          // Cancelled (session-document.interceptor.ts): no value; the next render may ask again.
+          complete: () => this.fetchingAttachmentIds.delete(id),
         });
       }
     }
