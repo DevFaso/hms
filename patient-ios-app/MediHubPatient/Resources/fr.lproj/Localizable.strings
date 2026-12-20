@@ -1755,3 +1755,4 @@
 "login_choices_verified" = "Contact vérifié. Vous pouvez maintenant activer la connexion dans vos paramètres.";
 
 "login_choices_staff" = "Les comptes du personnel peuvent déjà se connecter avec un e-mail ou un téléphone.";
+"medication_allergy_stopped" = "Arrêté après revue d’allergie";

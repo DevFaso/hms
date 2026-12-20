@@ -103,6 +103,7 @@ class ReadOnlyPostGuardTest {
         "PatientController#lookupPatients",
         "PatientController#registrationMatch",
         "PatientController#searchPatients",
+        "ReceptionController#checkInQuote",
         "ReceptionController#getDuplicateCandidates",
         "StaffController#getByUserEmail",
         "StaffController#getByUserPhone",
@@ -118,6 +119,7 @@ class ReadOnlyPostGuardTest {
         // QA D2319: the dispensing queue's search box (a patient's name or record number).
         "DispenseController#searchWorkQueue",
         "NotificationController#termSearchNotifications",
+        "PatientController#bloodGroupPicker",
         "PatientController#termSearchPatients",
         "PatientPortalController#termSearchMyNotifications",
         "PrescriptionController#search",

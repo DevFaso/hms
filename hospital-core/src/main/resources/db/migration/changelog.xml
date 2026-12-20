@@ -4633,6 +4633,25 @@
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 
+    <changeSet id="V700-lab-result-return" author="hms-team">
+        <sqlFile path="V700__lab_result_return.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <changeSet id="V701-procedure-operative-note" author="hms-team">
+        <sqlFile path="V701__procedure_operative_note.sql" relativeToChangelogFile="true"/>
+    </changeSet>
+    <changeSet id="V702-withdraw-allergy-stops" author="hms-team">
+        <sqlFile path="V702__withdraw_allergy_stops.sql" relativeToChangelogFile="true" splitStatements="false"/>
+    </changeSet>
+    <changeSet id="V710-appointment-needs-reassignment" author="hms-team" runOnChange="false">
+        <sqlFile path="V710__appointment_needs_reassignment.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <changeSet id="V711-appointment-version" author="hms-team" runOnChange="false">
+        <sqlFile path="V711__appointment_version.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+
     <!-- V712-V714: busy screens. The indexes the desks' list and dashboard reads need, measured on a made-up
          hospital of 50 000 patients (BusyHospitalPerformanceIT): visits, appointments and coverage (V712), billing
          (V713), pharmacy and laboratory (V714). Indexes only, IF NOT EXISTS; the entities declared most of them but
@@ -4647,19 +4666,6 @@
     </changeSet>
     <changeSet id="V714-busy-screen-pharmacy-lab-indexes" author="hms-team" runOnChange="false">
         <sqlFile path="V714__busy_screen_pharmacy_lab_indexes.sql" relativeToChangelogFile="true"
-                 splitStatements="true" stripComments="true"/>
-    </changeSet>
-    <changeSet id="V710-appointment-needs-reassignment" author="hms-team" runOnChange="false">
-        <sqlFile path="V710__appointment_needs_reassignment.sql" relativeToChangelogFile="true"
-                 splitStatements="true" stripComments="true"/>
-    </changeSet>
-    <changeSet id="V711-appointment-version" author="hms-team" runOnChange="false">
-        <sqlFile path="V711__appointment_version.sql" relativeToChangelogFile="true"
-                 splitStatements="true" stripComments="true"/>
-    </changeSet>
-
-    <changeSet id="V700-lab-result-return" author="hms-team">
-        <sqlFile path="V700__lab_result_return.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 </databaseChangeLog>

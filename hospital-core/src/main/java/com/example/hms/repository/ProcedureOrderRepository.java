@@ -2,7 +2,10 @@ package com.example.hms.repository;
 
 import com.example.hms.enums.ProcedureOrderStatus;
 import com.example.hms.model.ProcedureOrder;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import java.util.Optional;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
@@ -11,6 +14,9 @@ import java.util.UUID;
 
 @Repository
 public interface ProcedureOrderRepository extends JpaRepository<ProcedureOrder, UUID> {
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<ProcedureOrder> findWithLockById(UUID id);
 
     List<ProcedureOrder> findByPatient_IdOrderByOrderedAtDesc(UUID patientId);
 

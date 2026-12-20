@@ -1,6 +1,10 @@
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { PAYMENT_RETRY_DELAY_MS } from '../../shared/payment-request-key';
-import { CheckinDialogComponent, copayAmountMessageKey } from './checkin-dialog.component';
+import {
+  checkInVisitType,
+  CheckinDialogComponent,
+  copayAmountMessageKey,
+} from './checkin-dialog.component';
 import { markServerFieldErrors, scopeOf } from '../../shared/forms/server-field-errors';
 import { TranslateModule } from '@ngx-translate/core';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -84,10 +88,31 @@ describe('CheckinDialogComponent', () => {
     alerts: {},
   } as unknown as FrontDeskPatientSnapshot;
 
+  it('classifies visit codes without passing through any desk text', () => {
+    expect(checkInVisitType('Consultation prénatale')).toBe('CPN');
+    expect(checkInVisitType('CS-CPON')).toBe('CPON');
+    expect(checkInVisitType('suivi')).toBe('FOLLOW_UP');
+    expect(checkInVisitType('CS-URG')).toBe('EMERGENCY');
+    expect(checkInVisitType('autre motif')).toBe('CONSULTATION');
+  });
+
+  it('refreshes the quote for the latest desk reason and drops the old suggestion', fakeAsync(() => {
+    mockReceptionService.checkInQuote.and.returnValue(
+      of({ ...snapshot.insurance, consultationFee: 3500 }),
+    );
+    component.changeReason('CP');
+    component.changeReason('CPN - texte libre');
+    expect(component.coverage()).toBeNull();
+    tick(250);
+    expect(mockReceptionService.checkInQuote).toHaveBeenCalledOnceWith('pat-1', 'appt-1', 'CPN');
+    expect(component.coverage()?.consultationFee).toBe(3500);
+  }));
+
   beforeEach(async () => {
     mockReceptionService = jasmine.createSpyObj('ReceptionService', [
       'checkInPatient',
       'getPatientSnapshot',
+      'checkInQuote',
     ]);
     mockReceptionService.getPatientSnapshot.and.returnValue(of(snapshot));
     mockToastService = jasmine.createSpyObj('ToastService', ['success', 'error', 'warning']);
@@ -128,6 +153,23 @@ describe('CheckinDialogComponent', () => {
     expect(
       host.querySelector('[data-testid="checkin-coverage-validity"]')?.textContent?.trim(),
     ).not.toBe('');
+  });
+
+  it('shows the quoted CPN tariff and uses its share instead of the general fee', () => {
+    component.coverage.set({
+      ...component.coverage()!,
+      consultationLabel: 'CS-CPN',
+      consultationFee: 1500,
+      suggestedPayerShare: 1125,
+      suggestedCopay: 375,
+    });
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-testid="checkin-consultation-label"]')?.textContent).toContain(
+      'CS-CPN',
+    );
+    host.querySelector<HTMLButtonElement>('[data-testid="checkin-use-suggested-copay"]')!.click();
+    expect(component.copayAmount()).toBe(375);
   });
 
   it('QA D3258 (r70): suggests the patient share of the consultation; the desk takes it in one press', () => {

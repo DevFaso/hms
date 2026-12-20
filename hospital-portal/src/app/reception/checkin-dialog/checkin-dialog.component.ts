@@ -1,3 +1,5 @@
+import { Subscription, timer, switchMap } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ClockTimePipe } from '../../shared/pipes/clock-time.pipe';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
@@ -10,6 +12,7 @@ import {
   computed,
   ElementRef,
   inject,
+  DestroyRef,
   signal,
   ChangeDetectionStrategy,
   OnInit,
@@ -20,6 +23,7 @@ import { FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import {
   ReceptionService,
+  CheckInVisitType,
   ReceptionQueueItem,
   CheckInRequest,
   CheckInResponse,
@@ -69,6 +73,21 @@ export function copayAmountMessageKey(amount: number | string | null | undefined
   return Number.isInteger(value) ? null : CFA_WHOLE_AMOUNT_KEY;
 }
 
+// Keep the desk's text local to the form. Only a closed tariff category may enter a quote.
+export function checkInVisitType(input: string): CheckInVisitType {
+  const name = input
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .trim()
+    .toLowerCase()
+    .replace(/^(?:cs-|consultation |visite |consulta )/, '');
+  if (/^(?:cpon|post[- ]?natal\w*|post[- ]?partum)\b/.test(name)) return 'CPON';
+  if (/^(?:cpn|pre[- ]?natal\w*|ante[- ]?natal\w*)\b/.test(name)) return 'CPN';
+  if (/^(?:ctrl|controle|follow[- ]?up|suivi|control)$/.test(name)) return 'FOLLOW_UP';
+  if (/^(?:urgences?|emergenc(?:y|ies)|urgencias|urg|sau)$/.test(name)) return 'EMERGENCY';
+  return 'CONSULTATION';
+}
+
 @Component({
   selector: 'app-checkin-dialog',
   standalone: true,
@@ -111,25 +130,60 @@ export class CheckinDialogComponent implements OnInit {
     return !!c && (!!c.insuranceId || !!c.primaryPayer || !!c.payerName);
   });
 
+  private readonly destroyRef = inject(DestroyRef);
+  private estimate?: Subscription;
+  private suggestedAmount: number | null = null;
+
+  changeReason(reason: string): void {
+    const previous = checkInVisitType(this.chiefComplaint());
+    this.chiefComplaint.set(reason);
+    const visitType = checkInVisitType(reason);
+    const patientId = this.queueItem?.patientId;
+    const appointmentId = this.queueItem?.appointmentId;
+    if (!patientId || !appointmentId || previous === visitType) return;
+    this.estimate?.unsubscribe();
+    if (this.suggestedAmount !== null && this.copayAmount() === this.suggestedAmount)
+      this.copayAmount.set(null);
+    this.suggestedAmount = null;
+    this.coverage.set(null);
+    this.coverageLoaded.set(false);
+    this.estimate = timer(250)
+      .pipe(
+        switchMap(() => this.receptionService.checkInQuote(patientId, appointmentId, visitType)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: (coverage) => {
+          this.coverage.set(coverage);
+          this.coverageLoaded.set(true);
+        },
+        error: () => this.coverageLoaded.set(true),
+      });
+  }
+
   ngOnInit(): void {
     const patientId = this.queueItem?.patientId;
     if (!patientId) {
       this.coverageLoaded.set(true);
       return;
     }
-    this.receptionService.getPatientSnapshot(patientId, this.queueItem?.appointmentId).subscribe({
-      next: (snapshot) => {
-        this.coverage.set(snapshot?.insurance ?? null);
-        this.coverageLoaded.set(true);
-      },
-      error: () => this.coverageLoaded.set(true),
-    });
+    this.estimate = this.receptionService
+      .getPatientSnapshot(patientId, this.queueItem?.appointmentId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (snapshot) => {
+          this.coverage.set(snapshot?.insurance ?? null);
+          this.coverageLoaded.set(true);
+        },
+        error: () => this.coverageLoaded.set(true),
+      });
   }
 
   /** QA D3258: takes the suggested patient share as the copay; the desk may still change it. */
   useSuggestedCopay(): void {
     const suggested = this.coverage()?.suggestedCopay;
     if (suggested !== null && suggested !== undefined) {
+      this.suggestedAmount = suggested;
       this.copayAmount.set(suggested);
     }
   }

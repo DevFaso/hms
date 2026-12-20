@@ -92,6 +92,8 @@ public class PrescriptionResponseDTO {
 
     private String status;
 
+    private boolean stoppedAfterAllergyReview;
+
     /**
      * Signature evidence (P2 #16). Null on a SIGNED prescription means it was
      * signed before V118 and cannot be verified — deliberately distinguishable

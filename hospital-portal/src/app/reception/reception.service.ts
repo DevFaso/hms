@@ -4,6 +4,8 @@ import { Observable } from 'rxjs';
 import { MobileMoneyOperator } from '../shared/mobile-money-operator';
 import { compactBody } from '../shared/identifier-body';
 
+export type CheckInVisitType = 'CONSULTATION' | 'CPN' | 'CPON' | 'FOLLOW_UP' | 'EMERGENCY';
+
 export interface ReceptionDashboardSummary {
   date: string;
   hospitalId: string;
@@ -330,6 +332,17 @@ export class ReceptionService {
    * QA D4221: with the appointment being checked in, the suggested copay is the share of the consultation tariff
    * that visit will be billed (an emergency at night, a specialty), not the general consultation.
    */
+  checkInQuote(
+    patientId: string,
+    appointmentId: string,
+    visitType: CheckInVisitType,
+  ): Observable<InsuranceSummary> {
+    return this.http.post<InsuranceSummary>(
+      this.base + '/patients/' + patientId + '/check-in-quote',
+      { appointmentId, visitType },
+    );
+  }
+
   getPatientSnapshot(
     patientId: string,
     appointmentId?: string | null,

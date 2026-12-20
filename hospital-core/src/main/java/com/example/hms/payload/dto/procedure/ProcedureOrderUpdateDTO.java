@@ -29,4 +29,9 @@ public class ProcedureOrderUpdateDTO {
     private Boolean siteMarked;
 
     private String cancellationReason;
+
+    private String operativeNote;
+
+    private boolean checklistConfirmed;
+    private boolean procedureConfirmed;
 }

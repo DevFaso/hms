@@ -9387,6 +9387,9 @@
         "CONSULTATION_EMERGENCY": "Consultation aux urgences (jour)",
         "CONSULTATION_EMERGENCY_NIGHT": "Consultation aux urgences (nuit et dimanche)",
         "CONSULTATION_FOLLOW_UP": "Consultation de contrôle",
+        "CONSULTATION_MIDWIFE": "Consultation de sage-femme",
+        "CONSULTATION_NURSE": "Consultation infirmière",
+        "CONSULTATION_SPECIALIST": "Consultation spécialisée",
         "CONSULTATION_PRENATAL": "Consultation prénatale (CPN)",
         "CONSULTATION_POSTNATAL": "Consultation postnatale (CPON)",
         "CONSULTATION_PAEDIATRICS": "Consultation de pédiatrie",
@@ -9560,6 +9563,7 @@
     }
   },
   "PRESCRIPTIONS": {
+    "ALLERGY_STOPPED": "Arrêté après revue d’allergie",
     "WITHDRAW_ONLY_NOTICE": "Le retrait enregistre uniquement le statut et le motif ; les autres modifications ne sont pas enregistr\u00e9es.",
     "QUEUE_DIFFERENCE": "Ce total regroupe les ordonnances signées et routées. La file de dispensation utilise d’autres critères : elle inclut certaines demandes à traiter et exclut certaines ordonnances de séjour terminé.",
     "WITHDRAWAL_REASON_NOT_RECORDED": "Motif non renseigné",
@@ -13051,6 +13055,10 @@
     "DEPLETION": "Épuisement estimé"
   },
   "PROCEDURES": {
+    "CHECKLIST_DONE": "J’ai vérifié la liste de contrôle préopératoire",
+    "CONFIRM_FINISH": "Terminer cette intervention ?",
+    "CONFIRM_START": "Débuter cette intervention ?",
+    "OPERATIVE_NOTE": "Compte rendu opératoire",
     "TITLE": "Demandes d’actes",
     "SUBTITLE": "Prescrire, recueillir le consentement, planifier et suivre les actes",
     "NEW_ORDER": "Nouvelle demande d’acte",

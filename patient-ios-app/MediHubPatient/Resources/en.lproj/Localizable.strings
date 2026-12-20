@@ -1756,3 +1756,4 @@
 "login_choices_verified" = "Contact verified. You can now enable sign-in in your settings.";
 
 "login_choices_staff" = "Staff accounts can already sign in with e-mail or phone.";
+"medication_allergy_stopped" = "Stopped after allergy review";
