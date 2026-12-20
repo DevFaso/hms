@@ -152,6 +152,7 @@ class LabResultServiceImplNullScopeTest {
 
         @Test
         void updateOfAReleasedResultIsRefusedAndNothingIsSaved() {
+            permitAuthorAtPerformingHospital();
             LabResultRequestDTO request = request();
             request.setResultValue("5.0");
             Throwable refusal = catchThrowable(() -> service.updateLabResult(result.getId(), request, Locale.ENGLISH));
@@ -317,6 +318,7 @@ class LabResultServiceImplNullScopeTest {
 
         @Test
         void amendingAPagedTypoRestartsTheCriticalChainFromTheNewValue() {
+            permitAuthorAtPerformingHospital();
             // Review of #901: 79 was entered, paged, then corrected to 4.2
             // before release. The stamp described the page about 79 and kept
             // the corrected result CRITICAL on the tile for good.
@@ -348,6 +350,7 @@ class LabResultServiceImplNullScopeTest {
 
         @Test
         void savingAnUnchangedValueKeepsTheCriticalStamp() {
+            permitAuthorAtPerformingHospital();
             when(roleValidator.requireActiveHospitalId()).thenReturn(performing.getId());
             when(authService.hasRole(any())).thenReturn(true);
             when(assignmentRepository.findById(labAssignment.getId())).thenReturn(Optional.of(labAssignment));
@@ -397,8 +400,17 @@ class LabResultServiceImplNullScopeTest {
         assertThat(real.getMessage()).isEqualTo(missing.getMessage());
     }
 
+    private void permitAuthorAtPerformingHospital() {
+        UUID actor = labAssignment.getUser().getId();
+        UUID patient = order.getPatient().getId();
+        UUID hospital = performing.getId();
+        when(recordAccessPolicy.decide(actor, patient, hospital)).thenReturn(
+            com.example.hms.service.recordaccess.RecordAccessDecision.permitted(patient, hospital, actor, null, null));
+    }
+
     private LabResultRequestDTO request() {
         return LabResultRequestDTO.builder()
+            .workflowVersion(result.getWorkflowVersion())
             .labOrderId(order.getId())
             .assignmentId(labAssignment.getId())
             .patientId(order.getPatient().getId())

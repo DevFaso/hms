@@ -231,7 +231,6 @@ const INTERNAL_REFERENCE = /\b([a-f\d]{8})-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f
 /** The parts of an audit row its description is read from. */
 export interface DescribableAuditRow {
   eventType?: string | null;
-  details?: string | null;
   eventDescription?: string | null;
   entityType?: string | null;
   /** QA r111 P3-06: the row's details JSON, where a route names its target. */
