@@ -105,7 +105,8 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
     /**
      * Review of #1732: may this template still generate? Under the practitioner's lock, read from the database
      * now: a deactivation that committed after the templates were listed stopped the template and blocked the
-     * slots, and generation must not add new open ones behind it.
+     * slots, and generation must not add new open ones behind it. A template handed to another practitioner
+     * meanwhile generates nothing for the old one either.
      */
     private boolean stillGenerates(SessionTemplate template) {
         if (staffRepository == null) {
@@ -113,7 +114,8 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
         }
         UUID staffId = template.getStaff().getId();
         staffRepository.findLockedById(staffId);
-        return staffRepository.isActivePractitionerNow(staffId) && templateRepository.isActiveNow(template.getId());
+        return staffRepository.isActivePractitionerNow(staffId)
+            && templateRepository.isActiveForStaffNow(template.getId(), staffId);
     }
 
     @Override

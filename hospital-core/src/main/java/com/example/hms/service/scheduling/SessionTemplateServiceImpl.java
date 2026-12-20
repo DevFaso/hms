@@ -90,7 +90,7 @@ public class SessionTemplateServiceImpl implements SessionTemplateService {
     @Override
     @Transactional
     public SessionTemplateResponseDTO update(UUID id, SessionTemplateRequestDTO request) {
-        SessionTemplate entity = loadScopedUnderStaffLock(id);
+        SessionTemplate entity = loadScopedUnderStaffLock(id, request.getStaffId());
         validateWindow(request);
         UUID hospitalId = entity.getHospital().getId();
 
@@ -294,8 +294,35 @@ public class SessionTemplateServiceImpl implements SessionTemplateService {
      * "active" copy back. The lock is the one the deactivation and booking take; it lasts to commit.
      */
     private SessionTemplate loadScopedUnderStaffLock(UUID id) {
-        templateRepository.findStaffIdById(id).ifPresent(staffRepository::findLockedById);
-        return loadScoped(id);
+        return loadScopedUnderStaffLock(id, null);
+    }
+
+    /**
+     * {@link #loadScopedUnderStaffLock(UUID)} for an edit that may hand the template to {@code requestedStaffId}:
+     * both practitioners are locked, always in the same (id) order, so two opposite transfers (A to B, B to A)
+     * never hold the lock the other needs (review of #1732, round 10). The owner is then read again: if the
+     * template changed hands before the lock was taken, the new owner is locked too, and so on.
+     */
+    private SessionTemplate loadScopedUnderStaffLock(UUID id, UUID requestedStaffId) {
+        java.util.Set<UUID> locked = new java.util.HashSet<>();
+        for (int attempt = 0; attempt < 3; attempt++) {
+            UUID owner = templateRepository.findStaffIdById(id).orElse(null);
+            java.util.List<UUID> toLock = java.util.stream.Stream.of(owner, requestedStaffId)
+                .filter(java.util.Objects::nonNull).filter(staffId -> !locked.contains(staffId))
+                .distinct().sorted(java.util.Comparator.comparing(UUID::toString)).toList();
+            if (toLock.isEmpty()) {
+                return loadScoped(id);
+            }
+            toLock.forEach(staffId -> {
+                staffRepository.findLockedById(staffId);
+                locked.add(staffId);
+            });
+            if (java.util.Objects.equals(templateRepository.findStaffIdById(id).orElse(null), owner)) {
+                return loadScoped(id);
+            }
+        }
+        // Moved between practitioners on every attempt: let the caller reload (409 concurrent modification).
+        throw new org.springframework.dao.OptimisticLockingFailureException("sessionTemplate.changedHands");
     }
 
     private SessionTemplate loadScoped(UUID id) {

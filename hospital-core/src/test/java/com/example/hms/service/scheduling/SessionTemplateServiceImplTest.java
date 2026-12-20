@@ -428,6 +428,44 @@ class SessionTemplateServiceImplTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("review of #1732: a transfer locks both practitioners in one fixed order, whichever way it goes")
+    void p3_01_aTransferLocksBothPractitionersInIdOrder() {
+        Staff other = Staff.builder().hospital(hospital).build();
+        other.setId(UUID.randomUUID());
+        SessionTemplate entity = existing(1, 9, 12);
+        when(templateRepository.findStaffIdById(entity.getId())).thenReturn(Optional.of(staff.getId()));
+        when(templateRepository.findById(entity.getId())).thenReturn(Optional.of(entity));
+        when(staffRepository.findById(other.getId())).thenReturn(Optional.of(other));
+        org.mockito.Mockito.lenient().when(templateRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        SessionTemplateRequestDTO request = valid();
+        request.setStaffId(other.getId());
+
+        service.update(entity.getId(), request);
+
+        UUID first = staff.getId().toString().compareTo(other.getId().toString()) < 0 ? staff.getId() : other.getId();
+        UUID second = first.equals(staff.getId()) ? other.getId() : staff.getId();
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(staffRepository, templateRepository);
+        order.verify(staffRepository).findLockedById(first);
+        order.verify(staffRepository).findLockedById(second);
+        order.verify(templateRepository).findById(entity.getId());
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("review of #1732: a template that changed hands before the lock is re-locked under its new owner")
+    void p3_01_aTemplateThatChangedHandsIsLockedUnderItsNewOwner() {
+        UUID newOwner = UUID.randomUUID();
+        SessionTemplate entity = existing(1, 9, 12);
+        when(templateRepository.findStaffIdById(entity.getId()))
+            .thenReturn(Optional.of(staff.getId()), Optional.of(newOwner), Optional.of(newOwner));
+        when(templateRepository.findById(entity.getId())).thenReturn(Optional.of(entity));
+
+        service.deactivate(entity.getId());
+
+        verify(staffRepository).findLockedById(staff.getId());
+        verify(staffRepository).findLockedById(newOwner);
+    }
+
+    @Test
     void p3_01_aStoppedTemplateOfADeactivatedPractitionerCannotBeRestarted() {
         SessionTemplate stopped = existing(1, 9, 12);
         stopped.setActive(false);

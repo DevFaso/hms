@@ -85,19 +85,28 @@ class PractitionerCheckUnderLockGuardTest {
     void templateWritesAndGenerationRunUnderTheLock() throws IOException {
         String templates = SourceScan.stripComments(Files.readString(
             SERVICE.resolve("scheduling/SessionTemplateServiceImpl.java"), StandardCharsets.UTF_8));
-        assertThat(countOf(templates, "loadScoped(id)"))
+        List<String> readOutsideTheLock = new ArrayList<>();
+        for (int at = templates.indexOf("loadScoped(id)"); at >= 0; at = templates.indexOf("loadScoped(id)", at + 1)) {
+            if (!"loadScopedUnderStaffLock".equals(enclosingName(templates, at))) {
+                readOutsideTheLock.add(enclosingName(templates, at));
+            }
+        }
+        assertThat(readOutsideTheLock)
             .as("an existing template is read only after its practitioner is locked (loadScopedUnderStaffLock): "
                 + "an edit that waited for a deactivation must not save an older active copy back (review of #1732)")
-            .isEqualTo(1);
-        assertThat(SourceScan.methodBody(templates, "loadScopedUnderStaffLock"))
-            .contains("findStaffIdById(id)").contains("findLockedById");
+            .isEmpty();
+        assertThat(templates).contains("findStaffIdById(id)").contains("staffRepository.findLockedById(staffId)")
+            .as("both practitioners of a transfer are locked in one fixed order (review of #1732, round 10)")
+            .contains(".sorted(java.util.Comparator.comparing(UUID::toString))");
 
         String slots = SourceScan.stripComments(Files.readString(
             SERVICE.resolve("scheduling/SlotInventoryServiceImpl.java"), StandardCharsets.UTF_8));
         assertThat(SourceScan.methodBody(slots, "generate")).contains("stillGenerates(template)");
         assertThat(SourceScan.methodBody(slots, "stillGenerates"))
             .as("generation re-checks the practitioner and the template under the lock (review of #1732)")
-            .contains("findLockedById(").contains("isActivePractitionerNow(").contains("isActiveNow(");
+            .contains("findLockedById(").contains("isActivePractitionerNow(")
+            .as("and that the template is still this practitioner's (review of #1732, round 10)")
+            .contains("isActiveForStaffNow(template.getId(), staffId)");
     }
 
     private static int countOf(String src, String token) {

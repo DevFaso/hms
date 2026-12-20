@@ -136,12 +136,12 @@ class SlotInventoryServiceImplTest {
         service.setStaffRepository(staffRepository);
         // The listed copies still say active; the database, read under the lock, says the template was stopped.
         when(staffRepository.isActivePractitionerNow(staff.getId())).thenReturn(true);
-        when(templateRepository.isActiveNow(template.getId())).thenReturn(false);
+        when(templateRepository.isActiveForStaffNow(template.getId(), staff.getId())).thenReturn(false);
 
         assertThat(service.generate(MONDAY, MONDAY).getSlotsCreated()).isZero();
         org.mockito.Mockito.verify(slotRepository, org.mockito.Mockito.never()).save(any());
 
-        when(templateRepository.isActiveNow(template.getId())).thenReturn(true);
+        when(templateRepository.isActiveForStaffNow(template.getId(), staff.getId())).thenReturn(true);
         when(staffRepository.isActivePractitionerNow(staff.getId())).thenReturn(false);
         assertThat(service.generate(MONDAY, MONDAY).getSlotsCreated()).as("practitioner deactivated meanwhile").isZero();
 

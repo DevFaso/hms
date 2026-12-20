@@ -31,10 +31,14 @@ public interface SessionTemplateRepository extends JpaRepository<SessionTemplate
     @org.springframework.data.jpa.repository.Query("SELECT t.staff.id FROM SessionTemplate t WHERE t.id = :id")
     java.util.Optional<UUID> findStaffIdById(@org.springframework.data.repository.query.Param("id") UUID id);
 
-    /** Review of #1732: is the template on, read from the database now (never from a copy already loaded). */
+    /**
+     * Review of #1732: is the template on, and still this practitioner's, read from the database now (never from
+     * a copy already loaded)? A template moved to someone else meanwhile generates nothing for the old one.
+     */
     @org.springframework.data.jpa.repository.Query(
-        "SELECT COUNT(t) > 0 FROM SessionTemplate t WHERE t.id = :id AND t.active = true")
-    boolean isActiveNow(@org.springframework.data.repository.query.Param("id") UUID id);
+        "SELECT COUNT(t) > 0 FROM SessionTemplate t WHERE t.id = :id AND t.active = true AND t.staff.id = :staffId")
+    boolean isActiveForStaffNow(@org.springframework.data.repository.query.Param("id") UUID id,
+                                @org.springframework.data.repository.query.Param("staffId") UUID staffId);
 
     /** QA r111 P3-01 (review of #1732): stops the practitioner's weekly templates, writing only the flag. */
     @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
