@@ -1232,6 +1232,10 @@ public class PatientPortalServiceImpl implements PatientPortalService {
         com.example.hms.service.AppointmentSlotRules.requirePatientBookable(
                 newStart, newEnd, nowAt(appointment.getHospital()));
         if (appointment.getStaff() != null) {
+            // QA r111 P3-01 (review of #1732, round 14): the visit is not moved to a new time with a practitioner
+            // who has left; checked under their lock, read fresh, as a new booking is.
+            com.example.hms.service.support.ActivePractitionerGuard.requireUnderLock(
+                staffRepository, appointment.getStaff(), "newDate");
             requireProviderFreeForMove(appointment, newStart, newEnd);
             // QA D1063: nor onto a slot held for a waitlist offer.
             slotPolicy.requireNoLiveHold(appointment.getStaff().getId(), newStart, newEnd);

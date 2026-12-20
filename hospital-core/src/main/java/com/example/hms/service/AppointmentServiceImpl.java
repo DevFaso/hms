@@ -906,10 +906,18 @@ public class AppointmentServiceImpl implements AppointmentService {
         if (!staff.getHospital().getId().equals(hospital.getId())) {
             throw new AccessDeniedException("Staff does not belong to selected hospital");
         }
-        // QA r111 P3-01: handing the visit to a practitioner who has left is refused; the visit of one who left
-        // stays editable (that is how the desk reassigns or cancels it).
-        // Under the new practitioner's lock, read fresh: a deactivation finishing meanwhile is seen (review of #1732).
-        ActivePractitionerGuard.requireIfChangedUnderLock(staffRepository, existing.getStaff(), staff, FIELD_STAFF_ID);
+        boolean moved = movesTheVisit(request, existing, staff);
+        // QA D4220: a visit that is over is not moved; refused before any slot is looked at.
+        requireOpenToBeMoved(existing, request, moved,
+            request.getStatus() != null && request.getStatus() != existing.getStatus());
+        // QA r111 P3-01: a visit is scheduled with a practitioner who has left neither by handing it to them nor by
+        // moving it to another date or time with them (review of #1732, round 14: a visit kept with a disabled
+        // practitioner could be re-dated into the future, outside reception's « à réaffecter » list). An edit that
+        // keeps the date, time and practitioner stays open (notes, status, cancelling: how the desk handles it).
+        // Under the practitioner's lock, read fresh: a deactivation finishing meanwhile is seen (review of #1732).
+        if (moved) {
+            ActivePractitionerGuard.requireUnderLock(staffRepository, staff, FIELD_STAFF_ID);
+        }
         // QA D401: an update may move the appointment to another hospital or
         // patient; the patient must be registered where it lands.
         patientRegistrationGuard.requireRegisteredAt(patient.getId(), hospital.getId());
@@ -924,10 +932,6 @@ public class AppointmentServiceImpl implements AppointmentService {
         // start and clinician keeps its own end (an edit of the notes or the
         // status never re-times it); a moved one takes the slot length where
         // it lands. The end time in the request is ignored.
-        boolean moved = movesTheVisit(request, existing, staff);
-        // QA D4220: a visit that is over is not moved; refused before any slot is looked at.
-        requireOpenToBeMoved(existing, request, moved,
-            request.getStatus() != null && request.getStatus() != existing.getStatus());
         request.setEndTime(moved || existing.getEndTime() == null
             ? slotPolicy.endFor(staff.getId(), request.getAppointmentDate(), request.getStartTime())
             : existing.getEndTime());

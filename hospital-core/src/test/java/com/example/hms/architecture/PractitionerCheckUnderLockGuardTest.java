@@ -67,6 +67,29 @@ class PractitionerCheckUnderLockGuardTest {
     }
 
     @Test
+    @DisplayName("a visit moved to a new date or time is checked against its practitioner, kept or not (round 14)")
+    void aMoveChecksThePractitionerEvenWhenKept() throws IOException {
+        String appointments = SourceScan.stripComments(Files.readString(
+            SERVICE.resolve("AppointmentServiceImpl.java"), StandardCharsets.UTF_8));
+        assertThat(SourceScan.methodBody(appointments, "updateAppointment"))
+            .as("the desk edit (and the prenatal reschedule, which goes through it) checks the practitioner of any "
+                + "move, not only a change of practitioner (review of #1732, round 14)")
+            .contains("boolean moved = movesTheVisit(request, existing, staff);")
+            .contains("ActivePractitionerGuard.requireUnderLock(staffRepository, staff, FIELD_STAFF_ID)")
+            .doesNotContain("requireIfChangedUnderLock(");
+        String portal = SourceScan.stripComments(Files.readString(
+            SERVICE.resolve("impl/PatientPortalServiceImpl.java"), StandardCharsets.UTF_8));
+        assertThat(SourceScan.methodBody(portal, "rescheduleMyAppointment"))
+            .as("the patient's own reschedule keeps the practitioner: it is checked under the lock too")
+            .contains("ActivePractitionerGuard.requireUnderLock(");
+        String prenatal = SourceScan.stripComments(Files.readString(
+            SERVICE.resolve("PrenatalSchedulingServiceImpl.java"), StandardCharsets.UTF_8));
+        assertThat(SourceScan.methodBody(prenatal, "reschedulePrenatalAppointment"))
+            .as("the prenatal reschedule lands through the desk edit, which checks the move")
+            .contains("appointmentService.updateAppointment(");
+    }
+
+    @Test
     @DisplayName("an appointment edit read before the hand-over cannot write the old flag back")
     void appointmentsAreVersionedAndTheHandOverBumpsTheVersion() throws IOException, NoSuchFieldException {
         Field version = com.example.hms.model.Appointment.class.getDeclaredField("version");
