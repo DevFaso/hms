@@ -502,7 +502,7 @@ class PatientNotificationLedgerIT extends BaseIT {
         PatientNotificationRenderer renders = Mockito.mock(PatientNotificationRenderer.class,
             org.mockito.AdditionalAnswers.delegatesTo(renderer));
         Mockito.doReturn(new PatientNotificationRenderer.Prepared(NotificationChannel.SMS, phone, null, "texte"))
-            .when(renders).prepare(queued.getId());
+            .when(renders).prepare(Mockito.eq(queued.getId()), Mockito.any());
         int max = properties.getMaxAttempts();
         for (int attempt = 1; attempt <= max; attempt++) {
             // Each sweep runs two hours after the last one: past any backoff (capped at an hour).
