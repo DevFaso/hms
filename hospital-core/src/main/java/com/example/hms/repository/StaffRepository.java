@@ -96,6 +96,9 @@ public interface StaffRepository extends JpaRepository<Staff, UUID> {
 
     boolean existsByIdAndHospital_IdAndActiveTrue(UUID id, UUID hospitalId);
 
+    /** Review of #1732, round 12: is this staff member of this hospital (active or not)? Asked before locking them. */
+    boolean existsByIdAndHospital_Id(UUID id, UUID hospitalId);
+
     /** QA D4282: an active staff row, only when it belongs to {@code hospitalId}. */
     Optional<Staff> findByIdAndHospital_IdAndActiveTrue(UUID id, UUID hospitalId);
 

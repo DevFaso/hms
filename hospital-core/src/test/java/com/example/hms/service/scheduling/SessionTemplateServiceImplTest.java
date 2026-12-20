@@ -76,6 +76,9 @@ class SessionTemplateServiceImplTest {
         department.setHospital(hospital);
 
         when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        // Review of #1732, round 12: staff named in an edit are checked to be of the acting hospital before any lock.
+        org.mockito.Mockito.lenient().when(staffRepository.existsByIdAndHospital_Id(
+            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(hospitalId))).thenReturn(true);
         when(staffRepository.findById(staff.getId())).thenReturn(Optional.of(staff));
         when(departmentRepository.findById(department.getId())).thenReturn(Optional.of(department));
         when(templateRepository.save(any(SessionTemplate.class))).thenAnswer(i -> i.getArgument(0));
@@ -416,13 +419,13 @@ class SessionTemplateServiceImplTest {
     @org.junit.jupiter.api.DisplayName("review of #1732: an edit locks the practitioner before reading the template, so it sees a deactivation's stop")
     void p3_01_anEditReadsTheTemplateOnlyUnderThePractitionersLock() {
         SessionTemplate entity = existing(1, 9, 12);
-        when(templateRepository.findStaffIdById(entity.getId())).thenReturn(Optional.of(staff.getId()));
+        when(templateRepository.findStaffIdByIdAndHospitalId(entity.getId(), hospitalId)).thenReturn(Optional.of(staff.getId()));
         when(templateRepository.findById(entity.getId())).thenReturn(Optional.of(entity));
 
         service.deactivate(entity.getId());
 
         org.mockito.InOrder order = org.mockito.Mockito.inOrder(staffRepository, templateRepository);
-        order.verify(templateRepository).findStaffIdById(entity.getId());
+        order.verify(templateRepository).findStaffIdByIdAndHospitalId(entity.getId(), hospitalId);
         order.verify(staffRepository).findLockedById(staff.getId());
         order.verify(templateRepository).findById(entity.getId());
     }
@@ -433,7 +436,7 @@ class SessionTemplateServiceImplTest {
         Staff other = Staff.builder().hospital(hospital).build();
         other.setId(UUID.randomUUID());
         SessionTemplate entity = existing(1, 9, 12);
-        when(templateRepository.findStaffIdById(entity.getId())).thenReturn(Optional.of(staff.getId()));
+        when(templateRepository.findStaffIdByIdAndHospitalId(entity.getId(), hospitalId)).thenReturn(Optional.of(staff.getId()));
         when(templateRepository.findById(entity.getId())).thenReturn(Optional.of(entity));
         when(staffRepository.findById(other.getId())).thenReturn(Optional.of(other));
         org.mockito.Mockito.lenient().when(templateRepository.save(any())).thenAnswer(i -> i.getArgument(0));
@@ -455,7 +458,7 @@ class SessionTemplateServiceImplTest {
     void p3_01_aTemplateThatChangedHandsIsRefusedNotReLocked() {
         UUID newOwner = UUID.randomUUID();
         SessionTemplate entity = existing(1, 9, 12);
-        when(templateRepository.findStaffIdById(entity.getId()))
+        when(templateRepository.findStaffIdByIdAndHospitalId(entity.getId(), hospitalId))
             .thenReturn(Optional.of(staff.getId()), Optional.of(newOwner));
 
         assertThatThrownBy(() -> service.deactivate(entity.getId()))
@@ -465,6 +468,40 @@ class SessionTemplateServiceImplTest {
         verify(staffRepository, never()).findLockedById(newOwner);
         verify(templateRepository, never()).findById(any());
         assertThat(entity.isActive()).isTrue();
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("review of #1732, round 12: an edit naming another hospital's staff locks nobody")
+    void p3_01_anEditNamingAnotherHospitalsStaffLocksNobody() {
+        UUID elsewhere = UUID.randomUUID();
+        org.mockito.Mockito.when(staffRepository.existsByIdAndHospital_Id(elsewhere, hospitalId)).thenReturn(false);
+        SessionTemplate entity = existing(1, 9, 12);
+        SessionTemplateRequestDTO request = valid();
+        request.setStaffId(elsewhere);
+
+        assertThatThrownBy(() -> service.update(entity.getId(), request))
+            .isInstanceOf(ResourceNotFoundException.class)
+            .hasFieldOrPropertyWithValue("messageKey", "staff.notFound");
+
+        verify(staffRepository, never()).findLockedById(any());
+        verify(templateRepository, never()).save(any());
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("review of #1732, round 12: another hospital's template is not found, and its practitioner is not locked")
+    void p3_01_anotherHospitalsTemplateIsNotFoundWithoutALock() {
+        Hospital other = new Hospital();
+        other.setId(UUID.randomUUID());
+        SessionTemplate entity = existing(1, 9, 12);
+        entity.setHospital(other);
+        // The scoped owner query answers nothing for a template of another hospital.
+        when(templateRepository.findById(entity.getId())).thenReturn(Optional.of(entity));
+
+        assertThatThrownBy(() -> service.deactivate(entity.getId()))
+            .isInstanceOf(ResourceNotFoundException.class);
+
+        verify(staffRepository, never()).findLockedById(any());
+        verify(templateRepository, org.mockito.Mockito.atLeastOnce()).findStaffIdByIdAndHospitalId(entity.getId(), hospitalId);
     }
 
     @Test

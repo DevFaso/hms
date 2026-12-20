@@ -95,7 +95,10 @@ class PractitionerCheckUnderLockGuardTest {
             .as("an existing template is read only after its practitioner is locked (loadScopedUnderStaffLock): "
                 + "an edit that waited for a deactivation must not save an older active copy back (review of #1732)")
             .isEmpty();
-        assertThat(templates).contains("findStaffIdById(id)").contains("staffRepository.findLockedById(staffId)")
+        assertThat(templates)
+            .as("only the acting hospital's staff are looked up and locked (review of #1732, round 12)")
+            .contains("findStaffIdByIdAndHospitalId(id, hospitalId)").contains("existsByIdAndHospital_Id(requestedStaffId, hospitalId)")
+            .doesNotContain("findStaffIdById(id)").contains("staffRepository.findLockedById(staffId)")
             .as("both practitioners of a transfer are locked in one fixed order (review of #1732, round 10)")
             .contains(".sorted(java.util.Comparator.comparing(UUID::toString))")
             .as("all in one go: a template that changed hands meanwhile is refused (409), never re-locked while a "

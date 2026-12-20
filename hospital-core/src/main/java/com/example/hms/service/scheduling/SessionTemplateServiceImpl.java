@@ -303,15 +303,21 @@ public class SessionTemplateServiceImpl implements SessionTemplateService {
      * B to A) never hold the lock the other needs (review of #1732, round 10). The owner is then read again: if the
      * template changed hands before the lock was taken, the edit stops with 409 and the caller reloads. It never
      * takes a further lock while holding one out of order (review of #1732, round 11: a retry that locked the new
-     * owner after the old one could wait opposite a concurrent transfer).
+     * owner after the old one could wait opposite a concurrent transfer). Only staff of the acting hospital are
+     * locked (round 12): another hospital's template is not found without any lock (its owner reads as none), and
+     * another hospital's staff named as the new practitioner is refused before anything is locked.
      */
     private SessionTemplate loadScopedUnderStaffLock(UUID id, UUID requestedStaffId) {
-        UUID owner = templateRepository.findStaffIdById(id).orElse(null);
+        UUID hospitalId = requireHospital();
+        if (requestedStaffId != null && !staffRepository.existsByIdAndHospital_Id(requestedStaffId, hospitalId)) {
+            throw new ResourceNotFoundException("staff.notFound", requestedStaffId);
+        }
+        UUID owner = templateRepository.findStaffIdByIdAndHospitalId(id, hospitalId).orElse(null);
         java.util.stream.Stream.of(owner, requestedStaffId)
             .filter(java.util.Objects::nonNull)
             .distinct().sorted(java.util.Comparator.comparing(UUID::toString))
             .forEach(staffRepository::findLockedById);
-        if (!java.util.Objects.equals(templateRepository.findStaffIdById(id).orElse(null), owner)) {
+        if (!java.util.Objects.equals(templateRepository.findStaffIdByIdAndHospitalId(id, hospitalId).orElse(null), owner)) {
             // Moved to another practitioner while this edit waited: the edit is rolled back (409 concurrent
             // modification) and the caller reloads, in a fresh transaction that locks the new owner first.
             throw new org.springframework.dao.OptimisticLockingFailureException("concurrent.modification");

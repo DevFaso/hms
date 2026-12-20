@@ -250,8 +250,12 @@ public interface AppointmentRepository
     List<Appointment> findByStaff_IdAndAppointmentDateGreaterThanEqualAndStatusInOrderByAppointmentDateAscStartTimeAsc(
         UUID staffId, LocalDate from, Collection<com.example.hms.enums.AppointmentStatus> statuses);
 
-    /** QA r111 P3-01: reception's "to reassign" list for one hospital, earliest first, visits still to come only. */
-    org.springframework.data.domain.Page<Appointment> findByHospital_IdAndNeedsReassignmentTrueAndStatusInOrderByAppointmentDateAscStartTimeAsc(
+    /**
+     * QA r111 P3-01: reception's "to reassign" list for one hospital, earliest first, visits still to come only.
+     * The id breaks ties (review of #1732, round 12): two practitioners' visits at the same time would otherwise
+     * sort differently from one page to the next, and a visit could repeat or go missing.
+     */
+    org.springframework.data.domain.Page<Appointment> findByHospital_IdAndNeedsReassignmentTrueAndStatusInOrderByAppointmentDateAscStartTimeAscIdAsc(
         UUID hospitalId, Collection<com.example.hms.enums.AppointmentStatus> statuses,
         org.springframework.data.domain.Pageable pageable);
 

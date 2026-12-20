@@ -50,7 +50,7 @@ class AppointmentReassignListTest {
         Appointment appointment = new Appointment();
         appointment.setId(appointmentId);
         appointment.setNeedsReassignment(true);
-        when(appointmentRepository.findByHospital_IdAndNeedsReassignmentTrueAndStatusInOrderByAppointmentDateAscStartTimeAsc(
+        when(appointmentRepository.findByHospital_IdAndNeedsReassignmentTrueAndStatusInOrderByAppointmentDateAscStartTimeAscIdAsc(
             eq(pinnedHospital), eq(Appointment.REASSIGNABLE), any()))
             .thenReturn(new PageImpl<>(List.of(appointment)));
         when(appointmentMapper.toAppointmentResponseDTO(appointment))
@@ -61,7 +61,7 @@ class AppointmentReassignListTest {
 
         assertThat(appointmentService.appointmentsToReassign(0, 500).getContent())
             .extracting(AppointmentResponseDTO::getId).containsExactly(appointmentId);
-        verify(appointmentRepository).findByHospital_IdAndNeedsReassignmentTrueAndStatusInOrderByAppointmentDateAscStartTimeAsc(
+        verify(appointmentRepository).findByHospital_IdAndNeedsReassignmentTrueAndStatusInOrderByAppointmentDateAscStartTimeAscIdAsc(
             eq(pinnedHospital), eq(Appointment.REASSIGNABLE), argThat(p -> p.getPageSize() == 100));
     }
 
@@ -92,6 +92,6 @@ class AppointmentReassignListTest {
 
         assertThat(appointmentService.appointmentsToReassign(0, 20)).isEmpty();
         verify(appointmentRepository, never())
-            .findByHospital_IdAndNeedsReassignmentTrueAndStatusInOrderByAppointmentDateAscStartTimeAsc(any(), any(), any());
+            .findByHospital_IdAndNeedsReassignmentTrueAndStatusInOrderByAppointmentDateAscStartTimeAscIdAsc(any(), any(), any());
     }
 }

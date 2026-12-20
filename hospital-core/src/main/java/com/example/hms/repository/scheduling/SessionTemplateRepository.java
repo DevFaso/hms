@@ -27,9 +27,15 @@ public interface SessionTemplateRepository extends JpaRepository<SessionTemplate
 
     List<SessionTemplate> findByStaff_IdAndActiveTrue(UUID staffId);
 
-    /** Review of #1732: the template's practitioner, read without loading the template (to lock them first). */
-    @org.springframework.data.jpa.repository.Query("SELECT t.staff.id FROM SessionTemplate t WHERE t.id = :id")
-    java.util.Optional<UUID> findStaffIdById(@org.springframework.data.repository.query.Param("id") UUID id);
+    /**
+     * Review of #1732: the template's practitioner, read without loading the template (to lock them first). Only a
+     * template of {@code hospitalId} whose practitioner is of {@code hospitalId} answers (round 12): an edit never
+     * locks another hospital's staff row.
+     */
+    @org.springframework.data.jpa.repository.Query("SELECT t.staff.id FROM SessionTemplate t WHERE t.id = :id"
+        + " AND t.hospital.id = :hospitalId AND t.staff.hospital.id = :hospitalId")
+    java.util.Optional<UUID> findStaffIdByIdAndHospitalId(@org.springframework.data.repository.query.Param("id") UUID id,
+                                                          @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId);
 
     /**
      * Review of #1732: is the template on, and still this practitioner's, read from the database now (never from
