@@ -318,8 +318,10 @@ class AssignmentAvailableActionsAgreementTest {
         this.caller = who;
         this.state = RowState.AT_ARCHIVED_HOSPITAL;
         Set<AssignmentAction> listed = freshServiceView();
-        assertThat(listed).as("%s: neither the code nor a re-send at an archived hospital", who)
-            .doesNotContain(AssignmentAction.REVEAL_CODE, AssignmentAction.RESEND_ACTIVATION);
+        assertThat(listed.contains(AssignmentAction.REVEAL_CODE))
+            .as("%s: no code at an archived hospital", who).isFalse();
+        assertThat(listed.contains(AssignmentAction.RESEND_ACTIVATION))
+            .as("%s: no re-send at an archived hospital", who).isFalse();
         setUp();
         assertThatThrownBy(() -> service.revealActivationCode(ROW_ID))
             .as("%s: the registrar is not shown a code the activation would refuse", who)

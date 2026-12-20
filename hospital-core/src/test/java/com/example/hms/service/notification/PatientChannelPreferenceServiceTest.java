@@ -162,10 +162,11 @@ class PatientChannelPreferenceServiceTest {
         when(registrationRepository.findByPatientIdAndHospitalIdAndActiveTrue(patient.getId(), hospitalId))
             .thenReturn(Optional.empty());
         when(registrationRepository.existsByPatientIdAndHospitalId(patient.getId(), hospitalId)).thenReturn(true);
-        assertThatThrownBy(() -> service.read(patient.getId(), hospitalId))
+        java.util.UUID patientId = patient.getId();
+        var changes = List.of(update(NotificationType.BILLING, NotificationChannel.SMS, false));
+        assertThatThrownBy(() -> service.read(patientId, hospitalId))
             .isInstanceOf(ResourceNotFoundException.class);
-        assertThatThrownBy(() -> service.update(patient.getId(), hospitalId,
-                List.of(update(NotificationType.BILLING, NotificationChannel.SMS, false)), actorId))
+        assertThatThrownBy(() -> service.update(patientId, hospitalId, changes, actorId))
             .isInstanceOf(ResourceNotFoundException.class);
         verify(preferenceRepository, never()).saveAll(anyList());
         verifyNoInteractions(auditEventLogService);

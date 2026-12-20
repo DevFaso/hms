@@ -67,8 +67,9 @@ class RecipientVerificationControllersTest {
             .isInstanceOf(ResourceNotFoundException.class);
         assertThatThrownBy(() -> controller.request(patientId, NotificationChannel.SMS, hospitalId, auth))
             .isInstanceOf(ResourceNotFoundException.class);
-        assertThatThrownBy(() -> controller.confirm(patientId, NotificationChannel.SMS, hospitalId,
-                new PatientRecipientVerificationController.Confirmation("123456"), auth))
+        PatientRecipientVerificationController.Confirmation code =
+            new PatientRecipientVerificationController.Confirmation("123456");
+        assertThatThrownBy(() -> controller.confirm(patientId, NotificationChannel.SMS, hospitalId, code, auth))
             .isInstanceOf(ResourceNotFoundException.class);
         verifyNoInteractions(service);
     }
