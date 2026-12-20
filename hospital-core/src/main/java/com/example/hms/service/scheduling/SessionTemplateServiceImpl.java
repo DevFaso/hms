@@ -230,16 +230,34 @@ public class SessionTemplateServiceImpl implements SessionTemplateService {
             if (other.isExpiredOn(today) || (to != null && to.isBefore(today))) {
                 continue;
             }
-            LocalDate firstLiveDay = from == null || from.isBefore(today) ? today : from;
             boolean hoursOverlap = start.isBefore(other.getEndTime()) && other.getStartTime().isBefore(end);
-            boolean periodsOverlap = (to == null || !to.isBefore(other.getEffectiveFrom()))
-                && (other.getEffectiveTo() == null || !other.getEffectiveTo().isBefore(firstLiveDay));
-            if (hoursOverlap && periodsOverlap) {
+            if (hoursOverlap && shareADayToCome(dayOfWeek, today, from, to, other)) {
                 throw new FieldBusinessException("startTime", "sessionTemplate.overlap",
                     DayOfWeek.of(dayOfWeek).getDisplayName(TextStyle.FULL, LocaleContextHolder.getLocale()),
                     other.getStartTime().format(HOURS), other.getEndTime().format(HOURS));
             }
         }
+    }
+
+    /**
+     * QA r111 P3-03 (review of #1732, round 15): do the two periods share a day this weekday still to come? The
+     * first such day on or after today and both start dates must fall on or before both (inclusive) end dates,
+     * the rule {@link SessionTemplate#appliesOn} applies. Periods that overlap only on other weekdays (a Monday
+     * template ending on a Friday, its replacement starting the next Tuesday), or only on a day already past,
+     * generate no shared slot and do not collide.
+     */
+    static boolean shareADayToCome(short dayOfWeek, LocalDate today, LocalDate from, LocalDate to,
+                                   SessionTemplate other) {
+        LocalDate earliest = today;
+        if (from != null && from.isAfter(earliest)) {
+            earliest = from;
+        }
+        if (other.getEffectiveFrom() != null && other.getEffectiveFrom().isAfter(earliest)) {
+            earliest = other.getEffectiveFrom();
+        }
+        LocalDate firstShared = earliest.with(java.time.temporal.TemporalAdjusters.nextOrSame(DayOfWeek.of(dayOfWeek)));
+        return (to == null || !firstShared.isAfter(to))
+            && (other.getEffectiveTo() == null || !firstShared.isAfter(other.getEffectiveTo()));
     }
 
     private Staff resolveStaff(UUID staffId, UUID hospitalId) {

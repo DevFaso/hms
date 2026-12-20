@@ -22,6 +22,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.Optional;
@@ -369,11 +370,52 @@ class SessionTemplateServiceImplTest {
 
         verify(templateRepository).save(edited);
 
-        // Still running today, the same template collides.
-        expired.setEffectiveTo(today);
+        // Still running on its next Monday, the same template collides (round 15: ending today shares a Monday
+        // only when today is one).
+        expired.setEffectiveTo(today.with(java.time.temporal.TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY)));
         assertThatThrownBy(() -> service.update(edited.getId(), request))
             .isInstanceOf(BusinessException.class)
             .hasFieldOrPropertyWithValue("messageKey", "sessionTemplate.overlap");
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("review of #1732, round 15: periods that overlap on no shared weekday do not collide")
+    void p3_03_aReplacementStartingAfterTheLastSharedWeekdayIsNoOverlap() {
+        LocalDate today = com.example.hms.utility.HospitalCalendar.today(hospital);
+        LocalDate monday = today.plusWeeks(2).with(java.time.temporal.TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY));
+        // A Monday template whose last day is the Friday of that week.
+        SessionTemplate ending = existing(1, 9, 12);
+        ending.setEffectiveFrom(monday.minusWeeks(2));
+        ending.setEffectiveTo(monday.plusDays(4));
+        when(templateRepository.findByStaff_IdAndActiveTrue(staff.getId())).thenReturn(java.util.List.of(ending));
+        SessionTemplateRequestDTO replacement = valid();
+        replacement.setEffectiveFrom(monday.plusDays(1)); // the Tuesday: their next shared Monday is after Friday
+
+        service.create(replacement);
+        verify(templateRepository).save(any(SessionTemplate.class));
+
+        // Starting on that Monday, both would generate it: refused.
+        SessionTemplateRequestDTO clash = valid();
+        clash.setEffectiveFrom(monday);
+        assertThatThrownBy(() -> service.create(clash))
+            .hasFieldOrPropertyWithValue("messageKey", "sessionTemplate.overlap");
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("review of #1732, round 15: a shared weekday already past is no overlap")
+    void p3_03_theOnlySharedWeekdayAlreadyPastIsNoOverlap() {
+        LocalDate tuesday = LocalDate.of(2026, 12, 22); // a Tuesday
+        SessionTemplate other = existing(1, 9, 12);
+        other.setEffectiveFrom(LocalDate.of(2026, 12, 1));
+        other.setEffectiveTo(tuesday.plusDays(4)); // the Saturday: its last Monday was yesterday
+        assertThat(SessionTemplateServiceImpl.shareADayToCome((short) 1, tuesday, LocalDate.of(2026, 12, 14), null, other))
+            .isFalse();
+        other.setEffectiveTo(tuesday.plusDays(6)); // through next Monday
+        assertThat(SessionTemplateServiceImpl.shareADayToCome((short) 1, tuesday, LocalDate.of(2026, 12, 14), null, other))
+            .isTrue();
+        // The new template ending on the Sunday shares nothing either.
+        assertThat(SessionTemplateServiceImpl.shareADayToCome((short) 1, tuesday, null, tuesday.plusDays(5), other))
+            .isFalse();
     }
 
     @Test
