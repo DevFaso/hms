@@ -44,7 +44,8 @@ public final class LabAuditDetails {
 
     private static void copyEventMetadata(AuditEventType type, JsonNode data, Map<String, Object> safe) {
         switch (type) {
-            case LAB_CRITICAL_READ_BACK -> {
+            // Earlier releases recorded critical read-backs as ordinary result acknowledgements.
+            case LAB_RESULT_ACKNOWLEDGED, LAB_CRITICAL_READ_BACK -> {
                 copyBoolean(data, safe, "criticalReadBack");
                 copyBoolean(data, safe, "selfAcknowledged");
             }

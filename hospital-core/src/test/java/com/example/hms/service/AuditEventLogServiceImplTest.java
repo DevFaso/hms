@@ -61,8 +61,10 @@ class AuditEventLogServiceImplTest {
 
     // ─── Helpers ──────────────────────────────────────────────────────
 
-    @Test
-    void criticalReadBackBySenderSurvivesStorageAndHistoricalDisplay() {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(value = AuditEventType.class,
+        names = {"LAB_RESULT_ACKNOWLEDGED", "LAB_CRITICAL_READ_BACK"})
+    void criticalReadBackBySenderSurvivesStorageAndHistoricalDisplay(AuditEventType type) {
         var json = tools.jackson.databind.json.JsonMapper.builder().build();
         var mapper = new AuditEventLogMapper(
             new com.example.hms.security.audit.AuditSubjectNames(patientRepository, userRepository,
@@ -74,7 +76,7 @@ class AuditEventLogServiceImplTest {
         when(auditMapper.toDto(any())).thenAnswer(inv -> mapper.toDto(inv.getArgument(0)));
 
         var request = buildSystemBootstrapRequest();
-        request.setEventType(AuditEventType.LAB_CRITICAL_READ_BACK);
+        request.setEventType(type);
         request.setEntityType("LabResult");
         request.setDetails(payload);
         var response = auditService.logEvent(request);

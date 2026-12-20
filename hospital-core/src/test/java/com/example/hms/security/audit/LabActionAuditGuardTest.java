@@ -1,5 +1,6 @@
 package com.example.hms.security.audit;
 
+import com.example.hms.enums.AuditEventType;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -53,6 +54,42 @@ class LabActionAuditGuardTest {
             }
         }
         assertThat(delegated).containsExactlyInAnyOrderElementsOf(DELEGATED.keySet());
+    }
+
+    // Frozen from develop at ecb611b35. Keep the original event types even after a writer changes name.
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(value = AuditEventType.class, names = {
+        "LAB_ORDER_CREATED", "LAB_ORDER_UPDATED", "LAB_ORDER_CANCELLED", "LAB_ORDER_ENTERED_IN_ERROR",
+        "LAB_ORDER_DUPLICATE_PLACED", "LAB_SPECIMEN_UPDATED", "LAB_RESULT_CREATED", "LAB_RESULT_ACKNOWLEDGED",
+        "LAB_RESULT_UPDATED", "LAB_RESULT_RELEASED", "LAB_RESULT_SELF_RELEASED",
+        "LAB_SENSITIVITY_RECOMMENDATION_APPLIED"
+    })
+    void historicalLabDetailsSurviveFiltering(AuditEventType type) {
+        var json = tools.jackson.databind.json.JsonMapper.builder().build();
+        // All other historical writers stored their identifiers on the row, without a details payload.
+        Map<String, Object> historical = switch (type) {
+            case LAB_RESULT_ACKNOWLEDGED -> Map.of("criticalReadBack", true, "selfAcknowledged", false);
+            case LAB_SENSITIVITY_RECOMMENDATION_APPLIED -> Map.of(
+                "from", "null", "to", "GENETIC", "testCode", "TEST", "matchedOn", "CODE",
+                "mapping", "2026-11-20-provisional");
+            default -> Map.of();
+        };
+        assertThat(LabAuditDetails.safe(type, null)).isNull();
+        var row = new java.util.LinkedHashMap<>(historical);
+        row.put("resultValue", "hidden");
+        String filtered = LabAuditDetails.safe(type, json.writeValueAsString(row));
+        if (historical.isEmpty()) {
+            assertThat(filtered).isNull();
+        } else {
+            assertThat((Object) json.readTree(filtered)).isEqualTo(json.valueToTree(historical));
+        }
+    }
+
+    @Test
+    void historicalAcknowledgementRejectsNonBooleanFlags() {
+        assertThat(LabAuditDetails.safe(AuditEventType.LAB_RESULT_ACKNOWLEDGED, """
+            {"criticalReadBack":"true","selfAcknowledged":1}
+            """)).isNull();
     }
 
     @Test
