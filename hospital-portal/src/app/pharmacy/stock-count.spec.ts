@@ -374,16 +374,35 @@ describe('StockCountComponent (QA D4183)', () => {
     expect(api.record).not.toHaveBeenCalled();
     expect(redrawn.getAttribute('aria-invalid')).toBe('true');
 
-    // Cleared by an edit (typed, then deleted): the line is left uncounted on
-    // purpose, and the other count is recorded.
+    // #1728 review: Backspace (or Delete) in the empty field changes no value,
+    // so no edit is seen; the key itself says the line is left uncounted on
+    // purpose. The mark goes, and the other count is recorded.
     redrawn.focus();
-    document.execCommand('insertText', false, '5');
-    document.execCommand('delete');
-    expect(redrawn.value).toBe('');
+    redrawn.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true }));
+    fixture.detectChanges();
+    expect(lot.unreadable).toBeFalse();
+    expect(redrawn.hasAttribute('aria-invalid')).toBeFalse();
+    expect(el.querySelector(`#${c.fieldId(lot)}-invalid-msg`)).toBeNull();
     redrawn.blur();
     save.click();
     fixture.detectChanges();
     expect(api.record).toHaveBeenCalledTimes(1);
+    el.remove();
+  });
+
+  it('#1728 review: Delete in a field still holding the unread text leaves the count to the edit', () => {
+    const c = render(['ROLE_PHARMACIST']);
+    document.body.appendChild(el);
+    startSheet(c);
+    const lot = c.sheet()!.find((line) => line.stockLotId === 'l-1')!;
+    const typed = el.querySelector<HTMLInputElement>(`#${c.fieldId(lot)}`)!;
+    typed.focus();
+    document.execCommand('insertText', false, '1e');
+    // A key that does not empty the field (the text is still there) does not clear the line.
+    typed.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
+    expect(lot.unreadable).toBeTrue();
+    typed.dispatchEvent(new KeyboardEvent('keydown', { key: '5', bubbles: true }));
+    expect(lot.unreadable).toBeTrue();
     el.remove();
   });
 

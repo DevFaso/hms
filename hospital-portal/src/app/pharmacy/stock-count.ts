@@ -33,7 +33,7 @@ import {
 import { allRows } from '../shared/all-pages';
 import { refusalReason, refusedFieldReasons } from '../shared/refusal-reason';
 import { refuseFields } from '../shared/forms/invalid-fields';
-import { unreadableNumberRefusals } from '../shared/forms/number-entry';
+import { clearUnreadableNumber, unreadableNumberRefusals } from '../shared/forms/number-entry';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { ReasonDialogComponent } from '../shared/reason-dialog/reason-dialog.component';
 import { FocusOnRenderDirective } from '../shared/a11y/focus-on-render.directive';
@@ -434,7 +434,7 @@ export class StockCountComponent implements OnInit {
   /**
    * Notes, on each edit, whether the line's field holds text that is not a
    * number (it reads as empty). The mark is lifted only by an edit that leaves
-   * the field readable or empty, never by leaving the field: a second Save
+   * the field readable or empty (or {@link leaveUncounted}), never by leaving the field: a second Save
    * moves the focus out of a field redrawn empty (a tab switch), and that
    * blur used to drop the unread count while the other lines were recorded
    * (PR #1714 review). The row stays on the sheet through a multi-digit
@@ -445,6 +445,21 @@ export class StockCountComponent implements OnInit {
     const field = event.target as HTMLInputElement | null;
     line.unreadable = field?.validity?.badInput === true;
     if (line.unreadable) line.keepShown = true;
+  }
+
+  /**
+   * Backspace or Delete in the line's empty field: the count is left out on
+   * purpose. A field redrawn empty (a tab switch) still holds the unread mark,
+   * and deleting in an empty field changes no value, so {@link noteEntry}
+   * never ran and the Save stayed refused with nothing left to correct
+   * (PR #1728 review). Leaving the field alone does not clear it.
+   */
+  leaveUncounted(line: CountSheetLine, event: KeyboardEvent): void {
+    if (!line.unreadable || (event.key !== 'Backspace' && event.key !== 'Delete')) return;
+    const field = event.target as HTMLInputElement | null;
+    if (!field || field.validity?.badInput || field.value !== '') return;
+    line.unreadable = false;
+    clearUnreadableNumber(field, this.translate.instant('COMMON.NUMBER_INVALID'));
   }
 
   /** The field is left: a corrected row follows the search and filters again. */
@@ -470,7 +485,8 @@ export class StockCountComponent implements OnInit {
     const unreadable = unreadableNumberRefusals(this.host.nativeElement, sheetIds, notANumber);
     // A line marked unreadable whose field was redrawn since (a tab switch
     // empties it) is still refused: its count was never read, and is not
-    // dropped while the others are recorded. Only an edit clears it.
+    // dropped while the others are recorded. Only an edit clears it, or
+    // Backspace/Delete in the empty field ({@link leaveUncounted}).
     for (const line of this.sheet() ?? []) {
       const id = this.fieldId(line);
       if (line.unreadable && !unreadable.some((r) => r.id === id)) {

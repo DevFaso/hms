@@ -98,7 +98,10 @@ export function markUnreadableNumber(el: HTMLInputElement, message: string): voi
   if (!el.id) el.id = `number-entry-${++nextId}`;
   const msgId = invalidMessageId(el.id);
   let msg = el.ownerDocument.getElementById(msgId);
-  if (el.getAttribute(OWN_MARK) !== 'true') {
+  // A Save that refused the field as "not a number" while the reader was still
+  // in it (refuseFields, withUnreadableNumbers) set this same reason: that mark
+  // is this check's to lift, not another check's to put back (PR #1728 review).
+  if (el.getAttribute(OWN_MARK) !== 'true' && !isNumberRefusal(el, msg, message)) {
     // Another check's mark on the field (a range refused on the last Save) is
     // kept, to be put back when this one goes (PR #1714 review).
     if (msg) el.setAttribute(PRIOR_TEXT, msg.textContent ?? '');
@@ -119,13 +122,30 @@ export function markUnreadableNumber(el: HTMLInputElement, message: string): voi
   el.setAttribute('aria-describedby', described.join(' '));
 }
 
+/** Whether `el` is refused with `message`, this check's own reason (set by a Save's refusal). */
+function isNumberRefusal(el: HTMLInputElement, msg: Element | null, message: string): boolean {
+  return (
+    message !== '' && el.getAttribute('aria-invalid') === 'true' && msg?.textContent === message
+  );
+}
+
 /**
  * Removes the mark {@link markUnreadableNumber} set, and nothing another check
  * set: a message and `aria-invalid` that were there before it are put back,
- * for that check to lift on its own terms.
+ * for that check to lift on its own terms. With `message` (the check's own
+ * reason, `COMMON.NUMBER_INVALID`), passed on an edit of the reader's or a
+ * number the page wrote, a field a Save refused with that reason loses it too,
+ * though the reader corrected it before leaving the field (PR #1728 review):
+ * the field is readable now, and the reason no longer holds. Leaving the field
+ * alone does not lift it (a count redrawn empty stays refused until an edit).
  */
-export function clearUnreadableNumber(el: HTMLInputElement): void {
-  if (el.getAttribute(OWN_MARK) !== 'true') return;
+export function clearUnreadableNumber(el: HTMLInputElement, message = ''): void {
+  if (el.getAttribute(OWN_MARK) !== 'true') {
+    if (!el.id) return;
+    const msg = el.ownerDocument.getElementById(invalidMessageId(el.id));
+    if (!isNumberRefusal(el, msg, message)) return;
+    el.setAttribute(OWN_MARK, 'true');
+  }
   const msgId = invalidMessageId(el.id);
   const msg = el.ownerDocument.getElementById(msgId);
   const prior = el.getAttribute(PRIOR_TEXT);
@@ -184,7 +204,7 @@ export function installNumberEntryCheck(doc: Document, message: () => string): (
   const onEdit = (event: Event): void => {
     const el = event.target;
     if (el instanceof HTMLInputElement && el.type === 'number' && !holdsUnreadableNumber(el))
-      clearUnreadableNumber(el);
+      clearUnreadableNumber(el, message());
   };
   doc.addEventListener('focusout', onLeave, true);
   doc.addEventListener('change', onLeave, true);

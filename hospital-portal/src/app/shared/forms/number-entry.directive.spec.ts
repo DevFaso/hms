@@ -1,8 +1,10 @@
 import { Component, ViewChild, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { FormsModule, NgModel } from '@angular/forms';
+import { FormControl, FormsModule, NgModel, ReactiveFormsModule } from '@angular/forms';
 import { TranslateModule } from '@ngx-translate/core';
 
+import { refuseFields } from './invalid-fields';
+import { withUnreadableNumbers } from './number-entry';
 import { NumberEntryDirective } from './number-entry.directive';
 import { typeKeys } from './number-entry.testing';
 
@@ -14,10 +16,15 @@ import { typeKeys } from './number-entry.testing';
  */
 @Component({
   standalone: true,
-  imports: [FormsModule, NumberEntryDirective],
+  imports: [FormsModule, ReactiveFormsModule, NumberEntryDirective],
   template: `
     <label for="echo">Température</label>
+    <!-- Read before the field: a write the binding below makes must still reach it. -->
+    @if (echoEntry.unreadable()) {
+      <span data-testid="echo-unreadable">unreadable</span>
+    }
     <input
+      #echoEntry="numberEntry"
       id="echo"
       type="number"
       [value]="temp() ?? ''"
@@ -42,6 +49,11 @@ import { typeKeys } from './number-entry.testing';
     @if (entry.unreadable()) {
       <span data-testid="unreadable">unreadable</span>
     }
+    <label for="dose">Dose</label>
+    <input id="dose" type="number" [formControl]="dose" #doseEntry="numberEntry" />
+    @if (doseEntry.unreadable()) {
+      <span data-testid="dose-unreadable">unreadable</span>
+    }
     <button id="elsewhere" type="button">x</button>
   `,
 })
@@ -49,6 +61,7 @@ class HostComponent {
   readonly temp = signal<number | null>(null);
   readonly qty = signal<number>(1);
   amount: number | null = null;
+  readonly dose = new FormControl<number | null>(null);
   @ViewChild(NgModel) model!: NgModel;
 
   parse(value: string): number | null {
@@ -132,6 +145,87 @@ describe('NumberEntryDirective: text that is not a number stays, and stays refus
     qty.value = '2';
     expect(qty.value).toBe('2');
     expect(qty.validity.badInput).toBeFalse();
+  });
+
+  /** A page write that is no echo of the keystroke arrives in a later task (a click, a timer, a reply). */
+  const laterTask = () => new Promise<void>((resolve) => setTimeout(resolve));
+
+  it('#1728 review: a reset while the reader is still in the field is written, and the field is valid', async () => {
+    const dose = field('dose');
+    typeKeys(dose, ['1', 'e'], () => fixture.detectChanges());
+    expect(fixture.componentInstance.dose.hasError('numberInvalid')).toBeTrue();
+    await laterTask();
+
+    fixture.componentInstance.dose.reset(2);
+    fixture.detectChanges();
+
+    expect(document.activeElement).toBe(dose);
+    expect(dose.value).toBe('2');
+    expect(dose.validity.badInput).toBeFalse();
+    expect(fixture.componentInstance.dose.valid).toBeTrue();
+    expect(dose.hasAttribute('aria-invalid')).toBeFalse();
+    expect(root.querySelector('[data-testid="dose-unreadable"]')).toBeNull();
+  });
+
+  it('#1728 review: the echo of the keystroke itself is still not written over the text', async () => {
+    const temp = field('echo');
+    typeKeys(temp, ['37', 'x'], () => fixture.detectChanges());
+    typeKeys(temp, ['37', 'e'], () => fixture.detectChanges());
+    await laterTask();
+    fixture.detectChanges();
+    expect(temp.validity.badInput).toBeTrue();
+  });
+
+  it('#1728 review: a value the page writes after the field was left clears the mark and unreadable()', () => {
+    const dose = field('dose');
+    typeKeys(dose, ['1', 'e'], () => fixture.detectChanges());
+    field('elsewhere').focus();
+    fixture.detectChanges();
+    expect(dose.getAttribute('aria-invalid')).toBe('true');
+    expect(root.querySelector('[data-testid="dose-unreadable"]')).not.toBeNull();
+
+    // No input, change or focusout: the model alone changes.
+    fixture.componentInstance.dose.setValue(5);
+    fixture.detectChanges();
+
+    expect(dose.value).toBe('5');
+    expect(root.querySelector('[data-testid="dose-unreadable"]')).toBeNull();
+    expect(root.querySelector('#dose-invalid-msg')).toBeNull();
+    expect(dose.hasAttribute('aria-invalid')).toBeFalse();
+  });
+
+  it('#1728 review: a [value] binding writing a number after the field was left clears the mark', () => {
+    const temp = field('echo');
+    typeKeys(temp, ['1', 'e'], () => fixture.detectChanges());
+    field('elsewhere').focus();
+    expect(temp.getAttribute('aria-invalid')).toBe('true');
+    fixture.detectChanges();
+    expect(root.querySelector('[data-testid="echo-unreadable"]')).not.toBeNull();
+    fixture.componentInstance.temp.set(37);
+    fixture.detectChanges();
+    expect(temp.value).toBe('37');
+    expect(root.querySelector('[data-testid="echo-unreadable"]')).toBeNull();
+    expect(root.querySelector('#echo-invalid-msg')).toBeNull();
+    expect(temp.hasAttribute('aria-invalid')).toBeFalse();
+  });
+
+  it('#1728 review: a Save that refuses the field while the reader is in it gives the mark to the check', async () => {
+    const dose = field('dose');
+    typeKeys(dose, ['1', 'e'], () => fixture.detectChanges());
+    // The Save runs while the reader is still in the field (Enter, a shortcut).
+    refuseFields(root, withUnreadableNumbers(root, ['dose'], [], 'COMMON.NUMBER_INVALID'), [
+      'dose',
+    ]);
+    expect(root.querySelector('#dose-invalid-msg')?.textContent).toBe('COMMON.NUMBER_INVALID');
+    field('elsewhere').focus();
+    await laterTask();
+
+    fixture.componentInstance.dose.setValue(12);
+    fixture.detectChanges();
+
+    expect(root.querySelector('#dose-invalid-msg')).toBeNull();
+    expect(dose.hasAttribute('aria-invalid')).toBeFalse();
+    expect(dose.hasAttribute('aria-describedby')).toBeFalse();
   });
 
   it('a readable number typed over a default is written and read as usual', () => {

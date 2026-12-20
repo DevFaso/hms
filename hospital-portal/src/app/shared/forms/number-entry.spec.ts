@@ -350,6 +350,50 @@ describe("number entry: another check's mark on the same field", () => {
     expect(field.getAttribute('aria-describedby')).toContain('t-invalid-msg');
   });
 
+  describe('#1728 review: a Save that refused the field while the reader was still in it', () => {
+    let uninstall: () => void;
+    beforeEach(() => (uninstall = installNumberEntryCheck(document, () => MESSAGE)));
+    afterEach(() => uninstall());
+
+    const refuseWhileFocused = (field: HTMLInputElement) => {
+      typeInto(field, '1e');
+      refuseFields(host, withUnreadableNumbers(host, ['t'], [], MESSAGE), ['t']);
+      expect(document.activeElement).toBe(field);
+      leave(field);
+      field.blur();
+    };
+
+    it('takes the message away once the number is corrected', () => {
+      const field = host.querySelector<HTMLInputElement>('#t')!;
+      refuseWhileFocused(field);
+      typeInto(field, '42');
+      expect(host.querySelector('#t-invalid-msg')).toBeNull();
+      expect(field.hasAttribute('aria-invalid')).toBeFalse();
+    });
+
+    it('takes the message away once the field is emptied', () => {
+      const field = host.querySelector<HTMLInputElement>('#t')!;
+      refuseWhileFocused(field);
+      field.focus();
+      field.select();
+      document.execCommand('delete');
+      expect(field.value).toBe('');
+      expect(host.querySelector('#t-invalid-msg')).toBeNull();
+      expect(field.hasAttribute('aria-invalid')).toBeFalse();
+      expect(field.hasAttribute('aria-describedby')).toBeFalse();
+    });
+
+    it('also when the reader corrects it without leaving the field first', () => {
+      const field = host.querySelector<HTMLInputElement>('#t')!;
+      typeInto(field, '1e');
+      refuseFields(host, withUnreadableNumbers(host, ['t'], [], MESSAGE), ['t']);
+      field.select();
+      document.execCommand('delete');
+      expect(host.querySelector('#t-invalid-msg')).toBeNull();
+      expect(field.hasAttribute('aria-invalid')).toBeFalse();
+    });
+  });
+
   it('its own mark alone goes entirely', () => {
     const field = host.querySelector<HTMLInputElement>('#t')!;
     markUnreadableNumber(field, MESSAGE);

@@ -1,4 +1,4 @@
-import { Directive, ElementRef, forwardRef, inject, signal } from '@angular/core';
+import { Directive, ElementRef, forwardRef, inject, signal, untracked } from '@angular/core';
 import { AbstractControl, NG_VALIDATORS, ValidationErrors, Validator } from '@angular/forms';
 import { TranslateService } from '@ngx-translate/core';
 
@@ -25,8 +25,12 @@ const VALUE = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value
  *   nothing, and the binding then wrote the empty value back: the nurse's
  *   "37x" was wiped and the vitals saved without the temperature (R110-01). A
  *   handler that turns the empty value into a default wrote the default back
- *   the same way. While the reader is in the field and its text is not a
- *   number, nothing the page writes replaces it.
+ *   the same way. That echo, written in the same task as the keystroke, is
+ *   not written; a value the page writes later (a reset, another line loaded)
+ *   is, even while the reader is still in the field (PR #1728 review).
+ * - **A value the page writes is read.** A model write that lands a number
+ *   lifts {@link unreadable} and the mark, with no edit of the reader's; one
+ *   that empties the field lifts this check's own mark (PR #1728 review).
  * - **Its control is invalid.** With `ngModel`, `formControl` or
  *   `formControlName` on the field, the control carries
  *   `{ numberInvalid: true }`: a form's `invalid` holds, whatever its other
@@ -59,7 +63,7 @@ const VALUE = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value
     },
   ],
   host: {
-    '(input)': 'sync()',
+    '(input)': 'sync(true)',
     '(change)': 'leave()',
     '(focusout)': 'leave()',
   },
@@ -72,35 +76,61 @@ export class NumberEntryDirective implements Validator {
   readonly unreadable = signal(false);
 
   constructor() {
-    keepUnreadableText(this.el);
+    // A number the page wrote answers a Save's "not a number" as an edit does; an emptied field lifts only
+    // this check's own mark (a count a Save refused stays refused until the reader edits it).
+    keepUnreadableText(this.el, () => this.sync(this.el.value !== ''));
   }
 
   validate(_control: AbstractControl): ValidationErrors | null {
     return holdsUnreadableNumber(this.el) ? { [NUMBER_INVALID_ERROR]: true } : null;
   }
 
-  protected sync(): void {
-    this.unreadable.set(holdsUnreadableNumber(this.el));
-    if (!this.unreadable()) clearUnreadableNumber(this.el);
+  /** `answered`: the value changed (an edit, a number the page wrote), so a Save's "not a number" goes too. */
+  protected sync(answered = false): void {
+    const unreadable = holdsUnreadableNumber(this.el);
+    // A page write lands while a template renders (a [value] binding): the
+    // signal is not the template's to read there, and its readers refresh after.
+    if (unreadable !== untracked(this.unreadable)) untracked(() => this.unreadable.set(unreadable));
+    if (!unreadable) clearUnreadableNumber(this.el, answered ? this.message() : '');
   }
 
   protected leave(): void {
     this.sync();
-    if (this.unreadable()) {
-      markUnreadableNumber(this.el, this.translate?.instant(NUMBER_KEY) ?? NUMBER_KEY);
-    }
+    if (this.unreadable()) markUnreadableNumber(this.el, this.message());
+  }
+
+  private message(): string {
+    return this.translate?.instant(NUMBER_KEY) ?? NUMBER_KEY;
   }
 }
 
+/** The browser's own timer, outside zone.js: closing the echo window is no task of the page's. */
+const nativeSetTimeout: (fn: () => void) => unknown =
+  (globalThis as unknown as Record<string, typeof setTimeout | undefined>)[
+    '__zone_symbol__setTimeout'
+  ] ?? ((fn: () => void) => setTimeout(fn));
+
 /**
- * While the reader is in `el` and its text is not a number, a value the page
- * writes into it (the empty value its own `(input)` echoed back, a default) is
- * not written: the reader's text stays, and stays refused. Away from the
- * field, the page writes as before (a form reset, another line loaded).
+ * The echo of a keystroke into `el` is not written over text that is not a
+ * number: the value its own `(input)` handler writes back in the same task
+ * (the empty value read from the field, or a default it substitutes; the
+ * change detection that follows an event runs before the next task). The
+ * reader's text stays, and stays refused. Any later write lands as usual,
+ * focused or not (a form reset, another line loaded: PR #1728 review), and
+ * `written` runs after each write that lands, for the field's state to
+ * follow the value the page gave it.
  */
-export function keepUnreadableText(el: HTMLInputElement): void {
+export function keepUnreadableText(el: HTMLInputElement, written?: () => void): void {
   if (!VALUE?.get || !VALUE.set || Object.prototype.hasOwnProperty.call(el, 'value')) return;
   const { get, set } = VALUE;
+  let echo = 0;
+  el.addEventListener('input', () => {
+    if (!holdsUnreadableNumber(el)) return;
+    const turn = ++echo;
+    nativeSetTimeout(() => {
+      if (echo === turn) echo = 0;
+    });
+  });
   Object.defineProperty(el, 'value', {
     configurable: true,
     enumerable: VALUE.enumerable,
@@ -108,8 +138,10 @@ export function keepUnreadableText(el: HTMLInputElement): void {
       return get.call(this);
     },
     set(this: HTMLInputElement, next: unknown) {
-      if (holdsUnreadableNumber(this) && this.ownerDocument.activeElement === this) return;
+      if (echo !== 0 && holdsUnreadableNumber(this) && this.ownerDocument.activeElement === this)
+        return;
       set.call(this, next);
+      written?.();
     },
   });
 }

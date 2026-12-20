@@ -95,3 +95,134 @@ test('a vital sign the browser cannot read as a number is marked when it is left
   // Exactly the reading typed: never a part of it ("5") left by the correction.
   expect((sent as Record<string, unknown> | null)?.['temperatureCelsius']).toBe(37.5);
 });
+
+/**
+ * PR #1728 review: a count typed as "1e" and redrawn empty by a tab switch keeps the line refused (its
+ * count was never read). Backspace in the empty field changes no value, so no edit was seen and the Save
+ * stayed refused with nothing left to correct. The key now leaves the line uncounted; leaving the field
+ * alone does not.
+ */
+test('a stock count redrawn empty after "1e" is left uncounted by Backspace, not by leaving the field', async ({
+  page,
+  baseURL,
+}) => {
+  await signInAs(page, 'ROLE_PHARMACIST', baseURL!);
+  await installLocalIconFonts(page);
+  const page1 = <T>(content: T[]) => ({
+    content,
+    totalElements: content.length,
+    totalPages: 1,
+    number: 0,
+    size: 200,
+    last: true,
+  });
+  await page.route('**/api/pharmacy/stock-counts/stores', (r) =>
+    r.fulfill({ json: [{ pharmacyId: TEST_ID, pharmacyName: 'Pharmacie démo' }] }),
+  );
+  await page.route('**/api/pharmacy/stock-counts/balance-drift**', (r) => r.fulfill({ json: [] }));
+  await page.route(`**/api/pharmacy/inventory/items/pharmacy/${TEST_ID}**`, (r) =>
+    r.fulfill({
+      json: {
+        data: page1([
+          {
+            id: 'i-1',
+            pharmacyId: TEST_ID,
+            medicationName: 'Métronidazole 250 mg',
+            unit: 'comprimé',
+            quantityOnHand: 80,
+            stockRevision: 7,
+            active: true,
+          },
+          {
+            id: 'i-2',
+            pharmacyId: TEST_ID,
+            medicationName: 'Compresses',
+            unit: 'paquet',
+            quantityOnHand: 12,
+            stockRevision: 2,
+            active: true,
+          },
+        ]),
+      },
+    }),
+  );
+  await page.route(`**/api/pharmacy/inventory/lots/pharmacy/${TEST_ID}**`, (r) =>
+    r.fulfill({
+      json: {
+        data: page1([
+          {
+            id: 'l-1',
+            inventoryItemId: 'i-1',
+            lotNumber: 'R81-A-1',
+            expiryDate: '2027-06-30',
+            remainingQuantity: 80,
+            stockRevision: 3,
+            productName: 'Métronidazole 250 mg',
+          },
+        ]),
+      },
+    }),
+  );
+  const recorded: Record<string, unknown>[] = [];
+  await page.route('**/api/pharmacy/stock-counts?**', (r) => r.fulfill({ json: page1([]) }));
+  await page.route(/\/api\/pharmacy\/stock-counts$/, (r) => {
+    if (r.request().method() !== 'POST') return r.fallback();
+    const body = r.request().postDataJSON() as Record<string, unknown>;
+    recorded.push(body);
+    return r.fulfill({
+      json: {
+        id: `c-${recorded.length}`,
+        inventoryItemId: body['inventoryItemId'],
+        stockLotId: body['stockLotId'] ?? null,
+        medicationName: 'Compresses',
+        lotNumber: null,
+        unit: 'paquet',
+        bookQuantity: 12,
+        countedQuantity: body['countedQuantity'],
+        variance: 0,
+        reason: 'Inventaire mensuel',
+        recordedByName: 'cdx Pharmacien',
+        recordedAt: '2026-12-01T08:00:00',
+        status: 'PENDING',
+        ownCount: true,
+        controlled: false,
+      },
+    });
+  });
+
+  await page.goto('/pharmacy/stock-count');
+  await page.locator('[data-testid="tab-sheet"]').click();
+  await page.locator('#countReason').fill('Inventaire mensuel');
+  await page.locator('[data-testid="count-start-submit"]').click();
+  const lotField = page.locator('#counted-lot-l-1');
+  await expect(lotField).toBeVisible();
+  await lotField.click();
+  await page.keyboard.type('1e');
+  await page.keyboard.press('Tab');
+  await page.locator('#counted-item-i-2').fill('12');
+
+  // To the recorded counts and back: the sheet is drawn again, the lot's field empty.
+  await page.locator('[data-testid="tab-counts"]').click();
+  await page.locator('[data-testid="tab-sheet"]').click();
+  await expect(lotField).toHaveValue('');
+  const save = page.locator('[data-testid="sheet-save"]');
+  await save.click();
+  await expect(lotField).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.locator('#counted-lot-l-1-invalid-msg')).toHaveText(fr.COMMON.NUMBER_INVALID);
+  expect(recorded).toHaveLength(0);
+
+  // Leaving the field alone does not clear it: Save is still refused.
+  await page.keyboard.press('Tab');
+  await save.click();
+  await expect(lotField).toHaveAttribute('aria-invalid', 'true');
+  expect(recorded).toHaveLength(0);
+
+  // Backspace in the empty field: the lot is left uncounted on purpose, and the other count is recorded.
+  await lotField.click();
+  await page.keyboard.press('Backspace');
+  await expect(lotField).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(page.locator('#counted-lot-l-1-invalid-msg')).toHaveCount(0);
+  await save.click();
+  await expect.poll(() => recorded.length).toBe(1);
+  expect(recorded[0]).toMatchObject({ inventoryItemId: 'i-2', countedQuantity: 12 });
+});

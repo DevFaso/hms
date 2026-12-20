@@ -196,6 +196,7 @@
                           [(ngModel)]="line.counted"
                           (ngModelChange)="onCounted(line)"
                           (input)="noteEntry(line, $event)"
+                          (keydown)="leaveUncounted(line, $event)"
                           (blur)="leaveEntry(line)"
                         />
                         @if (line.state === 'saved') {
