@@ -46,6 +46,8 @@ public class StaffDeactivationEffects {
     private final AppointmentRepository appointmentRepository;
     private final AppointmentSlotRepository slotRepository;
     private final SessionTemplateRepository templateRepository;
+    /** Review of #1732: the staff row's write lock, the one booking takes, so the two never interleave. */
+    private final com.example.hms.repository.StaffRepository staffRepository;
 
     @Transactional(readOnly = true)
     public StaffDeactivationImpactDTO preview(Staff staff) {
@@ -69,29 +71,25 @@ public class StaffDeactivationEffects {
             .forEach(this::apply);
     }
 
+    /**
+     * Review of #1732 (concurrency): the staff row is locked first, the lock booking and template writes take, so
+     * a booking either committed before (its visit is flagged below) or waits and is refused. The changes are
+     * then written by conditional statements on the rows as they are now, writing only the columns this owns:
+     * never a whole appointment, slot or template saved back from the copy read here, which would undo a
+     * cancellation or booking made meanwhile.
+     */
     @Transactional
     public StaffDeactivationImpactDTO apply(Staff staff) {
+        staffRepository.findLockedById(staff.getId());
         List<Appointment> appointments = futureAppointments(staff);
         List<SessionTemplate> templates = templateRepository.findByStaff_IdAndActiveTrue(staff.getId());
         List<AppointmentSlot> slots = freeSlots(staff);
         LocalDateTime now = HospitalCalendar.now(staff.getHospital());
 
-        for (AppointmentSlot slot : slots) {
-            slot.setStatus(SlotStatus.BLOCKED);
-            slot.setHeldUntil(null);
-            slot.setHeldByUserId(null);
-            slot.setBlockedReason(BLOCKED_REASON);
-        }
-        slotRepository.saveAll(slots);
-        templates.forEach(template -> template.setActive(false));
-        templateRepository.saveAll(templates);
-        for (Appointment appointment : appointments) {
-            if (!appointment.isNeedsReassignment()) {
-                appointment.setNeedsReassignment(true);
-                appointment.setReassignmentFlaggedAt(now);
-            }
-        }
-        appointmentRepository.saveAll(appointments);
+        slotRepository.blockFreeSlots(staff.getId(), now, FREE, SlotStatus.BLOCKED, BLOCKED_REASON);
+        templateRepository.stopActiveTemplates(staff.getId());
+        appointmentRepository.flagForReassignment(staff.getId(), HospitalCalendar.today(staff.getHospital()),
+            HANDED_OVER, now);
         return describe(staff, appointments, templates, slots, now);
     }
 

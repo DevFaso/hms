@@ -104,6 +104,8 @@ class AppointmentBookingSlotRuleTest {
 
     @BeforeEach
     void setUp() {
+        // Review of #1732: the practitioner is read again under the staff lock; these fixtures are active.
+        org.mockito.Mockito.lenient().when(staffRepository.isActivePractitionerNow(org.mockito.ArgumentMatchers.any())).thenReturn(true);
         hospital.setId(UUID.randomUUID());
         department.setId(UUID.randomUUID());
         department.setHospital(hospital);

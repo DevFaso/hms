@@ -845,8 +845,8 @@ public class PatientPortalServiceImpl implements PatientPortalService {
         }
 
         // QA r111 P3-01: a practitioner whose hospital access was withdrawn is not booked.
-        com.example.hms.service.support.ActivePractitionerGuard.require(staff, "staffId");
-        staffRepository.findLockedById(staff.getId());
+        // Under the staff row's lock, checked again as the database has them now (review of #1732).
+        com.example.hms.service.support.ActivePractitionerGuard.requireUnderLock(staffRepository, staff, "staffId");
         java.time.LocalDateTime requestedStart = java.time.LocalDateTime.of(dto.getDate(), dto.getStartTime());
         // QA D1093: a patient's own booking takes exactly one published, free
         // slot of the clinician, at this hospital and department. The time

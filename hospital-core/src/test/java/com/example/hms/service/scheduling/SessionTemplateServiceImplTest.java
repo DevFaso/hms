@@ -57,6 +57,8 @@ class SessionTemplateServiceImplTest {
 
     @BeforeEach
     void setUp() {
+        // Review of #1732: the practitioner is read again under the staff lock; these fixtures are active.
+        org.mockito.Mockito.lenient().when(staffRepository.isActivePractitionerNow(org.mockito.ArgumentMatchers.any())).thenReturn(true);
         service = new SessionTemplateServiceImpl(
             templateRepository, visitTypeRepository, staffRepository, departmentRepository,
             roleValidator);
@@ -300,6 +302,27 @@ class SessionTemplateServiceImplTest {
         assertThatThrownBy(() -> service.create(valid()))
             .isInstanceOf(BusinessException.class)
             .hasFieldOrPropertyWithValue("messageKey", "sessionTemplate.overlap");
+        verify(templateRepository, never()).save(any());
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("review of #1732: the overlap check runs under the practitioner's lock, so concurrent creates queue")
+    void p3_03_theOverlapCheckRunsUnderThePractitionersLock() {
+        service.create(valid());
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(staffRepository, templateRepository);
+        order.verify(staffRepository, org.mockito.Mockito.atLeastOnce()).findLockedById(staff.getId());
+        order.verify(templateRepository).findByStaff_IdAndActiveTrue(staff.getId());
+        order.verify(templateRepository).save(any());
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("review of #1732: a practitioner deactivated while the create waited for the lock is refused")
+    void p3_01_aPractitionerDeactivatedMeanwhileGetsNoTemplate() {
+        when(staffRepository.isActivePractitionerNow(staff.getId())).thenReturn(false);
+
+        assertThatThrownBy(() -> service.create(valid()))
+            .hasFieldOrPropertyWithValue("messageKey", "practitioner.inactive");
         verify(templateRepository, never()).save(any());
     }
 

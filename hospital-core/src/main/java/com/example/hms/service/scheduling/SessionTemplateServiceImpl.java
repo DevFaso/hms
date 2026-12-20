@@ -61,7 +61,9 @@ public class SessionTemplateServiceImpl implements SessionTemplateService {
         UUID hospitalId = requireHospital();
         validateWindow(request);
 
-        Staff staff = ActivePractitionerGuard.require(resolveStaff(request.getStaffId(), hospitalId), FIELD_STAFF);
+        // Review of #1732: under the staff row's lock, so a concurrent deactivation or overlapping create waits.
+        Staff staff = ActivePractitionerGuard.requireUnderLock(staffRepository,
+            resolveStaff(request.getStaffId(), hospitalId), FIELD_STAFF);
         refuseOverlap(staff.getId(), request.getDayOfWeek().shortValue(), request.getStartTime(), request.getEndTime(),
             request.getEffectiveFrom(), request.getEffectiveTo(), null);
         SessionTemplate entity = SessionTemplate.builder()
@@ -212,6 +214,9 @@ public class SessionTemplateServiceImpl implements SessionTemplateService {
      */
     private void refuseOverlap(UUID staffId, short dayOfWeek, LocalTime start, LocalTime end,
                                LocalDate from, LocalDate to, UUID self) {
+        // Review of #1732: two concurrent writes for one practitioner (create, update, reactivation) run one after
+        // the other, so the second sees the first's template. The lock lasts to commit.
+        staffRepository.findLockedById(staffId);
         for (SessionTemplate other : templateRepository.findByStaff_IdAndActiveTrue(staffId)) {
             if ((self != null && self.equals(other.getId())) || other.getDayOfWeek() != dayOfWeek) {
                 continue;

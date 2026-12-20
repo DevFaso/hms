@@ -45,6 +45,17 @@ public interface StaffRepository extends JpaRepository<Staff, UUID> {
     @Query("SELECT s FROM Staff s WHERE s.id = :id")
     Optional<Staff> findLockedById(@Param("id") UUID id);
 
+    /**
+     * Review of #1732: is this staff member active for new work, read from the database now (never from a copy
+     * already loaded in this transaction)? The same rule as {@code ActivePractitionerGuard.isActive}: the record
+     * on, its account on and not deleted, its assignment not switched off. Asked under {@link #findLockedById},
+     * it sees a deactivation that committed while the caller waited for the lock.
+     */
+    @Query("SELECT COUNT(s) > 0 FROM Staff s LEFT JOIN s.user u LEFT JOIN s.assignment a WHERE s.id = :id"
+        + " AND s.active = true AND (u IS NULL OR (u.isActive = true AND u.isDeleted = false))"
+        + " AND (a IS NULL OR a.active IS NULL OR a.active = true)")
+    boolean isActivePractitionerNow(@Param("id") UUID id);
+
     @EntityGraph(attributePaths = {"user","department","assignment","assignment.role","hospital"})
     @Query("SELECT s FROM Staff s WHERE s.user.isDeleted = false")
     List<Staff> findAllExcludingDeletedUsers();

@@ -602,8 +602,9 @@ public class AppointmentServiceImpl implements AppointmentService {
         // QA D1063: a slot held for a waitlist offer is not given to anyone else.
         slotPolicy.requireNoLiveHold(staff.getId(), requestedStart, requestedEnd);
 
-        // Serialize the existing overlap check with other bookings for this clinician.
-        staffRepository.findLockedById(staff.getId());
+        // Serialize the existing overlap check with other bookings for this clinician, and with a deactivation:
+        // under the lock, the practitioner is checked again as the database has them now (review of #1732).
+        ActivePractitionerGuard.requireUnderLock(staffRepository, staff, FIELD_STAFF_ID);
         requireClinicianFreeForBooking(staff, request, requestedStart, requestedEnd, locale);
 
         // QA D1429: staff may book outside a published free slot, with a reason; a

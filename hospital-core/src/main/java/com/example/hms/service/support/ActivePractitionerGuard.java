@@ -50,6 +50,24 @@ public final class ActivePractitionerGuard {
         return staff;
     }
 
+    /**
+     * Review of #1732: {@link #require}, then the same rule again under the staff row's write lock, read fresh
+     * from the database. Deactivation takes the same lock before it hands the work over, so a booking either
+     * commits first (and its visit is then flagged « à réaffecter » with the others) or waits and is refused.
+     * The lock lasts to the end of the caller's transaction.
+     */
+    public static Staff requireUnderLock(com.example.hms.repository.StaffRepository staffRepository, Staff staff,
+                                         String field) {
+        require(staff, field);
+        if (staff != null && staff.getId() != null) {
+            staffRepository.findLockedById(staff.getId());
+            if (!staffRepository.isActivePractitionerNow(staff.getId())) {
+                throw new FieldBusinessException(field, INACTIVE_KEY, displayName(staff));
+            }
+        }
+        return staff;
+    }
+
     /** On an update: refuses only when the practitioner is new on this record. */
     public static Staff requireIfChanged(Staff previous, Staff next, String field) {
         if (next != null && (previous == null || !Objects.equals(previous.getId(), next.getId()))) {

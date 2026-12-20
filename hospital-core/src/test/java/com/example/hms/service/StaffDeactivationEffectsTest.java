@@ -46,6 +46,7 @@ class StaffDeactivationEffectsTest {
     @Mock private AppointmentRepository appointmentRepository;
     @Mock private AppointmentSlotRepository slotRepository;
     @Mock private SessionTemplateRepository templateRepository;
+    @Mock private com.example.hms.repository.StaffRepository staffRepository;
 
     private StaffDeactivationEffects effects;
     private Staff staff;
@@ -56,7 +57,8 @@ class StaffDeactivationEffectsTest {
 
     @BeforeEach
     void setUp() {
-        effects = new StaffDeactivationEffects(appointmentRepository, slotRepository, templateRepository);
+        effects = new StaffDeactivationEffects(appointmentRepository, slotRepository, templateRepository,
+            staffRepository);
         Hospital hospital = new Hospital();
         hospital.setId(UUID.randomUUID());
         staff = Staff.builder().hospital(hospital).build();
@@ -95,22 +97,33 @@ class StaffDeactivationEffectsTest {
     void applyClosesFreeSlotsStopsTemplatesAndFlagsVisitsWithoutCancellingThem() {
         StaffDeactivationImpactDTO impact = effects.apply(staff);
 
-        assertThat(open.getStatus()).isEqualTo(SlotStatus.BLOCKED);
-        assertThat(held.getStatus()).isEqualTo(SlotStatus.BLOCKED);
-        assertThat(held.getHeldUntil()).isNull();
-        assertThat(held.getHeldByUserId()).isNull();
-        assertThat(template.isActive()).isFalse();
-        assertThat(visit.isNeedsReassignment()).isTrue();
-        assertThat(visit.getReassignmentFlaggedAt()).isNotNull();
-        // The patient is still expected: the visit keeps its status.
-        assertThat(visit.getStatus()).isEqualTo(AppointmentStatus.SCHEDULED);
-        verify(slotRepository).saveAll(List.of(open, held));
-        verify(templateRepository).saveAll(List.of(template));
-        verify(appointmentRepository).saveAll(List.of(visit));
+        verify(slotRepository).blockFreeSlots(eq(staff.getId()), any(LocalDateTime.class),
+            eq(StaffDeactivationEffects.FREE), eq(SlotStatus.BLOCKED), eq(StaffDeactivationEffects.BLOCKED_REASON));
+        verify(templateRepository).stopActiveTemplates(staff.getId());
+        verify(appointmentRepository).flagForReassignment(eq(staff.getId()), any(LocalDate.class),
+            eq(StaffDeactivationEffects.HANDED_OVER), any(LocalDateTime.class));
+        // Review of #1732: nothing is saved back whole from the copies read for the summary.
+        verify(slotRepository, never()).saveAll(any());
+        verify(templateRepository, never()).saveAll(any());
+        verify(appointmentRepository, never()).saveAll(any());
+        assertThat(visit.getStatus()).as("the patient is still expected").isEqualTo(AppointmentStatus.SCHEDULED);
         assertThat(impact.getFutureAppointments()).isEqualTo(1);
         assertThat(impact.getActiveTemplates()).isEqualTo(1);
         assertThat(impact.getOpenSlots()).isEqualTo(2);
         assertThat(impact.getAppliedAt()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("review of #1732: the staff row is locked before anything is read or written")
+    void theStaffRowIsLockedFirst() {
+        effects.apply(staff);
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(staffRepository, appointmentRepository, slotRepository);
+        order.verify(staffRepository).findLockedById(staff.getId());
+        order.verify(appointmentRepository)
+            .findByStaff_IdAndAppointmentDateGreaterThanEqualAndStatusInOrderByAppointmentDateAscStartTimeAsc(
+                eq(staff.getId()), any(LocalDate.class), anyCollection());
+        order.verify(slotRepository).blockFreeSlots(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -127,15 +140,21 @@ class StaffDeactivationEffectsTest {
         assertThat(StaffDeactivationEffects.FREE).containsExactlyInAnyOrder(SlotStatus.OPEN, SlotStatus.HELD);
     }
 
+    private static String queryOf(Class<?> repository, String method) {
+        return java.util.Arrays.stream(repository.getMethods()).filter(m -> m.getName().equals(method)).findFirst()
+            .map(m -> m.getAnnotation(org.springframework.data.jpa.repository.Query.class).value()).orElseThrow();
+    }
+
     @Test
-    void aSecondDeactivationKeepsTheFirstFlagTime() {
-        LocalDateTime first = LocalDateTime.of(2026, 12, 19, 18, 0);
-        visit.setNeedsReassignment(true);
-        visit.setReassignmentFlaggedAt(first);
-
-        effects.apply(staff);
-
-        assertThat(visit.getReassignmentFlaggedAt()).isEqualTo(first);
+    @DisplayName("review of #1732: the writes touch only their own columns, on rows still open or free when they run")
+    void theWritesAreConditionalAndNarrow() {
+        String flag = queryOf(AppointmentRepository.class, "flagForReassignment");
+        assertThat(flag).contains("a.status IN :statuses").contains("a.needsReassignment = false")
+            .doesNotContain("a.status =").doesNotContain("a.status=");
+        String block = queryOf(AppointmentSlotRepository.class, "blockFreeSlots");
+        assertThat(block).contains("s.status IN :free").contains("s.version = s.version + 1");
+        assertThat(queryOf(SessionTemplateRepository.class, "stopActiveTemplates"))
+            .contains("SET t.active = false").contains("t.active = true");
     }
 
     @Test
@@ -176,25 +195,19 @@ class StaffDeactivationEffectsTest {
         staff.setAssignment(assignment);
 
         effects.applyToNoLongerActive(List.of(staff));
-
-        assertThat(open.getStatus()).as("still active for new work: nothing changes").isEqualTo(SlotStatus.OPEN);
-        assertThat(template.isActive()).isTrue();
-        assertThat(visit.isNeedsReassignment()).isFalse();
-        verify(slotRepository, never()).saveAll(any());
+        verify(appointmentRepository, never()).flagForReassignment(any(), any(), any(), any());
+        verify(staffRepository, never()).findLockedById(any());
 
         user.setActive(false);
         effects.applyToNoLongerActive(List.of(staff));
-
-        assertThat(open.getStatus()).isEqualTo(SlotStatus.BLOCKED);
-        assertThat(held.getStatus()).isEqualTo(SlotStatus.BLOCKED);
-        assertThat(template.isActive()).isFalse();
-        assertThat(visit.isNeedsReassignment()).isTrue();
-        assertThat(visit.getStatus()).as("handed over, never cancelled").isEqualTo(AppointmentStatus.SCHEDULED);
-        LocalDateTime flaggedAt = visit.getReassignmentFlaggedAt();
+        verify(appointmentRepository).flagForReassignment(eq(staff.getId()), any(LocalDate.class),
+            eq(StaffDeactivationEffects.HANDED_OVER), any(LocalDateTime.class));
+        verify(slotRepository).blockFreeSlots(eq(staff.getId()), any(), any(), any(), any());
+        verify(templateRepository).stopActiveTemplates(staff.getId());
 
         user.setActive(true);
         assignment.setActive(false);
         effects.applyToNoLongerActive(List.of(staff));
-        assertThat(visit.getReassignmentFlaggedAt()).as("repeating it changes nothing").isEqualTo(flaggedAt);
+        verify(templateRepository, org.mockito.Mockito.times(2)).stopActiveTemplates(staff.getId());
     }
 }
