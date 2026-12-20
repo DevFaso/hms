@@ -1,7 +1,6 @@
 package com.example.hms.service.integration;
 
 import com.example.hms.bootstrap.StartupConfigurationException;
-import com.example.hms.utility.SmsCountryPolicy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -70,19 +69,7 @@ public final class SmsSimulatedFailures {
                 + "empty allowlist is production's setting, where simulated failures are refused");
         }
         Set<String> parsed = new LinkedHashSet<>();
-        int invalid = 0;
-        for (String entry : raw.split(",")) {
-            String trimmed = entry.trim();
-            if (trimmed.isEmpty()) {
-                continue;
-            }
-            String compact = trimmed.replaceAll("[\\s.-]", "");
-            if (SmsCountryPolicy.isE164(compact)) {
-                parsed.add(compact);
-            } else {
-                invalid++;
-            }
-        }
+        int invalid = SmsRecipientAllowlist.addE164Entries(raw, parsed);
         if (invalid > 0) {
             LOG.error("{} SMS simulated failures: {} entr{} ignored (not an E.164 number such as +22670000001)",
                 provider, invalid, invalid == 1 ? "y" : "ies");
