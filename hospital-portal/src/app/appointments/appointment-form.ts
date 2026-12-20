@@ -266,7 +266,9 @@ export class AppointmentFormComponent implements OnInit {
         }),
       )
       .subscribe(({ asked, refusal }) => {
-        if (asked === this.slotKey()) this.timeRefusal.set(refusal);
+        // Review of #1735: a choice already sent is the server's to refuse (on the field); a check still on its
+        // way for it does not add a second warning.
+        if (asked === this.slotKey() && asked !== this.submittedKey) this.timeRefusal.set(refusal);
       });
   }
 
@@ -279,8 +281,12 @@ export class AppointmentFormComponent implements OnInit {
   checkSlot(): void {
     // Review of #1735: a refusal is of the time it was given for; a new choice is not held to it while it is checked.
     this.timeRefusal.set(null);
+    this.submittedKey = null;
     this.slotCheck$.next();
   }
+
+  /** The clinician, day and time last sent to the server; their pending check is no longer applied. */
+  private submittedKey: string | null = null;
 
   private slotKey(): string {
     const { staffId, appointmentDate, startTime } = this.form;
@@ -606,6 +612,7 @@ export class AppointmentFormComponent implements OnInit {
       return;
     }
 
+    this.submittedKey = this.slotKey();
     this.saving.set(true);
 
     const payload: AppointmentUpsertRequest = {

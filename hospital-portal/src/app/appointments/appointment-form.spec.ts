@@ -613,6 +613,41 @@ describe('AppointmentFormComponent — prefill from the prenatal calendar', () =
       TestBed.inject(HttpTestingController).match(() => true);
     }));
 
+    it('review of #1735: a check still on its way when the booking is sent adds no second warning', fakeAsync(() => {
+      const component = create({});
+      const service = TestBed.inject(AppointmentService) as jasmine.SpyObj<AppointmentService>;
+      const late = new Subject<{ refusal?: string }>();
+      service.bookingTimeCheck.and.returnValue(late);
+      const taken = 'Ce créneau est déjà réservé : 09:00 - 09:30';
+      service.create.and.returnValue(
+        throwError(() => ({
+          status: 400,
+          error: { message: taken, field: 'startTime', fieldErrors: { startTime: taken } },
+        })),
+      );
+      component.form.patientId = 'p-1';
+      component.form.staffId = 's-1';
+      component.form.appointmentDate = inDays(5);
+      component.form.startTime = '09:00';
+      component.checkSlot();
+      tick(300);
+
+      component.submit();
+      late.next({ refusal: taken });
+
+      // The server's refusal marks the time field; the late check does not say it a second time.
+      expect(service.create).toHaveBeenCalledTimes(1);
+      expect(component.timeRefusal()).toBeNull();
+
+      // A new choice is checked again as usual.
+      service.bookingTimeCheck.and.returnValue(of({ refusal: taken }));
+      component.form.startTime = '09:30';
+      component.checkSlot();
+      tick(300);
+      expect(component.timeRefusal()).toBe(taken);
+      TestBed.inject(HttpTestingController).match(() => true);
+    }));
+
     it('a free off-slot time still asks its reason', fakeAsync(() => {
       const component = create({});
       askAt(component, undefined, ['09:20']);
