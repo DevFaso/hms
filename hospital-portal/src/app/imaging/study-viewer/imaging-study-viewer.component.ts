@@ -89,6 +89,8 @@ export class ImagingStudyViewerComponent {
   );
 
   private frameSub: Subscription | null = null;
+  /** Which frame read is current: a read replaced, closed or destroyed says nothing when it ends. */
+  private frameSeq = 0;
   private manifestSub: Subscription | null = null;
   private readySub: Subscription | null = null;
 
@@ -115,6 +117,7 @@ export class ImagingStudyViewerComponent {
     inject(DestroyRef).onDestroy(() => {
       this.readySub?.unsubscribe();
       this.manifestSub?.unsubscribe();
+      this.frameSeq++;
       this.frameSub?.unsubscribe();
       this.revoke();
     });
@@ -140,6 +143,7 @@ export class ImagingStudyViewerComponent {
 
   close(): void {
     this.manifestSub?.unsubscribe();
+    this.frameSeq++;
     this.frameSub?.unsubscribe();
     this.revoke();
     this.manifest.set(null);
@@ -217,20 +221,34 @@ export class ImagingStudyViewerComponent {
   private loadFrame(): void {
     const instance = this.current();
     if (!instance) return;
+    const seq = ++this.frameSeq;
     this.frameSub?.unsubscribe();
+    // Review of #1729 (High): the previous frame's image goes before the next is asked for, so a
+    // frame number is never shown over another frame's image, while it loads or if it never comes.
+    this.revoke();
     this.imageLoading.set(true);
     this.imageFailed.set(false);
+    let settled = false;
     this.frameSub = this.pacs
       .frame(this.reportId(), instance, this.frame())
-      // Review of #1729: a read cancelled by a change of subject completes without a value.
-      .pipe(finalize(() => this.imageLoading.set(false)))
+      .pipe(
+        // Review of #1729: a read cancelled by a change of subject completes without a value: the
+        // frame is said to be unavailable, never left loading.
+        finalize(() => {
+          if (seq !== this.frameSeq) return;
+          this.imageLoading.set(false);
+          if (!settled) this.imageFailed.set(true);
+        }),
+      )
       .subscribe({
         next: (blob) => {
+          settled = true;
           this.revoke();
           this.imageUrl.set(URL.createObjectURL(blob));
           this.imageLoading.set(false);
         },
         error: () => {
+          settled = true;
           this.revoke();
           this.imageLoading.set(false);
           this.imageFailed.set(true);
