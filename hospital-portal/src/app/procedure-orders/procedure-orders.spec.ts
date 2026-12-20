@@ -1,3 +1,4 @@
+import { expectEmptySubmitRefusal } from '../testing/form-refusal-behaviour';
 import { ElementRef } from '@angular/core';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
@@ -328,6 +329,18 @@ describe('ProcedureOrdersComponent — inline steps keep Escape (QA D1155)', () 
   });
 
   afterEach(() => host().remove());
+
+  it('marks the missing operative note before completion', () => {
+    const cmp = fixture.componentInstance;
+    cmp.openOrder({ ...order, status: 'IN_PROGRESS' });
+    cmp.openAction('finish');
+    fixture.detectChanges();
+    expectEmptySubmitRefusal(fixture, {
+      button: '[data-testid="procedure-step-submit"]',
+      alsoMarked: ['proc-note'],
+    });
+    expect(cmp.detailAction()).toBe('finish');
+  });
 
   it('shows consent as not recorded before cancellation rather than pending', () => {
     fixture.componentInstance.openOrder({ ...order, status: 'CANCELLED', consentObtained: false });

@@ -350,6 +350,7 @@
                 [disabled]="actionBusy()"
                 [appSubmitGuard]="stepIncomplete()"
                 [submitGuardFields]="detailAction() === 'finish' ? ['proc-note'] : ['proc-check']"
+                data-testid="procedure-step-submit"
                 (click)="confirmStep()"
               >
                 {{ 'COMMON.CONFIRM' | translate }}
