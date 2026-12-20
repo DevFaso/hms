@@ -84,10 +84,23 @@ describe('CheckinDialogComponent', () => {
     alerts: {},
   } as unknown as FrontDeskPatientSnapshot;
 
+  it('refreshes the quote for the latest desk reason and drops the old suggestion', fakeAsync(() => {
+    mockReceptionService.checkInQuote.and.returnValue(
+      of({ ...snapshot.insurance, consultationFee: 3500 }),
+    );
+    component.changeReason('CP');
+    component.changeReason('CPN');
+    expect(component.coverage()).toBeNull();
+    tick(250);
+    expect(mockReceptionService.checkInQuote).toHaveBeenCalledOnceWith('pat-1', 'appt-1', 'CPN');
+    expect(component.coverage()?.consultationFee).toBe(3500);
+  }));
+
   beforeEach(async () => {
     mockReceptionService = jasmine.createSpyObj('ReceptionService', [
       'checkInPatient',
       'getPatientSnapshot',
+      'checkInQuote',
     ]);
     mockReceptionService.getPatientSnapshot.and.returnValue(of(snapshot));
     mockToastService = jasmine.createSpyObj('ToastService', ['success', 'error', 'warning']);

@@ -210,4 +210,52 @@ class EntitySchemaValidationIT {
             throw new IllegalStateException(ex);
         }
     }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void historicalStopsLeaveNeitherPreparedFillsNorActiveTakeHomeLines() throws java.io.IOException {
+        // Exercise the shipped SQL against the actual migrated column types without clinical fixtures.
+        String sql = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/resources/db/migration/V702__withdraw_allergy_stops.sql"));
+        for (String table : java.util.List.of("clinical.prescriptions", "clinical.discharge_summaries",
+                "clinical.discharge_medication_reconciliations", "clinical.dispenses", "clinical.pharmacy_refunds",
+                "clinical.stock_transactions", "clinical.inventory_items", "clinical.stock_lots",
+                "billing.pharmacy_payments", "clinical.dispense_billing_deferrals", "clinical.pharmacies")) {
+            jdbc.execute("CREATE TEMP TABLE " + table.substring(table.indexOf('.') + 1)
+                    + " AS SELECT * FROM " + table + " WITH NO DATA");
+        }
+        jdbc.execute("""
+                INSERT INTO pg_temp.prescriptions (id,status,allergy_review_decision,allergy_reviewed_by)
+                  VALUES (gen_random_uuid(),'ACTIVE','STOP',gen_random_uuid());
+                INSERT INTO pg_temp.discharge_summaries (id,is_finalized)
+                  VALUES (gen_random_uuid(),false),(gen_random_uuid(),true);
+                INSERT INTO pg_temp.discharge_medication_reconciliations
+                    (discharge_summary_id,prescription_id,reconciliation_action)
+                  SELECT s.id,p.id,a FROM pg_temp.discharge_summaries s CROSS JOIN pg_temp.prescriptions p
+                    CROSS JOIN (VALUES ('CONTINUED'),('DISCONTINUED')) actions(a);
+                INSERT INTO pg_temp.inventory_items (id,quantity_on_hand) VALUES (gen_random_uuid(),4);
+                INSERT INTO pg_temp.stock_lots (id,inventory_item_id,remaining_quantity)
+                  SELECT gen_random_uuid(),id,4 FROM pg_temp.inventory_items;
+                INSERT INTO pg_temp.dispenses (id,prescription_id,status,stock_lot_id,quantity_dispensed)
+                  SELECT gen_random_uuid(),p.id,'PENDING',l.id,2 FROM pg_temp.prescriptions p CROSS JOIN pg_temp.stock_lots l;
+                INSERT INTO pg_temp.pharmacy_payments (dispense_id,status) SELECT id,'POSTED' FROM pg_temp.dispenses;
+                """);
+        jdbc.execute(sql.replace("clinical.", "pg_temp.").replace("billing.", "pg_temp."));
+        assertThat(countRows("SELECT count(*) FROM pg_temp.dispenses WHERE status = 'CANCELLED'")).isOne();
+        assertThat(countRows("SELECT count(*) FROM pg_temp.dispenses WHERE status = 'PENDING'")).isZero();
+        assertThat(countRows("""
+                SELECT count(*) FROM pg_temp.discharge_medication_reconciliations r
+                JOIN pg_temp.discharge_summaries s ON s.id=r.discharge_summary_id
+                WHERE NOT s.is_finalized AND r.reconciliation_action <> 'DISCONTINUED'
+                """)).isZero();
+        assertThat(countRows("SELECT count(*) FROM pg_temp.discharge_medication_reconciliations")).isEqualTo(3);
+        assertThat(countRows("SELECT count(*) FROM pg_temp.pharmacy_payments WHERE status = 'VOIDED'")).isOne();
+        assertThat(countRows("SELECT count(*) FROM pg_temp.stock_transactions WHERE transaction_type = 'RETURN'")).isOne();
+        assertThat(countRows("SELECT quantity_on_hand FROM pg_temp.inventory_items")).isEqualTo(6);
+        assertThat(countRows("SELECT remaining_quantity FROM pg_temp.stock_lots")).isEqualTo(6);
+    }
+
+    private Integer countRows(String query) {
+        return jdbc.queryForObject(query, Integer.class);
+    }
 }

@@ -4654,6 +4654,6 @@
         <sqlFile path="V701__procedure_operative_note.sql" relativeToChangelogFile="true"/>
     </changeSet>
     <changeSet id="V702-withdraw-allergy-stops" author="hms-team">
-        <sqlFile path="V702__withdraw_allergy_stops.sql" relativeToChangelogFile="true"/>
+        <sqlFile path="V702__withdraw_allergy_stops.sql" relativeToChangelogFile="true" splitStatements="false"/>
     </changeSet>
 </databaseChangeLog>

@@ -455,4 +455,43 @@ class TariffAtCheckoutTest {
         assertThat(consultationLines(draft)).extracting(InvoiceItem::getItemDescription, InvoiceItem::getUnitPrice)
             .containsExactly(tuple("CS-CPN", new BigDecimal("1500.00")));
     }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+        "CPN,MIDWIFE,PRENATAL,", "CPON,MIDWIFE,POSTNATAL,", "suivi,DOCTOR,FOLLOW_UP,",
+        "consultation,MIDWIFE,MIDWIFE,", "consultation,NURSE,NURSE,", "consultation,SURGEON,SURGERY,",
+        "consultation,DOCTOR,DEFAULT,", "consultation,PHYSICIAN,SPECIALIST,",
+        "consultation,DOCTOR,PAEDIATRICS,Pédiatrie", "consultation,DOCTOR,GYNAECOLOGY,Gynécologie",
+        "consultation,DOCTOR,INTERNAL_MEDICINE,Médecine interne", "consultation,DOCTOR,EMERGENCY,Urgences",
+        "consultation,DOCTOR,EMERGENCY_NIGHT,Urgences"
+    })
+    void deskQuoteMatchesTheActualConsultationLine(String reason, com.example.hms.enums.JobTitle role,
+                                                   String kind, String department) {
+        theTestClinicGrid(hospitalId);
+        String key = "CONSULTATION_" + kind;
+        var price = tariff(hospitalId, PriceListLinkType.SYSTEM, key, kind, "3450", TODAY.minusDays(30));
+        when(items.findActiveByLink(hospitalId, PriceListLinkType.SYSTEM, key)).thenReturn(List.of(price.getItem()));
+        var booking = new com.example.hms.model.Appointment();
+        var staff = new com.example.hms.model.Staff();
+        staff.setJobTitle(role);
+        if (role == com.example.hms.enums.JobTitle.PHYSICIAN) staff.setSpecialization("CARDIOLOGY");
+        booking.setStaff(staff);
+        if (department != null) {
+            var unit = new com.example.hms.model.Department();
+            unit.setName(department);
+            booking.setDepartment(unit);
+        }
+        LocalDateTime time = onTheHospitalClock(2026, 11, 27, kind.endsWith("_NIGHT") ? 23 : 9, 30);
+        var quote = CheckInTariff.preview(resolver, hospitalId, booking, reason, time).orElseThrow();
+        var visit = CheckInTariff.checkInVisit(booking, reason, time);
+        visit.setPatient(encounter.getPatient());
+        visit.setHospital(encounter.getHospital());
+        visit.setId(encounter.getId());
+        encounter = visit;
+        when(encounters.findByIdAndHospital_Id(encounter.getId(), hospitalId)).thenReturn(Optional.of(encounter));
+        var invoice = listener.chargeVisit(event(time)).orElseThrow();
+        assertThat(quote.unitPrice()).isEqualByComparingTo("3450");
+        assertThat(consultationLines(invoice)).singleElement().satisfies(line ->
+                assertThat(line.getUnitPrice()).isEqualByComparingTo(quote.unitPrice()));
+    }
 }

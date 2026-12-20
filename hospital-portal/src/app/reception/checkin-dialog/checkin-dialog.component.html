@@ -252,7 +252,7 @@
           maxlength="2000"
           rows="3"
           [ngModel]="chiefComplaint()"
-          (ngModelChange)="chiefComplaint.set($event)"
+          (ngModelChange)="changeReason($event)"
           name="chiefComplaint"
           [placeholder]="'RECEPTION.REASON_PLACEHOLDER' | translate"
         ></textarea>

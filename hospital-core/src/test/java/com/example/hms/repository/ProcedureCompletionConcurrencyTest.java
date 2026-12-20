@@ -80,7 +80,7 @@ class ProcedureCompletionConcurrencyTest {
                     .operativeNote(note).build()).getOperativeNote();
             });
         } catch (BusinessException locked) {
-            assertThat(locked.getMessage()).contains("procedureOrder.completed.locked");
+            assertThat(locked.getMessageKey()).isEqualTo("procedureOrder.completed.locked");
             return null;
         }
     }

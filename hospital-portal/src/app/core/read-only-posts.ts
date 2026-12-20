@@ -48,6 +48,7 @@ export const READ_ONLY_POST_ROUTES: readonly string[] = [
   '/prenatal/schedule',
   '/prescriptions/term-search',
   '/reception/patients/duplicate-candidates',
+  '/reception/patients/{patientId}/check-in-quote',
   '/signatures/verify',
   '/staff/search/by-email',
   '/staff/search/by-phone',

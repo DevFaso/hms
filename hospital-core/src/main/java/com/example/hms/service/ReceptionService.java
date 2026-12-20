@@ -35,6 +35,8 @@ public interface ReceptionService {
      */
     FrontDeskPatientSnapshotDTO getPatientSnapshot(UUID patientId, UUID hospitalId, UUID appointmentId);
 
+    FrontDeskPatientSnapshotDTO getPatientSnapshot(UUID patientId, UUID hospitalId, UUID appointmentId, String reason);
+
     // ── MVP 10 ────────────────────────────────────────────────────────────────
     List<InsuranceIssueDTO> getInsuranceIssues(LocalDate date, UUID hospitalId);
 

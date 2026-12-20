@@ -330,6 +330,17 @@ export class ReceptionService {
    * QA D4221: with the appointment being checked in, the suggested copay is the share of the consultation tariff
    * that visit will be billed (an emergency at night, a specialty), not the general consultation.
    */
+  checkInQuote(
+    patientId: string,
+    appointmentId: string | null | undefined,
+    chiefComplaint: string,
+  ): Observable<InsuranceSummary> {
+    return this.http.post<InsuranceSummary>(
+      this.base + '/patients/' + patientId + '/check-in-quote',
+      { appointmentId, chiefComplaint },
+    );
+  }
+
   getPatientSnapshot(
     patientId: string,
     appointmentId?: string | null,
