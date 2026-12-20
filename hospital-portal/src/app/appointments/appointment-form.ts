@@ -612,7 +612,8 @@ export class AppointmentFormComponent implements OnInit {
       return;
     }
 
-    this.submittedKey = this.slotKey();
+    const sentKey = this.slotKey();
+    this.submittedKey = sentKey;
     this.saving.set(true);
 
     const payload: AppointmentUpsertRequest = {
@@ -653,7 +654,8 @@ export class AppointmentFormComponent implements OnInit {
         // QA r111 P3-12: a refused time is said once, on the time field the server names (marked by the
         // field-errors interceptor), not again in the warning above it and in a toast.
         if ((err as { error?: { field?: unknown } } | null)?.error?.field === 'startTime') {
-          this.timeRefusal.set(null);
+          // Review of #1735: only the warning of the time sent; one chosen and refused since stays.
+          if (this.slotKey() === sentKey) this.timeRefusal.set(null);
           this.saving.set(false);
           return;
         }

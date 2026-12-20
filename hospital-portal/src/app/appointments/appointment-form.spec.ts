@@ -648,6 +648,35 @@ describe('AppointmentFormComponent — prefill from the prenatal calendar', () =
       TestBed.inject(HttpTestingController).match(() => true);
     }));
 
+    it('review of #1735: a late refusal of the booking sent leaves the warning of a time refused since', fakeAsync(() => {
+      const component = create({});
+      const service = TestBed.inject(AppointmentService) as jasmine.SpyObj<AppointmentService>;
+      const booking = new Subject<never>();
+      service.create.and.returnValue(booking);
+      service.bookingTimeCheck.and.returnValue(of({}));
+      component.form.patientId = 'p-1';
+      component.form.staffId = 's-1';
+      component.form.appointmentDate = inDays(5);
+      component.form.startTime = '09:00';
+      component.submit();
+
+      // While the booking is on its way, the desk picks 09:30, which is refused.
+      service.bookingTimeCheck.and.returnValue(of({ refusal: 'Ce créneau est déjà réservé' }));
+      component.form.startTime = '09:30';
+      component.checkSlot();
+      tick(300);
+      expect(component.timeRefusal()).toContain('réservé');
+
+      const taken = 'Ce créneau est déjà réservé : 09:00 - 09:30';
+      booking.error({
+        status: 400,
+        error: { message: taken, field: 'startTime', fieldErrors: { startTime: taken } },
+      });
+
+      expect(component.timeRefusal()).toContain('réservé');
+      TestBed.inject(HttpTestingController).match(() => true);
+    }));
+
     it('a free off-slot time still asks its reason', fakeAsync(() => {
       const component = create({});
       askAt(component, undefined, ['09:20']);
