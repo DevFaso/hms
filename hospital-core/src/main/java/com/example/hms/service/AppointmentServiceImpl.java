@@ -915,16 +915,20 @@ public class AppointmentServiceImpl implements AppointmentService {
         // practitioner could be re-dated into the future, outside reception's « à réaffecter » list). An edit that
         // keeps the date, time and practitioner stays open (notes, status, cancelling: how the desk handles it).
         // Under the practitioner's lock, read fresh: a deactivation finishing meanwhile is seen (review of #1732).
-        if (moved) {
+        // Review of #1734: another patient is new work for the practitioner too, even at the same date and time.
+        boolean samePatient = existing.getPatient() != null && patient.getId() != null
+            && patient.getId().equals(existing.getPatient().getId());
+        boolean newWork = moved || !samePatient;
+        if (newWork) {
             ActivePractitionerGuard.requireUnderLock(staffRepository, staff, FIELD_STAFF_ID);
         }
         // QA D401: an update may move the appointment to another hospital or
         // patient; the patient must be registered where it lands.
         patientRegistrationGuard.requireRegisteredAt(patient.getId(), hospital.getId());
 
-        // Review of #1732: a visit kept at its date, time, practitioner and hospital keeps the assignment it was booked
-        // under. A deactivation retires that assignment, and the desk must still be able to note or cancel the visit.
-        boolean keptInPlace = !moved && existing.getAssignment() != null && existing.getHospital() != null
+        // Review of #1732: a visit kept at its date, time, practitioner, patient and hospital keeps the assignment it
+        // was booked under. A deactivation retires that assignment, and the desk must still note or cancel the visit.
+        boolean keptInPlace = !newWork && existing.getAssignment() != null && existing.getHospital() != null
             && hospital.getId().equals(existing.getHospital().getId());
         UserRoleHospitalAssignment assignment = keptInPlace
             ? existing.getAssignment()

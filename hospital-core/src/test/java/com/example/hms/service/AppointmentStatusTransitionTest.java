@@ -775,7 +775,8 @@ class AppointmentStatusTransitionTest {
     private com.example.hms.payload.dto.AppointmentRequestDTO editOf(AppointmentStatus status) {
         Patient patient = appointment.getPatient();
         Staff staff = appointment.getStaff();
-        when(patientRepository.findById(patient.getId())).thenReturn(Optional.of(patient));
+        // Lenient: a test may hand the visit to another patient (review of #1734).
+        org.mockito.Mockito.lenient().when(patientRepository.findById(patient.getId())).thenReturn(Optional.of(patient));
         when(staffRepository.findById(staff.getId())).thenReturn(Optional.of(staff));
         when(hospitalRepository.findClinicalById(hospital.getId())).thenReturn(Optional.of(hospital));
         org.mockito.Mockito.lenient().when(assignmentRepository.findActiveStaffAssignment(any(), any()))
@@ -831,6 +832,28 @@ class AppointmentStatusTransitionTest {
         verify(staffRepository, never()).isActivePractitionerNow(any());
         verify(appointmentRepository).saveAndFlush(appointment);
         org.assertj.core.api.Assertions.assertThat(appointment.getAssignment()).isNotNull();
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("review of #1734: a visit kept with a practitioner who left cannot go to another patient")
+    void p3_01_aVisitKeptWithAPractitionerWhoLeftCannotChangePatient() {
+        givenAppointment(AppointmentStatus.SCHEDULED, LocalDate.now().plusDays(7));
+        com.example.hms.payload.dto.AppointmentRequestDTO edit = editOf(null);
+        Patient other = new Patient();
+        other.setId(UUID.randomUUID());
+        other.setFirstName("Autre");
+        other.setLastName("FICTIF");
+        when(patientRepository.findById(other.getId())).thenReturn(Optional.of(other));
+        edit.setPatientId(other.getId());
+        when(staffRepository.isActivePractitionerNow(any())).thenReturn(false);
+
+        assertThatThrownBy(() ->
+            appointmentService.updateAppointment(appointmentId, edit, java.util.Locale.ENGLISH, "doctor_b"))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .satisfies(ex -> org.assertj.core.api.Assertions.assertThat(
+                ((com.example.hms.exception.FieldBusinessException) ex).getMessageKey())
+                .isEqualTo("practitioner.inactive"));
+        verify(appointmentRepository, never()).saveAndFlush(any());
     }
 
     @Test
