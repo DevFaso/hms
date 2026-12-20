@@ -149,7 +149,7 @@ public class AppointmentController {
     @GetMapping("/to-reassign")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'HOSPITAL_ADMIN', 'RECEPTIONIST')")
     @Operation(summary = "Visits to reassign: their practitioner was deactivated")
-    public ResponseEntity<org.springframework.data.domain.Page<AppointmentResponseDTO>> appointmentsToReassign(
+    public ResponseEntity<org.springframework.data.domain.Page<com.example.hms.payload.dto.AppointmentToReassignDTO>> appointmentsToReassign(
         @RequestParam(defaultValue = "0") int page,
         @RequestParam(defaultValue = "50") int size
     ) {

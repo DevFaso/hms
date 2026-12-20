@@ -75,6 +75,9 @@ class PractitionerCheckUnderLockGuardTest {
             .as("the desk edit (and the prenatal reschedule, which goes through it) checks the practitioner of any "
                 + "move, not only a change of practitioner (review of #1732, round 14)")
             .contains("boolean moved = movesTheVisit(request, existing, staff);")
+            // Review of #1734: handing the visit to another patient is new work too, and keeps no exemption.
+            .contains("boolean newWork = moved || !samePatient;")
+            .contains("boolean keptInPlace = !newWork")
             .contains("ActivePractitionerGuard.requireUnderLock(staffRepository, staff, FIELD_STAFF_ID)")
             .doesNotContain("requireIfChangedUnderLock(");
         String portal = SourceScan.stripComments(Files.readString(

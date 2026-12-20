@@ -255,11 +255,14 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         if (deactivationEffects == null || retired == null) {
             return;
         }
+        // Review of #1732: every staff row of the batch in one call, so they are locked in one order (by id).
+        List<com.example.hms.model.Staff> affected = new java.util.ArrayList<>();
         for (UserRoleHospitalAssignment assignment : retired) {
             if (assignment.getId() != null) {
-                deactivationEffects.applyToNoLongerActive(staffRepository.findByAssignment_Id(assignment.getId()));
+                affected.addAll(staffRepository.findByAssignment_Id(assignment.getId()));
             }
         }
+        deactivationEffects.applyToNoLongerActive(affected);
     }
 
     @Autowired(required = false)

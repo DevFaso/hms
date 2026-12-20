@@ -1836,8 +1836,13 @@ class ReceptionServiceImplTest {
     // ── waitlist offer lifecycle (P3 #22) ────────────────────────────────────
 
     private AppointmentSlot offerSlot(LocalDateTime startAt) {
+        // Review of #1734: the slot's practitioner works at the slot's hospital (an offer of it lapsing reopens it).
+        com.example.hms.model.Staff practitioner = new com.example.hms.model.Staff();
+        practitioner.setId(UUID.randomUUID());
+        practitioner.setHospital(hospital);
         AppointmentSlot slot = AppointmentSlot.builder()
                 .hospital(hospital)
+                .staff(practitioner)
                 .slotDate(startAt.toLocalDate())
                 .startAt(startAt)
                 .endAt(startAt.plusMinutes(30))
@@ -2044,6 +2049,42 @@ class ReceptionServiceImplTest {
             assertThat(slot.getStatus()).isEqualTo(SlotStatus.OPEN);
             verify(entry).setStatus("WAITING");
             verify(entry).setOfferedSlot(null);
+        }
+
+        @Test
+        @DisplayName("review of #1734: a lapsed offer of a practitioner who moved to another hospital keeps the slot blocked")
+        void aLapsedOfferOfAMovedPractitionerStaysBlocked() {
+            AppointmentWaitlist entry = waitingEntry(UUID.randomUUID());
+            AppointmentSlot slot = offerSlot(LocalDateTime.now().plusDays(1));
+            Hospital elsewhere = mock(Hospital.class);
+            lenient().when(elsewhere.getId()).thenReturn(UUID.randomUUID());
+            slot.getStaff().setHospital(elsewhere);
+            slot.setStatus(SlotStatus.HELD);
+            when(entry.getOfferedSlot()).thenReturn(slot);
+            when(waitlistRepo.findByStatusAndOfferExpiresAtBefore(eq("OFFERED"), any(LocalDateTime.class)))
+                    .thenReturn(List.of(entry));
+
+            assertThat(service.reconcileExpiredWaitlistOffers()).isEqualTo(1);
+
+            assertThat(slot.getStatus()).isEqualTo(SlotStatus.BLOCKED);
+            assertThat(slot.getBlockedReason()).isEqualTo(StaffDeactivationEffects.BLOCKED_REASON);
+            verify(entry).setStatus("WAITING");
+        }
+
+        @Test
+        @DisplayName("review of #1734: a lapsed offer of a practitioner who has left keeps the slot blocked")
+        void aLapsedOfferOfADeactivatedPractitionerStaysBlocked() {
+            AppointmentWaitlist entry = waitingEntry(UUID.randomUUID());
+            AppointmentSlot slot = offerSlot(LocalDateTime.now().plusDays(1));
+            slot.getStaff().setActive(false);
+            slot.setStatus(SlotStatus.HELD);
+            when(entry.getOfferedSlot()).thenReturn(slot);
+            when(waitlistRepo.findByStatusAndOfferExpiresAtBefore(eq("OFFERED"), any(LocalDateTime.class)))
+                    .thenReturn(List.of(entry));
+
+            service.reconcileExpiredWaitlistOffers();
+
+            assertThat(slot.getStatus()).isEqualTo(SlotStatus.BLOCKED);
         }
     }
 

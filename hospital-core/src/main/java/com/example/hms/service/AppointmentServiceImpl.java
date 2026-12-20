@@ -915,18 +915,28 @@ public class AppointmentServiceImpl implements AppointmentService {
         // practitioner could be re-dated into the future, outside reception's « à réaffecter » list). An edit that
         // keeps the date, time and practitioner stays open (notes, status, cancelling: how the desk handles it).
         // Under the practitioner's lock, read fresh: a deactivation finishing meanwhile is seen (review of #1732).
-        if (moved) {
+        // Review of #1734: another patient is new work for the practitioner too, even at the same date and time.
+        boolean samePatient = existing.getPatient() != null && patient.getId() != null
+            && patient.getId().equals(existing.getPatient().getId());
+        boolean newWork = moved || !samePatient;
+        if (newWork) {
             ActivePractitionerGuard.requireUnderLock(staffRepository, staff, FIELD_STAFF_ID);
         }
         // QA D401: an update may move the appointment to another hospital or
         // patient; the patient must be registered where it lands.
         patientRegistrationGuard.requireRegisteredAt(patient.getId(), hospital.getId());
 
-        UserRoleHospitalAssignment assignment = assignmentRepository
-            .findActiveStaffAssignment(staff.getUser().getId(), hospital.getId())
-            .stream()
-            .findFirst()
-            .orElseThrow(() -> new BusinessException(STAFF_ASSIGNMENT_MISSING_KEY));
+        // Review of #1732: a visit kept at its date, time, practitioner, patient and hospital keeps the assignment it
+        // was booked under. A deactivation retires that assignment, and the desk must still note or cancel the visit.
+        boolean keptInPlace = !newWork && existing.getAssignment() != null && existing.getHospital() != null
+            && hospital.getId().equals(existing.getHospital().getId());
+        UserRoleHospitalAssignment assignment = keptInPlace
+            ? existing.getAssignment()
+            : assignmentRepository
+                .findActiveStaffAssignment(staff.getUser().getId(), hospital.getId())
+                .stream()
+                .findFirst()
+                .orElseThrow(() -> new BusinessException(STAFF_ASSIGNMENT_MISSING_KEY));
 
         // QA D1060: the slot rules set the length. A visit kept at its date,
         // start and clinician keeps its own end (an edit of the notes or the
@@ -942,7 +952,11 @@ public class AppointmentServiceImpl implements AppointmentService {
             slotPolicy.requireNoLiveHold(staff.getId(), requestedStart, requestedEnd);
         }
 
-        requireStaffScheduledForEdit(staff, request, requestedStart, locale);
+        // Review of #1732: the schedule is checked where the visit lands; one kept at its time was checked when booked
+        // (and a practitioner who left is never "available", which made their visits uneditable).
+        if (!keptInPlace) {
+            requireStaffScheduledForEdit(staff, request, requestedStart, locale);
+        }
         requireNoConflictForEdit(id, existing, staff, request, requestedStart, requestedEnd, locale);
         // QA D1429: a move outside a published free slot needs its reason, and a move
         // onto one drops the old reason; an edit that keeps the time keeps what is there.
@@ -1574,7 +1588,7 @@ public class AppointmentServiceImpl implements AppointmentService {
 
     @Override
     @Transactional(readOnly = true)
-    public org.springframework.data.domain.Page<AppointmentResponseDTO> appointmentsToReassign(int page, int size) {
+    public org.springframework.data.domain.Page<com.example.hms.payload.dto.AppointmentToReassignDTO> appointmentsToReassign(int page, int size) {
         // One hospital's desk at a time: a super-admin names the hospital, as on every other desk list.
         ActingScope scope = ActingScopeResolver.currentScope();
         org.springframework.data.domain.PageRequest pageable = org.springframework.data.domain.PageRequest.of(
@@ -1590,7 +1604,7 @@ public class AppointmentServiceImpl implements AppointmentService {
         return appointmentRepository
             .findToReassign(pinned.hospitalId(), Appointment.REASSIGNABLE, now.toLocalDate(), now.toLocalTime(),
                 pageable)
-            .map(appointmentMapper::toAppointmentResponseDTO);
+            .map(appointmentMapper::toReassignRow);
     }
 
     @Override

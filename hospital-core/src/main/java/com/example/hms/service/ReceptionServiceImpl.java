@@ -1334,7 +1334,14 @@ public class ReceptionServiceImpl implements ReceptionService {
         if (slot != null && slot.getStatus() == SlotStatus.HELD && holdIsThisOffer(slot, entry)) {
             slot.setHeldUntil(null);
             slot.setHeldByUserId(null);
-            slot.setStatus(SlotStatus.OPEN);
+            // Review of #1734: a slot whose practitioner has left, or moved to another hospital, is not put back
+            // on sale when an offer of it lapses.
+            boolean practitionerGone = !com.example.hms.service.support.ActivePractitionerGuard
+                .servesAt(slot.getStaff(), slot.getHospital());
+            slot.setStatus(practitionerGone ? SlotStatus.BLOCKED : SlotStatus.OPEN);
+            if (practitionerGone) {
+                slot.setBlockedReason(StaffDeactivationEffects.BLOCKED_REASON);
+            }
             slotRepo.save(slot);
         }
     }

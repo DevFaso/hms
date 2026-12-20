@@ -11004,7 +11004,6 @@
   "STAFF": {
     "STATUS_PENDING_ACTIVATION": "Pending activation",
     "ACTIVATION_CODE": "Activation code",
-    "DEACTIVATED_WITH_EFFECTS": "Staff member deactivated. Appointments to reassign: {{appointments}} · templates stopped: {{templates}} · slots closed: {{slots}}.",
     "IMPACT": {
       "LOADING": "Checking this person’s upcoming work…",
       "FAILED": "Their upcoming work could not be checked. Deactivating still closes their free slots, stops their templates and sends their appointments to reception to reassign.",

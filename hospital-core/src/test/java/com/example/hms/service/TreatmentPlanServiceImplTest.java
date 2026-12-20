@@ -568,6 +568,27 @@ class TreatmentPlanServiceImplTest {
                         .isEqualTo("practitioner.inactive"));
     }
 
+    @Test
+    void r111_swappingAPractitionerWhoLeftOntoAnotherTaskIsNewWork() {
+        // Review of #1732: the left practitioner keeps no right to the other task by swapping names with a colleague.
+        Staff left = leftStaff(hospital);
+        Staff colleague = leftStaff(hospital);
+        colleague.setActive(true);
+        plan.addFollowUp(TreatmentPlanFollowUp.builder().label("Revue").assignedStaff(left).build());
+        plan.addFollowUp(TreatmentPlanFollowUp.builder().label("Pansement").assignedStaff(colleague).build());
+        when(staffRepository.findAllById(any())).thenReturn(List.of(left, colleague));
+        TreatmentPlanFollowUpRequestDTO reviewToColleague = TreatmentPlanFollowUpRequestDTO.builder()
+                .label("Revue").assignedStaffId(colleague.getId()).build();
+        TreatmentPlanFollowUpRequestDTO dressingToLeft = TreatmentPlanFollowUpRequestDTO.builder()
+                .label("Pansement").assignedStaffId(left.getId()).build();
+
+        assertThatThrownBy(() -> org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+                service, "applyFollowUps", plan, List.of(reviewToColleague, dressingToLeft)))
+                .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                .satisfies(e -> assertThat(((com.example.hms.exception.FieldBusinessException) e).getMessageKey())
+                        .isEqualTo("practitioner.inactive"));
+    }
+
     // ---- addFollowUp ----
 
     @Test

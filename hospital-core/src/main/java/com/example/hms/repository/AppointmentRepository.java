@@ -241,9 +241,10 @@ public interface AppointmentRepository
     @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
     @Query("UPDATE Appointment a SET a.needsReassignment = true, a.reassignmentFlaggedAt = :flaggedAt,"
         + " a.version = a.version + 1"
-        + " WHERE a.staff.id = :staffId AND a.status IN :statuses AND a.needsReassignment = false"
-        + UPCOMING)
-    int flagForReassignment(@Param("staffId") UUID staffId, @Param("today") java.time.LocalDate today,
+        + " WHERE a.staff.id = :staffId AND a.hospital.id = :hospitalId AND a.status IN :statuses"
+        + " AND a.needsReassignment = false" + UPCOMING)
+    int flagForReassignment(@Param("staffId") UUID staffId, @Param("hospitalId") UUID hospitalId,
+                            @Param("today") java.time.LocalDate today,
                             @Param("nowTime") java.time.LocalTime nowTime,
                             @Param("statuses") java.util.Collection<com.example.hms.enums.AppointmentStatus> statuses,
                             @Param("flaggedAt") java.time.LocalDateTime flaggedAt);
@@ -256,21 +257,37 @@ public interface AppointmentRepository
     String UPCOMING = " AND (a.appointmentDate > :today OR (a.appointmentDate = :today AND (a.startTime IS NULL OR a.startTime >= :nowTime)))";
 
     /** QA r111 P3-01: the practitioner's open visits still to come (round 13: not ones already started today). */
-    @Query("SELECT a FROM Appointment a WHERE a.staff.id = :staffId AND a.status IN :statuses" + UPCOMING
-        + " ORDER BY a.appointmentDate ASC, a.startTime ASC, a.id ASC")
-    List<Appointment> findUpcomingForStaff(@Param("staffId") UUID staffId, @Param("today") LocalDate today,
+    @Query("SELECT a FROM Appointment a WHERE a.staff.id = :staffId AND a.hospital.id = :hospitalId"
+        + " AND a.status IN :statuses" + UPCOMING + " ORDER BY a.appointmentDate ASC, a.startTime ASC, a.id ASC")
+    List<Appointment> findUpcomingForStaff(@Param("staffId") UUID staffId, @Param("hospitalId") UUID hospitalId,
+                                           @Param("today") LocalDate today,
                                            @Param("nowTime") java.time.LocalTime nowTime,
                                            @Param("statuses") Collection<com.example.hms.enums.AppointmentStatus> statuses);
+
+    /**
+     * Review of #1732: the practitioner of the visit {@code a} (joined as {@code s}, {@code u}, {@code asg}) can no
+     * longer take it at the visit's hospital: the staff record is off, its account disabled or deleted, its
+     * assignment retired, or the record moved to another hospital. The rule of {@code StaffRepository
+     * .isActivePractitionerNow}, read for every row.
+     */
+    String PRACTITIONER_GONE = " (s.active = false OR (u IS NOT NULL AND (u.isActive = false OR u.isDeleted = true))"
+        + " OR (asg IS NOT NULL AND asg.active = false) OR s.hospital.id <> a.hospital.id)";
 
     /**
      * QA r111 P3-01: reception's "to reassign" list for one hospital, earliest first, visits still to come only
      * (round 13: one whose time has passed leaves the list). The id breaks ties (review of #1732, round 12): two
      * practitioners' visits at the same time would otherwise sort differently from one page to the next.
+     *
+     * <p>Review of #1732: a visit is listed when it was flagged by a deactivation, and also when its practitioner
+     * is gone without one, for example deactivated before this list existed (rows from then were never flagged).
      */
-    @Query(value = "SELECT a FROM Appointment a WHERE a.hospital.id = :hospitalId AND a.needsReassignment = true"
-        + " AND a.status IN :statuses" + UPCOMING + " ORDER BY a.appointmentDate ASC, a.startTime ASC, a.id ASC",
-        countQuery = "SELECT COUNT(a) FROM Appointment a WHERE a.hospital.id = :hospitalId"
-            + " AND a.needsReassignment = true AND a.status IN :statuses" + UPCOMING)
+    @Query(value = "SELECT a FROM Appointment a JOIN a.staff s LEFT JOIN s.user u LEFT JOIN s.assignment asg"
+        + " WHERE a.hospital.id = :hospitalId AND a.status IN :statuses"
+        + " AND (a.needsReassignment = true OR" + PRACTITIONER_GONE + ")" + UPCOMING
+        + " ORDER BY a.appointmentDate ASC, a.startTime ASC, a.id ASC",
+        countQuery = "SELECT COUNT(a) FROM Appointment a JOIN a.staff s LEFT JOIN s.user u LEFT JOIN s.assignment asg"
+            + " WHERE a.hospital.id = :hospitalId AND a.status IN :statuses"
+            + " AND (a.needsReassignment = true OR" + PRACTITIONER_GONE + ")" + UPCOMING)
     org.springframework.data.domain.Page<Appointment> findToReassign(
         @Param("hospitalId") UUID hospitalId,
         @Param("statuses") Collection<com.example.hms.enums.AppointmentStatus> statuses,

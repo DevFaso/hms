@@ -2,7 +2,6 @@ package com.example.hms.service;
 
 import com.example.hms.mapper.AppointmentMapper;
 import com.example.hms.model.Appointment;
-import com.example.hms.payload.dto.AppointmentResponseDTO;
 import com.example.hms.repository.AppointmentRepository;
 import com.example.hms.security.context.HospitalContext;
 import com.example.hms.security.context.HospitalContextHolder;
@@ -55,18 +54,57 @@ class AppointmentReassignListTest {
         when(appointmentRepository.findToReassign(
             eq(pinnedHospital), eq(Appointment.REASSIGNABLE), any(), any(), any()))
             .thenReturn(new PageImpl<>(List.of(appointment)));
-        when(appointmentMapper.toAppointmentResponseDTO(appointment))
-            .thenReturn(AppointmentResponseDTO.builder().id(appointmentId).build());
+        when(appointmentMapper.toReassignRow(appointment))
+            .thenReturn(com.example.hms.payload.dto.AppointmentToReassignDTO.builder().id(appointmentId).build());
 
         HospitalContextHolder.setContext(HospitalContext.builder()
             .principalUserId(UUID.randomUUID()).activeHospitalId(pinnedHospital).build());
 
         assertThat(appointmentService.appointmentsToReassign(0, 500).getContent())
-            .extracting(AppointmentResponseDTO::getId).containsExactly(appointmentId);
+            .extracting(com.example.hms.payload.dto.AppointmentToReassignDTO::getId).containsExactly(appointmentId);
         // Review of #1732, round 13: only visits still to come at the hospital's clock.
         verify(appointmentRepository).findToReassign(
             eq(pinnedHospital), eq(Appointment.REASSIGNABLE), org.mockito.ArgumentMatchers.notNull(),
             org.mockito.ArgumentMatchers.notNull(), argThat(p -> p.getPageSize() == 100));
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("review of #1732 (privacy): a row carries what the desk needs, no notes or contacts")
+    void privacyARowCarriesNoNotesReasonsOrContacts() throws Exception {
+        assertThat(java.util.Arrays.stream(
+                com.example.hms.payload.dto.AppointmentToReassignDTO.class.getDeclaredFields())
+            .map(java.lang.reflect.Field::getName))
+            .containsExactlyInAnyOrder("id", "appointmentDate", "startTime", "endTime", "status", "patientName",
+                "staffId", "staffName", "departmentName", "needsReassignment");
+
+        com.example.hms.model.User patientUser = new com.example.hms.model.User();
+        patientUser.setEmail("patient@example.test");
+        patientUser.setPhoneNumber("+226 00 00 00 01");
+        com.example.hms.model.Patient patient = new com.example.hms.model.Patient();
+        patient.setFirstName("Awa");
+        patient.setLastName("FICTIF");
+        patient.setUser(patientUser);
+        com.example.hms.model.User staffUser = new com.example.hms.model.User();
+        staffUser.setFirstName("Parti");
+        staffUser.setLastName("FICTIF");
+        staffUser.setEmail("parti@example.test");
+        com.example.hms.model.Staff staff = new com.example.hms.model.Staff();
+        staff.setId(UUID.randomUUID());
+        staff.setUser(staffUser);
+        Appointment appointment = new Appointment();
+        appointment.setId(UUID.randomUUID());
+        appointment.setPatient(patient);
+        appointment.setStaff(staff);
+        appointment.setNotes("Note clinique FICTIF");
+        appointment.setStatusReason("Motif FICTIF");
+        appointment.setOverbookReason("Surbooking FICTIF");
+
+        String json = new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules()
+            .writeValueAsString(new com.example.hms.mapper.AppointmentMapper().toReassignRow(appointment));
+
+        assertThat(json).contains("Awa").contains("Parti FICTIF")
+            .doesNotContain("example.test").doesNotContain("+226")
+            .doesNotContain("Note clinique").doesNotContain("Motif").doesNotContain("Surbooking");
     }
 
     @Test

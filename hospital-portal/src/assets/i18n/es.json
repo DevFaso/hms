@@ -11004,7 +11004,6 @@
   "STAFF": {
     "STATUS_PENDING_ACTIVATION": "Pendiente de activación",
     "ACTIVATION_CODE": "Código de activación",
-    "DEACTIVATED_WITH_EFFECTS": "Miembro del personal desactivado. Citas por reasignar: {{appointments}} · plantillas detenidas: {{templates}} · franjas cerradas: {{slots}}.",
     "IMPACT": {
       "LOADING": "Comprobando el trabajo pendiente de esta persona…",
       "FAILED": "No se pudo comprobar el trabajo pendiente. La desactivación igualmente cierra sus franjas libres, detiene sus plantillas y envía sus citas a recepción para reasignarlas.",

@@ -35,8 +35,9 @@ public interface AppointmentSlotRepository extends JpaRepository<AppointmentSlot
     @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
     @org.springframework.data.jpa.repository.Query("UPDATE AppointmentSlot s SET s.status = :blocked,"
         + " s.heldUntil = null, s.heldByUserId = null, s.blockedReason = :reason, s.version = s.version + 1"
-        + " WHERE s.staff.id = :staffId AND s.startAt > :after AND s.status IN :free")
+        + " WHERE s.staff.id = :staffId AND s.hospital.id = :hospitalId AND s.startAt > :after AND s.status IN :free")
     int blockFreeSlots(@org.springframework.data.repository.query.Param("staffId") UUID staffId,
+                       @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId,
                        @org.springframework.data.repository.query.Param("after") java.time.LocalDateTime after,
                        @org.springframework.data.repository.query.Param("free") java.util.Collection<com.example.hms.enums.SlotStatus> free,
                        @org.springframework.data.repository.query.Param("blocked") com.example.hms.enums.SlotStatus blocked,
@@ -45,8 +46,20 @@ public interface AppointmentSlotRepository extends JpaRepository<AppointmentSlot
     List<AppointmentSlot> findByStaff_IdAndStartAtAfterAndStatusInOrderByStartAtAsc(
         UUID staffId, LocalDateTime from, java.util.Collection<com.example.hms.enums.SlotStatus> statuses);
 
+    /** QA r111 P3-01 (review of #1732): the practitioner's free future slots at one hospital (the deactivation's). */
+    List<AppointmentSlot> findByStaff_IdAndHospital_IdAndStartAtAfterAndStatusInOrderByStartAtAsc(
+        UUID staffId, UUID hospitalId, java.time.LocalDateTime after,
+        java.util.Collection<com.example.hms.enums.SlotStatus> statuses);
+
     List<AppointmentSlot> findBySessionTemplate_IdAndSlotDateBetween(
         UUID sessionTemplateId, LocalDate from, LocalDate to);
+
+    /**
+     * Review of #1734: a slot is offered only while its practitioner is active and belongs to the slot's hospital.
+     * A staff record moved to another hospital keeps its id and stays active there; the slots it left behind at
+     * the old one are never offered (a released booking there must not reopen one for sale).
+     */
+    String SERVED_HERE = "AND s.staff.active = true AND s.staff.hospital.id = s.hospital.id ";
 
     /**
      * The open-slot search — the question this whole model exists to answer:
@@ -64,6 +77,7 @@ public interface AppointmentSlotRepository extends JpaRepository<AppointmentSlot
         + "AND (:visitTypeId IS NULL OR s.visitType.id = :visitTypeId) "
         + "AND s.slotDate BETWEEN :from AND :to "
         + "AND s.startAt > :notBefore "
+        + SERVED_HERE
         + "AND (s.status = com.example.hms.enums.SlotStatus.OPEN "
         + "     OR (s.status = com.example.hms.enums.SlotStatus.HELD AND s.heldUntil < :now)) "
         + "ORDER BY s.startAt ASC")
@@ -89,6 +103,7 @@ public interface AppointmentSlotRepository extends JpaRepository<AppointmentSlot
     @Query("SELECT DISTINCT s.department.id FROM AppointmentSlot s "
         + "WHERE s.hospital.id = :hospitalId "
         + "AND s.startAt > :notBefore "
+        + SERVED_HERE
         + "AND (s.status = com.example.hms.enums.SlotStatus.OPEN "
         + "     OR (s.status = com.example.hms.enums.SlotStatus.HELD AND s.heldUntil < :now))")
     java.util.Set<UUID> findDepartmentIdsWithOpenSlots(@Param("hospitalId") UUID hospitalId,

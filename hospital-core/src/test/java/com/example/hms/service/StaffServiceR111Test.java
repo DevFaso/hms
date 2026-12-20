@@ -202,6 +202,203 @@ class StaffServiceR111Test {
         assertThat(users.toString()).doesNotContain("example.test");
     }
 
+    @Test
+    void privacyALoginThatIsAnEmailAddressIsNeverShown() {
+        // Review of #1732: nothing stops a username from being an address; the picker shows neither.
+        UUID hospitalId = UUID.randomUUID();
+        User named = new User();
+        named.setId(UUID.randomUUID());
+        named.setFirstName("Binta");
+        named.setLastName("FICTIF");
+        named.setUsername("binta@example.test");
+        User unnamed = new User();
+        unnamed.setId(UUID.fromString("1a2b3c4d-0000-0000-0000-000000000000"));
+        unnamed.setUsername("anonyme@example.test");
+        when(assignmentRepository.findStaffEligibleUsers(hospitalId)).thenReturn(List.of(named, unnamed));
+
+        List<StaffEligibleUserDTO> users = service.staffEligibleUsers(hospitalId, Locale.FRENCH);
+
+        assertThat(users).extracting(StaffEligibleUserDTO::name).containsExactly("#1a2b3c4d", "Binta FICTIF");
+        assertThat(users).extracting(StaffEligibleUserDTO::username).containsOnlyNulls();
+        assertThat(users.toString()).doesNotContain("@");
+    }
+
+    @Test
+    void theFormNamesTheAccountByItsId() {
+        // Review of #1732/#1734 (privacy): the picker sends the account id in userId, so no login or address travels.
+        User awa = new User();
+        awa.setId(UUID.randomUUID());
+        when(userRepository.findById(awa.getId())).thenReturn(Optional.of(awa));
+        com.example.hms.payload.dto.StaffRequestDTO dto = new com.example.hms.payload.dto.StaffRequestDTO();
+        dto.setUserId(awa.getId());
+
+        User resolved = org.springframework.test.util.ReflectionTestUtils.invokeMethod(service, "resolveStaffUser", dto);
+
+        assertThat(resolved).isSameAs(awa);
+        verify(userRepository, org.mockito.Mockito.never()).findByEmail(any());
+        verify(userRepository, org.mockito.Mockito.never()).findByUsername(any());
+    }
+
+    @Test
+    void privacyAnotherHospitalsAccountIsRefusedLikeAnUnknownOneNamingNothing() {
+        // Review of #1734: a direct request naming another hospital's account by id (the picker never offers it)
+        // learns neither that account's name nor that it exists: the answer is the one an unknown id gets.
+        com.example.hms.model.Hospital mine = new com.example.hms.model.Hospital();
+        mine.setId(UUID.randomUUID());
+        mine.setName("Clinique A FICTIF");
+        when(hospitalRepository.findByName("Clinique A FICTIF")).thenReturn(Optional.of(mine));
+        User elsewhere = new User();
+        elsewhere.setId(UUID.randomUUID());
+        elsewhere.setFirstName("Awa");
+        elsewhere.setLastName("FICTIF");
+        elsewhere.setUsername("awa.fictif");
+        when(userRepository.findById(elsewhere.getId())).thenReturn(Optional.of(elsewhere));
+        UUID unknownId = UUID.randomUUID();
+        when(userRepository.findById(unknownId)).thenReturn(Optional.empty());
+
+        com.example.hms.exception.ResourceNotFoundException foreign = refusalFor(elsewhere.getId());
+        com.example.hms.exception.ResourceNotFoundException unknown = refusalFor(unknownId);
+
+        assertThat(foreign.getMessageKey()).isEqualTo("staff.user.unavailable").isEqualTo(unknown.getMessageKey());
+        assertThat(foreign.getArgs()).isNullOrEmpty();
+        assertThat(String.valueOf(foreign.getMessage())).doesNotContain("Awa", "awa.fictif");
+        verify(staffRepository, org.mockito.Mockito.never()).save(any());
+    }
+
+    private com.example.hms.exception.ResourceNotFoundException refusalFor(UUID accountId) {
+        com.example.hms.payload.dto.StaffRequestDTO dto = new com.example.hms.payload.dto.StaffRequestDTO();
+        dto.setUserId(accountId);
+        dto.setHospitalName("Clinique A FICTIF");
+        dto.setJobTitle("NURSE");
+        Throwable thrown = org.assertj.core.api.Assertions.catchThrowable(
+            () -> service.createStaff(dto, java.util.Locale.FRENCH));
+        assertThat(thrown).isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class);
+        return (com.example.hms.exception.ResourceNotFoundException) thrown;
+    }
+
+    @Test
+    void privacyAnOutOfScopeHospitalIsRefusedBeforeAnyAccountIsLookedUp() {
+        // Review of #1734: a hospital the caller does not administer answers the same for a known and an unknown
+        // account, because the account is never looked up.
+        HospitalContextHolder.setContext(HospitalContext.builder().superAdmin(false).build());
+        com.example.hms.model.Hospital theirs = new com.example.hms.model.Hospital();
+        theirs.setId(UUID.randomUUID());
+        theirs.setName("Clinique B FICTIF");
+        when(hospitalRepository.findByName("Clinique B FICTIF")).thenReturn(Optional.of(theirs));
+        User known = new User();
+        known.setId(UUID.randomUUID());
+        when(userRepository.findById(known.getId())).thenReturn(Optional.of(known));
+
+        for (UUID accountId : java.util.List.of(known.getId(), UUID.randomUUID())) {
+            com.example.hms.payload.dto.StaffRequestDTO dto = new com.example.hms.payload.dto.StaffRequestDTO();
+            dto.setUserId(accountId);
+            dto.setHospitalName("Clinique B FICTIF");
+            dto.setJobTitle("NURSE");
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.createStaff(dto, java.util.Locale.FRENCH))
+                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        }
+        verify(userRepository, org.mockito.Mockito.never()).findById(any());
+        verify(userRepository, org.mockito.Mockito.never()).findByEmail(any());
+    }
+
+    @Test
+    void privacyAnUnknownRoleOrDepartmentIsRefusedBeforeAnyAccountIsLookedUp() {
+        // Review of #1734: at the caller's own hospital, an unknown role or department answers the same for
+        // another hospital's account and an unknown one, because the account is never looked up.
+        com.example.hms.model.Hospital mine = new com.example.hms.model.Hospital();
+        mine.setId(UUID.randomUUID());
+        mine.setName("Clinique A FICTIF");
+        when(hospitalRepository.findByName("Clinique A FICTIF")).thenReturn(Optional.of(mine));
+        when(roleRepository.findByCode("ROLE_INVENTE")).thenReturn(Optional.empty());
+        when(departmentRepository.findByHospitalIdAndNameIgnoreCase(mine.getId(), "Service FICTIF"))
+            .thenReturn(Optional.empty());
+        User elsewhere = new User();
+        elsewhere.setId(UUID.randomUUID());
+        when(userRepository.findById(elsewhere.getId())).thenReturn(Optional.of(elsewhere));
+
+        for (UUID accountId : java.util.List.of(elsewhere.getId(), UUID.randomUUID())) {
+            com.example.hms.payload.dto.StaffRequestDTO role = new com.example.hms.payload.dto.StaffRequestDTO();
+            role.setUserId(accountId);
+            role.setHospitalName("Clinique A FICTIF");
+            role.setJobTitle("NURSE");
+            role.setRoleName("ROLE_INVENTE");
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.createStaff(role, java.util.Locale.FRENCH))
+                .isInstanceOfSatisfying(com.example.hms.exception.ResourceNotFoundException.class,
+                    refused -> assertThat(refused.getMessageKey()).isEqualTo("role.notfound.byname"));
+
+            com.example.hms.payload.dto.StaffRequestDTO dept = new com.example.hms.payload.dto.StaffRequestDTO();
+            dept.setUserId(accountId);
+            dept.setHospitalName("Clinique A FICTIF");
+            dept.setJobTitle("NURSE");
+            dept.setDepartmentName("Service FICTIF");
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.createStaff(dept, java.util.Locale.FRENCH))
+                .isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class)
+                .extracting("messageKey").isNotEqualTo("staff.user.unavailable");
+        }
+        verify(userRepository, org.mockito.Mockito.never()).findById(any());
+    }
+
+    @Test
+    void aUsernameShapedLikeAnIdStillNamesItsAccount() {
+        // Review of #1734: a login is free text, and one that looks like an id is still a login, never taken for
+        // another account's id.
+        String idShapedLogin = UUID.randomUUID().toString();
+        User owner = new User();
+        owner.setId(UUID.randomUUID());
+        owner.setUsername(idShapedLogin);
+        when(userRepository.findByEmail(idShapedLogin)).thenReturn(Optional.empty());
+        when(userRepository.findByUsername(idShapedLogin)).thenReturn(Optional.of(owner));
+        com.example.hms.payload.dto.StaffRequestDTO dto = new com.example.hms.payload.dto.StaffRequestDTO();
+        dto.setUserEmail(idShapedLogin);
+
+        User resolved = org.springframework.test.util.ReflectionTestUtils.invokeMethod(service, "resolveStaffUser", dto);
+
+        assertThat(resolved).isSameAs(owner);
+        verify(userRepository, org.mockito.Mockito.never()).findById(any());
+    }
+
+    @Test
+    void anAccountNamedByIdOnlyPassesTheRequiredCheck() {
+        com.example.hms.payload.dto.StaffRequestDTO dto = new com.example.hms.payload.dto.StaffRequestDTO();
+        dto.setUserId(UUID.randomUUID());
+        dto.setHospitalName("Clinique FICTIF");
+        dto.setJobTitle("NURSE");
+
+        org.assertj.core.api.Assertions.assertThatCode(() -> org.springframework.test.util.ReflectionTestUtils
+            .invokeMethod(service, "validateBaseStaffRequirements", dto)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void p3_01_aRecordMovedToAnotherHospitalHandsOverWhatItLeftBehind() {
+        // Review of #1732: a staff record keeps its id when it moves; its slots, templates and visits at the old
+        // hospital are handed over there, to that reception.
+        com.example.hms.model.Hospital oldHospital = new com.example.hms.model.Hospital();
+        oldHospital.setId(UUID.randomUUID());
+        com.example.hms.model.Hospital newHospital = new com.example.hms.model.Hospital();
+        newHospital.setId(UUID.randomUUID());
+        newHospital.setName("Clinique B FICTIF");
+        User user = new User();
+        user.setId(UUID.randomUUID());
+        UserRoleHospitalAssignment kept = assignment(true);
+        com.example.hms.model.Staff moved = new com.example.hms.model.Staff();
+        moved.setId(UUID.randomUUID());
+        moved.setUser(user);
+        moved.setHospital(oldHospital);
+        moved.setAssignment(kept);
+        when(staffRepository.findById(moved.getId())).thenReturn(Optional.of(moved));
+        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+        when(hospitalRepository.findByName("Clinique B FICTIF")).thenReturn(Optional.of(newHospital));
+        when(staffRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        com.example.hms.payload.dto.StaffRequestDTO dto = new com.example.hms.payload.dto.StaffRequestDTO();
+        dto.setUserId(user.getId());
+        dto.setHospitalName("Clinique B FICTIF");
+        dto.setJobTitle("NURSE");
+
+        service.updateStaff(moved.getId(), dto, Locale.FRENCH);
+
+        verify(deactivationEffects).handOverAt(moved, oldHospital);
+    }
+
     /** Admin at hospital A, a clinician at B, acting at B: a member of B who does not administer it. */
     private UUID clinicianHereAdminElsewhere() {
         UUID adminAt = UUID.randomUUID();
