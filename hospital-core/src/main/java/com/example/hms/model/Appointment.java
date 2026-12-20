@@ -191,6 +191,17 @@ public class Appointment extends BaseEntity {
     @Column(name = "reassignment_flagged_at")
     private java.time.LocalDateTime reassignmentFlaggedAt;
 
+    /**
+     * Optimistic lock (V711, review of #1732): a deactivation flags the visit with a conditional statement that
+     * bumps this. An edit that read the visit before (a confirmation, a reschedule, any save of the whole row)
+     * then fails with 409 instead of writing the old flag back and taking the visit off reception's list.
+     * The {@code AppointmentSlot} @Version precedent.
+     */
+    @jakarta.persistence.Version
+    @Column(name = "version", nullable = false)
+    @Builder.Default
+    private long version = 0L;
+
     /** Timestamp when the patient was checked in by the receptionist (MVP 1). */
     @Column(name = "checked_in_at")
     private LocalDateTime checkedInAt;

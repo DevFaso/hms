@@ -68,6 +68,18 @@ public final class ActivePractitionerGuard {
         return staff;
     }
 
+    /**
+     * {@link #requireIfChanged} under the staff row's lock: when an edit moves work to another practitioner, that
+     * practitioner is checked again as the database has them now (review of #1732, round 7).
+     */
+    public static Staff requireIfChangedUnderLock(com.example.hms.repository.StaffRepository staffRepository,
+                                                  Staff previous, Staff next, String field) {
+        if (next != null && (previous == null || !Objects.equals(previous.getId(), next.getId()))) {
+            requireUnderLock(staffRepository, next, field);
+        }
+        return next;
+    }
+
     /** On an update: refuses only when the practitioner is new on this record. */
     public static Staff requireIfChanged(Staff previous, Staff next, String field) {
         if (next != null && (previous == null || !Objects.equals(previous.getId(), next.getId()))) {

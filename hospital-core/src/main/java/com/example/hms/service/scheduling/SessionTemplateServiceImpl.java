@@ -94,7 +94,8 @@ public class SessionTemplateServiceImpl implements SessionTemplateService {
         validateWindow(request);
         UUID hospitalId = entity.getHospital().getId();
 
-        Staff staff = ActivePractitionerGuard.requireIfChanged(entity.getStaff(),
+        // Review of #1732: a template handed to another practitioner is checked under that practitioner's lock.
+        Staff staff = ActivePractitionerGuard.requireIfChangedUnderLock(staffRepository, entity.getStaff(),
             resolveStaff(request.getStaffId(), hospitalId), FIELD_STAFF);
         TemplateAuditSnapshot before = TemplateAuditSnapshot.of(entity);
         if (entity.isActive()) {
@@ -137,7 +138,9 @@ public class SessionTemplateServiceImpl implements SessionTemplateService {
     public SessionTemplateResponseDTO reactivate(UUID id) {
         SessionTemplate entity = loadScoped(id);
         if (!entity.isActive()) {
-            ActivePractitionerGuard.require(entity.getStaff(), FIELD_STAFF);
+            // Review of #1732: under the practitioner's lock, read fresh, so a deactivation that committed while
+            // this waited is seen and the template stays off.
+            ActivePractitionerGuard.requireUnderLock(staffRepository, entity.getStaff(), FIELD_STAFF);
             refuseOverlap(entity.getStaff().getId(), entity.getDayOfWeek(), entity.getStartTime(), entity.getEndTime(),
                 entity.getEffectiveFrom(), entity.getEffectiveTo(), entity.getId());
         }

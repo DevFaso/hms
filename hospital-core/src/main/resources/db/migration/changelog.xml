@@ -4653,5 +4653,9 @@
         <sqlFile path="V710__appointment_needs_reassignment.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <changeSet id="V711-appointment-version" author="hms-team" runOnChange="false">
+        <sqlFile path="V711__appointment_version.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
 
 </databaseChangeLog>

@@ -1,0 +1,121 @@
+package com.example.hms.architecture;
+
+import com.example.hms.testsupport.SourceScan;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Review of #1732 (rounds 6 and 7): a deactivation hands over a practitioner's appointments and weekly templates
+ * under the staff row's write lock. A write that checked the practitioner first and took the lock (or none)
+ * afterwards could put work on someone deactivated in between: a booking, a reassignment, a template edit or
+ * reactivation. And an edit that saved a whole appointment read before the hand-over wrote the old flag back.
+ *
+ * <p>The class: in the services that write that work, a practitioner check outside the lock, and an
+ * appointment row without an optimistic version. Each method there that checks a practitioner must do it
+ * under the lock ({@code requireUnderLock} or {@code requireIfChangedUnderLock}); a plain check may stand only as
+ * an early refusal in a method that also checks under the lock.
+ */
+@DisplayName("Review of #1732: practitioners are checked under the staff lock where their work is handed over")
+class PractitionerCheckUnderLockGuardTest {
+
+    private static final Path SERVICE = Path.of("src/main/java/com/example/hms/service");
+    /** The writers of the work a deactivation hands over: appointments (staff desk, patient portal) and templates. */
+    private static final List<Path> HANDED_OVER_WRITERS = List.of(
+        SERVICE.resolve("AppointmentServiceImpl.java"),
+        SERVICE.resolve("impl/PatientPortalServiceImpl.java"),
+        SERVICE.resolve("scheduling/SessionTemplateServiceImpl.java"));
+
+    private static final Pattern PLAIN_CHECK = Pattern.compile("ActivePractitionerGuard\\.(require|requireIfChanged)\\(");
+    private static final Pattern METHOD_START = Pattern.compile(
+        "(?m)^    (?=\\S)(?:(?:public|private|protected|static|final|synchronized|default)[ \\t]+)*"
+            + "(?:<[^>\\n]+>[ \\t]+)?[\\w<>\\[\\],?.]+(?:[ \\t]*,[ \\t]*[\\w<>\\[\\]?.]+)*[ \\t]+(\\w+)[ \\t]*\\(");
+
+    @Test
+    @DisplayName("every practitioner check in a hand-over writer runs under the staff lock")
+    void everyCheckRunsUnderTheLock() throws IOException {
+        List<String> outsideTheLock = new ArrayList<>();
+        int underLock = 0;
+        for (Path file : HANDED_OVER_WRITERS) {
+            String src = SourceScan.stripComments(Files.readString(file, StandardCharsets.UTF_8));
+            underLock += countOf(src, "UnderLock(staffRepository");
+            Matcher check = PLAIN_CHECK.matcher(src);
+            while (check.find()) {
+                String body = enclosingBody(src, check.start());
+                if (body == null || !body.contains("UnderLock(staffRepository")) {
+                    outsideTheLock.add(file.getFileName() + "#" + enclosingName(src, check.start()));
+                }
+            }
+        }
+        assertThat(underLock).as("the scan must see the locked checks, or it scans nothing").isGreaterThanOrEqualTo(5);
+        assertThat(outsideTheLock)
+            .as("checks the practitioner without the staff lock a deactivation holds: use "
+                + "ActivePractitionerGuard.requireUnderLock / requireIfChangedUnderLock (QA r111 P3-01)"
+                + SourceScan.MANDATE)
+            .isEmpty();
+    }
+
+    @Test
+    @DisplayName("an appointment edit read before the hand-over cannot write the old flag back")
+    void appointmentsAreVersionedAndTheHandOverBumpsTheVersion() throws IOException, NoSuchFieldException {
+        Field version = com.example.hms.model.Appointment.class.getDeclaredField("version");
+        assertThat(version.isAnnotationPresent(jakarta.persistence.Version.class)).isTrue();
+
+        String repository = Files.readString(Path.of("src/main/java/com/example/hms/repository/AppointmentRepository.java"),
+            StandardCharsets.UTF_8);
+        int at = repository.indexOf("int flagForReassignment(");
+        assertThat(at).isPositive();
+        String query = repository.substring(repository.lastIndexOf("@Query", at), at);
+        assertThat(query).contains("a.version = a.version + 1");
+    }
+
+    private static int countOf(String src, String token) {
+        int n = 0;
+        for (int i = src.indexOf(token); i >= 0; i = src.indexOf(token, i + 1)) {
+            n++;
+        }
+        return n;
+    }
+
+    private static String enclosingName(String src, int offset) {
+        Matcher start = METHOD_START.matcher(src);
+        String name = null;
+        while (start.find() && start.start() < offset) {
+            name = start.group(1);
+        }
+        return name;
+    }
+
+    private static String enclosingBody(String src, int offset) {
+        Matcher start = METHOD_START.matcher(src);
+        int from = -1;
+        while (start.find() && start.start() < offset) {
+            from = start.start();
+        }
+        if (from < 0) {
+            return null;
+        }
+        int open = src.indexOf('{', from);
+        int depth = 0;
+        for (int i = open; i >= 0 && i < src.length(); i++) {
+            char c = src.charAt(i);
+            if (c == '{') {
+                depth++;
+            } else if (c == '}' && --depth == 0) {
+                return src.substring(from, i + 1);
+            }
+        }
+        return null;
+    }
+}

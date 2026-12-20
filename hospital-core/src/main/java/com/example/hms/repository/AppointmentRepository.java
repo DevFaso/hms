@@ -236,9 +236,11 @@ public interface AppointmentRepository
      * QA r111 P3-01 (review of #1732): flags the practitioner's open future visits « à réaffecter » in one
      * statement that writes only the two flag columns, on the rows as they are when it runs. A visit cancelled
      * meanwhile is no longer open and is left alone, and no other column is written back from an older copy.
+     * It bumps the optimistic version, so an edit that read the visit before fails instead of clearing the flag.
      */
     @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
-    @Query("UPDATE Appointment a SET a.needsReassignment = true, a.reassignmentFlaggedAt = :flaggedAt"
+    @Query("UPDATE Appointment a SET a.needsReassignment = true, a.reassignmentFlaggedAt = :flaggedAt,"
+        + " a.version = a.version + 1"
         + " WHERE a.staff.id = :staffId AND a.appointmentDate >= :fromDate AND a.status IN :statuses"
         + " AND a.needsReassignment = false")
     int flagForReassignment(@Param("staffId") UUID staffId, @Param("fromDate") java.time.LocalDate fromDate,

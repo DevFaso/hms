@@ -908,7 +908,8 @@ public class AppointmentServiceImpl implements AppointmentService {
         }
         // QA r111 P3-01: handing the visit to a practitioner who has left is refused; the visit of one who left
         // stays editable (that is how the desk reassigns or cancels it).
-        ActivePractitionerGuard.requireIfChanged(existing.getStaff(), staff, FIELD_STAFF_ID);
+        // Under the new practitioner's lock, read fresh: a deactivation finishing meanwhile is seen (review of #1732).
+        ActivePractitionerGuard.requireIfChangedUnderLock(staffRepository, existing.getStaff(), staff, FIELD_STAFF_ID);
         // QA D401: an update may move the appointment to another hospital or
         // patient; the patient must be registered where it lands.
         patientRegistrationGuard.requireRegisteredAt(patient.getId(), hospital.getId());

@@ -395,6 +395,24 @@ class SessionTemplateServiceImplTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("review of #1732: a deactivation that committed while the reactivation waited keeps the template off")
+    void p3_01_aReactivationRacingADeactivationIsRefusedUnderTheLock() {
+        SessionTemplate stopped = existing(1, 9, 12);
+        stopped.setActive(false);
+        when(templateRepository.findById(stopped.getId())).thenReturn(Optional.of(stopped));
+        // The loaded copy still says active; the database, read under the lock, no longer does.
+        when(staffRepository.isActivePractitionerNow(staff.getId())).thenReturn(false);
+
+        assertThatThrownBy(() -> service.reactivate(stopped.getId()))
+            .hasFieldOrPropertyWithValue("messageKey", "practitioner.inactive");
+        assertThat(stopped.isActive()).isFalse();
+        verify(templateRepository, never()).save(any());
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(staffRepository);
+        order.verify(staffRepository).findLockedById(staff.getId());
+        order.verify(staffRepository).isActivePractitionerNow(staff.getId());
+    }
+
+    @Test
     void p3_01_aStoppedTemplateOfADeactivatedPractitionerCannotBeRestarted() {
         SessionTemplate stopped = existing(1, 9, 12);
         stopped.setActive(false);

@@ -68,4 +68,20 @@ class ActivePractitionerGuardLockTest {
             .isInstanceOf(FieldBusinessException.class);
         verify(staffRepository, never()).findLockedById(copy.getId());
     }
+
+    @Test
+    @DisplayName("an edit that moves work to another practitioner checks them under their lock; keeping one does not")
+    void aChangedPractitionerIsCheckedUnderTheLock() {
+        Staff kept = activeCopy();
+        Staff next = activeCopy();
+        when(staffRepository.isActivePractitionerNow(next.getId())).thenReturn(false);
+
+        assertThat(ActivePractitionerGuard.requireIfChangedUnderLock(staffRepository, kept, kept, "staffId"))
+            .isSameAs(kept);
+        verify(staffRepository, never()).findLockedById(kept.getId());
+
+        assertThatThrownBy(() -> ActivePractitionerGuard.requireIfChangedUnderLock(staffRepository, kept, next, "staffId"))
+            .isInstanceOf(FieldBusinessException.class);
+        verify(staffRepository).findLockedById(next.getId());
+    }
 }
