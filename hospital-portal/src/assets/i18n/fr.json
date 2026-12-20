@@ -18547,6 +18547,8 @@
       "EMPTY": "Ce magasin n’a aucun article actif.",
       "EMPTY_HINT": "Ajoutez un article à l’inventaire ou réceptionnez un lot.",
       "COUNTED_FOR": "Quantité comptée, {{medicine}} {{lot}}",
+      "LEAVE_UNCOUNTED": "Ne pas compter",
+      "LEAVE_UNCOUNTED_FOR": "Ne pas compter {{medicine}} {{lot}}",
       "LINE_SAVED": "Enregistré",
       "LINE_FAILED": "Ce comptage n’a pas pu être enregistré.",
       "NOTHING_TYPED": "Saisissez au moins une quantité comptée.",

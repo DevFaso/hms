@@ -3,10 +3,17 @@
  * is bound to the one shared check, `NumberEntryDirective`
  * (src/app/shared/forms/number-entry.directive.ts, selector
  * `input[type=number]`). It keeps text the browser cannot read as a number
- * ("37x", "1e": `validity.badInput`, an empty value) in the field instead of
- * letting the page write the empty value or a default over it, makes the
- * field's form control invalid (`numberInvalid`), and marks it with
- * `COMMON.NUMBER_INVALID`, once.
+ * (text the browser keeps but cannot read: "1e", "37e", in Firefox also "37x";
+ * `validity.badInput`, an empty value) refused, makes the field's form
+ * control invalid (`numberInvalid`), and marks it with `COMMON.NUMBER_INVALID`,
+ * once.
+ *
+ * The text stays in the field because nothing writes over it: a field bound
+ * with `[value]` fills its model from the directive's `(numberInput)`, which
+ * is silent while the text is unreadable, never from `(input)` or `(change)`,
+ * whose handler read the empty value, emptied the model (or set a default),
+ * and the binding wrote that back over the text (QA R110-01).
+ * {@link echoingNumberInputs} finds a field that still does.
  *
  * A standalone component's template only runs a directive the component
  * imports: a number field is bound to the check exactly when the component
@@ -138,4 +145,37 @@ export function unboundNumberInputs(
       : `its component does not import ${DIRECTIVE}`;
   if (!reason) return [];
   return inputs.map((i) => ({ line: i.line + lineOffset, id: i.id, reason }));
+}
+
+/** Bindings of the field's value from the model. */
+const VALUE_BINDINGS = new Set(['[value]', 'bind-value']);
+/**
+ * The events by which a field fills its model on each edit or commit. A key
+ * handler (`(keydown.enter)` that saves) is not one: it writes no model the
+ * binding would echo.
+ */
+const MODEL_EVENTS = new Set(['(input)', 'on-input', '(change)', 'on-change']);
+
+/**
+ * The `[value]`-bound number fields of a template that fill their model from
+ * `(input)` or `(change)` instead of the shared check's `(numberInput)`:
+ * `{ line, id, event }` each. Their handler reads the empty value of text that
+ * is not a number, and the binding writes what it made of it back over the
+ * text (QA R110-01).
+ */
+export function echoingNumberInputs(html) {
+  return tags(html)
+    .filter(
+      (t) =>
+        t.type === 'open' &&
+        t.name === 'input' &&
+        unquote(t.attrs.get('type')) === 'number' &&
+        [...t.attrs.keys()].some((k) => VALUE_BINDINGS.has(k)),
+    )
+    .flatMap((t) => {
+      const event = [...t.attrs.keys()].find((k) => MODEL_EVENTS.has(k));
+      return event
+        ? [{ line: t.line, id: unquote(t.attrs.get('id') ?? t.attrs.get('[id]') ?? ''), event }]
+        : [];
+    });
 }

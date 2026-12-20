@@ -1414,9 +1414,11 @@ describe('NurseStationComponent — two-tier polling', () => {
       typeKeys(hr, ['8', '0'], () => fixture.detectChanges());
       // Each key gets its change detection, as in the app: "37" is a reading, "37e" is not.
       typeKeys(temp, ['3', '7', 'e'], () => fixture.detectChanges());
-      // The binding wrote the emptied model back and wiped the text; the shared check keeps it.
+      // The binding wrote the emptied model back and wiped the text. The field fills the model from
+      // (numberInput), silent while the text is unreadable: the model keeps 37, nothing is written back,
+      // and the text stays (PR #1728 review: no write of the page's is held back to keep it).
       expect(temp.validity.badInput).toBeTrue();
-      expect(component.vitalsForm().temperatureCelsius).toBeUndefined();
+      expect(component.vitalsForm().temperatureCelsius).toBe(37);
 
       root.querySelector<HTMLButtonElement>('[data-testid="vitals-save"]')!.click();
       fixture.detectChanges();
@@ -1424,6 +1426,23 @@ describe('NurseStationComponent — two-tier polling', () => {
       expect(nurseServiceSpy.captureVitals).not.toHaveBeenCalled();
       expect(temp.validity.badInput).toBeTrue();
       expect(root.querySelector('#vf-temp-invalid-msg')?.textContent).toBe('COMMON.NUMBER_INVALID');
+    });
+
+    it('PR #1728 review: "37e" stays when the dialog renders only after later tasks (no echo is produced)', async () => {
+      document.body.appendChild(fixture.nativeElement);
+      component.recordVitals('p1', 'Awa');
+      fixture.detectChanges();
+      const temp = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+        '#vf-temp',
+      )!;
+      typeKeys(temp, ['3', '7'], () => fixture.detectChanges());
+      typeKeys(temp, ['37', 'e']);
+      await new Promise<void>((resolve) => setTimeout(resolve));
+      await new Promise<void>((resolve) => setTimeout(resolve));
+      fixture.detectChanges();
+      expect(temp.validity.badInput).toBeTrue();
+      component.submitVitals();
+      expect(nurseServiceSpy.captureVitals).not.toHaveBeenCalled();
     });
 
     it('PR #1714 review: a reading that turns unreadable mid-typing keeps what was typed (it was wiped)', () => {

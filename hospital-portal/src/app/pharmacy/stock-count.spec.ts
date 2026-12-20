@@ -374,15 +374,20 @@ describe('StockCountComponent (QA D4183)', () => {
     expect(api.record).not.toHaveBeenCalled();
     expect(redrawn.getAttribute('aria-invalid')).toBe('true');
 
-    // #1728 review: Backspace (or Delete) in the empty field changes no value,
-    // so no edit is seen; the key itself says the line is left uncounted on
-    // purpose. The mark goes, and the other count is recorded.
-    redrawn.focus();
-    redrawn.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true }));
+    // #1728 review: an edit is impossible in the empty field (deleting changes no value), and the
+    // Backspace that once cleared it needs a hardware key. The line's own "Leave uncounted" button, no
+    // keyboard event at all: the mark goes, and the other count is recorded.
+    const leave = el.querySelector<HTMLButtonElement>(
+      `[data-testid="leave-uncounted-${c.fieldId(lot)}"]`,
+    )!;
+    expect(leave.textContent?.trim()).toBe('STOCK_COUNT.SHEET.LEAVE_UNCOUNTED');
+    expect(leave.type).toBe('button');
+    leave.click();
     fixture.detectChanges();
     expect(lot.unreadable).toBeFalse();
     expect(redrawn.hasAttribute('aria-invalid')).toBeFalse();
     expect(el.querySelector(`#${c.fieldId(lot)}-invalid-msg`)).toBeNull();
+    expect(el.querySelector(`[data-testid="leave-uncounted-${c.fieldId(lot)}"]`)).toBeNull();
     redrawn.blur();
     save.click();
     fixture.detectChanges();
@@ -390,19 +395,66 @@ describe('StockCountComponent (QA D4183)', () => {
     el.remove();
   });
 
-  it('#1728 review: Delete in a field still holding the unread text leaves the count to the edit', () => {
+  it('#1728 review: "Leave uncounted" clears only its own row, with no keyboard event, and empties unread text', () => {
     const c = render(['ROLE_PHARMACIST']);
     document.body.appendChild(el);
     startSheet(c);
+    api.record.and.returnValue(of(count()));
     const lot = c.sheet()!.find((line) => line.stockLotId === 'l-1')!;
-    const typed = el.querySelector<HTMLInputElement>(`#${c.fieldId(lot)}`)!;
-    typed.focus();
-    document.execCommand('insertText', false, '1e');
-    // A key that does not empty the field (the text is still there) does not clear the line.
-    typed.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
-    expect(lot.unreadable).toBeTrue();
-    typed.dispatchEvent(new KeyboardEvent('keydown', { key: '5', bubbles: true }));
-    expect(lot.unreadable).toBeTrue();
+    const noLot = c.sheet()!.find((line) => line.inventoryItemId === 'i-2')!;
+    const lotField = el.querySelector<HTMLInputElement>(`#${c.fieldId(lot)}`)!;
+    const noLotField = el.querySelector<HTMLInputElement>(`#${c.fieldId(noLot)}`)!;
+    const keys = jasmine.createSpy('keydown');
+    el.addEventListener('keydown', keys, true);
+    for (const field of [lotField, noLotField]) {
+      field.focus();
+      document.execCommand('insertText', false, '1e');
+      field.blur();
+    }
+    fixture.detectChanges();
+    const save = el.querySelector<HTMLButtonElement>('[data-testid="sheet-save"]')!;
+    save.click();
+    fixture.detectChanges();
+    expect(api.record).not.toHaveBeenCalled();
+    expect(lotField.getAttribute('aria-invalid')).toBe('true');
+    expect(noLotField.getAttribute('aria-invalid')).toBe('true');
+
+    // The lot's text is still in its field: the button empties it and lifts only that row's refusal.
+    el.querySelector<HTMLButtonElement>(
+      `[data-testid="leave-uncounted-${c.fieldId(lot)}"]`,
+    )!.click();
+    fixture.detectChanges();
+    expect(keys).not.toHaveBeenCalled();
+    expect(lot.unreadable).toBeFalse();
+    expect(lotField.validity.badInput).toBeFalse();
+    expect(lotField.value).toBe('');
+    expect(lotField.hasAttribute('aria-invalid')).toBeFalse();
+    expect(el.querySelector(`#${c.fieldId(lot)}-invalid-msg`)).toBeNull();
+    expect(document.activeElement).toBe(lotField);
+    // The other row is still refused, its text and its message untouched.
+    expect(noLot.unreadable).toBeTrue();
+    expect(noLotField.validity.badInput).toBeTrue();
+    expect(noLotField.getAttribute('aria-invalid')).toBe('true');
+    expect(el.querySelector(`#${c.fieldId(noLot)}-invalid-msg`)?.textContent).toBe(
+      'COMMON.NUMBER_INVALID',
+    );
+    save.click();
+    fixture.detectChanges();
+    expect(api.record).not.toHaveBeenCalled();
+
+    // Corrected by an edit, the other row is recorded; the lot left uncounted is not.
+    noLotField.focus();
+    noLotField.select();
+    document.execCommand('insertText', false, '12');
+    // ngModel's model as the field now reads (this spec sets it by hand, as the others do).
+    noLot.counted = 12;
+    fixture.detectChanges();
+    save.click();
+    fixture.detectChanges();
+    expect(api.record).toHaveBeenCalledTimes(1);
+    expect(api.record.calls.mostRecent().args[0]).toEqual(
+      jasmine.objectContaining({ inventoryItemId: 'i-2', countedQuantity: 12 }),
+    );
     el.remove();
   });
 

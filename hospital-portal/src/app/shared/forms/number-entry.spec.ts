@@ -10,6 +10,7 @@ import {
   clearUnreadableNumber,
   markUnreadableNumber,
   injectUnreadableNumberCheck,
+  NUMBER_REFUSAL,
   unreadableNumberRefusals,
   withUnreadableNumbers,
 } from './number-entry';
@@ -191,11 +192,11 @@ describe('withUnreadableNumbers: a save that refuses field by field (QA D1342)',
       { id: 'amt', message: 'Saisissez un montant' },
     ];
     expect(withUnreadableNumbers(host, ['amt', 'ref'], own, MESSAGE)).toEqual([
-      { id: 'amt', message: MESSAGE },
+      { id: 'amt', message: MESSAGE, code: NUMBER_REFUSAL },
       { id: 'ref', message: 'Référence requise' },
     ]);
     expect(unreadableNumberRefusals(host, ['amt', 'ref'], MESSAGE)).toEqual([
-      { id: 'amt', message: MESSAGE },
+      { id: 'amt', message: MESSAGE, code: NUMBER_REFUSAL },
     ]);
   });
 
@@ -391,6 +392,66 @@ describe("number entry: another check's mark on the same field", () => {
       document.execCommand('delete');
       expect(host.querySelector('#t-invalid-msg')).toBeNull();
       expect(field.hasAttribute('aria-invalid')).toBeFalse();
+    });
+  });
+
+  describe('#1728 review: the refusal is owned by its code, not by its translated text', () => {
+    const FRENCH = 'Saisissez un nombre.';
+    const ENGLISH = 'Enter a number.';
+    let current = FRENCH;
+    let uninstall: () => void;
+    beforeEach(() => {
+      current = FRENCH;
+      uninstall = installNumberEntryCheck(document, () => current);
+    });
+    afterEach(() => uninstall());
+
+    it('a language change between the refusal and the correction still lets the correction lift it', () => {
+      const field = host.querySelector<HTMLInputElement>('#t')!;
+      typeInto(field, '1e');
+      refuseFields(host, withUnreadableNumbers(host, ['t'], [], current), ['t']);
+      expect(host.querySelector('#t-invalid-msg')?.getAttribute('data-refusal')).toBe(
+        NUMBER_REFUSAL,
+      );
+      current = ENGLISH;
+      // Emptied (no value, so the refusal's own "clears when filled" leaves it to this check).
+      field.select();
+      document.execCommand('delete');
+      expect(field.value).toBe('');
+      expect(host.querySelector('#t-invalid-msg')).toBeNull();
+      expect(field.hasAttribute('aria-invalid')).toBeFalse();
+    });
+
+    it("this check's mark written in one language is lifted after a change to another", () => {
+      const field = host.querySelector<HTMLInputElement>('#t')!;
+      typeInto(field, '1e');
+      leave(field);
+      expect(host.querySelector('#t-invalid-msg')?.textContent).toBe(FRENCH);
+      current = ENGLISH;
+      typeInto(field, '42');
+      expect(host.querySelector('#t-invalid-msg')).toBeNull();
+      expect(field.hasAttribute('aria-invalid')).toBeFalse();
+    });
+
+    it('a newer, different refusal shown since is not removed when the number is corrected', () => {
+      const field = host.querySelector<HTMLInputElement>('#t')!;
+      markUnreadableNumber(field, FRENCH);
+      refuseFields(host, [{ id: 't', message: 'Entre 30 et 45 °C' }], ['t']);
+      expect(host.querySelector('#t-invalid-msg')?.hasAttribute('data-refusal')).toBeFalse();
+
+      clearUnreadableNumber(field, true);
+
+      expect(host.querySelector('#t-invalid-msg')?.textContent).toBe('Entre 30 et 45 °C');
+      expect(field.getAttribute('aria-invalid')).toBe('true');
+      expect(field.getAttribute('aria-describedby')).toContain('t-invalid-msg');
+    });
+
+    it('a text that only reads like the refusal (another reason, same words) is not lifted as it', () => {
+      const field = host.querySelector<HTMLInputElement>('#t')!;
+      refuseFields(host, [{ id: 't', message: FRENCH }], ['t']);
+      clearUnreadableNumber(field, true);
+      expect(host.querySelector('#t-invalid-msg')?.textContent).toBe(FRENCH);
+      expect(field.getAttribute('aria-invalid')).toBe('true');
     });
   });
 

@@ -48,6 +48,13 @@ export function focusFirstInvalid(
   return false;
 }
 
+/**
+ * Set on the message under a refused field to the {@link FieldRefusal.code} of
+ * the refusal it shows, so the check that owns that refusal recognises it by
+ * code, whatever language its text was written in (PR #1728 review).
+ */
+export const REFUSAL_CODE_ATTR = 'data-refusal';
+
 /** The id of the message {@link refuseFields} shows under a refused field. */
 export function invalidMessageId(fieldId: string): string {
   return `${fieldId}-invalid-msg`;
@@ -84,9 +91,13 @@ export function refuseFields(
 ): boolean {
   if (!root) return false;
   const reasons = new Map<string, string>();
+  const codes = new Map<string, string>();
   for (const entry of invalid) {
     if (typeof entry === 'string') reasons.set(entry, message);
-    else reasons.set(entry.id, entry.message);
+    else {
+      reasons.set(entry.id, entry.message);
+      if (entry.code) codes.set(entry.id, entry.code);
+    }
   }
   const ids = [...reasons.keys()];
   const known = new Set(all);
@@ -112,6 +123,10 @@ export function refuseFields(
         );
       }
       msg.textContent = reason;
+      // The refusal's stable code, read by the check that owns it (never its translated text).
+      const code = codes.get(el.id);
+      if (code) msg.setAttribute(REFUSAL_CODE_ATTR, code);
+      else msg.removeAttribute(REFUSAL_CODE_ATTR);
       others.push(msgId);
       clearWhenFilled(root, el);
     } else {
@@ -170,6 +185,12 @@ function clearWhenFilled(root: ParentNode, el: HTMLElement): void {
 export interface FieldRefusal {
   readonly id: string;
   readonly message: string;
+  /**
+   * A stable code for the reason, for a check that later lifts its own refusal
+   * and must tell it from another one (`number-invalid`: number-entry.ts).
+   * Written on the message as {@link REFUSAL_CODE_ATTR}.
+   */
+  readonly code?: string;
 }
 
 /**

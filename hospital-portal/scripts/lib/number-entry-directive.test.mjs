@@ -14,7 +14,12 @@ import { basename, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { templatesIn } from './inline-templates.mjs';
-import { DIRECTIVE, numberInputs, unboundNumberInputs } from './number-entry-directive-scan.mjs';
+import {
+  DIRECTIVE,
+  echoingNumberInputs,
+  numberInputs,
+  unboundNumberInputs,
+} from './number-entry-directive-scan.mjs';
 
 const appDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'src', 'app');
 const rel = (file) => relative(appDir, file).split('\\').join('/');
@@ -57,6 +62,64 @@ test(`every number field of the portal is bound to the shared bad-input check ($
   }
   const stale = [...ALLOWED.keys()].filter((file) => !all.some((f) => f.file === file));
   assert.deepEqual(stale, [], 'bound now: remove from ALLOWED');
+});
+
+/**
+ * `file` (relative to src/app) → why a `[value]`-bound number field of it may fill its model from `(input)`
+ * or `(change)`. Empty: every such field goes through `(numberInput)`.
+ */
+const ECHO_ALLOWED = new Map([]);
+
+test('every [value]-bound number field fills its model from (numberInput), never (input)/(change) (QA R110-01)', () => {
+  const all = [];
+  for (const { file, text, lineOffset } of templatesIn(appDir)) {
+    for (const f of echoingNumberInputs(text)) {
+      all.push({
+        file: rel(file),
+        at: `${rel(file)}:${f.line + lineOffset} #${f.id || '?'} — [value] with ${f.event}`,
+      });
+    }
+  }
+  assert.deepEqual(
+    all.filter((f) => !ECHO_ALLOWED.has(f.file)).map((f) => f.at),
+    [],
+    'fill the model from (numberInput)="…($event)" (NumberEntryDirective: silent while the text is not a number), so the binding never writes the empty value back over it',
+  );
+  for (const [file, reason] of ECHO_ALLOWED) {
+    assert.ok(reason && reason.trim().length > 10, `ECHO_ALLOWED ${file}: give the reason`);
+  }
+  const stale = [...ECHO_ALLOWED.keys()].filter((file) => !all.some((f) => f.file === file));
+  assert.deepEqual(stale, [], 'fixed now: remove from ECHO_ALLOWED');
+});
+
+test('the scan sees the [value]-bound number fields that fill a model (the vitals, the pre-check-in answer)', () => {
+  const count = templatesIn(appDir).reduce(
+    (n, t) => n + (t.text.match(/\(numberInput\)=/g) ?? []).length,
+    0,
+  );
+  assert.ok(count >= 12, `only ${count} (numberInput) bindings found: the scan lost its way`);
+});
+
+test('self-test: [value] with (input) or (change) is found; with (numberInput), or without [value], it is not', () => {
+  assert.deepEqual(
+    echoingNumberInputs(HTML).map((f) => [f.line, f.id, f.event]),
+    [[3, 'vf-temp', '(input)']],
+  );
+  const change =
+    '<input id="q" type="number" [value]="qty()" (change)="qty.set(+$any($event.target).value)" />';
+  assert.deepEqual(
+    echoingNumberInputs(change).map((f) => f.event),
+    ['(change)'],
+  );
+  const routed =
+    '<input id="vf-temp" type="number" [value]="temp ?? \'\'" (numberInput)="setTemp($event)" />';
+  assert.deepEqual(echoingNumberInputs(routed), []);
+  const ngModel = '<input id="n" type="number" [(ngModel)]="n" (input)="note($event)" />';
+  assert.deepEqual(echoingNumberInputs(ngModel), []);
+  const text = '<input id="t" type="text" [value]="t" (input)="t = $any($event.target).value" />';
+  assert.deepEqual(echoingNumberInputs(text), []);
+  const save = '<input #p id="p" type="number" [value]="price" (keydown.enter)="save(p.value)" />';
+  assert.deepEqual(echoingNumberInputs(save), []);
 });
 
 test('the scan sees the number fields it guards (there are well over a hundred)', () => {

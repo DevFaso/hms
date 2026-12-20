@@ -18547,6 +18547,8 @@
       "EMPTY": "This store has no active item.",
       "EMPTY_HINT": "Add an item to the inventory or receive a lot.",
       "COUNTED_FOR": "Counted quantity, {{medicine}} {{lot}}",
+      "LEAVE_UNCOUNTED": "Leave uncounted",
+      "LEAVE_UNCOUNTED_FOR": "Leave {{medicine}} {{lot}} uncounted",
       "LINE_SAVED": "Recorded",
       "LINE_FAILED": "This count could not be recorded.",
       "NOTHING_TYPED": "Enter at least one counted quantity.",

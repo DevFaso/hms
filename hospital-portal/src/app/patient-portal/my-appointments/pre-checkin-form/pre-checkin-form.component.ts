@@ -1,8 +1,5 @@
 import { NumberEntryDirective } from '../../../shared/forms/number-entry.directive';
-import {
-  holdsUnreadableNumber,
-  injectUnreadableNumberCheck,
-} from '../../../shared/forms/number-entry';
+import { injectUnreadableNumberCheck } from '../../../shared/forms/number-entry';
 import { DateTimePipe } from '../../../shared/pipes/date-time.pipe';
 import { refusalReason } from '../../../shared/refusal-reason';
 import {
@@ -201,12 +198,11 @@ export class PreCheckinFormComponent implements OnInit, OnChanges {
 
   /**
    * A numeric answer as typed: a number, or the unanswered '' the form starts with when the field is empty
-   * (it was kept as 0, the value of `+''`). Text that is not a number leaves the answer as it was: the field
-   * keeps the text and is refused.
+   * (it was kept as 0, the value of `+''`). Text that is not a number never reaches here (the field's
+   * `(numberInput)` is silent then): the answer stays as it was, the field keeps the text and is refused.
    */
-  onNumberAnswer(questionnaireId: string, questionId: string, field: HTMLInputElement): void {
-    if (holdsUnreadableNumber(field)) return;
-    const raw = field.value.trim();
+  onNumberAnswer(questionnaireId: string, questionId: string, value: string): void {
+    const raw = value.trim();
     this.onAnswerChange(questionnaireId, questionId, raw === '' ? '' : Number(raw));
   }
 
