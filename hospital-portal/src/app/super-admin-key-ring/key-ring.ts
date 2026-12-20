@@ -15,6 +15,7 @@ import {
   ReEncryptionReport,
 } from './key-ring.service';
 import { injectUnreadableNumberCheck } from '../shared/forms/number-entry';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 
 interface RingView {
   family: KeyRingFamily;
@@ -35,7 +36,7 @@ const RINGS: readonly { family: KeyRingFamily; titleKey: string }[] = [
 @Component({
   selector: 'app-key-ring',
   standalone: true,
-  imports: [DateTimePipe, FormsModule, ServerTimePipe, TranslateModule],
+  imports: [NumberEntryDirective, DateTimePipe, FormsModule, ServerTimePipe, TranslateModule],
   templateUrl: './key-ring.html',
   styleUrl: './key-ring.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -27,6 +27,7 @@ import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive'
 import { blobRefusalReason } from '../../shared/blob-refusal';
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 import { saveBlob } from '../../shared/download-file';
+import { NumberEntryDirective } from '../../shared/forms/number-entry.directive';
 /**
  * QA D961: the doctor issues a dated, signed medical certificate or
  * sick-leave note from the visit, in French, English or Spanish. The PDF is
@@ -36,6 +37,7 @@ import { saveBlob } from '../../shared/download-file';
   selector: 'app-medical-certificate-dialog',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     DateFieldDirective,
     SubmitGuardDirective,
     CommonModule,

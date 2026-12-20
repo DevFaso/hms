@@ -6,8 +6,8 @@
 // carries the submit guard in the field's form, dialog or scope, or refuses
 // unreadable numbers itself (shared/forms/number-entry.ts).
 //
-// Allowlist: the screens below are being changed by other open pull requests;
-// each entry is fixed in the follow-up once they merge, never left silently.
+// Allowlist: a screen being changed by another open pull request; each entry is
+// fixed in the follow-up once it merges, never left silently.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -21,12 +21,8 @@ import { uncheckedNumberFindings } from './number-entry-submit-scan.mjs';
 const appDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'src', 'app');
 const rel = (file) => relative(appDir, file).split('\\').join('/');
 
-/** `file handler` pairs owned by open pull requests (the PR-1714 review, F1). */
-const ALLOWED = new Set([
-  'pharmacy/billing-deferrals.html saveRefundThreshold',
-  'pharmacy/inventory-dashboard.html savePackSize',
-  'pharmacy/inventory-dashboard.html savePrice',
-]);
+/** `file handler` pairs owned by open pull requests. Empty: QA R110 fixed the three of the PR-1714 review. */
+const ALLOWED = new Set([]);
 
 function componentSource(file) {
   if (file.endsWith('.ts')) return readFileSync(file, 'utf8');
@@ -85,7 +81,68 @@ const TS = `
   }
   save(): void {
     const refusals = withUnreadableNumbers(this.host.nativeElement, IDS, [], 'x');
+    if (refusals.length > 0) {
+      refuseFields(this.host.nativeElement, refusals, IDS);
+      return;
+    }
     this.api.save().subscribe();
+  }
+  ignores(): void {
+    const refusals = withUnreadableNumbers(this.host.nativeElement, IDS, [], 'x');
+    this.api.save().subscribe();
+  }
+  guarded(): void {
+    if (this.refuseUnreadableNumbers()) return;
+    this.api.save().subscribe();
+  }
+  inverted(): void {
+    if (!this.refuseUnreadableNumbers()) return;
+    this.api.save().subscribe();
+  }
+  invertedRefusals(): void {
+    const refusals = withUnreadableNumbers(this.host.nativeElement, IDS, [], 'x');
+    if (refusals.length === 0) return;
+    this.api.save().subscribe();
+  }
+  invertedLength(): void {
+    const refusals = withUnreadableNumbers(this.host.nativeElement, IDS, [], 'x');
+    if (!refusals.length) return;
+    this.api.save().subscribe();
+  }
+  invertedVariable(): void {
+    const valid = !this.refuseUnreadableNumbers();
+    if (valid) return;
+    this.api.save().subscribe();
+  }
+  invertedCount(): void {
+    const none = withUnreadableNumbers(this.host.nativeElement, IDS, [], 'x').length === 0;
+    if (none) return;
+    this.api.save().subscribe();
+  }
+  invertedHelper(): void {
+    const valid = this.isValid();
+    if (valid) return;
+    this.api.save().subscribe();
+  }
+  private isValid(): boolean {
+    return withUnreadableNumbers(this.host.nativeElement, IDS, [], 'x').length === 0;
+  }
+  invertedHelperCall(): void {
+    const valid = this.payRefusals().length === 0;
+    if (valid) return;
+    this.api.pay().subscribe();
+  }
+  calledOnly(): void {
+    this.refuseUnreadableNumbers();
+    this.api.save().subscribe();
+  }
+  pay(): void {
+    const refusals = this.payRefusals();
+    if (refusals.length > 0) return;
+    this.api.pay().subscribe();
+  }
+  private payRefusals(): FieldRefusal[] {
+    return withUnreadableNumbers(this.host.nativeElement, IDS, [], 'x');
   }
   async keep(): Promise<void> {
     await firstValueFrom(this.api.keep());
@@ -116,7 +173,34 @@ test('self-test: an unguarded dialog save is found; a guard or a handler check c
     ),
     [],
   );
-  assert.deepEqual(uncheckedNumberFindings(dialog('<button (click)="save()">ok</button>'), TS), []);
+  // A check whose result decides a branch that returns refuses: directly, by
+  // the refusals it built, or by those a method built and returned.
+  for (const handler of ['save', 'guarded', 'pay']) {
+    assert.deepEqual(
+      uncheckedNumberFindings(dialog(`<button (click)="${handler}()">ok</button>`), TS),
+      [],
+      handler,
+    );
+  }
+  // Calling the check and sending regardless is no refusal (PR #1714 review).
+  // A negated test returns when nothing is refused and sends the unreadable input (PR #1728 review).
+  for (const handler of [
+    'ignores',
+    'calledOnly',
+    'inverted',
+    'invertedRefusals',
+    'invertedLength',
+    'invertedVariable',
+    'invertedCount',
+    'invertedHelper',
+    'invertedHelperCall',
+  ]) {
+    assert.equal(
+      uncheckedNumberFindings(dialog(`<button (click)="${handler}()">ok</button>`), TS).length,
+      1,
+      handler,
+    );
+  }
   // An async handler that awaits a request sends too.
   assert.equal(
     uncheckedNumberFindings(dialog('<button (click)="keep()">ok</button>'), TS).length,

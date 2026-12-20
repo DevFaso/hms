@@ -38,6 +38,7 @@ import { FieldRefusal, refuseFields } from '../../shared/forms/invalid-fields';
 import { DateFieldDirective } from '../../shared/forms/date-field.directive';
 import { LocalDayService, followingToday } from '../../shared/local-day.service';
 import { withUnreadableNumbers } from '../../shared/forms/number-entry';
+import { NumberEntryDirective } from '../../shared/forms/number-entry.directive';
 /** The key of a method line: the method, and the operator for mobile money. */
 export function cashLineKey(method: string, operator?: string | null): string {
   return `${method}|${method === 'MOBILE_MONEY' ? (operator ?? '') : ''}`;
@@ -59,6 +60,7 @@ interface Typed {
   selector: 'app-cash-session',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     DateFieldDirective,
     FormControlStyleDirective,
     CommonModule,

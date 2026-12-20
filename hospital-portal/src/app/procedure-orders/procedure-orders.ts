@@ -48,6 +48,7 @@ import { blankFields, refuseFields } from '../shared/forms/invalid-fields';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { missingRequiredMessage } from '../shared/required-fields';
 import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 type Worklist = 'all' | 'pending-consent' | ProcedureOrderStatus;
 
 /**
@@ -69,6 +70,7 @@ const PAST_DATE_KEY = 'PROCEDURES.PAST_DATE';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    NumberEntryDirective,
     DateTimeFieldComponent,
     DateTimePipe,
     InlineDiscardAskComponent,

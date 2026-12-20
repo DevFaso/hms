@@ -43,6 +43,7 @@ import {
   isMobileMoney,
   mobileMoneyOperatorLabelKey,
 } from '../../shared/mobile-money-operator';
+import { NumberEntryDirective } from '../../shared/forms/number-entry.directive';
 
 /** The request form's fields, in the order a refusal marks them. */
 const AMOUNT_ID = 'refund-amount';
@@ -90,6 +91,7 @@ export function newRequestKey(): string {
   selector: 'app-invoice-refunds',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     DateTimePipe,
     CommonModule,
     FormsModule,
