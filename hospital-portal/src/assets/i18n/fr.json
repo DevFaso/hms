@@ -10996,7 +10996,6 @@
   "STAFF": {
     "STATUS_PENDING_ACTIVATION": "En attente d’activation",
     "ACTIVATION_CODE": "Code d’activation",
-    "DEACTIVATED_WITH_EFFECTS": "Membre du personnel désactivé. Rendez-vous à réaffecter : {{appointments}} · modèles arrêtés : {{templates}} · créneaux fermés : {{slots}}.",
     "IMPACT": {
       "LOADING": "Vérification du travail à venir de cette personne…",
       "FAILED": "Le travail à venir n’a pas pu être vérifié. La désactivation ferme quand même ses créneaux libres, arrête ses modèles et envoie ses rendez-vous à l’accueil pour réaffectation.",

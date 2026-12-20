@@ -202,6 +202,72 @@ class StaffServiceR111Test {
         assertThat(users.toString()).doesNotContain("example.test");
     }
 
+    @Test
+    void privacyALoginThatIsAnEmailAddressIsNeverShown() {
+        // Review of #1732: nothing stops a username from being an address; the picker shows neither.
+        UUID hospitalId = UUID.randomUUID();
+        User named = new User();
+        named.setId(UUID.randomUUID());
+        named.setFirstName("Binta");
+        named.setLastName("FICTIF");
+        named.setUsername("binta@example.test");
+        User unnamed = new User();
+        unnamed.setId(UUID.fromString("1a2b3c4d-0000-0000-0000-000000000000"));
+        unnamed.setUsername("anonyme@example.test");
+        when(assignmentRepository.findStaffEligibleUsers(hospitalId)).thenReturn(List.of(named, unnamed));
+
+        List<StaffEligibleUserDTO> users = service.staffEligibleUsers(hospitalId, Locale.FRENCH);
+
+        assertThat(users).extracting(StaffEligibleUserDTO::name).containsExactly("#1a2b3c4d", "Binta FICTIF");
+        assertThat(users).extracting(StaffEligibleUserDTO::username).containsOnlyNulls();
+        assertThat(users.toString()).doesNotContain("@");
+    }
+
+    @Test
+    void theFormNamesTheAccountByItsId() {
+        // Review of #1732 (privacy): the picker sends the account id, so no login or address travels.
+        User awa = new User();
+        awa.setId(UUID.randomUUID());
+        when(userRepository.findById(awa.getId())).thenReturn(Optional.of(awa));
+
+        User resolved = org.springframework.test.util.ReflectionTestUtils.invokeMethod(service, "resolveStaffUser",
+            awa.getId().toString());
+
+        assertThat(resolved).isSameAs(awa);
+        verify(userRepository, org.mockito.Mockito.never()).findByEmail(any());
+    }
+
+    @Test
+    void p3_01_aRecordMovedToAnotherHospitalHandsOverWhatItLeftBehind() {
+        // Review of #1732: a staff record keeps its id when it moves; its slots, templates and visits at the old
+        // hospital are handed over there, to that reception.
+        com.example.hms.model.Hospital oldHospital = new com.example.hms.model.Hospital();
+        oldHospital.setId(UUID.randomUUID());
+        com.example.hms.model.Hospital newHospital = new com.example.hms.model.Hospital();
+        newHospital.setId(UUID.randomUUID());
+        newHospital.setName("Clinique B FICTIF");
+        User user = new User();
+        user.setId(UUID.randomUUID());
+        UserRoleHospitalAssignment kept = assignment(true);
+        com.example.hms.model.Staff moved = new com.example.hms.model.Staff();
+        moved.setId(UUID.randomUUID());
+        moved.setUser(user);
+        moved.setHospital(oldHospital);
+        moved.setAssignment(kept);
+        when(staffRepository.findById(moved.getId())).thenReturn(Optional.of(moved));
+        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+        when(hospitalRepository.findByName("Clinique B FICTIF")).thenReturn(Optional.of(newHospital));
+        when(staffRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        com.example.hms.payload.dto.StaffRequestDTO dto = new com.example.hms.payload.dto.StaffRequestDTO();
+        dto.setUserEmail(user.getId().toString());
+        dto.setHospitalName("Clinique B FICTIF");
+        dto.setJobTitle("NURSE");
+
+        service.updateStaff(moved.getId(), dto, Locale.FRENCH);
+
+        verify(deactivationEffects).handOverAt(moved, oldHospital);
+    }
+
     /** Admin at hospital A, a clinician at B, acting at B: a member of B who does not administer it. */
     private UUID clinicianHereAdminElsewhere() {
         UUID adminAt = UUID.randomUUID();
