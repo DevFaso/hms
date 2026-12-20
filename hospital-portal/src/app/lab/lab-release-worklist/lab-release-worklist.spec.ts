@@ -379,6 +379,16 @@ describe('LabReleaseWorklistComponent', () => {
     host().querySelector<HTMLButtonElement>('[data-testid="return-action-result-1"]')!.click();
     fixture.detectChanges();
     expect(host().querySelector('#return-reason')?.getAttribute('maxlength')).toBe('500');
+    document.body.appendChild(host());
+    try {
+      expectEmptySubmitRefusal(fixture, {
+        button: '[data-testid="lab-return-submit"]',
+        alsoMarked: ['return-reason'],
+      });
+      httpMock.expectNone((r) => r.method === 'POST');
+    } finally {
+      host().remove();
+    }
     for (const reason of ['   ', 'x'.repeat(501)]) {
       component.returnReason = reason;
       component.confirmReturn();

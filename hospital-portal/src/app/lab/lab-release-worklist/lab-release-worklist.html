@@ -497,14 +497,16 @@
     >
       <h2 id="return-title">{{ 'LAB_RELEASE.RETURN' | translate }}</h2>
       <p>{{ target.labTestName }} · {{ target.labOrderCode }}</p>
-      <label for="return-reason">{{ 'LAB_RELEASE.RETURN_REASON' | translate }} *</label>
-      <textarea
-        id="return-reason"
-        rows="4"
-        required
-        maxlength="500"
-        [(ngModel)]="returnReason"
-      ></textarea>
+      <div class="field">
+        <label for="return-reason">{{ 'LAB_RELEASE.RETURN_REASON' | translate }} *</label>
+        <textarea
+          id="return-reason"
+          rows="4"
+          required
+          maxlength="500"
+          [(ngModel)]="returnReason"
+        ></textarea>
+      </div>
       @if (releaseError(); as message) {
         <p role="alert" class="modal-error">{{ message }}</p>
       }
@@ -514,6 +516,7 @@
         </button>
         <button
           class="btn-primary"
+          data-testid="lab-return-submit"
           (click)="confirmReturn()"
           [disabled]="releasingId() !== null"
           [appSubmitGuard]="!returnReason.trim() || returnReason.trim().length > 500"
