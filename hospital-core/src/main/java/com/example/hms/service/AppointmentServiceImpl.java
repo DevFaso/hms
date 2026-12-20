@@ -1584,8 +1584,9 @@ public class AppointmentServiceImpl implements AppointmentService {
         }
         // Review of #1732, round 13: only visits still to come at the hospital's clock; one whose time has passed
         // leaves the list (the rule the deactivation used to flag it).
-        java.time.LocalDateTime now = com.example.hms.utility.HospitalCalendar.now(
-            hospitalRepository.findById(pinned.hospitalId()).orElse(null));
+        java.time.Clock clock = java.time.Clock.systemDefaultZone();
+        java.time.LocalDateTime now = java.time.LocalDateTime.now(clock.withZone(com.example.hms.utility.HospitalCalendar
+            .zoneOf(hospitalRepository.findTimezoneIdById(pinned.hospitalId()).orElse(null), clock)));
         return appointmentRepository
             .findToReassign(pinned.hospitalId(), Appointment.REASSIGNABLE, now.toLocalDate(), now.toLocalTime(),
                 pageable)

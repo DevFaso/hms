@@ -191,6 +191,10 @@ class HospitalRepositoryCallerCoverageTest {
         entry("InsurerClaimAccess#findTimezoneIdById",
             "the time-zone id of the acting hospital (already resolved and role-checked), as a value: today's date for"
                 + " a bordereau's sending date and an insurer payment's date; grants, writes and lists nothing"),
+        // Review of #1732, round 13: which flagged visits are still to come is judged on the hospital's clock.
+        entry("AppointmentServiceImpl#findTimezoneIdById",
+            "the time-zone id of the desk's pinned hospital, as a value: the wall-clock time that decides which visits"
+                + " of reception's « à réaffecter » list are still to come; grants, writes and lists nothing"),
         entry("MeController#findTimezoneIdById",
             "the time-zone id of the caller's own facility (already read by id above), as a value for display"),
         entry("HospitalServiceImpl#findByCodeIgnoreCase",
