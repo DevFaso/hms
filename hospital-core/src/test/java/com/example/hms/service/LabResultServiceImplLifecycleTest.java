@@ -210,7 +210,7 @@ class LabResultServiceImplLifecycleTest {
         assertThat(result.getReturnReason()).isEqualTo("Verify units");
         assertThatThrownBy(() -> service.deleteLabResult(result.getId(), Locale.ENGLISH))
             .isInstanceOf(com.example.hms.exception.BusinessException.class)
-            .hasMessageContaining("lab.result.correctionPending");
+            .extracting("messageKey").isEqualTo("lab.result.correctionPending");
         verify(labResultRepository, never()).deleteById(any());
         assertThatThrownBy(() -> service.releaseLabResult(result.getId(), Locale.ENGLISH))
             .isInstanceOf(com.example.hms.exception.BusinessException.class);
@@ -222,14 +222,22 @@ class LabResultServiceImplLifecycleTest {
         assertThat(result.getReturnReason()).isNull();
         assertThat(result.isReleased()).isFalse();
         when(authService.getCurrentUserId()).thenReturn(reviewer);
-        service.releaseLabResult(result.getId(), Locale.ENGLISH);
+        // The two committed writes advance Hibernate's optimistic version twice.
+        result.setWorkflowVersion(2L);
+        var review = com.example.hms.payload.dto.LabResultReleaseRequestDTO.builder().workflowVersion(0L).build();
+        assertThatThrownBy(() -> service.releaseLabResult(result.getId(), false, false, review, Locale.ENGLISH))
+            .isInstanceOf(com.example.hms.exception.ConflictException.class);
+        assertThat(result.isReleased()).isFalse();
+        review.setWorkflowVersion(2L);
+        service.releaseLabResult(result.getId(), false, false, review, Locale.ENGLISH);
         assertThat(result.isReleased()).isTrue();
         var events = org.mockito.ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
-        verify(auditEventLogService, org.mockito.Mockito.times(2)).logEvent(events.capture());
+        verify(auditEventLogService, times(2)).logEvent(events.capture());
         assertThat(events.getAllValues()).extracting(e -> e.getEventType().name())
             .containsExactly("LAB_RETURN_REASON", "LAB_RESULT_CORRECTED");
         assertThat(events.getAllValues().get(0).getDetails().toString()).contains("Verify units");
-        assertThat(events.getValue().getDetails().toString()).contains("4.1", "4.8");
+        assertThat(events.getValue().getDetails().toString()).contains("changedFields", "resultValue")
+            .doesNotContain("oldValue", "newValue", "4.1", "4.8");
     }
 
     @Test
@@ -2323,4 +2331,31 @@ class LabResultServiceImplLifecycleTest {
         verify(labOrderRepository, never()).updateStatusFrom(order.getId(), LabOrderStatus.RESULTED,
             LabOrderStatus.IN_PROGRESS);
     }
+
+    @Test
+    void bedsideAuthorSeesOnlyOwnCorrectionsInScopeWhileChartAccessContinues() {
+        when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
+        when(authService.getCurrentUserId()).thenReturn(actorId);
+        LabResult own = resultOn(order, false);
+        own.setAssignment(assignment);
+        own.setReturnReason("Check");
+        LabResult other = resultOn(order, false);
+        other.setAssignment(null);
+        LabOrder foreign = new LabOrder();
+        Hospital elsewhere = new Hospital();
+        elsewhere.setId(UUID.randomUUID());
+        foreign.setHospital(elsewhere);
+        LabResult away = resultOn(foreign, false);
+        away.setAssignment(assignment);
+        when(labResultRepository.findMyCorrections(actorId, hospitalId)).thenReturn(java.util.List.of(own, other, away));
+        UUID patient = order.getPatient().getId();
+        when(recordAccessPolicy.decide(actorId, patient, hospitalId)).thenReturn(
+            com.example.hms.service.recordaccess.RecordAccessDecision.permitted(patient, hospitalId, actorId, null, null))
+            .thenReturn(null);
+        var dto = com.example.hms.payload.dto.LabResultResponseDTO.builder().returnReason("Check").build();
+        when(labResultMapper.toResponseDTO(own)).thenReturn(dto);
+        assertThat(service.myCorrections()).containsExactly(dto);
+        assertThat(service.myCorrections()).isEmpty();
+    }
+
 }

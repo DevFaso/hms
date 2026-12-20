@@ -13,8 +13,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /** A new lab write must state its action or explain where that action is recorded. */
 class LabActionAuditGuardTest {
     private static final Path ROOT = Path.of("src/main/java/com/example/hms");
-    private static final Pattern WRITE = Pattern.compile(
-        "(?ms)^    @(?:Post|Put|Patch|Delete)Mapping.*?public [^({]+?\\s+(\\w+)\\(.*?^    \\}");
+    private static final Pattern WRITE = Pattern.compile("(?m)^    @(Post|Put|Patch|Delete)Mapping");
     private static final Pattern GENERIC = Pattern.compile(
         "AuditEventType\\.(?:DATA_(?:CREATE|UPDATE|DELETE|ACCESS)|CONFIGURATION_CHANGED|LAB_(?:SPECIMEN|RESULT)_UPDATED)\\b");
     private static final Map<String, String> DELEGATED = Map.of(
@@ -37,12 +36,17 @@ class LabActionAuditGuardTest {
                     if (!folder.equals("controller")) continue;
                     var writes = WRITE.matcher(source);
                     while (writes.find()) {
-                        String key = path.getFileName().toString().replace(".java", "") + "." + writes.group(1);
+                        int end = source.indexOf("\n    }", writes.end());
+                    String block = source.substring(writes.start(), end);
+                    int method = block.indexOf("public ");
+                    String signature = block.substring(method, block.indexOf('(', method)).strip();
+                    String key = path.getFileName().toString().replace(".java", "") + "."
+                        + signature.substring(signature.lastIndexOf(' ') + 1);
                         if (DELEGATED.containsKey(key)) {
                             assertThat(DELEGATED.get(key)).isNotBlank();
                             delegated.add(key);
                         } else {
-                            assertThat(writes.group()).as(key).contains("AuditEventType.LAB_");
+                            assertThat(block).as(key).contains("AuditEventType.LAB_");
                         }
                     }
                 }
@@ -50,4 +54,20 @@ class LabActionAuditGuardTest {
         }
         assertThat(delegated).containsExactlyInAnyOrderElementsOf(DELEGATED.keySet());
     }
+
+    @Test
+    void labEventsNeverExposeClinicalValuesEvenFromLegacyOrNestedDetails() {
+        String unsafe = """
+            {"reason":"verify","changedFields":["resultValue","secret-result"],
+             "oldValue":"secret-result","newValue":"secret-result","components":[{"value":"secret-result"}],
+             "resultValue":"secret-result","resultUnit":"secret-result","notes":"secret-result"}
+            """;
+        for (var type : com.example.hms.enums.AuditEventType.values()) {
+            if (!type.name().startsWith("LAB_")) continue;
+            assertThat(LabAuditDetails.safe(type, unsafe)).as(type.name())
+                .contains("verify", "changedFields").doesNotContain("secret-result", "oldValue", "newValue");
+            assertThat(LabAuditDetails.safe(type, "secret-result")).isNull();
+        }
+    }
+
 }

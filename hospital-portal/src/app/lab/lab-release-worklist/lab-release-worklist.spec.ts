@@ -61,6 +61,7 @@ describe('LabReleaseWorklistComponent', () => {
       signatureNotes: null,
       createdAt: '2026-09-20T08:00:00',
       updatedAt: '2026-09-20T08:00:00',
+      workflowVersion: 7,
       ...overrides,
     } as LabResultResponse;
   }
@@ -627,6 +628,7 @@ describe('LabReleaseWorklistComponent', () => {
         criticalReadBack: 'K 6,9',
       }),
     );
+    expect(release.request.body.workflowVersion).toBe(7);
     expect(release.request.body.criticalCommunicatedAt).toBeTruthy();
     release.flush({ ...critical, released: true });
     flushWorklist([]);

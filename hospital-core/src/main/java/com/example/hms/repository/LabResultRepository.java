@@ -710,4 +710,13 @@ public interface LabResultRepository extends JpaRepository<LabResult, UUID> {
                                                       @Param("hospitalId") UUID hospitalId,
                                                       @Param("loincCodes") Collection<String> loincCodes,
                                                       Pageable pageable);
+
+    @Query("""
+        select r from LabResult r
+        where r.released = false and r.returnReason is not null and r.assignment.user.id = :author
+          and coalesce(r.labOrder.performingHospital.id, r.labOrder.hospital.id) = :hospital
+        order by r.updatedAt desc, r.id
+        """)
+    List<LabResult> findMyCorrections(@Param("author") UUID author, @Param("hospital") UUID hospital);
+
 }

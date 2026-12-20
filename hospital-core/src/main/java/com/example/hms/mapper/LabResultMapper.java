@@ -121,6 +121,7 @@ public class LabResultMapper {
             .acknowledgedAt(result.getAcknowledgedAt())
             .acknowledgedBy(result.getAcknowledgedByDisplay())
         .returnReason(result.getReturnReason())
+            .workflowVersion(result.getWorkflowVersion())
         .released(result.isReleased())
         .releasedAt(result.getReleasedAt())
         .releasedByFullName(result.getReleasedByDisplay())

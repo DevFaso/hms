@@ -426,6 +426,7 @@ export class LabReleaseWorklistComponent implements OnInit {
     // QA D1092: the dialog shows the "not graded" warning for such a result,
     // so confirming it is the reviewed release the API asks for.
     const release = {
+      workflowVersion: target.workflowVersion,
       ...(this.isCritical(target)
         ? {
             criticalCommunicatedTo: this.criticalTo().trim(),

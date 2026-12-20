@@ -125,6 +125,8 @@ public interface LabResultService {
      * The release worklist of the caller's hospital: every result nobody
      * has released yet, hand-entered or analyzer-ingested alike.
      */
+    java.util.List<LabResultResponseDTO> myCorrections();
+
     Page<LabResultResponseDTO> getPendingRelease(Pageable pageable, Locale locale);
 
     LabResultResponseDTO signLabResult(UUID id, LabResultSignatureRequestDTO request, Locale locale);

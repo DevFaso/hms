@@ -246,7 +246,8 @@ public class AuditEventLogServiceImpl implements AuditEventLogService, RequiredA
         ActorContext actor = resolveActorContext(requestDTO, user);
         String hospitalName = resolveHospitalName(requestDTO, assignment);
         String roleName = resolveRoleName(requestDTO, assignment, user, hospitalName);
-        String detailsStr = convertDetailsToString(requestDTO.getDetails());
+        String detailsStr = com.example.hms.security.audit.LabAuditDetails.safe(
+            requestDTO.getEventType(), convertDetailsToString(requestDTO.getDetails()));
 
         String resourceId = requestDTO.getResourceId();
         String resourceName = requestDTO.getResourceName();

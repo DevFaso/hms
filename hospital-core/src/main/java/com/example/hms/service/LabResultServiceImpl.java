@@ -961,18 +961,22 @@ public class LabResultServiceImpl implements LabResultService {
         LabOrder order = result.getLabOrder();
         AuditEventRequestDTO event = builder.userId(actor).hospitalId(hospital).status(AuditStatus.SUCCESS)
             .patientId(order.getPatient() == null ? null : order.getPatient().getId())
-            .entityType("LAB_RESULT").resourceId(result.getId().toString())
+            .entityType(LAB_RESULT_REFERENCE_TYPE).resourceId(result.getId().toString())
             .details(details).build();
         TransactionCallbacks.afterCommit(() -> auditEventLogService.logEvent(event));
     }
 
-    private static String auditValue(LabResult result) {
-        if (result.getComponents() != null && !result.getComponents().isEmpty()) {
-            return result.getComponents().stream()
-                .map(c -> c.getCode() + "=" + c.getValue() + " " + Objects.toString(c.getUnit(), ""))
-                .collect(java.util.stream.Collectors.joining(", "));
+    private static List<String> changedFields(LabResult result, LabResultRequestDTO request,
+                                               List<com.example.hms.model.LabResultComponent> components) {
+        List<String> fields = new java.util.ArrayList<>();
+        if (!Objects.equals(result.getResultValue(), request.getResultValue())) fields.add("resultValue");
+        if (!Objects.equals(result.getResultUnit(), request.getResultUnit())) fields.add("resultUnit");
+        if (!Objects.equals(result.getComponents() == null ? List.of() : result.getComponents(), components)) {
+            fields.add("components");
         }
-        return (Objects.toString(result.getResultValue(), "") + " " + Objects.toString(result.getResultUnit(), "")).strip();
+        if (!Objects.equals(result.getResultDate(), request.getResultDate())) fields.add("resultDate");
+        if (!Objects.equals(result.getNotes(), request.getNotes())) fields.add("notes");
+        return List.copyOf(fields);
     }
 
     @Override
@@ -990,7 +994,7 @@ public class LabResultServiceImpl implements LabResultService {
                 || !labResult.getLabOrder().getId().equals(request.getLabOrderId())) {
             throw new com.example.hms.exception.ClientSafeAccessDeniedException("lab.result.returnRequired");
         }
-        String before = auditValue(labResult);
+        String reason = labResult.getReturnReason();
         withdrawSignature(labResult);
 
         // Amending a result is entering one. Same gate — otherwise a bedside
@@ -1029,6 +1033,7 @@ public class LabResultServiceImpl implements LabResultService {
 
         java.util.List<com.example.hms.model.LabResultComponent> newComponents =
             new java.util.ArrayList<>(panelValues);
+        List<String> changes = changedFields(labResult, request, newComponents);
         boolean valueChanged = !Objects.equals(labResult.getResultValue(), request.getResultValue())
             || !Objects.equals(labResult.getResultUnit(), request.getResultUnit())
             || !Objects.equals(labResult.getComponents() == null ? java.util.List.of() : labResult.getComponents(),
@@ -1052,7 +1057,7 @@ public class LabResultServiceImpl implements LabResultService {
         labResult.setReturnReason(null);
         auditWorkflow(labResult, currentUserId, activeHospitalId, AuditEventRequestDTO.builder()
             .eventType(AuditEventType.LAB_RESULT_CORRECTED).eventDescription("Laboratory result corrected"),
-            java.util.Map.of("oldValue", before, "newValue", auditValue(labResult)));
+            java.util.Map.of("changedFields", changes, "reason", reason));
 
         if (valueChanged) {
             // QA D206 review: the critical stamp describes a page about the
@@ -1776,6 +1781,10 @@ public class LabResultServiceImpl implements LabResultService {
             return labResultMapper.toResponseDTO(labResult);
         }
 
+        Long displayed = release == null ? null : release.getWorkflowVersion();
+        if (labResult.getWorkflowVersion() != (displayed == null ? 0L : displayed.longValue())) {
+            throw new ConflictException(com.example.hms.utility.MessageUtil.resolveOrRaw("lab.result.staleReview"));
+        }
         requireWaiting(labResult);
         requireIndependentReviewer(labResult, actorId);
         // QA D1092: a value no range can grade (its unit matches none and
@@ -2992,4 +3001,27 @@ public class LabResultServiceImpl implements LabResultService {
             .map(LabResultMapper::toReferenceRangeDto)
             .toList();
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<LabResultResponseDTO> myCorrections() {
+        UUID hospital = roleValidator.requireActiveHospitalId();
+        UUID actor = authService.getCurrentUserId();
+        if (hospital == null || actor == null) throw new BusinessException("lab.result.releaseScopeRequired");
+        List<LabResult> visible = labResultRepository.findMyCorrections(actor, hospital).stream()
+            .filter(row -> LabResultMapper.enteredBy(row, actor) && row.getLabOrder().isHandledBy(hospital))
+            .filter(row -> mayCorrect(row, actor, hospital))
+            .toList();
+        recordPerformedHereReach(visible);
+        return visible.stream().map(labResultMapper::toResponseDTO).toList();
+    }
+
+    private boolean mayCorrect(LabResult row, UUID actor, UUID hospital) {
+        if (row.getLabOrder().getPatient() == null) return false;
+        UUID patient = row.getLabOrder().getPatient().getId();
+        var decision = recordAccessPolicy.decide(actor, patient, hospital);
+        return decision != null && decision.permitted() && RestrictedVisitScope.of(
+            recordAccessPolicy.withheldVisits(actor, patient, hospital)).admits(row);
+    }
+
 }

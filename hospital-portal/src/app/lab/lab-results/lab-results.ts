@@ -1,3 +1,4 @@
+import { forkJoin, of } from 'rxjs';
 import { refuseFields } from '../../shared/forms/invalid-fields';
 import { ResultEvolutionComponent } from '../shared/result-evolution.component';
 import { ResultRangeComponent } from '../shared/result-range.component';
@@ -877,22 +878,24 @@ export class LabResultsComponent implements OnInit {
   }
 
   private sendRelease(r: LabResultResponse, selfRelease: boolean, ungradedConfirmed = false): void {
-    this.labService.releaseResult(r.id, selfRelease, ungradedConfirmed).subscribe({
-      next: () => {
-        this.toast.success(this.translate.instant('LAB_RESULTS.RELEASED'));
-        this.loadResults();
-      },
-      error: (err: unknown) => {
-        const field = (err as { error?: { field?: string } } | null)?.error?.field ?? '';
-        if (field === 'qcOverrideReason' || field.startsWith('critical')) {
-          this.toast.error(
-            `${refusalReason(err) ?? ''} ${this.translate.instant('LAB_RESULTS.RELEASE_FROM_WORKLIST')}`.trim(),
-          );
-          return;
-        }
-        this.toast.error(this.translate.instant('LAB_RESULTS.RELEASE_ERROR'));
-      },
-    });
+    this.labService
+      .releaseResult(r.id, selfRelease, ungradedConfirmed, { workflowVersion: r.workflowVersion })
+      .subscribe({
+        next: () => {
+          this.toast.success(this.translate.instant('LAB_RESULTS.RELEASED'));
+          this.loadResults();
+        },
+        error: (err: unknown) => {
+          const field = (err as { error?: { field?: string } } | null)?.error?.field ?? '';
+          if (field === 'qcOverrideReason' || field.startsWith('critical')) {
+            this.toast.error(
+              `${refusalReason(err) ?? ''} ${this.translate.instant('LAB_RESULTS.RELEASE_FROM_WORKLIST')}`.trim(),
+            );
+            return;
+          }
+          this.toast.error(this.translate.instant('LAB_RESULTS.RELEASE_ERROR'));
+        },
+      });
   }
 
   /* ── Data loading ── */
@@ -901,8 +904,13 @@ export class LabResultsComponent implements OnInit {
     this.loading.set(true);
     // QA D1347: every result in scope (all pages), not the 200 newest, so the
     // counters and the search reach every one.
-    this.labService.listAllResults().subscribe({
-      next: ({ rows: list }) => {
+    const returned = this.bedsideEntryOnly() ? this.labService.myCorrections() : of([]);
+    forkJoin({ page: this.labService.listAllResults(), returned }).subscribe({
+      next: ({ page, returned }) => {
+        const list = [
+          ...page.rows,
+          ...returned.filter((row) => !page.rows.some((item) => item.id === row.id)),
+        ];
         this.results.set(list);
         this.computeStats(list);
         this.applyFilter(false);

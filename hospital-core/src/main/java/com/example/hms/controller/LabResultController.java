@@ -129,6 +129,12 @@ public class LabResultController {
             ? results.map(LabResultAdministrativeView::criticalResult) : results));
     }
 
+    @GetMapping("/my-corrections")
+    @PreAuthorize(LabResultAuthority.ENTRY_EXPRESSION)
+    public ResponseEntity<java.util.List<LabResultResponseDTO>> myCorrections() {
+        return ResponseEntity.ok(labResultService.myCorrections());
+    }
+
     @GetMapping("/pending-release")
     @PreAuthorize("hasAnyRole('LAB_TECHNICIAN', 'LAB_SCIENTIST', 'LAB_MANAGER', 'LAB_DIRECTOR', 'QUALITY_MANAGER')")
     @Operation(summary = "Release worklist", description = "Results of the caller's hospital that nobody has released yet, analyzer-ingested or hand-entered; oldest first by default.")
@@ -200,6 +206,10 @@ public class LabResultController {
             @org.springframework.web.bind.annotation.RequestBody(required = false)
             com.example.hms.payload.dto.LabResultReleaseRequestDTO release,
             @RequestHeader(name = "Accept-Language", required = false) Locale locale) {
+        if (release == null || release.getWorkflowVersion() == null) {
+            throw new com.example.hms.exception.ConflictException(
+                com.example.hms.utility.MessageUtil.resolveOrRaw("lab.result.staleReview"));
+        }
         return ResponseEntity.ok(auditLabResult(com.example.hms.enums.AuditEventType.LAB_RESULT_RELEASED,
             labResultService.releaseLabResult(id, selfRelease, ungradedConfirmed, release, locale)));
     }

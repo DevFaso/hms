@@ -1711,6 +1711,11 @@ describe('LabResultsComponent — rendered delete gate and order picker', () => 
     orders: Partial<LabOrderResponse>[],
   ): void {
     fixture.detectChanges();
+    for (const request of httpMock.match('/lab-results/my-corrections')) {
+      request.flush([
+        mockResult({ id: 'returned', enteredByUserId: 'user-1', returnReason: 'Verify units' }),
+      ]);
+    }
     httpMock
       .expectOne((r) => r.url === '/lab-results' && r.method === 'GET')
       .flush({
@@ -1807,6 +1812,14 @@ describe('LabResultsComponent — rendered delete gate and order picker', () => 
       expect(component.orders().map((o) => o.id)).toEqual(['o-crp', 'o-tdr']);
       const host = fixture.nativeElement as HTMLElement;
       expect(host.querySelector('[data-testid="lr-bedside-only"]')).toBeNull();
+    });
+
+    it('loads the bedside author’s returned results even when the released list is empty', () => {
+      setup(['ROLE_NURSE']);
+      flushInit([], []);
+      expect(component.corrections().map((item) => item.id)).toEqual(['returned']);
+      component.setTab('corrections');
+      expect(component.filtered().map((item) => item.returnReason)).toEqual(['Verify units']);
     });
 
     it('a point-of-care order awaiting a specimen is offered; a laboratory one is not', () => {

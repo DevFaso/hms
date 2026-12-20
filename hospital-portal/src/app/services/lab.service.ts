@@ -146,6 +146,7 @@ export interface LabResultResponse {
   /** The user who entered the result, so only a colleague can validate it. */
   enteredByUserId?: string | null;
   returnReason?: string | null;
+  workflowVersion?: number;
   signedAt: string | null;
   signedBy: string | null;
   signatureValue: string | null;
@@ -213,6 +214,7 @@ export interface LabResultComponent {
 
 /** r63: what a release documents (POST /lab-results/{id}/release body). */
 export interface LabResultReleaseRequest {
+  workflowVersion?: number;
   /** D2305: for a CRITICAL result, who was told, when (ISO local date-time) and the read-back. */
   criticalCommunicatedTo?: string;
   criticalCommunicatedAt?: string;
@@ -731,6 +733,10 @@ export class LabService {
    * server closes any order with the id too; the sort is sent so the order
    * does not hang on the endpoint's default.)
    */
+  myCorrections(): Observable<LabResultResponse[]> {
+    return this.http.get<LabResultResponse[]>('/lab-results/my-corrections');
+  }
+
   listAllResults(): Observable<AllRows<LabResultResponse>> {
     return allPages((page, size) =>
       this.http
