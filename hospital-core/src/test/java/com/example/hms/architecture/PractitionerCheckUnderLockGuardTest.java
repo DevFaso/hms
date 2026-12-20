@@ -97,7 +97,11 @@ class PractitionerCheckUnderLockGuardTest {
             .isEmpty();
         assertThat(templates).contains("findStaffIdById(id)").contains("staffRepository.findLockedById(staffId)")
             .as("both practitioners of a transfer are locked in one fixed order (review of #1732, round 10)")
-            .contains(".sorted(java.util.Comparator.comparing(UUID::toString))");
+            .contains(".sorted(java.util.Comparator.comparing(UUID::toString))")
+            .as("all in one go: a template that changed hands meanwhile is refused (409), never re-locked while a "
+                + "lock is held out of order (review of #1732, round 11)")
+            .contains(".forEach(staffRepository::findLockedById)").contains("\"sessionTemplate.changedHands\"")
+            .doesNotContain("attempt <");
 
         String slots = SourceScan.stripComments(Files.readString(
             SERVICE.resolve("scheduling/SlotInventoryServiceImpl.java"), StandardCharsets.UTF_8));
@@ -106,7 +110,9 @@ class PractitionerCheckUnderLockGuardTest {
             .as("generation re-checks the practitioner and the template under the lock (review of #1732)")
             .contains("findLockedById(").contains("isActivePractitionerNow(")
             .as("and that the template is still this practitioner's (review of #1732, round 10)")
-            .contains("isActiveForStaffNow(template.getId(), staffId)");
+            .contains("isActiveForStaffNow(template.getId(), staffId)")
+            .as("and slices the template as it stands now, not the copy listed before the lock (round 11)")
+            .contains("entityManager.refresh(template)");
     }
 
     private static int countOf(String src, String token) {

@@ -151,6 +151,35 @@ class SlotInventoryServiceImplTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("review of #1732, round 11: generation slices the hours an edit committed before the lock, not the listed copy")
+    void generateReadsTheTemplateAgainUnderTheLock() {
+        com.example.hms.repository.StaffRepository staffRepository =
+            org.mockito.Mockito.mock(com.example.hms.repository.StaffRepository.class);
+        jakarta.persistence.EntityManager entityManager = org.mockito.Mockito.mock(jakarta.persistence.EntityManager.class);
+        service.setStaffRepository(staffRepository);
+        service.setEntityManager(entityManager);
+        when(staffRepository.isActivePractitionerNow(staff.getId())).thenReturn(true);
+        when(templateRepository.isActiveForStaffNow(template.getId(), staff.getId())).thenReturn(true);
+        when(entityManager.contains(template)).thenReturn(true);
+        // The listed copy says 09:00-12:00; the edit that committed first moved it to 14:00-15:00.
+        org.mockito.Mockito.doAnswer(i -> {
+            template.setStartTime(LocalTime.of(14, 0));
+            template.setEndTime(LocalTime.of(15, 0));
+            return null;
+        }).when(entityManager).refresh(template);
+        org.mockito.ArgumentCaptor<AppointmentSlot> saved = org.mockito.ArgumentCaptor.forClass(AppointmentSlot.class);
+
+        assertThat(service.generate(MONDAY, MONDAY).getSlotsCreated()).isEqualTo(2);
+
+        verify(slotRepository, org.mockito.Mockito.times(2)).save(saved.capture());
+        assertThat(saved.getAllValues()).extracting(slot -> slot.getStartAt().toLocalTime())
+            .containsExactly(LocalTime.of(14, 0), LocalTime.of(14, 30));
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(staffRepository, entityManager);
+        order.verify(staffRepository).findLockedById(staff.getId());
+        order.verify(entityManager).refresh(template);
+    }
+
+    @Test
     void generateSkipsDaysTheTemplateDoesNotCover() {
         // Tuesday: a Monday template must produce nothing.
         SlotGenerationResultDTO result = service.generate(MONDAY.plusDays(1), MONDAY.plusDays(1));

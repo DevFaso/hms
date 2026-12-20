@@ -451,18 +451,20 @@ class SessionTemplateServiceImplTest {
     }
 
     @Test
-    @org.junit.jupiter.api.DisplayName("review of #1732: a template that changed hands before the lock is re-locked under its new owner")
-    void p3_01_aTemplateThatChangedHandsIsLockedUnderItsNewOwner() {
+    @org.junit.jupiter.api.DisplayName("review of #1732: a template that changed hands before the lock is refused with 409, never re-locked")
+    void p3_01_aTemplateThatChangedHandsIsRefusedNotReLocked() {
         UUID newOwner = UUID.randomUUID();
         SessionTemplate entity = existing(1, 9, 12);
         when(templateRepository.findStaffIdById(entity.getId()))
-            .thenReturn(Optional.of(staff.getId()), Optional.of(newOwner), Optional.of(newOwner));
-        when(templateRepository.findById(entity.getId())).thenReturn(Optional.of(entity));
+            .thenReturn(Optional.of(staff.getId()), Optional.of(newOwner));
 
-        service.deactivate(entity.getId());
+        assertThatThrownBy(() -> service.deactivate(entity.getId()))
+            .isInstanceOf(org.springframework.dao.OptimisticLockingFailureException.class);
 
         verify(staffRepository).findLockedById(staff.getId());
-        verify(staffRepository).findLockedById(newOwner);
+        verify(staffRepository, never()).findLockedById(newOwner);
+        verify(templateRepository, never()).findById(any());
+        assertThat(entity.isActive()).isTrue();
     }
 
     @Test

@@ -97,6 +97,14 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
     /** Review of #1732: the staff row lock a deactivation holds. Setter-injected so constructions keep their arguments. */
     private com.example.hms.repository.StaffRepository staffRepository;
 
+    /** Review of #1732, round 11: re-reads a template under the practitioner's lock. Null in plain unit tests. */
+    private jakarta.persistence.EntityManager entityManager;
+
+    @jakarta.persistence.PersistenceContext
+    void setEntityManager(jakarta.persistence.EntityManager entityManager) {
+        this.entityManager = entityManager;
+    }
+
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setStaffRepository(com.example.hms.repository.StaffRepository staffRepository) {
         this.staffRepository = staffRepository;
@@ -106,7 +114,9 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
      * Review of #1732: may this template still generate? Under the practitioner's lock, read from the database
      * now: a deactivation that committed after the templates were listed stopped the template and blocked the
      * slots, and generation must not add new open ones behind it. A template handed to another practitioner
-     * meanwhile generates nothing for the old one either.
+     * meanwhile generates nothing for the old one either. A template that may still generate is then read again
+     * from the database, so an edit of its hours that committed first is what generation slices (review of #1732,
+     * round 11: the copy listed before the lock still had the old hours).
      */
     private boolean stillGenerates(SessionTemplate template) {
         if (staffRepository == null) {
@@ -114,8 +124,14 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
         }
         UUID staffId = template.getStaff().getId();
         staffRepository.findLockedById(staffId);
-        return staffRepository.isActivePractitionerNow(staffId)
-            && templateRepository.isActiveForStaffNow(template.getId(), staffId);
+        if (!staffRepository.isActivePractitionerNow(staffId)
+            || !templateRepository.isActiveForStaffNow(template.getId(), staffId)) {
+            return false;
+        }
+        if (entityManager != null && entityManager.contains(template)) {
+            entityManager.refresh(template);
+        }
+        return true;
     }
 
     @Override

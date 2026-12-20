@@ -299,30 +299,24 @@ public class SessionTemplateServiceImpl implements SessionTemplateService {
 
     /**
      * {@link #loadScopedUnderStaffLock(UUID)} for an edit that may hand the template to {@code requestedStaffId}:
-     * both practitioners are locked, always in the same (id) order, so two opposite transfers (A to B, B to A)
-     * never hold the lock the other needs (review of #1732, round 10). The owner is then read again: if the
-     * template changed hands before the lock was taken, the new owner is locked too, and so on.
+     * both practitioners are locked in one go, always in the same (id) order, so two opposite transfers (A to B,
+     * B to A) never hold the lock the other needs (review of #1732, round 10). The owner is then read again: if the
+     * template changed hands before the lock was taken, the edit stops with 409 and the caller reloads. It never
+     * takes a further lock while holding one out of order (review of #1732, round 11: a retry that locked the new
+     * owner after the old one could wait opposite a concurrent transfer).
      */
     private SessionTemplate loadScopedUnderStaffLock(UUID id, UUID requestedStaffId) {
-        java.util.Set<UUID> locked = new java.util.HashSet<>();
-        for (int attempt = 0; attempt < 3; attempt++) {
-            UUID owner = templateRepository.findStaffIdById(id).orElse(null);
-            java.util.List<UUID> toLock = java.util.stream.Stream.of(owner, requestedStaffId)
-                .filter(java.util.Objects::nonNull).filter(staffId -> !locked.contains(staffId))
-                .distinct().sorted(java.util.Comparator.comparing(UUID::toString)).toList();
-            if (toLock.isEmpty()) {
-                return loadScoped(id);
-            }
-            toLock.forEach(staffId -> {
-                staffRepository.findLockedById(staffId);
-                locked.add(staffId);
-            });
-            if (java.util.Objects.equals(templateRepository.findStaffIdById(id).orElse(null), owner)) {
-                return loadScoped(id);
-            }
+        UUID owner = templateRepository.findStaffIdById(id).orElse(null);
+        java.util.stream.Stream.of(owner, requestedStaffId)
+            .filter(java.util.Objects::nonNull)
+            .distinct().sorted(java.util.Comparator.comparing(UUID::toString))
+            .forEach(staffRepository::findLockedById);
+        if (!java.util.Objects.equals(templateRepository.findStaffIdById(id).orElse(null), owner)) {
+            // Moved to another practitioner while this edit waited: the edit is rolled back (409 concurrent
+            // modification) and the caller reloads, in a fresh transaction that locks the new owner first.
+            throw new org.springframework.dao.OptimisticLockingFailureException("sessionTemplate.changedHands");
         }
-        // Moved between practitioners on every attempt: let the caller reload (409 concurrent modification).
-        throw new org.springframework.dao.OptimisticLockingFailureException("sessionTemplate.changedHands");
+        return loadScoped(id);
     }
 
     private SessionTemplate loadScoped(UUID id) {
