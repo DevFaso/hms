@@ -21,9 +21,22 @@ WITH cancelled AS (
       FROM clinical.prescriptions rx
      WHERE d.prescription_id = rx.id AND rx.allergy_review_decision = 'STOP' AND d.status = 'PENDING'
  RETURNING d.id, d.prescription_id, d.stock_lot_id, d.quantity_dispensed,
-           coalesce(rx.allergy_reviewed_by, d.dispensed_by) AS actor, d.pharmacy_id
+           rx.allergy_reviewed_by, d.dispensed_by, d.prepared_by, d.pharmacy_id
+), migration_actor AS (
+    -- The immutable stock ledger requires a valid user FK. Never reuse a clinical identity.
+    -- Only create a non-login tombstone if this migration actually has work to attribute.
+    INSERT INTO security.users
+        (id, username, first_name, password_hash, is_active, is_deleted, created_at, updated_at)
+    SELECT gen_random_uuid(), 'migration-v702-' || replace(gen_random_uuid()::text, '-', ''),
+           'Migration V702', '!', false, true, now(), now()
+     WHERE EXISTS (SELECT FROM cancelled)
+    RETURNING id
 )
-SELECT * FROM cancelled;
+SELECT c.*, m.id AS actor,
+       jsonb_build_object('migrationActorId', m.id, 'prescriptionId', c.prescription_id,
+           'originalActors', jsonb_build_object('reviewedBy', c.allergy_reviewed_by,
+               'dispensedBy', c.dispensed_by, 'preparedBy', c.prepared_by)) AS provenance
+  FROM cancelled c CROSS JOIN migration_actor m;
 
 -- Same refusal as PharmacyPaymentVoider. Abort the transaction rather than double-refund.
 DO $$
@@ -55,10 +68,30 @@ UPDATE clinical.inventory_items i
         JOIN clinical.stock_lots l ON l.id = p.stock_lot_id GROUP BY l.inventory_item_id) totals
  WHERE i.id = totals.inventory_item_id;
 
-UPDATE billing.pharmacy_payments payment
-   SET status = 'VOIDED', voided_at = now(), updated_at = now(), voided_by = p.actor,
-       void_reason = 'Prepared fill cancelled: PRESCRIPTION_WITHDRAWN (V702)'
-  FROM stopped_preparations p WHERE payment.dispense_id = p.id AND payment.status = 'POSTED';
+-- Only changes claimed by this transaction emit events. Existing voids have their own history.
+WITH reversed AS (
+    UPDATE billing.pharmacy_payments payment
+       SET status = 'VOIDED', voided_at = now(), updated_at = now(), voided_by = p.actor,
+           void_reason = 'Prepared fill cancelled: PRESCRIPTION_WITHDRAWN (V702)'
+      FROM stopped_preparations p WHERE payment.dispense_id = p.id AND payment.status = 'POSTED'
+    RETURNING payment.id, payment.hospital_id, payment.received_by, p.id AS dispense_id, p.provenance
+), events AS (
+    SELECT 'PAYMENT_REVERSED' AS action, 'PHARMACY_PAYMENT' AS target, r.id, r.hospital_id,
+           'Pharmacy payment reversed after withdrawal of a prepared fill' AS description,
+           r.provenance || jsonb_build_object('dispenseId', r.dispense_id, 'originalReceivedBy', r.received_by) AS details
+      FROM reversed r
+    UNION ALL
+    SELECT 'DISPENSE_READY_CANCELLED', 'DISPENSE', p.id, pharmacy.hospital_id,
+           'Prepared fill cancelled after prescription withdrawal',
+           p.provenance || jsonb_build_object('reason', 'PRESCRIPTION_WITHDRAWN', 'stock', 'INTACT')
+      FROM stopped_preparations p JOIN clinical.pharmacies pharmacy ON pharmacy.id = p.pharmacy_id
+)
+INSERT INTO support.audit_event_logs (
+    id, created_at, updated_at, event_timestamp, user_id, actor_type, actor_label, user_name,
+    event_type, status, event_description, details, target_entity_type, target_resource_id, hospital_id, hospital_name)
+SELECT gen_random_uuid(), now(), now(), now(), NULL, 'SYSTEM', 'Migration V702', 'Migration V702',
+       e.action, 'SUCCESS', e.description, e.details::text, e.target, e.id::text, e.hospital_id, h.name
+  FROM events e LEFT JOIN hospital.hospitals h ON h.id = e.hospital_id;
 
 UPDATE clinical.dispense_billing_deferrals cover
    SET status = 'CANCELLED', cancelled_at = now(), updated_at = now(), cancelled_by = p.actor,
@@ -66,3 +99,5 @@ UPDATE clinical.dispense_billing_deferrals cover
   FROM stopped_preparations p JOIN clinical.pharmacies pharmacy ON pharmacy.id = p.pharmacy_id
  WHERE cover.prescription_id = p.prescription_id AND cover.hospital_id = pharmacy.hospital_id
    AND cover.kind = 'THIRD_PARTY_COVER' AND cover.status IN ('REQUESTED', 'APPROVED');
+
+DROP TABLE pg_temp.stopped_preparations;
