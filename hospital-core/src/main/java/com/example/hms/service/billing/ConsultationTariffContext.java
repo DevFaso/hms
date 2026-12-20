@@ -4,6 +4,9 @@ import com.example.hms.enums.EncounterType;
 import com.example.hms.enums.PriceListSystemKey;
 import com.example.hms.model.Department;
 import com.example.hms.model.Encounter;
+import com.example.hms.model.Staff;
+import com.example.hms.model.Appointment;
+import com.example.hms.enums.JobTitle;
 import com.example.hms.service.clinicalrules.ClinicalRuleSetKey;
 import com.example.hms.service.clinicalrules.ProvisionalRule;
 
@@ -38,6 +41,7 @@ import java.util.regex.Pattern;
  */
 @ProvisionalRule(ClinicalRuleSetKey.CONSULTATION_FEE)
 public final class ConsultationTariffContext {
+    static final String FALLBACK_LABEL = "billing.consultation.fallback";
 
     /** The night tariff applies from this time of the evening ... */
     static final LocalTime NIGHT_FROM = LocalTime.of(20, 0);
@@ -59,27 +63,125 @@ public final class ConsultationTariffContext {
 
     /** The keys of {@code visit}, seen at {@code arrivedAt} on the hospital's clock (null: the hour is unknown). */
     public static List<PriceListSystemKey> keysFor(Encounter visit, LocalDateTime arrivedAt) {
-        Department department = visit.getDepartment();
-        return keysFor(visit.getEncounterType(), department == null ? null : department.getName(),
-            department == null ? null : department.getCode(), arrivedAt);
+        return keysFor(visit, arrivedAt, null);
     }
 
-    /** The same rule from its parts: the visit's type, its department as named and coded, the arrival. */
+    public static List<PriceListSystemKey> keysFor(Encounter visit, LocalDateTime at, String bookingKind) {
+        PriceListSystemKey desk = namedVisit(visit.getDeskChiefComplaint());
+        if (desk == null) desk = namedVisit(visit.getChiefComplaint());
+        return keysFor(visit, at, bookingKind, desk);
+    }
+
+    static List<PriceListSystemKey> keysFor(Encounter visit, LocalDateTime at, String bookingKind,
+                                            PriceListSystemKey desk) {
+        Appointment booking = visit.getAppointment();
+        Department department = visit.getDepartment();
+        List<PriceListSystemKey> keys = keysFor(visit.getEncounterType(), department == null ? null : department.getName(),
+            department == null ? null : department.getCode(), at);
+        if (keys.contains(PriceListSystemKey.CONSULTATION_EMERGENCY)
+                || keys.contains(PriceListSystemKey.CONSULTATION_FOLLOW_UP)) {
+            return keys;
+        }
+        // Prefer the schedule's visit type. For walk-ins use a named visit at the beginning of
+        // the intake reason, never a mention in the history, diagnosis or free-text notes.
+        PriceListSystemKey kind = scheduledKey(bookingKind);
+        if (kind == null && booking != null) kind = namedVisit(booking.getReason());
+        if (kind == null) kind = desk;
+        if (kind == PriceListSystemKey.CONSULTATION_EMERGENCY) {
+            return keysFor(EncounterType.EMERGENCY, null, null, at);
+        }
+        if (kind == null && keys.size() > 1) return keys;
+        if (kind == null) kind = clinicianKey(visit.getStaff());
+        if (kind == PriceListSystemKey.CONSULTATION_DEFAULT) return List.of(kind);
+        return kind == null ? keys : List.of(kind, PriceListSystemKey.CONSULTATION_DEFAULT);
+    }
+
+    // Standard grid codes also work for an import made after the historical link migration.
+    // An explicit grid link always takes precedence, including an explicitly configured custom code.
+    static String gridCode(String key) {
+        return switch (key) {
+            case "CONSULTATION_PRENATAL" -> "CS-CPN";
+            case "CONSULTATION_POSTNATAL" -> "CS-CPON";
+            case "CONSULTATION_PAEDIATRICS" -> "CS-PED";
+            case "CONSULTATION_GYNAECOLOGY" -> "CS-GYN";
+            case "CONSULTATION_SURGERY" -> "CS-CHIR";
+            case "CONSULTATION_INTERNAL_MEDICINE" -> "CS-MED";
+            case "CONSULTATION_FOLLOW_UP" -> "CS-CTRL";
+            case "CONSULTATION_EMERGENCY" -> "CS-URG";
+            case "CONSULTATION_EMERGENCY_NIGHT" -> "CS-URG-NUIT";
+            case "CONSULTATION_SPECIALIST" -> "CS-SPE";
+            case "CONSULTATION_MIDWIFE" -> "CS-SF";
+            case "CONSULTATION_NURSE" -> "CS-INF";
+            case "CONSULTATION_DEFAULT" -> "CS-GEN";
+            default -> null;
+        };
+    }
+
+    static String bookingLabel(String code, String name) {
+        return scheduledKey(code) != null ? code : name;
+    }
+
+    private static PriceListSystemKey scheduledKey(String kind) {
+        if (kind == null || kind.isBlank()) return null;
+        String code = kind.strip().toUpperCase(Locale.ROOT);
+        for (var key : PriceListSystemKey.values()) {
+            String standard = gridCode(key.name());
+            if (standard != null && (code.equals(standard) || code.equals(key.name()) || code.equals(standard.substring(3)))) {
+                return key;
+            }
+        }
+        return namedVisit(kind);
+    }
+
+    private static PriceListSystemKey namedVisit(String raw) {
+        String name = fold(raw).strip().replaceFirst("^(?:cs-|consultation |visite |consulta )", "");
+        if (EMERGENCY.matcher(name).matches()) return PriceListSystemKey.CONSULTATION_EMERGENCY;
+        if (POSTNATAL.matcher(name).lookingAt()) return PriceListSystemKey.CONSULTATION_POSTNATAL;
+        if (PRENATAL.matcher(name).lookingAt()) return PriceListSystemKey.CONSULTATION_PRENATAL;
+        if (name.matches("(?:ctrl|controle|follow[- ]?up|suivi|control)")) return PriceListSystemKey.CONSULTATION_FOLLOW_UP;
+        return null;
+    }
+
+    private static PriceListSystemKey clinicianKey(Staff staff) {
+        if (staff == null || staff.getJobTitle() == null) return null;
+        JobTitle title = staff.getJobTitle();
+        if (title == JobTitle.MIDWIFE) return PriceListSystemKey.CONSULTATION_MIDWIFE;
+        if (title == JobTitle.NURSE || title == JobTitle.NURSE_PRACTITIONER) return PriceListSystemKey.CONSULTATION_NURSE;
+        if (title == JobTitle.SURGEON) return PriceListSystemKey.CONSULTATION_SURGERY;
+        if (title != JobTitle.DOCTOR && title != JobTitle.PHYSICIAN) return null;
+        String specialty = fold(staff.getSpecialization()).strip().replace('_', ' ');
+        if (specialty.isEmpty() || specialty.equals("general practice") || specialty.equals("other")) return null;
+        PriceListSystemKey specific = departmentKey(specialty);
+        return specific != null ? specific : PriceListSystemKey.CONSULTATION_SPECIALIST;
+    }
+
+    // Exhaustive on purpose. An added encounter type must declare its billing behaviour.
+    static PriceListSystemKey baseKey(EncounterType type) {
+        if (type == null) return PriceListSystemKey.CONSULTATION_DEFAULT;
+        return switch (type) {
+            case EMERGENCY -> PriceListSystemKey.CONSULTATION_EMERGENCY;
+            case FOLLOW_UP -> PriceListSystemKey.CONSULTATION_FOLLOW_UP;
+            case SURGERY -> PriceListSystemKey.CONSULTATION_SURGERY;
+            case CONSULTATION, OUTPATIENT, INPATIENT, TELEHEALTH, LAB -> PriceListSystemKey.CONSULTATION_DEFAULT;
+        };
+    }
+
     public static List<PriceListSystemKey> keysFor(EncounterType type, String departmentName, String departmentCode,
                                                    LocalDateTime arrivedAt) {
         String department = fold(departmentName) + " | " + fold(departmentCode);
         List<PriceListSystemKey> keys = new ArrayList<>();
-        if (type == EncounterType.EMERGENCY || EMERGENCY.matcher(department).find()) {
+        PriceListSystemKey base = baseKey(type);
+        if (base == PriceListSystemKey.CONSULTATION_EMERGENCY || EMERGENCY.matcher(department).find()) {
             if (isNightOrSunday(arrivedAt)) {
                 keys.add(PriceListSystemKey.CONSULTATION_EMERGENCY_NIGHT);
             }
             keys.add(PriceListSystemKey.CONSULTATION_EMERGENCY);
         } else {
-            if (type == EncounterType.FOLLOW_UP) {
-                keys.add(PriceListSystemKey.CONSULTATION_FOLLOW_UP);
+            if (base != PriceListSystemKey.CONSULTATION_DEFAULT) {
+                keys.add(base);
             }
             PriceListSystemKey ofDepartment = departmentKey(department);
-            if (ofDepartment != null) {
+            if (ofDepartment != null && ofDepartment != base) {
                 keys.add(ofDepartment);
             }
         }
@@ -88,6 +190,14 @@ public final class ConsultationTariffContext {
     }
 
     /** Whether {@code at} falls in the night window or on a Sunday; false when the hour is unknown. */
+    public static TariffResolver.Tariff labelFallback(List<PriceListSystemKey> keys, PriceListSystemKey key,
+                                                      TariffResolver.Tariff tariff) {
+        if (key != PriceListSystemKey.CONSULTATION_DEFAULT || keys.size() == 1) return tariff;
+        String template = com.example.hms.utility.MessageUtil.resolveLabel(null, FALLBACK_LABEL, "{0} (default rate applied)");
+        return new TariffResolver.Tariff(tariff.itemId(), tariff.priceId(),
+            template.replace("{0}", tariff.label()), tariff.unitPrice());
+    }
+
     static boolean isNightOrSunday(LocalDateTime at) {
         if (at == null) {
             return false;

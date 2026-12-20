@@ -49,4 +49,8 @@ public class ProcedureOrderResponseDTO extends ProcedureOrderBaseDTO {
     private LocalDateTime createdAt;
 
     private LocalDateTime updatedAt;
+
+    private String operativeNote;
+
+    private boolean checklistConfirmed;
 }

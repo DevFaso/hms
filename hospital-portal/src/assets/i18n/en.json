@@ -9356,6 +9356,9 @@
         "CONSULTATION_EMERGENCY": "Emergency consultation (day)",
         "CONSULTATION_EMERGENCY_NIGHT": "Emergency consultation (night and Sunday)",
         "CONSULTATION_FOLLOW_UP": "Follow-up consultation",
+        "CONSULTATION_MIDWIFE": "Midwife consultation",
+        "CONSULTATION_NURSE": "Nurse consultation",
+        "CONSULTATION_SPECIALIST": "Specialist consultation",
         "CONSULTATION_PRENATAL": "Antenatal consultation",
         "CONSULTATION_POSTNATAL": "Postnatal consultation",
         "CONSULTATION_PAEDIATRICS": "Paediatric consultation",
@@ -9495,6 +9498,7 @@
     }
   },
   "PRESCRIPTIONS": {
+    "ALLERGY_STOPPED": "Stopped after allergy review",
     "WITHDRAW_ONLY_NOTICE": "Withdrawing saves only the status and reason; other edits are not saved.",
     "QUEUE_DIFFERENCE": "This total groups signed and routed prescriptions. The dispensing queue uses different criteria: it includes some items needing attention and excludes some orders from ended stays.",
     "WITHDRAWAL_REASON_NOT_RECORDED": "No reason recorded",
@@ -12986,6 +12990,10 @@
     "DEPLETION": "Est. depletion"
   },
   "PROCEDURES": {
+    "CHECKLIST_DONE": "I completed the preoperative checklist",
+    "CONFIRM_FINISH": "Complete this procedure?",
+    "CONFIRM_START": "Start this procedure?",
+    "OPERATIVE_NOTE": "Operative note",
     "TITLE": "Procedure Orders",
     "SUBTITLE": "Order, consent, schedule and track procedures",
     "NEW_ORDER": "New procedure order",

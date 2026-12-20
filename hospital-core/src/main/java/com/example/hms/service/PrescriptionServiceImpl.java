@@ -1383,8 +1383,13 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         }
         recordAllergyReview(prescription, decision, decision == com.example.hms.enums.AllergyReviewDecision.CONTINUE ? plan : null,
             rationale, conflict.get(), reviewer, "Allergy conflict reviewed by the prescriber");
-        Prescription saved = prescriptionRepository.save(prescription);
-        return allergyConflictOf(saved);
+        if (decision == com.example.hms.enums.AllergyReviewDecision.STOP) {
+            withdrawStoppedOrder(prescription, status, callerId, isOriginalPrescriber(prescription, callerId),
+                com.example.hms.utility.MessageUtil.resolveOrRaw("prescription.allergy.stopped"));
+        } else {
+            prescriptionRepository.save(prescription);
+        }
+        return allergyConflictOf(prescription);
     }
 
     private static String trimmedOrEmpty(String text) {
@@ -2605,6 +2610,12 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         // The rule of withdrawing a signed order: any prescriber of its hospital, with a reason, audited. The review
         // applies it to a draft too: the reviewer need not be its author.
         boolean byPrescriber = requireMayWithdrawSigned(existing, currentUserId, hospitalId);
+        withdrawStoppedOrder(existing, statusBefore, currentUserId, byPrescriber, reason);
+    }
+
+    private void withdrawStoppedOrder(Prescription existing, PrescriptionStatus statusBefore, UUID currentUserId,
+                                      boolean byPrescriber, String reason) {
+        com.example.hms.service.support.CancelledOrders.requireNotCancelled(existing.getStatus(), "prescription.withdrawn.readOnly");
         if (statusBefore == PrescriptionStatus.PENDING_CLARIFICATION) {
             closeClarificationOnWithdrawal(existing);
         }
@@ -2818,6 +2829,11 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         throw new BusinessException("prescription.withdrawn.readOnly");
     }
 
+    private static boolean isOriginalPrescriber(Prescription existing, UUID callerId) {
+        return callerId != null && existing.getStaff() != null && existing.getStaff().getUser() != null
+            && callerId.equals(existing.getStaff().getUser().getId());
+    }
+
     /**
      * QA D670 (coordinator decision): a signed order is withdrawn by the
      * prescriber or another doctor of the same hospital. A nurse or a midwife
@@ -2829,8 +2845,7 @@ public class PrescriptionServiceImpl implements PrescriptionService {
         if (hospitalId == null || callerId == null) {
             throw new BusinessException("prescription.only.doctor.admin");
         }
-        boolean isPrescriber = existing.getStaff() != null && existing.getStaff().getUser() != null
-            && callerId.equals(existing.getStaff().getUser().getId());
+        boolean isPrescriber = isOriginalPrescriber(existing, callerId);
         boolean allowed = isPrescriber
             || roleValidator.isDoctor(callerId, hospitalId)
             || roleValidator.isPhysician(callerId, hospitalId)

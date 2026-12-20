@@ -50,6 +50,7 @@ export class PatientPickerComponent implements OnInit, OnDestroy {
   private readonly patientService = inject(PatientService);
 
   /** id for the input element so an external <label for> keeps working. */
+  @Input({ transform: booleanAttribute }) bloodGroupOnly = false;
   @Input() inputId = 'patient-picker-input';
   @Input({ transform: booleanAttribute }) showMrnHint = false;
   /**
@@ -109,6 +110,12 @@ export class PatientPickerComponent implements OnInit, OnDestroy {
           }
           this.searchLoading.set(true);
           this.noMatch.set(false);
+          if (this.bloodGroupOnly) {
+            return this.patientService.bloodGroupCandidates(term).pipe(
+              catchError(() => of([] as PatientResponse[])),
+              map((scoped) => ({ scoped, exact: [] as PatientResponse[], q, revision, iuMode })),
+            );
+          }
           if (iuMode) {
             const canonical = normalizedNationalUniqueId(term);
             const exact =

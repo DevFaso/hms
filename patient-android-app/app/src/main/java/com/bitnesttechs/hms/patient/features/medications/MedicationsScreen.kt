@@ -154,7 +154,7 @@ fun MedicationsScreen(onBack: () -> Unit = {}, viewModel: MedicationsViewModel =
                                         Text(med.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                                         Surface(shape = RoundedCornerShape(50),
                                             color = med.statusEnum.tone.badgeFill().copy(alpha = 0.15f)) {
-                                            Text(stringResource(med.statusEnum.labelRes),
+                                            Text(stringResource(if (med.stoppedAfterAllergyReview) R.string.medication_allergy_stopped else med.statusEnum.labelRes),
                                                 Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = med.statusEnum.tone.onBadge(),
@@ -238,7 +238,7 @@ fun MedicationsScreen(onBack: () -> Unit = {}, viewModel: MedicationsViewModel =
                                         modifier = Modifier.weight(1f))
                                     Surface(shape = RoundedCornerShape(50),
                                         color = rx.statusEnum.tone.badgeFill().copy(alpha = 0.15f)) {
-                                        Text(stringResource(rx.statusEnum.labelRes),
+                                        Text(stringResource(if (rx.stoppedAfterAllergyReview) R.string.medication_allergy_stopped else rx.statusEnum.labelRes),
                                             Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = rx.statusEnum.tone.onBadge(),
@@ -481,7 +481,7 @@ private fun MedicationDetailDialog(med: MedicationDto, onDismiss: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 // Status
-                MedDetailRow(stringResource(R.string.status), stringResource(med.statusEnum.labelRes))
+                MedDetailRow(stringResource(R.string.status), stringResource(if (med.stoppedAfterAllergyReview) R.string.medication_allergy_stopped else med.statusEnum.labelRes))
                 HorizontalDivider()
 
                 Text(stringResource(R.string.dosage_and_administration),
@@ -531,7 +531,7 @@ private fun PrescriptionDetailDialog(rx: PrescriptionDto, download: suspend (Str
                 if (rx.status == "PRINTED_FOR_PATIENT" && rx.id.isNotBlank()) {
                     PrintedPrescriptionButton(rx.id, download)
                 }
-                MedDetailRow(stringResource(R.string.status), stringResource(rx.statusEnum.labelRes))
+                MedDetailRow(stringResource(R.string.status), stringResource(if (rx.stoppedAfterAllergyReview) R.string.medication_allergy_stopped else rx.statusEnum.labelRes))
                 HorizontalDivider()
 
                 Text(stringResource(R.string.dosage_and_administration),

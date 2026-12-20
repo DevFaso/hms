@@ -85,12 +85,17 @@ export interface ProcedureOrderResponse extends ProcedureOrderBase {
   cancelledAt?: string | null;
   cancellationReason?: string | null;
   completedAt?: string | null;
+  operativeNote?: string;
+  checklistConfirmed?: boolean;
   createdAt?: string;
   updatedAt?: string;
 }
 
 /** Only these groups are applied by the backend update — the rest is ignored. */
 export interface ProcedureOrderUpdate {
+  procedureConfirmed?: boolean;
+  checklistConfirmed?: boolean;
+  operativeNote?: string;
   status?: ProcedureOrderStatus;
   scheduledDatetime?: string;
   consentObtained?: boolean;

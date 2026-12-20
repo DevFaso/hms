@@ -210,4 +210,92 @@ class EntitySchemaValidationIT {
             throw new IllegalStateException(ex);
         }
     }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void historicalStopsLeaveNeitherPreparedFillsNorActiveTakeHomeLines() throws java.io.IOException {
+        // Exercise the shipped SQL against the actual migrated column types without clinical fixtures.
+        String sql = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/resources/db/migration/V702__withdraw_allergy_stops.sql"));
+        for (String table : java.util.List.of("clinical.prescriptions", "clinical.discharge_summaries",
+                "clinical.discharge_medication_reconciliations", "clinical.dispenses", "clinical.pharmacy_refunds",
+                "clinical.stock_transactions", "clinical.inventory_items", "clinical.stock_lots",
+                "billing.pharmacy_payments", "clinical.dispense_billing_deferrals", "clinical.pharmacies",
+                "support.audit_event_logs")) {
+            jdbc.execute("CREATE TEMP TABLE " + table.substring(table.indexOf('.') + 1)
+                    + " AS SELECT * FROM " + table + " WITH NO DATA");
+        }
+        jdbc.execute("""
+                INSERT INTO pg_temp.prescriptions (id,status,allergy_review_decision,allergy_reviewed_by)
+                  VALUES (gen_random_uuid(),'ACTIVE','STOP',gen_random_uuid());
+                INSERT INTO pg_temp.discharge_summaries (id,is_finalized)
+                  VALUES (gen_random_uuid(),false),(gen_random_uuid(),true);
+                INSERT INTO pg_temp.discharge_medication_reconciliations
+                    (discharge_summary_id,prescription_id,reconciliation_action)
+                  SELECT s.id,p.id,a FROM pg_temp.discharge_summaries s CROSS JOIN pg_temp.prescriptions p
+                    CROSS JOIN (VALUES ('CONTINUED'),('DISCONTINUED')) actions(a);
+                INSERT INTO pg_temp.inventory_items (id,quantity_on_hand) VALUES (gen_random_uuid(),4);
+                INSERT INTO pg_temp.stock_lots (id,inventory_item_id,remaining_quantity)
+                  SELECT gen_random_uuid(),id,4 FROM pg_temp.inventory_items;
+                INSERT INTO pg_temp.pharmacies (id,hospital_id) VALUES (gen_random_uuid(),gen_random_uuid());
+                INSERT INTO pg_temp.dispenses (id,prescription_id,status,stock_lot_id,quantity_dispensed,
+                    pharmacy_id,dispensed_by,prepared_by)
+                  SELECT gen_random_uuid(),p.id,'PENDING',l.id,2,f.id,gen_random_uuid(),gen_random_uuid()
+                    FROM pg_temp.prescriptions p CROSS JOIN pg_temp.stock_lots l CROSS JOIN pg_temp.pharmacies f;
+                INSERT INTO pg_temp.pharmacy_payments (id,dispense_id,status,hospital_id,received_by)
+                  SELECT gen_random_uuid(),d.id,'POSTED',f.hospital_id,gen_random_uuid()
+                    FROM pg_temp.dispenses d JOIN pg_temp.pharmacies f ON f.id=d.pharmacy_id;
+                INSERT INTO pg_temp.dispense_billing_deferrals (prescription_id,hospital_id,status,kind)
+                  SELECT d.prescription_id,f.hospital_id,'APPROVED','THIRD_PARTY_COVER'
+                    FROM pg_temp.dispenses d JOIN pg_temp.pharmacies f ON f.id=d.pharmacy_id;
+                """);
+        // Retain real user constraints. This test transaction rolls back the technical actor.
+        String migration = sql.replace("clinical.", "pg_temp.").replace("billing.", "pg_temp.")
+                .replace("support.audit_event_logs", "pg_temp.audit_event_logs");
+        jdbc.execute(migration);
+        jdbc.execute(migration);
+        assertMigrationAudit();
+        assertThat(countRows("SELECT count(*) FROM pg_temp.dispenses WHERE status = 'CANCELLED'")).isOne();
+        assertThat(countRows("SELECT count(*) FROM pg_temp.dispenses WHERE status = 'PENDING'")).isZero();
+        assertThat(countRows("""
+                SELECT count(*) FROM pg_temp.discharge_medication_reconciliations r
+                JOIN pg_temp.discharge_summaries s ON s.id=r.discharge_summary_id
+                WHERE NOT s.is_finalized AND r.reconciliation_action <> 'DISCONTINUED'
+                """)).isZero();
+        assertThat(countRows("SELECT count(*) FROM pg_temp.discharge_medication_reconciliations")).isEqualTo(3);
+        assertThat(countRows("SELECT count(*) FROM pg_temp.pharmacy_payments WHERE status = 'VOIDED'")).isOne();
+        assertThat(countRows("SELECT count(*) FROM pg_temp.stock_transactions WHERE transaction_type = 'RETURN'")).isOne();
+        assertThat(countRows("SELECT quantity_on_hand FROM pg_temp.inventory_items")).isEqualTo(6);
+        assertThat(countRows("SELECT remaining_quantity FROM pg_temp.stock_lots")).isEqualTo(6);
+    }
+
+    private Integer countRows(String query) {
+        return jdbc.queryForObject(query, Integer.class);
+    }
+
+    private void assertMigrationAudit() {
+        assertThat(countRows("SELECT count(*) FROM pg_temp.audit_event_logs")).isEqualTo(2);
+        assertThat(countRows("""
+                SELECT count(*) FROM pg_temp.audit_event_logs a
+                JOIN pg_temp.dispenses d ON true
+                JOIN pg_temp.prescriptions rx ON rx.id=d.prescription_id
+                JOIN pg_temp.pharmacy_payments p ON p.dispense_id=d.id
+                JOIN pg_temp.stock_transactions t ON t.reference_id=d.id
+                JOIN pg_temp.dispense_billing_deferrals c ON c.prescription_id=rx.id
+                JOIN security.users u ON u.id=t.performed_by
+                WHERE a.actor_type='SYSTEM' AND a.actor_label='Migration V702' AND a.user_id IS NULL
+                  AND a.hospital_id=p.hospital_id AND a.status='SUCCESS'
+                  AND NOT u.is_active AND u.is_deleted AND u.id=p.voided_by AND u.id=c.cancelled_by
+                  AND u.id NOT IN (d.dispensed_by,d.prepared_by,rx.allergy_reviewed_by,p.received_by)
+                  AND a.details::jsonb->>'migrationActorId'=u.id::text
+                  AND a.details::jsonb#>>'{originalActors,reviewedBy}'=rx.allergy_reviewed_by::text
+                  AND a.details::jsonb#>>'{originalActors,dispensedBy}'=d.dispensed_by::text
+                  AND a.details::jsonb#>>'{originalActors,preparedBy}'=d.prepared_by::text
+                  AND ((a.event_type='PAYMENT_REVERSED' AND a.target_entity_type='PHARMACY_PAYMENT'
+                    AND a.target_resource_id=p.id::text AND a.details::jsonb->>'originalReceivedBy'=p.received_by::text)
+                    OR (a.event_type='DISPENSE_READY_CANCELLED' AND a.target_entity_type='DISPENSE'
+                    AND a.target_resource_id=d.id::text))
+                """)).isEqualTo(2);
+        assertThat(countRows("SELECT count(DISTINCT event_type) FROM pg_temp.audit_event_logs")).isEqualTo(2);
+    }
 }

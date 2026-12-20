@@ -1,5 +1,6 @@
 package com.example.hms.service;
 
+import com.example.hms.service.billing.CheckInVisitType;
 import com.example.hms.service.i18n.NotificationText;
 import com.example.hms.utility.ElapsedTime;
 import com.example.hms.utility.PatientMatchKeys;
@@ -7,7 +8,7 @@ import com.example.hms.enums.AppointmentStatus;
 import com.example.hms.enums.AuditEventType;
 import com.example.hms.enums.AuditStatus;
 import com.example.hms.enums.EncounterStatus;
-import com.example.hms.enums.EncounterType;
+
 import com.example.hms.enums.InvoiceStatus;
 import com.example.hms.enums.SlotStatus;
 import com.example.hms.exception.BusinessException;
@@ -28,6 +29,7 @@ import com.example.hms.model.PatientInsurance;
 import com.example.hms.service.billing.CoverageOrder;
 import com.example.hms.service.billing.InvoiceCoverageService;
 import com.example.hms.service.billing.TariffResolver;
+import com.example.hms.service.billing.CheckInTariff;
 import com.example.hms.model.Staff;
 import com.example.hms.model.scheduling.AppointmentSlot;
 import com.example.hms.payload.dto.DuplicateCandidateDTO;
@@ -401,6 +403,12 @@ public class ReceptionServiceImpl implements ReceptionService {
 
     @Override
     public FrontDeskPatientSnapshotDTO getPatientSnapshot(UUID patientId, UUID hospitalId, UUID appointmentId) {
+        return getPatientSnapshot(patientId, hospitalId, appointmentId, CheckInVisitType.CONSULTATION);
+    }
+
+    @Override
+    public FrontDeskPatientSnapshotDTO getPatientSnapshot(UUID patientId, UUID hospitalId, UUID appointmentId,
+                                                         CheckInVisitType visitType) {
         // QA D4284: the desk snapshot is one hospital's (its record number,
         // insurance, balance). In global view there is none: the same « select
         // a hospital » refusal as every other one-hospital action, not a 500.
@@ -447,7 +455,7 @@ public class ReceptionServiceImpl implements ReceptionService {
             primary = snapshotCoverage(insurances);
         }
         CheckInCoverage checkIn = checkInCoverage(patientId, hospitalId, today,
-                checkedInAppointment(appointmentId, patientId, hospitalId));
+                checkedInAppointment(appointmentId, patientId, hospitalId), visitType);
 
         // QA R97-01: the self-pay declaration, read by the rule the worklist uses.
         PatientHospitalRegistration selfPayRow = hospitalId == null ? null
@@ -1577,28 +1585,16 @@ public class ReceptionServiceImpl implements ReceptionService {
 
         // 3. Create Encounter with status ARRIVED
         Patient patient = appointment.getPatient();
-        Staff staff = appointment.getStaff();
         Hospital hospital = appointment.getHospital();
 
-        Encounter encounter = new Encounter();
+        Encounter encounter = CheckInTariff.checkInVisit(appointment, request.getChiefComplaint(), now);
         encounter.setPatient(patient);
-        encounter.setStaff(staff);
         encounter.setHospital(hospital);
-        encounter.setAppointment(appointment);
-        encounter.setDepartment(appointment.getDepartment());
         encounter.setAssignment(appointment.getAssignment());
-        encounter.setEncounterType(EncounterType.CONSULTATION);
-        encounter.setEncounterDate(now);
         encounter.setStatus(EncounterStatus.ARRIVED);
-        encounter.setArrivalTimestamp(now);
         encounter.setCode(encounter.generateEncounterCode());
         encounter.setCreatedBy(actorUsername);
 
-        if (request.getChiefComplaint() != null && !request.getChiefComplaint().isBlank()) {
-            encounter.setChiefComplaint(request.getChiefComplaint());
-            // RCPT-CLIN: the desk's own words, which triage's later complaint never replaces for it.
-            encounter.setDeskChiefComplaint(request.getChiefComplaint());
-        }
         if (request.getNotes() != null && !request.getNotes().isBlank()) {
             encounter.setNotes(request.getNotes());
         }
@@ -1755,21 +1751,12 @@ public class ReceptionServiceImpl implements ReceptionService {
      * visit check-in opens (a consultation of the appointment's department, arriving now on the hospital's clock),
      * the most specific key the price list holds.
      */
-    private CheckInCoverage checkInCoverage(UUID patientId, UUID hospitalId, LocalDate day, Appointment appointment) {
+    private CheckInCoverage checkInCoverage(UUID patientId, UUID hospitalId, LocalDate day, Appointment appointment,
+                                             CheckInVisitType visitType) {
         if (tariffResolver == null || invoiceCoverage == null) {
             return new CheckInCoverage(null, null, null);
         }
-        com.example.hms.model.Department department = appointment == null ? null : appointment.getDepartment();
-        java.util.Optional<TariffResolver.Tariff> tariff = java.util.Optional.empty();
-        for (com.example.hms.enums.PriceListSystemKey key : com.example.hms.service.billing.ConsultationTariffContext
-                .keysFor(EncounterType.CONSULTATION, department == null ? null : department.getName(),
-                        department == null ? null : department.getCode(),
-                        tariffResolver.businessTimeOf(LocalDateTime.now()))) {
-            tariff = tariffResolver.peek(hospitalId, com.example.hms.enums.PriceListLinkType.SYSTEM, key.name(), day);
-            if (tariff.isPresent()) {
-                break;
-            }
-        }
+        var tariff = CheckInTariff.preview(tariffResolver, hospitalId, appointment, visitType, LocalDateTime.now());
         BigDecimal fee = tariff.map(TariffResolver.Tariff::unitPrice).orElse(null);
         java.util.Optional<InvoiceCoverageService.CoverageQuote> quote = invoiceCoverage.quote(patientId, hospitalId,
                 day, fee != null ? fee : BigDecimal.ZERO, com.example.hms.enums.PriceListCategory.CONSULTATION,

@@ -27,6 +27,8 @@ public class PatientMedicationResponseDTO {
     private String frequency;
     private String route;
     private String status;
+
+    private boolean stoppedAfterAllergyReview;
     private LocalDate startDate;
     private LocalDate endDate;
     private String prescribedBy;
