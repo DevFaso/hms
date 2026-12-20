@@ -12,7 +12,9 @@ import { ToastService } from '../core/toast.service';
 import { OfflineDispenseQueueService } from './offline-dispense-queue.service';
 import { By } from '@angular/platform-browser';
 import { WitnessConfirmComponent } from './witness-confirm/witness-confirm.component';
-import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
+import { BehaviorSubject, of, Subject, takeUntil, throwError } from 'rxjs';
+import { BlockedPdfService } from '../shared/blocked-pdf/blocked-pdf.service';
+import { DocumentContextService } from '../core/document-context.service';
 import { RoleContextService } from '../core/role-context.service';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { HttpTestingController } from '@angular/common/http/testing';
@@ -2727,6 +2729,81 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
       jasmine.anything(),
       jasmine.anything(),
     );
+  });
+
+  describe('Review of #1729: a lot label belongs to the lot it was printed from', () => {
+    // Fictional lots. The real DocumentContextService and BlockedPdfService.
+    beforeEach(async () => {
+      await render();
+      component.form.stockLotId = 'lot-a';
+      component.onLotChange();
+    });
+
+    it("another lot clears lot A's blocked label offer", () => {
+      const blocked = TestBed.inject(BlockedPdfService);
+      spyOn(window, 'open').and.returnValue(null);
+      blocked.open(new Blob(['%PDF-1.4']), 'etiquette-lot-lota.pdf');
+      expect(blocked.blocked()).not.toBeNull();
+
+      component.form.stockLotId = 'lot-b';
+      component.onLotChange();
+
+      expect(blocked.blocked()).toBeNull();
+    });
+
+    it("another lot cancels lot A's label still on its way", () => {
+      const printSvc = TestBed.inject(PrintLabelService);
+      const openForPrint = spyOn(printSvc, 'openForPrint');
+      const label = new Subject<Blob>();
+      // What session-document.interceptor does to every blob read.
+      pharmacySvc.getStockLotLabel.and.returnValue(
+        label.pipe(takeUntil(TestBed.inject(DocumentContextService).contextChanged$)) as never,
+      );
+      component.printLotLabel();
+
+      component.form.stockLotId = 'lot-b';
+      component.onLotChange();
+      label.next(new Blob(['%PDF-1.4']));
+
+      expect(openForPrint).not.toHaveBeenCalled();
+    });
+
+    it("another pharmacy clears the previous pharmacy's blocked label offer", () => {
+      const blocked = TestBed.inject(BlockedPdfService);
+      spyOn(window, 'open').and.returnValue(null);
+      blocked.open(new Blob(['%PDF-1.4']), 'etiquette-lot-lota.pdf');
+      expect(blocked.blocked()).not.toBeNull();
+
+      component.onPharmacyChange();
+
+      expect(blocked.blocked()).toBeNull();
+    });
+
+    it("another pharmacy cancels the previous pharmacy's label still on its way", () => {
+      const printSvc = TestBed.inject(PrintLabelService);
+      const openForPrint = spyOn(printSvc, 'openForPrint');
+      const label = new Subject<Blob>();
+      // What session-document.interceptor does to every blob read.
+      pharmacySvc.getStockLotLabel.and.returnValue(
+        label.pipe(takeUntil(TestBed.inject(DocumentContextService).contextChanged$)) as never,
+      );
+      component.printLotLabel();
+
+      component.onPharmacyChange();
+      label.next(new Blob(['%PDF-1.4']));
+
+      expect(openForPrint).not.toHaveBeenCalled();
+    });
+
+    it('choosing the same lot again keeps its offer', () => {
+      const blocked = TestBed.inject(BlockedPdfService);
+      spyOn(window, 'open').and.returnValue(null);
+      blocked.open(new Blob(['%PDF-1.4']), 'etiquette-lot-lota.pdf');
+
+      component.onLotChange();
+
+      expect(blocked.blocked()).not.toBeNull();
+    });
   });
 
   describe('QA D964: first expired, first out', () => {

@@ -749,10 +749,10 @@ public interface PatientRepository extends JpaRepository<Patient, UUID>, Patient
         + " OR p.phoneSecondarySub8Bidx IN :entries ORDER BY p.createdAt DESC, p.id")
     List<Patient> indexedFindAllByPhoneSubscriber(@Param("entries") Collection<String> entries, Pageable pageable);
 
-    /** The subscriber entries of {@code "%" + digits}. */
+    /** The subscriber entries of {@code "%" + key}: the caller's key, hashed as it is (QA R109-01). */
     private static Set<String> subscriberEntries(String subscriberPattern) {
-        String digits = subscriberPattern == null ? null : subscriberPattern.replace("%", "");
-        return entriesOf(Label.PATIENT_PHONE_SUB8, nonNull(digits));
+        String key = subscriberPattern == null ? null : subscriberPattern.replace("%", "");
+        return new LinkedHashSet<>(BlindIndex.candidatesOfKey(Label.PATIENT_PHONE_SUB8, key));
     }
 
     /**

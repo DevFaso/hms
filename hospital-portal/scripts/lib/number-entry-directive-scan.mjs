@@ -25,7 +25,7 @@
  */
 import ts from 'typescript';
 
-import { tags } from './html-tags.mjs';
+import { innerHtml, tags } from './html-tags.mjs';
 
 export const DIRECTIVE = 'NumberEntryDirective';
 
@@ -178,4 +178,53 @@ export function echoingNumberInputs(html) {
         ? [{ line: t.line, id: unquote(t.attrs.get('id') ?? t.attrs.get('[id]') ?? ''), event }]
         : [];
     });
+}
+
+/**
+ * Review of #1728 (Rex Medium): a `(numberInput)` field keeps its model at the
+ * last reading while its text is not a number ("7" then "7e" keeps 7), so a
+ * value derived from that model and shown with the field (the glucose
+ * equivalents its `aria-describedby` names) would read the stale number. The
+ * derived part must sit under the field's own `#ref="numberEntry"` check:
+ * `@if (!ref.unreadable()) { … }`. An `ngModel` field needs none: its model
+ * goes null on unreadable text, and what is derived from it goes with it.
+ *
+ * Returns `{ line, id, describedBy, reason }` for each `(numberInput)` field
+ * whose described element shows something computed (`{{ }}` or `@if`)
+ * outside that check.
+ */
+export function staleDerivedHints(html) {
+  const all = tags(html);
+  const byId = new Map();
+  all.forEach((t, i) => {
+    if (t.type !== 'open') return;
+    const id = unquote(t.attrs.get('id') ?? '');
+    if (id) byId.set(id, i);
+  });
+  const out = [];
+  for (const t of all) {
+    if (t.type !== 'open' || t.name !== 'input' || !t.attrs.has('(numberInput)')) continue;
+    const id = unquote(t.attrs.get('id') ?? t.attrs.get('[id]') ?? '');
+    const ref = [...t.attrs.entries()]
+      .find(([k, v]) => k.startsWith('#') && unquote(v) === 'numberEntry')?.[0]
+      ?.slice(1);
+    for (const describedBy of unquote(t.attrs.get('aria-describedby') ?? '').split(/\s+/)) {
+      const at = byId.get(describedBy);
+      if (at === undefined) continue;
+      const inner = innerHtml(html, all, at) ?? '';
+      if (!/\{\{|@if\s*\(/.test(inner)) continue;
+      const guarded = ref && new RegExp(`@if\\s*\\(\\s*!\\s*${ref}\\.unreadable\\(\\)`).test(inner);
+      if (!guarded) {
+        out.push({
+          line: t.line,
+          id,
+          describedBy,
+          reason: ref
+            ? `#${describedBy} shows a derived value outside @if (!${ref}.unreadable())`
+            : `#${describedBy} shows a derived value; the field has no #ref="numberEntry" to hide it by`,
+        });
+      }
+    }
+  }
+  return out;
 }

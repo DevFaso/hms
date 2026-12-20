@@ -39,6 +39,23 @@ public final class ActivePractitionerGuard {
     }
 
     /**
+     * Review of #1734: active for new work AT this hospital. A staff record moved to another hospital keeps its id
+     * and stays active there; the slots and templates it left behind at the old one take no booking.
+     */
+    public static boolean servesAt(Staff staff, com.example.hms.model.Hospital hospital) {
+        return isActive(staff) && hospital != null && hospital.getId() != null && staff.getHospital() != null
+            && hospital.getId().equals(staff.getHospital().getId());
+    }
+
+    /** {@link #require}, and the practitioner must belong to {@code hospital} (review of #1734). */
+    public static Staff requireAt(Staff staff, com.example.hms.model.Hospital hospital, String field) {
+        if (staff != null && !servesAt(staff, hospital)) {
+            throw new FieldBusinessException(field, INACTIVE_KEY, displayName(staff));
+        }
+        return staff;
+    }
+
+    /**
      * Refuses new work for a practitioner who is not active.
      *
      * @param field the request field that named them, so the form shows the message beside it

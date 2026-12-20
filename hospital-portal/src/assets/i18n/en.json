@@ -70,6 +70,10 @@
     "KEEP_INPUT": "Your input stays on this page. Before reloading, copy any unsaved text; reloading clears it. Reloading does not resubmit a form.",
     "RELOAD": "Reload page and retry loading"
   },
+  "BLOCKED_PDF": {
+    "MESSAGE": "The browser blocked the tab the PDF was to open in. Nothing has been saved to this computer.",
+    "DOWNLOAD": "Download PDF"
+  },
   "ORGANIZATION_DETAIL": {
     "INFORMATION": "Organisation details",
     "EMAIL": "Contact email",
@@ -3631,7 +3635,7 @@
     "REMOVE_FILTER": "Remove filter",
     "SHOW_DETAILS": "Show or hide details",
     "FIELD_REQUIRED": "This field is required.",
-    "NUMBER_INVALID": "Enter a number: digits only, for example 37.",
+    "NUMBER_INVALID": "Enter a valid number, for example 37.",
     "QUESTION_MARK": "?",
     "EXCLAMATION_MARK": "!",
     "SUBMIT_BLOCKED_REQUIRED": "Complete the required fields (marked *) first.",
@@ -11065,7 +11069,6 @@
   "STAFF": {
     "STATUS_PENDING_ACTIVATION": "Pending activation",
     "ACTIVATION_CODE": "Activation code",
-    "DEACTIVATED_WITH_EFFECTS": "Staff member deactivated. Appointments to reassign: {{appointments}} · templates stopped: {{templates}} · slots closed: {{slots}}.",
     "IMPACT": {
       "LOADING": "Checking this person’s upcoming work…",
       "FAILED": "Their upcoming work could not be checked. Deactivating still closes their free slots, stops their templates and sends their appointments to reception to reassign.",
@@ -14075,6 +14078,36 @@
     "ASSESSMENT_EMPTY": "Record at least one finding (an APGAR score, a vital sign or the examination) before saving."
   },
   "ASSIGN_ADMIN": {
+    "DELIVERY": {
+      "FILTER": "Activation messages not delivered",
+      "CHANNEL": {
+        "SMS": "SMS",
+        "EMAIL": "Email"
+      },
+      "OUTCOME": {
+        "SENT": "sent",
+        "QUEUED": "queued for sending",
+        "FAILED": "not delivered",
+        "SKIPPED": "not sent",
+        "UNKNOWN": "delivery not confirmed"
+      },
+      "REASON": {
+        "RECIPIENT_NOT_ALLOWED": "number not allowed on this server",
+        "NO_CONTACT": "no contact on file",
+        "MOCK_CHANNEL": "SMS sending is switched off on this server",
+        "TRANSPORT_NOT_CONFIGURED": "sending is not set up on this server",
+        "PROVIDER_UNREACHABLE": "provider unreachable",
+        "PROVIDER_REJECTED": "refused by the provider",
+        "PROVIDER_AUTH_FAILED": "the provider refused the platform’s credentials",
+        "NUMBER_NOT_SUPPORTED": "number not supported",
+        "PROVIDER_NO_ANSWER": "no answer from the provider",
+        "CODE_MISSING": "no activation code to send",
+        "SEND_FAILED": "sending failed"
+      },
+      "ATTEMPTS": "{{count}} attempts",
+      "ATTEMPTS_ONE": "{{count}} attempt",
+      "CODE_SHOWN": "code handed over in person"
+    },
     "DEACTIVATE_CONFIRM": "Deactivate this assignment? The user loses this role at this hospital.",
     "TITLE": "Assignment Administration",
     "SUBTITLE": "User-role-hospital assignments, confirmation codes and bulk import",

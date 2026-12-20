@@ -767,4 +767,102 @@ class SlotInventoryServiceImplTest {
             .isInstanceOf(BusinessException.class)
             .hasFieldOrPropertyWithValue("messageKey", "practitioner.inactive");
     }
+    /* ── Review of #1734: a practitioner moved to another hospital keeps their id and stays active there; what
+       they left behind at this one takes no new slot, no hold, no booking, and a released booking does not
+       reopen it ── */
+
+    private void moveThePractitionerElsewhere() {
+        Hospital elsewhere = Hospital.builder().name("Clinique B FICTIF").code("CBF").build();
+        elsewhere.setId(UUID.randomUUID());
+        staff.setHospital(elsewhere);
+    }
+
+    @Test
+    void review1734_generationSkipsATemplateLeftAtTheOldHospital() {
+        moveThePractitionerElsewhere();
+
+        assertThat(service.generate(MONDAY, MONDAY).getSlotsCreated()).isZero();
+        verify(slotRepository, never()).save(any());
+    }
+
+    @Test
+    void review1734_aSlotLeftAtTheOldHospitalCannotBeHeld() {
+        AppointmentSlot slot = openSlot();
+        moveThePractitionerElsewhere();
+        UUID id = slot.getId();
+
+        assertThatThrownBy(() -> service.hold(id, 10))
+            .isInstanceOf(BusinessException.class)
+            .hasFieldOrPropertyWithValue("messageKey", "practitioner.inactive");
+        assertThat(slot.getStatus()).isEqualTo(SlotStatus.OPEN);
+    }
+
+    @Test
+    void review1734_aSlotLeftAtTheOldHospitalCannotBeBooked() {
+        AppointmentSlot slot = bookableSlot();
+        moveThePractitionerElsewhere();
+        UUID id = slot.getId();
+
+        assertThatThrownBy(() -> service.book(id, patientId, null))
+            .isInstanceOf(BusinessException.class)
+            .hasFieldOrPropertyWithValue("messageKey", "practitioner.inactive");
+        verify(appointmentRepository, never()).save(any());
+    }
+
+    @Test
+    void review1734_theSearchDoesNotOfferASlotLeftAtTheOldHospital() {
+        AppointmentSlot left = openSlot();
+        moveThePractitionerElsewhere();
+        when(slotRepository.searchOpen(any(), any(), any(), any(), any(), any(), any(), any(), any()))
+            .thenReturn(List.of(left));
+
+        assertThat(service.searchOpen(null, null, null, null, null, 50)).isEmpty();
+    }
+
+    @Test
+    void review1734_aReleasedBookingOfAMovedPractitionerKeepsTheSlotBlocked() {
+        AppointmentSlot slot = openSlot();
+        Appointment appointment = new Appointment();
+        UUID appointmentId = UUID.randomUUID();
+        appointment.setId(appointmentId);
+        slot.setStatus(SlotStatus.BOOKED);
+        slot.setAppointment(appointment);
+        when(slotRepository.findByAppointment_Id(appointmentId)).thenReturn(Optional.of(slot));
+        moveThePractitionerElsewhere();
+
+        assertThat(service.releaseForAppointment(appointmentId)).isEqualTo(1);
+
+        assertThat(slot.getStatus()).isEqualTo(SlotStatus.BLOCKED);
+        assertThat(slot.getBlockedReason()).isEqualTo(com.example.hms.service.StaffDeactivationEffects.BLOCKED_REASON);
+        assertThat(slot.getAppointment()).isNull();
+    }
+
+    @Test
+    void review1734_aReleasedBookingOfADeactivatedPractitionerKeepsTheSlotBlocked() {
+        AppointmentSlot slot = openSlot();
+        Appointment appointment = new Appointment();
+        UUID appointmentId = UUID.randomUUID();
+        appointment.setId(appointmentId);
+        slot.setStatus(SlotStatus.BOOKED);
+        slot.setAppointment(appointment);
+        when(slotRepository.findByAppointment_Id(appointmentId)).thenReturn(Optional.of(slot));
+        staff.setActive(false);
+
+        service.releaseForAppointment(appointmentId);
+
+        assertThat(slot.getStatus()).isEqualTo(SlotStatus.BLOCKED);
+    }
+
+    @Test
+    void review1734_theOpenSlotQueriesOfferOnlyAPractitionerServingTheSlotsHospital() throws Exception {
+        // The database side of the same rule: the search and the department list both carry the clause.
+        for (String name : List.of("searchOpen", "findDepartmentIdsWithOpenSlots")) {
+            java.lang.reflect.Method method = java.util.Arrays.stream(AppointmentSlotRepository.class.getMethods())
+                .filter(m -> m.getName().equals(name)).findFirst().orElseThrow();
+            String jpql = method.getAnnotation(org.springframework.data.jpa.repository.Query.class).value();
+            assertThat(jpql).as(name).contains(AppointmentSlotRepository.SERVED_HERE);
+        }
+        assertThat(AppointmentSlotRepository.SERVED_HERE)
+            .contains("s.staff.active = true").contains("s.staff.hospital.id = s.hospital.id");
+    }
 }

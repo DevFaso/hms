@@ -939,6 +939,7 @@ public class LabResultServiceImpl implements LabResultService {
         result.setReturnReason(trimmed);
         withdrawSignature(result);
         labResultRepository.save(result);
+        labResultRepository.flush(); // Materialize the @Version the author must send back.
         auditWorkflow(result, actor, hospital, AuditEventRequestDTO.builder()
             .eventType(AuditEventType.LAB_RETURN_REASON).eventDescription("Reason for laboratory result return"), java.util.Map.of("reason", trimmed));
         return labResultMapper.toResponseDTO(result);
@@ -1100,6 +1101,7 @@ public class LabResultServiceImpl implements LabResultService {
             criticalValueNotificationService.notifyIfCritical(updated, severityOf(updated));
         }
 
+        labResultRepository.flush(); // Include any critical notification updates in the returned version.
         return labResultMapper.toResponseDTO(updated);
     }
 

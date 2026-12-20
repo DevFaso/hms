@@ -161,7 +161,9 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
         for (SessionTemplate template : templates) {
             // QA r111 P3-01: a practitioner who has left gets no new slots, even from a template still on file,
             // nor one deactivated while this run was going (review of #1732).
-            if (!ActivePractitionerGuard.isActive(template.getStaff()) || !stillGenerates(template)) {
+            // Review of #1734: nor one left at a hospital the practitioner no longer belongs to.
+            if (!ActivePractitionerGuard.servesAt(template.getStaff(), template.getHospital())
+                || !stillGenerates(template)) {
                 continue;
             }
             boolean used = false;
@@ -286,8 +288,9 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
                 // Never offer a slot in the past, even on today's date.
                 now, now, Pageable.unpaged())
             .stream()
-            // QA r111 P3-01: never offer a slot of a practitioner who has left.
-            .filter(slot -> ActivePractitionerGuard.isActive(slot.getStaff()))
+            // QA r111 P3-01: never offer a slot of a practitioner who has left, nor (review of #1734) one left at a
+            // hospital they have moved from.
+            .filter(slot -> ActivePractitionerGuard.servesAt(slot.getStaff(), slot.getHospital()))
             .filter(slot -> !clinicianBookedOver(slot, booked))
             .sorted(Comparator.comparing(AppointmentSlot::getStartAt, Comparator.nullsLast(Comparator.naturalOrder()))
                 .thenComparing(AppointmentSlot::getId, Comparator.nullsLast(Comparator.naturalOrder())))
@@ -339,7 +342,7 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
         // QA D1013: a waitlist offer holds the slot first; never hold a time
         // the clinician is already booked over.
         requireClinicianFree(slot);
-        ActivePractitionerGuard.require(slot.getStaff(), FIELD_SLOT);
+        ActivePractitionerGuard.requireAt(slot.getStaff(), slot.getHospital(), FIELD_SLOT);
 
         int minutes = holdMinutes > 0 ? holdMinutes : 10;
         slot.setStatus(SlotStatus.HELD);
@@ -431,7 +434,7 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
         }
         com.example.hms.service.support.DeceasedPatientGuard.refuseNewCare(patient);
 
-        Staff staff = ActivePractitionerGuard.require(slot.getStaff(), FIELD_SLOT);
+        Staff staff = ActivePractitionerGuard.requireAt(slot.getStaff(), slot.getHospital(), FIELD_SLOT);
         if (staff.getUser() == null) {
             throw new BusinessException("slot.clinician.noUser");
         }
@@ -484,10 +487,15 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
                 clearHold(slot);
                 // A slot whose time has passed must not re-enter circulation:
                 // searchOpen would never return it, but OPEN would misstate it.
-                slot.setStatus(slot.getStartAt().isBefore(LocalDateTime.now(clock))
-                    ? SlotStatus.BLOCKED : SlotStatus.OPEN);
-                if (slot.getStatus() == SlotStatus.BLOCKED) {
+                boolean passed = slot.getStartAt().isBefore(LocalDateTime.now(clock));
+                // Review of #1734: nor one whose practitioner has left, or moved to another hospital: reception
+                // reassigning their visit must not put the old slot back on sale.
+                boolean practitionerGone = !ActivePractitionerGuard.servesAt(slot.getStaff(), slot.getHospital());
+                slot.setStatus(passed || practitionerGone ? SlotStatus.BLOCKED : SlotStatus.OPEN);
+                if (passed) {
                     slot.setBlockedReason("Appointment cancelled after the slot time passed");
+                } else if (practitionerGone) {
+                    slot.setBlockedReason(com.example.hms.service.StaffDeactivationEffects.BLOCKED_REASON);
                 }
                 slotRepository.save(slot);
                 log.info("Freed slot {} after appointment {} was cancelled or moved",

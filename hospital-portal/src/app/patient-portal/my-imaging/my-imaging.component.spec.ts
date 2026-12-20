@@ -5,6 +5,7 @@ import { of, throwError } from 'rxjs';
 import { MyImagingComponent } from './my-imaging.component';
 import { PatientImagingService, PatientImagingStudy } from '../../services/patient-imaging.service';
 import { PRINT_ROOT_CLASS } from '../../shared/print/print-only';
+import { BlockedPdfService } from '../../shared/blocked-pdf/blocked-pdf.service';
 
 /**
  * QA D2342 (r63, High): the patient's « Imagerie » page. Asserted through the
@@ -120,7 +121,7 @@ describe('MyImagingComponent (D2342)', () => {
     expect(host().querySelectorAll('[data-testid="my-imaging-images"] .thumb').length).toBe(2);
   });
 
-  it('a PDF the browser will not open in a tab is saved instead of doing nothing', fakeAsync(() => {
+  it('a PDF the browser will not open in a tab is offered for saving, never saved unasked', fakeAsync(() => {
     imaging.studies.and.returnValue(of([study()]));
     create();
     imaging.image.and.returnValue(of(new Blob(['%PDF'], { type: 'application/pdf' })));
@@ -132,6 +133,11 @@ describe('MyImagingComponent (D2342)', () => {
     });
     fixture.componentInstance.openImage(study().images[1]);
     expect(window.open).toHaveBeenCalledTimes(1);
+    // A shared computer keeps nothing the patient did not ask to keep.
+    expect(saved).toEqual([]);
+    const offer = TestBed.inject(BlockedPdfService);
+    expect(offer.blocked()?.filename).toBe('imagerie.pdf');
+    offer.download();
     expect(saved).toEqual(['imagerie.pdf']);
     flush();
   }));

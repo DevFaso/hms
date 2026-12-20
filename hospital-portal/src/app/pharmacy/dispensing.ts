@@ -24,6 +24,7 @@ import { Router } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom, Subscription, map } from 'rxjs';
 import { ToastService } from '../core/toast.service';
+import { DocumentContextService } from '../core/document-context.service';
 import {
   PharmacyService,
   PharmacyResponse,
@@ -224,6 +225,10 @@ import { unreadableNumberIn } from '../shared/forms/number-entry';
 })
 export class DispensingComponent implements OnInit, OnDestroy {
   private readonly svc = inject(PharmacyService);
+  /** Review of #1729: another order's form lets the previous form's lot label go. */
+  private readonly documentContext = inject(DocumentContextService);
+  /** The order whose documents this page last asked for: a close and reopen of it is no change. */
+  private documentSubjectId: string | null = null;
   /** QA D2675: the hand-over reads how the fill is settled before it leaves the counter. */
   private readonly money = inject(PharmacyMoneyService);
   private readonly roleContext = inject(RoleContextService);
@@ -969,7 +974,12 @@ export class DispensingComponent implements OnInit, OnDestroy {
   }
 
   onLotChange(): void {
-    this.selectedLotId.set(this.form.stockLotId ?? '');
+    const lotId = this.form.stockLotId ?? '';
+    // Review of #1729: the label is the lot's document. Another lot cancels the previous lot's
+    // label still on its way and clears its blocked-PDF offer, so lot A's barcode is never
+    // printed for lot B.
+    if (this.selectedLotId() !== lotId) this.documentContext.subjectChanged();
+    this.selectedLotId.set(lotId);
     // A new lot invalidates a scan taken against the previous one.
     this.form.productScanValue = '';
     // QA D3940: a substitute lot is a substitution, with its reason; leaving it for the prescribed
@@ -999,6 +1009,9 @@ export class DispensingComponent implements OnInit, OnDestroy {
   }
 
   onPharmacyChange(): void {
+    // Review of #1729: another pharmacy is another subject. Its lot labels, still on their way or
+    // blocked and offered, are let go before the form closes.
+    this.documentContext.subjectChanged();
     // Reset pagination and close any in-progress form — context is tied to pharmacy.
     this.queuePage = 0;
     this.closeForm();
@@ -1200,6 +1213,10 @@ export class DispensingComponent implements OnInit, OnDestroy {
   }
 
   private openForm(rx: WorkQueuePrescription): void {
+    // Review of #1729: the form of another order (another patient's) on the same page: the lot
+    // label asked from the previous form, still on its way, is cancelled.
+    if (this.documentSubjectId !== rx.id) this.documentContext.subjectChanged();
+    this.documentSubjectId = rx.id;
     this.selectedPrescription = rx;
     this.form = this.emptyForm();
     this.form.prescriptionId = rx.id;

@@ -4668,4 +4668,11 @@
         <sqlFile path="V714__busy_screen_pharmacy_lab_indexes.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+
+    <!-- V716 (R112-K3-02, go-live K3): the last activation-message outcome per invitation and channel, so an
+         administrator sees later that a code never went out. Additive; V715 is reserved for another branch. -->
+    <changeSet id="V716-activation-delivery-state" author="hms-team" runOnChange="false">
+        <sqlFile path="V716__activation_delivery_state.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
 </databaseChangeLog>

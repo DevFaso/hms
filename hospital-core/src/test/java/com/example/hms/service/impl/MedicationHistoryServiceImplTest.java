@@ -480,6 +480,40 @@ class MedicationHistoryServiceImplTest {
         assertThat(result.getTimeline().get(0).getEndDate()).isNotNull();
     }
 
+    /**
+     * Review of #1711: a dated course ends on the calendar. Before #1711 the history read « N months » with
+     * plusMonths; #1711 counted 30 days a month, so a one-month course started on 31 January moved from
+     * 28 February to 2 March without any edit of the prescription.
+     */
+    @org.junit.jupiter.params.ParameterizedTest(name = "{1} from {0} ends {2}")
+    @org.junit.jupiter.params.provider.CsvSource({
+        "2025-01-31, 1 month, 2025-02-28",
+        "2024-01-31, 1 month, 2024-02-29",
+        "2025-12-31, pendant 2 mois, 2026-02-28",
+        "2024-02-29, 1 year, 2025-02-28",
+        "2025-01-31, 10 days, 2025-02-10",
+        "2025-01-31, 2 weeks, 2025-02-14"
+    })
+    void getMedicationTimeline_endsOnTheCalendar(LocalDate start, String duration, LocalDate end) {
+        Prescription rx = new Prescription();
+        rx.setId(UUID.randomUUID());
+        rx.setMedicationName("Fictional Med");
+        rx.setCreatedAt(start.atTime(9, 0));
+        rx.setDuration(duration);
+
+        when(patientChartAccess.require(patientId, hospitalId)).thenReturn(patient);
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+        when(prescriptionRepository.findByPatient_IdAndHospital_IdIn(patientId, Set.of(hospitalId))).thenReturn(List.of(rx));
+        when(pharmacyFillRepository.findByPatient_IdAndHospital_IdInOrderByFillDateDesc(patientId, Set.of(hospitalId))).thenReturn(List.of());
+        lenient().when(drugInteractionRepository.findInteractionsAmongDrugs(any())).thenReturn(List.of());
+
+        MedicationTimelineResponseDTO result = service.getMedicationTimeline(patientId, hospitalId, null, null, Locale.ENGLISH);
+
+        assertThat(result.getTimeline()).hasSize(1);
+        assertThat(result.getTimeline().get(0).getStartDate()).isEqualTo(start);
+        assertThat(result.getTimeline().get(0).getEndDate()).isEqualTo(end);
+    }
+
     @Test void getMedicationTimeline_durationWeeks() {
         Prescription rx = new Prescription();
         rx.setId(UUID.randomUUID());

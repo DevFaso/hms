@@ -7,9 +7,12 @@ import {
   inject,
   input,
   signal,
+  untracked,
 } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
-import { Subscription } from 'rxjs';
+import { finalize, Subscription } from 'rxjs';
+
+import { DocumentContextService } from '../../core/document-context.service';
 import {
   ImagingPacsService,
   ImagingStudyInstance,
@@ -41,6 +44,8 @@ export type ImagingViewerUiState = 'IDLE' | 'LOADING' | 'ERROR' | ImagingViewerS
 })
 export class ImagingStudyViewerComponent {
   private readonly pacs = inject(ImagingPacsService);
+  /** Review of #1729: another report's study lets the previous one's frames go. */
+  private readonly documentContext = inject(DocumentContextService);
 
   /** The report whose study is shown. */
   readonly reportId = input.required<string>();
@@ -84,12 +89,24 @@ export class ImagingStudyViewerComponent {
   );
 
   private frameSub: Subscription | null = null;
+  /** Which frame read is current: a read replaced, closed or destroyed says nothing when it ends. */
+  private frameSeq = 0;
   private manifestSub: Subscription | null = null;
   private readySub: Subscription | null = null;
 
   constructor() {
+    let shownReportId: string | null = null;
     effect(() => {
       const reportId = this.reportId();
+      // Review of #1729: the same viewer, given another report (another patient's study): the
+      // previous study's frames go, and a frame still on its way is cancelled.
+      if (shownReportId !== null && shownReportId !== reportId) {
+        untracked(() => {
+          this.documentContext.subjectChanged();
+          this.close();
+        });
+      }
+      shownReportId = reportId;
       this.readySub?.unsubscribe();
       this.ready.set(false);
       this.readySub = this.pacs.viewerReady(reportId).subscribe({
@@ -100,6 +117,7 @@ export class ImagingStudyViewerComponent {
     inject(DestroyRef).onDestroy(() => {
       this.readySub?.unsubscribe();
       this.manifestSub?.unsubscribe();
+      this.frameSeq++;
       this.frameSub?.unsubscribe();
       this.revoke();
     });
@@ -125,6 +143,7 @@ export class ImagingStudyViewerComponent {
 
   close(): void {
     this.manifestSub?.unsubscribe();
+    this.frameSeq++;
     this.frameSub?.unsubscribe();
     this.revoke();
     this.manifest.set(null);
@@ -202,21 +221,39 @@ export class ImagingStudyViewerComponent {
   private loadFrame(): void {
     const instance = this.current();
     if (!instance) return;
+    const seq = ++this.frameSeq;
     this.frameSub?.unsubscribe();
+    // Review of #1729 (High): the previous frame's image goes before the next is asked for, so a
+    // frame number is never shown over another frame's image, while it loads or if it never comes.
+    this.revoke();
     this.imageLoading.set(true);
     this.imageFailed.set(false);
-    this.frameSub = this.pacs.frame(this.reportId(), instance, this.frame()).subscribe({
-      next: (blob) => {
-        this.revoke();
-        this.imageUrl.set(URL.createObjectURL(blob));
-        this.imageLoading.set(false);
-      },
-      error: () => {
-        this.revoke();
-        this.imageLoading.set(false);
-        this.imageFailed.set(true);
-      },
-    });
+    let settled = false;
+    this.frameSub = this.pacs
+      .frame(this.reportId(), instance, this.frame())
+      .pipe(
+        // Review of #1729: a read cancelled by a change of subject completes without a value: the
+        // frame is said to be unavailable, never left loading.
+        finalize(() => {
+          if (seq !== this.frameSeq) return;
+          this.imageLoading.set(false);
+          if (!settled) this.imageFailed.set(true);
+        }),
+      )
+      .subscribe({
+        next: (blob) => {
+          settled = true;
+          this.revoke();
+          this.imageUrl.set(URL.createObjectURL(blob));
+          this.imageLoading.set(false);
+        },
+        error: () => {
+          settled = true;
+          this.revoke();
+          this.imageLoading.set(false);
+          this.imageFailed.set(true);
+        },
+      });
   }
 
   private revoke(): void {

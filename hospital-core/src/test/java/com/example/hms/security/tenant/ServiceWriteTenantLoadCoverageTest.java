@@ -187,6 +187,9 @@ class ServiceWriteTenantLoadCoverageTest {
         entry("UrgentIncidentOrigins.of#findById", "QA D4901: a read, not a write: the report or response behind a register line of the caller's hospital, kept only when its own hospital is that hospital; the patient is shown to the médecin-chef only"),
         entry("ObstetricAlertEscalationWorker.alertOf#findByIdUnscoped", SYSTEM + " (V386: the patient the escalation row was raised for, to name her in a first notice the sweep delivers; it goes only to that row's hospital staff)"),
         entry("ProScreeningEscalationService.closeAnsweredIncidents#findById", SYSTEM + " (V386: the response an open incident names, re-read in the sweep to see whether it was acknowledged; nothing of it is returned)"),
+        entry("PatientChannelPreferenceService.accountAt#findByIdUnscoped", "review of #1729: 404 unless the patient"
+            + " holds an ACTIVE registration at the desk's hospital (findByPatientIdAndHospitalIdAndActiveTrue on the"
+            + " same condition; RegistrationActiveCheckGuardTest)"),
         entry("PatientChartAccess.requireOwnRecord#findByIdUnscoped", OWN_ROW + " (the patient's own chart)"),
         entry("UserServiceImpl.requireOwnAccountAge#findByIdUnscoped", "QA D4269: the patient rows linked to "
             + "the account being switched on, by its own user id; read for the date of birth only, nothing returned"),

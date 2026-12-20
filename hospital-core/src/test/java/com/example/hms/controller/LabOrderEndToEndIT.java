@@ -1079,16 +1079,17 @@ class LabOrderEndToEndIT extends BaseIT {
             .resultValue(NORMAL_VALUE).resultUnit("mmol/L").resultDate(LocalDateTime.now()).build();
         mockMvc.perform(put(path, id).contextPath(API).with(signedInAs(scientist)).with(csrf())
             .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsBytes(change))).andExpect(status().isForbidden());
-        mockMvc.perform(post(path + "/return", id).contextPath(API).with(signedInAs(director)).with(csrf())
+        MvcResult returned = mockMvc.perform(post(path + "/return", id).contextPath(API).with(signedInAs(director)).with(csrf())
             .contentType(MediaType.APPLICATION_JSON).content(returnBody))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.returnReason").value("Verify units"));
+            .andExpect(status().isOk()).andExpect(jsonPath("$.returnReason").value("Verify units")).andReturn();
+        long returnedVersion = responseVersion(returned, id, displayed);
         mockMvc.perform(get(path, id).contextPath(API).with(signedInAs(doctor))).andExpect(status().isNotFound());
         assertThat(labResultRepository.findPendingReleaseHandledBy(hospital.getId(),
             org.springframework.data.domain.PageRequest.of(0, 20))).extracting(LabResult::getId).doesNotContain(id);
         mockMvc.perform(put(path, id).contextPath(API).with(signedInAs(scientist)).with(csrf())
             .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsBytes(change)))
             .andExpect(status().isConflict());
-        change.setWorkflowVersion(labResultRepository.findById(id).orElseThrow().getWorkflowVersion());
+        change.setWorkflowVersion(returnedVersion);
         author.setActive(false);
         author = staffRepository.saveAndFlush(author);
         mockMvc.perform(put(path, id).contextPath(API).with(signedInAs(scientist)).with(csrf())
@@ -1097,22 +1098,33 @@ class LabOrderEndToEndIT extends BaseIT {
         assertThat(labResultRepository.findById(id).orElseThrow().getReturnReason()).isEqualTo("Verify units");
         author.setActive(true);
         staffRepository.saveAndFlush(author);
-        mockMvc.perform(put(path, id).contextPath(API).with(signedInAs(scientist)).with(csrf())
+        MvcResult resubmitted = mockMvc.perform(put(path, id).contextPath(API).with(signedInAs(scientist)).with(csrf())
             .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsBytes(change)))
-            .andExpect(status().isOk());
+            .andExpect(status().isOk()).andReturn();
+        long reviewedVersion = responseVersion(resubmitted, id, returnedVersion);
         mockMvc.perform(post(path + "/return", id).contextPath(API).with(signedInAs(director)).with(csrf())
             .contentType(MediaType.APPLICATION_JSON).content(returnBody)).andExpect(status().isConflict());
         assertThat(labResultRepository.findPendingReleaseHandledBy(hospital.getId(),
             org.springframework.data.domain.PageRequest.of(0, 20))).extracting(LabResult::getId).contains(id);
         mockMvc.perform(post(RESULT_RELEASE, id).contextPath(API).with(signedInAs(director)).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(previousReview)).andExpect(status().isConflict());
-        releaseAs(director, id);
+        mockMvc.perform(post(RESULT_RELEASE, id).contextPath(API).with(signedInAs(director)).with(csrf())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(objectMapper.writeValueAsBytes(java.util.Map.of("workflowVersion", reviewedVersion))))
+            .andExpect(status().isOk());
         var rows = applicationContext.getBean(com.example.hms.repository.AuditEventLogRepository.class)
             .findAll().stream().filter(row -> id.toString().equals(row.getResourceId())).toList();
         assertThat(rows).extracting(row -> row.getEventType().name()).contains(
             "LAB_RESULT_RETURNED", "LAB_RETURN_REASON", "LAB_RESULT_CORRECTED",
             "LAB_RESULT_RESUBMITTED", "LAB_RESULT_RELEASED");
         assertThat(rows).anyMatch(row -> row.getDetails() != null && row.getDetails().contains("Verify units"));
+    }
+
+    private long responseVersion(MvcResult response, UUID id, long previous) throws Exception {
+        long version = objectMapper.readTree(response.getResponse().getContentAsString()).path("workflowVersion").asLong();
+        assertThat(version).isGreaterThan(previous)
+            .isEqualTo(labResultRepository.findById(id).orElseThrow().getWorkflowVersion());
+        return version;
     }
 
     private UUID resultedOrderPostedBy(Actor actor) throws Exception {

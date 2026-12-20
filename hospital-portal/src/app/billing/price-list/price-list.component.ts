@@ -1,4 +1,5 @@
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
+import { finalize } from 'rxjs';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -497,7 +498,11 @@ export class PriceListComponent implements OnInit {
     this.exporting.set(true);
     this.api
       .exportCsv()
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        // Review of #1729: a read cancelled by a change of subject completes without a value.
+        finalize(() => this.exporting.set(false)),
+      )
       .subscribe({
         next: (response) => {
           this.exporting.set(false);

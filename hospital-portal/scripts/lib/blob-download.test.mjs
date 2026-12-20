@@ -10,7 +10,10 @@ import { componentSources } from './component-sources.mjs';
  * empty or failed download there), and Safari blocks a tab opened once a
  * document has arrived from the server (the label PDFs, a patient's imaging
  * PDF did nothing there). `saveBlob` keeps the URL to the next task and the
- * link in the document; `openBlob` saves the file when the tab is blocked.
+ * link in the document. A blocked tab saves nothing by itself: a patient's
+ * document reaches the disk of a shared workstation only when the reader
+ * presses "Télécharger le PDF" (shared/blocked-pdf/blocked-pdf.service.ts, the
+ * one caller of `openBlob`).
  */
 const SHARED = 'src/app/shared/download-file.ts';
 
@@ -26,7 +29,7 @@ test('every file the portal saves or opens from a blob goes through shared/downl
   assert.deepEqual(offenders, []);
 });
 
-test('the shared helpers keep the blob URL past the click and fall back when a tab is blocked', async () => {
+test('the shared helpers keep the blob URL past the click; a blocked tab saves nothing unasked', async () => {
   const { readFileSync } = await import('node:fs');
   const text = readFileSync(new URL(`../../${SHARED}`, import.meta.url), 'utf8');
   const save = text.slice(
@@ -37,5 +40,12 @@ test('the shared helpers keep the blob URL past the click and fall back when a t
   assert.match(save, /setTimeout\(\(\) => URL\.revokeObjectURL\(url\)/);
   assert.doesNotMatch(save, /a\.click\(\);\s*\n\s*URL\.revokeObjectURL/);
   const open = text.slice(text.indexOf('export function openBlob'));
-  assert.match(open, /if \(!tab\) \{[\s\S]*saveBlob\(blob, filename\)/);
+  assert.doesNotMatch(open.slice(0, open.indexOf('export function saveResponse')), /saveBlob\(/);
+});
+
+test('every PDF opened in a tab goes through BlockedPdfService, which offers the save when the tab is blocked', () => {
+  const callers = componentSources()
+    .filter(({ file, text }) => file !== SHARED && /\bopenBlob\(/.test(text))
+    .map(({ file }) => file);
+  assert.deepEqual(callers, ['src/app/shared/blocked-pdf/blocked-pdf.service.ts']);
 });

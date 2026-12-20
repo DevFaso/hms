@@ -15,6 +15,7 @@ import { ActivatedRoute } from '@angular/router';
 import { Observable } from 'rxjs';
 import {
   AssignmentAdminService,
+  ActivationDeliveryState,
   AssignmentActivationCode,
   AssignmentBatchResponse,
   AssignmentBulkImportResponse,
@@ -47,6 +48,7 @@ export const ASSIGNMENT_FULL_ADMIN_ROLES: readonly string[] = [
 type HospitalOption = Pick<HospitalResponse, 'id' | 'name'> & { lifecycleState?: string | null };
 import { deliveryWarningKeys, hasActivationSent } from '../shared/delivery-warnings';
 import { RoleLabelPipe } from '../shared/pipes/role-label.pipe';
+import { PluralKeyPipe } from '../shared/pipes/plural-key.pipe';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 import { refusalReason } from '../shared/refusal-reason';
@@ -57,6 +59,21 @@ import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
+/** R112-K3-02: the fixed reason codes the server keeps (ActivationDeliveryLedger.REASON_*). */
+const DELIVERY_REASONS: ReadonlySet<string> = new Set([
+  'RECIPIENT_NOT_ALLOWED',
+  'NO_CONTACT',
+  'MOCK_CHANNEL',
+  'TRANSPORT_NOT_CONFIGURED',
+  'PROVIDER_UNREACHABLE',
+  'PROVIDER_REJECTED',
+  'PROVIDER_AUTH_FAILED',
+  'NUMBER_NOT_SUPPORTED',
+  'PROVIDER_NO_ANSWER',
+  'CODE_MISSING',
+  'SEND_FAILED',
+]);
+
 type ModalKind = 'create' | 'multi' | 'edit' | 'detail' | 'regen' | 'import' | 'reactivate' | null;
 
 /**
@@ -79,6 +96,7 @@ type ModalKind = 'create' | 'multi' | 'edit' | 'detail' | 'regen' | 'import' | '
     FormsModule,
     TranslateModule,
     RoleLabelPipe,
+    PluralKeyPipe,
   ],
   templateUrl: './admin-assignments.html',
   styleUrl: './admin-assignments.scss',
@@ -112,6 +130,8 @@ export class AdminAssignmentsComponent implements OnInit {
   filterHospitalId = signal('');
   filterActive = signal('');
   filterCode = signal('');
+  /** R112-K3-02 « Messages d'activation »: only invitations whose activation message did not go out. */
+  filterDeliveryProblem = signal(false);
 
   /* Reference data */
   hospitals = signal<HospitalOption[]>([]);
@@ -280,6 +300,7 @@ export class AdminAssignmentsComponent implements OnInit {
     active?: boolean;
     search?: string;
     assignmentCode?: string;
+    deliveryProblem?: boolean;
   } {
     const active = this.filterActive();
     return {
@@ -287,6 +308,7 @@ export class AdminAssignmentsComponent implements OnInit {
       active: active === '' ? undefined : active === 'true',
       search: this.filterSearch().trim() || undefined,
       assignmentCode: this.filterCode().trim() || undefined,
+      deliveryProblem: this.filterDeliveryProblem() || undefined,
     };
   }
 
@@ -317,7 +339,32 @@ export class AdminAssignmentsComponent implements OnInit {
     this.filterHospitalId.set('');
     this.filterActive.set('');
     this.filterCode.set('');
+    this.filterDeliveryProblem.set(false);
     this.load(0);
+  }
+
+  /**
+   * R112-K3-02: the channels worth a line in the status cell. A channel the account has no contact
+   * for (an e-mail-less patient) is not news; everything else is said, the problems first.
+   */
+  deliveryLines(row: AssignmentResponse): ActivationDeliveryState[] {
+    if (row.active || row.confirmationVerified) return [];
+    return (row.lastActivationDelivery ?? [])
+      .filter((d) => d.reasonCode !== 'NO_CONTACT')
+      .sort((a, b) => Number(b.needsAttention) - Number(a.needsAttention));
+  }
+
+  /** The translation key of one channel's outcome, e.g. ASSIGN_ADMIN.DELIVERY.OUTCOME.FAILED. */
+  deliveryOutcomeKey(d: ActivationDeliveryState): string {
+    return `ASSIGN_ADMIN.DELIVERY.OUTCOME.${d.outcome}`;
+  }
+
+  /** The translation key of a fixed reason code; an unknown code reads as a failed send. */
+  deliveryReasonKey(d: ActivationDeliveryState): string | null {
+    if (!d.reasonCode) return null;
+    return DELIVERY_REASONS.has(d.reasonCode)
+      ? `ASSIGN_ADMIN.DELIVERY.REASON.${d.reasonCode}`
+      : 'ASSIGN_ADMIN.DELIVERY.REASON.SEND_FAILED';
   }
 
   /* ── Modals ── */
@@ -444,6 +491,9 @@ export class AdminAssignmentsComponent implements OnInit {
         this.activationBusy.set(false);
         // The dialog may have moved to another row meanwhile: that row never shows this code.
         if (this.selected()?.id === row.id) this.activationCode.set(shown);
+        // R112-K3-02: the code handed over in person settles the delivery problem (the server
+        // recorded it with the reveal); the row says so without another read.
+        this.markCodeShown(row.id);
       },
       error: (err: HttpErrorResponse) => {
         this.activationBusy.set(false);
@@ -452,6 +502,21 @@ export class AdminAssignmentsComponent implements OnInit {
         );
       },
     });
+  }
+
+  private markCodeShown(id: string): void {
+    const settle = (r: AssignmentResponse): AssignmentResponse =>
+      r.id !== id || !r.lastActivationDelivery
+        ? r
+        : {
+            ...r,
+            lastActivationDelivery: r.lastActivationDelivery.map((d) =>
+              d.needsAttention ? { ...d, needsAttention: false, resolution: 'CODE_SHOWN' } : d,
+            ),
+          };
+    this.rows.update((list) => list.map(settle));
+    const open = this.selected();
+    if (open?.id === id) this.selected.set(settle(open));
   }
 
   private resetActivationCode(): void {
@@ -588,6 +653,9 @@ export class AdminAssignmentsComponent implements OnInit {
           this.toast.warning(this.translate.instant(key));
         }
         this.patchRow(updated);
+        // R112-K3-02: the new code went out after the answer was written; re-read the row so its
+        // last delivery outcome is the one of this send.
+        if (updated.activationDelivery?.length) this.refreshRow(updated.id);
         this.closeModal();
       },
       error: (err: HttpErrorResponse) => {

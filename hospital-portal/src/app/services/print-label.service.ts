@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
-import { openBlob } from '../shared/download-file';
+import { BlockedPdfService } from '../shared/blocked-pdf/blocked-pdf.service';
 
 /**
  * The name a printable PDF is saved under when the browser blocks its tab:
@@ -30,6 +30,7 @@ const UNNAMED_PDF = 'document.pdf';
 @Injectable({ providedIn: 'root' })
 export class PrintLabelService {
   private readonly http = inject(HttpClient);
+  private readonly pdf = inject(BlockedPdfService);
 
   getWristbandPdf(patientId: string): Observable<Blob> {
     return this.http.get(`/patients/${patientId}/wristband.pdf`, { responseType: 'blob' });
@@ -41,14 +42,15 @@ export class PrintLabelService {
 
   /**
    * Open a PDF blob in a new tab for printing. The PDF arrives after the click,
-   * and a browser may block a tab opened that late (Safari does): it is then
-   * saved, to print from the downloads, rather than nothing happening.
+   * and a browser may block a tab opened that late (Safari does): the reader
+   * is then offered to save it ("Télécharger le PDF"), and nothing is written
+   * to disk unless they accept (shared/blocked-pdf/blocked-pdf.service.ts).
    *
-   * `filename` names what is printed ({@link printFileName}): a prescription
+   * `filename` names the saved file, and what is printed ({@link printFileName}): a prescription
    * was saved as "etiquette.pdf". `scripts/lib/print-file-name.test.mjs`
    * fails the build for a call that leaves it out.
    */
   openForPrint(blob: Blob, filename: string = UNNAMED_PDF): void {
-    openBlob(blob, filename);
+    this.pdf.open(blob, filename);
   }
 }

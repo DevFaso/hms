@@ -1428,6 +1428,39 @@ describe('NurseStationComponent — two-tier polling', () => {
       expect(root.querySelector('#vf-temp-invalid-msg')?.textContent).toBe('COMMON.NUMBER_INVALID');
     });
 
+    it('review of #1728: "7" then "7e" hides the glucose equivalents, a unit change shows none, a number shows them again', () => {
+      document.body.appendChild(fixture.nativeElement);
+      component.recordVitals('p1', 'Awa');
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+      const glucose = root.querySelector<HTMLInputElement>('#vf-glucose')!;
+      const equivalents = () =>
+        root.querySelector('#vf-glucose-equivalents')?.textContent?.trim() ?? '';
+
+      typeKeys(glucose, ['7'], () => fixture.detectChanges());
+      expect(equivalents()).toContain('NURSE.BLOOD_GLUCOSE_EQUIVALENT');
+
+      // "7e" is no number: the model keeps 7 (numberInput is silent), the 7's equivalents must go.
+      typeKeys(glucose, ['7', 'e'], () => fixture.detectChanges());
+      expect(glucose.validity.badInput).toBeTrue();
+      expect(equivalents())
+        .withContext('no equivalent of a number the field no longer holds')
+        .toBe('');
+
+      // A unit change re-reads the stale 7 in the new unit: still nothing shown.
+      component.setGlucoseUnit('G_L');
+      fixture.detectChanges();
+      expect(equivalents()).withContext('no recalculated stale value').toBe('');
+      component.submitVitals();
+      expect(nurseServiceSpy.captureVitals).not.toHaveBeenCalled();
+
+      // A corrected reading shows its own equivalents again.
+      typeKeys(glucose, ['1.26'], () => fixture.detectChanges());
+      expect(glucose.validity.badInput).toBeFalse();
+      expect(component.vitalsForm().bloodGlucoseMgDl).toBe(126);
+      expect(equivalents()).toContain('NURSE.BLOOD_GLUCOSE_EQUIVALENT');
+    });
+
     it('PR #1728 review: "37e" stays when the dialog renders only after later tasks (no echo is produced)', async () => {
       document.body.appendChild(fixture.nativeElement);
       component.recordVitals('p1', 'Awa');

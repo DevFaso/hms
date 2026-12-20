@@ -144,6 +144,17 @@ public class UserServiceImpl implements UserService {
     /** QA r70 D3202: the department chosen at registration, checked to be the hospital's own. */
     private final com.example.hms.repository.DepartmentRepository departmentRepository;
 
+    /**
+     * R112-K3-02 (V716): the welcome mail's outcome kept per invitation. Setter-injected and optional so the
+     * unit tests that build this service with mocks keep their constructor.
+     */
+    private com.example.hms.service.activation.ActivationDeliveryLedger activationDeliveryLedger;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setActivationDeliveryLedger(com.example.hms.service.activation.ActivationDeliveryLedger ledger) {
+        this.activationDeliveryLedger = ledger;
+    }
+
     @Value("${app.frontend.base-url}")
     private String frontendBaseUrl;
 
@@ -676,6 +687,10 @@ public class UserServiceImpl implements UserService {
             // registration said only that the SMS had failed, and the
             // e-mailed activation looked as if it had never been sent.
             final String welcomePurpose = welcomeMailPurpose(welcomeRoles);
+            // R112-K3-02: when the welcome mail carries the codes it is these invitations' e-mailed
+            // activation, so its outcome is kept for each of them (ids only: this runs after commit).
+            final List<UUID[]> invitationsCovered = welcomeRoles.isEmpty()
+                    ? List.of() : welcomeInvitationIds(ensuredAssignments);
             TransactionCallbacks.afterCommit(() -> {
                 boolean sent = com.example.hms.utility.ActivationDeliveryTracker.sendEmailAndReport(
                     welcomePurpose,
@@ -695,6 +710,7 @@ public class UserServiceImpl implements UserService {
                         }
                     },
                     emailService::deliversRealEmail);
+                recordWelcomeActivationDelivery(invitationsCovered, user.getId(), user.getEmail(), sent);
                 if (sent) {
                     log.info("📧 Welcome email queued for new user '{}'", user.getUsername());
                 } else {
@@ -2838,6 +2854,48 @@ public class UserServiceImpl implements UserService {
      *
      * <p>Visible for testing.
      */
+    /** {assignmentId, hospitalId} of each invitation {@link #welcomeRoles} lists, read before the commit. */
+    static List<UUID[]> welcomeInvitationIds(List<UserRoleHospitalAssignment> assignments) {
+        if (assignments == null) {
+            return List.of();
+        }
+        List<UUID[]> out = new ArrayList<>();
+        for (UserRoleHospitalAssignment a : assignments) {
+            String confirmation = a.getConfirmationCode();
+            String code = a.getAssignmentCode();
+            if (a.getId() == null || confirmation == null || confirmation.isBlank() || code == null || code.isBlank()) {
+                continue;
+            }
+            out.add(new UUID[] {a.getId(), a.getHospital() != null ? a.getHospital().getId() : null});
+        }
+        return out;
+    }
+
+    /**
+     * R112-K3-02: the welcome mail's outcome, kept as the e-mailed activation of each invitation it
+     * carries the code of. Never at the expense of the registration, never the address in a log.
+     */
+    private void recordWelcomeActivationDelivery(List<UUID[]> invitations, UUID userId, String email, boolean sent) {
+        if (activationDeliveryLedger == null || invitations.isEmpty()) {
+            return;
+        }
+        String outcome = sent
+                ? com.example.hms.payload.dto.NotificationDeliveryStatusDTO.OUTCOME_QUEUED
+                : emailService.deliversRealEmail()
+                    ? com.example.hms.payload.dto.NotificationDeliveryStatusDTO.OUTCOME_FAILED
+                    : com.example.hms.payload.dto.NotificationDeliveryStatusDTO.OUTCOME_NOT_CONFIGURED;
+        String masked = com.example.hms.utility.ActivationDeliveryTracker.maskEmail(email);
+        for (UUID[] invitation : invitations) {
+            try {
+                activationDeliveryLedger.record(invitation[0], invitation[1], userId,
+                        com.example.hms.payload.dto.NotificationDeliveryStatusDTO.CHANNEL_EMAIL, outcome, null, masked);
+            } catch (RuntimeException ex) {
+                log.warn("⚠️ Welcome mail outcome for assignment '{}' not recorded: {}", invitation[0],
+                        ex.getClass().getSimpleName());
+            }
+        }
+    }
+
     static List<EmailService.WelcomeRole> welcomeRoles(List<UserRoleHospitalAssignment> assignments,
                                                        java.util.function.UnaryOperator<String> linkFor) {
         if (assignments == null) {

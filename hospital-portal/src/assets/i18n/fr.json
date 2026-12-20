@@ -70,6 +70,10 @@
     "KEEP_INPUT": "Votre saisie reste sur cette page. Avant de recharger, copiez tout texte non enregistré ; le rechargement l’efface. Le rechargement ne soumet pas de nouveau un formulaire.",
     "RELOAD": "Recharger la page et réessayer"
   },
+  "BLOCKED_PDF": {
+    "MESSAGE": "Le navigateur a bloqué l’onglet où le PDF devait s’ouvrir. Rien n’a été enregistré sur cet ordinateur.",
+    "DOWNLOAD": "Télécharger le PDF"
+  },
   "ORGANIZATION_DETAIL": {
     "INFORMATION": "Informations de l’organisation",
     "EMAIL": "E-mail du contact",
@@ -3631,7 +3635,7 @@
     "REMOVE_FILTER": "Retirer le filtre",
     "SHOW_DETAILS": "Afficher ou masquer les détails",
     "FIELD_REQUIRED": "Ce champ est obligatoire.",
-    "NUMBER_INVALID": "Saisissez un nombre : des chiffres uniquement, par exemple 37.",
+    "NUMBER_INVALID": "Saisissez un nombre valide, par exemple 37.",
     "QUESTION_MARK": " ?",
     "EXCLAMATION_MARK": " !",
     "SUBMIT_BLOCKED_REQUIRED": "Complétez d’abord les champs obligatoires (marqués *).",
@@ -11065,7 +11069,6 @@
   "STAFF": {
     "STATUS_PENDING_ACTIVATION": "En attente d’activation",
     "ACTIVATION_CODE": "Code d’activation",
-    "DEACTIVATED_WITH_EFFECTS": "Membre du personnel désactivé. Rendez-vous à réaffecter : {{appointments}} · modèles arrêtés : {{templates}} · créneaux fermés : {{slots}}.",
     "IMPACT": {
       "LOADING": "Vérification du travail à venir de cette personne…",
       "FAILED": "Le travail à venir n’a pas pu être vérifié. La désactivation ferme quand même ses créneaux libres, arrête ses modèles et envoie ses rendez-vous à l’accueil pour réaffectation.",
@@ -14075,6 +14078,36 @@
     "ASSESSMENT_EMPTY": "Saisissez au moins un résultat (un score d’APGAR, un signe vital ou l’examen) avant d’enregistrer."
   },
   "ASSIGN_ADMIN": {
+    "DELIVERY": {
+      "FILTER": "Messages d’activation non remis",
+      "CHANNEL": {
+        "SMS": "SMS",
+        "EMAIL": "E-mail"
+      },
+      "OUTCOME": {
+        "SENT": "envoyé",
+        "QUEUED": "en cours d’envoi",
+        "FAILED": "non remis",
+        "SKIPPED": "non envoyé",
+        "UNKNOWN": "remise non confirmée"
+      },
+      "REASON": {
+        "RECIPIENT_NOT_ALLOWED": "numéro non autorisé sur ce serveur",
+        "NO_CONTACT": "aucun contact enregistré",
+        "MOCK_CHANNEL": "l’envoi de SMS est désactivé sur ce serveur",
+        "TRANSPORT_NOT_CONFIGURED": "l’envoi n’est pas configuré sur ce serveur",
+        "PROVIDER_UNREACHABLE": "fournisseur injoignable",
+        "PROVIDER_REJECTED": "refusé par le fournisseur",
+        "PROVIDER_AUTH_FAILED": "le fournisseur a refusé les identifiants de la plateforme",
+        "NUMBER_NOT_SUPPORTED": "numéro non pris en charge",
+        "PROVIDER_NO_ANSWER": "pas de réponse du fournisseur",
+        "CODE_MISSING": "aucun code d’activation à envoyer",
+        "SEND_FAILED": "échec de l’envoi"
+      },
+      "ATTEMPTS": "{{count}} tentatives",
+      "ATTEMPTS_ONE": "{{count}} tentative",
+      "CODE_SHOWN": "code remis en main propre"
+    },
     "DEACTIVATE_CONFIRM": "Désactiver cette affectation ? L’utilisateur perd ce rôle dans cet établissement.",
     "TITLE": "Administration des affectations",
     "SUBTITLE": "Affectations utilisateur-rôle-hôpital, codes de confirmation et import en masse",

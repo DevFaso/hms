@@ -60,7 +60,7 @@ describe('Review of #1533: the minors read-only state never outlives the session
         },
         {
           provide: AuthService,
-          useValue: { currentProfile: profile, sessionEnded$: sessionEnded.asObservable() },
+          useValue: { currentProfile: profile, identityEnded$: sessionEnded.asObservable() },
         },
         {
           provide: RoleContextService,

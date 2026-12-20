@@ -25,6 +25,8 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.client.RestClient;
+import org.springframework.test.web.client.MockRestServiceServer;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -66,6 +68,11 @@ class PatientNotificationLedgerIT extends BaseIT {
     @Autowired private Clock clock;
     @Autowired private com.example.hms.repository.PatientHospitalRegistrationRepository registrations;
     @Autowired private com.example.hms.repository.NotificationPreferenceRepository preferences;
+    @Autowired private com.example.hms.repository.AppointmentRepository appointments;
+    @Autowired private com.example.hms.repository.ImagingReportRepository imagingReports;
+    @Autowired private com.example.hms.repository.UltrasoundReportRepository ultrasoundReports;
+    @Autowired private com.example.hms.service.i18n.PatientLocaleResolver localeResolver;
+    @Autowired private org.springframework.context.MessageSource messageSource;
 
     private Hospital hospital;
     private Hospital otherHospital;
@@ -441,6 +448,179 @@ class PatientNotificationLedgerIT extends BaseIT {
                 assertThat(count[0]).isNull();
                 assertThat(count[1]).isEqualTo(1L);
             });
+    }
+
+    @Test
+    @DisplayName("K3: a simulated provider failure goes RETRYING, then FAILED after the last attempt, through the "
+        + "real gateway and sweep; the same event queued again adds no row, and an operator retry reuses the row")
+    void simulatedProviderFailureEndsFailedWithoutDuplicates() {
+        String phone = patient.getPhoneNumberPrimary();
+        // A real IKODDI gateway with the dev QA switch on: the allowlist and the simulation both list the number.
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://ikoddi.test/api/v1");
+        MockRestServiceServer provider = MockRestServiceServer.bindTo(builder).build();
+        com.example.hms.service.integration.SmsRecipientAllowlist allowlist =
+            com.example.hms.service.integration.SmsRecipientAllowlist.parse(phone, "IKODDI");
+        SmsService simulatedSms = new com.example.hms.service.IkoddiSmsServiceImpl(
+            com.example.hms.service.integration.SimulatedSmsGateways.ikoddi(builder.build(), allowlist,
+                com.example.hms.service.integration.SmsSimulatedFailures.parse(phone, allowlist,
+                    new String[] {"dev"}, "IKODDI")),
+            Mockito.mock(com.example.hms.service.AuditEventLogService.class));
+        EmailService noMail = Mockito.mock(EmailService.class);
+        // Queued "an hour from now", out of reach of the scheduled sweep running in this context.
+        Clock queueClock = Clock.offset(clock, java.time.Duration.ofHours(1));
+        PatientNotificationLedger ledger = new PatientNotificationLedger(repository, patientRepository, consent,
+            simulatedSms, noMail, queueClock, transactionManager);
+        UUID orderId = UUID.randomUUID();
+
+        assertThat(ledger.enqueue(PatientNotificationEvent.LAB_RESULT_AVAILABLE, hospital.getId(), patient.getId(),
+            orderId)).containsExactly(NotificationChannel.SMS);
+        assertThat(ledger.enqueue(PatientNotificationEvent.LAB_RESULT_AVAILABLE, hospital.getId(), patient.getId(),
+            orderId)).as("the identical event again").isEmpty();
+        PatientNotificationDelivery queued = smsRowsFor(orderId).get(0);
+
+        PatientNotificationRenderer renders = Mockito.mock(PatientNotificationRenderer.class,
+            org.mockito.AdditionalAnswers.delegatesTo(renderer));
+        Mockito.doReturn(new PatientNotificationRenderer.Prepared(NotificationChannel.SMS, phone, null, "texte"))
+            .when(renders).prepare(queued.getId());
+        int max = properties.getMaxAttempts();
+        for (int attempt = 1; attempt <= max; attempt++) {
+            // Each sweep runs two hours after the last one: past any backoff (capped at an hour).
+            sweepAt(renders, simulatedSms, attempt);
+            PatientNotificationDelivery reloaded = repository.findById(queued.getId()).orElseThrow();
+            assertThat(reloaded.getAttempts()).isEqualTo(attempt);
+            assertThat(reloaded.getErrorCode()).isEqualTo("PROVIDER_UNREACHABLE");
+            assertThat(reloaded.getStatus()).isEqualTo(attempt < max
+                ? NotificationDeliveryStatus.RETRYING : NotificationDeliveryStatus.FAILED);
+        }
+        assertThat(ledger.enqueue(PatientNotificationEvent.LAB_RESULT_AVAILABLE, hospital.getId(), patient.getId(),
+            orderId)).as("a FAILED row is not queued again").isEmpty();
+
+        // The operator retry puts the same row back; it fails again as RETRYING, still one row.
+        LocalDateTime requeuedAt = LocalDateTime.now(clock).plusHours(1 + 2L * max)
+            .truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        Integer requeued = new TransactionTemplate(transactionManager).execute(status -> repository.requeueFailed(
+            queued.getId(), hospital.getId(), NotificationDeliveryStatus.FAILED, NotificationDeliveryStatus.PENDING,
+            requeuedAt, UUID.randomUUID(), 0));
+        assertThat(requeued).isEqualTo(1);
+        sweepAt(renders, simulatedSms, max + 1);
+        PatientNotificationDelivery retried = repository.findById(queued.getId()).orElseThrow();
+        assertThat(retried.getStatus()).isEqualTo(NotificationDeliveryStatus.RETRYING);
+        assertThat(retried.getErrorCode()).isEqualTo("PROVIDER_UNREACHABLE");
+        assertThat(retried.getManualRetries()).isEqualTo(1);
+        assertThat(smsRowsFor(orderId)).hasSize(1);
+        provider.verify(); // not one request reached the provider
+    }
+
+    private static final String SIMULATED = "+22600000901";
+    private static final String NOT_SIMULATED = "+22600000902";
+
+    /** The SMS transport, gateway and verification of a dev deployment with {@link #SIMULATED} on the list. */
+    private record SimulatedDev(SmsService sms, PatientRecipientVerification verification,
+                                MockRestServiceServer provider) {
+    }
+
+    private SimulatedDev simulatedDev() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://ikoddi.test/api/v1");
+        MockRestServiceServer provider = MockRestServiceServer.bindTo(builder).build();
+        com.example.hms.service.integration.SmsRecipientAllowlist allowlist =
+            com.example.hms.service.integration.SmsRecipientAllowlist.parse(SIMULATED + "," + NOT_SIMULATED, "IKODDI");
+        com.example.hms.service.integration.IkoddiGateway gateway =
+            com.example.hms.service.integration.SimulatedSmsGateways.ikoddi(builder.build(), allowlist,
+                com.example.hms.service.integration.SmsSimulatedFailures.parse(SIMULATED, allowlist,
+                    new String[] {"dev"}, "IKODDI"));
+        SmsService sms = new com.example.hms.service.IkoddiSmsServiceImpl(gateway,
+            Mockito.mock(com.example.hms.service.AuditEventLogService.class));
+        PatientRecipientVerification verification = new PatientRecipientVerification(
+            new org.springframework.beans.factory.support.StaticListableBeanFactory(
+                java.util.Map.of("smsGateway", gateway))
+                .getBeanProvider(com.example.hms.service.integration.SimulatedSmsFailureCheck.class));
+        return new SimulatedDev(sms, verification, provider);
+    }
+
+    /** The production renderer with {@code verification}; the lab result {@code orderId} reads as released. */
+    private PatientNotificationRenderer rendererWith(PatientRecipientVerification verification, UUID orderId) {
+        com.example.hms.repository.LabOrderRepository orders =
+            Mockito.mock(com.example.hms.repository.LabOrderRepository.class);
+        com.example.hms.model.LabOrder order = new com.example.hms.model.LabOrder();
+        order.setStatus(com.example.hms.enums.LabOrderStatus.COMPLETED);
+        Mockito.when(orders.findById(orderId)).thenReturn(java.util.Optional.of(order));
+        com.example.hms.repository.LabResultRepository results =
+            Mockito.mock(com.example.hms.repository.LabResultRepository.class);
+        com.example.hms.model.LabResult released = new com.example.hms.model.LabResult();
+        released.setReleased(true);
+        Mockito.when(results.findByLabOrder_Id(orderId)).thenReturn(List.of(released));
+        return new PatientNotificationRenderer(repository, patientRepository, hospitalRepository, appointments,
+            orders, results, imagingReports, ultrasoundReports, consent, localeResolver, messageSource, clock,
+            properties, verification);
+    }
+
+    private PatientNotificationLedger queueingLedger(SmsService sms) {
+        // Queued "an hour from now", out of reach of the scheduled sweep running in this context.
+        return new PatientNotificationLedger(repository, patientRepository, consent, sms,
+            Mockito.mock(EmailService.class), Clock.offset(clock, java.time.Duration.ofHours(1)), transactionManager);
+    }
+
+    @Test
+    @DisplayName("K3: an unverified number on the simulated-failure list passes verification in the real renderer, "
+        + "goes RETRYING, then FAILED after the last attempt; the identical event adds no row")
+    void simulatedNumberPassesVerificationAndEndsFailed() {
+        patient.setPhoneNumberPrimary(SIMULATED);
+        patient = patientRepository.saveAndFlush(patient);
+        assertThat(patient.getVerifiedSmsRecipient()).as("never verified").isNull();
+        SimulatedDev dev = simulatedDev();
+        PatientNotificationLedger ledger = queueingLedger(dev.sms());
+        UUID orderId = UUID.randomUUID();
+        PatientNotificationRenderer renders = rendererWith(dev.verification(), orderId);
+
+        assertThat(ledger.enqueue(PatientNotificationEvent.LAB_RESULT_AVAILABLE, hospital.getId(), patient.getId(),
+            orderId)).containsExactly(NotificationChannel.SMS);
+        assertThat(ledger.enqueue(PatientNotificationEvent.LAB_RESULT_AVAILABLE, hospital.getId(), patient.getId(),
+            orderId)).as("the identical event again").isEmpty();
+        PatientNotificationDelivery queued = smsRowsFor(orderId).get(0);
+        int max = properties.getMaxAttempts();
+        for (int attempt = 1; attempt <= max; attempt++) {
+            sweepAt(renders, dev.sms(), attempt);
+            PatientNotificationDelivery reloaded = repository.findById(queued.getId()).orElseThrow();
+            assertThat(reloaded.getErrorCode()).as("attempt " + attempt).isEqualTo("PROVIDER_UNREACHABLE");
+            assertThat(reloaded.getAttempts()).isEqualTo(attempt);
+            assertThat(reloaded.getStatus()).isEqualTo(attempt < max
+                ? NotificationDeliveryStatus.RETRYING : NotificationDeliveryStatus.FAILED);
+        }
+        assertThat(ledger.enqueue(PatientNotificationEvent.LAB_RESULT_AVAILABLE, hospital.getId(), patient.getId(),
+            orderId)).as("the identical event after FAILED").isEmpty();
+        assertThat(smsRowsFor(orderId)).hasSize(1);
+        dev.provider().verify(); // not one request reached the provider
+    }
+
+    @Test
+    @DisplayName("K3: with the simulated-failure list set, an unverified number not on it is still SKIPPED as "
+        + "RECIPIENT_UNVERIFIED")
+    void unverifiedNumberOffTheSimulatedListIsStillSkipped() {
+        patient.setPhoneNumberPrimary(NOT_SIMULATED);
+        patient = patientRepository.saveAndFlush(patient);
+        SimulatedDev dev = simulatedDev();
+        UUID orderId = UUID.randomUUID();
+
+        assertThat(queueingLedger(dev.sms()).enqueue(PatientNotificationEvent.LAB_RESULT_AVAILABLE, hospital.getId(),
+            patient.getId(), orderId)).containsExactly(NotificationChannel.SMS);
+        sweepAt(rendererWith(dev.verification(), orderId), dev.sms(), 1);
+
+        PatientNotificationDelivery row = smsRowsFor(orderId).get(0);
+        assertThat(row.getStatus()).isEqualTo(NotificationDeliveryStatus.SKIPPED);
+        assertThat(row.getErrorCode()).isEqualTo("RECIPIENT_UNVERIFIED");
+        dev.provider().verify();
+    }
+
+    private void sweepAt(PatientNotificationRenderer renders, SmsService sms, int attempt) {
+        new PatientNotificationDispatchService(repository, renders, sms, emailService, properties,
+            Clock.offset(clock, java.time.Duration.ofHours(1 + 2L * attempt)), transactionManager)
+            .dispatchPending();
+    }
+
+    private List<PatientNotificationDelivery> smsRowsFor(UUID subject) {
+        return repository.findAll().stream()
+            .filter(r -> subject.equals(r.getSubjectId()) && r.getChannel() == NotificationChannel.SMS)
+            .toList();
     }
 
     private PatientNotificationDelivery row(UUID subject, UUID hospitalId) {

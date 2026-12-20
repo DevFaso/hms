@@ -32,6 +32,7 @@ import {
 import { CfaPipe } from '../../shared/pipes/cfa.pipe';
 import { DayMonthPipe } from '../../shared/pipes/day-month.pipe';
 import { ToastService } from '../../core/toast.service';
+import { DocumentContextService } from '../../core/document-context.service';
 import { BillingService } from '../../services/billing.service';
 import { refusalReason } from '../../shared/refusal-reason';
 import {
@@ -113,6 +114,8 @@ export class CheckinDialogComponent implements OnInit {
   @Output() checkedIn = new EventEmitter<CheckInResponse>();
 
   private readonly receptionService = inject(ReceptionService);
+  /** Review of #1729: the check-in of another patient lets the previous patient's documents go. */
+  private readonly documentContext = inject(DocumentContextService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly billing = inject(BillingService);
@@ -162,6 +165,9 @@ export class CheckinDialogComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    // Review of #1729: the desk opens another patient's check-in: documents of the previous
+    // patient still on their way are cancelled before this patient's reads start.
+    this.documentContext.subjectChanged();
     const patientId = this.queueItem?.patientId;
     if (!patientId) {
       this.coverageLoaded.set(true);

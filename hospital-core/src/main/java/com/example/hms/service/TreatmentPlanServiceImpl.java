@@ -456,14 +456,15 @@ public class TreatmentPlanServiceImpl implements TreatmentPlanService {
     }
 
     private void applyFollowUps(TreatmentPlan plan, List<TreatmentPlanFollowUpRequestDTO> followUps) {
-        // QA r111 P3-01: each follow-up already assigned keeps its practitioner once; any further assignment of
-        // the same practitioner is new work and needs them active (a replacement list carries no follow-up ids).
-        Map<UUID, Integer> alreadyAssigned = new java.util.HashMap<>();
+        // QA r111 P3-01: a follow-up kept as it was keeps its practitioner; any other assignment is new work and needs
+        // them active. A replacement list carries no follow-up ids, so a task is known by its practitioner and label:
+        // swapping two practitioners between tasks (review of #1732) is two new assignments, each checked.
+        Map<String, Integer> alreadyAssigned = new java.util.HashMap<>();
         if (plan.getFollowUps() != null) {
             plan.getFollowUps().stream()
-                .map(TreatmentPlanFollowUp::getAssignedStaff)
-                .filter(Objects::nonNull)
-                .forEach(staff -> alreadyAssigned.merge(staff.getId(), 1, Integer::sum));
+                .filter(f -> f.getAssignedStaff() != null)
+                .forEach(f -> alreadyAssigned.merge(keptTaskKey(f.getAssignedStaff().getId(), f.getLabel()), 1,
+                    Integer::sum));
         }
         plan.clearFollowUps();
         if (CollectionUtils.isEmpty(followUps)) {
@@ -481,23 +482,31 @@ public class TreatmentPlanServiceImpl implements TreatmentPlanService {
                 .label(req.getLabel())
                 .instructions(req.getInstructions())
                 .dueOn(req.getDueOn())
-                .assignedStaff(followUpAssignee(req.getAssignedStaffId(), staffMap, alreadyAssigned))
+                .assignedStaff(followUpAssignee(req.getAssignedStaffId(), req.getLabel(), staffMap, alreadyAssigned))
                 .build())
             .toList();
         entities.forEach(plan::addFollowUp);
     }
 
-    private static Staff followUpAssignee(UUID staffId, Map<UUID, Staff> staffMap, Map<UUID, Integer> alreadyAssigned) {
+    private static Staff followUpAssignee(UUID staffId, String label, Map<UUID, Staff> staffMap,
+                                          Map<String, Integer> alreadyAssigned) {
         if (staffId == null) {
             return null;
         }
         Staff staff = staffMap.get(staffId);
-        Integer kept = alreadyAssigned.get(staffId);
+        String key = keptTaskKey(staffId, label);
+        Integer kept = alreadyAssigned.get(key);
         if (kept != null && kept > 0) {
-            alreadyAssigned.put(staffId, kept - 1);
+            alreadyAssigned.put(key, kept - 1);
             return staff;
         }
         return com.example.hms.service.support.ActivePractitionerGuard.require(staff, "assignedStaffId");
+    }
+
+    /** The same practitioner on the same task (label, case and spacing aside). */
+    private static String keptTaskKey(UUID staffId, String label) {
+        String normalized = label == null ? "" : label.trim().replaceAll("\\s+", " ").toLowerCase(java.util.Locale.ROOT);
+        return staffId + "|" + normalized;
     }
 
     private Map<UUID, Staff> resolveStaffMap(Set<UUID> ids) {

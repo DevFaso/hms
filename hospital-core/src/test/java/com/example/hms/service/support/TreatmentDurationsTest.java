@@ -140,4 +140,29 @@ class TreatmentDurationsTest {
         p.setCreatedAt(LocalDateTime.now().minusDays(daysAgo));
         return p;
     }
+
+    @ParameterizedTest(name = "{1} from {0} ends {2}")
+    @org.junit.jupiter.params.provider.CsvSource({
+        "2025-01-31, 1 month, 2025-02-28",
+        "2024-01-31, 1 mes, 2024-02-29",
+        "2025-12-31, for 2 months, 2026-02-28",
+        "2024-02-29, 1 an, 2025-02-28",
+        "2025-01-31, 10 jours, 2025-02-10",
+        "2025-01-31, 2 semanas, 2025-02-14"
+    })
+    @DisplayName("review of #1711: a course's end date is on the calendar (a month from 31 January ends in February)")
+    void courseEndIsOnTheCalendar(LocalDate start, String text, LocalDate end) {
+        assertThat(TreatmentDurations.courseEnd(start, text)).contains(end);
+    }
+
+    @Test
+    @DisplayName("review of #1711: courseEnd ends exactly the texts courseDays ends")
+    void courseEndEndsWhatCourseDaysEnds() {
+        LocalDate start = LocalDate.of(2025, 3, 1);
+        for (String text : List.of("en continu", "3", "every 2 days for 7 days", "12 hours", "for 5 days quarterly")) {
+            assertThat(TreatmentDurations.courseEnd(start, text)).as(text).isEqualTo(
+                TreatmentDurations.courseDays(text).map(start::plusDays));
+        }
+        assertThat(TreatmentDurations.courseEnd(null, "5 days")).isEmpty();
+    }
 }

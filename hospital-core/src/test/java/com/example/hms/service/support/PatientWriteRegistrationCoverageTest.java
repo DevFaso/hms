@@ -47,6 +47,8 @@ class PatientWriteRegistrationCoverageTest {
     private static final List<Pattern> REGISTRATION_CHECKS = Stream.of(
             "patientRegistrationGuard\\s*+\\.\\s*+requireRegisteredAt",
             "existsByPatientIdAndHospitalId",
+            // the ACTIVE variant (review of #1729): desk paths on the patient's account and contact channels
+            "findByPatientIdAndHospitalIdAndActiveTrue",
             "isRegisteredInHospital",
             "requirePatientInReach",
             "ensurePatientRegistration",
