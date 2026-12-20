@@ -307,7 +307,8 @@ public class StaffServiceImpl implements StaffService {
 
         UserRoleHospitalAssignment assignment;
         if (role != null) {
-            assignment = assignmentRepository.findFirstByUserIdAndHospitalIdAndRoleId(user.getId(), hospital.getId(), role.getId())
+            // Review of #1734: the named role, too, must be an active, non-patient assignment here.
+            assignment = activeStaffAssignmentAt(user.getId(), hospital.getId(), role.getId())
                 .orElseThrow(StaffServiceImpl::accountUnavailable);
         } else {
             // No role specified — resolve the user's active assignment at this hospital
@@ -340,6 +341,12 @@ public class StaffServiceImpl implements StaffService {
         // r81: a staff record belongs to one account. An edit keeps it; another person is a
         // new staff record, created where that person holds a role.
         if (existingStaff.getUser() != null && !existingStaff.getUser().getId().equals(user.getId())) {
+            // Review of #1734 (privacy): only an account that already holds a staff role at the record's own
+            // hospital is told apart; any other gets the answer an unknown one gets.
+            UUID recordHospitalId = existingStaff.getHospital() != null ? existingStaff.getHospital().getId() : null;
+            if (recordHospitalId == null || activeStaffAssignmentAt(user.getId(), recordHospitalId).isEmpty()) {
+                throw accountUnavailable();
+            }
             throw new com.example.hms.exception.FieldBusinessException("userEmail", "staff.user.unchangeable");
         }
 
@@ -364,7 +371,14 @@ public class StaffServiceImpl implements StaffService {
 
         UserRoleHospitalAssignment assignment;
         if (role != null) {
-            assignment = assignmentRepository.findFirstByUserIdAndHospitalIdAndRoleId(user.getId(), hospital.getId(), role.getId())
+            // Review of #1734: an active, non-patient assignment of that role here; an edit may keep the record's
+            // own one (a deactivated member's record stays editable), never take another retired one.
+            UserRoleHospitalAssignment own = existingStaff.getAssignment();
+            Role requested = role;
+            assignment = activeStaffAssignmentAt(user.getId(), hospital.getId(), role.getId())
+                .or(() -> Optional.ofNullable(own)
+                    .filter(a -> a.getHospital() != null && hospital.getId().equals(a.getHospital().getId()))
+                    .filter(a -> a.getRole() != null && requested.getId().equals(a.getRole().getId())))
                 .orElseThrow(StaffServiceImpl::accountUnavailable);
         } else {
             // No role change requested — resolve the user's active assignment at this hospital
@@ -601,6 +615,15 @@ public class StaffServiceImpl implements StaffService {
         return assignmentRepository.findByUser_IdAndActiveTrue(userId).stream()
             .filter(a -> a.getHospital() != null && hospitalId.equals(a.getHospital().getId()))
             .filter(a -> a.getRole() == null || !isPatientRole(a.getRole().getCode()))
+            .findFirst();
+    }
+
+    /** {@link #activeStaffAssignmentAt(UUID, UUID)} of one role (review of #1734). */
+    private Optional<UserRoleHospitalAssignment> activeStaffAssignmentAt(UUID userId, UUID hospitalId, UUID roleId) {
+        return assignmentRepository.findByUser_IdAndActiveTrue(userId).stream()
+            .filter(a -> a.getHospital() != null && hospitalId.equals(a.getHospital().getId()))
+            .filter(a -> a.getRole() != null && roleId.equals(a.getRole().getId()))
+            .filter(a -> !isPatientRole(a.getRole().getCode()))
             .findFirst();
     }
 
