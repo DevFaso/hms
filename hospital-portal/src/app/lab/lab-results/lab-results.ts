@@ -589,8 +589,14 @@ export class LabResultsComponent implements OnInit {
 
   openEdit(r: LabResultResponse): void {
     if (!this.canResubmit(r)) return;
+    if (r.workflowVersion == null) {
+      this.toast.error(this.translate.instant('LAB_RESULTS.LOAD_ERROR'));
+      this.loadResults();
+      return;
+    }
     this.orders.set(this.pickableOrders(r.labOrderId));
     this.form = {
+      workflowVersion: r.workflowVersion,
       labOrderId: r.labOrderId ?? '',
       assignmentId: this.activeAssignmentId,
       patientId: r.patientId ?? '',

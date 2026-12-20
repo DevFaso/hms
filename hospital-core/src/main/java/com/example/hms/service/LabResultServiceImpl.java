@@ -913,7 +913,7 @@ public class LabResultServiceImpl implements LabResultService {
 
     @Override
     @Transactional
-    public LabResultResponseDTO returnForCorrection(UUID id, String reason) {
+    public LabResultResponseDTO returnForCorrection(UUID id, String reason, Long workflowVersion) {
         LabResult result = labResultRepository.findById(id)
             .orElseThrow(() -> new ResourceNotFoundException(LAB_RESULT_NOT_FOUND));
         requireResultInActiveHospital(result);
@@ -925,6 +925,7 @@ public class LabResultServiceImpl implements LabResultService {
         if (!Objects.equals(active, hospital)) {
             throw new BusinessException("lab.result.releaseOtherLab");
         }
+        requireWorkflowVersion(result, workflowVersion);
         requireNotReleased(result);
         requireWaiting(result);
         if (LabResultMapper.enteredByUserIdOf(result) == null) {
@@ -946,6 +947,15 @@ public class LabResultServiceImpl implements LabResultService {
     private static void requireIndependentReviewer(LabResult labResult, UUID actorId) {
         if (LabResultMapper.enteredBy(labResult, actorId)) {
             throw new com.example.hms.exception.ClientSafeAccessDeniedException("lab.result.secondReviewer");
+        }
+    }
+
+    private static void requireWorkflowVersion(LabResult result, Long displayed) {
+        if (displayed == null) {
+            throw new com.example.hms.exception.FieldBusinessException("workflowVersion", "lab.result.versionRequired");
+        }
+        if (displayed.longValue() != result.getWorkflowVersion()) {
+            throw new ConflictException(com.example.hms.utility.MessageUtil.resolveOrRaw("lab.result.staleReview"));
         }
     }
 
@@ -988,14 +998,20 @@ public class LabResultServiceImpl implements LabResultService {
         // Hospital scope enforcement
         UUID activeHospitalId = roleValidator.requireActiveHospitalId();
         requireResultInActiveHospital(labResult);
-        requireNotReleased(labResult);
-        if (labResult.getReturnReason() == null
-                || !LabResultMapper.enteredBy(labResult, authService.getCurrentUserId())
+        UUID author = authService.getCurrentUserId();
+        if (!LabResultMapper.enteredBy(labResult, author) || labResult.getLabOrder() == null
                 || !labResult.getLabOrder().getId().equals(request.getLabOrderId())) {
             throw new com.example.hms.exception.ClientSafeAccessDeniedException("lab.result.returnRequired");
         }
+        if (!mayCorrect(labResult, author, activeHospitalId)) {
+            throw new ResourceNotFoundException(LAB_RESULT_NOT_FOUND);
+        }
+        requireWorkflowVersion(labResult, request.getWorkflowVersion());
+        requireNotReleased(labResult);
+        if (labResult.getReturnReason() == null) {
+            throw new com.example.hms.exception.ClientSafeAccessDeniedException("lab.result.returnRequired");
+        }
         String reason = labResult.getReturnReason();
-        withdrawSignature(labResult);
 
         // Amending a result is entering one. Same gate — otherwise a bedside
         // role blocked from creating a lab-performed result could simply
@@ -1026,10 +1042,10 @@ public class LabResultServiceImpl implements LabResultService {
             request.setResultUnit(LabResultMapper.unitOrTestUnit(request.getResultUnit(), labOrder.getLabTestDefinition()));
         }
         requireResultValue(request, panelValues);
-    UUID currentUserId = authService.getCurrentUserId();
-    validateLabResultAuthor(currentUserId, authorityHospitalId(labOrder, hospital, activeHospitalId));
+        validateLabResultAuthor(author, authorityHospitalId(labOrder, hospital, activeHospitalId));
 
         requireAssignmentAtActingHospital(request.getAssignmentId(), activeHospitalId);
+        withdrawSignature(labResult);
 
         java.util.List<com.example.hms.model.LabResultComponent> newComponents =
             new java.util.ArrayList<>(panelValues);
@@ -1055,7 +1071,7 @@ public class LabResultServiceImpl implements LabResultService {
         labResult.setNotes(request.getNotes());
         // Keep the original author, including across a change of active role.
         labResult.setReturnReason(null);
-        auditWorkflow(labResult, currentUserId, activeHospitalId, AuditEventRequestDTO.builder()
+        auditWorkflow(labResult, author, activeHospitalId, AuditEventRequestDTO.builder()
             .eventType(AuditEventType.LAB_RESULT_CORRECTED).eventDescription("Laboratory result corrected"),
             java.util.Map.of("changedFields", changes, "reason", reason));
 
@@ -1774,15 +1790,7 @@ public class LabResultServiceImpl implements LabResultService {
 
         validateReleasePermissions(actorId, hospitalId, roleValidator.requireActiveHospitalId());
 
-        if (release != null) {
-            Long displayed = release.getWorkflowVersion();
-            if (displayed == null) {
-                throw new com.example.hms.exception.FieldBusinessException("workflowVersion", "lab.result.versionRequired");
-            }
-            if (displayed.longValue() != labResult.getWorkflowVersion()) {
-                throw new ConflictException(com.example.hms.utility.MessageUtil.resolveOrRaw("lab.result.staleReview"));
-            }
-        }
+        if (release != null) requireWorkflowVersion(labResult, release.getWorkflowVersion());
         if (labResult.isReleased()) {
             // Not a no-op: a result released by a path that does not touch the
             // order (MLLP inbound, or a release from before this lifecycle
@@ -3023,7 +3031,8 @@ public class LabResultServiceImpl implements LabResultService {
     }
 
     private boolean mayCorrect(LabResult row, UUID actor, UUID hospital) {
-        if (row.getLabOrder().getPatient() == null) return false;
+        if (hospital == null || actor == null || !row.getLabOrder().isHandledBy(hospital)
+                || row.getLabOrder().getPatient() == null) return false;
         UUID patient = row.getLabOrder().getPatient().getId();
         var decision = recordAccessPolicy.decide(actor, patient, hospital);
         return decision != null && decision.permitted() && RestrictedVisitScope.of(

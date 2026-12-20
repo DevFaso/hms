@@ -1059,6 +1059,10 @@ class LabOrderEndToEndIT extends BaseIT {
 
     @Test
     void correctionIsAssignedAndAuditedBeforeIndependentRelease() throws Exception {
+        Staff author = staffRepository.saveAndFlush(Staff.builder()
+            .user(scientist.user()).hospital(hospital).assignment(scientist.assignment())
+            .jobTitle(JobTitle.LABORATORY_SCIENTIST).employmentType(EmploymentType.FULL_TIME)
+            .licenseNumber("LIC-" + nextId()).name("Laboratory author").active(true).build());
         UUID order = placeOrder(LocalDateTime.now().minusHours(2));
         collectSpecimen(order);
         UUID id = idOf(postResult(scientist, order, "4").andExpect(status().isCreated())
@@ -1066,20 +1070,38 @@ class LabOrderEndToEndIT extends BaseIT {
         mockMvc.perform(post(RESULT_RELEASE, id).contextPath(API).with(signedInAs(director)).with(csrf()))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors.workflowVersion").exists());
         String previousReview = reviewVersion(id);
+        long displayed = labResultRepository.findById(id).orElseThrow().getWorkflowVersion();
+        String returnBody = objectMapper.writeValueAsString(java.util.Map.of(
+            "reason", "  Verify units  ", "workflowVersion", displayed));
         String path = LAB_RESULTS + "/{id}";
-        byte[] change = objectMapper.writeValueAsBytes(LabResultRequestDTO.builder()
+        LabResultRequestDTO change = LabResultRequestDTO.builder().workflowVersion(displayed)
             .labOrderId(order).assignmentId(scientist.assignmentId()).patientId(patient.getId())
-            .resultValue(NORMAL_VALUE).resultUnit("mmol/L").resultDate(LocalDateTime.now()).build());
+            .resultValue(NORMAL_VALUE).resultUnit("mmol/L").resultDate(LocalDateTime.now()).build();
         mockMvc.perform(put(path, id).contextPath(API).with(signedInAs(scientist)).with(csrf())
-            .contentType(MediaType.APPLICATION_JSON).content(change)).andExpect(status().isForbidden());
+            .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsBytes(change))).andExpect(status().isForbidden());
         mockMvc.perform(post(path + "/return", id).contextPath(API).with(signedInAs(director)).with(csrf())
-            .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"  Verify units  \"}"))
+            .contentType(MediaType.APPLICATION_JSON).content(returnBody))
             .andExpect(status().isOk()).andExpect(jsonPath("$.returnReason").value("Verify units"));
         mockMvc.perform(get(path, id).contextPath(API).with(signedInAs(doctor))).andExpect(status().isNotFound());
         assertThat(labResultRepository.findPendingReleaseHandledBy(hospital.getId(),
             org.springframework.data.domain.PageRequest.of(0, 20))).extracting(LabResult::getId).doesNotContain(id);
         mockMvc.perform(put(path, id).contextPath(API).with(signedInAs(scientist)).with(csrf())
-            .contentType(MediaType.APPLICATION_JSON).content(change)).andExpect(status().isOk());
+            .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsBytes(change)))
+            .andExpect(status().isConflict());
+        change.setWorkflowVersion(labResultRepository.findById(id).orElseThrow().getWorkflowVersion());
+        author.setActive(false);
+        author = staffRepository.saveAndFlush(author);
+        mockMvc.perform(put(path, id).contextPath(API).with(signedInAs(scientist)).with(csrf())
+            .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsBytes(change)))
+            .andExpect(status().isNotFound());
+        assertThat(labResultRepository.findById(id).orElseThrow().getReturnReason()).isEqualTo("Verify units");
+        author.setActive(true);
+        staffRepository.saveAndFlush(author);
+        mockMvc.perform(put(path, id).contextPath(API).with(signedInAs(scientist)).with(csrf())
+            .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsBytes(change)))
+            .andExpect(status().isOk());
+        mockMvc.perform(post(path + "/return", id).contextPath(API).with(signedInAs(director)).with(csrf())
+            .contentType(MediaType.APPLICATION_JSON).content(returnBody)).andExpect(status().isConflict());
         assertThat(labResultRepository.findPendingReleaseHandledBy(hospital.getId(),
             org.springframework.data.domain.PageRequest.of(0, 20))).extracting(LabResult::getId).contains(id);
         mockMvc.perform(post(RESULT_RELEASE, id).contextPath(API).with(signedInAs(director)).with(csrf())

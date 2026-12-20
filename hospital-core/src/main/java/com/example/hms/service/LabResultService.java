@@ -63,7 +63,7 @@ public interface LabResultService {
     /** QA D211: an unreleased result is not found for a non-laboratory reader. */
     LabResultResponseDTO getLabResultById(UUID id, Locale locale, boolean includeUnreleased);
 
-    LabResultResponseDTO returnForCorrection(UUID id, String reason);
+    LabResultResponseDTO returnForCorrection(UUID id, String reason, Long workflowVersion);
 
     LabResultResponseDTO updateLabResult(UUID id, LabResultRequestDTO requestDTO, Locale locale);
 

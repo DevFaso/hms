@@ -150,7 +150,7 @@ public class LabResultController {
     public record ReturnRequest(
             @jakarta.validation.constraints.NotBlank(message = "{lab.result.returnReason}")
             @jakarta.validation.constraints.Size(max = 500, message = "{lab.result.returnReason}")
-            String reason) {
+            String reason, Long workflowVersion) {
         public ReturnRequest {
             reason = reason == null ? null : reason.strip();
         }
@@ -161,7 +161,7 @@ public class LabResultController {
     public ResponseEntity<LabResultResponseDTO> returnForCorrection(
             @PathVariable UUID id, @Valid @RequestBody ReturnRequest request) {
         return ResponseEntity.ok(auditLabResult(AuditEventType.LAB_RESULT_RETURNED,
-            labResultService.returnForCorrection(id, request.reason())));
+            labResultService.returnForCorrection(id, request.reason(), request.workflowVersion())));
     }
 
     @PutMapping("/{id}")

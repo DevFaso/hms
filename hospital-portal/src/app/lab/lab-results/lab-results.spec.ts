@@ -737,6 +737,7 @@ describe('LabResultsComponent', () => {
     expect(component.showModal()).toBeTrue();
     expect(component.editing()).toBeTrue();
     expect(component.editingId()).toBe('result-1');
+    expect(component.form.workflowVersion).toBe(5);
     expect(component.form.resultValue).toBe('5.2');
   });
 

@@ -263,8 +263,13 @@ export class LabReleaseWorklistComponent implements OnInit {
       this.releasingId()
     )
       return;
+    if (target.workflowVersion == null) {
+      this.releaseError.set(this.translate.instant('LAB_RELEASE.LOAD_ERROR'));
+      this.load();
+      return;
+    }
     this.releasingId.set(target.id);
-    this.labService.returnForCorrection(target.id, reason).subscribe({
+    this.labService.returnForCorrection(target.id, reason, target.workflowVersion).subscribe({
       next: () => {
         this.releasingId.set(null);
         this.returnTarget.set(null);

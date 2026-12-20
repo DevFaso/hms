@@ -398,7 +398,7 @@ describe('LabReleaseWorklistComponent', () => {
     component.returnReason = '  Verify units  ';
     component.confirmReturn();
     const req = httpMock.expectOne('/lab-results/result-1/return');
-    expect(req.request.body).toEqual({ reason: 'Verify units' });
+    expect(req.request.body).toEqual({ reason: 'Verify units', workflowVersion: 7 });
     req.flush({});
     flushWorklist([]);
     expect(component.returnTarget()).toBeNull();

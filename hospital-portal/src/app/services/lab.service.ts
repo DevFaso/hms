@@ -511,6 +511,7 @@ export interface PerformingLab {
 }
 
 export interface LabResultRequest {
+  workflowVersion?: number;
   labOrderId: string;
   assignmentId: string;
   patientId: string;
@@ -783,8 +784,13 @@ export class LabService {
    * content: the worklist counts what is waiting and pages through it, and a
    * total that has been thrown away cannot be shown.
    */
-  returnForCorrection(id: string, reason: string): Observable<LabResultResponse> {
+  returnForCorrection(
+    id: string,
+    reason: string,
+    workflowVersion: number,
+  ): Observable<LabResultResponse> {
     return this.http.post<LabResultResponse>(`/lab-results/${id}/return`, {
+      workflowVersion,
       reason: reason.trim(),
     });
   }
