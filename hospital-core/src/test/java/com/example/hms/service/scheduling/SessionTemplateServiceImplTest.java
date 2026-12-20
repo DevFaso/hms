@@ -413,6 +413,21 @@ class SessionTemplateServiceImplTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("review of #1732: an edit locks the practitioner before reading the template, so it sees a deactivation's stop")
+    void p3_01_anEditReadsTheTemplateOnlyUnderThePractitionersLock() {
+        SessionTemplate entity = existing(1, 9, 12);
+        when(templateRepository.findStaffIdById(entity.getId())).thenReturn(Optional.of(staff.getId()));
+        when(templateRepository.findById(entity.getId())).thenReturn(Optional.of(entity));
+
+        service.deactivate(entity.getId());
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(staffRepository, templateRepository);
+        order.verify(templateRepository).findStaffIdById(entity.getId());
+        order.verify(staffRepository).findLockedById(staff.getId());
+        order.verify(templateRepository).findById(entity.getId());
+    }
+
+    @Test
     void p3_01_aStoppedTemplateOfADeactivatedPractitionerCannotBeRestarted() {
         SessionTemplate stopped = existing(1, 9, 12);
         stopped.setActive(false);

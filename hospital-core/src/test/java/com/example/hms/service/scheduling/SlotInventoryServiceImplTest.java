@@ -129,6 +129,28 @@ class SlotInventoryServiceImplTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("review of #1732: a deactivation that committed after the templates were listed stops generation")
+    void generateRechecksThePractitionerAndTemplateUnderTheLock() {
+        com.example.hms.repository.StaffRepository staffRepository =
+            org.mockito.Mockito.mock(com.example.hms.repository.StaffRepository.class);
+        service.setStaffRepository(staffRepository);
+        // The listed copies still say active; the database, read under the lock, says the template was stopped.
+        when(staffRepository.isActivePractitionerNow(staff.getId())).thenReturn(true);
+        when(templateRepository.isActiveNow(template.getId())).thenReturn(false);
+
+        assertThat(service.generate(MONDAY, MONDAY).getSlotsCreated()).isZero();
+        org.mockito.Mockito.verify(slotRepository, org.mockito.Mockito.never()).save(any());
+
+        when(templateRepository.isActiveNow(template.getId())).thenReturn(true);
+        when(staffRepository.isActivePractitionerNow(staff.getId())).thenReturn(false);
+        assertThat(service.generate(MONDAY, MONDAY).getSlotsCreated()).as("practitioner deactivated meanwhile").isZero();
+
+        when(staffRepository.isActivePractitionerNow(staff.getId())).thenReturn(true);
+        assertThat(service.generate(MONDAY, MONDAY).getSlotsCreated()).isEqualTo(6);
+        org.mockito.Mockito.verify(staffRepository, org.mockito.Mockito.times(3)).findLockedById(staff.getId());
+    }
+
+    @Test
     void generateSkipsDaysTheTemplateDoesNotCover() {
         // Tuesday: a Monday template must produce nothing.
         SlotGenerationResultDTO result = service.generate(MONDAY.plusDays(1), MONDAY.plusDays(1));

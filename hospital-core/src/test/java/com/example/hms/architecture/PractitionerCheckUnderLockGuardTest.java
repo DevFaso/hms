@@ -80,6 +80,26 @@ class PractitionerCheckUnderLockGuardTest {
         assertThat(query).contains("a.version = a.version + 1");
     }
 
+    @Test
+    @DisplayName("template edits read the template under its practitioner's lock, and generation re-checks under it")
+    void templateWritesAndGenerationRunUnderTheLock() throws IOException {
+        String templates = SourceScan.stripComments(Files.readString(
+            SERVICE.resolve("scheduling/SessionTemplateServiceImpl.java"), StandardCharsets.UTF_8));
+        assertThat(countOf(templates, "loadScoped(id)"))
+            .as("an existing template is read only after its practitioner is locked (loadScopedUnderStaffLock): "
+                + "an edit that waited for a deactivation must not save an older active copy back (review of #1732)")
+            .isEqualTo(1);
+        assertThat(SourceScan.methodBody(templates, "loadScopedUnderStaffLock"))
+            .contains("findStaffIdById(id)").contains("findLockedById");
+
+        String slots = SourceScan.stripComments(Files.readString(
+            SERVICE.resolve("scheduling/SlotInventoryServiceImpl.java"), StandardCharsets.UTF_8));
+        assertThat(SourceScan.methodBody(slots, "generate")).contains("stillGenerates(template)");
+        assertThat(SourceScan.methodBody(slots, "stillGenerates"))
+            .as("generation re-checks the practitioner and the template under the lock (review of #1732)")
+            .contains("findLockedById(").contains("isActivePractitionerNow(").contains("isActiveNow(");
+    }
+
     private static int countOf(String src, String token) {
         int n = 0;
         for (int i = src.indexOf(token); i >= 0; i = src.indexOf(token, i + 1)) {

@@ -90,7 +90,7 @@ public class SessionTemplateServiceImpl implements SessionTemplateService {
     @Override
     @Transactional
     public SessionTemplateResponseDTO update(UUID id, SessionTemplateRequestDTO request) {
-        SessionTemplate entity = loadScoped(id);
+        SessionTemplate entity = loadScopedUnderStaffLock(id);
         validateWindow(request);
         UUID hospitalId = entity.getHospital().getId();
 
@@ -124,7 +124,7 @@ public class SessionTemplateServiceImpl implements SessionTemplateService {
     @Override
     @Transactional
     public SessionTemplateResponseDTO deactivate(UUID id) {
-        SessionTemplate entity = loadScoped(id);
+        SessionTemplate entity = loadScopedUnderStaffLock(id);
         List<java.util.Map<String, String>> changes = AdminAuditDetail.changes();
         AdminAuditDetail.change(changes, "active", entity.isActive(), false);
         entity.setActive(false);
@@ -136,7 +136,7 @@ public class SessionTemplateServiceImpl implements SessionTemplateService {
     @Override
     @Transactional
     public SessionTemplateResponseDTO reactivate(UUID id) {
-        SessionTemplate entity = loadScoped(id);
+        SessionTemplate entity = loadScopedUnderStaffLock(id);
         if (!entity.isActive()) {
             // Review of #1732: under the practitioner's lock, read fresh, so a deactivation that committed while
             // this waited is seen and the template stays off.
@@ -286,6 +286,16 @@ public class SessionTemplateServiceImpl implements SessionTemplateService {
             throw new BusinessException("sessionTemplate.hospitalRequired");
         }
         return hospitalId;
+    }
+
+    /**
+     * Review of #1732: the template's practitioner is locked BEFORE the template is read, so an edit that waited
+     * for a deactivation reads the template as the deactivation left it (stopped) and never saves an older
+     * "active" copy back. The lock is the one the deactivation and booking take; it lasts to commit.
+     */
+    private SessionTemplate loadScopedUnderStaffLock(UUID id) {
+        templateRepository.findStaffIdById(id).ifPresent(staffRepository::findLockedById);
+        return loadScoped(id);
     }
 
     private SessionTemplate loadScoped(UUID id) {

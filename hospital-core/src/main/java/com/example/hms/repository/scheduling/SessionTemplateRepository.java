@@ -27,6 +27,15 @@ public interface SessionTemplateRepository extends JpaRepository<SessionTemplate
 
     List<SessionTemplate> findByStaff_IdAndActiveTrue(UUID staffId);
 
+    /** Review of #1732: the template's practitioner, read without loading the template (to lock them first). */
+    @org.springframework.data.jpa.repository.Query("SELECT t.staff.id FROM SessionTemplate t WHERE t.id = :id")
+    java.util.Optional<UUID> findStaffIdById(@org.springframework.data.repository.query.Param("id") UUID id);
+
+    /** Review of #1732: is the template on, read from the database now (never from a copy already loaded). */
+    @org.springframework.data.jpa.repository.Query(
+        "SELECT COUNT(t) > 0 FROM SessionTemplate t WHERE t.id = :id AND t.active = true")
+    boolean isActiveNow(@org.springframework.data.repository.query.Param("id") UUID id);
+
     /** QA r111 P3-01 (review of #1732): stops the practitioner's weekly templates, writing only the flag. */
     @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
     @org.springframework.data.jpa.repository.Query(

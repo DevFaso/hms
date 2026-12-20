@@ -94,6 +94,28 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
     /** QA D1073: the person who booked from a slot (the desk, or the waitlist accept) is its creator. */
     private final com.example.hms.repository.UserRepository userRepository;
 
+    /** Review of #1732: the staff row lock a deactivation holds. Setter-injected so constructions keep their arguments. */
+    private com.example.hms.repository.StaffRepository staffRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setStaffRepository(com.example.hms.repository.StaffRepository staffRepository) {
+        this.staffRepository = staffRepository;
+    }
+
+    /**
+     * Review of #1732: may this template still generate? Under the practitioner's lock, read from the database
+     * now: a deactivation that committed after the templates were listed stopped the template and blocked the
+     * slots, and generation must not add new open ones behind it.
+     */
+    private boolean stillGenerates(SessionTemplate template) {
+        if (staffRepository == null) {
+            return true;
+        }
+        UUID staffId = template.getStaff().getId();
+        staffRepository.findLockedById(staffId);
+        return staffRepository.isActivePractitionerNow(staffId) && templateRepository.isActiveNow(template.getId());
+    }
+
     @Override
     @Transactional
     public SlotGenerationResultDTO generate(LocalDate from, LocalDate to) {
@@ -109,14 +131,19 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
             throw new FieldBusinessException("to", "slot.generation.tooLong", MAX_GENERATION_DAYS);
         }
 
-        List<SessionTemplate> templates = templateRepository.findByHospital_IdAndActiveTrue(hospitalId);
+        // Locked one practitioner at a time, always in the same order, so two runs never wait on each other.
+        List<SessionTemplate> templates = templateRepository.findByHospital_IdAndActiveTrue(hospitalId).stream()
+            .sorted(java.util.Comparator.comparing((SessionTemplate t) -> String.valueOf(t.getStaff().getId()))
+                .thenComparing(t -> String.valueOf(t.getId())))
+            .toList();
         int created = 0;
         int skipped = 0;
         int applied = 0;
 
         for (SessionTemplate template : templates) {
-            // QA r111 P3-01: a practitioner who has left gets no new slots, even from a template still on file.
-            if (!ActivePractitionerGuard.isActive(template.getStaff())) {
+            // QA r111 P3-01: a practitioner who has left gets no new slots, even from a template still on file,
+            // nor one deactivated while this run was going (review of #1732).
+            if (!ActivePractitionerGuard.isActive(template.getStaff()) || !stillGenerates(template)) {
                 continue;
             }
             boolean used = false;
