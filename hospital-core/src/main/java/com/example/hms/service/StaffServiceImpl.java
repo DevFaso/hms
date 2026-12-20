@@ -284,12 +284,14 @@ public class StaffServiceImpl implements StaffService {
     public StaffResponseDTO createStaff(StaffRequestDTO dto, Locale locale) {
         validateBaseStaffRequirements(dto);
 
-        User user = resolveStaffUser(dto);
-
+        // Review of #1734 (privacy): the hospital is authorised before any account is looked up, so an
+        // out-of-scope request is refused the same way whether or not the account exists.
         Hospital hospital = hospitalRepository.findByName(dto.getHospitalName())
             .orElseThrow(() -> new ResourceNotFoundException(HOSPITAL_NOT_FOUND_KEY, dto.getHospitalName()));
 
         requireHospitalScope(hospital.getId(), locale);
+
+        User user = resolveStaffUser(dto);
 
         Department department = null;
         if (dto.getDepartmentName() != null && !dto.getDepartmentName().isBlank()) {
@@ -337,6 +339,12 @@ public class StaffServiceImpl implements StaffService {
         Staff existingStaff = findStaffOrThrow(id, locale);
         validateBaseStaffRequirements(dto);
 
+        // Review of #1734 (privacy): authorised before any account is looked up.
+        Hospital hospital = hospitalRepository.findByName(dto.getHospitalName())
+            .orElseThrow(() -> new ResourceNotFoundException(HOSPITAL_NOT_FOUND_KEY, dto.getHospitalName()));
+
+        requireHospitalScope(hospital.getId(), locale);
+
         User user = resolveStaffUser(dto);
         // r81: a staff record belongs to one account. An edit keeps it; another person is a
         // new staff record, created where that person holds a role.
@@ -349,11 +357,6 @@ public class StaffServiceImpl implements StaffService {
             }
             throw new com.example.hms.exception.FieldBusinessException("userEmail", "staff.user.unchangeable");
         }
-
-        Hospital hospital = hospitalRepository.findByName(dto.getHospitalName())
-            .orElseThrow(() -> new ResourceNotFoundException(HOSPITAL_NOT_FOUND_KEY, dto.getHospitalName()));
-
-        requireHospitalScope(hospital.getId(), locale);
 
         Department department = null;
         if (dto.getDepartmentName() != null && !dto.getDepartmentName().isBlank()) {

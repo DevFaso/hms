@@ -415,6 +415,7 @@ class StaffServiceImplTest {
         someoneElse.setId(UUID.randomUUID());
         someoneElse.setEmail("other@test.com");
         when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
+        when(hospitalRepository.findByName("Test Hospital")).thenReturn(Optional.of(hospital)); // review of #1734: authorised first
         when(userRepository.findByEmail("other@test.com")).thenReturn(Optional.of(someoneElse));
         // A colleague of this hospital: told apart, since the admin already sees them (review of #1734).
         Role nurse = new Role();
@@ -443,6 +444,7 @@ class StaffServiceImplTest {
         outsider.setId(UUID.randomUUID());
         outsider.setEmail("outside@test.com");
         when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
+        when(hospitalRepository.findByName("Test Hospital")).thenReturn(Optional.of(hospital)); // review of #1734: authorised first
         when(userRepository.findByEmail("outside@test.com")).thenReturn(Optional.of(outsider));
         when(assignmentRepository.findByUser_IdAndActiveTrue(outsider.getId())).thenReturn(List.of());
         StaffRequestDTO dto = new StaffRequestDTO();
@@ -664,6 +666,7 @@ class StaffServiceImplTest {
             .jobTitle("DOCTOR")
             .build();
 
+        when(hospitalRepository.findByName("Test Hospital")).thenReturn(Optional.of(hospital)); // review of #1734: authorised first
         when(userRepository.findByEmail("unknown@test.com")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> staffService.createStaff(dto, locale))
@@ -679,6 +682,7 @@ class StaffServiceImplTest {
             .build();
 
         when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
+        when(hospitalRepository.findByName("Test Hospital")).thenReturn(Optional.of(hospital)); // review of #1734: authorised first
         when(userRepository.findByEmail("phone-user")).thenReturn(Optional.empty());
         when(userRepository.findByUsername("phone-user")).thenReturn(Optional.empty());
 
@@ -695,7 +699,7 @@ class StaffServiceImplTest {
             .jobTitle("DOCTOR")
             .build();
 
-        when(userRepository.findByEmail("doctor@test.com")).thenReturn(Optional.of(user));
+        // Review of #1734: the hospital is resolved first, so the account is never looked up here.
         when(hospitalRepository.findByName("Unknown")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> staffService.createStaff(dto, locale))

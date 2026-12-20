@@ -277,6 +277,31 @@ class StaffServiceR111Test {
     }
 
     @Test
+    void privacyAnOutOfScopeHospitalIsRefusedBeforeAnyAccountIsLookedUp() {
+        // Review of #1734: a hospital the caller does not administer answers the same for a known and an unknown
+        // account, because the account is never looked up.
+        HospitalContextHolder.setContext(HospitalContext.builder().superAdmin(false).build());
+        com.example.hms.model.Hospital theirs = new com.example.hms.model.Hospital();
+        theirs.setId(UUID.randomUUID());
+        theirs.setName("Clinique B FICTIF");
+        when(hospitalRepository.findByName("Clinique B FICTIF")).thenReturn(Optional.of(theirs));
+        User known = new User();
+        known.setId(UUID.randomUUID());
+        when(userRepository.findById(known.getId())).thenReturn(Optional.of(known));
+
+        for (UUID accountId : java.util.List.of(known.getId(), UUID.randomUUID())) {
+            com.example.hms.payload.dto.StaffRequestDTO dto = new com.example.hms.payload.dto.StaffRequestDTO();
+            dto.setUserId(accountId);
+            dto.setHospitalName("Clinique B FICTIF");
+            dto.setJobTitle("NURSE");
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.createStaff(dto, java.util.Locale.FRENCH))
+                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        }
+        verify(userRepository, org.mockito.Mockito.never()).findById(any());
+        verify(userRepository, org.mockito.Mockito.never()).findByEmail(any());
+    }
+
+    @Test
     void aUsernameShapedLikeAnIdStillNamesItsAccount() {
         // Review of #1734: a login is free text, and one that looks like an id is still a login, never taken for
         // another account's id.
