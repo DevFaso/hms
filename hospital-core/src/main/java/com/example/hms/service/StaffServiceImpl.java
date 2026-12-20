@@ -152,6 +152,18 @@ public class StaffServiceImpl implements StaffService {
     /** QA r111 P3-01: what a deactivation does to the person's slots, templates and future visits. */
     private final StaffDeactivationEffects deactivationEffects;
 
+    /**
+     * Review of #1732: who administers staff where (an active hospital-admin or organisation-admin assignment
+     * there, or a verified super-admin). Setter-injected so existing constructions keep their arguments; without
+     * it the admin-only reads below refuse everyone (fail closed).
+     */
+    private com.example.hms.service.support.UserAccountAccess accountAccess;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setAccountAccess(com.example.hms.service.support.UserAccountAccess accountAccess) {
+        this.accountAccess = accountAccess;
+    }
+
 
     @Override
     @Transactional(readOnly = true)
@@ -486,8 +498,15 @@ public class StaffServiceImpl implements StaffService {
     @Override
     public com.example.hms.payload.dto.staff.StaffDeactivationImpactDTO deactivationImpact(UUID id, Locale locale) {
         // Another hospital's staff member reads as an unknown id (404), never a 403 that confirms the id exists.
-        Staff staff = staffRepository.findById(id).filter(this::isStaffVisible)
+        // Working at that hospital is not enough: an admin elsewhere who is only a clinician there does not
+        // administer its staff, so the preview is refused like the deactivation itself (review of #1732).
+        Staff staff = staffRepository.findById(id)
             .orElseThrow(() -> new ResourceNotFoundException(STAFF_NOT_FOUND_KEY, id));
+        com.example.hms.security.tenant.TenantOwnership.requireOwnedByActingHospital(staff.getHospital(),
+            STAFF_NOT_FOUND_KEY, id);
+        if (!isStaffVisible(staff) || !administersStaffAt(staff.getHospital() != null ? staff.getHospital().getId() : null)) {
+            throw new ResourceNotFoundException(STAFF_NOT_FOUND_KEY, id);
+        }
         return deactivationEffects.preview(staff);
     }
 
@@ -496,6 +515,11 @@ public class StaffServiceImpl implements StaffService {
     public List<com.example.hms.payload.dto.staff.StaffEligibleUserDTO> staffEligibleUsers(UUID hospitalId, Locale locale) {
         // Only one of the caller's own hospitals: any other is refused like every staff read out of scope.
         requireHospitalScope(hospitalId, locale);
+        // And one the caller administers: an admin elsewhere who is only a clinician here gets no account list
+        // of this hospital (review of #1732).
+        if (!administersStaffAt(hospitalId)) {
+            throw accessDenied(locale);
+        }
         return assignmentRepository.findStaffEligibleUsers(hospitalId).stream()
             .map(user -> new com.example.hms.payload.dto.staff.StaffEligibleUserDTO(user.getId(),
                 pickerName(user), user.getUsername()))
@@ -646,6 +670,20 @@ public class StaffServiceImpl implements StaffService {
 
     private void requireHospitalScope(UUID hospitalId) {
         requireHospitalScope(hospitalId, LocaleContextHolder.getLocale());
+    }
+
+    /**
+     * Does the caller administer staff at this hospital? A verified super-admin, or an ACTIVE hospital-admin
+     * (or organisation-admin) assignment covering it: the same scope that lets them change its assignments.
+     * Being a member of the hospital in any other role is not enough.
+     */
+    private boolean administersStaffAt(UUID hospitalId) {
+        if (hospitalId == null || accountAccess == null) {
+            return false;
+        }
+        com.example.hms.service.support.UserAccountAccess.AssignmentScope scope = accountAccess.assignmentScope();
+        return scope.everywhere() || scope.hospitalIds().contains(hospitalId)
+            || scope.staffOnlyHospitalIds().contains(hospitalId);
     }
 
     private boolean isStaffVisible(Staff staff) {

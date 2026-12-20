@@ -79,7 +79,9 @@ class StaffPickerPrivacyGuardTest {
         String service = SourceScan.stripComments(Files.readString(STAFF_SERVICE, StandardCharsets.UTF_8));
         assertThat(SourceScan.methodBody(service, "staffEligibleUsers"))
             .as("the hospital asked for must be one of the caller's (QA r111 P3-05)")
-            .contains("requireHospitalScope(hospitalId");
+            .contains("requireHospitalScope(hospitalId")
+            .as("and one the caller administers, not merely works at (review of #1732)")
+            .contains("administersStaffAt(hospitalId)");
     }
 
     @Test

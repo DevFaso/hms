@@ -65,6 +65,7 @@ class StaffServiceR111Test {
     @Mock private ActingScopeResolver actingScopeResolver;
     @Mock private UserRoleHospitalAssignmentService assignmentService;
     @Mock private StaffDeactivationEffects deactivationEffects;
+    @Mock private com.example.hms.service.support.UserAccountAccess accountAccess;
 
     private StaffServiceImpl service;
     private MockHttpServletRequest request;
@@ -74,6 +75,9 @@ class StaffServiceR111Test {
         service = new StaffServiceImpl(staffRepository, departmentRepository, staffMapper, messageSource,
             hospitalRepository, userRepository, assignmentRepository, roleRepository, actingScopeResolver,
             assignmentService, deactivationEffects);
+        service.setAccountAccess(accountAccess);
+        when(accountAccess.assignmentScope())
+            .thenReturn(new com.example.hms.service.support.UserAccountAccess.AssignmentScope(true, Set.of()));
         HospitalContextHolder.setContext(HospitalContext.builder().superAdmin(true).build());
         when(actingScopeResolver.isVerifiedSuperAdmin()).thenReturn(true);
         request = new MockHttpServletRequest();
@@ -196,5 +200,48 @@ class StaffServiceR111Test {
         assertThat(users).extracting(StaffEligibleUserDTO::name).containsExactly("aaa.sans.nom", "Awa FICTIF");
         assertThat(users).extracting(StaffEligibleUserDTO::username).containsExactly("aaa.sans.nom", "awa.fictif");
         assertThat(users.toString()).doesNotContain("example.test");
+    }
+
+    /** Admin at hospital A, a clinician at B, acting at B: a member of B who does not administer it. */
+    private UUID clinicianHereAdminElsewhere() {
+        UUID adminAt = UUID.randomUUID();
+        UUID clinicianAt = UUID.randomUUID();
+        HospitalContextHolder.setContext(HospitalContext.builder().superAdmin(false)
+            .permittedHospitalIds(Set.of(adminAt, clinicianAt)).activeHospitalId(clinicianAt).headerOverridden(true)
+            .build());
+        when(actingScopeResolver.isVerifiedSuperAdmin()).thenReturn(false);
+        when(accountAccess.assignmentScope())
+            .thenReturn(new com.example.hms.service.support.UserAccountAccess.AssignmentScope(false, Set.of(adminAt)));
+        return clinicianAt;
+    }
+
+    @Test
+    @DisplayName("review of #1732: privacy: an admin elsewhere who only works here gets no account list of this hospital")
+    void eligibleAccountsNeedAdminAuthorityAtThatHospital() {
+        UUID here = clinicianHereAdminElsewhere();
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.staffEligibleUsers(here, Locale.FRENCH))
+            .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        verify(assignmentRepository, org.mockito.Mockito.never()).findStaffEligibleUsers(any());
+    }
+
+    @Test
+    @DisplayName("review of #1732: the deactivation preview of a hospital the caller does not administer reads as unknown")
+    void deactivationPreviewNeedsAdminAuthorityAtThatHospital() {
+        UUID here = clinicianHereAdminElsewhere();
+        Hospital hospital = new Hospital();
+        hospital.setId(here);
+        Staff staff = Staff.builder().hospital(hospital).build();
+        staff.setId(UUID.randomUUID());
+        when(staffRepository.findById(staff.getId())).thenReturn(Optional.of(staff));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.deactivationImpact(staff.getId(), Locale.FRENCH))
+            .isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class);
+        verify(deactivationEffects, org.mockito.Mockito.never()).preview(any());
+
+        when(accountAccess.assignmentScope())
+            .thenReturn(new com.example.hms.service.support.UserAccountAccess.AssignmentScope(false, Set.of(here)));
+        service.deactivationImpact(staff.getId(), Locale.FRENCH);
+        verify(deactivationEffects).preview(staff);
     }
 }
