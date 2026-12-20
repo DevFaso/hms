@@ -86,6 +86,7 @@ public class PanelService {
         com.example.hms.service.support.DeceasedPatientGuard.refuseNewCare(patient);
         Staff provider = requireStaffInTenant(request.getProviderStaffId(), hospitalId);
         requireClinicalOwner(provider);
+        com.example.hms.service.support.ActivePractitionerGuard.require(provider, "providerStaffId");
 
         LocalDate today = LocalDate.now(clock);
         LocalDate assignedOn = request.getAssignedOn() != null ? request.getAssignedOn() : today;

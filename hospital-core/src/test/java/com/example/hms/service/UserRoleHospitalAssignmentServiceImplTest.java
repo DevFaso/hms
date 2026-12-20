@@ -1001,6 +1001,23 @@ class UserRoleHospitalAssignmentServiceImplTest {
         verify(assignmentRepository).save(assignment);
     }
 
+    @Test
+    @org.junit.jupiter.api.DisplayName("QA r111 P3-01 (review): retiring an assignment hands its staff record's future work over")
+    void retiringAnAssignmentHandsItsStaffWorkOver() {
+        com.example.hms.service.StaffDeactivationEffects effects = mock(com.example.hms.service.StaffDeactivationEffects.class);
+        service.setDeactivationEffects(effects);
+        UUID id = assignment.getId();
+        assignment.setActive(true);
+        com.example.hms.model.Staff linked = new com.example.hms.model.Staff();
+        linked.setId(UUID.randomUUID());
+        when(assignmentRepository.findById(id)).thenReturn(Optional.of(assignment));
+        when(staffRepository.findByAssignment_Id(id)).thenReturn(java.util.List.of(linked));
+
+        service.deactivateAssignment(id);
+
+        verify(effects).applyToNoLongerActive(java.util.List.of(linked));
+    }
+
     /** A provider admin of {@code hospital}: the general scope covers nothing, the provider staff scope the facility. */
     private void signedInAsProviderAdminHere() {
         // Lenient: the provider staff paths must never read the general scope.

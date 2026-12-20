@@ -735,3 +735,131 @@ describe('AuditDescriptionService: routes that name their own action (QA D4226, 
     }
   });
 });
+
+describe('AuditDescriptionService: administration writes name their target (QA r111 P3-06/07)', () => {
+  let service: AuditDescriptionService;
+  let translate: TranslateService;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ imports: [TranslateModule.forRoot()] });
+    translate = TestBed.inject(TranslateService);
+    translate.setTranslation('en', en);
+    translate.setTranslation('fr', fr);
+    translate.setTranslation('es', es);
+    service = TestBed.inject(AuditDescriptionService);
+  });
+
+  const row = (eventDescription: string, details?: object, entityType = 'STAFF') => ({
+    eventDescription,
+    entityType,
+    details: details ? JSON.stringify(details) : null,
+  });
+
+  it('reads a staff deactivation as « Désactivation », naming the person, never « Suppression »', () => {
+    const r = row('DELETE /staff/{id}', {
+      target: 'Essai FICTIF',
+      changes: [{ field: 'active', from: 'true', to: 'false' }],
+    });
+    const expected: Record<string, string> = {
+      en: 'Deactivation: Essai FICTIF',
+      fr: 'Désactivation : Essai FICTIF',
+      es: 'Desactivación: Essai FICTIF',
+    };
+    for (const lang of ['en', 'fr', 'es']) {
+      translate.use(lang);
+      expect(service.describe(r)).toBe(expected[lang]);
+      expect(service.describe(r)).not.toMatch(/Suppression|Deleted|Eliminad/);
+    }
+  });
+
+  it('names a template by its day in the reader’s language and its hours', () => {
+    const r = row(
+      'POST /session-templates',
+      { target: 'Essai FICTIF · 08:00–11:00', day: 'SUNDAY' },
+      'SESSION_TEMPLATE',
+    );
+    translate.use('fr');
+    expect(service.describe(r)).toBe('Modèle de séance créé : Dimanche Essai FICTIF · 08:00–11:00');
+    translate.use('es');
+    expect(service.describe(r)).toContain('Domingo');
+    translate.use('en');
+    expect(service.describe(r)).toContain('Sunday');
+  });
+
+  it('says how many slots a generation made, a run that made none included', () => {
+    const r = row(
+      'POST /slots/generate',
+      {
+        slotsCreated: 0,
+        skippedExisting: 16,
+        templatesApplied: 3,
+        from: '2026-12-20',
+        to: '2026-12-27',
+      },
+      'SLOT',
+    );
+    for (const lang of ['en', 'fr', 'es']) {
+      translate.use(lang);
+      const text = service.describe(r);
+      expect(text).toContain('0');
+      expect(text).toContain('16');
+      expect(text).not.toContain('{{');
+      expect(text).not.toContain('AUDIT.');
+    }
+    // A row written before the counts were kept still reads as the action.
+    translate.use('fr');
+    expect(service.describe(row('POST /slots/generate', undefined, 'SLOT'))).toBe(
+      'Génération de créneaux',
+    );
+  });
+
+  it('falls back to the entity on a row written before targets were kept', () => {
+    translate.use('fr');
+    const text = service.describe(row('DELETE /staff/{id}'));
+    expect(text.startsWith('Désactivation : ')).toBeTrue();
+    expect(text).not.toContain('{{');
+  });
+
+  it('shows the field changes, old → new, in the reader’s language', () => {
+    const detail = auditRowDetail(
+      JSON.stringify({
+        target: 'Consultation FICTIF',
+        changes: [
+          { field: 'active', from: 'true', to: 'false' },
+          { field: 'dayOfWeek', from: 'SUNDAY', to: 'MONDAY' },
+          { field: 'bedCapacity', from: '4', to: '6' },
+        ],
+      }),
+    );
+    expect(detail?.changes?.length).toBe(3);
+    translate.use('fr');
+    expect(service.fieldLabel('active')).toBe('État');
+    expect(service.fieldValue('active', 'false')).toBe('Inactif');
+    expect(service.fieldValue('dayOfWeek', 'MONDAY')).toBe('Lundi');
+    expect(service.fieldLabel('bedCapacity')).toBe('Lits');
+    expect(service.fieldValue('endDate', null)).toBe('—');
+    translate.use('es');
+    expect(service.fieldValue('active', 'true')).toBe('Activo');
+    translate.use('en');
+    expect(service.fieldLabel('dayOfWeek')).toBe('Day');
+  });
+
+  it('reads a break-glass review outcome as its label, never the raw code (P3-07)', () => {
+    const expected: Record<string, string> = {
+      en: 'Emergency access reviewed: Justified — test note (FICTIF).',
+      fr: 'Accès d’urgence revu : Justifié — test note (FICTIF).',
+      es: 'Acceso de emergencia revisado: Justificado — test note (FICTIF).',
+    };
+    for (const lang of ['en', 'fr', 'es']) {
+      translate.use(lang);
+      const text = service.describe({
+        eventDescription: 'Break-the-glass session reviewed: JUSTIFIED — test note (FICTIF).',
+      });
+      expect(text).toBe(expected[lang]);
+      expect(text).not.toContain('JUSTIFIED');
+      expect(
+        service.describe({ eventDescription: 'Break-the-glass session reviewed: NOT_JUSTIFIED' }),
+      ).not.toContain('NOT_JUSTIFIED');
+    }
+  });
+});

@@ -1,0 +1,97 @@
+<section class="reassign-panel" data-test="reassign-panel" aria-labelledby="reassign-panel-title">
+  <header class="reassign-header">
+    <h2 id="reassign-panel-title">{{ 'RECEPTION.REASSIGN.TITLE' | translate }}</h2>
+    <p class="reassign-hint">{{ 'RECEPTION.REASSIGN.HINT' | translate }}</p>
+  </header>
+
+  @if (loading()) {
+    <p class="panel-loading" role="status">{{ 'COMMON.LOADING' | translate }}</p>
+  } @else if (failed()) {
+    <div class="panel-error" role="alert">
+      <p>{{ 'RECEPTION.PANEL_UNAVAILABLE' | translate }}</p>
+      <button type="button" class="btn-secondary" (click)="load()">
+        {{ 'COMMON.RETRY' | translate }}
+      </button>
+    </div>
+  } @else if (!rows().length) {
+    <p class="panel-empty" data-test="reassign-empty">
+      {{ 'RECEPTION.REASSIGN.EMPTY' | translate }}
+    </p>
+  } @else {
+    <p class="reassign-count" data-test="reassign-count">
+      {{ 'RECEPTION.REASSIGN.COUNT' | translate }} <strong>{{ total() }}</strong>
+    </p>
+    <div class="table-wrap">
+      <table class="reassign-table">
+        <caption class="visually-hidden">
+          {{
+            'RECEPTION.REASSIGN.TITLE' | translate
+          }}
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">{{ 'RECEPTION.REASSIGN.WHEN' | translate }}</th>
+            <th scope="col">{{ 'RECEPTION.REASSIGN.PATIENT' | translate }}</th>
+            <th scope="col">{{ 'RECEPTION.REASSIGN.FORMER_PRACTITIONER' | translate }}</th>
+            <th scope="col">{{ 'RECEPTION.REASSIGN.DEPARTMENT' | translate }}</th>
+            <th scope="col">{{ 'RECEPTION.REASSIGN.STATUS' | translate }}</th>
+            <th scope="col">
+              <span class="visually-hidden">{{ 'COMMON.ACTIONS' | translate }}</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (a of rows(); track a.id) {
+            <tr data-test="reassign-row">
+              <td class="nowrap">
+                {{ a.appointmentDate | serverTime | dateTime: 'date' }} ·
+                {{ a.startTime | clockTime }}
+              </td>
+              <td>{{ a.patientName || '—' }}</td>
+              <td>{{ a.staffName || '—' }}</td>
+              <td>{{ a.departmentName || '—' }}</td>
+              <td>{{ a.status | enumLabel: 'appointmentStatus' }}</td>
+              <td>
+                <a
+                  class="action-link"
+                  [routerLink]="['/appointments', a.id]"
+                  data-test="reassign-open"
+                  >{{ 'RECEPTION.REASSIGN.OPEN' | translate }}</a
+                >
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    @if (totalPages() > 1) {
+      <nav
+        class="reassign-pager"
+        data-test="reassign-pager"
+        [attr.aria-label]="'RECEPTION.REASSIGN.PAGINATION' | translate"
+      >
+        <button
+          type="button"
+          class="btn-secondary"
+          data-test="reassign-prev"
+          [disabled]="page() === 0"
+          (click)="goTo(page() - 1)"
+        >
+          {{ 'COMMON.PREVIOUS' | translate }}
+        </button>
+        <span aria-live="polite" data-test="reassign-page">
+          {{ 'COMMON.PAGE' | translate }} {{ page() + 1 }} / {{ totalPages() }}
+        </span>
+        <button
+          type="button"
+          class="btn-secondary"
+          data-test="reassign-next"
+          [disabled]="page() + 1 >= totalPages()"
+          (click)="goTo(page() + 1)"
+        >
+          {{ 'COMMON.NEXT' | translate }}
+        </button>
+      </nav>
+    }
+  }
+</section>

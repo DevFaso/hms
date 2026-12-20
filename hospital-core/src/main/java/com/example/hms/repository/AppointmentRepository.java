@@ -231,6 +231,52 @@ public interface AppointmentRepository
 
     List<Appointment> findByStaff_IdAndAppointmentDate(UUID staffId, LocalDate date); // ✅ Fixed
 
+    /** QA r111 P3-01: the practitioner's visits still to come, in the statuses a deactivation hands over. */
+    /**
+     * QA r111 P3-01 (review of #1732): flags the practitioner's open future visits « à réaffecter » in one
+     * statement that writes only the two flag columns, on the rows as they are when it runs. A visit cancelled
+     * meanwhile is no longer open and is left alone, and no other column is written back from an older copy.
+     * It bumps the optimistic version, so an edit that read the visit before fails instead of clearing the flag.
+     */
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
+    @Query("UPDATE Appointment a SET a.needsReassignment = true, a.reassignmentFlaggedAt = :flaggedAt,"
+        + " a.version = a.version + 1"
+        + " WHERE a.staff.id = :staffId AND a.status IN :statuses AND a.needsReassignment = false"
+        + UPCOMING)
+    int flagForReassignment(@Param("staffId") UUID staffId, @Param("today") java.time.LocalDate today,
+                            @Param("nowTime") java.time.LocalTime nowTime,
+                            @Param("statuses") java.util.Collection<com.example.hms.enums.AppointmentStatus> statuses,
+                            @Param("flaggedAt") java.time.LocalDateTime flaggedAt);
+
+    /**
+     * Review of #1732, round 13: a visit is still to come when its day is after today, or it is today and has not
+     * started yet, both at the hospital's wall clock. The deactivation preview, the flagging and reception's list
+     * all use this one rule, so a visit whose time has passed is neither handed over nor left in the list.
+     */
+    String UPCOMING = " AND (a.appointmentDate > :today OR (a.appointmentDate = :today AND (a.startTime IS NULL OR a.startTime >= :nowTime)))";
+
+    /** QA r111 P3-01: the practitioner's open visits still to come (round 13: not ones already started today). */
+    @Query("SELECT a FROM Appointment a WHERE a.staff.id = :staffId AND a.status IN :statuses" + UPCOMING
+        + " ORDER BY a.appointmentDate ASC, a.startTime ASC, a.id ASC")
+    List<Appointment> findUpcomingForStaff(@Param("staffId") UUID staffId, @Param("today") LocalDate today,
+                                           @Param("nowTime") java.time.LocalTime nowTime,
+                                           @Param("statuses") Collection<com.example.hms.enums.AppointmentStatus> statuses);
+
+    /**
+     * QA r111 P3-01: reception's "to reassign" list for one hospital, earliest first, visits still to come only
+     * (round 13: one whose time has passed leaves the list). The id breaks ties (review of #1732, round 12): two
+     * practitioners' visits at the same time would otherwise sort differently from one page to the next.
+     */
+    @Query(value = "SELECT a FROM Appointment a WHERE a.hospital.id = :hospitalId AND a.needsReassignment = true"
+        + " AND a.status IN :statuses" + UPCOMING + " ORDER BY a.appointmentDate ASC, a.startTime ASC, a.id ASC",
+        countQuery = "SELECT COUNT(a) FROM Appointment a WHERE a.hospital.id = :hospitalId"
+            + " AND a.needsReassignment = true AND a.status IN :statuses" + UPCOMING)
+    org.springframework.data.domain.Page<Appointment> findToReassign(
+        @Param("hospitalId") UUID hospitalId,
+        @Param("statuses") Collection<com.example.hms.enums.AppointmentStatus> statuses,
+        @Param("today") LocalDate today, @Param("nowTime") java.time.LocalTime nowTime,
+        org.springframework.data.domain.Pageable pageable);
+
     List<Appointment> findByHospital_IdAndStaff_Id(UUID hospitalId, UUID staffId); // ✅ Fixed
 
     List<Appointment> findByHospital_IdAndPatient_Id(UUID hospitalId, UUID patientId);

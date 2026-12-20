@@ -147,6 +147,7 @@ public class GeneralReferralServiceImpl implements GeneralReferralService {
             // QA D955: the referral goes to someone else, from its creation on
             // (checked after the hospital rules, which keep their own refusals).
             requireReceiverIsNotReferrer(receivingProvider, referringProvider);
+            com.example.hms.service.support.ActivePractitionerGuard.require(receivingProvider, "receivingProviderId");
         }
 
         // A source department is one of the sending hospital's.

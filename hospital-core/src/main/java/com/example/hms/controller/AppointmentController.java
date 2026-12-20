@@ -145,6 +145,17 @@ public class AppointmentController {
         return auth.getName();
     }
 
+    /** QA r111 P3-01: visits whose practitioner was deactivated, for reception to reassign or cancel. */
+    @GetMapping("/to-reassign")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'HOSPITAL_ADMIN', 'RECEPTIONIST')")
+    @Operation(summary = "Visits to reassign: their practitioner was deactivated")
+    public ResponseEntity<org.springframework.data.domain.Page<AppointmentResponseDTO>> appointmentsToReassign(
+        @RequestParam(defaultValue = "0") int page,
+        @RequestParam(defaultValue = "50") int size
+    ) {
+        return ResponseEntity.ok(appointmentService.appointmentsToReassign(page, size));
+    }
+
     /** QA D1474: the desk is told at once that a time cannot be booked, before it writes a reason. */
     @GetMapping("/booking-time-check")
     @PreAuthorize(APPOINTMENT_MANAGE_ROLES)

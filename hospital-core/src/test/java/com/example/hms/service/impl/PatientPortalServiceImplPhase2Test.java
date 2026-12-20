@@ -175,6 +175,8 @@ class PatientPortalServiceImplPhase2Test {
 
     @BeforeEach
     void setUp() {
+        // Review of #1732: the practitioner is read again under the staff lock; these fixtures are active.
+        org.mockito.Mockito.lenient().when(staffRepository.isActivePractitionerNow(org.mockito.ArgumentMatchers.any())).thenReturn(true);
         // Resolve the explicit caller locale using real bundles, independent of the previous test.
         savedMessageSource = (MessageSource) org.springframework.test.util.ReflectionTestUtils.getField(com.example.hms.utility.MessageUtil.class, "messageSource");
         savedLocaleContext = org.springframework.context.i18n.LocaleContextHolder.getLocaleContext();

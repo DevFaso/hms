@@ -1174,6 +1174,8 @@ public class ReceptionServiceImpl implements ReceptionService {
         Staff provider = (req.getPreferredProviderId() != null)
                 ? clinicianOfHospital(req.getPreferredProviderId(), hospitalId)
                 : null;
+        // QA r111 P3-01: a waitlist request is not addressed to a practitioner who has left.
+        com.example.hms.service.support.ActivePractitionerGuard.require(provider, "preferredProviderId");
         // QA D4229 (round 81): one open request per patient and department; the desk added the same one twice.
         if (waitlistRepo.existsByHospital_IdAndPatient_IdAndDepartment_IdAndStatusIn(hospitalId, patient.getId(),
                 department.getId(), List.of(WAITLIST_STATUS_WAITING, WAITLIST_STATUS_OFFERED))) {

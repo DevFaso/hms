@@ -122,6 +122,25 @@ public class UserServiceImpl implements UserService {
     private final com.example.hms.security.provider.FacilityAssignmentGuard facilityAssignmentGuard;
     /** Tells whether generated credentials can reach an e-mail-less patient by SMS. */
     private final SmsService smsService;
+
+    /**
+     * QA r111 P3-01 (review): an account disabled or deleted leaves its staff records unable to take new work,
+     * so their future work is handed over like any staff deactivation. Setter-injected and optional, so the unit
+     * tests that build this service with mocks keep their constructor.
+     */
+    private StaffDeactivationEffects deactivationEffects;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setDeactivationEffects(StaffDeactivationEffects deactivationEffects) {
+        this.deactivationEffects = deactivationEffects;
+    }
+
+    private void handOverStaffWorkOf(UUID userId) {
+        if (deactivationEffects != null && userId != null) {
+            deactivationEffects.applyToNoLongerActive(staffRepository.findByUserId(userId));
+        }
+    }
+
     /** QA r70 D3202: the department chosen at registration, checked to be the hospital's own. */
     private final com.example.hms.repository.DepartmentRepository departmentRepository;
 
@@ -2017,6 +2036,8 @@ public class UserServiceImpl implements UserService {
                 log.debug("🔒 Deactivated staff record {} for deleted user {}", staff.getId(), id);
             }
         }
+        // QA r111 P3-01 (review): their future work goes to reception's "to reassign" list, slots and templates stop.
+        handOverStaffWorkOf(id);
 
         log.info("🗑️ User soft-deleted with ID: {}", id);
         recordUserDeletionAudit(user);
@@ -2236,6 +2257,10 @@ public class UserServiceImpl implements UserService {
             }
             if (Boolean.FALSE.equals(dto.getActive())) userRepository.purgeMobileDevices(user.getId());
             reactivated = applyActive(user, dto.getActive());
+            if (Boolean.FALSE.equals(dto.getActive())) {
+                // QA r111 P3-01 (review): a disabled account's staff records hand over their future work.
+                handOverStaffWorkOf(user.getId());
+            }
         }
 
         // Reactivation clears the login lockout, so the holder is not refused

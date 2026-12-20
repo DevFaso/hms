@@ -1037,6 +1037,27 @@ class UserServiceImplTest {
         }
 
         @Test
+        @DisplayName("QA r111 P3-01 (review): a deleted account's staff records hand their future work over")
+        void deletedAccountHandsStaffWorkOver() {
+            StaffDeactivationEffects effects = mock(StaffDeactivationEffects.class);
+            userService.setDeactivationEffects(effects);
+            user.setDeleted(false);
+            user.setActive(true);
+            Staff activeStaff = new Staff();
+            activeStaff.setId(UUID.randomUUID());
+            activeStaff.setUser(user);
+            activeStaff.setActive(true);
+
+            when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+            when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(staffRepository.findByUserId(userId)).thenReturn(List.of(activeStaff));
+
+            userService.deleteUser(userId);
+
+            verify(effects).applyToNoLongerActive(List.of(activeStaff));
+        }
+
+        @Test
         @DisplayName("throws ResourceNotFoundException when user does not exist")
         void throwsWhenUserNotFound() {
             when(userRepository.findById(userId)).thenReturn(Optional.empty());

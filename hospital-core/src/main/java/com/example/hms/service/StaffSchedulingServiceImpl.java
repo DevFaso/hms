@@ -785,7 +785,7 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         boolean accountLive = staff.getUser() != null && staff.getUser().isActive() && !staff.getUser().isDeleted();
         boolean assignmentLive = staff.getAssignment() == null
             || Boolean.TRUE.equals(staff.getAssignment().getActive());
-        if (!staff.isActive() || !accountLive || !assignmentLive) {
+        if (!com.example.hms.service.support.ActivePractitionerGuard.isActive(staff) || !accountLive || !assignmentLive) {
             throw new BusinessRuleException(message("schedule.staff.inactive", locale));
         }
     }

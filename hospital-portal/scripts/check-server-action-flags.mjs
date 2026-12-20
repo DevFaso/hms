@@ -78,6 +78,7 @@ export const ADMIN_ROW_ACTION_SCREENS = [
     triggers: {
       'confirmDelete(member)': "can(member, 'DEACTIVATE')",
       'reactivationHref(member)': "can(member, 'REACTIVATE')",
+      'activationCodeHref(member)': "can(member, 'REGENERATE_CODE')",
     },
     exempt: {
       'openEdit(member)':

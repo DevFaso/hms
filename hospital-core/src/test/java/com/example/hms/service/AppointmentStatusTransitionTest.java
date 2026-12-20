@@ -93,6 +93,9 @@ class AppointmentStatusTransitionTest {
         // These transition tests exercise the documented absent-label fallback.
         com.example.hms.utility.MessageUtil.setMessageSource(null);
         com.example.hms.testsupport.SlotPolicyStubs.defaultLength(slotPolicy);
+        // QA r111 P3-01 (review of #1732, round 14): a moved visit's practitioner is read again under the lock;
+        // the fixture's practitioner is active.
+        org.mockito.Mockito.lenient().when(staffRepository.isActivePractitionerNow(any())).thenReturn(true);
         ReflectionTestUtils.setField(appointmentService, "frontendBaseUrl", "http://localhost");
 
         UUID hospitalId = UUID.randomUUID();
@@ -321,6 +324,41 @@ class AppointmentStatusTransitionTest {
         verify(webhookPublisher).publish(hospital.getId(),
             com.example.hms.enums.platform.WebhookEventType.APPOINTMENT_CANCELLED,
             "Appointment", appointmentId);
+    }
+
+    @Test
+    void r111_p3_01_aCancelledHandedOverVisitLeavesTheReassignList() {
+        appointment.setStatus(AppointmentStatus.CONFIRMED);
+        appointment.setAppointmentDate(LocalDate.now().plusDays(1));
+        appointment.setStartTime(LocalTime.of(9, 0));
+        appointment.setEndTime(LocalTime.of(10, 0));
+        appointment.setNeedsReassignment(true);
+        appointment.setReassignmentFlaggedAt(java.time.LocalDateTime.now().minusDays(1));
+        when(appointmentRepository.save(any())).thenReturn(appointment);
+        when(appointmentMapper.toAppointmentResponseDTO(appointment))
+            .thenReturn(AppointmentResponseDTO.builder().id(appointmentId).build());
+
+        appointmentService.confirmOrCancelAppointment(appointmentId, "cancel", "Praticien parti", null, "doctor_b");
+
+        org.assertj.core.api.Assertions.assertThat(appointment.isNeedsReassignment()).isFalse();
+        org.assertj.core.api.Assertions.assertThat(appointment.getReassignmentFlaggedAt()).isNull();
+    }
+
+    @Test
+    void r111_p3_01_aConfirmedHandedOverVisitStaysOnTheReassignList() {
+        appointment.setStatus(AppointmentStatus.SCHEDULED);
+        appointment.setAppointmentDate(LocalDate.now().plusDays(1));
+        appointment.setStartTime(LocalTime.of(9, 0));
+        appointment.setEndTime(LocalTime.of(10, 0));
+        appointment.setNeedsReassignment(true);
+        when(appointmentRepository.save(any())).thenReturn(appointment);
+        when(appointmentMapper.toAppointmentResponseDTO(appointment))
+            .thenReturn(AppointmentResponseDTO.builder().id(appointmentId).build());
+
+        appointmentService.confirmOrCancelAppointment(appointmentId, "confirm", null, null, "doctor_b");
+
+        // Confirming does not give the visit a new practitioner: it still needs one.
+        org.assertj.core.api.Assertions.assertThat(appointment.isNeedsReassignment()).isTrue();
     }
 
     @Test
@@ -739,9 +777,9 @@ class AppointmentStatusTransitionTest {
         when(patientRepository.findById(patient.getId())).thenReturn(Optional.of(patient));
         when(staffRepository.findById(staff.getId())).thenReturn(Optional.of(staff));
         when(hospitalRepository.findClinicalById(hospital.getId())).thenReturn(Optional.of(hospital));
-        when(assignmentRepository.findActiveStaffAssignment(any(), any()))
+        org.mockito.Mockito.lenient().when(assignmentRepository.findActiveStaffAssignment(any(), any()))
             .thenReturn(Optional.of(appointment.getAssignment()));
-        when(staffAvailabilityService.isStaffAvailable(any(), any())).thenReturn(true);
+        org.mockito.Mockito.lenient().when(staffAvailabilityService.isStaffAvailable(any(), any())).thenReturn(true);
         com.example.hms.payload.dto.AppointmentRequestDTO edit = new com.example.hms.payload.dto.AppointmentRequestDTO();
         edit.setPatientId(patient.getId());
         edit.setStaffId(staff.getId());
@@ -751,6 +789,42 @@ class AppointmentStatusTransitionTest {
         edit.setEndTime(appointment.getEndTime());
         edit.setStatus(status);
         return edit;
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("review of #1732, round 14: a visit kept with a practitioner who has left is not re-dated")
+    void p3_01_aVisitKeptWithAPractitionerWhoLeftCannotBeMoved() {
+        givenAppointment(AppointmentStatus.SCHEDULED, LocalDate.now().plusDays(7));
+        com.example.hms.payload.dto.AppointmentRequestDTO edit = editOf(null);
+        edit.setAppointmentDate(LocalDate.now().plusDays(14));
+        UUID staffId = appointment.getStaff().getId();
+        when(staffRepository.isActivePractitionerNow(staffId)).thenReturn(false);
+
+        assertThatThrownBy(() ->
+            appointmentService.updateAppointment(appointmentId, edit, java.util.Locale.ENGLISH, "doctor_b"))
+            .hasFieldOrPropertyWithValue("messageKey", "practitioner.inactive");
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(staffRepository);
+        order.verify(staffRepository).findLockedById(staffId);
+        order.verify(staffRepository).isActivePractitionerNow(staffId);
+        verify(appointmentRepository, never()).saveAndFlush(any());
+        org.assertj.core.api.Assertions.assertThat(appointment.getAppointmentDate()).isEqualTo(LocalDate.now().plusDays(7));
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("review of #1732, round 14: the visit of a practitioner who has left can still be edited in place")
+    void p3_01_theVisitOfAPractitionerWhoLeftIsStillEditableInPlace() {
+        givenAppointment(AppointmentStatus.SCHEDULED, LocalDate.now().plusDays(7));
+        com.example.hms.payload.dto.AppointmentRequestDTO edit = editOf(null);
+        edit.setNotes("Patient prévenu (FICTIF)");
+        org.mockito.Mockito.lenient().when(staffRepository.isActivePractitionerNow(any())).thenReturn(false);
+        ReflectionTestUtils.setField(appointmentService, "entityManager",
+            mock(jakarta.persistence.EntityManager.class));
+        when(appointmentRepository.saveAndFlush(any())).thenReturn(appointment);
+
+        appointmentService.updateAppointment(appointmentId, edit, java.util.Locale.ENGLISH, "doctor_b");
+
+        verify(staffRepository, never()).isActivePractitionerNow(any());
+        verify(appointmentRepository).saveAndFlush(appointment);
     }
 
     @Test
