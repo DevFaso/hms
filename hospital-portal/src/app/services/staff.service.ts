@@ -36,6 +36,15 @@ export interface StaffDeactivationImpact {
   }[];
   firstOpenSlot?: string | null;
   lastOpenSlot?: string | null;
+  /** QA r112 R112-03: scheduled shifts still to come, cancelled by the deactivation. */
+  futureShifts?: number;
+  shifts?: {
+    id: string;
+    date: string;
+    startTime: string;
+    endTime: string;
+    departmentName?: string | null;
+  }[];
   appliedAt?: string | null;
 }
 

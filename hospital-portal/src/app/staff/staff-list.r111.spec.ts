@@ -96,6 +96,7 @@ function setUp(rows: Partial<StaffResponse>[], extra: Partial<jasmine.SpyObj<Sta
         APPOINTMENTS: '{{count}} rendez-vous futurs',
         TEMPLATES: '{{count}} modèles actifs',
         SLOTS: '{{count}} créneaux libres',
+        SHIFTS: 'Créneaux de travail à venir :',
         NOT_CANCELLED: 'Les rendez-vous ne sont pas annulés.',
       },
     },
@@ -168,6 +169,49 @@ describe('QA r111 P3-01: the deactivation dialog shows the future work before co
     expect(confirm.disabled).toBeFalse();
     fixture.componentInstance.executeDelete();
     expect(staff.deactivate).toHaveBeenCalledOnceWith('s-4');
+  });
+
+  it('QA r112 R112-03: lists the upcoming shifts a deactivation cancels', () => {
+    const { fixture, staff, root } = setUp([
+      {
+        id: 's-5',
+        userId: 'u-5',
+        name: 'Garde FICTIF',
+        active: true,
+        availableActions: ['DEACTIVATE'],
+      },
+    ]);
+    staff.deactivationImpact.and.returnValue(
+      of({
+        ...IMPACT,
+        futureAppointments: 0,
+        activeTemplates: 0,
+        openSlots: 0,
+        appointments: [],
+        templates: [],
+        futureShifts: 2,
+        shifts: [
+          { id: 'sh-1', date: '2026-12-22', startTime: '07:00:00', endTime: '15:00:00' },
+          {
+            id: 'sh-2',
+            date: '2026-12-23',
+            startTime: '19:00:00',
+            endTime: '07:00:00',
+            departmentName: 'Urgences FICTIF',
+          },
+        ],
+      }),
+    );
+    (root.querySelector('[data-test="staff-deactivate"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(root.querySelector('[data-test="impact-none"]'))
+      .withContext('shifts alone are upcoming work')
+      .toBeNull();
+    expect(root.querySelector('[data-test="impact-shifts"]')?.textContent).toContain('2');
+    expect(root.querySelectorAll('[data-test="impact-shift-list"] li').length).toBe(2);
+    expect(root.querySelector('[data-test="impact-shift-list"]')?.textContent).toContain(
+      'Urgences FICTIF',
+    );
   });
 
   it('says nothing is affected when the member has no future work', () => {

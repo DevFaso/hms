@@ -649,7 +649,13 @@
                 {{ 'STAFF.IMPACT.FAILED' | translate }}
               </p>
             } @else if (deactivationImpact(); as impact) {
-              @if (impact.futureAppointments + impact.activeTemplates + impact.openSlots === 0) {
+              @if (
+                impact.futureAppointments +
+                  impact.activeTemplates +
+                  impact.openSlots +
+                  (impact.futureShifts ?? 0) ===
+                0
+              ) {
                 <p class="impact-note" data-test="impact-none">
                   {{ 'STAFF.IMPACT.NONE' | translate }}
                 </p>
@@ -672,6 +678,11 @@
                       {{ impact.lastOpenSlot | serverTime | dateTime: 'date' }})
                     }
                     — {{ 'STAFF.IMPACT.SLOTS_EFFECT' | translate }}
+                  </li>
+                  <li data-test="impact-shifts">
+                    {{ 'STAFF.IMPACT.SHIFTS' | translate }}
+                    <strong>{{ impact.futureShifts ?? 0 }}</strong> —
+                    {{ 'STAFF.IMPACT.SHIFTS_EFFECT' | translate }}
                   </li>
                 </ul>
                 @if (impact.appointments.length) {
@@ -698,6 +709,21 @@
                         }}
                         @if (t.visitTypeName) {
                           · {{ t.visitTypeName }}
+                        }
+                      </li>
+                    }
+                  </ul>
+                }
+                @if (impact.shifts?.length) {
+                  <h3 class="impact-heading">{{ 'STAFF.IMPACT.SHIFTS_LIST' | translate }}</h3>
+                  <ul class="impact-list" data-test="impact-shift-list">
+                    @for (sh of impact.shifts; track sh.id) {
+                      <li>
+                        {{ sh.date | serverTime | dateTime: 'date' }} · {{ sh.startTime | clockTime }}–{{
+                          sh.endTime | clockTime
+                        }}
+                        @if (sh.departmentName) {
+                          · {{ sh.departmentName }}
                         }
                       </li>
                     }

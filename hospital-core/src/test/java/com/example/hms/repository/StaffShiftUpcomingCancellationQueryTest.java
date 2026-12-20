@@ -1,0 +1,150 @@
+package com.example.hms.repository;
+
+import com.example.hms.enums.EmploymentType;
+import com.example.hms.enums.JobTitle;
+import com.example.hms.enums.StaffShiftStatus;
+import com.example.hms.model.Department;
+import com.example.hms.model.Hospital;
+import com.example.hms.model.Role;
+import com.example.hms.model.Staff;
+import com.example.hms.model.StaffShift;
+import com.example.hms.model.User;
+import com.example.hms.model.UserRoleHospitalAssignment;
+import com.example.hms.security.context.HospitalContext;
+import com.example.hms.security.context.HospitalContextHolder;
+import jakarta.persistence.EntityManager;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * QA r112 R112-03: deactivating a staff member left their shifts still to come on the rota. The deactivation
+ * cancels them; pinned here against a real database: only the shifts still to come, only scheduled ones, and a second run changes nothing. Every name is fictional.
+ */
+@TenantScopedDataJpaTest
+class StaffShiftUpcomingCancellationQueryTest {
+
+    private static final LocalDate TODAY = LocalDate.of(2026, 12, 21);
+    private static final LocalTime NOON = LocalTime.NOON;
+    private static final LocalDateTime NOW = TODAY.atTime(NOON);
+
+    @Autowired private StaffShiftRepository shiftRepository;
+    @Autowired private StaffRepository staffRepository;
+    @Autowired private DepartmentRepository departmentRepository;
+    @Autowired private HospitalRepository hospitalRepository;
+    @Autowired private UserRepository userRepository;
+    @Autowired private RoleRepository roleRepository;
+    @Autowired private UserRoleHospitalAssignmentRepository assignmentRepository;
+    @Autowired private EntityManager entityManager;
+
+    private final AtomicInteger sequence = new AtomicInteger();
+
+    private Hospital hospital;
+    private Staff staff;
+    private StaffShift yesterday;
+    private StaffShift thisMorning;
+    private StaffShift thisAfternoon;
+    private StaffShift tomorrow;
+    private StaffShift completedTomorrow;
+
+    @BeforeEach
+    void seed() {
+        HospitalContextHolder.setContext(HospitalContext.builder().superAdmin(true).build());
+        hospital = hospitalRepository.save(Hospital.builder().name("Hopital FICTIF A").code("SHA" + nextId()).build());
+        Role nurseRole = roleRepository.findByCode("ROLE_NURSE").orElseGet(() -> roleRepository.save(Role.builder()
+            .name("ROLE_NURSE " + nextId()).code("ROLE_NURSE").description("shift").build()));
+        User user = user();
+        UserRoleHospitalAssignment assignment = assignment(user, nurseRole, hospital);
+        Department ward = departmentRepository.save(Department.builder()
+            .hospital(hospital).assignment(assignment).name("Salle FICTIF").code("D" + nextId()).build());
+        staff = staffRepository.save(Staff.builder()
+            .user(user).hospital(hospital).department(ward).assignment(assignment)
+            .jobTitle(JobTitle.NURSE).employmentType(EmploymentType.FULL_TIME)
+            .licenseNumber("LIC-" + nextId()).name("Essai FICTIF").active(true).build());
+
+        yesterday = shift(hospital, ward, TODAY.minusDays(1), LocalTime.of(14, 0), StaffShiftStatus.SCHEDULED);
+        thisMorning = shift(hospital, ward, TODAY, LocalTime.of(8, 0), StaffShiftStatus.SCHEDULED);
+        thisAfternoon = shift(hospital, ward, TODAY, LocalTime.of(14, 0), StaffShiftStatus.SCHEDULED);
+        tomorrow = shift(hospital, ward, TODAY.plusDays(1), LocalTime.of(7, 0), StaffShiftStatus.SCHEDULED);
+        completedTomorrow = shift(hospital, ward, TODAY.plusDays(1), LocalTime.of(19, 0), StaffShiftStatus.COMPLETED);
+        entityManager.flush();
+        HospitalContextHolder.clear();
+    }
+
+    @AfterEach
+    void clearContext() {
+        HospitalContextHolder.clear();
+    }
+
+    @Test
+    @DisplayName("lists and cancels the scheduled shifts still to come at the staff member's hospital, once")
+    void cancelsOnlyTheShiftsStillToComeHere() {
+        assertThat(shiftRepository.findUpcomingScheduled(staff.getId(), hospital.getId(), TODAY, NOON))
+            .extracting(StaffShift::getId)
+            .containsExactly(thisAfternoon.getId(), tomorrow.getId());
+
+        int cancelled = shiftRepository.cancelUpcomingScheduled(staff.getId(), hospital.getId(), TODAY, NOON,
+            "Practitioner deactivated", NOW);
+        entityManager.clear();
+
+        assertThat(cancelled).isEqualTo(2);
+        assertThat(status(thisAfternoon)).isEqualTo(StaffShiftStatus.CANCELLED);
+        assertThat(status(tomorrow)).isEqualTo(StaffShiftStatus.CANCELLED);
+        assertThat(shiftRepository.findById(tomorrow.getId()).orElseThrow().getCancellationReason())
+            .isEqualTo("Practitioner deactivated");
+        assertThat(status(yesterday)).as("past").isEqualTo(StaffShiftStatus.SCHEDULED);
+        assertThat(status(thisMorning)).as("already started").isEqualTo(StaffShiftStatus.SCHEDULED);
+        assertThat(status(completedTomorrow)).as("not scheduled").isEqualTo(StaffShiftStatus.COMPLETED);
+        // Another hospital's shifts: the queries are held to s.hospital.id (StaffDeactivationEffectsTest), and a
+        // shift's hospital must equal its staff record's, so none can be seeded here.
+        assertThat(shiftRepository.findUpcomingScheduled(staff.getId(), java.util.UUID.randomUUID(), TODAY, NOON))
+            .isEmpty();
+
+        assertThat(shiftRepository.cancelUpcomingScheduled(staff.getId(), hospital.getId(), TODAY, NOON,
+            "Practitioner deactivated", NOW)).as("a second run changes nothing").isZero();
+    }
+
+    private StaffShiftStatus status(StaffShift shift) {
+        return shiftRepository.findById(shift.getId()).orElseThrow().getStatus();
+    }
+
+    private StaffShift shift(Hospital at, Department department, LocalDate date, LocalTime start,
+                             StaffShiftStatus status) {
+        return shiftRepository.save(StaffShift.builder()
+            .staff(staff).hospital(at).department(department)
+            .shiftDate(date).startTime(start).endTime(start.plusHours(4))
+            .status(status).scheduledBy(staff.getUser()).build());
+    }
+
+    private UserRoleHospitalAssignment assignment(User user, Role role, Hospital at) {
+        return assignmentRepository.save(UserRoleHospitalAssignment.builder()
+            .assignmentCode("ASSIGN-" + nextId()).user(user).hospital(at).role(role)
+            .startDate(LocalDate.now()).assignedAt(LocalDateTime.now()).active(true).build());
+    }
+
+    private User user() {
+        String suffix = nextId();
+        return userRepository.save(User.builder()
+            .username("fictif" + suffix)
+            .passwordHash("not-a-real-hash")
+            .email("fictif" + suffix + "@example.test")
+            .firstName("Essai")
+            .lastName("FICTIF" + suffix)
+            .phoneNumber("+226000" + suffix)
+            .isActive(true)
+            .build());
+    }
+
+    private String nextId() {
+        return String.format("%05d", sequence.incrementAndGet());
+    }
+}

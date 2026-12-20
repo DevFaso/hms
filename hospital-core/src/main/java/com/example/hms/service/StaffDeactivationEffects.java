@@ -30,7 +30,8 @@ import java.util.UUID;
  * <ul>
  *   <li>free future slots (open or held) are blocked, so nobody books them;</li>
  *   <li>active weekly templates are stopped, so no new slot is generated;</li>
- *   <li>future visits are flagged "to reassign" for reception, never cancelled: the patient is still expected.</li>
+ *   <li>future visits are flagged "to reassign" for reception, never cancelled: the patient is still expected;</li>
+ *   <li>scheduled shifts still to come are cancelled (QA r112 R112-03): the rota no longer counts on them.</li>
  * </ul>
  * Only one hospital's work is read or touched, the staff member's own (review of #1732): a staff record moved to
  * another hospital keeps its id, and the visits, slots and templates it left behind belong to the old one. Those are
@@ -44,23 +45,27 @@ public class StaffDeactivationEffects {
     static final Set<AppointmentStatus> HANDED_OVER = com.example.hms.model.Appointment.REASSIGNABLE;
     static final Set<SlotStatus> FREE = EnumSet.of(SlotStatus.OPEN, SlotStatus.HELD);
     public static final String BLOCKED_REASON = "Practitioner deactivated";
+    /** QA r112 R112-03: the reason stored on a shift cancelled by a deactivation (a code, like the slots'). */
+    public static final String SHIFT_CANCELLED_REASON = BLOCKED_REASON;
 
     private final AppointmentRepository appointmentRepository;
     private final AppointmentSlotRepository slotRepository;
     private final SessionTemplateRepository templateRepository;
     /** Review of #1732: the staff row's write lock, the one booking takes, so the two never interleave. */
     private final com.example.hms.repository.StaffRepository staffRepository;
+    /** QA r112 R112-03: the shifts a deactivation cancels. */
+    private final com.example.hms.repository.StaffShiftRepository shiftRepository;
 
     @Transactional(readOnly = true)
     public StaffDeactivationImpactDTO preview(Staff staff) {
         UUID hospitalId = hospitalIdOf(staff);
         if (hospitalId == null) {
-            return describe(List.of(), List.of(), List.of(), null);
+            return describe(List.of(), List.of(), List.of(), List.of(), null);
         }
         LocalDateTime now = HospitalCalendar.now(staff.getHospital());
         return describe(futureAppointments(staff.getId(), hospitalId, now),
             templateRepository.findByStaff_IdAndHospital_IdAndActiveTrue(staff.getId(), hospitalId),
-            freeSlots(staff.getId(), hospitalId, now), null);
+            freeSlots(staff.getId(), hospitalId, now), upcomingShifts(staff.getId(), hospitalId, now), null);
     }
 
     /**
@@ -110,19 +115,22 @@ public class StaffDeactivationEffects {
         staffRepository.findLockedById(staff.getId());
         UUID hospitalId = hospital != null ? hospital.getId() : null;
         if (hospitalId == null) {
-            return describe(List.of(), List.of(), List.of(), null);
+            return describe(List.of(), List.of(), List.of(), List.of(), null);
         }
         LocalDateTime now = HospitalCalendar.now(hospital);
         List<Appointment> appointments = futureAppointments(staff.getId(), hospitalId, now);
         List<SessionTemplate> templates = templateRepository.findByStaff_IdAndHospital_IdAndActiveTrue(staff.getId(),
             hospitalId);
         List<AppointmentSlot> slots = freeSlots(staff.getId(), hospitalId, now);
+        List<com.example.hms.model.StaffShift> shifts = upcomingShifts(staff.getId(), hospitalId, now);
 
         slotRepository.blockFreeSlots(staff.getId(), hospitalId, now, FREE, SlotStatus.BLOCKED, BLOCKED_REASON);
         templateRepository.stopActiveTemplates(staff.getId(), hospitalId);
         appointmentRepository.flagForReassignment(staff.getId(), hospitalId, now.toLocalDate(), now.toLocalTime(),
             HANDED_OVER, now);
-        return describe(appointments, templates, slots, now);
+        shiftRepository.cancelUpcomingScheduled(staff.getId(), hospitalId, now.toLocalDate(), now.toLocalTime(),
+            SHIFT_CANCELLED_REASON, now);
+        return describe(appointments, templates, slots, shifts, now);
     }
 
     private static UUID hospitalIdOf(Staff staff) {
@@ -140,10 +148,23 @@ public class StaffDeactivationEffects {
             staffId, hospitalId, now, FREE);
     }
 
+    private List<com.example.hms.model.StaffShift> upcomingShifts(UUID staffId, UUID hospitalId, LocalDateTime now) {
+        return shiftRepository.findUpcomingScheduled(staffId, hospitalId, now.toLocalDate(), now.toLocalTime());
+    }
+
     private static StaffDeactivationImpactDTO describe(List<Appointment> appointments,
                                                        List<SessionTemplate> templates, List<AppointmentSlot> slots,
+                                                       List<com.example.hms.model.StaffShift> shifts,
                                                        LocalDateTime appliedAt) {
         return StaffDeactivationImpactDTO.builder()
+            .futureShifts(shifts.size())
+            .shifts(shifts.stream().map(s -> StaffDeactivationImpactDTO.ShiftItem.builder()
+                .id(String.valueOf(s.getId()))
+                .date(s.getShiftDate())
+                .startTime(s.getStartTime())
+                .endTime(s.getEndTime())
+                .departmentName(s.getDepartment() != null ? s.getDepartment().getName() : null)
+                .build()).toList())
             .futureAppointments(appointments.size())
             .activeTemplates(templates.size())
             .openSlots(slots.size())

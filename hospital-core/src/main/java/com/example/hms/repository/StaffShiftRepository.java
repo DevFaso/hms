@@ -88,6 +88,32 @@ public interface StaffShiftRepository extends JpaRepository<StaffShift, UUID> {
         LocalDate endDate
     );
 
+    /**
+     * QA r112 R112-03: the shifts still to come that a deactivation cancels: scheduled, at this hospital, starting
+     * after {@code time} on {@code today} or on a later day (the hospital's clock).
+     */
+    @Query("SELECT s FROM StaffShift s WHERE s.staff.id = :staffId AND s.hospital.id = :hospitalId"
+        + " AND s.status = com.example.hms.enums.StaffShiftStatus.SCHEDULED"
+        + " AND (s.shiftDate > :today OR (s.shiftDate = :today AND s.startTime > :time))"
+        + " ORDER BY s.shiftDate ASC, s.startTime ASC")
+    List<StaffShift> findUpcomingScheduled(@Param("staffId") UUID staffId, @Param("hospitalId") UUID hospitalId,
+                                           @Param("today") LocalDate today, @Param("time") LocalTime time);
+
+    /**
+     * QA r112 R112-03: cancels those shifts in one conditional statement on the rows as they are now, writing only
+     * the columns a cancellation owns; a shift completed or cancelled meanwhile is left as it is. Repeating it
+     * changes nothing.
+     */
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
+    @Query("UPDATE StaffShift s SET s.status = com.example.hms.enums.StaffShiftStatus.CANCELLED,"
+        + " s.cancellationReason = :reason, s.statusChangedAt = :now, s.updatedAt = :now"
+        + " WHERE s.staff.id = :staffId AND s.hospital.id = :hospitalId"
+        + " AND s.status = com.example.hms.enums.StaffShiftStatus.SCHEDULED"
+        + " AND (s.shiftDate > :today OR (s.shiftDate = :today AND s.startTime > :time))")
+    int cancelUpcomingScheduled(@Param("staffId") UUID staffId, @Param("hospitalId") UUID hospitalId,
+                                @Param("today") LocalDate today, @Param("time") LocalTime time,
+                                @Param("reason") String reason, @Param("now") java.time.LocalDateTime now);
+
     /** Hospital-scoped shifts for a specific date (includes all statuses). */
     List<StaffShift> findByHospital_IdAndShiftDate(UUID hospitalId, LocalDate shiftDate);
 }
