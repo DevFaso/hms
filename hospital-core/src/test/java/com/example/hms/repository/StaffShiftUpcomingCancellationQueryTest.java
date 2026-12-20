@@ -113,6 +113,38 @@ class StaffShiftUpcomingCancellationQueryTest {
             "Practitioner deactivated", NOW)).as("a second run changes nothing").isZero();
     }
 
+    /**
+     * QA r112 R112-02: a staff row switched off before #1732 with shifts still to come is found by the catch-up; once
+     * handed over it is never found again, and an active colleague is never found.
+     */
+    @Test
+    @DisplayName("the catch-up finds a staff row switched off with work left, and not again once handed over")
+    void theCatchUpFindsNoLongerActiveStaffWithWorkLeft() {
+        java.util.List<com.example.hms.enums.SlotStatus> free =
+            java.util.List.of(com.example.hms.enums.SlotStatus.OPEN, com.example.hms.enums.SlotStatus.HELD);
+        java.util.Set<com.example.hms.enums.AppointmentStatus> open = com.example.hms.model.Appointment.REASSIGNABLE;
+        LocalDateTime since = NOW.minusDays(1);
+        assertThat(staffRepository.findNoLongerActiveWithWorkLeft(since, since.toLocalDate(), free, open))
+            .as("still active: none of its work is handed over").doesNotContain(staff.getId());
+
+        HospitalContextHolder.setContext(HospitalContext.builder().superAdmin(true).build());
+        staff.setActive(false);
+        staffRepository.saveAndFlush(staff);
+        HospitalContextHolder.clear();
+        assertThat(staffRepository.findNoLongerActiveWithWorkLeft(since, since.toLocalDate(), free, open))
+            .containsExactly(staff.getId());
+
+        shiftRepository.cancelUpcomingScheduled(staff.getId(), hospital.getId(), TODAY, NOON, "Practitioner deactivated",
+            NOW);
+        // The two shifts left (yesterday, this morning) are past at the hospital's clock: the reach-back still lists
+        // the row (harmless: the hand-over finds nothing to do), so cancel those too to show a row with nothing left.
+        shiftRepository.cancelUpcomingScheduled(staff.getId(), hospital.getId(), TODAY.minusDays(2), NOON,
+            "Practitioner deactivated", NOW);
+        entityManager.clear();
+        assertThat(staffRepository.findNoLongerActiveWithWorkLeft(since, since.toLocalDate(), free, open))
+            .as("handed over: nothing left to find").isEmpty();
+    }
+
     private StaffShiftStatus status(StaffShift shift) {
         return shiftRepository.findById(shift.getId()).orElseThrow().getStatus();
     }

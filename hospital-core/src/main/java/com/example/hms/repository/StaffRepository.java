@@ -46,6 +46,31 @@ public interface StaffRepository extends JpaRepository<Staff, UUID> {
     Optional<Staff> findLockedById(@Param("id") UUID id);
 
     /**
+     * QA r112 R112-02: staff rows no longer active for new work (the rule of {@link #isActivePractitionerNow},
+     * negated) that still have work at their own hospital a deactivation hands over: a free slot, an active weekly
+     * template, a scheduled shift, or an open visit not yet flagged « à réaffecter ». Staff switched off before
+     * #1732, or by any path that skipped the hand-over, are found here. {@code sinceDate}/{@code since} reach back
+     * a day so no hospital's clock is ahead of the cut; the hand-over itself keeps to that hospital's clock, so a
+     * row listed here whose work turns out to be past changes nothing. In id order, the lock order.
+     */
+    @Query("SELECT s.id FROM Staff s LEFT JOIN s.user u LEFT JOIN s.assignment asg"
+        + " WHERE (s.active = false OR (u IS NOT NULL AND (u.isActive = false OR u.isDeleted = true))"
+        + " OR (asg IS NOT NULL AND asg.active = false))"
+        + " AND (EXISTS (SELECT 1 FROM AppointmentSlot sl WHERE sl.staff.id = s.id AND sl.hospital.id = s.hospital.id"
+        + " AND sl.startAt > :since AND sl.status IN :free)"
+        + " OR EXISTS (SELECT 1 FROM SessionTemplate t WHERE t.staff.id = s.id AND t.hospital.id = s.hospital.id"
+        + " AND t.active = true)"
+        + " OR EXISTS (SELECT 1 FROM StaffShift sh WHERE sh.staff.id = s.id AND sh.hospital.id = s.hospital.id"
+        + " AND sh.status = com.example.hms.enums.StaffShiftStatus.SCHEDULED AND sh.shiftDate >= :sinceDate)"
+        + " OR EXISTS (SELECT 1 FROM Appointment a WHERE a.staff.id = s.id AND a.hospital.id = s.hospital.id"
+        + " AND a.needsReassignment = false AND a.status IN :open AND a.appointmentDate >= :sinceDate))"
+        + " ORDER BY s.id")
+    java.util.List<UUID> findNoLongerActiveWithWorkLeft(
+        @Param("since") java.time.LocalDateTime since, @Param("sinceDate") java.time.LocalDate sinceDate,
+        @Param("free") java.util.Collection<com.example.hms.enums.SlotStatus> free,
+        @Param("open") java.util.Collection<com.example.hms.enums.AppointmentStatus> open);
+
+    /**
      * Review of #1732: is this staff member active for new work, read from the database now (never from a copy
      * already loaded in this transaction)? The same rule as {@code ActivePractitionerGuard.isActive}: the record
      * on, its account on and not deleted, its assignment not switched off. Asked under {@link #findLockedById},

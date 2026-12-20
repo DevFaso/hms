@@ -42,8 +42,8 @@ import java.util.UUID;
 public class StaffDeactivationEffects {
 
     /** Visits still to come that somebody must see: the ones handed over. */
-    static final Set<AppointmentStatus> HANDED_OVER = com.example.hms.model.Appointment.REASSIGNABLE;
-    static final Set<SlotStatus> FREE = EnumSet.of(SlotStatus.OPEN, SlotStatus.HELD);
+    public static final Set<AppointmentStatus> HANDED_OVER = com.example.hms.model.Appointment.REASSIGNABLE;
+    public static final Set<SlotStatus> FREE = EnumSet.of(SlotStatus.OPEN, SlotStatus.HELD);
     public static final String BLOCKED_REASON = "Practitioner deactivated";
     /** QA r112 R112-03: the reason stored on a shift cancelled by a deactivation (a code, like the slots'). */
     public static final String SHIFT_CANCELLED_REASON = BLOCKED_REASON;
