@@ -31,6 +31,7 @@ public class SubscriptionPlanRequestDTO {
     private long monthlyPriceCents;
 
     @NotBlank(message = "{subscription.plan.currency.required}")
+    @Size(max = 10)
     @PlanCurrency
     private String currency;
 
