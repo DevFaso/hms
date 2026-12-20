@@ -34,6 +34,7 @@ import com.example.hms.security.context.HospitalContext;
 import com.example.hms.security.context.HospitalContextHolder;
 import com.example.hms.security.tenant.ActingScope;
 import com.example.hms.security.tenant.ActingScopeResolver;
+import com.example.hms.service.support.ActivePractitionerGuard;
 import com.example.hms.service.support.HospitalScopeUtils;
 import com.example.hms.specification.AppointmentSpecification;
 import com.example.hms.utility.DisplayDates;
@@ -575,6 +576,8 @@ public class AppointmentServiceImpl implements AppointmentService {
         if (!staff.getHospital().getId().equals(hospital.getId())) {
             throw new AccessDeniedException("Staff does not belong to selected hospital");
         }
+        // QA r111 P3-01: a practitioner who has left is not booked.
+        ActivePractitionerGuard.require(staff, FIELD_STAFF_ID);
 
         // --- Department resolution ---
         final Department department = resolveDepartment(request, hospital, staff);
@@ -599,8 +602,9 @@ public class AppointmentServiceImpl implements AppointmentService {
         // QA D1063: a slot held for a waitlist offer is not given to anyone else.
         slotPolicy.requireNoLiveHold(staff.getId(), requestedStart, requestedEnd);
 
-        // Serialize the existing overlap check with other bookings for this clinician.
-        staffRepository.findLockedById(staff.getId());
+        // Serialize the existing overlap check with other bookings for this clinician, and with a deactivation:
+        // under the lock, the practitioner is checked again as the database has them now (review of #1732).
+        ActivePractitionerGuard.requireUnderLock(staffRepository, staff, FIELD_STAFF_ID);
         requireClinicianFreeForBooking(staff, request, requestedStart, requestedEnd, locale);
 
         // QA D1429: staff may book outside a published free slot, with a reason; a
@@ -902,6 +906,18 @@ public class AppointmentServiceImpl implements AppointmentService {
         if (!staff.getHospital().getId().equals(hospital.getId())) {
             throw new AccessDeniedException("Staff does not belong to selected hospital");
         }
+        boolean moved = movesTheVisit(request, existing, staff);
+        // QA D4220: a visit that is over is not moved; refused before any slot is looked at.
+        requireOpenToBeMoved(existing, request, moved,
+            request.getStatus() != null && request.getStatus() != existing.getStatus());
+        // QA r111 P3-01: a visit is scheduled with a practitioner who has left neither by handing it to them nor by
+        // moving it to another date or time with them (review of #1732, round 14: a visit kept with a disabled
+        // practitioner could be re-dated into the future, outside reception's « à réaffecter » list). An edit that
+        // keeps the date, time and practitioner stays open (notes, status, cancelling: how the desk handles it).
+        // Under the practitioner's lock, read fresh: a deactivation finishing meanwhile is seen (review of #1732).
+        if (moved) {
+            ActivePractitionerGuard.requireUnderLock(staffRepository, staff, FIELD_STAFF_ID);
+        }
         // QA D401: an update may move the appointment to another hospital or
         // patient; the patient must be registered where it lands.
         patientRegistrationGuard.requireRegisteredAt(patient.getId(), hospital.getId());
@@ -916,10 +932,6 @@ public class AppointmentServiceImpl implements AppointmentService {
         // start and clinician keeps its own end (an edit of the notes or the
         // status never re-times it); a moved one takes the slot length where
         // it lands. The end time in the request is ignored.
-        boolean moved = movesTheVisit(request, existing, staff);
-        // QA D4220: a visit that is over is not moved; refused before any slot is looked at.
-        requireOpenToBeMoved(existing, request, moved,
-            request.getStatus() != null && request.getStatus() != existing.getStatus());
         request.setEndTime(moved || existing.getEndTime() == null
             ? slotPolicy.endFor(staff.getId(), request.getAppointmentDate(), request.getStartTime())
             : existing.getEndTime());
@@ -985,7 +997,12 @@ public class AppointmentServiceImpl implements AppointmentService {
         // stayed filed under general medicine. Resolved after the status
         // checks, so their refusals come first as before.
         Department department = resolveDepartmentForEdit(request, hospital, staff, existing);
+        boolean handedOver = existing.getStaff() == null || !existing.getStaff().getId().equals(staff.getId());
         appointmentMapper.updateAppointmentFromDto(request, existing, patient, staff, hospital);
+        // QA r111 P3-01: a visit flagged "to reassign" leaves the list once it has another practitioner or is dropped.
+        if (handedOver || !AppointmentStatus.holdsSlot(existing.getStatus())) {
+            clearReassignment(existing);
+        }
         existing.setDepartment(department);
         existing.setAssignment(assignment);
         existing.setOverbookReason(overbookReason);
@@ -1091,6 +1108,10 @@ public class AppointmentServiceImpl implements AppointmentService {
         if (!hasHospitalAccess(currentUser, hospital.getId())) {
             throw new ResourceNotFoundException("staff.notfound", staffId);
         }
+        if (!ActivePractitionerGuard.isActive(staff)) {
+            return messageSource.getMessage(ActivePractitionerGuard.INACTIVE_KEY,
+                new Object[] {ActivePractitionerGuard.displayName(staff)}, locale);
+        }
         LocalTime endTime = slotPolicy.endFor(staffId, date, time);
         LocalDateTime start = LocalDateTime.of(date, time);
         LocalDateTime end = LocalDateTime.of(date, endTime);
@@ -1105,6 +1126,11 @@ public class AppointmentServiceImpl implements AppointmentService {
         boolean taken = AppointmentSlotRules.overlapsHeldSlot(
             appointmentRepository.findByStaff_IdAndAppointmentDate(staffId, date), movedAppointmentId, start, end);
         return taken ? messageSource.getMessage("appointment.staff.unavailable", args, locale) : null;
+    }
+
+    private static void clearReassignment(Appointment appointment) {
+        appointment.setNeedsReassignment(false);
+        appointment.setReassignmentFlaggedAt(null);
     }
 
     private static LocalDateTime nowAt(Hospital hospital) {
@@ -1316,6 +1342,10 @@ public class AppointmentServiceImpl implements AppointmentService {
 
         appointment.setStatus(newStatus);
         appointment.setStatusReason(statusReason);
+        // QA r111 P3-01: a cancelled or missed visit has nobody left to reassign.
+        if (!newStatus.holdsSlot()) {
+            clearReassignment(appointment);
+        }
         appointmentRepository.save(appointment);
 
         // The appointment owns its slot (P3 #22): once the visit is cancelled
@@ -1540,6 +1570,27 @@ public class AppointmentServiceImpl implements AppointmentService {
         return appointmentRepository.findByStaff_Id(staffId).stream()
             .map(appointmentMapper::toAppointmentResponseDTO)
             .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public org.springframework.data.domain.Page<AppointmentResponseDTO> appointmentsToReassign(int page, int size) {
+        // One hospital's desk at a time: a super-admin names the hospital, as on every other desk list.
+        ActingScope scope = ActingScopeResolver.currentScope();
+        org.springframework.data.domain.PageRequest pageable = org.springframework.data.domain.PageRequest.of(
+            Math.max(page, 0), Math.clamp(size, 1, 100));
+        if (!(scope instanceof ActingScope.Pinned pinned)) {
+            return org.springframework.data.domain.Page.empty(pageable);
+        }
+        // Review of #1732, round 13: only visits still to come at the hospital's clock; one whose time has passed
+        // leaves the list (the rule the deactivation used to flag it).
+        java.time.Clock clock = java.time.Clock.systemDefaultZone();
+        java.time.LocalDateTime now = java.time.LocalDateTime.now(clock.withZone(com.example.hms.utility.HospitalCalendar
+            .zoneOf(hospitalRepository.findTimezoneIdById(pinned.hospitalId()).orElse(null), clock)));
+        return appointmentRepository
+            .findToReassign(pinned.hospitalId(), Appointment.REASSIGNABLE, now.toLocalDate(), now.toLocalTime(),
+                pageable)
+            .map(appointmentMapper::toAppointmentResponseDTO);
     }
 
     @Override

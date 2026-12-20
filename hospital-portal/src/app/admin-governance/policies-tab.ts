@@ -20,6 +20,7 @@ import { refusalReason } from '../shared/refusal-reason';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 /**
  * Org security policies + rules via the flat CRUD controllers
  * (/security-policies, /security-rules) — the only pair supporting true field
@@ -30,6 +31,7 @@ import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
   selector: 'app-gov-policies-tab',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     GovernanceNamePipe,
     SubmitGuardDirective,
     ModalDialogDirective,

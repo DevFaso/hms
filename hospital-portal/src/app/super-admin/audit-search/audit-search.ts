@@ -182,7 +182,7 @@ export class SuperAdminAuditSearchComponent implements OnInit {
   /** A person's name as the impersonator picker shows it. */
   impersonatorName(user: UserSummary): string {
     const name = personName(user);
-    return name || user.email || user.username || user.id;
+    return name || user.username || user.id;
   }
 
   /** A saved search may name someone no longer listed; the picker keeps that choice visible. */

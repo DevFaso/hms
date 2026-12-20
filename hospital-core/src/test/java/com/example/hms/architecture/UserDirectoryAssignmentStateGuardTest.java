@@ -36,7 +36,9 @@ class UserDirectoryAssignmentStateGuardTest {
     void staffAndUserListsDisplayAccessStateAndRecoveryNavigatesToTheExistingWorkflow() throws Exception {
         Path portal = Path.of("../hospital-portal/src/app");
         assertThat(Files.readString(portal.resolve("staff/staff-list.html")))
-            .contains("staff-status", "COMMON.INACTIVE", "staff-reactivate", "reactivationHref(member)");
+            .contains("staff-status", "statusKey(member)", "staff-reactivate", "reactivationHref(member)");
+        // QA r111 P3-04: the label comes from statusKey, which still reads a retired row as « Inactif ».
+        assertThat(Files.readString(portal.resolve("staff/staff-list.ts"))).contains("'COMMON.INACTIVE'");
         assertThat(Files.readString(portal.resolve("users/user-list.html")))
             .contains("isDirectoryActive(user)", "user-reactivate-access", "ACCOUNT_RETAINED_NO_ACCESS");
         String link = Files.readString(portal.resolve("shared/assignment-reactivation.ts"));

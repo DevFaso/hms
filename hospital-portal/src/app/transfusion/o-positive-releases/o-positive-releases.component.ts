@@ -25,6 +25,7 @@ import { refuseFields } from '../../shared/forms/invalid-fields';
 import { FormControlStyleDirective } from '../../shared/forms/form-control-style.directive';
 import { SubmitGuardDirective } from '../../shared/forms/submit-guard.directive';
 import { injectUnreadableNumberCheck } from '../../shared/forms/number-entry';
+import { NumberEntryDirective } from '../../shared/forms/number-entry.directive';
 
 /**
  * Emergency O RhD positive releases (V380, owner decision 2026-11-25): the hospital's protocol, and every
@@ -38,6 +39,7 @@ import { injectUnreadableNumberCheck } from '../../shared/forms/number-entry';
   selector: 'app-o-positive-releases',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     CommonModule,
     FormsModule,
     TranslateModule,

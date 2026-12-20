@@ -153,8 +153,10 @@ class StaffAvailabilityServiceImplTest {
         when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
 
         assertThatThrownBy(() -> service.create(dto, locale))
-            .isInstanceOf(BusinessRuleException.class)
-            .satisfies(e -> assertThat(((com.example.hms.exception.BusinessRuleException) e).getMessageKey()).isEqualTo("staff.inactive"));
+            // QA r111 P3-01: the one inactive-practitioner rule, naming the person beside the field.
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .satisfies(e -> assertThat(((com.example.hms.exception.FieldBusinessException) e).getMessageKey())
+                .isEqualTo("practitioner.inactive"));
     }
 
     @Test

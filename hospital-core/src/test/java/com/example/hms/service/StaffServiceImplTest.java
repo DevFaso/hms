@@ -1674,7 +1674,8 @@ class StaffServiceImplTest {
         assertThat(refused.getAvailableActions()).isEmpty();
         // DELETE /staff/{id} refuses a head of department (409 staff.delete.isHead).
         assertThat(head.getAvailableActions()).isEmpty();
-        assertThat(comesBack.getAvailableActions()).containsExactly(com.example.hms.payload.dto.AssignmentAction.REACTIVATE);
+        // QA r111 P3-04: a new activation code is its own action, not « Réactiver ».
+        assertThat(comesBack.getAvailableActions()).containsExactly(com.example.hms.payload.dto.AssignmentAction.REGENERATE_CODE);
         assertThat(staysOff.getAvailableActions()).isEmpty();
     }
 

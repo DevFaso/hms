@@ -196,6 +196,12 @@
   }
 }
 
+.leave-uncounted {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.8125rem;
+}
+
 .line-refused {
   max-width: 18rem;
   color: var(--danger-text, #a61f32);

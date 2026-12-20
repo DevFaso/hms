@@ -161,6 +161,7 @@ class PatientRecallServiceImplTest {
 
         com.example.hms.model.Staff local = mock(com.example.hms.model.Staff.class);
         when(local.getHospital()).thenReturn(hospital);
+        when(local.isActive()).thenReturn(true);
         UUID localId = UUID.randomUUID();
         when(staffRepository.findById(localId)).thenReturn(Optional.of(local));
         RecallRequestDTO here = request();

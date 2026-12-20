@@ -79,6 +79,9 @@ class ReceptionistClinicalReadGuardTest {
      * ({@code /me/**}) are not the desk's reach and are skipped by name below.
      */
     private static final Map<String, String> THE_DESK_NEEDS_IT = Map.ofEntries(
+        // QA r111 P3-01: reception works the « à réaffecter » list of a practitioner who left.
+        Map.entry("AppointmentResponseDTO#reassignmentFlaggedAt",
+            "when the visit joined the desk's « à réaffecter » list, QA r111 P3-01: scheduling, not clinical"),
         // Billing plan PR 10: the receptionist's own till (the copay till): why a manager reopened or reviewed it.
         Map.entry("CashSessionDTO#reopenReason", "why the desk's own till was reopened, billing plan PR 10"),
         Map.entry("CashSessionDTO#reviewNote", "the manager's note on the desk's own till, billing plan PR 10"),

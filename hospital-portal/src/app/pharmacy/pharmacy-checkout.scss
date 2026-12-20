@@ -36,8 +36,18 @@
     align-items: center;
     margin-bottom: 0.75rem;
 
-    label {
+    label,
+    .form-label {
       font-weight: 500;
+    }
+
+    // QA R110-02: the amount of a priced fill, as text (it is the server's price, never typed).
+    .amount-fixed {
+      grid-column: 2;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      min-width: 0;
+      overflow-wrap: anywhere;
     }
 
     input,
@@ -174,6 +184,7 @@
       textarea,
       select,
       button,
+      .amount-fixed,
       .radio-group {
         grid-column: 1;
         min-width: 0;

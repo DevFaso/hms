@@ -24,6 +24,7 @@ import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { OrgTextPipe } from '../../shared/pipes/org-text.pipe';
 import { refusalReason, refusedFieldReasons } from '../../shared/refusal-reason';
 import { refuseFields } from '../../shared/forms/invalid-fields';
+import { NumberEntryDirective } from '../../shared/forms/number-entry.directive';
 
 type BillingPeriod = 'MONTHLY' | 'QUARTERLY' | 'ANNUAL';
 
@@ -51,6 +52,7 @@ const FORM_FIELD_IDS: readonly string[] = Object.values(FIELD_BY_PROPERTY);
   selector: 'app-plan-assignments',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     FormsModule,
     TranslateModule,
     SubmitGuardDirective,

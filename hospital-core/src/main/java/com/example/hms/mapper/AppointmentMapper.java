@@ -31,6 +31,8 @@ public class AppointmentMapper {
         dto.setNotes(appointment.getNotes());
         dto.setStatusReason(appointment.getStatusReason());
         dto.setOverbookReason(appointment.getOverbookReason());
+        dto.setNeedsReassignment(appointment.isNeedsReassignment());
+        dto.setReassignmentFlaggedAt(appointment.getReassignmentFlaggedAt());
         dto.setCheckedInAt(appointment.getCheckedInAt());
         dto.setPreCheckedIn(appointment.getPreCheckedIn());
         dto.setPreCheckinTimestamp(appointment.getPreCheckinTimestamp());

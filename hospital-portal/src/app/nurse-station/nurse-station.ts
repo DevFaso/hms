@@ -147,6 +147,7 @@ import { PatientSafetyHeaderComponent } from '../shared/patient-safety-header/pa
 import { hospitalNow } from '../shared/hospital-clock';
 import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
 import { textMatches } from '../shared/person-search';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 type FilterMode = 'me' | 'unit' | 'all';
 type SectionType =
   | 'vitals'
@@ -179,6 +180,7 @@ const RECORD_RETURN_PATTERN =
   selector: 'app-nurse-station',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     DateTimeFieldComponent,
     BloodGroupStatusComponent,
     FormControlStyleDirective,

@@ -73,6 +73,7 @@ import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
 import { LocalDayService } from '../shared/local-day.service';
 import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 /** The history form's fields the server names under `fieldErrors`. */
 const HISTORY_LABELS: Record<string, string> = {
   recordedDate: 'MATERNITY.RECORDED',
@@ -184,6 +185,7 @@ type MaternityTab =
   selector: 'app-maternity',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     DateTimeFieldComponent,
     DateFieldDirective,
     ElapsedPipe,

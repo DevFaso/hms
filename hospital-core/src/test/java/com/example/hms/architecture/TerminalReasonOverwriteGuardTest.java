@@ -254,7 +254,6 @@ class TerminalReasonOverwriteGuardTest {
         "PharmacyServiceImpl#deactivate", 1, NOT_A_PATIENT_RECORD,
         "ProviderOnboardingServiceImpl#revoke", 1, NOT_A_PATIENT_RECORD,
         "ReportController#deactivate", 1, NOT_A_PATIENT_RECORD,
-        "SessionTemplateServiceImpl#deactivate", 1, NOT_A_PATIENT_RECORD,
         "UserRoleHospitalAssignmentServiceImpl#retire", 1, NOT_A_PATIENT_RECORD,
         "VisitTypeServiceImpl#deactivate", 1, NOT_A_PATIENT_RECORD,
         "LabTestDefinitionServiceImpl#retireSupersededVersion", 1,

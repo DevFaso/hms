@@ -550,6 +550,8 @@ public class EncounterServiceImpl implements EncounterService {
 
         EncounterResolution ctx = resolveEncounterResolution(request, locale);
         com.example.hms.service.support.DeceasedPatientGuard.refuseNewCare(ctx.patient());
+        // QA r111 P3-01: a visit is not opened for a practitioner who has left.
+        com.example.hms.service.support.ActivePractitionerGuard.require(ctx.staff(), "staffId");
         // QA D1476: a walk-in is not opened on a deactivated registration. Emergency care is
         // never refused at the desk: the registration is settled after the patient is treated.
         if (request.getEncounterType() != com.example.hms.enums.EncounterType.EMERGENCY) {
@@ -649,6 +651,8 @@ public class EncounterServiceImpl implements EncounterService {
         }
 
         EncounterResolution ctx = resolveEncounterResolution(request, locale, existing);
+        // QA r111 P3-01: handing the visit to a practitioner who has left is refused; one already theirs stays editable.
+        com.example.hms.service.support.ActivePractitionerGuard.requireIfChanged(existing.getStaff(), ctx.staff(), "staffId");
         // Keep a snapshot before merge for audit
         String previousValues = serializeEncounter(existing);
         // Snapshot the pre-merge status so we can detect a transition into COMPLETED below.

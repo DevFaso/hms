@@ -91,6 +91,26 @@ public class StaffController {
         return ResponseEntity.ok(staffService.updateStaff(id, request, locale));
     }
 
+    @Operation(summary = "Accounts a staff record at this hospital may be linked to (name and username only)")
+    @GetMapping("/eligible-users")
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN')")
+    public ResponseEntity<java.util.List<com.example.hms.payload.dto.staff.StaffEligibleUserDTO>> eligibleUsers(
+        @org.springframework.web.bind.annotation.RequestParam UUID hospitalId,
+        @RequestHeader(name = "Accept-Language", required = false) String lang
+    ) {
+        return ResponseEntity.ok(staffService.staffEligibleUsers(hospitalId, parseLocale(lang)));
+    }
+
+    @Operation(summary = "What deactivating this staff member does: future visits, active templates, free slots")
+    @GetMapping("/{id}/deactivation-impact")
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN')")
+    public ResponseEntity<com.example.hms.payload.dto.staff.StaffDeactivationImpactDTO> deactivationImpact(
+        @PathVariable UUID id,
+        @RequestHeader(name = "Accept-Language", required = false) String lang
+    ) {
+        return ResponseEntity.ok(staffService.deactivationImpact(id, parseLocale(lang)));
+    }
+
     @Operation(summary = "Soft delete staff profile")
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN')")

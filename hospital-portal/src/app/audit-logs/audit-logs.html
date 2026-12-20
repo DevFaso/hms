@@ -199,6 +199,26 @@
                       <dt>{{ 'AUDIT.DETAIL_SECTIONS' | translate }}</dt>
                       <dd>{{ detail.sections | enumLabel: 'permissions' }}</dd>
                     }
+                    @if (detail.changes?.length) {
+                      <dt>{{ 'AUDIT.DETAIL_CHANGES' | translate }}</dt>
+                      <dd>
+                        <ul class="audit-detail__list" data-testid="audit-detail-changes">
+                          @for (c of detail.changes; track $index) {
+                            <li>
+                              {{
+                                'AUDIT.DETAIL_CHANGE'
+                                  | translate
+                                    : {
+                                        field: fieldLabel(c.field),
+                                        from: fieldValue(c.field, c.from),
+                                        to: fieldValue(c.field, c.to),
+                                      }
+                              }}
+                            </li>
+                          }
+                        </ul>
+                      </dd>
+                    }
                     @if (detail.attachment !== null) {
                       <dt>{{ 'AUDIT.DETAIL_ATTACHMENT' | translate }}</dt>
                       <dd>{{ (detail.attachment ? 'COMMON.YES' : 'COMMON.NO') | translate }}</dd>

@@ -17,7 +17,7 @@ import { mouseClick } from '../../testing/mouse-click';
 import { reasonDialog } from '../../shared/reason-dialog/reason-dialog.testing';
 import { installFocusRescue, uninstallFocusRescue } from '../../shared/a11y/focus-rescue';
 import { expectEmptySubmitRefusal } from '../../testing/form-refusal-behaviour';
-import { typeNotANumber, typeNumber } from '../witness-picker/witness-picker.testing';
+import { typeNotANumber, typeNumber } from '../../shared/forms/number-entry.testing';
 
 describe('EmarComponent (P1 #8 — five-rights barcode-scan loop)', () => {
   let fixture: ComponentFixture<EmarComponent>;

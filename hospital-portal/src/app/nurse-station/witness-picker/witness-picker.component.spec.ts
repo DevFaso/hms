@@ -8,7 +8,7 @@ import {
   wasteBlocksDose,
   wasteFields,
 } from './witness-picker.component';
-import { typeNotANumber, typeNumber } from './witness-picker.testing';
+import { typeNotANumber, typeNumber } from '../../shared/forms/number-entry.testing';
 
 describe('witness picker native design', () => {
   it('skins the existing select and preserves its original selected-user output', async () => {
@@ -154,7 +154,13 @@ describe('witness picker native design', () => {
     });
     expect(wasteBlocksDose(waste[waste.length - 1])).toBeTrue();
     expect(drawn.getAttribute('aria-invalid')).toBe('true');
-    expect(root.querySelector('[data-testid="witness-quantity-invalid"]')).not.toBeNull();
+    // QA R110: one message, under the field, from the shared check (NumberEntryDirective) once the nurse
+    // leaves it; the picker adds no second one of its own.
+    drawn.dispatchEvent(new FocusEvent('focusout'));
+    expect(root.querySelector(`#${drawn.id}-invalid-msg`)?.textContent).toBe(
+      'COMMON.NUMBER_INVALID',
+    );
+    expect(root.querySelectorAll('[role="alert"]').length).toBe(1);
 
     typeNumber(drawn, '1');
     fixture.detectChanges();
@@ -164,7 +170,7 @@ describe('witness picker native design', () => {
       invalid: false,
     });
     expect(wasteBlocksDose(waste[waste.length - 1])).toBeFalse();
-    expect(root.querySelector('[data-testid="witness-quantity-invalid"]')).toBeNull();
+    expect(root.querySelector(`#${drawn.id}-invalid-msg`)).toBeNull();
     expect(wasteBlocksDose(null)).toBeFalse();
   });
 });

@@ -183,10 +183,13 @@ export function lotFitsOrderUnit(lot: Pick<StockLotResponse, 'unitFits'>): boole
 }
 
 import { WitnessConfirmComponent } from './witness-confirm/witness-confirm.component';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
+import { unreadableNumberIn } from '../shared/forms/number-entry';
 @Component({
   selector: 'app-dispensing',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     MedicationLabelPipe,
     MedicationRoutePipe,
     PharmacyEyebrowComponent,
@@ -1178,7 +1181,11 @@ export class DispensingComponent implements OnInit, OnDestroy {
     // QA D1256 class (round 27): every gap on the first press (quantity, unit,
     // attestation, a split fill), not one per press.
     return joinReasons([
-      !(Number(this.form.quantityDispensed) > 0) && this.translate.instant('SUBMIT_GUARD.QUANTITY'),
+      // QA R110-04: "1e" reads as no quantity; the field says it is not a number (the shared check, which the
+      // guard adds), and only that: never also "greater than zero".
+      !(Number(this.form.quantityDispensed) > 0) &&
+        !unreadableNumberIn(this.host.nativeElement, 'qtyDispensed') &&
+        this.translate.instant('SUBMIT_GUARD.QUANTITY'),
       !this.form.unit?.trim() && this.translate.instant('SUBMIT_GUARD.UNIT'),
       !this.verifyAttested() && this.translate.instant('SUBMIT_GUARD.ATTESTATION'),
       // QA r99: a controlled fill waits for its witness, named and then confirmed.
