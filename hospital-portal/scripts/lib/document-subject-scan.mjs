@@ -42,7 +42,7 @@ export function blobReaders(sources) {
 }
 
 function esc(name) {
-  return name.replace(/[$]/g, '\\$');
+  return name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 /** The names a file holds `service` under: `x = inject(Service)` or a constructor `private x: Service`. */

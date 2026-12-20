@@ -974,7 +974,12 @@ export class DispensingComponent implements OnInit, OnDestroy {
   }
 
   onLotChange(): void {
-    this.selectedLotId.set(this.form.stockLotId ?? '');
+    const lotId = this.form.stockLotId ?? '';
+    // Review of #1729: the label is the lot's document. Another lot cancels the previous lot's
+    // label still on its way and clears its blocked-PDF offer, so lot A's barcode is never
+    // printed for lot B.
+    if (this.selectedLotId() !== lotId) this.documentContext.subjectChanged();
+    this.selectedLotId.set(lotId);
     // A new lot invalidates a scan taken against the previous one.
     this.form.productScanValue = '';
     // QA D3940: a substitute lot is a substitution, with its reason; leaving it for the prescribed

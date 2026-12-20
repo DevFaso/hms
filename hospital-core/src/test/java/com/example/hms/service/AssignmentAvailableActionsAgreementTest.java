@@ -320,8 +320,8 @@ class AssignmentAvailableActionsAgreementTest {
         Set<AssignmentAction> listed = freshServiceView();
         // Sonar (#1729): the row is listed with its other actions (deactivate, at least), so the absence below
         // is asserted on a set that holds something; an empty set would pass it for the wrong reason.
-        assertThat(listed).as("%s: the row's actions at an archived hospital", who).isNotEmpty();
-        assertThat(listed).as("%s: neither the code nor a re-send at an archived hospital", who)
+        assertThat(listed).as("%s: actions listed, neither the code nor a re-send, at an archived hospital", who)
+            .isNotEmpty()
             .doesNotContain(AssignmentAction.REVEAL_CODE, AssignmentAction.RESEND_ACTIVATION);
         setUp();
         assertThatThrownBy(() -> service.revealActivationCode(ROW_ID))
