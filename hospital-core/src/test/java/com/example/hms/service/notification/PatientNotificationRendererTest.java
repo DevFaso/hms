@@ -201,6 +201,34 @@ class PatientNotificationRendererTest {
     }
 
     @Test
+    @DisplayName("QA r111 P3-10: a message held back before sending shows no attempt it never made")
+    void aSkipIsNotAnAttempt() {
+        order.setStatus(LabOrderStatus.ENTERED_IN_ERROR);
+        PatientNotificationDelivery first = row(PatientNotificationEvent.LAB_RESULT_AVAILABLE, order.getId(),
+            NotificationChannel.SMS);
+        // As the sweep's claim leaves it: one attempt counted, stamped now.
+        first.setAttempts(1);
+        first.setLastAttemptAt(java.time.LocalDateTime.now());
+
+        renderer.prepare(first.getId());
+
+        assertThat(first.getAttempts()).isZero();
+        assertThat(first.getLastAttemptAt()).isNull();
+
+        // A row already tried once for real keeps that attempt and its time.
+        java.time.LocalDateTime claimedAt = java.time.LocalDateTime.now();
+        PatientNotificationDelivery retried = row(PatientNotificationEvent.LAB_RESULT_AVAILABLE, order.getId(),
+            NotificationChannel.EMAIL);
+        retried.setAttempts(2);
+        retried.setLastAttemptAt(claimedAt);
+
+        renderer.prepare(retried.getId());
+
+        assertThat(retried.getAttempts()).isEqualTo(1);
+        assertThat(retried.getLastAttemptAt()).isEqualTo(claimedAt);
+    }
+
+    @Test
     @DisplayName("a channel turned off since queueing is skipped")
     void optedOutSinceQueueing() {
         when(consent.decision(any(), any(), any()))

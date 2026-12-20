@@ -247,6 +247,43 @@ describe('AppointmentFormComponent — prefill from the prenatal calendar', () =
     expect(component.form.recallId).toBeUndefined();
   });
 
+  it('QA r111 P3-12: a taken time is said once, on the time field, never in a toast', () => {
+    const component = create({});
+    const toast = TestBed.inject(ToastService) as jasmine.SpyObj<ToastService>;
+    const appointments = TestBed.inject(AppointmentService) as jasmine.SpyObj<AppointmentService>;
+    component.form.appointmentDate = '2099-01-01';
+    component.form.startTime = '09:00';
+    component.form.patientId = 'p-1';
+    component.form.staffId = 's-1';
+
+    // Already refused under the field: nothing is sent, nothing repeated.
+    component.timeRefusal.set('Ce créneau est déjà réservé : 09:00 - 09:30 le 1 janv. 2099.');
+    component.submit();
+    expect(appointments.create).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
+
+    // Taken between the check and the booking: the server marks the time field; no toast, no second copy.
+    component.timeRefusal.set(null);
+    appointments.create.and.returnValue(
+      throwError(() => ({
+        status: 400,
+        error: {
+          error: 'Bad Request',
+          message: 'Ce créneau est déjà réservé : 09:00 - 09:30 le 1 janv. 2099.',
+          field: 'startTime',
+          fieldErrors: {
+            startTime: 'Ce créneau est déjà réservé : 09:00 - 09:30 le 1 janv. 2099.',
+          },
+        },
+      })),
+    );
+    component.submit();
+    expect(appointments.create).toHaveBeenCalledTimes(1);
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(component.timeRefusal()).toBeNull();
+    expect(component.saving()).toBeFalse();
+  });
+
   it('QA D985: a refused recall is dropped, so the next submit books without it', () => {
     const component = create({ recallId: '11111111-2222-3333-4444-555555555555' });
     expect(component.form.recallId).toBe('11111111-2222-3333-4444-555555555555');

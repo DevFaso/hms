@@ -255,6 +255,12 @@ public class PatientNotificationRenderer {
                           PatientChannelConsent.Decision decision) {
         row.setStatus(NotificationDeliveryStatus.SKIPPED);
         row.setErrorCode(code.name());
+        // QA r111 P3-10: the sweep's claim counted an attempt, but nothing was sent: a message held back here
+        // (unverified contact, opt-out, voided order) shows no attempt it never made.
+        row.setAttempts(Math.max(0, row.getAttempts() - 1));
+        if (row.getAttempts() == 0) {
+            row.setLastAttemptAt(null);
+        }
         if (code == PatientNotificationErrorCode.OPTED_OUT && decision != null) {
             var refusal = patientRepository.findNotificationAccountScoped(row.getPatientId(), row.getHospitalId())
                 .map(decision::scopeTo);

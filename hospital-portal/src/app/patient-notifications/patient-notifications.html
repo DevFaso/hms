@@ -30,9 +30,14 @@
     </ul>
     @if (skippedReasons().length) {
       <div class="filter-hidden" data-testid="pn-skipped-reasons">
-        <strong>{{ 'PATIENT_NOTIFICATIONS.SKIPPED_REASONS' | translate }}</strong>
-        @for (reason of skippedReasons(); track reason.code) {
-          <span
+        <!-- QA r111 P3-10: the heading and each reason read apart, not glued into one word. -->
+        <strong
+          >{{ 'PATIENT_NOTIFICATIONS.SKIPPED_REASONS' | translate
+          }}{{ 'COMMON.COLON' | translate }}</strong
+        >
+        @for (reason of skippedReasons(); track reason.code; let first = $first) {
+          {{ first ? ' ' : ' · '
+          }}<span data-testid="pn-skipped-reason"
             >{{ reason.key | translate }}{{ 'COMMON.COLON' | translate }} {{ reason.count }}</span
           >
         }
@@ -177,7 +182,7 @@
                     }
                   </div>
                 }
-                @if (!row.lastAttemptAt) {
+                @if (!row.lastAttemptAt || !row.attempts) {
                   <div class="cell-secondary">
                     {{ 'PATIENT_NOTIFICATIONS.RECORDED' | translate }}
                   </div>

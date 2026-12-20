@@ -414,7 +414,9 @@ class PatientNotificationLedgerIT extends BaseIT {
         PatientNotificationDelivery reloaded = repository.findById(saved.getId()).orElseThrow();
         assertThat(reloaded.getStatus()).isEqualTo(NotificationDeliveryStatus.SKIPPED);
         assertThat(reloaded.getErrorCode()).isEqualTo("SUBJECT_WITHDRAWN");
-        assertThat(reloaded.getAttempts()).isEqualTo(1);
+        // QA r111 P3-10: the sweep's claim is not an attempt when nothing is sent: none is shown.
+        assertThat(reloaded.getAttempts()).isZero();
+        assertThat(reloaded.getLastAttemptAt()).isNull();
     }
 
     @Test

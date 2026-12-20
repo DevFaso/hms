@@ -82,7 +82,21 @@ class DhisAdxExportServiceImplTest {
 
         assertThatThrownBy(() -> service.triggerImmunizationsExport(
             hospitalId, datasetUid, Dhis2PeriodType.MONTHLY, "202604", null))
-            .isInstanceOf(ResourceNotFoundException.class);
+            .isInstanceOf(ResourceNotFoundException.class)
+            // QA r111 P3-14: the admin is told about their own hospital, never shown its technical id.
+            .satisfies(e -> assertThat(e.getMessage()).doesNotContain(hospitalId.toString()));
+        for (String locale : new String[] {"", "_en", "_fr", "_es"}) {
+            java.util.Properties bundle = new java.util.Properties();
+            try (java.io.Reader in = new java.io.InputStreamReader(getClass().getResourceAsStream(
+                    "/i18n/messages-admin" + locale + ".properties"), java.nio.charset.StandardCharsets.UTF_8)) {
+                bundle.load(in);
+            } catch (java.io.IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+            assertThat(bundle.getProperty("dhis2.facilityConfig.activeNotFound")).as(locale)
+                .doesNotContain("{0}").contains("Configur");
+            assertThat(bundle.getProperty("dhis2.facilityConfig.notFound")).as(locale).doesNotContain("{0}");
+        }
 
         verify(persistence, never()).persistPending(any(), any(), any(), any(), any());
         verify(httpClient, never()).postDataValueSet(any(), any(), any(), any(), any());

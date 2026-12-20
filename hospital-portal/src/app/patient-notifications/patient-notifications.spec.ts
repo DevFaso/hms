@@ -333,4 +333,24 @@ describe('PatientNotificationsComponent', () => {
     (summary?.querySelector('button') as HTMLButtonElement).click();
     expect(service.search).toHaveBeenCalledWith('SKIPPED', 0, 25);
   });
+
+  it('QA r111 P3-10: the heading and each reason read apart, and a never-tried row says so', () => {
+    const page = pageOf([
+      delivery({ id: 'd-20', status: 'SKIPPED', attempts: 0, lastAttemptAt: null }),
+    ]);
+    page.skippedCountsByReason = { RECIPIENT_UNVERIFIED: 4, OPTED_OUT: 2 };
+    setup(page);
+    const host = fixture.nativeElement as HTMLElement;
+    const text = (host.querySelector('[data-testid="pn-skipped-reasons"]')?.textContent ?? '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    // The heading ends with its colon, then a space: never glued to the first reason.
+    expect(text).toMatch(/SKIPPED_REASONS\S*COLON\s+PATIENT_NOTIFICATIONS\.ERROR\./);
+    expect(text).toContain(' · ');
+    expect(host.querySelectorAll('[data-testid="pn-skipped-reason"]').length).toBe(2);
+    expect(host.querySelector('[data-testid="pn-row-d-20"]')?.textContent).toContain('0');
+    expect(host.querySelector('[data-testid="pn-date-d-20"]')?.textContent).toContain(
+      'PATIENT_NOTIFICATIONS.RECORDED',
+    );
+  });
 });

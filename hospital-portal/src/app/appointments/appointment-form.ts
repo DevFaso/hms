@@ -587,6 +587,11 @@ export class AppointmentFormComponent implements OnInit {
       return;
     }
     refuseFields(this.host.nativeElement, [], allIds, '');
+    // QA r111 P3-12: the time is already refused right under it; a booking would only repeat that in two toasts.
+    if (this.timeRefusal()) {
+      (this.host.nativeElement as HTMLElement).querySelector<HTMLElement>('#start')?.focus();
+      return;
+    }
 
     this.saving.set(true);
 
@@ -624,6 +629,13 @@ export class AppointmentFormComponent implements OnInit {
               message,
             ),
           );
+        }
+        // QA r111 P3-12: a refused time is said once, on the time field the server names (marked by the
+        // field-errors interceptor), not again in the warning above it and in a toast.
+        if ((err as { error?: { field?: unknown } } | null)?.error?.field === 'startTime') {
+          this.timeRefusal.set(null);
+          this.saving.set(false);
+          return;
         }
         // QA D984: a validation refusal names the field and its reason
         // ("Date : must be today or later"), not the generic text.

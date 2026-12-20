@@ -109,6 +109,20 @@ class BreakGlassServiceImplReviewTest {
     }
 
     @Test
+    @DisplayName("QA r111 P3-11: the reviewer is named like the declarant, by their name")
+    void theReviewerIsNamed() {
+        callerIsHospitalAdminHere(true);
+        admin.setFirstName("Admin");
+        admin.setLastName("FICTIF");
+
+        BreakGlassSessionResponseDTO dto = service.review(sessionId,
+            BreakGlassReviewRequestDTO.builder().outcome(BreakGlassReviewOutcome.JUSTIFIED).note("Vu (FICTIF)").build());
+
+        assertThat(dto.getReviewedByDisplayName()).isEqualTo("Admin FICTIF");
+        assertThat(dto.getReviewedByUserName()).isEqualTo("admin.kone");
+    }
+
+    @Test
     @DisplayName("a hospital admin signs the session off: outcome, note, reviewer and time land on the row and in the audit")
     void adminReviews() {
         callerIsHospitalAdminHere(true);
@@ -121,6 +135,8 @@ class BreakGlassServiceImplReviewTest {
         assertThat(dto.getReviewNote()).isEqualTo("Confirmed with the ED lead");
         assertThat(dto.getReviewedByUserId()).isEqualTo(admin.getId());
         assertThat(dto.getReviewedByUserName()).isEqualTo("admin.kone");
+        // QA r111 P3-11: no name on the account, so no display name; the portal falls back to the username.
+        assertThat(dto.getReviewedByDisplayName()).isNull();
         assertThat(session.getReviewedAt()).isNotNull();
         verify(auditService).logEvent(any());
     }
