@@ -18,6 +18,7 @@ import {
   DIRECTIVE,
   echoingNumberInputs,
   numberInputs,
+  staleDerivedHints,
   unboundNumberInputs,
 } from './number-entry-directive-scan.mjs';
 
@@ -188,7 +189,7 @@ test('self-test: an inline template is matched to its own decorator by line', ()
 // PR #1728 review: the shared refusal's example must be one every engine reads as a number. "37,5" stays
 // unreadable in WebKit's number field (and "37.5" in a field set to a comma locale), so a reader who
 // copies the example is refused again. A whole number reads the same with either separator.
-test('COMMON.NUMBER_INVALID gives an example every browser reads: digits, no decimal separator', () => {
+test('COMMON.NUMBER_INVALID gives an example every browser reads: a whole number, no decimal separator, never "digits only"', () => {
   const i18nDir = join(appDir, '..', 'assets', 'i18n');
   for (const lang of ['en', 'fr', 'es']) {
     const text = JSON.parse(readFileSync(join(i18nDir, `${lang}.json`), 'utf8')).COMMON
@@ -196,5 +197,57 @@ test('COMMON.NUMBER_INVALID gives an example every browser reads: digits, no dec
     assert.equal(typeof text, 'string', `${lang}: COMMON.NUMBER_INVALID is missing`);
     assert.doesNotMatch(text, /\d[.,]\d/, `${lang}: "${text}" gives a decimal example`);
     assert.match(text, /\d/, `${lang}: "${text}" gives no example`);
+    // #1728 follow-up: a clinical reading may be decimal (37.5 is valid): never "digits only".
+    assert.doesNotMatch(
+      text,
+      /digits only|only digits|chiffres uniquement|uniquement des chiffres|solo cifras|s[oó]lo d[ií]gitos/i,
+      `${lang}: "${text}" says digits only, wrong for a decimal reading`,
+    );
   }
+});
+
+// Review of #1728 (Rex Medium): "7" then "7e" in the glucose field left the 7's equivalents on screen,
+// and a unit change recalculated them, while the field read as no number at all.
+test('a value derived from a (numberInput) field is hidden while the field holds no number', () => {
+  const all = [];
+  for (const { file, text, lineOffset } of templatesIn(appDir)) {
+    for (const f of staleDerivedHints(text)) {
+      all.push(`${rel(file)}:${f.line + lineOffset} #${f.id || '?'} — ${f.reason}`);
+    }
+  }
+  assert.deepEqual(
+    all,
+    [],
+    'wrap the derived value in @if (!ref.unreadable()) { … } with #ref="numberEntry" on the field',
+  );
+  // The glucose equivalents are the instance: the scan must keep seeing them.
+  const vitals = readFileSync(join(appDir, 'nurse-station', 'nurse-station.html'), 'utf8');
+  assert.equal(
+    staleDerivedHints(vitals.replace(/#glucose="numberEntry"/, '')).length,
+    1,
+    'the scan no longer sees the glucose equivalents',
+  );
+});
+
+test('self-test: a derived hint outside the unreadable check is found; inside it, or a plain hint, is not', () => {
+  const field = (attrs) =>
+    `<input id="g" type="number" ${attrs} aria-describedby="g-eq" [value]="v()" (numberInput)="set($event)" />`;
+  const hint = (body) => `<small id="g-eq">${body}</small>`;
+  const found = (html) => staleDerivedHints(html).map((f) => f.describedBy);
+  assert.deepEqual(found(field('') + hint('@if (eq(); as o) { {{ o }} }')), ['g-eq']);
+  assert.deepEqual(found(field('#g="numberEntry"') + hint('{{ eq() }}')), ['g-eq']);
+  assert.deepEqual(
+    found(
+      field('#g="numberEntry"') + hint('@if (!g.unreadable()) { @if (eq(); as o) { {{ o }} } }'),
+    ),
+    [],
+  );
+  // Static text, or an ngModel field (its model goes null), is not a derived value of a stale model.
+  assert.deepEqual(found(field('') + hint('In mmol/L')), []);
+  assert.deepEqual(
+    staleDerivedHints(
+      '<input id="g" type="number" aria-describedby="g-eq" [(ngModel)]="v" />' + hint('{{ eq() }}'),
+    ),
+    [],
+  );
 });

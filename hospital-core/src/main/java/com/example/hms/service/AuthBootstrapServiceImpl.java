@@ -71,8 +71,10 @@ public class AuthBootstrapServiceImpl implements AuthBootstrapService {
         List<String> roles = sessionAssignments.stream()
                 .filter(TenantRoleAssignment::active)
                 .filter(a -> patientSession || !isPatientRole(a.roleCode()))
-                .map(TenantRoleAssignment::roleCode)
-                .filter(code -> code != null && !code.isBlank())
+                .filter(a -> a.roleCode() != null && !a.roleCode().isBlank())
+                // The role the session acts as through the row: a surgeon's row of a doctor
+                // session reports DOCTOR, as the session was opened.
+                .map(a -> com.example.hms.security.ActingHospitalRoles.sessionRoleOf(a.roleCode(), sessionRoles))
                 .distinct()
                 .toList();
 
@@ -82,7 +84,7 @@ public class AuthBootstrapServiceImpl implements AuthBootstrapService {
                 .anyMatch(r -> r.equalsIgnoreCase("ROLE_HOSPITAL_ADMIN"));
 
         // The session's own work rows: an active row of a role other than PATIENT that it carries.
-        List<SessionStaffRecord.WorkRow> workRows = SessionStaffRecord.workRows(sessionAssignments);
+        List<SessionStaffRecord.WorkRow> workRows = SessionStaffRecord.workRows(sessionAssignments, sessionRoles);
         boolean worksSomewhere = !workRows.isEmpty();
         List<UUID> permittedHospitalIds = sessionAssignments.stream()
                 .filter(TenantRoleAssignment::active)

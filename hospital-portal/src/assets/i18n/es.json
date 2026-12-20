@@ -70,6 +70,10 @@
     "KEEP_INPUT": "Lo escrito permanece en esta página. Antes de recargar, copie el texto sin guardar; la recarga lo borra. Recargar no vuelve a enviar un formulario.",
     "RELOAD": "Recargar la página y reintentar"
   },
+  "BLOCKED_PDF": {
+    "MESSAGE": "El navegador bloqueó la pestaña en la que debía abrirse el PDF. No se ha guardado nada en este equipo.",
+    "DOWNLOAD": "Descargar el PDF"
+  },
   "ORGANIZATION_DETAIL": {
     "INFORMATION": "Datos de la organización",
     "EMAIL": "Correo de contacto",
@@ -3628,7 +3632,7 @@
     "REMOVE_FILTER": "Quitar el filtro",
     "SHOW_DETAILS": "Mostrar u ocultar los detalles",
     "FIELD_REQUIRED": "Este campo es obligatorio.",
-    "NUMBER_INVALID": "Introduzca un número: solo cifras, por ejemplo 37.",
+    "NUMBER_INVALID": "Introduzca un número válido, por ejemplo 37.",
     "QUESTION_MARK": "?",
     "EXCLAMATION_MARK": "!",
     "SUBMIT_BLOCKED_REQUIRED": "Complete primero los campos obligatorios (marcados con *).",

@@ -1,7 +1,9 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, map } from 'rxjs';
 import { InBasketItem } from './in-basket.service';
+
+import { SessionEndService } from '../core/session-end.service';
 
 /** The reader's urgent alerts of the escalation ladder at the acting hospital (GET /urgent-alerts/mine). */
 export interface UrgentAlertsMine {
@@ -84,6 +86,16 @@ export class UrgentAlertsService {
     () => this.mineState().toAcknowledge + this.mineState().documentedWaiting,
   );
   readonly marks = this.marksState.asReadonly();
+
+  constructor() {
+    // Review of #1729: the reader's alerts name patients, and the marks are keyed by patient. A sign-out lets
+    // both go, and drops a read still on its way, so the next person at this workstation starts from none.
+    const subscription = inject(SessionEndService).identityEnded$.subscribe(() => {
+      this.resetMine();
+      this.resetMarks();
+    });
+    inject(DestroyRef).onDestroy(() => subscription.unsubscribe());
+  }
 
   /** Reads the reader's alerts again. A failed read keeps the last count: silence must not read as « none ». */
   refreshMine(): void {

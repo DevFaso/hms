@@ -1,6 +1,6 @@
 import { PharmacyEyebrowComponent } from '../shared/pharmacy-eyebrow/pharmacy-eyebrow.component';
 import { HospitalOfPipe } from '../shared/hospital-names/hospital-of.pipe';
-import { map } from 'rxjs';
+import { finalize, map } from 'rxjs';
 import { allRows } from '../shared/all-pages';
 import { refusalReason } from '../shared/refusal-reason';
 import {
@@ -15,6 +15,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { ToastService } from '../core/toast.service';
+import { DocumentContextService } from '../core/document-context.service';
 import {
   ControlledRegister,
   ControlledRegisterDrug,
@@ -77,6 +78,7 @@ function localIsoDate(d: Date): string {
 export class ControlledRegisterComponent implements OnInit {
   private readonly svc = inject(PharmacyService);
   private readonly toast = inject(ToastService);
+  private readonly documentContext = inject(DocumentContextService);
   private readonly translate = inject(TranslateService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
@@ -115,6 +117,9 @@ export class ControlledRegisterComponent implements OnInit {
   }
 
   onPharmacyChange(): void {
+    // Review of #1729: another pharmacy is another subject: the previous one's register export
+    // still on its way is cancelled, never saved under this pharmacy's register.
+    this.documentContext.subjectChanged();
     this.selectedItemId = '';
     this.controlledItems.set([]);
     this.register.set(null);
@@ -280,6 +285,9 @@ export class ControlledRegisterComponent implements OnInit {
         this.to,
         this.selectedItemId || undefined,
       )
+      // Review of #1729: an export cancelled by another pharmacy completes without a value; the
+      // buttons come back then too.
+      .pipe(finalize(() => this.exporting.set(false)))
       .subscribe({
         next: (blob) => {
           this.exporting.set(false);

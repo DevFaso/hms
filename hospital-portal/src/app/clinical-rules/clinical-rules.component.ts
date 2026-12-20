@@ -1,4 +1,5 @@
 import { RuleVersionPipe } from './rule-version.pipe';
+import { finalize } from 'rxjs';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -289,20 +290,24 @@ export class ClinicalRulesComponent {
     if (!hospitalId || this.printing()) return;
     const generation = this.scopeGeneration;
     this.printing.set(true);
-    this.rulesService.signoffPack(hospitalId).subscribe({
-      next: (blob) => {
-        this.printing.set(false);
-        if (generation === this.scopeGeneration && this.hospitalId() === hospitalId) {
-          saveBlob(blob, 'regles-cliniques-validation.pdf');
-        }
-      },
-      error: async (err: unknown) => {
-        this.printing.set(false);
-        const reason = await blobRefusalReason(err);
-        if (generation !== this.scopeGeneration || this.hospitalId() !== hospitalId) return;
-        this.toast.error(reason ?? this.translate.instant('CLINICAL_RULES.PACK_FAILED'));
-      },
-    });
+    this.rulesService
+      .signoffPack(hospitalId)
+      // Review of #1729: a read cancelled by a change of subject completes without a value.
+      .pipe(finalize(() => this.printing.set(false)))
+      .subscribe({
+        next: (blob) => {
+          this.printing.set(false);
+          if (generation === this.scopeGeneration && this.hospitalId() === hospitalId) {
+            saveBlob(blob, 'regles-cliniques-validation.pdf');
+          }
+        },
+        error: async (err: unknown) => {
+          this.printing.set(false);
+          const reason = await blobRefusalReason(err);
+          if (generation !== this.scopeGeneration || this.hospitalId() !== hospitalId) return;
+          this.toast.error(reason ?? this.translate.instant('CLINICAL_RULES.PACK_FAILED'));
+        },
+      });
   }
 
   private replace(status: ClinicalRuleStatus): void {

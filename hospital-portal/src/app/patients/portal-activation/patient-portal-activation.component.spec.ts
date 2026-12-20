@@ -327,6 +327,30 @@ describe('PatientPortalActivationComponent', () => {
     expect(patients.getPortalActivationState.calls.count()).toBe(before);
   }));
 
+  // Review of #1711 (Codex): the server keeps a code it replaced even when the SMS outcome is unknown.
+  it('reads the state again after a re-send whose SMS outcome is unknown, keeping the warning', () => {
+    patients.getPortalActivationState.and.returnValue(of(pending(null, ['RESEND_ACTIVATION'])));
+    refresh();
+    expect(el().querySelector('[data-testid="portal-activation-show"]')).toBeNull();
+    patients.resendPortalActivation.and.returnValue(
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 422,
+            error: { message: 'SMS outcome unknown: hand the code over at the desk.' },
+          }),
+      ),
+    );
+    patients.getPortalActivationState.and.returnValue(of(pending(null)));
+    const before = patients.getPortalActivationState.calls.count();
+    click('portal-activation-resend');
+    expect(patients.getPortalActivationState.calls.count()).toBe(before + 1);
+    expect(el().querySelector('[data-testid="portal-activation-show"]')).not.toBeNull();
+    expect(
+      (fixture.componentInstance as unknown as { error(): string | null }).error(),
+    ).toBeTruthy();
+  });
+
   it('QA D4712: a re-send reads the new SMS state', () => {
     patients.resendPortalActivation.and.returnValue(
       of([
@@ -386,7 +410,7 @@ describe('PatientPortalActivationComponent', () => {
       expect(has('portal-activation-no-action')).toBeFalse();
     });
 
-    it('shows only the code when the server takes no re-send (a closed hospital)', () => {
+    it('shows only the code when the server lists no re-send', () => {
       load(pending(null, ['REVEAL_CODE']));
       expect(has('portal-activation-show')).toBeTrue();
       expect(has('portal-activation-resend')).toBeFalse();

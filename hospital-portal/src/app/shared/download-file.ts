@@ -58,15 +58,17 @@ const OPENED_URL_LIFETIME_MS = 60_000;
 /**
  * Opens a blob (a PDF to read or print) in a new tab. A browser may refuse a
  * tab opened once the document has arrived from the server rather than
- * straight from the click (Safari's pop-up blocker does): the document is then
- * saved instead of nothing happening. Returns whether a tab opened.
+ * straight from the click (Safari's pop-up blocker does). Nothing is saved
+ * then: a patient's document is written to disk only when the reader asks
+ * (shared/blocked-pdf/blocked-pdf.service.ts offers the save, and is the
+ * one caller: scripts/lib/blob-download.test.mjs). Returns whether a tab
+ * opened.
  */
-export function openBlob(blob: Blob, filename: string): boolean {
+export function openBlob(blob: Blob): boolean {
   const url = URL.createObjectURL(blob);
   const tab = window.open(url, '_blank');
   if (!tab) {
     URL.revokeObjectURL(url);
-    saveBlob(blob, filename);
     return false;
   }
   // `noopener` would hide whether the tab opened; the link is cut here instead.

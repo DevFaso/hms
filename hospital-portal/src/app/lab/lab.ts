@@ -13,6 +13,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
+import { DocumentContextService } from '../core/document-context.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subject, forkJoin, from, of } from 'rxjs';
@@ -148,6 +149,10 @@ export class LabComponent implements OnInit {
   private readonly capabilities = inject(ActingCapabilitiesService);
   private readonly profileService = inject(ProfileService);
   private readonly printService = inject(PrintLabelService);
+  /** Review of #1729: the specimens of another order let the previous order's label go. */
+  private readonly documentContext = inject(DocumentContextService);
+  /** The order whose documents this page last asked for: a close and reopen of it is no change. */
+  private specimensSubjectId: string | null = null;
   private readonly translate = inject(TranslateService);
 
   /**
@@ -1561,6 +1566,10 @@ export class LabComponent implements OnInit {
   // ── Specimen tracking ────────────────────────────────────────────────
 
   openSpecimens(order: LabOrderResponse): void {
+    // Review of #1729: another order's specimens, on the same page: the label of the previous
+    // order's specimen still on its way is cancelled (no tab, no offer), and its offer let go.
+    if (this.specimensSubjectId !== order.id) this.documentContext.subjectChanged();
+    this.specimensSubjectId = order.id;
     this.specimensSession.renew();
     this.specimensOrder.set(order);
     // QA D177: the test's own sample type, so the collector confirms it
@@ -1649,6 +1658,11 @@ export class LabComponent implements OnInit {
       error: (err) => {
         this.printingSpecimenId.set(null);
         this.toast.error(err?.error?.message ?? this.translate.instant('LAB.PRINT_LABEL_FAILED'));
+      },
+      // A read cancelled by a change of subject (session-document.interceptor.ts) completes
+      // without a value: the print button is free again.
+      complete: () => {
+        if (this.printingSpecimenId() === specimen.id) this.printingSpecimenId.set(null);
       },
     });
   }

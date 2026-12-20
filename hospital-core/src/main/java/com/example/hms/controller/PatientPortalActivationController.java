@@ -71,8 +71,9 @@ public class PatientPortalActivationController {
 
     @Operation(summary = "What the desk may show and do with a patient's portal activation",
         description = "QA R108-01: whether the patient has a portal invitation at the acting hospital, the actions "
-            + "the reveal and the re-send would take now (availableActions) and the latest activation SMS. Never 404: "
-            + "a patient with no invitation here answers invitation NONE.",
+            + "the reveal and the re-send would take now (availableActions) and the latest activation SMS. A patient "
+            + "registered here with no invitation answers invitation NONE; a patient not registered at the acting "
+            + "hospital answers 404, as an unknown one does (and so do the reveal, the re-send and the SMS status).",
         security = @SecurityRequirement(name = "bearerAuth"))
     @PreAuthorize(DESK)
     @GetMapping

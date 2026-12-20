@@ -1,10 +1,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateModule } from '@ngx-translate/core';
-import { of, Subject } from 'rxjs';
+import { of, Subject, takeUntil } from 'rxjs';
 
 import { PharmacyReconciliationComponent } from './pharmacy-reconciliation';
 import { PharmacyMoneyService } from '../services/pharmacy-money.service';
 import { ToastService } from '../core/toast.service';
+import { DocumentContextService } from '../core/document-context.service';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { clearTypeThenLeaveEmpty } from '../testing/day-picker-clear';
 import { crossMidnight } from '../testing/local-day-clock';
@@ -94,6 +95,43 @@ describe('PharmacyReconciliationComponent (QA R101-18)', () => {
     expect(money.reconciliation.calls.count()).toBe(reads);
     expect(money.reconciliationExport).not.toHaveBeenCalled();
     expect(input.getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it("review of #1729: another pharmacy cancels the previous one's export still on its way; the same one does not", () => {
+    const component = fixture.componentInstance;
+    const subjectChanged = spyOn(TestBed.inject(DocumentContextService), 'subjectChanged');
+
+    component.onPharmacyChange(component.selectedPharmacyId());
+    expect(subjectChanged).not.toHaveBeenCalled();
+
+    component.onPharmacyChange('ph-other');
+    expect(subjectChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it('review of #1729: an export cancelled by another pharmacy gives the button back, and the next export is sent', () => {
+    const component = fixture.componentInstance;
+    const pending = new Subject<Blob>();
+    // What session-document.interceptor does to every blob read.
+    money.reconciliationExport.and.returnValue(
+      pending.pipe(takeUntil(TestBed.inject(DocumentContextService).contextChanged$)) as never,
+    );
+    component.exportCsv();
+    expect(component.exporting()).toBeTrue();
+
+    component.onPharmacyChange('p-2');
+    fixture.detectChanges();
+
+    expect(component.exporting()).toBeFalse();
+    const button = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      '[data-testid="recon-export"]',
+    )!;
+    expect(button.disabled).toBeFalse();
+    money.reconciliationExport.and.returnValue(of(new Blob(['x'])) as never);
+    spyOn(URL, 'createObjectURL').and.returnValue('blob:x');
+    spyOn(HTMLAnchorElement.prototype, 'click');
+    component.exportCsv();
+    expect(money.reconciliationExport).toHaveBeenCalledTimes(2);
+    expect(component.exporting()).toBeFalse();
   });
 
   it('review of #1687: a read of A still in flight when B is refused is the report shown, under A', () => {

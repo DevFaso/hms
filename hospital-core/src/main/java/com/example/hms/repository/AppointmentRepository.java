@@ -132,10 +132,10 @@ public interface AppointmentRepository
         return plainFindByPatientPhoneNumberAndHospitalId(phonePattern, hospitalId);
     }
 
-    /** The entries of the digits of {@code "%" + digits}; none for no pattern. */
+    /** The entries of the key in {@code "%" + key}, hashed as it is (QA R109-01); none for no pattern. */
     private static List<String> phoneEntries(String phonePattern) {
         return phonePattern == null ? List.of()
-            : BlindIndex.candidates(Label.PATIENT_PHONE_SUB8, phonePattern.replace("%", ""));
+            : BlindIndex.candidatesOfKey(Label.PATIENT_PHONE_SUB8, phonePattern.replace("%", ""));
     }
 
     /**

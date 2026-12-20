@@ -268,13 +268,14 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
     }
 
     /**
-     * Review of #1711: the activation state of a patient this hospital does not hold answers exactly as an
-     * unknown patient (404). Setter-injected and optional, like the receipts below, so the unit tests that
-     * build this service with mocks keep their constructor.
+     * Review of #1711: a patient this hospital does not hold (no registration here) is not the desk's: the activation
+     * state answers exactly as an unknown patient (404), and the reveal, the re-send and the SMS status as a missing
+     * invitation, whatever PATIENT assignment remains ({@link #deskPatientInvitation}). Required in the application
+     * context; setter-injected so the unit tests that build this service with mocks keep their constructor.
      */
     private com.example.hms.repository.PatientHospitalRegistrationRepository registrations;
 
-    @Autowired(required = false)
+    @Autowired
     void setRegistrations(com.example.hms.repository.PatientHospitalRegistrationRepository registrations) {
         this.registrations = registrations;
     }
@@ -889,9 +890,9 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         if (open && pending && activatable.getAsBoolean()) {
             actions.add(AssignmentAction.RESEND_ACTIVATION);
         }
-        // revealActivationCode: not complete, the age check, the registrar only, and a live code
+        // revealActivationCode: not complete, the age check, the open hospital, the registrar only, and a live code
         // (a revoked invitation has none; an expired one is refused rather than handed over).
-        if (pending && isRegistrar(row, caller.userId()) && codeShowable(row) && activatable.getAsBoolean()) {
+        if (pending && open && isRegistrar(row, caller.userId()) && codeShowable(row) && activatable.getAsBoolean()) {
             actions.add(AssignmentAction.REVEAL_CODE);
         }
         // updateAssignment(active=true): requireActivationThroughCode (a verified super-admin),
@@ -1489,6 +1490,9 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         }
         // QA D4804: the generic path shows no code for a child under 13 either.
         requireOwnAccountAge(assignment);
+        // Review of #1711: activateVerifiedAssignment refuses a row at a closed hospital (QA D789), so its code is
+        // a dead one: not handed over, the same refusal as the re-send.
+        FacilityAssignmentGuard.requireOpenForAssignment(assignment.getHospital());
         User actor = requireCallerAccount();
         if (!isRegistrar(assignment, actor.getId())) {
             throw new BusinessException(MSG_ASSIGNMENT_CODE_REGISTRAR_ONLY);
@@ -1509,6 +1513,9 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
     public com.example.hms.payload.dto.AssignmentActivationCodeDTO revealPatientActivationCode(UUID patientId,
                                                                                             UUID hospitalId) {
         UserRoleHospitalAssignment assignment = pendingPatientInvitation(patientId, hospitalId);
+        // Review of #1711: a closed hospital takes no activation (activateVerifiedAssignment, QA D789), so the code
+        // is not handed over there: the same refusal as the re-send, and patientActivationState lists neither.
+        FacilityAssignmentGuard.requireOpenForAssignment(assignment.getHospital());
         String code = assignment.getConfirmationCode();
         LocalDateTime expiresAt = confirmationExpiry(assignment);
         // QA R108-01: the same test patientActivationState lists REVEAL_CODE by.
@@ -1622,8 +1629,10 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
     /**
      * The desk's lookup, shared by the reveal, the re-send, the SMS status and {@link #patientActivationState}:
      * the caller holds the receptionist or hospital-administrator role AT that hospital (the request's own roles),
-     * the patient has an account, and that account has a PATIENT assignment at the hospital. Empty otherwise,
-     * with nothing read about the patient past the role check.
+     * the patient is registered there (review of #1711: the multi-tenancy skill's patient ownership, the same test
+     * {@link #patientActivationState} answers 404 by; a PATIENT assignment left behind is not enough), the patient
+     * has an account, and that account has a PATIENT assignment at the hospital. Empty otherwise, with nothing read
+     * about the patient past the role and registration checks.
      */
     private Optional<DeskPatientInvitation> deskPatientInvitation(UUID patientId, UUID hospitalId) {
         if (patientId == null || hospitalId == null) {
@@ -1632,6 +1641,9 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         if (!com.example.hms.security.ClinicalActor.holdsOwnRoleQuietly(
                 org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication(),
                 "RECEPTIONIST", "HOSPITAL_ADMIN")) {
+            return Optional.empty();
+        }
+        if (!registeredHere(patientId, hospitalId)) {
             return Optional.empty();
         }
         Optional<com.example.hms.model.Patient> patient = patientRepository.findByIdUnscoped(patientId)
@@ -1645,6 +1657,17 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
             .filter(a -> a.getHospital() != null && hospitalId.equals(a.getHospital().getId()))
             .findFirst()
             .map(a -> new DeskPatientInvitation(patient.get(), a));
+    }
+
+    /**
+     * Whether the patient holds an ACTIVE registration at the hospital: a deactivated registration keeps its row, and a
+     * desk the patient has left must not reveal or re-send their code (review of #1729). Without the repository (a unit test that builds this service
+     * with mocks and never sets it) every patient counts as registered, as before review of #1711; the application
+     * context always injects it ({@link #setRegistrations} is required).
+     */
+    private boolean registeredHere(UUID patientId, UUID hospitalId) {
+        return registrations == null
+            || registrations.findByPatientIdAndHospitalIdAndActiveTrue(patientId, hospitalId).isPresent();
     }
 
     /**
@@ -1663,8 +1686,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
                                                                                             UUID hospitalId) {
         // A patient not registered here (another hospital's, or none) answers the unknown patient's 404, the
         // same status and text: never a "no invitation" that tells the caller the id exists (multi-tenancy skill).
-        if (registrations != null && (patientId == null || hospitalId == null
-                || !registrations.existsByPatientIdAndHospitalId(patientId, hospitalId))) {
+        if (patientId == null || hospitalId == null || !registeredHere(patientId, hospitalId)) {
             throw new ResourceNotFoundException("patient.notFound", patientId);
         }
         Optional<DeskPatientInvitation> found = deskPatientInvitation(patientId, hospitalId);
@@ -1682,12 +1704,14 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
                 sms.map(PortalActivationSmsStatusDTO::confirmed).orElse(null));
         }
         Set<AssignmentAction> actions = java.util.EnumSet.noneOf(AssignmentAction.class);
+        // Review of #1711: a closed hospital takes no activation, so it offers neither the code nor a re-send.
         boolean actionable = !com.example.hms.service.support.DeceasedPatientGuard.careBlocked(patient)
-            && (minorPortalRights == null || minorPortalRights.mayHaveOwnAccount(patient));
+            && (minorPortalRights == null || minorPortalRights.mayHaveOwnAccount(patient))
+            && !atClosedHospital(assignment);
         if (actionable && codeShowable(assignment)) {
             actions.add(AssignmentAction.REVEAL_CODE);
         }
-        if (actionable && !atClosedHospital(assignment)) {
+        if (actionable) {
             actions.add(AssignmentAction.RESEND_ACTIVATION);
         }
         return new com.example.hms.payload.dto.PatientPortalActivationStateDTO(

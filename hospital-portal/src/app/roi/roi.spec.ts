@@ -2,7 +2,7 @@ import { WritableSignal, signal } from '@angular/core';
 import { AuthService } from '../auth/auth.service';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateModule } from '@ngx-translate/core';
-import { Subject, of, throwError } from 'rxjs';
+import { Subject, of, throwError, EMPTY } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
 
@@ -175,6 +175,16 @@ describe('RoiComponent', () => {
     spyOn(URL, 'createObjectURL').and.returnValue('blob:copy');
     component.exportCopy(mine);
     expect(roiService.downloadCopy).toHaveBeenCalledOnceWith(mine.id);
+  });
+
+  it('review of #1729: a copy whose read was cancelled (completed with no file) can be asked again', () => {
+    heldRoles = ['ROLE_DOCTOR'];
+    const row = request({ status: 'FULFILLED', scopeDescription: 'FULL_RECORD' });
+    roiService.downloadCopy.and.returnValue(EMPTY);
+    component.exportCopy(row);
+    expect(component.exportingId()).toBeNull();
+    component.exportCopy(row);
+    expect(roiService.downloadCopy).toHaveBeenCalledTimes(2);
   });
 
   it('QA D4270: a copy whose collection period is over is said expired and not offered', () => {
