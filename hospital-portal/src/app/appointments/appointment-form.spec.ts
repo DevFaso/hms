@@ -307,6 +307,46 @@ describe('AppointmentFormComponent — prefill from the prenatal calendar', () =
     expect(appointments.create).toHaveBeenCalledTimes(1);
   });
 
+  function pendingRecheck(): {
+    component: AppointmentFormComponent;
+    appointments: jasmine.SpyObj<AppointmentService>;
+    answer: Subject<object>;
+  } {
+    const component = create({});
+    const appointments = TestBed.inject(AppointmentService) as jasmine.SpyObj<AppointmentService>;
+    component.form.appointmentDate = '2099-01-01';
+    component.form.startTime = '09:00';
+    component.form.patientId = 'p-1';
+    component.form.staffId = 's-1';
+    component.timeRefusal.set('Ce créneau est déjà réservé : 09:00 - 09:30 le 1 janv. 2099.');
+    const answer = new Subject<object>();
+    appointments.bookingTimeCheck.and.returnValue(answer);
+    appointments.create.and.returnValue(new Subject<never>());
+    component.submit();
+    expect(appointments.bookingTimeCheck).toHaveBeenCalled();
+    return { component, appointments, answer };
+  }
+
+  it('review of #1735 (Rex): another patient chosen while the time is asked about is not booked unpressed', () => {
+    const { component, appointments, answer } = pendingRecheck();
+
+    component.form.patientId = 'p-2';
+    answer.next({});
+    answer.complete();
+
+    expect(appointments.create).not.toHaveBeenCalled();
+  });
+
+  it('review of #1735 (Rex): a form left while the time is asked about books nothing', () => {
+    const { appointments, answer } = pendingRecheck();
+
+    fixture.destroy();
+    answer.next({});
+    answer.complete();
+
+    expect(appointments.create).not.toHaveBeenCalled();
+  });
+
   it('QA D985: a refused recall is dropped, so the next submit books without it', () => {
     const component = create({ recallId: '11111111-2222-3333-4444-555555555555' });
     expect(component.form.recallId).toBe('11111111-2222-3333-4444-555555555555');

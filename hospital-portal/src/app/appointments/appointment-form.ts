@@ -8,8 +8,10 @@ import {
   OnInit,
   signal,
   ChangeDetectionStrategy,
+  DestroyRef,
   ElementRef,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -78,6 +80,7 @@ export class AppointmentFormComponent implements OnInit {
     return this.clock.today();
   }
   private readonly appointmentService = inject(AppointmentService);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly patientService = inject(PatientService);
   private readonly staffService = inject(StaffService);
   private readonly hospitalService = inject(HospitalService);
@@ -615,17 +618,21 @@ export class AppointmentFormComponent implements OnInit {
       // book if the time is free now; otherwise keep it said under the field, once.
       if (this.recheckingTime) return;
       this.recheckingTime = true;
-      const asked = this.slotKey();
-      this.readTimeRefusal().subscribe((refusal) => {
-        this.recheckingTime = false;
-        if (asked !== this.slotKey()) return;
-        this.timeRefusal.set(refusal);
-        if (refusal) {
-          (this.host.nativeElement as HTMLElement).querySelector<HTMLElement>('#start')?.focus();
-        } else {
-          this.submit();
-        }
-      });
+      // Review of #1735 (Rex): the whole booking is held, not only the slot: a patient, reason or note changed
+      // while the time was asked about is not booked without a new press; a left form books nothing.
+      const asked = JSON.stringify(this.form);
+      this.readTimeRefusal()
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe((refusal) => {
+          this.recheckingTime = false;
+          if (asked !== JSON.stringify(this.form)) return;
+          this.timeRefusal.set(refusal);
+          if (refusal) {
+            (this.host.nativeElement as HTMLElement).querySelector<HTMLElement>('#start')?.focus();
+          } else {
+            this.submit();
+          }
+        });
       return;
     }
 
