@@ -4,6 +4,7 @@ import { Subject, of, throwError } from 'rxjs';
 import { ControlledRegisterComponent } from './controlled-register';
 import { PharmacyService } from '../services/pharmacy.service';
 import { ToastService } from '../core/toast.service';
+import { DocumentContextService } from '../core/document-context.service';
 
 describe('ControlledRegisterComponent (QA D967)', () => {
   let fixture: ComponentFixture<ControlledRegisterComponent>;
@@ -159,6 +160,15 @@ describe('ControlledRegisterComponent (QA D967)', () => {
   });
 
   /** QA R97-28: what was discarded at administration with no lot attributed is listed, never missing. */
+  it("review of #1729: another pharmacy cancels the previous one's export still on its way", () => {
+    const subjectChanged = spyOn(TestBed.inject(DocumentContextService), 'subjectChanged');
+    component.selectedPharmacyId = 'ph-2';
+
+    component.onPharmacyChange();
+
+    expect(subjectChanged).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps the movement unit and lot without presenting a historical waste row as a full ledger', () => {
     const drug = register.drugs[0];
     const entry = {

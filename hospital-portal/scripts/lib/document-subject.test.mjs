@@ -27,6 +27,7 @@ import {
   blobReaders,
   documentOpenings,
   injectedFields,
+  scopeSwitches,
   signalsSubjectChange,
 } from './document-subject-scan.mjs';
 import { PORTAL_DIR } from './template-gate.mjs';
@@ -92,14 +93,8 @@ const NO_IN_PAGE_SUBJECT = {
   'src/app/patients/patient-photo/patient-photo.component.ts': {
     why: "the photo in the patient's chart header, whose patient is the route path (/patients/:id)",
   },
-  'src/app/pharmacy/controlled-register.ts': {
-    why: "the pharmacy's controlled-drug register export: a register, not one patient's record",
-  },
   'src/app/pharmacy/pharmacy-claims.ts': {
     why: "the pharmacy's claim exports by status: no selected patient",
-  },
-  'src/app/pharmacy/pharmacy-reconciliation.ts': {
-    why: "the pharmacy's money reconciliation export for a day: no patient",
   },
   'src/app/roi/roi.ts': {
     why: 'the record copies of a list of requests, each asked from its own row; no selected patient or request',
@@ -149,6 +144,85 @@ test('every page that opens a document says when its subject changes, or says wh
     assert.ok(seen.has(file), `${file}: the scan no longer sees its document read`);
   }
   assert.ok(readers.length >= 20, `only ${readers.length} blob readers found: the scan is broken`);
+});
+
+/**
+ * Review of #1729 (Rex, at bc988bfc8): the dispensing page closed its form on a
+ * switch of pharmacy but kept the previous pharmacy's lot label, still on its
+ * way or blocked and offered. On a page that opens documents, a handler that
+ * switches the page's pharmacy, store or hospital calls subjectChanged() in its
+ * own body, unless it only fills a field of a form (listed with why).
+ */
+const FORM_FIELD_SWITCHES = {
+  'src/app/lab/lab.ts#onHospitalChange':
+    "the hospital field of the new-order form; the specimen dialog's order is signalled by openSpecimens",
+  'src/app/prescriptions/prescriptions.ts#onDispatchPharmacyChange':
+    'the pharmacy an e-prescription is dispatched to: a field of the dispatch, not the prescription on screen',
+};
+
+test('on a page that opens documents, a switch of pharmacy, store or hospital is a switch of subject', () => {
+  const sources = componentSources();
+  const readers = blobReaders(sources);
+  const silent = [];
+  const listed = new Set();
+  const found = [];
+  for (const { file, text } of sources) {
+    if (documentOpenings(text, readers).length === 0) continue;
+    for (const { method, line, signals } of scopeSwitches(text)) {
+      const key = `${file}#${method}`;
+      found.push(key);
+      if (key in FORM_FIELD_SWITCHES) {
+        listed.add(key);
+        if (signals)
+          silent.push(`${key}: calls subjectChanged(); remove it from FORM_FIELD_SWITCHES`);
+      } else if (!signals) {
+        silent.push(`${file}:${line} ${method}`);
+      }
+    }
+  }
+  assert.deepEqual(
+    silent,
+    [],
+    "switches the page's pharmacy/store/hospital: call DocumentContextService.subjectChanged() in the handler, or list it in FORM_FIELD_SWITCHES with why it only fills a form field",
+  );
+  const stale = Object.keys(FORM_FIELD_SWITCHES).filter((k) => !listed.has(k));
+  assert.deepEqual(stale, [], 'listed but no longer a switch on a document page: remove it');
+  for (const [key, why] of Object.entries(FORM_FIELD_SWITCHES)) {
+    assert.ok(why.trim().length >= 20, `${key}: say why it only fills a form field`);
+  }
+  // The finding's own handler must stay in sight: an empty scan passes nothing.
+  assert.ok(
+    found.includes('src/app/pharmacy/dispensing.ts#onPharmacyChange'),
+    'the scan no longer sees dispensing',
+  );
+});
+
+test('self-test: a scope switch is found, and only a call in its own body counts', () => {
+  const page = `@Component({})
+export class P {
+  onPharmacyChange(): void {
+    this.closeForm();
+  }
+  async onStoreChange(next: string): Promise<void> {
+    // this.documentContext.subjectChanged();
+    this.store = next;
+  }
+  onSourceHospitalChange(id: string): void {
+    this.documentContext.subjectChanged();
+    this.load(id);
+  }
+  other(): void {
+    this.documentContext.subjectChanged();
+  }
+}`;
+  assert.deepEqual(
+    scopeSwitches(page).map(({ method, signals }) => [method, signals]),
+    [
+      ['onPharmacyChange', false],
+      ['onStoreChange', false],
+      ['onSourceHospitalChange', true],
+    ],
+  );
 });
 
 test('the document context treats subject query parameters as another subject and offers subjectChanged()', () => {

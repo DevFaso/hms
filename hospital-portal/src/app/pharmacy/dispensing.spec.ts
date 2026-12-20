@@ -2768,6 +2768,33 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
       expect(openForPrint).not.toHaveBeenCalled();
     });
 
+    it("another pharmacy clears the previous pharmacy's blocked label offer", () => {
+      const blocked = TestBed.inject(BlockedPdfService);
+      spyOn(window, 'open').and.returnValue(null);
+      blocked.open(new Blob(['%PDF-1.4']), 'etiquette-lot-lota.pdf');
+      expect(blocked.blocked()).not.toBeNull();
+
+      component.onPharmacyChange();
+
+      expect(blocked.blocked()).toBeNull();
+    });
+
+    it("another pharmacy cancels the previous pharmacy's label still on its way", () => {
+      const printSvc = TestBed.inject(PrintLabelService);
+      const openForPrint = spyOn(printSvc, 'openForPrint');
+      const label = new Subject<Blob>();
+      // What session-document.interceptor does to every blob read.
+      pharmacySvc.getStockLotLabel.and.returnValue(
+        label.pipe(takeUntil(TestBed.inject(DocumentContextService).contextChanged$)) as never,
+      );
+      component.printLotLabel();
+
+      component.onPharmacyChange();
+      label.next(new Blob(['%PDF-1.4']));
+
+      expect(openForPrint).not.toHaveBeenCalled();
+    });
+
     it('choosing the same lot again keeps its offer', () => {
       const blocked = TestBed.inject(BlockedPdfService);
       spyOn(window, 'open').and.returnValue(null);

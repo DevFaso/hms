@@ -5,6 +5,7 @@ import { of, Subject } from 'rxjs';
 import { PharmacyReconciliationComponent } from './pharmacy-reconciliation';
 import { PharmacyMoneyService } from '../services/pharmacy-money.service';
 import { ToastService } from '../core/toast.service';
+import { DocumentContextService } from '../core/document-context.service';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { clearTypeThenLeaveEmpty } from '../testing/day-picker-clear';
 import { crossMidnight } from '../testing/local-day-clock';
@@ -94,6 +95,17 @@ describe('PharmacyReconciliationComponent (QA R101-18)', () => {
     expect(money.reconciliation.calls.count()).toBe(reads);
     expect(money.reconciliationExport).not.toHaveBeenCalled();
     expect(input.getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it("review of #1729: another pharmacy cancels the previous one's export still on its way; the same one does not", () => {
+    const component = fixture.componentInstance;
+    const subjectChanged = spyOn(TestBed.inject(DocumentContextService), 'subjectChanged');
+
+    component.onPharmacyChange(component.selectedPharmacyId());
+    expect(subjectChanged).not.toHaveBeenCalled();
+
+    component.onPharmacyChange('ph-other');
+    expect(subjectChanged).toHaveBeenCalledTimes(1);
   });
 
   it('review of #1687: a read of A still in flight when B is refused is the report shown, under A', () => {

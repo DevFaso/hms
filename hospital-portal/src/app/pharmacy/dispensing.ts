@@ -1009,6 +1009,9 @@ export class DispensingComponent implements OnInit, OnDestroy {
   }
 
   onPharmacyChange(): void {
+    // Review of #1729: another pharmacy is another subject. Its lot labels, still on their way or
+    // blocked and offered, are let go before the form closes.
+    this.documentContext.subjectChanged();
     // Reset pagination and close any in-progress form — context is tied to pharmacy.
     this.queuePage = 0;
     this.closeForm();

@@ -102,3 +102,28 @@ export function documentOpenings(text, readers) {
 export function signalsSubjectChange(text) {
   return /\.subjectChanged\s*\(\s*\)/.test(blankCommentsAndStrings(text));
 }
+
+/**
+ * The handlers that switch the page's pharmacy, store or hospital
+ * (`on…Pharmacy…Change(`, `on…Hospital…Change(`, `on…Store…Change(`), with
+ * whether their own body calls `subjectChanged()`. `[{ method, line, signals }]`.
+ * A switch of the scope a page works in is a switch of its subject: the
+ * previous pharmacy's or hospital's document must not open under the next.
+ */
+export function scopeSwitches(text) {
+  const code = blankCommentsAndStrings(text);
+  const out = [];
+  const header =
+    /^ {2}(?:(?:public|protected|async)\s+)*(on[A-Za-z]*(?:Pharmacy|Hospital|Store)[A-Za-z]*Change)\s*\(/gm;
+  for (const m of code.matchAll(header)) {
+    const rest = code.slice(m.index);
+    const end = /\n {2}\}/.exec(rest);
+    const body = end ? rest.slice(0, end.index) : rest;
+    out.push({
+      method: m[1],
+      line: lineAt(code, m.index),
+      signals: /\.subjectChanged\s*\(\s*\)/.test(body),
+    });
+  }
+  return out;
+}

@@ -13,6 +13,7 @@ import { CountUnitPipe } from '../shared/pipes/count-unit.pipe';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { ToastService } from '../core/toast.service';
+import { DocumentContextService } from '../core/document-context.service';
 import { refusalReason, refusedFieldReasons } from '../shared/refusal-reason';
 import { saveBlob } from '../shared/download-file';
 import { refuseFields } from '../shared/forms/invalid-fields';
@@ -64,6 +65,7 @@ import { LocalDayService, followingToday } from '../shared/local-day.service';
 export class PharmacyReconciliationComponent implements OnInit {
   private readonly money = inject(PharmacyMoneyService);
   private readonly toast = inject(ToastService);
+  private readonly documentContext = inject(DocumentContextService);
   private readonly translate = inject(TranslateService);
   private readonly confirm = inject(ConfirmService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -126,6 +128,9 @@ export class PharmacyReconciliationComponent implements OnInit {
       if (select) select.value = this.selectedPharmacyId();
       return;
     }
+    // Review of #1729: another pharmacy is another subject: the previous one's export still on its
+    // way is cancelled, never saved while this pharmacy's day is on screen.
+    if (id !== this.selectedPharmacyId()) this.documentContext.subjectChanged();
     this.selectedPharmacyId.set(id);
     this.load();
   }
