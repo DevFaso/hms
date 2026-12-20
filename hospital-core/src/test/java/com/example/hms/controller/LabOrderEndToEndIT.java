@@ -103,8 +103,10 @@ class LabOrderEndToEndIT extends BaseIT {
      * records the value as it was phoned through.
      */
     private String criticalCall(UUID resultId) throws Exception {
-        String value = labResultRepository.findById(resultId).orElseThrow().getResultValue();
+        LabResult reviewed = labResultRepository.findById(resultId).orElseThrow();
+        String value = reviewed.getResultValue();
         return objectMapper.writeValueAsString(java.util.Map.of(
+            "workflowVersion", reviewed.getWorkflowVersion(),
             "criticalCommunicatedTo", "Dr On Call",
             "criticalCommunicatedAt", java.time.LocalDateTime.now().minusMinutes(1).withNano(0).toString(),
             "criticalReadBack", value == null ? "" : value));
@@ -325,15 +327,18 @@ class LabOrderEndToEndIT extends BaseIT {
 
         // 4. B10: the ordering roles cannot release — the annotation says so
         //    before the service is reached.
-        mockMvc.perform(post(RESULT_RELEASE, resultId).contextPath(API).with(signedInAs(doctor)).with(csrf()))
+        mockMvc.perform(post(RESULT_RELEASE, resultId).contextPath(API)
+                .contentType(MediaType.APPLICATION_JSON).content(reviewVersion(resultId)).with(signedInAs(doctor)).with(csrf()))
             .andExpect(status().isForbidden());
-        mockMvc.perform(post(RESULT_RELEASE, resultId).contextPath(API).with(signedInAs(nurse)).with(csrf()))
+        mockMvc.perform(post(RESULT_RELEASE, resultId).contextPath(API)
+                .contentType(MediaType.APPLICATION_JSON).content(reviewVersion(resultId)).with(signedInAs(nurse)).with(csrf()))
             .andExpect(status().isForbidden());
         assertThat(labResultRepository.findById(resultId).orElseThrow().isReleased()).isFalse();
 
         // Neither the ordinary nor the legacy confirmed request lets an author release.
         for (String confirmed : List.of("false", "true")) {
-            mockMvc.perform(post(RESULT_RELEASE, resultId).contextPath(API).param("selfRelease", confirmed)
+            mockMvc.perform(post(RESULT_RELEASE, resultId).contextPath(API)
+                .contentType(MediaType.APPLICATION_JSON).content(reviewVersion(resultId)).param("selfRelease", confirmed)
                     .with(signedInAs(scientist)).with(csrf()))
                 .andExpect(status().isForbidden());
         }
@@ -431,7 +436,8 @@ class LabOrderEndToEndIT extends BaseIT {
             .andReturn().getResponse().getContentAsString().transform(this::idOf);
 
         // Never in one unconsidered click.
-        mockMvc.perform(post(RESULT_RELEASE, resultId).contextPath(API).with(signedInAs(director)).with(csrf()))
+        mockMvc.perform(post(RESULT_RELEASE, resultId).contextPath(API)
+                .contentType(MediaType.APPLICATION_JSON).content(reviewVersion(resultId)).with(signedInAs(director)).with(csrf()))
             .andExpect(status().isConflict());
         assertThat(labResultRepository.findById(resultId).orElseThrow().isReleased()).isFalse();
 
@@ -1057,6 +1063,7 @@ class LabOrderEndToEndIT extends BaseIT {
         collectSpecimen(order);
         UUID id = idOf(postResult(scientist, order, "4").andExpect(status().isCreated())
             .andReturn().getResponse().getContentAsString());
+        String previousReview = reviewVersion(id);
         String path = LAB_RESULTS + "/{id}";
         byte[] change = objectMapper.writeValueAsBytes(LabResultRequestDTO.builder()
             .labOrderId(order).assignmentId(scientist.assignmentId()).patientId(patient.getId())
@@ -1073,6 +1080,8 @@ class LabOrderEndToEndIT extends BaseIT {
             .contentType(MediaType.APPLICATION_JSON).content(change)).andExpect(status().isOk());
         assertThat(labResultRepository.findPendingReleaseHandledBy(hospital.getId(),
             org.springframework.data.domain.PageRequest.of(0, 20))).extracting(LabResult::getId).contains(id);
+        mockMvc.perform(post(RESULT_RELEASE, id).contextPath(API).with(signedInAs(director)).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(previousReview)).andExpect(status().isConflict());
         releaseAs(director, id);
         var rows = applicationContext.getBean(com.example.hms.repository.AuditEventLogRepository.class)
             .findAll().stream().filter(row -> id.toString().equals(row.getResourceId())).toList();
@@ -1424,5 +1433,10 @@ class LabOrderEndToEndIT extends BaseIT {
 
     private String nextId() {
         return String.format("%05d", sequence.incrementAndGet());
+    }
+
+    private String reviewVersion(UUID id) throws Exception {
+        var reviewed = labResultRepository.findById(id).orElseThrow();
+        return objectMapper.writeValueAsString(java.util.Map.of("workflowVersion", reviewed.getWorkflowVersion()));
     }
 }

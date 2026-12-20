@@ -268,12 +268,15 @@ class LabOrderCrossHospitalIT extends BaseIT {
 
         // 7. B releases it (a normal value may already be auto-verified; the
         //    call must succeed at B and be refused at C either way).
-        mockMvc.perform(post(API + "/lab-results/{id}/release", resultId).with(acting(scientistC)))
+        String review = objectMapper.writeValueAsString(java.util.Map.of("workflowVersion",
+                objectMapper.readTree(resultJson).get("workflowVersion").asLong()));
+        mockMvc.perform(post(API + "/lab-results/{id}/release", resultId)
+                .contentType(MediaType.APPLICATION_JSON).content(review).with(acting(scientistC)))
             .andExpect(status().isNotFound());
         // scientistB entered the result, so the release is an explicit self-release (D58).
         Actor reviewer = actor("reviewB", hospitalB, ROLE_LAB_SCIENTIST, JobTitle.LABORATORY_SCIENTIST);
         mockMvc.perform(post(API + "/lab-results/{id}/release", resultId)
-                .with(acting(reviewer)))
+                .contentType(MediaType.APPLICATION_JSON).content(review).with(acting(reviewer)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.released", is(true)));
 

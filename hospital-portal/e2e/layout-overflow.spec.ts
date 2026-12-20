@@ -422,6 +422,7 @@ const DRAWERS: DrawerCase[] = [
           ? r.fulfill({ json: { success: true, data: LAB_RESULT } })
           : r.fulfill({ json: { success: true, data: page1([LAB_RESULT]) } }),
       );
+      await page.route('**/api/lab-results/my-corrections', (r) => r.fulfill({ json: [] }));
     },
     open: '.view-link >> nth=0',
     drawer: '.detail-panel',
