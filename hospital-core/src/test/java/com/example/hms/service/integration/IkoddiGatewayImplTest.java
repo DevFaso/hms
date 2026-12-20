@@ -282,6 +282,27 @@ class IkoddiGatewayImplTest {
         one.verify();
     }
 
+    @Test
+    @DisplayName("simulated failure (dev QA): simulatesFailure answers true exactly for a number the send would fail")
+    void simulatesFailureMatchesTheSend() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://ikoddi.test/api/v1");
+        SmsRecipientAllowlist allowlist = SmsRecipientAllowlist.parse("+22600000001,+22600000002", "IKODDI");
+        IkoddiGatewayImpl simulating = simulatingGateway(builder, allowlist);
+
+        assertThat(simulating.simulatesFailure("+22600000001")).isTrue();
+        assertThat(simulating.simulatesFailure("+226 00 00 00 01")).as("same normalisation as the send").isTrue();
+        assertThat(simulating.simulatesFailure("+22600000002")).as("allowlisted, not simulated").isFalse();
+        assertThat(simulating.simulatesFailure("")).isFalse();
+        assertThat(simulating.simulatesFailure(null)).isFalse();
+        // Simulated but not allowlisted: the allowlist refuses the send, it is not a simulated failure.
+        IkoddiGatewayImpl notAllowlisted = simulatingGateway(builder,
+            SmsRecipientAllowlist.parse("+22600000002", "IKODDI"));
+        assertThat(notAllowlisted.simulatesFailure("+22600000001")).isFalse();
+        // The switch off: nothing is simulated.
+        assertThat(new IkoddiGatewayImpl(builder.build(), true, "key-123", "org-1", "otp-app-1", "HMS", "BF", "226",
+            allowlist, SmsSimulatedFailures.none()).simulatesFailure("+22600000001")).isFalse();
+    }
+
     /** A gateway on {@code builder} where +22600000001 is simulated as failing. */
     private static IkoddiGatewayImpl simulatingGateway(RestClient.Builder builder, SmsRecipientAllowlist allowlist) {
         return new IkoddiGatewayImpl(builder.build(), true, "key-123", "org-1", "otp-app-1", "HMS", "BF", "226",

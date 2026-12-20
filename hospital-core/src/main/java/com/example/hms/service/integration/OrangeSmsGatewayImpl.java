@@ -238,6 +238,15 @@ public class OrangeSmsGatewayImpl implements IkoddiGateway {
     }
 
     @Override
+    public boolean simulatesFailure(String recipient) {
+        if (recipient == null || recipient.isBlank() || simulatedFailures.size() == 0) {
+            return false;
+        }
+        String e164 = toE164(recipient);
+        return allowlist.permits(e164) && simulatedFailures.simulates(e164);
+    }
+
+    @Override
     public boolean isConfigured() {
         return senderValid && hasClientCredentials();
     }
