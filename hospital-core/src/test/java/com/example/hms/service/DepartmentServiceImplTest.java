@@ -1049,7 +1049,7 @@ class DepartmentServiceImplTest {
 
         assertThatThrownBy(() -> departmentService.createDepartment(dto, locale))
             .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
-            .hasMessageContaining("department.head.emailUnknown");
+            .extracting("messageKey").isEqualTo("department.head.emailUnknown");
         verify(staffService, never()).getStaffEntityById(any(), any());
         verify(departmentRepository, never()).save(any());
     }
@@ -1071,7 +1071,7 @@ class DepartmentServiceImplTest {
 
         assertThatThrownBy(() -> departmentService.createDepartment(dto, locale))
             .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
-            .hasMessageContaining("department.head.emailUnknown");
+            .extracting("messageKey").isEqualTo("department.head.emailUnknown");
         verify(staffService, never()).getStaffEntityById(any(), any());
         verify(departmentRepository, never()).save(any());
     }
@@ -1095,7 +1095,7 @@ class DepartmentServiceImplTest {
 
         assertThatThrownBy(() -> departmentService.createDepartment(dto, locale))
             .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
-            .hasMessageContaining(com.example.hms.service.support.ActivePractitionerGuard.INACTIVE_KEY);
+            .extracting("messageKey").isEqualTo(com.example.hms.service.support.ActivePractitionerGuard.INACTIVE_KEY);
         verify(departmentRepository, never()).save(any());
     }
 
@@ -1109,7 +1109,7 @@ class DepartmentServiceImplTest {
 
         assertThatThrownBy(() -> departmentService.updateDepartmentHead(deptId, staffId, locale))
             .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
-            .hasMessageContaining(com.example.hms.service.support.ActivePractitionerGuard.INACTIVE_KEY);
+            .extracting("messageKey").isEqualTo(com.example.hms.service.support.ActivePractitionerGuard.INACTIVE_KEY);
         verify(departmentRepository, never()).save(any());
         verify(staffService, never()).updateStaffDepartment(any(), any(), any(), any());
     }
@@ -1150,7 +1150,7 @@ class DepartmentServiceImplTest {
 
         assertThatThrownBy(() -> departmentService.updateDepartment(deptId, dto, locale))
             .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
-            .hasMessageContaining(com.example.hms.service.support.ActivePractitionerGuard.INACTIVE_KEY);
+            .extracting("messageKey").isEqualTo(com.example.hms.service.support.ActivePractitionerGuard.INACTIVE_KEY);
         verify(departmentRepository, never()).save(any());
     }
 

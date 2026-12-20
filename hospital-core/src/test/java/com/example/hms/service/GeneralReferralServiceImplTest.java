@@ -394,7 +394,7 @@ class GeneralReferralServiceImplTest {
 
         assertThatThrownBy(() -> service.acknowledgeReferral(referralId, "Acknowledged", receivingProviderId))
             .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
-            .hasMessageContaining(com.example.hms.service.support.ActivePractitionerGuard.INACTIVE_KEY);
+            .extracting("messageKey").isEqualTo(com.example.hms.service.support.ActivePractitionerGuard.INACTIVE_KEY);
         assertThat(referral.getStatus()).isEqualTo(ReferralStatus.SUBMITTED);
         verify(referralRepository, never()).save(any());
     }

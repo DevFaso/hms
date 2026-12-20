@@ -1174,13 +1174,13 @@ class ConsultationServiceImplTest {
 
             assertThatThrownBy(() -> service.assignConsultation(consultationId, consultantId, assignedById, null))
                     .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
-                    .hasMessageContaining(com.example.hms.service.support.ActivePractitionerGuard.INACTIVE_KEY);
+                    .extracting("messageKey").isEqualTo(com.example.hms.service.support.ActivePractitionerGuard.INACTIVE_KEY);
             assertThatThrownBy(() -> service.reassignConsultation(consultationId, consultantId, assignedById, "cover"))
                     .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
-                    .hasMessageContaining(com.example.hms.service.support.ActivePractitionerGuard.INACTIVE_KEY);
+                    .extracting("messageKey").isEqualTo(com.example.hms.service.support.ActivePractitionerGuard.INACTIVE_KEY);
             assertThatThrownBy(() -> service.updateConsultation(consultationId, update))
                     .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
-                    .hasMessageContaining(com.example.hms.service.support.ActivePractitionerGuard.INACTIVE_KEY);
+                    .extracting("messageKey").isEqualTo(com.example.hms.service.support.ActivePractitionerGuard.INACTIVE_KEY);
             verify(consultationRepository, never()).save(any());
         }
 
