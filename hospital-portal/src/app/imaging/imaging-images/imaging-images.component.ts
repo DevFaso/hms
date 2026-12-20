@@ -14,7 +14,7 @@ import { HttpErrorResponse, HttpEventType } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeResourceUrl, SafeUrl } from '@angular/platform-browser';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { Subscription } from 'rxjs';
+import { finalize, Subscription } from 'rxjs';
 
 import { ToastService } from '../../core/toast.service';
 import { DocumentContextService } from '../../core/document-context.service';
@@ -519,27 +519,31 @@ export class ImagingImagesComponent implements OnChanges, OnDestroy {
     }
     this.viewerLoading.set(true);
     this.subs.add(
-      this.imagesService.content(image.id).subscribe({
-        next: (blob) => {
-          this.viewerLoading.set(false);
-          if (this.current()?.id !== image.id) return;
-          const url = URL.createObjectURL(blob);
-          if (this.isImage(image)) {
-            this.objectUrls.set(image.id, url);
-            this.viewerImage.set(this.sanitizer.bypassSecurityTrustUrl(url));
-          } else {
-            this.viewerUrl = url;
-            // A blob URL this component made from the server's own bytes, served as a PDF.
-            this.viewerPdf.set(this.sanitizer.bypassSecurityTrustResourceUrl(url));
-          }
-        },
-        error: (err: unknown) => {
-          this.viewerLoading.set(false);
-          void blobRefusalReason(err).then((reason) =>
-            this.toast.error(reason ?? this.translate.instant('IMAGING_IMAGES.ERROR_VIEW')),
-          );
-        },
-      }),
+      this.imagesService
+        .content(image.id)
+        // Review of #1729: a read cancelled by a change of subject completes without a value.
+        .pipe(finalize(() => this.viewerLoading.set(false)))
+        .subscribe({
+          next: (blob) => {
+            this.viewerLoading.set(false);
+            if (this.current()?.id !== image.id) return;
+            const url = URL.createObjectURL(blob);
+            if (this.isImage(image)) {
+              this.objectUrls.set(image.id, url);
+              this.viewerImage.set(this.sanitizer.bypassSecurityTrustUrl(url));
+            } else {
+              this.viewerUrl = url;
+              // A blob URL this component made from the server's own bytes, served as a PDF.
+              this.viewerPdf.set(this.sanitizer.bypassSecurityTrustResourceUrl(url));
+            }
+          },
+          error: (err: unknown) => {
+            this.viewerLoading.set(false);
+            void blobRefusalReason(err).then((reason) =>
+              this.toast.error(reason ?? this.translate.instant('IMAGING_IMAGES.ERROR_VIEW')),
+            );
+          },
+        }),
     );
   }
 

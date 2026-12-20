@@ -127,3 +127,46 @@ export function scopeSwitches(text) {
   }
   return out;
 }
+
+/** A busy, loading or in-flight flag set back: `x.set(false|null)` or `x = false|null`. */
+const BUSY_RESET =
+  /\b\w*(?:[Ll]oading|[Ee]xporting|[Dd]ownloading|[Pp]rinting|[Bb]usy|[Pp]ending|[Ss]ending|[Ss]aving|[Oo]pening|[Ff]etching|InFlight)\w*\s*(?:\.set\(\s*(?:false|null)\s*\)|=\s*(?:false|null)\b)/;
+
+/** The statement in `code` that holds `index`, from the start of its line to its `;` (or its enclosing call's end). */
+function statementFrom(code, index) {
+  const start = code.lastIndexOf('\n', index) + 1;
+  let depth = 0;
+  for (let i = start; i < code.length; i++) {
+    const c = code[i];
+    if (c === '(' || c === '[' || c === '{') depth++;
+    else if (c === ')' || c === ']' || c === '}') {
+      depth--;
+      if (depth < 0) return code.slice(start, i);
+    } else if (c === ';' && depth === 0) return code.slice(start, i);
+  }
+  return code.slice(start);
+}
+
+/**
+ * Review of #1729 (Rex, at 74792238c): the document interceptor cancels a read
+ * when the subject changes by completing it WITHOUT a value. A subscriber that
+ * sets its busy flag back only in `next`/`error` then stays busy (exports
+ * disabled until the page is recreated). The reads of a component whose
+ * statement sets a busy flag back and has neither `finalize(` nor a `complete`
+ * handler. `[{ line, what }]`.
+ */
+export function stuckOnCancel(text, readers) {
+  const code = blankCommentsAndStrings(text);
+  const lines = code.split('\n');
+  const out = [];
+  for (const opening of documentOpenings(text, readers)) {
+    if (opening.what === 'openForPrint' || opening.what === 'BlockedPdfService.open') continue;
+    const index = lines.slice(0, opening.line - 1).join('\n').length + (opening.line > 1 ? 1 : 0);
+    const statement = statementFrom(code, index);
+    if (!/\.subscribe\s*\(/.test(statement)) continue;
+    if (!BUSY_RESET.test(statement)) continue;
+    if (/\bfinalize\s*\(|\bcomplete\s*[:(]/.test(statement)) continue;
+    out.push(opening);
+  }
+  return out;
+}

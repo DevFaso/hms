@@ -1,4 +1,5 @@
 import { FormControlStyleDirective } from '../shared/forms/form-control-style.directive';
+import { finalize } from 'rxjs';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -176,18 +177,23 @@ export class PharmacyReconciliationComponent implements OnInit {
     const date = this.date();
     if (!pharmacyId || !date) return;
     this.exporting.set(true);
-    this.money.reconciliationExport(pharmacyId, date).subscribe({
-      next: (blob) => {
-        saveBlob(blob, `rapprochement-pharmacie-${date}.csv`);
-        this.exporting.set(false);
-      },
-      error: (err) => {
-        this.exporting.set(false);
-        this.toast.error(
-          refusalReason(err) ?? this.translate.instant('PHARMACY_MONEY.RECON.EXPORT_FAILED'),
-        );
-      },
-    });
+    this.money
+      .reconciliationExport(pharmacyId, date)
+      // Review of #1729: an export cancelled by another pharmacy completes without a value; the
+      // button comes back then too.
+      .pipe(finalize(() => this.exporting.set(false)))
+      .subscribe({
+        next: (blob) => {
+          saveBlob(blob, `rapprochement-pharmacie-${date}.csv`);
+          this.exporting.set(false);
+        },
+        error: (err) => {
+          this.exporting.set(false);
+          this.toast.error(
+            refusalReason(err) ?? this.translate.instant('PHARMACY_MONEY.RECON.EXPORT_FAILED'),
+          );
+        },
+      });
   }
 
   loadRefunds(): void {

@@ -1,6 +1,6 @@
 import { PharmacyEyebrowComponent } from '../shared/pharmacy-eyebrow/pharmacy-eyebrow.component';
 import { HospitalOfPipe } from '../shared/hospital-names/hospital-of.pipe';
-import { map } from 'rxjs';
+import { finalize, map } from 'rxjs';
 import { allRows } from '../shared/all-pages';
 import { refusalReason } from '../shared/refusal-reason';
 import {
@@ -285,6 +285,9 @@ export class ControlledRegisterComponent implements OnInit {
         this.to,
         this.selectedItemId || undefined,
       )
+      // Review of #1729: an export cancelled by another pharmacy completes without a value; the
+      // buttons come back then too.
+      .pipe(finalize(() => this.exporting.set(false)))
       .subscribe({
         next: (blob) => {
           this.exporting.set(false);

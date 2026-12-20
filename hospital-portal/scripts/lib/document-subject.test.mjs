@@ -29,6 +29,7 @@ import {
   injectedFields,
   scopeSwitches,
   signalsSubjectChange,
+  stuckOnCancel,
 } from './document-subject-scan.mjs';
 import { PORTAL_DIR } from './template-gate.mjs';
 
@@ -223,6 +224,59 @@ export class P {
       ['onSourceHospitalChange', true],
     ],
   );
+});
+
+test('a document read cancelled by a change of subject never leaves its page busy', () => {
+  const sources = componentSources();
+  const readers = blobReaders(sources);
+  const stuck = [];
+  let checked = 0;
+  for (const { file, text } of sources) {
+    if (documentOpenings(text, readers).length === 0) continue;
+    checked++;
+    for (const { line, what } of stuckOnCancel(text, readers))
+      stuck.push(`${file}:${line} (${what})`);
+  }
+  assert.deepEqual(
+    stuck,
+    [],
+    'sets a busy flag back only in next/error: a read cancelled by the document interceptor completes without a value. Reset it in finalize(() => ...) (or a complete handler)',
+  );
+  assert.ok(checked >= 20, `only ${checked} document pages scanned: the scan is broken`);
+});
+
+test('self-test: a busy flag reset only in next/error is found; finalize or complete clears it', () => {
+  const readers = [{ service: 'XService', method: 'labelPdf', file: 'x.service.ts' }];
+  const page = (subscribe) => `@Component({})
+export class P {
+  private readonly svc = inject(XService);
+  print(): void {
+    this.printing.set(true);
+    this.svc
+      .labelPdf('a')
+${subscribe}
+  }
+}`;
+  const bare = `      .subscribe({
+        next: () => this.printing.set(false),
+        error: () => this.printing.set(false),
+      });`;
+  assert.equal(stuckOnCancel(page(bare), readers).length, 1);
+  const finalized = `      .pipe(finalize(() => this.printing.set(false)))
+      .subscribe({ next: () => undefined });`;
+  assert.equal(stuckOnCancel(page(finalized), readers).length, 0);
+  const completed = `      .subscribe({
+        next: () => this.printing.set(false),
+        error: () => this.printing.set(false),
+        complete: () => this.printing.set(false),
+      });`;
+  assert.equal(stuckOnCancel(page(completed), readers).length, 0);
+  const noFlag = `      .subscribe({ next: (b) => save(b), error: () => this.failed.set(true) });`;
+  assert.equal(stuckOnCancel(page(noFlag), readers).length, 0);
+  // A comment naming finalize is not code.
+  const commented = `      // finalize(() => ...) is not needed
+      .subscribe({ next: () => this.downloadingId.set(null) });`;
+  assert.equal(stuckOnCancel(page(commented), readers).length, 1);
 });
 
 test('the document context treats subject query parameters as another subject and offers subjectChanged()', () => {

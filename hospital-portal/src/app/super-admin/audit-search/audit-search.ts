@@ -15,7 +15,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { RouterLink } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
-import { catchError, of } from 'rxjs';
+import { catchError, finalize, of } from 'rxjs';
 import { AuditTabsComponent } from '../audit-tabs.component';
 
 import { AuditSearchService } from '../../services/audit-search.service';
@@ -414,6 +414,8 @@ export class SuperAdminAuditSearchComponent implements OnInit {
           this.exportError.set('AUDIT_SEARCH.EXPORT.FAILED');
           return of(null);
         }),
+        // Review of #1729: a read cancelled by a change of subject completes without a value.
+        finalize(() => this.exporting.set(false)),
       )
       .subscribe((blob) => {
         this.exporting.set(false);

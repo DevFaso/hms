@@ -10,7 +10,7 @@ import {
   untracked,
 } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
-import { Subscription } from 'rxjs';
+import { finalize, Subscription } from 'rxjs';
 
 import { DocumentContextService } from '../../core/document-context.service';
 import {
@@ -220,18 +220,22 @@ export class ImagingStudyViewerComponent {
     this.frameSub?.unsubscribe();
     this.imageLoading.set(true);
     this.imageFailed.set(false);
-    this.frameSub = this.pacs.frame(this.reportId(), instance, this.frame()).subscribe({
-      next: (blob) => {
-        this.revoke();
-        this.imageUrl.set(URL.createObjectURL(blob));
-        this.imageLoading.set(false);
-      },
-      error: () => {
-        this.revoke();
-        this.imageLoading.set(false);
-        this.imageFailed.set(true);
-      },
-    });
+    this.frameSub = this.pacs
+      .frame(this.reportId(), instance, this.frame())
+      // Review of #1729: a read cancelled by a change of subject completes without a value.
+      .pipe(finalize(() => this.imageLoading.set(false)))
+      .subscribe({
+        next: (blob) => {
+          this.revoke();
+          this.imageUrl.set(URL.createObjectURL(blob));
+          this.imageLoading.set(false);
+        },
+        error: () => {
+          this.revoke();
+          this.imageLoading.set(false);
+          this.imageFailed.set(true);
+        },
+      });
   }
 
   private revoke(): void {
