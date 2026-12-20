@@ -642,19 +642,26 @@ export class StaffListComponent implements OnInit {
   readonly deactivationImpact = signal<StaffDeactivationImpact | null>(null);
   readonly impactLoading = signal(false);
   readonly impactFailed = signal(false);
+  /** The preview request in flight: dropped when the dialog closes or another member's opens. */
+  private impactRequest: { unsubscribe(): void } | null = null;
 
   confirmDelete(member: StaffResponse): void {
+    this.impactRequest?.unsubscribe();
     this.deletingStaff.set(member);
     this.showDeleteConfirm.set(true);
     this.deactivationImpact.set(null);
     this.impactFailed.set(false);
     this.impactLoading.set(true);
-    this.staffService.deactivationImpact(member.id).subscribe({
+    // Review of #1732: a late answer about someone else never fills this member's preview.
+    const isCurrent = () => this.deletingStaff()?.id === member.id;
+    this.impactRequest = this.staffService.deactivationImpact(member.id).subscribe({
       next: (impact) => {
+        if (!isCurrent()) return;
         this.deactivationImpact.set(impact);
         this.impactLoading.set(false);
       },
       error: () => {
+        if (!isCurrent()) return;
         this.impactFailed.set(true);
         this.impactLoading.set(false);
       },
@@ -662,9 +669,13 @@ export class StaffListComponent implements OnInit {
   }
 
   cancelDelete(): void {
+    this.impactRequest?.unsubscribe();
+    this.impactRequest = null;
     this.showDeleteConfirm.set(false);
     this.deletingStaff.set(null);
     this.deactivationImpact.set(null);
+    this.impactLoading.set(false);
+    this.impactFailed.set(false);
   }
 
   /** « Lundi », « Monday »: the day of a weekly template (1 = Monday, as the server sends it). */
