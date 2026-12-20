@@ -150,6 +150,42 @@ describe('PharmacyCheckoutComponent (QA D264)', () => {
     }
   });
 
+  it('#1728 review: a refused unpriced amount leaves no "not a number" message beside a priced fill', async () => {
+    const c = create(null, false);
+    fixture.detectChanges();
+    c.pickDispense('d-1');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const host = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(host);
+    try {
+      const amount = host.querySelector<HTMLInputElement>('#amount')!;
+      typeKeys(amount, ['1', 'e'], () => fixture.detectChanges());
+      amount.dispatchEvent(new FocusEvent('focusout'));
+      c.submit();
+      fixture.detectChanges();
+      const row = amount.closest('.form-row')!;
+      expect(row.querySelector('#amount-invalid-msg')?.textContent).toBe('COMMON.NUMBER_INVALID');
+
+      // The same fill loaded again, priced now: the payment row stays, the typed field goes.
+      svc.getDispense.and.returnValue(
+        of({
+          data: { id: 'd-1', patientId: 'p-1', quantityDispensed: 9, chargeAmount: 3600 },
+        } as unknown as DispenseResult),
+      );
+      c.loadDispense();
+      fixture.detectChanges();
+
+      expect(host.contains(row)).toBeTrue();
+      expect(host.querySelector('#amount')?.tagName).toBe('OUTPUT');
+      expect(host.querySelector('#amount-invalid-msg')).toBeNull();
+      expect(host.querySelector('[data-refusal="number-invalid"]')).toBeNull();
+      expect(host.textContent).not.toContain('COMMON.NUMBER_INVALID');
+    } finally {
+      host.remove();
+    }
+  });
+
   it('takes the amount from the dispense charge and fixes it', () => {
     const c = create(2250);
     expect(c.amount).toBe(2250);

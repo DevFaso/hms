@@ -17,7 +17,7 @@ import {
 import { SubmitGuardDirective, isBlank } from './submit-guard.directive';
 import { refuseFields } from './invalid-fields';
 
-const MESSAGE = 'Saisissez un nombre : des chiffres uniquement, par exemple 37,5.';
+const MESSAGE = 'Saisissez un nombre : des chiffres uniquement, par exemple 37.';
 
 /**
  * Types `text` into a number field through the browser's own editing path,

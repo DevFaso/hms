@@ -1,4 +1,5 @@
 import {
+  DestroyRef,
   Directive,
   ElementRef,
   afterEveryRender,
@@ -11,7 +12,12 @@ import {
 import { AbstractControl, NG_VALIDATORS, ValidationErrors, Validator } from '@angular/forms';
 import { TranslateService } from '@ngx-translate/core';
 
-import { clearUnreadableNumber, holdsUnreadableNumber, markUnreadableNumber } from './number-entry';
+import {
+  clearUnreadableNumber,
+  holdsUnreadableNumber,
+  markUnreadableNumber,
+  removeFieldMessage,
+} from './number-entry';
 
 /** The error a number field's control carries while its text is not a number. */
 export const NUMBER_INVALID_ERROR = 'numberInvalid';
@@ -44,8 +50,10 @@ const NUMBER_KEY = 'COMMON.NUMBER_INVALID';
  *   wrote since the check last looked (a reset, another line loaded, a
  *   `[value]` binding) is read as such: a number lifts {@link unreadable} and
  *   the mark, with no edit of the reader's; an emptied field lifts this
- *   check's own mark (PR #1728 review). A form control's validators read the
- *   field after its value accessor wrote it.
+ *   check's own mark, and a Save's "not a number" too when this field was seen
+ *   holding the unreadable text the write replaced (PR #1728 review). A form
+ *   control's validators read the field after its value accessor wrote it.
+ *   A field removed from the page takes its refusal message with it.
  * - **Its control is invalid.** With `ngModel`, `formControl` or
  *   `formControlName` on the field, the control carries
  *   `{ numberInvalid: true }`: a form's `invalid` holds, whatever its other
@@ -103,15 +111,18 @@ export class NumberEntryDirective implements Validator {
   private seenUnreadable = false;
 
   constructor() {
-    // A number the page wrote answers a Save's "not a number" as an edit does; an emptied field lifts only
-    // this check's own mark (a count a Save refused stays refused until the reader edits it).
+    // A number the page wrote answers a Save's "not a number" as an edit does, and so does text this field
+    // was seen holding unreadable that the page replaced (a reset to nothing while the reader is still in
+    // it: PR #1728 review). A field never seen unreadable that is empty (a count redrawn empty by a tab
+    // switch) lifts only this check's own mark: a Save refused it, and it stays refused until an edit.
     afterEveryRender(() => {
-      if (
-        this.el.value !== this.seenValue ||
-        holdsUnreadableNumber(this.el) !== this.seenUnreadable
-      )
-        this.sync(this.el.value !== '');
+      const unreadable = holdsUnreadableNumber(this.el);
+      if (this.el.value !== this.seenValue || unreadable !== this.seenUnreadable)
+        this.sync(this.el.value !== '' || (this.seenUnreadable && !unreadable));
     });
+    // The message this field's refusal put beside it lives outside the view that drew the field: it goes
+    // when the field goes (PR #1728 review).
+    inject(DestroyRef).onDestroy(() => removeFieldMessage(this.el));
   }
 
   validate(_control: AbstractControl): ValidationErrors | null {

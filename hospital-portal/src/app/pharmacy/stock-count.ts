@@ -33,11 +33,7 @@ import {
 import { allRows } from '../shared/all-pages';
 import { refusalReason, refusedFieldReasons } from '../shared/refusal-reason';
 import { refuseFields } from '../shared/forms/invalid-fields';
-import {
-  clearUnreadableNumber,
-  numberRefusal,
-  unreadableNumberRefusals,
-} from '../shared/forms/number-entry';
+import { numberRefusal, unreadableNumberRefusals } from '../shared/forms/number-entry';
 import { ConfirmService } from '../shared/confirm-dialog/confirm.service';
 import { ReasonDialogComponent } from '../shared/reason-dialog/reason-dialog.component';
 import { FocusOnRenderDirective } from '../shared/a11y/focus-on-render.directive';
@@ -468,7 +464,10 @@ export class StockCountComponent implements OnInit {
     if (!field) return;
     // A value the page writes drops text the browser could not read.
     field.value = '';
-    clearUnreadableNumber(field, true);
+    // ngModel already holds null after "1e", so the null above writes nothing and the control kept
+    // numberInvalid with the message gone (PR #1728 review). The field is read again as an edit is:
+    // the control revalidates, and the number check lifts its own mark and the Save's.
+    field.dispatchEvent(new Event('input', { bubbles: true }));
     field.focus();
   }
 

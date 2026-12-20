@@ -3585,7 +3585,7 @@
     "REMOVE_FILTER": "Retirer le filtre",
     "SHOW_DETAILS": "Afficher ou masquer les détails",
     "FIELD_REQUIRED": "Ce champ est obligatoire.",
-    "NUMBER_INVALID": "Saisissez un nombre : des chiffres uniquement, par exemple 37,5.",
+    "NUMBER_INVALID": "Saisissez un nombre : des chiffres uniquement, par exemple 37.",
     "QUESTION_MARK": " ?",
     "EXCLAMATION_MARK": " !",
     "SUBMIT_BLOCKED_REQUIRED": "Complétez d’abord les champs obligatoires (marqués *).",

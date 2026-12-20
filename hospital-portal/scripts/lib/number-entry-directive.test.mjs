@@ -184,3 +184,17 @@ test('self-test: an inline template is matched to its own decorator by line', ()
     [3],
   );
 });
+
+// PR #1728 review: the shared refusal's example must be one every engine reads as a number. "37,5" stays
+// unreadable in WebKit's number field (and "37.5" in a field set to a comma locale), so a reader who
+// copies the example is refused again. A whole number reads the same with either separator.
+test('COMMON.NUMBER_INVALID gives an example every browser reads: digits, no decimal separator', () => {
+  const i18nDir = join(appDir, '..', 'assets', 'i18n');
+  for (const lang of ['en', 'fr', 'es']) {
+    const text = JSON.parse(readFileSync(join(i18nDir, `${lang}.json`), 'utf8')).COMMON
+      ?.NUMBER_INVALID;
+    assert.equal(typeof text, 'string', `${lang}: COMMON.NUMBER_INVALID is missing`);
+    assert.doesNotMatch(text, /\d[.,]\d/, `${lang}: "${text}" gives a decimal example`);
+    assert.match(text, /\d/, `${lang}: "${text}" gives no example`);
+  }
+});

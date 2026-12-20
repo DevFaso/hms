@@ -293,6 +293,45 @@ describe('NumberEntryDirective: text that is not a number stays, and stays refus
     expect(dose.hasAttribute('aria-describedby')).toBeFalse();
   });
 
+  it('#1728 review: a focused Save refusal is lifted by a reset to empty, the field read unreadable then readable', () => {
+    const dose = field('dose');
+    typeKeys(dose, ['1', 'e'], render);
+    render();
+    // The Save runs while the reader is still in the field: no mark of the check's own, only the Save's.
+    refuseFields(root, withUnreadableNumbers(root, ['dose'], [], 'COMMON.NUMBER_INVALID'), [
+      'dose',
+    ]);
+    expect(document.activeElement).toBe(dose);
+    expect(dose.getAttribute('aria-invalid')).toBe('true');
+
+    // The form is reset to nothing, with no blur and no edit: the field is readable, and empty.
+    fixture.componentInstance.dose.reset(null);
+    render();
+
+    expect(document.activeElement).toBe(dose);
+    expect(dose.validity.badInput).toBeFalse();
+    expect(fixture.componentInstance.dose.valid).toBeTrue();
+    expect(root.querySelector('#dose-invalid-msg')).toBeNull();
+    expect(dose.hasAttribute('aria-invalid')).toBeFalse();
+    expect(dose.hasAttribute('aria-describedby')).toBeFalse();
+  });
+
+  it('#1728 review: a field removed from the page takes its "not a number" message with it', () => {
+    const dose = field('dose');
+    typeKeys(dose, ['1', 'e'], render);
+    field('elsewhere').focus();
+    render();
+    const msg = root.querySelector('#dose-invalid-msg')!;
+    expect(msg.textContent).toBe('COMMON.NUMBER_INVALID');
+    // The message is a sibling the check put beside the field, outside any view of Angular's.
+    expect(msg.previousElementSibling).toBe(dose);
+
+    fixture.destroy();
+
+    expect(root.querySelector('#dose-invalid-msg')).toBeNull();
+    expect(document.getElementById('dose-invalid-msg')).toBeNull();
+  });
+
   it('a readable number typed over a default is written and read as usual', () => {
     const qty = field('snap');
     typeKeys(qty, ['12'], render);

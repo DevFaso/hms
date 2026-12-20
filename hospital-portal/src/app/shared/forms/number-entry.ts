@@ -194,6 +194,33 @@ export function clearUnreadableNumber(el: HTMLInputElement, answered = false): v
 }
 
 /**
+ * For a number field the page removes: the refusal message shown for it (this check's, or a Save's through
+ * `refuseFields`) goes with it. Both insert the message beside the field, outside the view that drew the
+ * field, so a branch that swapped the field for something else (an unpriced amount for a priced one)
+ * left "not a number" beside a figure nothing could be typed into (PR #1728 review). Only the message the
+ * field names in `aria-describedby` goes, and not while another field on the page names it (a field drawn
+ * again under the same id).
+ */
+export function removeFieldMessage(el: HTMLInputElement): void {
+  if (!el.id) return;
+  const msgId = invalidMessageId(el.id);
+  const described = (el.getAttribute('aria-describedby') ?? '').split(/\s+/);
+  if (!described.includes(msgId)) return;
+  const names = (node: Element) =>
+    node !== el && (node.getAttribute('aria-describedby') ?? '').split(/\s+/).includes(msgId);
+  const root = el.getRootNode();
+  const scopes: ParentNode[] = [el.ownerDocument];
+  if (root !== el && root !== el.ownerDocument) scopes.push(root as ParentNode);
+  for (const scope of scopes) {
+    if (Array.from(scope.querySelectorAll('[aria-describedby]')).some(names)) return;
+  }
+  for (const scope of scopes) scope.querySelector(`#${CSS.escape(msgId)}`)?.remove();
+  const rest = described.filter((t) => t !== '' && t !== msgId);
+  if (rest.length > 0) el.setAttribute('aria-describedby', rest.join(' '));
+  else el.removeAttribute('aria-describedby');
+}
+
+/**
  * Marks every unreadable number field of `root` and focuses the first (unless
  * `focus` is false). Returns whether any was refused. The submit guard calls
  * it for every guarded form.

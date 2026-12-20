@@ -1,6 +1,8 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { NgModel } from '@angular/forms';
+import { By } from '@angular/platform-browser';
 import { TranslateModule } from '@ngx-translate/core';
 import { of, Subject, throwError } from 'rxjs';
 import { StockCountComponent } from './stock-count';
@@ -392,6 +394,61 @@ describe('StockCountComponent (QA D4183)', () => {
     save.click();
     fixture.detectChanges();
     expect(api.record).toHaveBeenCalledTimes(1);
+    el.remove();
+  });
+
+  it('#1728 review: "Leave uncounted" lifts its row\'s numberInvalid on the control, and only that row\'s', async () => {
+    const c = render(['ROLE_PHARMACIST']);
+    document.body.appendChild(el);
+    startSheet(c);
+    await fixture.whenStable();
+    api.record.and.returnValue(of(count()));
+    const lot = c.sheet()!.find((line) => line.stockLotId === 'l-1')!;
+    const noLot = c.sheet()!.find((line) => line.inventoryItemId === 'i-2')!;
+    const control = (line: typeof lot) =>
+      fixture.debugElement.query(By.css(`#${c.fieldId(line)}`)).injector.get(NgModel).control;
+    const lotField = el.querySelector<HTMLInputElement>(`#${c.fieldId(lot)}`)!;
+    const noLotField = el.querySelector<HTMLInputElement>(`#${c.fieldId(noLot)}`)!;
+    for (const field of [lotField, noLotField]) {
+      field.focus();
+      document.execCommand('insertText', false, '1e');
+      field.blur();
+    }
+    fixture.detectChanges();
+    // ngModel already holds null for both rows: "1e" reads as empty.
+    expect(lot.counted).toBeNull();
+    expect(control(lot).hasError('numberInvalid')).toBeTrue();
+    expect(control(noLot).hasError('numberInvalid')).toBeTrue();
+
+    el.querySelector<HTMLButtonElement>(
+      `[data-testid="leave-uncounted-${c.fieldId(lot)}"]`,
+    )!.click();
+    fixture.detectChanges();
+
+    // The visible error went, and the control's error with it: no form reads the row as still invalid.
+    expect(lotField.hasAttribute('aria-invalid')).toBeFalse();
+    expect(control(lot).hasError('numberInvalid')).toBeFalse();
+    expect(control(lot).valid).toBeTrue();
+    // The other refused row keeps its error, and the Save stays blocked by it.
+    expect(control(noLot).hasError('numberInvalid')).toBeTrue();
+    const save = el.querySelector<HTMLButtonElement>('[data-testid="sheet-save"]')!;
+    save.click();
+    fixture.detectChanges();
+    expect(api.record).not.toHaveBeenCalled();
+
+    // Resolved too, the Save goes on: the other row corrected to a number is recorded.
+    noLotField.focus();
+    noLotField.select();
+    document.execCommand('insertText', false, '12');
+    fixture.detectChanges();
+    expect(control(noLot).hasError('numberInvalid')).toBeFalse();
+    noLotField.blur();
+    save.click();
+    fixture.detectChanges();
+    expect(api.record).toHaveBeenCalledTimes(1);
+    expect(api.record.calls.mostRecent().args[0]).toEqual(
+      jasmine.objectContaining({ inventoryItemId: 'i-2', countedQuantity: 12 }),
+    );
     el.remove();
   });
 
