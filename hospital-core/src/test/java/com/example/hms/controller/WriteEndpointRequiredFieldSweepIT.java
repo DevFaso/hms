@@ -147,6 +147,8 @@ class WriteEndpointRequiredFieldSweepIT extends BaseIT {
         // QA D3753: POST /patients/search is not here: with no criterion at all it is refused on "name".
         Map.entry("POST /patients/lookup", SEARCH_FILTER),
         Map.entry("POST /patients/registration-match", SEARCH_FILTER),
+        Map.entry("POST /reception/patients/{patientId}/check-in-quote",
+            "The path identifies the patient. Appointment and reason are optional inputs to the estimate."),
         Map.entry("POST /reception/patients/duplicate-candidates", SEARCH_FILTER),
         Map.entry("POST /users/search", SEARCH_FILTER),
         Map.entry("POST /super-admin/audit-search", SEARCH_FILTER),

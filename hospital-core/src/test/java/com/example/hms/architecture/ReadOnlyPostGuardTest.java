@@ -103,6 +103,7 @@ class ReadOnlyPostGuardTest {
         "PatientController#lookupPatients",
         "PatientController#registrationMatch",
         "PatientController#searchPatients",
+        "ReceptionController#checkInQuote",
         "ReceptionController#getDuplicateCandidates",
         "StaffController#getByUserEmail",
         "StaffController#getByUserPhone",

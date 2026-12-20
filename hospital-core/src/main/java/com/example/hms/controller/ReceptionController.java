@@ -353,6 +353,7 @@ public class ReceptionController {
                 .orElse(null);
     }
 
+    @com.example.hms.validation.RejectsUnknownFields(com.example.hms.validation.RejectsUnknownFields.Kind.SEARCH)
     public record CheckInQuote(UUID appointmentId,
         @jakarta.validation.constraints.Size(max = 2000, message = "{reception.checkin.chiefComplaint.size}")
         String chiefComplaint) {}

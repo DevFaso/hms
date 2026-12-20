@@ -175,6 +175,7 @@ class DeceasedPatientCareGuardTest {
         Appointment#getAppointmentsByPatientUsername | a read over POST: the username travels in the body
         Encounter#byDoctor | a read over POST: the doctor's identifier travels in the body
         Lookup#getAppointmentsByPatientEmail,getAppointmentsByPatientPhone,getAppointmentsByPatientMri,getAppointmentsByStaffEmail | reads over POST: the identifier travels in the body
+        Reception#checkInQuote | financial preview only, no encounter or care is created
         Reception#getDuplicateCandidates | a read over POST: what the desk typed travels in the body
         Appointment#termSearchAppointments | a read over POST: the typed term travels in the body (QA D3750)
         AuditEventLog#termSearchAuditLogs | a read over POST: the typed term travels in the body (QA D3750)
