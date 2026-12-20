@@ -50,8 +50,8 @@ class AppointmentReassignListTest {
         Appointment appointment = new Appointment();
         appointment.setId(appointmentId);
         appointment.setNeedsReassignment(true);
-        when(appointmentRepository.findByHospital_IdAndNeedsReassignmentTrueOrderByAppointmentDateAscStartTimeAsc(
-            eq(pinnedHospital), any()))
+        when(appointmentRepository.findByHospital_IdAndNeedsReassignmentTrueAndStatusInOrderByAppointmentDateAscStartTimeAsc(
+            eq(pinnedHospital), eq(Appointment.REASSIGNABLE), any()))
             .thenReturn(new PageImpl<>(List.of(appointment)));
         when(appointmentMapper.toAppointmentResponseDTO(appointment))
             .thenReturn(AppointmentResponseDTO.builder().id(appointmentId).build());
@@ -61,8 +61,29 @@ class AppointmentReassignListTest {
 
         assertThat(appointmentService.appointmentsToReassign(0, 500).getContent())
             .extracting(AppointmentResponseDTO::getId).containsExactly(appointmentId);
-        verify(appointmentRepository).findByHospital_IdAndNeedsReassignmentTrueOrderByAppointmentDateAscStartTimeAsc(
-            eq(pinnedHospital), argThat(p -> p.getPageSize() == 100));
+        verify(appointmentRepository).findByHospital_IdAndNeedsReassignmentTrueAndStatusInOrderByAppointmentDateAscStartTimeAsc(
+            eq(pinnedHospital), eq(Appointment.REASSIGNABLE), argThat(p -> p.getPageSize() == 100));
+    }
+
+    @Test
+    void closingAVisitByAnyPathTakesItOffTheList() {
+        for (com.example.hms.enums.AppointmentStatus closed : java.util.EnumSet.complementOf(
+                java.util.EnumSet.copyOf(Appointment.REASSIGNABLE))) {
+            Appointment appointment = new Appointment();
+            appointment.setStatus(com.example.hms.enums.AppointmentStatus.CONFIRMED);
+            appointment.setNeedsReassignment(true);
+            appointment.setReassignmentFlaggedAt(java.time.LocalDateTime.now());
+
+            appointment.setStatus(closed);
+
+            assertThat(appointment.isNeedsReassignment()).as(closed.name()).isFalse();
+            assertThat(appointment.getReassignmentFlaggedAt()).as(closed.name()).isNull();
+        }
+        Appointment stillToCome = new Appointment();
+        stillToCome.setStatus(com.example.hms.enums.AppointmentStatus.SCHEDULED);
+        stillToCome.setNeedsReassignment(true);
+        stillToCome.setStatus(com.example.hms.enums.AppointmentStatus.CONFIRMED);
+        assertThat(stillToCome.isNeedsReassignment()).isTrue();
     }
 
     @Test
@@ -71,6 +92,6 @@ class AppointmentReassignListTest {
 
         assertThat(appointmentService.appointmentsToReassign(0, 20)).isEmpty();
         verify(appointmentRepository, never())
-            .findByHospital_IdAndNeedsReassignmentTrueOrderByAppointmentDateAscStartTimeAsc(any(), any());
+            .findByHospital_IdAndNeedsReassignmentTrueAndStatusInOrderByAppointmentDateAscStartTimeAsc(any(), any(), any());
     }
 }

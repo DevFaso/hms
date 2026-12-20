@@ -35,10 +35,49 @@ describe('ReassignPanelComponent (QA r111 P3-01)', () => {
       .createSpy('toReassign')
       .and.returnValue(of({ content: [row], totalElements: 1 }));
     const root = render(toReassign);
-    expect(toReassign).toHaveBeenCalledWith(0, 100);
+    expect(toReassign).toHaveBeenCalledWith(0, 25);
+    expect(root.querySelector('[data-test="reassign-pager"]')).toBeNull();
     expect(root.querySelectorAll('[data-test="reassign-row"]').length).toBe(1);
     expect(root.querySelector('[data-test="reassign-open"]')?.getAttribute('href')).toBe(
       '/appointments/appt-1',
+    );
+  });
+
+  it('pages through a list longer than one page, so no visit is out of reach', () => {
+    const rowOn = (page: number) =>
+      ({
+        id: `appt-${page}`,
+        appointmentDate: '2026-12-20',
+        status: 'SCHEDULED',
+      }) as unknown as AppointmentResponse;
+    const toReassign = jasmine
+      .createSpy('toReassign')
+      .and.callFake((page: number) => of({ content: [rowOn(page)], totalElements: 60 }));
+    TestBed.configureTestingModule({
+      imports: [ReassignPanelComponent, TranslateModule.forRoot()],
+      providers: [provideRouter([]), { provide: AppointmentService, useValue: { toReassign } }],
+    });
+    const fixture = TestBed.createComponent(ReassignPanelComponent);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+
+    expect(root.querySelector('[data-test="reassign-page"]')?.textContent).toContain('1 / 3');
+    expect((root.querySelector('[data-test="reassign-prev"]') as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+
+    (root.querySelector('[data-test="reassign-next"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(toReassign).toHaveBeenCalledWith(1, 25);
+    expect(root.querySelector('[data-test="reassign-open"]')?.getAttribute('href')).toBe(
+      '/appointments/appt-1',
+    );
+
+    (root.querySelector('[data-test="reassign-next"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(toReassign).toHaveBeenCalledWith(2, 25);
+    expect((root.querySelector('[data-test="reassign-next"]') as HTMLButtonElement).disabled).toBe(
+      true,
     );
   });
 

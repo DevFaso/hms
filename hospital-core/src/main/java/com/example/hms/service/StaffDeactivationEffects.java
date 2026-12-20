@@ -39,9 +39,7 @@ import java.util.Set;
 public class StaffDeactivationEffects {
 
     /** Visits still to come that somebody must see: the ones handed over. */
-    static final Set<AppointmentStatus> HANDED_OVER = EnumSet.of(
-        AppointmentStatus.SCHEDULED, AppointmentStatus.CONFIRMED, AppointmentStatus.PENDING,
-        AppointmentStatus.RESCHEDULED);
+    static final Set<AppointmentStatus> HANDED_OVER = com.example.hms.model.Appointment.REASSIGNABLE;
     static final Set<SlotStatus> FREE = EnumSet.of(SlotStatus.OPEN, SlotStatus.HELD);
     static final String BLOCKED_REASON = "Practitioner deactivated";
 

@@ -10066,7 +10066,8 @@
       "DEPARTMENT": "Servicio",
       "STATUS": "Estado",
       "OPEN": "Reasignar o cancelar",
-      "BANNER": "El profesional de esta cita fue desactivado. Reprográmela con otro profesional o cancélela."
+      "BANNER": "El profesional de esta cita fue desactivado. Reprográmela con otro profesional o cancélela.",
+      "PAGINATION": "Páginas de la lista por reasignar"
     },
     "MORE_INVOICES_ONE": "+ {{count}} factura más",
     "MORE_INVOICES": "+ {{count}} facturas más",

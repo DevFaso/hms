@@ -74,11 +74,25 @@ public class Appointment extends BaseEntity {
         this.startTime = startTime;
     }
 
+    /**
+     * QA r111 P3-01: the visits still to come that a deactivated practitioner hands over, and the only ones the
+     * « à réaffecter » list shows.
+     */
+    public static final java.util.Set<AppointmentStatus> REASSIGNABLE = java.util.Collections.unmodifiableSet(
+        java.util.EnumSet.of(AppointmentStatus.SCHEDULED, AppointmentStatus.CONFIRMED, AppointmentStatus.PENDING,
+            AppointmentStatus.RESCHEDULED));
+
     public void setStatus(AppointmentStatus status) {
         // Closing a legacy booking releases its intent permanently, including if
         // the visit is later reinstated after a replacement has been booked.
         if (AppointmentStatus.holdsSlot(this.status) != AppointmentStatus.holdsSlot(status)) {
             releaseLegacyBookingIdentity();
+        }
+        // QA r111 P3-01 (review): a visit cancelled, missed, started or completed has nobody left to reassign,
+        // whichever service closed it (desk, patient portal, a death record, the encounter).
+        if (status != null && !REASSIGNABLE.contains(status)) {
+            this.needsReassignment = false;
+            this.reassignmentFlaggedAt = null;
         }
         this.status = status;
     }

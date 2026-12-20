@@ -1577,7 +1577,8 @@ public class AppointmentServiceImpl implements AppointmentService {
             return org.springframework.data.domain.Page.empty(pageable);
         }
         return appointmentRepository
-            .findByHospital_IdAndNeedsReassignmentTrueOrderByAppointmentDateAscStartTimeAsc(pinned.hospitalId(), pageable)
+            .findByHospital_IdAndNeedsReassignmentTrueAndStatusInOrderByAppointmentDateAscStartTimeAsc(
+                pinned.hospitalId(), Appointment.REASSIGNABLE, pageable)
             .map(appointmentMapper::toAppointmentResponseDTO);
     }
 

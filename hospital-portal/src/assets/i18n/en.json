@@ -10066,7 +10066,8 @@
       "DEPARTMENT": "Department",
       "STATUS": "Status",
       "OPEN": "Reassign or cancel",
-      "BANNER": "This appointment’s practitioner was deactivated. Reschedule it with another practitioner, or cancel it."
+      "BANNER": "This appointment’s practitioner was deactivated. Reschedule it with another practitioner, or cancel it.",
+      "PAGINATION": "To-reassign list pages"
     },
     "MORE_INVOICES_ONE": "+ {{count}} more invoice",
     "MORE_INVOICES": "+ {{count}} more invoices",

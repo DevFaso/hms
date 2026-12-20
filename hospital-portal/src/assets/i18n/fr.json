@@ -10066,7 +10066,8 @@
       "DEPARTMENT": "Service",
       "STATUS": "Statut",
       "OPEN": "Réaffecter ou annuler",
-      "BANNER": "Le praticien de ce rendez-vous a été désactivé. Reprogrammez-le avec un autre praticien, ou annulez-le."
+      "BANNER": "Le praticien de ce rendez-vous a été désactivé. Reprogrammez-le avec un autre praticien, ou annulez-le.",
+      "PAGINATION": "Pages de la liste à réaffecter"
     },
     "MORE_INVOICES_ONE": "+ {{count}} autre facture",
     "MORE_INVOICES": "+ {{count}} autres factures",
