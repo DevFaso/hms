@@ -31,5 +31,6 @@ public class OrganizationRegionUpdateRequestDTO {
     @Size(max = 1000, message = "{organizationRegion.reason.size}")
     private String reason;
 
+    @jakarta.validation.constraints.AssertTrue(message = "{organizationRegion.confirmation.required}")
     private boolean regionConfirmed;
 }

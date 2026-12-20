@@ -8454,7 +8454,7 @@
         "HOSPITAL_PURGE_CANCELLED": "Purge d’hôpital annulée",
         "HOSPITAL_PURGE_SCHEDULED": "Purge d’hôpital planifiée",
         "HOSPITAL_RESTORED": "Hôpital rétabli",
-      "HOSPITAL_SUSPENDED": "Hôpital suspendu",
+        "HOSPITAL_SUSPENDED": "Hôpital suspendu",
         "IMAGING_ORDER_CREATED": "Imagerie prescrite",
         "IMAGING_RESULT_UPDATED": "Résultat d’imagerie modifié",
         "IMAGING_IMAGE_UPLOADED": "Image d’imagerie jointe",

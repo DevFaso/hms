@@ -90,8 +90,12 @@ describe('IntegrationMessagesComponent (MVP-c3)', () => {
     component.senderApp = 'APP';
     component.senderFacility = 'SITE';
     component.addSender();
-    http.expectOne('/admin/mllp/allowed-senders').flush({ fieldErrors: { sendingApplication: 'Already assigned' } },
-      { status: 400, statusText: 'Bad Request' });
+    http
+      .expectOne('/admin/mllp/allowed-senders')
+      .flush(
+        { fieldErrors: { sendingApplication: 'Already assigned' } },
+        { status: 400, statusText: 'Bad Request' },
+      );
     fixture.detectChanges();
     expectFieldsMarked(fixture, { 'sender-app': 'Already assigned' });
   });

@@ -8488,7 +8488,7 @@
         "HOSPITAL_PURGE_CANCELLED": "Hospital Purge Cancelled",
         "HOSPITAL_PURGE_SCHEDULED": "Hospital Purge Scheduled",
         "HOSPITAL_RESTORED": "Hospital Restored",
-      "HOSPITAL_SUSPENDED": "Hospital Suspended",
+        "HOSPITAL_SUSPENDED": "Hospital Suspended",
         "IMAGING_ORDER_CREATED": "Imaging Order Created",
         "IMAGING_RESULT_UPDATED": "Imaging Result Updated",
         "IMAGING_IMAGE_UPLOADED": "Imaging image attached",

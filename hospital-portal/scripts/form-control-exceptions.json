@@ -120,241 +120,172 @@
   },
   "src/app/admin-governance/credentials-tab.html::input::70bfb101d2836cdf4142::0": {
     "reason": "Existing module-specific control styling sets padding via :where(.search-box) and .panel-actions .search-box. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ":where(.search-box)",
-      ".panel-actions .search-box"
-    ],
+    "evidence": [":where(.search-box)", ".panel-actions .search-box"],
     "control": "input"
   },
   "src/app/admin-governance/matrix-tab.html::select::3a0eb57a32421b2724f1::0": {
     "reason": "Existing module-specific control styling sets padding via .form-field input,\n.form-field select,\n.form-field textarea. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".form-field input,\n.form-field select,\n.form-field textarea"
-    ],
+    "evidence": [".form-field input,\n.form-field select,\n.form-field textarea"],
     "control": "select"
   },
   "src/app/admin-governance/matrix-tab.html::input::39e7c96afe8d1015d098::0": {
     "reason": "Existing module-specific control styling sets padding via .form-field input,\n.form-field select,\n.form-field textarea. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".form-field input,\n.form-field select,\n.form-field textarea"
-    ],
+    "evidence": [".form-field input,\n.form-field select,\n.form-field textarea"],
     "control": "input"
   },
   "src/app/admin-governance/matrix-tab.html::textarea::4e9fb30be6aa029c8632::0": {
     "reason": "Existing module-specific control styling sets padding via .form-field input,\n.form-field select,\n.form-field textarea. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".form-field input,\n.form-field select,\n.form-field textarea"
-    ],
+    "evidence": [".form-field input,\n.form-field select,\n.form-field textarea"],
     "control": "textarea"
   },
   "src/app/admin-governance/policies-tab.html::input::10b2628670fde4bbdef7::0": {
     "reason": "Existing module-specific control styling sets padding via .form-field input,\n.form-field select,\n.form-field textarea. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".form-field input,\n.form-field select,\n.form-field textarea"
-    ],
+    "evidence": [".form-field input,\n.form-field select,\n.form-field textarea"],
     "control": "input"
   },
   "src/app/admin-governance/policies-tab.html::input::0845cb9295bb999fdc27::0": {
     "reason": "Existing module-specific control styling sets padding via .form-field input,\n.form-field select,\n.form-field textarea. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".form-field input,\n.form-field select,\n.form-field textarea"
-    ],
+    "evidence": [".form-field input,\n.form-field select,\n.form-field textarea"],
     "control": "input"
   },
   "src/app/admin-governance/policies-tab.html::textarea::d704615ff3b960ebfd46::0": {
     "reason": "Existing module-specific control styling sets padding via .form-field input,\n.form-field select,\n.form-field textarea. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".form-field input,\n.form-field select,\n.form-field textarea"
-    ],
+    "evidence": [".form-field input,\n.form-field select,\n.form-field textarea"],
     "control": "textarea"
   },
   "src/app/admin-governance/policies-tab.html::select::64b0e0b00f7bcd52da8b::0": {
     "reason": "Existing module-specific control styling sets padding via .form-field input,\n.form-field select,\n.form-field textarea. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".form-field input,\n.form-field select,\n.form-field textarea"
-    ],
+    "evidence": [".form-field input,\n.form-field select,\n.form-field textarea"],
     "control": "select"
   },
   "src/app/admin-governance/policies-tab.html::select::72e135c2bc2f3b9b3e53::0": {
     "reason": "Existing module-specific control styling sets padding via .form-field input,\n.form-field select,\n.form-field textarea. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".form-field input,\n.form-field select,\n.form-field textarea"
-    ],
+    "evidence": [".form-field input,\n.form-field select,\n.form-field textarea"],
     "control": "select"
   },
   "src/app/admin-governance/policies-tab.html::input::33c51275850abce8fb19::0": {
     "reason": "Existing module-specific control styling sets padding via .form-field input,\n.form-field select,\n.form-field textarea. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".form-field input,\n.form-field select,\n.form-field textarea"
-    ],
+    "evidence": [".form-field input,\n.form-field select,\n.form-field textarea"],
     "control": "input"
   },
   "src/app/admin-governance/policies-tab.html::input::e931372e2fad49d5eb12::0": {
     "reason": "Existing module-specific control styling sets padding via .form-field input,\n.form-field select,\n.form-field textarea. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".form-field input,\n.form-field select,\n.form-field textarea"
-    ],
+    "evidence": [".form-field input,\n.form-field select,\n.form-field textarea"],
     "control": "input"
   },
   "src/app/admin-governance/policies-tab.html::input::220aaa004be62feb7fb0::0": {
     "reason": "Existing module-specific control styling sets padding via .form-field input,\n.form-field select,\n.form-field textarea. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".form-field input,\n.form-field select,\n.form-field textarea"
-    ],
+    "evidence": [".form-field input,\n.form-field select,\n.form-field textarea"],
     "control": "input"
   },
   "src/app/admin-governance/policies-tab.html::textarea::288e02f3ca7953552e39::0": {
     "reason": "Existing module-specific control styling sets padding via .form-field input,\n.form-field select,\n.form-field textarea. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".form-field input,\n.form-field select,\n.form-field textarea"
-    ],
+    "evidence": [".form-field input,\n.form-field select,\n.form-field textarea"],
     "control": "textarea"
   },
   "src/app/admin-governance/policies-tab.html::select::43f8698a22f85e8b406e::0": {
     "reason": "Existing module-specific control styling sets padding via .form-field input,\n.form-field select,\n.form-field textarea. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".form-field input,\n.form-field select,\n.form-field textarea"
-    ],
+    "evidence": [".form-field input,\n.form-field select,\n.form-field textarea"],
     "control": "select"
   },
   "src/app/admin-governance/policies-tab.html::input::3965eb085870ace06b50::0": {
     "reason": "Existing module-specific control styling sets padding via .form-field input,\n.form-field select,\n.form-field textarea. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".form-field input,\n.form-field select,\n.form-field textarea"
-    ],
+    "evidence": [".form-field input,\n.form-field select,\n.form-field textarea"],
     "control": "input"
   },
   "src/app/admin-governance/policies-tab.html::textarea::2c2e147a432ee3a445b1::0": {
     "reason": "Existing module-specific control styling sets padding via .form-field input,\n.form-field select,\n.form-field textarea. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".form-field input,\n.form-field select,\n.form-field textarea"
-    ],
+    "evidence": [".form-field input,\n.form-field select,\n.form-field textarea"],
     "control": "textarea"
   },
   "src/app/admin-governance/security-tab.html::input::845a2584d2c8f8cb7032::0": {
     "reason": "Existing module-specific control styling sets padding via .form-field input,\n.form-field select,\n.form-field textarea. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".form-field input,\n.form-field select,\n.form-field textarea"
-    ],
+    "evidence": [".form-field input,\n.form-field select,\n.form-field textarea"],
     "control": "input"
   },
   "src/app/admin-governance/security-tab.html::textarea::2c162a88cc90f36ff794::0": {
     "reason": "Existing module-specific control styling sets padding via .form-field input,\n.form-field select,\n.form-field textarea. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".form-field input,\n.form-field select,\n.form-field textarea"
-    ],
+    "evidence": [".form-field input,\n.form-field select,\n.form-field textarea"],
     "control": "textarea"
   },
   "src/app/admin-governance/security-tab.html::input::46fcd3c9a399c9408f46::0": {
     "reason": "Existing module-specific control styling sets padding via .form-field input,\n.form-field select,\n.form-field textarea. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".form-field input,\n.form-field select,\n.form-field textarea"
-    ],
+    "evidence": [".form-field input,\n.form-field select,\n.form-field textarea"],
     "control": "input"
   },
   "src/app/admin-governance/security-tab.html::input::faef48bf22c243bbf3b4::0": {
     "reason": "Existing module-specific control styling sets padding via .form-field input,\n.form-field select,\n.form-field textarea. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".form-field input,\n.form-field select,\n.form-field textarea"
-    ],
+    "evidence": [".form-field input,\n.form-field select,\n.form-field textarea"],
     "control": "input"
   },
   "src/app/admin-governance/security-tab.html::input::3f92c2a3a277e4ab4ffc::0": {
     "reason": "Existing module-specific control styling sets padding via .form-field input,\n.form-field select,\n.form-field textarea. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".form-field input,\n.form-field select,\n.form-field textarea"
-    ],
+    "evidence": [".form-field input,\n.form-field select,\n.form-field textarea"],
     "control": "input"
   },
   "src/app/admin-governance/users-tab.html::input::4f561ae87acd90613ca1::0": {
     "reason": "Existing module-specific control styling sets padding via .form-field input,\n.form-field select,\n.form-field textarea. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".form-field input,\n.form-field select,\n.form-field textarea"
-    ],
+    "evidence": [".form-field input,\n.form-field select,\n.form-field textarea"],
     "control": "input"
   },
   "src/app/admin-governance/users-tab.html::select::d8855f79e22e02666306::0": {
     "reason": "Existing module-specific control styling sets padding via .form-field input,\n.form-field select,\n.form-field textarea. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".form-field input,\n.form-field select,\n.form-field textarea"
-    ],
+    "evidence": [".form-field input,\n.form-field select,\n.form-field textarea"],
     "control": "select"
   },
   "src/app/admin-governance/users-tab.html::textarea::0a5c87908a0741d00d9b::0": {
     "reason": "Existing module-specific control styling sets padding via .form-field input,\n.form-field select,\n.form-field textarea. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".form-field input,\n.form-field select,\n.form-field textarea"
-    ],
+    "evidence": [".form-field input,\n.form-field select,\n.form-field textarea"],
     "control": "textarea"
   },
   "src/app/admin-governance/users-tab.html::input::2bcf99b07d82107381a2::0": {
     "reason": "Existing module-specific control styling sets padding via .form-field input,\n.form-field select,\n.form-field textarea. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".form-field input,\n.form-field select,\n.form-field textarea"
-    ],
+    "evidence": [".form-field input,\n.form-field select,\n.form-field textarea"],
     "control": "input"
   },
   "src/app/super-admin/audit-search/audit-search.html::input::bed59dd554abd7f35827::0": {
     "reason": "Existing module-specific control styling sets padding via .saved-strip .saved-name-input. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".saved-strip .saved-name-input"
-    ],
+    "evidence": [".saved-strip .saved-name-input"],
     "control": "input"
   },
   "src/app/super-admin/audit-search/audit-search.html::select::7053dca870457aab3fa7::0": {
     "reason": "Existing module-specific control styling sets padding via .filter-card .filter-field input,\n.filter-card .filter-field select. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".filter-card .filter-field input,\n.filter-card .filter-field select"
-    ],
+    "evidence": [".filter-card .filter-field input,\n.filter-card .filter-field select"],
     "control": "select"
   },
   "src/app/super-admin/audit-search/audit-search.html::input::9de55aa71c44c22b5f26::0": {
     "reason": "Existing module-specific control styling sets padding via .filter-card .filter-field input,\n.filter-card .filter-field select. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".filter-card .filter-field input,\n.filter-card .filter-field select"
-    ],
+    "evidence": [".filter-card .filter-field input,\n.filter-card .filter-field select"],
     "control": "input"
   },
   "src/app/super-admin/audit-search/audit-search.html::select::f000a602bd7bc583e7ed::0": {
     "reason": "Existing module-specific control styling sets padding via .filter-card .filter-field input,\n.filter-card .filter-field select. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".filter-card .filter-field input,\n.filter-card .filter-field select"
-    ],
+    "evidence": [".filter-card .filter-field input,\n.filter-card .filter-field select"],
     "control": "select"
   },
   "src/app/super-admin/audit-search/audit-search.html::input::7cec243564f7f6e0a549::0": {
     "reason": "Existing module-specific control styling sets padding via .filter-card .filter-field input,\n.filter-card .filter-field select. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".filter-card .filter-field input,\n.filter-card .filter-field select"
-    ],
+    "evidence": [".filter-card .filter-field input,\n.filter-card .filter-field select"],
     "control": "input"
   },
   "src/app/super-admin/audit-search/audit-search.html::input::cc3eb1140feacc4cb40d::0": {
     "reason": "Existing module-specific control styling sets padding via .filter-card .filter-field input,\n.filter-card .filter-field select. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".filter-card .filter-field input,\n.filter-card .filter-field select"
-    ],
+    "evidence": [".filter-card .filter-field input,\n.filter-card .filter-field select"],
     "control": "input"
   },
   "src/app/super-admin/audit-search/audit-search.html::select::02f09eb67eae414164a6::0": {
     "reason": "Existing module-specific control styling sets padding via .filter-card .filter-field input,\n.filter-card .filter-field select. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".filter-card .filter-field input,\n.filter-card .filter-field select"
-    ],
+    "evidence": [".filter-card .filter-field input,\n.filter-card .filter-field select"],
     "control": "select"
   },
   "src/app/super-admin/audit-search/audit-search.html::select::83e17aa03610eaa212be::0": {
     "reason": "Existing module-specific control styling sets padding via .filter-card .filter-field input,\n.filter-card .filter-field select. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".filter-card .filter-field input,\n.filter-card .filter-field select"
-    ],
+    "evidence": [".filter-card .filter-field input,\n.filter-card .filter-field select"],
     "control": "select"
   },
   "src/app/super-admin/data-residency/data-residency.html::textarea::46653596fd88a4d0b7f4::0": {
     "reason": "Existing module-specific control styling sets padding via .grid label input,\n.grid label select,\n.grid label textarea. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".grid label input,\n.grid label select,\n.grid label textarea"
-    ],
+    "evidence": [".grid label input,\n.grid label select,\n.grid label textarea"],
     "control": "textarea"
   },
   "src/app/super-admin/emergency/emergency.html::textarea::1bd8df70e5c237b1880e::0": {
@@ -464,100 +395,72 @@
   },
   "src/app/super-admin/subscriptions/subscriptions.html::input::0baca07e25613fb7945a::0": {
     "reason": "Existing module-specific control styling sets padding via .edit-card .grid label input,\n.edit-card .grid label textarea. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".edit-card .grid label input,\n.edit-card .grid label textarea"
-    ],
+    "evidence": [".edit-card .grid label input,\n.edit-card .grid label textarea"],
     "control": "plan-name"
   },
   "src/app/super-admin/subscriptions/subscriptions.html::input::32f3c11d238a699ee18d::0": {
     "reason": "Existing module-specific control styling sets padding via .edit-card .grid label input,\n.edit-card .grid label textarea. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".edit-card .grid label input,\n.edit-card .grid label textarea"
-    ],
+    "evidence": [".edit-card .grid label input,\n.edit-card .grid label textarea"],
     "control": "plan-tier-code"
   },
   "src/app/super-admin/subscriptions/subscriptions.html::textarea::217183925eb722050624::0": {
     "reason": "Existing module-specific control styling sets padding via .edit-card .grid label input,\n.edit-card .grid label textarea. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".edit-card .grid label input,\n.edit-card .grid label textarea"
-    ],
+    "evidence": [".edit-card .grid label input,\n.edit-card .grid label textarea"],
     "control": "plan-description"
   },
   "src/app/super-admin/subscriptions/subscriptions.html::select::d87b5dc305b1a52b79ff::0": {
     "reason": "Existing module-specific control styling sets padding via .edit-card .grid select. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".edit-card .grid select"
-    ],
+    "evidence": [".edit-card .grid select"],
     "control": "plan-currency"
   },
   "src/app/super-admin/subscriptions/subscriptions.html::input::6055472b27ebeeacd169::0": {
     "reason": "Existing module-specific control styling sets padding via .edit-card .grid label input,\n.edit-card .grid label textarea. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".edit-card .grid label input,\n.edit-card .grid label textarea"
-    ],
+    "evidence": [".edit-card .grid label input,\n.edit-card .grid label textarea"],
     "control": "plan-price"
   },
   "src/app/super-admin/super-admin.html::select::3744893ba30ea4347d3d::0": {
     "reason": "Existing module-specific control styling sets padding via .audit-period select. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".audit-period select"
-    ],
+    "evidence": [".audit-period select"],
     "control": "select"
   },
   "src/app/admin/order-sets/order-set-list.component.ts::OrderSetListComponent::input::6723a585212b845369c9::0": {
     "reason": "Existing module-specific control styling sets padding via .order-set-admin__search. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".order-set-admin__search"
-    ],
+    "evidence": [".order-set-admin__search"],
     "control": "input"
   },
   "src/app/super-admin/subscriptions/plan-assignments.component.ts::PlanAssignmentsComponent::select::bd1af2f0898876adda97::0": {
     "reason": "Existing module-specific control styling sets padding via .pa-field select,\n.pa-field input. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".pa-field select,\n.pa-field input"
-    ],
+    "evidence": [".pa-field select,\n.pa-field input"],
     "control": "pa-org"
   },
   "src/app/super-admin/subscriptions/plan-assignments.component.ts::PlanAssignmentsComponent::select::3c9ef0c045dd6d030b2f::0": {
     "reason": "Existing module-specific control styling sets padding via .pa-field select,\n.pa-field input. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".pa-field select,\n.pa-field input"
-    ],
+    "evidence": [".pa-field select,\n.pa-field input"],
     "control": "pa-plan"
   },
   "src/app/super-admin/subscriptions/plan-assignments.component.ts::PlanAssignmentsComponent::input::b355c87f12911c667b77::0": {
     "reason": "Existing module-specific control styling sets padding via .pa-field select,\n.pa-field input. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".pa-field select,\n.pa-field input"
-    ],
+    "evidence": [".pa-field select,\n.pa-field input"],
     "control": "pa-seats"
   },
   "src/app/super-admin/subscriptions/plan-assignments.component.ts::PlanAssignmentsComponent::select::b19f8c233213f6b33d85::0": {
     "reason": "Existing module-specific control styling sets padding via .pa-field select,\n.pa-field input. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".pa-field select,\n.pa-field input"
-    ],
+    "evidence": [".pa-field select,\n.pa-field input"],
     "control": "pa-period"
   },
   "src/app/admin-governance/matrix-tab.html::input::af650146b9b565629c7d::0": {
     "reason": "Existing module-specific control styling sets padding via .row-editor-line input. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".row-editor-line input"
-    ],
+    "evidence": [".row-editor-line input"],
     "control": "input"
   },
   "src/app/admin-governance/matrix-tab.html::input::92049a390813025bc72d::0": {
     "reason": "Existing module-specific control styling sets padding via .row-editor-line input. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".row-editor-line input"
-    ],
+    "evidence": [".row-editor-line input"],
     "control": "input"
   },
   "src/app/admin-governance/matrix-tab.html::input::ec2d80cc3c8d2e1cd88f::0": {
     "reason": "Existing module-specific control styling sets padding via .row-editor-line input. Preserve that styled layout instead of adding a second form-control skin.",
-    "evidence": [
-      ".row-editor-line input"
-    ],
+    "evidence": [".row-editor-line input"],
     "control": "input"
   }
 }

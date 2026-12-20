@@ -153,10 +153,14 @@ export class IntegrationMessagesComponent implements OnInit {
   senderApp = '';
   senderFacility = '';
   readonly senderNotice = signal<string | null>(null);
-  private readonly senderMissing = new LiveRequiredMessage(this.translate, () => [
-    { labelKey: 'PLATFORM_QA.APP', value: this.senderApp },
-    { labelKey: 'PLATFORM_QA.FACILITY', value: this.senderFacility },
-  ], this.senderNotice);
+  private readonly senderMissing = new LiveRequiredMessage(
+    this.translate,
+    () => [
+      { labelKey: 'PLATFORM_QA.APP', value: this.senderApp },
+      { labelKey: 'PLATFORM_QA.FACILITY', value: this.senderFacility },
+    ],
+    this.senderNotice,
+  );
 
   loadHospitals(): void {
     if (this.facilities().length) return;
@@ -182,8 +186,13 @@ export class IntegrationMessagesComponent implements OnInit {
     const hospitalId = this.senderHospital;
     if (this.senderMissing.check(this.host.nativeElement)) {
       const invalid = [];
-      if (!this.senderApp.trim()) invalid.push({ id: 'sender-app', message: this.translate.instant('PLATFORM_QA.REQUIRED') });
-      if (!this.senderFacility.trim()) invalid.push({ id: 'sender-facility', message: this.translate.instant('PLATFORM_QA.REQUIRED') });
+      if (!this.senderApp.trim())
+        invalid.push({ id: 'sender-app', message: this.translate.instant('PLATFORM_QA.REQUIRED') });
+      if (!this.senderFacility.trim())
+        invalid.push({
+          id: 'sender-facility',
+          message: this.translate.instant('PLATFORM_QA.REQUIRED'),
+        });
       refuseFields(this.host.nativeElement, invalid, ['sender-app', 'sender-facility']);
       return;
     }
@@ -231,8 +240,15 @@ export class IntegrationMessagesComponent implements OnInit {
 
   private senderError(err?: HttpErrorResponse): void {
     if (err) {
-      const problems = refusedFieldReasons(err, { sendingApplication: 'sender-app', sendingFacility: 'sender-facility' });
-      refuseFields(this.host.nativeElement, problems.map(([id, message]) => ({ id, message })), ['sender-app', 'sender-facility']);
+      const problems = refusedFieldReasons(err, {
+        sendingApplication: 'sender-app',
+        sendingFacility: 'sender-facility',
+      });
+      refuseFields(
+        this.host.nativeElement,
+        problems.map(([id, message]) => ({ id, message })),
+        ['sender-app', 'sender-facility'],
+      );
     }
     this.senderBusy.set(false);
     this.toast.error(

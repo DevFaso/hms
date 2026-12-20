@@ -17,12 +17,19 @@
       </label>
       @if (senderHospital) {
         <label class="field"
-          >{{ 'PLATFORM_QA.APP' | translate
-          }} *<input id="sender-app" appFocusOnRender required maxlength="180" [(ngModel)]="senderApp"
+          >{{ 'PLATFORM_QA.APP' | translate }} *<input
+            id="sender-app"
+            appFocusOnRender
+            required
+            maxlength="180"
+            [(ngModel)]="senderApp"
         /></label>
         <label class="field"
-          >{{ 'PLATFORM_QA.FACILITY' | translate
-          }} *<input id="sender-facility" required maxlength="180" [(ngModel)]="senderFacility"
+          >{{ 'PLATFORM_QA.FACILITY' | translate }} *<input
+            id="sender-facility"
+            required
+            maxlength="180"
+            [(ngModel)]="senderFacility"
         /></label>
         <button
           class="btn-primary"
@@ -34,7 +41,9 @@
         >
           {{ 'PLATFORM_QA.ADD' | translate }}
         </button>
-        @if (senderNotice()) { <p role="alert">{{ senderNotice() }}</p> }
+        @if (senderNotice()) {
+          <p role="alert">{{ senderNotice() }}</p>
+        }
       }
     </div>
     @for (sender of senders(); track sender.id) {

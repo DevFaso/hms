@@ -8488,7 +8488,7 @@
         "HOSPITAL_PURGE_CANCELLED": "Purga de hospital cancelada",
         "HOSPITAL_PURGE_SCHEDULED": "Purga de hospital programada",
         "HOSPITAL_RESTORED": "Hospital restaurado",
-      "HOSPITAL_SUSPENDED": "Hospital suspendido",
+        "HOSPITAL_SUSPENDED": "Hospital suspendido",
         "IMAGING_ORDER_CREATED": "Solicitud de imagen creada",
         "IMAGING_RESULT_UPDATED": "Resultado de imagen actualizado",
         "IMAGING_IMAGE_UPLOADED": "Imagen de estudio adjuntada",
