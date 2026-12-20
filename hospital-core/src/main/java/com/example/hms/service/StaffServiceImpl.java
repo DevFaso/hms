@@ -308,11 +308,11 @@ public class StaffServiceImpl implements StaffService {
         UserRoleHospitalAssignment assignment;
         if (role != null) {
             assignment = assignmentRepository.findFirstByUserIdAndHospitalIdAndRoleId(user.getId(), hospital.getId(), role.getId())
-                .orElseThrow(() -> new ResourceNotFoundException("assignment.notFound"));
+                .orElseThrow(StaffServiceImpl::accountUnavailable);
         } else {
             // No role specified — resolve the user's active assignment at this hospital
             assignment = activeStaffAssignmentAt(user.getId(), hospital.getId())
-                .orElseThrow(() -> BusinessRuleException.ofKey("staff.assignment.required", pickerName(user), dto.getHospitalName()));
+                .orElseThrow(StaffServiceImpl::accountUnavailable);
         }
 
         validateStaffFields(dto, assignment, true, true);
@@ -365,13 +365,13 @@ public class StaffServiceImpl implements StaffService {
         UserRoleHospitalAssignment assignment;
         if (role != null) {
             assignment = assignmentRepository.findFirstByUserIdAndHospitalIdAndRoleId(user.getId(), hospital.getId(), role.getId())
-                .orElseThrow(() -> new ResourceNotFoundException("assignment.notFound"));
+                .orElseThrow(StaffServiceImpl::accountUnavailable);
         } else {
             // No role change requested — resolve the user's active assignment at this hospital
             assignment = activeStaffAssignmentAt(user.getId(), hospital.getId())
                 .orElseGet(existingStaff::getAssignment); // fall back to existing if nothing active found yet
             if (assignment == null) {
-                throw BusinessRuleException.ofKey("staff.assignment.required", pickerName(user), dto.getHospitalName());
+                throw accountUnavailable();
             }
         }
 
@@ -625,13 +625,21 @@ public class StaffServiceImpl implements StaffService {
      */
     private User resolveStaffUser(StaffRequestDTO dto) {
         if (dto.getUserId() != null) {
-            return userRepository.findById(dto.getUserId())
-                .orElseThrow(() -> new com.example.hms.exception.FieldBusinessException("userId", "staff.user.required"));
+            return userRepository.findById(dto.getUserId()).orElseThrow(StaffServiceImpl::accountUnavailable);
         }
         String value = dto.getUserEmail() == null ? null : dto.getUserEmail().trim();
         return userRepository.findByEmail(value)
             .or(() -> userRepository.findByUsername(value))
-            .orElseThrow(() -> new ResourceNotFoundException("user.notFoundByEmail", value));
+            .orElseThrow(StaffServiceImpl::accountUnavailable);
+    }
+
+    /**
+     * Review of #1734 (privacy): an account that does not exist, and one that holds no (such) role at the
+     * request's hospital, get the same answer, naming nothing: a direct request can neither learn another
+     * hospital's account details nor tell which ids or logins exist.
+     */
+    private static ResourceNotFoundException accountUnavailable() {
+        return new ResourceNotFoundException("staff.user.unavailable");
     }
 
     private void validateBaseStaffRequirements(StaffRequestDTO dto) {

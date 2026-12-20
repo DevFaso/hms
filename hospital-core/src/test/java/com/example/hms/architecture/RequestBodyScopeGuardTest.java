@@ -108,7 +108,8 @@ class RequestBodyScopeGuardTest {
     private static final String STAFF_OF_THE_HOSPITAL = "r81: the service resolves only a staff member of the acting"
         + " hospital; any other answers 404 as an unknown id";
     private static final String ACCOUNT_ASSIGNED_HERE = "review of #1734: StaffServiceImpl resolves the account by"
-        + " id, then requires its active assignment at the request's hospital (staff.assignment.required); an edit"
+        + " id, then requires its active assignment at the request's hospital; an unknown or out-of-scope account gets"
+        + " one generic 404 naming nothing (staff.user.unavailable); an edit"
         + " keeps the record's own account (staff.user.unchangeable)";
     /** Fields whose rule is a follow-up of the r81 review; this list only shrinks. */
     private static final String FOLLOW_UP = "follow-up of the r81 review: its rule is being settled";

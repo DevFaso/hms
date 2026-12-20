@@ -240,6 +240,43 @@ class StaffServiceR111Test {
     }
 
     @Test
+    void privacyAnotherHospitalsAccountIsRefusedLikeAnUnknownOneNamingNothing() {
+        // Review of #1734: a direct request naming another hospital's account by id (the picker never offers it)
+        // learns neither that account's name nor that it exists: the answer is the one an unknown id gets.
+        com.example.hms.model.Hospital mine = new com.example.hms.model.Hospital();
+        mine.setId(UUID.randomUUID());
+        mine.setName("Clinique A FICTIF");
+        when(hospitalRepository.findByName("Clinique A FICTIF")).thenReturn(Optional.of(mine));
+        User elsewhere = new User();
+        elsewhere.setId(UUID.randomUUID());
+        elsewhere.setFirstName("Awa");
+        elsewhere.setLastName("FICTIF");
+        elsewhere.setUsername("awa.fictif");
+        when(userRepository.findById(elsewhere.getId())).thenReturn(Optional.of(elsewhere));
+        UUID unknownId = UUID.randomUUID();
+        when(userRepository.findById(unknownId)).thenReturn(Optional.empty());
+
+        com.example.hms.exception.ResourceNotFoundException foreign = refusalFor(elsewhere.getId());
+        com.example.hms.exception.ResourceNotFoundException unknown = refusalFor(unknownId);
+
+        assertThat(foreign.getMessageKey()).isEqualTo("staff.user.unavailable").isEqualTo(unknown.getMessageKey());
+        assertThat(foreign.getArgs()).isNullOrEmpty();
+        assertThat(String.valueOf(foreign.getMessage())).doesNotContain("Awa", "awa.fictif");
+        verify(staffRepository, org.mockito.Mockito.never()).save(any());
+    }
+
+    private com.example.hms.exception.ResourceNotFoundException refusalFor(UUID accountId) {
+        com.example.hms.payload.dto.StaffRequestDTO dto = new com.example.hms.payload.dto.StaffRequestDTO();
+        dto.setUserId(accountId);
+        dto.setHospitalName("Clinique A FICTIF");
+        dto.setJobTitle("NURSE");
+        Throwable thrown = org.assertj.core.api.Assertions.catchThrowable(
+            () -> service.createStaff(dto, java.util.Locale.FRENCH));
+        assertThat(thrown).isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class);
+        return (com.example.hms.exception.ResourceNotFoundException) thrown;
+    }
+
+    @Test
     void aUsernameShapedLikeAnIdStillNamesItsAccount() {
         // Review of #1734: a login is free text, and one that looks like an id is still a login, never taken for
         // another account's id.
