@@ -2924,19 +2924,59 @@ class UserServiceImplTest {
                     anyBoolean(), anyBoolean(), anyBoolean(), any(), any());
         }
 
+        /**
+         * QA r112 R112-05 (behaviour change): a hospital administrator's Users page listed every patient account of
+         * the hospital beside the staff (QA D125 chose the patient-including query on the contact flag). It lists
+         * colleagues only now; their contact details stay visible to the administrator, as before.
+         */
         @Test
-        @DisplayName("QA D125: an administrator keeps a patient account's contact")
-        void administratorSeesPatientContacts() {
-            User patientAccount = new User();
+        @DisplayName("QA r112 R112-05: an administrator's directory lists colleagues only, with their contacts")
+        void administratorListsColleaguesOnlyWithTheirContacts() {
+            User colleague = new User();
             when(accountAccess.requireDirectoryAccess())
                     .thenReturn(new UserAccountAccess.DirectoryScope(false, Set.of(UUID.randomUUID()), true));
-            when(userRepository.findAllPaged(anyBoolean(), anyBoolean(), anyBoolean(), any(), any()))
-                    .thenReturn(new org.springframework.data.domain.PageImpl<>(java.util.List.of(patientAccount)));
-            when(userMapper.toSummaryDTO(org.mockito.ArgumentMatchers.eq(patientAccount), org.mockito.ArgumentMatchers.anyCollection())).thenAnswer(inv -> com.example.hms.payload.dto.UserSummaryDTO
-                    .builder().email("p@example.com").build());
+            when(userRepository.findStaffDirectoryPaged(anyBoolean(), any(), anyBoolean(), anyBoolean(), any()))
+                    .thenReturn(new org.springframework.data.domain.PageImpl<>(java.util.List.of(colleague)));
+            when(userMapper.toSummaryDTO(org.mockito.ArgumentMatchers.eq(colleague), org.mockito.ArgumentMatchers.anyCollection())).thenAnswer(inv -> com.example.hms.payload.dto.UserSummaryDTO
+                    .builder().email("collegue@example.test").build());
 
             assertThat(userService.getAllUsers(0, 10, false, false).getContent().get(0).getEmail())
-                    .isEqualTo("p@example.com");
+                    .isEqualTo("collegue@example.test");
+            verify(userRepository, never()).findAllPaged(anyBoolean(), anyBoolean(), anyBoolean(), any(), any());
+        }
+
+        @Test
+        @DisplayName("QA r112 R112-05: no list or search of a hospital administrator's directory reads patient accounts")
+        void noDirectoryReadOfAnAdministratorListsPatients() {
+            UUID hospital = UUID.randomUUID();
+            when(accountAccess.requireDirectoryAccess())
+                    .thenReturn(new UserAccountAccess.DirectoryScope(false, Set.of(hospital), true));
+            org.mockito.Mockito.lenient().when(userRepository.findStaffDirectoryPaged(anyBoolean(), any(), anyBoolean(),
+                    anyBoolean(), any())).thenReturn(onePage);
+            org.mockito.Mockito.lenient().when(userRepository.findStaffDirectoryPagedByStatus(anyBoolean(), any(),
+                    anyBoolean(), anyBoolean(), any(), any())).thenReturn(onePage);
+            org.mockito.Mockito.lenient().when(userRepository.searchStaffDirectory(any(), any(), any(), any(),
+                    anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(), any(), any())).thenReturn(onePage);
+            org.mockito.Mockito.lenient().when(userRepository.searchStaffDirectoryByStatus(any(), any(), any(), any(),
+                    anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(), any(), any(), any())).thenReturn(onePage);
+
+            userService.getAllUsers(0, 10, false, false);
+            userService.getAllUsers(0, 10, false, false, "ACTIVE");
+            userService.getUsersAtHospital(hospital, 0, 10);
+            userService.getUsersAtHospital(hospital, 0, 10, "INACTIVE");
+            userService.searchUsers("ami", null, null, 0, 10, false, false);
+            userService.searchUsers("ami", null, null, 0, 10, false, false, "ACTIVE");
+
+            verify(userRepository, never()).findAllPaged(anyBoolean(), anyBoolean(), anyBoolean(), any(), any());
+            verify(userRepository, never()).findAllPagedByStatus(anyBoolean(), anyBoolean(), anyBoolean(), any(), any(),
+                    any());
+            verify(userRepository, never()).searchUsers(any(), any(), any(), any(), anyBoolean(), anyBoolean(),
+                    anyBoolean(), anyBoolean(), any(), any());
+            verify(userRepository, never()).searchUsersByStatus(any(), any(), any(), any(), anyBoolean(), anyBoolean(),
+                    anyBoolean(), anyBoolean(), any(), any(), any());
+            // The whole directory and the one hospital's list, both through the colleagues-only query.
+            verify(userRepository, org.mockito.Mockito.times(2))
+                    .findStaffDirectoryPaged(eq(true), eq(Set.of(hospital)), eq(false), eq(false), any());
         }
 
         @Test
