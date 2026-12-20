@@ -55,6 +55,13 @@ public interface AppointmentSlotRepository extends JpaRepository<AppointmentSlot
         UUID sessionTemplateId, LocalDate from, LocalDate to);
 
     /**
+     * Review of #1734: a slot is offered only while its practitioner is active and belongs to the slot's hospital.
+     * A staff record moved to another hospital keeps its id and stays active there; the slots it left behind at
+     * the old one are never offered (a released booking there must not reopen one for sale).
+     */
+    String SERVED_HERE = "AND s.staff.active = true AND s.staff.hospital.id = s.hospital.id ";
+
+    /**
      * The open-slot search — the question this whole model exists to answer:
      * "who is free, in this department, for this kind of visit, over this
      * window?"
@@ -70,6 +77,7 @@ public interface AppointmentSlotRepository extends JpaRepository<AppointmentSlot
         + "AND (:visitTypeId IS NULL OR s.visitType.id = :visitTypeId) "
         + "AND s.slotDate BETWEEN :from AND :to "
         + "AND s.startAt > :notBefore "
+        + SERVED_HERE
         + "AND (s.status = com.example.hms.enums.SlotStatus.OPEN "
         + "     OR (s.status = com.example.hms.enums.SlotStatus.HELD AND s.heldUntil < :now)) "
         + "ORDER BY s.startAt ASC")
@@ -95,6 +103,7 @@ public interface AppointmentSlotRepository extends JpaRepository<AppointmentSlot
     @Query("SELECT DISTINCT s.department.id FROM AppointmentSlot s "
         + "WHERE s.hospital.id = :hospitalId "
         + "AND s.startAt > :notBefore "
+        + SERVED_HERE
         + "AND (s.status = com.example.hms.enums.SlotStatus.OPEN "
         + "     OR (s.status = com.example.hms.enums.SlotStatus.HELD AND s.heldUntil < :now))")
     java.util.Set<UUID> findDepartmentIdsWithOpenSlots(@Param("hospitalId") UUID hospitalId,

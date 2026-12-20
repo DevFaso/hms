@@ -285,6 +285,26 @@ describe('QA r111 P3-05 (privacy): the staff form lists eligible accounts by nam
     expect(labels).toContain('Oumar FICTIF');
     expect(labels).not.toContain('@');
   });
+
+  it('sends the picked account as userId, never as userEmail (review of #1734)', () => {
+    const create = jasmine.createSpy('create').and.returnValue(of({}));
+    const { fixture } = setUp([], { create } as never);
+    const component = fixture.componentInstance;
+    component.hospitals.set([{ id: 'h-1', name: 'Clinique FICTIF' } as never]);
+    component.openCreate();
+    component.form = {
+      ...component.form,
+      userId: 'u-5',
+      hospitalName: 'Clinique FICTIF',
+      jobTitle: 'NURSE',
+    };
+
+    component.submitForm();
+
+    const payload = create.calls.mostRecent().args[0];
+    expect(payload.userId).toBe('u-5');
+    expect('userEmail' in payload).toBeFalse();
+  });
 });
 
 describe('review of #1732 (round 13): switching hospital never shows the previous hospital’s accounts', () => {
@@ -303,12 +323,12 @@ describe('review of #1732 (round 13): switching hospital never shows the previou
     component.openCreate();
     component.form.hospitalName = 'Clinique A FICTIF';
     component.onHospitalChange('Clinique A FICTIF');
-    component.form.userEmail = 'awa.fictif';
+    component.form.userId = 'awa.fictif';
     component.form.departmentName = 'Consultation FICTIF';
 
     component.form.hospitalName = 'Clinique B FICTIF';
     component.onHospitalChange('Clinique B FICTIF');
-    expect(component.form.userEmail).toBe('');
+    expect(component.form.userId).toBe('');
     expect(component.form.departmentName).toBe('');
     expect(answers['h-1'].observed).toBeFalse();
 
@@ -329,10 +349,10 @@ describe('review of #1732 (round 13): switching hospital never shows the previou
       username: 'essai.fictif',
       name: 'Essai FICTIF',
     } as StaffResponse);
-    component.form.userEmail = 'u-7';
+    component.form.userId = 'u-7';
 
     component.onHospitalChange('Clinique B FICTIF');
 
-    expect(component.form.userEmail).toBe('u-7');
+    expect(component.form.userId).toBe('u-7');
   });
 });

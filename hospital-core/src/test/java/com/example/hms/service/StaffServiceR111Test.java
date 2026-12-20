@@ -225,16 +225,48 @@ class StaffServiceR111Test {
 
     @Test
     void theFormNamesTheAccountByItsId() {
-        // Review of #1732 (privacy): the picker sends the account id, so no login or address travels.
+        // Review of #1732/#1734 (privacy): the picker sends the account id in userId, so no login or address travels.
         User awa = new User();
         awa.setId(UUID.randomUUID());
         when(userRepository.findById(awa.getId())).thenReturn(Optional.of(awa));
+        com.example.hms.payload.dto.StaffRequestDTO dto = new com.example.hms.payload.dto.StaffRequestDTO();
+        dto.setUserId(awa.getId());
 
-        User resolved = org.springframework.test.util.ReflectionTestUtils.invokeMethod(service, "resolveStaffUser",
-            awa.getId().toString());
+        User resolved = org.springframework.test.util.ReflectionTestUtils.invokeMethod(service, "resolveStaffUser", dto);
 
         assertThat(resolved).isSameAs(awa);
         verify(userRepository, org.mockito.Mockito.never()).findByEmail(any());
+        verify(userRepository, org.mockito.Mockito.never()).findByUsername(any());
+    }
+
+    @Test
+    void aUsernameShapedLikeAnIdStillNamesItsAccount() {
+        // Review of #1734: a login is free text, and one that looks like an id is still a login, never taken for
+        // another account's id.
+        String idShapedLogin = UUID.randomUUID().toString();
+        User owner = new User();
+        owner.setId(UUID.randomUUID());
+        owner.setUsername(idShapedLogin);
+        when(userRepository.findByEmail(idShapedLogin)).thenReturn(Optional.empty());
+        when(userRepository.findByUsername(idShapedLogin)).thenReturn(Optional.of(owner));
+        com.example.hms.payload.dto.StaffRequestDTO dto = new com.example.hms.payload.dto.StaffRequestDTO();
+        dto.setUserEmail(idShapedLogin);
+
+        User resolved = org.springframework.test.util.ReflectionTestUtils.invokeMethod(service, "resolveStaffUser", dto);
+
+        assertThat(resolved).isSameAs(owner);
+        verify(userRepository, org.mockito.Mockito.never()).findById(any());
+    }
+
+    @Test
+    void anAccountNamedByIdOnlyPassesTheRequiredCheck() {
+        com.example.hms.payload.dto.StaffRequestDTO dto = new com.example.hms.payload.dto.StaffRequestDTO();
+        dto.setUserId(UUID.randomUUID());
+        dto.setHospitalName("Clinique FICTIF");
+        dto.setJobTitle("NURSE");
+
+        org.assertj.core.api.Assertions.assertThatCode(() -> org.springframework.test.util.ReflectionTestUtils
+            .invokeMethod(service, "validateBaseStaffRequirements", dto)).doesNotThrowAnyException();
     }
 
     @Test
@@ -259,7 +291,7 @@ class StaffServiceR111Test {
         when(hospitalRepository.findByName("Clinique B FICTIF")).thenReturn(Optional.of(newHospital));
         when(staffRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         com.example.hms.payload.dto.StaffRequestDTO dto = new com.example.hms.payload.dto.StaffRequestDTO();
-        dto.setUserEmail(user.getId().toString());
+        dto.setUserId(user.getId());
         dto.setHospitalName("Clinique B FICTIF");
         dto.setJobTitle("NURSE");
 

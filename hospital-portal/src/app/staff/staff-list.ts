@@ -476,7 +476,7 @@ export class StaffListComponent implements OnInit {
    * department is cleared, then both lists load for the new hospital.
    */
   onHospitalChange(hospitalName: string | null | undefined): void {
-    this.form.userEmail = this.currentUserOption()[0]?.id ?? '';
+    this.form.userId = this.currentUserOption()[0]?.id ?? '';
     this.form.departmentName = '';
     this.loadDepartmentsFor(hospitalName);
   }
@@ -553,7 +553,7 @@ export class StaffListComponent implements OnInit {
     const validSpec = this.specializations.includes(rawSpec) ? rawSpec : '';
     this.form = {
       // Review of #1732 (privacy): the account is named by its id; no login or address travels.
-      userEmail: member.userId || member.username || member.email,
+      userId: member.userId ?? '',
       hospitalName: member.hospitalName ?? '',
       departmentName: member.departmentName ?? '',
       specialization: validSpec,
@@ -573,12 +573,13 @@ export class StaffListComponent implements OnInit {
   }
 
   submitForm(): void {
-    if (!this.form.userEmail || !this.form.hospitalName) {
+    if (!this.form.userId || !this.form.hospitalName) {
       this.toast.error(this.translate.instant('STAFF.USER_AND_HOSPITAL_REQUIRED'));
       return;
     }
     this.saving.set(true);
     const payload: StaffUpsertRequest = { ...this.form };
+    delete payload.userEmail;
     if (!payload.departmentName) delete payload.departmentName;
     if (!payload.specialization) delete payload.specialization;
     if (!payload.licenseNumber) delete payload.licenseNumber;
@@ -726,7 +727,7 @@ export class StaffListComponent implements OnInit {
 
   private emptyForm(): StaffUpsertRequest {
     return {
-      userEmail: '',
+      userId: '',
       hospitalName: '',
       departmentName: '',
       specialization: '',

@@ -284,7 +284,7 @@ public class StaffServiceImpl implements StaffService {
     public StaffResponseDTO createStaff(StaffRequestDTO dto, Locale locale) {
         validateBaseStaffRequirements(dto);
 
-        User user = resolveStaffUser(dto.getUserEmail());
+        User user = resolveStaffUser(dto);
 
         Hospital hospital = hospitalRepository.findByName(dto.getHospitalName())
             .orElseThrow(() -> new ResourceNotFoundException(HOSPITAL_NOT_FOUND_KEY, dto.getHospitalName()));
@@ -312,7 +312,7 @@ public class StaffServiceImpl implements StaffService {
         } else {
             // No role specified — resolve the user's active assignment at this hospital
             assignment = activeStaffAssignmentAt(user.getId(), hospital.getId())
-                .orElseThrow(() -> BusinessRuleException.ofKey("staff.assignment.required", dto.getUserEmail(), dto.getHospitalName()));
+                .orElseThrow(() -> BusinessRuleException.ofKey("staff.assignment.required", pickerName(user), dto.getHospitalName()));
         }
 
         validateStaffFields(dto, assignment, true, true);
@@ -336,7 +336,7 @@ public class StaffServiceImpl implements StaffService {
         Staff existingStaff = findStaffOrThrow(id, locale);
         validateBaseStaffRequirements(dto);
 
-        User user = resolveStaffUser(dto.getUserEmail());
+        User user = resolveStaffUser(dto);
         // r81: a staff record belongs to one account. An edit keeps it; another person is a
         // new staff record, created where that person holds a role.
         if (existingStaff.getUser() != null && !existingStaff.getUser().getId().equals(user.getId())) {
@@ -371,7 +371,7 @@ public class StaffServiceImpl implements StaffService {
             assignment = activeStaffAssignmentAt(user.getId(), hospital.getId())
                 .orElseGet(existingStaff::getAssignment); // fall back to existing if nothing active found yet
             if (assignment == null) {
-                throw BusinessRuleException.ofKey("staff.assignment.required", dto.getUserEmail(), dto.getHospitalName());
+                throw BusinessRuleException.ofKey("staff.assignment.required", pickerName(user), dto.getHospitalName());
             }
         }
 
@@ -617,37 +617,28 @@ public class StaffServiceImpl implements StaffService {
     }
 
     /**
-     * The account a staff record is for. {@code userEmail} carries the
-     * account's e-mail or, for an account registered by phone only (no
-     * e-mail), its username: the "Nouveau Personnel" picker used to send the
-     * literal text "undefined" for those (QA D122).
+     * The account a staff record is for. The picker names it by {@code userId}
+     * (review of #1734: no login or address travels, and a username that looks
+     * like an id is never taken for one). Without it, {@code userEmail} carries
+     * the account's e-mail or, for an account registered by phone only, its
+     * username (QA D122).
      */
-    private User resolveStaffUser(String identifier) {
-        String value = identifier == null ? null : identifier.trim();
-        // Review of #1732 (privacy): the picker names the account by its id, so no login or address travels.
-        UUID accountId = parseUuidOrNull(value);
-        if (accountId != null) {
-            return userRepository.findById(accountId)
-                .orElseThrow(() -> new ResourceNotFoundException("user.notFoundByEmail", value));
+    private User resolveStaffUser(StaffRequestDTO dto) {
+        if (dto.getUserId() != null) {
+            return userRepository.findById(dto.getUserId())
+                .orElseThrow(() -> new com.example.hms.exception.FieldBusinessException("userId", "staff.user.required"));
         }
+        String value = dto.getUserEmail() == null ? null : dto.getUserEmail().trim();
         return userRepository.findByEmail(value)
             .or(() -> userRepository.findByUsername(value))
             .orElseThrow(() -> new ResourceNotFoundException("user.notFoundByEmail", value));
     }
 
-    private static UUID parseUuidOrNull(String value) {
-        if (value == null || value.length() != 36) return null;
-        try {
-            return UUID.fromString(value);
-        } catch (IllegalArgumentException notAnId) {
-            return null;
-        }
-    }
-
     private void validateBaseStaffRequirements(StaffRequestDTO dto) {
         // QA round 29 sweep (D1318 class): the three named in one answer, not one per request.
         com.example.hms.exception.RequiredFields.check()
-            .requireValue(dto.getUserEmail(), "userEmail", "staff.user.required")
+            .require(dto.getUserId() != null || (dto.getUserEmail() != null && !dto.getUserEmail().isBlank()),
+                "userEmail", "staff.user.required")
             .requireValue(dto.getHospitalName(), "hospitalName", "staff.hospital.required")
             .requireValue(dto.getJobTitle(), "jobTitle", "staff.jobTitle.required")
             // #1096 review: a title the staff form does not offer was refused by JobTitle.valueOf in the

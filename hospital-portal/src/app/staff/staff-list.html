@@ -443,7 +443,13 @@
             <div class="form-row">
               <div class="field">
                 <label for="sUser">{{ 'STAFF.USER' | translate }} *</label>
-                <select id="sUser" [(ngModel)]="form.userEmail" name="userEmail" required>
+                <select
+                  id="sUser"
+                  [(ngModel)]="form.userId"
+                  name="userId"
+                  data-server-field="userEmail"
+                  required
+                >
                   <option value="">{{ 'STAFF.SELECT_USER' | translate }}</option>
                   @for (u of users(); track u.id) {
                     <option [value]="u.id">

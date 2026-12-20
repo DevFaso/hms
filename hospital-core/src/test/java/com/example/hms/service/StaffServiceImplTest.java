@@ -400,8 +400,10 @@ class StaffServiceImplTest {
         when(userRepository.findByEmail("phone.user")).thenReturn(Optional.empty());
         when(userRepository.findByUsername("phone.user")).thenReturn(Optional.of(user));
 
+        StaffRequestDTO dto = new StaffRequestDTO();
+        dto.setUserEmail(" phone.user ");
         Object resolved = org.springframework.test.util.ReflectionTestUtils
-            .invokeMethod(staffService, "resolveStaffUser", " phone.user ");
+            .invokeMethod(staffService, "resolveStaffUser", dto);
 
         assertThat(resolved).isSameAs(user);
     }
