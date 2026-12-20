@@ -10,7 +10,7 @@ import {
   ReceptionService,
 } from '../reception.service';
 import { ToastService } from '../../core/toast.service';
-import { of } from 'rxjs';
+import { Subject, of } from 'rxjs';
 import { ActingCapabilitiesService } from '../../core/acting-capabilities.service';
 import { clearTypeThenLeaveEmpty } from '../../testing/day-picker-clear';
 import { crossMidnight } from '../../testing/local-day-clock';
@@ -546,6 +546,26 @@ describe('ReceptionCockpitComponent', () => {
       fixture.detectChanges();
       const root = fixture.nativeElement as HTMLElement;
       expect(root.querySelector('[data-testid="reassign-count"]')?.textContent?.trim()).toBe('1');
+    });
+
+    it('review of #1739: a count still on its way never puts back an older total than the panel gave', () => {
+      const late = new Subject<PageSlice<AppointmentToReassign>>();
+      spyOn(TestBed.inject(AppointmentService), 'toReassign').and.returnValue(late);
+      component.reloadAfterChange();
+      component.onReassignTotal(1);
+      late.next({ content: [], totalElements: 5 } as unknown as PageSlice<AppointmentToReassign>);
+      late.complete();
+      fixture.detectChanges();
+      expect(component.reassignCount()).toBe(1);
+
+      // Nor does its failure hide the warning the panel's total keeps.
+      const failing = new Subject<PageSlice<AppointmentToReassign>>();
+      (TestBed.inject(AppointmentService).toReassign as jasmine.Spy).and.returnValue(failing);
+      component.reloadAfterChange();
+      component.onReassignTotal(2);
+      failing.error(new Error('offline'));
+      expect(component.reassignCount()).toBe(2);
+      expect(component.reassignFailed()).toBeFalse();
     });
 
     it('fits a 390 px screen: the banner wraps, nothing overflows, the button stays tappable', () => {

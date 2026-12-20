@@ -94,6 +94,24 @@ public class StaffDeactivationEffects {
     }
 
     /**
+     * QA r112 R112-02 (review of #1739): one row of the catch-up, by id, in one transaction. The row is locked and
+     * read here, so its account, assignment and hospital are read in this session (a copy loaded before the
+     * transaction began cannot read them), and whether it is still inactive is asked under the lock: a row
+     * reactivated meanwhile is left alone.
+     *
+     * @return whether its work was handed over
+     */
+    @Transactional
+    public boolean catchUp(UUID staffId) {
+        Staff locked = staffId == null ? null : staffRepository.findLockedById(staffId).orElse(null);
+        if (locked == null || staffRepository.isActivePractitionerNow(staffId)) {
+            return false;
+        }
+        handOverAt(locked, locked.getHospital());
+        return true;
+    }
+
+    /**
      * Review of #1732 (concurrency): the staff row is locked first, the lock booking and template writes take, so
      * a booking either committed before (its visit is flagged below) or waits and is refused. The changes are
      * then written by conditional statements on the rows as they are now, writing only the columns this owns:

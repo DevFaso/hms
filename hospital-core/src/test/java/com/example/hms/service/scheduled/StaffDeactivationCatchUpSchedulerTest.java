@@ -1,6 +1,5 @@
 package com.example.hms.service.scheduled;
 
-import com.example.hms.model.Staff;
 import com.example.hms.repository.StaffRepository;
 import com.example.hms.service.StaffDeactivationEffects;
 import org.junit.jupiter.api.DisplayName;
@@ -15,13 +14,10 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -43,45 +39,39 @@ class StaffDeactivationCatchUpSchedulerTest {
         return new StaffDeactivationCatchUpScheduler(staffRepository, effects, CLOCK);
     }
 
-    private static Staff staff() {
-        Staff staff = new Staff();
-        staff.setId(UUID.randomUUID());
-        staff.setActive(false);
-        return staff;
-    }
-
     @Test
-    @DisplayName("hands each row found over through the deactivation's own effects, reaching back a day")
+    @DisplayName("hands each row found over by id, in the effects' own transaction, reaching back a day")
     void handsEachRowOver() {
-        Staff first = staff();
-        Staff second = staff();
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        UUID reactivated = UUID.randomUUID();
         when(staffRepository.findNoLongerActiveWithWorkLeft(LocalDateTime.of(2026, 12, 20, 12, 0),
             LocalDate.of(2026, 12, 20), StaffDeactivationEffects.FREE, StaffDeactivationEffects.HANDED_OVER))
-            .thenReturn(List.of(first.getId(), second.getId()));
-        when(staffRepository.findById(first.getId())).thenReturn(Optional.of(first));
-        when(staffRepository.findById(second.getId())).thenReturn(Optional.of(second));
+            .thenReturn(List.of(first, second, reactivated));
+        when(effects.catchUp(first)).thenReturn(true);
+        when(effects.catchUp(second)).thenReturn(true);
+        when(effects.catchUp(reactivated)).thenReturn(false);
 
         StaffDeactivationCatchUpScheduler.Summary summary = scheduler().pass();
 
-        verify(effects).applyToNoLongerActive(List.of(first));
-        verify(effects).applyToNoLongerActive(List.of(second));
-        assertThat(summary).isEqualTo(new StaffDeactivationCatchUpScheduler.Summary(2, 2, 0));
+        // Review of #1739: never a copy loaded here, outside the transaction that reads its account and hospital.
+        verify(staffRepository, never()).findById(any());
+        assertThat(summary).isEqualTo(new StaffDeactivationCatchUpScheduler.Summary(3, 2, 0));
     }
 
     @Test
     @DisplayName("one row that fails is counted and logged by id; the others are still handed over")
     void oneFailureNeverStopsTheOthers() {
-        Staff broken = staff();
-        Staff fine = staff();
+        UUID broken = UUID.randomUUID();
+        UUID fine = UUID.randomUUID();
         when(staffRepository.findNoLongerActiveWithWorkLeft(any(), any(), any(), any()))
-            .thenReturn(List.of(broken.getId(), fine.getId()));
-        when(staffRepository.findById(broken.getId())).thenReturn(Optional.of(broken));
-        when(staffRepository.findById(fine.getId())).thenReturn(Optional.of(fine));
-        doThrow(new IllegalStateException("lock timeout")).when(effects).applyToNoLongerActive(List.of(broken));
+            .thenReturn(List.of(broken, fine));
+        when(effects.catchUp(broken)).thenThrow(new IllegalStateException("lock timeout"));
+        when(effects.catchUp(fine)).thenReturn(true);
 
         StaffDeactivationCatchUpScheduler.Summary summary = scheduler().pass();
 
-        verify(effects).applyToNoLongerActive(List.of(fine));
+        verify(effects).catchUp(fine);
         assertThat(summary).isEqualTo(new StaffDeactivationCatchUpScheduler.Summary(2, 1, 1));
     }
 
@@ -90,11 +80,11 @@ class StaffDeactivationCatchUpSchedulerTest {
     void nothingToDoAndNeverEscapes() {
         when(staffRepository.findNoLongerActiveWithWorkLeft(any(), any(), any(), any())).thenReturn(List.of());
         assertThat(scheduler().pass()).isEqualTo(new StaffDeactivationCatchUpScheduler.Summary(0, 0, 0));
-        verify(effects, never()).applyToNoLongerActive(any());
+        verify(effects, never()).catchUp(any());
 
         when(staffRepository.findNoLongerActiveWithWorkLeft(any(), any(), any(), any()))
             .thenThrow(new IllegalStateException("database down"));
         scheduler().catchUp();
-        verify(effects, never()).applyToNoLongerActive(eq(List.of()));
+        verify(effects, never()).catchUp(any());
     }
 }

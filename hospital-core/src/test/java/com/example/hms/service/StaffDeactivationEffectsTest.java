@@ -114,6 +114,31 @@ class StaffDeactivationEffectsTest {
     }
 
     @Test
+    @DisplayName("review of #1739: the catch-up loads and locks the row in its own transaction, and spares one reactivated")
+    void catchUpWorksOnTheRowItLocked() {
+        when(staffRepository.findLockedById(staff.getId())).thenReturn(java.util.Optional.of(staff));
+        when(staffRepository.isActivePractitionerNow(staff.getId())).thenReturn(false);
+
+        assertThat(effects.catchUp(staff.getId())).isTrue();
+        verify(shiftRepository).cancelUpcomingScheduled(eq(staff.getId()), eq(hospital.getId()), any(LocalDate.class),
+            any(LocalTime.class), eq(StaffDeactivationEffects.SHIFT_CANCELLED_REASON), any(LocalDateTime.class));
+        verify(staffRepository, never()).findById(any());
+
+        // Reactivated while the sweep waited for the lock: nothing is handed over.
+        org.mockito.Mockito.clearInvocations(shiftRepository, slotRepository, templateRepository,
+            appointmentRepository);
+        when(staffRepository.isActivePractitionerNow(staff.getId())).thenReturn(true);
+        assertThat(effects.catchUp(staff.getId())).isFalse();
+        verify(shiftRepository, never()).cancelUpcomingScheduled(any(), any(), any(), any(), any(), any());
+        verify(slotRepository, never()).blockFreeSlots(any(), any(), any(), any(), any(), any());
+
+        // A row gone meanwhile: nothing.
+        UUID gone = UUID.randomUUID();
+        when(staffRepository.findLockedById(gone)).thenReturn(java.util.Optional.empty());
+        assertThat(effects.catchUp(gone)).isFalse();
+    }
+
+    @Test
     @DisplayName("QA r112 R112-03: the shift cancellation is conditional, narrow and held to one hospital")
     void theShiftCancellationIsConditionalAndNarrow() {
         String cancel = queryOf(com.example.hms.repository.StaffShiftRepository.class, "cancelUpcomingScheduled");

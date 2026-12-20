@@ -241,14 +241,7 @@ export class ReceptionCockpitComponent implements OnInit {
     this.paymentsPending.set([]);
     this.flowBoard.set(null);
     this.newborns.set([]);
-    this.reassignCount.set(null);
-    this.loadPart(
-      this.appointmentService.toReassign(0, 1),
-      this.reassignLoading,
-      this.reassignFailed,
-      (page) => this.reassignCount.set(page?.totalElements ?? page?.content?.length ?? 0),
-      request,
-    );
+    this.loadReassignCount(request);
     this.loadPart(
       this.receptionService.getDashboardSummary(date),
       this.summaryLoading,
@@ -293,6 +286,35 @@ export class ReceptionCockpitComponent implements OnInit {
       (value) => this.newborns.set(value ?? []),
       request,
     );
+  }
+
+  /**
+   * QA r112 R112-04 (review of #1739): the badge's count has its own generation. A total the panel emits is newer
+   * than any count still on its way, so it invalidates that read, which would otherwise put back an older count.
+   */
+  private reassignRead = 0;
+
+  private loadReassignCount(request: number): void {
+    const read = ++this.reassignRead;
+    const current = () => request === this.readEpoch && read === this.reassignRead;
+    this.reassignCount.set(null);
+    this.reassignLoading.set(true);
+    this.reassignFailed.set(false);
+    this.appointmentService
+      .toReassign(0, 1)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (page) => {
+          if (!current()) return;
+          this.reassignCount.set(page?.totalElements ?? 0);
+          this.reassignLoading.set(false);
+        },
+        error: () => {
+          if (!current()) return;
+          this.reassignFailed.set(true);
+          this.reassignLoading.set(false);
+        },
+      });
   }
 
   private loadPart<T>(
@@ -442,7 +464,9 @@ export class ReceptionCockpitComponent implements OnInit {
 
   /** QA r112 R112-04: the panel's own read is newer than the desk's; the badge follows it. */
   onReassignTotal(total: number): void {
+    this.reassignRead++;
     this.reassignCount.set(total);
     this.reassignFailed.set(false);
+    this.reassignLoading.set(false);
   }
 }

@@ -1,6 +1,5 @@
 package com.example.hms.service.scheduled;
 
-import com.example.hms.model.Staff;
 import com.example.hms.repository.StaffRepository;
 import com.example.hms.service.StaffDeactivationEffects;
 import lombok.RequiredArgsConstructor;
@@ -66,9 +65,9 @@ public class StaffDeactivationCatchUpScheduler {
         int failed = 0;
         for (UUID staffId : candidates) {
             try {
-                Staff staff = staffRepository.findById(staffId).orElse(null);
-                if (staff != null) {
-                    deactivationEffects.applyToNoLongerActive(List.of(staff));
+                // Review of #1739: loaded, locked, rechecked and handed over in one transaction, never from a
+                // copy read here (its lazy account, assignment and hospital could not be read there).
+                if (deactivationEffects.catchUp(staffId)) {
                     handedOver++;
                 }
             } catch (RuntimeException ex) {
