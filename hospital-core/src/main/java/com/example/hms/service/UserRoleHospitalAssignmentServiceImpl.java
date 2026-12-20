@@ -237,6 +237,31 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
      */
     private PatientLocaleResolver patientLocaleResolver;
 
+    /**
+     * QA r111 P3-01 (review): a retired assignment leaves its staff record unable to take new work, so that
+     * record's future work is handed over like any deactivation (slots closed, templates stopped, visits to
+     * reassign). Setter-injected and optional, so the unit tests that build this service with mocks keep their
+     * constructor.
+     */
+    private com.example.hms.service.StaffDeactivationEffects deactivationEffects;
+
+    @Autowired(required = false)
+    void setDeactivationEffects(com.example.hms.service.StaffDeactivationEffects deactivationEffects) {
+        this.deactivationEffects = deactivationEffects;
+    }
+
+    /** The staff records of these retired assignments hand over their future work. */
+    private void handOverStaffWork(Collection<UserRoleHospitalAssignment> retired) {
+        if (deactivationEffects == null || retired == null) {
+            return;
+        }
+        for (UserRoleHospitalAssignment assignment : retired) {
+            if (assignment.getId() != null) {
+                deactivationEffects.applyToNoLongerActive(staffRepository.findByAssignment_Id(assignment.getId()));
+            }
+        }
+    }
+
     @Autowired(required = false)
     void setPatientLocaleResolver(PatientLocaleResolver patientLocaleResolver) {
         this.patientLocaleResolver = patientLocaleResolver;
@@ -576,6 +601,10 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         UserRoleHospitalAssignment saved = assignmentRepository.save(target);
         if (!wasActive && Boolean.TRUE.equals(saved.getActive())) {
             restoreLinkedStaff(saved);
+        }
+        if (wasActive && !Boolean.TRUE.equals(saved.getActive())) {
+            // QA r111 P3-01 (review): switched off by the edit or a re-invite: their future work is handed over.
+            handOverStaffWork(List.of(saved));
         }
         if (reinvite) {
             eventPublisher.publishEvent(new AssignmentCreatedEvent(saved.getId()));
@@ -2304,6 +2333,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         if (!retired.isEmpty()) {
             assignmentRepository.saveAll(retired);
         }
+        handOverStaffWork(retired);
         log.info("🔒 Deactivated {} of {} assignment(s) (soft — history preserved).", retired.size(), ids.size());
     }
 
@@ -2317,6 +2347,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
             return;
         }
         assignmentRepository.save(assignment);
+        handOverStaffWork(List.of(assignment));
         log.info("🔒 Deactivated assignment ID '{}' (soft — history preserved).", id);
     }
 
@@ -2372,6 +2403,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
             .filter(UserRoleHospitalAssignmentServiceImpl::retire)
             .toList();
         assignmentRepository.saveAll(deactivated);
+        handOverStaffWork(deactivated);
         log.info("🔒 Deactivated {} of {} assignment(s) for user ID '{}' (soft — history preserved).",
             deactivated.size(), assignments.size(), userId);
     }
@@ -2432,6 +2464,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
         if (!deactivated.isEmpty()) {
             assignmentRepository.saveAll(deactivated);
         }
+        handOverStaffWork(deactivated);
         log.info("🔒 Deactivated {} assignment(s) for user ID '{}' within the caller's scope.",
             deactivated.size(), userId);
     }
@@ -2462,6 +2495,7 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
             .toList();
         doomed.forEach(UserRoleHospitalAssignmentServiceImpl::retire);
         assignmentRepository.saveAll(doomed);
+        handOverStaffWork(doomed);
         // logEvents never throws: a failed audit must not turn a committed
         // deactivation into a 500.
         TransactionCallbacks.afterCommit(() -> auditEventLogService.logEvents(events));

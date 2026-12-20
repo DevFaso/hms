@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { typeKeys } from '../../../shared/forms/number-entry.testing';
 import { of, throwError } from 'rxjs';
 import { PreCheckinFormComponent } from './pre-checkin-form.component';
 import {
@@ -117,6 +118,47 @@ describe('PreCheckinFormComponent', () => {
     expect(component.step()).toBe('questionnaires');
     component.goToStep('review');
     expect(component.step()).toBe('review');
+  });
+
+  it('QA R110: a numeric answer that is not a number is never kept as 0, and the step is not left with it', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(el);
+    try {
+      portalSpy.getQuestionnairesForAppointment.and.returnValue(
+        of([
+          {
+            ...mockQuestionnaires[0],
+            questions: JSON.stringify([{ id: 'q1-3', text: 'Poids (kg)', type: 'NUMBER' }]),
+          },
+        ]),
+      );
+      component.ngOnChanges();
+      component.goToStep('questionnaires');
+      fixture.detectChanges();
+      const field = el.querySelector<HTMLInputElement>('#q1-num-q1-3')!;
+      typeKeys(field, ['7', '0'], () => fixture.detectChanges());
+      expect(component.answers().get('q1')?.['q1-3']).toBe(70);
+      typeKeys(field, ['7', 'e'], () => fixture.detectChanges());
+      expect(field.validity.badInput).toBeTrue();
+      expect(component.answers().get('q1')?.['q1-3']).not.toBe(0);
+
+      component.goToStep('review');
+      fixture.detectChanges();
+      expect(component.step()).toBe('questionnaires');
+      expect(el.querySelector('#q1-num-q1-3-invalid-msg')?.textContent).toBe(
+        'COMMON.NUMBER_INVALID',
+      );
+
+      // Emptied: unanswered, as the form starts, never 0.
+      field.select();
+      document.execCommand('delete');
+      fixture.detectChanges();
+      expect(component.answers().get('q1')?.['q1-3']).toBe('');
+      component.goToStep('review');
+      expect(component.step()).toBe('review');
+    } finally {
+      el.remove();
+    }
   });
 
   it('should update answer on change', () => {

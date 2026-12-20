@@ -45,6 +45,7 @@ import {
   SensitivityCategory,
   sensitivityLabelKey,
 } from '../shared/sensitivity/sensitivity-category';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 
 /** The required fields of the medication form (QA D1306). */
 const MED_REQUIRED_IDS = ['nameFr', 'genericName'];
@@ -69,6 +70,7 @@ const APPROVED_FIELDS = [
   selector: 'app-medication-catalog',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     PharmacyEyebrowComponent,
     MedicationCatalogApprovalsComponent,
     ReasonDialogComponent,

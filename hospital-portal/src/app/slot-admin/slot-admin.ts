@@ -40,6 +40,7 @@ import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
 import { TimeFieldDirective } from '../shared/forms/time-field.directive';
 import { FormControlStyleDirective } from '../shared/forms/form-control-style.directive';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 type AdminSection = 'visit-types' | 'templates' | 'slots';
 
 /** QA D1306 (round 28): the fields each form may refuse, so a fixed one loses its mark. */
@@ -75,6 +76,7 @@ export function templateStateKey(tpl: Pick<SessionTemplateResponse, 'active' | '
   selector: 'app-slot-admin',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     FormControlStyleDirective,
     TimeFieldDirective,
     DateFieldDirective,

@@ -94,6 +94,8 @@ public class PatientRecallServiceImpl implements PatientRecallService {
                 .filter(s -> s.getHospital() != null && hospitalId.equals(s.getHospital().getId()))
                 .orElseThrow(() -> new ResourceNotFoundException("staff.notFound", request.getPreferredProviderId()))
             : null;
+        // QA r111 P3-01: a recall is not promised to a practitioner who has left.
+        com.example.hms.service.support.ActivePractitionerGuard.require(provider, "preferredProviderId");
 
         PatientRecall recall = recallRepository.save(PatientRecall.builder()
             .patient(patient)

@@ -47,6 +47,7 @@ import { RuleStatusComponent } from '../shared/rule-status/rule-status.component
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { DateTimeFieldComponent } from '../shared/forms/date-time-field.component';
 import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 /**
  * The mortality register (Tier 2 item 29) — the first and only caller of every
  * `/mortality` endpoint.
@@ -61,6 +62,7 @@ import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
   selector: 'app-mortality',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     DateTimeFieldComponent,
     DateFieldDirective,
     FormControlStyleDirective,

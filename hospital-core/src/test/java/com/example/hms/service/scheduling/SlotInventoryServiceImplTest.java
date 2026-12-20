@@ -129,6 +129,57 @@ class SlotInventoryServiceImplTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("review of #1732: a deactivation that committed after the templates were listed stops generation")
+    void generateRechecksThePractitionerAndTemplateUnderTheLock() {
+        com.example.hms.repository.StaffRepository staffRepository =
+            org.mockito.Mockito.mock(com.example.hms.repository.StaffRepository.class);
+        service.setStaffRepository(staffRepository);
+        // The listed copies still say active; the database, read under the lock, says the template was stopped.
+        when(staffRepository.isActivePractitionerNow(staff.getId())).thenReturn(true);
+        when(templateRepository.isActiveForStaffNow(template.getId(), staff.getId())).thenReturn(false);
+
+        assertThat(service.generate(MONDAY, MONDAY).getSlotsCreated()).isZero();
+        org.mockito.Mockito.verify(slotRepository, org.mockito.Mockito.never()).save(any());
+
+        when(templateRepository.isActiveForStaffNow(template.getId(), staff.getId())).thenReturn(true);
+        when(staffRepository.isActivePractitionerNow(staff.getId())).thenReturn(false);
+        assertThat(service.generate(MONDAY, MONDAY).getSlotsCreated()).as("practitioner deactivated meanwhile").isZero();
+
+        when(staffRepository.isActivePractitionerNow(staff.getId())).thenReturn(true);
+        assertThat(service.generate(MONDAY, MONDAY).getSlotsCreated()).isEqualTo(6);
+        org.mockito.Mockito.verify(staffRepository, org.mockito.Mockito.times(3)).findLockedById(staff.getId());
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("review of #1732, round 11: generation slices the hours an edit committed before the lock, not the listed copy")
+    void generateReadsTheTemplateAgainUnderTheLock() {
+        com.example.hms.repository.StaffRepository staffRepository =
+            org.mockito.Mockito.mock(com.example.hms.repository.StaffRepository.class);
+        jakarta.persistence.EntityManager entityManager = org.mockito.Mockito.mock(jakarta.persistence.EntityManager.class);
+        service.setStaffRepository(staffRepository);
+        service.setEntityManager(entityManager);
+        when(staffRepository.isActivePractitionerNow(staff.getId())).thenReturn(true);
+        when(templateRepository.isActiveForStaffNow(template.getId(), staff.getId())).thenReturn(true);
+        when(entityManager.contains(template)).thenReturn(true);
+        // The listed copy says 09:00-12:00; the edit that committed first moved it to 14:00-15:00.
+        org.mockito.Mockito.doAnswer(i -> {
+            template.setStartTime(LocalTime.of(14, 0));
+            template.setEndTime(LocalTime.of(15, 0));
+            return null;
+        }).when(entityManager).refresh(template);
+        org.mockito.ArgumentCaptor<AppointmentSlot> saved = org.mockito.ArgumentCaptor.forClass(AppointmentSlot.class);
+
+        assertThat(service.generate(MONDAY, MONDAY).getSlotsCreated()).isEqualTo(2);
+
+        verify(slotRepository, org.mockito.Mockito.times(2)).save(saved.capture());
+        assertThat(saved.getAllValues()).extracting(slot -> slot.getStartAt().toLocalTime())
+            .containsExactly(LocalTime.of(14, 0), LocalTime.of(14, 30));
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(staffRepository, entityManager);
+        order.verify(staffRepository).findLockedById(staff.getId());
+        order.verify(entityManager).refresh(template);
+    }
+
+    @Test
     void generateSkipsDaysTheTemplateDoesNotCover() {
         // Tuesday: a Monday template must produce nothing.
         SlotGenerationResultDTO result = service.generate(MONDAY.plusDays(1), MONDAY.plusDays(1));
@@ -666,5 +717,54 @@ class SlotInventoryServiceImplTest {
             .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
             .hasFieldOrPropertyWithValue("messageKey", "slot.search.tooLong");
         verify(slotRepository, never()).searchOpen(any(), any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    /* ── QA r111 P3-01: a deactivated practitioner gets no new slot and no new booking ── */
+
+    @Test
+    void p3_01_generationSkipsTheTemplateOfADeactivatedPractitioner() {
+        staff.setActive(false);
+
+        SlotGenerationResultDTO result = service.generate(MONDAY, MONDAY);
+
+        assertThat(result.getSlotsCreated()).isZero();
+        verify(slotRepository, never()).save(any());
+    }
+
+    @Test
+    void p3_01_aSlotOfADeactivatedPractitionerCannotBeHeld() {
+        AppointmentSlot slot = openSlot();
+        staff.setActive(false);
+        UUID id = slot.getId();
+
+        assertThatThrownBy(() -> service.hold(id, 10))
+            .isInstanceOf(BusinessException.class)
+            .hasFieldOrPropertyWithValue("messageKey", "practitioner.inactive");
+        assertThat(slot.getStatus()).isEqualTo(SlotStatus.OPEN);
+    }
+
+    @Test
+    void p3_01_aSlotOfADeactivatedPractitionerCannotBeBooked() {
+        AppointmentSlot slot = bookableSlot();
+        staff.setActive(false);
+        UUID id = slot.getId();
+
+        assertThatThrownBy(() -> service.book(id, patientId, null))
+            .isInstanceOf(BusinessException.class)
+            .hasFieldOrPropertyWithValue("messageKey", "practitioner.inactive");
+        verify(appointmentRepository, never()).save(any());
+    }
+
+    @Test
+    void p3_01_aPractitionerWhoseAccessWasRetiredIsNotBookableEither() {
+        AppointmentSlot slot = bookableSlot();
+        UserRoleHospitalAssignment retired = new UserRoleHospitalAssignment();
+        retired.setActive(false);
+        staff.setAssignment(retired);
+        UUID id = slot.getId();
+
+        assertThatThrownBy(() -> service.book(id, patientId, null))
+            .isInstanceOf(BusinessException.class)
+            .hasFieldOrPropertyWithValue("messageKey", "practitioner.inactive");
     }
 }

@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.stream.Stream;
@@ -30,14 +31,20 @@ class WriteAuditDetailRouteLabelGuardTest {
         Path.of("../hospital-portal/src/app/audit-logs/audit-description.service.ts");
 
     /** The classes that state details on their audit row, and the write route each serves. */
-    private static final Map<String, String> ROUTE_OF = Map.of(
-        "InvoiceEmailService.java", "POST /billing-invoices/{id}/email",
+    private static final Map<String, List<String>> ROUTE_OF = Map.of(
+        "InvoiceEmailService.java", List.of("POST /billing-invoices/{id}/email"),
         // Review of #1411: a critical finding acknowledged, or a critical value read back, by the person who sent
         // it while also its ordering clinician (selfAcknowledged on the row).
-        "ImagingReportServiceImpl.java", "PUT /imaging/results/{reportId}/acknowledge-critical",
-        "LabSpecimenController.java", "POST /lab-specimens/{id}/reject",
-        "LabResultServiceImpl.java", "POST /lab-results/{id}/critical-read-back",
-        "PatientPortalController.java", "POST /me/patient/proxies");
+        "ImagingReportServiceImpl.java", List.of("PUT /imaging/results/{reportId}/acknowledge-critical"),
+        "LabSpecimenController.java", List.of("POST /lab-specimens/{id}/reject"),
+        "LabResultServiceImpl.java", List.of("POST /lab-results/{id}/critical-read-back"),
+        "PatientPortalController.java", List.of("POST /me/patient/proxies"),
+        // QA r111 P3-06: administration writes name their target and keep their field changes.
+        "StaffServiceImpl.java", List.of("POST /staff", "PUT /staff/{id}", "DELETE /staff/{id}"),
+        "DepartmentServiceImpl.java", List.of("POST /departments", "PUT /departments/{id}", "DELETE /departments/{id}"),
+        "SessionTemplateServiceImpl.java", List.of("POST /session-templates", "PUT /session-templates/{id}",
+            "PUT /session-templates/{id}/deactivate", "PUT /session-templates/{id}/reactivate"),
+        "SlotInventoryServiceImpl.java", List.of("POST /slots/generate", "POST /slots/{id}/block"));
 
     @Test
     void everyHandlerThatKeepsDetailsIsListedWithItsRoute() throws IOException {
@@ -65,7 +72,7 @@ class WriteAuditDetailRouteLabelGuardTest {
         int start = portal.indexOf("WRITE_ROUTE_KEYS");
         assertThat(start).as("the portal's route names").isPositive();
         String routes = portal.substring(start, portal.indexOf("};", start));
-        for (String route : ROUTE_OF.values()) {
+        for (String route : ROUTE_OF.values().stream().flatMap(List::stream).toList()) {
             assertThat(routes).as("the audit journal names the route %s", route).contains("'" + route + "'");
         }
     }

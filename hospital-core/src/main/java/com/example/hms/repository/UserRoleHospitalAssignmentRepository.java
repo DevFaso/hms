@@ -111,6 +111,18 @@ public interface UserRoleHospitalAssignmentRepository extends JpaRepository<User
     List<UserRoleHospitalAssignment> findActiveStaffAssignments(@Param("userId") UUID userId,
                                                                 @Param("hospitalId") UUID hospitalId);
 
+    /**
+     * QA r111 P3-05: the live accounts that hold an active staff role (any role but ROLE_PATIENT) at the hospital:
+     * the ones a staff record there can be linked to. A patient account, a newborn's included, never appears.
+     */
+    @Query("""
+        SELECT DISTINCT a.user FROM UserRoleHospitalAssignment a
+        WHERE a.hospital.id = :hospitalId
+          AND a.active = true AND UPPER(a.role.code) <> 'ROLE_PATIENT'
+          AND a.user.isActive = true AND a.user.isDeleted = false
+        """)
+    List<com.example.hms.model.User> findStaffEligibleUsers(@Param("hospitalId") UUID hospitalId);
+
     /** The first of {@link #findActiveStaffAssignments}: the role a staff member works under at a hospital. */
     default Optional<UserRoleHospitalAssignment> findActiveStaffAssignment(UUID userId, UUID hospitalId) {
         return findActiveStaffAssignments(userId, hospitalId).stream().findFirst();

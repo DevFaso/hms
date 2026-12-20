@@ -52,6 +52,7 @@ import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { refusalReason } from '../shared/refusal-reason';
 import { earlierLotWithStock, fefoFirstLot } from './fefo-lots';
 import { textMatches } from '../shared/person-search';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 
 /** How many matching items the picker lists at once (the search narrows the rest). */
 const PICKER_LIMIT = 12;
@@ -114,6 +115,7 @@ type LotsState = 'loading' | 'failed' | 'ready';
   selector: 'app-counter-sale',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     MedicationLabelPipe,
     HospitalOfPipe,
     CommonModule,

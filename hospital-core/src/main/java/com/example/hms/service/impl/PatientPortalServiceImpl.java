@@ -833,7 +833,9 @@ public class PatientPortalServiceImpl implements PatientPortalService {
             }
         } else {
             List<Staff> available = staffRepository.findActiveProvidersByHospitalAndDepartment(
-                    dto.getHospitalId(), dto.getDepartmentId());
+                    dto.getHospitalId(), dto.getDepartmentId()).stream()
+                    .filter(com.example.hms.service.support.ActivePractitionerGuard::isActive)
+                    .toList();
             if (available.isEmpty()) {
                 throw new BusinessException(MessageUtil.resolve("portal.booking.noProvider"));
             }
@@ -842,7 +844,9 @@ public class PatientPortalServiceImpl implements PatientPortalService {
             staff = clinicianWithPublishedSlot(available, dto);
         }
 
-        staffRepository.findLockedById(staff.getId());
+        // QA r111 P3-01: a practitioner whose hospital access was withdrawn is not booked.
+        // Under the staff row's lock, checked again as the database has them now (review of #1732).
+        com.example.hms.service.support.ActivePractitionerGuard.requireUnderLock(staffRepository, staff, "staffId");
         java.time.LocalDateTime requestedStart = java.time.LocalDateTime.of(dto.getDate(), dto.getStartTime());
         // QA D1093: a patient's own booking takes exactly one published, free
         // slot of the clinician, at this hospital and department. The time
@@ -1228,6 +1232,10 @@ public class PatientPortalServiceImpl implements PatientPortalService {
         com.example.hms.service.AppointmentSlotRules.requirePatientBookable(
                 newStart, newEnd, nowAt(appointment.getHospital()));
         if (appointment.getStaff() != null) {
+            // QA r111 P3-01 (review of #1732, round 14): the visit is not moved to a new time with a practitioner
+            // who has left; checked under their lock, read fresh, as a new booking is.
+            com.example.hms.service.support.ActivePractitionerGuard.requireUnderLock(
+                staffRepository, appointment.getStaff(), "newDate");
             requireProviderFreeForMove(appointment, newStart, newEnd);
             // QA D1063: nor onto a slot held for a waitlist offer.
             slotPolicy.requireNoLiveHold(appointment.getStaff().getId(), newStart, newEnd);

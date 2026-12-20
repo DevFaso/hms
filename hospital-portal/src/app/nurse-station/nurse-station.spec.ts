@@ -22,7 +22,7 @@ import {
   PatientTrackerEvent,
 } from '../services/patient-tracker-ws.service';
 import { expectEmptySubmitRefusal } from '../testing/form-refusal-behaviour';
-import { typeNotANumber, typeNumber } from './witness-picker/witness-picker.testing';
+import { typeKeys, typeNotANumber, typeNumber } from '../shared/forms/number-entry.testing';
 import { fieldControlFor } from '../shared/forms/server-field-errors';
 
 describe('NurseStationComponent — two-tier polling', () => {
@@ -1402,6 +1402,72 @@ describe('NurseStationComponent — two-tier polling', () => {
         'p1',
         jasmine.objectContaining({ temperatureCelsius: 37.5, heartRateBpm: 80 }),
       );
+    });
+
+    it('QA R110-01: "37" then "e" typed key by key stays in Température, and the set is not saved without it', () => {
+      document.body.appendChild(fixture.nativeElement);
+      component.recordVitals('p1', 'Awa');
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+      const temp = root.querySelector<HTMLInputElement>('#vf-temp')!;
+      const hr = root.querySelector<HTMLInputElement>('#vf-hr')!;
+      typeKeys(hr, ['8', '0'], () => fixture.detectChanges());
+      // Each key gets its change detection, as in the app: "37" is a reading, "37e" is not.
+      typeKeys(temp, ['3', '7', 'e'], () => fixture.detectChanges());
+      // The binding wrote the emptied model back and wiped the text. The field fills the model from
+      // (numberInput), silent while the text is unreadable: the model keeps 37, nothing is written back,
+      // and the text stays (PR #1728 review: no write of the page's is held back to keep it).
+      expect(temp.validity.badInput).toBeTrue();
+      expect(component.vitalsForm().temperatureCelsius).toBe(37);
+
+      root.querySelector<HTMLButtonElement>('[data-testid="vitals-save"]')!.click();
+      fixture.detectChanges();
+
+      expect(nurseServiceSpy.captureVitals).not.toHaveBeenCalled();
+      expect(temp.validity.badInput).toBeTrue();
+      expect(root.querySelector('#vf-temp-invalid-msg')?.textContent).toBe('COMMON.NUMBER_INVALID');
+    });
+
+    it('PR #1728 review: "37e" stays when the dialog renders only after later tasks (no echo is produced)', async () => {
+      document.body.appendChild(fixture.nativeElement);
+      component.recordVitals('p1', 'Awa');
+      fixture.detectChanges();
+      const temp = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+        '#vf-temp',
+      )!;
+      typeKeys(temp, ['3', '7'], () => fixture.detectChanges());
+      typeKeys(temp, ['37', 'e']);
+      await new Promise<void>((resolve) => setTimeout(resolve));
+      await new Promise<void>((resolve) => setTimeout(resolve));
+      fixture.detectChanges();
+      expect(temp.validity.badInput).toBeTrue();
+      component.submitVitals();
+      expect(nurseServiceSpy.captureVitals).not.toHaveBeenCalled();
+    });
+
+    it('PR #1714 review: a reading that turns unreadable mid-typing keeps what was typed (it was wiped)', () => {
+      document.body.appendChild(fixture.nativeElement);
+      component.recordVitals('p1', 'Awa');
+      fixture.detectChanges();
+      const temp = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+        '#vf-temp',
+      )!;
+      temp.focus();
+      document.execCommand('insertText', false, '37');
+      fixture.detectChanges();
+      expect(component.vitalsForm().temperatureCelsius).toBe(37);
+      // The next key makes the text unreadable (Safari reads "37," and "37."
+      // as empty; Chrome reads "37e" so): the field reads as empty. The model
+      // used to follow, and its binding wrote "" back over the digits.
+      document.execCommand('insertText', false, 'e');
+      fixture.detectChanges();
+      expect(temp.validity.badInput).toBeTrue();
+      // Corrected with the keyboard, the reading is exactly what is shown.
+      document.execCommand('delete');
+      document.execCommand('insertText', false, '.5');
+      fixture.detectChanges();
+      expect(temp.value).toBe('37.5');
+      expect(component.vitalsForm().temperatureCelsius).toBe(37.5);
     });
 
     it('an unreadable temperature alone says it is not a number, not that the dialog is empty', () => {

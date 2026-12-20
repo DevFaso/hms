@@ -213,6 +213,7 @@ public class AdmissionServiceImpl implements AdmissionService {
         UUID callerId = roleValidator.getCurrentUserId();
         UUID targetHospitalId = hospital.getId();
         requireCallerMayAdmit(request, patient, admittingProvider, callerId, targetHospitalId);
+        com.example.hms.service.support.ActivePractitionerGuard.require(admittingProvider, "admittingProviderId");
 
         // QA D304: one open stay per patient. The patient row lock serialises two
         // concurrent admissions, so the second one sees the first and is refused.
@@ -235,6 +236,7 @@ public class AdmissionServiceImpl implements AdmissionService {
             Staff attending = staffRepository.findById(request.getAttendingPhysicianId())
                 .orElseThrow(() -> new ResourceNotFoundException("admission.attendingPhysician.notFound", request.getAttendingPhysicianId()));
             requirePhysician(attending, hospital.getId());
+            com.example.hms.service.support.ActivePractitionerGuard.require(attending, "attendingPhysicianId");
             admission.setAttendingPhysician(attending);
         }
 
@@ -329,6 +331,7 @@ public class AdmissionServiceImpl implements AdmissionService {
             Staff attending = staffRepository.findById(request.getAttendingPhysicianId())
                 .orElseThrow(() -> new ResourceNotFoundException("admission.attendingPhysician.notFound", request.getAttendingPhysicianId()));
             requirePhysician(attending, admission.getHospital().getId());
+            com.example.hms.service.support.ActivePractitionerGuard.requireIfChanged(admission.getAttendingPhysician(), attending, "attendingPhysicianId");
             admission.setAttendingPhysician(attending);
         }
 

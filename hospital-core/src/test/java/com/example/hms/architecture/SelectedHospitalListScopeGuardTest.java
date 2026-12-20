@@ -125,7 +125,8 @@ class SelectedHospitalListScopeGuardTest {
 
         staffService = new StaffServiceImpl(staff, mock(DepartmentRepository.class), staffMapper,
             mock(MessageSource.class), mock(HospitalRepository.class), mock(UserRepository.class), assignments,
-            mock(RoleRepository.class), resolver, mock(UserRoleHospitalAssignmentService.class));
+            mock(RoleRepository.class), resolver, mock(UserRoleHospitalAssignmentService.class),
+            mock(com.example.hms.service.StaffDeactivationEffects.class));
 
         twoHospitalsOfRows();
     }

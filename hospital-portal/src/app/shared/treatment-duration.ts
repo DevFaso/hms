@@ -138,11 +138,12 @@ const COURSE_HEAD =
   /(?:(for|pendant|durante|during)\s+(?:(?:the|les|los|las)\s+)?)?(\d{1,4})\s*([a-z]{1,10})\b/y;
 // One dosing rhythm before a marked course ("every 8 hours for 7 days", « 3 fois par jour pendant 7 jours »,
 // "twice daily for 7 days"): every N hours (group 1), or so many times a day. Nothing else may stand before the
-// course ("every 2 days", "3 days per week", "quarterly" give no end). It must be shorter than the course.
+// course ("every 2 days", "3 days per week", "quarterly" give no end). An interval must be shorter than the course;
+// a times-a-day rhythm is a frequency and is not compared with it (#1711 Low: "twice daily for 1 day" ends).
 const DOSING_RHYTHM = new RegExp(
   '(?:' +
     String.raw`(?:every|toutes les|tous les|cada)\s+(\d{1,4})\s*(?:h|hr|hrs|hours?|heures?|horas?)` +
-    String.raw`|(?:(?:\d{1,2}|one|two|three|four|une|deux|trois|quatre|una|dos|tres|cuatro)\s+(?:times?|fois|veces|vez)` +
+    String.raw`|(?:(?:0?[1-9]|[1-9]\d|one|two|three|four|une|deux|trois|quatre|una|dos|tres|cuatro)\s+(?:times?|fois|veces|vez)` +
     String.raw`|once|twice|thrice)\s+(?:(?:a|per|par|al|por)\s+(?:day|jour|dia)|daily)` +
     String.raw`|daily|par jour|al dia|por dia` +
     String.raw`)\b(?:\s*[,;]\s*|\s+)`,
@@ -181,16 +182,19 @@ const END = /\s*[.!]?\s*$/y;
 function allowlistedCourse(folded: string): { count: number; unit: DurationUnit } | null {
   DOSING_RHYTHM.lastIndex = 0;
   const rhythm = DOSING_RHYTHM.exec(folded);
-  const rhythmHours = rhythm ? (rhythm[1] === undefined ? 24 : Number(rhythm[1])) : 0;
-  if (rhythm && rhythmHours <= 0) return null;
+  // "every N hours" is an interval; "twice daily", « 3 fois par jour » is a frequency, no interval (#1711 Low).
+  const intervalHours = rhythm && rhythm[1] !== undefined ? Number(rhythm[1]) : null;
+  if (intervalHours !== null && intervalHours <= 0) return null;
   COURSE_HEAD.lastIndex = rhythm ? DOSING_RHYTHM.lastIndex : 0;
   const head = COURSE_HEAD.exec(folded);
   const unit = head ? UNIT_WORDS[head[3]] : undefined;
   if (!head || !unit) return null;
   const marked = head[1] !== undefined;
   const count = Number(head[2]);
-  // A rhythm stands only before a marked course, and only when it is shorter than that course.
-  if (rhythm && (!marked || rhythmHours >= 24 * count * (UNIT_DAYS[unit] ?? 0))) return null;
+  // A rhythm stands only before a marked course. An interval must be shorter than that course ("every 48 hours
+  // for 2 days" gives no end); so many times a day is not compared with it ("twice daily for 1 day" ends).
+  if (rhythm && !marked) return null;
+  if (intervalHours !== null && intervalHours >= 24 * count * (UNIT_DAYS[unit] ?? 0)) return null;
   let at = COURSE_HEAD.lastIndex;
   const step = (pattern: RegExp): boolean => {
     pattern.lastIndex = at;

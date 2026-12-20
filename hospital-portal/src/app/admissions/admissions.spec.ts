@@ -337,7 +337,7 @@ describe('AdmissionsComponent', () => {
       } as never);
       component.ngOnInit();
       expect(component.dischargeProviders()).toEqual([
-        { id: 'st-9', name: 'Aminata Sow', email: '' },
+        { id: 'st-9', name: 'Aminata Sow', username: '' },
       ]);
     });
 

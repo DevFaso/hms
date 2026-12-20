@@ -13,7 +13,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { signal } from '@angular/core';
 import { BehaviorSubject, Observable, of, Subject, throwError } from 'rxjs';
 import { map } from 'rxjs/operators';
-import { typeNotANumber, typeNumber } from '../nurse-station/witness-picker/witness-picker.testing';
+import { typeNotANumber, typeNumber } from '../shared/forms/number-entry.testing';
 
 import {
   ATTENTION_REASONS,

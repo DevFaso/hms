@@ -149,6 +149,20 @@ public class StaffServiceImpl implements StaffService {
     private final RoleRepository roleRepository;
     private final com.example.hms.security.tenant.ActingScopeResolver actingScopeResolver;
     private final UserRoleHospitalAssignmentService assignmentService;
+    /** QA r111 P3-01: what a deactivation does to the person's slots, templates and future visits. */
+    private final StaffDeactivationEffects deactivationEffects;
+
+    /**
+     * Review of #1732: who administers staff where (an active hospital-admin or organisation-admin assignment
+     * there, or a verified super-admin). Setter-injected so existing constructions keep their arguments; without
+     * it the admin-only reads below refuse everyone (fail closed).
+     */
+    private com.example.hms.service.support.UserAccountAccess accountAccess;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setAccountAccess(com.example.hms.service.support.UserAccountAccess accountAccess) {
+        this.accountAccess = accountAccess;
+    }
 
 
     @Override
@@ -199,8 +213,15 @@ public class StaffServiceImpl implements StaffService {
         Set<UUID> assignmentIds = rows.stream().filter(row -> !row.isActive())
             .map(row -> uuidOrNull(row.getAssignmentId())).filter(Objects::nonNull)
             .collect(java.util.stream.Collectors.toSet());
+        List<UserRoleHospitalAssignment> inactiveAssignments = assignmentIds.isEmpty() ? List.of()
+            : assignmentRepository.findAllById(assignmentIds);
         Map<UUID, Set<AssignmentAction>> assignmentActions = assignmentIds.isEmpty() ? Map.of()
-            : assignmentService.availableActionsFor(assignmentRepository.findAllById(assignmentIds));
+            : assignmentService.availableActionsFor(inactiveAssignments);
+        // QA r111 P3-04: registered by the admin, the code never entered: waiting for activation, not deactivated.
+        Set<UUID> pendingActivation = inactiveAssignments.stream()
+            .filter(StaffServiceImpl::awaitsActivation)
+            .map(UserRoleHospitalAssignment::getId)
+            .collect(java.util.stream.Collectors.toSet());
         // deleteStaff refuses a head of ANY department (a head moved elsewhere still heads the old one).
         Set<UUID> activeIds = rows.stream().filter(StaffResponseDTO::isActive)
             .map(row -> uuidOrNull(row.getId())).filter(Objects::nonNull)
@@ -215,13 +236,29 @@ public class StaffServiceImpl implements StaffService {
             }
             UUID assignmentId = uuidOrNull(row.getAssignmentId());
             Set<AssignmentAction> onAssignment = assignmentId == null ? null : assignmentActions.get(assignmentId);
-            if (!row.isActive() && onAssignment != null && (onAssignment.contains(AssignmentAction.REACTIVATE)
-                    || onAssignment.contains(AssignmentAction.REGENERATE_CODE))) {
-                actions.add(AssignmentAction.REACTIVATE);
+            boolean pending = !row.isActive() && assignmentId != null && pendingActivation.contains(assignmentId);
+            row.setStatus(row.isActive() ? StaffResponseDTO.STATUS_ACTIVE
+                : pending ? StaffResponseDTO.STATUS_PENDING_ACTIVATION : StaffResponseDTO.STATUS_INACTIVE);
+            // QA r111 P3-04: "Réactiver" only where the switch-on it opens is the caller's to take. A new
+            // activation code is its own action: it is what a hospital admin can do, pending or not.
+            if (!row.isActive() && onAssignment != null) {
+                if (!pending && onAssignment.contains(AssignmentAction.REACTIVATE)) {
+                    actions.add(AssignmentAction.REACTIVATE);
+                }
+                if (onAssignment.contains(AssignmentAction.REGENERATE_CODE)) {
+                    actions.add(AssignmentAction.REGENERATE_CODE);
+                }
             }
             row.setAvailableActions(actions);
         }
         return rows;
+    }
+
+    /** Registered with an activation code that was never entered. */
+    static boolean awaitsActivation(UserRoleHospitalAssignment assignment) {
+        return assignment != null && !Boolean.TRUE.equals(assignment.getActive())
+            && assignment.getConfirmationVerifiedAt() == null
+            && assignment.getConfirmationCode() != null && !assignment.getConfirmationCode().isBlank();
     }
 
     private static UUID uuidOrNull(String value) {
@@ -288,6 +325,9 @@ public class StaffServiceImpl implements StaffService {
             departmentRepository.updateHeadOfDepartment(department.getId(), savedStaff.getId());
         }
 
+        // QA r111 P3-06: the journal names who was added.
+        com.example.hms.security.audit.WriteAuditDetail.describe(null, savedStaff.getId(), null,
+            com.example.hms.security.audit.AdminAuditDetail.of(auditTarget(savedStaff)));
         return staffMapper.toStaffDTO(savedStaff);
     }
 
@@ -346,9 +386,14 @@ public class StaffServiceImpl implements StaffService {
         requireEndNotBeforeStart(dto);
 
         boolean wasActive = existingStaff.isActive();
+        StaffAuditSnapshot before = StaffAuditSnapshot.of(existingStaff);
         staffMapper.updateStaffFromDto(dto, existingStaff, user, hospital, department, assignment);
         applyActiveTransition(wasActive, existingStaff, user.getId(), hospital.getId(), assignment.getId());
         Staff updatedStaff = staffRepository.save(existingStaff);
+        // QA r111 P3-06: the journal names who was edited and shows each field that changed, old and new.
+        com.example.hms.security.audit.WriteAuditDetail.describe(null, updatedStaff.getId(), null,
+            com.example.hms.security.audit.AdminAuditDetail.of(auditTarget(updatedStaff),
+                before.changesTo(StaffAuditSnapshot.of(updatedStaff))));
 
         handleHeadOfDepartmentUpdates(dto, existingStaff, department);
         return staffMapper.toStaffDTO(updatedStaff);
@@ -370,6 +415,7 @@ public class StaffServiceImpl implements StaffService {
         }
         if (wasActive && !staff.isActive()) {
             assignmentService.retireStaffAccessAtHospital(userId, hospitalId, assignmentId);
+            applyDeactivationEffects(staff);
         }
     }
 
@@ -429,12 +475,100 @@ public class StaffServiceImpl implements StaffService {
         UUID assignmentId = staff.getAssignment() != null ? staff.getAssignment().getId() : null;
         assignmentService.retireStaffAccessAtHospital(userId, hospitalId, assignmentId);
 
+        // QA r111 P3-01: their free slots close, their templates stop and their future visits go to reception's
+        // "to reassign" list. Run on a second deactivation too, so a record switched off before this rule is settled.
+        applyDeactivationEffects(staff);
+
+        // QA r111 P3-06: DELETE /staff/{id} keeps the record and switches it off. The journal reads it as a
+        // deactivation of this person (an update, not « Données supprimées »), with the field that changed.
+        java.util.List<java.util.Map<String, String>> changes = com.example.hms.security.audit.AdminAuditDetail.changes();
+        com.example.hms.security.audit.AdminAuditDetail.change(changes, "active", staff.isActive(), false);
+        com.example.hms.security.audit.WriteAuditDetail.describe(com.example.hms.enums.AuditEventType.DATA_UPDATE,
+            staff.getId(), null, com.example.hms.security.audit.AdminAuditDetail.of(auditTarget(staff), changes));
+
         if (!staff.isActive()) {
             return;
         }
 
         staff.setActive(false);
         staffRepository.save(staff);
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public com.example.hms.payload.dto.staff.StaffDeactivationImpactDTO deactivationImpact(UUID id, Locale locale) {
+        // Another hospital's staff member reads as an unknown id (404), never a 403 that confirms the id exists.
+        // Working at that hospital is not enough: an admin elsewhere who is only a clinician there does not
+        // administer its staff, so the preview is refused like the deactivation itself (review of #1732).
+        Staff staff = staffRepository.findById(id)
+            .orElseThrow(() -> new ResourceNotFoundException(STAFF_NOT_FOUND_KEY, id));
+        com.example.hms.security.tenant.TenantOwnership.requireOwnedByActingHospital(staff.getHospital(),
+            STAFF_NOT_FOUND_KEY, id);
+        if (!isStaffVisible(staff) || !administersStaffAt(staff.getHospital() != null ? staff.getHospital().getId() : null)) {
+            throw new ResourceNotFoundException(STAFF_NOT_FOUND_KEY, id);
+        }
+        return deactivationEffects.preview(staff);
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public List<com.example.hms.payload.dto.staff.StaffEligibleUserDTO> staffEligibleUsers(UUID hospitalId, Locale locale) {
+        // Only one of the caller's own hospitals: any other is refused like every staff read out of scope.
+        requireHospitalScope(hospitalId, locale);
+        // And one the caller administers: an admin elsewhere who is only a clinician here gets no account list
+        // of this hospital (review of #1732).
+        if (!administersStaffAt(hospitalId)) {
+            throw accessDenied(locale);
+        }
+        return assignmentRepository.findStaffEligibleUsers(hospitalId).stream()
+            .map(user -> new com.example.hms.payload.dto.staff.StaffEligibleUserDTO(user.getId(),
+                pickerName(user), user.getUsername()))
+            .sorted(java.util.Comparator.comparing(com.example.hms.payload.dto.staff.StaffEligibleUserDTO::name,
+                java.text.Collator.getInstance(locale != null ? locale : Locale.FRENCH)))
+            .toList();
+    }
+
+    private static String pickerName(User user) {
+        String first = user.getFirstName() != null ? user.getFirstName().trim() : "";
+        String last = user.getLastName() != null ? user.getLastName().trim() : "";
+        String name = (first + " " + last).trim();
+        return name.isEmpty() ? user.getUsername() : name;
+    }
+
+    /** QA r111 P3-06: a staff member as the audit journal names them (their name, never a contact). */
+    private static String auditTarget(Staff staff) {
+        return com.example.hms.service.support.ActivePractitionerGuard.displayName(staff);
+    }
+
+    /** QA r111 P3-06: the staff fields an edit can change, as the audit row compares them. No contact field. */
+    private record StaffAuditSnapshot(Object jobTitle, Object employmentType, String specialization, String department,
+                                      String role, Boolean active, Object startDate, Object endDate) {
+        static StaffAuditSnapshot of(Staff staff) {
+            return new StaffAuditSnapshot(staff.getJobTitle(), staff.getEmploymentType(), staff.getSpecialization(),
+                staff.getDepartment() != null ? staff.getDepartment().getName() : null,
+                staff.getAssignment() != null && staff.getAssignment().getRole() != null
+                    ? staff.getAssignment().getRole().getCode() : null,
+                staff.isActive(), staff.getStartDate(), staff.getEndDate());
+        }
+
+        java.util.List<java.util.Map<String, String>> changesTo(StaffAuditSnapshot after) {
+            java.util.List<java.util.Map<String, String>> changes = com.example.hms.security.audit.AdminAuditDetail.changes();
+            com.example.hms.security.audit.AdminAuditDetail.change(changes, "jobTitle", jobTitle, after.jobTitle);
+            com.example.hms.security.audit.AdminAuditDetail.change(changes, "employmentType", employmentType, after.employmentType);
+            com.example.hms.security.audit.AdminAuditDetail.change(changes, "specialization", specialization, after.specialization);
+            com.example.hms.security.audit.AdminAuditDetail.change(changes, "department", department, after.department);
+            com.example.hms.security.audit.AdminAuditDetail.change(changes, "role", role, after.role);
+            com.example.hms.security.audit.AdminAuditDetail.change(changes, "active", active, after.active);
+            com.example.hms.security.audit.AdminAuditDetail.change(changes, "startDate", startDate, after.startDate);
+            com.example.hms.security.audit.AdminAuditDetail.change(changes, "endDate", endDate, after.endDate);
+            return changes;
+        }
+    }
+
+    private void applyDeactivationEffects(Staff staff) {
+        if (deactivationEffects != null) {
+            deactivationEffects.apply(staff);
+        }
     }
 
     /**
@@ -536,6 +670,20 @@ public class StaffServiceImpl implements StaffService {
 
     private void requireHospitalScope(UUID hospitalId) {
         requireHospitalScope(hospitalId, LocaleContextHolder.getLocale());
+    }
+
+    /**
+     * Does the caller administer staff at this hospital? A verified super-admin, or an ACTIVE hospital-admin
+     * (or organisation-admin) assignment covering it: the same scope that lets them change its assignments.
+     * Being a member of the hospital in any other role is not enough.
+     */
+    private boolean administersStaffAt(UUID hospitalId) {
+        if (hospitalId == null || accountAccess == null) {
+            return false;
+        }
+        com.example.hms.service.support.UserAccountAccess.AssignmentScope scope = accountAccess.assignmentScope();
+        return scope.everywhere() || scope.hospitalIds().contains(hospitalId)
+            || scope.staffOnlyHospitalIds().contains(hospitalId);
     }
 
     private boolean isStaffVisible(Staff staff) {

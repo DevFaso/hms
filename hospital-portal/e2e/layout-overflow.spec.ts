@@ -8,6 +8,7 @@ import { routedPages } from './helpers/routed-page-inventory';
 import { installLocalIconFonts } from './helpers/local-icon-fonts';
 import { signInAs, TEST_ID } from './helpers/role-session';
 import { registerStaffStateLayoutChecks } from './helpers/staff-state-layout';
+import { registerAdminScheduleLayoutChecks } from './helpers/admin-schedule-layout';
 import {
   auditAtWidths,
   auditLayout,
@@ -38,6 +39,7 @@ import {
  */
 
 registerStaffStateLayoutChecks();
+registerAdminScheduleLayoutChecks();
 
 const PUBLIC = new Set([
   '/login',

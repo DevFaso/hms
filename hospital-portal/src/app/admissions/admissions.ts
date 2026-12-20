@@ -388,7 +388,7 @@ export class AdmissionsComponent implements OnInit {
    * discharge form offers the caller alone. It listed every physician and a
    * pick other than oneself was refused with a 403.
    */
-  readonly dischargeProviders = computed<Pick<StaffResponse, 'id' | 'name' | 'email'>[]>(() => {
+  readonly dischargeProviders = computed<Pick<StaffResponse, 'id' | 'name' | 'username'>[]>(() => {
     if (this.isSuperAdmin() && this.globalView()) {
       return this.staffMembers();
     }
@@ -402,7 +402,8 @@ export class AdmissionsComponent implements OnInit {
       return [mine];
     }
     const name = `${profile?.firstName ?? ''} ${profile?.lastName ?? ''}`.trim();
-    return [{ id: myStaffId, name, email: profile?.email ?? '' }];
+    // QA r111 P3-05: a picker names people, never by their e-mail address.
+    return [{ id: myStaffId, name, username: profile?.username ?? '' }];
   });
   private allStaff: StaffResponse[] = [];
   /**

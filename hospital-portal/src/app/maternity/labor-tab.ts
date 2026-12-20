@@ -69,6 +69,7 @@ import { DateTimeFieldComponent } from '../shared/forms/date-time-field.componen
 import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
 import { alertChips, alertSeverityClass, alertsToRead } from './alert-display';
 import { injectUnreadableNumberCheck } from '../shared/forms/number-entry';
+import { NumberEntryDirective } from '../shared/forms/number-entry.directive';
 /**
  * QA D808: the bounds PartographEntryRequestDTO puts on each number. The
  * server refused a dilation of 15 with a bare "≤ 10"; the form now refuses it
@@ -214,6 +215,7 @@ const DELIVERY_IDS = [
   selector: 'app-labor-tab',
   standalone: true,
   imports: [
+    NumberEntryDirective,
     DateTimeFieldComponent,
     RuleStatusComponent,
     DateTimePipe,

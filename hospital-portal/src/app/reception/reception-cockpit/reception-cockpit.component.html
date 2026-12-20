@@ -166,6 +166,15 @@
       >
         {{ 'RECEPTION.RECALLS' | translate }}
       </button>
+      <!-- QA r111 P3-01: visits whose practitioner was deactivated. -->
+      <button
+        [class.active]="activeTab() === 'reassign'"
+        [attr.aria-pressed]="activeTab() === 'reassign'"
+        data-testid="tab-reassign"
+        (click)="activeTab.set('reassign')"
+      >
+        {{ 'RECEPTION.REASSIGN.TAB' | translate }}
+      </button>
       <button
         [class.active]="activeTab() === 'newborns'"
         [attr.aria-pressed]="activeTab() === 'newborns'"
@@ -446,6 +455,13 @@
     @if (activeTab() === 'waitlist') {
       <div class="tab-content">
         <app-waitlist-panel (patientClicked)="openSnapshot($event)" />
+      </div>
+    }
+
+    <!-- Tab: to reassign (QA r111 P3-01) -->
+    @if (activeTab() === 'reassign') {
+      <div class="tab-content">
+        <app-reassign-panel />
       </div>
     }
 

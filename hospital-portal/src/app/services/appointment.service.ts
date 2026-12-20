@@ -1,6 +1,7 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
+import { PageSlice } from '../shared/all-pages';
 
 /**
  * Mirrors the backend {@code AppointmentStatus} enum. Every value the API can
@@ -47,6 +48,9 @@ export interface AppointmentResponse {
   statusReason?: string | null;
   /** QA D1429: why this visit was booked outside any published free slot. */
   overbookReason?: string | null;
+  /** QA r111 P3-01: the practitioner was deactivated; reception reassigns or cancels. */
+  needsReassignment?: boolean;
+  reassignmentFlaggedAt?: string | null;
   appointmentDate: string;
   startTime: string;
   endTime: string;
@@ -110,6 +114,13 @@ export class AppointmentService {
           { params },
         )
       : this.http.get<AppointmentResponse[]>(this.baseUrl, { params });
+  }
+
+  /** QA r111 P3-01: the acting hospital's visits whose practitioner was deactivated. */
+  toReassign(page = 0, size = 50): Observable<PageSlice<AppointmentResponse>> {
+    return this.http.get<PageSlice<AppointmentResponse>>(`${this.baseUrl}/to-reassign`, {
+      params: new HttpParams().set('page', page).set('size', size),
+    });
   }
 
   getById(id: string): Observable<AppointmentResponse> {
