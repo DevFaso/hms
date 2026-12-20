@@ -192,4 +192,27 @@ class SmsProviderSelectionGuardTest {
                     .hasMessage(SmsRecipientAllowlist.KEY_NOT_ALLOWLISTED);
             });
     }
+
+    @Test
+    @DisplayName("SMS_SIMULATED_FAILURE_RECIPIENTS: the application refuses to start with an empty allowlist or a "
+        + "prod profile, and starts on dev with an allowlist")
+    void simulatedFailuresAreRefusedOutsideRestrictedNonProduction() {
+        String simulated = "app.sms.simulated-failure-recipients=+22600000001";
+        runner.withPropertyValues(simulated)
+            .run(context -> assertThat(context).hasFailed().getFailure()
+                .rootCause().hasMessageContaining("SMS_RECIPIENT_ALLOWLIST"));
+        runner.withPropertyValues(simulated, "app.sms.recipient-allowlist=+22600000001", "spring.profiles.active=prod")
+            .run(context -> assertThat(context).hasFailed().getFailure()
+                .rootCause().hasMessageContaining("production profile"));
+        runner.withPropertyValues(simulated, "app.sms.recipient-allowlist=+22600000001",
+                "spring.profiles.active=dev", "app.orange-sms.client-id=id", "app.orange-sms.client-secret=secret")
+            .run(context -> {
+                assertThat(context).hasNotFailed();
+                IkoddiGateway gateway = context.getBean(IkoddiGateway.class);
+                assertThat(gateway).isInstanceOf(OrangeSmsGatewayImpl.class);
+                Object wired = org.springframework.test.util.ReflectionTestUtils.getField(gateway, "simulatedFailures");
+                assertThat(wired).isInstanceOfSatisfying(com.example.hms.service.integration.SmsSimulatedFailures.class,
+                    failures -> assertThat(failures.simulates("+22600000001")).isTrue());
+            });
+    }
 }

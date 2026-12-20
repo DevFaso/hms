@@ -127,6 +127,8 @@ public class OrangeSmsGatewayImpl implements IkoddiGateway {
     private final Sleeper sleeper;
     /** Non-production safety net: when set, only these numbers are texted (see {@link SmsRecipientAllowlist}). */
     private final SmsRecipientAllowlist allowlist;
+    /** Dev-only QA switch, parsed and validated by the IKODDI gateway (see {@link SmsSimulatedFailures}). */
+    private final SmsSimulatedFailures simulatedFailures;
 
     private final Object tokenLock = new Object();
     private String accessToken;
@@ -154,7 +156,7 @@ public class OrangeSmsGatewayImpl implements IkoddiGateway {
     ) {
         this(legacy, buildClient(restClientBuilder, connectTimeoutMs, readTimeoutMs), baseUrl, clientId, clientSecret,
             new Sender(senderAddress, senderName, onNet), countryNumberCode,
-            SmsRecipientAllowlist.parse(recipientAllowlist, "Orange"),
+            SmsRecipientAllowlist.parse(recipientAllowlist, "Orange"), legacy.simulatedFailures(),
             Clock.systemUTC(), System::nanoTime, TimeUnit.NANOSECONDS::sleep);
         String selected = provider == null ? "" : provider.trim().toLowerCase(Locale.ROOT);
         if (!selected.isEmpty() && !"orange".equals(selected)) {
@@ -167,8 +169,19 @@ public class OrangeSmsGatewayImpl implements IkoddiGateway {
     OrangeSmsGatewayImpl(IkoddiGatewayImpl legacy, RestClient restClient, String baseUrl,
                          String clientId, String clientSecret, Sender sender, String countryNumberCode,
                          SmsRecipientAllowlist allowlist, Clock clock, LongSupplier nanoTime, Sleeper sleeper) {
+        this(legacy, restClient, baseUrl, clientId, clientSecret, sender, countryNumberCode, allowlist,
+            SmsSimulatedFailures.none(), clock, nanoTime, sleeper);
+    }
+
+    /** Package-private: as above, with simulated provider failures (dev QA). */
+    @SuppressWarnings("java:S107")
+    OrangeSmsGatewayImpl(IkoddiGatewayImpl legacy, RestClient restClient, String baseUrl,
+                         String clientId, String clientSecret, Sender sender, String countryNumberCode,
+                         SmsRecipientAllowlist allowlist, SmsSimulatedFailures simulatedFailures,
+                         Clock clock, LongSupplier nanoTime, Sleeper sleeper) {
         this.legacy = legacy;
         this.allowlist = allowlist == null ? SmsRecipientAllowlist.unrestricted() : allowlist;
+        this.simulatedFailures = simulatedFailures == null ? SmsSimulatedFailures.none() : simulatedFailures;
         this.restClient = restClient;
         this.clientId = clientId;
         this.clientSecret = clientSecret;
@@ -280,6 +293,11 @@ public class OrangeSmsGatewayImpl implements IkoddiGateway {
         }
         if (allowed.isEmpty()) {
             throw new SmsRecipientNotAllowedException();
+        }
+        // Dev QA only, after the allowlist: a simulated number fails the send as unreachable before
+        // any token or send request.
+        if (allowed.stream().anyMatch(simulatedFailures::simulates)) {
+            throw simulatedFailures.failure("Orange");
         }
         ArrayNode accepted = JsonNodeFactory.instance.arrayNode();
         for (int i = 0; i < allowed.size(); i++) {

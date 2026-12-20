@@ -549,6 +549,45 @@ class OrangeSmsGatewayImplTest {
     }
 
     @Test
+    @DisplayName("simulated failure (dev QA): no token and no send request, the send fails as provider-unreachable")
+    void simulatedFailureSendsNothing() {
+        allowlist = SmsRecipientAllowlist.parse("+22600000001,+22600000002", "Orange");
+        tokenAnswers.add(Answer.of(200, token(TOKEN_1, "3600")));
+        sendAnswers.add(accepted("never"));
+
+        assertThatThrownBy(() -> simulatingGateway("+22600000001").sendSms(List.of("+226 00 00 00 01"), "a", null))
+            .isExactlyInstanceOf(IllegalStateException.class)
+            .hasMessage(SmsFailureKeys.UNREACHABLE);
+        assertThat(tokenRequests).isEmpty();
+        assertThat(sendRequests).isEmpty();
+    }
+
+    @Test
+    @DisplayName("simulated failure (dev QA): an allowlisted, non-simulated number is sent as usual")
+    void simulatedFailureLeavesOtherNumbersAlone() {
+        allowlist = SmsRecipientAllowlist.parse("+22600000001,+22670707070", "Orange");
+        tokenAnswers.add(Answer.of(200, token(TOKEN_1, "3600")));
+        sendAnswers.add(accepted("r1"));
+
+        IkoddiGateway.SmsDispatch dispatch = simulatingGateway("+22600000001")
+            .sendSms(List.of("+22670707070"), "a", null);
+
+        assertThat(dispatch.delivered()).isTrue();
+        assertThat(sendRequests).hasSize(1);
+        assertThat(sendRequests.get(0).body()).contains("tel:+22670707070");
+    }
+
+    private OrangeSmsGatewayImpl simulatingGateway(String simulated) {
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(Duration.ofSeconds(2));
+        factory.setReadTimeout(Duration.ofMillis(400));
+        return new OrangeSmsGatewayImpl(legacy, RestClient.builder().requestFactory(factory).build(), baseUrl,
+            CLIENT_ID, CLIENT_SECRET, new OrangeSmsGatewayImpl.Sender("tel:+2260000", "", false), "226", allowlist,
+            SmsSimulatedFailures.parse(simulated, allowlist, new String[] {"dev"}, "Orange"), clock, fakeNanos::get,
+            fakeNanos::addAndGet);
+    }
+
+    @Test
     @DisplayName("allowlist set: in a mixed batch only listed numbers are sent and the dispatch reports the rest")
     void allowlistMixedBatch() {
         allowlist = SmsRecipientAllowlist.parse("+22670707072", "Orange");
