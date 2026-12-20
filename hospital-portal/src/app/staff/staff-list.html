@@ -464,7 +464,7 @@
                     [(ngModel)]="form.hospitalName"
                     name="hospitalName"
                     required
-                    (ngModelChange)="loadDepartmentsFor($event)"
+                    (ngModelChange)="onHospitalChange($event)"
                   >
                     <option value="">{{ 'STAFF.SELECT_HOSPITAL' | translate }}</option>
                     @for (h of hospitalOptions(); track h.id) {

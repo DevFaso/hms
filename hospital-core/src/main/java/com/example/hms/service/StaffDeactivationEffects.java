@@ -15,7 +15,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -51,7 +50,8 @@ public class StaffDeactivationEffects {
 
     @Transactional(readOnly = true)
     public StaffDeactivationImpactDTO preview(Staff staff) {
-        return describe(staff, futureAppointments(staff), templateRepository.findByStaff_IdAndActiveTrue(staff.getId()),
+        LocalDateTime now = HospitalCalendar.now(staff.getHospital());
+        return describe(staff, futureAppointments(staff, now), templateRepository.findByStaff_IdAndActiveTrue(staff.getId()),
             freeSlots(staff), null);
     }
 
@@ -81,23 +81,22 @@ public class StaffDeactivationEffects {
     @Transactional
     public StaffDeactivationImpactDTO apply(Staff staff) {
         staffRepository.findLockedById(staff.getId());
-        List<Appointment> appointments = futureAppointments(staff);
+        LocalDateTime now = HospitalCalendar.now(staff.getHospital());
+        List<Appointment> appointments = futureAppointments(staff, now);
         List<SessionTemplate> templates = templateRepository.findByStaff_IdAndActiveTrue(staff.getId());
         List<AppointmentSlot> slots = freeSlots(staff);
-        LocalDateTime now = HospitalCalendar.now(staff.getHospital());
 
         slotRepository.blockFreeSlots(staff.getId(), now, FREE, SlotStatus.BLOCKED, BLOCKED_REASON);
         templateRepository.stopActiveTemplates(staff.getId());
-        appointmentRepository.flagForReassignment(staff.getId(), HospitalCalendar.today(staff.getHospital()),
+        appointmentRepository.flagForReassignment(staff.getId(), now.toLocalDate(), now.toLocalTime(),
             HANDED_OVER, now);
         return describe(staff, appointments, templates, slots, now);
     }
 
-    private List<Appointment> futureAppointments(Staff staff) {
-        LocalDate today = HospitalCalendar.today(staff.getHospital());
-        return appointmentRepository
-            .findByStaff_IdAndAppointmentDateGreaterThanEqualAndStatusInOrderByAppointmentDateAscStartTimeAsc(
-                staff.getId(), today, HANDED_OVER);
+    /** Review of #1732, round 13: visits still to come at the hospital's clock, the rule the flagging uses. */
+    private List<Appointment> futureAppointments(Staff staff, LocalDateTime now) {
+        return appointmentRepository.findUpcomingForStaff(staff.getId(), now.toLocalDate(), now.toLocalTime(),
+            HANDED_OVER);
     }
 
     private List<AppointmentSlot> freeSlots(Staff staff) {

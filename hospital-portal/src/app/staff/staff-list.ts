@@ -470,13 +470,30 @@ export class StaffListComponent implements OnInit {
     return current && !names.includes(current) ? [current, ...names] : names;
   });
 
+  /**
+   * Review of #1732, round 13: the admin picked another hospital. The account and department chosen
+   * for the previous one no longer apply: the account goes back to the record's own (or none) and the
+   * department is cleared, then both lists load for the new hospital.
+   */
+  onHospitalChange(hospitalName: string | null | undefined): void {
+    this.form.userEmail = this.currentUserOption()[0]?.username ?? '';
+    this.form.departmentName = '';
+    this.loadDepartmentsFor(hospitalName);
+  }
+
+  /** In-flight list requests: a new hospital cancels the previous one's, so its answer never lands late. */
+  private departmentsRequest: { unsubscribe(): void } | null = null;
+  private eligibleUsersRequest: { unsubscribe(): void } | null = null;
+
   loadDepartmentsFor(hospitalName: string | null | undefined): void {
+    this.departmentsRequest?.unsubscribe();
+    this.departmentsRequest = null;
     this.departmentNames.set([]);
     this.departmentsFailed.set(false);
     const hospital = this.hospitals().find((h) => h.name === hospitalName);
     this.loadEligibleUsers(hospital?.id);
     if (!hospital) return;
-    this.departmentLookup.getActiveDepartments(hospital.id).subscribe({
+    this.departmentsRequest = this.departmentLookup.getActiveDepartments(hospital.id).subscribe({
       next: (list) =>
         this.departmentNames.set(
           list
@@ -493,9 +510,11 @@ export class StaffListComponent implements OnInit {
    * record being edited stays listed even when it no longer qualifies (it is the current value).
    */
   private loadEligibleUsers(hospitalId: string | undefined): void {
+    this.eligibleUsersRequest?.unsubscribe();
+    this.eligibleUsersRequest = null;
     this.users.set(this.currentUserOption());
     if (!hospitalId || !this.canManageStaff) return;
-    this.staffService.eligibleUsers(hospitalId).subscribe({
+    this.eligibleUsersRequest = this.staffService.eligibleUsers(hospitalId).subscribe({
       next: (list) => {
         const current = this.currentUserOption();
         const merged = [

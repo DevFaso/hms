@@ -1578,9 +1578,13 @@ public class AppointmentServiceImpl implements AppointmentService {
         if (!(scope instanceof ActingScope.Pinned pinned)) {
             return org.springframework.data.domain.Page.empty(pageable);
         }
+        // Review of #1732, round 13: only visits still to come at the hospital's clock; one whose time has passed
+        // leaves the list (the rule the deactivation used to flag it).
+        java.time.LocalDateTime now = com.example.hms.utility.HospitalCalendar.now(
+            hospitalRepository.findById(pinned.hospitalId()).orElse(null));
         return appointmentRepository
-            .findByHospital_IdAndNeedsReassignmentTrueAndStatusInOrderByAppointmentDateAscStartTimeAscIdAsc(
-                pinned.hospitalId(), Appointment.REASSIGNABLE, pageable)
+            .findToReassign(pinned.hospitalId(), Appointment.REASSIGNABLE, now.toLocalDate(), now.toLocalTime(),
+                pageable)
             .map(appointmentMapper::toAppointmentResponseDTO);
     }
 

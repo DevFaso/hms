@@ -1,7 +1,7 @@
 import { provideRouter } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 
 import { StaffListComponent } from './staff-list';
 import {
@@ -232,5 +232,54 @@ describe('QA r111 P3-05 (privacy): the staff form lists eligible accounts by nam
     expect(options.some((t) => t.includes('Awa FICTIF (awa.fictif)'))).toBeTrue();
     expect(options.join(' ')).not.toContain('@');
     expect(component.users().every((u) => !('email' in u))).toBeTrue();
+  });
+});
+
+describe('review of #1732 (round 13): switching hospital never shows the previous hospital’s accounts', () => {
+  it('cancels the earlier request and clears the account chosen for the previous hospital', () => {
+    const answers: Record<string, Subject<StaffEligibleUser[]>> = {
+      'h-1': new Subject<StaffEligibleUser[]>(),
+      'h-2': new Subject<StaffEligibleUser[]>(),
+    };
+    const { fixture, staff } = setUp([]);
+    staff.eligibleUsers.and.callFake((id: string) => answers[id].asObservable());
+    const component = fixture.componentInstance;
+    component.hospitals.set([
+      { id: 'h-1', name: 'Clinique A FICTIF' } as never,
+      { id: 'h-2', name: 'Clinique B FICTIF' } as never,
+    ]);
+    component.openCreate();
+    component.form.hospitalName = 'Clinique A FICTIF';
+    component.onHospitalChange('Clinique A FICTIF');
+    component.form.userEmail = 'awa.fictif';
+    component.form.departmentName = 'Consultation FICTIF';
+
+    component.form.hospitalName = 'Clinique B FICTIF';
+    component.onHospitalChange('Clinique B FICTIF');
+    expect(component.form.userEmail).toBe('');
+    expect(component.form.departmentName).toBe('');
+    expect(answers['h-1'].observed).toBeFalse();
+
+    // The first hospital's answer, had it still arrived, is not listened to; the second one is shown.
+    answers['h-1'].next([{ id: 'u-1', name: 'Awa FICTIF', username: 'awa.fictif' }]);
+    expect(component.users()).toEqual([]);
+    answers['h-2'].next([{ id: 'u-2', name: 'Binta FICTIF', username: 'binta.fictif' }]);
+    expect(component.users().map((u) => u.username)).toEqual(['binta.fictif']);
+  });
+
+  it('keeps the record’s own account when an edit moves to another hospital', () => {
+    const { fixture } = setUp([]);
+    const component = fixture.componentInstance;
+    component.hospitals.set([{ id: 'h-2', name: 'Clinique B FICTIF' } as never]);
+    component.editing.set({
+      id: 's-1',
+      username: 'essai.fictif',
+      name: 'Essai FICTIF',
+    } as StaffResponse);
+    component.form.userEmail = 'essai.fictif';
+
+    component.onHospitalChange('Clinique B FICTIF');
+
+    expect(component.form.userEmail).toBe('essai.fictif');
   });
 });

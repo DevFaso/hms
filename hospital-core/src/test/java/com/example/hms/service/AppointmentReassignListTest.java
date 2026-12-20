@@ -34,6 +34,8 @@ class AppointmentReassignListTest {
 
     @Mock private AppointmentRepository appointmentRepository;
     @Mock private AppointmentMapper appointmentMapper;
+    /** Review of #1732, round 13: the hospital's clock decides which visits are still to come. */
+    @Mock private com.example.hms.repository.HospitalRepository hospitalRepository;
 
     @InjectMocks
     private AppointmentServiceImpl appointmentService;
@@ -50,8 +52,8 @@ class AppointmentReassignListTest {
         Appointment appointment = new Appointment();
         appointment.setId(appointmentId);
         appointment.setNeedsReassignment(true);
-        when(appointmentRepository.findByHospital_IdAndNeedsReassignmentTrueAndStatusInOrderByAppointmentDateAscStartTimeAscIdAsc(
-            eq(pinnedHospital), eq(Appointment.REASSIGNABLE), any()))
+        when(appointmentRepository.findToReassign(
+            eq(pinnedHospital), eq(Appointment.REASSIGNABLE), any(), any(), any()))
             .thenReturn(new PageImpl<>(List.of(appointment)));
         when(appointmentMapper.toAppointmentResponseDTO(appointment))
             .thenReturn(AppointmentResponseDTO.builder().id(appointmentId).build());
@@ -61,8 +63,10 @@ class AppointmentReassignListTest {
 
         assertThat(appointmentService.appointmentsToReassign(0, 500).getContent())
             .extracting(AppointmentResponseDTO::getId).containsExactly(appointmentId);
-        verify(appointmentRepository).findByHospital_IdAndNeedsReassignmentTrueAndStatusInOrderByAppointmentDateAscStartTimeAscIdAsc(
-            eq(pinnedHospital), eq(Appointment.REASSIGNABLE), argThat(p -> p.getPageSize() == 100));
+        // Review of #1732, round 13: only visits still to come at the hospital's clock.
+        verify(appointmentRepository).findToReassign(
+            eq(pinnedHospital), eq(Appointment.REASSIGNABLE), org.mockito.ArgumentMatchers.notNull(),
+            org.mockito.ArgumentMatchers.notNull(), argThat(p -> p.getPageSize() == 100));
     }
 
     @Test
@@ -92,6 +96,6 @@ class AppointmentReassignListTest {
 
         assertThat(appointmentService.appointmentsToReassign(0, 20)).isEmpty();
         verify(appointmentRepository, never())
-            .findByHospital_IdAndNeedsReassignmentTrueAndStatusInOrderByAppointmentDateAscStartTimeAscIdAsc(any(), any(), any());
+            .findToReassign(any(), any(), any(), any(), any());
     }
 }

@@ -77,8 +77,7 @@ class StaffDeactivationEffectsTest {
         held.setHeldByUserId(UUID.randomUUID());
 
         when(appointmentRepository
-            .findByStaff_IdAndAppointmentDateGreaterThanEqualAndStatusInOrderByAppointmentDateAscStartTimeAsc(
-                eq(staff.getId()), any(LocalDate.class), anyCollection()))
+            .findUpcomingForStaff(eq(staff.getId()), any(LocalDate.class), any(LocalTime.class), anyCollection()))
             .thenReturn(List.of(visit));
         when(templateRepository.findByStaff_IdAndActiveTrue(staff.getId())).thenReturn(List.of(template));
         when(slotRepository.findByStaff_IdAndStartAtAfterAndStatusInOrderByStartAtAsc(
@@ -100,7 +99,7 @@ class StaffDeactivationEffectsTest {
         verify(slotRepository).blockFreeSlots(eq(staff.getId()), any(LocalDateTime.class),
             eq(StaffDeactivationEffects.FREE), eq(SlotStatus.BLOCKED), eq(StaffDeactivationEffects.BLOCKED_REASON));
         verify(templateRepository).stopActiveTemplates(staff.getId());
-        verify(appointmentRepository).flagForReassignment(eq(staff.getId()), any(LocalDate.class),
+        verify(appointmentRepository).flagForReassignment(eq(staff.getId()), any(LocalDate.class), any(LocalTime.class),
             eq(StaffDeactivationEffects.HANDED_OVER), any(LocalDateTime.class));
         // Review of #1732: nothing is saved back whole from the copies read for the summary.
         verify(slotRepository, never()).saveAll(any());
@@ -121,8 +120,7 @@ class StaffDeactivationEffectsTest {
         org.mockito.InOrder order = org.mockito.Mockito.inOrder(staffRepository, appointmentRepository, slotRepository);
         order.verify(staffRepository).findLockedById(staff.getId());
         order.verify(appointmentRepository)
-            .findByStaff_IdAndAppointmentDateGreaterThanEqualAndStatusInOrderByAppointmentDateAscStartTimeAsc(
-                eq(staff.getId()), any(LocalDate.class), anyCollection());
+            .findUpcomingForStaff(eq(staff.getId()), any(LocalDate.class), any(LocalTime.class), anyCollection());
         order.verify(slotRepository).blockFreeSlots(any(), any(), any(), any(), any());
     }
 
@@ -131,8 +129,8 @@ class StaffDeactivationEffectsTest {
         effects.apply(staff);
 
         verify(appointmentRepository)
-            .findByStaff_IdAndAppointmentDateGreaterThanEqualAndStatusInOrderByAppointmentDateAscStartTimeAsc(
-                eq(staff.getId()), any(LocalDate.class), eq(StaffDeactivationEffects.HANDED_OVER));
+            .findUpcomingForStaff(eq(staff.getId()), any(LocalDate.class), any(LocalTime.class),
+                eq(StaffDeactivationEffects.HANDED_OVER));
         verify(slotRepository).findByStaff_IdAndStartAtAfterAndStatusInOrderByStartAtAsc(
             eq(staff.getId()), any(LocalDateTime.class), eq(StaffDeactivationEffects.FREE));
         assertThat(StaffDeactivationEffects.HANDED_OVER)
@@ -151,6 +149,13 @@ class StaffDeactivationEffectsTest {
         String flag = queryOf(AppointmentRepository.class, "flagForReassignment");
         assertThat(flag).contains("a.status IN :statuses").contains("a.needsReassignment = false")
             .doesNotContain("a.status =").doesNotContain("a.status=");
+        // Review of #1732, round 13: a visit whose time has already passed today is not handed over.
+        assertThat(flag).contains(AppointmentRepository.UPCOMING);
+        assertThat(AppointmentRepository.UPCOMING).contains("a.appointmentDate > :today")
+            .contains("a.appointmentDate = :today").contains("a.startTime >= :nowTime");
+        assertThat(queryOf(AppointmentRepository.class, "findUpcomingForStaff")).contains(AppointmentRepository.UPCOMING);
+        assertThat(queryOf(AppointmentRepository.class, "findToReassign")).contains(AppointmentRepository.UPCOMING)
+            .contains("a.id ASC");
         String block = queryOf(AppointmentSlotRepository.class, "blockFreeSlots");
         assertThat(block).contains("s.status IN :free").contains("s.version = s.version + 1");
         assertThat(queryOf(SessionTemplateRepository.class, "stopActiveTemplates"))
@@ -195,12 +200,12 @@ class StaffDeactivationEffectsTest {
         staff.setAssignment(assignment);
 
         effects.applyToNoLongerActive(List.of(staff));
-        verify(appointmentRepository, never()).flagForReassignment(any(), any(), any(), any());
+        verify(appointmentRepository, never()).flagForReassignment(any(), any(), any(), any(), any());
         verify(staffRepository, never()).findLockedById(any());
 
         user.setActive(false);
         effects.applyToNoLongerActive(List.of(staff));
-        verify(appointmentRepository).flagForReassignment(eq(staff.getId()), any(LocalDate.class),
+        verify(appointmentRepository).flagForReassignment(eq(staff.getId()), any(LocalDate.class), any(LocalTime.class),
             eq(StaffDeactivationEffects.HANDED_OVER), any(LocalDateTime.class));
         verify(slotRepository).blockFreeSlots(eq(staff.getId()), any(), any(), any(), any());
         verify(templateRepository).stopActiveTemplates(staff.getId());
