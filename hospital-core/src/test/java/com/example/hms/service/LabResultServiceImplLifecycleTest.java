@@ -208,6 +208,10 @@ class LabResultServiceImplLifecycleTest {
         }
         service.returnForCorrection(result.getId(), "  Verify units  ");
         assertThat(result.getReturnReason()).isEqualTo("Verify units");
+        assertThatThrownBy(() -> service.deleteLabResult(result.getId(), Locale.ENGLISH))
+            .isInstanceOf(com.example.hms.exception.BusinessException.class)
+            .hasMessageContaining("lab.result.correctionPending");
+        verify(labResultRepository, never()).deleteById(any());
         assertThatThrownBy(() -> service.releaseLabResult(result.getId(), Locale.ENGLISH))
             .isInstanceOf(com.example.hms.exception.BusinessException.class);
         assertThatThrownBy(() -> service.updateLabResult(result.getId(), request, Locale.ENGLISH))
@@ -2236,7 +2240,6 @@ class LabResultServiceImplLifecycleTest {
         when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
         LabResult existing = resultOn(order, false);
         existing.setAssignment(assignment);
-        existing.setReturnReason("Check the value");
         existing.setSignedAt(java.time.LocalDateTime.now());
         when(labResultRepository.findById(existing.getId())).thenReturn(Optional.of(existing));
 
@@ -2280,7 +2283,6 @@ class LabResultServiceImplLifecycleTest {
         order.setStatus(LabOrderStatus.RESULTED);
         LabResult existing = resultOn(order, false);
         existing.setAssignment(assignment);
-        existing.setReturnReason("Check the value");
         when(labResultRepository.findById(existing.getId())).thenReturn(Optional.of(existing));
         when(labResultRepository.findByLabOrder_Id(order.getId())).thenReturn(java.util.List.of());
         when(labOrderRepository.findStatusById(order.getId())).thenReturn(LabOrderStatus.RESULTED);

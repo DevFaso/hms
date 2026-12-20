@@ -1172,6 +1172,7 @@ public class LabResultServiceImpl implements LabResultService {
         if (labResult.getSignedAt() != null) {
             throw new BusinessException("labresult.signed.noDelete");
         }
+        requireWaiting(labResult);
         clearSupersededBackLink(labResult);
         LabOrder labOrder = labResult.getLabOrder();
         // QA D6504 (r94): the order's row is locked before the result goes, so a concurrent entry or release
@@ -2007,12 +2008,13 @@ public class LabResultServiceImpl implements LabResultService {
     /** The in-basket priority of a released result for its ordering clinician. */
     private com.example.hms.enums.InBasketPriority inBasketPriorityOf(LabResult labResult, LabResult superseded,
                                                                      boolean ungraded) {
+        AbnormalFlag recorded = java.util.Objects.requireNonNull(labResult, "labResult").getAbnormalFlag();
         String severity = labResultMapper.severityFlagOf(labResult);
         com.example.hms.enums.InBasketPriority priority = switch (severity) {
             case LabResultMapper.FLAG_CRITICAL -> com.example.hms.enums.InBasketPriority.CRITICAL;
             case "LOW", "HIGH", LabResultMapper.FLAG_ABNORMAL -> com.example.hms.enums.InBasketPriority.URGENT;
             // QA D286: no range grades a qualitative answer; its recorded flag does.
-            default -> labResult.getAbnormalFlag() != null && labResult.getAbnormalFlag() != AbnormalFlag.NORMAL
+            default -> recorded != null && recorded != AbnormalFlag.NORMAL
                 ? com.example.hms.enums.InBasketPriority.URGENT
                 : com.example.hms.enums.InBasketPriority.NORMAL;
         };

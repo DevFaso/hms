@@ -41,6 +41,8 @@ const LAB_FREE_TEXT = {
     'an HL7 table-0085 code the screen does not name, shown as sent',
   'src/app/lab/lab-results/lab-results.html::r.qcOverrideReason':
     'r63 D2304: the reason the releaser typed to release despite a rejected QC run',
+  'src/app/lab/lab-results/lab-results.html::r.returnReason':
+    'R111-P2-03: the reviewer typed the reason for returning this result to its author',
   'src/app/lab/lab-results/lab-results.html::r.correctionReason':
     'QA D4143: the reason the scientist typed when correcting a released result',
   'src/app/lab/lab-results/lab-results.html::<option>choice':
