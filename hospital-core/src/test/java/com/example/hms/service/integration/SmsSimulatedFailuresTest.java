@@ -49,11 +49,13 @@ class SmsSimulatedFailuresTest {
     @Test
     @DisplayName("set with an empty (unrestricted) allowlist: startup is refused")
     void refusedWithoutAllowlist() {
-        assertThatThrownBy(() -> SmsSimulatedFailures.parse(SIMULATED, SmsRecipientAllowlist.unrestricted(), DEV, "T"))
+        SmsRecipientAllowlist unrestricted = SmsRecipientAllowlist.unrestricted();
+        SmsRecipientAllowlist blank = SmsRecipientAllowlist.parse(" ", "T");
+        assertThatThrownBy(() -> SmsSimulatedFailures.parse(SIMULATED, unrestricted, DEV, "T"))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("SMS_RECIPIENT_ALLOWLIST")
             .hasMessageNotContaining(SIMULATED);
-        assertThatThrownBy(() -> SmsSimulatedFailures.parse(SIMULATED, SmsRecipientAllowlist.parse(" ", "T"), DEV, "T"))
+        assertThatThrownBy(() -> SmsSimulatedFailures.parse(SIMULATED, blank, DEV, "T"))
             .isInstanceOf(IllegalStateException.class);
     }
 

@@ -251,14 +251,13 @@ class IkoddiGatewayImplTest {
         RestClient.Builder builder = RestClient.builder().baseUrl("https://ikoddi.test/api/v1");
         MockRestServiceServer noCalls = MockRestServiceServer.bindTo(builder).build();
         SmsRecipientAllowlist allowlist = SmsRecipientAllowlist.parse("+22600000001,+22600000002", "IKODDI");
-        IkoddiGatewayImpl gateway = new IkoddiGatewayImpl(builder.build(), true, "key-123", "org-1", "otp-app-1",
-            "HMS", "BF", "226", allowlist,
-            SmsSimulatedFailures.parse("+22600000001", allowlist, new String[] {"dev"}, "IKODDI"));
+        IkoddiGatewayImpl simulating = simulatingGateway(builder, allowlist);
+        List<String> recipients = List.of("+226 00 00 00 01");
 
-        assertThatThrownBy(() -> gateway.sendSms(List.of("+226 00 00 00 01"), "Bonjour", null))
+        assertThatThrownBy(() -> simulating.sendSms(recipients, "Bonjour", null))
             .isExactlyInstanceOf(IllegalStateException.class)
             .hasMessage(SmsFailureKeys.UNREACHABLE);
-        assertThatThrownBy(() -> gateway.sendOtp("+22600000001", IkoddiGateway.OtpChannel.SMS))
+        assertThatThrownBy(() -> simulating.sendOtp("+22600000001", IkoddiGateway.OtpChannel.SMS))
             .isExactlyInstanceOf(IllegalStateException.class)
             .hasMessage(SmsFailureKeys.UNREACHABLE);
         noCalls.verify();
@@ -274,14 +273,19 @@ class IkoddiGatewayImplTest {
             .andRespond(withSuccess("{\"status\":0}", MediaType.APPLICATION_JSON));
         SmsRecipientAllowlist allowlist = SmsRecipientAllowlist.parse("+22600000002", "IKODDI");
         // +22600000001 is simulated but NOT allowlisted: the allowlist refuses it, nothing fails as unreachable.
-        IkoddiGatewayImpl gateway = new IkoddiGatewayImpl(builder.build(), true, "key-123", "org-1", "otp-app-1",
-            "HMS", "BF", "226", allowlist,
-            SmsSimulatedFailures.parse("+22600000001", allowlist, new String[] {"dev"}, "IKODDI"));
+        IkoddiGatewayImpl simulating = simulatingGateway(builder, allowlist);
+        List<String> refused = List.of("+22600000001");
 
-        assertThatThrownBy(() -> gateway.sendSms(List.of("+22600000001"), "a", null))
+        assertThatThrownBy(() -> simulating.sendSms(refused, "a", null))
             .isInstanceOf(SmsRecipientNotAllowedException.class);
-        assertThat(gateway.sendSms(List.of("+22600000002"), "a", null).delivered()).isTrue();
+        assertThat(simulating.sendSms(List.of("+22600000002"), "a", null).delivered()).isTrue();
         one.verify();
+    }
+
+    /** A gateway on {@code builder} where +22600000001 is simulated as failing. */
+    private static IkoddiGatewayImpl simulatingGateway(RestClient.Builder builder, SmsRecipientAllowlist allowlist) {
+        return new IkoddiGatewayImpl(builder.build(), true, "key-123", "org-1", "otp-app-1", "HMS", "BF", "226",
+            allowlist, SmsSimulatedFailures.parse("+22600000001", allowlist, new String[] {"dev"}, "IKODDI"));
     }
 
     @Test

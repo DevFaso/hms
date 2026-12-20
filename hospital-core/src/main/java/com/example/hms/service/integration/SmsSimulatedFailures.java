@@ -6,6 +6,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Set;
@@ -99,6 +100,16 @@ public final class SmsSimulatedFailures {
     /** Whether a send to {@code e164} ({@code +22600000001}) must fail without reaching the provider. */
     public boolean simulates(String e164) {
         return e164 != null && numbers.contains(e164);
+    }
+
+    /**
+     * Throws {@link #failure(String)} when any of {@code e164s} is simulated; otherwise does nothing.
+     * Called by the gateways after the allowlist, before any request to the provider.
+     */
+    void failIfAnySimulated(Collection<String> e164s, String provider) {
+        if (e164s.stream().anyMatch(this::simulates)) {
+            throw failure(provider);
+        }
     }
 
     /** Number of simulated recipients (0 when off). */

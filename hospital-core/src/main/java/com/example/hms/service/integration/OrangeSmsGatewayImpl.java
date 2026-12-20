@@ -86,6 +86,9 @@ public class OrangeSmsGatewayImpl implements IkoddiGateway {
 
     private static final Logger LOG = LoggerFactory.getLogger(OrangeSmsGatewayImpl.class);
 
+    /** Provider name in logs, the allowlist and simulated failures. */
+    private static final String PROVIDER_NAME = "Orange";
+
     /** Five sends per second: one admission every 200 ms. */
     static final long MIN_SEND_SPACING_NANOS = TimeUnit.MILLISECONDS.toNanos(200);
 
@@ -156,7 +159,7 @@ public class OrangeSmsGatewayImpl implements IkoddiGateway {
     ) {
         this(legacy, buildClient(restClientBuilder, connectTimeoutMs, readTimeoutMs), baseUrl, clientId, clientSecret,
             new Sender(senderAddress, senderName, onNet), countryNumberCode,
-            SmsRecipientAllowlist.parse(recipientAllowlist, "Orange"), legacy.simulatedFailures(),
+            SmsRecipientAllowlist.parse(recipientAllowlist, PROVIDER_NAME), legacy.simulatedFailures(),
             Clock.systemUTC(), System::nanoTime, TimeUnit.NANOSECONDS::sleep);
         String selected = provider == null ? "" : provider.trim().toLowerCase(Locale.ROOT);
         if (!selected.isEmpty() && !"orange".equals(selected)) {
@@ -287,7 +290,7 @@ public class OrangeSmsGatewayImpl implements IkoddiGateway {
             if (allowlist.permits(target)) {
                 allowed.add(target);
             } else {
-                allowlist.logRefused("Orange");
+                allowlist.logRefused(PROVIDER_NAME);
                 notAllowlisted.add(mask(target));
             }
         }
@@ -296,9 +299,7 @@ public class OrangeSmsGatewayImpl implements IkoddiGateway {
         }
         // Dev QA only, after the allowlist: a simulated number fails the send as unreachable before
         // any token or send request.
-        if (allowed.stream().anyMatch(simulatedFailures::simulates)) {
-            throw simulatedFailures.failure("Orange");
-        }
+        simulatedFailures.failIfAnySimulated(allowed, PROVIDER_NAME);
         ArrayNode accepted = JsonNodeFactory.instance.arrayNode();
         for (int i = 0; i < allowed.size(); i++) {
             String target = allowed.get(i);

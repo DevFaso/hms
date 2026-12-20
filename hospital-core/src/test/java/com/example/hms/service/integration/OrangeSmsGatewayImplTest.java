@@ -555,7 +555,10 @@ class OrangeSmsGatewayImplTest {
         tokenAnswers.add(Answer.of(200, token(TOKEN_1, "3600")));
         sendAnswers.add(accepted("never"));
 
-        assertThatThrownBy(() -> simulatingGateway("+22600000001").sendSms(List.of("+226 00 00 00 01"), "a", null))
+        OrangeSmsGatewayImpl simulating = simulatingGateway("+22600000001");
+        List<String> recipients = List.of("+226 00 00 00 01");
+
+        assertThatThrownBy(() -> simulating.sendSms(recipients, "a", null))
             .isExactlyInstanceOf(IllegalStateException.class)
             .hasMessage(SmsFailureKeys.UNREACHABLE);
         assertThat(tokenRequests).isEmpty();

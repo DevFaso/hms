@@ -148,9 +148,7 @@ public class IkoddiGatewayImpl implements IkoddiGateway {
             allowlist.logRefused("IKODDI");
             throw new SmsRecipientNotAllowedException();
         }
-        if (simulatedFailures.simulates("+" + identity)) {
-            throw simulatedFailures.failure("IKODDI");
-        }
+        simulatedFailures.failIfAnySimulated(List.of("+" + identity), "IKODDI");
         try {
             IkoddiOtpResponse response = restClient
                 .post()
@@ -211,9 +209,7 @@ public class IkoddiGatewayImpl implements IkoddiGateway {
             throw new SmsRecipientNotAllowedException();
         }
         // Dev QA only, after the allowlist: a simulated number fails the send as unreachable, unsent.
-        if (recipients.stream().anyMatch(identity -> simulatedFailures.simulates("+" + identity))) {
-            throw simulatedFailures.failure("IKODDI");
-        }
+        simulatedFailures.failIfAnySimulated(recipients.stream().map(identity -> "+" + identity).toList(), "IKODDI");
         boolean allSent = refused == 0;
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("sentTo", recipients);
