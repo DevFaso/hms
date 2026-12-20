@@ -8,7 +8,7 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
-import { AppointmentResponse, AppointmentService } from '../../services/appointment.service';
+import { AppointmentToReassign, AppointmentService } from '../../services/appointment.service';
 import { ClockTimePipe } from '../../shared/pipes/clock-time.pipe';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
@@ -40,7 +40,7 @@ export class ReassignPanelComponent implements OnInit {
   /** One page of the list; reception pages through the rest (QA r111 P3-01 review: no visit out of reach). */
   static readonly PAGE_SIZE = 25;
 
-  readonly rows = signal<AppointmentResponse[]>([]);
+  readonly rows = signal<AppointmentToReassign[]>([]);
   readonly total = signal(0);
   readonly page = signal(0);
   readonly totalPages = computed(() =>

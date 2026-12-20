@@ -9,7 +9,8 @@ import { ServerRowAction } from '../shared/server-actions';
 export interface StaffEligibleUser {
   id: string;
   name: string;
-  username: string;
+  /** Absent when the login is an e-mail address: the picker never shows one. */
+  username: string | null;
 }
 
 /** QA r111 P3-01: a deactivation's effect on the staff member's future work. */

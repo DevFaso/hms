@@ -386,8 +386,15 @@ public class StaffServiceImpl implements StaffService {
         requireEndNotBeforeStart(dto);
 
         boolean wasActive = existingStaff.isActive();
+        Hospital leftHospital = existingStaff.getHospital();
         StaffAuditSnapshot before = StaffAuditSnapshot.of(existingStaff);
         staffMapper.updateStaffFromDto(dto, existingStaff, user, hospital, department, assignment);
+        // QA r111 P3-01 (review of #1732): a record moved to another hospital keeps its id; what it leaves behind at
+        // the old hospital (free slots, templates, visits still to come) is handed over there, to that reception.
+        if (deactivationEffects != null && leftHospital != null && leftHospital.getId() != null
+            && !leftHospital.getId().equals(hospital.getId())) {
+            deactivationEffects.handOverAt(existingStaff, leftHospital);
+        }
         applyActiveTransition(wasActive, existingStaff, user.getId(), hospital.getId(), assignment.getId());
         Staff updatedStaff = staffRepository.save(existingStaff);
         // QA r111 P3-06: the journal names who was edited and shows each field that changed, old and new.
@@ -522,7 +529,7 @@ public class StaffServiceImpl implements StaffService {
         }
         return assignmentRepository.findStaffEligibleUsers(hospitalId).stream()
             .map(user -> new com.example.hms.payload.dto.staff.StaffEligibleUserDTO(user.getId(),
-                pickerName(user), user.getUsername()))
+                pickerName(user), pickerUsername(user)))
             .sorted(java.util.Comparator.comparing(com.example.hms.payload.dto.staff.StaffEligibleUserDTO::name,
                 java.text.Collator.getInstance(locale != null ? locale : Locale.FRENCH)))
             .toList();
@@ -532,7 +539,20 @@ public class StaffServiceImpl implements StaffService {
         String first = user.getFirstName() != null ? user.getFirstName().trim() : "";
         String last = user.getLastName() != null ? user.getLastName().trim() : "";
         String name = (first + " " + last).trim();
-        return name.isEmpty() ? user.getUsername() : name;
+        if (!name.isEmpty()) return name;
+        String username = pickerUsername(user);
+        // An account with no name and an e-mail for a login is told apart by the start of its id, never its address.
+        return username != null ? username : "#" + String.valueOf(user.getId()).substring(0, 8);
+    }
+
+    /**
+     * Review of #1732 (privacy): nothing stops a login from being an e-mail address, and the picker never shows one.
+     * Such a login is left out; the form names the account by its id.
+     */
+    private static String pickerUsername(User user) {
+        String username = user.getUsername();
+        return username == null || username.isBlank()
+            || com.example.hms.utility.PatientMatchKeys.looksLikeEmail(username) ? null : username;
     }
 
     /** QA r111 P3-06: a staff member as the audit journal names them (their name, never a contact). */
@@ -604,9 +624,24 @@ public class StaffServiceImpl implements StaffService {
      */
     private User resolveStaffUser(String identifier) {
         String value = identifier == null ? null : identifier.trim();
+        // Review of #1732 (privacy): the picker names the account by its id, so no login or address travels.
+        UUID accountId = parseUuidOrNull(value);
+        if (accountId != null) {
+            return userRepository.findById(accountId)
+                .orElseThrow(() -> new ResourceNotFoundException("user.notFoundByEmail", value));
+        }
         return userRepository.findByEmail(value)
             .or(() -> userRepository.findByUsername(value))
             .orElseThrow(() -> new ResourceNotFoundException("user.notFoundByEmail", value));
+    }
+
+    private static UUID parseUuidOrNull(String value) {
+        if (value == null || value.length() != 36) return null;
+        try {
+            return UUID.fromString(value);
+        } catch (IllegalArgumentException notAnId) {
+            return null;
+        }
     }
 
     private void validateBaseStaffRequirements(StaffRequestDTO dto) {

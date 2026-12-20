@@ -21,6 +21,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * QA r111 P3-01: deactivating a staff member left their weekly templates generating slots, their free slots on sale
@@ -31,7 +32,9 @@ import java.util.Set;
  *   <li>active weekly templates are stopped, so no new slot is generated;</li>
  *   <li>future visits are flagged "to reassign" for reception, never cancelled: the patient is still expected.</li>
  * </ul>
- * Only the staff member's own hospital is touched: the rows are read by their staff id, which belongs to one hospital.
+ * Only one hospital's work is read or touched, the staff member's own (review of #1732): a staff record moved to
+ * another hospital keeps its id, and the visits, slots and templates it left behind belong to the old one. Those are
+ * handed over there when the record moves ({@link #handOverAt}).
  */
 @Service
 @RequiredArgsConstructor
@@ -50,15 +53,24 @@ public class StaffDeactivationEffects {
 
     @Transactional(readOnly = true)
     public StaffDeactivationImpactDTO preview(Staff staff) {
+        UUID hospitalId = hospitalIdOf(staff);
+        if (hospitalId == null) {
+            return describe(List.of(), List.of(), List.of(), null);
+        }
         LocalDateTime now = HospitalCalendar.now(staff.getHospital());
-        return describe(staff, futureAppointments(staff, now), templateRepository.findByStaff_IdAndActiveTrue(staff.getId()),
-            freeSlots(staff), null);
+        return describe(futureAppointments(staff.getId(), hospitalId, now),
+            templateRepository.findByStaff_IdAndHospital_IdAndActiveTrue(staff.getId(), hospitalId),
+            freeSlots(staff.getId(), hospitalId, now), null);
     }
 
     /**
      * QA r111 P3-01 (review): the effects for each of these staff rows that is no longer active for new work,
      * whichever path switched it off: the staff record itself, the user account (disabled or deleted) or the
      * hospital assignment (retired). Rows still active are left alone. Repeating it changes nothing.
+     *
+     * <p>Review of #1732: the rows are locked in one order, by id (the order slot generation and template transfers
+     * use), whatever order the caller collected them in: a batch that locked B then A could wait opposite a run
+     * holding A and wanting B. Callers pass every row of one batch in a single call.
      */
     @Transactional
     public void applyToNoLongerActive(java.util.Collection<Staff> staff) {
@@ -67,7 +79,12 @@ public class StaffDeactivationEffects {
         }
         staff.stream()
             .filter(Objects::nonNull)
+            .filter(row -> row.getId() != null)
             .filter(row -> !com.example.hms.service.support.ActivePractitionerGuard.isActive(row))
+            .collect(java.util.stream.Collectors.toMap(Staff::getId, row -> row, (first, again) -> first,
+                java.util.LinkedHashMap::new))
+            .values().stream()
+            .sorted(Comparator.comparing(row -> row.getId().toString()))
             .forEach(this::apply);
     }
 
@@ -80,31 +97,50 @@ public class StaffDeactivationEffects {
      */
     @Transactional
     public StaffDeactivationImpactDTO apply(Staff staff) {
-        staffRepository.findLockedById(staff.getId());
-        LocalDateTime now = HospitalCalendar.now(staff.getHospital());
-        List<Appointment> appointments = futureAppointments(staff, now);
-        List<SessionTemplate> templates = templateRepository.findByStaff_IdAndActiveTrue(staff.getId());
-        List<AppointmentSlot> slots = freeSlots(staff);
+        return handOverAt(staff, staff.getHospital());
+    }
 
-        slotRepository.blockFreeSlots(staff.getId(), now, FREE, SlotStatus.BLOCKED, BLOCKED_REASON);
-        templateRepository.stopActiveTemplates(staff.getId());
-        appointmentRepository.flagForReassignment(staff.getId(), now.toLocalDate(), now.toLocalTime(),
+    /**
+     * The staff member's work at {@code hospital} is handed over: their free slots there closed, their templates
+     * there stopped, their visits there still to come flagged for that hospital's reception. Used by a
+     * deactivation (their own hospital) and by a move to another hospital (the one they leave; review of #1732).
+     */
+    @Transactional
+    public StaffDeactivationImpactDTO handOverAt(Staff staff, com.example.hms.model.Hospital hospital) {
+        staffRepository.findLockedById(staff.getId());
+        UUID hospitalId = hospital != null ? hospital.getId() : null;
+        if (hospitalId == null) {
+            return describe(List.of(), List.of(), List.of(), null);
+        }
+        LocalDateTime now = HospitalCalendar.now(hospital);
+        List<Appointment> appointments = futureAppointments(staff.getId(), hospitalId, now);
+        List<SessionTemplate> templates = templateRepository.findByStaff_IdAndHospital_IdAndActiveTrue(staff.getId(),
+            hospitalId);
+        List<AppointmentSlot> slots = freeSlots(staff.getId(), hospitalId, now);
+
+        slotRepository.blockFreeSlots(staff.getId(), hospitalId, now, FREE, SlotStatus.BLOCKED, BLOCKED_REASON);
+        templateRepository.stopActiveTemplates(staff.getId(), hospitalId);
+        appointmentRepository.flagForReassignment(staff.getId(), hospitalId, now.toLocalDate(), now.toLocalTime(),
             HANDED_OVER, now);
-        return describe(staff, appointments, templates, slots, now);
+        return describe(appointments, templates, slots, now);
+    }
+
+    private static UUID hospitalIdOf(Staff staff) {
+        return staff != null && staff.getHospital() != null ? staff.getHospital().getId() : null;
     }
 
     /** Review of #1732, round 13: visits still to come at the hospital's clock, the rule the flagging uses. */
-    private List<Appointment> futureAppointments(Staff staff, LocalDateTime now) {
-        return appointmentRepository.findUpcomingForStaff(staff.getId(), now.toLocalDate(), now.toLocalTime(),
+    private List<Appointment> futureAppointments(UUID staffId, UUID hospitalId, LocalDateTime now) {
+        return appointmentRepository.findUpcomingForStaff(staffId, hospitalId, now.toLocalDate(), now.toLocalTime(),
             HANDED_OVER);
     }
 
-    private List<AppointmentSlot> freeSlots(Staff staff) {
-        return slotRepository.findByStaff_IdAndStartAtAfterAndStatusInOrderByStartAtAsc(
-            staff.getId(), HospitalCalendar.now(staff.getHospital()), FREE);
+    private List<AppointmentSlot> freeSlots(UUID staffId, UUID hospitalId, LocalDateTime now) {
+        return slotRepository.findByStaff_IdAndHospital_IdAndStartAtAfterAndStatusInOrderByStartAtAsc(
+            staffId, hospitalId, now, FREE);
     }
 
-    private static StaffDeactivationImpactDTO describe(Staff staff, List<Appointment> appointments,
+    private static StaffDeactivationImpactDTO describe(List<Appointment> appointments,
                                                        List<SessionTemplate> templates, List<AppointmentSlot> slots,
                                                        LocalDateTime appliedAt) {
         return StaffDeactivationImpactDTO.builder()

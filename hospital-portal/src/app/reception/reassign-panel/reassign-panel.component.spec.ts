@@ -4,7 +4,7 @@ import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
 
 import { ReassignPanelComponent } from './reassign-panel.component';
-import { AppointmentResponse, AppointmentService } from '../../services/appointment.service';
+import { AppointmentToReassign, AppointmentService } from '../../services/appointment.service';
 
 /** QA r111 P3-01: reception works through the visits of a deactivated practitioner, none cancelled. */
 describe('ReassignPanelComponent (QA r111 P3-01)', () => {
@@ -30,7 +30,7 @@ describe('ReassignPanelComponent (QA r111 P3-01)', () => {
       departmentName: 'Consultation FICTIF',
       status: 'SCHEDULED',
       needsReassignment: true,
-    } as unknown as AppointmentResponse;
+    } as unknown as AppointmentToReassign;
     const toReassign = jasmine
       .createSpy('toReassign')
       .and.returnValue(of({ content: [row], totalElements: 1 }));
@@ -49,7 +49,7 @@ describe('ReassignPanelComponent (QA r111 P3-01)', () => {
         id: `appt-${page}`,
         appointmentDate: '2026-12-20',
         status: 'SCHEDULED',
-      }) as unknown as AppointmentResponse;
+      }) as unknown as AppointmentToReassign;
     const toReassign = jasmine
       .createSpy('toReassign')
       .and.callFake((page: number) => of({ content: [rowOn(page)], totalElements: 60 }));

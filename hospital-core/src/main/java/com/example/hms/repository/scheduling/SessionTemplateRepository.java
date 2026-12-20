@@ -49,8 +49,13 @@ public interface SessionTemplateRepository extends JpaRepository<SessionTemplate
     /** QA r111 P3-01 (review of #1732): stops the practitioner's weekly templates, writing only the flag. */
     @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
     @org.springframework.data.jpa.repository.Query(
-        "UPDATE SessionTemplate t SET t.active = false WHERE t.staff.id = :staffId AND t.active = true")
-    int stopActiveTemplates(@org.springframework.data.repository.query.Param("staffId") UUID staffId);
+        "UPDATE SessionTemplate t SET t.active = false WHERE t.staff.id = :staffId AND t.hospital.id = :hospitalId"
+            + " AND t.active = true")
+    int stopActiveTemplates(@org.springframework.data.repository.query.Param("staffId") UUID staffId,
+                            @org.springframework.data.repository.query.Param("hospitalId") UUID hospitalId);
+
+    /** QA r111 P3-01 (review of #1732): the practitioner's active templates at one hospital (the deactivation's). */
+    List<SessionTemplate> findByStaff_IdAndHospital_IdAndActiveTrue(UUID staffId, UUID hospitalId);
 
     /** Admin list including retired rows, in rota order. */
     List<SessionTemplate> findByHospital_IdOrderByDayOfWeekAscStartTimeAsc(UUID hospitalId);

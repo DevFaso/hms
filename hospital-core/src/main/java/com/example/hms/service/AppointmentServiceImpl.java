@@ -922,11 +922,17 @@ public class AppointmentServiceImpl implements AppointmentService {
         // patient; the patient must be registered where it lands.
         patientRegistrationGuard.requireRegisteredAt(patient.getId(), hospital.getId());
 
-        UserRoleHospitalAssignment assignment = assignmentRepository
-            .findActiveStaffAssignment(staff.getUser().getId(), hospital.getId())
-            .stream()
-            .findFirst()
-            .orElseThrow(() -> new BusinessException(STAFF_ASSIGNMENT_MISSING_KEY));
+        // Review of #1732: a visit kept at its date, time, practitioner and hospital keeps the assignment it was booked
+        // under. A deactivation retires that assignment, and the desk must still be able to note or cancel the visit.
+        boolean keptInPlace = !moved && existing.getAssignment() != null && existing.getHospital() != null
+            && hospital.getId().equals(existing.getHospital().getId());
+        UserRoleHospitalAssignment assignment = keptInPlace
+            ? existing.getAssignment()
+            : assignmentRepository
+                .findActiveStaffAssignment(staff.getUser().getId(), hospital.getId())
+                .stream()
+                .findFirst()
+                .orElseThrow(() -> new BusinessException(STAFF_ASSIGNMENT_MISSING_KEY));
 
         // QA D1060: the slot rules set the length. A visit kept at its date,
         // start and clinician keeps its own end (an edit of the notes or the
@@ -942,7 +948,11 @@ public class AppointmentServiceImpl implements AppointmentService {
             slotPolicy.requireNoLiveHold(staff.getId(), requestedStart, requestedEnd);
         }
 
-        requireStaffScheduledForEdit(staff, request, requestedStart, locale);
+        // Review of #1732: the schedule is checked where the visit lands; one kept at its time was checked when booked
+        // (and a practitioner who left is never "available", which made their visits uneditable).
+        if (!keptInPlace) {
+            requireStaffScheduledForEdit(staff, request, requestedStart, locale);
+        }
         requireNoConflictForEdit(id, existing, staff, request, requestedStart, requestedEnd, locale);
         // QA D1429: a move outside a published free slot needs its reason, and a move
         // onto one drops the old reason; an edit that keeps the time keeps what is there.
@@ -1574,7 +1584,7 @@ public class AppointmentServiceImpl implements AppointmentService {
 
     @Override
     @Transactional(readOnly = true)
-    public org.springframework.data.domain.Page<AppointmentResponseDTO> appointmentsToReassign(int page, int size) {
+    public org.springframework.data.domain.Page<com.example.hms.payload.dto.AppointmentToReassignDTO> appointmentsToReassign(int page, int size) {
         // One hospital's desk at a time: a super-admin names the hospital, as on every other desk list.
         ActingScope scope = ActingScopeResolver.currentScope();
         org.springframework.data.domain.PageRequest pageable = org.springframework.data.domain.PageRequest.of(
@@ -1590,7 +1600,7 @@ public class AppointmentServiceImpl implements AppointmentService {
         return appointmentRepository
             .findToReassign(pinned.hospitalId(), Appointment.REASSIGNABLE, now.toLocalDate(), now.toLocalTime(),
                 pageable)
-            .map(appointmentMapper::toAppointmentResponseDTO);
+            .map(appointmentMapper::toReassignRow);
     }
 
     @Override

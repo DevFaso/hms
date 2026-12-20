@@ -90,6 +90,23 @@ export interface AppointmentFilterRequest {
   search?: string;
 }
 
+/**
+ * R111-P3-01 (privacy): one row of reception's « à réaffecter » list. The server sends only these fields, never the
+ * visit's notes, reasons or contact details.
+ */
+export interface AppointmentToReassign {
+  id: string;
+  appointmentDate: string;
+  startTime?: string | null;
+  endTime?: string | null;
+  status: AppointmentStatus;
+  patientName?: string | null;
+  staffId?: string | null;
+  staffName?: string | null;
+  departmentName?: string | null;
+  needsReassignment: boolean;
+}
+
 @Injectable({ providedIn: 'root' })
 export class AppointmentService {
   private readonly http = inject(HttpClient);
@@ -117,8 +134,8 @@ export class AppointmentService {
   }
 
   /** QA r111 P3-01: the acting hospital's visits whose practitioner was deactivated. */
-  toReassign(page = 0, size = 50): Observable<PageSlice<AppointmentResponse>> {
-    return this.http.get<PageSlice<AppointmentResponse>>(`${this.baseUrl}/to-reassign`, {
+  toReassign(page = 0, size = 50): Observable<PageSlice<AppointmentToReassign>> {
+    return this.http.get<PageSlice<AppointmentToReassign>>(`${this.baseUrl}/to-reassign`, {
       params: new HttpParams().set('page', page).set('size', size),
     });
   }
