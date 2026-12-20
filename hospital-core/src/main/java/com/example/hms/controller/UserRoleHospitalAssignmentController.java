@@ -184,9 +184,12 @@ public class UserRoleHospitalAssignmentController {
             @RequestParam(required = false) Boolean active,
 
             @Parameter(description = "Filter by assignment code")
-            @RequestParam(required = false) String assignmentCode
+            @RequestParam(required = false) String assignmentCode,
+
+            @Parameter(description = "Only invitations whose activation message did not reach the person")
+            @RequestParam(required = false) Boolean deliveryProblem
     ) {
-        return assignmentPage(page, size, hospitalId, active, null, assignmentCode);
+        return assignmentPage(page, size, hospitalId, active, null, assignmentCode, deliveryProblem);
     }
 
     /**
@@ -207,13 +210,15 @@ public class UserRoleHospitalAssignmentController {
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) UUID hospitalId,
             @RequestParam(required = false) Boolean active,
-            @RequestParam(required = false) String assignmentCode
+            @RequestParam(required = false) String assignmentCode,
+            @RequestParam(required = false) Boolean deliveryProblem
     ) {
-        return assignmentPage(page, size, hospitalId, active, body.term(), assignmentCode);
+        return assignmentPage(page, size, hospitalId, active, body.term(), assignmentCode, deliveryProblem);
     }
 
     private ResponseEntity<Page<UserRoleHospitalAssignmentResponseDTO>> assignmentPage(
-            int page, int size, UUID hospitalId, Boolean active, String search, String assignmentCode) {
+            int page, int size, UUID hospitalId, Boolean active, String search, String assignmentCode,
+            Boolean deliveryProblem) {
         // QA D1295 class: pages of an unordered query repeat or skip rows; newest assignment first.
         Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "assignedAt", "id"));
         AssignmentSearchCriteria criteria = AssignmentSearchCriteria.builder()
@@ -221,6 +226,7 @@ public class UserRoleHospitalAssignmentController {
             .active(active)
             .search(StringUtils.hasText(search) ? search.trim() : null)
             .assignmentCode(StringUtils.hasText(assignmentCode) ? assignmentCode.trim() : null)
+            .deliveryProblem(Boolean.TRUE.equals(deliveryProblem) ? Boolean.TRUE : null)
             .build();
 
         // The typed term is not logged: it often names a person.

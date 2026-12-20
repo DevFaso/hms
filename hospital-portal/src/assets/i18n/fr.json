@@ -14014,6 +14014,35 @@
     "ASSESSMENT_EMPTY": "Saisissez au moins un résultat (un score d’APGAR, un signe vital ou l’examen) avant d’enregistrer."
   },
   "ASSIGN_ADMIN": {
+    "DELIVERY": {
+      "FILTER": "Messages d’activation non remis",
+      "CHANNEL": {
+        "SMS": "SMS",
+        "EMAIL": "E-mail"
+      },
+      "OUTCOME": {
+        "SENT": "envoyé",
+        "QUEUED": "en cours d’envoi",
+        "FAILED": "non remis",
+        "SKIPPED": "non envoyé",
+        "UNKNOWN": "remise non confirmée"
+      },
+      "REASON": {
+        "RECIPIENT_NOT_ALLOWED": "numéro non autorisé sur ce serveur",
+        "NO_CONTACT": "aucun contact enregistré",
+        "MOCK_CHANNEL": "l’envoi de SMS est désactivé sur ce serveur",
+        "TRANSPORT_NOT_CONFIGURED": "l’envoi n’est pas configuré sur ce serveur",
+        "PROVIDER_UNREACHABLE": "fournisseur injoignable",
+        "PROVIDER_REJECTED": "refusé par le fournisseur",
+        "PROVIDER_AUTH_FAILED": "le fournisseur a refusé les identifiants de la plateforme",
+        "NUMBER_NOT_SUPPORTED": "numéro non pris en charge",
+        "PROVIDER_NO_ANSWER": "pas de réponse du fournisseur",
+        "CODE_MISSING": "aucun code d’activation à envoyer",
+        "SEND_FAILED": "échec de l’envoi"
+      },
+      "ATTEMPTS": "{{count}} tentatives",
+      "CODE_SHOWN": "code remis en main propre"
+    },
     "DEACTIVATE_CONFIRM": "Désactiver cette affectation ? L’utilisateur perd ce rôle dans cet établissement.",
     "TITLE": "Administration des affectations",
     "SUBTITLE": "Affectations utilisateur-rôle-hôpital, codes de confirmation et import en masse",

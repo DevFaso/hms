@@ -71,6 +71,15 @@
       (keydown.enter)="applyFilters()"
       [placeholder]="'ASSIGN_ADMIN.CODE_FILTER' | translate"
     />
+    <!-- R112-K3-02 « Messages d'activation »: the invitations whose code did not go out. -->
+    <label class="filter-check" data-testid="assignments-delivery-filter">
+      <input
+        type="checkbox"
+        [ngModel]="filterDeliveryProblem()"
+        (ngModelChange)="filterDeliveryProblem.set($event); applyFilters()"
+      />
+      <span>{{ 'ASSIGN_ADMIN.DELIVERY.FILTER' | translate }}</span>
+    </label>
     <button type="button" class="btn-secondary" (click)="applyFilters()">
       {{ 'COMMON.APPLY' | translate }}
     </button>
@@ -140,6 +149,40 @@
                 >
                   {{ (row.active ? 'COMMON.ACTIVE' : 'COMMON.INACTIVE') | translate }}
                 </span>
+                <!-- R112-K3-02: the last activation message per channel, kept since the registration
+                     or the last re-send; « Renvoyer » and « Afficher le code » are the row's actions. -->
+                @for (d of deliveryLines(row); track d.channel) {
+                  <div
+                    class="delivery-line"
+                    data-testid="assignment-delivery"
+                    [class.delivery-problem]="d.needsAttention"
+                    [attr.data-outcome]="d.outcome"
+                  >
+                    @if (d.needsAttention) {
+                      <span class="material-symbols-outlined" aria-hidden="true">warning</span>
+                    }
+                    <span>
+                      {{ 'ASSIGN_ADMIN.DELIVERY.CHANNEL.' + d.channel | translate }}
+                      {{ deliveryOutcomeKey(d) | translate }}
+                      @if (deliveryReasonKey(d); as reasonKey) {
+                        — {{ reasonKey | translate }}
+                      }
+                      @if (d.target) {
+                        <span class="cell-sub">({{ d.target }})</span>
+                      }
+                      @if (d.attemptCount > 1) {
+                        <span class="cell-sub">{{
+                          'ASSIGN_ADMIN.DELIVERY.ATTEMPTS' | translate: { count: d.attemptCount }
+                        }}</span>
+                      }
+                      @if (d.resolution === 'CODE_SHOWN') {
+                        <span class="cell-sub">{{
+                          'ASSIGN_ADMIN.DELIVERY.CODE_SHOWN' | translate
+                        }}</span>
+                      }
+                    </span>
+                  </div>
+                }
               </td>
               <td class="actions-cell">
                 <div class="cell-box row-actions">

@@ -19,4 +19,6 @@ public class AssignmentSearchCriteria {
     private Boolean active;
     private String search;
     private String assignmentCode;
+    /** R112-K3-02: only invitations whose activation message did not reach the person (unresolved). */
+    private Boolean deliveryProblem;
 }
