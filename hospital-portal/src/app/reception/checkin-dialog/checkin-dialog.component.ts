@@ -23,6 +23,7 @@ import { FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import {
   ReceptionService,
+  CheckInVisitType,
   ReceptionQueueItem,
   CheckInRequest,
   CheckInResponse,
@@ -71,6 +72,21 @@ export function copayAmountMessageKey(amount: number | string | null | undefined
   return Number.isInteger(value) ? null : CFA_WHOLE_AMOUNT_KEY;
 }
 
+// Keep the desk's text local to the form. Only a closed tariff category may enter a quote.
+export function checkInVisitType(input: string): CheckInVisitType {
+  const name = input
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .trim()
+    .toLowerCase()
+    .replace(/^(?:cs-|consultation |visite |consulta )/, '');
+  if (/^(?:cpon|post[- ]?natal\w*|post[- ]?partum)\b/.test(name)) return 'CPON';
+  if (/^(?:cpn|pre[- ]?natal\w*|ante[- ]?natal\w*)\b/.test(name)) return 'CPN';
+  if (/^(?:ctrl|controle|follow[- ]?up|suivi|control)$/.test(name)) return 'FOLLOW_UP';
+  if (/^(?:urgences?|emergenc(?:y|ies)|urgencias|urg|sau)$/.test(name)) return 'EMERGENCY';
+  return 'CONSULTATION';
+}
+
 @Component({
   selector: 'app-checkin-dialog',
   standalone: true,
@@ -117,9 +133,12 @@ export class CheckinDialogComponent implements OnInit {
   private suggestedAmount: number | null = null;
 
   changeReason(reason: string): void {
+    const previous = checkInVisitType(this.chiefComplaint());
     this.chiefComplaint.set(reason);
+    const visitType = checkInVisitType(reason);
     const patientId = this.queueItem?.patientId;
-    if (!patientId) return;
+    const appointmentId = this.queueItem?.appointmentId;
+    if (!patientId || !appointmentId || previous === visitType) return;
     this.estimate?.unsubscribe();
     if (this.suggestedAmount !== null && this.copayAmount() === this.suggestedAmount)
       this.copayAmount.set(null);
@@ -128,9 +147,7 @@ export class CheckinDialogComponent implements OnInit {
     this.coverageLoaded.set(false);
     this.estimate = timer(250)
       .pipe(
-        switchMap(() =>
-          this.receptionService.checkInQuote(patientId, this.queueItem?.appointmentId, reason),
-        ),
+        switchMap(() => this.receptionService.checkInQuote(patientId, appointmentId, visitType)),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({

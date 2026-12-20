@@ -195,8 +195,6 @@ class ReceptionistClinicalReadGuardTest {
         Map.entry("PatientHospitalRegistrationRequestDTO#deactivationReason", "QA D1430: why the desk deactivates the registration"),
         Map.entry("PrenatalRescheduleRequestDTO#overbookReason", "QA D1429: why the desk moves the visit outside the published slots"),
         Map.entry("AppointmentStatusChangeRequestDTO#reason", "why the appointment moved"),
-        Map.entry("ReceptionController.CheckInQuote#chiefComplaint",
-            "The desk previews its own input before check-in. The estimate neither saves nor reads a clinical note."),
         Map.entry("CheckInRequestDTO#chiefComplaint", "typed at check-in, before any clinician; a blank never clears it"),
         Map.entry("CheckInRequestDTO#notes", "the desk's check-in note"),
         Map.entry("CloseReasonRequestDTO#reason", "why the desk closed a recall or a waitlist entry"),

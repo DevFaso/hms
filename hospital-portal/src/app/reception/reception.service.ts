@@ -4,6 +4,8 @@ import { Observable } from 'rxjs';
 import { MobileMoneyOperator } from '../shared/mobile-money-operator';
 import { compactBody } from '../shared/identifier-body';
 
+export type CheckInVisitType = 'CONSULTATION' | 'CPN' | 'CPON' | 'FOLLOW_UP' | 'EMERGENCY';
+
 export interface ReceptionDashboardSummary {
   date: string;
   hospitalId: string;
@@ -332,12 +334,12 @@ export class ReceptionService {
    */
   checkInQuote(
     patientId: string,
-    appointmentId: string | null | undefined,
-    chiefComplaint: string,
+    appointmentId: string,
+    visitType: CheckInVisitType,
   ): Observable<InsuranceSummary> {
     return this.http.post<InsuranceSummary>(
       this.base + '/patients/' + patientId + '/check-in-quote',
-      { appointmentId, chiefComplaint },
+      { appointmentId, visitType },
     );
   }
 

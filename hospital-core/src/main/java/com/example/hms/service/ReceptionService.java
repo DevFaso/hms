@@ -1,5 +1,6 @@
 package com.example.hms.service;
 
+import com.example.hms.service.billing.CheckInVisitType;
 import com.example.hms.enums.EncounterStatus;
 import com.example.hms.payload.dto.CheckInRequestDTO;
 import com.example.hms.payload.dto.CheckInResponseDTO;
@@ -35,7 +36,7 @@ public interface ReceptionService {
      */
     FrontDeskPatientSnapshotDTO getPatientSnapshot(UUID patientId, UUID hospitalId, UUID appointmentId);
 
-    FrontDeskPatientSnapshotDTO getPatientSnapshot(UUID patientId, UUID hospitalId, UUID appointmentId, String reason);
+    FrontDeskPatientSnapshotDTO getPatientSnapshot(UUID patientId, UUID hospitalId, UUID appointmentId, CheckInVisitType visitType);
 
     // ── MVP 10 ────────────────────────────────────────────────────────────────
     List<InsuranceIssueDTO> getInsuranceIssues(LocalDate date, UUID hospitalId);

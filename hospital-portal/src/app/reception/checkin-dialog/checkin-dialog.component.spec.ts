@@ -1,6 +1,10 @@
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { PAYMENT_RETRY_DELAY_MS } from '../../shared/payment-request-key';
-import { CheckinDialogComponent, copayAmountMessageKey } from './checkin-dialog.component';
+import {
+  checkInVisitType,
+  CheckinDialogComponent,
+  copayAmountMessageKey,
+} from './checkin-dialog.component';
 import { markServerFieldErrors, scopeOf } from '../../shared/forms/server-field-errors';
 import { TranslateModule } from '@ngx-translate/core';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -84,12 +88,20 @@ describe('CheckinDialogComponent', () => {
     alerts: {},
   } as unknown as FrontDeskPatientSnapshot;
 
+  it('classifies visit codes without passing through any desk text', () => {
+    expect(checkInVisitType('Consultation prénatale')).toBe('CPN');
+    expect(checkInVisitType('CS-CPON')).toBe('CPON');
+    expect(checkInVisitType('suivi')).toBe('FOLLOW_UP');
+    expect(checkInVisitType('CS-URG')).toBe('EMERGENCY');
+    expect(checkInVisitType('autre motif')).toBe('CONSULTATION');
+  });
+
   it('refreshes the quote for the latest desk reason and drops the old suggestion', fakeAsync(() => {
     mockReceptionService.checkInQuote.and.returnValue(
       of({ ...snapshot.insurance, consultationFee: 3500 }),
     );
     component.changeReason('CP');
-    component.changeReason('CPN');
+    component.changeReason('CPN - texte libre');
     expect(component.coverage()).toBeNull();
     tick(250);
     expect(mockReceptionService.checkInQuote).toHaveBeenCalledOnceWith('pat-1', 'appt-1', 'CPN');

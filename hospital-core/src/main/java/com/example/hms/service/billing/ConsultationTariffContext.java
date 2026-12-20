@@ -67,6 +67,13 @@ public final class ConsultationTariffContext {
     }
 
     public static List<PriceListSystemKey> keysFor(Encounter visit, LocalDateTime at, String bookingKind) {
+        PriceListSystemKey desk = namedVisit(visit.getDeskChiefComplaint());
+        if (desk == null) desk = namedVisit(visit.getChiefComplaint());
+        return keysFor(visit, at, bookingKind, desk);
+    }
+
+    static List<PriceListSystemKey> keysFor(Encounter visit, LocalDateTime at, String bookingKind,
+                                            PriceListSystemKey desk) {
         Appointment booking = visit.getAppointment();
         Department department = visit.getDepartment();
         List<PriceListSystemKey> keys = keysFor(visit.getEncounterType(), department == null ? null : department.getName(),
@@ -79,8 +86,10 @@ public final class ConsultationTariffContext {
         // the intake reason, never a mention in the history, diagnosis or free-text notes.
         PriceListSystemKey kind = scheduledKey(bookingKind);
         if (kind == null && booking != null) kind = namedVisit(booking.getReason());
-        if (kind == null) kind = namedVisit(visit.getDeskChiefComplaint());
-        if (kind == null) kind = namedVisit(visit.getChiefComplaint());
+        if (kind == null) kind = desk;
+        if (kind == PriceListSystemKey.CONSULTATION_EMERGENCY) {
+            return keysFor(EncounterType.EMERGENCY, null, null, at);
+        }
         if (kind == null && keys.size() > 1) return keys;
         if (kind == null) kind = clinicianKey(visit.getStaff());
         if (kind == PriceListSystemKey.CONSULTATION_DEFAULT) return List.of(kind);
@@ -126,6 +135,7 @@ public final class ConsultationTariffContext {
 
     private static PriceListSystemKey namedVisit(String raw) {
         String name = fold(raw).strip().replaceFirst("^(?:cs-|consultation |visite |consulta )", "");
+        if (EMERGENCY.matcher(name).matches()) return PriceListSystemKey.CONSULTATION_EMERGENCY;
         if (POSTNATAL.matcher(name).lookingAt()) return PriceListSystemKey.CONSULTATION_POSTNATAL;
         if (PRENATAL.matcher(name).lookingAt()) return PriceListSystemKey.CONSULTATION_PRENATAL;
         if (name.matches("(?:ctrl|controle|follow[- ]?up|suivi|control)")) return PriceListSystemKey.CONSULTATION_FOLLOW_UP;

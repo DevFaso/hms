@@ -1,5 +1,6 @@
 package com.example.hms.controller;
 
+import com.example.hms.service.billing.CheckInVisitType;
 import com.example.hms.security.chart.RestrictedChartPolicy;
 import java.util.Optional;
 import com.example.hms.config.SecurityConstants;
@@ -354,18 +355,18 @@ public class ReceptionController {
     }
 
     @com.example.hms.validation.RejectsUnknownFields(com.example.hms.validation.RejectsUnknownFields.Kind.SEARCH)
-    public record CheckInQuote(UUID appointmentId,
-        @jakarta.validation.constraints.Size(max = 2000, message = "{reception.checkin.chiefComplaint.size}")
-        String chiefComplaint) {}
+    public record CheckInQuote(
+            @jakarta.validation.constraints.NotNull UUID appointmentId,
+            @jakarta.validation.constraints.NotNull CheckInVisitType visitType) {}
 
     @PostMapping("/patients/{patientId}/check-in-quote")
     @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN','ROLE_HOSPITAL_ADMIN','ROLE_RECEPTIONIST')")
-    @com.example.hms.security.ReadsOnly("Keep the desk reason out of URLs when previewing the consultation fee")
+    @com.example.hms.security.ReadsOnly("Financial estimate only, without creating an encounter or posting a charge")
     @RestrictedChartPolicy(value = RestrictedChartPolicy.Mode.MASK,
             reason = "Only the financial part of the masked desk snapshot")
     public ResponseEntity<FrontDeskPatientSnapshotDTO.InsuranceSummary> checkInQuote(@PathVariable UUID patientId,
             @jakarta.validation.Valid @RequestBody CheckInQuote request) {
         return ResponseEntity.ok(receptionService.getPatientSnapshot(patientId, resolveHospitalId(),
-                request.appointmentId(), request.chiefComplaint()).getInsurance());
+                request.appointmentId(), request.visitType()).getInsurance());
     }
 }

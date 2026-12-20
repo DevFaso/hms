@@ -1,5 +1,6 @@
 package com.example.hms.service;
 
+import com.example.hms.service.billing.CheckInVisitType;
 import com.example.hms.service.i18n.NotificationText;
 import com.example.hms.utility.ElapsedTime;
 import com.example.hms.utility.PatientMatchKeys;
@@ -402,12 +403,12 @@ public class ReceptionServiceImpl implements ReceptionService {
 
     @Override
     public FrontDeskPatientSnapshotDTO getPatientSnapshot(UUID patientId, UUID hospitalId, UUID appointmentId) {
-        return getPatientSnapshot(patientId, hospitalId, appointmentId, null);
+        return getPatientSnapshot(patientId, hospitalId, appointmentId, CheckInVisitType.CONSULTATION);
     }
 
     @Override
     public FrontDeskPatientSnapshotDTO getPatientSnapshot(UUID patientId, UUID hospitalId, UUID appointmentId,
-                                                         String reason) {
+                                                         CheckInVisitType visitType) {
         // QA D4284: the desk snapshot is one hospital's (its record number,
         // insurance, balance). In global view there is none: the same « select
         // a hospital » refusal as every other one-hospital action, not a 500.
@@ -454,7 +455,7 @@ public class ReceptionServiceImpl implements ReceptionService {
             primary = snapshotCoverage(insurances);
         }
         CheckInCoverage checkIn = checkInCoverage(patientId, hospitalId, today,
-                checkedInAppointment(appointmentId, patientId, hospitalId), reason);
+                checkedInAppointment(appointmentId, patientId, hospitalId), visitType);
 
         // QA R97-01: the self-pay declaration, read by the rule the worklist uses.
         PatientHospitalRegistration selfPayRow = hospitalId == null ? null
@@ -1749,11 +1750,11 @@ public class ReceptionServiceImpl implements ReceptionService {
      * the most specific key the price list holds.
      */
     private CheckInCoverage checkInCoverage(UUID patientId, UUID hospitalId, LocalDate day, Appointment appointment,
-                                             String reason) {
+                                             CheckInVisitType visitType) {
         if (tariffResolver == null || invoiceCoverage == null) {
             return new CheckInCoverage(null, null, null);
         }
-        var tariff = CheckInTariff.preview(tariffResolver, hospitalId, appointment, reason, LocalDateTime.now());
+        var tariff = CheckInTariff.preview(tariffResolver, hospitalId, appointment, visitType, LocalDateTime.now());
         BigDecimal fee = tariff.map(TariffResolver.Tariff::unitPrice).orElse(null);
         java.util.Optional<InvoiceCoverageService.CoverageQuote> quote = invoiceCoverage.quote(patientId, hospitalId,
                 day, fee != null ? fee : BigDecimal.ZERO, com.example.hms.enums.PriceListCategory.CONSULTATION,

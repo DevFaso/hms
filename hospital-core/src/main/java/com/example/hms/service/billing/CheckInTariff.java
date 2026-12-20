@@ -30,11 +30,11 @@ public final class CheckInTariff {
     }
 
     public static Optional<TariffResolver.Tariff> preview(TariffResolver tariffResolver, UUID hospitalId,
-            Appointment appointment, String reason, LocalDateTime now) {
+            Appointment appointment, CheckInVisitType visitType, LocalDateTime now) {
         LocalDate day = tariffResolver.businessDayOf(now);
-        Encounter visit = checkInVisit(appointment, reason, now);
+        Encounter visit = checkInVisit(appointment, null, now);
         var keys = ConsultationTariffContext.keysFor(visit,
-            tariffResolver.businessTimeOf(now), tariffResolver.bookingKind(appointment, hospitalId));
+            tariffResolver.businessTimeOf(now), tariffResolver.bookingKind(appointment, hospitalId), visitType.tariff);
         Optional<TariffResolver.Tariff> tariff = Optional.empty();
         for (var key : keys) {
             tariff = tariffResolver.peek(hospitalId, com.example.hms.enums.PriceListLinkType.SYSTEM, key.name(), day)

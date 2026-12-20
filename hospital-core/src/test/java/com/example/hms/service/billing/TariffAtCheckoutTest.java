@@ -463,7 +463,7 @@ class TariffAtCheckoutTest {
         "consultation,DOCTOR,DEFAULT,", "consultation,PHYSICIAN,SPECIALIST,",
         "consultation,DOCTOR,PAEDIATRICS,Pédiatrie", "consultation,DOCTOR,GYNAECOLOGY,Gynécologie",
         "consultation,DOCTOR,INTERNAL_MEDICINE,Médecine interne", "consultation,DOCTOR,EMERGENCY,Urgences",
-        "consultation,DOCTOR,EMERGENCY_NIGHT,Urgences"
+        "consultation,DOCTOR,EMERGENCY_NIGHT,Urgences", "urgence,DOCTOR,EMERGENCY,"
     })
     void deskQuoteMatchesTheActualConsultationLine(String reason, com.example.hms.enums.JobTitle role,
                                                    String kind, String department) {
@@ -482,7 +482,14 @@ class TariffAtCheckoutTest {
             booking.setDepartment(unit);
         }
         LocalDateTime time = onTheHospitalClock(2026, 11, 27, kind.endsWith("_NIGHT") ? 23 : 9, 30);
-        var quote = CheckInTariff.preview(resolver, hospitalId, booking, reason, time).orElseThrow();
+        CheckInVisitType visitType = switch (reason) {
+            case "CPN" -> CheckInVisitType.CPN;
+            case "CPON" -> CheckInVisitType.CPON;
+            case "suivi" -> CheckInVisitType.FOLLOW_UP;
+            case "urgence" -> CheckInVisitType.EMERGENCY;
+            default -> CheckInVisitType.CONSULTATION;
+        };
+        var quote = CheckInTariff.preview(resolver, hospitalId, booking, visitType, time).orElseThrow();
         var visit = CheckInTariff.checkInVisit(booking, reason, time);
         visit.setPatient(encounter.getPatient());
         visit.setHospital(encounter.getHospital());

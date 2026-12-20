@@ -1323,4 +1323,20 @@ class FrontDeskRoundTripIT extends BaseIT {
     private String nextId() {
         return String.format("%06d", sequence.incrementAndGet());
     }
+
+    @Test
+    void quoteRequiresBothFieldsAndRejectsFreeText() throws Exception {
+        String path = API + "/reception/patients/{id}/check-in-quote";
+        mockMvc.perform(post(path, aicha.getId()).contextPath(API).with(asReceptionist())
+                .contentType(MediaType.APPLICATION_JSON).content("{}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.fieldErrors.appointmentId").exists())
+            .andExpect(jsonPath("$.fieldErrors.visitType").exists());
+        String request = """
+            {"appointmentId":"%s","visitType":"CPN","chiefComplaint":"unexpected"}
+            """.formatted(UUID.randomUUID());
+        mockMvc.perform(post(path, aicha.getId()).contextPath(API).with(asReceptionist())
+                .contentType(MediaType.APPLICATION_JSON).content(request))
+            .andExpect(status().isBadRequest());
+    }
 }
