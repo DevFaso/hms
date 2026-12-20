@@ -483,6 +483,11 @@ class LabResultServiceImplLifecycleTest {
 
         assertThat(released.getSupersededByResultId()).isEqualTo(correction.getId());
         assertThat(released.getResultValue()).isEqualTo("4.1");
+        var event = org.mockito.ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
+        verify(auditEventLogService).logEvent(event.capture());
+        assertThat(event.getValue().getEventType()).isEqualTo(com.example.hms.enums.AuditEventType.LAB_AMENDMENT_APPLIED);
+        assertThat(event.getValue().getResourceId()).isEqualTo(released.getId().toString());
+        assertThat(event.getValue().getDetails()).isEqualTo(java.util.Map.of("resultId", correction.getId()));
         verify(labOrderRepository, atLeastOnce()).findWithLockById(order.getId());
     }
 

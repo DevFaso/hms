@@ -1385,7 +1385,7 @@ public class LabResultServiceImpl implements LabResultService {
         if (inBasketService != null) {
             inBasketService.removeOpenItemsForReference(target.getId(), LAB_RESULT_REFERENCE_TYPE);
         }
-        auditCorrectionAfterCommit(target.getId(), actorId);
+        auditCorrectionAfterCommit(target.getId(), correction.getId(), actorId);
         return target;
     }
 
@@ -1404,7 +1404,7 @@ public class LabResultServiceImpl implements LabResultService {
     }
 
     /** D81: the correction's audit row names both results. Ids only. */
-    private void auditCorrectionAfterCommit(UUID supersededId, UUID actorId) {
+    private void auditCorrectionAfterCommit(UUID supersededId, UUID replacementId, UUID actorId) {
         TransactionCallbacks.afterCommit(() -> {
             try {
                 auditEventLogService.logEvent(AuditEventRequestDTO.builder()
@@ -1414,6 +1414,7 @@ public class LabResultServiceImpl implements LabResultService {
                     .eventDescription("Laboratory amendment published")
                     .entityType("LabResult")
                     .resourceId(supersededId.toString())
+                    .details(java.util.Map.of("resultId", replacementId))
                     .build());
             } catch (RuntimeException ex) {
                 LOG.warn("Correction audit not written for result {}: {}", supersededId, ex.getMessage());
