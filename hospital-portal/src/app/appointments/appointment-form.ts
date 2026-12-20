@@ -285,6 +285,9 @@ export class AppointmentFormComponent implements OnInit {
     this.slotCheck$.next();
   }
 
+  /** A refused time being asked about again on submit (review of #1735). */
+  private recheckingTime = false;
+
   /** The clinician, day and time last sent to the server; their pending check is no longer applied. */
   private submittedKey: string | null = null;
 
@@ -608,7 +611,21 @@ export class AppointmentFormComponent implements OnInit {
     refuseFields(this.host.nativeElement, [], allIds, '');
     // QA r111 P3-12: the time is already refused right under it; a booking would only repeat that in two toasts.
     if (this.timeRefusal()) {
-      (this.host.nativeElement as HTMLElement).querySelector<HTMLElement>('#start')?.focus();
+      // Review of #1735: the refusal may be stale (the other visit was cancelled since): ask once more, and
+      // book if the time is free now; otherwise keep it said under the field, once.
+      if (this.recheckingTime) return;
+      this.recheckingTime = true;
+      const asked = this.slotKey();
+      this.readTimeRefusal().subscribe((refusal) => {
+        this.recheckingTime = false;
+        if (asked !== this.slotKey()) return;
+        this.timeRefusal.set(refusal);
+        if (refusal) {
+          (this.host.nativeElement as HTMLElement).querySelector<HTMLElement>('#start')?.focus();
+        } else {
+          this.submit();
+        }
+      });
       return;
     }
 

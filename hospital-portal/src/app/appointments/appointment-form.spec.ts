@@ -256,11 +256,15 @@ describe('AppointmentFormComponent — prefill from the prenatal calendar', () =
     component.form.patientId = 'p-1';
     component.form.staffId = 's-1';
 
-    // Already refused under the field: nothing is sent, nothing repeated.
+    // Already refused under the field, and still taken when asked again: nothing is sent, nothing repeated.
+    appointments.bookingTimeCheck.and.returnValue(
+      of({ refusal: 'Ce créneau est déjà réservé : 09:00 - 09:30 le 1 janv. 2099.' }),
+    );
     component.timeRefusal.set('Ce créneau est déjà réservé : 09:00 - 09:30 le 1 janv. 2099.');
     component.submit();
     expect(appointments.create).not.toHaveBeenCalled();
     expect(toast.error).not.toHaveBeenCalled();
+    expect(component.timeRefusal()).toContain('déjà réservé');
 
     // Taken between the check and the booking: the server marks the time field; no toast, no second copy.
     component.timeRefusal.set(null);
@@ -282,6 +286,25 @@ describe('AppointmentFormComponent — prefill from the prenatal calendar', () =
     expect(toast.error).not.toHaveBeenCalled();
     expect(component.timeRefusal()).toBeNull();
     expect(component.saving()).toBeFalse();
+  });
+
+  it('review of #1735: a time refused earlier but free when booked is booked', () => {
+    const component = create({});
+    const appointments = TestBed.inject(AppointmentService) as jasmine.SpyObj<AppointmentService>;
+    component.form.appointmentDate = '2099-01-01';
+    component.form.startTime = '09:00';
+    component.form.patientId = 'p-1';
+    component.form.staffId = 's-1';
+    component.timeRefusal.set('Ce créneau est déjà réservé : 09:00 - 09:30 le 1 janv. 2099.');
+    // The other visit was cancelled since: the check now finds the time free.
+    appointments.bookingTimeCheck.and.returnValue(of({}));
+    appointments.create.and.returnValue(new Subject<never>());
+
+    component.submit();
+
+    expect(appointments.bookingTimeCheck).toHaveBeenCalled();
+    expect(component.timeRefusal()).toBeNull();
+    expect(appointments.create).toHaveBeenCalledTimes(1);
   });
 
   it('QA D985: a refused recall is dropped, so the next submit books without it', () => {
