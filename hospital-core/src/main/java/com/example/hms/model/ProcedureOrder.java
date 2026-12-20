@@ -151,4 +151,10 @@ public class ProcedureOrder extends BaseEntity {
 
     @Column(name = "completed_at")
     private LocalDateTime completedAt;
+
+    @Column(name = "operative_note", columnDefinition = "text")
+    private String operativeNote;
+
+    @Column(name = "checklist_confirmed", nullable = false)
+    private boolean checklistConfirmed;
 }

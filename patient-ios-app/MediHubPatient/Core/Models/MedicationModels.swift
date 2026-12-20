@@ -9,6 +9,8 @@ struct MedicationDTO: Codable, Identifiable, Hashable {
     let frequency: String?
     let prescribedBy: String?
     let startDate: String?
+    var stoppedAfterAllergyReview: Bool? = nil
+    var displayStatus: String { stoppedAfterAllergyReview == true ? "medication_allergy_stopped".localized : statusEnum.localizedLabel }
     let status: String?
 
     // Legacy compat
@@ -122,6 +124,8 @@ struct PrescriptionDTO: Codable, Identifiable, Hashable {
     let frequency: String?
     let duration: String?
     let route: String?
+    var stoppedAfterAllergyReview: Bool? = nil
+    var displayStatus: String { stoppedAfterAllergyReview == true ? "medication_allergy_stopped".localized : statusEnum.localizedLabel }
     let status: String?
     let staffFullName: String?
     let createdAt: String?

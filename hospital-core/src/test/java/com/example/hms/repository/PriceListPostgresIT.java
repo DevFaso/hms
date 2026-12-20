@@ -515,4 +515,12 @@ class PriceListPostgresIT {
             BigDecimal.class, invoice)).isEqualByComparingTo("2000");
         verify(audit, atLeastOnce()).logEvent(any());
     }
+
+    @Test
+    void initialCheckoutLockIncludesUnlinkedConsultationsInCodeOrder() {
+        create("CS-SF", PriceListCategory.CONSULTATION, "1500", TODAY);
+        create("CS-CPN", PriceListCategory.CONSULTATION, "2000", TODAY);
+        var locked = inTx(() -> items.lockActiveLinkedForCheckout(hospitalA));
+        assertThat(locked).extracting(item -> item.getCode()).containsSubsequence("CS-CPN", "CS-SF").isSorted();
+    }
 }

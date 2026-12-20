@@ -9485,6 +9485,9 @@
         "CONSULTATION_EMERGENCY": "Consulta de urgencias (día)",
         "CONSULTATION_EMERGENCY_NIGHT": "Consulta de urgencias (noche y domingo)",
         "CONSULTATION_FOLLOW_UP": "Consulta de control",
+        "CONSULTATION_MIDWIFE": "Consulta de matrona",
+        "CONSULTATION_NURSE": "Consulta de enfermería",
+        "CONSULTATION_SPECIALIST": "Consulta especializada",
         "CONSULTATION_PRENATAL": "Consulta prenatal",
         "CONSULTATION_POSTNATAL": "Consulta posnatal",
         "CONSULTATION_PAEDIATRICS": "Consulta de pediatría",
@@ -9624,6 +9627,7 @@
     }
   },
   "PRESCRIPTIONS": {
+    "ALLERGY_STOPPED": "Suspendido tras la revisión de alergias",
     "WITHDRAW_ONLY_NOTICE": "La retirada guarda solo el estado y el motivo; no se guardan los dem\u00e1s cambios.",
     "QUEUE_DIFFERENCE": "Este total agrupa las recetas firmadas y derivadas. La cola de dispensación usa otros criterios: incluye algunas solicitudes que requieren atención y excluye algunas órdenes de estancias finalizadas.",
     "WITHDRAWAL_REASON_NOT_RECORDED": "Motivo no registrado",
@@ -13115,6 +13119,10 @@
     "DEPLETION": "Agotamiento estimado"
   },
   "PROCEDURES": {
+    "CHECKLIST_DONE": "He completado la lista de verificación preoperatoria",
+    "CONFIRM_FINISH": "¿Finalizar esta intervención?",
+    "CONFIRM_START": "¿Iniciar esta intervención?",
+    "OPERATIVE_NOTE": "Informe operatorio",
     "TITLE": "Órdenes de procedimiento",
     "SUBTITLE": "Solicitar, registrar el consentimiento, programar y seguir procedimientos",
     "NEW_ORDER": "Nueva orden de procedimiento",

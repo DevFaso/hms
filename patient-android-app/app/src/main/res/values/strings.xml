@@ -1384,4 +1384,5 @@
     <string name="login_identifier">Username, e-mail or phone</string>
     <string name="login_choices_verified">Contact verified. You can now enable sign-in in your settings.</string>
     <string name="login_choices_staff">Staff accounts can already sign in with e-mail or phone.</string>
+    <string name="medication_allergy_stopped">Stopped after allergy review</string>
 </resources>

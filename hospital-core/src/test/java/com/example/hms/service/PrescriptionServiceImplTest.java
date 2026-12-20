@@ -8330,6 +8330,14 @@ class PrescriptionServiceImplTest {
 
         assertThat(rx.getAllergyReviewDecision()).isEqualTo(com.example.hms.enums.AllergyReviewDecision.STOP);
         assertThat(rx.getAllergyReviewPlan()).as("a STOP sets no plan").isNull();
+        assertThat(rx.getStatus().isWithdrawn()).isTrue();
+        assertThat(rx.getStatus().isInForce()).isFalse();
+        assertThat(com.example.hms.service.emar.MarOrderStanding.stands(rx.getStatus())).isFalse();
+        verify(auditEventLogService).logEvent(org.mockito.ArgumentMatchers.argThat(e ->
+            e.getEventType() == com.example.hms.enums.AuditEventType.PRESCRIPTION_DISCONTINUED
+                && doctorUserId.equals(e.getUserId())
+                && String.valueOf(e.getDetails()).contains("\"byPrescriber\":false")));
+        assertThat(rx.allowsRefill()).isFalse();
         var gates = new com.example.hms.service.allergy.CurrentAllergyRecheck(patientAllergyRepository, null, null);
         for (var gate : com.example.hms.service.allergy.CurrentAllergyRecheck.Gate.values()) {
             assertThatThrownBy(() -> gates.requirePrescriberReview(gate, rx, rx.getMedicationName()))
