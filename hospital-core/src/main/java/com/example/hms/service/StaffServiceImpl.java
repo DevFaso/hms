@@ -485,7 +485,10 @@ public class StaffServiceImpl implements StaffService {
     @Transactional(readOnly = true)
     @Override
     public com.example.hms.payload.dto.staff.StaffDeactivationImpactDTO deactivationImpact(UUID id, Locale locale) {
-        return deactivationEffects.preview(findStaffOrThrow(id, locale));
+        // Another hospital's staff member reads as an unknown id (404), never a 403 that confirms the id exists.
+        Staff staff = staffRepository.findById(id).filter(this::isStaffVisible)
+            .orElseThrow(() -> new ResourceNotFoundException(STAFF_NOT_FOUND_KEY, id));
+        return deactivationEffects.preview(staff);
     }
 
     @Transactional(readOnly = true)

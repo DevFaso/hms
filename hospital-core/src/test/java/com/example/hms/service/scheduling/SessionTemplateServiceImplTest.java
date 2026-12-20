@@ -326,6 +326,31 @@ class SessionTemplateServiceImplTest {
     }
 
     @Test
+    void p3_03_anOngoingTemplateIsNotBlockedByOneThatExpiredBeforeToday() {
+        LocalDate today = com.example.hms.utility.HospitalCalendar.today(hospital);
+        // Shared the same hours with the edited template until yesterday, and expired then.
+        SessionTemplate expired = existing(1, 9, 12);
+        expired.setEffectiveFrom(today.minusMonths(6));
+        expired.setEffectiveTo(today.minusDays(1));
+        SessionTemplate edited = existing(1, 9, 12);
+        edited.setEffectiveFrom(today.minusMonths(3));
+        when(templateRepository.findById(edited.getId())).thenReturn(Optional.of(edited));
+        when(templateRepository.findByStaff_IdAndActiveTrue(staff.getId())).thenReturn(java.util.List.of(expired, edited));
+        SessionTemplateRequestDTO request = valid();
+        request.setEffectiveFrom(today.minusMonths(3));
+
+        service.update(edited.getId(), request);
+
+        verify(templateRepository).save(edited);
+
+        // Still running today, the same template collides.
+        expired.setEffectiveTo(today);
+        assertThatThrownBy(() -> service.update(edited.getId(), request))
+            .isInstanceOf(BusinessException.class)
+            .hasFieldOrPropertyWithValue("messageKey", "sessionTemplate.overlap");
+    }
+
+    @Test
     void p3_03_anEditDoesNotCollideWithItself() {
         SessionTemplate self = existing(1, 9, 12);
         when(templateRepository.findById(self.getId())).thenReturn(Optional.of(self));

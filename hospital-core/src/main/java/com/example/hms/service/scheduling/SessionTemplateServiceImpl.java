@@ -216,9 +216,16 @@ public class SessionTemplateServiceImpl implements SessionTemplateService {
             if ((self != null && self.equals(other.getId())) || other.getDayOfWeek() != dayOfWeek) {
                 continue;
             }
+            // QA r111 P3-03 (review): only dates still to come produce slots. A template expired on the hospital's
+            // current date blocks nothing, and two periods that met only in the past do not collide.
+            LocalDate today = com.example.hms.utility.HospitalCalendar.today(other.getHospital());
+            if (other.isExpiredOn(today) || (to != null && to.isBefore(today))) {
+                continue;
+            }
+            LocalDate firstLiveDay = from == null || from.isBefore(today) ? today : from;
             boolean hoursOverlap = start.isBefore(other.getEndTime()) && other.getStartTime().isBefore(end);
             boolean periodsOverlap = (to == null || !to.isBefore(other.getEffectiveFrom()))
-                && (other.getEffectiveTo() == null || !other.getEffectiveTo().isBefore(from));
+                && (other.getEffectiveTo() == null || !other.getEffectiveTo().isBefore(firstLiveDay));
             if (hoursOverlap && periodsOverlap) {
                 throw new FieldBusinessException("startTime", "sessionTemplate.overlap",
                     DayOfWeek.of(dayOfWeek).getDisplayName(TextStyle.FULL, LocaleContextHolder.getLocale()),
