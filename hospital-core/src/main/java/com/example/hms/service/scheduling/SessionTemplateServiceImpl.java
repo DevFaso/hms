@@ -314,7 +314,7 @@ public class SessionTemplateServiceImpl implements SessionTemplateService {
         if (!java.util.Objects.equals(templateRepository.findStaffIdById(id).orElse(null), owner)) {
             // Moved to another practitioner while this edit waited: the edit is rolled back (409 concurrent
             // modification) and the caller reloads, in a fresh transaction that locks the new owner first.
-            throw new org.springframework.dao.OptimisticLockingFailureException("sessionTemplate.changedHands");
+            throw new org.springframework.dao.OptimisticLockingFailureException("concurrent.modification");
         }
         return loadScoped(id);
     }

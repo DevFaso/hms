@@ -100,7 +100,7 @@ class PractitionerCheckUnderLockGuardTest {
             .contains(".sorted(java.util.Comparator.comparing(UUID::toString))")
             .as("all in one go: a template that changed hands meanwhile is refused (409), never re-locked while a "
                 + "lock is held out of order (review of #1732, round 11)")
-            .contains(".forEach(staffRepository::findLockedById)").contains("\"sessionTemplate.changedHands\"")
+            .contains(".forEach(staffRepository::findLockedById)").contains("OptimisticLockingFailureException(\"concurrent.modification\")")
             .doesNotContain("attempt <");
 
         String slots = SourceScan.stripComments(Files.readString(
