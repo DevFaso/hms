@@ -12118,8 +12118,8 @@
     "DEACTIVATION_REASON": "Reason"
   },
   "PHARMACY": {
-    "ANSWER_FOR_ORDER": "{{ medication }}: {{ message }}",
-    "HOLD_FOR_ORDER": "{{ medication }}: dispensing is on hold for an allergy. Reopen the prescription to see the details.",
+    "ANSWER_FOR_ORDER": "{{ order }}: {{ message }}",
+    "HOLD_FOR_ORDER": "{{ order }}: dispensing is on hold for an allergy. Reopen the prescription to see the details.",
     "QUEUE_CLAIM": {
       "BEING_PREPARED_BY": "Being prepared by {{name}}",
       "MINE": "You are preparing this",

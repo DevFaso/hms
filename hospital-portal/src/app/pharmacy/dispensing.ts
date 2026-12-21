@@ -50,7 +50,7 @@ import { CountUnitPipe } from '../shared/pipes/count-unit.pipe';
 import { OfflineDispenseQueueService } from './offline-dispense-queue.service';
 import { PrescriptionClarificationComponent } from '../shared/prescription-clarification/prescription-clarification.component';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
-import { PersonNamePipe } from '../shared/pipes/person-name.pipe';
+import { PersonNamePipe, personName } from '../shared/pipes/person-name.pipe';
 import { serverInstant } from '../shared/date-utils';
 import { DialogFocusDirective } from '../shared/a11y/dialog-focus.directive';
 import { earlierLotWithStock, fefoAllocation, FefoPart, fefoFirstLot } from './fefo-lots';
@@ -396,6 +396,16 @@ export class DispensingComponent implements OnInit, OnDestroy {
   readonly claimSaving = signal(false);
   /** The row whose Dispense claim request is in flight; a second click on it is ignored. */
   readonly claimPendingRowId = signal<string | null>(null);
+  /**
+   * Review of #1750 (F2): the claim request that owns {@link claimPendingRowId}. Each answer releases
+   * the pending flag only if it is still its own; a pharmacy change lets it go.
+   */
+  private claimPendingToken: object | null = null;
+  /**
+   * Review of #1750 (F3): bumped by every selection in the queue and every pharmacy change. A row
+   * looked up after a refused claim decides nothing once the pharmacist has chosen again.
+   */
+  private selectionSeq = 0;
   /** The row whose claim the dispense form made (renewed:false); released when the form is left. */
   /** QA D512: the pharmacist attests the prescription was verified. */
   readonly verifyAttested = signal(false);
@@ -1028,6 +1038,11 @@ export class DispensingComponent implements OnInit, OnDestroy {
     // Review of #1729: another pharmacy is another subject. Its lot labels, still on their way or
     // blocked and offered, are let go before the form closes.
     this.documentContext.subjectChanged();
+    // Review of #1750 (F2, F3): a claim or a lookup still on its way belongs to the previous
+    // pharmacy: its pending flag is let go, and its answer decides nothing here.
+    this.selectionSeq++;
+    this.claimPendingToken = null;
+    this.claimPendingRowId.set(null);
     // Reset pagination and close any in-progress form — context is tied to pharmacy.
     this.queuePage = 0;
     this.closeForm();
@@ -1061,6 +1076,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
    */
   selectPrescription(rx: WorkQueuePrescription): void {
     if (!this.canAct) return;
+    this.selectionSeq++;
     if (!this.queueClaimEnabled()) {
       this.openForm(rx);
       return;
@@ -1076,24 +1092,35 @@ export class DispensingComponent implements OnInit, OnDestroy {
     // would make the form forget the claim it made.
     if (this.claimPendingRowId() === rx.id) return;
     this.claimPendingRowId.set(rx.id);
+    const token = {};
+    this.claimPendingToken = token;
     const pharmacy = this.selectedPharmacyId;
     // Review of #1747: the claim's answer opens the form only while this row is still the one the
     // pharmacist last chose, at the same pharmacy, on a page not left. A claim made for a row left
     // behind is let go; a refusal for it says nothing over the row now chosen.
     const stillChosen = () =>
-      !this.destroyed && pharmacy === this.selectedPharmacyId && this.claimPendingRowId() === rx.id;
+      !this.destroyed && pharmacy === this.selectedPharmacyId && this.claimPendingToken === token;
+    // Review of #1750 (F2): every answer, stale or not, releases the pending flag it owns, so the
+    // row can be chosen again.
+    const releasePending = () => {
+      if (this.claimPendingToken !== token) return;
+      this.claimPendingToken = null;
+      this.claimPendingRowId.set(null);
+    };
     this.svc.claimQueueRow(rx.id).subscribe({
       next: (res) => {
-        if (!stillChosen()) {
+        const chosen = stillChosen();
+        releasePending();
+        if (!chosen) {
           if (!res?.data?.renewed) this.releaseClaimOf(rx.id, false);
           return;
         }
-        this.claimPendingRowId.set(null);
         this.openFormFor(rx, !res?.data?.renewed);
       },
       error: (err) => {
-        if (!stillChosen()) return;
-        this.claimPendingRowId.set(null);
+        const chosen = stillChosen();
+        releasePending();
+        if (!chosen) return;
         this.dispenseClaimFailed(rx, err);
       },
     });
@@ -1135,9 +1162,19 @@ export class DispensingComponent implements OnInit, OnDestroy {
     // read it, because MINE / UNCLAIMED omit exactly the row a colleague has
     // just claimed.
     this.loadWorkQueue(true);
+    const seq = this.selectionSeq;
     this.findQueueRowState(rx.id, 0, (fresh) => {
       // Review of #1747: the pharmacist opened something else while the row was looked up.
-      if (this.destroyed || this.showForm() || this.readyAction() || this.claimPendingRowId())
+      // Review of #1750 (F3): or chose another row (a colleague's, whose take-over confirmation is
+      // open), or changed pharmacy: the lookup decides nothing then.
+      if (
+        this.destroyed ||
+        seq !== this.selectionSeq ||
+        this.showForm() ||
+        this.readyAction() ||
+        this.claimPendingRowId() ||
+        this.claimAction()
+      )
         return;
       if (fresh && this.colleagueClaim(fresh) && !fresh.readyForCollection) {
         this.claimAction.set({ rx: fresh, purpose: 'dispense' });
@@ -1370,7 +1407,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
    * to the order or prepared fill it was asked for. Captured when the request is sent, it says
    * whether that same dispense form or hand-over/cancel dialog (dispense) is still the one on
    * screen, at the same pharmacy, on a page not left. When it is not, the answer frees its button,
-   * refreshes the lists and is said in a message naming the order (its medication), never applied
+   * refreshes the lists and is said in a message naming the order ({@link orderLabel}), never applied
    * to the order now open.
    */
   private answerStillOnScreen(target: () => unknown): () => boolean {
@@ -1380,16 +1417,32 @@ export class DispensingComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * The dispense form being filled. Opening a form for any order builds a new one
-   * ({@link openForm}), so a fill answered after another order's form was opened no longer
-   * finds its own.
+   * The dispense form being filled, or null when none is open. Opening a form for any order builds
+   * a new one ({@link openForm}), so a fill answered after another order's form was opened no longer
+   * finds its own. Review of #1750: a closed form (closed by hand, or by opening a hand-over or
+   * cancel dialog) is not on screen either, though its object stays until the next one is built.
    */
-  private readonly openFormOrder = (): DispenseRequest => this.form;
+  private readonly openFormOrder = (): DispenseRequest | null =>
+    this.showForm() ? this.form : null;
 
-  /** The medication of the prepared fill whose dialog is open, to name it in a late answer. */
-  private readyMedication(): string {
+  /**
+   * Review of #1750: how a late answer names its order: the medication and the patient, as the
+   * queue row and the dialog header on this page show them (else the patient's record number), so
+   * two orders of the same medication are never mistaken for each other. Shown only to the
+   * pharmacist, who sees that name on the page; never logged.
+   */
+  private orderLabel(
+    medication: string | null | undefined,
+    rx: WorkQueuePrescription | null | undefined,
+  ): string {
+    const who = personName(rx?.patient ?? null) || rx?.patient?.mrn?.trim() || '';
+    return [medication?.trim(), who].filter((part) => !!part).join(', ');
+  }
+
+  /** The order of the prepared fill whose dialog is open, to name it in a late answer. */
+  private readyOrderLabel(): string {
     const rx = this.readyAction()?.rx;
-    return rx ? this.preparedProduct(rx) : '';
+    return rx ? this.orderLabel(this.preparedProduct(rx), rx) : '';
   }
 
   /** The prepared fill whose hand-over or cancel dialog is open, or null. */
@@ -1397,11 +1450,22 @@ export class DispensingComponent implements OnInit, OnDestroy {
     this.readyAction()?.rx.readyForCollection?.dispenseId ?? null;
 
   /**
-   * A recorded or refused fill is never silent, whatever is on screen now: the pharmacist may be
-   * holding the medicine. The message names the order by its medication, not the patient.
+   * Review of #1750: which dialog an answer was asked from, the action as well as the fill. A
+   * hand-over's answer never applies to the cancel dialog of the same fill, nor the reverse; closing
+   * the dialog clears it (readyAction is set to null).
    */
-  private sayForOrder(medication: string, message: string, ok: boolean): void {
-    const text = this.translate.instant('PHARMACY.ANSWER_FOR_ORDER', { medication, message });
+  private readonly openReadyDialog = (): string | null => {
+    const action = this.readyAction();
+    const id = action?.rx.readyForCollection?.dispenseId;
+    return action && id ? `${action.kind}:${id}` : null;
+  };
+
+  /**
+   * A recorded or refused fill is never silent, whatever is on screen now: the pharmacist may be
+   * holding the medicine. The message names the order ({@link orderLabel}).
+   */
+  private sayForOrder(order: string, message: string, ok: boolean): void {
+    const text = this.translate.instant('PHARMACY.ANSWER_FOR_ORDER', { order, message });
     if (ok) this.toast.success(text);
     else this.toast.error(text);
   }
@@ -1413,12 +1477,12 @@ export class DispensingComponent implements OnInit, OnDestroy {
   }
 
   /** A refusal for an order no longer on screen, named; an allergy hold is said, not shown over the open order. */
-  private sayRefusalForOrder(medication: string, err: unknown, fallbackKey: string): void {
+  private sayRefusalForOrder(order: string, err: unknown, fallbackKey: string): void {
     if (allergyHoldRefusal(err)) {
-      this.toast.error(this.translate.instant('PHARMACY.HOLD_FOR_ORDER', { medication }));
+      this.toast.error(this.translate.instant('PHARMACY.HOLD_FOR_ORDER', { order }));
       return;
     }
-    this.sayForOrder(medication, refusalReason(err) ?? this.translate.instant(fallbackKey), false);
+    this.sayForOrder(order, refusalReason(err) ?? this.translate.instant(fallbackKey), false);
   }
 
   submitDispense(): void {
@@ -1433,12 +1497,12 @@ export class DispensingComponent implements OnInit, OnDestroy {
     }
     this.saving.set(true);
     const onScreen = this.answerStillOnScreen(this.openFormOrder);
-    const medication = this.form.medicationName ?? '';
+    const order = this.orderLabel(this.form.medicationName, this.selectedPrescription);
     this.svc.createDispense({ ...this.attestedForm(), ...deferral }).subscribe({
       next: () => {
         this.saving.set(false);
         if (!onScreen()) {
-          this.sayForOrder(medication, this.translate.instant('PHARMACY.DISPENSE_SUCCESS'), true);
+          this.sayForOrder(order, this.translate.instant('PHARMACY.DISPENSE_SUCCESS'), true);
           this.refreshAfterLateAnswer();
           return;
         }
@@ -1452,7 +1516,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
       error: (err) => {
         this.saving.set(false);
         if (!onScreen()) {
-          this.sayRefusalForOrder(medication, err, 'PHARMACY.DISPENSE_FAILED');
+          this.sayRefusalForOrder(order, err, 'PHARMACY.DISPENSE_FAILED');
           this.refreshAfterLateAnswer();
           return;
         }
@@ -1508,7 +1572,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
   ): Promise<void> {
     this.saving.set(true);
     const onScreen = this.answerStillOnScreen(this.openFormOrder);
-    const medication = this.form.medicationName ?? '';
+    const order = this.orderLabel(this.form.medicationName, this.selectedPrescription);
     // Policy rule 6: the parts of one fill are one hand-over; each names the same deferral.
     const base: DispenseRequest = { ...this.attestedForm(), ...deferral };
     let recorded = 0;
@@ -1530,11 +1594,11 @@ export class DispensingComponent implements OnInit, OnDestroy {
         count: parts.length,
       });
       if (onScreen()) this.toast.success(done);
-      else this.sayForOrder(medication, done, true);
+      else this.sayForOrder(order, done, true);
     } catch (err) {
       if (!onScreen()) {
         this.saving.set(false);
-        this.sayRefusalForOrder(medication, err, 'PHARMACY.DISPENSE_FAILED');
+        this.sayRefusalForOrder(order, err, 'PHARMACY.DISPENSE_FAILED');
         this.refreshAfterLateAnswer();
         return;
       }
@@ -1574,12 +1638,12 @@ export class DispensingComponent implements OnInit, OnDestroy {
     // A prepared fill is paid (or leaves on a deferral) at hand-over, never here.
     const ready: DispenseRequest = { ...this.attestedForm(), patientScanValue: '' };
     const onScreen = this.answerStillOnScreen(this.openFormOrder);
-    const medication = this.form.medicationName ?? '';
+    const order = this.orderLabel(this.form.medicationName, this.selectedPrescription);
     this.svc.markReady(ready).subscribe({
       next: () => {
         this.saving.set(false);
         if (!onScreen()) {
-          this.sayForOrder(medication, this.translate.instant('PHARMACY.READY_SUCCESS'), true);
+          this.sayForOrder(order, this.translate.instant('PHARMACY.READY_SUCCESS'), true);
           this.refreshAfterLateAnswer();
           return;
         }
@@ -1593,7 +1657,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
       error: (err) => {
         this.saving.set(false);
         if (!onScreen()) {
-          this.sayRefusalForOrder(medication, err, 'PHARMACY.READY_FAILED');
+          this.sayRefusalForOrder(order, err, 'PHARMACY.READY_FAILED');
           this.refreshAfterLateAnswer();
           return;
         }
@@ -1609,6 +1673,8 @@ export class DispensingComponent implements OnInit, OnDestroy {
   /** QA R97-15: the claim for the insurer's share was created from this dialog. */
   readonly handOverClaimCreated = signal(false);
   readonly handOverClaimSaving = signal(false);
+  /** Review of #1750 (F4): the insurer-claim request that owns {@link handOverClaimSaving}. */
+  private handOverClaimOwner: object | null = null;
 
   /**
    * QA R97-15: the message asked for a « demande de prise en charge » no button created. The claim is
@@ -1620,9 +1686,18 @@ export class DispensingComponent implements OnInit, OnDestroy {
     if (!this.canAct || !pay?.patientId || !pay.hospitalId || this.handOverClaimSaving()) return;
     // Review of #1747: the claim is built only from the payment status of the hand-over on screen.
     if (!pay.dispenseId || pay.dispenseId !== this.openReadyDispense()) return;
-    const onScreen = this.answerStillOnScreen(this.openReadyDispense);
-    const medication = this.readyMedication();
+    const onScreen = this.answerStillOnScreen(this.openReadyDialog);
+    const order = this.readyOrderLabel();
+    const owner = {};
+    this.handOverClaimOwner = owner;
     this.handOverClaimSaving.set(true);
+    // Only the request that owns the busy flag clears it: an earlier hand-over's claim answering late
+    // never re-enables the button of the claim now on its way.
+    const releaseSaving = () => {
+      if (this.handOverClaimOwner !== owner) return;
+      this.handOverClaimOwner = null;
+      this.handOverClaimSaving.set(false);
+    };
     this.svc
       .createClaim({
         dispenseId: pay.dispenseId,
@@ -1631,23 +1706,19 @@ export class DispensingComponent implements OnInit, OnDestroy {
       })
       .subscribe({
         next: () => {
-          this.handOverClaimSaving.set(false);
+          releaseSaving();
           if (!onScreen()) {
-            this.sayForOrder(
-              medication,
-              this.translate.instant('R97.HANDOVER.CLAIM_CREATED'),
-              true,
-            );
+            this.sayForOrder(order, this.translate.instant('R97.HANDOVER.CLAIM_CREATED'), true);
             return;
           }
           this.handOverClaimCreated.set(true);
           this.toast.success(this.translate.instant('R97.HANDOVER.CLAIM_CREATED'));
         },
         error: (err) => {
-          this.handOverClaimSaving.set(false);
+          releaseSaving();
           const message = refusalReason(err) ?? this.translate.instant('R97.HANDOVER.CLAIM_FAILED');
           if (!onScreen()) {
-            this.sayForOrder(medication, message, false);
+            this.sayForOrder(order, message, false);
             return;
           }
           this.toast.error(message);
@@ -1661,6 +1732,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
     this.handOverScan = '';
     this.handOverDeferralAsked.set(false);
     this.handOverClaimCreated.set(false);
+    this.handOverClaimOwner = null;
     this.handOverClaimSaving.set(false);
     this.handOverPayment.set(null);
     this.handOverPaymentFailed.set(false);
@@ -1669,7 +1741,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
     if (dispenseId) {
       // Review of #1747: the payment status belongs to this hand-over; one answering after another
       // hand-over was opened never shows, nor feeds that one's insurer claim.
-      const onScreen = this.answerStillOnScreen(this.openReadyDispense);
+      const onScreen = this.answerStillOnScreen(this.openReadyDialog);
       this.money.dispensePaymentStatus(dispenseId).subscribe({
         next: (res) => {
           if (!onScreen()) return;
@@ -1727,8 +1799,8 @@ export class DispensingComponent implements OnInit, OnDestroy {
     const body: { patientScanValue?: string } & BillingDeferralChoice = { ...deferral };
     if (scan) body.patientScanValue = scan;
     this.readyActionSaving.set(true);
-    const onScreen = this.answerStillOnScreen(this.openReadyDispense);
-    const medication = this.readyMedication();
+    const onScreen = this.answerStillOnScreen(this.openReadyDialog);
+    const order = this.readyOrderLabel();
     this.svc.handOver(dispenseId, body).subscribe({
       next: () => {
         if (onScreen()) {
@@ -1736,13 +1808,13 @@ export class DispensingComponent implements OnInit, OnDestroy {
           return;
         }
         this.readyActionSaving.set(false);
-        this.sayForOrder(medication, this.translate.instant('PHARMACY.HAND_OVER_SUCCESS'), true);
+        this.sayForOrder(order, this.translate.instant('PHARMACY.HAND_OVER_SUCCESS'), true);
         this.refreshAfterLateAnswer();
       },
       error: (err) => {
         if (!onScreen()) {
           this.readyActionSaving.set(false);
-          this.sayRefusalForOrder(medication, err, 'PHARMACY.HAND_OVER_FAILED');
+          this.sayRefusalForOrder(order, err, 'PHARMACY.HAND_OVER_FAILED');
           this.refreshAfterLateAnswer();
           return;
         }
@@ -1799,8 +1871,8 @@ export class DispensingComponent implements OnInit, OnDestroy {
     refuseFields(this.host.nativeElement, [], ids, '');
     this.readyActionSaving.set(true);
     const witness = this.cancelReadyNeedsWitness() ? this.cancelReadyWitness : undefined;
-    const onScreen = this.answerStillOnScreen(this.openReadyDispense);
-    const medication = this.readyMedication();
+    const onScreen = this.answerStillOnScreen(this.openReadyDialog);
+    const order = this.readyOrderLabel();
     this.svc.cancelReady(dispenseId, this.cancelReason, this.cancelCondition, witness).subscribe({
       next: () => {
         if (onScreen()) {
@@ -1808,7 +1880,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
           return;
         }
         this.readyActionSaving.set(false);
-        this.sayForOrder(medication, this.translate.instant('PHARMACY.CANCEL_READY_SUCCESS'), true);
+        this.sayForOrder(order, this.translate.instant('PHARMACY.CANCEL_READY_SUCCESS'), true);
         this.refreshAfterLateAnswer();
       },
       error: (err) => {
@@ -1817,7 +1889,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
           return;
         }
         this.readyActionSaving.set(false);
-        this.sayRefusalForOrder(medication, err, 'PHARMACY.CANCEL_READY_FAILED');
+        this.sayRefusalForOrder(order, err, 'PHARMACY.CANCEL_READY_FAILED');
         this.refreshAfterLateAnswer();
       },
     });

@@ -12118,8 +12118,8 @@
     "DEACTIVATION_REASON": "Motivo"
   },
   "PHARMACY": {
-    "ANSWER_FOR_ORDER": "{{ medication }}: {{ message }}",
-    "HOLD_FOR_ORDER": "{{ medication }}: la dispensación está retenida por una alergia. Vuelva a abrir la receta para ver el detalle.",
+    "ANSWER_FOR_ORDER": "{{ order }}: {{ message }}",
+    "HOLD_FOR_ORDER": "{{ order }}: la dispensación está retenida por una alergia. Vuelva a abrir la receta para ver el detalle.",
     "QUEUE_CLAIM": {
       "BEING_PREPARED_BY": "En preparación por {{name}}",
       "MINE": "Usted está preparando esta receta",
