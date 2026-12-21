@@ -87,4 +87,54 @@ class ImpersonationSessionTrackerTest {
         // unregister(null) is a no-op
         tracker.unregister(null);
     }
+
+    // ── R115: the sign-in session a support session was started from ──
+
+    @org.junit.jupiter.api.Test
+    void findsTheSessionStartedFromASignInSession() {
+        ImpersonationSessionTracker registry = new ImpersonationSessionTracker();
+        java.util.UUID admin = java.util.UUID.randomUUID();
+        java.util.UUID target = java.util.UUID.randomUUID();
+        registry.register(admin, target, "jti-1", java.time.Instant.now().plusSeconds(60), "sid-1");
+
+        org.assertj.core.api.Assertions.assertThat(registry.findByOriginSession("sid-1")).get()
+            .satisfies(info -> org.assertj.core.api.Assertions.assertThat(info.impersonatorUserId()).isEqualTo(admin));
+        org.assertj.core.api.Assertions.assertThat(registry.findByOriginSession("sid-2")).isEmpty();
+        org.assertj.core.api.Assertions.assertThat(registry.findByOriginSession(null)).isEmpty();
+        org.assertj.core.api.Assertions.assertThat(registry.findByOriginSession(" ")).isEmpty();
+    }
+
+    @org.junit.jupiter.api.Test
+    void aSessionRegisteredWithoutAnOriginIsNotFoundByAnyOrigin() {
+        ImpersonationSessionTracker registry = new ImpersonationSessionTracker();
+        registry.register(java.util.UUID.randomUUID(), java.util.UUID.randomUUID(), "jti-1",
+            java.time.Instant.now().plusSeconds(60));
+
+        org.assertj.core.api.Assertions.assertThat(registry.findByOriginSession("sid-1")).isEmpty();
+    }
+
+    @org.junit.jupiter.api.Test
+    void anExpiredSessionIsNotFoundByItsOrigin() {
+        ImpersonationSessionTracker registry = new ImpersonationSessionTracker();
+        registry.register(java.util.UUID.randomUUID(), java.util.UUID.randomUUID(), "jti-1",
+            java.time.Instant.now().minusSeconds(1), "sid-1");
+
+        org.assertj.core.api.Assertions.assertThat(registry.findByOriginSession("sid-1")).isEmpty();
+    }
+
+    @org.junit.jupiter.api.Test
+    void aWithdrawnRegistrationNeverRemovesANewerOne() {
+        ImpersonationSessionTracker registry = new ImpersonationSessionTracker();
+        java.util.UUID admin = java.util.UUID.randomUUID();
+        java.util.UUID target = java.util.UUID.randomUUID();
+        registry.register(admin, target, "jti-1", java.time.Instant.now().plusSeconds(60), "sid-1");
+        ImpersonationSessionTracker.ImpersonationSessionInfo first = registry.get(admin).orElseThrow();
+        registry.unregister(admin);
+        registry.register(admin, target, "jti-2", java.time.Instant.now().plusSeconds(60), "sid-2");
+
+        org.assertj.core.api.Assertions.assertThat(registry.unregister(admin, first)).isFalse();
+        org.assertj.core.api.Assertions.assertThat(registry.hasActive(admin)).isTrue();
+        org.assertj.core.api.Assertions.assertThat(registry.unregister(admin, registry.get(admin).orElseThrow())).isTrue();
+        org.assertj.core.api.Assertions.assertThat(registry.hasActive(admin)).isFalse();
+    }
 }

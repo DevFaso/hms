@@ -537,6 +537,14 @@ public interface UserRepository extends JpaRepository<User, UUID> {
         + "AND UPPER(ur.role.code) IN ('ROLE_SUPER_ADMIN', 'SUPER_ADMIN')))")
     java.util.Set<UUID> findPrivilegedDirectoryIds(@Param("ids") Collection<UUID> ids);
 
+    /**
+     * Of {@code ids}, the accounts holding at least one active role assignment: the ones a
+     * support session can be opened for (it acts through one active role of the account).
+     */
+    @Query("SELECT DISTINCT a.user.id FROM UserRoleHospitalAssignment a WHERE a.user.id IN :ids "
+        + "AND a.active = true AND a.role.code IS NOT NULL AND TRIM(a.role.code) <> ''")
+    java.util.Set<UUID> findDirectoryIdsWithActiveRole(@Param("ids") Collection<UUID> ids);
+
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"staffProfile", "patientProfile"})
     @Query(value = "SELECT u FROM User u " + DIRECTORY_VISIBLE + DIRECTORY_STAFF_ONLY
         + " AND u.isActive = true AND EXISTS (SELECT 1 FROM UserRoleHospitalAssignment live "

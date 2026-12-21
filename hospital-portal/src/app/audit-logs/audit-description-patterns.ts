@@ -809,6 +809,18 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     params: ['user', 'reason'],
   },
   {
+    // R115: why a support session ended without its own stop, in the reader's language.
+    key: 'AUDIT.DESC.IMPERSONATION_ENDED_BECAUSE',
+    re: /^Ended impersonation of (.+) \((the super admin signed in again|the portal was reloaded|the super admin signed out|the support session was interrupted)\)$/,
+    params: ['user', 'why'],
+    localise: { why: 'phrase:IMPERSONATION_END' },
+  },
+  {
+    // R115: a discharge made in the application (an HL7 one reads as AUDIT.DESC.HL7_ADT).
+    key: 'AUDIT.DESC.ADMISSION_DISCHARGED',
+    re: /^Stay discharged$/,
+  },
+  {
     key: 'AUDIT.DESC.IMPERSONATION_ENDED',
     re: /^Ended impersonation of (.+)$/,
     params: ['user'],

@@ -1,13 +1,17 @@
 import { isPlatformBrowser } from '@angular/common';
 import { HttpClient, HttpContext, HttpHeaders } from '@angular/common/http';
 import { Injectable, inject, PLATFORM_ID, signal, DestroyRef } from '@angular/core';
-import { EMPTY, Observable, catchError } from 'rxjs';
+import { EMPTY, Observable, catchError, tap } from 'rxjs';
 
 import { RoleContextService } from '../core/role-context.service';
 import { expandRoleEquivalents } from '../core/role-equivalence';
 import { ApiTimeoutService } from '../core/api-timeout.service';
 import { SessionEndService } from '../core/session-end.service';
-import { SESSION_RESTORE_HEADER, SESSION_RESTORE_REQUEST } from './session-lifetime';
+import {
+  SESSION_RESTORE_HEADER,
+  SESSION_RESTORE_REQUEST,
+  SUPPORT_SESSION_DROPPED,
+} from './session-lifetime';
 import {
   bindTab,
   clearSessionScopedStorage,
@@ -286,17 +290,43 @@ export class AuthService {
     const legacyRefreshToken = this.getRefreshToken();
     const baseUrl = this.isBrowser ? `${globalThis.location.origin}/api` : '/api';
     const body = legacyRefreshToken ? { refreshToken: legacyRefreshToken } : {};
-    return this.http.post<RefreshedTokens>(
-      `${baseUrl}/auth/token/refresh`,
-      body,
-      restore
-        ? {
-            withCredentials: true,
-            headers: { [SESSION_RESTORE_HEADER]: '1' },
-            context: new HttpContext().set(SESSION_RESTORE_REQUEST, true),
-          }
-        : { withCredentials: true },
-    );
+    if (restore) {
+      return this.http.post<RefreshedTokens>(`${baseUrl}/auth/token/refresh`, body, {
+        withCredentials: true,
+        headers: { [SESSION_RESTORE_HEADER]: '1' },
+        context: new HttpContext().set(SESSION_RESTORE_REQUEST, true),
+      });
+    }
+    // The tab dropped a support session it could no longer use: this refresh says so, the server ends that
+    // session (audited) and the super-admin's own session continues. Said until a refresh succeeds.
+    const droppedSupportSession = this.supportSessionDropped;
+    return this.http
+      .post<RefreshedTokens>(
+        `${baseUrl}/auth/token/refresh`,
+        body,
+        droppedSupportSession
+          ? {
+              withCredentials: true,
+              headers: { [SESSION_RESTORE_HEADER]: SUPPORT_SESSION_DROPPED },
+            }
+          : { withCredentials: true },
+      )
+      .pipe(
+        tap(() => {
+          if (droppedSupportSession) this.supportSessionDropped = false;
+        }),
+      );
+  }
+
+  /**
+   * The tab dropped a support session without the server's stop (its token was refused or had expired, or the
+   * stop failed). The tab is back on the super-admin's own session; the next refresh tells the server, which
+   * otherwise refuses it while it still holds the support session.
+   */
+  private supportSessionDropped = false;
+
+  noteSupportSessionDropped(): void {
+    this.supportSessionDropped = true;
   }
 
   // ---------- User Profile ----------
@@ -367,6 +397,8 @@ export class AuthService {
 
   holdOriginalSession(token: string | null, profile: LoginUserProfile | null): void {
     this.originalSession = { token, profile };
+    // A new support session: nothing is left to tell the server about an earlier one.
+    this.supportSessionDropped = false;
   }
 
   /** The super-admin's own profile while a support session is open, else null. */
@@ -548,6 +580,7 @@ export class AuthService {
 
   private clearLocalState(): void {
     this.releaseOriginalSession();
+    this.supportSessionDropped = false;
     this.clearToken();
     this.clearRefreshToken();
     this.clearUserProfile();

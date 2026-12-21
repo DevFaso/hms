@@ -82,10 +82,19 @@ public class PlanModuleInterceptor implements HandlerInterceptor, WebMvcConfigur
         if (request.getAttribute(USAGE) instanceof Uses uses) {
             uses.items().forEach(use -> record(use.hospitalId(), use.module()));
         }
-        if (module != null && (Set.of("POST", "PUT", "PATCH").contains(request.getMethod())
-                || module.equals("patient-portal"))) {
+        if (module != null && (writes(request, method) || module.equals("patient-portal"))) {
             record(null, module);
         }
+    }
+
+    /**
+     * R115-P4b-L1: a POST that only reads (a search with a filter body, a calculation) is not a use of the
+     * module. The handler says so itself ({@link com.example.hms.security.ReadsOnly}), the same declaration
+     * the write audit and the read-only mode go by.
+     */
+    static boolean writes(HttpServletRequest request, HandlerMethod method) {
+        return Set.of("POST", "PUT", "PATCH").contains(request.getMethod())
+            && !method.hasMethodAnnotation(com.example.hms.security.ReadsOnly.class);
     }
 
     private void record(UUID hospital, String module) {

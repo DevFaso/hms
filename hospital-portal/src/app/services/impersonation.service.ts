@@ -256,6 +256,10 @@ export class ImpersonationService {
     if (!this.isActive()) return;
     if (session !== undefined && session !== this.supportSession) return;
     this.restoreOriginalSession({ impersonating: false });
+    // R115: the server was not told. The super-admin's token of before the support session was revoked when it
+    // started, so the next request refreshes; that refresh says the support session was dropped, and the server
+    // ends it (audited) instead of refusing the refresh, which used to end on the sign-in page.
+    this.auth.noteSupportSessionDropped();
   }
 
   refreshActive(): Observable<ImpersonationActiveResponse> {

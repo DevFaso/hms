@@ -2823,9 +2823,35 @@ class UserServiceImplTest {
             when(userRepository.findAllPaged(anyBoolean(), anyBoolean(), anyBoolean(), any(), any()))
                 .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(account)));
             when(userRepository.findPrivilegedDirectoryIds(any())).thenReturn(Set.of(account.getId()));
+            when(userRepository.findDirectoryIdsWithActiveRole(any())).thenReturn(Set.of(account.getId()));
             when(userMapper.toSummaryDTO(eq(account), org.mockito.ArgumentMatchers.anyCollection())).thenReturn(com.example.hms.payload.dto.UserSummaryDTO.builder()
                 .id(account.getId()).active(true).accessActive(true).roleName("ROLE_NURSE").build());
             assertThat(userService.getAllUsers(0, 10, false, false).getContent().getFirst().getImpersonationEligible()).isFalse();
+        }
+
+        /** R115: a support session acts through one active role; an account with none is not offered one. */
+        private Boolean supportSessionOffered(boolean holdsAnActiveRole) {
+            User account = new User(); account.setId(UUID.randomUUID()); account.setActive(true);
+            when(accountAccess.requireDirectoryAccess()).thenReturn(new UserAccountAccess.DirectoryScope(true, Set.of(), true));
+            when(accountAccess.manageableAmong(any())).thenReturn(Set.of());
+            when(userRepository.findAllPaged(anyBoolean(), anyBoolean(), anyBoolean(), any(), any()))
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(account)));
+            when(userRepository.findPrivilegedDirectoryIds(any())).thenReturn(Set.of());
+            when(userRepository.findDirectoryIdsWithActiveRole(any()))
+                .thenReturn(holdsAnActiveRole ? Set.of(account.getId()) : Set.of());
+            when(userMapper.toSummaryDTO(eq(account), org.mockito.ArgumentMatchers.anyCollection())).thenReturn(com.example.hms.payload.dto.UserSummaryDTO.builder()
+                .id(account.getId()).active(true).build());
+            return userService.getAllUsers(0, 10, false, false).getContent().getFirst().getImpersonationEligible();
+        }
+
+        @Test
+        void anAccountWithNoActiveRoleIsNotOfferedASupportSession() {
+            assertThat(supportSessionOffered(false)).isFalse();
+        }
+
+        @Test
+        void anActiveAccountWithAnActiveRoleIsOfferedASupportSession() {
+            assertThat(supportSessionOffered(true)).isTrue();
         }
 
         @Test

@@ -44,6 +44,9 @@ export const BOOT_KEYS = [
   'HOSPITAL_LIFECYCLE',
   'INLINE_FORM',
   'PROVIDER.LIFECYCLE_STATE',
+  // A support session that could not go on: the error interceptor words the notice.
+  'IMPERSONATION.INTERRUPTED',
+  'IMPERSONATION.INTERRUPTED_IDLE',
 ];
 
 /** The part of `translations` under BOOT_KEYS, same shape; a missing path is skipped. */

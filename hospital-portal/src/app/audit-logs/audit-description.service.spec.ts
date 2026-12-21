@@ -453,6 +453,49 @@ describe('AuditDescriptionService (QA D894)', () => {
     );
   });
 
+  it("R115: a support session ended without its own stop reads in the reader's language, reason included", () => {
+    const reasons = [
+      'the super admin signed in again',
+      'the portal was reloaded',
+      'the super admin signed out',
+      'the support session was interrupted',
+    ];
+    for (const reason of reasons) {
+      const french = describeIn('fr', `Ended impersonation of amina.kone (${reason})`);
+      expect(french).withContext(reason).toContain('Session de support en tant que amina.kone');
+      expect(french).withContext(reason).not.toContain(reason);
+      expect(french)
+        .withContext(reason)
+        .not.toMatch(/\b(the|super admin|signed|portal|was)\b/);
+      const spanish = describeIn('es', `Ended impersonation of amina.kone (${reason})`);
+      expect(spanish).withContext(reason).not.toContain(reason);
+    }
+    expect(describeIn('fr', 'Ended impersonation of amina.kone (the super admin signed out)')).toBe(
+      'Session de support en tant que amina.kone terminée (le super administrateur s’est déconnecté)',
+    );
+    // The plain stop, and an account name that itself ends with a bracket, still read as before.
+    expect(describeIn('fr', 'Ended impersonation of amina.kone')).toBe(
+      'Session de support en tant que amina.kone terminée',
+    );
+    expect(describeIn('en', 'Ended impersonation of amina.kone (the portal was reloaded)')).toBe(
+      'Support session as amina.kone ended (the page was reloaded)',
+    );
+  });
+
+  it('R115: one name for a support session in the French audit log', () => {
+    const audit = fr.AUDIT as unknown as Record<string, unknown>;
+    const text = JSON.stringify(audit);
+    expect(text).not.toMatch(/Emprunt d’identité|Identité empruntée|emprunté l’identité/);
+    expect(text).not.toContain('session d’assistance');
+    expect(JSON.stringify(fr.IMPERSONATION)).not.toContain('session d’assistance');
+  });
+
+  it("R115: a discharge made in the application reads in the reader's language", () => {
+    expect(describeIn('fr', 'Stay discharged')).toBe(fr.AUDIT.DESC.ADMISSION_DISCHARGED);
+    expect(describeIn('fr', 'Stay discharged')).not.toContain('discharged');
+    expect(describeIn('es', 'Stay discharged')).toBe(es.AUDIT.DESC.ADMISSION_DISCHARGED);
+  });
+
   it('every pattern has its text in all three locales, and every phrase group it uses exists', () => {
     const missing: string[] = [];
     for (const [lang, bundle] of Object.entries({ en, fr, es })) {

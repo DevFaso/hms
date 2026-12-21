@@ -56,6 +56,14 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
     private final BedAssignmentService bedAssignmentService;
     private final AdmissionStayEncounterService stayEncounters;
 
+    /** Optional, as in the admission service: a unit test builds this class without it. */
+    private AuditEventLogService auditEventLogService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setAuditEventLogService(AuditEventLogService auditEventLogService) {
+        this.auditEventLogService = auditEventLogService;
+    }
+
     @Override
     @Transactional
     public DischargeApprovalResponseDTO requestDischarge(DischargeApprovalRequestDTO request) {
@@ -158,6 +166,8 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
             stay.discharge(stay.getDischargeDisposition(), stay.getDischargeSummary(),
                 stay.getDischargeInstructions(), doctor);
             admissionRepository.save(stay);
+            // Each stay closed here is a discharge, audited as the direct one is.
+            CommittedActivityAudit.discharged(auditEventLogService, stay);
             stayEncounters.recordDischarge(stay, dischargeDiagnosis);
             encounterAutoCompletion.completeAdmissionEncounters(stay.getId());
             // QA D760: and the visit that led to the stay, as the direct discharge does.

@@ -1,0 +1,325 @@
+package com.example.hms.security;
+
+import com.example.hms.controller.AuthController;
+import com.example.hms.controller.support.AuthControllerProperties;
+import com.example.hms.controller.support.AuthNotificationFacade;
+import com.example.hms.enums.AuditEventType;
+import com.example.hms.model.User;
+import com.example.hms.payload.dto.AuditEventRequestDTO;
+import com.example.hms.repository.UserRepository;
+import com.example.hms.repository.UserRoleHospitalAssignmentRepository;
+import com.example.hms.security.context.ImpersonationContext;
+import com.example.hms.security.context.ImpersonationContextHolder;
+import com.example.hms.service.AuditEventLogService;
+import com.example.hms.service.AuthBootstrapService;
+import com.example.hms.service.MfaService;
+import com.example.hms.service.PasswordHistoryService;
+import com.example.hms.service.SupportImpersonationService;
+import com.example.hms.service.UserCredentialLifecycleService;
+import com.example.hms.service.UserService;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.MessageSource;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.FilterType;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.support.ResourceBundleMessageSource;
+import org.springframework.http.MediaType;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.util.Arrays;
+import java.util.Date;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * Signing out and support sessions. A support session is the super admin's:
+ * signing out of it ends it at that moment, under the super admin's identity,
+ * and nothing of the target account is recorded as the target's act or
+ * touched. A support session started from a session that signs out (or still
+ * starting then) ends with it. The impersonator comes from the verified token.
+ */
+@AutoConfigureMockMvc(addFilters = false)
+@WebMvcTest(
+    controllers = AuthController.class,
+    excludeFilters = @ComponentScan.Filter(
+        type = FilterType.REGEX,
+        pattern = "com\\.example\\.hms\\.security\\..*"
+    )
+)
+@Import({AuthControllerProperties.class, IdleSessionRefreshIntegrationTest.LocalIdle.class})
+@TestPropertySource(properties = {
+    "app.mfa.required-roles=",
+    "app.frontend.base-url=https://localhost",
+})
+class SupportSessionSignOutTest {
+
+    private static final String SUPPORT_TOKEN = "support.jwt";
+    private static final String ADMIN_ACCESS = "admin-access.jwt";
+    private static final String ADMIN_REFRESH = "admin-refresh.jwt";
+
+    private static MessageSource previousMessageSource;
+
+    @BeforeAll
+    static void messageBundles() {
+        previousMessageSource = (MessageSource)
+            ReflectionTestUtils.getField(com.example.hms.utility.MessageUtil.class, "messageSource");
+        var source = new ResourceBundleMessageSource();
+        source.setBasenames(Arrays.stream(com.example.hms.config.MessageBundles.basenames())
+            .map(b -> b.substring("classpath:".length())).toArray(String[]::new));
+        source.setDefaultEncoding("UTF-8");
+        source.setFallbackToSystemLocale(false);
+        com.example.hms.utility.MessageUtil.setMessageSource(source);
+    }
+
+    @AfterAll
+    static void restoreMessageSource() {
+        com.example.hms.utility.MessageUtil.setMessageSource(previousMessageSource);
+    }
+
+    @Autowired private MockMvc mockMvc;
+    @Autowired private IdleSessionGate idleSessionGate;
+
+    @MockitoBean private UserRepository userRepository;
+    @MockitoBean private UserRoleHospitalAssignmentRepository assignmentRepository;
+    @MockitoBean private AuthenticationManager authenticationManager;
+    @MockitoBean private JwtTokenProvider jwtTokenProvider;
+    @MockitoBean private AuthNotificationFacade authNotificationFacade;
+    @MockitoBean private UserService userService;
+    @MockitoBean private UserCredentialLifecycleService userCredentialLifecycleService;
+    @MockitoBean private TokenBlacklistService tokenBlacklistService;
+    @MockitoBean private GlobalSessionRevocationService globalSessionRevocationService;
+    @MockitoBean private ImpersonationSessionTracker impersonationSessionTracker;
+    @MockitoBean private LoginAttemptService loginAttemptService;
+    @MockitoBean private AuditEventLogService auditEventLogService;
+    @MockitoBean private PasswordHistoryService passwordHistoryService;
+    @MockitoBean private MfaService mfaService;
+    @MockitoBean private WsTicketService wsTicketService;
+    @MockitoBean private RefreshTokenCookieService refreshTokenCookieService;
+    @MockitoBean private AuthBootstrapService authBootstrapService;
+    @MockitoBean private com.example.hms.security.provider.ProviderMfaGate providerMfaGate;
+    @MockitoBean private SupportImpersonationService supportImpersonationService;
+
+    private User admin;
+    private User target;
+    private ImpersonationContext verified;
+    /** The impersonator each audit row was written under (the request-scoped context at that moment). */
+    private final List<Optional<ImpersonationContext>> contextAtEachRow = new java.util.ArrayList<>();
+
+    @BeforeEach
+    void aSuperAdminInASupportSession() {
+        contextAtEachRow.clear();
+        admin = new User();
+        admin.setId(UUID.randomUUID());
+        admin.setUsername("root.admin");
+        admin.setActive(true);
+        target = new User();
+        target.setId(UUID.randomUUID());
+        target.setUsername("target.doctor");
+        target.setActive(true);
+        verified = ImpersonationContext.of(admin.getId(), admin.getUsername());
+
+        when(userRepository.findByUsername(admin.getUsername())).thenReturn(Optional.of(admin));
+        when(userRepository.findByUsername(target.getUsername())).thenReturn(Optional.of(target));
+        when(userRepository.findById(admin.getId())).thenReturn(Optional.of(admin));
+        when(userRepository.findById(target.getId())).thenReturn(Optional.of(target));
+
+        when(jwtTokenProvider.getExpiration(anyString())).thenReturn(new Date(4_102_444_800_000L));
+        when(jwtTokenProvider.getRefreshTokenExpirationMs()).thenReturn(172_800_000L);
+
+        // The support-session token: the target is its subject, the super admin its impersonator.
+        when(jwtTokenProvider.getJtiFromToken(SUPPORT_TOKEN)).thenReturn("support-jti");
+        when(jwtTokenProvider.getUsernameFromJWT(SUPPORT_TOKEN)).thenReturn(target.getUsername());
+        when(jwtTokenProvider.extractImpersonationContext(SUPPORT_TOKEN)).thenReturn(Optional.of(verified));
+        when(jwtTokenProvider.getSessionId(SUPPORT_TOKEN)).thenReturn(null);
+
+        // The super admin's own tokens.
+        when(jwtTokenProvider.getJtiFromToken(ADMIN_ACCESS)).thenReturn("admin-access-jti");
+        when(jwtTokenProvider.getUsernameFromJWT(ADMIN_ACCESS)).thenReturn(admin.getUsername());
+        when(jwtTokenProvider.extractImpersonationContext(ADMIN_ACCESS)).thenReturn(Optional.empty());
+        when(jwtTokenProvider.getSessionId(ADMIN_ACCESS)).thenReturn("sid-admin");
+        when(jwtTokenProvider.validateToken(ADMIN_REFRESH)).thenReturn(true);
+        when(jwtTokenProvider.getJtiFromToken(ADMIN_REFRESH)).thenReturn("admin-refresh-jti");
+        when(jwtTokenProvider.getUsernameFromJWT(ADMIN_REFRESH)).thenReturn(admin.getUsername());
+        when(jwtTokenProvider.getSessionId(ADMIN_REFRESH)).thenReturn("sid-admin");
+        when(refreshTokenCookieService.read(any())).thenReturn(ADMIN_REFRESH);
+
+        doAnswer(call -> {
+            contextAtEachRow.add(ImpersonationContextHolder.get());
+            return null;
+        }).when(auditEventLogService).logEvent(any());
+    }
+
+    private void signOut(String bearer) throws Exception {
+        var request = post("/auth/logout").contentType(MediaType.APPLICATION_JSON).content("{}");
+        if (bearer != null) request = request.header("Authorization", "Bearer " + bearer);
+        mockMvc.perform(request).andExpect(status().isOk());
+    }
+
+    private List<AuditEventRequestDTO> auditRows() {
+        ArgumentCaptor<AuditEventRequestDTO> rows = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
+        verify(auditEventLogService, atLeastOnce()).logEvent(rows.capture());
+        return rows.getAllValues();
+    }
+
+    @Test
+    @DisplayName("sign-out in a support session: the sign-out row is the super admin's, never the target's")
+    void theSignOutRowBelongsToTheSuperAdmin() throws Exception {
+        signOut(SUPPORT_TOKEN);
+
+        List<AuditEventRequestDTO> rows = auditRows();
+        List<AuditEventRequestDTO> signOuts = rows.stream()
+            .filter(row -> row.getEventType() == AuditEventType.LOGOUT).toList();
+        assertThat(signOuts).hasSize(1);
+        assertThat(signOuts.getFirst().getUserId()).isEqualTo(admin.getId());
+        assertThat(signOuts.getFirst().getUserName()).isEqualTo(admin.getUsername());
+        // No row of this sign-out names the target as its actor.
+        assertThat(rows).noneMatch(row -> target.getId().equals(row.getUserId())
+            || target.getUsername().equals(row.getUserName()));
+        // Every row was written under the impersonator read from the verified token.
+        assertThat(contextAtEachRow).isNotEmpty().allSatisfy(context ->
+            assertThat(context).contains(verified));
+        assertThat(ImpersonationContextHolder.isImpersonating())
+            .as("the request-scoped context does not outlive the request").isFalse();
+    }
+
+    @Test
+    @DisplayName("sign-out in a support session: the support session ends at that moment, its token revoked first")
+    void theSupportSessionEndsAtSignOut() throws Exception {
+        signOut(SUPPORT_TOKEN);
+
+        InOrder order = inOrder(tokenBlacklistService, supportImpersonationService, auditEventLogService);
+        order.verify(tokenBlacklistService).blacklist(eq("support-jti"), anyLong());
+        order.verify(supportImpersonationService).endSignedOut(verified, target.getUsername(), "support-jti",
+            SupportImpersonationService.REASON_SIGNED_OUT);
+        order.verify(auditEventLogService, atLeastOnce()).logEvent(any());
+    }
+
+    @Test
+    @DisplayName("sign-out in a support session: the super admin's own session is closed, the target's left alone")
+    void theSuperAdminsOwnSessionIsClosedAndTheTargetsUntouched() throws Exception {
+        signOut(SUPPORT_TOKEN);
+
+        // The refresh cookie is the super admin's: revoked with its whole sign-in session.
+        verify(tokenBlacklistService).blacklist(eq("admin-refresh-jti"), anyLong());
+        verify(tokenBlacklistService).revokeSession(eq("sid-admin"), anyLong());
+        // The target account: no device purged, no idle window read, written or cleared.
+        verify(userRepository, never()).purgeMobileDevices(target.getId());
+        verify(userRepository).purgeMobileDevices(admin.getId());
+        assertThat(idleSessionGate.shouldReject(target.getId(), List.of()))
+            .as("no window was opened for the target").isTrue();
+    }
+
+    @Test
+    @DisplayName("an impersonator the token does not verify is no impersonator: nothing is ended in anybody's name")
+    void aMalformedSupportTokenEndsNothing() throws Exception {
+        when(jwtTokenProvider.extractImpersonationContext(SUPPORT_TOKEN))
+            .thenThrow(new BadCredentialsException("Malformed support-session claims."));
+
+        signOut(SUPPORT_TOKEN);
+
+        verify(supportImpersonationService, never()).endSignedOut(any(), any(), any(), any());
+        verify(userRepository, never()).purgeMobileDevices(target.getId());
+        verify(tokenBlacklistService).blacklist(eq("support-jti"), anyLong());
+        // The token names nobody: no row of the sign-out is the target's.
+        assertThat(auditRows()).noneMatch(row -> target.getId().equals(row.getUserId())
+            || target.getUsername().equals(row.getUserName()));
+        assertThat(ImpersonationContextHolder.isImpersonating()).isFalse();
+    }
+
+    @Test
+    @DisplayName("a support token whose session already ended ends nothing again and is nobody's sign-out by itself")
+    void anAlreadyEndedSupportTokenEndsNothingTwice() throws Exception {
+        when(tokenBlacklistService.isBlacklisted("support-jti")).thenReturn(true);
+        when(refreshTokenCookieService.read(any())).thenReturn(null);
+
+        signOut(SUPPORT_TOKEN);
+
+        verify(supportImpersonationService, never()).endSignedOut(any(), any(), any(), any());
+        verify(userRepository, never()).purgeMobileDevices(any());
+        ArgumentCaptor<AuditEventRequestDTO> rows = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
+        verify(auditEventLogService, org.mockito.Mockito.atLeast(0)).logEvent(rows.capture());
+        assertThat(rows.getAllValues()).noneMatch(row -> row.getEventType() == AuditEventType.LOGOUT);
+    }
+
+    @Test
+    @DisplayName("a request value naming an impersonator is ignored: an ordinary sign-out stays the caller's own")
+    void theImpersonatorIsNeverReadFromTheRequest() throws Exception {
+        mockMvc.perform(post("/auth/logout").contentType(MediaType.APPLICATION_JSON)
+                .header("Authorization", "Bearer " + ADMIN_ACCESS)
+                .header("X-Impersonator-User-Id", target.getId().toString())
+                .param("impersonatorUserId", target.getId().toString())
+                .content("{\"impersonatorUserId\":\"" + target.getId() + "\"}"))
+            .andExpect(status().isOk());
+
+        verify(supportImpersonationService, never()).endSignedOut(any(), any(), any(), any());
+        assertThat(contextAtEachRow).isNotEmpty().allSatisfy(context -> assertThat(context).isEmpty());
+        List<AuditEventRequestDTO> signOuts = auditRows().stream()
+            .filter(row -> row.getEventType() == AuditEventType.LOGOUT).toList();
+        assertThat(signOuts).hasSize(1);
+        assertThat(signOuts.getFirst().getUserId()).isEqualTo(admin.getId());
+    }
+
+    @Test
+    @DisplayName("an ordinary sign-out ends the support session started from that session, after revoking it")
+    void anOrdinarySignOutEndsTheSupportSessionItStarted() throws Exception {
+        signOut(ADMIN_ACCESS);
+
+        InOrder order = inOrder(tokenBlacklistService, supportImpersonationService);
+        order.verify(tokenBlacklistService).revokeSession(eq("sid-admin"), anyLong());
+        order.verify(tokenBlacklistService).blacklist(eq("admin-access-jti"), anyLong());
+        order.verify(supportImpersonationService, atLeastOnce())
+            .endForOriginSession("sid-admin", SupportImpersonationService.REASON_SIGNED_OUT);
+        verify(supportImpersonationService, never()).endSignedOut(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("a sign-out with an expired bearer still ends the support session of the refresh token's session")
+    void aSignOutByRefreshTokenAloneEndsTheSupportSessionToo() throws Exception {
+        signOut(null);
+
+        verify(tokenBlacklistService).revokeSession(eq("sid-admin"), anyLong());
+        verify(supportImpersonationService)
+            .endForOriginSession("sid-admin", SupportImpersonationService.REASON_SIGNED_OUT);
+    }
+
+    @Test
+    @DisplayName("a failure while recording the end of the support session never stops the sign-out")
+    void aFailingEndStillSignsOut() throws Exception {
+        org.mockito.Mockito.doThrow(new IllegalStateException("audit store down"))
+            .when(supportImpersonationService).endSignedOut(any(), any(), any(), any());
+
+        signOut(SUPPORT_TOKEN);
+
+        verify(tokenBlacklistService, atLeastOnce()).blacklist(eq("support-jti"), anyLong());
+        verify(tokenBlacklistService).blacklist(eq("admin-refresh-jti"), anyLong());
+    }
+}

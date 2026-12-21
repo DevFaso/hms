@@ -92,6 +92,52 @@ describe('AuthService — S-01 refresh-token cookie behaviour', () => {
     req.flush({ accessToken: 'a', refreshToken: 'b' });
   });
 
+  it('R115: after a dropped support session the refresh says so, until one succeeds', () => {
+    service.noteSupportSessionDropped();
+
+    service.refreshTokenRequest().subscribe({ error: () => undefined });
+    const refused = httpMock.expectOne((r) => r.url.endsWith('/api/auth/token/refresh'));
+    expect(refused.request.headers.get('X-Session-Restore')).toBe('support-session');
+    expect(refused.request.withCredentials).toBeTrue();
+    refused.flush(null, { status: 503, statusText: 'Unavailable' });
+
+    // Not delivered: the next refresh still says it.
+    service.refreshTokenRequest().subscribe();
+    const accepted = httpMock.expectOne((r) => r.url.endsWith('/api/auth/token/refresh'));
+    expect(accepted.request.headers.get('X-Session-Restore')).toBe('support-session');
+    accepted.flush({ accessToken: 'a', refreshToken: 'b' });
+
+    // Delivered: an ordinary refresh again.
+    service.refreshTokenRequest().subscribe();
+    const ordinary = httpMock.expectOne((r) => r.url.endsWith('/api/auth/token/refresh'));
+    expect(ordinary.request.headers.has('X-Session-Restore')).toBeFalse();
+    ordinary.flush({ accessToken: 'a', refreshToken: 'b' });
+  });
+
+  it('R115: an ordinary refresh carries no session-restore header', () => {
+    service.refreshTokenRequest().subscribe();
+
+    const req = httpMock.expectOne((r) => r.url.endsWith('/api/auth/token/refresh'));
+    expect(req.request.headers.has('X-Session-Restore')).toBeFalse();
+    req.flush({ accessToken: 'a', refreshToken: 'b' });
+  });
+
+  it('R115: a new support session, or the end of the session, forgets the notice', () => {
+    service.noteSupportSessionDropped();
+    service.holdOriginalSession('super-admin.jwt', null);
+    service.refreshTokenRequest().subscribe();
+    const afterStart = httpMock.expectOne((r) => r.url.endsWith('/api/auth/token/refresh'));
+    expect(afterStart.request.headers.has('X-Session-Restore')).toBeFalse();
+    afterStart.flush({ accessToken: 'a', refreshToken: 'b' });
+
+    service.noteSupportSessionDropped();
+    service.endLocalSession();
+    service.refreshTokenRequest().subscribe();
+    const afterSignOut = httpMock.expectOne((r) => r.url.endsWith('/api/auth/token/refresh'));
+    expect(afterSignOut.request.headers.has('X-Session-Restore')).toBeFalse();
+    afterSignOut.flush({ accessToken: 'a', refreshToken: 'b' });
+  });
+
   it('clearRefreshToken removes any legacy storage entries', () => {
     localStorage.setItem('auth_refresh_token', 'x');
     sessionStorage.setItem('auth_refresh_token', 'y');

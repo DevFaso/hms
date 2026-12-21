@@ -652,7 +652,7 @@
       "TIME": "Fecha y hora",
       "PLATFORM": "Actividad de la plataforma",
       "SCOPE_UNKNOWN": "Ámbito no registrado",
-      "IMPERSONATOR": "Suplantado por {{actor}}",
+      "IMPERSONATOR": "Sesión de soporte abierta por {{actor}}",
       "SHOW_TEN": "Mostrar hasta 10 eventos",
       "HOSPITAL_FILTER": "Hospital",
       "ALL_HOSPITALS": "Todos los hospitales"
@@ -777,7 +777,7 @@
     "FILTER": {
       "USER_NAME": "Nombre de usuario",
       "USER_NAME_PLACEHOLDER": "Todo o parte del nombre",
-      "IMPERSONATOR_USER_ID": "Administrador que asumió la identidad",
+      "IMPERSONATOR_USER_ID": "Administrador que abrió la sesión de soporte",
       "IMPERSONATOR_UNLISTED": "Persona elegida por una búsqueda guardada",
       "ENTITY_TYPE": "Tipo de entidad objetivo",
       "ENTITY_TYPE_PLACEHOLDER": "PATIENT / USUARIO / …",
@@ -937,7 +937,7 @@
       "FEATURE_KEYS": "Funcionalidades incluidas",
       "FEATURE_KEYS_PLACEHOLDER": "claves separadas por comas",
       "PRICE": "Precio mensual ({{currency}})",
-      "FEATURE_KEYS_HINT": "Una organización suscrita solo accede a las funcionalidades marcadas. Sin ninguna marcada, el plan no restringe nada.",
+      "FEATURE_KEYS_HINT": "Las funcionalidades marcadas son las que incluye el plan. Una funcionalidad sin marcar sigue disponible para la organización suscrita: se señala como fuera del plan, nunca se bloquea.",
       "FEATURE_KEYS_NONE": "La plataforma no declara ninguna funcionalidad por ahora.",
       "FEATURE_KEY_UNKNOWN": "clave desconocida para la plataforma: desmárquela para guardar"
     },
@@ -1261,7 +1261,9 @@
     }
   },
   "IMPERSONATION": {
-    "IDENTITY_CHANGED": "La cuenta conectada cambió mientras se abría la sesión de asistencia. No se abrió nada; inténtelo de nuevo.",
+    "IDENTITY_CHANGED": "La cuenta conectada cambió mientras se abría la sesión de soporte. No se abrió nada; inténtelo de nuevo.",
+    "INTERRUPTED": "La sesión de soporte se interrumpió. Ha vuelto a su propia sesión.",
+    "INTERRUPTED_IDLE": "La sesión de soporte terminó tras un periodo de inactividad.",
     "BANNER": "Sesión de soporte: actúa en nombre de",
     "OPENED_BY": "abierta por",
     "EXIT": "Salir de la sesión de soporte",
@@ -2353,6 +2355,8 @@
       "SUPPORT_SESSION_REFUSED": "Sesión de soporte rechazada: {{what}} (datos de inicio de sesión o de recuperación)",
       "IMPERSONATION_STARTED": "Sesión de soporte iniciada como {{user}}. Motivo: {{reason}}",
       "IMPERSONATION_ENDED": "Sesión de soporte como {{user}} finalizada",
+      "IMPERSONATION_ENDED_BECAUSE": "Sesión de soporte como {{user}} finalizada ({{why}})",
+      "ADMISSION_DISCHARGED": "Alta de hospitalización registrada",
       "USER_ACTION_REFUSED": "Rechazo de {{action}} del usuario: el autor no puede administrar esta cuenta",
       "USER_REGISTRATION_REFUSED": "Registro de usuario rechazado: el autor no puede conceder estos roles",
       "OWN_EMAIL_VERIFIED": "Dirección de correo propia verificada",
@@ -2773,6 +2777,12 @@
       "UPDATE": "modificación",
       "DELETE": "eliminación",
       "RESTORE": "restauración"
+    },
+    "IMPERSONATION_END": {
+      "THE_SUPER_ADMIN_SIGNED_IN_AGAIN": "el superadministrador volvió a iniciar sesión",
+      "THE_PORTAL_WAS_RELOADED": "la página se recargó",
+      "THE_SUPER_ADMIN_SIGNED_OUT": "el superadministrador cerró la sesión",
+      "THE_SUPPORT_SESSION_WAS_INTERRUPTED": "la sesión de soporte se interrumpió"
     },
     "OWN_EMAIL_REFUSAL": {
       "THE_ACCOUNT_IS_LOCKED_AFTER_REPEATED_WRONG_PASSWORDS": "la cuenta está bloqueada tras varias contraseñas incorrectas",
@@ -8512,8 +8522,8 @@
         "IMAGING_RESULT_UPDATED": "Resultado de imagen actualizado",
         "IMAGING_IMAGE_UPLOADED": "Imagen de estudio adjuntada",
         "IMAGING_IMAGE_DELETED": "Imagen de estudio eliminada",
-        "IMPERSONATION_ENDED": "Suplantación finalizada",
-        "IMPERSONATION_STARTED": "Suplantación iniciada",
+        "IMPERSONATION_ENDED": "Sesión de soporte finalizada",
+        "IMPERSONATION_STARTED": "Sesión de soporte iniciada",
         "INTEGRATION_CONFIGURED": "Integración configurada",
         "INVOICE_CREATED": "Factura creada",
         "INVOICE_UPDATED": "Factura actualizada",
@@ -18022,6 +18032,19 @@
         "liaison_cle": "Clave de vínculo"
       }
     },
+    "PLAN_USE": {
+      "TITLE": "Uso de las suscripciones",
+      "HELP": "Para cada organización suscrita: las licencias del personal en uso y los módulos utilizados fuera del plan. No se bloquea nada; estos excesos se señalan para el seguimiento comercial.",
+      "SEATS": "Licencias del personal: {{used}} / {{allowed}}",
+      "OVER_SEATS": "Límite de licencias superado",
+      "ENDS": "Finaliza el {{date}}",
+      "OUT_OF_PLAN": "Fuera del plan, acceso mantenido",
+      "LAST_USE": "último uso fuera del plan el {{date}}",
+      "WITHIN": "Dentro del plan",
+      "NONE": "Ninguna organización tiene un plan activo.",
+      "LOAD_FAILED": "No se pudo cargar el uso de las suscripciones. Inténtelo de nuevo.",
+      "FLAGGED": "Exceso señalado"
+    },
     "PLANS": {
       "TITLE": "Asignación de planes a las organizaciones",
       "HELP": "Elija una organización para ver su plan y asignarle uno. Asignar un nuevo plan pone fin al plan en curso.",
@@ -18029,7 +18052,7 @@
       "CHOOSE_ORGANISATION": "Elegir una organización",
       "CURRENT": "Plan en curso:",
       "CURRENT_DETAIL": "{{seats}} licencias, facturación {{period}}, desde el {{since}}",
-      "NO_PLAN": "Sin plan activo — acceso completo a todos los módulos.",
+      "NO_PLAN": "Sin plan activo: acceso completo a todos los módulos. Un plan nunca bloquea un módulo; solo señala lo que no incluye.",
       "PLAN": "Plan",
       "CHOOSE_PLAN": "Elegir un plan",
       "SEATS": "Licencias de usuario",

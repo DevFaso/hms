@@ -381,6 +381,70 @@ class DischargeApprovalServiceImplTest {
         order.verify(encounterAutoCompletion).completeVisitsThatLedToAdmission(stay);
     }
 
+    /** R115: each stay the approval closes is a discharge in the audit trail, once; a refused approval is none. */
+    @Test
+    void approve_auditsEachStayItDischarges_once() {
+        com.example.hms.service.AuditEventLogService audit =
+            org.mockito.Mockito.mock(com.example.hms.service.AuditEventLogService.class);
+        service.setAuditEventLogService(audit);
+        DischargeApproval approval = buildApproval(DischargeStatus.PENDING);
+        Staff doctor = Staff.builder().build();
+        doctor.setId(doctorStaffId);
+        doctor.setHospital(hospital);
+        actAsStaff(doctor);
+        Role doctorRole = new Role();
+        doctorRole.setId(UUID.randomUUID());
+        doctorRole.setCode("DOCTOR");
+        UserRoleHospitalAssignment doctorAssignment = new UserRoleHospitalAssignment();
+        doctorAssignment.setId(doctorAssignmentId);
+        doctorAssignment.setHospital(hospital);
+        doctorAssignment.setRole(doctorRole);
+        doctor.setAssignment(doctorAssignment);
+        when(dischargeApprovalRepository.findById(approvalId)).thenReturn(Optional.of(approval));
+        when(staffRepository.findByIdAndActiveTrue(doctorStaffId)).thenReturn(Optional.of(doctor));
+        when(assignmentRepository.findById(doctorAssignmentId)).thenReturn(Optional.of(doctorAssignment));
+        when(dischargeApprovalRepository.save(approval)).thenReturn(approval);
+        com.example.hms.model.Admission mother = new com.example.hms.model.Admission();
+        mother.setId(UUID.randomUUID());
+        mother.setHospital(hospital);
+        mother.setAdmissionDateTime(java.time.LocalDateTime.now().minusDays(2));
+        mother.setStatus(com.example.hms.enums.AdmissionStatus.ACTIVE);
+        com.example.hms.model.Admission second = new com.example.hms.model.Admission();
+        second.setId(UUID.randomUUID());
+        second.setHospital(hospital);
+        second.setAdmissionDateTime(java.time.LocalDateTime.now().minusDays(1));
+        second.setStatus(com.example.hms.enums.AdmissionStatus.AWAITING_DISCHARGE);
+        when(admissionRepository.findByPatient_IdAndHospital_IdAndStatusIn(
+            org.mockito.ArgumentMatchers.eq(patientId), org.mockito.ArgumentMatchers.eq(hospitalId),
+            org.mockito.ArgumentMatchers.anyCollection())).thenReturn(java.util.List.of(mother, second));
+
+        service.approve(approvalId, buildDecision());
+
+        org.mockito.ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> events =
+            org.mockito.ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
+        verify(audit, org.mockito.Mockito.times(2)).logEvent(events.capture());
+        assertThat(events.getAllValues()).allSatisfy(event -> {
+            assertThat(event.getEventType()).isEqualTo(com.example.hms.enums.AuditEventType.ADMISSION_DISCHARGED);
+            assertThat(event.getStatus()).isEqualTo(com.example.hms.enums.AuditStatus.SUCCESS);
+            assertThat(event.getHospitalId()).isEqualTo(hospitalId);
+        });
+        assertThat(events.getAllValues()).extracting(com.example.hms.payload.dto.AuditEventRequestDTO::getResourceId)
+            .containsExactlyInAnyOrder(mother.getId().toString(), second.getId().toString());
+    }
+
+    @Test
+    void approve_refused_auditsNoDischarge() {
+        com.example.hms.service.AuditEventLogService audit =
+            org.mockito.Mockito.mock(com.example.hms.service.AuditEventLogService.class);
+        service.setAuditEventLogService(audit);
+        when(dischargeApprovalRepository.findById(approvalId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.approve(approvalId, buildDecision()))
+            .isInstanceOf(RuntimeException.class);
+
+        org.mockito.Mockito.verifyNoInteractions(audit);
+    }
+
     @Test
     void approve_withoutDischargeDiagnosis_refusedAndNothingDischarged() {
         // QA D766: the approval path discharges the stay, so like the direct

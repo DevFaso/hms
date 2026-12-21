@@ -453,6 +453,8 @@ public class AdmissionServiceImpl implements AdmissionService {
         addDialogFollowUp(admission, request);
 
         admission = admissionRepository.save(admission);
+        // The discharge itself, in the audit trail (the cost estimate counts it).
+        com.example.hms.service.CommittedActivityAudit.discharged(auditEventLogService, admission);
 
         // The stay's encounter carries the discharge (D151), then it and only
         // it is completed (D134).

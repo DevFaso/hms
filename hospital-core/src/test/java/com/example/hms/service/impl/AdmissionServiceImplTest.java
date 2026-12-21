@@ -821,6 +821,46 @@ class AdmissionServiceImplTest {
         assertThat(service.dischargePatient(admissionId, request)).isEqualTo(response);
     }
 
+    /** R115: a discharge made in the application is the audit event the cost estimate counts, once. */
+    @Test
+    void dischargePatient_auditsTheDischargeOnce_andNeverForARefusedSecondOne() {
+        com.example.hms.service.AuditEventLogService audit =
+            mock(com.example.hms.service.AuditEventLogService.class);
+        service.setAuditEventLogService(audit);
+        Admission admission = new Admission();
+        admission.setId(admissionId);
+        admission.setStatus(AdmissionStatus.ACTIVE);
+        admission.setPatient(patient);
+        admission.setHospital(hospital);
+        AdmissionDischargeRequestDTO request = new AdmissionDischargeRequestDTO();
+        request.setDischargingProviderId(staffId);
+        request.setDischargeDisposition(DischargeDisposition.HOME);
+        request.setDischargeSummary("Recovered, no complication");
+        request.setDischargeInstructions("Rest");
+        when(admissionRepository.findById(admissionId)).thenReturn(Optional.of(admission));
+        when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
+        when(admissionRepository.save(admission)).thenReturn(admission);
+
+        service.dischargePatient(admissionId, request);
+        assertThatThrownBy(() -> service.dischargePatient(admissionId, request))
+            .isInstanceOf(com.example.hms.exception.ConflictException.class);
+
+        org.mockito.ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> event =
+            org.mockito.ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
+        verify(audit, times(1)).logEvent(event.capture());
+        assertThat(event.getValue().getEventType())
+            .isEqualTo(com.example.hms.enums.AuditEventType.ADMISSION_DISCHARGED);
+        assertThat(event.getValue().getStatus()).isEqualTo(com.example.hms.enums.AuditStatus.SUCCESS);
+        assertThat(event.getValue().getEntityType()).isEqualTo("ADMISSION");
+        assertThat(event.getValue().getResourceId()).isEqualTo(admissionId.toString());
+        assertThat(event.getValue().getHospitalId()).isEqualTo(hospitalId);
+        assertThat(event.getValue().getPatientId()).isEqualTo(patientId);
+        // Ids only: nothing the clinician typed.
+        assertThat(event.getValue().getEventDescription()).isEqualTo("Stay discharged");
+        assertThat(com.example.hms.observability.ChargebackReportService.BILLABLE)
+            .contains(event.getValue().getEventType());
+    }
+
     /** QA D764: discharging the stay marks the registration DISCHARGED (it stays active). */
     @Test
     void qaD764_dischargingMovesTheRegistrationToDischarged() {

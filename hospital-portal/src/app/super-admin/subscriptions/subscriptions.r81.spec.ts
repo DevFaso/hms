@@ -39,10 +39,12 @@ describe('SubscriptionsComponent (QA r81)', () => {
       'deactivatePlan',
       'reactivatePlan',
       'listFeatureKeys',
+      'usage',
       'listForOrganization',
     ]);
     service.listPlans.and.returnValue(of(plans));
     service.listFeatureKeys.and.returnValue(of(['ff.platform.billing', 'ff.platform.ehr']));
+    service.usage.and.returnValue(of([]));
     service.reactivatePlan.and.returnValue(of(plan({ active: true })));
     confirm = jasmine.createSpyObj<ConfirmService>('ConfirmService', ['ask']);
     confirm.ask.and.resolveTo(true);

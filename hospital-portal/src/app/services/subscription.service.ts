@@ -3,6 +3,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 
 import {
+  OrganizationPlanUse,
   OrganizationSubscription,
   OrganizationSubscriptionRequest,
   SubscriptionPlan,
@@ -43,6 +44,11 @@ export class SubscriptionService {
   /** QA D4070: the feature keys a plan may list. */
   listFeatureKeys(): Observable<string[]> {
     return this.http.get<string[]>(`${BASE}/feature-keys`);
+  }
+
+  /** R115-P4b-M1: seats and out-of-plan modules of every subscribed organisation. */
+  usage(): Observable<OrganizationPlanUse[]> {
+    return this.http.get<OrganizationPlanUse[]>(`${BASE}/usage`);
   }
 
   listForOrganization(organizationId: string): Observable<OrganizationSubscription[]> {

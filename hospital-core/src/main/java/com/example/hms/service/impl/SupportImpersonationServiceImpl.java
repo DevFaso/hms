@@ -133,19 +133,38 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
             descriptor, actor.getId(), actor.getUsername(), impersonationTtlMs, steppedUp ? Instant.now() : null);
         Instant expiresAt = Instant.now().plusMillis(impersonationTtlMs);
 
+        // Closes Copilot review #4: register the active session so
+        // /auth/token/refresh refuses to mint a new super-admin access
+        // token from the original refresh cookie until the impersonation
+        // explicitly ends. Registered with the sign-in session it starts
+        // from, so that session ending ends this one.
+        String originSessionId = tokenProvider.getSessionId(bearerJwt);
+        String impersonationJti = tokenProvider.getJtiFromToken(accessToken);
+        // Refused on the super admin's own state (a session of theirs was registered meanwhile),
+        // whoever the target is: it is not a refusal of a value of the request.
+        boolean registered = sessionTracker.register(
+            actor.getId(), target.getId(), impersonationJti, expiresAt, originSessionId);
+        if (!registered) {
+            throw new BusinessException("support.session.active");
+        }
+        // The super admin signed out while this start was on its way: no
+        // support session outlives the session it was started from. Checked
+        // AFTER registering, and the sign-out looks the registration up AFTER
+        // revoking, so whichever of the two runs last sees the other.
+        if (originSessionEnded(bearerJwt, originSessionId)) {
+            sessionTracker.get(actor.getId())
+                .filter(info -> java.util.Objects.equals(info.impersonationTokenJti(), impersonationJti))
+                .ifPresent(info -> sessionTracker.unregister(actor.getId(), info));
+            log.info("[IMPERSONATION] Start refused: the super admin's session ended while it was starting");
+            throw new UnauthorizedException("Not authenticated");
+        }
+
         // Closes Copilot review #2 (PR #224): the original super-admin access
         // token may still be sitting in the client's localStorage from a
         // remember-me login; blacklist it now so a stale getToken() reading
         // it cannot keep authenticating as super admin alongside the new
         // impersonation token.
         blacklistBearerIfPossible(bearerJwt, "original super-admin token at impersonation start");
-
-        // Closes Copilot review #4: register the active session so
-        // /auth/token/refresh refuses to mint a new super-admin access
-        // token from the original refresh cookie until the impersonation
-        // explicitly ends.
-        String impersonationJti = tokenProvider.getJtiFromToken(accessToken);
-        sessionTracker.register(actor.getId(), target.getId(), impersonationJti, expiresAt);
 
         emitBoundaryAudit(
             actor, target, AuditEventType.IMPERSONATION_STARTED,
@@ -294,6 +313,59 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
         }
         sessionTracker.unregister(impersonatorUserId);
         return true;
+    }
+
+    @Override
+    @Transactional
+    public boolean endForOriginSession(String originSessionId, String reason) {
+        ImpersonationSessionTracker.ImpersonationSessionInfo info =
+            sessionTracker.findByOriginSession(originSessionId).orElse(null);
+        return info != null && endForImpersonator(info.impersonatorUserId(), reason);
+    }
+
+    @Override
+    @Transactional
+    public void endSignedOut(ImpersonationContext verified, String targetUsername,
+                             String impersonationTokenJti, String reason) {
+        if (verified == null || verified.impersonatorUserId() == null) {
+            return;
+        }
+        ImpersonationSessionTracker.ImpersonationSessionInfo info =
+            sessionTracker.get(verified.impersonatorUserId()).orElse(null);
+        if (info != null && java.util.Objects.equals(info.impersonationTokenJti(), impersonationTokenJti)) {
+            endForImpersonator(verified.impersonatorUserId(), reason);
+            return;
+        }
+        // Not the tracked session (the registry is per process and was lost on
+        // a restart, or a newer session replaced it): the newer one is left
+        // alone, and this one still gets its end in the audit trail. The
+        // caller revokes the token it was handed.
+        User actor = userRepository.findById(verified.impersonatorUserId()).orElse(null);
+        User target = targetUsername == null ? null : userRepository.findByUsername(targetUsername).orElse(null);
+        if (actor != null && target != null) {
+            emitBoundaryAudit(actor, target, AuditEventType.IMPERSONATION_ENDED,
+                "Ended impersonation of " + AuditSubjectRef.USERNAME + " (" + reason + ")");
+        }
+    }
+
+    /**
+     * Whether the sign-in session a start was sent from has ended since the
+     * request was admitted: its session was revoked, or its token was (a
+     * sign-out revokes both).
+     */
+    private boolean originSessionEnded(String bearerJwt, String originSessionId) {
+        if (originSessionId != null && tokenBlacklistService.isSessionRevoked(originSessionId)) {
+            return true;
+        }
+        if (bearerJwt == null || bearerJwt.isBlank()) {
+            return false;
+        }
+        try {
+            String jti = tokenProvider.getJtiFromToken(bearerJwt);
+            return jti != null && tokenBlacklistService.isBlacklisted(jti);
+        } catch (RuntimeException unreadable) {
+            return false;
+        }
     }
 
     @Override

@@ -187,4 +187,42 @@ class ImpersonationReloadRefreshTest {
 
         verify(jwtTokenProvider, never()).generateAccessToken(any(TokenUserDescriptor.class), any(), any());
     }
+
+    // ── R115: the portal dropped a support session it could no longer use ──
+
+    private ResultActions refreshAfterDroppingTheSupportSession() throws Exception {
+        return mockMvc.perform(post("/auth/token/refresh").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"refreshToken\":\"cdx-refresh\"}").header("X-Session-Restore", "support-session"));
+    }
+
+    @Test
+    void theRefreshAfterADroppedSupportSessionEndsItAndReturnsTheAdminsOwnSession() throws Exception {
+        when(supportImpersonationService.endForImpersonator(eq(admin.getId()), any())).thenReturn(true);
+
+        refreshAfterDroppingTheSupportSession().andExpect(status().isOk())
+            .andExpect(jsonPath("$.accessToken").value("cdx-admin-access"));
+
+        verify(supportImpersonationService)
+            .endForImpersonator(admin.getId(), SupportImpersonationService.REASON_INTERRUPTED);
+    }
+
+    @Test
+    void thatRefreshIsStillHeldToTheSuperAdminsOwnIdleWindow() throws Exception {
+        when(supportImpersonationService.endForImpersonator(eq(admin.getId()), any())).thenReturn(true);
+        idleClock.addAndGet(16 * 60_000L);
+
+        refreshAfterDroppingTheSupportSession().andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.accessToken").doesNotExist());
+
+        verify(jwtTokenProvider, never()).generateAccessToken(any(TokenUserDescriptor.class), any(), any());
+    }
+
+    @Test
+    void anUnknownValueOfTheHeaderEndsNothing() throws Exception {
+        mockMvc.perform(post("/auth/token/refresh").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"refreshToken\":\"cdx-refresh\"}").header("X-Session-Restore", "true"))
+            .andExpect(status().isForbidden());
+
+        verify(supportImpersonationService, never()).endForImpersonator(any(), any());
+    }
 }
