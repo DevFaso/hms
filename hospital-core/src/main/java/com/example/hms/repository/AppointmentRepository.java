@@ -278,16 +278,17 @@ public interface AppointmentRepository
      * (round 13: one whose time has passed leaves the list). The id breaks ties (review of #1732, round 12): two
      * practitioners' visits at the same time would otherwise sort differently from one page to the next.
      *
-     * <p>Review of #1732: a visit is listed when it was flagged by a deactivation, and also when its practitioner
-     * is gone without one, for example deactivated before this list existed (rows from then were never flagged).
+     * <p>Review of #1732: a visit is listed when its practitioner is gone, flagged by a deactivation or not (rows
+     * from before this list existed were never flagged). R112-11: the flag alone no longer lists a visit, so one
+     * whose practitioner serves here again, or that another practitioner took, leaves the list.
      */
     @Query(value = "SELECT a FROM Appointment a JOIN a.staff s LEFT JOIN s.user u LEFT JOIN s.assignment asg"
         + " WHERE a.hospital.id = :hospitalId AND a.status IN :statuses"
-        + " AND (a.needsReassignment = true OR" + PRACTITIONER_GONE + ")" + UPCOMING
+        + " AND" + PRACTITIONER_GONE + UPCOMING
         + " ORDER BY a.appointmentDate ASC, a.startTime ASC, a.id ASC",
         countQuery = "SELECT COUNT(a) FROM Appointment a JOIN a.staff s LEFT JOIN s.user u LEFT JOIN s.assignment asg"
             + " WHERE a.hospital.id = :hospitalId AND a.status IN :statuses"
-            + " AND (a.needsReassignment = true OR" + PRACTITIONER_GONE + ")" + UPCOMING)
+            + " AND" + PRACTITIONER_GONE + UPCOMING)
     org.springframework.data.domain.Page<Appointment> findToReassign(
         @Param("hospitalId") UUID hospitalId,
         @Param("statuses") Collection<com.example.hms.enums.AppointmentStatus> statuses,

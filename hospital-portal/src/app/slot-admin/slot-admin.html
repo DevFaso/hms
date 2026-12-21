@@ -288,6 +288,13 @@
                       skipped: result.skippedExisting,
                     }
             }}
+            @if (result.slotsReopened) {
+              <span data-testid="slot-generate-reopened">{{
+                result.slotsReopened
+                  | pluralKey: 'SLOT_ADMIN.GENERATED_REOPENED'
+                  | translate: { count: result.slotsReopened }
+              }}</span>
+            }
           </p>
         }
       </div>

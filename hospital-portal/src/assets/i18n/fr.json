@@ -14294,6 +14294,9 @@
     "REACTIVATE_BODY": "L’affectation existante est réactivée telle quelle : même hôpital, même rôle. Pour changer de rôle ou d’hôpital, utilisez « Modifier ».",
     "REACTIVATED": "Affectation réactivée",
     "REGENERATE_WARNING": "Cette action renouvelle les codes d’affectation et de confirmation et RÉINITIALISE toute vérification existante — la personne devra vérifier à nouveau.",
+    "REACTIVATE_WITH_CODE_TITLE": "Réactiver avec un nouveau code d’activation",
+    "REACTIVATE_WITH_CODE_WARNING": "Un nouveau code d’activation est créé et envoyé ; la personne devra vérifier à nouveau avant de travailler ici. Ses modèles de planning hebdomadaires restent retirés : recréez-les une fois la personne revenue.",
+    "REACTIVATE_WITH_CODE_HANDOVER_WARNING": "Un nouveau code d’activation est créé mais pas envoyé : remettez-le vous-même à la personne. Elle devra vérifier à nouveau avant de travailler ici. Ses modèles de planning hebdomadaires restent retirés : recréez-les une fois la personne revenue.",
     "RESEND_ON_REGEN": "Renvoyer la notification avec le nouveau code",
     "RESEND": "Renvoyer la notification",
     "DEACTIVATE": "Désactiver",
@@ -15203,7 +15206,9 @@
     "VT_RETIRED": "Type de consultation retiré",
     "VT_SAVED": "Type de consultation enregistré",
     "VT_SAVE_ERROR": "Impossible d’enregistrer le type de consultation.",
-    "GENERATED_ONE_TEMPLATE": "{{created}} créneaux générés à partir d’un modèle ({{skipped}} déjà existants)"
+    "GENERATED_ONE_TEMPLATE": "{{created}} créneaux générés à partir d’un modèle ({{skipped}} déjà existants)",
+    "GENERATED_REOPENED": "{{count}} créneaux fermés par une désactivation sont de nouveau réservables.",
+    "GENERATED_REOPENED_ONE": "{{count}} créneau fermé par une désactivation est de nouveau réservable."
   },
   "TRANSFUSION": {
     "OPOS": {

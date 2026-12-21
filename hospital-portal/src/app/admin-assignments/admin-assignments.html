@@ -213,7 +213,20 @@
                   }
                   <!-- QA R107-07: each button only when the server takes the action (availableActions);
                        the rules (own row, activated account, out of reach) are the server's. -->
-                  @if (can(row, 'REGENERATE_CODE')) {
+                  @if (can(row, 'REGENERATE_CODE') && reactivatesWithCode(row)) {
+                    <!-- R112-06: a deactivated member reads « Réactiver », not a never-activated account's code. -->
+                    <button
+                      type="button"
+                      class="icon-btn credential-action"
+                      data-test="assignment-reactivate-with-code"
+                      (click)="openRegen(row)"
+                      [title]="'ASSIGN_ADMIN.REACTIVATE' | translate"
+                      [attr.aria-label]="'ASSIGN_ADMIN.REACTIVATE' | translate"
+                    >
+                      <span class="material-symbols-outlined">person_add</span>
+                      <span>{{ 'ASSIGN_ADMIN.REACTIVATE' | translate }}</span>
+                    </button>
+                  } @else if (can(row, 'REGENERATE_CODE')) {
                     <button
                       type="button"
                       class="icon-btn credential-action"
@@ -712,7 +725,10 @@
               data-testid="assignment-reinvite"
               (click)="openRegen(row)"
             >
-              {{ 'ASSIGN_ADMIN.REGENERATE' | translate }}
+              {{
+                (reactivatesWithCode(row) ? 'ASSIGN_ADMIN.REACTIVATE' : 'ASSIGN_ADMIN.REGENERATE')
+                  | translate
+              }}
             </button>
           }
           <button type="button" class="btn-primary" (click)="closeModal()" data-date-guard="allow">
@@ -742,11 +758,23 @@
         aria-labelledby="admin-assignments-dialog-2-title"
       >
         <h2 id="admin-assignments-dialog-2-title">
-          {{ 'ASSIGN_ADMIN.REGENERATE_TITLE' | translate }}
+          {{
+            (reactivatesWithCode(row)
+              ? 'ASSIGN_ADMIN.REACTIVATE_WITH_CODE_TITLE'
+              : 'ASSIGN_ADMIN.REGENERATE_TITLE'
+            ) | translate
+          }}
         </h2>
-        <p class="warning-note">
+        <p class="warning-note" data-testid="assignment-regen-warning">
           <span class="material-symbols-outlined">warning</span>
-          {{ 'ASSIGN_ADMIN.REGENERATE_WARNING' | translate }}
+          {{
+            (reactivatesWithCode(row)
+              ? regenResend()
+                ? 'ASSIGN_ADMIN.REACTIVATE_WITH_CODE_WARNING'
+                : 'ASSIGN_ADMIN.REACTIVATE_WITH_CODE_HANDOVER_WARNING'
+              : 'ASSIGN_ADMIN.REGENERATE_WARNING'
+            ) | translate
+          }}
         </p>
         <label class="check-field">
           <input
@@ -766,7 +794,10 @@
             {{ 'COMMON.CANCEL' | translate }}
           </button>
           <button type="button" class="btn-primary" [disabled]="saving()" (click)="submitRegen()">
-            {{ 'ASSIGN_ADMIN.REGENERATE' | translate }}
+            {{
+              (reactivatesWithCode(row) ? 'ASSIGN_ADMIN.REACTIVATE' : 'ASSIGN_ADMIN.REGENERATE')
+                | translate
+            }}
           </button>
         </div>
       </div>

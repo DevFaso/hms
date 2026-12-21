@@ -350,6 +350,26 @@
                           <span>{{ 'STAFF.REACTIVATE' | translate }}</span>
                         </a>
                       } @else if (
+                        can(member, 'REGENERATE_CODE') &&
+                          wasDeactivated(member) &&
+                          activationCodeHref(member);
+                        as href
+                      ) {
+                        <!-- R112-06: a member deactivated after working here reads « Réactiver »; the link opens
+                             the new-code confirmation, which says the person verifies again. -->
+                        <a
+                          class="action-link"
+                          [href]="href"
+                          data-test="staff-reactivate-with-code"
+                          [title]="'STAFF.REACTIVATE' | translate"
+                          [attr.aria-label]="'STAFF.REACTIVATE' | translate"
+                        >
+                          <span class="material-symbols-outlined" aria-hidden="true"
+                            >person_add</span
+                          >
+                          <span>{{ 'STAFF.REACTIVATE' | translate }}</span>
+                        </a>
+                      } @else if (
                         can(member, 'REGENERATE_CODE') && activationCodeHref(member);
                         as href
                       ) {

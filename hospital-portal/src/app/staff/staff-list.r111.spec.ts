@@ -278,6 +278,24 @@ describe('QA r111 P3-04: a member who has not activated yet reads « En attente 
     expect(root.querySelector('[data-test="staff-status"]')?.textContent).toContain('Inactif');
     expect(root.querySelector('[data-test="staff-reactivate"]')).not.toBeNull();
   });
+
+  it('R112-06: a hospital admin gets « Réactiver » (a new code) for a member who was switched off, not « Code d’activation »', () => {
+    const { root } = setUp([
+      {
+        id: 's-5',
+        userId: 'u-5',
+        name: 'Parti FICTIF',
+        active: false,
+        status: 'INACTIVE',
+        assignmentId: '00000000-0000-0000-0000-000000001116',
+        availableActions: ['REGENERATE_CODE'],
+      },
+    ]);
+    const link = root.querySelector<HTMLAnchorElement>('[data-test="staff-reactivate-with-code"]');
+    expect(link).not.toBeNull();
+    expect(link?.getAttribute('href')).toContain('reactivate=00000000-0000-0000-0000-000000001116');
+    expect(root.querySelector('[data-test="staff-activation-code"]')).toBeNull();
+  });
 });
 
 describe('QA r111 P3-05 (privacy): the staff form lists eligible accounts by name and username only', () => {

@@ -14294,6 +14294,9 @@
     "REACTIVATE_BODY": "The existing assignment is switched back on as it was: same hospital, same role. To change the role or the hospital, use “Edit”.",
     "REACTIVATED": "Assignment reactivated",
     "REGENERATE_WARNING": "This rotates both the assignment and confirmation codes and RESETS any existing verification — the assignee must verify again.",
+    "REACTIVATE_WITH_CODE_TITLE": "Reactivate with a new activation code",
+    "REACTIVATE_WITH_CODE_WARNING": "A new activation code is issued and sent; the person must verify again before working here. Their weekly schedule templates stay retired: set them up again once the person is back.",
+    "REACTIVATE_WITH_CODE_HANDOVER_WARNING": "A new activation code is issued but not sent: give it to the person yourself. They must verify again before working here. Their weekly schedule templates stay retired: set them up again once the person is back.",
     "RESEND_ON_REGEN": "Resend the notification with the new code",
     "RESEND": "Resend notification",
     "DEACTIVATE": "Deactivate",
@@ -15203,7 +15206,9 @@
     "VT_RETIRED": "Visit type retired",
     "VT_SAVED": "Visit type saved",
     "VT_SAVE_ERROR": "Could not save the visit type.",
-    "GENERATED_ONE_TEMPLATE": "{{created}} slots generated from 1 template ({{skipped}} already existed)"
+    "GENERATED_ONE_TEMPLATE": "{{created}} slots generated from 1 template ({{skipped}} already existed)",
+    "GENERATED_REOPENED": "{{count}} slots closed by a deactivation are bookable again.",
+    "GENERATED_REOPENED_ONE": "{{count}} slot closed by a deactivation is bookable again."
   },
   "TRANSFUSION": {
     "OPOS": {
