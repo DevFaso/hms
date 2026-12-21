@@ -296,4 +296,47 @@ class PlatformAnalyticsCountsPostgresIT {
         entityManager.createNativeQuery("DELETE FROM " + table + " WHERE id IN (:ids)")
             .setParameter("ids", ids).executeUpdate();
     }
+
+    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    @Test
+    void overagesAreReportedWithoutBlockingNewModulesStaffOrHospitalMoves() {
+        var access = new com.example.hms.service.subscription.HospitalPlanAccess(jdbc);
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            assertThat(access.summary(hospitalA).name()).isNull();
+            access.remember(hospitalA, "imaging", null);
+            UUID organizationId = UUID.randomUUID();
+            UUID plan = UUID.randomUUID();
+            jdbc.update("""
+                insert into hospital.organizations(id, name, code, type, active, created_at, updated_at)
+                values (?, 'Fixture', ?, 'HOSPITAL_CHAIN', true, now(), now())
+                """, organizationId, tag);
+            jdbc.update("update hospital.hospitals set organization_id = ? where id = ?", organizationId, hospitalA);
+            jdbc.update("""
+                insert into platform.subscription_plans(id, name, tier_code, feature_keys, included_seats)
+                values (?, 'Test', ?, 'lab', 1)
+                """, plan, tag);
+            jdbc.update("""
+                insert into platform.organization_subscriptions(id, organization_id, plan_id, seat_limit)
+                values (?, ?, ?, 1)
+                """, UUID.randomUUID(), organizationId, plan);
+            var summary = access.summary(hospitalA);
+            assertThat(summary.used()).isEqualTo(2);
+            assertThat(summary.allowed()).isOne();
+            assertThat(summary.retained()).contains("imaging");
+            assertThat(access.summary(hospitalB).name()).isNull();
+            access.recordUse(hospitalA, "emergency");
+            access.recordUse(hospitalA, "pharmacy");
+            access.recordUse(hospitalA, "lab");
+            assertThat(access.summary(hospitalA).retained()).containsExactly("emergency", "imaging", "pharmacy");
+            assertThat(jdbc.queryForList("select module_key from platform.out_of_plan_usage where hospital_id = ?",
+                String.class, hospitalA)).containsExactlyInAnyOrder("emergency", "pharmacy");
+            jdbc.update("update hospital.staff set active = true where id = ?", staffRows.get(2));
+            assertThat(access.summary(hospitalA).used()).isEqualTo(3);
+            jdbc.update("update hospital.hospitals set organization_id = ? where id = ?", organizationId, hospitalB);
+            assertThat(access.summary(hospitalB).used()).isEqualTo(4);
+            assertThat(access.summary(hospitalB).allowed()).isOne();
+        });
+    }
 }

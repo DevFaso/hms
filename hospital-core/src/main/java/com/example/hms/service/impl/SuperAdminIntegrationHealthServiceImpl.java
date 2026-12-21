@@ -84,6 +84,11 @@ public class SuperAdminIntegrationHealthServiceImpl implements SuperAdminIntegra
             }
         }
 
+        byIntegration.forEach((id, history) -> {
+            if (com.example.hms.service.integration.message.MllpRecordingContext.isMllp(id) && listed.add(id)) {
+                rows.add(buildConnectorRow(id, history, locale));
+            }
+        });
         return aggregate(rows);
     }
 

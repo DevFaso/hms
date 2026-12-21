@@ -11,10 +11,8 @@ import java.util.List;
  * already named one could no longer be saved. These keys are offered beside the
  * flags and accepted on a plan.
  *
- * <p>They are not feature flags: nothing switches them on or off, they are not
- * listed on the feature-flag console, and the plan gate (which only reads flags)
- * never sees them. Each key has a name in the portal
- * ({@code shared/feature-key-labels.ts}).
+ * <p>Plans describe usage for administrators. They never grant or revoke module access.
+ * Labels live in shared/feature-key-labels.ts.
  */
 public final class PlanModuleCatalogue {
 

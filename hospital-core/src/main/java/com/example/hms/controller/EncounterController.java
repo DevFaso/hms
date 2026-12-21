@@ -139,6 +139,9 @@ public class EncounterController {
         }
 
         EncounterResponseDTO created = encounterService.createEncounter(dto, locale);
+        if (dto.getEncounterType() == com.example.hms.enums.EncounterType.EMERGENCY) {
+            com.example.hms.config.PlanModuleInterceptor.noteUse(created.getHospitalId(), "emergency");
+        }
         return ResponseEntity
             .created(URI.create("/encounters/" + created.getId()))
             .body(created);

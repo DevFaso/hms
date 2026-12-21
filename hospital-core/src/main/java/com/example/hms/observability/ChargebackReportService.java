@@ -36,6 +36,14 @@ public class ChargebackReportService {
 
     private final TenantCostObservabilityProperties properties;
     private final TenantCostModelProperties costModel;
+    /** Successful, attributable care transactions, never logins, page views or technical retries. */
+    public static final java.util.Set<com.example.hms.enums.AuditEventType> BILLABLE = java.util.Set.of(
+        com.example.hms.enums.AuditEventType.APPOINTMENT_CREATED,
+        com.example.hms.enums.AuditEventType.ADMISSION_DISCHARGED,
+        com.example.hms.enums.AuditEventType.LAB_RESULT_RELEASED,
+        com.example.hms.enums.AuditEventType.IMAGING_ORDER_CREATED,
+        com.example.hms.enums.AuditEventType.PAYMENT_POSTED);
+
     private final AuditEventLogRepository auditEventLogRepository;
 
     public ChargebackReportService(
@@ -86,7 +94,7 @@ public class ChargebackReportService {
      */
     @Transactional(readOnly = true)
     public List<TenantCostRowV2> chargebackPerTenant(LocalDateTime from, LocalDateTime to) {
-        List<Object[]> rows = auditEventLogRepository.countAttributedToHospitalBetween(from, to);
+        List<Object[]> rows = auditEventLogRepository.countAttributedToHospitalBetween(from, to, BILLABLE);
         List<TenantCostRowV2> out = new ArrayList<>(rows.size());
         for (Object[] row : rows) {
             UUID hospitalId = (UUID) row[0];

@@ -1,4 +1,69 @@
 <div class="page-container">
+  <details class="sender-panel" (toggle)="loadHospitals()">
+    <summary>{{ 'PLATFORM_QA.SENDERS' | translate }}</summary>
+    <div class="sender-fields">
+      <label class="field"
+        >{{ 'PLATFORM_QA.HOSPITAL' | translate }}
+        <select
+          [disabled]="senderBusy()"
+          [ngModel]="senderHospital"
+          (ngModelChange)="loadSenders($event)"
+        >
+          <option value="">—</option>
+          @for (hospital of facilities(); track hospital.id) {
+            <option [value]="hospital.id">{{ hospital.name }}</option>
+          }
+        </select>
+      </label>
+      @if (senderHospital) {
+        <label class="field"
+          >{{ 'PLATFORM_QA.APP' | translate }} *<input
+            id="sender-app"
+            appFocusOnRender
+            required
+            maxlength="180"
+            [(ngModel)]="senderApp"
+        /></label>
+        <label class="field"
+          >{{ 'PLATFORM_QA.FACILITY' | translate }} *<input
+            id="sender-facility"
+            required
+            maxlength="180"
+            [(ngModel)]="senderFacility"
+        /></label>
+        <button
+          class="btn-primary"
+          type="button"
+          [disabled]="senderBusy()"
+          data-testid="sender-add"
+          appSubmitGuard
+          (click)="addSender()"
+        >
+          {{ 'PLATFORM_QA.ADD' | translate }}
+        </button>
+        @if (senderNotice()) {
+          <p role="alert">{{ senderNotice() }}</p>
+        }
+      }
+    </div>
+    @for (sender of senders(); track sender.id) {
+      <div class="sender-row">
+        <span>{{ sender.sendingApplication }} / {{ sender.sendingFacility }}</span>
+        @if (sender.active) {
+          <button
+            type="button"
+            class="btn-secondary"
+            [disabled]="senderBusy()"
+            (click)="deactivateSender(sender)"
+          >
+            {{ 'PLATFORM_QA.REMOVE' | translate }}
+          </button>
+        } @else {
+          <span>{{ 'PLATFORM_QA.INACTIVE' | translate }}</span>
+        }
+      </div>
+    }
+  </details>
   <div class="page-header">
     <div>
       <h1 class="page-title">{{ 'INTEGRATION_MESSAGES.TITLE' | translate }}</h1>
@@ -172,7 +237,9 @@
               <td>{{ row.attemptCount }}</td>
               <td class="cell-error">
                 <span class="error-text" [title]="row.errorMessage || ''">{{
-                  row.errorMessage | dash
+                  row.messageType === 'ORU^R01 (REST)' && row.errorMessage
+                    ? ('PLATFORM_QA.REFUSED' | translate)
+                    : (row.errorMessage | dash)
                 }}</span>
               </td>
               <td class="cell-actions" (click)="$event.stopPropagation()">
@@ -293,7 +360,13 @@
           </dd>
           <dt>{{ 'INTEGRATION_MESSAGES.DETAIL.CORRELATION_ID' | translate }}</dt>
           <dd data-test="detail-correlation">
-            <code class="wrap">{{ d.correlationId | dash }}</code>
+            @if (resultId(d.correlationId); as id) {
+              <a routerLink="/lab-results" [queryParams]="{ resultId: id }">{{
+                'PLATFORM_QA.RESULT' | translate
+              }}</a>
+            } @else {
+              <code class="wrap">{{ d.correlationId | dash }}</code>
+            }
           </dd>
           <dt>{{ 'INTEGRATION_MESSAGES.COL.RECEIVED_AT' | translate }}</dt>
           <dd>{{ d.receivedAt | serverTime | dateTime }}</dd>
@@ -302,7 +375,13 @@
           <dt>{{ 'INTEGRATION_MESSAGES.COL.ATTEMPTS' | translate }}</dt>
           <dd>{{ d.attemptCount }}</dd>
           <dt>{{ 'INTEGRATION_MESSAGES.COL.ERROR' | translate }}</dt>
-          <dd class="detail-error">{{ d.errorMessage | dash }}</dd>
+          <dd class="detail-error">
+            {{
+              d.messageType === 'ORU^R01 (REST)' && d.errorMessage
+                ? ('PLATFORM_QA.REFUSED' | translate)
+                : (d.errorMessage | dash)
+            }}
+          </dd>
         </dl>
 
         <h3 class="detail-heading">{{ 'INTEGRATION_MESSAGES.DETAIL.PAYLOAD' | translate }}</h3>

@@ -1,5 +1,7 @@
 package com.example.hms.service.platform.impl;
 
+import com.example.hms.enums.AuditEventType;
+import com.example.hms.security.audit.PlatformAudit;
 import com.example.hms.exception.FieldBusinessException;
 import com.example.hms.exception.ResourceNotFoundException;
 import com.example.hms.mapper.MllpAllowedSenderMapper;
@@ -103,6 +105,7 @@ public class MllpAllowedSenderServiceImpl implements MllpAllowedSenderService {
         MllpAllowedSender entity = mapper.toEntity(request, hospital);
         requireSenderPairFree(entity.getSendingApplication(), entity.getSendingFacility());
         MllpAllowedSender saved = senderRepository.save(entity);
+        auditSender(saved, AuditEventType.HL7_SENDER_ADDED);
         log.info("MLLP allowed sender created id={} app={} facility={} hospital={}",
             saved.getId(), saved.getSendingApplication(), saved.getSendingFacility(), hospital.getId());
         return mapper.toResponseDTO(saved);
@@ -129,6 +132,7 @@ public class MllpAllowedSenderServiceImpl implements MllpAllowedSenderService {
         }
         mapper.applyToEntity(request, hospital, entity);
         MllpAllowedSender saved = senderRepository.save(entity);
+        auditSender(saved, AuditEventType.HL7_SENDER_UPDATED);
         log.info("MLLP allowed sender updated id={} active={}", saved.getId(), saved.isActive());
         return mapper.toResponseDTO(saved);
     }
@@ -167,6 +171,7 @@ public class MllpAllowedSenderServiceImpl implements MllpAllowedSenderService {
         if (entity.isActive()) {
             entity.setActive(false);
             senderRepository.save(entity);
+        auditSender(entity, AuditEventType.HL7_SENDER_DEACTIVATED);
             log.info("MLLP allowed sender deactivated id={}", id);
         }
     }
@@ -175,4 +180,11 @@ public class MllpAllowedSenderServiceImpl implements MllpAllowedSenderService {
         return hospitalRepository.findById(hospitalId)
             .orElseThrow(() -> new ResourceNotFoundException(HOSPITAL_NOT_FOUND, hospitalId));
     }
+
+    private static void auditSender(MllpAllowedSender sender, AuditEventType event) {
+        String hospital = sender.getHospital() == null ? "" : " — " + sender.getHospital().getName();
+        PlatformAudit.describe(event, sender.getId(),
+            sender.getSendingApplication() + " / " + sender.getSendingFacility() + hospital);
+    }
+
 }

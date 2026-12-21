@@ -66,6 +66,24 @@ public class IntegrationMessageRecorder {
     private static final int MAX_ERROR_CHARS = 2_000;
 
     private final IntegrationMessageEventRepository repository;
+    private com.example.hms.service.integration.health.IntegrationHealthRecorder health;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setHealth(com.example.hms.service.integration.health.IntegrationHealthRecorder recorder) {
+        health = recorder;
+    }
+
+    private void noteInbound(IntegrationMessageEvent event) {
+        String sender = event.getIntegrationId();
+        if (health == null || event.getDirection() != IntegrationMessageDirection.INBOUND
+                || !MllpRecordingContext.isMllp(sender)) return;
+        String key = truncate(sender, 100);
+        if (event.getStatus() == IntegrationMessageStatus.FAILED) {
+            health.recordFailure(key, event.getOrganizationId(), event.getErrorMessage(), null);
+        } else {
+            health.recordSuccess(key, event.getOrganizationId(), null);
+        }
+    }
 
     /**
      * Record an outbound or inbound message as it crossed the wire.
@@ -154,6 +172,10 @@ public class IntegrationMessageRecorder {
         String errorMessage,
         String correlationId
     ) {
+        if (correlationId != null && correlationId.startsWith("lab-result:")
+                && repository.countByCorrelationId(correlationId) > 0) {
+            status = IntegrationMessageStatus.REPLAYED;
+        }
         try {
             String resolvedCorrelationId = correlationId == null
                 ? UUID.randomUUID().toString()
@@ -171,7 +193,9 @@ public class IntegrationMessageRecorder {
                 .lastAttemptedAt(LocalDateTime.now())
                 .receivedAt(LocalDateTime.now())
                 .build();
-            return repository.save(event);
+            IntegrationMessageEvent saved = repository.save(event);
+            noteInbound(event);
+            return saved;
         } catch (RuntimeException ex) {
             // Best-effort — same posture as IntegrationHealthRecorder.
             log.error("[INTEGRATION-MESSAGE] Failed to record message for {}", integrationId, ex);
