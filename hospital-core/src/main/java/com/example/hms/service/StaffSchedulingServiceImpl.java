@@ -98,6 +98,7 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         ensureStaffBelongsToHospital(staff, hospital, effectiveLocale);
         ensureStaffActive(staff, effectiveLocale);
         ensureSchedulerPermissions(staff, hospital.getId(), department, effectiveLocale);
+        requireActiveUnderLock(staff, effectiveLocale);
 
         validateShiftWindow(dto, staff, effectiveLocale, null);
 
@@ -132,6 +133,8 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         ensureStaffBelongsToHospital(staff, hospital, effectiveLocale);
         ensureStaffActive(staff, effectiveLocale);
         ensureSchedulerPermissions(staff, hospital.getId(), department, effectiveLocale);
+        // Once for the whole run, before any date: never a skipped date that reads as a conflict.
+        requireActiveUnderLock(staff, effectiveLocale);
 
         User actor = getCurrentUser(effectiveLocale);
         Set<DayOfWeek> targetDays = dto.daysOfWeek();
@@ -239,6 +242,7 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         ensureStaffBelongsToHospital(staff, hospital, effectiveLocale);
         ensureStaffActive(staff, effectiveLocale);
         ensureSchedulerPermissions(staff, hospital.getId(), department, effectiveLocale);
+        requireActiveUnderLock(staff, effectiveLocale);
 
         validateShiftWindow(dto, staff, effectiveLocale, existing.getId());
 
@@ -275,6 +279,11 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         }
         if (newStatus == StaffShiftStatus.CANCELLED && (dto.cancellationReason() == null || dto.cancellationReason().isBlank())) {
             throw new com.example.hms.exception.FieldBusinessException("cancellationReason", "schedule.shift.cancellation.reason.required");
+        }
+        if (newStatus == StaffShiftStatus.SCHEDULED) {
+            // Review of #1739 (Rex): back on the rota only for someone who is active now. A shift a deactivation
+            // cancelled is not put back for them; COMPLETED and CANCELLED still record what happened.
+            requireActiveUnderLock(shift.getStaff(), effectiveLocale);
         }
 
         shift.setStatus(newStatus);
@@ -520,6 +529,18 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
      * status and the staff member's activity are then read as they are under the lock: a deactivation that
      * cancelled the shift meanwhile is seen and the edit refused, never undone by saving a copy read before it.
      */
+    /**
+     * Review of #1739 (Rex): whether the staff member is active for new work, asked under the staff row lock a
+     * deactivation takes, from the database as it is now (never the copy loaded before the lock). A deactivation
+     * that committed while this write waited is seen here, and the shift is not saved for them.
+     */
+    private void requireActiveUnderLock(Staff staff, Locale locale) {
+        staffRepository.findLockedById(staff.getId());
+        if (!staffRepository.isActivePractitionerNow(staff.getId())) {
+            throw new BusinessRuleException(message("schedule.staff.inactive", locale));
+        }
+    }
+
     private void lockStaffBeforeShiftWrite(UUID shiftId, UUID newStaffId) {
         java.util.stream.Stream.of(shiftRepository.findStaffIdById(shiftId).orElse(null), newStaffId)
             .filter(Objects::nonNull)
