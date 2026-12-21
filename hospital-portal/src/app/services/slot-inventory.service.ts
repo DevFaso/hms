@@ -108,6 +108,8 @@ export interface SlotGenerationResult {
   templatesApplied: number;
   slotsCreated: number;
   skippedExisting: number;
+  /** R113S-N1: future slots a deactivation had closed, bookable again for the active practitioner. */
+  slotsReopened?: number;
 }
 
 export interface DepartmentOption {

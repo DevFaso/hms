@@ -14294,6 +14294,8 @@
     "REACTIVATE_BODY": "La asignación existente se reactiva tal como estaba: mismo hospital, mismo rol. Para cambiar el rol o el hospital, use «Editar».",
     "REACTIVATED": "Asignación reactivada",
     "REGENERATE_WARNING": "Esto rota los códigos de asignación y confirmación y RESTABLECE cualquier verificación existente: la persona deberá verificar de nuevo.",
+    "REACTIVATE_WITH_CODE_TITLE": "Reactivar con un nuevo código de activación",
+    "REACTIVATE_WITH_CODE_WARNING": "Se crea y envía un nuevo código de activación; la persona deberá verificar de nuevo antes de trabajar aquí. Sus plantillas de horario semanales siguen retiradas: vuelva a crearlas cuando la persona regrese.",
     "RESEND_ON_REGEN": "Reenviar la notificación con el nuevo código",
     "RESEND": "Reenviar notificación",
     "DEACTIVATE": "Desactivar",
@@ -15203,7 +15205,9 @@
     "VT_RETIRED": "Tipo de visita retirado",
     "VT_SAVED": "Tipo de visita guardado",
     "VT_SAVE_ERROR": "No se pudo guardar el tipo de visita.",
-    "GENERATED_ONE_TEMPLATE": "{{created}} espacios generados a partir de una plantilla ({{skipped}} ya existentes)"
+    "GENERATED_ONE_TEMPLATE": "{{created}} espacios generados a partir de una plantilla ({{skipped}} ya existentes)",
+    "GENERATED_REOPENED": "{{count}} espacios cerrados por una desactivación vuelven a estar disponibles.",
+    "GENERATED_REOPENED_ONE": "{{count}} espacio cerrado por una desactivación vuelve a estar disponible."
   },
   "TRANSFUSION": {
     "OPOS": {

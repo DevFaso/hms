@@ -642,6 +642,11 @@ export class StaffListComponent implements OnInit {
     return member.active ? 'COMMON.ACTIVE' : 'COMMON.INACTIVE';
   }
 
+  /** R112-06: inactive, and not an account still waiting for its first activation. */
+  wasDeactivated(member: StaffResponse): boolean {
+    return !member.active && member.status !== 'PENDING_ACTIVATION';
+  }
+
   reactivationHref(member: StaffResponse): string | null {
     return assignmentReactivationHref(member.assignmentId);
   }

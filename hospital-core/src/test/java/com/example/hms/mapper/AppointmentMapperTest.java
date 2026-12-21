@@ -227,4 +227,44 @@ class AppointmentMapperTest {
         assertThatNoException().isThrownBy(() -> mapper.updateAppointmentFromDto(null, appointment, null, null, null));
         assertThatNoException().isThrownBy(() -> mapper.updateAppointmentFromDto(new AppointmentRequestDTO(), null, null, null, null));
     }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("R112-11: « À réaffecter » reads clear once the practitioner serves at the visit's hospital again")
+    void r112_11_theReassignFlagClearsOnceThePractitionerServesAgain() {
+        Hospital hospital = Hospital.builder().name("Hopital FICTIF").code("FIC").build();
+        hospital.setId(UUID.randomUUID());
+        Staff staff = Staff.builder().hospital(hospital).name("Dr FICTIF").build();
+        staff.setId(UUID.randomUUID());
+        Appointment appointment = new Appointment();
+        appointment.setId(UUID.randomUUID());
+        appointment.setHospital(hospital);
+        appointment.setStaff(staff);
+        appointment.setStatus(AppointmentStatus.SCHEDULED);
+        appointment.setNeedsReassignment(true);
+        appointment.setReassignmentFlaggedAt(LocalDateTime.of(2026, 12, 1, 8, 0));
+
+        staff.setActive(false);
+        AppointmentResponseDTO whileGone = mapper.toAppointmentResponseDTO(appointment);
+        assertThat(whileGone.isNeedsReassignment()).isTrue();
+        assertThat(whileGone.getReassignmentFlaggedAt()).isNotNull();
+
+        staff.setActive(true);
+        AppointmentResponseDTO back = mapper.toAppointmentResponseDTO(appointment);
+        assertThat(back.isNeedsReassignment()).isFalse();
+        assertThat(back.getReassignmentFlaggedAt()).isNull();
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("R112-11: reception's list keys on the practitioner being gone, never on the stored flag alone")
+    void r112_11_theToReassignListDoesNotListOnTheFlagAlone() throws Exception {
+        java.lang.reflect.Method finder = java.util.Arrays.stream(
+                com.example.hms.repository.AppointmentRepository.class.getMethods())
+            .filter(m -> m.getName().equals("findToReassign")).findFirst().orElseThrow();
+        org.springframework.data.jpa.repository.Query query =
+            finder.getAnnotation(org.springframework.data.jpa.repository.Query.class);
+        for (String jpql : java.util.List.of(query.value(), query.countQuery())) {
+            assertThat(jpql).doesNotContain("needsReassignment")
+                .contains(com.example.hms.repository.AppointmentRepository.PRACTITIONER_GONE);
+        }
+    }
 }
