@@ -897,6 +897,168 @@ describe('StockRoutingComponent', () => {
       );
     });
 
+    it("review of #1745: A's decision answered after the pharmacist picked B says nothing on B", () => {
+      const decision = new Subject<unknown>();
+      pharmacySvc.printForPatient.and.returnValue(decision as any);
+      component.prescriptionId = 'rx-a';
+      component.printForPatient();
+      pharmacySvc.checkStock.calls.reset();
+
+      component.pickPrescription({ id: 'rx-b' } as any);
+      pharmacySvc.checkStock.calls.reset();
+      decision.next({ data: { id: 'dec-a' } });
+
+      expect(toastSvc.success).not.toHaveBeenCalledWith('PHARMACY.PRINTED_FOR_PATIENT');
+      expect(printSvc.printPdf).not.toHaveBeenCalled();
+      expect(pharmacySvc.checkStock).not.toHaveBeenCalled();
+      expect(component.saving()).toBeFalse();
+    });
+
+    it("review of #1747: A's decision failing after the pharmacist picked B says nothing on B", () => {
+      const decision = new Subject<unknown>();
+      pharmacySvc.printForPatient.and.returnValue(decision as any);
+      component.prescriptionId = 'rx-a';
+      component.printForPatient();
+      component.pickPrescription({ id: 'rx-b' } as any);
+
+      decision.error(new Error('refused'));
+
+      expect(toastSvc.error).not.toHaveBeenCalled();
+      expect(component.saving()).toBeFalse();
+    });
+
+    it('review of #1747: a decision answered after the page was left says nothing and checks nothing', () => {
+      const decision = new Subject<unknown>();
+      pharmacySvc.printForPatient.and.returnValue(decision as any);
+      component.prescriptionId = 'rx-a';
+      component.printForPatient();
+      pharmacySvc.checkStock.calls.reset();
+
+      fixture.destroy();
+      decision.next({ data: { id: 'dec-a' } });
+
+      expect(toastSvc.success).not.toHaveBeenCalledWith('PHARMACY.PRINTED_FOR_PATIENT');
+      expect(printSvc.printPdf).not.toHaveBeenCalled();
+      expect(pharmacySvc.checkStock).not.toHaveBeenCalled();
+    });
+
+    it('review of #1747: a back-order or partner routing answered after B was picked says nothing on B', () => {
+      const backOrder = new Subject<unknown>();
+      const routing = new Subject<unknown>();
+      pharmacySvc.backOrder.and.returnValue(backOrder as any);
+      pharmacySvc.routeToPartner.and.returnValue(routing as any);
+      component.prescriptionId = 'rx-a';
+      component.openBackOrderForm();
+      component.submitBackOrder();
+      component.openPartnerForm(stockCheckResponse.data.partnerPharmacies[0] as any);
+      component.partnerConsent.set({
+        ...emptyPartnerSmsConsent(),
+        freeChoiceStatementRead: true,
+        smsRiskStatementRead: true,
+        patientAgreed: true,
+      });
+      component.submitRouteToPartner();
+      component.pickPrescription({ id: 'rx-b' } as any);
+      pharmacySvc.checkStock.calls.reset();
+
+      backOrder.next({ data: { id: 'dec-a' } });
+      routing.error(new Error('refused'));
+
+      expect(toastSvc.success).not.toHaveBeenCalled();
+      expect(toastSvc.error).not.toHaveBeenCalled();
+      expect(pharmacySvc.checkStock).not.toHaveBeenCalled();
+      expect(component.saving()).toBeFalse();
+    });
+
+    it("review of #1747: picking B closes A's partner and back-order forms; A's consent never routes B", () => {
+      component.prescriptionId = 'rx-a';
+      component.openPartnerForm(stockCheckResponse.data.partnerPharmacies[0] as any);
+      component.routingReason = 'raison pour A';
+      component.partnerConsent.set({
+        ...emptyPartnerSmsConsent(),
+        freeChoiceStatementRead: true,
+        smsRiskStatementRead: true,
+        patientAgreed: true,
+      });
+      component.openBackOrderForm();
+      component.estimatedRestockDate = '2027-01-15';
+
+      component.pickPrescription({ id: 'rx-b' } as any);
+
+      expect(component.showPartnerForm()).toBeFalse();
+      expect(component.showBackOrderForm()).toBeFalse();
+      expect(component.routingReason).toBe('');
+      expect(component.partnerConsentComplete()).toBeFalse();
+      expect(component.estimatedRestockDate).toBe('');
+      component.submitRouteToPartner();
+      component.submitBackOrder();
+      expect(pharmacySvc.routeToPartner).not.toHaveBeenCalled();
+      expect(pharmacySvc.backOrder).not.toHaveBeenCalled();
+    });
+
+    it('review of #1747: a hospital change closes the routing forms and forgets their entries', () => {
+      component.prescriptionId = 'rx-a';
+      component.openPartnerForm(stockCheckResponse.data.partnerPharmacies[0] as any);
+      component.partnerConsent.set({
+        ...emptyPartnerSmsConsent(),
+        freeChoiceStatementRead: true,
+        smsRiskStatementRead: true,
+        patientAgreed: true,
+      });
+      component.openBackOrderForm();
+      component.estimatedRestockDate = '2027-01-15';
+
+      component.onScopeChange();
+
+      expect(component.showPartnerForm()).toBeFalse();
+      expect(component.showBackOrderForm()).toBeFalse();
+      expect(component.partnerConsentComplete()).toBeFalse();
+      expect(component.estimatedRestockDate).toBe('');
+    });
+
+    it('review of #1747: picking the same order again keeps its open form and entries', () => {
+      component.prescriptionId = 'rx-a';
+      component.openBackOrderForm();
+      component.estimatedRestockDate = '2027-01-15';
+
+      component.pickPrescription({ id: 'rx-a' } as any);
+
+      expect(component.showBackOrderForm()).toBeTrue();
+      expect(component.estimatedRestockDate).toBe('2027-01-15');
+    });
+
+    it("review of #1747: A pending, B picked, A's late answer leaves nothing of A to submit on B", () => {
+      const routing = new Subject<unknown>();
+      pharmacySvc.routeToPartner.and.returnValue(routing as any);
+      component.prescriptionId = 'rx-a';
+      component.openPartnerForm(stockCheckResponse.data.partnerPharmacies[0] as any);
+      component.partnerConsent.set({
+        ...emptyPartnerSmsConsent(),
+        freeChoiceStatementRead: true,
+        smsRiskStatementRead: true,
+        patientAgreed: true,
+      });
+      component.submitRouteToPartner();
+      pharmacySvc.routeToPartner.calls.reset();
+
+      component.pickPrescription({ id: 'rx-b' } as any);
+      routing.next({ data: { id: 'dec-a' } });
+      component.submitRouteToPartner();
+
+      expect(pharmacySvc.routeToPartner).not.toHaveBeenCalled();
+      expect(component.showPartnerForm()).toBeFalse();
+    });
+
+    it('review of #1747: a form opened for A is never submitted for another order, however the order changed', () => {
+      component.prescriptionId = 'rx-a';
+      component.openBackOrderForm();
+      component.prescriptionId = 'rx-b';
+
+      component.submitBackOrder();
+
+      expect(pharmacySvc.backOrder).not.toHaveBeenCalled();
+    });
+
     it('says so when the copy cannot be opened, instead of a silent "printed"', () => {
       pharmacySvc.getPrintedPrescriptionCopy.and.returnValue(throwError(() => new Error('x')));
       component.prescriptionId = 'rx-1';

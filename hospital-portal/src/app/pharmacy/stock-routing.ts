@@ -125,6 +125,7 @@ export class StockRoutingComponent implements OnInit {
     this.printingCopy.set(false);
     this.checking.set(false);
     this.prescriptionId = '';
+    this.resetOrderForms();
     this.selected.set(null);
     this.stockResult.set(null);
     this.decisionRequests.next(false);
@@ -399,7 +400,11 @@ export class StockRoutingComponent implements OnInit {
   pickPrescription(rx: WorkQueuePrescription): void {
     // Review of #1729: another order (another patient's) on the same page: the copy of the
     // previous order still on its way is cancelled, never opened over this one.
-    if (this.prescriptionId !== rx.id) this.documentContext.subjectChanged();
+    if (this.prescriptionId !== rx.id) {
+      this.documentContext.subjectChanged();
+      // Review of #1747: a partner or back-order form belongs to the order it was opened for.
+      this.resetOrderForms();
+    }
     this.selected.set(rx);
     this.rxSearch.set('');
     this.prescriptionId = rx.id;
@@ -511,6 +516,7 @@ export class StockRoutingComponent implements OnInit {
   }
 
   openPartnerForm(partner: PartnerOption): void {
+    this.formOrderId = this.prescriptionId;
     this.selectedPartner.set(partner);
     this.routingReason = '';
     // Consent is per pharmacy: another partner is another consent.
@@ -524,6 +530,28 @@ export class StockRoutingComponent implements OnInit {
   }
 
   /**
+   * Review of #1747: the order the open partner or back-order form was opened for. A form is
+   * submitted only for that order: the partner, the consent ticks, the reason and the restock date
+   * were given for it, never for the order picked after it.
+   */
+  private formOrderId: string | null = null;
+
+  /**
+   * Another order or hospital: the partner and back-order forms close and forget what was typed in
+   * them (the partner, consent, reason, restock date), and an allergy hold shown for the previous
+   * order goes with it.
+   */
+  private resetOrderForms(): void {
+    this.closePartnerForm();
+    this.routingReason = '';
+    this.partnerConsent.set(emptyPartnerSmsConsent());
+    this.closeBackOrderForm();
+    this.estimatedRestockDate = '';
+    this.allergyHold.set(null);
+    this.formOrderId = null;
+  }
+
+  /**
    * QA D1555 / Policy 4: the patient's current allergies stop the drug (an allergy recorded after the
    * order was signed included). The server held the routing for an authorized prescriber's review: its
    * card and who was notified. The pharmacist's own reason never releases it.
@@ -533,7 +561,9 @@ export class StockRoutingComponent implements OnInit {
   submitRouteToPartner(): void {
     const partner = this.selectedPartner();
     if (!partner || !this.partnerConsentComplete()) return;
+    if (this.formOrderId !== this.prescriptionId) return;
     this.saving.set(true);
+    const stillOnScreen = this.orderStillOnScreen(this.prescriptionId);
     this.svc
       .routeToPartner({
         prescriptionId: this.prescriptionId,
@@ -544,13 +574,15 @@ export class StockRoutingComponent implements OnInit {
       })
       .subscribe({
         next: () => {
-          this.toast.success(this.translate.instant('PHARMACY.ROUTED_TO_PARTNER'));
           this.saving.set(false);
+          if (!stillOnScreen()) return;
+          this.toast.success(this.translate.instant('PHARMACY.ROUTED_TO_PARTNER'));
           this.closePartnerForm();
           this.checkStock();
         },
         error: (err) => {
           this.saving.set(false);
+          if (!stillOnScreen()) return;
           const allergy = allergyHoldRefusal(err);
           if (allergy) {
             this.allergyHold.set(allergy);
@@ -574,18 +606,37 @@ export class StockRoutingComponent implements OnInit {
     // Review of #1743: the copy is asked for at the click, before the decision is recorded: the
     // previous order's offer goes now, not when this order's copy is read.
     const ticket = this.printService.reserve();
+    // Review of #1745: the decision belongs to the order it was taken on (orderStillOnScreen).
+    const stillOnScreen = this.orderStillOnScreen(prescriptionId);
     this.svc.printForPatient(prescriptionId).subscribe({
       next: () => {
-        this.toast.success(this.translate.instant('PHARMACY.PRINTED_FOR_PATIENT'));
         this.saving.set(false);
+        if (!stillOnScreen()) return;
+        this.toast.success(this.translate.instant('PHARMACY.PRINTED_FOR_PATIENT'));
         this.openPrintedCopy(prescriptionId, ticket);
         this.checkStock();
       },
       error: (err) => {
-        this.toast.error(this.errorMessage(err, 'PHARMACY.ROUTING_FAILED'));
         this.saving.set(false);
+        if (!stillOnScreen()) return;
+        this.toast.error(this.errorMessage(err, 'PHARMACY.ROUTING_FAILED'));
       },
     });
+  }
+
+  /**
+   * Review of #1745 / #1747: an action taken on an order (print for the patient, route to a
+   * partner, back-order) belongs to that order. Answered after the pharmacist moved to another
+   * order or hospital, or left the page, it frees the button it holds and says nothing on what is
+   * on screen now: no confirmation, no failure, no allergy hold, no copy, no stock check, no form
+   * closed. The order's own status says what happened when it is opened again.
+   */
+  private orderStillOnScreen(prescriptionId: string): () => boolean {
+    const scope = this.scopeSeq;
+    return () =>
+      !this.destroyRef.destroyed &&
+      scope === this.scopeSeq &&
+      this.prescriptionId === prescriptionId;
   }
 
   /** QA D966: the copy of an order already printed for the patient, printed again. */
@@ -649,6 +700,7 @@ export class StockRoutingComponent implements OnInit {
   // ── Back-order ──
 
   openBackOrderForm(): void {
+    this.formOrderId = this.prescriptionId;
     this.estimatedRestockDate = '';
     this.showBackOrderForm.set(true);
   }
@@ -658,17 +710,21 @@ export class StockRoutingComponent implements OnInit {
   }
 
   submitBackOrder(): void {
+    if (this.formOrderId !== this.prescriptionId) return;
     this.saving.set(true);
+    const stillOnScreen = this.orderStillOnScreen(this.prescriptionId);
     this.svc.backOrder(this.prescriptionId, this.estimatedRestockDate || undefined).subscribe({
       next: () => {
-        this.toast.success(this.translate.instant('PHARMACY.BACK_ORDER_PLACED'));
         this.saving.set(false);
+        if (!stillOnScreen()) return;
+        this.toast.success(this.translate.instant('PHARMACY.BACK_ORDER_PLACED'));
         this.closeBackOrderForm();
         this.checkStock();
       },
       error: (err) => {
-        this.toast.error(this.errorMessage(err, 'PHARMACY.ROUTING_FAILED'));
         this.saving.set(false);
+        if (!stillOnScreen()) return;
+        this.toast.error(this.errorMessage(err, 'PHARMACY.ROUTING_FAILED'));
       },
     });
   }

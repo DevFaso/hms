@@ -623,7 +623,14 @@ test('the guard is credited per path: a Refresh pointed at an unchecked reload i
  * filters. A handler that does read a field's date is never listed: its loader checks the fields.
  */
 const UNCHECKED_LOADER_ALLOWED = new Map([
-  // Loader guards (follow-up to #1674): empty; see audit-search applySaved and slot-admin setSection.
+  // Loader guards (follow-up to #1674): see audit-search applySaved and slot-admin setSection.
+  [
+    'pharmacy/stock-routing.html',
+    [
+      ['pickPrescription'],
+      "review of #1747: picking another order only CLEARS the back-order form's restock date (resetOrderForms), so it is never sent for the next order; no read is filtered by that date",
+    ],
+  ],
 ]);
 
 test("a loader a button outside the date fields' region reaches checks the visible fields itself", () => {

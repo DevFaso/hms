@@ -181,6 +181,9 @@ export class MyImagingComponent implements OnInit {
       next: (blob) => {
         const url = URL.createObjectURL(blob);
         this.objectUrls.set(image.id, url);
+        // Review of #1745: picture A answering after picture B was chosen is kept for later, never
+        // drawn over B.
+        if (!this.printService.isCurrent(ticket)) return;
         this.viewer.set({
           url: this.sanitizer.bypassSecurityTrustUrl(url),
           caption: image.caption ?? null,

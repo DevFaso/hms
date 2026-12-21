@@ -82,4 +82,13 @@ export class PrintLabelService {
   reserve(): PrintTicket {
     return { value: this.pdf.begin() };
   }
+
+  /**
+   * Review of #1745: whether `ticket` is still the reader's latest choice. An answer that is not a
+   * PDF (a picture drawn in the page's own viewer) asks this before it is shown, so an earlier
+   * selection answering last never replaces the latest one.
+   */
+  isCurrent(ticket: PrintTicket): boolean {
+    return this.pdf.isCurrent(ticket.value);
+  }
 }
