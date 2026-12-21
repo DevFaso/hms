@@ -26,6 +26,8 @@ describe('DispensingComponent', () => {
   let fixture: ComponentFixture<DispensingComponent>;
   let pharmacySvc: jasmine.SpyObj<PharmacyService>;
   let authSvc: jasmine.SpyObj<AuthService>;
+  /** Review of #1750 (F5): a sign-out or a support session started or stopped. */
+  let identityEnded: Subject<void>;
   let toastSvc: jasmine.SpyObj<ToastService>;
   /** Policy rule 6: the deferrals the counter reads before an unpaid fill leaves. */
   let deferralSvc: jasmine.SpyObj<BillingDeferralService>;
@@ -161,8 +163,10 @@ describe('DispensingComponent', () => {
       'handOver',
       'cancelReady',
     ]);
+    identityEnded = new Subject<void>();
     authSvc = jasmine.createSpyObj('AuthService', [], {
       currentProfile: () => ({ id: 'user-1' }),
+      identityEnded$: identityEnded,
     });
     toastSvc = jasmine.createSpyObj('ToastService', ['success', 'error']);
     deferralSvc = jasmine.createSpyObj('BillingDeferralService', ['counter', 'request', 'list']);
@@ -1632,6 +1636,140 @@ describe('DispensingComponent', () => {
       expect(component.handOverClaimSaving()).toBeFalse();
     });
 
+    describe('review of #1750 (F5): an answer asked for under an ended identity says nothing', () => {
+      it('a fill and an allergy refusal: no toast, no hold, the button freed', () => {
+        const fill = new Subject<unknown>();
+        pharmacySvc.createDispense.and.returnValue(fill as never);
+        openFormOf(rxA);
+        component.submitDispense();
+
+        identityEnded.next();
+        fill.error(holdError);
+
+        expect(component.allergyHold()).toBeNull();
+        expect(toastSvc.error).not.toHaveBeenCalled();
+        expect(toastSvc.success).not.toHaveBeenCalled();
+        expect(component.saving()).toBeFalse();
+      });
+
+      it('a fill marked ready: no toast', () => {
+        const ready = new Subject<unknown>();
+        pharmacySvc.markReady.and.returnValue(ready as never);
+        openFormOf(rxA);
+        component.submitReady();
+
+        identityEnded.next();
+        ready.next({ data: { id: 'd-new' } });
+
+        expect(toastSvc.success).not.toHaveBeenCalled();
+        expect(toastSvc.error).not.toHaveBeenCalled();
+      });
+
+      it('a hand-over and an insurer claim: no toast, no dialog state', () => {
+        const http = TestBed.inject(HttpTestingController);
+        const handOver = new Subject<unknown>();
+        pharmacySvc.handOver.and.returnValue(handOver as never);
+        component.openHandOver(preparedA as never);
+        http.expectOne('/pharmacy/dispense/d-a/payment-status').flush({
+          data: { dispenseId: 'd-a', status: 'COVERED', patientId: 'p-a', hospitalId: 'h-1' },
+        });
+        const claim = new Subject<unknown>();
+        pharmacySvc.createClaim = jasmine.createSpy('createClaim').and.returnValue(claim as never);
+        component.createHandOverClaim();
+        component.confirmHandOver();
+
+        identityEnded.next();
+        handOver.next({ data: {} });
+        claim.next({ data: {} });
+
+        expect(component.handOverClaimCreated()).toBeFalse();
+        expect(component.handOverClaimSaving()).toBeFalse();
+        expect(toastSvc.success).not.toHaveBeenCalled();
+        expect(toastSvc.error).not.toHaveBeenCalled();
+      });
+
+      it('a cancel of a prepared fill refused: no toast', () => {
+        const cancel = new Subject<unknown>();
+        pharmacySvc.cancelReady.and.returnValue(cancel as never);
+        component.openCancelReady(preparedA as never);
+        component.cancelReason = 'NOT_COLLECTED';
+        component.cancelCondition = 'INTACT';
+        component.confirmCancelReady();
+
+        identityEnded.next();
+        cancel.error({ status: 409, error: { message: 'Déjà remise' } });
+
+        expect(toastSvc.error).not.toHaveBeenCalled();
+        expect(component.readyActionSaving()).toBeFalse();
+      });
+
+      it('a payment status: never shown', () => {
+        const http = TestBed.inject(HttpTestingController);
+        component.openHandOver(preparedA as never);
+        const status = http.expectOne('/pharmacy/dispense/d-a/payment-status');
+
+        identityEnded.next();
+
+        expect(status.cancelled).toBeTrue();
+        expect(component.handOverPayment()).toBeNull();
+      });
+    });
+
+    describe('review of #1750 (F7): an answer of a closed and reopened dialog never lands on the new opening', () => {
+      it('payment status: an older unpaid answer after a newer paid one changes nothing', () => {
+        const http = TestBed.inject(HttpTestingController);
+        component.openHandOver(preparedA as never);
+        const older = http.expectOne('/pharmacy/dispense/d-a/payment-status');
+        component.closeReadyAction();
+        component.openHandOver(preparedA as never);
+        const newer = http.expectOne('/pharmacy/dispense/d-a/payment-status');
+
+        newer.flush({
+          data: { dispenseId: 'd-a', status: 'PAID', patientId: 'p-a', hospitalId: 'h-1' },
+        });
+        older.flush({
+          data: { dispenseId: 'd-a', status: 'UNPAID', patientId: 'p-a', hospitalId: 'h-1' },
+        });
+
+        expect(component.handOverPayment()?.status).toBe('PAID');
+        expect(component.handOverNeedsDeferral()).toBeFalse();
+      });
+
+      it('a hand-over answered after its dialog was closed and reopened leaves the new opening alone', () => {
+        const http = TestBed.inject(HttpTestingController);
+        const answer = new Subject<unknown>();
+        pharmacySvc.handOver.and.returnValue(answer as never);
+        component.openHandOver(preparedA as never);
+        http.expectOne('/pharmacy/dispense/d-a/payment-status').flush({ data: null });
+        component.confirmHandOver();
+        component.closeReadyAction();
+        component.openHandOver(preparedA as never);
+        http.expectOne('/pharmacy/dispense/d-a/payment-status').flush({ data: null });
+
+        answer.error({ status: 409, error: { message: 'Refusée' } });
+
+        expect(component.readyAction()?.kind).toBe('handOver');
+        expect(toastSvc.error).toHaveBeenCalledWith('PHARMACY.ANSWER_FOR_ORDER');
+        expect(toastSvc.error).not.toHaveBeenCalledWith('Refusée');
+      });
+
+      it('a cancel answered after its dialog was closed and reopened leaves the new opening alone', () => {
+        const answer = new Subject<unknown>();
+        pharmacySvc.cancelReady.and.returnValue(answer as never);
+        component.openCancelReady(preparedA as never);
+        component.cancelReason = 'NOT_COLLECTED';
+        component.cancelCondition = 'INTACT';
+        component.confirmCancelReady();
+        component.closeReadyAction();
+        component.openCancelReady(preparedA as never);
+
+        answer.next({ data: {} });
+
+        expect(component.readyAction()?.kind).toBe('cancel');
+        expect(toastSvc.success).toHaveBeenCalledWith('PHARMACY.ANSWER_FOR_ORDER');
+      });
+    });
+
     it("A's insurer claim answered after B's hand-over opened is not marked created on B", () => {
       const http = TestBed.inject(HttpTestingController);
       component.openHandOver(preparedA as never);
@@ -2432,6 +2570,7 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
   let pharmacySvc: jasmine.SpyObj<PharmacyService>;
   let toast: jasmine.SpyObj<ToastService>;
   let router: Router;
+  let claimIdentityEnded: Subject<void>;
 
   const colleagueClaim = {
     prescriptionId: 'rx-1',
@@ -2462,6 +2601,7 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
   }
 
   async function render(rowOverrides: Record<string, unknown> = {}, claimsOn = true) {
+    claimIdentityEnded = new Subject<void>();
     pharmacySvc = jasmine.createSpyObj('PharmacyService', [
       'listStores',
       'getDispenseWorkQueue',
@@ -2534,6 +2674,7 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
           provide: AuthService,
           useValue: jasmine.createSpyObj('AuthService', [], {
             currentProfile: () => ({ id: 'user-1' }),
+            identityEnded$: claimIdentityEnded,
           }),
         },
         { provide: ToastService, useValue: toast },
@@ -3254,6 +3395,37 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
       expect(pharmacySvc.releaseQueueRow).toHaveBeenCalledOnceWith('rx-a');
     });
 
+    it("review of #1750 (F6): A's claim answered after colleague-held B was chosen is let go; only B's confirmation shows", async () => {
+      await render();
+      const claimA = new Subject<unknown>();
+      pharmacySvc.claimQueueRow.and.returnValue(claimA as never);
+      component.selectPrescription(row({ id: 'rx-a' }) as never);
+      component.selectPrescription(
+        row({ id: 'rx-b', claim: { ...colleagueClaim, prescriptionId: 'rx-b' } }) as never,
+      );
+      pharmacySvc.releaseQueueRow.calls.reset();
+
+      claimA.next({ data: { ...myClaim, renewed: false } });
+
+      expect(component.showForm()).toBeFalse();
+      expect(component.claimAction()?.rx.id).toBe('rx-b');
+      expect(pharmacySvc.releaseQueueRow).toHaveBeenCalledOnceWith('rx-a');
+    });
+
+    it('review of #1750 (F6): a second click on A while its claim is pending keeps that claim', async () => {
+      await render();
+      const claimA = new Subject<unknown>();
+      pharmacySvc.claimQueueRow.and.returnValue(claimA as never);
+      component.selectPrescription(row({ id: 'rx-a' }) as never);
+      component.selectPrescription(row({ id: 'rx-a' }) as never);
+
+      claimA.next({ data: { ...myClaim, renewed: false } });
+
+      expect(pharmacySvc.claimQueueRow).toHaveBeenCalledTimes(1);
+      expect(component.showForm()).toBeTrue();
+      expect(component.formClaimedRowId()).toBe('rx-a');
+    });
+
     it('review of #1747: a take-over answered after its confirm was dismissed opens nothing and lets its claim go', async () => {
       await render();
       const answer = new Subject<unknown>();
@@ -3292,6 +3464,28 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
       expect(component.showForm()).toBeTrue();
       expect(component.selectedPrescription?.id).toBe('rx-other');
       expect(toast.success).toHaveBeenCalledWith('PHARMACY.ANSWER_FOR_ORDER');
+    });
+
+    it('review of #1750 (F5): once the identity ends during a split fill, no further part is sent and nothing is said', async () => {
+      await openWithLots();
+      component.form.quantityDispensed = 130;
+      component.form.quantityRequested = 130;
+      fixture.detectChanges();
+      const first = new Subject<unknown>();
+      pharmacySvc.createDispense.and.returnValue(first as never);
+      component.verifyAttested.set(true);
+      component.submitDispense();
+      expect(pharmacySvc.createDispense).toHaveBeenCalledTimes(1);
+
+      claimIdentityEnded.next();
+      first.next({ data: {} });
+      first.complete();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(pharmacySvc.createDispense).toHaveBeenCalledTimes(1);
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(toast.error).not.toHaveBeenCalled();
+      expect(component.saving()).toBeFalse();
     });
 
     it('pre-selects the shortest-dated lot that covers the fill', async () => {
