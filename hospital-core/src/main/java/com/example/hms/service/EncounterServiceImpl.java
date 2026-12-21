@@ -110,6 +110,13 @@ public class EncounterServiceImpl implements EncounterService {
         this.notificationLedger = notificationLedger;
     }
 
+    private com.example.hms.service.AuditEventLogService bookingAudit;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setBookingAudit(com.example.hms.service.AuditEventLogService bookingAudit) {
+        this.bookingAudit = bookingAudit;
+    }
+
     /** Request properties a refusal names (QA D1352 class, round 30). */
     private static final String FIELD_SIGNED_AT = "signedAt";
 
@@ -2457,6 +2464,7 @@ public class EncounterServiceImpl implements EncounterService {
         encounter.setStatus(EncounterStatus.WAITING_FOR_PHYSICIAN);
 
         Encounter saved = encounterRepository.save(encounter);
+        com.example.hms.config.PlanModuleInterceptor.noteTriage(saved);
         trackerEventPublisher.publishStatusTransition(saved,
                 previousStatus != null ? previousStatus.name() : null,
                 EncounterStatus.WAITING_FOR_PHYSICIAN.name());
@@ -3127,6 +3135,7 @@ public class EncounterServiceImpl implements EncounterService {
         if (saved != null && slot.published() != null) {
             slotPolicy.takeSlot(slot.published(), saved);
         }
+        com.example.hms.service.CommittedActivityAudit.booked(bookingAudit, saved);
         // V312: a follow-up is booked PENDING, which the ledger does not confirm
         // (nor remind); it is called anyway so a follow-up booked live one day is.
         if (notificationLedger != null) {
@@ -3793,6 +3802,7 @@ public class EncounterServiceImpl implements EncounterService {
         encounter.setTriageTimestamp(LocalDateTime.now());
         encounter.setStatus(EncounterStatus.WAITING_FOR_PHYSICIAN);
         Encounter saved = encounterRepository.save(encounter);
+        com.example.hms.config.PlanModuleInterceptor.noteTriage(saved);
 
         trackerEventPublisher.publishStatusTransition(saved, current.name(),
                 EncounterStatus.WAITING_FOR_PHYSICIAN.name());

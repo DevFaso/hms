@@ -16,7 +16,6 @@ class PlanModuleInterceptorTest {
             "admissions Admission AdmissionOrderSet BedManagement DischargeApproval DischargeSummary Transfer",
             "billing BillingInvoice CashSession HospitalBillingPolicy InsurerClaim InvoiceEmail InvoiceItem InvoicePayerShare InvoiceRefund Payer PriceList",
             "blood-bank Transfusion",
-            "emergency Encounter",
             "imaging DicomProxy HospitalImagingReportingSettings ImagingCatalogue ImagingOrder ImagingReadingContext ImagingResult ImagingStudyImage",
             "lab Hl7Inbound LabInstrument LabInventory LabOrder LabQcEvent LabQcTarget LabReflexRule LabResult LabSpecimen LabTestDefinition LabTestValidationStudy PatientLabResult InstrumentOutbox MinorResultRelease",
             "maternity BirthPlan HighRiskPregnancyCarePlan Labor LaborWard MaternalHistory NewbornAssessment NewbornRegistration PostpartumCare PrenatalScheduling",
@@ -48,6 +47,22 @@ class PlanModuleInterceptorTest {
         }
     }
 
+    @Test
+    void bothTriageRoutesCountOnlyEmergencyEncounters() {
+        var hospital = new com.example.hms.model.Hospital();
+        hospital.setId(UUID.randomUUID());
+        var encounter = new com.example.hms.model.Encounter();
+        encounter.setHospital(hospital);
+        for (String route : List.of("/encounters/{id}/triage", "/encounters/{id}/complete-triage")) {
+            assertThat(PlanModuleInterceptor.moduleFor("EncounterController", route)).isNull();
+            for (var type : com.example.hms.enums.EncounterType.values()) {
+                encounter.setEncounterType(type);
+                assertNonBlocking("EncounterController", route,
+                    type == com.example.hms.enums.EncounterType.EMERGENCY ? "emergency" : null, encounter);
+            }
+        }
+    }
+
     private static Class<?> controllerType(String controller) throws ClassNotFoundException {
         try {
             return Class.forName("com.example.hms.controller." + controller);
@@ -57,8 +72,13 @@ class PlanModuleInterceptorTest {
     }
 
     private static void assertNonBlocking(String controller, String route, String module) {
+        assertNonBlocking(controller, route, module, null);
+    }
+
+    private static void assertNonBlocking(String controller, String route, String module,
+                                          com.example.hms.model.Encounter encounter) {
         var plans = mock(HospitalPlanAccess.class);
-        var hospital = UUID.randomUUID();
+        var hospital = encounter == null ? UUID.randomUUID() : encounter.getHospital().getId();
         when(plans.hospital()).thenReturn(hospital);
         var interceptor = new PlanModuleInterceptor(new org.springframework.beans.factory.support.StaticListableBeanFactory(
             java.util.Map.of("plans", plans)).getBeanProvider(HospitalPlanAccess.class));
@@ -70,12 +90,26 @@ class PlanModuleInterceptorTest {
             doReturn(controllerType(controller)).when(handler).getBeanType();
             assertThat(interceptor.preHandle(request, response, handler)).as(route).isTrue();
             verifyNoInteractions(plans);
+            if (encounter != null) noteTriage(request, encounter);
             if (module != null) doThrow(new IllegalStateException()).when(plans).recordUse(hospital, module);
             interceptor.afterCompletion(request, response, handler, null);
             if (module != null) verify(plans).recordUse(hospital, module);
+            else verifyNoInteractions(plans);
             assertThat(response.getStatus()).as(route).isEqualTo(200);
         } catch (Exception failure) {
             throw new AssertionError(route, failure);
+        }
+    }
+
+    private static void noteTriage(org.springframework.mock.web.MockHttpServletRequest request,
+                                   com.example.hms.model.Encounter encounter) {
+        var previous = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+        try {
+            org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
+                new org.springframework.web.context.request.ServletRequestAttributes(request));
+            PlanModuleInterceptor.noteTriage(encounter);
+        } finally {
+            org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(previous);
         }
     }
 }

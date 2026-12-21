@@ -233,8 +233,12 @@ class R81PlatformQueriesRepositoryTest {
     // ── D4307 ───────────────────────────────────────────────────────────
 
     private void audit(Hospital stamped, UserRoleHospitalAssignment assignment, LocalDateTime at) {
+        audit(stamped, assignment, at, AuditEventType.APPOINTMENT_CREATED);
+    }
+
+    private void audit(Hospital stamped, UserRoleHospitalAssignment assignment, LocalDateTime at, AuditEventType type) {
         AuditEventLog log = new AuditEventLog();
-        log.setEventType(AuditEventType.APPOINTMENT_CREATED);
+        log.setEventType(type);
         log.setStatus(com.example.hms.enums.AuditStatus.SUCCESS);
         log.setEventDescription("POST /something");
         log.setEventTimestamp(at);
@@ -256,6 +260,8 @@ class R81PlatformQueriesRepositoryTest {
         audit(null, nurseAtA, now);
         audit(hospitalA, null, now);         // a system row acting on A's data
         audit(null, doctorAtB, now);
+        audit(hospitalB, null, now, AuditEventType.IMAGING_ORDER_CREATED);
+        audit(hospitalB, null, now, AuditEventType.DATA_CREATE); // generic writes do not count
         AuditEventLog read = new AuditEventLog();
         read.setHospitalId(hospitalA.getId());
         read.setEventType(AuditEventType.DATA_ACCESS);
@@ -275,6 +281,13 @@ class R81PlatformQueriesRepositoryTest {
         assertThat(rows.get(0)[1]).isEqualTo(hospitalA.getName());
         assertThat(((Number) rows.get(0)[2]).longValue()).isEqualTo(3L);
         assertThat(rows.get(1)[0]).isEqualTo(hospitalB.getId());
-        assertThat(((Number) rows.get(1)[2]).longValue()).isEqualTo(1L);
+        assertThat(((Number) rows.get(1)[2]).longValue()).isEqualTo(2L);
+
+        var report = new com.example.hms.observability.ChargebackReportService(
+            new com.example.hms.observability.TenantCostObservabilityProperties(),
+            new com.example.hms.observability.TenantCostModelProperties(), auditLogs);
+        assertThat(report.auditEventCountsPerTenant(now.minusDays(1), now.plusMinutes(5)))
+            .filteredOn(row -> hospitalB.getName().equals(row.hospitalName()))
+            .singleElement().satisfies(row -> assertThat(row.auditEventCount()).isEqualTo(2L));
     }
 }

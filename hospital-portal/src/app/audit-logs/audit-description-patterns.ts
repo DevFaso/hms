@@ -2095,6 +2095,16 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     params: [],
   },
   {
+    key: 'AUDIT.DESC.APPOINTMENT_BOOKED',
+    re: /^Appointment booked$/,
+    params: [],
+  },
+  {
+    key: 'AUDIT.DESC.IMAGING_ORDER_PLACED',
+    re: /^Imaging order placed$/,
+    params: [],
+  },
+  {
     key: 'AUDIT.DESC.APPOINTMENT_OVERBOOKED',
     re: /^Appointment overbooked outside the published slots$/,
     params: [],

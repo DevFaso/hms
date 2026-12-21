@@ -140,9 +140,9 @@ class OruR01EndToEndIngestionTest {
             .thenReturn(Optional.of(hospital));
         // Composite-key lookup returns empty — fresh write.
         when(labResultRepository
-            .findFirstBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
+            .findAllBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
                 "MINDRAY^BS-240^L", "LAB-A^FACILITY-1^L", "MINDRAY-2026-00417"))
-            .thenReturn(Optional.empty());
+            .thenReturn(java.util.List.of());
         when(specimenRepository.findByAccessionNumber("ACC-2026-00417"))
             .thenReturn(Optional.of(specimen));
         when(labResultRepository.save(any(LabResult.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -228,7 +228,7 @@ class OruR01EndToEndIngestionTest {
             "OBX|1|NM|15074-8^GLUCOSE^LN||5.7|mmol/L|3.9-5.6|H",
             "") + "\r";
 
-        LabResult existing = LabResult.builder().build();
+        LabResult existing = LabResult.builder().labOrder(LabOrder.builder().hospital(hospital).build()).build();
         existing.setId(UUID.randomUUID());
 
         when(allowlist.resolveHospital("MINDRAY^BS-240^L", "LAB-A^FACILITY-1^L"))
@@ -236,10 +236,10 @@ class OruR01EndToEndIngestionTest {
         // First dispatch: lookup returns empty, fresh write happens.
         // Second dispatch: lookup returns the saved row → short-circuit.
         when(labResultRepository
-            .findFirstBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
+            .findAllBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
                 "MINDRAY^BS-240^L", "LAB-A^FACILITY-1^L", "MINDRAY-2026-REPLAY"))
-            .thenReturn(Optional.empty())
-            .thenReturn(Optional.of(existing));
+            .thenReturn(java.util.List.of())
+            .thenReturn(java.util.List.of(existing));
         when(specimenRepository.findByAccessionNumber("ACC-2026-00417"))
             .thenReturn(Optional.of(specimen));
         when(labResultRepository.save(any(LabResult.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -278,9 +278,9 @@ class OruR01EndToEndIngestionTest {
         // (sender app, sender facility) means different buckets, so
         // both lookups return empty and both messages persist.
         when(labResultRepository
-            .findFirstBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
+            .findAllBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
                 anyString(), anyString(), eq("SHARED-ID")))
-            .thenReturn(Optional.empty());
+            .thenReturn(java.util.List.of());
 
         LabSpecimen mindraySpec = new LabSpecimen();
         mindraySpec.setId(UUID.randomUUID()); mindraySpec.setLabOrder(labOrder);
@@ -315,9 +315,9 @@ class OruR01EndToEndIngestionTest {
         when(allowlist.resolveHospital("SYSMEX^XN-1000", "LAB-A"))
             .thenReturn(Optional.of(hospital));
         when(labResultRepository
-            .findFirstBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
+            .findAllBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
                 "SYSMEX^XN-1000", "LAB-A", "SXN-CBC-0001"))
-            .thenReturn(Optional.empty());
+            .thenReturn(java.util.List.of());
         when(specimenRepository.findByAccessionNumber("ACC-2026-00499"))
             .thenReturn(Optional.of(specimen));
         when(labResultRepository.save(any(LabResult.class))).thenAnswer(inv -> inv.getArgument(0));

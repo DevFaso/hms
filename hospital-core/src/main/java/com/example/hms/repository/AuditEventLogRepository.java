@@ -21,6 +21,15 @@ import java.util.UUID;
 public interface AuditEventLogRepository
     extends JpaRepository<AuditEventLog, UUID>, JpaSpecificationExecutor<AuditEventLog> {
 
+    /** A patient may book without a staff assignment. Verify all anchors against the committed booking. */
+    @Query("""
+        SELECT COUNT(a) > 0 FROM Appointment a
+        WHERE a.id = :booking AND a.hospital.id = :hospital AND a.patient.id = :patient
+          AND a.createdBy.id = :actor AND a.patient.user.id = :actor
+        """)
+    boolean matchesSelfBooking(@Param("booking") UUID booking, @Param("hospital") UUID hospital,
+                               @Param("patient") UUID patient, @Param("actor") UUID actor);
+
     /** The FROM/WHERE of {@link #findProviderFacilityTrail}, shared by its page and count queries. */
     String FACILITY_TRAIL_WHERE = "FROM AuditEventLog a LEFT JOIN a.assignment asg "
         + "WHERE a.entityType IN :entityTypes "

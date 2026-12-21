@@ -236,6 +236,31 @@ class AuditEventLogServiceImplTest {
         assertThat(saved.getValue().getHospitalName()).isEqualTo("Hopital A");
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void selfBookingWithoutAssignmentRequiresMatchingCommittedAppointment(boolean matches) {
+        User actor = new User();
+        actor.setId(UUID.randomUUID());
+        UUID hospital = UUID.randomUUID();
+        UUID patient = UUID.randomUUID();
+        UUID booking = UUID.randomUUID();
+        when(userRepository.findById(actor.getId())).thenReturn(Optional.of(actor));
+        when(auditRepository.matchesSelfBooking(booking, hospital, patient, actor.getId())).thenReturn(matches);
+        when(auditRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(auditMapper.toDto(any())).thenReturn(new AuditEventLogResponseDTO());
+
+        auditService.logEvent(AuditEventRequestDTO.builder()
+            .userId(actor.getId()).hospitalId(hospital).patientId(patient).resourceId(booking.toString())
+            .eventType(AuditEventType.APPOINTMENT_CREATED).status(AuditStatus.SUCCESS)
+            .entityType("APPOINTMENT").build());
+
+        var saved = org.mockito.ArgumentCaptor.forClass(AuditEventLog.class);
+        verify(auditRepository).save(saved.capture());
+        assertThat(saved.getValue().getUser()).isSameAs(actor);
+        assertThat(saved.getValue().getAssignment()).isNull();
+        assertThat(saved.getValue().getHospitalId()).isEqualTo(matches ? hospital : null);
+    }
+
     @Test
     @DisplayName("D533 path re-verified: without a hospital the row is written unanchored, as before")
     void d533_noHospitalStaysUnanchored() {

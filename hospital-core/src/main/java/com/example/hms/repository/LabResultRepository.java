@@ -599,7 +599,7 @@ public interface LabResultRepository extends JpaRepository<LabResult, UUID> {
         String sourceMessageControlId);
 
     /**
-     * Look up an existing result by the composite
+     * Load the complete observation panel by the composite
      * (MSH-3 sending application, MSH-4 sending facility, MSH-10 control id)
      * idempotency key. Used by {@code MllpInboundLabService} to
      * short-circuit analyzer retransmissions: a retransmit from the
@@ -610,7 +610,8 @@ public interface LabResultRepository extends JpaRepository<LabResult, UUID> {
      * emit the same control id and those must stay as separate rows.
      * Paired with the partial unique index from V98.
      */
-    Optional<LabResult> findFirstBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = "labOrder")
+    List<LabResult> findAllBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
         String sourceSendingApplication,
         String sourceSendingFacility,
         String sourceMessageControlId);

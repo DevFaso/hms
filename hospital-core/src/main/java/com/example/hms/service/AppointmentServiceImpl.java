@@ -645,7 +645,7 @@ public class AppointmentServiceImpl implements AppointmentService {
         if (patientSlot != null) {
             slotPolicy.takeSlot(patientSlot, saved);
         }
-        auditOverbooking(saved, hospital, AuditEventType.APPOINTMENT_CREATED);
+        CommittedActivityAudit.booked(auditEventLogService, saved);
         // V312: the booking confirmation SMS (sent by the ledger, after commit).
         if (notificationLedger != null) {
             notificationLedger.confirmBooking(saved);
@@ -1035,7 +1035,7 @@ public class AppointmentServiceImpl implements AppointmentService {
             afterEditMovedStatus(saved);
         }
         if (moved) {
-            auditOverbooking(saved, hospital, AuditEventType.APPOINTMENT_UPDATED);
+            CommittedActivityAudit.edited(auditEventLogService, saved, currentUser);
         }
 
         // QA D1013 (sibling): a visit moved off the inventory slot it was
@@ -1149,29 +1149,6 @@ public class AppointmentServiceImpl implements AppointmentService {
 
     private static LocalDateTime nowAt(Hospital hospital) {
         return com.example.hms.utility.HospitalCalendar.now(hospital);
-    }
-
-    /**
-     * QA D1429: an overbooking is on the audit trail, with no free text (the reason stays
-     * on the appointment). A failed audit never breaks the booking.
-     */
-    private void auditOverbooking(Appointment saved, Hospital hospital, AuditEventType eventType) {
-        if (saved == null || saved.getOverbookReason() == null) {
-            return;
-        }
-        try {
-            auditEventLogService.logEvent(com.example.hms.payload.dto.AuditEventRequestDTO.builder()
-                .eventType(eventType)
-                .status(com.example.hms.enums.AuditStatus.SUCCESS)
-                .entityType(WEBHOOK_RESOURCE_APPOINTMENT)
-                .resourceId(saved.getId() != null ? saved.getId().toString() : null)
-                .userName(com.example.hms.security.context.HospitalContextHolder.getContextOrEmpty().getPrincipalUsername())
-                .hospitalName(hospital.getName())
-                .eventDescription("Appointment overbooked outside the published slots")
-                .build());
-        } catch (RuntimeException ex) {
-            log.warn("Failed to audit the overbooking of appointment {}: {}", saved.getId(), ex.getMessage());
-        }
     }
 
     /**

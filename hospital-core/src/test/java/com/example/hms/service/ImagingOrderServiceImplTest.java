@@ -84,6 +84,7 @@ class ImagingOrderServiceImplTest {
         return user;
     }
 
+    @Mock private com.example.hms.service.AuditEventLogService auditEventLogService;
     @InjectMocks
     private ImagingOrderServiceImpl imagingOrderService;
 
@@ -147,9 +148,15 @@ class ImagingOrderServiceImplTest {
         when(encounters.findByPatient_IdAndHospital_IdAndStatusNotIn(eq(patientId), eq(hospitalId), any()))
             .thenReturn(List.of(older, today));
         ImagingOrder order = stubCreate(null);
+        imagingOrderService.setAuditEventLogService(auditEventLogService);
 
         imagingOrderService.createOrder(requestWithVisit(null), null);
 
+        verify(auditEventLogService).logEvent(org.mockito.ArgumentMatchers.argThat(event ->
+            event.getEventType() == com.example.hms.enums.AuditEventType.IMAGING_ORDER_CREATED
+                && hospitalId.equals(event.getHospitalId())
+                && patientId.equals(event.getPatientId())
+                && event.getStatus() == com.example.hms.enums.AuditStatus.SUCCESS));
         assertThat(order.getEncounterId()).isEqualTo(today.getId());
     }
 

@@ -2397,6 +2397,8 @@
       "ROI_STATUS": "Solicitud de acceso a la historia {{verb}}",
       "ENCOUNTER_STATUS_DENIED": "Cambio de estado de la consulta rechazado: la consulta no está asignada al autor",
       "ENCOUNTER_STATUS_UPDATED": "Estado de la consulta cambiado de {{from}} a {{to}}",
+      "APPOINTMENT_BOOKED": "Cita reservada",
+      "IMAGING_ORDER_PLACED": "Solicitud de imagen registrada",
       "APPOINTMENT_OVERBOOKED": "Cita añadida fuera de los horarios publicados",
       "REGISTRATION_DEACTIVATED": "Registro del paciente desactivado",
       "CDS_CRITICAL_OVERRIDDEN_AT_SIGNATURE": "Alerta crítica de ayuda a la decisión anulada en la firma",

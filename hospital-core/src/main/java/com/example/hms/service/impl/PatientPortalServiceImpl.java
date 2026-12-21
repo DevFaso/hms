@@ -137,6 +137,13 @@ public class PatientPortalServiceImpl implements PatientPortalService {
         this.notificationLedger = notificationLedger;
     }
 
+    private com.example.hms.service.AuditEventLogService bookingAudit;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setBookingAudit(com.example.hms.service.AuditEventLogService bookingAudit) {
+        this.bookingAudit = bookingAudit;
+    }
+
     /** Request properties a refusal names (QA D1352 class, round 30). */
     private static final String FIELD_APPOINTMENT_ID = "appointmentId";
     private static final String FIELD_DATE = "date";
@@ -904,6 +911,7 @@ public class PatientPortalServiceImpl implements PatientPortalService {
         appointmentRepository.flush();
         // QA D1093: the slot is taken, so nobody else is offered it.
         slotPolicy.takeSlot(slot, saved);
+        com.example.hms.service.CommittedActivityAudit.booked(bookingAudit, saved);
         // V312: the booking confirmation SMS (sent by the ledger, after commit).
         if (notificationLedger != null) {
             notificationLedger.confirmBooking(saved);

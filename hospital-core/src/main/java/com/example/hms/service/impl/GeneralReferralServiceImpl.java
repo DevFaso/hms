@@ -332,6 +332,7 @@ public class GeneralReferralServiceImpl implements GeneralReferralService {
                 .createdBy(currentUserOrNull())
                 .build();
             com.example.hms.model.Appointment saved = appointmentRepository.save(appointment);
+            com.example.hms.service.CommittedActivityAudit.booked(auditServiceProvider == null ? null : auditServiceProvider.getIfAvailable(), saved);
             // V312: the booking confirmation SMS (sent by the ledger, after commit).
             if (notificationLedger != null) {
                 notificationLedger.confirmBooking(saved);
