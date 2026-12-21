@@ -30,7 +30,6 @@ test('platform dialogs and lists fit desktop, tablet and mobile widths', async (
       },
     ],
     'super-admin/subscriptions/plans': [],
-    'me/hospital-modules': ['lab', 'billing'],
   };
   for (const [path, json] of Object.entries(rows)) {
     await page.route('**/api/' + path + '**', (route) => route.fulfill({ json }));
@@ -60,4 +59,36 @@ test('platform dialogs and lists fit desktop, tablet and mobile widths', async (
         .toBeLessThanOrEqual(width + 1);
     }
   }
+});
+
+test('overages warn administrators without changing the navigation', async ({ page }, info) => {
+  await signInAs(page, 'ROLE_HOSPITAL_ADMIN', info.project.use.baseURL as string);
+  const plan = { name: 'Test', modules: [], retained: [], used: 1, allowed: 1, endsAt: null };
+  await page.route('**/api/me/hospital-plan', (route) => route.fulfill({ json: plan }));
+  await page.goto('/dashboard');
+  const banner = page.locator('details.hospital-plan');
+  await expect(banner).toBeVisible();
+  await expect(banner).not.toHaveAttribute('open', '');
+  const links = page.locator('a.nav-item');
+  const routes = () => links.evaluateAll((items) => items.map((item) => item.getAttribute('href')));
+  const before = await routes();
+  expect(before.length).toBeGreaterThan(1);
+  Object.assign(plan, { used: 2, retained: ['emergency', 'lab', 'pharmacy'] });
+  await page.reload();
+  await expect(banner).toHaveAttribute('open', '');
+  await expect(banner).toContainText('2 / 1');
+  expect(await routes()).toEqual(before);
+});
+
+test('a doctor keeps laboratory access without any plan lookup', async ({ page }, info) => {
+  await signInAs(page, 'ROLE_DOCTOR', info.project.use.baseURL as string);
+  const requests: string[] = [];
+  await page.route('**/api/me/hospital-{plan,modules}', (route) => {
+    requests.push(route.request().url());
+    return route.fulfill({ json: [] });
+  });
+  await page.goto('/dashboard');
+  await expect(page.locator('a.nav-item[href="/lab-results"]')).toHaveCount(1);
+  await expect(page.locator('details.hospital-plan')).toHaveCount(0);
+  expect(requests).toEqual([]);
 });

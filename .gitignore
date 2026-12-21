@@ -27,6 +27,8 @@ uploads/
 # --- Node / Angular ---
 **/node_modules/
 hospital-portal/node_modules/
+# Without the slash: a node_modules symlink is a file, which the two lines above miss.
+**/node_modules
 hospital-portal/dist/
 hospital-portal/.angular/
 hospital-portal/coverage/

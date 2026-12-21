@@ -1,4 +1,5 @@
 import { FrontDeskVisitHistoryComponent } from './front-desk-visit-history/front-desk-visit-history.component';
+import { finalize } from 'rxjs';
 import { RevealOnArrivalDirective } from '../shared/a11y/reveal-on-arrival.directive';
 import { LocaleNumberPipe } from '../shared/pipes/lab-value.pipe';
 import { MeasurePipe } from '../shared/pipes/measure.pipe';
@@ -702,17 +703,21 @@ export class PatientDetailComponent implements OnInit {
   downloadRecord(): void {
     if (this.recordDownloadLoading()) return;
     this.recordDownloadLoading.set(true);
-    this.patientService.downloadRecordPdf(this.patientId).subscribe({
-      next: (blob) => {
-        this.recordDownloadLoading.set(false);
-        // QA D1009: named by the MRN the user can read, not the patient's database id.
-        saveBlob(blob, `patient-record-${this.patient()?.mrn || 'export'}.pdf`);
-      },
-      error: (err: HttpErrorResponse) => {
-        this.recordDownloadLoading.set(false);
-        this.reportDownloadFailure(err);
-      },
-    });
+    this.patientService
+      .downloadRecordPdf(this.patientId)
+      // Review of #1729: a read cancelled by a change of subject completes without a value.
+      .pipe(finalize(() => this.recordDownloadLoading.set(false)))
+      .subscribe({
+        next: (blob) => {
+          this.recordDownloadLoading.set(false);
+          // QA D1009: named by the MRN the user can read, not the patient's database id.
+          saveBlob(blob, `patient-record-${this.patient()?.mrn || 'export'}.pdf`);
+        },
+        error: (err: HttpErrorResponse) => {
+          this.recordDownloadLoading.set(false);
+          this.reportDownloadFailure(err);
+        },
+      });
   }
 
   /**
@@ -767,16 +772,22 @@ export class PatientDetailComponent implements OnInit {
   printWristband(): void {
     if (this.wristbandLoading()) return;
     this.wristbandLoading.set(true);
-    this.printService.getWristbandPdf(this.patientId).subscribe({
-      next: (blob) => {
-        this.wristbandLoading.set(false);
-        this.printService.openForPrint(blob);
-      },
-      error: (err: unknown) => {
-        this.wristbandLoading.set(false);
-        this.toast.error(refusalReason(err) ?? this.translate.instant('PATIENTS.WRISTBAND_FAILED'));
-      },
-    });
+    this.printService
+      .getWristbandPdf(this.patientId)
+      // Review of #1729: a read cancelled by a change of subject completes without a value.
+      .pipe(finalize(() => this.wristbandLoading.set(false)))
+      .subscribe({
+        next: (blob) => {
+          this.wristbandLoading.set(false);
+          this.printService.openForPrint(blob);
+        },
+        error: (err: unknown) => {
+          this.wristbandLoading.set(false);
+          this.toast.error(
+            refusalReason(err) ?? this.translate.instant('PATIENTS.WRISTBAND_FAILED'),
+          );
+        },
+      });
   }
 
   /** QA D926: the demographics edit dialog is open. */

@@ -50,7 +50,7 @@ describe('StaffListComponent — specialization only for physicians (QA D195)', 
     it(`does not ask a ${title} for a specialization, nor send one`, () => {
       component.form = {
         ...component.form,
-        userEmail: 'a@example.test',
+        userId: 'u-1',
         hospitalName: 'H1',
         jobTitle: title,
         specialization: 'CARDIOLOGY',
@@ -69,7 +69,7 @@ describe('StaffListComponent — specialization only for physicians (QA D195)', 
     it(`saves a ${title} with no licence number and sends none`, () => {
       component.form = {
         ...component.form,
-        userEmail: 'a@example.test',
+        userId: 'u-1',
         hospitalName: 'H1',
         jobTitle: title,
         licenseNumber: '',

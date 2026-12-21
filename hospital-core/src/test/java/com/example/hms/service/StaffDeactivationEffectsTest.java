@@ -54,12 +54,13 @@ class StaffDeactivationEffectsTest {
     private SessionTemplate template;
     private AppointmentSlot open;
     private AppointmentSlot held;
+    private Hospital hospital;
 
     @BeforeEach
     void setUp() {
         effects = new StaffDeactivationEffects(appointmentRepository, slotRepository, templateRepository,
             staffRepository);
-        Hospital hospital = new Hospital();
+        hospital = new Hospital();
         hospital.setId(UUID.randomUUID());
         staff = Staff.builder().hospital(hospital).build();
         staff.setId(UUID.randomUUID());
@@ -77,11 +78,13 @@ class StaffDeactivationEffectsTest {
         held.setHeldByUserId(UUID.randomUUID());
 
         when(appointmentRepository
-            .findUpcomingForStaff(eq(staff.getId()), any(LocalDate.class), any(LocalTime.class), anyCollection()))
+            .findUpcomingForStaff(eq(staff.getId()), eq(hospital.getId()), any(LocalDate.class), any(LocalTime.class),
+                anyCollection()))
             .thenReturn(List.of(visit));
-        when(templateRepository.findByStaff_IdAndActiveTrue(staff.getId())).thenReturn(List.of(template));
-        when(slotRepository.findByStaff_IdAndStartAtAfterAndStatusInOrderByStartAtAsc(
-            eq(staff.getId()), any(LocalDateTime.class), anyCollection()))
+        when(templateRepository.findByStaff_IdAndHospital_IdAndActiveTrue(staff.getId(), hospital.getId()))
+            .thenReturn(List.of(template));
+        when(slotRepository.findByStaff_IdAndHospital_IdAndStartAtAfterAndStatusInOrderByStartAtAsc(
+            eq(staff.getId()), eq(hospital.getId()), any(LocalDateTime.class), anyCollection()))
             .thenReturn(List.of(open, held));
     }
 
@@ -96,11 +99,11 @@ class StaffDeactivationEffectsTest {
     void applyClosesFreeSlotsStopsTemplatesAndFlagsVisitsWithoutCancellingThem() {
         StaffDeactivationImpactDTO impact = effects.apply(staff);
 
-        verify(slotRepository).blockFreeSlots(eq(staff.getId()), any(LocalDateTime.class),
+        verify(slotRepository).blockFreeSlots(eq(staff.getId()), eq(hospital.getId()), any(LocalDateTime.class),
             eq(StaffDeactivationEffects.FREE), eq(SlotStatus.BLOCKED), eq(StaffDeactivationEffects.BLOCKED_REASON));
-        verify(templateRepository).stopActiveTemplates(staff.getId());
-        verify(appointmentRepository).flagForReassignment(eq(staff.getId()), any(LocalDate.class), any(LocalTime.class),
-            eq(StaffDeactivationEffects.HANDED_OVER), any(LocalDateTime.class));
+        verify(templateRepository).stopActiveTemplates(staff.getId(), hospital.getId());
+        verify(appointmentRepository).flagForReassignment(eq(staff.getId()), eq(hospital.getId()), any(LocalDate.class),
+            any(LocalTime.class), eq(StaffDeactivationEffects.HANDED_OVER), any(LocalDateTime.class));
         // Review of #1732: nothing is saved back whole from the copies read for the summary.
         verify(slotRepository, never()).saveAll(any());
         verify(templateRepository, never()).saveAll(any());
@@ -120,8 +123,8 @@ class StaffDeactivationEffectsTest {
         org.mockito.InOrder order = org.mockito.Mockito.inOrder(staffRepository, appointmentRepository, slotRepository);
         order.verify(staffRepository).findLockedById(staff.getId());
         order.verify(appointmentRepository)
-            .findUpcomingForStaff(eq(staff.getId()), any(LocalDate.class), any(LocalTime.class), anyCollection());
-        order.verify(slotRepository).blockFreeSlots(any(), any(), any(), any(), any());
+            .findUpcomingForStaff(eq(staff.getId()), any(), any(LocalDate.class), any(LocalTime.class), anyCollection());
+        order.verify(slotRepository).blockFreeSlots(any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -129,10 +132,10 @@ class StaffDeactivationEffectsTest {
         effects.apply(staff);
 
         verify(appointmentRepository)
-            .findUpcomingForStaff(eq(staff.getId()), any(LocalDate.class), any(LocalTime.class),
+            .findUpcomingForStaff(eq(staff.getId()), eq(hospital.getId()), any(LocalDate.class), any(LocalTime.class),
                 eq(StaffDeactivationEffects.HANDED_OVER));
-        verify(slotRepository).findByStaff_IdAndStartAtAfterAndStatusInOrderByStartAtAsc(
-            eq(staff.getId()), any(LocalDateTime.class), eq(StaffDeactivationEffects.FREE));
+        verify(slotRepository).findByStaff_IdAndHospital_IdAndStartAtAfterAndStatusInOrderByStartAtAsc(
+            eq(staff.getId()), eq(hospital.getId()), any(LocalDateTime.class), eq(StaffDeactivationEffects.FREE));
         assertThat(StaffDeactivationEffects.HANDED_OVER)
             .doesNotContain(AppointmentStatus.CANCELLED, AppointmentStatus.COMPLETED, AppointmentStatus.NO_SHOW);
         assertThat(StaffDeactivationEffects.FREE).containsExactlyInAnyOrder(SlotStatus.OPEN, SlotStatus.HELD);
@@ -160,6 +163,63 @@ class StaffDeactivationEffectsTest {
         assertThat(block).contains("s.status IN :free").contains("s.version = s.version + 1");
         assertThat(queryOf(SessionTemplateRepository.class, "stopActiveTemplates"))
             .contains("SET t.active = false").contains("t.active = true");
+    }
+
+    @Test
+    @DisplayName("review of #1732: every read and write of the hand-over is held to one hospital")
+    void theHandOverIsHeldToOneHospital() {
+        assertThat(queryOf(AppointmentRepository.class, "flagForReassignment")).contains("a.hospital.id = :hospitalId");
+        assertThat(queryOf(AppointmentRepository.class, "findUpcomingForStaff")).contains("a.hospital.id = :hospitalId");
+        assertThat(queryOf(AppointmentSlotRepository.class, "blockFreeSlots")).contains("s.hospital.id = :hospitalId");
+        assertThat(queryOf(SessionTemplateRepository.class, "stopActiveTemplates"))
+            .contains("t.hospital.id = :hospitalId");
+        // Review of #1732: a visit of a practitioner switched off before the hand-over existed is listed too.
+        assertThat(queryOf(AppointmentRepository.class, "findToReassign")).contains(AppointmentRepository.PRACTITIONER_GONE)
+            .contains("a.hospital.id = :hospitalId");
+        assertThat(AppointmentRepository.PRACTITIONER_GONE).contains("s.active = false").contains("u.isActive = false")
+            .contains("u.isDeleted = true").contains("asg.active = false").contains("s.hospital.id <> a.hospital.id");
+    }
+
+    @Test
+    @DisplayName("review of #1732: a staff record moved to another hospital hands over the work it left behind there")
+    void aMoveHandsOverTheWorkAtTheHospitalLeft() {
+        Hospital other = new Hospital();
+        other.setId(UUID.randomUUID());
+        staff.setHospital(other);
+
+        // The preview at the new hospital shows none of the old hospital's work.
+        StaffDeactivationImpactDTO preview = effects.preview(staff);
+        assertThat(preview.getFutureAppointments()).isZero();
+        assertThat(preview.getActiveTemplates()).isZero();
+        assertThat(preview.getOpenSlots()).isZero();
+
+        StaffDeactivationImpactDTO handedOver = effects.handOverAt(staff, hospital);
+        assertThat(handedOver.getFutureAppointments()).isEqualTo(1);
+        verify(slotRepository).blockFreeSlots(eq(staff.getId()), eq(hospital.getId()), any(), any(), any(), any());
+        verify(templateRepository).stopActiveTemplates(staff.getId(), hospital.getId());
+        verify(appointmentRepository).flagForReassignment(eq(staff.getId()), eq(hospital.getId()), any(), any(), any(),
+            any());
+        verify(slotRepository, never()).blockFreeSlots(any(), eq(other.getId()), any(), any(), any(), any());
+        verify(templateRepository, never()).stopActiveTemplates(any(), eq(other.getId()));
+    }
+
+    @Test
+    @DisplayName("review of #1732: a batch locks its rows in id order, whatever order it was collected in")
+    void aBatchLocksInIdOrder() {
+        Staff second = Staff.builder().hospital(hospital).active(false).build();
+        second.setId(UUID.randomUUID());
+        staff.setActive(false);
+        List<Staff> batch = staff.getId().toString().compareTo(second.getId().toString()) < 0
+            ? List.of(second, staff, second) : List.of(staff, second, staff);
+        Staff first = batch.get(1);
+        Staff last = batch.get(0);
+
+        effects.applyToNoLongerActive(batch);
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(staffRepository);
+        order.verify(staffRepository).findLockedById(first.getId());
+        order.verify(staffRepository).findLockedById(last.getId());
+        verify(staffRepository, org.mockito.Mockito.times(1)).findLockedById(last.getId());
     }
 
     @Test
@@ -200,19 +260,19 @@ class StaffDeactivationEffectsTest {
         staff.setAssignment(assignment);
 
         effects.applyToNoLongerActive(List.of(staff));
-        verify(appointmentRepository, never()).flagForReassignment(any(), any(), any(), any(), any());
+        verify(appointmentRepository, never()).flagForReassignment(any(), any(), any(), any(), any(), any());
         verify(staffRepository, never()).findLockedById(any());
 
         user.setActive(false);
         effects.applyToNoLongerActive(List.of(staff));
-        verify(appointmentRepository).flagForReassignment(eq(staff.getId()), any(LocalDate.class), any(LocalTime.class),
-            eq(StaffDeactivationEffects.HANDED_OVER), any(LocalDateTime.class));
-        verify(slotRepository).blockFreeSlots(eq(staff.getId()), any(), any(), any(), any());
-        verify(templateRepository).stopActiveTemplates(staff.getId());
+        verify(appointmentRepository).flagForReassignment(eq(staff.getId()), eq(hospital.getId()), any(LocalDate.class),
+            any(LocalTime.class), eq(StaffDeactivationEffects.HANDED_OVER), any(LocalDateTime.class));
+        verify(slotRepository).blockFreeSlots(eq(staff.getId()), eq(hospital.getId()), any(), any(), any(), any());
+        verify(templateRepository).stopActiveTemplates(staff.getId(), hospital.getId());
 
         user.setActive(true);
         assignment.setActive(false);
         effects.applyToNoLongerActive(List.of(staff));
-        verify(templateRepository, org.mockito.Mockito.times(2)).stopActiveTemplates(staff.getId());
+        verify(templateRepository, org.mockito.Mockito.times(2)).stopActiveTemplates(staff.getId(), hospital.getId());
     }
 }

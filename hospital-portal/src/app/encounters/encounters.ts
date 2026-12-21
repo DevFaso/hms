@@ -39,6 +39,7 @@ import { StaffService, StaffResponse, isClinicalProvider } from '../services/sta
 import { PatientService, PatientResponse } from '../services/patient.service';
 import { DepartmentLookupService, DepartmentOption } from '../services/department-lookup.service';
 import { ToastService } from '../core/toast.service';
+import { DocumentContextService } from '../core/document-context.service';
 import { AuthService } from '../auth/auth.service';
 import { VitalSignService } from '../services/vital-sign.service';
 import { NursingNotesPanelComponent } from './nursing-notes-panel/nursing-notes-panel.component';
@@ -117,6 +118,10 @@ import { refuseInvalidDates } from '../shared/forms/date-submit-guard';
 })
 export class EncountersComponent implements OnInit {
   private readonly encounterService = inject(EncounterService);
+  /** Review of #1729: another visit lets the previous visit's certificate download go. */
+  private readonly documentContext = inject(DocumentContextService);
+  /** The visit whose documents this page last asked for: a close and reopen of it is no change. */
+  private documentSubjectId: string | null = null;
   private readonly hospitalService = inject(HospitalService);
   private readonly staffService = inject(StaffService);
   private readonly departmentLookup = inject(DepartmentLookupService);
@@ -921,6 +926,10 @@ export class EncountersComponent implements OnInit {
   }
 
   selectEncounter(enc: EncounterResponse): void {
+    // Review of #1729: another visit (another patient's, often) on the same page: the previous
+    // visit's medical certificate still on its way is cancelled.
+    if (this.documentSubjectId !== enc.id) this.documentContext.subjectChanged();
+    this.documentSubjectId = enc.id;
     this.selectedEncounter.set(enc);
     this.showNoteForm.set(false);
     this.showAddendumForm.set(false);

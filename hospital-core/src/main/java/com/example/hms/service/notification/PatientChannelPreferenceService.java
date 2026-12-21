@@ -139,11 +139,15 @@ public class PatientChannelPreferenceService {
         return matrix(rows, account.getId(), hospitalId);
     }
 
-    /** The patient's account, when the patient is registered at the desk's hospital; 404 otherwise. */
+    /**
+     * The patient's account, when the patient holds an ACTIVE registration at the desk's hospital; 404 otherwise.
+     * The choices are the account's, for every hospital: a desk whose registration of the patient was deactivated
+     * neither reads nor changes them (review of #1729).
+     */
     private User accountAt(UUID patientId, UUID hospitalId) {
         Patient patient = patientId == null ? null : patientRepository.findByIdUnscoped(patientId).orElse(null);
         if (patient == null || hospitalId == null || patient.getUser() == null
-                || !registrationRepository.existsByPatientIdAndHospitalId(patientId, hospitalId)) {
+                || registrationRepository.findByPatientIdAndHospitalIdAndActiveTrue(patientId, hospitalId).isEmpty()) {
             throw new ResourceNotFoundException(PATIENT_NOT_FOUND, patientId);
         }
         return patient.getUser();

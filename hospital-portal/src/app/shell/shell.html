@@ -537,10 +537,7 @@
           <app-minor-read-only-banner />
         }
         @if (hospitalPlan(); as plan) {
-          <details
-            class="hospital-plan"
-            [open]="plan.used > plan.allowed || plan.retained.length > 0"
-          >
+          <details class="hospital-plan" [open]="hasPlanOverage(plan)">
             <summary>
               {{ 'PLATFORM_QA.PLAN' | translate }} · {{ plan.name }} ·
               {{ 'PLATFORM_QA.STAFF_SEATS' | translate }} {{ plan.used }} / {{ plan.allowed }}

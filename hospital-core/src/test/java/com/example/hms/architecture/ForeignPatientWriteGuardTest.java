@@ -246,11 +246,16 @@ class ForeignPatientWriteGuardTest {
 
     /** The record as the application answers it to a hospital of another organisation it is registered at. */
     private static PatientResponseDTO readByAnotherOrganisation(Patient stored) {
+        Organization organisation = new Organization();
+        organisation.setId(UUID.randomUUID());
+        return readAt(stored, organisation);
+    }
+
+    /** {@link #readByAnotherOrganisation} at a hospital of this organisation, or of none. */
+    private static PatientResponseDTO readAt(Patient stored, Organization organisation) {
         Hospital acting = new Hospital();
         acting.setId(UUID.randomUUID());
         acting.setName("Elsewhere");
-        Organization organisation = new Organization();
-        organisation.setId(UUID.randomUUID());
         acting.setOrganization(organisation);
         stored.setHospitalRegistrations(new HashSet<>(Set.of(PatientHospitalRegistration.builder().patient(stored)
             .hospital(acting).mrn("E1").active(true).registrationDate(LocalDate.of(2026, 1, 1)).build())));
@@ -297,6 +302,40 @@ class ForeignPatientWriteGuardTest {
         assertThat(refusal(() -> ForeignPatientWrite.refuseProtectedChanges(asRead(read), stored, null)))
             .isEqualTo(Map.of("organizationId", ForeignPatientWrite.HOME_ONLY));
         assertThat(PatientMapper.organizationIdShownAt(stored, UUID.randomUUID())).isNull();
+    }
+
+    @Test
+    @DisplayName("review of #1720: at a hospital with no organisation the answer names none, never the record's home, "
+        + "and only leaving it out passes")
+    void aHospitalWithoutOrganisationNamesNone() throws Exception {
+        Patient stored = storedRecord();
+        PatientResponseDTO read = readAt(stored, null);
+        assertThat(read.getHospitalId()).as("the answer is scoped to the registration there").isNotEqualTo(new UUID(0, 0));
+        assertThat(shownAt(stored, read)).isNull();
+        assertThat(read.getOrganizationId()).isEqualTo(new UUID(0L, 0L)).isNotEqualTo(stored.getOrganizationId());
+
+        assertThatCode(() -> ForeignPatientWrite.refuseProtectedChanges(asRead(read), stored, shownAt(stored, read)))
+            .as("the record as read").doesNotThrowAnyException();
+        PatientRequestDTO home = asRead(read);
+        home.setOrganizationId(stored.getOrganizationId());
+        assertThat(refusal(() -> ForeignPatientWrite.refuseProtectedChanges(home, stored, shownAt(stored, read))))
+            .isEqualTo(Map.of("organizationId", ForeignPatientWrite.HOME_ONLY));
+    }
+
+    @Test
+    @DisplayName("review of #1720: an answer not built on the reader's registration names no organisation")
+    void anAnswerNotScopedToTheReaderNamesNoOrganisation() {
+        Patient stored;
+        try {
+            stored = storedRecord();
+        } catch (Exception e) {
+            throw new AssertionError(e);
+        }
+        PatientResponseDTO answer = new PatientMapper(new StaticMessageSource()).toPatientDTO(stored, null);
+        assertThat(answer.getOrganizationId()).as("unshaped, the home's").isEqualTo(stored.getOrganizationId());
+        UUID elsewhere = UUID.randomUUID();
+        ForeignOrganisationDemographics.shape(answer, Set.of(stored.getId()), elsewhere);
+        assertThat(answer.getOrganizationId()).isEqualTo(new UUID(0L, 0L));
     }
 
     /** What the answer gives for a request field; nothing when it carries no such field. */

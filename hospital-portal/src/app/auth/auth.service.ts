@@ -1,11 +1,12 @@
 import { isPlatformBrowser } from '@angular/common';
 import { HttpClient, HttpContext, HttpHeaders } from '@angular/common/http';
 import { Injectable, inject, PLATFORM_ID, signal, DestroyRef } from '@angular/core';
-import { EMPTY, Observable, Subject, catchError } from 'rxjs';
+import { EMPTY, Observable, catchError } from 'rxjs';
 
 import { RoleContextService } from '../core/role-context.service';
 import { expandRoleEquivalents } from '../core/role-equivalence';
 import { ApiTimeoutService } from '../core/api-timeout.service';
+import { SessionEndService } from '../core/session-end.service';
 import { SESSION_RESTORE_HEADER, SESSION_RESTORE_REQUEST } from './session-lifetime';
 import {
   bindTab,
@@ -131,8 +132,12 @@ export class AuthService {
   /** Reactive signal that updates whenever setUserProfile() is called. */
   readonly currentProfile = signal<LoginUserProfile | null>(null);
 
-  private readonly sessionEnd = new Subject<void>();
-  readonly sessionEnded$ = this.sessionEnd.asObservable();
+  // One stream with no dependency of its own (core/session-end.service.ts), so a
+  // root service can let its patient data go without building this service.
+  private readonly sessionEnd = inject(SessionEndService);
+  readonly sessionEnded$ = this.sessionEnd.sessionEnded$;
+  /** The session ended or a support session switched identity: patient data on screen goes. */
+  readonly identityEnded$ = this.sessionEnd.identityEnded$;
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.endSession());
@@ -142,7 +147,7 @@ export class AuthService {
 
   private endSession(): void {
     this.timeouts.resetForSession();
-    this.sessionEnd.next();
+    this.sessionEnd.end();
   }
 
   // ---------- Storage ----------

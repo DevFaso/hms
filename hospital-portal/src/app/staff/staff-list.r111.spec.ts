@@ -92,8 +92,6 @@ function setUp(rows: Partial<StaffResponse>[], extra: Partial<jasmine.SpyObj<Sta
     STAFF: {
       STATUS_PENDING_ACTIVATION: 'En attente d’activation',
       DEACTIVATED: 'Membre du personnel désactivé',
-      DEACTIVATED_WITH_EFFECTS:
-        'Désactivé : {{appointments}} rendez-vous à réaffecter, {{templates}} modèles arrêtés, {{slots}} créneaux fermés.',
       IMPACT: {
         APPOINTMENTS: '{{count}} rendez-vous futurs',
         TEMPLATES: '{{count}} modèles actifs',
@@ -140,9 +138,36 @@ describe('QA r111 P3-01: the deactivation dialog shows the future work before co
 
     fixture.componentInstance.executeDelete();
     expect(staff.deactivate).toHaveBeenCalledOnceWith('s-1');
-    expect(toast.success).toHaveBeenCalledWith(
-      'Désactivé : 1 rendez-vous à réaffecter, 2 modèles arrêtés, 15 créneaux fermés.',
-    );
+    // Review of #1732: the preview's counts may be stale once confirmed; the toast states only what is certain.
+    expect(toast.success).toHaveBeenCalledWith('Membre du personnel désactivé');
+  });
+
+  it('does not deactivate before the preview has arrived (review of #1732)', () => {
+    const { fixture, staff, root } = setUp([
+      {
+        id: 's-4',
+        userId: 'u-4',
+        name: 'Attente FICTIF',
+        active: true,
+        availableActions: ['DEACTIVATE'],
+      },
+    ]);
+    const pending = new Subject<typeof IMPACT>();
+    staff.deactivationImpact.and.returnValue(pending.asObservable());
+    (root.querySelector('[data-test="staff-deactivate"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    const confirm = root.querySelector(
+      '[data-test="staff-deactivate-confirm"]',
+    ) as HTMLButtonElement;
+    expect(confirm.disabled).toBeTrue();
+    fixture.componentInstance.executeDelete();
+    expect(staff.deactivate).not.toHaveBeenCalled();
+
+    pending.next(IMPACT);
+    fixture.detectChanges();
+    expect(confirm.disabled).toBeFalse();
+    fixture.componentInstance.executeDelete();
+    expect(staff.deactivate).toHaveBeenCalledOnceWith('s-4');
   });
 
   it('says nothing is affected when the member has no future work', () => {
@@ -233,6 +258,53 @@ describe('QA r111 P3-05 (privacy): the staff form lists eligible accounts by nam
     expect(options.join(' ')).not.toContain('@');
     expect(component.users().every((u) => !('email' in u))).toBeTrue();
   });
+
+  it('sends the account id, and shows no login that is an e-mail address (review of #1732)', () => {
+    const { fixture, staff, root } = setUp([]);
+    // The server leaves out a login that is an address; the record's own one is hidden here too.
+    staff.eligibleUsers.and.returnValue(
+      of([{ id: 'u-5', name: 'Mariam FICTIF', username: null }] as StaffEligibleUser[]),
+    );
+    const component = fixture.componentInstance;
+    component.hospitals.set([{ id: 'h-1', name: 'Clinique FICTIF' } as never]);
+    component.editing.set({
+      id: 's-8',
+      userId: 'u-8',
+      username: 'oumar@example.test',
+      name: 'Oumar FICTIF',
+    } as StaffResponse);
+    component.showModal.set(true);
+    component.loadDepartmentsFor('Clinique FICTIF');
+    fixture.detectChanges();
+    const options = Array.from(root.querySelectorAll<HTMLOptionElement>('#sUser option'));
+    const values = options.map((o) => o.value);
+    expect(values).toContain('u-5');
+    expect(values).toContain('u-8');
+    const labels = options.map((o) => o.textContent ?? '').join(' ');
+    expect(labels).toContain('Mariam FICTIF');
+    expect(labels).toContain('Oumar FICTIF');
+    expect(labels).not.toContain('@');
+  });
+
+  it('sends the picked account as userId, never as userEmail (review of #1734)', () => {
+    const create = jasmine.createSpy('create').and.returnValue(of({}));
+    const { fixture } = setUp([], { create } as never);
+    const component = fixture.componentInstance;
+    component.hospitals.set([{ id: 'h-1', name: 'Clinique FICTIF' } as never]);
+    component.openCreate();
+    component.form = {
+      ...component.form,
+      userId: 'u-5',
+      hospitalName: 'Clinique FICTIF',
+      jobTitle: 'NURSE',
+    };
+
+    component.submitForm();
+
+    const payload = create.calls.mostRecent().args[0];
+    expect(payload.userId).toBe('u-5');
+    expect('userEmail' in payload).toBeFalse();
+  });
 });
 
 describe('review of #1732 (round 13): switching hospital never shows the previous hospital’s accounts', () => {
@@ -251,12 +323,12 @@ describe('review of #1732 (round 13): switching hospital never shows the previou
     component.openCreate();
     component.form.hospitalName = 'Clinique A FICTIF';
     component.onHospitalChange('Clinique A FICTIF');
-    component.form.userEmail = 'awa.fictif';
+    component.form.userId = 'awa.fictif';
     component.form.departmentName = 'Consultation FICTIF';
 
     component.form.hospitalName = 'Clinique B FICTIF';
     component.onHospitalChange('Clinique B FICTIF');
-    expect(component.form.userEmail).toBe('');
+    expect(component.form.userId).toBe('');
     expect(component.form.departmentName).toBe('');
     expect(answers['h-1'].observed).toBeFalse();
 
@@ -273,13 +345,14 @@ describe('review of #1732 (round 13): switching hospital never shows the previou
     component.hospitals.set([{ id: 'h-2', name: 'Clinique B FICTIF' } as never]);
     component.editing.set({
       id: 's-1',
+      userId: 'u-7',
       username: 'essai.fictif',
       name: 'Essai FICTIF',
     } as StaffResponse);
-    component.form.userEmail = 'essai.fictif';
+    component.form.userId = 'u-7';
 
     component.onHospitalChange('Clinique B FICTIF');
 
-    expect(component.form.userEmail).toBe('essai.fictif');
+    expect(component.form.userId).toBe('u-7');
   });
 });

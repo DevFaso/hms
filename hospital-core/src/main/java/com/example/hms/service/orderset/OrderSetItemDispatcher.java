@@ -204,6 +204,7 @@ public class OrderSetItemDispatcher {
         req.setOrderDatetime(LocalDateTime.now());
 
         String createdId = labOrderService.createLabOrder(req, locale).getId();
+        com.example.hms.config.PlanModuleInterceptor.noteUse(ctx.hospitalId(), "lab");
         return DispatchResult.lab(UUID.fromString(createdId));
     }
 
@@ -240,6 +241,7 @@ public class OrderSetItemDispatcher {
         }
 
         ImagingOrderResponseDTO created = imagingOrderService.createOrder(req, ctx.orderingStaffId());
+        com.example.hms.config.PlanModuleInterceptor.noteUse(ctx.hospitalId(), "imaging");
         return DispatchResult.imaging(created.getId());
     }
 

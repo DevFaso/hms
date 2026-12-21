@@ -103,7 +103,7 @@
     "SENDERS": "Emisores HL7 autorizados",
     "STAFF_SEATS": "Licencias del personal",
     "RETAINED": "Fuera del plan, acceso mantenido",
-    "OVER": "Se superó el límite de licencias. Las cuentas activas siguen disponibles.",
+    "OVER": "Se superó el límite de licencias. El acceso y la creación de cuentas siguen disponibles.",
     "END": "Fecha de fin",
     "MODULES": "Módulos incluidos",
     "PLAN": "Suscripción",
@@ -185,6 +185,10 @@
     "WRITE_UNKNOWN": "Es posible que la acción se haya guardado. Compruebe su estado antes de enviarla de nuevo.",
     "KEEP_INPUT": "Lo escrito permanece en esta página. Antes de recargar, copie el texto sin guardar; la recarga lo borra. Recargar no vuelve a enviar un formulario.",
     "RELOAD": "Recargar la página y reintentar"
+  },
+  "BLOCKED_PDF": {
+    "MESSAGE": "El navegador bloqueó la pestaña en la que debía abrirse el PDF. No se ha guardado nada en este equipo.",
+    "DOWNLOAD": "Descargar el PDF"
   },
   "ORGANIZATION_DETAIL": {
     "INFORMATION": "Datos de la organización",
@@ -3745,7 +3749,7 @@
     "REMOVE_FILTER": "Quitar el filtro",
     "SHOW_DETAILS": "Mostrar u ocultar los detalles",
     "FIELD_REQUIRED": "Este campo es obligatorio.",
-    "NUMBER_INVALID": "Introduzca un número: solo cifras, por ejemplo 37.",
+    "NUMBER_INVALID": "Introduzca un número válido, por ejemplo 37.",
     "QUESTION_MARK": "?",
     "EXCLAMATION_MARK": "!",
     "SUBMIT_BLOCKED_REQUIRED": "Complete primero los campos obligatorios (marcados con *).",
@@ -11129,7 +11133,6 @@
   "STAFF": {
     "STATUS_PENDING_ACTIVATION": "Pendiente de activación",
     "ACTIVATION_CODE": "Código de activación",
-    "DEACTIVATED_WITH_EFFECTS": "Miembro del personal desactivado. Citas por reasignar: {{appointments}} · plantillas detenidas: {{templates}} · franjas cerradas: {{slots}}.",
     "IMPACT": {
       "LOADING": "Comprobando el trabajo pendiente de esta persona…",
       "FAILED": "No se pudo comprobar el trabajo pendiente. La desactivación igualmente cierra sus franjas libres, detiene sus plantillas y envía sus citas a recepción para reasignarlas.",
@@ -14139,6 +14142,36 @@
     "ASSESSMENT_EMPTY": "Registre al menos un hallazgo (una puntuación de APGAR, un signo vital o la exploración) antes de guardar."
   },
   "ASSIGN_ADMIN": {
+    "DELIVERY": {
+      "FILTER": "Mensajes de activación no entregados",
+      "CHANNEL": {
+        "SMS": "SMS",
+        "EMAIL": "Correo electrónico"
+      },
+      "OUTCOME": {
+        "SENT": "enviado",
+        "QUEUED": "en cola de envío",
+        "FAILED": "no entregado",
+        "SKIPPED": "no enviado",
+        "UNKNOWN": "entrega no confirmada"
+      },
+      "REASON": {
+        "RECIPIENT_NOT_ALLOWED": "número no autorizado en este servidor",
+        "NO_CONTACT": "sin contacto registrado",
+        "MOCK_CHANNEL": "el envío de SMS está desactivado en este servidor",
+        "TRANSPORT_NOT_CONFIGURED": "el envío no está configurado en este servidor",
+        "PROVIDER_UNREACHABLE": "proveedor inaccesible",
+        "PROVIDER_REJECTED": "rechazado por el proveedor",
+        "PROVIDER_AUTH_FAILED": "el proveedor rechazó las credenciales de la plataforma",
+        "NUMBER_NOT_SUPPORTED": "número no admitido",
+        "PROVIDER_NO_ANSWER": "sin respuesta del proveedor",
+        "CODE_MISSING": "ningún código de activación que enviar",
+        "SEND_FAILED": "fallo del envío"
+      },
+      "ATTEMPTS": "{{count}} intentos",
+      "ATTEMPTS_ONE": "{{count}} intento",
+      "CODE_SHOWN": "código entregado en persona"
+    },
     "DEACTIVATE_CONFIRM": "¿Desactivar esta asignación? El usuario pierde este rol en este centro.",
     "TITLE": "Administración de asignaciones",
     "SUBTITLE": "Asignaciones usuario-rol-hospital, códigos de confirmación e importación masiva",

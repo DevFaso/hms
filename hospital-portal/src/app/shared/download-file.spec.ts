@@ -29,18 +29,19 @@ describe('download-file: saving and opening a blob in every browser', () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledOnceWith('blob:cdx');
   }));
 
-  it('saves the document when the browser blocks the tab', fakeAsync(() => {
+  it('saves nothing when the browser blocks the tab (a patient document is never written unasked)', fakeAsync(() => {
     spyOn(window, 'open').and.returnValue(null);
-    expect(openBlob(new Blob(['%PDF']), 'etiquette.pdf')).toBeFalse();
+    expect(openBlob(new Blob(['%PDF']))).toBeFalse();
     expect(window.open).toHaveBeenCalledWith('blob:cdx', '_blank');
-    expect(clicked).toEqual([{ href: 'blob:cdx', download: 'etiquette.pdf', inDocument: true }]);
+    expect(clicked).toEqual([]);
+    expect(URL.revokeObjectURL).toHaveBeenCalledOnceWith('blob:cdx');
     flush();
   }));
 
   it('opens the document in a tab cut from the portal, and keeps it readable for a minute', fakeAsync(() => {
     const tab = { opener: window } as unknown as Window;
     spyOn(window, 'open').and.returnValue(tab);
-    expect(openBlob(new Blob(['%PDF']), 'etiquette.pdf')).toBeTrue();
+    expect(openBlob(new Blob(['%PDF']))).toBeTrue();
     expect(tab.opener).toBeNull();
     expect(clicked).toEqual([]);
     tick(59_000);

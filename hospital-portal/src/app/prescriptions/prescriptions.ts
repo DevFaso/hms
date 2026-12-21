@@ -98,6 +98,7 @@ import {
 import { AllergyHoldDialogComponent } from '../shared/allergy-acknowledgement/allergy-hold-dialog.component';
 import { AllergyReviewDialogComponent } from '../shared/allergy-acknowledgement/allergy-review-dialog.component';
 import { PatientSafetyHeaderComponent } from '../shared/patient-safety-header/patient-safety-header.component';
+import { DocumentContextService } from '../core/document-context.service';
 import {
   DurationUnit,
   PRESCRIBED_DURATION_UNITS,
@@ -312,6 +313,12 @@ export class PrescriptionsComponent implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly mfa = inject(MfaService);
   private readonly printService = inject(PrintLabelService);
+  /** Review of #1729: another patient on this page lets the previous patient's documents go. */
+  private readonly documentContext = inject(DocumentContextService);
+  /** The patient the rows on screen were read for (D1573); null for the hospital's list. */
+  private rowsPatientId: string | null = null;
+  /** The order whose detail was last shown: a close and reopen of it is no change. */
+  private detailSubjectId: string | null = null;
 
   /**
    * QA D427: the actions the API admits for this caller, so nobody is offered
@@ -523,6 +530,9 @@ export class PrescriptionsComponent implements OnInit {
       )
       .subscribe((patientId) => {
         if (patientId === this.contextPatientId) return;
+        // Review of #1729: ?patientId=A to B is another patient: A's ordonnance still on its
+        // way is cancelled, and its blocked-PDF offer let go, before B's list is read.
+        this.documentContext.subjectChanged();
         this.contextPatientId = patientId;
         this.searchPatient = null;
         this.searchTerm = '';
@@ -2359,6 +2369,7 @@ export class PrescriptionsComponent implements OnInit {
       // read once and narrowed here. A read that fails is said out loud and
       // leaves the list as it was: never a partial list.
       this.wholeTabLoading = true;
+      this.rowsPatientId = null;
       this.listLoad = this.prescriptionService
         .list({ statuses: [] })
         .pipe(takeUntilDestroyed(this.destroyRef))
@@ -2390,6 +2401,7 @@ export class PrescriptionsComponent implements OnInit {
       this.loadPatientRows(this.searchPatient.patientId, statuses, page);
       return;
     }
+    this.rowsPatientId = null;
     this.listLoad = this.prescriptionService
       .page({ statuses, search: this.searchTerm }, page, PrescriptionsComponent.PAGE_ROWS)
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -2495,6 +2507,11 @@ export class PrescriptionsComponent implements OnInit {
   private loadPatientRows(patientId: string, statuses: string[], page: number): void {
     const term = this.searchTerm.trim();
     if (term) this.searchPatient = { term, patientId };
+    // Review of #1729: a search that names another patient is another patient on this page.
+    if (patientId !== this.rowsPatientId) {
+      this.rowsPatientId = patientId;
+      this.documentContext.subjectChanged();
+    }
     this.listLoad?.unsubscribe();
     this.listLoad = this.prescriptionService
       .list({ patientId, statuses })
@@ -3002,6 +3019,9 @@ export class PrescriptionsComponent implements OnInit {
   }
 
   viewDetail(p: PrescriptionResponse): void {
+    // Review of #1729: another order in the detail panel lets the previous one's ordonnance go.
+    if (this.detailSubjectId !== p.id) this.documentContext.subjectChanged();
+    this.detailSubjectId = p.id;
     this.selectedPrescription.set(p);
     this.loadPharmacyHistory(p);
     this.checkAllergyConflict(p);

@@ -359,9 +359,16 @@ export class PatientPortalActivationComponent {
       },
       error: (err: HttpErrorResponse) => {
         this.busy.set(false);
-        this.error.set(
-          refusalReason(err) ?? this.translate.instant('PORTAL_ACTIVATION.RESEND_FAILED'),
-        );
+        const message =
+          refusalReason(err) ?? this.translate.instant('PORTAL_ACTIVATION.RESEND_FAILED');
+        // Review of #1711: a re-send whose SMS outcome is unknown has already replaced the code, and the server
+        // keeps it. Read the state again so the card offers what the server now allows (a fresh code to show),
+        // the warning kept; a refusal that changed nothing reads back the same state.
+        if (this.patientId() === id) {
+          this.code.set(null);
+          this.loadState(id, SMS_MAX_POLLS);
+        }
+        this.error.set(message);
       },
     });
   }

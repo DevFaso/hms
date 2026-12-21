@@ -254,9 +254,56 @@ class BlindIndexTest {
         String stored = BlindIndex.of(Label.PATIENT_PHONE_SUB8, "+22600123456");
         assertThat(BlindIndex.normalise(Label.PATIENT_PHONE_SUB8, "+226 00 12 34 56")).isEqualTo("00123456");
         assertThat(BlindIndex.of(Label.PATIENT_PHONE_SUB8, "0022600123456")).isEqualTo(stored);
-        // What the repositories look up: the key the caller narrowed on.
-        assertThat(BlindIndex.of(Label.PATIENT_PHONE_SUB8, "00123456")).isEqualTo(stored);
-        assertThat(BlindIndex.candidates(Label.PATIENT_PHONE_SUB8, "00123456")).containsExactly(stored);
+        // What the repositories look up: the key the caller narrowed on, hashed as it is.
+        assertThat(BlindIndex.candidatesOfKey(Label.PATIENT_PHONE_SUB8, "00123456")).containsExactly(stored);
+        assertThat(BlindIndex.candidatesOfKey(Label.PATIENT_PHONE_SUB8,
+            com.example.hms.utility.PatientMatchKeys.phoneKey("+226 00 12 34 56"))).containsExactly(stored);
+    }
+
+    /**
+     * Review of #1720: a raw value is keyed by one rule, however it is spaced, and the entries stored before the
+     * change keep their digest. A national number typed « 00 12 34 56 » or « 00123456 » is one entry (its leading 00
+     * read as an international prefix, as always), the same digest the index holds for a row stored with either
+     * spelling, so no stored entry changes and nothing needs rebuilding.
+     */
+    @Test
+    @DisplayName("review of #1720: both local spellings are one entry, and a pre-change entry keeps its digest")
+    void rawSpellingsAgreeAndStoredDigestsAreUnchanged() throws Exception {
+        String spaced = BlindIndex.of(Label.PATIENT_PHONE_SUB8, "00 12 34 56");
+        assertThat(BlindIndex.of(Label.PATIENT_PHONE_SUB8, "00123456")).isEqualTo(spaced);
+        assertThat(BlindIndex.candidates(Label.PATIENT_PHONE_SUB8, "00123456")).containsExactly(spaced);
+        // The digest written before the review: HMAC of the phoneKey of the raw value ("123456").
+        String keyId = BlindIndex.activeKeyId();
+        assertThat(spaced).isEqualTo(expected(keyId, key, "patient.phone.sub8", null, "123456"));
+        assertThat(BlindIndex.of(Label.PATIENT_PHONE_SUB8, "+22600123456"))
+            .isEqualTo(expected(keyId, key, "patient.phone.sub8", null, "00123456"));
+    }
+
+    /**
+     * QA R109-01, the class: a subscriber key a caller computed is hashed as it is ({@code candidatesOfKey}), never
+     * keyed again. Every use of the label in the application is a raw value written or searched
+     * ({@code PatientSearchIndex}, {@code PatientSearchTerms}) or a key hashed with {@code candidatesOfKey}.
+     */
+    @Test
+    @DisplayName("every subscriber-key lookup hashes the caller's key as it is; only raw values are keyed")
+    void subscriberKeysAreNeverKeyedAgain() throws java.io.IOException {
+        java.nio.file.Path main = java.nio.file.Path.of("src/main/java");
+        Set<String> rawValues = Set.of("com/example/hms/security/index/PatientSearchIndex.java",
+            "com/example/hms/security/index/PatientSearchTerms.java", "com/example/hms/security/BlindIndex.java");
+        List<String> keyedAgain = new java.util.ArrayList<>();
+        try (var files = java.nio.file.Files.walk(main)) {
+            for (java.nio.file.Path f : files.filter(p -> p.toString().endsWith(".java")).toList()) {
+                String rel = main.relativize(f).toString().replace('\\', '/');
+                List<String> lines = java.nio.file.Files.readAllLines(f);
+                for (int i = 0; i < lines.size(); i++) {
+                    if (lines.get(i).contains("PATIENT_PHONE_SUB8") && !lines.get(i).contains("candidatesOfKey(")
+                        && !rawValues.contains(rel)) {
+                        keyedAgain.add(rel + ":" + (i + 1));
+                    }
+                }
+            }
+        }
+        assertThat(keyedAgain).as("look a computed key up with BlindIndex.candidatesOfKey").isEmpty();
     }
 
     /** The phone labels whose form is the whole international number, without its '+'. */
@@ -301,7 +348,8 @@ class BlindIndexTest {
         // (+225 07 01 23 45 67 gives 2250701234567) read back as a national number. No caller looks one up by an
         // already-normalised value: see wholeNumberEntriesAreMadeFromTheNumberAsTyped.
         for (Label label : Label.values()) {
-            if (WHOLE_NUMBER.contains(label)) {
+            // Nor the subscriber key: a key is hashed as it is (candidatesOfKey), never keyed again.
+            if (WHOLE_NUMBER.contains(label) || label == Label.PATIENT_PHONE_SUB8) {
                 continue;
             }
             for (String value : typed) {

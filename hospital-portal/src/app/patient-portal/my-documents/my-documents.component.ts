@@ -1,4 +1,5 @@
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
+import { finalize } from 'rxjs';
 import { ShownRows } from '../shown-rows';
 import { PortalWriteDirective } from '../portal-write.directive';
 import { allPages } from '../../shared/all-pages';
@@ -218,19 +219,23 @@ export class MyDocumentsComponent implements OnInit {
   downloadDocument(doc: PatientDocumentResponse): void {
     if (this.downloading()) return;
     this.downloading.set(doc.id);
-    this.portalService.downloadDocumentBlob(doc.id).subscribe({
-      next: (blob) => {
-        this.downloading.set(null);
-        saveBlob(blob, doc.displayName || 'document');
-      },
-      error: (err: unknown) => {
-        this.downloading.set(null);
-        // QA D1184: a file the disk no longer holds says so, in the reader's language.
-        void blobRefusalReason(err).then((reason) =>
-          this.toast.error(reason ?? this.translate.instant('PORTAL.DOCUMENTS.DOWNLOAD_FAILED')),
-        );
-      },
-    });
+    this.portalService
+      .downloadDocumentBlob(doc.id)
+      // Review of #1729: a read cancelled by a change of subject completes without a value.
+      .pipe(finalize(() => this.downloading.set(null)))
+      .subscribe({
+        next: (blob) => {
+          this.downloading.set(null);
+          saveBlob(blob, doc.displayName || 'document');
+        },
+        error: (err: unknown) => {
+          this.downloading.set(null);
+          // QA D1184: a file the disk no longer holds says so, in the reader's language.
+          void blobRefusalReason(err).then((reason) =>
+            this.toast.error(reason ?? this.translate.instant('PORTAL.DOCUMENTS.DOWNLOAD_FAILED')),
+          );
+        },
+      });
   }
 
   async deleteDocument(docId: string): Promise<void> {

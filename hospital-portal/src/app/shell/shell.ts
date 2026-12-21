@@ -21,7 +21,7 @@ import {
 } from '@angular/core';
 import { NavigationEnd, RouterOutlet, RouterLink, RouterLinkActive, Router } from '@angular/router';
 import { featureKeyTitleKey } from '../shared/feature-key-labels';
-import { HospitalPlan, planAllowsRoute } from './hospital-plan';
+import { HospitalPlan, hasPlanOverage } from './hospital-plan';
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { Subscription, filter, of } from 'rxjs';
@@ -1966,7 +1966,7 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
    * Rebuilt whenever the permission-filtered base list changes (e.g. when the
    * backend permission set arrives), with any saved order re-applied on top.
    */
-  private readonly allowedModules = signal<string[] | null>(null);
+  readonly hasPlanOverage = hasPlanOverage;
   readonly hospitalPlan = signal<HospitalPlan | null>(null);
 
   moduleNames(keys: string[]): string {
@@ -2024,28 +2024,16 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
     effect((cleanup) => {
       const hospital = this.roleContext.effectiveHospitalIdForRequest();
       const admin = this.hasAnyRole(['ROLE_HOSPITAL_ADMIN', 'ROLE_SUPER_ADMIN']);
-      this.allowedModules.set(null);
       this.hospitalPlan.set(null);
-      if (!this.roleContext.sessionResolved() || (!hospital && !this.patientView())) return;
-      const modules = this.http.get<string[]>('/me/hospital-modules').subscribe({
-        next: (keys) => this.allowedModules.set(keys),
-        error: () => this.allowedModules.set(null),
+      if (!admin || !hospital || !this.roleContext.sessionResolved()) return;
+      const details = this.http.get<HospitalPlan>('/me/hospital-plan').subscribe({
+        next: (plan) => this.hospitalPlan.set(plan?.name ? plan : null),
+        error: () => this.hospitalPlan.set(null),
       });
-      const details =
-        admin && hospital
-          ? this.http.get<HospitalPlan>('/me/hospital-plan').subscribe({
-              next: (plan) => this.hospitalPlan.set(plan?.name ? plan : null),
-              error: () => this.hospitalPlan.set(null),
-            })
-          : null;
-      cleanup(() => {
-        modules.unsubscribe();
-        details?.unsubscribe();
-      });
+      cleanup(() => details.unsubscribe());
     });
     effect(() => {
-      const keys = this.allowedModules();
-      const base = this.baseNavItems().filter((item) => planAllowsRoute(item.route, keys));
+      const base = this.baseNavItems();
       const saved = this.navOrder.load();
       this.navItems.set(saved ? this.navOrder.applyOrder(base, saved) : base);
       // QA r65 D2761: what this role can open, for every page that links to

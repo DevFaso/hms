@@ -1,6 +1,5 @@
 package com.example.hms.service.subscription;
 
-import com.example.hms.exception.ClientSafeAccessDeniedException;
 import com.example.hms.security.tenant.ActingScope;
 import com.example.hms.security.tenant.ActingScopeResolver;
 import lombok.RequiredArgsConstructor;
@@ -19,15 +18,8 @@ import java.util.stream.Collectors;
 public class HospitalPlanAccess {
     private final JdbcTemplate jdbc;
 
-    // D1476. Shared admission, delivery and transfusion surfaces must remain reachable in emergencies.
-    public static final Set<String> VITAL = Set.of("emergency", "admissions", "blood-bank", "maternity");
-
     public record Summary(String name, Set<String> modules, List<String> retained,
-                          int used, int allowed, Instant endsAt) {
-        public boolean permits(String module) {
-            return name == null || VITAL.contains(module) || modules.contains(module) || retained.contains(module);
-        }
-    }
+                          int used, int allowed, Instant endsAt) {}
 
     public UUID hospital() {
         ActingScope scope = ActingScopeResolver.currentScope();
@@ -71,14 +63,6 @@ public class HospitalPlanAccess {
         return new Summary(null, Set.copyOf(PlanModuleCatalogue.KEYS), List.of(), 0, 0, null);
     }
 
-    public Summary require(UUID hospitalId, String module) {
-        Summary current = summary(hospitalId);
-        if (!current.permits(module)) {
-            throw new ClientSafeAccessDeniedException("subscription.module.excluded");
-        }
-        return current;
-    }
-
     public void remember(UUID hospitalId, String module, String outsidePlan) {
         if (outsidePlan != null) {
             jdbc.update("insert into platform.out_of_plan_usage(hospital_id, module_key, plan_name) values (?, ?, ?)",
@@ -90,7 +74,7 @@ public class HospitalPlanAccess {
             """, hospitalId, module);
     }
 
-    public void recordVitalUse(UUID hospitalId, String module) {
+    public void recordUse(UUID hospitalId, String module) {
         Summary current = summary(hospitalId);
         remember(hospitalId, module, current.modules().contains(module) ? null : current.name());
     }

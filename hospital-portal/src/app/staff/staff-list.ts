@@ -476,7 +476,7 @@ export class StaffListComponent implements OnInit {
    * department is cleared, then both lists load for the new hospital.
    */
   onHospitalChange(hospitalName: string | null | undefined): void {
-    this.form.userEmail = this.currentUserOption()[0]?.username ?? '';
+    this.form.userId = this.currentUserOption()[0]?.id ?? '';
     this.form.departmentName = '';
     this.loadDepartmentsFor(hospitalName);
   }
@@ -517,10 +517,7 @@ export class StaffListComponent implements OnInit {
     this.eligibleUsersRequest = this.staffService.eligibleUsers(hospitalId).subscribe({
       next: (list) => {
         const current = this.currentUserOption();
-        const merged = [
-          ...current,
-          ...list.filter((u) => !current.some((c) => c.username === u.username)),
-        ];
+        const merged = [...current, ...list.filter((u) => !current.some((c) => c.id === u.id))];
         this.users.set(merged);
       },
       error: () => this.users.set(this.currentUserOption()),
@@ -529,14 +526,10 @@ export class StaffListComponent implements OnInit {
 
   private currentUserOption(): StaffEligibleUser[] {
     const member = this.editing();
-    if (!member?.username) return [];
-    return [
-      {
-        id: member.userId ?? member.username,
-        name: member.name ?? member.username,
-        username: member.username,
-      },
-    ];
+    if (!member?.userId) return [];
+    // Review of #1732 (privacy): a login that is an e-mail address is never shown.
+    const username = member.username && !member.username.includes('@') ? member.username : null;
+    return [{ id: member.userId, name: member.name || username || '—', username }];
   }
 
   // ---------- Create ----------
@@ -559,8 +552,8 @@ export class StaffListComponent implements OnInit {
     const rawSpec = member.specialization ?? '';
     const validSpec = this.specializations.includes(rawSpec) ? rawSpec : '';
     this.form = {
-      // QA r111 P3-05: the account is named by its username (the server takes either).
-      userEmail: member.username || member.email,
+      // Review of #1732 (privacy): the account is named by its id; no login or address travels.
+      userId: member.userId ?? '',
       hospitalName: member.hospitalName ?? '',
       departmentName: member.departmentName ?? '',
       specialization: validSpec,
@@ -580,12 +573,13 @@ export class StaffListComponent implements OnInit {
   }
 
   submitForm(): void {
-    if (!this.form.userEmail || !this.form.hospitalName) {
+    if (!this.form.userId || !this.form.hospitalName) {
       this.toast.error(this.translate.instant('STAFF.USER_AND_HOSPITAL_REQUIRED'));
       return;
     }
     this.saving.set(true);
     const payload: StaffUpsertRequest = { ...this.form };
+    delete payload.userEmail;
     if (!payload.departmentName) delete payload.departmentName;
     if (!payload.specialization) delete payload.specialization;
     if (!payload.licenseNumber) delete payload.licenseNumber;
@@ -704,21 +698,14 @@ export class StaffListComponent implements OnInit {
 
   executeDelete(): void {
     const member = this.deletingStaff();
-    if (!member) return;
+    // Review of #1732: never confirm on a preview that has not arrived; the admin decides on what they saw.
+    if (!member || this.impactLoading() || this.deleting()) return;
     this.deleting.set(true);
-    const impact = this.deactivationImpact();
     this.staffService.deactivate(member.id).subscribe({
       next: () => {
-        // QA r111 P3-01: the toast says what happened to the member's future work.
-        this.toast.success(
-          impact && impact.futureAppointments + impact.activeTemplates + impact.openSlots > 0
-            ? this.translate.instant('STAFF.DEACTIVATED_WITH_EFFECTS', {
-                appointments: impact.futureAppointments,
-                templates: impact.activeTemplates,
-                slots: impact.openSlots,
-              })
-            : this.translate.instant('STAFF.DEACTIVATED'),
-        );
+        // Review of #1732: the preview's counts may be stale by now (a booking in between), so the toast
+        // states only what is certain; reception's « à réaffecter » list holds the visits.
+        this.toast.success(this.translate.instant('STAFF.DEACTIVATED'));
         this.cancelDelete();
         this.deleting.set(false);
         this.loadStaff();
@@ -740,7 +727,7 @@ export class StaffListComponent implements OnInit {
 
   private emptyForm(): StaffUpsertRequest {
     return {
-      userEmail: '',
+      userId: '',
       hospitalName: '',
       departmentName: '',
       specialization: '',

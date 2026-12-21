@@ -206,6 +206,40 @@ public final class UserRoleHospitalAssignmentSpecification {
         return ids == null || ids.isEmpty() ? cb.disjunction() : path.in(ids);
     }
 
+    /**
+     * R112-K3-02, the « Messages d'activation » filter: invitations still waiting for their code whose last
+     * activation message on some channel did not reach the person (FAILED, UNKNOWN, or SKIPPED for any reason
+     * but « no contact on this channel ») and that nothing has resolved since (code shown in person, or a later
+     * attempt). The hospital scope is the listing's: this only narrows rows the caller already sees.
+     */
+    @Nullable
+    public static Specification<UserRoleHospitalAssignment> hasActivationDeliveryProblem(@Nullable Boolean wanted) {
+        if (!Boolean.TRUE.equals(wanted)) {
+            return null;
+        }
+        return (root, query, cb) -> {
+            Subquery<UUID> problem = query.subquery(UUID.class);
+            Root<com.example.hms.model.ActivationDeliveryState> d =
+                problem.from(com.example.hms.model.ActivationDeliveryState.class);
+            Predicate failedOrUnknown = d.get("outcome").in(
+                com.example.hms.model.ActivationDeliveryState.OUTCOME_FAILED,
+                com.example.hms.model.ActivationDeliveryState.OUTCOME_UNKNOWN);
+            Predicate skipped = cb.and(
+                cb.equal(d.get("outcome"), com.example.hms.model.ActivationDeliveryState.OUTCOME_SKIPPED),
+                cb.or(cb.isNull(d.get("reasonCode")),
+                    cb.notEqual(d.get("reasonCode"),
+                        com.example.hms.service.activation.ActivationDeliveryLedger.REASON_NO_CONTACT)));
+            problem.select(d.get("id")).where(
+                cb.equal(d.get("assignmentId"), root.get("id")),
+                cb.isNull(d.get("resolvedAt")),
+                cb.or(failedOrUnknown, skipped));
+            return cb.and(
+                cb.isNull(root.get("confirmationVerifiedAt")),
+                cb.isFalse(root.get("active")),
+                cb.exists(problem));
+        };
+    }
+
     @Nullable
     public static Specification<UserRoleHospitalAssignment> hasAssignmentCode(@Nullable String code) {
         if (!StringUtils.hasText(code)) {

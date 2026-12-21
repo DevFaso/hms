@@ -11,7 +11,7 @@ import java.util.List;
  * already named one could no longer be saved. These keys are offered beside the
  * flags and accepted on a plan.
  *
- * <p>Module access is enforced by HospitalPlanAccess, independently of integration flags.
+ * <p>Plans describe usage for administrators. They never grant or revoke module access.
  * Labels live in shared/feature-key-labels.ts.
  */
 public final class PlanModuleCatalogue {

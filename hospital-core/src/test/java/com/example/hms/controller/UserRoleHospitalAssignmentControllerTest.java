@@ -28,6 +28,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -139,6 +140,24 @@ class UserRoleHospitalAssignmentControllerTest {
         verify(assignmentService).getAllAssignments(any(), criteria.capture());
         org.assertj.core.api.Assertions.assertThat(criteria.getValue().getSearch()).isEqualTo("Awa Kabore");
         org.assertj.core.api.Assertions.assertThat(criteria.getValue().getHospitalId()).isEqualTo(hospitalId.toString());
+    }
+
+    @Test
+    void theDeliveryProblemFilterReachesTheScopedListing_R112K302() throws Exception {
+        when(assignmentService.getAllAssignments(any(), any()))
+            .thenReturn(org.springframework.data.domain.Page.empty());
+
+        mockMvc.perform(get("/assignments").param("deliveryProblem", "true"))
+            .andExpect(status().isOk());
+        mockMvc.perform(get("/assignments").param("deliveryProblem", "false"))
+            .andExpect(status().isOk());
+
+        org.mockito.ArgumentCaptor<com.example.hms.payload.dto.assignment.AssignmentSearchCriteria> criteria =
+            org.mockito.ArgumentCaptor.forClass(com.example.hms.payload.dto.assignment.AssignmentSearchCriteria.class);
+        verify(assignmentService, org.mockito.Mockito.times(2)).getAllAssignments(any(), criteria.capture());
+        org.assertj.core.api.Assertions.assertThat(criteria.getAllValues())
+            .extracting(com.example.hms.payload.dto.assignment.AssignmentSearchCriteria::getDeliveryProblem)
+            .containsExactly(Boolean.TRUE, null);
     }
 
     @Test

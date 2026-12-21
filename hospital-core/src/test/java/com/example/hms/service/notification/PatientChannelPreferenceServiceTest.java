@@ -7,6 +7,7 @@ import com.example.hms.exception.BusinessException;
 import com.example.hms.exception.ResourceNotFoundException;
 import com.example.hms.model.NotificationPreference;
 import com.example.hms.model.Patient;
+import com.example.hms.model.PatientHospitalRegistration;
 import com.example.hms.model.User;
 import com.example.hms.payload.dto.AuditEventRequestDTO;
 import com.example.hms.payload.dto.portal.NotificationPreferenceDTO;
@@ -65,7 +66,8 @@ class PatientChannelPreferenceServiceTest {
         patient.setUser(account);
         when(userRepository.lockForNotificationPreferences(account.getId())).thenReturn(Optional.of(account));
         when(patientRepository.findByIdUnscoped(patient.getId())).thenReturn(Optional.of(patient));
-        when(registrationRepository.existsByPatientIdAndHospitalId(patient.getId(), hospitalId)).thenReturn(true);
+        when(registrationRepository.findByPatientIdAndHospitalIdAndActiveTrue(patient.getId(), hospitalId))
+            .thenReturn(Optional.of(new PatientHospitalRegistration()));
         when(preferenceRepository.findByUser_Id(account.getId())).thenReturn(stored);
     }
 
@@ -150,6 +152,26 @@ class PatientChannelPreferenceServiceTest {
         verify(preferenceRepository, never()).saveAll(anyList());
     }
 
+    /**
+     * Review of #1729: a registration the desk deactivated keeps its row (active = false). The choices belong to the
+     * patient's account, for every hospital: that desk neither reads nor changes them, and is told what an unknown
+     * patient is told.
+     */
+    @Test
+    void aDeactivatedRegistrationAtTheDesksHospitalIsNotFound() {
+        when(registrationRepository.findByPatientIdAndHospitalIdAndActiveTrue(patient.getId(), hospitalId))
+            .thenReturn(Optional.empty());
+        when(registrationRepository.existsByPatientIdAndHospitalId(patient.getId(), hospitalId)).thenReturn(true);
+        java.util.UUID patientId = patient.getId();
+        var changes = List.of(update(NotificationType.BILLING, NotificationChannel.SMS, false));
+        assertThatThrownBy(() -> service.read(patientId, hospitalId))
+            .isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.update(patientId, hospitalId, changes, actorId))
+            .isInstanceOf(ResourceNotFoundException.class);
+        verify(preferenceRepository, never()).saveAll(anyList());
+        verifyNoInteractions(auditEventLogService);
+    }
+
     @Test
     void aChangedChoiceCarriesTheAuthenticatedRecorderAndTime() {
         var before = java.time.LocalDateTime.now();
@@ -188,7 +210,8 @@ class PatientChannelPreferenceServiceTest {
     void anotherHospitalsReaderSeesTheNeutralLabel_theRecordersHospitalSeesTheName() {
         // QA r73 D3700: hospital A's receptionist records a refusal for a patient registered at A and B.
         UUID hospitalB = UUID.randomUUID();
-        when(registrationRepository.existsByPatientIdAndHospitalId(patient.getId(), hospitalB)).thenReturn(true);
+        when(registrationRepository.findByPatientIdAndHospitalIdAndActiveTrue(patient.getId(), hospitalB))
+            .thenReturn(Optional.of(new PatientHospitalRegistration()));
         var refusal = row(NotificationType.APPOINTMENT_REMINDER, NotificationChannel.SMS, true);
         refusal.recordChoice(false, actorId, java.time.LocalDateTime.of(2026, 11, 24, 1, 29));
         stored.add(refusal);

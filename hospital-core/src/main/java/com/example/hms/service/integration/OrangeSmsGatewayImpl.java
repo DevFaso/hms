@@ -86,6 +86,9 @@ public class OrangeSmsGatewayImpl implements IkoddiGateway {
 
     private static final Logger LOG = LoggerFactory.getLogger(OrangeSmsGatewayImpl.class);
 
+    /** Provider name in logs, the allowlist and simulated failures. */
+    private static final String PROVIDER_NAME = "Orange";
+
     /** Five sends per second: one admission every 200 ms. */
     static final long MIN_SEND_SPACING_NANOS = TimeUnit.MILLISECONDS.toNanos(200);
 
@@ -127,6 +130,8 @@ public class OrangeSmsGatewayImpl implements IkoddiGateway {
     private final Sleeper sleeper;
     /** Non-production safety net: when set, only these numbers are texted (see {@link SmsRecipientAllowlist}). */
     private final SmsRecipientAllowlist allowlist;
+    /** Dev-only QA switch, parsed and validated by the IKODDI gateway (see {@link SmsSimulatedFailures}). */
+    private final SmsSimulatedFailures simulatedFailures;
 
     private final Object tokenLock = new Object();
     private String accessToken;
@@ -154,7 +159,7 @@ public class OrangeSmsGatewayImpl implements IkoddiGateway {
     ) {
         this(legacy, buildClient(restClientBuilder, connectTimeoutMs, readTimeoutMs), baseUrl, clientId, clientSecret,
             new Sender(senderAddress, senderName, onNet), countryNumberCode,
-            SmsRecipientAllowlist.parse(recipientAllowlist, "Orange"),
+            SmsRecipientAllowlist.parse(recipientAllowlist, PROVIDER_NAME), legacy.simulatedFailures(),
             Clock.systemUTC(), System::nanoTime, TimeUnit.NANOSECONDS::sleep);
         String selected = provider == null ? "" : provider.trim().toLowerCase(Locale.ROOT);
         if (!selected.isEmpty() && !"orange".equals(selected)) {
@@ -167,8 +172,19 @@ public class OrangeSmsGatewayImpl implements IkoddiGateway {
     OrangeSmsGatewayImpl(IkoddiGatewayImpl legacy, RestClient restClient, String baseUrl,
                          String clientId, String clientSecret, Sender sender, String countryNumberCode,
                          SmsRecipientAllowlist allowlist, Clock clock, LongSupplier nanoTime, Sleeper sleeper) {
+        this(legacy, restClient, baseUrl, clientId, clientSecret, sender, countryNumberCode, allowlist,
+            SmsSimulatedFailures.none(), clock, nanoTime, sleeper);
+    }
+
+    /** Package-private: as above, with simulated provider failures (dev QA). */
+    @SuppressWarnings("java:S107")
+    OrangeSmsGatewayImpl(IkoddiGatewayImpl legacy, RestClient restClient, String baseUrl,
+                         String clientId, String clientSecret, Sender sender, String countryNumberCode,
+                         SmsRecipientAllowlist allowlist, SmsSimulatedFailures simulatedFailures,
+                         Clock clock, LongSupplier nanoTime, Sleeper sleeper) {
         this.legacy = legacy;
         this.allowlist = allowlist == null ? SmsRecipientAllowlist.unrestricted() : allowlist;
+        this.simulatedFailures = simulatedFailures == null ? SmsSimulatedFailures.none() : simulatedFailures;
         this.restClient = restClient;
         this.clientId = clientId;
         this.clientSecret = clientSecret;
@@ -219,6 +235,15 @@ public class OrangeSmsGatewayImpl implements IkoddiGateway {
     @Override
     public String providerName() {
         return "orange";
+    }
+
+    @Override
+    public boolean simulatesFailure(String recipient) {
+        if (recipient == null || recipient.isBlank() || simulatedFailures.size() == 0) {
+            return false;
+        }
+        String e164 = toE164(recipient);
+        return allowlist.permits(e164) && simulatedFailures.simulates(e164);
     }
 
     @Override
@@ -274,13 +299,16 @@ public class OrangeSmsGatewayImpl implements IkoddiGateway {
             if (allowlist.permits(target)) {
                 allowed.add(target);
             } else {
-                allowlist.logRefused("Orange");
+                allowlist.logRefused(PROVIDER_NAME);
                 notAllowlisted.add(mask(target));
             }
         }
         if (allowed.isEmpty()) {
             throw new SmsRecipientNotAllowedException();
         }
+        // Dev QA only, after the allowlist: a simulated number fails the send as unreachable before
+        // any token or send request.
+        simulatedFailures.failIfAnySimulated(allowed, PROVIDER_NAME);
         ArrayNode accepted = JsonNodeFactory.instance.arrayNode();
         for (int i = 0; i < allowed.size(); i++) {
             String target = allowed.get(i);

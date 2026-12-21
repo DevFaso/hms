@@ -15,12 +15,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+@lombok.extern.slf4j.Slf4j
 @Component
 @RequiredArgsConstructor
 public class PlanModuleInterceptor implements HandlerInterceptor, WebMvcConfigurer {
     private final org.springframework.beans.factory.ObjectProvider<HospitalPlanAccess> access;
     private static final String USAGE = PlanModuleInterceptor.class.getName();
-    private record Usage(UUID hospitalId, String module, String outsidePlan) {}
+    private record Usage(UUID hospitalId, String module) {}
 
     static final Map<String, Set<String>> CONTROLLERS = Map.ofEntries(
         Map.entry("admissions", Set.of("AdmissionController", "AdmissionOrderSetController", "BedManagementController", "DischargeApprovalController", "DischargeSummaryController", "TransferController")),
@@ -40,13 +41,23 @@ public class PlanModuleInterceptor implements HandlerInterceptor, WebMvcConfigur
         registry.addInterceptor(this);
     }
 
-    public static void emergencyCreated(UUID hospitalId) {
-        var request = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
-        if (hospitalId != null && request != null) {
-            request.setAttribute(USAGE, new Usage(hospitalId, "emergency", null),
-                org.springframework.web.context.request.RequestAttributes.SCOPE_REQUEST);
+    /** Successful order-set items share their admission request but belong to distinct modules. */
+    public static void noteUse(UUID hospitalId, String module) {
+        var attributes = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+        if (hospitalId != null && attributes instanceof org.springframework.web.context.request.ServletRequestAttributes servlet) {
+            var request = servlet.getRequest();
+            Uses uses;
+            if (request.getAttribute(USAGE) instanceof Uses existing) {
+                uses = existing;
+            } else {
+                uses = new Uses(new java.util.ArrayList<>());
+                request.setAttribute(USAGE, uses);
+            }
+            uses.items().add(new Usage(hospitalId, module));
         }
     }
+
+    private record Uses(java.util.List<Usage> items) {}
 
     static String moduleFor(String controller, String route) {
         if (route.startsWith("/me/patient/")) return "patient-portal";
@@ -55,37 +66,29 @@ public class PlanModuleInterceptor implements HandlerInterceptor, WebMvcConfigur
             .map(Map.Entry::getKey).findFirst().orElse(null);
     }
 
-    @Override
-    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
-        if (!(handler instanceof HandlerMethod method)) return true;
-        String route = String.valueOf(request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE));
-        String module = moduleFor(method.getBeanType().getSimpleName(), route);
-        if (module == null) return true;
-        HospitalPlanAccess plans = access.getIfAvailable();
-        if (plans == null) return true; // MVC slice without the application services
-        UUID hospital = plans.hospital();
-        if (hospital == null) return true; // Global administration or unscoped. Existing role checks still apply.
-        if (HospitalPlanAccess.VITAL.contains(module)) {
-            request.setAttribute(USAGE, new Usage(hospital, module, null));
-            return true;
-        }
-        HospitalPlanAccess.Summary plan = plans.require(hospital, module);
-        String outside = plan.modules().contains(module) ? null : plan.name();
-        if (Set.of("POST", "PUT", "PATCH").contains(request.getMethod()) || module.equals("patient-portal")) {
-            request.setAttribute(USAGE, new Usage(hospital, module, outside));
-        }
-        return true;
-    }
-
+    /** D1476: observe completed requests only. Plan availability cannot affect the clinical response. */
     @Override
     public void afterCompletion(HttpServletRequest request, HttpServletResponse response, Object handler, Exception ex) {
-        if (ex == null && response.getStatus() / 100 == 2 && request.getAttribute(USAGE) instanceof Usage use) {
-            HospitalPlanAccess plans = access.getObject();
-            if (HospitalPlanAccess.VITAL.contains(use.module())) {
-                if (!request.getMethod().equals("GET")) plans.recordVitalUse(use.hospitalId(), use.module());
-            } else {
-                plans.remember(use.hospitalId(), use.module(), use.outsidePlan());
-            }
+        if (ex != null || response.getStatus() / 100 != 2 || !(handler instanceof HandlerMethod method)) return;
+        String route = String.valueOf(request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE));
+        String module = moduleFor(method.getBeanType().getSimpleName(), route);
+        if (request.getAttribute(USAGE) instanceof Uses uses) {
+            uses.items().forEach(use -> record(use.hospitalId(), use.module()));
+        }
+        if (module != null && (Set.of("POST", "PUT", "PATCH").contains(request.getMethod())
+                || module.equals("patient-portal"))) {
+            record(null, module);
+        }
+    }
+
+    private void record(UUID hospital, String module) {
+        try {
+            HospitalPlanAccess plans = access.getIfAvailable();
+            if (plans == null) return;
+            UUID id = hospital != null ? hospital : plans.hospital();
+            if (id != null) plans.recordUse(id, module);
+        } catch (RuntimeException unavailable) {
+            log.warn("Subscription usage could not be recorded for module {}", module);
         }
     }
 }

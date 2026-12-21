@@ -35,7 +35,8 @@ export interface PortalActivationSmsStatus {
 
 /**
  * QA R108-01: what the desk's « Compte portail » card may show and offer, as the server decides it
- * (GET /patients/{id}/portal-activation, never 404). NONE: no invitation at the acting hospital the desk may see;
+ * (GET /patients/{id}/portal-activation; 404 only for a patient not registered at the acting hospital). NONE: no
+ * invitation at the acting hospital the desk may see;
  * the card then reads nothing more. `availableActions` lists REVEAL_CODE and RESEND_ACTIVATION when their endpoints
  * take them (shared/server-actions.ts `serverAllows`).
  */

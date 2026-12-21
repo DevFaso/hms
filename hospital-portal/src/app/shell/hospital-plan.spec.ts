@@ -1,32 +1,26 @@
-import { planAllowsRoute } from './hospital-plan';
+import { hasPlanOverage, HospitalPlan } from './hospital-plan';
 
-describe('Hospital subscription navigation', () => {
-  it('preserves emergency care even without subscribed modules', () => {
-    for (const path of [
-      '/emergency',
-      '/triage',
-      '/transfers',
-      '/admissions',
-      '/bed-board',
-      '/maternity',
-      '/transfusions',
-      '/urgent-alerts/incidents',
-    ]) {
-      expect(planAllowsRoute(path, [])).withContext(path).toBeTrue();
-    }
+describe('Hospital subscription warnings', () => {
+  const plan: HospitalPlan = {
+    name: 'Test',
+    modules: [],
+    retained: [],
+    used: 2,
+    allowed: 2,
+    endsAt: null,
+  };
+
+  it('warns about additional staff without affecting an unsubscribed hospital', () => {
+    expect(hasPlanOverage(plan)).toBeFalse();
+    expect(hasPlanOverage({ ...plan, used: 3 })).toBeTrue();
+    expect(hasPlanOverage({ ...plan, name: null, used: 3 })).toBeFalse();
   });
 
-  it('keeps legacy hospitals open and filters excluded modules', () => {
-    for (const path of [
-      '/pharmacy/inventory',
-      '/lab-results',
-      '/imaging',
-      '/billing',
-      '/microbiology',
-    ]) {
-      expect(planAllowsRoute(path, null)).toBeTrue();
-      expect(planAllowsRoute(path, [])).withContext(path).toBeFalse();
+  it('reports use outside the plan including vital modules', () => {
+    for (const key of ['emergency', 'maternity', 'admissions', 'blood-bank', 'pharmacy', 'lab']) {
+      expect(hasPlanOverage({ ...plan, retained: [key] }))
+        .withContext(key)
+        .toBeTrue();
     }
-    expect(planAllowsRoute('/lab-release-worklist', ['lab'])).toBeTrue();
   });
 });

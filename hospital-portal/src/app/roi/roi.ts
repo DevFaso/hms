@@ -15,7 +15,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Subject, Subscription, of, switchMap, forkJoin } from 'rxjs';
+import { finalize, forkJoin, of, Subject, Subscription, switchMap } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
 
 import {
@@ -416,18 +416,22 @@ export class RoiComponent implements OnInit, OnDestroy {
   exportCopy(row: RoiRequest): void {
     if (this.exportingId() || !this.canExportRow(row)) return;
     this.exportingId.set(row.id);
-    this.roiService.downloadCopy(row.id).subscribe({
-      next: (blob) => {
-        this.exportingId.set(null);
-        saveBlob(blob, `record-copy-${row.requestedOn}.pdf`);
-      },
-      error: (err) => {
-        this.exportingId.set(null);
-        void blobRefusalReason(err).then((message) =>
-          this.toast.error(message ?? this.translate.instant('ROI.ACTION_FAILED')),
-        );
-      },
-    });
+    this.roiService
+      .downloadCopy(row.id)
+      // Review of #1729: a read cancelled by a change of subject completes without a value.
+      .pipe(finalize(() => this.exportingId.set(null)))
+      .subscribe({
+        next: (blob) => {
+          this.exportingId.set(null);
+          saveBlob(blob, `record-copy-${row.requestedOn}.pdf`);
+        },
+        error: (err) => {
+          this.exportingId.set(null);
+          void blobRefusalReason(err).then((message) =>
+            this.toast.error(message ?? this.translate.instant('ROI.ACTION_FAILED')),
+          );
+        },
+      });
   }
 
   /** Static key maps, not concatenation — the i18n parity gate scans string literals. */

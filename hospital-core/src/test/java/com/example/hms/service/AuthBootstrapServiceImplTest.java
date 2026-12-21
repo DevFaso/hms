@@ -472,11 +472,34 @@ class AuthBootstrapServiceImplTest {
                 java.util.Set.of("ROLE_SUPER_ADMIN"));
             assertThat(admin.isSuperAdmin()).isTrue();
             assertThat(admin.getStaffId()).isEqualTo(STAFF_ID);
+            assertThat(admin.getStaffRoleCode())
+                .as("the unbound super-admin row applies at the record's hospital, as describes() counts it")
+                .isEqualTo("ROLE_SUPER_ADMIN");
 
             SessionBootstrapResponseDTO doctor = service.resolveCurrentSession("john.doe", java.util.Set.of("ROLE_DOCTOR"));
             assertThat(doctor.isSuperAdmin()).isFalse();
             assertThat(doctor.getRoles()).containsExactly("ROLE_DOCTOR");
             assertThat(doctor.getStaffId()).as("the record is at another hospital than the doctor session's").isNull();
+        }
+
+        @Test
+        @DisplayName("a surgeon's session opened as doctor reports DOCTOR (roles and staff role code); opened as surgeon, SURGEON")
+        void aDoctorSessionOfASurgeonSaysDoctor() {
+            account(activeAssignment(HOSPITAL_ID, "ROLE_SURGEON"));
+            when(hospitalRepository.findById(HOSPITAL_ID)).thenReturn(Optional.of(hospital));
+
+            SessionBootstrapResponseDTO doctor = service.resolveCurrentSession("john.doe",
+                java.util.Set.of("ROLE_DOCTOR"));
+            assertThat(doctor.getRoles()).containsExactly("ROLE_DOCTOR");
+            assertThat(doctor.getStaffId()).isEqualTo(STAFF_ID);
+            assertThat(doctor.getStaffRoleCode()).isEqualTo("ROLE_DOCTOR");
+            assertThat(doctor.getPrimaryHospitalId()).isEqualTo(HOSPITAL_ID);
+
+            // A surgeon's own token, widened as the filters widen it (SURGEON + DOCTOR).
+            SessionBootstrapResponseDTO surgeon = service.resolveCurrentSession("john.doe",
+                java.util.Set.of("ROLE_SURGEON", "ROLE_DOCTOR"));
+            assertThat(surgeon.getRoles()).containsExactly("ROLE_SURGEON");
+            assertThat(surgeon.getStaffRoleCode()).isEqualTo("ROLE_SURGEON");
         }
     }
 }

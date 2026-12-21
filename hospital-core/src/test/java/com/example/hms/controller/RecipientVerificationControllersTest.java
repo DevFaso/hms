@@ -3,6 +3,7 @@ package com.example.hms.controller;
 import com.example.hms.controller.support.ControllerAuthUtils;
 import com.example.hms.enums.NotificationChannel;
 import com.example.hms.exception.ResourceNotFoundException;
+import com.example.hms.model.PatientHospitalRegistration;
 import com.example.hms.repository.PatientHospitalRegistrationRepository;
 import com.example.hms.service.PatientPortalService;
 import com.example.hms.service.notification.PatientRecipientChallengeService;
@@ -28,7 +29,8 @@ class RecipientVerificationControllersTest {
         var controller = new PatientRecipientVerificationController(service, registrations, authUtils);
         when(authUtils.resolveHospitalScope(auth, hospitalId, null, true)).thenReturn(hospitalId);
         when(authUtils.resolveUserId(auth)).thenReturn(Optional.of(actor));
-        when(registrations.existsByPatientIdAndHospitalId(patientId, hospitalId)).thenReturn(true);
+        when(registrations.findByPatientIdAndHospitalIdAndActiveTrue(patientId, hospitalId))
+            .thenReturn(Optional.of(new PatientHospitalRegistration()));
         var view = new PatientRecipientChallengeService.View(NotificationChannel.SMS, false, null, "•••• 42");
         when(service.getStatus(patientId)).thenReturn(List.of(view));
         assertThat(controller.status(patientId, hospitalId, auth)).containsExactly(view);
@@ -46,6 +48,28 @@ class RecipientVerificationControllersTest {
         assertThatThrownBy(() -> controller.status(patientId, null, auth)).isInstanceOf(ResourceNotFoundException.class);
         when(authUtils.resolveHospitalScope(auth, hospitalId, null, true)).thenReturn(hospitalId);
         assertThatThrownBy(() -> controller.request(patientId, NotificationChannel.EMAIL, hospitalId, auth))
+            .isInstanceOf(ResourceNotFoundException.class);
+        verifyNoInteractions(service);
+    }
+
+    /**
+     * Review of #1729: a registration the desk deactivated keeps its row (active = false). That desk sends no code to
+     * the patient's contact, confirms none and reads no status: each answers as an unknown patient.
+     */
+    @Test
+    void aDeactivatedRegistrationNeverReachesTheChallengeService() {
+        var controller = new PatientRecipientVerificationController(service, registrations, authUtils);
+        when(authUtils.resolveHospitalScope(auth, hospitalId, null, true)).thenReturn(hospitalId);
+        when(authUtils.resolveUserId(auth)).thenReturn(Optional.of(actor));
+        when(registrations.existsByPatientIdAndHospitalId(patientId, hospitalId)).thenReturn(true);
+        when(registrations.findByPatientIdAndHospitalIdAndActiveTrue(patientId, hospitalId)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> controller.status(patientId, hospitalId, auth))
+            .isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> controller.request(patientId, NotificationChannel.SMS, hospitalId, auth))
+            .isInstanceOf(ResourceNotFoundException.class);
+        PatientRecipientVerificationController.Confirmation code =
+            new PatientRecipientVerificationController.Confirmation("123456");
+        assertThatThrownBy(() -> controller.confirm(patientId, NotificationChannel.SMS, hospitalId, code, auth))
             .isInstanceOf(ResourceNotFoundException.class);
         verifyNoInteractions(service);
     }

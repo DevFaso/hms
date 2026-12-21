@@ -9,7 +9,8 @@ import { ServerRowAction } from '../shared/server-actions';
 export interface StaffEligibleUser {
   id: string;
   name: string;
-  username: string;
+  /** Absent when the login is an e-mail address: the picker never shows one. */
+  username: string | null;
 }
 
 /** QA r111 P3-01: a deactivation's effect on the staff member's future work. */
@@ -79,7 +80,10 @@ export interface StaffResponse {
 }
 
 export interface StaffUpsertRequest {
-  userEmail: string;
+  /** Review of #1734 (privacy): the account, named by its id; no login or address travels. */
+  userId: string;
+  /** Legacy: an account named by e-mail or username, for callers without the id. */
+  userEmail?: string;
   hospitalName: string;
   departmentName?: string;
   specialization?: string;

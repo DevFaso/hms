@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateModule } from '@ngx-translate/core';
-import { of, throwError } from 'rxjs';
+import { EMPTY, NEVER, of, throwError } from 'rxjs';
 
 import { ImagingStudyViewerComponent } from './imaging-study-viewer.component';
 import {
@@ -94,6 +94,53 @@ describe('ImagingStudyViewerComponent', () => {
     cmp.go(5);
     expect(cmp.index()).toBe(2);
     expect(URL.revokeObjectURL).toHaveBeenCalled();
+  });
+
+  describe('review of #1729: a frame number is never shown over another frame', () => {
+    beforeEach(() => {
+      pacs.viewer.and.returnValue(of(manifest('AVAILABLE', 3)));
+      el('imaging-viewer-open')!.click();
+      fixture.detectChanges();
+      expect(el('imaging-viewer-image')).not.toBeNull();
+    });
+
+    it('the previous image goes while the next frame loads', () => {
+      pacs.frame.and.returnValue(NEVER);
+      fixture.componentInstance.goFrame(1);
+      fixture.detectChanges();
+
+      expect(el('imaging-viewer-image')).toBeNull();
+      expect(el('imaging-viewer-image-error')).toBeNull();
+    });
+
+    it('a frame read cancelled by a change of subject says the frame is unavailable', () => {
+      // What session-document.interceptor leaves of a cancelled read: completion, no value.
+      pacs.frame.and.returnValue(EMPTY);
+      fixture.componentInstance.goFrame(1);
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance.frame()).toBe(2);
+      expect(el('imaging-viewer-image')).toBeNull();
+      expect(el('imaging-viewer-image-error')).not.toBeNull();
+      expect(fixture.componentInstance.imageLoading()).toBeFalse();
+    });
+
+    it('a read replaced by the next one, or closed, raises no unavailable note', () => {
+      pacs.frame.and.returnValue(NEVER);
+      fixture.componentInstance.goFrame(1);
+      pacs.frame.and.returnValue(
+        of(new Blob([new Uint8Array([0xff, 0xd8])], { type: 'image/jpeg' })),
+      );
+      fixture.componentInstance.goFrame(-1);
+      fixture.detectChanges();
+      expect(el('imaging-viewer-image')).not.toBeNull();
+      expect(el('imaging-viewer-image-error')).toBeNull();
+
+      pacs.frame.and.returnValue(NEVER);
+      fixture.componentInstance.goFrame(1);
+      fixture.componentInstance.close();
+      expect(fixture.componentInstance.imageFailed()).toBeFalse();
+    });
   });
 
   for (const status of [

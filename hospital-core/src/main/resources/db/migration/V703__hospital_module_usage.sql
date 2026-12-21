@@ -20,6 +20,8 @@ SELECT hospital_id, module_key FROM (
     UNION SELECT hospital_id, 'patient-portal' FROM clinical.patients p
         JOIN "security".users u ON u.id = p.user_id WHERE u.is_active AND NOT u.is_deleted
     UNION SELECT hospital_id, 'pharmacy' FROM clinical.pharmacy_sales
+    UNION SELECT p.hospital_id, 'pharmacy' FROM clinical.dispenses d
+        JOIN clinical.pharmacies p ON p.id = d.pharmacy_id
 ) prior
 WHERE EXISTS (SELECT 1 FROM hospital.hospitals h WHERE h.id = prior.hospital_id);
 

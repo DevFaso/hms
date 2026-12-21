@@ -4,13 +4,13 @@ import com.example.hms.service.subscription.HospitalPlanAccess;
 import com.example.hms.service.subscription.PlanModuleCatalogue;
 import org.junit.jupiter.api.Test;
 import java.util.List;
-import java.util.Set;
+import java.util.UUID;
+import static org.mockito.Mockito.*;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class PlanModuleInterceptorTest {
     @Test
-    void everyControllerFamilyIsMappedAndExcludedModulesRefuseNewUse() {
-        var limited = new HospitalPlanAccess.Summary("Test", Set.of(), List.of(), 4, 2, null);
+    void everyControllerFamilyIsMappedForReporting() {
         assertThat(PlanModuleInterceptor.CONTROLLERS.keySet()).containsExactlyInAnyOrderElementsOf(PlanModuleCatalogue.KEYS);
         for (String line : List.of(
             "admissions Admission AdmissionOrderSet BedManagement DischargeApproval DischargeSummary Transfer",
@@ -28,14 +28,13 @@ class PlanModuleInterceptorTest {
             for (int i = 1; i < parts.length; i++) {
                 String module = PlanModuleInterceptor.moduleFor(parts[i] + "Controller", "/encounters/{id}/triage");
                 assertThat(module).as(parts[i]).isEqualTo(parts[0]);
-                assertThat(limited.permits(module)).isEqualTo(HospitalPlanAccess.VITAL.contains(module));
+                assertNonBlocking(parts[i] + "Controller", "/encounters/{id}/triage", module);
             }
         }
     }
 
     @Test
     void emergencyDeliveryBloodAndBedRoutesRemainAvailableEvenOverPlan() {
-        var plan = new HospitalPlanAccess.Summary("Test", Set.of(), List.of(), 7, 2, null);
         for (String endpoint : List.of("EncounterController /encounters/{id}/triage",
                 "EncounterController /encounters/{id}/complete-triage", "AdmissionController /admissions",
                 "TransferController /transfers", "BedManagementController /bed-board",
@@ -45,17 +44,38 @@ class PlanModuleInterceptorTest {
                 "UrgentAlertController /urgent-alerts", "EncounterController /encounters")) {
             String[] parts = endpoint.split(" ");
             String module = PlanModuleInterceptor.moduleFor(parts[0], parts[1]);
-            assertThat(module == null || plan.permits(module)).as(endpoint).isTrue();
+            assertNonBlocking(parts[0], parts[1], module);
         }
     }
 
-    @Test
-    void noContractAndExistingUseAreNeverLockedOut() {
-        var access = new HospitalPlanAccess(null);
-        for (String module : PlanModuleCatalogue.KEYS) assertThat(access.summary(null).permits(module)).isTrue();
-        var plan = new HospitalPlanAccess.Summary("Test", Set.of("lab"), List.of("billing"), 8, 3, null);
-        assertThat(plan.permits("billing")).isTrue();
-        assertThat(plan.permits("lab")).isTrue();
-        assertThat(plan.permits("imaging")).isFalse();
+    private static Class<?> controllerType(String controller) throws ClassNotFoundException {
+        try {
+            return Class.forName("com.example.hms.controller." + controller);
+        } catch (ClassNotFoundException pharmacy) {
+            return Class.forName("com.example.hms.controller.pharmacy." + controller);
+        }
+    }
+
+    private static void assertNonBlocking(String controller, String route, String module) {
+        var plans = mock(HospitalPlanAccess.class);
+        var hospital = UUID.randomUUID();
+        when(plans.hospital()).thenReturn(hospital);
+        var interceptor = new PlanModuleInterceptor(new org.springframework.beans.factory.support.StaticListableBeanFactory(
+            java.util.Map.of("plans", plans)).getBeanProvider(HospitalPlanAccess.class));
+        var request = new org.springframework.mock.web.MockHttpServletRequest("POST", route);
+        request.setAttribute(org.springframework.web.servlet.HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, route);
+        var response = new org.springframework.mock.web.MockHttpServletResponse();
+        var handler = mock(org.springframework.web.method.HandlerMethod.class);
+        try {
+            doReturn(controllerType(controller)).when(handler).getBeanType();
+            assertThat(interceptor.preHandle(request, response, handler)).as(route).isTrue();
+            verifyNoInteractions(plans);
+            if (module != null) doThrow(new IllegalStateException()).when(plans).recordUse(hospital, module);
+            interceptor.afterCompletion(request, response, handler, null);
+            if (module != null) verify(plans).recordUse(hospital, module);
+            assertThat(response.getStatus()).as(route).isEqualTo(200);
+        } catch (Exception failure) {
+            throw new AssertionError(route, failure);
+        }
     }
 }

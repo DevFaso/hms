@@ -39,16 +39,18 @@ public final class SessionStaffRecord {
 
     /**
      * The work rows of a session's assignments (already narrowed by
-     * {@link ActingHospitalRoles#ofSession}): active, of a role other than PATIENT.
+     * {@link ActingHospitalRoles#ofSession}): active, of a role other than PATIENT, each with the
+     * role the session acts as through it ({@link ActingHospitalRoles#sessionRoleOf}).
      */
-    public static List<WorkRow> workRows(Collection<TenantRoleAssignment> sessionAssignments) {
+    public static List<WorkRow> workRows(Collection<TenantRoleAssignment> sessionAssignments,
+                                         Set<String> sessionRoles) {
         if (sessionAssignments == null) {
             return List.of();
         }
         return sessionAssignments.stream()
             .filter(TenantRoleAssignment::active)
             .filter(a -> isWorkRole(a.roleCode()))
-            .map(a -> new WorkRow(a.hospitalId(), a.roleCode()))
+            .map(a -> new WorkRow(a.hospitalId(), ActingHospitalRoles.sessionRoleOf(a.roleCode(), sessionRoles)))
             .toList();
     }
 
@@ -65,7 +67,8 @@ public final class SessionStaffRecord {
             .filter(a -> Boolean.TRUE.equals(a.getActive()) && a.getRole() != null)
             .filter(a -> ActingHospitalRoles.carries(a, sessionRoles))
             .filter(a -> isWorkRole(a.getRole().getCode()))
-            .map(a -> new WorkRow(a.getHospital() == null ? null : a.getHospital().getId(), a.getRole().getCode()))
+            .map(a -> new WorkRow(a.getHospital() == null ? null : a.getHospital().getId(),
+                ActingHospitalRoles.sessionRoleOf(a.getRole().getCode(), sessionRoles)))
             .toList();
     }
 
@@ -80,7 +83,11 @@ public final class SessionStaffRecord {
             && work.stream().map(WorkRow::hospitalId).anyMatch(staffHospital::equals);
     }
 
-    /** The session's role at the staff record's hospital, or {@code null}. */
+    /**
+     * The session's role at the staff record's hospital: a row held there first, else a row bound
+     * to no hospital (which {@link #describes} also counts there, e.g. a super-admin's);
+     * {@code null} when neither applies.
+     */
     public static String roleAt(Staff staff, List<WorkRow> work) {
         if (staff == null || staff.getHospital() == null || work == null) {
             return null;
@@ -91,6 +98,11 @@ public final class SessionStaffRecord {
             .map(WorkRow::roleCode)
             .filter(Objects::nonNull)
             .findFirst()
+            .or(() -> work.stream()
+                .filter(row -> row.hospitalId() == null)
+                .map(WorkRow::roleCode)
+                .filter(Objects::nonNull)
+                .findFirst())
             .orElse(null);
     }
 

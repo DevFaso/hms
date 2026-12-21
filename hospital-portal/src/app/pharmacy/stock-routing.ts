@@ -17,6 +17,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { Subject, of } from 'rxjs';
 import { catchError, map, switchMap } from 'rxjs/operators';
 import { ToastService } from '../core/toast.service';
+import { DocumentContextService } from '../core/document-context.service';
 import {
   PharmacyService,
   StockCheckResult,
@@ -76,6 +77,8 @@ import { foldSearchText } from '../shared/person-search';
 })
 export class StockRoutingComponent implements OnInit {
   private readonly svc = inject(PharmacyService);
+  /** Review of #1729: another order picked lets the previous order's printed copy go. */
+  private readonly documentContext = inject(DocumentContextService);
   private readonly toast = inject(ToastService);
   private readonly translate = inject(TranslateService);
   private readonly route = inject(ActivatedRoute);
@@ -394,6 +397,9 @@ export class StockRoutingComponent implements OnInit {
 
   /** QA D888: picking an order runs the stock check for it. */
   pickPrescription(rx: WorkQueuePrescription): void {
+    // Review of #1729: another order (another patient's) on the same page: the copy of the
+    // previous order still on its way is cancelled, never opened over this one.
+    if (this.prescriptionId !== rx.id) this.documentContext.subjectChanged();
     this.selected.set(rx);
     this.rxSearch.set('');
     this.prescriptionId = rx.id;
@@ -599,6 +605,10 @@ export class StockRoutingComponent implements OnInit {
         this.toast.error(
           refusalReason(err) ?? this.translate.instant('PHARMACY.PRINT_COPY_FAILED'),
         );
+      },
+      // Cancelled by a change of subject (session-document.interceptor.ts): no value; the button is free again.
+      complete: () => {
+        if (scope === this.scopeSeq) this.printingCopy.set(false);
       },
     });
   }

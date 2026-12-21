@@ -52,7 +52,7 @@ class PatientRecipientVerificationGuardTest {
                 "PatientSelfRecipientVerificationController.java");
         }
         String staff = Files.readString(MAIN.resolve("controller/PatientRecipientVerificationController.java"));
-        assertThat(staff).contains("registrations.existsByPatientIdAndHospitalId(patientId, scope)",
+        assertThat(staff).contains("registrations.findByPatientIdAndHospitalIdAndActiveTrue(patientId, scope).isEmpty()",
             "authUtils.resolveHospitalScope(auth, hospitalId, null, true)",
             "authorize(patientId, hospitalId, auth)");
         String self = Files.readString(MAIN.resolve("controller/PatientSelfRecipientVerificationController.java"));

@@ -15,7 +15,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Subject, catchError, of, switchMap, tap } from 'rxjs';
+import { catchError, finalize, of, Subject, switchMap, tap } from 'rxjs';
 import {
   PatientDocumentPage,
   PatientDocumentsService,
@@ -203,19 +203,23 @@ export class DocumentsTabComponent implements OnInit, OnChanges {
   download(doc: PatientDocumentResponse): void {
     if (this.downloading()) return;
     this.downloading.set(doc.id);
-    this.documentsService.downloadBlob(this.patientId, doc.id).subscribe({
-      next: (blob) => {
-        this.downloading.set(null);
-        saveBlob(blob, doc.displayName || 'document');
-      },
-      error: (err: unknown) => {
-        this.downloading.set(null);
-        // QA D1184: a file the disk no longer holds says so, in the reader's language.
-        void blobRefusalReason(err).then((reason) =>
-          this.toast.error(reason ?? this.translate.instant('PATIENT_DOCUMENTS.DOWNLOAD_FAILED')),
-        );
-      },
-    });
+    this.documentsService
+      .downloadBlob(this.patientId, doc.id)
+      // Review of #1729: a read cancelled by a change of subject completes without a value.
+      .pipe(finalize(() => this.downloading.set(null)))
+      .subscribe({
+        next: (blob) => {
+          this.downloading.set(null);
+          saveBlob(blob, doc.displayName || 'document');
+        },
+        error: (err: unknown) => {
+          this.downloading.set(null);
+          // QA D1184: a file the disk no longer holds says so, in the reader's language.
+          void blobRefusalReason(err).then((reason) =>
+            this.toast.error(reason ?? this.translate.instant('PATIENT_DOCUMENTS.DOWNLOAD_FAILED')),
+          );
+        },
+      });
   }
 
   /** Bytes → « 47 Ko » / « 3,4 Mo » in the reader's units (QA D4237); null when the server did not record a size. */
