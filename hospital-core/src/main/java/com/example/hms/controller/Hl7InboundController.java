@@ -1,5 +1,9 @@
 package com.example.hms.controller;
 
+import com.example.hms.enums.integration.IntegrationMessageDirection;
+import com.example.hms.enums.integration.IntegrationMessageStatus;
+import com.example.hms.hl7.mllp.Hl7MessageHeader;
+import com.example.hms.service.integration.message.IntegrationMessageRecorder;
 import com.example.hms.exception.ResourceNotFoundException;
 import com.example.hms.payload.dto.ApiResponseWrapper;
 import com.example.hms.payload.dto.LabResultRequestDTO;
@@ -59,6 +63,7 @@ public class Hl7InboundController {
 
     private final Hl7v2MessageBuilder hl7v2MessageBuilder;
     private final LabResultService labResultService;
+    private final IntegrationMessageRecorder recorder;
     private final MllpAllowedSenderService mllpAllowedSenderService;
 
     /**
@@ -109,6 +114,38 @@ public class Hl7InboundController {
         @RequestHeader("X-Lab-Order-Id")    UUID labOrderId,
         @RequestHeader("X-Assignment-Id")   UUID assignmentId,
         @RequestHeader(name = "Accept-Language", required = false) Locale locale) {
+        Hl7MessageHeader header = null;
+        try {
+            header = readHeaderOrNull(hl7Message);
+            var response = process(hl7Message, labOrderId, assignmentId, locale, header);
+            var body = response.getBody();
+            String result = body == null || body.getData() == null ? null : body.getData().getId();
+            recordRest(header, result, null);
+            return response;
+        } catch (RuntimeException refused) {
+            recordRest(header, null, refused instanceof com.example.hms.exception.BusinessException business
+                ? business.getMessageKey() : "hl7.inbound.refused");
+            throw refused;
+        }
+    }
+
+    private void recordRest(Hl7MessageHeader header, String result, String error) {
+        try {
+            String app = header == null ? null : header.sendingApplication();
+            String facility = header == null ? null : header.sendingFacility();
+            String sender = MllpRecordingContext.integrationId(app, facility);
+            UUID organization = header == null ? null : mllpAllowedSenderService.resolveHospital(app, facility)
+                .map(MllpRecordingContext::organizationId).orElse(null);
+            recorder.recordMessage(sender, organization, IntegrationMessageDirection.INBOUND, "ORU^R01 (REST)",
+                null, error == null ? IntegrationMessageStatus.RECEIVED : IntegrationMessageStatus.FAILED,
+                error, result == null ? null : "lab-result:" + result);
+        } catch (RuntimeException failure) {
+            log.warn("HL7 REST journal unavailable ({})", failure.getClass().getSimpleName());
+        }
+    }
+
+    private ResponseEntity<ApiResponseWrapper<LabResultResponseDTO>> process(
+        String hl7Message, UUID labOrderId, UUID assignmentId, Locale locale, Hl7MessageHeader header) {
 
         // The MSH line, for the replay guard. Parsed here because the
         // observation records carry OBX/OBR only — and defensively, because
@@ -121,7 +158,7 @@ public class Hl7InboundController {
         // endpoint's documented 400 into a 500. A body we cannot read an MSH
         // from simply has no replay identity; the guard below still rejects
         // it as unparseable, which is the 400 the contract promises.
-        com.example.hms.hl7.mllp.Hl7MessageHeader header = readHeaderOrNull(hl7Message);
+
         java.util.List<ParsedObservation> observations = hl7v2MessageBuilder.parseOruR01(hl7Message);
         if (observations == null || observations.isEmpty()) {
             throw new com.example.hms.exception.BusinessException(

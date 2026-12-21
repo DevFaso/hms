@@ -301,8 +301,7 @@ public class MllpInboundLabServiceImpl implements MllpInboundLabService {
         log.info("MLLP ORU^R01 persisted {} observation(s) — orders={} sender={}/{} hospital={} msgCtrlId={}",
             saved.size(), ordersByPlacer.keySet(),
             sendingApplication, sendingFacility, hospitalId, loggedControlId);
-        recordInboundMessage(integrationId, organizationId, rawMessageBody,
-            IntegrationMessageStatus.RECEIVED, null);
+        recordAccepted(integrationId, organizationId, rawMessageBody, saved);
         for (LabResult savedResult : saved) {
             emitAudit(savedResult, hospitalId, integrationId, controlId);
             if (savedResult.isReleased()) {
@@ -687,4 +686,17 @@ public class MllpInboundLabServiceImpl implements MllpInboundLabService {
             default -> null;
         };
     }
+
+    private void recordAccepted(String sender, UUID organization, String message, List<LabResult> saved) {
+        if (messageRecorder == null) return;
+        try {
+            String link = saved.isEmpty() || saved.getFirst().getId() == null
+                ? null : "lab-result:" + saved.getFirst().getId();
+            messageRecorder.recordMessage(sender, organization, IntegrationMessageDirection.INBOUND,
+                "ORU^R01", message, IntegrationMessageStatus.RECEIVED, null, link);
+        } catch (RuntimeException failure) {
+            log.warn("MLLP result journal unavailable ({})", failure.getClass().getSimpleName());
+        }
+    }
+
 }

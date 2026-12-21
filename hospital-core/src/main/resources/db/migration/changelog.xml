@@ -4633,15 +4633,14 @@
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 
-    <changeSet id="V700-lab-result-return" author="hms-team">
-        <sqlFile path="V700__lab_result_return.sql" relativeToChangelogFile="true"
-                 splitStatements="true" stripComments="true"/>
-    </changeSet>
     <changeSet id="V701-procedure-operative-note" author="hms-team">
         <sqlFile path="V701__procedure_operative_note.sql" relativeToChangelogFile="true"/>
     </changeSet>
     <changeSet id="V702-withdraw-allergy-stops" author="hms-team">
         <sqlFile path="V702__withdraw_allergy_stops.sql" relativeToChangelogFile="true" splitStatements="false"/>
+    </changeSet>
+    <changeSet id="V703-hospital-module-usage" author="hms-team" dbms="postgresql">
+        <sqlFile path="V703__hospital_module_usage.sql" relativeToChangelogFile="true" splitStatements="false"/>
     </changeSet>
     <changeSet id="V710-appointment-needs-reassignment" author="hms-team" runOnChange="false">
         <sqlFile path="V710__appointment_needs_reassignment.sql" relativeToChangelogFile="true"
@@ -4673,6 +4672,10 @@
          administrator sees later that a code never went out. Additive; V715 is reserved for another branch. -->
     <changeSet id="V716-activation-delivery-state" author="hms-team" runOnChange="false">
         <sqlFile path="V716__activation_delivery_state.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
+    <changeSet id="V700-lab-result-return" author="hms-team">
+        <sqlFile path="V700__lab_result_return.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
 </databaseChangeLog>

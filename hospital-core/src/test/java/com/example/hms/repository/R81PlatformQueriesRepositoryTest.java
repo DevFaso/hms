@@ -234,7 +234,8 @@ class R81PlatformQueriesRepositoryTest {
 
     private void audit(Hospital stamped, UserRoleHospitalAssignment assignment, LocalDateTime at) {
         AuditEventLog log = new AuditEventLog();
-        log.setEventType(AuditEventType.DATA_CREATE);
+        log.setEventType(AuditEventType.APPOINTMENT_CREATED);
+        log.setStatus(com.example.hms.enums.AuditStatus.SUCCESS);
         log.setEventDescription("POST /something");
         log.setEventTimestamp(at);
         log.setHospitalId(stamped == null ? null : stamped.getId());
@@ -255,12 +256,19 @@ class R81PlatformQueriesRepositoryTest {
         audit(null, nurseAtA, now);
         audit(hospitalA, null, now);         // a system row acting on A's data
         audit(null, doctorAtB, now);
+        AuditEventLog read = new AuditEventLog();
+        read.setHospitalId(hospitalA.getId());
+        read.setEventType(AuditEventType.DATA_ACCESS);
+        read.setStatus(com.example.hms.enums.AuditStatus.SUCCESS);
+        read.setEventTimestamp(now);
+        read.setEventDescription("Read");
+        em.persist(read);
         audit(null, null, now);              // a platform-wide event: nobody's
         em.flush();
 
         // The event time is the time of writing, so the period is the last day up to now.
-        List<Object[]> rows = auditLogs.countAttributedToHospitalBetween(now.minusDays(1), now.plusMinutes(5));
-        assertThat(auditLogs.countAttributedToHospitalBetween(now.minusDays(40), now.minusDays(10))).isEmpty();
+        List<Object[]> rows = auditLogs.countAttributedToHospitalBetween(now.minusDays(1), now.plusMinutes(5), com.example.hms.observability.ChargebackReportService.BILLABLE);
+        assertThat(auditLogs.countAttributedToHospitalBetween(now.minusDays(40), now.minusDays(10), com.example.hms.observability.ChargebackReportService.BILLABLE)).isEmpty();
 
         assertThat(rows).hasSize(2);
         assertThat(rows.get(0)[0]).isEqualTo(hospitalA.getId());

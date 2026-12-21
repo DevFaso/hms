@@ -33,6 +33,8 @@ interface EditState {
   organizationName: string;
   organizationCode: string;
   region: OrganizationRegion;
+  originalRegion: OrganizationRegion;
+  regionConfirmed: boolean;
   reason: string;
   busy: boolean;
   error: string | null;
@@ -145,6 +147,8 @@ export class DataResidencyComponent implements OnInit {
       organizationName: row.organizationName,
       organizationCode: row.organizationCode,
       region: row.region,
+      originalRegion: row.region,
+      regionConfirmed: false,
       reason: '',
       busy: false,
       error: null,
@@ -205,9 +209,17 @@ export class DataResidencyComponent implements OnInit {
       focusReason();
       return;
     }
+    if (!state.regionConfirmed) {
+      this.editing.set({ ...state, error: 'PLATFORM_QA.CONFIRM' });
+      return;
+    }
     this.editing.set({ ...state, busy: true, error: null, reasonError: null });
     this.service
-      .updateRegion(state.organizationId, { region: state.region, reason })
+      .updateRegion(state.organizationId, {
+        region: state.region,
+        reason,
+        regionConfirmed: state.regionConfirmed,
+      })
       .pipe(
         catchError((err: unknown) => {
           const onReason = refusedFieldReasons(err, { reason: REASON_FIELD_ID })[0]?.[1] ?? null;
@@ -240,6 +252,12 @@ export class DataResidencyComponent implements OnInit {
         );
         this.openHistory(updated);
       });
+  }
+
+  regionTitle(region: string): string {
+    const key = 'ORG_REGION.CODE.' + region;
+    const value = this.translate.instant(key);
+    return value === key ? '—' : value;
   }
 
   setFilter(region: OrganizationRegion | ''): void {

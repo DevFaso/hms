@@ -20,6 +20,8 @@ import {
   afterNextRender,
 } from '@angular/core';
 import { NavigationEnd, RouterOutlet, RouterLink, RouterLinkActive, Router } from '@angular/router';
+import { featureKeyTitleKey } from '../shared/feature-key-labels';
+import { HospitalPlan, hasPlanOverage } from './hospital-plan';
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { Subscription, filter, of } from 'rxjs';
@@ -1964,6 +1966,13 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
    * Rebuilt whenever the permission-filtered base list changes (e.g. when the
    * backend permission set arrives), with any saved order re-applied on top.
    */
+  readonly hasPlanOverage = hasPlanOverage;
+  readonly hospitalPlan = signal<HospitalPlan | null>(null);
+
+  moduleNames(keys: string[]): string {
+    return keys.map((key) => this.translate.instant(featureKeyTitleKey(key) ?? key)).join(', ');
+  }
+
   navItems = signal<NavItem[]>([]);
   protected readonly networkModuleTitleKey = computed(() => {
     const explicit = this.scopeGate.moduleTitleKey();
@@ -2012,6 +2021,17 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
       }
     });
 
+    effect((cleanup) => {
+      const hospital = this.roleContext.effectiveHospitalIdForRequest();
+      const admin = this.hasAnyRole(['ROLE_HOSPITAL_ADMIN', 'ROLE_SUPER_ADMIN']);
+      this.hospitalPlan.set(null);
+      if (!admin || !hospital || !this.roleContext.sessionResolved()) return;
+      const details = this.http.get<HospitalPlan>('/me/hospital-plan').subscribe({
+        next: (plan) => this.hospitalPlan.set(plan?.name ? plan : null),
+        error: () => this.hospitalPlan.set(null),
+      });
+      cleanup(() => details.unsubscribe());
+    });
     effect(() => {
       const base = this.baseNavItems();
       const saved = this.navOrder.load();

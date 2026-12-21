@@ -842,6 +842,11 @@ export const AUDIT_DESCRIPTION_PATTERNS: readonly AuditDescriptionPattern[] = [
     localise: { reason: 'phrase:OWN_EMAIL_REFUSAL' },
   },
   {
+    key: 'AUDIT.DESC.PLATFORM_TARGET',
+    re: /^Platform target: ([\s\S]*)$/,
+    params: ['target'],
+  },
+  {
     key: 'AUDIT.DESC.HOSPITAL_SUSPENDED',
     re: /^Hospital suspended: (.*)$/,
     params: ['reason'],

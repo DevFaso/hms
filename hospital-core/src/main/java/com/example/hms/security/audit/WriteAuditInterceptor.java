@@ -160,6 +160,7 @@ public class WriteAuditInterceptor implements HandlerInterceptor {
             resourceId = firstNonNull(detail.resourceId(), resourceId);
             patientId = firstNonNull(detail.patientId(), patientId);
         }
+        String target = PlatformAudit.target(request);
         UserRoleHospitalAssignment assignment = resolveAssignment(actorId, auth);
 
         auditService.logEvent(AuditEventRequestDTO.builder()
@@ -176,7 +177,9 @@ public class WriteAuditInterceptor implements HandlerInterceptor {
             .assignmentId(assignment != null ? assignment.getId() : null)
             .roleName(roleNameOf(assignment, auth))
             .ipAddress(com.example.hms.security.ClientAddress.of(request))
-            .eventDescription(request.getMethod().toUpperCase(Locale.ROOT) + " " + pattern)
+            .resourceName(target)
+            .eventDescription(target == null ? request.getMethod().toUpperCase(Locale.ROOT) + " " + pattern
+                : "Platform target: " + target)
             .details(detail != null ? detail.details() : null)
             .subjectUserId(detail != null ? detail.subjectUserId() : null)
             .build());

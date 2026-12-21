@@ -147,7 +147,7 @@ class MllpInboundLabServiceImplTest {
         verify(messageRecorder).recordMessage(
             eq("MLLP:ROCHE_COBAS/LAB_A"), isNull(),
             eq(IntegrationMessageDirection.INBOUND), eq("ORU^R01"),
-            eq("MSH|...\r"), eq(IntegrationMessageStatus.RECEIVED), isNull());
+            eq("MSH|...\r"), eq(IntegrationMessageStatus.RECEIVED), isNull(), any());
 
         ArgumentCaptor<AuditEventRequestDTO> auditCaptor =
             ArgumentCaptor.forClass(AuditEventRequestDTO.class);
@@ -864,7 +864,7 @@ class MllpInboundLabServiceImplTest {
         // One integration-message row for the whole message, not one per OBX.
         verify(messageRecorder).recordMessage(
             any(), any(), eq(IntegrationMessageDirection.INBOUND), eq("ORU^R01"),
-            any(), eq(IntegrationMessageStatus.RECEIVED), isNull());
+            any(), eq(IntegrationMessageStatus.RECEIVED), isNull(), any());
     }
 
     @Test

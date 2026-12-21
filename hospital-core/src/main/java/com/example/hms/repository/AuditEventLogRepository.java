@@ -108,10 +108,12 @@ public interface AuditEventLogRepository
            + "JOIN Hospital h ON h.id = COALESCE(a.hospitalId, asg.hospital.id) "
            + "WHERE a.eventTimestamp >= :from "
            + "AND a.eventTimestamp <= :to "
+           + "AND a.status = com.example.hms.enums.AuditStatus.SUCCESS AND a.eventType IN :types "
            + "GROUP BY h.id, h.name "
            + "ORDER BY h.name ASC, h.id ASC")
     List<Object[]> countAttributedToHospitalBetween(@Param("from") LocalDateTime from,
-                                          @Param("to") LocalDateTime to);
+                                          @Param("to") LocalDateTime to,
+                                          @Param("types") java.util.Set<AuditEventType> types);
 
     /**
      * Hospital-scoped audit events, newest first: rows anchored at the

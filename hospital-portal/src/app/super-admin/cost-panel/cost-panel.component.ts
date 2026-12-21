@@ -65,7 +65,7 @@ const COST_MAX_WINDOW_DAYS = 92;
     <section class="cost-panel" data-testid="cost-panel">
       <header class="cost-panel__header">
         <h1>{{ 'COST_PANEL.TITLE' | translate }}</h1>
-        <p class="cost-panel__subtitle">{{ 'COST_PANEL.SUBTITLE' | translate }}</p>
+        <p class="cost-panel__subtitle">{{ 'PLATFORM_QA.BASIS' | translate }}</p>
       </header>
 
       <form

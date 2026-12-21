@@ -57,17 +57,17 @@ describe('PermissionService', () => {
 
   it("a physician and a surgeon hold the doctor's static permissions, bar the recorded differences", () => {
     setup(['ROLE_DOCTOR']);
-    const map = (service as unknown as { ROLE_PERMISSIONS: Record<string, string[]> })
-      .ROLE_PERMISSIONS;
+    const doctor = PermissionService.builtInAccess('ROLE_DOCTOR');
     // A doctor permission these two roles do not hold is a decision: record it here with its reason.
     const recorded = new Set([
       // Billing awareness was given to ROLE_DOCTOR alone; not widened here.
       'View Billing Summary',
     ]);
     for (const role of ['ROLE_PHYSICIAN', 'ROLE_SURGEON']) {
-      const missing = map['ROLE_DOCTOR'].filter((p) => !map[role].includes(p) && !recorded.has(p));
+      const access = PermissionService.builtInAccess(role);
+      const missing = doctor.filter((p) => !access.includes(p) && !recorded.has(p));
       expect(missing).withContext(`${role} lacks a permission ROLE_DOCTOR holds`).toEqual([]);
-      const extra = map[role].filter((p) => !map['ROLE_DOCTOR'].includes(p));
+      const extra = access.filter((p) => !doctor.includes(p));
       expect(extra).withContext(`${role} holds a permission ROLE_DOCTOR does not`).toEqual([]);
     }
   });

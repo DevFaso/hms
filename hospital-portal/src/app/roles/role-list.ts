@@ -18,6 +18,7 @@ import { ToastService } from '../core/toast.service';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { roleDescriptionKey } from './role-description';
 import { EnumLabelService } from '../core/enum-label.service';
+import { PermissionService } from '../core/permission.service';
 import { bareRole } from '../core/role-token';
 import { ModalDialogDirective } from '../shared/a11y/modal-dialog.directive';
 
@@ -211,6 +212,16 @@ export class RoleListComponent implements OnInit {
     });
   }
 
+  builtInAccess(): string[] {
+    const role = this.selectedRole();
+    const code = bareRole(role?.code || role?.authority || role?.name);
+    if (!code) return [];
+    return PermissionService.builtInAccess('ROLE_' + code).map(
+      (grant) =>
+        'ROLE_ACCESS.' + (grant === '*' ? 'ALL' : grant.toUpperCase().replaceAll(' ', '_')),
+    );
+  }
+
   openPermissions(role: RoleResponse): void {
     this.selectedRole.set(role);
     this.selectedPermissionIds.set(new Set(role.permissions.map((p) => p.id)));
@@ -248,6 +259,7 @@ export class RoleListComponent implements OnInit {
   }
 
   savePermissions(): void {
+    if (!this.allPermissions().length) return;
     const role = this.selectedRole();
     if (!role) return;
     this.saving.set(true);

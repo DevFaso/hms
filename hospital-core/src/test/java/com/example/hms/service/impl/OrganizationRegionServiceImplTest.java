@@ -93,7 +93,7 @@ class OrganizationRegionServiceImplTest {
 
         OrganizationRegionResponseDTO result = service.updateOrganizationRegion(
             existing.getId(),
-            OrganizationRegionUpdateRequestDTO.builder()
+            OrganizationRegionUpdateRequestDTO.builder().regionConfirmed(true)
                 .region(OrganizationRegion.SN)
                 .reason("Tenant relocated to Senegal jurisdiction")
                 .build());
@@ -119,7 +119,7 @@ class OrganizationRegionServiceImplTest {
 
         service.updateOrganizationRegion(
             existing.getId(),
-            OrganizationRegionUpdateRequestDTO.builder()
+            OrganizationRegionUpdateRequestDTO.builder().regionConfirmed(true)
                 .region(OrganizationRegion.BF)
                 .reason("Annual residency review")
                 .build());
@@ -141,7 +141,7 @@ class OrganizationRegionServiceImplTest {
 
         OrganizationRegionResponseDTO result = service.updateOrganizationRegion(
             existing.getId(),
-            OrganizationRegionUpdateRequestDTO.builder()
+            OrganizationRegionUpdateRequestDTO.builder().regionConfirmed(true)
                 .region(OrganizationRegion.EU)
                 .reason("GDPR migration")
                 .build());
@@ -158,7 +158,7 @@ class OrganizationRegionServiceImplTest {
         Organization existing = org("R82PLAT", "R82PLAT", OrganizationRegion.BF);
         when(organizationRepository.findById(existing.getId())).thenReturn(Optional.of(existing));
         UUID id = existing.getId();
-        OrganizationRegionUpdateRequestDTO request = OrganizationRegionUpdateRequestDTO.builder()
+        OrganizationRegionUpdateRequestDTO request = OrganizationRegionUpdateRequestDTO.builder().regionConfirmed(true)
             .region(OrganizationRegion.CI).reason(reason).build();
 
         assertThatThrownBy(() -> service.updateOrganizationRegion(id, request))
@@ -200,7 +200,7 @@ class OrganizationRegionServiceImplTest {
     void getRegionHistory_roundTripsTheWrittenDescription() {
         Organization existing = org("R82PLAT", "R82PLAT", OrganizationRegion.BF);
         when(organizationRepository.findById(existing.getId())).thenReturn(Optional.of(existing));
-        service.updateOrganizationRegion(existing.getId(), OrganizationRegionUpdateRequestDTO.builder()
+        service.updateOrganizationRegion(existing.getId(), OrganizationRegionUpdateRequestDTO.builder().regionConfirmed(true)
             .region(OrganizationRegion.CI).reason("  Relocalisation  ").build());
         ArgumentCaptor<AuditEventRequestDTO> audit = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
         verify(auditEventLogService).logEvent(audit.capture());
@@ -224,5 +224,13 @@ class OrganizationRegionServiceImplTest {
         row.setEventTimestamp(at);
         row.setUserName(user);
         return row;
+    }
+
+    @Test
+    void refusesUnconfirmedRegionChange() {
+        var request = OrganizationRegionUpdateRequestDTO.builder().region(OrganizationRegion.CI).reason("Review").build();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.updateOrganizationRegion(UUID.randomUUID(), request))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .hasFieldOrPropertyWithValue("field", "regionConfirmed");
     }
 }
