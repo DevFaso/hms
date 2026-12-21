@@ -63,7 +63,7 @@ public final class ConsultationTariffContext {
      */
     private static final Pattern VISIT_NOT_HELD = Pattern.compile(
         "(?:\\s*\\d{1,2})?[^\\p{L}\\p{N}]+"
-            + "(?:(?:non|pas|jamais)\\s+(?:encore\\s+)?(?:realise|faite?|effectue|honore|venue?)|annulee|manquee|reportee).*",
+            + "(?:(?:non|pas|jamais)\\s+(?:encore\\s+)?(?:realise|faite?|effectue|honore|venue?)|annulee?|reportee?|manquee?(?!\\s+d)).*",
         Pattern.DOTALL);
     private static final Pattern PAEDIATRICS = Pattern.compile("\\b(pa?ediatr\\w*)\\b");
     private static final Pattern GYNAECOLOGY = Pattern.compile("\\b(gyna?eco\\w*|obstetr\\w*)\\b");
