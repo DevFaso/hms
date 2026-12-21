@@ -1397,6 +1397,136 @@ describe('DispensingComponent', () => {
     expect(el.querySelector('[data-testid="deferral-unpriced"]')).not.toBeNull();
   });
 
+  describe('review of #1747: a late answer applies only to the order it was asked for', () => {
+    const rxA = { ...preparedRow, id: 'rx-a', medicationName: 'Amoxicilline' };
+    const rxB = {
+      ...preparedRow,
+      id: 'rx-b',
+      medicationName: 'Paracétamol',
+      readyForCollection: { ...preparedRow.readyForCollection, dispenseId: 'd-b' },
+    };
+    const preparedA = {
+      ...rxA,
+      readyForCollection: { ...preparedRow.readyForCollection, dispenseId: 'd-a' },
+    };
+    const openFormOf = (rx: unknown) =>
+      (component as unknown as { openForm(rx: unknown): void }).openForm(rx);
+    const holdError = {
+      status: 400,
+      error: { field: 'allergyPrescriberReview', message: 'Allergie : pénicilline' },
+    };
+
+    it("A's payment status answering after B's hand-over opened never shows on B nor feeds B's claim", () => {
+      const http = TestBed.inject(HttpTestingController);
+      component.openHandOver(preparedA as never);
+      const statusA = http.expectOne('/pharmacy/dispense/d-a/payment-status');
+      component.openHandOver(rxB as never);
+      http.expectOne('/pharmacy/dispense/d-b/payment-status');
+
+      statusA.flush({
+        data: { dispenseId: 'd-a', status: 'COVERED', patientId: 'p-a', hospitalId: 'h-1' },
+      });
+      pharmacySvc.createClaim = jasmine.createSpy('createClaim');
+      component.createHandOverClaim();
+
+      expect(component.handOverPayment()).toBeNull();
+      expect(pharmacySvc.createClaim).not.toHaveBeenCalled();
+    });
+
+    it("A's fill recorded after B's form opened leaves B's form open and names A", () => {
+      const answer = new Subject<unknown>();
+      pharmacySvc.createDispense.and.returnValue(answer as never);
+      openFormOf(rxA);
+      component.submitDispense();
+      openFormOf(rxB);
+
+      answer.next({ data: { id: 'd-new' } });
+
+      expect(component.showForm()).toBeTrue();
+      expect(component.selectedPrescription?.id).toBe('rx-b');
+      expect(toastSvc.success).toHaveBeenCalledWith('PHARMACY.ANSWER_FOR_ORDER');
+      expect(toastSvc.success).not.toHaveBeenCalledWith('PHARMACY.DISPENSE_SUCCESS');
+      expect(component.saving()).toBeFalse();
+    });
+
+    it("A's allergy hold answered after B's form opened is said, never shown on B", () => {
+      const answer = new Subject<unknown>();
+      pharmacySvc.createDispense.and.returnValue(answer as never);
+      openFormOf(rxA);
+      component.submitDispense();
+      openFormOf(rxB);
+
+      answer.error(holdError);
+
+      expect(component.allergyHold()).toBeNull();
+      expect(toastSvc.error).toHaveBeenCalledWith('PHARMACY.HOLD_FOR_ORDER');
+      expect(component.showForm()).toBeTrue();
+    });
+
+    it("A marked ready after B's form opened leaves B's form open and names A", () => {
+      const answer = new Subject<unknown>();
+      pharmacySvc.markReady.and.returnValue(answer as never);
+      openFormOf(rxA);
+      component.submitReady();
+      openFormOf(rxB);
+
+      answer.next({ data: { id: 'd-new' } });
+
+      expect(component.showForm()).toBeTrue();
+      expect(component.selectedPrescription?.id).toBe('rx-b');
+      expect(toastSvc.success).toHaveBeenCalledWith('PHARMACY.ANSWER_FOR_ORDER');
+    });
+
+    it("A's hand-over answered after B's hand-over opened leaves B's dialog open and names A", () => {
+      const http = TestBed.inject(HttpTestingController);
+      const answer = new Subject<unknown>();
+      pharmacySvc.handOver.and.returnValue(answer as never);
+      component.openHandOver(preparedA as never);
+      http.expectOne('/pharmacy/dispense/d-a/payment-status').flush({ data: null });
+      component.confirmHandOver();
+      component.openHandOver(rxB as never);
+
+      answer.next({ data: {} });
+
+      expect(component.readyAction()?.rx.id).toBe('rx-b');
+      expect(component.readyActionSaving()).toBeFalse();
+      expect(toastSvc.success).toHaveBeenCalledWith('PHARMACY.ANSWER_FOR_ORDER');
+    });
+
+    it("A's cancel refused after B's dialog opened is said for A, never on B", () => {
+      const answer = new Subject<unknown>();
+      pharmacySvc.cancelReady.and.returnValue(answer as never);
+      component.openCancelReady(preparedA as never);
+      component.cancelReason = 'NOT_COLLECTED';
+      component.cancelCondition = 'INTACT';
+      component.confirmCancelReady();
+      component.openCancelReady(rxB as never);
+
+      answer.error({ status: 409, error: { message: 'Déjà remise' } });
+
+      expect(component.readyAction()?.rx.id).toBe('rx-b');
+      expect(toastSvc.error).toHaveBeenCalledWith('PHARMACY.ANSWER_FOR_ORDER');
+      expect(toastSvc.error).not.toHaveBeenCalledWith('Déjà remise');
+    });
+
+    it("A's insurer claim answered after B's hand-over opened is not marked created on B", () => {
+      const http = TestBed.inject(HttpTestingController);
+      component.openHandOver(preparedA as never);
+      http.expectOne('/pharmacy/dispense/d-a/payment-status').flush({
+        data: { dispenseId: 'd-a', status: 'COVERED', patientId: 'p-a', hospitalId: 'h-1' },
+      });
+      const answer = new Subject<unknown>();
+      pharmacySvc.createClaim = jasmine.createSpy('createClaim').and.returnValue(answer);
+      component.createHandOverClaim();
+      component.openHandOver(rxB as never);
+
+      answer.next({ data: { id: 'c-1' } });
+
+      expect(component.handOverClaimCreated()).toBeFalse();
+      expect(toastSvc.success).toHaveBeenCalledWith('PHARMACY.ANSWER_FOR_ORDER');
+    });
+  });
+
   function readPaymentStatus(data: Record<string, unknown>): HTMLElement {
     component.openHandOver(preparedRow as any);
     TestBed.inject(HttpTestingController)
@@ -2934,6 +3064,65 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
       component.form.stockLotId = 'cap';
       component.onLotChange();
       expect(component.form.substitution).toBeFalse();
+    });
+
+    it('review of #1747: a claim answered after another row was chosen opens nothing and lets its claim go', async () => {
+      await render();
+      const claimA = new Subject<unknown>();
+      pharmacySvc.claimQueueRow.and.callFake(
+        (id: string) =>
+          (id === 'rx-a' ? claimA : of({ data: { ...myClaim, renewed: false } })) as never,
+      );
+      component.selectPrescription(row({ id: 'rx-a' }) as never);
+      component.selectPrescription(row({ id: 'rx-b' }) as never);
+      expect(component.selectedPrescription?.id).toBe('rx-b');
+      pharmacySvc.releaseQueueRow.calls.reset();
+
+      claimA.next({ data: { ...myClaim, renewed: false } });
+
+      expect(component.selectedPrescription?.id).toBe('rx-b');
+      expect(component.formClaimedRowId()).toBe('rx-b');
+      expect(pharmacySvc.releaseQueueRow).toHaveBeenCalledOnceWith('rx-a');
+    });
+
+    it('review of #1747: a take-over answered after its confirm was dismissed opens nothing and lets its claim go', async () => {
+      await render();
+      const answer = new Subject<unknown>();
+      pharmacySvc.takeOverQueueRow.and.returnValue(answer as never);
+      component.claimAction.set({ rx: row({ id: 'rx-a' }) as never, purpose: 'dispense' });
+      component.confirmTakeOver();
+      component.cancelClaimAction();
+      pharmacySvc.releaseQueueRow.calls.reset();
+
+      answer.next({ data: { ...myClaim, renewed: false } });
+
+      expect(component.showForm()).toBeFalse();
+      expect(pharmacySvc.releaseQueueRow).toHaveBeenCalledOnceWith('rx-a');
+    });
+
+    it("review of #1747: a split fill recorded after another order's form opened names its order and leaves that form", async () => {
+      await openWithLots();
+      component.form.quantityDispensed = 130;
+      component.form.quantityRequested = 130;
+      fixture.detectChanges();
+      const first = new Subject<unknown>();
+      let call = 0;
+      pharmacySvc.createDispense.and.callFake(
+        () => (call++ === 0 ? first : of({ data: {} })) as never,
+      );
+      component.verifyAttested.set(true);
+      component.submitDispense();
+      (component as unknown as { openForm(rx: unknown): void }).openForm(
+        row({ id: 'rx-other', medicationName: 'Paracétamol' }),
+      );
+
+      first.next({ data: {} });
+      first.complete();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(component.showForm()).toBeTrue();
+      expect(component.selectedPrescription?.id).toBe('rx-other');
+      expect(toast.success).toHaveBeenCalledWith('PHARMACY.ANSWER_FOR_ORDER');
     });
 
     it('pre-selects the shortest-dated lot that covers the fill', async () => {

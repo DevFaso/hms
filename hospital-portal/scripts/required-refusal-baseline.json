@@ -5,6 +5,10 @@
     "A site not listed fails the build; call refuseFields()/focusFirstInvalid(), then delete its pin."
   ],
   "pinned": {
+    "src/app/pharmacy/dispensing.ts::toast-only-refusal::sayRefusalForOrder::PHARMACY.HOLD_FOR_ORDER": {
+      "count": 1,
+      "why": "review of #1747: not a field: the allergy hold answered for an order whose form is no longer open (another order's form is on screen); the message names that order, and its form shows the hold when reopened"
+    },
     "src/app/patients/patient-demographics-edit/patient-demographics-edit.component.ts::toast-only-refusal::submit::if(Object.keys(body).length === 0)": {
       "count": 1,
       "why": "QA R109-02: not a form refusal: « Enregistrer » with nothing changed says that nothing was saved (on another organisation's record, also why); no field is wrong, so none is marked"
