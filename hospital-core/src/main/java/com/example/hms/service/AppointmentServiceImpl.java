@@ -1162,6 +1162,11 @@ public class AppointmentServiceImpl implements AppointmentService {
         if (!ActivePractitionerGuard.isActive(staff)) {
             return null; // refused outright by bookingTimeRefusal: there is nothing to overbook
         }
+        // Review of #1752: hasHospitalAccess admits a super-admin anywhere; the closing reason is the hospital's
+        // own text and goes only to a request acting at that hospital, whoever the caller is.
+        if (!com.example.hms.service.scheduling.AppointmentSlotPolicy.actsAt(staff.getHospital().getId())) {
+            return null;
+        }
         return slotPolicy.closedSlotNotice(staffId, LocalDateTime.of(date, time), staff.getHospital().getId())
             .map(notice -> messageSource.getMessage(notice.messageKey(), notice.arguments(), locale))
             .orElse(null);

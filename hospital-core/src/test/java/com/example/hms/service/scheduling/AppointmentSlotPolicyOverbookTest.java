@@ -90,6 +90,51 @@ class AppointmentSlotPolicyOverbookTest {
 
     // QA R115-P3-06: a slot closed by hand may still be overbooked with a reason; the desk is told it was closed.
 
+    /** The request acts at HOSPITAL, as a desk user's does. */
+    @org.junit.jupiter.api.BeforeEach
+    void actingAtTheHospital() {
+        actingAs(false, HOSPITAL);
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void clearTheScope() {
+        com.example.hms.security.context.HospitalContextHolder.clear();
+    }
+
+    /** A request's scope: a super-admin who selected {@code selected} (none: global view), or staff of it. */
+    private static void actingAs(boolean superAdmin, UUID selected) {
+        com.example.hms.security.context.HospitalContextHolder.clear();
+        com.example.hms.security.context.HospitalContext caller = com.example.hms.security.context.HospitalContext
+            .builder().principalUserId(UUID.randomUUID()).superAdmin(superAdmin).build();
+        com.example.hms.security.context.HospitalContextHolder.setContext(
+            selected == null ? caller : caller.actingAt(selected));
+    }
+
+    @Test
+    @DisplayName("review of #1752: a super-admin who selected another hospital, or none, is not told why a slot was closed")
+    void aSuperAdminActingElsewhereIsNotToldWhy() {
+        closedSlot("Department meeting", HOSPITAL);
+
+        actingAs(true, UUID.randomUUID());
+        assertThat(policy.closedSlotNotice(STAFF, START, HOSPITAL)).isEmpty();
+        assertThatThrownBy(() -> policy.overbookReasonOffSlot(STAFF, START, HOSPITAL, null))
+            .isInstanceOfSatisfying(FieldBusinessException.class, refused -> {
+                assertThat(refused.getMessageKey()).isEqualTo("appointment.overbook.reasonRequired");
+                assertThat(refused.getArgs()).isEmpty();
+            });
+
+        actingAs(true, null);
+        assertThat(policy.closedSlotNotice(STAFF, START, HOSPITAL)).isEmpty();
+
+        actingAs(false, UUID.randomUUID());
+        assertThat(policy.closedSlotNotice(STAFF, START, HOSPITAL)).isEmpty();
+
+        // The same super-admin, having selected this hospital, reads it as its desk does.
+        actingAs(true, HOSPITAL);
+        assertThat(policy.closedSlotNotice(STAFF, START, HOSPITAL)).hasValueSatisfying(notice ->
+            assertThat(notice.arguments()).containsExactly("Department meeting"));
+    }
+
     private void closedSlot(String blockedReason, UUID hospitalId) {
         slotAtStart(SlotStatus.BLOCKED, hospitalId);
         slots.findFirstByStaff_IdAndStartAt(STAFF, START).orElseThrow().setBlockedReason(blockedReason);

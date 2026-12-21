@@ -632,11 +632,20 @@ describe('AppointmentFormComponent — prefill from the prenatal calendar', () =
     it('off the slots, the reason is required before the request', fakeAsync(() => {
       const component = create({});
       const service = TestBed.inject(AppointmentService) as jasmine.SpyObj<AppointmentService>;
-      component.offSlot.set(true);
       component.form.appointmentDate = inDays(5);
       component.form.startTime = '23:15';
       component.form.patientId = 'p';
       component.form.staffId = 's';
+      // The form has read the time (review of #1752): off the slots, and the check answered.
+      component.checkSlot();
+      tick(300);
+      TestBed.inject(HttpTestingController)
+        .match((r) => r.url === '/slots/search/page')
+        .forEach((r) =>
+          r.flush({ content: [], totalElements: 0, totalPages: 1, number: 0, last: true }),
+        );
+      tick();
+      expect(component.needsOverbookReason()).toBeTrue();
       component.submit();
       expect(service.create).not.toHaveBeenCalled();
       tick(300);
@@ -881,6 +890,49 @@ describe('AppointmentFormComponent — prefill from the prenatal calendar', () =
       expect(component.needsOverbookReason()).toBeTrue();
       const toast = TestBed.inject(ToastService) as jasmine.SpyObj<ToastService>;
       expect(toast.error.calls.mostRecent().args[0]).toContain('Réunion de service');
+    }));
+
+    it('review of #1752: a reason written for one time is never sent for another whose check is pending or failed', fakeAsync(() => {
+      const component = create({});
+      const service = TestBed.inject(AppointmentService) as jasmine.SpyObj<AppointmentService>;
+      const http = TestBed.inject(HttpTestingController);
+      component.form.patientId = 'p';
+      askAt(component, undefined, ['09:20']);
+      expect(component.needsOverbookReason()).toBeTrue();
+      component.form.overbookReason = 'Urgence';
+
+      // Another time, whose check will give no answer: the reason written for the first one goes at once.
+      service.bookingTimeCheck.and.returnValue(throwError(() => ({ status: 0 })));
+      component.form.startTime = '09:11';
+      component.checkSlot();
+      expect(component.form.overbookReason).toBe('');
+      // The check is still on its way: no field, and nothing left behind it would be sent.
+      component.form.overbookReason = 'Urgence';
+      expect(component.needsOverbookReason()).toBeFalse();
+      tick(300);
+      http
+        .match((r) => r.url === '/slots/search/page')
+        .forEach((r) =>
+          r.flush({ content: [], totalElements: 0, totalPages: 1, number: 0, last: true }),
+        );
+      tick();
+      expect(component.offSlot()).toBeTrue();
+      expect(component.needsOverbookReason()).toBeFalse();
+
+      service.create.and.returnValue(
+        throwError(() => ({
+          status: 400,
+          error: { field: 'overbookReason', message: 'Ce créneau a été fermé.' },
+        })),
+      );
+      component.submit();
+      tick(300);
+      http.match(() => true);
+
+      // The server is asked without the reason, so it refuses and says the slot was closed.
+      expect(service.create).toHaveBeenCalledTimes(1);
+      expect(service.create.calls.mostRecent().args[0].overbookReason).toBeUndefined();
+      expect(component.needsOverbookReason()).toBeTrue();
     }));
 
     it('the free slots of the day are listed, in order; picking one is the time', fakeAsync(() => {

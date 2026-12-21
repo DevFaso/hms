@@ -170,8 +170,15 @@ public class AppointmentSlotPolicy {
      * <p>For staff readers only (the booking refusal on the reason field and the desk's time check): a patient's
      * own booking goes through {@link #requirePublishedFreeSlot}, which says the time is not free and nothing
      * about why. A slot of another hospital answers as no slot at all.
+     *
+     * <p>Review of #1752: the reason is a hospital's own free text, so it is given only to a request acting at
+     * that hospital ({@link #actsAt}). A super-admin who selected another hospital, or none, is not told; nor
+     * is a caller of several hospitals acting at another one.
      */
     public java.util.Optional<ClosedSlotNotice> closedSlotNotice(UUID staffId, LocalDateTime start, UUID hospitalId) {
+        if (!actsAt(hospitalId)) {
+            return java.util.Optional.empty();
+        }
         AppointmentSlot slot = staffId == null || start == null ? null
             : slotRepository.findFirstByStaff_IdAndStartAt(staffId, start).orElse(null);
         if (slot == null || slot.getStatus() != SlotStatus.BLOCKED || !isOf(slot, hospitalId, null)) {
@@ -185,6 +192,16 @@ public class AppointmentSlotPolicy {
             return java.util.Optional.of(new ClosedSlotNotice(CLOSED_SLOT_BY_DEACTIVATION_KEY, null));
         }
         return java.util.Optional.of(new ClosedSlotNotice(CLOSED_SLOT_KEY, reason.trim()));
+    }
+
+    /**
+     * The request acts at this hospital: its pinned hospital, for every caller. A super-admin in global view
+     * acts at none, and one who selected a hospital acts at that one only. Read without sealing the scope: a
+     * booking may still narrow it.
+     */
+    public static boolean actsAt(UUID hospitalId) {
+        return hospitalId != null && hospitalId.equals(com.example.hms.security.tenant.ActingScopeResolver
+            .pinnedHospitalIdOf(com.example.hms.security.context.HospitalContextHolder.getContextOrEmpty()));
     }
 
     private boolean isPublishedFreeSlot(UUID staffId, LocalDateTime start, UUID hospitalId) {

@@ -107,10 +107,11 @@ export class AppointmentFormComponent implements OnInit {
    */
   closedSlotNotice = signal<string | null>(null);
   /**
-   * QA R115-P3-06: the time check gave no answer, so the form cannot say whether the slot was closed. The
-   * reason is then not asked up front: the server refuses the booking without one, and says why.
+   * QA R115-P3-06: the time check answered for the choice on screen, so the form can say whether its slot was
+   * closed. Until it has (still on its way, or failed) the reason is neither asked nor sent: the server
+   * refuses the booking without one, and says why.
    */
-  private readonly timeCheckFailed = signal(false);
+  private readonly timeCheckRead = signal(false);
   /** The server asked for the overbooking reason (and said why): the field is open whatever was read. */
   private readonly reasonAskedByServer = signal(false);
 
@@ -283,7 +284,7 @@ export class AppointmentFormComponent implements OnInit {
       .subscribe(({ asked, check }) => {
         if (asked !== this.slotKey()) return;
         this.closedSlotNotice.set(check.closedSlotNotice);
-        this.timeCheckFailed.set(check.failed);
+        this.timeCheckRead.set(!check.failed);
         // Review of #1735: a choice already sent is the server's to refuse (on the field); a check still on its
         // way for it does not add a second warning.
         if (asked !== this.submittedKey) this.timeRefusal.set(check.refusal);
@@ -293,8 +294,8 @@ export class AppointmentFormComponent implements OnInit {
   /** QA D1474: a time that cannot be booked at all asks for no overbook reason. */
   needsOverbookReason(): boolean {
     if (!this.offSlot() || this.timeRefusal()) return false;
-    // QA R115-P3-06: never asked up front when the form could not read whether the slot was closed.
-    return !this.timeCheckFailed() || this.reasonAskedByServer();
+    // QA R115-P3-06: never asked up front while the form has not read whether the slot was closed.
+    return this.timeCheckRead() || this.reasonAskedByServer();
   }
 
   /** The clinician, the date or the time changed: is it still a published free slot? */
@@ -302,8 +303,11 @@ export class AppointmentFormComponent implements OnInit {
     // Review of #1735: a refusal is of the time it was given for; a new choice is not held to it while it is checked.
     this.timeRefusal.set(null);
     this.closedSlotNotice.set(null);
-    this.timeCheckFailed.set(false);
+    this.timeCheckRead.set(false);
     this.reasonAskedByServer.set(false);
+    // Review of #1752: a reason was written for the choice it was asked about; a new clinician, day or time
+    // starts without one, so it never overbooks a slot whose closure was not shown.
+    this.form.overbookReason = '';
     this.submittedKey = null;
     this.slotCheck$.next();
   }
@@ -680,6 +684,9 @@ export class AppointmentFormComponent implements OnInit {
 
     const payload: AppointmentUpsertRequest = {
       ...this.form,
+      // Review of #1752: the reason goes out only while its field is on screen; one left behind a hidden field
+      // (the time check still on its way, or failed) is not sent, and the server asks for it, saying why.
+      overbookReason: this.needsOverbookReason() ? this.form.overbookReason : undefined,
       bookingRequestId: this.bookingRequestId,
     };
     for (const key of Object.keys(payload) as (keyof AppointmentUpsertRequest)[]) {

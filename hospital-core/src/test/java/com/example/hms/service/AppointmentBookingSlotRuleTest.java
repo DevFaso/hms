@@ -438,8 +438,43 @@ class AppointmentBookingSlotRuleTest {
         when(messageSource.getMessage(eq("appointment.overbook.slotClosed"),
             org.mockito.AdditionalMatchers.aryEq(new Object[] {"Department meeting"}), eq(Locale.FRENCH)))
             .thenReturn("CLOSED: Department meeting");
+        actingAs(false, hospital.getId());
 
         assertThat(service.closedSlotNotice(staff.getId(), DAY, TIME, Locale.FRENCH, "desk"))
+            .isEqualTo("CLOSED: Department meeting");
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void clearTheScope() {
+        com.example.hms.security.context.HospitalContextHolder.clear();
+    }
+
+    /** The scope of a request: a super-admin who selected {@code selected}, or staff acting at it. */
+    private static void actingAs(boolean superAdmin, UUID selected) {
+        com.example.hms.security.context.HospitalContextHolder.clear();
+        com.example.hms.security.context.HospitalContextHolder.setContext(com.example.hms.security.context
+            .HospitalContext.builder().principalUserId(UUID.randomUUID()).superAdmin(superAdmin).build()
+            .actingAt(selected));
+    }
+
+    @Test
+    @DisplayName("review of #1752: a super-admin who selected another hospital is not told a slot was closed, nor why")
+    void aSuperAdminPinnedElsewhereIsNotToldWhy() {
+        User root = user("root", "ROLE_SUPER_ADMIN");
+        when(userRepository.findByUsername("root")).thenReturn(Optional.of(root));
+        when(slotPolicy.closedSlotNotice(staff.getId(), START, hospital.getId())).thenReturn(Optional.of(
+            new AppointmentSlotPolicy.ClosedSlotNotice("appointment.overbook.slotClosed", "Department meeting")));
+        when(messageSource.getMessage(eq("appointment.overbook.slotClosed"),
+            org.mockito.AdditionalMatchers.aryEq(new Object[] {"Department meeting"}), eq(Locale.FRENCH)))
+            .thenReturn("CLOSED: Department meeting");
+
+        actingAs(true, UUID.randomUUID());
+        assertThat(service.closedSlotNotice(staff.getId(), DAY, TIME, Locale.FRENCH, "root")).isNull();
+        verify(slotPolicy, never()).closedSlotNotice(any(), any(), any());
+
+        // Having selected the clinician's hospital, the same super-admin reads what its desk reads.
+        actingAs(true, hospital.getId());
+        assertThat(service.closedSlotNotice(staff.getId(), DAY, TIME, Locale.FRENCH, "root"))
             .isEqualTo("CLOSED: Department meeting");
     }
 
@@ -447,6 +482,7 @@ class AppointmentBookingSlotRuleTest {
     @DisplayName("R115-P3-06: a time whose slot is not closed has no notice")
     void noNoticeForAnOrdinaryTime() {
         when(slotPolicy.closedSlotNotice(staff.getId(), START, hospital.getId())).thenReturn(Optional.empty());
+        actingAs(false, hospital.getId());
 
         assertThat(service.closedSlotNotice(staff.getId(), DAY, TIME, Locale.FRENCH, "desk")).isNull();
     }

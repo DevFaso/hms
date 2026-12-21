@@ -3,7 +3,7 @@ import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter, ActivatedRoute, Router } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
-import { of, throwError } from 'rxjs';
+import { NEVER, of, throwError } from 'rxjs';
 import { AppointmentDetailComponent } from './appointment-detail';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { AppointmentService, AppointmentResponse } from '../services/appointment.service';
@@ -330,6 +330,41 @@ describe('AppointmentDetailComponent', () => {
       expect(
         (fixture.nativeElement as HTMLElement).querySelector('[data-testid="resched-closed-slot"]'),
       ).toBeNull();
+    });
+
+    it('review of #1752: a reason written for one time is never sent for another whose check is pending or failed', () => {
+      moveOffSlot(of({}));
+      expect(component.rescheduleNeedsOverbookReason()).toBeTrue();
+      component.rescheduleOverbookReason = 'Urgence';
+
+      for (const unanswered of [NEVER, throwError(() => ({ status: 0 }))]) {
+        // Another time, whose check gives no answer: the reason written before goes at once.
+        mockAppointmentService.bookingTimeCheck.and.returnValue(unanswered);
+        component.rescheduleStart = component.rescheduleStart === '09:30' ? '09:45' : '09:30';
+        component.checkRescheduleSlot();
+        TestBed.inject(HttpTestingController)
+          .match((r) => r.url === '/slots/search/page')
+          .forEach((r) =>
+            r.flush({ content: [], totalElements: 0, totalPages: 1, number: 0, last: true }),
+          );
+        expect(component.rescheduleOverbookReason).toBe('');
+        expect(component.rescheduleOffSlot()).toBeTrue();
+        expect(component.rescheduleNeedsOverbookReason()).toBeFalse();
+
+        // Nothing left behind the hidden field is sent: the server refuses, and says the slot was closed.
+        component.rescheduleOverbookReason = 'Urgence';
+        mockAppointmentService.update.calls.reset();
+        mockAppointmentService.update.and.returnValue(
+          throwError(() => ({ status: 400, error: { field: 'overbookReason', message: notice } })),
+        );
+        component.submitReschedule();
+        mockAppointmentService.update.and.returnValue(of(mockAppointment));
+        expect(mockAppointmentService.update).toHaveBeenCalledTimes(1);
+        expect(
+          mockAppointmentService.update.calls.mostRecent().args[1].overbookReason,
+        ).toBeUndefined();
+        expect(component.rescheduleNeedsOverbookReason()).toBeTrue();
+      }
     });
 
     it('when the time check gives no answer the reason is not asked up front; the refusal then opens it', () => {

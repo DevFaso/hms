@@ -121,6 +121,18 @@ class PatientActivationProblemServiceTest {
     }
 
     @Test
+    @DisplayName("review of #1752: a super-admin who selected another hospital reads that one, never this hospital's rows")
+    void aSuperAdminPinnedElsewhereReadsOnlyTheirSelection() {
+        UUID selected = UUID.randomUUID();
+        when(actingScopeResolver.requirePinned()).thenReturn(selected);
+        when(deliveries.findPatientActivationProblems(eq(selected), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of()));
+
+        assertThat(service.list().getContent()).isEmpty();
+        verify(deliveries, never()).findPatientActivationProblems(eq(hospitalId), any(Pageable.class));
+    }
+
+    @Test
     @DisplayName("an empty list reads no patient")
     void emptyList() {
         when(actingScopeResolver.requirePinned()).thenReturn(hospitalId);
