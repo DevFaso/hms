@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
-import { Observable, map, tap } from 'rxjs';
+import { Observable, map, takeUntil, tap } from 'rxjs';
 
 import { AuthService, JwtPayload, LoginUserProfile } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
@@ -123,6 +123,8 @@ export class ImpersonationService {
         stepUpRequestOptions(mfaToken),
       )
       .pipe(
+        // A sign-out cancels a pending start: an answer that arrives after it installs nothing.
+        takeUntil(this.sessionEnd.sessionEnded$),
         tap((response) => {
           // 1. Save original session state so stop() can restore it.
           this.preserveOriginalSession();
@@ -158,9 +160,11 @@ export class ImpersonationService {
   }
 
   stop(): Observable<ImpersonationActiveResponse> {
-    return this.http
-      .post<ImpersonationActiveResponse>('/super-admin/impersonation/stop', {})
-      .pipe(tap((response) => this.restoreOriginalSession(response)));
+    return this.http.post<ImpersonationActiveResponse>('/super-admin/impersonation/stop', {}).pipe(
+      // After a sign-out there is nothing to restore: a late answer changes nothing.
+      takeUntil(this.sessionEnd.sessionEnded$),
+      tap((response) => this.restoreOriginalSession(response)),
+    );
   }
 
   /** Discards the impersonation token without calling the server. Used on 401 / expiry. */
@@ -170,6 +174,8 @@ export class ImpersonationService {
 
   refreshActive(): Observable<ImpersonationActiveResponse> {
     return this.http.get<ImpersonationActiveResponse>('/super-admin/impersonation/active').pipe(
+      // A sign-out cancels a pending check: a late answer arms no banner and no countdown.
+      takeUntil(this.sessionEnd.sessionEnded$),
       tap((response) => {
         this.active.set(response);
         // MVP-4b: re-arm countdown after a page refresh so the banner

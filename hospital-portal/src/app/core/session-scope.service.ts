@@ -1,9 +1,10 @@
 import { Injectable, inject } from '@angular/core';
-import { Observable, catchError, map, of } from 'rxjs';
+import { Observable, catchError, map, of, takeUntil } from 'rxjs';
 
 import { AuthService, LoginUserProfile, SessionBootstrapResponse } from '../auth/auth.service';
 import { expandRoleEquivalents } from './role-equivalence';
 import { RoleContextService } from './role-context.service';
+import { SessionEndService } from './session-end.service';
 
 /** Login-response fields the session bootstrap does not carry, kept on the stored profile. */
 export interface ProfileExtras {
@@ -30,6 +31,7 @@ export interface ProfileExtras {
 export class SessionScopeService {
   private readonly auth = inject(AuthService);
   private readonly roleContext = inject(RoleContextService);
+  private readonly sessionEnd = inject(SessionEndService);
 
   /**
    * Ask the server and apply what it says. When it cannot be asked the stored
@@ -39,6 +41,9 @@ export class SessionScopeService {
    */
   hydrate(extras: ProfileExtras = {}): Observable<SessionBootstrapResponse | null> {
     return this.auth.sessionBootstrap().pipe(
+      // The session that asked is the one the answer is for: after a sign-out, or once another
+      // identity is on screen (a support session started or stopped), a late answer applies nothing.
+      takeUntil(this.sessionEnd.identityEnded$),
       map((bootstrap) => {
         this.applyBootstrap(bootstrap, extras);
         return bootstrap;

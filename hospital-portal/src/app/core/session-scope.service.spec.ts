@@ -1,8 +1,9 @@
 import { TestBed } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 
 import { AuthService, LoginUserProfile, SessionBootstrapResponse } from '../auth/auth.service';
 import { RoleContextService } from './role-context.service';
+import { SessionEndService } from './session-end.service';
 import { SessionScopeService } from './session-scope.service';
 
 /**
@@ -61,6 +62,46 @@ describe('SessionScopeService', () => {
     });
     roleContext = TestBed.inject(RoleContextService);
     service = TestBed.inject(SessionScopeService);
+  });
+
+  describe('the session bootstrap belongs to the session that asked for it', () => {
+    it('a sign-out cancels a pending bootstrap: its answer applies no profile, roles or scope', () => {
+      const answer = new Subject<SessionBootstrapResponse>();
+      auth.sessionBootstrap.and.returnValue(answer);
+      const setRoles = spyOn(roleContext, 'setRoles').and.callThrough();
+      let completed = false;
+      service.hydrate().subscribe({ complete: () => (completed = true) });
+
+      TestBed.inject(SessionEndService).end();
+      answer.next(bootstrap());
+
+      expect(answer.observed).toBeFalse();
+      expect(completed).toBeTrue();
+      expect(stored).toBeNull();
+      expect(auth.setUserProfile).not.toHaveBeenCalled();
+      expect(setRoles).not.toHaveBeenCalled();
+      expect(roleContext.permittedHospitalIds).toEqual([]);
+    });
+
+    it('a support session started or stopped meanwhile: the earlier answer applies nothing', () => {
+      const answer = new Subject<SessionBootstrapResponse>();
+      auth.sessionBootstrap.and.returnValue(answer);
+      service.hydrate().subscribe();
+
+      TestBed.inject(SessionEndService).changeIdentity();
+      answer.next(bootstrap());
+
+      expect(auth.setUserProfile).not.toHaveBeenCalled();
+    });
+
+    it('a bootstrap asked after the sign-out is applied', () => {
+      TestBed.inject(SessionEndService).end();
+      auth.sessionBootstrap.and.returnValue(of(bootstrap()));
+
+      service.hydrate().subscribe();
+
+      expect(stored?.username).toBe('nurse.one');
+    });
   });
 
   it('applies the permitted set exactly as the server states it — a nurse with three hospitals keeps three', () => {

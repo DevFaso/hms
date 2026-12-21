@@ -841,7 +841,13 @@ export class ProfileComponent implements OnInit {
         this.resetEditForm(profile);
 
         // Sync stored profile ID if stale
-        if (storedProfile && storedProfile.id !== profile.id) {
+        // Only while the stored profile is still the one read above: after a sign-out, or once
+        // another account signed in, a late answer changes no stored profile.
+        if (
+          storedProfile &&
+          storedProfile.id !== profile.id &&
+          this.auth.getUserProfile() === storedProfile
+        ) {
           storedProfile.id = profile.id;
           this.auth.setUserProfile(storedProfile);
         }
@@ -1198,19 +1204,31 @@ export class ProfileComponent implements OnInit {
     if (u) this.resetEditForm(u);
   }
 
+  /**
+   * Changes the stored login profile only while it is still the account this page shows: after a
+   * sign-out, or once another account signed in, a late answer changes no stored profile.
+   */
+  private updateStoredProfile(
+    ownerId: string | undefined,
+    change: (stored: LoginUserProfile) => void,
+  ): void {
+    const stored = this.auth.getUserProfile();
+    if (!stored || !ownerId || stored.id !== ownerId) return;
+    change(stored);
+    this.auth.setUserProfile(stored);
+  }
+
   /** Show a profile the server now holds, and keep the stored login profile in step. */
   private applySavedProfile(updated: UserProfile): void {
     this.user.set(updated);
     this.resetEditForm(updated);
-    const stored = this.auth.getUserProfile();
-    if (stored) {
+    this.updateStoredProfile(updated.id, (stored) => {
       stored.firstName = updated.firstName;
       stored.lastName = updated.lastName;
       stored.email = updated.email;
       stored.phoneNumber = updated.phoneNumber;
       stored.profileImageUrl = updated.profileImageUrl;
-      this.auth.setUserProfile(stored);
-    }
+    });
   }
 
   /* ── Avatar ── */
@@ -1239,11 +1257,9 @@ export class ProfileComponent implements OnInit {
           this.user.set({ ...u, profileImageUrl: res.imageUrl });
         }
         // Update stored profile
-        const stored = this.auth.getUserProfile();
-        if (stored) {
+        this.updateStoredProfile(u?.id, (stored) => {
           stored.profileImageUrl = res.imageUrl;
-          this.auth.setUserProfile(stored);
-        }
+        });
         this.toast.success(this.translate.instant('PROFILE.PHOTO_UPDATED'));
       },
       error: (err) => {
@@ -1267,11 +1283,9 @@ export class ProfileComponent implements OnInit {
         if (u) {
           this.user.set({ ...u, profileImageUrl: undefined });
         }
-        const stored = this.auth.getUserProfile();
-        if (stored) {
+        this.updateStoredProfile(u?.id, (stored) => {
           stored.profileImageUrl = undefined;
-          this.auth.setUserProfile(stored);
-        }
+        });
         this.toast.success(this.translate.instant('PROFILE.PHOTO_REMOVED'));
       },
       error: (err: unknown) => {

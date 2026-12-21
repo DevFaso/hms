@@ -211,6 +211,101 @@ describe('ImpersonationService', () => {
     expect((service as unknown as { countdownHandle: unknown }).countdownHandle).toBeNull();
   });
 
+  describe('sign-out cancels a pending impersonation start', () => {
+    /** What AuthService.logout() leaves behind: no token, no profile, then the session's end. */
+    function signOut(): void {
+      storedToken = null;
+      storedProfile = null;
+      held = { token: null, profile: null };
+      TestBed.inject(SessionEndService).end();
+    }
+
+    function expectNoSupportSession(): void {
+      expect(service.active()).toBeNull();
+      expect(service.isActive()).toBeFalse();
+      expect(service.expiresAt()).toBeNull();
+      expect(service.remainingMs()).toBeNull();
+      expect((service as unknown as { countdownHandle: unknown }).countdownHandle).toBeNull();
+      expect(storedToken).toBeNull();
+      expect(storedProfile).toBeNull();
+      expect(held).toEqual({ token: null, profile: null });
+    }
+
+    it('start: the request is cancelled and its answer installs no token, profile, role or countdown', () => {
+      let answered = false;
+      service
+        .start({ targetUserId: 'u1', reason: 'support' }, '123456')
+        .subscribe({ next: () => (answered = true) });
+      const req = http.expectOne('/super-admin/impersonation/start');
+      auth.setToken.calls.reset();
+      auth.setUserProfile.calls.reset();
+      roleContext.setRoles.calls.reset();
+
+      signOut();
+
+      expect(req.cancelled).toBeTrue();
+      expect(answered).toBeFalse();
+      expect(auth.setToken).not.toHaveBeenCalled();
+      expect(auth.setUserProfile).not.toHaveBeenCalled();
+      expect(auth.holdOriginalSession).not.toHaveBeenCalled();
+      expect(roleContext.setRoles).not.toHaveBeenCalled();
+      http.expectNone('auth/session/bootstrap');
+      expectNoSupportSession();
+    });
+
+    it('stop: a pending stop restores nothing after the sign-out', () => {
+      snapshot('super-admin.jwt', { ...storedProfile! });
+      storedToken = 'imp.jwt';
+      service.stop().subscribe();
+      const req = http.expectOne('/super-admin/impersonation/stop');
+      auth.setToken.calls.reset();
+
+      signOut();
+
+      expect(req.cancelled).toBeTrue();
+      expect(auth.setToken).not.toHaveBeenCalled();
+      expectNoSupportSession();
+    });
+
+    it('a pending check of the support session arms no banner and no countdown after the sign-out', () => {
+      service.refreshActive().subscribe();
+      const req = http.expectOne('/super-admin/impersonation/active');
+
+      signOut();
+
+      expect(req.cancelled).toBeTrue();
+      expectNoSupportSession();
+    });
+
+    it('the next session starts normally after a sign-out cancelled a pending start', () => {
+      service.start({ targetUserId: 'u1', reason: 'support' }, '123456').subscribe();
+      http.expectOne('/super-admin/impersonation/start');
+      signOut();
+
+      storedToken = 'super-admin-2.jwt';
+      storedProfile = {
+        id: 'super-id',
+        username: 'super.admin',
+        email: '',
+        roles: ['ROLE_SUPER_ADMIN'],
+        active: true,
+      };
+      const targetJwt = fakeJwt({ sub: 'nurse.alice', roles: ['ROLE_NURSE'] });
+      service.start({ targetUserId: 'u1', reason: 'support' }, '654321').subscribe();
+      http.expectOne('/super-admin/impersonation/start').flush({
+        accessToken: targetJwt,
+        expiresAt: '2099-01-01T00:00:00Z',
+        impersonatorUserId: 'super-id',
+        impersonatorUsername: 'super.admin',
+        targetUserId: 'u1',
+        targetUsername: 'nurse.alice',
+      });
+
+      expect(service.active()?.targetUsername).toBe('nurse.alice');
+      expect(storedToken).toBe(targetJwt);
+    });
+  });
+
   it('selectableRoles() reads the target roles a support session may act through', () => {
     let roles: string[] | undefined;
     service.selectableRoles('u1').subscribe((r) => (roles = r));
