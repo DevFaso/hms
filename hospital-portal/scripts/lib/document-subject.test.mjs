@@ -285,8 +285,8 @@ test("a page's document subject changes, to another one or back to none, only pa
   let seen = 0;
   for (const { file, text } of componentSources()) {
     if (!/@Component\s*\(/.test(text)) continue;
-    for (const { line, field } of unsignalledSubjectAssignments(text)) {
-      offenders.push(`${file}:${line} ${field}`);
+    for (const { line, field, why } of unsignalledSubjectAssignments(text)) {
+      offenders.push(`${file}:${line} ${field} (${why})`);
     }
     if (/this\.rowsPatientId\s*=/.test(text)) seen++;
   }
@@ -307,8 +307,28 @@ class P {
   }
 }`;
   assert.deepEqual(unsignalledSubjectAssignments(unsignalled), [
-    { line: 4, field: 'rowsPatientId' },
+    { line: 4, field: 'rowsPatientId', why: 'outside setRowsPatient' },
   ]);
+  // Review of #1743 (gpt-6.2-astra): a call nearby under « if (id) » never signals the way back to
+  // none, and a field with a setter is written only there.
+  const conditional = `@Component({})
+class P {
+  load(id: string | null) {
+    if (id) this.documentContext.subjectChanged();
+    this.ordersSubjectId = id;
+  }
+  pick(id: string | null) {
+    if (id) this.documentContext.subjectChanged();
+    this.rowsPatientId = id;
+  }
+}`;
+  assert.deepEqual(
+    unsignalledSubjectAssignments(conditional).map((h) => [h.line, h.why]),
+    [
+      [5, 'subjectChanged() under a condition that skips a transition'],
+      [9, 'outside setRowsPatient'],
+    ],
+  );
   const setter = `@Component({})
 class P {
   private setRowsPatient(id: string | null): void {

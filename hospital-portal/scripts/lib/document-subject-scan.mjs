@@ -188,8 +188,46 @@ export function unsignalledSubjectAssignments(text) {
   lines.forEach((line, i) => {
     const m = /\bthis\.(\w*SubjectId|rowsPatientId)\s*=(?!=)/.exec(line);
     if (!m) return;
-    const near = lines.slice(Math.max(0, i - 3), i + 4).join('\n');
-    if (!/\.subjectChanged\s*\(\s*\)/.test(near)) out.push({ line: i + 1, field: m[1] });
+    const field = m[1];
+    // Review of #1743 (gpt-6.2-astra): a field with a setter is written only in that setter, whose
+    // every transition (null included) is tested; nearness to a call is not enough.
+    const setter = SUBJECT_SETTERS[field];
+    if (setter) {
+      const method = enclosingMethod(lines, i);
+      if (method !== setter) out.push({ line: i + 1, field, why: `outside ${setter}` });
+      return;
+    }
+    const window = lines.slice(Math.max(0, i - 3), i + 4);
+    const call = window.find((l) => /\.subjectChanged\s*\(\s*\)/.test(l));
+    if (!call) {
+      out.push({ line: i + 1, field, why: 'no subjectChanged()' });
+      return;
+    }
+    // Review of #1743: a call under a condition counts only when the condition compares the field
+    // itself (« if (this.x !== next) … »): « if (id) … » never signals the way back to none.
+    const condition = /\bif\s*\(([^)]*)\)\s*[^;]*\.subjectChanged/.exec(call)?.[1];
+    if (condition !== undefined && !new RegExp(`\\bthis\\.${field}\\b`).test(condition)) {
+      out.push({
+        line: i + 1,
+        field,
+        why: 'subjectChanged() under a condition that skips a transition',
+      });
+    }
   });
   return out;
+}
+
+/** Subject fields written only through their setter. */
+const SUBJECT_SETTERS = { rowsPatientId: 'setRowsPatient' };
+
+/** The name of the method (two-space indented) whose body holds line `i`. */
+function enclosingMethod(lines, i) {
+  for (let k = i; k >= 0; k--) {
+    const h =
+      /^ {2}(?:(?:private|protected|public|async|static|readonly)\s+)*([A-Za-z_$][\w$]*)\s*\(/.exec(
+        lines[k],
+      );
+    if (h) return h[1];
+  }
+  return null;
 }
