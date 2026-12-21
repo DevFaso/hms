@@ -298,15 +298,20 @@ class BlindIndexTest {
         // A search or the duplicate check typed with the same spelling.
         assertThat(BlindIndex.candidates(Label.PATIENT_PHONE_SUB8, "00123456")).contains(writtenBy1720);
         // The repositories' path: today's key of what was typed ("123456"), hashed as it is.
-        String key = com.example.hms.utility.PatientMatchKeys.phoneKey("00123456");
-        assertThat(key).isEqualTo("123456");
-        assertThat(BlindIndex.candidatesOfKey(Label.PATIENT_PHONE_SUB8, key)).contains(writtenBy1720);
+        String typedKey = com.example.hms.utility.PatientMatchKeys.phoneKey("00123456");
+        assertThat(typedKey).isEqualTo("123456");
+        assertThat(BlindIndex.candidatesOfKey(Label.PATIENT_PHONE_SUB8, typedKey)).contains(writtenBy1720);
         assertThat(BlindIndex.candidatesOfKey(Label.PATIENT_PHONE_SUB8, "00 12 34 56".replace(" ", "")))
             .contains(writtenBy1720);
 
+        // Review of #1743: billing's search passes the digits it kept (« 123456 ») as a raw value; the spaced
+        // spelling keys to the same « 123456 ». Both also name #1720's entry, as the key path does.
+        assertThat(BlindIndex.candidates(Label.PATIENT_PHONE_SUB8, "123456")).contains(writtenBy1720);
+        assertThat(com.example.hms.security.index.PatientSearchTerms.phoneEntries("123456")).contains(writtenBy1720);
+        assertThat(BlindIndex.candidates(Label.PATIENT_PHONE_SUB8, "00 12 34 56")).contains(writtenBy1720);
+
         // Where the two rules agree, nothing is added: one entry per key.
         assertThat(BlindIndex.candidates(Label.PATIENT_PHONE_SUB8, "70001002")).hasSize(1);
-        assertThat(BlindIndex.candidates(Label.PATIENT_PHONE_SUB8, "00 12 34 56")).hasSize(1);
         assertThat(BlindIndex.candidatesOfKey(Label.PATIENT_PHONE_SUB8, "70001002")).hasSize(1);
         // Another label of the same digits is never widened.
         assertThat(BlindIndex.candidates(Label.PATIENT_PHONE_E164, "00123456")).hasSize(1);
