@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient, withXhr } from '@angular/common/http';
+import { provideHttpClient, withInterceptors, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 
 import { of, Subject } from 'rxjs';
@@ -7,6 +7,9 @@ import { of, Subject } from 'rxjs';
 import { ImpersonationIdentityChangedError, ImpersonationService } from './impersonation.service';
 import { AuthService, LoginUserProfile, SessionBootstrapResponse } from '../auth/auth.service';
 import { SessionEndService } from '../core/session-end.service';
+import { errorInterceptor } from '../interceptors/error.interceptor';
+import { OidcAuthService } from '../auth/oidc-auth.service';
+import { provideRouter, Router } from '@angular/router';
 import { RoleContextService } from '../core/role-context.service';
 
 /**
@@ -464,6 +467,71 @@ describe('ImpersonationService', () => {
       expect(service.active()?.targetUsername).toBe('doctor.bob');
       expect(auth.setToken).not.toHaveBeenCalled();
       expect(auth.clearToken).not.toHaveBeenCalled();
+    });
+
+    describe('with the production error interceptor', () => {
+      let navigate: jasmine.Spy;
+
+      beforeEach(() => {
+        TestBed.resetTestingModule();
+        TestBed.configureTestingModule({
+          providers: [
+            provideHttpClient(withXhr(), withInterceptors([errorInterceptor])),
+            provideHttpClientTesting(),
+            provideRouter([]),
+            { provide: AuthService, useValue: auth },
+            { provide: RoleContextService, useValue: roleContext },
+            { provide: OidcAuthService, useValue: { signInAgain: () => false } },
+          ],
+        });
+        service = TestBed.inject(ImpersonationService);
+        http = TestBed.inject(HttpTestingController);
+        navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+      });
+
+      it("a 401 on the current session's stop ends it once and restores the super-admin, with no refresh or sign-out", () => {
+        startAs('nurse.alice');
+        const outcomes: string[] = [];
+        service.stop().subscribe({
+          next: () => outcomes.push('next'),
+          error: () => outcomes.push('error'),
+        });
+        auth.setToken.calls.reset();
+
+        http
+          .expectOne('/super-admin/impersonation/stop')
+          .flush(null, { status: 401, statusText: 'Unauthorized' });
+
+        expect(outcomes).toEqual(['error']);
+        expect(service.isActive()).toBeFalse();
+        expect(auth.setToken).toHaveBeenCalledOnceWith('super-admin.jwt');
+        expect(navigate).toHaveBeenCalledOnceWith(['/super-admin']);
+        http.expectNone('/auth/token/refresh');
+      });
+
+      it('an old stop answered 401 after a new support session started ends quietly and leaves the new one alone', () => {
+        startAs('nurse.alice');
+        const outcomes: string[] = [];
+        service.stop().subscribe({
+          next: () => outcomes.push('next'),
+          error: () => outcomes.push('error'),
+          complete: () => outcomes.push('complete'),
+        });
+        const old = http.expectOne('/super-admin/impersonation/stop');
+        service.forceStop(); // expiry ended the first session
+        startAs('doctor.bob');
+        auth.setToken.calls.reset();
+        auth.clearToken.calls.reset();
+
+        old.flush(null, { status: 401, statusText: 'Unauthorized' });
+
+        expect(outcomes).toEqual(['complete']);
+        expect(service.isActive()).toBeTrue();
+        expect(service.active()?.targetUsername).toBe('doctor.bob');
+        expect(auth.setToken).not.toHaveBeenCalled();
+        expect(auth.clearToken).not.toHaveBeenCalled();
+        expect(navigate).not.toHaveBeenCalledWith(['/super-admin']);
+      });
     });
 
     it('a sign-out during a pending stop completes it with no answer and restores nothing', () => {

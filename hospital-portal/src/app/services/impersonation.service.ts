@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpContextToken } from '@angular/common/http';
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import {
   MonoTypeOperatorFunction,
@@ -58,6 +58,12 @@ import { stepUpRequestOptions } from './step-up';
  * than waiting for the next user request to surface a 401.
  */
 const COUNTDOWN_TICK_MS = 1_000;
+/**
+ * Review of #1742: the support session a stop request was sent for. The error interceptor reads it, so a stop that
+ * answers 401 after a newer support session started never ends that newer one.
+ */
+export const SUPPORT_SESSION = new HttpContextToken<number | null>(() => null);
+
 /**
  * Review of #1742: a start answered after the signed-in identity changed. Nothing was installed; the caller shows
  * its own translated message (the key stays in the lazily loaded screen, out of the sign-in bundle).
@@ -216,7 +222,11 @@ export class ImpersonationService {
       const identityAtSend = this.identityGeneration;
       const sessionAtSend = this.supportSession;
       return this.http
-        .post<ImpersonationActiveResponse>('/super-admin/impersonation/stop', {})
+        .post<ImpersonationActiveResponse>(
+          '/super-admin/impersonation/stop',
+          {},
+          { context: new HttpContext().set(SUPPORT_SESSION, sessionAtSend) },
+        )
         .pipe(
           // After a sign-out there is nothing to restore and nothing to end: the answer is dropped and the stop
           // completes quietly, so a caller never tears down the next person's session at this workstation.

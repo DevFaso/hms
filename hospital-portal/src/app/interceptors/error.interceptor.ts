@@ -45,7 +45,7 @@ import { OidcAuthService } from '../auth/oidc-auth.service';
 import { staffTargetChanged } from '../core/request-scope';
 import { RoleContextService } from '../core/role-context.service';
 import { SessionScopeService } from '../core/session-scope.service';
-import { ImpersonationService } from '../services/impersonation.service';
+import { ImpersonationService, SUPPORT_SESSION } from '../services/impersonation.service';
 import { DowntimeService } from '../services/downtime.service';
 import { STEP_UP_REQUEST, isStepUpRefusal } from '../services/step-up';
 import { BACKGROUND_REQUEST } from '../services/ws-transport';
@@ -557,7 +557,13 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
         // server-side; this client-side check is defense in depth and a
         // cleaner UX (no spurious refresh round-trip).
         if (impersonation.isActive() && !isRefreshCall) {
-          impersonation.forceStop();
+          // Review of #1742: a request sent for an earlier support session (its stop, answered after an expiry and
+          // a new start) says nothing about the one on screen now, which is neither ended nor navigated away from.
+          const sentFor = req.context.get(SUPPORT_SESSION);
+          if (sentFor !== null && sentFor !== impersonation.currentSupportSession()) {
+            return throwError(() => error);
+          }
+          impersonation.forceStop(sentFor ?? undefined);
           void router.navigate(['/super-admin']);
           return throwError(() => error);
         }

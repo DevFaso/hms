@@ -26,7 +26,7 @@ import { OidcAuthService } from '../auth/oidc-auth.service';
 import { targetHospitalRequestOptions } from '../core/request-scope';
 import { RoleContextService } from '../core/role-context.service';
 import { SessionScopeService } from '../core/session-scope.service';
-import { ImpersonationService } from '../services/impersonation.service';
+import { ImpersonationService, SUPPORT_SESSION } from '../services/impersonation.service';
 import { DowntimeService } from '../services/downtime.service';
 import { STEP_UP_REQUEST } from '../services/step-up';
 import { SESSION_RESTORE_REQUEST } from '../auth/session-lifetime';
@@ -71,8 +71,13 @@ describe('errorInterceptor', () => {
     router = jasmine.createSpyObj('Router', ['navigate']);
     router.navigate.and.resolveTo(true);
     signInAgain = jasmine.createSpy('signInAgain').and.returnValue(false);
-    impersonation = jasmine.createSpyObj('ImpersonationService', ['isActive', 'forceStop']);
+    impersonation = jasmine.createSpyObj('ImpersonationService', [
+      'isActive',
+      'forceStop',
+      'currentSupportSession',
+    ]);
     impersonation.isActive.and.returnValue(false);
+    impersonation.currentSupportSession.and.returnValue(null);
     sessionScope = jasmine.createSpyObj('SessionScopeService', ['hydrate', 'forgetHospital']);
     sessionScope.hydrate.and.returnValue(of(null));
     selectedHospital = 'hospital-a';
@@ -948,6 +953,46 @@ describe('errorInterceptor', () => {
     expect(router.navigate).toHaveBeenCalledWith(['/super-admin']);
     expect(auth.refreshTokenRequest).not.toHaveBeenCalled();
     expect(error?.status).toBe(401);
+  });
+
+  it('review of #1742: a 401 on a stop sent for an earlier support session leaves the current one alone', () => {
+    impersonation.isActive.and.returnValue(true);
+    impersonation.currentSupportSession.and.returnValue(2);
+
+    let error: HttpErrorResponse | undefined;
+    http
+      .post(
+        '/super-admin/impersonation/stop',
+        {},
+        { context: new HttpContext().set(SUPPORT_SESSION, 1) },
+      )
+      .subscribe({ error: (e) => (error = e) });
+    httpMock
+      .expectOne('/super-admin/impersonation/stop')
+      .flush(null, { status: 401, statusText: 'Unauthorized' });
+
+    expect(impersonation.forceStop).not.toHaveBeenCalled();
+    expect(router.navigate).not.toHaveBeenCalled();
+    expect(error?.status).toBe(401);
+  });
+
+  it('review of #1742: a 401 on a stop sent for the current support session ends that session', () => {
+    impersonation.isActive.and.returnValue(true);
+    impersonation.currentSupportSession.and.returnValue(2);
+
+    http
+      .post(
+        '/super-admin/impersonation/stop',
+        {},
+        { context: new HttpContext().set(SUPPORT_SESSION, 2) },
+      )
+      .subscribe({ error: () => undefined });
+    httpMock
+      .expectOne('/super-admin/impersonation/stop')
+      .flush(null, { status: 401, statusText: 'Unauthorized' });
+
+    expect(impersonation.forceStop).toHaveBeenCalledOnceWith(2);
+    expect(router.navigate).toHaveBeenCalledWith(['/super-admin']);
   });
 
   it('on silent-pattern 403 GET, reports to the audit sink once and does not redirect', () => {
