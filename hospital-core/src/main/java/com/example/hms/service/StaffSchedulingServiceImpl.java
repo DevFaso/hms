@@ -727,6 +727,13 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
                 throw new BusinessRuleException(message("schedule.shift.availability.end", locale));
             }
         }
+        // Review of #1739 (Rex): a shift that runs past midnight also needs the next day not to be a day off. A shift
+        // ending exactly at midnight does not touch it. Nothing is provisioned for that day.
+        if (shiftEnd.isAfter(day.plusDays(1).atStartOfDay())
+            && staffAvailabilityRepository.findByStaff_IdAndDate(staff.getId(), day.plusDays(1))
+                .map(StaffAvailability::isDayOff).orElse(false)) {
+            throw new BusinessRuleException(message("schedule.shift.availability.dayOff", locale));
+        }
     }
 
     private StaffAvailability provisionAvailabilityForShift(StaffShiftRequestDTO dto,

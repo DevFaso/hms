@@ -664,6 +664,25 @@ class StaffSchedulingServiceImplTest {
         return availability;
     }
 
+    /** Review of #1739 (Rex): a night shift does not run into a day marked off, even inside an overnight window. */
+    @Test
+    void r112_aNightShiftDoesNotRunIntoADayOff() {
+        Staff staff = buildStaff(UUID.randomUUID(), UUID.randomUUID());
+        StaffShiftRequestDTO night = nightShiftFor(staff);
+        lenient().when(leaveRepository.findLeavesOverlappingDate(any(), any(), any())).thenReturn(List.of());
+        StaffAvailability off = window(staff, night.shiftDate().plusDays(1), null, null);
+        off.setDayOff(true);
+        when(staffAvailabilityRepository.findByStaff_IdAndDate(eq(staff.getId()), any())).thenAnswer(i ->
+            night.shiftDate().equals(i.getArgument(1))
+                ? Optional.of(window(staff, night.shiftDate(), LocalTime.of(20, 0), LocalTime.of(8, 0)))
+                : Optional.of(off));
+
+        assertThatThrownBy(() -> service.scheduleShift(night, Locale.ENGLISH))
+            .isInstanceOf(com.example.hms.exception.BusinessRuleException.class);
+        verify(messageSource).getMessage(eq("schedule.shift.availability.dayOff"), any(), anyString(), any());
+        verify(shiftRepository, never()).save(any(StaffShift.class));
+    }
+
     /** Review of #1739 (Rex): a night into a day of full-day leave is refused, whichever day the leave is on. */
     @Test
     void r112_aNightShiftIsRefusedWhenTheNextDayIsOnLeave() {
@@ -699,6 +718,8 @@ class StaffSchedulingServiceImplTest {
 
         when(staffAvailabilityRepository.findByStaff_IdAndDate(staff.getId(), night.shiftDate()))
             .thenReturn(Optional.of(window(staff, night.shiftDate(), LocalTime.of(20, 0), LocalTime.of(8, 0))));
+        lenient().when(staffAvailabilityRepository.findByStaff_IdAndDate(staff.getId(), night.shiftDate().plusDays(1)))
+            .thenReturn(Optional.empty());
         lenient().when(userRepository.findById(any())).thenReturn(Optional.of(buildUser(UUID.randomUUID(), "m@example.test")));
         when(shiftRepository.save(any(StaffShift.class))).thenAnswer(i -> {
             StaffShift saved = i.getArgument(0);
