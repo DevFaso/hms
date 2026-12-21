@@ -999,13 +999,14 @@ export class DispensingComponent implements OnInit, OnDestroy {
     if (!lotId) return;
     // QA D966: fetched with the session (the interceptors add /api and the
     // token), then opened for printing; a refusal is said, not a blank tab.
-    this.svc.getStockLotLabel(lotId).subscribe({
-      next: (blob) => this.printService.openForPrint(blob, printFileName('etiquette-lot', lotId)),
-      error: (err: unknown) =>
-        this.toast.error(
-          refusalReason(err) ?? this.translate.instant('PHARMACY.PRINT_LABEL_FAILED'),
-        ),
-    });
+    this.printService
+      .printPdf(this.svc.getStockLotLabel(lotId), printFileName('etiquette-lot', lotId))
+      .subscribe({
+        error: (err: unknown) =>
+          this.toast.error(
+            refusalReason(err) ?? this.translate.instant('PHARMACY.PRINT_LABEL_FAILED'),
+          ),
+      });
   }
 
   onPharmacyChange(): void {

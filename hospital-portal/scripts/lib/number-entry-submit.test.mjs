@@ -304,10 +304,25 @@ test('self-test: a nested editor without its own Save is found; with its own Sav
     ),
     [],
   );
+  // Review of #1729 (gpt-6.2-astra): a submit inside the container that submits the OUTER form is
+  // the enclosing Save, which skips the field: not the container's own.
   assert.deepEqual(
     ids(
       page(
         '<div class="modal"><input id="dose" type="number" /><input type="submit" value="OK" /></div>',
+      ),
+    ),
+    ['dose'],
+  );
+  assert.deepEqual(
+    ids(page('<div data-submit-scope><input id="dose" type="number" /><button>OK</button></div>')),
+    ['dose'],
+  );
+  // A form of its own inside the container, with its submit: its own Save.
+  assert.deepEqual(
+    ids(
+      page(
+        '<div class="modal"><form (ngSubmit)="saveDose()"><input id="dose" type="number" /><input type="submit" value="OK" /></form></div>',
       ),
     ),
     [],

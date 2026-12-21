@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, defer, tap } from 'rxjs';
 
 import { BlockedPdfService } from '../shared/blocked-pdf/blocked-pdf.service';
 
@@ -11,15 +11,12 @@ import { BlockedPdfService } from '../shared/blocked-pdf/blocked-pdf.service';
  * of a shared desk computer is not private.
  */
 export function printFileName(
-  kind: 'ordonnance' | 'bracelet' | 'etiquette-prelevement' | 'etiquette-lot',
+  kind: 'ordonnance' | 'bracelet' | 'etiquette-prelevement' | 'etiquette-lot' | 'imagerie',
   id: string,
 ): string {
   const short = id.replace(/[^A-Za-z0-9]/g, '').slice(0, 8);
   return short ? `${kind}-${short}.pdf` : `${kind}.pdf`;
 }
-
-/** Saved under this name when a caller says nothing of what it prints (never a wrong kind). */
-const UNNAMED_PDF = 'document.pdf';
 
 /**
  * Wristband + specimen label PDFs (P3 #23b). Fetched as authenticated
@@ -41,16 +38,21 @@ export class PrintLabelService {
   }
 
   /**
-   * Open a PDF blob in a new tab for printing. The PDF arrives after the click,
-   * and a browser may block a tab opened that late (Safari does): the reader
-   * is then offered to save it ("Télécharger le PDF"), and nothing is written
-   * to disk unless they accept (shared/blocked-pdf/blocked-pdf.service.ts).
+   * Reads a PDF and opens it in a new tab for printing. The PDF arrives after the click, and a
+   * browser may block a tab opened that late (Safari does): the reader is then offered to save
+   * it ("Télécharger le PDF"), and nothing is written to disk unless they accept
+   * (shared/blocked-pdf/blocked-pdf.service.ts).
    *
-   * `filename` names the saved file, and what is printed ({@link printFileName}): a prescription
-   * was saved as "etiquette.pdf". `scripts/lib/print-file-name.test.mjs`
-   * fails the build for a call that leaves it out.
+   * Review of #1729: the save is keyed to the document it was asked for. Asking lets the
+   * previous offer go at once, and the answer is opened or offered only while it is still the
+   * latest one asked for, under `filename` ({@link printFileName}), which the offer shows.
+   * `scripts/lib/print-file-name.test.mjs` fails the build for a call that does not name it,
+   * and `scripts/lib/print-keyed.test.mjs` for a PDF opened any other way.
    */
-  openForPrint(blob: Blob, filename: string = UNNAMED_PDF): void {
-    this.pdf.open(blob, filename);
+  printPdf(request: Observable<Blob>, filename: string): Observable<Blob> {
+    return defer(() => {
+      const ticket = this.pdf.begin();
+      return request.pipe(tap((blob) => this.pdf.open(blob, filename, ticket)));
+    });
   }
 }

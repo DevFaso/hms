@@ -170,3 +170,26 @@ export function stuckOnCancel(text, readers) {
   }
   return out;
 }
+
+/**
+ * Review of #1729 (gpt-6.2-astra): the prescriptions page set the patient its
+ * rows were read for back to null (the hospital's list) without telling the
+ * document context, so that patient's ordonnance stayed offered over the list.
+ *
+ * The assignments to a field that records the page's document subject (named
+ * `…SubjectId`, or `rowsPatientId`) with no `subjectChanged()` call within
+ * three lines either side: `[{ line, field }]`. Every transition, to another
+ * subject and back to none, goes past the call.
+ */
+export function unsignalledSubjectAssignments(text) {
+  const code = blankCommentsAndStrings(text);
+  const lines = code.split('\n');
+  const out = [];
+  lines.forEach((line, i) => {
+    const m = /\bthis\.(\w*SubjectId|rowsPatientId)\s*=(?!=)/.exec(line);
+    if (!m) return;
+    const near = lines.slice(Math.max(0, i - 3), i + 4).join('\n');
+    if (!/\.subjectChanged\s*\(\s*\)/.test(near)) out.push({ line: i + 1, field: m[1] });
+  });
+  return out;
+}

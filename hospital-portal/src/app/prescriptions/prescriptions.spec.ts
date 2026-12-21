@@ -1,7 +1,7 @@
 import { formatDate } from '@angular/common';
 import enLabels from '../../assets/i18n/en.json';
 import { emptyPartnerSmsConsent } from '../shared/partner-sms-consent/partner-sms-consent';
-import { PrintLabelService } from '../services/print-label.service';
+import { BlockedPdfService } from '../shared/blocked-pdf/blocked-pdf.service';
 import { EncounterResponse, EncounterService } from '../services/encounter.service';
 import { AuthService, LoginUserProfile } from '../auth/auth.service';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
@@ -1683,8 +1683,7 @@ describe('PrescriptionsComponent — signing', () => {
   });
 
   it('QA D3054: offers the ordonnance on an order in force of this hospital, prints its PDF', () => {
-    const print = TestBed.inject(PrintLabelService);
-    spyOn(print, 'openForPrint');
+    const offer = spyOn(TestBed.inject(BlockedPdfService), 'open');
     const pdf = new Blob(['%PDF-'], { type: 'application/pdf' });
     prescriptionService.getOrdonnancePdf.and.returnValue(of(pdf));
     spyOn(component, 'ownPrescriberStaffId').and.returnValue('st-me');
@@ -1720,7 +1719,8 @@ describe('PrescriptionsComponent — signing', () => {
     expect(root.querySelector('[data-testid="rx-ordonnance-rx-2"]')).toBeNull();
     root.querySelector<HTMLButtonElement>('[data-testid="rx-ordonnance-rx-1"]')!.click();
     expect(prescriptionService.getOrdonnancePdf).toHaveBeenCalledWith('rx-1');
-    expect(print.openForPrint).toHaveBeenCalledWith(pdf);
+    // Named (never "document.pdf") and keyed to the request it answers.
+    expect(offer).toHaveBeenCalledWith(pdf, 'ordonnance-rx1.pdf', jasmine.any(Number));
 
     prescriptionService.getOrdonnancePdf.and.returnValue(throwError(() => new Error('down')));
     component.printOrdonnance(mine('rx-1', 'SIGNED'));

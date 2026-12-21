@@ -28,6 +28,7 @@ import {
   documentOpenings,
   injectedFields,
   scopeSwitches,
+  unsignalledSubjectAssignments,
   signalsSubjectChange,
   stuckOnCancel,
 } from './document-subject-scan.mjs';
@@ -277,6 +278,51 @@ ${subscribe}
   const commented = `      // finalize(() => ...) is not needed
       .subscribe({ next: () => this.downloadingId.set(null) });`;
   assert.equal(stuckOnCancel(page(commented), readers).length, 1);
+});
+
+test("a page's document subject changes, to another one or back to none, only past subjectChanged()", () => {
+  const offenders = [];
+  let seen = 0;
+  for (const { file, text } of componentSources()) {
+    if (!/@Component\s*\(/.test(text)) continue;
+    for (const { line, field } of unsignalledSubjectAssignments(text)) {
+      offenders.push(`${file}:${line} ${field}`);
+    }
+    if (/this\.rowsPatientId\s*=/.test(text)) seen++;
+  }
+  assert.deepEqual(
+    offenders,
+    [],
+    "assign the page's subject field next to DocumentContextService.subjectChanged() (one setter for every transition, null included)",
+  );
+  assert.ok(seen >= 1, 'the scan no longer sees the prescriptions subject field');
+});
+
+test('self-test: a subject set back to null without the call is found; a setter that signals is not', () => {
+  const unsignalled = `@Component({})
+class P {
+  load() {
+    this.rowsPatientId = null;
+    this.list();
+  }
+}`;
+  assert.deepEqual(unsignalledSubjectAssignments(unsignalled), [
+    { line: 4, field: 'rowsPatientId' },
+  ]);
+  const setter = `@Component({})
+class P {
+  private setRowsPatient(id: string | null): void {
+    if (id === this.rowsPatientId) return;
+    this.rowsPatientId = id;
+    this.documentContext.subjectChanged();
+  }
+  open(o: O) {
+    if (this.specimensSubjectId !== o.id) this.documentContext.subjectChanged();
+    this.specimensSubjectId = o.id;
+  }
+}`;
+  assert.deepEqual(unsignalledSubjectAssignments(setter), []);
+  assert.deepEqual(unsignalledSubjectAssignments('this.rowsPatientId === null;'), []);
 });
 
 test('the document context treats subject query parameters as another subject and offers subjectChanged()', () => {

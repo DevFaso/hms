@@ -27,7 +27,7 @@ describe('BlockedPdfService (review of #1729: nothing outlives the session)', ()
   });
 
   it('a sign-out lets a pending offer go: the login page offers nothing', () => {
-    service.open(pdf(), 'ordonnance.pdf');
+    service.open(pdf(), 'ordonnance.pdf', service.begin());
     expect(service.blocked()).not.toBeNull();
 
     profile.set(null);
@@ -40,7 +40,7 @@ describe('BlockedPdfService (review of #1729: nothing outlives the session)', ()
     profile.set(null);
     sessionEnd.next();
 
-    expect(service.open(pdf(), 'ordonnance.pdf')).toBeFalse();
+    expect(service.open(pdf(), 'ordonnance.pdf', service.begin())).toBeFalse();
     expect(window.open).not.toHaveBeenCalled();
     expect(service.blocked()).toBeNull();
   });
@@ -50,9 +50,32 @@ describe('BlockedPdfService (review of #1729: nothing outlives the session)', ()
     sessionEnd.next();
     profile.set({ id: 'staff-2' });
 
-    service.open(pdf(), 'etiquette.pdf');
+    service.open(pdf(), 'etiquette.pdf', service.begin());
 
     expect(window.open).toHaveBeenCalled();
     expect(service.blocked()?.filename).toBe('etiquette.pdf');
+  });
+
+  describe('review of #1729: the offer is keyed to the document asked for', () => {
+    it('asking for another document lets the previous offer go at once', () => {
+      service.open(pdf(), 'etiquette-prelevement-a.pdf', service.begin());
+      expect(service.blocked()?.filename).toBe('etiquette-prelevement-a.pdf');
+
+      service.begin();
+
+      expect(service.blocked()).toBeNull();
+    });
+
+    it('an answer to a request since replaced is neither opened nor offered', () => {
+      const a = service.begin();
+      const b = service.begin();
+
+      expect(service.open(pdf(), 'etiquette-prelevement-a.pdf', a)).toBeFalse();
+      expect(window.open).not.toHaveBeenCalled();
+      expect(service.blocked()).toBeNull();
+
+      service.open(pdf(), 'etiquette-prelevement-b.pdf', b);
+      expect(service.blocked()?.filename).toBe('etiquette-prelevement-b.pdf');
+    });
   });
 });

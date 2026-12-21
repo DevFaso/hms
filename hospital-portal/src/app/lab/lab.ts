@@ -1650,21 +1650,27 @@ export class LabComponent implements OnInit {
   printSpecimenLabel(specimen: LabSpecimen): void {
     if (this.printingSpecimenId()) return;
     this.printingSpecimenId.set(specimen.id);
-    this.printService.getSpecimenLabelPdf(specimen.id).subscribe({
-      next: (blob) => {
-        this.printingSpecimenId.set(null);
-        this.printService.openForPrint(blob, printFileName('etiquette-prelevement', specimen.id));
-      },
-      error: (err) => {
-        this.printingSpecimenId.set(null);
-        this.toast.error(err?.error?.message ?? this.translate.instant('LAB.PRINT_LABEL_FAILED'));
-      },
-      // A read cancelled by a change of subject (session-document.interceptor.ts) completes
-      // without a value: the print button is free again.
-      complete: () => {
-        if (this.printingSpecimenId() === specimen.id) this.printingSpecimenId.set(null);
-      },
-    });
+    // Review of #1729: keyed to this specimen. Asking lets the previous specimen's offer go, and
+    // the offer names the label it saves.
+    this.printService
+      .printPdf(
+        this.printService.getSpecimenLabelPdf(specimen.id),
+        printFileName('etiquette-prelevement', specimen.id),
+      )
+      .subscribe({
+        next: () => {
+          this.printingSpecimenId.set(null);
+        },
+        error: (err) => {
+          this.printingSpecimenId.set(null);
+          this.toast.error(err?.error?.message ?? this.translate.instant('LAB.PRINT_LABEL_FAILED'));
+        },
+        // A read cancelled by a change of subject (session-document.interceptor.ts) completes
+        // without a value: the print button is free again.
+        complete: () => {
+          if (this.printingSpecimenId() === specimen.id) this.printingSpecimenId.set(null);
+        },
+      });
   }
 
   receiveSpecimen(specimen: LabSpecimen): void {

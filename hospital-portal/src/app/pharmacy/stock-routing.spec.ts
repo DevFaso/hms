@@ -7,7 +7,7 @@ import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { of, throwError, Subject } from 'rxjs';
+import { of, throwError, Subject, tap } from 'rxjs';
 
 import { ToastService } from '../core/toast.service';
 import { PharmacyService } from '../services/pharmacy.service';
@@ -22,6 +22,8 @@ describe('StockRoutingComponent', () => {
   let pharmacySvc: jasmine.SpyObj<PharmacyService>;
   let toastSvc: jasmine.SpyObj<ToastService>;
   let printSvc: jasmine.SpyObj<PrintLabelService>;
+  /** What PrintLabelService.printPdf opened or offered: [blob, filename]. */
+  let printed: [Blob, string][];
   /** Only the scope gate is read here; a writable signal so a test can flip it. */
   const hasHospitalScope = signal(true);
   /** QA D2120: the routing actions are the pharmacy's; a writable signal so a test can flip it. */
@@ -89,7 +91,11 @@ describe('StockRoutingComponent', () => {
       'getPrintedPrescriptionCopy',
     ]);
     toastSvc = jasmine.createSpyObj('ToastService', ['success', 'error']);
-    printSvc = jasmine.createSpyObj('PrintLabelService', ['openForPrint']);
+    printSvc = jasmine.createSpyObj('PrintLabelService', ['printPdf']);
+    printed = [];
+    printSvc.printPdf.and.callFake((request, filename) =>
+      request.pipe(tap((blob) => printed.push([blob, filename]))),
+    );
     pharmacySvc.getPrintedPrescriptionCopy.and.returnValue(
       of(new Blob(['%PDF-1.4'], { type: 'application/pdf' })) as any,
     );
@@ -175,7 +181,7 @@ describe('StockRoutingComponent', () => {
     component.onScopeChange();
     copy.next(new Blob(['pdf']));
     copy.complete();
-    expect(printSvc.openForPrint).not.toHaveBeenCalled();
+    expect(printed).toEqual([]);
   });
 
   it('offers hospital switching only after an in-flight action finishes', () => {
@@ -860,7 +866,7 @@ describe('StockRoutingComponent', () => {
       expect(pharmacySvc.printForPatient).toHaveBeenCalledWith('rx-1');
       expect(pharmacySvc.getPrintedPrescriptionCopy).toHaveBeenCalledWith('rx-1');
       // Saved as the prescription it is when the browser blocks the print tab.
-      expect(printSvc.openForPrint).toHaveBeenCalledWith(jasmine.any(Blob), 'ordonnance-rx1.pdf');
+      expect(printed).toEqual([[jasmine.any(Blob), 'ordonnance-rx1.pdf']]);
     });
 
     it('says so when the copy cannot be opened, instead of a silent "printed"', () => {
@@ -889,7 +895,7 @@ describe('StockRoutingComponent', () => {
       expect(el.querySelector('[data-testid="print-for-patient"]')).toBeNull();
       expect(el.querySelector('[data-testid="open-back-order"]')).toBeNull();
       (el.querySelector('[data-testid="reprint-copy"]') as HTMLButtonElement).click();
-      expect(printSvc.openForPrint).toHaveBeenCalled();
+      expect(printed.length).toBe(1);
     });
   });
 

@@ -153,8 +153,9 @@ describe('LabComponent — performing laboratory', () => {
     ]);
     const printService = jasmine.createSpyObj<PrintLabelService>('PrintLabelService', [
       'getSpecimenLabelPdf',
-      'openForPrint',
+      'printPdf',
     ]);
+    printService.printPdf.and.callFake((request) => request);
     auth = jasmine.createSpyObj<AuthService>('AuthService', ['hasAnyRole', 'getUserProfile']);
     auth.hasAnyRole.and.callFake((expected: string[]) => expected.some((r) => roles.includes(r)));
     auth.getUserProfile.and.returnValue({
@@ -199,7 +200,10 @@ describe('LabComponent — performing laboratory', () => {
     const pdf = new Blob(['%PDF-1.4'], { type: 'application/pdf' });
     print.getSpecimenLabelPdf.and.returnValue(of(pdf));
     component.printSpecimenLabel({ id: 'sp-0042abcd-77' } as LabSpecimen);
-    expect(print.openForPrint).toHaveBeenCalledWith(pdf, 'etiquette-prelevement-sp0042ab.pdf');
+    expect(print.printPdf).toHaveBeenCalledWith(
+      jasmine.anything(),
+      'etiquette-prelevement-sp0042ab.pdf',
+    );
   });
 
   it('pages the complete priority-sorted list without changing its counters', async () => {

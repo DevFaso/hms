@@ -67,9 +67,7 @@ describe('Blocked PDF offer across a sign-out (review of #1729)', () => {
   it('an offer is waiting, the user signs out: the sign-in page offers nothing', async () => {
     const fixture = TestBed.createComponent(RootHost);
     const print = TestBed.inject(PrintLabelService);
-    print
-      .getWristbandPdf('p-1')
-      .subscribe((blob) => print.openForPrint(blob, printFileName('bracelet', 'p-1')));
+    print.printPdf(print.getWristbandPdf('p-1'), printFileName('bracelet', 'p-1')).subscribe();
     backend.expectOne('/patients/p-1/wristband.pdf').flush(new Blob(['%PDF-1.4']));
     fixture.detectChanges();
     expect(offer(fixture.nativeElement)).not.toBeNull();
@@ -85,9 +83,7 @@ describe('Blocked PDF offer across a sign-out (review of #1729)', () => {
   it('a PDF still on its way at sign-out is cancelled: no tab, no offer on the sign-in page', async () => {
     const fixture = TestBed.createComponent(RootHost);
     const print = TestBed.inject(PrintLabelService);
-    print
-      .getWristbandPdf('p-1')
-      .subscribe((blob) => print.openForPrint(blob, printFileName('bracelet', 'p-1')));
+    print.printPdf(print.getWristbandPdf('p-1'), printFileName('bracelet', 'p-1')).subscribe();
     const pending = backend.expectOne('/patients/p-1/wristband.pdf');
 
     auth.logout();
@@ -102,9 +98,7 @@ describe('Blocked PDF offer across a sign-out (review of #1729)', () => {
   it('a PDF asked for in one session never reaches the next one: sign out before it arrives, sign in again', async () => {
     const fixture = TestBed.createComponent(RootHost);
     const print = TestBed.inject(PrintLabelService);
-    print
-      .getWristbandPdf('p-old')
-      .subscribe((blob) => print.openForPrint(blob, printFileName('bracelet', 'p-old')));
+    print.printPdf(print.getWristbandPdf('p-old'), printFileName('bracelet', 'p-old')).subscribe();
     const old = backend.expectOne('/patients/p-old/wristband.pdf');
 
     auth.logout();
@@ -122,9 +116,7 @@ describe('Blocked PDF offer across a sign-out (review of #1729)', () => {
     expect(offer(fixture.nativeElement)).toBeNull();
 
     // Positive control: the new session's own PDF is offered as before.
-    print
-      .getWristbandPdf('p-new')
-      .subscribe((blob) => print.openForPrint(blob, printFileName('bracelet', 'p-new')));
+    print.printPdf(print.getWristbandPdf('p-new'), printFileName('bracelet', 'p-new')).subscribe();
     backend.expectOne('/patients/p-new/wristband.pdf').flush(new Blob(['%PDF-1.4']));
     fixture.detectChanges();
     expect(window.open).toHaveBeenCalledTimes(1);
@@ -134,15 +126,16 @@ describe('Blocked PDF offer across a sign-out (review of #1729)', () => {
     const fixture = TestBed.createComponent(RootHost);
     const print = TestBed.inject(PrintLabelService);
     const impersonation = TestBed.inject(ImpersonationService);
-    // A PDF opened as the target, blocked and offered; a second one still on its way.
+    // A PDF still on its way, then one opened as the target, blocked and offered. (Asked for in
+    // that order: asking for a document lets the previous offer go, review of #1729.)
     print
-      .getWristbandPdf('p-target')
-      .subscribe((blob) => print.openForPrint(blob, printFileName('bracelet', 'p-target')));
-    backend.expectOne('/patients/p-target/wristband.pdf').flush(new Blob(['%PDF-1.4']));
-    print
-      .getWristbandPdf('p-pending')
-      .subscribe((blob) => print.openForPrint(blob, printFileName('bracelet', 'p-pending')));
+      .printPdf(print.getWristbandPdf('p-pending'), printFileName('bracelet', 'p-pending'))
+      .subscribe();
     const pending = backend.expectOne('/patients/p-pending/wristband.pdf');
+    print
+      .printPdf(print.getWristbandPdf('p-target'), printFileName('bracelet', 'p-target'))
+      .subscribe();
+    backend.expectOne('/patients/p-target/wristband.pdf').flush(new Blob(['%PDF-1.4']));
     fixture.detectChanges();
     expect(offer(fixture.nativeElement)).not.toBeNull();
 
@@ -161,9 +154,7 @@ describe('Blocked PDF offer across a sign-out (review of #1729)', () => {
     const fixture = TestBed.createComponent(RootHost);
     const print = TestBed.inject(PrintLabelService);
     const impersonation = TestBed.inject(ImpersonationService);
-    print
-      .getWristbandPdf('p-own')
-      .subscribe((blob) => print.openForPrint(blob, printFileName('bracelet', 'p-own')));
+    print.printPdf(print.getWristbandPdf('p-own'), printFileName('bracelet', 'p-own')).subscribe();
     backend.expectOne('/patients/p-own/wristband.pdf').flush(new Blob(['%PDF-1.4']));
     fixture.detectChanges();
     expect(offer(fixture.nativeElement)).not.toBeNull();
@@ -191,9 +182,7 @@ describe('Blocked PDF offer across a sign-out (review of #1729)', () => {
     const fixture = TestBed.createComponent(RootHost);
     const print = TestBed.inject(PrintLabelService);
     await router.navigateByUrl('/patients/a');
-    print
-      .getWristbandPdf('a')
-      .subscribe((blob) => print.openForPrint(blob, printFileName('bracelet', 'a')));
+    print.printPdf(print.getWristbandPdf('a'), printFileName('bracelet', 'a')).subscribe();
     backend.expectOne('/patients/a/wristband.pdf').flush(new Blob(['%PDF-1.4']));
     fixture.detectChanges();
     expect(offer(fixture.nativeElement)).not.toBeNull();
@@ -204,9 +193,7 @@ describe('Blocked PDF offer across a sign-out (review of #1729)', () => {
     expect(offer(fixture.nativeElement)).not.toBeNull();
 
     // Another patient's chart lets it go; a second wristband of A still on its way never arrives there.
-    print
-      .getWristbandPdf('a')
-      .subscribe((blob) => print.openForPrint(blob, printFileName('bracelet', 'a')));
+    print.printPdf(print.getWristbandPdf('a'), printFileName('bracelet', 'a')).subscribe();
     const pending = backend.expectOne('/patients/a/wristband.pdf');
     await router.navigateByUrl('/patients/b');
     fixture.detectChanges();
@@ -222,9 +209,7 @@ describe('Blocked PDF offer across a sign-out (review of #1729)', () => {
     const roles = TestBed.inject(RoleContextService);
     roles.activeHospitalId = 'hospital-1';
     fixture.detectChanges();
-    print
-      .getWristbandPdf('a')
-      .subscribe((blob) => print.openForPrint(blob, printFileName('bracelet', 'a')));
+    print.printPdf(print.getWristbandPdf('a'), printFileName('bracelet', 'a')).subscribe();
     backend.expectOne('/patients/a/wristband.pdf').flush(new Blob(['%PDF-1.4']));
     fixture.detectChanges();
     expect(offer(fixture.nativeElement)).not.toBeNull();

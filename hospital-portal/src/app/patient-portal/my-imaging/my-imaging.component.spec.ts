@@ -136,9 +136,10 @@ describe('MyImagingComponent (D2342)', () => {
     // A shared computer keeps nothing the patient did not ask to keep.
     expect(saved).toEqual([]);
     const offer = TestBed.inject(BlockedPdfService);
-    expect(offer.blocked()?.filename).toBe('imagerie.pdf');
+    // Review of #1729: the name carries the start of the image's id, so two reports are told apart.
+    expect(offer.blocked()?.filename).toBe('imagerie-i2.pdf');
     offer.download();
-    expect(saved).toEqual(['imagerie.pdf']);
+    expect(saved).toEqual(['imagerie-i2.pdf']);
     flush();
   }));
 

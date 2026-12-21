@@ -22,6 +22,7 @@ import { ServerTimePipe } from '../../shared/pipes/server-time.pipe';
 import { DateTimePipe } from '../../shared/pipes/date-time.pipe';
 import { printOnly } from '../../shared/print/print-only';
 import { BlockedPdfService } from '../../shared/blocked-pdf/blocked-pdf.service';
+import { printFileName } from '../../services/print-label.service';
 import { DialogA11yDirective } from '../../shared/a11y/dialog-a11y.directive';
 import { refusalReason } from '../../shared/refusal-reason';
 import { PrintIdentityComponent } from '../../shared/print/print-identity.component';
@@ -164,6 +165,9 @@ export class MyImagingComponent implements OnInit {
     // where the browser blocks that tab (it opens after the download, not on
     // the click), the reader is offered the save, never given it unasked
     // (shared/blocked-pdf/blocked-pdf.service.ts).
+    // Review of #1729: a report is keyed to the image it was asked for: asking for another lets
+    // this one's offer go, and the offer names it.
+    const ticket = this.isPicture(image) ? 0 : this.pdf.begin();
     this.imaging.image(image.id, this.grantorPatientId).subscribe({
       next: (blob) => {
         if (this.isPicture(image)) {
@@ -174,7 +178,7 @@ export class MyImagingComponent implements OnInit {
             caption: image.caption ?? null,
           });
         } else {
-          this.pdf.open(blob, 'imagerie.pdf');
+          this.pdf.open(blob, printFileName('imagerie', image.id), ticket);
         }
       },
       error: () => undefined,

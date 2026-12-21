@@ -331,9 +331,14 @@ export function uncheckedNumberFindings(html, componentTs = '', guardedHosts = n
  * its root except one inside a `.modal`, dialog or `[data-submit-scope]`
  * nested in that root (submit-guard.directive.ts `reads()`): such a container
  * has its own Save, which reads it. A number field in a nested container with
- * NO Save of its own (no `appSubmitGuard`, no submit button, not a form with
- * its own submit) would be skipped by the enclosing Save and sent as empty
- * ("1e" read as nothing).
+ * NO Save of its own (no `appSubmitGuard`, no submit button of a form inside
+ * it, not a form with its own submit) would be skipped by the enclosing Save
+ * and sent as empty ("1e" read as nothing).
+ *
+ * Review of #1729 (gpt-6.2-astra): a submit control inside the container is its
+ * Save only when the form it submits is the container or lies inside it. A bare
+ * `<input type="submit">` in a `.modal` nested in the outer form submits that
+ * outer form: the enclosing Save, which skips the field.
  *
  * Returns `{ line, id, actionLine }` for each such field and enclosing guard,
  * unless the guard lists the field in `[submitGuardFields]` (a listed field is
@@ -359,7 +364,13 @@ export function nestedNumbersWithoutSave(html) {
       return true;
     for (let k = scope + 1; k < end; k++) {
       const b = tokens[k];
-      if (b.type === 'open' && (guarded(b) || isSubmit(b, k))) return true;
+      if (b.type !== 'open') continue;
+      if (guarded(b)) return true;
+      if (isSubmit(b, k)) {
+        // The form this control submits: its own Save only if that form is the container's.
+        const form = formOf(tokens, parent, k);
+        if (form >= 0 && within(tokens, scope, form)) return true;
+      }
     }
     return false;
   };

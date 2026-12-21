@@ -55,7 +55,7 @@ import { GrowthChartTabComponent } from './growth-chart/growth-chart-tab.compone
 import { FluidBalanceTabComponent } from './fluid-balance/fluid-balance-tab.component';
 import { MicroTabComponent } from './micro/micro-tab.component';
 import { PatientPhotoComponent } from './patient-photo/patient-photo.component';
-import { PrintLabelService } from '../services/print-label.service';
+import { PrintLabelService, printFileName } from '../services/print-label.service';
 import { PatientChannelPreferencesComponent } from './channel-preferences/patient-channel-preferences.component';
 import { GuardianAccessComponent } from './guardian-access/guardian-access.component';
 import { CoverageTabComponent } from './coverage-tab/coverage-tab.component';
@@ -773,13 +773,15 @@ export class PatientDetailComponent implements OnInit {
     if (this.wristbandLoading()) return;
     this.wristbandLoading.set(true);
     this.printService
-      .getWristbandPdf(this.patientId)
+      .printPdf(
+        this.printService.getWristbandPdf(this.patientId),
+        printFileName('bracelet', this.patientId),
+      )
       // Review of #1729: a read cancelled by a change of subject completes without a value.
       .pipe(finalize(() => this.wristbandLoading.set(false)))
       .subscribe({
-        next: (blob) => {
+        next: () => {
           this.wristbandLoading.set(false);
-          this.printService.openForPrint(blob);
         },
         error: (err: unknown) => {
           this.wristbandLoading.set(false);
