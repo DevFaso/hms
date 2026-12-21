@@ -2977,6 +2977,25 @@ class UserServiceImplTest {
             // The whole directory and the one hospital's list, both through the colleagues-only query.
             verify(userRepository, org.mockito.Mockito.times(2))
                     .findStaffDirectoryPaged(eq(true), eq(Set.of(hospital)), eq(false), eq(false), any());
+            // CI of #1739: it still finds its colleagues by e-mail, username or phone (QA D198), as before.
+            verify(userRepository).searchStaffDirectory(any(), any(), any(), any(), eq(true), anyBoolean(),
+                    anyBoolean(), anyBoolean(), any(), any());
+            verify(userRepository).searchStaffDirectoryByStatus(any(), any(), any(), any(), eq(true), anyBoolean(),
+                    anyBoolean(), anyBoolean(), any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("QA D198: a reader who may not see contacts still matches them on staff rows only")
+        void aColleaguesOnlyReaderSearchesNoContactBeyondStaffRows() {
+            when(accountAccess.requireDirectoryAccess())
+                    .thenReturn(new UserAccountAccess.DirectoryScope(false, Set.of(UUID.randomUUID()), false));
+            when(userRepository.searchStaffDirectory(any(), any(), any(), any(), anyBoolean(), anyBoolean(),
+                    anyBoolean(), anyBoolean(), any(), any())).thenReturn(onePage);
+
+            userService.searchUsers("ami", null, null, 0, 10, false, false);
+
+            verify(userRepository).searchStaffDirectory(any(), any(), any(), any(), eq(false), anyBoolean(),
+                    anyBoolean(), anyBoolean(), any(), any());
         }
 
         @Test

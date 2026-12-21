@@ -221,6 +221,7 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
     @Transactional
     public StaffShiftResponseDTO updateShift(UUID shiftId, StaffShiftRequestDTO dto, Locale locale) {
         Locale effectiveLocale = safeLocale(locale);
+        lockStaffBeforeShiftWrite(shiftId, dto.staffId());
         StaffShift existing = loadShift(shiftId, effectiveLocale);
         // QA D602: the owner of the shift decides who may edit it, not the body.
         // A hospital B admin naming B in the body moved a hospital A shift into B.
@@ -261,6 +262,7 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
     @Transactional
     public StaffShiftResponseDTO updateShiftStatus(UUID shiftId, StaffShiftStatusUpdateDTO dto, Locale locale) {
         Locale effectiveLocale = safeLocale(locale);
+        lockStaffBeforeShiftWrite(shiftId, null);
         StaffShift shift = loadShift(shiftId, effectiveLocale);
         ensureSchedulerPermissions(shift.getStaff(), shift.getHospital().getId(), shift.getDepartment(), effectiveLocale);
 
@@ -512,6 +514,20 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
      * hospital is a 404, exactly like a missing one, so its existence is not
      * confirmed. Global view (verified super-admin) reaches every hospital.
      */
+    /**
+     * Review of #1739 (Rex): a shift write takes the staff row lock a deactivation takes (and a second one, for a
+     * shift moved to someone else), in the deactivation's order (by id), BEFORE it reads the shift. The shift, its
+     * status and the staff member's activity are then read as they are under the lock: a deactivation that
+     * cancelled the shift meanwhile is seen and the edit refused, never undone by saving a copy read before it.
+     */
+    private void lockStaffBeforeShiftWrite(UUID shiftId, UUID newStaffId) {
+        java.util.stream.Stream.of(shiftRepository.findStaffIdById(shiftId).orElse(null), newStaffId)
+            .filter(Objects::nonNull)
+            .distinct()
+            .sorted(java.util.Comparator.comparing(UUID::toString))
+            .forEach(staffRepository::findLockedById);
+    }
+
     private StaffShift loadShift(UUID id, Locale locale) {
         return shiftRepository.findDetailedById(id)
             .filter(shift -> hospitalInScope(shift.getHospital()))

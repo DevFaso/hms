@@ -1836,10 +1836,11 @@ public class UserServiceImpl implements UserService {
     private Page<User> searchPageAll(DirectoryScope scope, String name, String role, String email,
                                      boolean includeDeleted, boolean onlyDeleted, Pageable pageable) {
         boolean scoped = !scope.everyone();
+        boolean contactSearch = colleagueContactSearch(scope);
         return listsPatientAccounts(scope)
             ? userRepository.searchUsers(name, phoneDigits(name), role, email, true,
                 includeDeleted, onlyDeleted, scoped, directoryHospitals(scope), pageable)
-            : userRepository.searchStaffDirectory(name, phoneDigits(name), role, email, false,
+            : userRepository.searchStaffDirectory(name, phoneDigits(name), role, email, contactSearch,
                 includeDeleted, onlyDeleted, scoped, directoryHospitals(scope), pageable);
     }
 
@@ -1848,11 +1849,21 @@ public class UserServiceImpl implements UserService {
     private Page<User> searchPageByStatus(DirectoryScope scope, String name, String role, String email,
                                           boolean includeDeleted, String directoryStatus, Pageable pageable) {
         boolean scoped = !scope.everyone();
+        boolean contactSearch = colleagueContactSearch(scope);
         return listsPatientAccounts(scope)
             ? userRepository.searchUsersByStatus(name, phoneDigits(name), role, email, true,
                 includeDeleted, false, scoped, directoryHospitals(scope), directoryStatus, pageable)
-            : userRepository.searchStaffDirectoryByStatus(name, phoneDigits(name), role, email, false,
+            : userRepository.searchStaffDirectoryByStatus(name, phoneDigits(name), role, email, contactSearch,
                 includeDeleted, false, scoped, directoryHospitals(scope), directoryStatus, pageable);
+    }
+
+    /**
+     * QA r112 R112-05 (CI of #1739): which patients are LISTED and whose contacts are SEARCHED are two questions.
+     * A hospital administrator lists colleagues only, and still finds them by e-mail, username or phone, as it reads
+     * their contacts (QA D125, D198). The colleagues-only reader matches contacts only on staff rows, as before.
+     */
+    private static boolean colleagueContactSearch(DirectoryScope scope) {
+        return scope.seesPatientContacts();
     }
 
     @Override

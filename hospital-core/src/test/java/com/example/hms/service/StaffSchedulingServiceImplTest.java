@@ -439,6 +439,57 @@ class StaffSchedulingServiceImplTest {
         verify(shiftRepository, never()).save(any(StaffShift.class));
     }
 
+    /**
+     * Review of #1739 (Rex): a shift edit read the shift, and checked it, before the staff lock a deactivation
+     * takes, then saved that copy, putting a shift the deactivation had cancelled meanwhile back on the rota. Both
+     * staff rows are now locked first, in the deactivation's order (by id), and only then is the shift read.
+     */
+    @Test
+    void r112_aShiftEditLocksTheStaffRowsBeforeItReadsTheShift() {
+        UUID hospital = UUID.randomUUID();
+        Staff current = buildStaff(UUID.randomUUID(), hospital);
+        Staff next = buildStaff(UUID.randomUUID(), hospital);
+        StaffShift shift = shiftAt(current);
+        when(shiftRepository.findStaffIdById(shift.getId())).thenReturn(Optional.of(current.getId()));
+        actAt(hospital);
+        StaffShiftRequestDTO move = new StaffShiftRequestDTO(next.getId(), hospital, null,
+            TODAY.plusDays(1), LocalTime.of(8, 0), LocalTime.of(16, 0), StaffShiftType.MORNING, null);
+
+        try {
+            service.updateShift(shift.getId(), move, Locale.ENGLISH);
+        } catch (RuntimeException refusedLater) {
+            // What the edit decides after the lock is not this test's question.
+        }
+
+        java.util.List<UUID> byId = java.util.stream.Stream.of(current.getId(), next.getId())
+            .sorted(java.util.Comparator.comparing(UUID::toString)).toList();
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(shiftRepository, staffRepository);
+        order.verify(shiftRepository).findStaffIdById(shift.getId());
+        order.verify(staffRepository).findLockedById(byId.get(0));
+        order.verify(staffRepository).findLockedById(byId.get(1));
+        order.verify(shiftRepository).findDetailedById(shift.getId());
+    }
+
+    @Test
+    void r112_aShiftStatusChangeLocksTheStaffRowBeforeItReadsTheShift() {
+        UUID hospital = UUID.randomUUID();
+        Staff current = buildStaff(UUID.randomUUID(), hospital);
+        StaffShift shift = shiftAt(current);
+        when(shiftRepository.findStaffIdById(shift.getId())).thenReturn(Optional.of(current.getId()));
+        actAt(hospital);
+
+        try {
+            service.updateShiftStatus(shift.getId(), new com.example.hms.payload.dto.StaffShiftStatusUpdateDTO(
+                com.example.hms.enums.StaffShiftStatus.CANCELLED, "x"), Locale.ENGLISH);
+        } catch (RuntimeException refusedLater) {
+            // As above.
+        }
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(shiftRepository, staffRepository);
+        order.verify(staffRepository).findLockedById(current.getId());
+        order.verify(shiftRepository).findDetailedById(shift.getId());
+    }
+
     /** QA D602 sibling: a leave of another hospital cannot be decided or cancelled from here. */
     @Test
     void d602_leaveOfAnotherHospital_isNotFound() {

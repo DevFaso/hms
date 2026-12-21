@@ -116,4 +116,11 @@ public interface StaffShiftRepository extends JpaRepository<StaffShift, UUID> {
 
     /** Hospital-scoped shifts for a specific date (includes all statuses). */
     List<StaffShift> findByHospital_IdAndShiftDate(UUID hospitalId, LocalDate shiftDate);
+
+    /**
+     * Review of #1739 (Rex): whose shift it is, read before anything else of it, so a write locks that staff row
+     * first and then reads the shift as it is under the lock (never a copy read before a deactivation committed).
+     */
+    @Query("SELECT s.staff.id FROM StaffShift s WHERE s.id = :id")
+    java.util.Optional<java.util.UUID> findStaffIdById(@Param("id") java.util.UUID id);
 }
