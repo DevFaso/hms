@@ -914,6 +914,56 @@ describe('StockRoutingComponent', () => {
       expect(component.saving()).toBeFalse();
     });
 
+    it("review of #1747: A's decision failing after the pharmacist picked B says nothing on B", () => {
+      const decision = new Subject<unknown>();
+      pharmacySvc.printForPatient.and.returnValue(decision as any);
+      component.prescriptionId = 'rx-a';
+      component.printForPatient();
+      component.pickPrescription({ id: 'rx-b' } as any);
+
+      decision.error(new Error('refused'));
+
+      expect(toastSvc.error).not.toHaveBeenCalled();
+      expect(component.saving()).toBeFalse();
+    });
+
+    it('review of #1747: a decision answered after the page was left says nothing and checks nothing', () => {
+      const decision = new Subject<unknown>();
+      pharmacySvc.printForPatient.and.returnValue(decision as any);
+      component.prescriptionId = 'rx-a';
+      component.printForPatient();
+      pharmacySvc.checkStock.calls.reset();
+
+      fixture.destroy();
+      decision.next({ data: { id: 'dec-a' } });
+
+      expect(toastSvc.success).not.toHaveBeenCalledWith('PHARMACY.PRINTED_FOR_PATIENT');
+      expect(printSvc.printPdf).not.toHaveBeenCalled();
+      expect(pharmacySvc.checkStock).not.toHaveBeenCalled();
+    });
+
+    it('review of #1747: a back-order or partner routing answered after B was picked says nothing on B', () => {
+      const backOrder = new Subject<unknown>();
+      const routing = new Subject<unknown>();
+      pharmacySvc.backOrder.and.returnValue(backOrder as any);
+      pharmacySvc.routeToPartner.and.returnValue(routing as any);
+      component.prescriptionId = 'rx-a';
+      component.submitBackOrder();
+      (component as any).selectedPartner = () => ({ pharmacyId: 'ph-2' });
+      (component as any).partnerConsentComplete = () => true;
+      component.submitRouteToPartner();
+      component.pickPrescription({ id: 'rx-b' } as any);
+      pharmacySvc.checkStock.calls.reset();
+
+      backOrder.next({ data: { id: 'dec-a' } });
+      routing.error(new Error('refused'));
+
+      expect(toastSvc.success).not.toHaveBeenCalled();
+      expect(toastSvc.error).not.toHaveBeenCalled();
+      expect(pharmacySvc.checkStock).not.toHaveBeenCalled();
+      expect(component.saving()).toBeFalse();
+    });
+
     it('says so when the copy cannot be opened, instead of a silent "printed"', () => {
       pharmacySvc.getPrintedPrescriptionCopy.and.returnValue(throwError(() => new Error('x')));
       component.prescriptionId = 'rx-1';

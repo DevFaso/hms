@@ -534,6 +534,7 @@ export class StockRoutingComponent implements OnInit {
     const partner = this.selectedPartner();
     if (!partner || !this.partnerConsentComplete()) return;
     this.saving.set(true);
+    const stillOnScreen = this.orderStillOnScreen(this.prescriptionId);
     this.svc
       .routeToPartner({
         prescriptionId: this.prescriptionId,
@@ -544,13 +545,15 @@ export class StockRoutingComponent implements OnInit {
       })
       .subscribe({
         next: () => {
-          this.toast.success(this.translate.instant('PHARMACY.ROUTED_TO_PARTNER'));
           this.saving.set(false);
+          if (!stillOnScreen()) return;
+          this.toast.success(this.translate.instant('PHARMACY.ROUTED_TO_PARTNER'));
           this.closePartnerForm();
           this.checkStock();
         },
         error: (err) => {
           this.saving.set(false);
+          if (!stillOnScreen()) return;
           const allergy = allergyHoldRefusal(err);
           if (allergy) {
             this.allergyHold.set(allergy);
@@ -574,11 +577,8 @@ export class StockRoutingComponent implements OnInit {
     // Review of #1743: the copy is asked for at the click, before the decision is recorded: the
     // previous order's offer goes now, not when this order's copy is read.
     const ticket = this.printService.reserve();
-    const scope = this.scopeSeq;
-    // Review of #1745: the decision belongs to the order it was taken on. Answered after the
-    // pharmacist moved to another order or hospital, it frees the button it holds and says nothing
-    // on the order now on screen: no « imprimée pour le patient », no copy, no stock check.
-    const stillOnScreen = () => scope === this.scopeSeq && this.prescriptionId === prescriptionId;
+    // Review of #1745: the decision belongs to the order it was taken on (orderStillOnScreen).
+    const stillOnScreen = this.orderStillOnScreen(prescriptionId);
     this.svc.printForPatient(prescriptionId).subscribe({
       next: () => {
         this.saving.set(false);
@@ -588,10 +588,26 @@ export class StockRoutingComponent implements OnInit {
         this.checkStock();
       },
       error: (err) => {
-        this.toast.error(this.errorMessage(err, 'PHARMACY.ROUTING_FAILED'));
         this.saving.set(false);
+        if (!stillOnScreen()) return;
+        this.toast.error(this.errorMessage(err, 'PHARMACY.ROUTING_FAILED'));
       },
     });
+  }
+
+  /**
+   * Review of #1745 / #1747: an action taken on an order (print for the patient, route to a
+   * partner, back-order) belongs to that order. Answered after the pharmacist moved to another
+   * order or hospital, or left the page, it frees the button it holds and says nothing on what is
+   * on screen now: no confirmation, no failure, no allergy hold, no copy, no stock check, no form
+   * closed. The order's own status says what happened when it is opened again.
+   */
+  private orderStillOnScreen(prescriptionId: string): () => boolean {
+    const scope = this.scopeSeq;
+    return () =>
+      !this.destroyRef.destroyed &&
+      scope === this.scopeSeq &&
+      this.prescriptionId === prescriptionId;
   }
 
   /** QA D966: the copy of an order already printed for the patient, printed again. */
@@ -665,16 +681,19 @@ export class StockRoutingComponent implements OnInit {
 
   submitBackOrder(): void {
     this.saving.set(true);
+    const stillOnScreen = this.orderStillOnScreen(this.prescriptionId);
     this.svc.backOrder(this.prescriptionId, this.estimatedRestockDate || undefined).subscribe({
       next: () => {
-        this.toast.success(this.translate.instant('PHARMACY.BACK_ORDER_PLACED'));
         this.saving.set(false);
+        if (!stillOnScreen()) return;
+        this.toast.success(this.translate.instant('PHARMACY.BACK_ORDER_PLACED'));
         this.closeBackOrderForm();
         this.checkStock();
       },
       error: (err) => {
-        this.toast.error(this.errorMessage(err, 'PHARMACY.ROUTING_FAILED'));
         this.saving.set(false);
+        if (!stillOnScreen()) return;
+        this.toast.error(this.errorMessage(err, 'PHARMACY.ROUTING_FAILED'));
       },
     });
   }
