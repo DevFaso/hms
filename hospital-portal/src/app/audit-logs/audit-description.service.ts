@@ -285,6 +285,12 @@ export class AuditDescriptionService {
     // QA D4226: a route that names its own action reads as that action.
     const routeKey = WRITE_ROUTE_KEYS[routeOf(description)];
     if (routeKey) return this.routeText(routeKey, row);
+    // QA R115: an imaging write is named for what was done (report signed, patient checked in),
+    // as the laboratory's are; before, each read « created: imaging order ».
+    if (write && row.eventType?.startsWith('IMAGING_')) {
+      const label = this.enumLabels.knownLabel(row.eventType, 'auditEventType');
+      if (label) return label;
+    }
     if (write) {
       const entity = row.entityType
         ? this.entityLabel(row.entityType)

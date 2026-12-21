@@ -1042,11 +1042,13 @@ class ImagingReportServiceImplTest {
         assertThatThrownBy(() -> imagingReportService.getReport(draftId))
             .isInstanceOf(ResourceNotFoundException.class);
 
-        // A technician who is also a nurse reads as the care team does.
+        // A technician who is also a nurse reads as the care team does: another performer's exam too,
+        // and (QA R115) every report but the draft, which stays with who interprets here.
         signIn("ROLE_IMAGING_TECHNICIAN", "ROLE_NURSE");
         when(roleValidator.readsImagingClinically(callerUserId, hospitalId)).thenReturn(true);
         imagingOrder.setPerformedByUserId(UUID.randomUUID());
-        assertThat(imagingReportService.getReportsForOrder(orderId)).hasSize(2);
+        assertThat(imagingReportService.getReportsForOrder(orderId)).extracting(ImagingReportResponseDTO::getId)
+            .containsExactly(finalRead.getId());
 
         // Review of #1243: a nurse's role held at ANOTHER hospital lifts nothing here. A technician
         // here whose token also carries a radiologist's role from elsewhere is still narrowed here.
@@ -1188,6 +1190,151 @@ class ImagingReportServiceImplTest {
         when(roleValidator.interpretsImaging(callerUserId, hospitalId)).thenReturn(false);
         when(roleValidator.readsImagingClinically(callerUserId, hospitalId)).thenReturn(false);
 
+        assertThatThrownBy(() -> imagingReportService.getReport(draftId)).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    // ── QA R115: a draft is the working copy of who interprets at its hospital ──
+
+    /** A study with a signed read (v1), a preliminary revision (v2) and a draft on top (v3, the latest). */
+    private ImagingReport[] aStudyWhoseLatestVersionIsADraft() {
+        ImagingReport draft = version(3, ImagingReportStatus.DRAFT, false);
+        ImagingReport preliminary = version(2, ImagingReportStatus.PRELIMINARY, false);
+        ImagingReport finalRead = version(1, ImagingReportStatus.FINAL, true);
+        when(imagingReportRepository.findByImagingOrder_IdOrderByReportVersionDesc(orderId))
+            .thenReturn(List.of(draft, preliminary, finalRead));
+        when(imagingReportRepository.findFirstByImagingOrder_IdAndLatestVersionIsTrue(orderId))
+            .thenReturn(Optional.of(draft));
+        when(imagingReportRepository.findByHospital_IdAndReportStatusOrderByPerformedAtDesc(hospitalId,
+            ImagingReportStatus.DRAFT)).thenReturn(List.of(draft));
+        when(imagingReportRepository.findByHospital_IdAndReportStatusOrderByPerformedAtDesc(hospitalId,
+            ImagingReportStatus.PRELIMINARY)).thenReturn(List.of(preliminary));
+        when(imagingReportRepository.findByHospital_IdAndModalityOrderByPerformedAtDesc(hospitalId,
+            ImagingModality.CT)).thenReturn(List.of(draft, preliminary, finalRead));
+        for (ImagingReport report : List.of(draft, preliminary, finalRead)) {
+            when(imagingReportRepository.findById(report.getId())).thenReturn(Optional.of(report));
+        }
+        mapsReportsById();
+        return new ImagingReport[] {draft, preliminary, finalRead};
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"ROLE_NURSE", "ROLE_MIDWIFE"})
+    void r115_theCareTeamThatDoesNotInterpretReadsEveryReportButADraft(String role) {
+        ImagingReport[] versions = aStudyWhoseLatestVersionIsADraft();
+        UUID draftId = versions[0].getId();
+        UUID preliminaryId = versions[1].getId();
+        UUID finalId = versions[2].getId();
+        signIn(role);
+
+        // By id: the draft answers as a missing report; the preliminary read stays the care team's.
+        assertThatThrownBy(() -> imagingReportService.getReport(draftId))
+            .isInstanceOf(ResourceNotFoundException.class)
+            .extracting(e -> ((ResourceNotFoundException) e).getMessageKey()).isEqualTo("imaging.report.notFound");
+        assertThat(imagingReportService.getReport(preliminaryId).getId()).isEqualTo(preliminaryId);
+        // The order's versions and its latest: without the draft, falling back to what they may read.
+        assertThat(imagingReportService.getReportsForOrder(orderId)).extracting(ImagingReportResponseDTO::getId)
+            .containsExactly(preliminaryId, finalId);
+        assertThat(imagingReportService.getLatestReportForOrder(orderId).getId()).isEqualTo(preliminaryId);
+        // The hospital lists (a role of the token can reach them): no draft either.
+        assertThat(imagingReportService.getReportsByHospitalAndStatus(hospitalId, ImagingReportStatus.DRAFT)).isEmpty();
+        assertThat(imagingReportService.getReportsByHospitalAndStatus(hospitalId, ImagingReportStatus.PRELIMINARY))
+            .extracting(ImagingReportResponseDTO::getId).containsExactly(preliminaryId);
+        assertThat(imagingReportService.getReportsByHospitalAndModality(hospitalId, ImagingModality.CT))
+            .extracting(ImagingReportResponseDTO::getId).containsExactly(preliminaryId, finalId);
+    }
+
+    @Test
+    void r115_aStudyWhoseOnlyReportIsADraftHasNoReportForANurse() {
+        ImagingReport draft = version(1, ImagingReportStatus.DRAFT, false);
+        when(imagingReportRepository.findByImagingOrder_IdOrderByReportVersionDesc(orderId)).thenReturn(List.of(draft));
+        when(imagingReportRepository.findFirstByImagingOrder_IdAndLatestVersionIsTrue(orderId))
+            .thenReturn(Optional.of(draft));
+        signIn("ROLE_NURSE");
+
+        assertThatThrownBy(() -> imagingReportService.getLatestReportForOrder(orderId))
+            .isInstanceOf(ResourceNotFoundException.class)
+            .extracting(e -> ((ResourceNotFoundException) e).getMessageKey())
+            .isEqualTo("imaging.report.forOrder.notFound");
+        assertThat(imagingReportService.getReportsForOrder(orderId)).isEmpty();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"ROLE_DOCTOR", "ROLE_RADIOLOGIST"})
+    void r115_whoInterpretsAtTheHospitalReadsTheDraft(String role) {
+        ImagingReport[] versions = aStudyWhoseLatestVersionIsADraft();
+        UUID draftId = versions[0].getId();
+        signIn(role);
+
+        assertThat(imagingReportService.getReport(draftId).getId()).isEqualTo(draftId);
+        assertThat(imagingReportService.getReportsForOrder(orderId)).hasSize(3);
+        assertThat(imagingReportService.getLatestReportForOrder(orderId).getId()).isEqualTo(draftId);
+        assertThat(imagingReportService.getReportsByHospitalAndStatus(hospitalId, ImagingReportStatus.DRAFT))
+            .extracting(ImagingReportResponseDTO::getId).containsExactly(draftId);
+    }
+
+    @Test
+    void r115_aNurseHereWhoIsARadiologistElsewhere_underTheRadiologistRole_readsNoDraftHere() {
+        ImagingReport[] versions = aStudyWhoseLatestVersionIsADraft();
+        UUID draftId = versions[0].getId();
+        UUID preliminaryId = versions[1].getId();
+        // The token names the radiologist's role, held at another hospital; here the caller is a nurse.
+        signIn("ROLE_RADIOLOGIST");
+        when(roleValidator.interpretsImaging(callerUserId, hospitalId)).thenReturn(false);
+        when(roleValidator.readsImagingClinically(callerUserId, hospitalId)).thenReturn(true);
+
+        assertThatThrownBy(() -> imagingReportService.getReport(draftId)).isInstanceOf(ResourceNotFoundException.class);
+        assertThat(imagingReportService.getLatestReportForOrder(orderId).getId()).isEqualTo(preliminaryId);
+        assertThat(imagingReportService.getReportsForOrder(orderId)).extracting(ImagingReportResponseDTO::getId)
+            .doesNotContain(draftId);
+        assertThat(imagingReportService.getReportsByHospitalAndStatus(hospitalId, ImagingReportStatus.DRAFT)).isEmpty();
+    }
+
+    @Test
+    void r115_aRadiologistHereWhoIsANurseElsewhere_underTheNurseRole_readsTheDraftHere() {
+        ImagingReport[] versions = aStudyWhoseLatestVersionIsADraft();
+        UUID draftId = versions[0].getId();
+        // The token names the nurse's role, held at another hospital; here the caller interprets.
+        signIn("ROLE_NURSE");
+        when(roleValidator.interpretsImaging(callerUserId, hospitalId)).thenReturn(true);
+        when(roleValidator.readsImagingClinically(callerUserId, hospitalId)).thenReturn(true);
+
+        assertThat(imagingReportService.getReport(draftId).getId()).isEqualTo(draftId);
+        assertThat(imagingReportService.getLatestReportForOrder(orderId).getId()).isEqualTo(draftId);
+    }
+
+    @Test
+    void r115_aCareTeamMemberOfAnotherHospitalReadsNothingHere_draftOrNot() {
+        ImagingReport[] versions = aStudyWhoseLatestVersionIsADraft();
+        UUID draftId = versions[0].getId();
+        UUID preliminaryId = versions[1].getId();
+        // A nurse and a doctor elsewhere, nothing at this hospital.
+        signIn("ROLE_NURSE", "ROLE_DOCTOR");
+        when(roleValidator.interpretsImaging(callerUserId, hospitalId)).thenReturn(false);
+        when(roleValidator.readsImagingClinically(callerUserId, hospitalId)).thenReturn(false);
+
+        assertThatThrownBy(() -> imagingReportService.getReport(draftId)).isInstanceOf(REFUSED);
+        assertThatThrownBy(() -> imagingReportService.getReport(preliminaryId)).isInstanceOf(REFUSED);
+        assertThatThrownBy(() -> imagingReportService.getReportsForOrder(orderId)).isInstanceOf(REFUSED);
+        assertThatThrownBy(() -> imagingReportService.getLatestReportForOrder(orderId)).isInstanceOf(REFUSED);
+    }
+
+    @Test
+    void r115_theOrderingNurseReadsADraftThatCarriesACriticalFinding_theAlertSendsHerToIt() {
+        ImagingReport[] versions = aStudyWhoseLatestVersionIsADraft();
+        ImagingReport draft = versions[0];
+        UUID draftId = draft.getId();
+        signIn("ROLE_NURSE");
+        imagingOrder.setOrderingProviderUserId(callerUserId);
+
+        // Her own order, no critical finding: the draft is not hers to read.
+        assertThatThrownBy(() -> imagingReportService.getReport(draftId)).isInstanceOf(ResourceNotFoundException.class);
+
+        draft.setCriticalResultFlaggedAt(LocalDateTime.now());
+        assertThat(imagingReportService.getReport(draftId).getId()).isEqualTo(draftId);
+        assertThat(imagingReportService.getLatestReportForOrder(orderId).getId()).isEqualTo(draftId);
+
+        // Another nurse's order: the critical draft stays with who interprets.
+        imagingOrder.setOrderingProviderUserId(UUID.randomUUID());
         assertThatThrownBy(() -> imagingReportService.getReport(draftId)).isInstanceOf(ResourceNotFoundException.class);
     }
 

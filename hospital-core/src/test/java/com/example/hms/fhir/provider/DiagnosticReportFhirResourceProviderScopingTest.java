@@ -38,6 +38,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -61,6 +63,7 @@ class DiagnosticReportFhirResourceProviderScopingTest {
     @Mock private MicroSusceptibilityRepository microSusceptibilityRepository;
     @Mock private ImagingReportRepository imagingReportRepository;
     @Mock private DiagnosticReportFhirMapper mapper;
+    @Mock private com.example.hms.utility.RoleValidator roleValidator;
 
     private DiagnosticReportFhirResourceProvider provider;
     private UUID activeHospitalId;
@@ -69,7 +72,7 @@ class DiagnosticReportFhirResourceProviderScopingTest {
     void setUp() {
         provider = new DiagnosticReportFhirResourceProvider(labOrderRepository,
             labResultRepository, microCultureRepository, microIsolateRepository,
-            microSusceptibilityRepository, imagingReportRepository, mapper);
+            microSusceptibilityRepository, imagingReportRepository, mapper, roleValidator);
         activeHospitalId = UUID.randomUUID();
         HospitalContextHolder.setContext(HospitalContext.builder()
             .activeHospitalId(activeHospitalId).build());
@@ -197,5 +200,93 @@ class DiagnosticReportFhirResourceProviderScopingTest {
         order.setId(UUID.randomUUID());
         order.setHospital(hospitalWithId(hospitalId));
         return order;
+    }
+
+    // ── QA R115: a draft imaging report is read by who interprets at its hospital ──
+
+    private ImagingReport imagingReportHere(com.example.hms.enums.ImagingReportStatus status, int version,
+                                            com.example.hms.model.ImagingOrder order) {
+        ImagingReport report = new ImagingReport();
+        report.setId(UUID.randomUUID());
+        report.setHospital(hospitalWithId(activeHospitalId));
+        report.setImagingOrder(order);
+        report.setReportStatus(status);
+        report.setReportVersion(version);
+        return report;
+    }
+
+    private static com.example.hms.model.ImagingOrder imagingOrder() {
+        com.example.hms.model.ImagingOrder order = new com.example.hms.model.ImagingOrder();
+        order.setId(UUID.randomUUID());
+        return order;
+    }
+
+    @Test
+    @DisplayName("read: a draft imaging report is not found by a caller who does not interpret at its hospital")
+    void aDraftImagingReportIsMissingForACallerWhoDoesNotInterpretThere() {
+        UUID caller = UUID.randomUUID();
+        ImagingReport draft = imagingReportHere(com.example.hms.enums.ImagingReportStatus.DRAFT, 1, imagingOrder());
+        when(imagingReportRepository.findById(draft.getId())).thenReturn(Optional.of(draft));
+        when(roleValidator.getCurrentUserId()).thenReturn(caller);
+        when(roleValidator.interpretsImaging(caller, activeHospitalId)).thenReturn(false);
+        Mockito.lenient().when(mapper.toFhir(draft)).thenReturn(new org.hl7.fhir.r4.model.DiagnosticReport());
+        IdType id = new IdType("imgreport-" + draft.getId());
+
+        assertThrows(ResourceNotFoundException.class, () -> provider.read(id));
+        verifyNoInteractions(mapper);
+    }
+
+    @Test
+    @DisplayName("read: who interprets at the hospital reads the draft; a preliminary read asks nobody's role")
+    void whoInterpretsThereReadsTheDraft_andAPreliminaryReadStaysReadable() {
+        UUID caller = UUID.randomUUID();
+        ImagingReport draft = imagingReportHere(com.example.hms.enums.ImagingReportStatus.DRAFT, 1, imagingOrder());
+        ImagingReport preliminary =
+            imagingReportHere(com.example.hms.enums.ImagingReportStatus.PRELIMINARY, 1, imagingOrder());
+        org.hl7.fhir.r4.model.DiagnosticReport mappedDraft = new org.hl7.fhir.r4.model.DiagnosticReport();
+        org.hl7.fhir.r4.model.DiagnosticReport mappedPreliminary = new org.hl7.fhir.r4.model.DiagnosticReport();
+        when(imagingReportRepository.findById(draft.getId())).thenReturn(Optional.of(draft));
+        when(imagingReportRepository.findById(preliminary.getId())).thenReturn(Optional.of(preliminary));
+        when(roleValidator.getCurrentUserId()).thenReturn(caller);
+        when(roleValidator.interpretsImaging(caller, activeHospitalId)).thenReturn(true);
+        when(mapper.toFhir(draft)).thenReturn(mappedDraft);
+        when(mapper.toFhir(preliminary)).thenReturn(mappedPreliminary);
+
+        assertThat(provider.read(new IdType("imgreport-" + draft.getId()))).isSameAs(mappedDraft);
+        assertThat(provider.read(new IdType("imgreport-" + preliminary.getId()))).isSameAs(mappedPreliminary);
+    }
+
+    @Test
+    @DisplayName("search: a study whose latest version is a draft gives a non-interpreter its newest readable version")
+    void searchFallsBackFromADraftToTheNewestVersionTheCallerMayRead() {
+        UUID caller = UUID.randomUUID();
+        UUID patientId = UUID.randomUUID();
+        com.example.hms.model.ImagingOrder revised = imagingOrder();
+        com.example.hms.model.ImagingOrder draftOnly = imagingOrder();
+        ImagingReport draft = imagingReportHere(com.example.hms.enums.ImagingReportStatus.DRAFT, 2, revised);
+        ImagingReport signed = imagingReportHere(com.example.hms.enums.ImagingReportStatus.FINAL, 1, revised);
+        ImagingReport onlyADraft = imagingReportHere(com.example.hms.enums.ImagingReportStatus.DRAFT, 1, draftOnly);
+        org.hl7.fhir.r4.model.DiagnosticReport mappedSigned = new org.hl7.fhir.r4.model.DiagnosticReport();
+        when(labOrderRepository.findByPatient_IdAndHospital_IdOrderByOrderDatetimeDesc(eq(patientId),
+            eq(activeHospitalId), any(Pageable.class))).thenReturn(Page.empty());
+        when(microCultureRepository.findByPatient_IdAndHospital_IdOrderByCreatedAtDesc(eq(patientId),
+            eq(activeHospitalId), any(Pageable.class))).thenReturn(Page.empty());
+        when(imagingReportRepository
+            .findByImagingOrder_Patient_IdAndHospital_IdAndLatestVersionIsTrueOrderByPerformedAtDesc(eq(patientId),
+                eq(activeHospitalId), any(Pageable.class))).thenReturn(new PageImpl<>(List.of(draft, onlyADraft)));
+        when(imagingReportRepository.findByImagingOrder_IdOrderByReportVersionDesc(revised.getId()))
+            .thenReturn(List.of(draft, signed));
+        when(imagingReportRepository.findByImagingOrder_IdOrderByReportVersionDesc(draftOnly.getId()))
+            .thenReturn(List.of(onlyADraft));
+        when(roleValidator.getCurrentUserId()).thenReturn(caller);
+        when(roleValidator.interpretsImaging(caller, activeHospitalId)).thenReturn(false);
+        when(mapper.toFhir(signed)).thenReturn(mappedSigned);
+
+        List<org.hl7.fhir.r4.model.DiagnosticReport> found =
+            provider.search(new ReferenceParam("Patient/" + patientId), null);
+
+        assertThat(found).containsExactly(mappedSigned);
+        verify(mapper, never()).toFhir(draft);
+        verify(mapper, never()).toFhir(onlyADraft);
     }
 }

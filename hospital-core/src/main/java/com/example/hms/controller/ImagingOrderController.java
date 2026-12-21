@@ -67,6 +67,8 @@ public class ImagingOrderController {
 	}
 
 	@PutMapping("/orders/{orderId}")
+	@com.example.hms.security.audit.WriteAudited(entity = com.example.hms.security.audit.ImagingWriteAudit.ORDER,
+		eventType = com.example.hms.enums.AuditEventType.IMAGING_ORDER_UPDATED)
 	@PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'DOCTOR','NURSE','MIDWIFE')")
 	@Operation(summary = "Update imaging order details")
 	public ResponseEntity<ImagingOrderResponseDTO> updateOrder(
@@ -76,6 +78,7 @@ public class ImagingOrderController {
 	) {
 		UUID callerUserId = com.example.hms.security.PrincipalUserIds.of(authentication).orElse(null);
 		ImagingOrderResponseDTO responseDTO = imagingOrderService.updateOrder(orderId, request, callerUserId);
+		com.example.hms.security.audit.ImagingWriteAudit.wrote(responseDTO);
 		return ResponseEntity.ok(responseDTO);
 	}
 
@@ -85,6 +88,10 @@ public class ImagingOrderController {
 	 * ({@code ImagingExamRecord.requireTechnicianStep}).
 	 */
 	@PutMapping("/orders/{orderId}/status")
+	// QA R115: the row is named for the step the order took (scheduled, started, completed, cancelled) by the
+	// service, which knows the status it had before (ImagingWriteAudit.wroteStatus).
+	@com.example.hms.security.audit.WriteAudited(entity = com.example.hms.security.audit.ImagingWriteAudit.ORDER,
+		eventType = com.example.hms.enums.AuditEventType.IMAGING_ORDER_STATUS_UPDATED)
 	@PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'DOCTOR','RADIOLOGIST','IMAGING_TECHNICIAN')")
 	@Operation(summary = "Update imaging order status, scheduling, or cancellation details")
 	public ResponseEntity<ImagingOrderResponseDTO> updateStatus(
@@ -101,13 +108,17 @@ public class ImagingOrderController {
 	 * and any order that is not such a request. (A physician declines it through the status endpoint.)
 	 */
 	@PostMapping("/orders/{orderId}/withdrawal")
+	@com.example.hms.security.audit.WriteAudited(entity = com.example.hms.security.audit.ImagingWriteAudit.ORDER,
+		eventType = com.example.hms.enums.AuditEventType.IMAGING_ORDER_WITHDRAWN)
 	@PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'DOCTOR','NURSE','MIDWIFE')")
 	@Operation(summary = "Withdraw one's own imaging request that still waits for a physician")
 	public ResponseEntity<ImagingOrderResponseDTO> withdrawPendingRequest(
 		@PathVariable UUID orderId,
 		@Valid @RequestBody com.example.hms.payload.dto.imaging.ImagingOrderWithdrawalRequestDTO request
 	) {
-		return ResponseEntity.ok(imagingOrderService.withdrawPendingRequest(orderId, request.getCancellationReason()));
+		ImagingOrderResponseDTO withdrawn = imagingOrderService.withdrawPendingRequest(orderId, request.getCancellationReason());
+		com.example.hms.security.audit.ImagingWriteAudit.wrote(withdrawn);
+		return ResponseEntity.ok(withdrawn);
 	}
 
 	/**
@@ -116,21 +127,29 @@ public class ImagingOrderController {
 	 * endpoint's roles: whoever may start a study records its number.
 	 */
 	@PutMapping("/orders/{orderId}/authorization")
+	@com.example.hms.security.audit.WriteAudited(entity = com.example.hms.security.audit.ImagingWriteAudit.ORDER,
+		eventType = com.example.hms.enums.AuditEventType.IMAGING_AUTHORIZATION_RECORDED)
 	@PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'DOCTOR','RADIOLOGIST')")
 	@Operation(summary = "Record the pre-authorisation number of an imaging order")
 	public ResponseEntity<ImagingOrderResponseDTO> recordAuthorization(
 		@PathVariable UUID orderId,
 		@Valid @RequestBody com.example.hms.payload.dto.imaging.ImagingOrderAuthorizationRequestDTO request
 	) {
-		return ResponseEntity.ok(imagingOrderService.recordAuthorization(orderId, request));
+		ImagingOrderResponseDTO recorded = imagingOrderService.recordAuthorization(orderId, request);
+		com.example.hms.security.audit.ImagingWriteAudit.wrote(recorded);
+		return ResponseEntity.ok(recorded);
 	}
 
 	/** Policy rule 3 (provisional): whoever runs the exam checks the patient in; recorded once, from the session. */
 	@PostMapping("/orders/{orderId}/check-in")
+	@com.example.hms.security.audit.WriteAudited(entity = com.example.hms.security.audit.ImagingWriteAudit.ORDER,
+		eventType = com.example.hms.enums.AuditEventType.IMAGING_PATIENT_CHECKED_IN)
 	@PreAuthorize(EXAM_ROLES)
 	@Operation(summary = "Check the patient in for an imaging exam")
 	public ResponseEntity<ImagingOrderResponseDTO> checkIn(@PathVariable UUID orderId) {
-		return ResponseEntity.ok(imagingOrderService.checkInPatient(orderId));
+		ImagingOrderResponseDTO checkedIn = imagingOrderService.checkInPatient(orderId);
+		com.example.hms.security.audit.ImagingWriteAudit.wrote(checkedIn);
+		return ResponseEntity.ok(checkedIn);
 	}
 
 	/** Policy rule 3 (provisional): how the exam went, on the order; it pre-fills the report's own fields. */
@@ -149,6 +168,8 @@ public class ImagingOrderController {
 	}
 
 	@PostMapping("/orders/{orderId}/signature")
+	@com.example.hms.security.audit.WriteAudited(entity = com.example.hms.security.audit.ImagingWriteAudit.ORDER,
+		eventType = com.example.hms.enums.AuditEventType.IMAGING_ORDER_SIGNED)
 	@PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'DOCTOR')")
 	@Operation(summary = "Attach ordering provider signature/attestation")
 	public ResponseEntity<ImagingOrderResponseDTO> captureSignature(
@@ -158,6 +179,7 @@ public class ImagingOrderController {
 	) {
 		UUID signerUserId = com.example.hms.security.PrincipalUserIds.of(authentication).orElse(null);
 		ImagingOrderResponseDTO responseDTO = imagingOrderService.captureProviderSignature(orderId, request, signerUserId);
+		com.example.hms.security.audit.ImagingWriteAudit.wrote(responseDTO);
 		return ResponseEntity.ok(responseDTO);
 	}
 

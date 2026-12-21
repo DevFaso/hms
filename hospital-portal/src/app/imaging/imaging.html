@@ -971,7 +971,11 @@
             </div>
           }
           <!-- V316: the study's key images, for the reader of this report (imaging-images block). -->
-          <app-imaging-images [orderId]="rep.imagingOrderId" [canUpload]="false" />
+          <app-imaging-images
+            [orderId]="rep.imagingOrderId"
+            [canUpload]="false"
+            (imagesChanged)="refreshImageCounts()"
+          />
           <!-- QA D2307 (r63): the study's other versions (original, addenda), read with this one. -->
           @if (selectedReportVersions().length) {
             <div class="detail-notes report-versions" data-testid="imaging-report-versions">
@@ -1263,6 +1267,7 @@
             [orderId]="imagesOrderId"
             [reportId]="reportEditId()"
             [canUpload]="true"
+            (imagesChanged)="refreshImageCounts()"
           />
         }
       </div>
@@ -1660,7 +1665,11 @@
           }
 
           <!-- V316: key images of the study (imaging-images block). -->
-          <app-imaging-images [orderId]="ord.id" [canUpload]="canAddStudyImages(ord)" />
+          <app-imaging-images
+            [orderId]="ord.id"
+            [canUpload]="canAddStudyImages(ord)"
+            (imagesChanged)="refreshImageCounts()"
+          />
 
           @if (selectedOrderReports().length > 0) {
             <div class="detail-reports" data-testid="imaging-reports">

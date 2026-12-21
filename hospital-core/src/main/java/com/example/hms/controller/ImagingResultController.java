@@ -61,6 +61,8 @@ public class ImagingResultController {
     // ── Authoring ────────────────────────────────────────────────────────
 
     @PostMapping
+    @com.example.hms.security.audit.WriteAudited(entity = com.example.hms.security.audit.ImagingWriteAudit.REPORT,
+        eventType = com.example.hms.enums.AuditEventType.IMAGING_REPORT_CREATED)
     @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'RADIOLOGIST','DOCTOR')")
     @Operation(summary = "Author an imaging report",
                description = "File a new report against an imaging order. Version numbering is derived "
@@ -70,10 +72,13 @@ public class ImagingResultController {
         @Valid @RequestBody ImagingReportUpsertRequestDTO request
     ) {
         ImagingReportResponseDTO report = imagingReportService.createReport(request);
+        com.example.hms.security.audit.ImagingWriteAudit.wrote(report);
         return ResponseEntity.status(HttpStatus.CREATED).body(report);
     }
 
     @PutMapping("/{reportId}")
+    @com.example.hms.security.audit.WriteAudited(entity = com.example.hms.security.audit.ImagingWriteAudit.REPORT,
+        eventType = com.example.hms.enums.AuditEventType.IMAGING_REPORT_UPDATED)
     @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'RADIOLOGIST','DOCTOR')")
     @Operation(summary = "Revise an unsigned imaging report",
                description = "Signed reports are closed to edits; corrections are filed as a new version.")
@@ -82,17 +87,22 @@ public class ImagingResultController {
         @Valid @RequestBody ImagingReportUpsertRequestDTO request
     ) {
         ImagingReportResponseDTO report = imagingReportService.updateReport(reportId, request);
+        com.example.hms.security.audit.ImagingWriteAudit.wrote(report);
         return ResponseEntity.ok(report);
     }
 
     @PostMapping("/{reportId}/sign")
+    @com.example.hms.security.audit.WriteAudited(entity = com.example.hms.security.audit.ImagingWriteAudit.REPORT,
+        eventType = com.example.hms.enums.AuditEventType.IMAGING_REPORT_SIGNED)
     @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'RADIOLOGIST','DOCTOR')")
     @Operation(summary = "Sign an imaging report",
                description = "The only path to FINAL. Signer identity and time come from the "
                    + "authenticated caller, never the request body, and a SHA-256 digest over the "
                    + "report content is stored as tamper-evidence. Re-signing is refused.")
     public ResponseEntity<ImagingReportResponseDTO> signReport(@PathVariable UUID reportId) {
-        return ResponseEntity.ok(imagingReportService.signReport(reportId));
+        ImagingReportResponseDTO report = imagingReportService.signReport(reportId);
+        com.example.hms.security.audit.ImagingWriteAudit.wrote(report);
+        return ResponseEntity.ok(report);
     }
 
     // ── Reads ────────────────────────────────────────────────────────────
@@ -174,6 +184,8 @@ public class ImagingResultController {
     // ── Administrative + critical findings ───────────────────────────────
 
     @PutMapping("/{reportId}/status")
+    @com.example.hms.security.audit.WriteAudited(entity = com.example.hms.security.audit.ImagingWriteAudit.REPORT,
+        eventType = com.example.hms.enums.AuditEventType.IMAGING_REPORT_VOIDED)
     @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'RADIOLOGIST','DOCTOR')")
     @Operation(summary = "Cancel or void an unsigned report",
                description = "Administrative outcomes only (CANCELLED, ERROR) and a reason is required. "
@@ -183,6 +195,7 @@ public class ImagingResultController {
         @Valid @RequestBody ImagingReportStatusUpdateRequestDTO request
     ) {
         ImagingReportResponseDTO report = imagingReportService.updateReportStatus(reportId, request);
+        com.example.hms.security.audit.ImagingWriteAudit.wrote(report);
         return ResponseEntity.ok(report);
     }
 
@@ -200,6 +213,9 @@ public class ImagingResultController {
      * call. All three are fixed: the service stamps the authenticated caller.
      */
     @PutMapping("/{reportId}/acknowledge-critical")
+    // The service states the row's patient and whether the author acknowledged his own finding (WriteAuditDetail).
+    @com.example.hms.security.audit.WriteAudited(entity = com.example.hms.security.audit.ImagingWriteAudit.REPORT,
+        eventType = com.example.hms.enums.AuditEventType.IMAGING_CRITICAL_ACKNOWLEDGED)
     @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'DOCTOR','RADIOLOGIST')")
     @Operation(summary = "Acknowledge critical imaging result",
                description = "Records the authenticated clinician as having taken responsibility for a "
@@ -216,6 +232,8 @@ public class ImagingResultController {
      * makes the loop testable in a deployed environment without waiting for it.
      */
     @PostMapping("/critical-escalation/run")
+    @com.example.hms.security.audit.WriteAudited(entity = com.example.hms.security.audit.ImagingWriteAudit.REPORT,
+        eventType = com.example.hms.enums.AuditEventType.IMAGING_CRITICAL_ESCALATION_RUN)
     @PreAuthorize("hasRole('SUPER_ADMIN') or hasRole('HOSPITAL_ADMIN')")
     @Operation(summary = "Run the critical imaging escalation sweep",
                description = "Escalates critical findings still unacknowledged past the configured delay. "

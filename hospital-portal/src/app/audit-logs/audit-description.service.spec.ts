@@ -71,6 +71,66 @@ describe('AuditDescriptionService (QA D894)', () => {
     return service.describe({ eventDescription, entityType });
   };
 
+  it('QA R115: names each imaging write in all three languages, never « created: imaging order »', () => {
+    const writes: [string, string][] = [
+      ['IMAGING_PATIENT_CHECKED_IN', 'POST /imaging/orders/{orderId}/check-in'],
+      ['IMAGING_REPORT_CREATED', 'POST /imaging/results'],
+      ['IMAGING_REPORT_UPDATED', 'PUT /imaging/results/{reportId}'],
+      ['IMAGING_REPORT_SIGNED', 'POST /imaging/results/{reportId}/sign'],
+      ['IMAGING_REPORT_VOIDED', 'PUT /imaging/results/{reportId}/status'],
+      ['IMAGING_ORDER_UPDATED', 'PUT /imaging/orders/{orderId}'],
+      ['IMAGING_ORDER_SCHEDULED', 'PUT /imaging/orders/{orderId}/status'],
+      ['IMAGING_EXAM_STARTED', 'PUT /imaging/orders/{orderId}/status'],
+      ['IMAGING_EXAM_COMPLETED', 'PUT /imaging/orders/{orderId}/status'],
+      ['IMAGING_ORDER_CANCELLED', 'PUT /imaging/orders/{orderId}/status'],
+      ['IMAGING_ORDER_STATUS_UPDATED', 'PUT /imaging/orders/{orderId}/status'],
+      ['IMAGING_ORDER_WITHDRAWN', 'POST /imaging/orders/{orderId}/withdrawal'],
+      ['IMAGING_ORDER_SIGNED', 'POST /imaging/orders/{orderId}/signature'],
+      ['IMAGING_AUTHORIZATION_RECORDED', 'PUT /imaging/orders/{orderId}/authorization'],
+      ['IMAGING_CRITICAL_ESCALATION_RUN', 'POST /imaging/results/critical-escalation/run'],
+    ];
+    for (const [lang, messages] of Object.entries({ en, fr, es })) {
+      translate.use(lang);
+      const names = messages.PORTAL.ENUM.AUDIT_EVENT_TYPE as Record<string, string>;
+      const generic = service.describe({
+        eventType: 'DATA_CREATE',
+        eventDescription: 'POST /imaging/results',
+        entityType: 'IMAGING',
+      });
+      const read = writes.map(([eventType, eventDescription]) =>
+        service.describe({ eventType, eventDescription, entityType: 'IMAGING_ORDER' }),
+      );
+      writes.forEach(([eventType], i) => {
+        expect(read[i]).withContext(`${lang} ${eventType}`).toBe(names[eventType]);
+        expect(read[i]).withContext(`${lang} ${eventType}`).not.toBe(generic);
+      });
+      expect(new Set(read).size).withContext(lang).toBe(writes.length);
+    }
+    translate.use('fr');
+    expect(
+      service.describe({
+        eventType: 'IMAGING_REPORT_SIGNED',
+        eventDescription: 'POST /imaging/results/{reportId}/sign',
+      }),
+    ).toBe('Compte rendu d’imagerie signé');
+    // The acknowledgement keeps its route's sentence, on the rows written before and after it was named.
+    for (const eventType of ['IMAGING_RESULT_UPDATED', 'IMAGING_CRITICAL_ACKNOWLEDGED']) {
+      expect(
+        service.describe({
+          eventType,
+          eventDescription: 'PUT /imaging/results/{reportId}/acknowledge-critical',
+        }),
+      ).toBe(fr.AUDIT.WRITE_ROUTE.IMAGING_CRITICAL_ACKNOWLEDGED);
+    }
+    // A service-written imaging row (a sentence, not a route) is still read from its sentence.
+    expect(
+      service.describe({
+        eventType: 'IMAGING_EXAM_RECORD_UPDATED',
+        eventDescription: 'Imaging exam record updated',
+      }),
+    ).not.toContain('Imaging exam record updated');
+  });
+
   it('distinguishes a recorded repeat charge from an avoided automatic fee', () => {
     const event =
       'Recorded consultation billed on admission adm-1 although visit visit-2 of the episode already carries one';
