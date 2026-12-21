@@ -62,7 +62,7 @@ public final class ConsultationTariffContext {
      * "CPN2 manque de fer" are visits.
      */
     private static final Pattern VISIT_NOT_HELD = Pattern.compile(
-        "(?:\\s*\\d{1,2})?(?:\\s+|\\s*[-:,(]\\s*)"
+        "(?:\\s*\\d{1,2})?[^\\p{L}\\p{N}]+"
             + "(?:(?:non|pas|jamais)\\s+(?:encore\\s+)?(?:realise|faite?|effectue|honore|venue?)|annulee|manquee|reportee).*",
         Pattern.DOTALL);
     private static final Pattern PAEDIATRICS = Pattern.compile("\\b(pa?ediatr\\w*)\\b");
