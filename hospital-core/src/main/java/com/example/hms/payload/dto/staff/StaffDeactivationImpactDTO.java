@@ -28,6 +28,21 @@ public class StaffDeactivationImpactDTO {
     private List<TemplateItem> templates;
     private LocalDate firstOpenSlot;
     private LocalDate lastOpenSlot;
+    /** QA r112 R112-03: scheduled shifts still to come, cancelled by the deactivation. */
+    private int futureShifts;
+    private List<ShiftItem> shifts;
+
+    @Getter
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class ShiftItem {
+        private String id;
+        private LocalDate date;
+        private LocalTime startTime;
+        private LocalTime endTime;
+        private String departmentName;
+    }
 
     @Getter
     @Builder

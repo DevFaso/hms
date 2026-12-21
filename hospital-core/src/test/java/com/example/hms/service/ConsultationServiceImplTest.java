@@ -1155,6 +1155,35 @@ class ConsultationServiceImplTest {
             assertThat(result.getConsultantId()).isEqualTo(consultantId);
         }
 
+        /** QA r112 R112-01: an active assignment alone passed while the consultant's staff record was deactivated. */
+        @Test
+        @DisplayName("refuses a consultant who has left, on assign, reassign and update, and saves nothing")
+        void refusesAConsultantWhoHasLeft() {
+            when(roleValidator.getCurrentUserId()).thenReturn(staff.getUser().getId()); // the requester coordinates (QA D735)
+            Consultation consultation = buildConsultation(ConsultationStatus.REQUESTED);
+            consultation.setConsultant(null);
+            com.example.hms.model.User consultantUser = new com.example.hms.model.User();
+            consultantUser.setId(UUID.randomUUID());
+            consultant.setUser(consultantUser);
+            consultant.setActive(false);
+            when(consultationRepository.findById(consultationId)).thenReturn(Optional.of(consultation));
+            when(staffRepository.findById(consultantId)).thenReturn(Optional.of(consultant));
+            UUID assignedById = UUID.randomUUID();
+            ConsultationUpdateDTO update = new ConsultationUpdateDTO();
+            update.setConsultantId(consultantId);
+
+            assertThatThrownBy(() -> service.assignConsultation(consultationId, consultantId, assignedById, null))
+                    .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                    .extracting("messageKey").isEqualTo(com.example.hms.service.support.ActivePractitionerGuard.INACTIVE_KEY);
+            assertThatThrownBy(() -> service.reassignConsultation(consultationId, consultantId, assignedById, "cover"))
+                    .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                    .extracting("messageKey").isEqualTo(com.example.hms.service.support.ActivePractitionerGuard.INACTIVE_KEY);
+            assertThatThrownBy(() -> service.updateConsultation(consultationId, update))
+                    .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                    .extracting("messageKey").isEqualTo(com.example.hms.service.support.ActivePractitionerGuard.INACTIVE_KEY);
+            verify(consultationRepository, never()).save(any());
+        }
+
         @Test
         @DisplayName("throws when consultation is not REQUESTED")
         void throwsWhenNotRequested() {

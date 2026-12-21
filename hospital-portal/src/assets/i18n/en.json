@@ -10206,7 +10206,10 @@
       "STATUS": "Status",
       "OPEN": "Reassign or cancel",
       "BANNER": "This appointment’s practitioner was deactivated. Reschedule it with another practitioner, or cancel it.",
-      "PAGINATION": "To-reassign list pages"
+      "PAGINATION": "To-reassign list pages",
+      "BANNER_COUNT": "{{count}} appointment(s) to reassign: their practitioner was deactivated.",
+      "BANNER_OPEN": "See the list",
+      "COUNT_LABEL": "{{count}} appointment(s) to reassign"
     },
     "MORE_INVOICES_ONE": "+ {{count}} more invoice",
     "MORE_INVOICES": "+ {{count}} more invoices",
@@ -11137,8 +11140,8 @@
     "ACTIVATION_CODE": "Activation code",
     "IMPACT": {
       "LOADING": "Checking this person’s upcoming work…",
-      "FAILED": "Their upcoming work could not be checked. Deactivating still closes their free slots, stops their templates and sends their appointments to reception to reassign.",
-      "NONE": "No upcoming appointments, active templates or free slots.",
+      "FAILED": "Their upcoming work could not be checked. Deactivating still closes their free slots, stops their templates, cancels their upcoming shifts and sends their appointments to reception to reassign.",
+      "NONE": "No upcoming appointments, shifts, active templates or free slots.",
       "APPOINTMENTS": "Upcoming appointments:",
       "APPOINTMENTS_EFFECT": "flagged « to reassign » for reception",
       "TEMPLATES": "Active weekly templates:",
@@ -11147,6 +11150,9 @@
       "SLOTS_EFFECT": "closed to booking",
       "APPOINTMENTS_LIST": "Appointments to reassign",
       "TEMPLATES_LIST": "Templates stopped",
+      "SHIFTS": "Upcoming shifts:",
+      "SHIFTS_EFFECT": "cancelled",
+      "SHIFTS_LIST": "Shifts cancelled",
       "NOT_CANCELLED": "No appointment is cancelled: reception reassigns or cancels each one from its « to reassign » list."
     },
     "ADD_STAFF": "Add Staff",

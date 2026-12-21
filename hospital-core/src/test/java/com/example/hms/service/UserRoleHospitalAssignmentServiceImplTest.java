@@ -2122,7 +2122,7 @@ class UserRoleHospitalAssignmentServiceImplTest {
     }
 
     @Test
-    void review5_aHospitalAdminListsEveryRowOfTheHospitalItAdministersPatientsIncluded() {
+    void review5_aHospitalAdminListsTheStaffRowsOfTheHospitalItAdministers() {
         UUID administered = UUID.randomUUID();
         when(roleValidator.requireActiveHospitalId()).thenReturn(administered);
         when(accountAccess.assignmentScope())
@@ -2134,8 +2134,9 @@ class UserRoleHospitalAssignmentServiceImplTest {
         jakarta.persistence.criteria.Root<UserRoleHospitalAssignment> root = listedWith();
         verify(root.join("hospital", jakarta.persistence.criteria.JoinType.LEFT).get("id"))
             .in((java.util.Collection<UUID>) Set.of(administered));
-        // No role filter: its own hospital's patient rows are its to read, as before.
-        verify(root, never()).join("role", jakarta.persistence.criteria.JoinType.LEFT);
+        // QA r112 R112-05: staff rows only. Its patients were listed here too (as on its Users page); they are
+        // found on the patient pages.
+        verify(root).join("role", jakarta.persistence.criteria.JoinType.LEFT);
     }
 
     // -- Review of #1246, item 2: who an organisation-only caller may name as the holder --

@@ -1736,11 +1736,24 @@ public class UserServiceImpl implements UserService {
         return directoryPage(users, scope, manageable);
     }
 
+    /**
+     * QA r112 R112-05: whether a directory read lists patient accounts at all. Only the platform administrator's
+     * directory does (every account, for the restore worklist and support). A hospital administrator's Users page
+     * used to list every patient registered at the hospital beside the staff, because the query was chosen on
+     * {@link DirectoryScope#seesPatientContacts()} (QA D125), which decides what a listed patient account SHOWS, not
+     * whether patients are listed; the administrator manages staff accounts there and patients from the patient
+     * pages. Every list and search of the directory asks this one question
+     * ({@code DirectoryPatientAccountsGuardTest}).
+     */
+    public static boolean listsPatientAccounts(DirectoryScope scope) {
+        return scope.everyone();
+    }
+
     /** The directory's page with no status filter: the lists as they were before the filter existed. */
     private Page<User> directoryPageAll(DirectoryScope scope, boolean includeDeleted, boolean onlyDeleted,
                                         Pageable pageable) {
         boolean scoped = !scope.everyone();
-        return scope.seesPatientContacts()
+        return listsPatientAccounts(scope)
             ? userRepository.findAllPaged(includeDeleted, onlyDeleted, scoped, directoryHospitals(scope), pageable)
             : userRepository.findStaffDirectoryPaged(scoped, directoryHospitals(scope), includeDeleted, onlyDeleted,
                 pageable);
@@ -1750,7 +1763,7 @@ public class UserServiceImpl implements UserService {
     private Page<User> directoryPageByStatus(DirectoryScope scope, boolean includeDeleted, String directoryStatus,
                                              Pageable pageable) {
         boolean scoped = !scope.everyone();
-        return scope.seesPatientContacts()
+        return listsPatientAccounts(scope)
             ? userRepository.findAllPagedByStatus(includeDeleted, false, scoped, directoryHospitals(scope),
                 directoryStatus, pageable)
             : userRepository.findStaffDirectoryPagedByStatus(scoped, directoryHospitals(scope), includeDeleted,
@@ -1782,11 +1795,11 @@ public class UserServiceImpl implements UserService {
         Set<UUID> one = Set.of(hospitalId);
         Page<User> users;
         if (filtered) {
-            users = scope.seesPatientContacts()
+            users = listsPatientAccounts(scope)
                 ? userRepository.findAllPagedByStatus(false, false, true, one, directoryStatus, pageable)
                 : userRepository.findStaffDirectoryPagedByStatus(true, one, false, false, directoryStatus, pageable);
         } else {
-            users = scope.seesPatientContacts()
+            users = listsPatientAccounts(scope)
                 ? userRepository.findAllPaged(false, false, true, one, pageable)
                 : userRepository.findStaffDirectoryPaged(true, one, false, false, pageable);
         }
@@ -1839,10 +1852,11 @@ public class UserServiceImpl implements UserService {
     private Page<User> searchPageAll(DirectoryScope scope, String name, String role, String email,
                                      boolean includeDeleted, boolean onlyDeleted, Pageable pageable) {
         boolean scoped = !scope.everyone();
-        return scope.seesPatientContacts()
+        boolean contactSearch = colleagueContactSearch(scope);
+        return listsPatientAccounts(scope)
             ? userRepository.searchUsers(name, phoneDigits(name), role, email, true,
                 includeDeleted, onlyDeleted, scoped, directoryHospitals(scope), pageable)
-            : userRepository.searchStaffDirectory(name, phoneDigits(name), role, email, false,
+            : userRepository.searchStaffDirectory(name, phoneDigits(name), role, email, contactSearch,
                 includeDeleted, onlyDeleted, scoped, directoryHospitals(scope), pageable);
     }
 
@@ -1851,11 +1865,21 @@ public class UserServiceImpl implements UserService {
     private Page<User> searchPageByStatus(DirectoryScope scope, String name, String role, String email,
                                           boolean includeDeleted, String directoryStatus, Pageable pageable) {
         boolean scoped = !scope.everyone();
-        return scope.seesPatientContacts()
+        boolean contactSearch = colleagueContactSearch(scope);
+        return listsPatientAccounts(scope)
             ? userRepository.searchUsersByStatus(name, phoneDigits(name), role, email, true,
                 includeDeleted, false, scoped, directoryHospitals(scope), directoryStatus, pageable)
-            : userRepository.searchStaffDirectoryByStatus(name, phoneDigits(name), role, email, false,
+            : userRepository.searchStaffDirectoryByStatus(name, phoneDigits(name), role, email, contactSearch,
                 includeDeleted, false, scoped, directoryHospitals(scope), directoryStatus, pageable);
+    }
+
+    /**
+     * QA r112 R112-05 (CI of #1739): which patients are LISTED and whose contacts are SEARCHED are two questions.
+     * A hospital administrator lists colleagues only, and still finds them by e-mail, username or phone, as it reads
+     * their contacts (QA D125, D198). The colleagues-only reader matches contacts only on staff rows, as before.
+     */
+    private static boolean colleagueContactSearch(DirectoryScope scope) {
+        return scope.seesPatientContacts();
     }
 
     @Override

@@ -10206,7 +10206,10 @@
       "STATUS": "Estado",
       "OPEN": "Reasignar o cancelar",
       "BANNER": "El profesional de esta cita fue desactivado. Reprográmela con otro profesional o cancélela.",
-      "PAGINATION": "Páginas de la lista por reasignar"
+      "PAGINATION": "Páginas de la lista por reasignar",
+      "BANNER_COUNT": "{{count}} cita(s) por reasignar: su profesional fue desactivado.",
+      "BANNER_OPEN": "Ver la lista",
+      "COUNT_LABEL": "{{count}} cita(s) por reasignar"
     },
     "MORE_INVOICES_ONE": "+ {{count}} factura más",
     "MORE_INVOICES": "+ {{count}} facturas más",
@@ -11137,8 +11140,8 @@
     "ACTIVATION_CODE": "Código de activación",
     "IMPACT": {
       "LOADING": "Comprobando el trabajo pendiente de esta persona…",
-      "FAILED": "No se pudo comprobar el trabajo pendiente. La desactivación igualmente cierra sus franjas libres, detiene sus plantillas y envía sus citas a recepción para reasignarlas.",
-      "NONE": "Sin citas próximas, plantillas activas ni franjas libres.",
+      "FAILED": "No se pudo comprobar su trabajo próximo. La desactivación igualmente cierra sus franjas libres, detiene sus plantillas, cancela sus turnos próximos y envía sus citas a recepción para reasignarlas.",
+      "NONE": "No hay citas próximas, turnos, plantillas activas ni franjas libres.",
       "APPOINTMENTS": "Citas próximas:",
       "APPOINTMENTS_EFFECT": "marcadas « por reasignar » para recepción",
       "TEMPLATES": "Plantillas semanales activas:",
@@ -11147,6 +11150,9 @@
       "SLOTS_EFFECT": "cerradas a la reserva",
       "APPOINTMENTS_LIST": "Citas por reasignar",
       "TEMPLATES_LIST": "Plantillas detenidas",
+      "SHIFTS": "Turnos próximos:",
+      "SHIFTS_EFFECT": "cancelados",
+      "SHIFTS_LIST": "Turnos cancelados",
       "NOT_CANCELLED": "Ninguna cita se cancela: recepción reasigna o cancela cada una desde su lista « por reasignar »."
     },
     "ADD_STAFF": "Agregar personal",

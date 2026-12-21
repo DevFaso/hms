@@ -1244,15 +1244,26 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
      * The rows a scoped caller's listing may hold, or {@code null} when it
      * reaches nothing (an empty page, never an unfiltered one).
      *
-     * <p>Where the caller administers the hospital ({@code hospitalIds}):
-     * every row. Where it reaches the hospital through its organisation alone
-     * ({@code staffOnlyHospitalIds}; platform admin rules, rules 1a and 1b):
-     * staff rows only, never a PATIENT row. A hospital the request names
+     * <p>The hospitals reached are those the caller administers
+     * ({@code hospitalIds}) and those it reaches through its organisation
+     * alone ({@code staffOnlyHospitalIds}; rules 1a and 1b); at each, staff
+     * rows only. A hospital the request names
      * narrows the listing to it when it is in reach; otherwise a hospital
      * administrator lists the hospital it is acting at, and an organisation
      * admin its whole organisation.
+     *
+     * <p>QA r112 R112-05: never a PATIENT row, whatever the reach. A hospital
+     * administrator's Assignments page listed every patient of the hospital,
+     * as its Users page did; patients are found on the patient pages. Only the
+     * platform's unscoped listing still holds them.
      */
-    private static Specification<UserRoleHospitalAssignment> scopedListing(
+    public static Specification<UserRoleHospitalAssignment> scopedListing(
+            UserAccountAccess.AssignmentScope scope, UUID activeHospitalId, UUID requestedHospitalId) {
+        Specification<UserRoleHospitalAssignment> reached = reachedRows(scope, activeHospitalId, requestedHospitalId);
+        return reached == null ? null : reached.and(UserRoleHospitalAssignmentSpecification.staffRowsOnly());
+    }
+
+    private static Specification<UserRoleHospitalAssignment> reachedRows(
             UserAccountAccess.AssignmentScope scope, UUID activeHospitalId, UUID requestedHospitalId) {
         Set<UUID> full = scope.hospitalIds();
         Set<UUID> staffOnly = new java.util.HashSet<>(scope.staffOnlyHospitalIds());
@@ -1269,24 +1280,16 @@ public class UserRoleHospitalAssignmentServiceImpl implements UserRoleHospitalAs
             // A hospital administrator's default is the hospital it is acting at.
             return listingOfOne(activeHospitalId, full, staffOnly);
         }
-        Specification<UserRoleHospitalAssignment> staffRows = UserRoleHospitalAssignmentSpecification
-            .belongsToAnyHospital(staffOnly)
-            .and(UserRoleHospitalAssignmentSpecification.staffRowsOnly());
-        return full.isEmpty()
-            ? staffRows
-            : UserRoleHospitalAssignmentSpecification.belongsToAnyHospital(full).or(staffRows);
+        Set<UUID> reached = new java.util.HashSet<>(full);
+        reached.addAll(staffOnly);
+        return UserRoleHospitalAssignmentSpecification.belongsToAnyHospital(reached);
     }
 
-    /** One hospital's rows: all of them where the caller administers it, staff rows where it only reaches it. */
+    /** One hospital's rows, where the caller administers or reaches it; the staff-only filter is added by the caller. */
     private static Specification<UserRoleHospitalAssignment> listingOfOne(UUID hospitalId, Set<UUID> full,
                                                                           Set<UUID> staffOnly) {
-        Specification<UserRoleHospitalAssignment> there =
-            UserRoleHospitalAssignmentSpecification.belongsToAnyHospital(Set.of(hospitalId));
-        if (full.contains(hospitalId)) {
-            return there;
-        }
-        return staffOnly.contains(hospitalId)
-            ? there.and(UserRoleHospitalAssignmentSpecification.staffRowsOnly())
+        return full.contains(hospitalId) || staffOnly.contains(hospitalId)
+            ? UserRoleHospitalAssignmentSpecification.belongsToAnyHospital(Set.of(hospitalId))
             : null;
     }
 

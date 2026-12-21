@@ -47,6 +47,7 @@ class StaffDeactivationEffectsTest {
     @Mock private AppointmentSlotRepository slotRepository;
     @Mock private SessionTemplateRepository templateRepository;
     @Mock private com.example.hms.repository.StaffRepository staffRepository;
+    @Mock private com.example.hms.repository.StaffShiftRepository shiftRepository;
 
     private StaffDeactivationEffects effects;
     private Staff staff;
@@ -59,7 +60,7 @@ class StaffDeactivationEffectsTest {
     @BeforeEach
     void setUp() {
         effects = new StaffDeactivationEffects(appointmentRepository, slotRepository, templateRepository,
-            staffRepository);
+            staffRepository, shiftRepository);
         hospital = new Hospital();
         hospital.setId(UUID.randomUUID());
         staff = Staff.builder().hospital(hospital).build();
@@ -86,6 +87,68 @@ class StaffDeactivationEffectsTest {
         when(slotRepository.findByStaff_IdAndHospital_IdAndStartAtAfterAndStatusInOrderByStartAtAsc(
             eq(staff.getId()), eq(hospital.getId()), any(LocalDateTime.class), anyCollection()))
             .thenReturn(List.of(open, held));
+        shift = com.example.hms.model.StaffShift.builder().staff(staff).hospital(hospital)
+            .shiftDate(LocalDate.now().plusDays(3)).startTime(LocalTime.of(7, 0)).endTime(LocalTime.of(15, 0)).build();
+        shift.setId(UUID.randomUUID());
+        when(shiftRepository.findUpcomingScheduled(eq(staff.getId()), eq(hospital.getId()), any(LocalDate.class),
+            any(LocalTime.class))).thenReturn(List.of(shift));
+    }
+
+    private com.example.hms.model.StaffShift shift;
+
+    @Test
+    @DisplayName("QA r112 R112-03: a deactivation cancels the shifts still to come, and the preview counts them first")
+    void applyCancelsUpcomingShifts() {
+        StaffDeactivationImpactDTO preview = effects.preview(staff);
+        assertThat(preview.getFutureShifts()).isEqualTo(1);
+        assertThat(preview.getShifts()).extracting(StaffDeactivationImpactDTO.ShiftItem::getDate)
+            .containsExactly(shift.getShiftDate());
+        verify(shiftRepository, never()).cancelUpcomingScheduled(any(), any(), any(), any(), any(), any());
+
+        StaffDeactivationImpactDTO impact = effects.apply(staff);
+
+        verify(shiftRepository).cancelUpcomingScheduled(eq(staff.getId()), eq(hospital.getId()), any(LocalDate.class),
+            any(LocalTime.class), eq(StaffDeactivationEffects.SHIFT_CANCELLED_REASON), any(LocalDateTime.class));
+        verify(shiftRepository, never()).saveAll(any());
+        assertThat(impact.getFutureShifts()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("review of #1739: the catch-up loads and locks the row in its own transaction, and spares one reactivated")
+    void catchUpWorksOnTheRowItLocked() {
+        when(staffRepository.findLockedById(staff.getId())).thenReturn(java.util.Optional.of(staff));
+        when(staffRepository.isActivePractitionerNow(staff.getId())).thenReturn(false);
+
+        assertThat(effects.catchUp(staff.getId())).isTrue();
+        verify(shiftRepository).cancelUpcomingScheduled(eq(staff.getId()), eq(hospital.getId()), any(LocalDate.class),
+            any(LocalTime.class), eq(StaffDeactivationEffects.SHIFT_CANCELLED_REASON), any(LocalDateTime.class));
+        verify(staffRepository, never()).findById(any());
+
+        // Reactivated while the sweep waited for the lock: nothing is handed over.
+        org.mockito.Mockito.clearInvocations(shiftRepository, slotRepository, templateRepository,
+            appointmentRepository);
+        when(staffRepository.isActivePractitionerNow(staff.getId())).thenReturn(true);
+        assertThat(effects.catchUp(staff.getId())).isFalse();
+        verify(shiftRepository, never()).cancelUpcomingScheduled(any(), any(), any(), any(), any(), any());
+        verify(slotRepository, never()).blockFreeSlots(any(), any(), any(), any(), any(), any());
+
+        // A row gone meanwhile: nothing.
+        UUID gone = UUID.randomUUID();
+        when(staffRepository.findLockedById(gone)).thenReturn(java.util.Optional.empty());
+        assertThat(effects.catchUp(gone)).isFalse();
+    }
+
+    @Test
+    @DisplayName("QA r112 R112-03: the shift cancellation is conditional, narrow and held to one hospital")
+    void theShiftCancellationIsConditionalAndNarrow() {
+        String cancel = queryOf(com.example.hms.repository.StaffShiftRepository.class, "cancelUpcomingScheduled");
+        assertThat(cancel).contains("s.hospital.id = :hospitalId")
+            .contains("s.status = com.example.hms.enums.StaffShiftStatus.SCHEDULED")
+            .contains("s.shiftDate > :today").contains("s.shiftDate = :today AND s.startTime > :time")
+            .contains("SET s.status = com.example.hms.enums.StaffShiftStatus.CANCELLED");
+        assertThat(queryOf(com.example.hms.repository.StaffShiftRepository.class, "findUpcomingScheduled"))
+            .contains("s.hospital.id = :hospitalId").contains("StaffShiftStatus.SCHEDULED")
+            .contains("s.shiftDate > :today");
     }
 
     private AppointmentSlot slot(SlotStatus status) {

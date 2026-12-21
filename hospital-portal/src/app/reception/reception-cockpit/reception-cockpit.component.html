@@ -42,6 +42,25 @@
     </p>
   }
 
+  <!-- QA r112 R112-04: visits waiting for another practitioner are announced, not hidden in a tab. -->
+  @if (reassignCount(); as count) {
+    <div class="reassign-banner" role="status" data-testid="reassign-banner">
+      <span class="material-symbols-outlined" aria-hidden="true">assignment_late</span>
+      <p>{{ 'RECEPTION.REASSIGN.BANNER_COUNT' | translate: { count: count } }}</p>
+      @if (activeTab() !== 'reassign') {
+        <button
+          type="button"
+          class="btn-secondary"
+          data-date-guard="allow"
+          data-testid="reassign-banner-open"
+          (click)="activeTab.set('reassign')"
+        >
+          {{ 'RECEPTION.REASSIGN.BANNER_OPEN' | translate }}
+        </button>
+      }
+    </div>
+  }
+
   @if (summaryFailed()) {
     <div class="dashboard-error" role="status">
       {{ 'RECEPTION.SUMMARY_UNAVAILABLE' | translate }}
@@ -174,6 +193,14 @@
         (click)="activeTab.set('reassign')"
       >
         {{ 'RECEPTION.REASSIGN.TAB' | translate }}
+        @if (reassignCount(); as count) {
+          <span
+            class="badge danger"
+            data-testid="reassign-count"
+            [attr.aria-label]="'RECEPTION.REASSIGN.COUNT_LABEL' | translate: { count: count }"
+            >{{ count }}</span
+          >
+        }
       </button>
       <button
         [class.active]="activeTab() === 'newborns'"
@@ -461,7 +488,7 @@
     <!-- Tab: to reassign (QA r111 P3-01) -->
     @if (activeTab() === 'reassign') {
       <div class="tab-content">
-        <app-reassign-panel />
+        <app-reassign-panel (totalChange)="onReassignTotal($event)" />
       </div>
     }
 

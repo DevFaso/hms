@@ -497,11 +497,18 @@ public interface UserRepository extends JpaRepository<User, UUID> {
      * role assignment (an admin-registered nurse waiting for her code has the
      * assignment before the staff row). A staff member who is also a patient is
      * still a colleague.
+     *
+     * <p>QA r112 R112-05: when scoped, the staff row or the role must be at one of
+     * the caller's hospitals. A patient of hospital A who works at hospital B used
+     * to be listed in A's directory as a colleague, telling A's administrator who
+     * is a patient there; at A they are a patient account like any other.
      */
     String DIRECTORY_STAFF_ONLY = """
-          AND ( EXISTS (SELECT 1 FROM Staff sd WHERE sd.user = u)
+          AND ( EXISTS (SELECT 1 FROM Staff sd WHERE sd.user = u
+                        AND (:scoped = false OR sd.hospital.id IN :hospitalIds))
                 OR EXISTS (SELECT 1 FROM UserRoleHospitalAssignment sa JOIN sa.role sr
-                           WHERE sa.user = u AND UPPER(sr.code) <> 'ROLE_PATIENT') )
+                           WHERE sa.user = u AND UPPER(sr.code) NOT IN ('ROLE_PATIENT', 'PATIENT')
+                             AND (:scoped = false OR sa.hospital.id IN :hospitalIds)) )
         """;
 
     /**

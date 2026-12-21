@@ -81,6 +81,21 @@ describe('ReassignPanelComponent (QA r111 P3-01)', () => {
     );
   });
 
+  it('QA r112 R112-04: tells the desk its total each time it reads the list', () => {
+    const toReassign = jasmine
+      .createSpy('toReassign')
+      .and.returnValue(of({ content: [], totalElements: 0 }));
+    TestBed.configureTestingModule({
+      imports: [ReassignPanelComponent, TranslateModule.forRoot()],
+      providers: [provideRouter([]), { provide: AppointmentService, useValue: { toReassign } }],
+    });
+    const fixture = TestBed.createComponent(ReassignPanelComponent);
+    const totals: number[] = [];
+    fixture.componentInstance.totalChange.subscribe((t) => totals.push(t));
+    fixture.detectChanges();
+    expect(totals).toEqual([0]);
+  });
+
   it('says so when nothing is left to reassign', () => {
     const root = render(
       jasmine.createSpy('toReassign').and.returnValue(of({ content: [], totalElements: 0 })),

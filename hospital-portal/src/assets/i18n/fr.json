@@ -10206,7 +10206,10 @@
       "STATUS": "Statut",
       "OPEN": "Réaffecter ou annuler",
       "BANNER": "Le praticien de ce rendez-vous a été désactivé. Reprogrammez-le avec un autre praticien, ou annulez-le.",
-      "PAGINATION": "Pages de la liste à réaffecter"
+      "PAGINATION": "Pages de la liste à réaffecter",
+      "BANNER_COUNT": "{{count}} rendez-vous à réaffecter : leur praticien a été désactivé.",
+      "BANNER_OPEN": "Voir la liste",
+      "COUNT_LABEL": "{{count}} rendez-vous à réaffecter"
     },
     "MORE_INVOICES_ONE": "+ {{count}} autre facture",
     "MORE_INVOICES": "+ {{count}} autres factures",
@@ -11137,8 +11140,8 @@
     "ACTIVATION_CODE": "Code d’activation",
     "IMPACT": {
       "LOADING": "Vérification du travail à venir de cette personne…",
-      "FAILED": "Le travail à venir n’a pas pu être vérifié. La désactivation ferme quand même ses créneaux libres, arrête ses modèles et envoie ses rendez-vous à l’accueil pour réaffectation.",
-      "NONE": "Aucun rendez-vous à venir, modèle actif ni créneau libre.",
+      "FAILED": "Le travail à venir n’a pas pu être vérifié. La désactivation ferme quand même ses créneaux libres, arrête ses modèles, annule ses créneaux de travail à venir et envoie ses rendez-vous à l’accueil pour réaffectation.",
+      "NONE": "Aucun rendez-vous à venir, créneau de travail, modèle actif ni créneau libre.",
       "APPOINTMENTS": "Rendez-vous à venir :",
       "APPOINTMENTS_EFFECT": "signalés « à réaffecter » à l’accueil",
       "TEMPLATES": "Modèles hebdomadaires actifs :",
@@ -11147,6 +11150,9 @@
       "SLOTS_EFFECT": "fermés à la réservation",
       "APPOINTMENTS_LIST": "Rendez-vous à réaffecter",
       "TEMPLATES_LIST": "Modèles arrêtés",
+      "SHIFTS": "Créneaux de travail à venir :",
+      "SHIFTS_EFFECT": "annulés",
+      "SHIFTS_LIST": "Créneaux de travail annulés",
       "NOT_CANCELLED": "Aucun rendez-vous n’est annulé : l’accueil réaffecte ou annule chacun depuis sa liste « à réaffecter »."
     },
     "ADD_STAFF": "Ajouter un membre",

@@ -4,6 +4,7 @@ import {
   OnInit,
   computed,
   inject,
+  output,
   signal,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
@@ -47,6 +48,8 @@ export class ReassignPanelComponent implements OnInit {
     Math.max(1, Math.ceil(this.total() / ReassignPanelComponent.PAGE_SIZE)),
   );
   readonly loading = signal(false);
+  /** QA r112 R112-04: the list's total, so the desk's badge and banner follow what reception sees. */
+  readonly totalChange = output<number>();
   readonly failed = signal(false);
 
   ngOnInit(): void {
@@ -67,6 +70,7 @@ export class ReassignPanelComponent implements OnInit {
         const rows = page.content ?? [];
         this.rows.set(rows);
         this.total.set(page.totalElements ?? rows.length);
+        this.totalChange.emit(this.total());
         this.loading.set(false);
         // A page emptied by work done elsewhere: step back to the last page that has rows.
         if (!rows.length && this.page() > 0) {

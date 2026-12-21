@@ -41,6 +41,7 @@ import { NewbornsPanelComponent } from '../newborns-panel/newborns-panel.compone
 import { ActivatedRoute } from '@angular/router';
 import { RecallsPanelComponent } from '../recalls-panel/recalls-panel.component';
 import { ReassignPanelComponent } from '../reassign-panel/reassign-panel.component';
+import { AppointmentService } from '../../services/appointment.service';
 import { CheckinDialogComponent } from '../checkin-dialog/checkin-dialog.component';
 import { KeyLabelPipe } from '../../shared/pipes/key-label.pipe';
 import { DashPipe } from '../../shared/pipes/dash.pipe';
@@ -101,6 +102,8 @@ type StatusFilter =
 })
 export class ReceptionCockpitComponent implements OnInit {
   private readonly receptionService = inject(ReceptionService);
+  /** QA r112 R112-04: the « to reassign » count for the tab's badge and the banner. */
+  private readonly appointmentService = inject(AppointmentService);
   private readonly toast = inject(ToastService);
   /**
    * r96: a platform administrator holding no role at the hospital reads the desk; a walk-in, a
@@ -120,6 +123,13 @@ export class ReceptionCockpitComponent implements OnInit {
   readonly flowLoading = signal(false);
   readonly newbornsLoading = signal(false);
   readonly newbornsFailed = signal(false);
+  /**
+   * QA r112 R112-04: visits whose practitioner was deactivated, waiting for reception. Shown on the
+   * tab and in a banner so nobody has to open the tab to learn there are some; null until read.
+   */
+  readonly reassignCount = signal<number | null>(null);
+  readonly reassignFailed = signal(false);
+  private readonly reassignLoading = signal(false);
   /** The births here whose babies have no patient record yet, whatever the day shown. */
   readonly newborns = signal<PendingNewbornRegistration[]>([]);
   readonly summaryFailed = signal(false);
@@ -231,6 +241,7 @@ export class ReceptionCockpitComponent implements OnInit {
     this.paymentsPending.set([]);
     this.flowBoard.set(null);
     this.newborns.set([]);
+    this.loadReassignCount(request);
     this.loadPart(
       this.receptionService.getDashboardSummary(date),
       this.summaryLoading,
@@ -275,6 +286,35 @@ export class ReceptionCockpitComponent implements OnInit {
       (value) => this.newborns.set(value ?? []),
       request,
     );
+  }
+
+  /**
+   * QA r112 R112-04 (review of #1739): the badge's count has its own generation. A total the panel emits is newer
+   * than any count still on its way, so it invalidates that read, which would otherwise put back an older count.
+   */
+  private reassignRead = 0;
+
+  private loadReassignCount(request: number): void {
+    const read = ++this.reassignRead;
+    const current = () => request === this.readEpoch && read === this.reassignRead;
+    this.reassignCount.set(null);
+    this.reassignLoading.set(true);
+    this.reassignFailed.set(false);
+    this.appointmentService
+      .toReassign(0, 1)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (page) => {
+          if (!current()) return;
+          this.reassignCount.set(page?.totalElements ?? 0);
+          this.reassignLoading.set(false);
+        },
+        error: () => {
+          if (!current()) return;
+          this.reassignFailed.set(true);
+          this.reassignLoading.set(false);
+        },
+      });
   }
 
   private loadPart<T>(
@@ -420,5 +460,13 @@ export class ReceptionCockpitComponent implements OnInit {
       !item.patientDeceased &&
       !item.registrationInactive
     );
+  }
+
+  /** QA r112 R112-04: the panel's own read is newer than the desk's; the badge follows it. */
+  onReassignTotal(total: number): void {
+    this.reassignRead++;
+    this.reassignCount.set(total);
+    this.reassignFailed.set(false);
+    this.reassignLoading.set(false);
   }
 }

@@ -862,6 +862,9 @@ public class ConsultationServiceImpl implements ConsultationService {
     }
 
     private void requireConsultantAtHospital(Staff consultant, UUID hospitalId) {
+        // QA r112 R112-01: a consult is work for the consultant; someone who has left is never named
+        // (an active assignment alone passed while the staff record or the account was deactivated).
+        com.example.hms.service.support.ActivePractitionerGuard.require(consultant, FIELD_CONSULTANT_ID);
         UUID userId = consultant.getUser() != null ? consultant.getUser().getId() : null;
         if (hospitalId == null || userId == null
                 || assignmentRepository.findFirstByUser_IdAndHospital_IdAndActiveTrue(userId, hospitalId).isEmpty()) {

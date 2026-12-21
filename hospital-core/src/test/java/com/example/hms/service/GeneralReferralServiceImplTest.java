@@ -383,6 +383,23 @@ class GeneralReferralServiceImplTest {
     }
 
     @Test
+    @DisplayName("QA r112 R112-01: a receiver who has left is never named on acknowledge")
+    void acknowledgeReferralRefusesAReceiverWhoHasLeft() {
+        GeneralReferral referral = buildReferral();
+        referral.setStatus(ReferralStatus.SUBMITTED);
+        receivingProvider.setActive(false);
+        when(referralRepository.findById(referralId)).thenReturn(Optional.of(referral));
+        when(staffRepository.findById(receivingProviderId)).thenReturn(Optional.of(receivingProvider));
+        org.mockito.Mockito.lenient().when(roleValidator.getCurrentUserId()).thenReturn(receivingProvider.getUser().getId());
+
+        assertThatThrownBy(() -> service.acknowledgeReferral(referralId, "Acknowledged", receivingProviderId))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .extracting("messageKey").isEqualTo(com.example.hms.service.support.ActivePractitionerGuard.INACTIVE_KEY);
+        assertThat(referral.getStatus()).isEqualTo(ReferralStatus.SUBMITTED);
+        verify(referralRepository, never()).save(any());
+    }
+
+    @Test
     @DisplayName("QA D955: the referrer cannot acknowledge her own internal referral as its receiver")
     void qaD955_theReferrerCannotBeTheReceiver() {
         GeneralReferral referral = buildReferral();

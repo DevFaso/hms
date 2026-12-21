@@ -98,6 +98,7 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         ensureStaffBelongsToHospital(staff, hospital, effectiveLocale);
         ensureStaffActive(staff, effectiveLocale);
         ensureSchedulerPermissions(staff, hospital.getId(), department, effectiveLocale);
+        requireActiveUnderLock(staff, hospital, effectiveLocale);
 
         validateShiftWindow(dto, staff, effectiveLocale, null);
 
@@ -132,6 +133,8 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         ensureStaffBelongsToHospital(staff, hospital, effectiveLocale);
         ensureStaffActive(staff, effectiveLocale);
         ensureSchedulerPermissions(staff, hospital.getId(), department, effectiveLocale);
+        // Once for the whole run, before any date: never a skipped date that reads as a conflict.
+        requireActiveUnderLock(staff, hospital, effectiveLocale);
 
         User actor = getCurrentUser(effectiveLocale);
         Set<DayOfWeek> targetDays = dto.daysOfWeek();
@@ -221,7 +224,9 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
     @Transactional
     public StaffShiftResponseDTO updateShift(UUID shiftId, StaffShiftRequestDTO dto, Locale locale) {
         Locale effectiveLocale = safeLocale(locale);
+        List<UUID> locked = lockStaffBeforeShiftWrite(shiftId, dto.staffId());
         StaffShift existing = loadShift(shiftId, effectiveLocale);
+        requireOwnerLocked(existing, locked, effectiveLocale);
         // QA D602: the owner of the shift decides who may edit it, not the body.
         // A hospital B admin naming B in the body moved a hospital A shift into B.
         ensureSchedulerPermissions(existing.getStaff(), existing.getHospital().getId(),
@@ -238,6 +243,7 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         ensureStaffBelongsToHospital(staff, hospital, effectiveLocale);
         ensureStaffActive(staff, effectiveLocale);
         ensureSchedulerPermissions(staff, hospital.getId(), department, effectiveLocale);
+        requireActiveUnderLock(staff, hospital, effectiveLocale);
 
         validateShiftWindow(dto, staff, effectiveLocale, existing.getId());
 
@@ -261,7 +267,9 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
     @Transactional
     public StaffShiftResponseDTO updateShiftStatus(UUID shiftId, StaffShiftStatusUpdateDTO dto, Locale locale) {
         Locale effectiveLocale = safeLocale(locale);
+        List<UUID> locked = lockStaffBeforeShiftWrite(shiftId, null);
         StaffShift shift = loadShift(shiftId, effectiveLocale);
+        requireOwnerLocked(shift, locked, effectiveLocale);
         ensureSchedulerPermissions(shift.getStaff(), shift.getHospital().getId(), shift.getDepartment(), effectiveLocale);
 
         StaffShiftStatus newStatus = dto.status();
@@ -273,6 +281,17 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         }
         if (newStatus == StaffShiftStatus.CANCELLED && (dto.cancellationReason() == null || dto.cancellationReason().isBlank())) {
             throw new com.example.hms.exception.FieldBusinessException("cancellationReason", "schedule.shift.cancellation.reason.required");
+        }
+        if (newStatus == StaffShiftStatus.SCHEDULED) {
+            // Review of #1739 (Rex): back on the rota only for someone who is active now. A shift a deactivation
+            // cancelled is not put back for them; COMPLETED and CANCELLED still record what happened.
+            // And still working at the shift's hospital: a move elsewhere cancelled the old hospital's shifts; they
+            // do not come back there. Both are read from the database under the staff lock.
+            requireActiveUnderLock(shift.getStaff(), shift.getHospital(), effectiveLocale);
+            // Review of #1739 (Rex): and through the same window checks as a new shift (not in the past, no overlap
+            // with another live shift, within availability, not on leave), the shift itself excluded. A shift a
+            // deactivation cancelled may have been replaced since; restoring it never leaves two on the same hours.
+            validateShiftWindow(windowOf(shift), shift.getStaff(), effectiveLocale, shift.getId());
         }
 
         shift.setStatus(newStatus);
@@ -512,6 +531,51 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
      * hospital is a 404, exactly like a missing one, so its existence is not
      * confirmed. Global view (verified super-admin) reaches every hospital.
      */
+    /**
+     * Review of #1739 (Rex): a shift write takes the staff row lock a deactivation takes (and a second one, for a
+     * shift moved to someone else), in the deactivation's order (by id), BEFORE it reads the shift. The shift, its
+     * status and the staff member's activity are then read as they are under the lock: a deactivation that
+     * cancelled the shift meanwhile is seen and the edit refused, never undone by saving a copy read before it.
+     */
+    /**
+     * Review of #1739 (Rex): whether the staff member is active for new work, asked under the staff row lock a
+     * deactivation takes, from the database as it is now (never the copy loaded before the lock). A deactivation
+     * that committed while this write waited is seen here, and the shift is not saved for them.
+     */
+    private void requireActiveUnderLock(Staff staff, Hospital hospital, Locale locale) {
+        staffRepository.findLockedById(staff.getId());
+        if (!staffRepository.isActivePractitionerNow(staff.getId())) {
+            throw new BusinessRuleException(message("schedule.staff.inactive", locale));
+        }
+        // Review of #1739 (Rex): and still this hospital's, under the same lock. A move to another hospital keeps the
+        // staff row active and cancels the old hospital's shifts; a write that waited is not let in after it. The
+        // check made before the lock read a copy that may be older than the move.
+        if (!staffRepository.belongsToHospitalNow(staff.getId(), hospital.getId())) {
+            throw new BusinessRuleException(message("schedule.staff.hospital.mismatch", locale));
+        }
+    }
+
+    private List<UUID> lockStaffBeforeShiftWrite(UUID shiftId, UUID newStaffId) {
+        List<UUID> locked = java.util.stream.Stream.of(shiftRepository.findStaffIdById(shiftId).orElse(null), newStaffId)
+            .filter(Objects::nonNull)
+            .distinct()
+            .sorted(java.util.Comparator.comparing(UUID::toString))
+            .toList();
+        locked.forEach(staffRepository::findLockedById);
+        return locked;
+    }
+
+    /**
+     * Review of #1739 (Rex): the owner was read before the lock. An edit that moved the shift to someone else while
+     * this write waited leaves it under a staff row this write does not hold, racing that person's deactivation. The
+     * shift, read after the lock, must still belong to a locked row; otherwise nothing is written.
+     */
+    private void requireOwnerLocked(StaffShift shift, List<UUID> locked, Locale locale) {
+        if (shift.getStaff() == null || !locked.contains(shift.getStaff().getId())) {
+            throw new BusinessRuleException(message("schedule.shift.changedMeanwhile", locale));
+        }
+    }
+
     private StaffShift loadShift(UUID id, Locale locale) {
         return shiftRepository.findDetailedById(id)
             .filter(shift -> hospitalInScope(shift.getHospital()))
@@ -610,6 +674,13 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         ensureLeaveDecisionPermissions(leave, locale);
     }
 
+    /** A shift as stored, in the shape the window checks read. */
+    private static StaffShiftRequestDTO windowOf(StaffShift shift) {
+        return new StaffShiftRequestDTO(shift.getStaff().getId(), shift.getHospital().getId(),
+            shift.getDepartment() != null ? shift.getDepartment().getId() : null, shift.getShiftDate(),
+            shift.getStartTime(), shift.getEndTime(), shift.getShiftType(), shift.getNotes());
+    }
+
     private void validateShiftWindow(StaffShiftRequestDTO dto,
                                      Staff staff,
                                      Locale locale,
@@ -639,18 +710,29 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         if (availability.isDayOff()) {
             throw new BusinessRuleException(message("schedule.shift.availability.dayOff", locale));
         }
-        // For cross-midnight availability windows (availableTo < availableFrom), coverage is always satisfied
-        // because the window spans the entire day boundary. Only check for same-day windows.
-        boolean crossMidnightAvail = availability.getAvailableFrom() != null
-            && availability.getAvailableTo() != null
-            && availability.getAvailableTo().isBefore(availability.getAvailableFrom());
-        if (!crossMidnightAvail) {
-            if (availability.getAvailableFrom() != null && dto.startTime().isBefore(availability.getAvailableFrom())) {
-                throw new BusinessRuleException(message("schedule.shift.availability.start", locale));
-            }
-            if (availability.getAvailableTo() != null && dto.endTime().isAfter(availability.getAvailableTo())) {
+        // Review of #1739 (Rex): the whole shift against the whole window, as date-times. A window that ends at or
+        // before it starts runs into the next day. Before, an overnight window was never checked and a day window
+        // compared clock times alone, so a 22:00-06:00 shift passed a 09:00-17:00 window.
+        LocalDate day = dto.shiftDate();
+        LocalDateTime shiftStart = day.atTime(dto.startTime());
+        LocalDateTime shiftEnd = StaffShiftRepository.shiftEnd(day, dto.startTime(), dto.endTime());
+        LocalTime from = availability.getAvailableFrom();
+        LocalTime to = availability.getAvailableTo();
+        if (from != null && shiftStart.isBefore(day.atTime(from))) {
+            throw new BusinessRuleException(message("schedule.shift.availability.start", locale));
+        }
+        if (to != null) {
+            LocalDateTime availableUntil = from != null ? StaffShiftRepository.shiftEnd(day, from, to) : day.atTime(to);
+            if (shiftEnd.isAfter(availableUntil)) {
                 throw new BusinessRuleException(message("schedule.shift.availability.end", locale));
             }
+        }
+        // Review of #1739 (Rex): a shift that runs past midnight also needs the next day not to be a day off. A shift
+        // ending exactly at midnight does not touch it. Nothing is provisioned for that day.
+        if (shiftEnd.isAfter(day.plusDays(1).atStartOfDay())
+            && staffAvailabilityRepository.findByStaff_IdAndDate(staff.getId(), day.plusDays(1))
+                .map(StaffAvailability::isDayOff).orElse(false)) {
+            throw new BusinessRuleException(message("schedule.shift.availability.dayOff", locale));
         }
     }
 
@@ -674,28 +756,25 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         return saved;
     }
 
+    /**
+     * Review of #1739 (Rex): leave is checked on every day the shift touches, as date-times. A full-day leave holds its
+     * whole day; a part-day leave holds its hours on each of its days, into the next day when it crosses midnight.
+     * Before, only the shift's start date was read, so a Monday 22:00-06:00 night passed a full-day leave on Tuesday.
+     * The day before is read too, for a part-day leave that runs past midnight into the shift.
+     */
     private void ensureNoLeaveConflict(StaffShiftRequestDTO dto, Staff staff, Locale locale) {
-        List<StaffLeaveRequest> overlappingLeaves = leaveRepository.findLeavesOverlappingDate(
-            staff.getId(), dto.shiftDate(), ACTIVE_LEAVE_STATUSES);
-        for (StaffLeaveRequest leave : overlappingLeaves) {
-            if (leave.getStartTime() == null || leave.getEndTime() == null) {
-                // Full-day leave — any shift on that date conflicts
-                throw new BusinessRuleException(message("schedule.shift.leaveConflict", locale));
-            }
-            // Convert both windows to minutes-since-midnight, expanding cross-midnight windows
-            // to span into the next day (i.e. add 1440 minutes when endTime < startTime).
-            int shiftStart  = toMinutes(dto.startTime());
-            int shiftEnd    = isCrossMidnight(dto.startTime(), dto.endTime())
-                ? toMinutes(dto.endTime()) + 1440
-                : toMinutes(dto.endTime());
-            int leaveStart  = toMinutes(leave.getStartTime());
-            int leaveEnd    = isCrossMidnight(leave.getStartTime(), leave.getEndTime())
-                ? toMinutes(leave.getEndTime()) + 1440
-                : toMinutes(leave.getEndTime());
-
-            boolean overlaps = shiftStart < leaveEnd && shiftEnd > leaveStart;
-            if (overlaps) {
-                throw new BusinessRuleException(message("schedule.shift.leaveConflict", locale));
+        LocalDateTime shiftStart = dto.shiftDate().atTime(dto.startTime());
+        LocalDateTime shiftEnd = StaffShiftRepository.shiftEnd(dto.shiftDate(), dto.startTime(), dto.endTime());
+        for (LocalDate day = dto.shiftDate().minusDays(1); shiftEnd.isAfter(day.atStartOfDay()); day = day.plusDays(1)) {
+            for (StaffLeaveRequest leave : leaveRepository.findLeavesOverlappingDate(
+                    staff.getId(), day, ACTIVE_LEAVE_STATUSES)) {
+                boolean fullDay = leave.getStartTime() == null || leave.getEndTime() == null;
+                LocalDateTime from = fullDay ? day.atStartOfDay() : day.atTime(leave.getStartTime());
+                LocalDateTime until = fullDay ? day.plusDays(1).atStartOfDay()
+                    : StaffShiftRepository.shiftEnd(day, leave.getStartTime(), leave.getEndTime());
+                if (from.isBefore(shiftEnd) && shiftStart.isBefore(until)) {
+                    throw new BusinessRuleException(message("schedule.shift.leaveConflict", locale));
+                }
             }
         }
     }
@@ -713,11 +792,6 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
     /** @return true when {@code end} is strictly before {@code start} (cross-midnight window). */
     private static boolean isCrossMidnight(LocalTime start, LocalTime end) {
         return end.isBefore(start);
-    }
-
-    /** @return minutes since midnight for the given time. */
-    private static int toMinutes(LocalTime t) {
-        return t.getHour() * 60 + t.getMinute();
     }
 
     private void validateLeaveWindow(StaffLeaveRequestDTO dto,

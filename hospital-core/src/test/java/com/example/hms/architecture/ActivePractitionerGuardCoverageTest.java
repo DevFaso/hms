@@ -41,10 +41,21 @@ class ActivePractitionerGuardCoverageTest {
     private static final Pattern ANY_METHOD = Pattern.compile("\\n    (?:public|private|protected)\\s[^;{=(]*+\\(");
     private static final Pattern BODY_TYPE = Pattern.compile("@RequestBody\\b[^,)]*?\\b([A-Z]\\w*)(?:<[^>]*>)?\\s++\\w++\\s*+(?:[,)]|$)");
     private static final Pattern TYPE_DECLARATION = Pattern.compile("\\b(?:class|record)\\s++([A-Z]\\w*)");
-    /** A field naming a practitioner: who will do the work. {@code ...ByStaffId} names who did something. */
+    /**
+     * The name of a field naming a practitioner: who will do the work. {@code ...ByStaffId} names who did something.
+     * QA r112 R112-01 added the consultant, the obstetrician taking a referral, the department head and the
+     * free-text {@code assignedTo}, which the first scan could not see.
+     */
+    private static final String PRACTITIONER_NAME =
+        "(?:staffId|staffIds|newStaffId|staffIdentifier|staffEmail|staffUsername|consultantId|obgynUserId"
+            + "|headOfDepartmentEmail|assignedTo)"
+            + "|\\w*(?:StaffId|StaffIds|ProviderId|PhysicianId|PractitionerId|ProviderUserId|ConsultantId)";
+    /** A field naming a practitioner. */
     private static final Pattern PRACTITIONER_FIELD = Pattern.compile(
-        "\\b(?:UUID|String|List<UUID>|Set<UUID>)\\s++((?:staffId|staffIds|newStaffId|staffIdentifier|staffEmail|staffUsername)"
-            + "|\\w*(?:StaffId|StaffIds|ProviderId|PhysicianId|PractitionerId|ProviderUserId))\\s*+[;,)=]");
+        "\\b(?:UUID|String|List<UUID>|Set<UUID>)\\s++(" + PRACTITIONER_NAME + ")\\s*+[;,)=]");
+    /** QA r112 R112-01: a practitioner named in the path or the query (PUT /departments/{id}/update-head/{staffId}). */
+    private static final Pattern PRACTITIONER_PARAM = Pattern.compile(
+        "@(?:PathVariable|RequestParam)\\b[^,)]*?\\b(?:UUID|String)\\s++(" + PRACTITIONER_NAME + ")\\s*+(?:[,)]|$)");
     /** {@code recordedByStaffId}, {@code orderedByStaffId}: who did it, not who will. */
     private static final Pattern ACTOR_FIELD = Pattern.compile("\\w*By[A-Z]\\w*");
     private static final String GUARD_CALL = "ActivePractitionerGuard.";
@@ -57,9 +68,18 @@ class ActivePractitionerGuardCoverageTest {
         AdtIntakeProviderConfig#upsert | AdtIntakeProviderConfigServiceImpl#requireReferencesAt
         Appointment#createAppointment | AppointmentServiceImpl#createAppointment
         Appointment#updateAppointment | AppointmentServiceImpl#updateAppointment
+        Consultation#assignConsultation | ConsultationServiceImpl#requireConsultantAtHospital
+        Consultation#createConsultation | ConsultationServiceImpl#requireConsultantAtHospital
+        Consultation#reassignConsultation | ConsultationServiceImpl#requireConsultantAtHospital
+        Consultation#updateConsultation | ConsultationServiceImpl#requireConsultantAtHospital
+        Department#createDepartment | DepartmentServiceImpl#resolveHeadOfDepartment
+        Department#updateDepartment | DepartmentServiceImpl#updateDepartment
+        Department#updateDepartmentHead | DepartmentServiceImpl#updateDepartmentHead
         Encounter#create | EncounterServiceImpl#createEncounter
         Encounter#update | EncounterServiceImpl#updateEncounter
+        GeneralReferral#acknowledgeReferral | GeneralReferralServiceImpl#acknowledgeReferral
         GeneralReferral#createReferral | GeneralReferralServiceImpl#createReferral
+        ObgynReferral#acknowledgeReferral | ObgynReferralServiceImpl#acknowledgeReferral
         OnCallSchedule#create | OnCallScheduleServiceImpl#requireStaffInTenant
         OnCallSchedule#update | OnCallScheduleServiceImpl#requireStaffInTenant
         PatientPanel#assign | PanelService#assign
@@ -83,11 +103,13 @@ class ActivePractitionerGuardCoverageTest {
     /** Not new work for the practitioner named: who did, decided or recorded something. Each says why. */
     private static final String NOT_AN_ASSIGNMENT = """
         Admission#dischargePatient | the discharging provider records who discharged, now
+        Credentialing#renew | records a licence renewal for the staff member in the path; it gives them no work (QA r112 R112-01)
         DischargeApproval#requestDischarge | the requesting nurse is the caller's own act, already refused when inactive (findByIdAndActiveTrue)
         DischargeApproval#approve,reject | the deciding doctor is the caller's own act, already refused when inactive (findByIdAndActiveTrue)
         DischargeSummary#createDischargeSummary,updateDischargeSummary | names who wrote the summary; late documentation stays open (as in DeceasedPatientCareGuardTest)
         EncounterTreatment#addTreatmentToEncounter | the performer of a treatment already given, resolved as the caller
         Encounter#addEncounterNoteAddendum,upsertEncounterNote | the author of a note records who wrote it
+        HighRiskPregnancyCarePlan#createPlan,updatePlan | assignedTo is free text on a plan item, not a staff record: no lookup to refuse (QA r112 R112-01)
         ImagingResult#createReport,updateReport | the interpreting provider records who read the images
         LabOrder#createLabOrder,updateLabOrder | the ordering staff is the caller (QA D432), already refused without an active staff row (resolveOrderingStaff)
         Prescription#create,update | the prescriber is the signer of the prescription, resolved as the caller at the acting hospital
@@ -174,6 +196,12 @@ class ActivePractitionerGuardCoverageTest {
         Set<String> withPractitioner = practitionerRequestTypes();
         Set<String> assigning = new TreeSet<>();
         writeEndpoints().forEach((endpoint, params) -> {
+            Matcher param = PRACTITIONER_PARAM.matcher(params);
+            while (param.find()) {
+                if (!ACTOR_FIELD.matcher(param.group(1)).matches()) {
+                    assigning.add(endpoint);
+                }
+            }
             Matcher body = BODY_TYPE.matcher(params);
             while (body.find()) {
                 if (withPractitioner.contains(body.group(1))) {

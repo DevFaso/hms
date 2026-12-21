@@ -276,6 +276,23 @@ class ObgynReferralServiceImplTest {
         assertThat(referral.getObgyn()).isNull();
     }
 
+    /** QA r112 R112-01: an active staff row whose account was deactivated passed; it answers as unknown too. */
+    @Test void acknowledgeReferral_obgynWhoseAccountWasDeactivated_isUnknown() {
+        ObgynReferralAcknowledgeRequestDTO req = new ObgynReferralAcknowledgeRequestDTO();
+        req.setObgynUserId(userId); req.setPlanSummary("Will consult");
+        com.example.hms.model.Staff staff = activeStaff();
+        com.example.hms.model.User account = new com.example.hms.model.User();
+        account.setId(userId);
+        account.setActive(false);
+        staff.setUser(account);
+        when(referralRepository.findById(referralId)).thenReturn(Optional.of(referral));
+        when(staffRepository.findByUserIdAndHospitalId(userId, hospitalId)).thenReturn(Optional.of(staff));
+        assertThatThrownBy(() -> service.acknowledgeReferral(referralId, req, "admin"))
+            .isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class);
+        org.mockito.Mockito.verify(userRepository, org.mockito.Mockito.never()).findByIdWithRolesAndProfiles(any());
+        assertThat(referral.getObgyn()).isNull();
+    }
+
     private static com.example.hms.model.Staff activeStaff() {
         com.example.hms.model.Staff staff = new com.example.hms.model.Staff();
         staff.setActive(true);
