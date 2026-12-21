@@ -105,6 +105,9 @@ class ConsultationTariffContextTest {
         "CONSULTATION,PHYSICIAN,,CS-SPE",
         "FOLLOW_UP,MIDWIFE,CPN,CS-CTRL",
         "SURGERY,SURGEON,,CS-CHIR",
+        "SURGERY,SURGEON,Douleurs post-partum,CS-CHIR",
+        "SURGERY,SURGEON,CPN2,CS-CHIR",
+        "SURGERY,SURGEON,CPON,CS-CHIR",
         "EMERGENCY,NURSE,CPN,CS-URG",
         "TELEHEALTH,DOCTOR,,CS-GEN"
     })
@@ -133,10 +136,14 @@ class ConsultationTariffContextTest {
         "CPON2;CS-CPON",
         "2e CPON J7;CS-CPON",
         "Consultation post-natale;CS-CPON",
+        "Première consultation prénatale;CS-CPN",
         "Douleurs pelviennes;CS-SF",
+        "Fièvre, aucune CPN réalisée;CS-SF",
+        "Douleurs post-partum;CS-SF",
+        "Pas de suivi de grossesse;CS-SF",
         "Suivi;CS-CTRL"
     })
-    void aMaternityDeskReasonNamesTheVisitWhereverItAppears(String reason, String code) {
+    void aMaternityDeskReasonNamesTheVisitAtItsStart(String reason, String code) {
         var visit = new com.example.hms.model.Encounter();
         visit.setEncounterType(EncounterType.CONSULTATION);
         var staff = new com.example.hms.model.Staff();

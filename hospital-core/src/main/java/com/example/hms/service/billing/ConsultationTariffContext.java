@@ -53,6 +53,9 @@ public final class ConsultationTariffContext {
     private static final Pattern POSTNATAL = Pattern.compile("\\b(cpon\\d*|post[- ]?natal\\w*|post[- ]?partum)\\b");
     private static final Pattern PRENATAL = Pattern.compile(
         "\\b(cpn\\d*|pre[- ]?natal\\w*|ante[- ]?natal\\w*|suivi (?:de (?:la )?)?grossesse)\\b");
+    /** The rank of a visit written before its name, accents folded: "1ere CPN", "2e CPON", "premiere CPN". */
+    private static final String VISIT_ORDINAL =
+        "^(?:\\d{1,2}\\s?(?:ere|er|re|eme|e|nde|nd)|premiere|deuxieme|seconde|troisieme|quatrieme)\\s+";
     private static final Pattern PAEDIATRICS = Pattern.compile("\\b(pa?ediatr\\w*)\\b");
     private static final Pattern GYNAECOLOGY = Pattern.compile("\\b(gyna?eco\\w*|obstetr\\w*)\\b");
     private static final Pattern SURGERY = Pattern.compile("\\b(chirurg\\w*|surg\\w*|cirug\\w*)\\b");
@@ -88,6 +91,12 @@ public final class ConsultationTariffContext {
         PriceListSystemKey kind = scheduledKey(bookingKind);
         if (kind == null && booking != null) kind = namedVisit(booking.getReason());
         if (kind == null) kind = desk;
+        // A surgery visit keeps its own tariff: free text never turns it into an antenatal or postnatal visit.
+        if (visit.getEncounterType() == EncounterType.SURGERY && scheduledKey(bookingKind) == null
+                && (kind == PriceListSystemKey.CONSULTATION_PRENATAL
+                    || kind == PriceListSystemKey.CONSULTATION_POSTNATAL)) {
+            return keys;
+        }
         if (kind == PriceListSystemKey.CONSULTATION_EMERGENCY) {
             return keysFor(EncounterType.EMERGENCY, null, null, at);
         }
@@ -135,12 +144,13 @@ public final class ConsultationTariffContext {
     }
 
     private static PriceListSystemKey namedVisit(String raw) {
-        String name = fold(raw).strip().replaceFirst("^(?:cs-|consultation |visite |consulta )", "");
+        String name = fold(raw).strip()
+            .replaceFirst(VISIT_ORDINAL, "")
+            .replaceFirst("^(?:cs-|consultation |visite |consulta )", "");
         if (EMERGENCY.matcher(name).matches()) return PriceListSystemKey.CONSULTATION_EMERGENCY;
-        // R113M-01: a desk reason names the visit anywhere ("1ère CPN", "CPN2 — 28 SA", "Suivi de grossesse"),
-        // not only at its start; postnatal is still tried first.
-        if (POSTNATAL.matcher(name).find()) return PriceListSystemKey.CONSULTATION_POSTNATAL;
-        if (PRENATAL.matcher(name).find()) return PriceListSystemKey.CONSULTATION_PRENATAL;
+        // Only at the start: a complaint that merely mentions an antenatal visit is not one.
+        if (POSTNATAL.matcher(name).lookingAt()) return PriceListSystemKey.CONSULTATION_POSTNATAL;
+        if (PRENATAL.matcher(name).lookingAt()) return PriceListSystemKey.CONSULTATION_PRENATAL;
         if (name.matches("(?:ctrl|controle|follow[- ]?up|suivi|control)")) return PriceListSystemKey.CONSULTATION_FOLLOW_UP;
         return null;
     }
