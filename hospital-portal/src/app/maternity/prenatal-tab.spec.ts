@@ -3,7 +3,7 @@ import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { HttpErrorResponse } from '@angular/common/http';
-import { of, throwError } from 'rxjs';
+import { of, throwError, Subject } from 'rxjs';
 import { provideRouter } from '@angular/router';
 
 import { PrenatalTabComponent } from './prenatal-tab';
@@ -331,6 +331,33 @@ describe('PrenatalTabComponent', () => {
     component.submitReschedule();
     expect(service.reschedule.calls.mostRecent().args[0].overbookReason).toBeUndefined();
     expect(component.rescheduleOverbookReason).toBe('');
+  });
+
+  it('review of #1752: a late refusal asking the reason for the time sent opens nothing for a time chosen since', () => {
+    generateFor(schedule());
+    const move = new Subject<never>();
+    service.reschedule.and.returnValue(move);
+    component.openReschedule(schedule().existingAppointments[0]);
+    component.rescheduleDate = '2026-10-08';
+    component.rescheduleTime = '10:30';
+    component.submitReschedule();
+
+    // While the move is on its way, the desk types another time.
+    component.rescheduleTime = '11:00';
+    component.rescheduleChoiceChanged();
+    move.error(
+      new HttpErrorResponse({
+        status: 400,
+        error: { field: 'overbookReason', message: 'Ce créneau a été fermé.' },
+      }),
+    );
+
+    // The refusal was of 10:30: it is said, and asks no reason for 11:00.
+    expect(component.rescheduleOverbook()).toBeFalse();
+    expect(toast.error).toHaveBeenCalledWith('Ce créneau a été fermé.');
+    service.reschedule.and.returnValue(of({} as never));
+    component.submitReschedule();
+    expect(service.reschedule.calls.mostRecent().args[0].overbookReason).toBeUndefined();
   });
 
   it('review of #1752: typing another time in the dialog closes the overbooking reason', async () => {

@@ -299,6 +299,10 @@ export class PrenatalTabComponent implements OnInit {
       return;
     }
     this.rescheduleBusy.set(true);
+    // Review of #1752: what was sent; a refusal that comes back after the dialog moved on is not this one's.
+    const sentChoice = this.rescheduleChoice();
+    const sentDate = this.rescheduleDate;
+    const sentTime = this.rescheduleTime;
     this.prenatalService
       .reschedule({
         appointmentId: target.appointmentId,
@@ -319,8 +323,8 @@ export class PrenatalTabComponent implements OnInit {
           // generate form is live state the user may have edited or cleared
           // since, so regenerating could toast a spurious required-fields
           // error or repaint the table with a different LMP's cadence.
-          const date = this.rescheduleDate;
-          const time = this.rescheduleTime;
+          const date = sentDate;
+          const time = sentTime;
           const appointmentId = target.appointmentId;
           this.schedule.update((s) =>
             s
@@ -337,12 +341,17 @@ export class PrenatalTabComponent implements OnInit {
           this.closeReschedule();
         },
         error: (err: unknown) => {
-          if (refusesForOverbookReason(err)) {
+          const stillShown =
+            this.rescheduleTarget()?.appointmentId === target.appointmentId &&
+            this.rescheduleChoice() === sentChoice;
+          // Only for the visit, day and time that were sent: a late refusal is said (the toast below) and opens
+          // no reason field for another choice.
+          if (refusesForOverbookReason(err) && stillShown) {
             // A reason left from another choice is not this one's.
-            if (this.rescheduleOverbookFor !== this.rescheduleChoice()) {
+            if (this.rescheduleOverbookFor !== sentChoice) {
               this.rescheduleOverbookReason = '';
             }
-            this.rescheduleOverbookFor = this.rescheduleChoice();
+            this.rescheduleOverbookFor = sentChoice;
             this.rescheduleOverbook.set(true);
             // QA R115-P3-06: the server's own words under the field: a slot closed by hand is said so, with why.
             const message =

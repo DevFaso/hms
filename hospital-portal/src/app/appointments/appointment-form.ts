@@ -323,12 +323,10 @@ export class AppointmentFormComponent implements OnInit {
     return `${staffId ?? ''}|${appointmentDate ?? ''}|${startTime?.slice(0, 5) ?? ''}`;
   }
 
-  /** Only the desk's warning: the server still decides at the booking, so a failed read says nothing. */
-  private readTimeRefusal() {
-    return this.readTimeCheck().pipe(map((check) => check.refusal));
-  }
-
-  /** QA R115-P3-06: the refusal, the closed-slot notice, and whether the server answered at all. */
+  /**
+   * QA R115-P3-06: the refusal, the closed-slot notice, and whether the server answered at all. Only the
+   * desk's warning: the server still decides at the booking, so a failed read says nothing.
+   */
   private readTimeCheck() {
     const unread = { refusal: null as string | null, closedSlotNotice: null as string | null };
     const { staffId, appointmentDate, startTime } = this.form;
@@ -662,12 +660,17 @@ export class AppointmentFormComponent implements OnInit {
       // Review of #1735 (Rex): the whole booking is held, not only the slot: a patient, reason or note changed
       // while the time was asked about is not booked without a new press; a left form books nothing.
       const asked = JSON.stringify(this.form);
-      this.readTimeRefusal()
+      this.readTimeCheck()
         .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe((refusal) => {
+        .subscribe((check) => {
           this.recheckingTime = false;
           if (asked !== JSON.stringify(this.form)) return;
+          const refusal = check.refusal;
           this.timeRefusal.set(refusal);
+          // Review of #1752: the whole answer is kept. A time no longer taken may still be a slot closed by
+          // hand: the notice is on screen, with the reason field, before the booking is tried again.
+          this.closedSlotNotice.set(check.closedSlotNotice);
+          this.timeCheckRead.set(!check.failed);
           if (refusal) {
             (this.host.nativeElement as HTMLElement).querySelector<HTMLElement>('#start')?.focus();
           } else {
@@ -711,7 +714,9 @@ export class AppointmentFormComponent implements OnInit {
           delete this.form.recallId;
         }
         // QA D1429: the slot changed since the form looked: the field opens, on the refusal.
-        if (refusesForOverbookReason(err)) {
+        // Review of #1752: only for the clinician, day and time that were sent; a refusal that comes back after
+        // the choice changed is said (the toast below) and opens nothing for the new one.
+        if (refusesForOverbookReason(err) && this.slotKey() === sentKey) {
           this.offSlot.set(true);
           this.reasonAskedByServer.set(true);
           // QA R115-P3-06: the server's own words under the field: a slot closed by hand is said so, with why.

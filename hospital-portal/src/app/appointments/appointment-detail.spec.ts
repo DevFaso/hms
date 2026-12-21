@@ -3,7 +3,7 @@ import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter, ActivatedRoute, Router } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
-import { NEVER, of, throwError } from 'rxjs';
+import { NEVER, of, throwError, Subject } from 'rxjs';
 import { AppointmentDetailComponent } from './appointment-detail';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
 import { AppointmentService, AppointmentResponse } from '../services/appointment.service';
@@ -365,6 +365,41 @@ describe('AppointmentDetailComponent', () => {
         ).toBeUndefined();
         expect(component.rescheduleNeedsOverbookReason()).toBeTrue();
       }
+    });
+
+    it('review of #1752: a late refusal asking the reason for the time sent opens nothing for a time chosen since', () => {
+      const move = new Subject<never>();
+      mockAppointmentService.bookingTimeCheck.and.returnValue(of({}));
+      mockAppointmentService.update.and.returnValue(move);
+      component.openReschedule();
+      component.rescheduleDate = '2099-01-01';
+      component.rescheduleStart = '09:00';
+      component.submitReschedule();
+
+      // While the move is on its way, the desk picks 10:15, a free published slot.
+      component.rescheduleStart = '10:15';
+      component.checkRescheduleSlot();
+      TestBed.inject(HttpTestingController)
+        .match((r) => r.url === '/slots/search/page')
+        .forEach((r) =>
+          r.flush({
+            content: [{ id: 's0', startAt: '2099-01-01T10:15:00' }],
+            totalElements: 1,
+            totalPages: 1,
+            number: 0,
+            last: true,
+          }),
+        );
+      expect(component.rescheduleOffSlot()).toBeFalse();
+
+      mockToastService.error.calls.reset();
+      move.error({ status: 400, error: { field: 'overbookReason', message: notice } });
+      mockAppointmentService.update.and.returnValue(of(mockAppointment));
+
+      // The refusal was of 09:00: it is said, and asks no reason for 10:15.
+      expect(component.rescheduleOffSlot()).toBeFalse();
+      expect(component.rescheduleNeedsOverbookReason()).toBeFalse();
+      expect(mockToastService.error.calls.mostRecent().args[0]).toContain('Réunion de service');
     });
 
     it('when the time check gives no answer the reason is not asked up front; the refusal then opens it', () => {

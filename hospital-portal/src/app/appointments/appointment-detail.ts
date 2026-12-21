@@ -326,6 +326,11 @@ export class AppointmentDetailComponent implements OnInit {
     this.showReschedule.set(false);
   }
 
+  /** The clinician, day and time on screen in the dialog. */
+  private rescheduleChoice(): string {
+    return `${this.rescheduleStaffId ?? ''}|${this.rescheduleDate ?? ''}|${this.rescheduleStart?.slice(0, 5) ?? ''}`;
+  }
+
   /** The dialog's clinician, date or time changed: is it a published free slot? Unmoved asks nothing. */
   checkRescheduleSlot(): void {
     const appt = this.appointment();
@@ -409,6 +414,7 @@ export class AppointmentDetailComponent implements OnInit {
     refuseFields(this.host.nativeElement, [], RESCHEDULE_FIELDS, '');
 
     this.saving.set(true);
+    const sentChoice = this.rescheduleChoice();
     const req: AppointmentUpsertRequest = {
       appointmentDate: this.rescheduleDate,
       startTime: this.rescheduleStart,
@@ -448,7 +454,9 @@ export class AppointmentDetailComponent implements OnInit {
       },
       error: (err) => {
         // QA D1429: the field opens on the refusal, marked and focused.
-        if (refusesForOverbookReason(err)) {
+        // Review of #1752: only for the clinician, day and time that were sent; a refusal that comes back after
+        // the choice changed is said (the toast below) and opens nothing for the new one.
+        if (refusesForOverbookReason(err) && this.rescheduleChoice() === sentChoice) {
           this.rescheduleOffSlot.set(true);
           this.rescheduleReasonAskedByServer.set(true);
           // QA R115-P3-06: the server's own words under the field: a slot closed by hand is said so, with why.
