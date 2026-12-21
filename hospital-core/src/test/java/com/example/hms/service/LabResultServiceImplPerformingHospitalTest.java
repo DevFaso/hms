@@ -89,6 +89,11 @@ class LabResultServiceImplPerformingHospitalTest {
     private final UUID labUserId = UUID.randomUUID();
     private final LabResultResponseDTO mapped = LabResultResponseDTO.builder().id("mapped").build();
 
+    @org.junit.jupiter.api.AfterEach
+    void clearAuthentication() {
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
+    }
+
     @BeforeEach
     void setUp() {
         ordering = hospital("Ordering Hospital");
@@ -437,8 +442,8 @@ class LabResultServiceImplPerformingHospitalTest {
         when(roleValidator.isSigningPhysician(labUserId, performing.getId())).thenReturn(false);
         when(roleValidator.isMidwife(labUserId, performing.getId())).thenReturn(false);
         when(roleValidator.isLabScientist(labUserId, performing.getId())).thenReturn(true);
-        when(roleValidator.holdsAnyRoleAt(org.mockito.ArgumentMatchers.eq(labUserId),
-            org.mockito.ArgumentMatchers.eq(performing.getId()), org.mockito.ArgumentMatchers.any())).thenReturn(true);
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+            new org.springframework.security.authentication.TestingAuthenticationToken("lab", "n/a", "ROLE_LAB_SCIENTIST"));
         when(labResultMapper.toResponseDTO(result)).thenReturn(mapped);
 
         service.signLabResult(result.getId(), shownVersion(), Locale.ENGLISH);

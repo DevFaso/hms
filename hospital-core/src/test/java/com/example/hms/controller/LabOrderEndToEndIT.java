@@ -1152,6 +1152,30 @@ class LabOrderEndToEndIT extends BaseIT {
         responseVersion(released, id, signedVersion);
     }
 
+    @Test
+    void aDoctorWhoAlsoHoldsALaboratoryRoleSignsBeforeTheReleaseOnlyWhenSignedInWithIt() throws Exception {
+        // The scientist also holds a doctor's role here: the role of the session decides, as it does for reading.
+        assignmentRepository.save(UserRoleHospitalAssignment.builder()
+            .assignmentCode("ASSIGN-" + nextId()).user(scientist.user()).hospital(hospital)
+            .role(doctor.assignment().getRole()).startDate(LocalDate.now()).assignedAt(LocalDateTime.now())
+            .active(true).build());
+        Actor sameUserAsDoctor = new Actor(scientist.user(), scientist.assignment(), ROLE_DOCTOR);
+        UUID order = placeOrder(LocalDateTime.now().minusHours(2));
+        collectSpecimen(order);
+        MvcResult created = postResult(technician, order, NORMAL_VALUE).andExpect(status().isCreated()).andReturn();
+        UUID id = idOf(created.getResponse().getContentAsString());
+        byte[] shown = objectMapper.writeValueAsBytes(java.util.Map.of("workflowVersion", responseVersion(created, id, -1)));
+
+        mockMvc.perform(get(LAB_RESULTS + "/{id}", id).contextPath(API).with(signedInAs(sameUserAsDoctor)))
+            .andExpect(status().isNotFound());
+        mockMvc.perform(post(LAB_RESULTS + "/{id}/sign", id).contextPath(API).with(signedInAs(sameUserAsDoctor))
+            .with(csrf()).contentType(MediaType.APPLICATION_JSON).content(shown)).andExpect(status().isNotFound());
+        assertThat(labResultRepository.findById(id).orElseThrow().getSignedAt()).isNull();
+
+        mockMvc.perform(post(LAB_RESULTS + "/{id}/sign", id).contextPath(API).with(signedInAs(scientist))
+            .with(csrf()).contentType(MediaType.APPLICATION_JSON).content(shown)).andExpect(status().isOk());
+    }
+
     private long responseVersion(MvcResult response, UUID id, long previous) throws Exception {
         var field = objectMapper.readTree(response.getResponse().getContentAsString()).path("workflowVersion");
         assertThat(field.isIntegralNumber()).isTrue();

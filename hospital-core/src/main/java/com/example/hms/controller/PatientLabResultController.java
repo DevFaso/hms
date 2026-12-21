@@ -74,14 +74,7 @@ public class PatientLabResultController {
         return ResponseEntity.ok().headers(recordsWithheld.forRead(auth, patientId, resolvedHospitalId)).body(results);
     }
 
-    /** QA D160: only the laboratory sees a value before it is released. */
-    static final java.util.Set<String> LAB_AUTHORITIES = java.util.Set.of(
-        "ROLE_LAB_TECHNICIAN", "ROLE_LAB_SCIENTIST", "ROLE_LAB_MANAGER",
-        "ROLE_LAB_DIRECTOR", "ROLE_QUALITY_MANAGER");
-
     static boolean isLaboratoryStaff(Authentication auth) {
-        // QA D5020 review (F1): the laboratory role must be the caller's own where the request acts; a
-        // super-admin's inherited lab role never opens unreleased values.
-        return auth != null && ClinicalActor.holdsOwnRoleWhereTheRequestActs(auth, LAB_AUTHORITIES);
+        return ClinicalActor.readsUnreleasedLabResults(auth);
     }
 }

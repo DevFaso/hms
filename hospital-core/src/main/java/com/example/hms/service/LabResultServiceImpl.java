@@ -2177,7 +2177,9 @@ public class LabResultServiceImpl implements LabResultService {
 
         validateSignPermissions(actorId, hospitalId);
         // Outside the laboratory, only a result the signer can read is signed: the same rule as GET /lab-results/{id}.
-        if (!roleValidator.holdsAnyRoleAt(actorId, hospitalId, UNRELEASED_READER_ROLES) && !isCurrentForReader(labResult)) {
+        if (!com.example.hms.security.ClinicalActor.readsUnreleasedLabResults(
+                org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication())
+            && !isCurrentForReader(labResult)) {
             throw new ResourceNotFoundException(LAB_RESULT_NOT_FOUND);
         }
         // The signature is for the value the signer was shown: a result returned and corrected while the form was
@@ -2266,10 +2268,6 @@ public class LabResultServiceImpl implements LabResultService {
             throw new BusinessException("lab.result.releaseRoleRequired");
         }
     }
-
-    /** The laboratory roles that read a result before its release (QA D160). */
-    private static final java.util.Set<String> UNRELEASED_READER_ROLES = java.util.Set.of(
-        "ROLE_LAB_TECHNICIAN", "ROLE_LAB_SCIENTIST", "ROLE_LAB_MANAGER", ROLE_LAB_DIRECTOR, "ROLE_QUALITY_MANAGER");
 
     private void validateSignPermissions(UUID userId, UUID hospitalId) {
         if (userId == null) {

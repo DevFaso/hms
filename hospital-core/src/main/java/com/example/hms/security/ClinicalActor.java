@@ -192,6 +192,20 @@ public final class ClinicalActor {
         return admin && !holdsOwnRoleWhereTheRequestActs(authentication, LAB_VALUE_READER_ROLES);
     }
 
+    /** QA D160: the laboratory roles, the only ones that see a result before its release. */
+    private static final Set<String> UNRELEASED_LAB_RESULT_READERS = Set.of(
+        SecurityConstants.ROLE_LAB_TECHNICIAN, SecurityConstants.ROLE_LAB_SCIENTIST, SecurityConstants.ROLE_LAB_MANAGER,
+        SecurityConstants.ROLE_LAB_DIRECTOR, SecurityConstants.ROLE_QUALITY_MANAGER);
+
+    /**
+     * Whether the caller sees lab results before their release. The laboratory role must be their own where the
+     * request acts (QA D5020 review, F1): one a super-admin inherits, or one the user holds but is not signed in
+     * with, never opens unreleased values. Reading and signing both ask this.
+     */
+    public static boolean readsUnreleasedLabResults(Authentication authentication) {
+        return authentication != null && holdsOwnRoleWhereTheRequestActs(authentication, UNRELEASED_LAB_RESULT_READERS);
+    }
+
     /**
      * Whether the caller holds one of {@code roles} (prefixed) on their own where the request acts: false during a
      * support session; never through super-admin inheritance; with per-hospital roles in the context, only the
