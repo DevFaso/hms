@@ -344,17 +344,17 @@ public final class BlindIndex {
         return eightDigits && trimmed.startsWith("00") ? trimmed : null;
     }
 
-    /**
-     * {@link #keyWrittenBy1720} for a lookup that holds only today's key of what was typed: today's rule drops the
-     * {@code 00} of {@code 00123456} and keeps {@code 123456}, so a key that is six digits names, in #1720's entries,
-     * {@code 00} and those six. It only narrows: wherever one patient is decided on, the full numbers are compared.
-     */
     /** The entry #1720 wrote for a raw lookup: by the raw value where #1720 kept it, else by today's key of it. */
     private static String writtenBy1720(String raw, String normalised) {
         String byRaw = keyWrittenBy1720(raw);
         return byRaw != null ? byRaw : keyWrittenBy1720ForKey(normalised);
     }
 
+    /**
+     * {@link #keyWrittenBy1720} for a lookup that holds only today's key of what was typed: today's rule drops the
+     * {@code 00} of {@code 00123456} and keeps {@code 123456}, so a key that is six digits names, in #1720's entries,
+     * {@code 00} and those six. It only narrows: wherever one patient is decided on, the full numbers are compared.
+     */
     static String keyWrittenBy1720ForKey(String key) {
         if (key.length() != PatientMatchKeys.SUBSCRIBER_DIGITS - 2
             || !key.chars().allMatch(c -> c >= '0' && c <= '9')) {
