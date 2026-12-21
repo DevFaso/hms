@@ -313,6 +313,31 @@ class SlotInventoryServiceImplTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("review of #1749: a closed slot of another length than the template stays closed, its times unchanged")
+    void review1749_aSlotOfAnotherLengthIsNotReopenedOrStretched() {
+        // The new template makes hourly slots; the closed ones are 30 minutes. Stretching 09:00-09:30 to 10:00 would
+        // run into 09:30-10:00, which an administrator may have closed by hand.
+        template.setSlotMinutes(60);
+        java.util.List<AppointmentSlot> seen = new java.util.ArrayList<>();
+        when(slotRepository.findFirstByStaff_IdAndStartAt(any(), any())).thenAnswer(i -> {
+            AppointmentSlot slot = existingSlot(i.getArgument(1), SlotStatus.BLOCKED,
+                com.example.hms.service.StaffDeactivationEffects.BLOCKED_REASON);
+            seen.add(slot);
+            return Optional.of(slot);
+        });
+
+        SlotGenerationResultDTO result = service.generate(MONDAY, MONDAY);
+
+        assertThat(result.getSlotsReopened()).isZero();
+        assertThat(result.getSkippedExisting()).isEqualTo(3);
+        assertThat(seen).hasSize(3).allSatisfy(slot -> {
+            assertThat(slot.getStatus()).isEqualTo(SlotStatus.BLOCKED);
+            assertThat(slot.getEndAt()).isEqualTo(slot.getStartAt().plusMinutes(30));
+        });
+        verify(slotRepository, never()).save(any());
+    }
+
+    @Test
     @org.junit.jupiter.api.DisplayName("R113S-N1: a slot closed by hand may not carry the deactivation's reason")
     void r113sN1_aManualBlockMayNotUseTheDeactivationReason() {
         AppointmentSlot slot = openSlot();

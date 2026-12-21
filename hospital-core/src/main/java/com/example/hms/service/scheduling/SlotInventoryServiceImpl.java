@@ -248,17 +248,20 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
             && slot.getStartAt() != null && slot.getStartAt().isAfter(LocalDateTime.now(
                 clock.withZone(com.example.hms.utility.HospitalCalendar.zoneOf(slot.getHospital(), clock))))
             && slot.getHospital() != null && template.getHospital() != null
-            && java.util.Objects.equals(slot.getHospital().getId(), template.getHospital().getId());
+            && java.util.Objects.equals(slot.getHospital().getId(), template.getHospital().getId())
+            // Review of #1749: only a slot of the template's own length; a longer one would run into the next
+            // slot, which may have been closed by hand. A slot of another length stays as it is.
+            && slot.getEndAt() != null
+            && java.time.Duration.between(slot.getStartAt(), slot.getEndAt()).toMinutes() == template.getSlotMinutes();
     }
 
-    /** Opens the slot as the template would have made it today. */
+    /** Opens the slot for the template; its times are unchanged (the same length, checked above). */
     private void reopen(AppointmentSlot slot, SessionTemplate template) {
         slot.setStatus(SlotStatus.OPEN);
         slot.setBlockedReason(null);
         slot.setSessionTemplate(template);
         slot.setDepartment(template.getDepartment());
         slot.setVisitType(template.getVisitType());
-        slot.setEndAt(slot.getStartAt().plusMinutes(template.getSlotMinutes()));
         slotRepository.save(slot);
     }
 
