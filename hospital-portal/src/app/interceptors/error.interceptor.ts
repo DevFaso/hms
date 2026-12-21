@@ -46,6 +46,7 @@ import { staffTargetChanged } from '../core/request-scope';
 import { RoleContextService } from '../core/role-context.service';
 import { SessionScopeService } from '../core/session-scope.service';
 import { ImpersonationService, SUPPORT_SESSION } from '../services/impersonation.service';
+import { SessionEndService } from '../core/session-end.service';
 import { DowntimeService } from '../services/downtime.service';
 import { STEP_UP_REQUEST, isStepUpRefusal } from '../services/step-up';
 import { BACKGROUND_REQUEST } from '../services/ws-transport';
@@ -405,6 +406,7 @@ function tryRefreshAndRetry(
   idle: IdleService,
   roleContext: RoleContextService,
   credentialCheck = false,
+  identityEnded$: Observable<void> = EMPTY,
 ): Observable<HttpEvent<unknown>> {
   const isSilentBackground = SILENT_401_PATTERNS.some((p) => p.test(req.url));
   const fail = (error: unknown): Observable<never> =>
@@ -422,7 +424,10 @@ function tryRefreshAndRetry(
     const sharedRefresh = refreshWithSupersededRetry(auth).pipe(
       // Token responses (not HTTP events): independently bounded even if every page leaves.
       timeout({ first: API_REQUEST_TIMEOUT_MS }),
+      // Review of #1742: a refresh still on its way when a support session starts or ends was asked for the
+      // identity before it; it installs no token over the one now in use, like after a sign-out.
       takeUntil(auth.sessionEnded$),
+      takeUntil(identityEnded$),
       tap((tokens) => {
         refreshPending = false;
         isRefreshing = false;
@@ -506,6 +511,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   const roleContext = inject(RoleContextService);
   const toast = inject(ToastService);
   const idle = inject(IdleService);
+  const sessionEnd = inject(SessionEndService);
   // Resolved only when a refusal asks for it: most sessions never touch the provider.
   const injector = inject(Injector);
 
@@ -556,13 +562,14 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
         // backend ImpersonationSessionTracker enforces the same rule
         // server-side; this client-side check is defense in depth and a
         // cleaner UX (no spurious refresh round-trip).
+        // Review of #1742: a request sent for a support session that is no longer on screen (a stop answered after
+        // an expiry, with or without a new start since) says nothing about the session now: it neither ends the
+        // current support session nor refreshes a token, which could install the admin's over a newer session.
+        const sentFor = req.context.get(SUPPORT_SESSION);
+        if (sentFor !== null && sentFor !== impersonation.currentSupportSession()) {
+          return throwError(() => error);
+        }
         if (impersonation.isActive() && !isRefreshCall) {
-          // Review of #1742: a request sent for an earlier support session (its stop, answered after an expiry and
-          // a new start) says nothing about the one on screen now, which is neither ended nor navigated away from.
-          const sentFor = req.context.get(SUPPORT_SESSION);
-          if (sentFor !== null && sentFor !== impersonation.currentSupportSession()) {
-            return throwError(() => error);
-          }
           impersonation.forceStop(sentFor ?? undefined);
           void router.navigate(['/super-admin']);
           return throwError(() => error);
@@ -582,7 +589,16 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
           // A credential check is refreshed and retried once too (the access
           // token may have expired while the form was open); a 401 on the
           // retry is the wrong-password answer and reaches the form (D87).
-          return tryRefreshAndRetry(req, next, auth, router, idle, roleContext, isVerifyPassword);
+          return tryRefreshAndRetry(
+            req,
+            next,
+            auth,
+            router,
+            idle,
+            roleContext,
+            isVerifyPassword,
+            sessionEnd.identityEnded$,
+          );
         }
 
         const isSilentBackground = SILENT_401_PATTERNS.some((p) => p.test(req.url));

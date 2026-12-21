@@ -32,6 +32,7 @@ import { STEP_UP_REQUEST } from '../services/step-up';
 import { SESSION_RESTORE_REQUEST } from '../auth/session-lifetime';
 import { backgroundRequestOptions } from '../services/ws-transport';
 import { IdleService } from '../core/idle.service';
+import { SessionEndService } from '../core/session-end.service';
 
 describe('errorInterceptor', () => {
   let http: HttpClient;
@@ -170,6 +171,42 @@ describe('errorInterceptor', () => {
     expect(waiterError).toHaveBeenCalledTimes(1);
     expect(auth.logout).toHaveBeenCalledTimes(1);
     expect(auth.setToken).not.toHaveBeenCalled();
+  });
+
+  it('review of #1742: a refresh pending when a support session starts installs nothing; the next one works', () => {
+    auth.getRefreshToken.and.returnValue('r1');
+    const refresh = new Subject<{ accessToken: string; refreshToken: string }>();
+    auth.refreshTokenRequest.and.returnValue(refresh);
+    const ownerError = jasmine.createSpy('owner error');
+    const waiterError = jasmine.createSpy('waiter error');
+    let ownerDone = false;
+    let waiterDone = false;
+    http.get('/data').subscribe({ error: ownerError, complete: () => (ownerDone = true) });
+    http.get('/other').subscribe({ error: waiterError, complete: () => (waiterDone = true) });
+    httpMock.expectOne('/data').flush(null, { status: 401, statusText: 'Unauthorized' });
+    httpMock.expectOne('/other').flush(null, { status: 401, statusText: 'Unauthorized' });
+
+    TestBed.inject(SessionEndService).changeIdentity(); // a support session starts (or ends)
+
+    expect(refresh.observed).toBeFalse();
+    refresh.next({ accessToken: 'late-token', refreshToken: 'late-refresh' });
+    expect(auth.setToken).not.toHaveBeenCalled();
+    expect(auth.setRefreshToken).not.toHaveBeenCalled();
+    expect(ownerError).not.toHaveBeenCalled();
+    expect(waiterError).not.toHaveBeenCalled();
+    expect(ownerDone).toBeTrue();
+    expect(waiterDone).toBeTrue();
+    expect(auth.logout).not.toHaveBeenCalled();
+    httpMock.expectNone('/data');
+    httpMock.expectNone('/other');
+
+    // Refresh ownership is released: the next refresh is asked for and installs its token.
+    auth.refreshTokenRequest.and.returnValue(of({ accessToken: 'new-token', refreshToken: 'r2' }));
+    http.get('/later').subscribe();
+    httpMock.expectOne('/later').flush(null, { status: 401, statusText: 'Unauthorized' });
+    httpMock.expectOne('/later').flush({});
+    expect(auth.refreshTokenRequest).toHaveBeenCalledTimes(2);
+    expect(auth.setToken).toHaveBeenCalledOnceWith('new-token');
   });
 
   it('an explicit logout cancels the refresh and never restores credentials', () => {
@@ -971,6 +1008,31 @@ describe('errorInterceptor', () => {
       .expectOne('/super-admin/impersonation/stop')
       .flush(null, { status: 401, statusText: 'Unauthorized' });
 
+    expect(impersonation.forceStop).not.toHaveBeenCalled();
+    expect(router.navigate).not.toHaveBeenCalled();
+    expect(error?.status).toBe(401);
+  });
+
+  it('review of #1742: a 401 on a stop whose support session already ended refreshes nothing', () => {
+    impersonation.isActive.and.returnValue(false);
+    impersonation.currentSupportSession.and.returnValue(null);
+    auth.getRefreshToken.and.returnValue('r1');
+    auth.getUserProfile.and.returnValue({ id: 'super-id' } as never);
+
+    let error: HttpErrorResponse | undefined;
+    http
+      .post(
+        '/super-admin/impersonation/stop',
+        {},
+        { context: new HttpContext().set(SUPPORT_SESSION, 1) },
+      )
+      .subscribe({ error: (e) => (error = e) });
+    httpMock
+      .expectOne('/super-admin/impersonation/stop')
+      .flush(null, { status: 401, statusText: 'Unauthorized' });
+
+    expect(auth.refreshTokenRequest).not.toHaveBeenCalled();
+    expect(auth.logout).not.toHaveBeenCalled();
     expect(impersonation.forceStop).not.toHaveBeenCalled();
     expect(router.navigate).not.toHaveBeenCalled();
     expect(error?.status).toBe(401);

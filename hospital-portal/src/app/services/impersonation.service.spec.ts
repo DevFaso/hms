@@ -473,6 +473,15 @@ describe('ImpersonationService', () => {
       let navigate: jasmine.Spy;
 
       beforeEach(() => {
+        // The interceptor's refresh path reads these; a refresh would be attempted for the signed-in profile.
+        Object.assign(auth, {
+          getRefreshToken: jasmine.createSpy('getRefreshToken').and.returnValue(null),
+          logout: jasmine.createSpy('logout'),
+          refreshTokenRequest: jasmine
+            .createSpy('refreshTokenRequest')
+            .and.returnValue(new Subject<never>()),
+          sessionEnded$: new Subject<void>(),
+        });
         TestBed.resetTestingModule();
         TestBed.configureTestingModule({
           providers: [
@@ -507,6 +516,29 @@ describe('ImpersonationService', () => {
         expect(auth.setToken).toHaveBeenCalledOnceWith('super-admin.jwt');
         expect(navigate).toHaveBeenCalledOnceWith(['/super-admin']);
         http.expectNone('/auth/token/refresh');
+      });
+
+      it('expiry, then a late 401 on the stop, then a new start: no refresh, and the new session keeps its token', () => {
+        startAs('nurse.alice');
+        const outcomes: string[] = [];
+        service.stop().subscribe({
+          next: () => outcomes.push('next'),
+          error: () => outcomes.push('error'),
+        });
+        const old = http.expectOne('/super-admin/impersonation/stop');
+        service.forceStop(); // expiry restored the super-admin
+
+        old.flush(null, { status: 401, statusText: 'Unauthorized' });
+        expect(
+          (auth as unknown as { refreshTokenRequest: jasmine.Spy }).refreshTokenRequest,
+        ).not.toHaveBeenCalled();
+        expect(outcomes).toEqual(['error']);
+
+        startAs('doctor.bob');
+        const bobToken = storedToken;
+        http.expectNone('/auth/token/refresh');
+        expect(service.isActive()).toBeTrue();
+        expect(storedToken).toBe(bobToken);
       });
 
       it('an old stop answered 401 after a new support session started ends quietly and leaves the new one alone', () => {
