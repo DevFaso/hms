@@ -347,6 +347,46 @@ describe('AppointmentFormComponent — prefill from the prenatal calendar', () =
     expect(appointments.create).not.toHaveBeenCalled();
   });
 
+  it('review of #1735 (Rex): after a lost answer, the same booking is sent again with its request id', () => {
+    const component = create({});
+    const appointments = TestBed.inject(AppointmentService) as jasmine.SpyObj<AppointmentService>;
+    component.form.appointmentDate = '2099-01-01';
+    component.form.startTime = '09:00';
+    component.form.patientId = 'p-1';
+    component.form.staffId = 's-1';
+    appointments.create.and.returnValue(throwError(() => ({ status: 0 })));
+    component.submit();
+    const first = appointments.create.calls.mostRecent().args[0];
+
+    // The desk picks the same slot again: the check now sees the visit the lost booking made.
+    component.timeRefusal.set('Ce créneau est déjà réservé : 09:00 - 09:30 le 1 janv. 2099.');
+    appointments.create.and.returnValue(new Subject<never>());
+    component.submit();
+
+    expect(appointments.bookingTimeCheck).not.toHaveBeenCalled();
+    expect(appointments.create).toHaveBeenCalledTimes(2);
+    expect(appointments.create.calls.mostRecent().args[0].bookingRequestId).toBe(
+      first.bookingRequestId,
+    );
+  });
+
+  it('review of #1735 (Rex): a changed form, or an answered refusal, is checked again first', () => {
+    const component = create({});
+    const appointments = TestBed.inject(AppointmentService) as jasmine.SpyObj<AppointmentService>;
+    component.form.appointmentDate = '2099-01-01';
+    component.form.startTime = '09:00';
+    component.form.patientId = 'p-1';
+    component.form.staffId = 's-1';
+    appointments.create.and.returnValue(throwError(() => ({ status: 0 })));
+    component.submit();
+    component.form.patientId = 'p-2';
+    component.timeRefusal.set('Ce créneau est déjà réservé.');
+    appointments.bookingTimeCheck.and.returnValue(new Subject<never>());
+    component.submit();
+    expect(appointments.bookingTimeCheck).toHaveBeenCalledTimes(1);
+    expect(appointments.create).toHaveBeenCalledTimes(1);
+  });
+
   it('QA D985: a refused recall is dropped, so the next submit books without it', () => {
     const component = create({ recallId: '11111111-2222-3333-4444-555555555555' });
     expect(component.form.recallId).toBe('11111111-2222-3333-4444-555555555555');

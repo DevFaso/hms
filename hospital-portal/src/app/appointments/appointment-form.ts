@@ -579,6 +579,9 @@ export class AppointmentFormComponent implements OnInit {
   // ── Submit ───────────────────────────────────────────────
   private readonly bookingRequestId = createBookingRequestId();
 
+  /** The form of a booking sent whose answer never came (review of #1735, Rex); null once one is answered. */
+  private unansweredBooking: string | null = null;
+
   submit(): void {
     if (this.saving()) return;
     // QA D1072: every missing field is marked and the first one focused.
@@ -613,7 +616,11 @@ export class AppointmentFormComponent implements OnInit {
     }
     refuseFields(this.host.nativeElement, [], allIds, '');
     // QA r111 P3-12: the time is already refused right under it; a booking would only repeat that in two toasts.
-    if (this.timeRefusal()) {
+    // Review of #1735 (Rex): a booking sent whose answer never came may well exist: the slot check then sees that
+    // very visit as the one taking the time. The same form is sent again as it was, with its booking request id,
+    // which the server answers with the visit it already made, instead of being held back by its own booking.
+    const unchangedRetry = this.unansweredBooking === JSON.stringify(this.form);
+    if (this.timeRefusal() && !unchangedRetry) {
       // Review of #1735: the refusal may be stale (the other visit was cancelled since): ask once more, and
       // book if the time is free now; otherwise keep it said under the field, once.
       if (this.recheckingTime) return;
@@ -637,6 +644,7 @@ export class AppointmentFormComponent implements OnInit {
     }
 
     const sentKey = this.slotKey();
+    const sentForm = JSON.stringify(this.form);
     this.submittedKey = sentKey;
     this.saving.set(true);
 
@@ -656,6 +664,9 @@ export class AppointmentFormComponent implements OnInit {
         this.router.navigate(['/appointments']);
       },
       error: (err) => {
+        // Review of #1735 (Rex): no answer (offline, timeout, a server failure): the visit may have been made.
+        const status = (err as { status?: number } | null)?.status;
+        this.unansweredBooking = !status || status >= 500 ? sentForm : null;
         // QA D985: a recall the booking cannot answer (closed meanwhile, another
         // patient's) rolls the booking back; drop it so the next submit books
         // the visit without it, as the refusal says.
