@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * QA D4221 (round 81): which consultation tariff a visit takes. Every visit used to be billed the hospital's default
@@ -65,7 +66,7 @@ public final class ConsultationTariffContext {
     private static final Set<String> NEGATIONS = Set.of("non", "pas", "jamais");
     /** Words that may stand between the visit, the negation and the verb: "CPN2 n'a pas encore été réalisée". */
     private static final Set<String> LINKING =
-        Set.of("n", "ne", "a", "est", "ete", "eu", "encore", "elle", "patiente", "la", "s", "y");
+        Set.of("n", "ne", "a", "est", "ete", "eu", "pu", "etre", "encore", "elle", "patiente", "la", "s", "y");
     /** With a negation, these say that the visit was not held; "non compliquée" or "pas de saignement" do not. */
     private static final Set<String> HELD = Set.of("realise", "realisee", "fait", "faite", "effectue", "effectuee",
         "honore", "honoree", "venu", "venue", "lieu", "presentee");
@@ -175,6 +176,11 @@ public final class ConsultationTariffContext {
         return match.lookingAt() && !saysNotHeld(reason.substring(match.end()));
     }
 
+    /** "patiente n'a pas fait ses examens": what was not done is something else than the visit. */
+    private static boolean someoneDidNotDo(List<String> before) {
+        return before.contains("a") && Stream.of("ete", "etre", "eu").noneMatch(before::contains);
+    }
+
     /** Whether the words right after a visit's name say that it did not take place. */
     private static boolean saysNotHeld(String afterName) {
         List<String> words = NOT_LETTERS.splitAsStream(afterName).filter(word -> !word.isEmpty()).toList();
@@ -186,7 +192,7 @@ public final class ConsultationTariffContext {
         }
         if (at == words.size()) return false;
         String word = words.get(at);
-        if (negated) return HELD.contains(word);
+        if (negated) return HELD.contains(word) && !someoneDidNotDo(words.subList(0, at));
         // "CPN2, manque de fer" is a complaint, not a missed visit.
         boolean complaint = at + 1 < words.size() && Set.of("d", "de").contains(words.get(at + 1));
         return CALLED_OFF.contains(word) && !(complaint && word.equals("manque"));
