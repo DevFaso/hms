@@ -76,6 +76,9 @@ class DepartmentServiceImplTest {
     @Mock private UserRoleRepository userRoleRepository;
     @Mock private RoleValidator roleValidator;
 
+    /** Review of #1739: a head is named under the staff row lock. */
+    @Mock private com.example.hms.repository.StaffRepository staffRepository;
+
     @InjectMocks
     private DepartmentServiceImpl departmentService;
 
@@ -113,6 +116,12 @@ class DepartmentServiceImplTest {
 
     @BeforeEach
     void setUp() {
+        // Review of #1739: the practitioner is read fresh under the staff lock, active and at the work's hospital;
+        // the tests about a practitioner who left or moved say so themselves.
+        org.mockito.Mockito.lenient().when(staffRepository.isActivePractitionerNow(org.mockito.ArgumentMatchers.any()))
+            .thenReturn(true);
+        org.mockito.Mockito.lenient().when(staffRepository.belongsToHospitalNow(
+            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(true);
         routeMessageUtilToTheMock();
         // findClinicalById answers as the database does: the stubbed row, when it is a hospital.
         lenient().when(hospitalRepository.findClinicalById(any()))
@@ -221,6 +230,23 @@ class DepartmentServiceImplTest {
 
         assertThat(result).isNotNull();
         verify(staffService).updateStaffDepartment("doctor@test.com", "Cardiology", "Test Hospital", locale);
+    }
+
+    /** Review of #1739: a head moved to another hospital while the naming waited for the staff row's lock. */
+    @Test
+    void reviewOf1739_aHeadMovedToAnotherHospitalUnderTheLockIsRefused() {
+        department.setHeadOfDepartment(null);
+        when(departmentRepository.findById(deptId)).thenReturn(Optional.of(department));
+        when(staffService.getStaffEntityById(staffId, locale)).thenReturn(staff);
+        when(staffRepository.belongsToHospitalNow(staffId, hospitalId)).thenReturn(false);
+
+        assertThatThrownBy(() -> departmentService.updateDepartmentHead(deptId, staffId, locale))
+                .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                .extracting("messageKey").isEqualTo(com.example.hms.service.support.ActivePractitionerGuard.INACTIVE_KEY);
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(staffRepository);
+        order.verify(staffRepository).findLockedById(staffId);
+        order.verify(staffRepository).belongsToHospitalNow(staffId, hospitalId);
+        verify(departmentRepository, never()).save(any());
     }
 
     @Test

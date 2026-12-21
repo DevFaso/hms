@@ -58,6 +58,12 @@ class SessionTemplateServiceImplTest {
 
     @BeforeEach
     void setUp() {
+        // Review of #1739: the practitioner is read fresh under the staff lock, active and at the work's hospital;
+        // the tests about a practitioner who left or moved say so themselves.
+        org.mockito.Mockito.lenient().when(staffRepository.isActivePractitionerNow(org.mockito.ArgumentMatchers.any()))
+            .thenReturn(true);
+        org.mockito.Mockito.lenient().when(staffRepository.belongsToHospitalNow(
+            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(true);
         // Review of #1732: the practitioner is read again under the staff lock; these fixtures are active.
         org.mockito.Mockito.lenient().when(staffRepository.isActivePractitionerNow(org.mockito.ArgumentMatchers.any())).thenReturn(true);
         service = new SessionTemplateServiceImpl(
@@ -327,6 +333,19 @@ class SessionTemplateServiceImplTest {
 
         assertThatThrownBy(() -> service.create(valid()))
             .hasFieldOrPropertyWithValue("messageKey", "practitioner.inactive");
+        verify(templateRepository, never()).save(any());
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("review of #1739: a practitioner moved to another hospital while the create waited for the lock is refused")
+    void reviewOf1739_aPractitionerMovedMeanwhileGetsNoTemplateAtTheOldHospital() {
+        when(staffRepository.belongsToHospitalNow(staff.getId(), staff.getHospital().getId())).thenReturn(false);
+
+        assertThatThrownBy(() -> service.create(valid()))
+            .hasFieldOrPropertyWithValue("messageKey", "practitioner.inactive");
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(staffRepository);
+        order.verify(staffRepository, org.mockito.Mockito.atLeastOnce()).findLockedById(staff.getId());
+        order.verify(staffRepository).belongsToHospitalNow(staff.getId(), staff.getHospital().getId());
         verify(templateRepository, never()).save(any());
     }
 

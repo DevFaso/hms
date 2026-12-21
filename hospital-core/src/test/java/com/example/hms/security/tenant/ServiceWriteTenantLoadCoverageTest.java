@@ -116,9 +116,6 @@ class ServiceWriteTenantLoadCoverageTest {
         entry("ScheduledReportService.hospitalZone#findHospitalTimeZoneById", "QA D4703 (r82): the time zone of the"
             + " report definition's own hospital, by the id of a definition already held (scoped load or the sweep)"),
         entry("PatientNotificationDispatchService.recordOutcome#findById", "V312 sweep: the ledger row it claimed"),
-        entry("StaffSchedulingServiceImpl.lockStaffBeforeShiftWrite#findStaffIdById", "Review of #1739: only the staff id,"
-            + " to take that row's lock before the shift is read; nothing of the shift is returned or written here, and"
-            + " the scoped loadShift (404 outside the acting hospital) runs right after"),
         entry("FiveRightsVerificationService.catalogItemOf#findById", "QA D3302: the id is the order's own"
             + " medicationCatalogItemId, never a request value; the MAR row was tenant-checked by its caller, and the"
             + " item (the hospital's or the national list's) is read only to recognise the product scanned"),

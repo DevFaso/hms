@@ -122,4 +122,12 @@ public interface StaffShiftRepository extends JpaRepository<StaffShift, UUID> {
      */
     @Query("SELECT s.staff.id FROM StaffShift s WHERE s.id = :id")
     java.util.Optional<java.util.UUID> findStaffIdById(@Param("id") java.util.UUID id);
+
+    /**
+     * Review of #1739: {@link #findStaffIdById} at one hospital only. A shift of another hospital names no staff row,
+     * so a write acting at this hospital takes no lock on another hospital's staff.
+     */
+    @Query("SELECT s.staff.id FROM StaffShift s WHERE s.id = :id AND s.hospital.id = :hospitalId")
+    java.util.Optional<java.util.UUID> findStaffIdByIdAndHospitalId(@Param("id") java.util.UUID id,
+                                                                     @Param("hospitalId") java.util.UUID hospitalId);
 }

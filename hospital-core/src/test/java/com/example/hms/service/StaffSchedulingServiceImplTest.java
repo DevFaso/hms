@@ -404,7 +404,10 @@ class StaffSchedulingServiceImplTest {
             .shiftDate(TODAY.plusDays(1)).startTime(LocalTime.of(8, 0)).endTime(LocalTime.of(16, 0))
             .shiftType(StaffShiftType.MORNING).build();
         shift.setId(UUID.randomUUID());
-        when(shiftRepository.findDetailedById(shift.getId())).thenReturn(Optional.of(shift));
+        lenient().when(shiftRepository.findDetailedById(shift.getId())).thenReturn(Optional.of(shift));
+        // Review of #1739: whose shift it is, read at its own hospital before any staff row is locked.
+        lenient().when(shiftRepository.findStaffIdByIdAndHospitalId(shift.getId(), staff.getHospital().getId()))
+            .thenReturn(Optional.of(staff.getId()));
         return shift;
     }
 
@@ -447,6 +450,55 @@ class StaffSchedulingServiceImplTest {
     }
 
     /**
+     * Review of #1739: another hospital's shift id, PUT by this hospital's admin, locked that shift's staff row
+     * before the scoped read answered 404. Whose shift it is is now read at the acting hospital: nothing is locked.
+     */
+    @Test
+    void reviewOf1739_anotherHospitalsShiftLocksNoStaffRow() {
+        UUID hospitalA = UUID.randomUUID();
+        UUID hospitalB = UUID.randomUUID();
+        Staff doctorA = buildStaff(UUID.randomUUID(), hospitalA);
+        StaffShift shift = shiftAt(doctorA);
+        // An unscoped lookup would find it: only the lookup at the acting hospital keeps the row unlocked.
+        lenient().when(shiftRepository.findStaffIdById(shift.getId())).thenReturn(Optional.of(doctorA.getId()));
+        actAt(hospitalB);
+        StaffShiftRequestDTO edit = new StaffShiftRequestDTO(doctorA.getId(), hospitalB, null,
+            TODAY.plusDays(1), LocalTime.of(9, 0), LocalTime.of(17, 0), StaffShiftType.MORNING, null);
+
+        assertThatThrownBy(() -> service.updateShift(shift.getId(), edit, Locale.ENGLISH))
+            .isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.updateShiftStatus(shift.getId(),
+                new com.example.hms.payload.dto.StaffShiftStatusUpdateDTO(
+                    com.example.hms.enums.StaffShiftStatus.CANCELLED, "x"), Locale.ENGLISH))
+            .isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class);
+        verify(staffRepository, never()).findLockedById(any());
+        verify(shiftRepository, never()).save(any(StaffShift.class));
+    }
+
+    /**
+     * Review of #1739: a shift of this hospital handed to another hospital's staff member locked that person's row
+     * before the edit was refused. The staff member named is checked at the acting hospital first: 404, no lock.
+     */
+    @Test
+    void reviewOf1739_anotherHospitalsStaffMemberIsRefusedBeforeAnyLock() {
+        UUID hospitalA = UUID.randomUUID();
+        UUID hospitalB = UUID.randomUUID();
+        Staff doctorA = buildStaff(UUID.randomUUID(), hospitalA);
+        Staff doctorB = buildStaff(UUID.randomUUID(), hospitalB);
+        StaffShift shift = shiftAt(doctorA);
+        when(staffRepository.belongsToHospitalNow(doctorB.getId(), hospitalA)).thenReturn(false);
+        actAt(hospitalA);
+        StaffShiftRequestDTO handOver = new StaffShiftRequestDTO(doctorB.getId(), hospitalA, null,
+            TODAY.plusDays(1), LocalTime.of(8, 0), LocalTime.of(16, 0), StaffShiftType.MORNING, null);
+
+        assertThatThrownBy(() -> service.updateShift(shift.getId(), handOver, Locale.ENGLISH))
+            .isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class);
+        verify(staffRepository, never()).findLockedById(any());
+        assertThat(shift.getStaff()).isSameAs(doctorA);
+        verify(shiftRepository, never()).save(any(StaffShift.class));
+    }
+
+    /**
      * Review of #1739 (Rex): a shift edit read the shift, and checked it, before the staff lock a deactivation
      * takes, then saved that copy, putting a shift the deactivation had cancelled meanwhile back on the rota. Both
      * staff rows are now locked first, in the deactivation's order (by id), and only then is the shift read.
@@ -457,7 +509,7 @@ class StaffSchedulingServiceImplTest {
         Staff current = buildStaff(UUID.randomUUID(), hospital);
         Staff next = buildStaff(UUID.randomUUID(), hospital);
         StaffShift shift = shiftAt(current);
-        when(shiftRepository.findStaffIdById(shift.getId())).thenReturn(Optional.of(current.getId()));
+        when(shiftRepository.findStaffIdByIdAndHospitalId(eq(shift.getId()), any())).thenReturn(Optional.of(current.getId()));
         actAt(hospital);
         StaffShiftRequestDTO move = new StaffShiftRequestDTO(next.getId(), hospital, null,
             TODAY.plusDays(1), LocalTime.of(8, 0), LocalTime.of(16, 0), StaffShiftType.MORNING, null);
@@ -471,7 +523,7 @@ class StaffSchedulingServiceImplTest {
         java.util.List<UUID> byId = java.util.stream.Stream.of(current.getId(), next.getId())
             .sorted(java.util.Comparator.comparing(UUID::toString)).toList();
         org.mockito.InOrder order = org.mockito.Mockito.inOrder(shiftRepository, staffRepository);
-        order.verify(shiftRepository).findStaffIdById(shift.getId());
+        order.verify(shiftRepository).findStaffIdByIdAndHospitalId(eq(shift.getId()), any());
         order.verify(staffRepository).findLockedById(byId.get(0));
         order.verify(staffRepository).findLockedById(byId.get(1));
         order.verify(shiftRepository).findDetailedById(shift.getId());
@@ -549,7 +601,7 @@ class StaffSchedulingServiceImplTest {
         Staff gone = buildStaff(UUID.randomUUID(), hospital);
         StaffShift shift = shiftAt(gone);
         shift.setStatus(com.example.hms.enums.StaffShiftStatus.CANCELLED);
-        when(shiftRepository.findStaffIdById(shift.getId())).thenReturn(Optional.of(gone.getId()));
+        when(shiftRepository.findStaffIdByIdAndHospitalId(eq(shift.getId()), any())).thenReturn(Optional.of(gone.getId()));
         when(staffRepository.isActivePractitionerNow(gone.getId())).thenReturn(false);
         lenient().when(roleValidator.getCurrentUserId()).thenReturn(UUID.randomUUID());
         lenient().when(roleValidator.isSuperAdminFromAuth()).thenReturn(true);
@@ -571,7 +623,7 @@ class StaffSchedulingServiceImplTest {
         shift.setStatus(com.example.hms.enums.StaffShiftStatus.CANCELLED);
         // Moved to hospital B since: still active, but no longer A's.
         when(staffRepository.belongsToHospitalNow(moved.getId(), hospitalA)).thenReturn(false);
-        when(shiftRepository.findStaffIdById(shift.getId())).thenReturn(Optional.of(moved.getId()));
+        when(shiftRepository.findStaffIdByIdAndHospitalId(eq(shift.getId()), any())).thenReturn(Optional.of(moved.getId()));
         lenient().when(roleValidator.getCurrentUserId()).thenReturn(UUID.randomUUID());
         lenient().when(roleValidator.isSuperAdminFromAuth()).thenReturn(true);
         actAt(hospitalA);
@@ -594,7 +646,7 @@ class StaffSchedulingServiceImplTest {
         Staff back = buildStaff(UUID.randomUUID(), hospital);
         StaffShift shift = shiftAt(back);
         shift.setStatus(com.example.hms.enums.StaffShiftStatus.CANCELLED);
-        when(shiftRepository.findStaffIdById(shift.getId())).thenReturn(Optional.of(back.getId()));
+        when(shiftRepository.findStaffIdByIdAndHospitalId(eq(shift.getId()), any())).thenReturn(Optional.of(back.getId()));
         when(shiftRepository.existsOverlappingShift(back.getId(), shift.getShiftDate(), shift.getStartTime(),
             shift.getEndTime(), shift.getId())).thenReturn(true);
         lenient().when(roleValidator.getCurrentUserId()).thenReturn(UUID.randomUUID());
@@ -624,7 +676,7 @@ class StaffSchedulingServiceImplTest {
         Staff a = buildStaff(UUID.randomUUID(), hospital);
         Staff b = buildStaff(UUID.randomUUID(), hospital);
         StaffShift shift = shiftAt(b);
-        when(shiftRepository.findStaffIdById(shift.getId())).thenReturn(Optional.of(a.getId()));
+        when(shiftRepository.findStaffIdByIdAndHospitalId(eq(shift.getId()), any())).thenReturn(Optional.of(a.getId()));
         lenient().when(roleValidator.getCurrentUserId()).thenReturn(UUID.randomUUID());
         lenient().when(roleValidator.isSuperAdminFromAuth()).thenReturn(true);
         actAt(hospital);
@@ -734,7 +786,7 @@ class StaffSchedulingServiceImplTest {
         UUID hospital = UUID.randomUUID();
         Staff current = buildStaff(UUID.randomUUID(), hospital);
         StaffShift shift = shiftAt(current);
-        when(shiftRepository.findStaffIdById(shift.getId())).thenReturn(Optional.of(current.getId()));
+        when(shiftRepository.findStaffIdByIdAndHospitalId(eq(shift.getId()), any())).thenReturn(Optional.of(current.getId()));
         actAt(hospital);
 
         try {

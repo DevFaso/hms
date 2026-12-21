@@ -194,9 +194,13 @@ public class ObgynReferralServiceImpl implements ObgynReferralService {
 
         // r81: the obstetrician named is an active staff member of the referral's hospital;
         // anyone else answers as an unknown user.
-        if (referral.getHospital() == null || staffRepository
-            .findByUserIdAndHospitalId(request.getObgynUserId(), referral.getHospital().getId())
-            .filter(staff -> com.example.hms.service.support.ActivePractitionerGuard.isActive(staff)).isEmpty()) {
+        // Review of #1739: and still so under the staff row's lock, read fresh (deactivation takes the same lock).
+        UUID referralHospitalId = referral.getHospital() != null ? referral.getHospital().getId() : null;
+        com.example.hms.model.Staff obgynStaff = referralHospitalId == null ? null : staffRepository
+            .findByUserIdAndHospitalId(request.getObgynUserId(), referralHospitalId)
+            .filter(com.example.hms.service.support.ActivePractitionerGuard::isActive)
+            .orElse(null);
+        if (obgynStaff == null || !com.example.hms.service.support.ActivePractitionerGuard.servesNowUnderLock(staffRepository, obgynStaff.getId(), referralHospitalId)) {
             throw new ResourceNotFoundException(USER_NOT_FOUND_WITH_ID, request.getObgynUserId());
         }
         User assignedObgyn = userRepository.findByIdWithRolesAndProfiles(request.getObgynUserId())

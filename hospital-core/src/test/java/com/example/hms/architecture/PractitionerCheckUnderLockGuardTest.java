@@ -31,13 +31,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 class PractitionerCheckUnderLockGuardTest {
 
     private static final Path SERVICE = Path.of("src/main/java/com/example/hms/service");
-    /** The writers of the work a deactivation hands over: appointments (staff desk, patient portal) and templates. */
+    /**
+     * The writers of the work a deactivation hands over: appointments (staff desk, patient portal) and templates;
+     * review of #1739: slots, department heads, consultations and referrals, which name a practitioner too.
+     */
     private static final List<Path> HANDED_OVER_WRITERS = List.of(
         SERVICE.resolve("AppointmentServiceImpl.java"),
         SERVICE.resolve("impl/PatientPortalServiceImpl.java"),
-        SERVICE.resolve("scheduling/SessionTemplateServiceImpl.java"));
+        SERVICE.resolve("scheduling/SessionTemplateServiceImpl.java"),
+        SERVICE.resolve("scheduling/SlotInventoryServiceImpl.java"),
+        SERVICE.resolve("DepartmentServiceImpl.java"),
+        SERVICE.resolve("impl/ConsultationServiceImpl.java"),
+        SERVICE.resolve("impl/GeneralReferralServiceImpl.java"));
 
-    private static final Pattern PLAIN_CHECK = Pattern.compile("ActivePractitionerGuard\\.(require|requireIfChanged)\\(");
+    private static final Pattern PLAIN_CHECK = Pattern.compile("ActivePractitionerGuard\\.(require|requireIfChanged|requireAt)\\(");
     private static final Pattern METHOD_START = Pattern.compile(
         "(?m)^    (?=\\S)(?:(?:public|private|protected|static|final|synchronized|default)[ \\t]+)*"
             + "(?:<[^>\\n]+>[ \\t]+)?[\\w<>\\[\\],?.]+(?:[ \\t]*,[ \\t]*[\\w<>\\[\\]?.]+)*[ \\t]+(\\w+)[ \\t]*\\(");
@@ -58,7 +65,7 @@ class PractitionerCheckUnderLockGuardTest {
                 }
             }
         }
-        assertThat(underLock).as("the scan must see the locked checks, or it scans nothing").isGreaterThanOrEqualTo(5);
+        assertThat(underLock).as("the scan must see the locked checks, or it scans nothing").isGreaterThanOrEqualTo(14);
         assertThat(outsideTheLock)
             .as("checks the practitioner without the staff lock a deactivation holds: use "
                 + "ActivePractitionerGuard.requireUnderLock / requireIfChangedUnderLock (QA r111 P3-01)"
@@ -78,7 +85,7 @@ class PractitionerCheckUnderLockGuardTest {
             // Review of #1734: handing the visit to another patient is new work too, and keeps no exemption.
             .contains("boolean newWork = moved || !samePatient;")
             .contains("boolean keptInPlace = !newWork")
-            .contains("ActivePractitionerGuard.requireUnderLock(staffRepository, staff, FIELD_STAFF_ID)")
+            .contains("ActivePractitionerGuard.requireUnderLock(staffRepository, staff, hospital.getId(), FIELD_STAFF_ID)")
             .doesNotContain("requireIfChangedUnderLock(");
         String portal = SourceScan.stripComments(Files.readString(
             SERVICE.resolve("impl/PatientPortalServiceImpl.java"), StandardCharsets.UTF_8));
@@ -138,10 +145,22 @@ class PractitionerCheckUnderLockGuardTest {
         assertThat(SourceScan.methodBody(slots, "stillGenerates"))
             .as("generation re-checks the practitioner and the template under the lock (review of #1732)")
             .contains("findLockedById(").contains("isActivePractitionerNow(")
+            .as("and that the practitioner is still at the template's hospital (review of #1739)")
+            .contains("belongsToHospitalNow(staffId, template.getHospital().getId())")
             .as("and that the template is still this practitioner's (review of #1732, round 10)")
             .contains("isActiveForStaffNow(template.getId(), staffId)")
             .as("and slices the template as it stands now, not the copy listed before the lock (round 11)")
             .contains("entityManager.refresh(template)");
+    }
+
+    @Test
+    @DisplayName("Review of #1739: the obstetric referral's acknowledgement checks the obstetrician under the lock")
+    void obgynAcknowledgementRunsUnderTheLock() throws IOException {
+        String obgyn = SourceScan.stripComments(Files.readString(
+            SERVICE.resolve("impl/ObgynReferralServiceImpl.java"), StandardCharsets.UTF_8));
+        assertThat(SourceScan.methodBody(obgyn, "acknowledgeReferral"))
+            .as("its refusal is an unknown user (404), so it asks the guard's boolean form, under the lock")
+            .contains("ActivePractitionerGuard.servesNowUnderLock(staffRepository, obgynStaff.getId(), referralHospitalId)");
     }
 
     private static int countOf(String src, String token) {

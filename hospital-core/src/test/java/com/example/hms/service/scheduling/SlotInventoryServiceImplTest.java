@@ -134,6 +134,8 @@ class SlotInventoryServiceImplTest {
         com.example.hms.repository.StaffRepository staffRepository =
             org.mockito.Mockito.mock(com.example.hms.repository.StaffRepository.class);
         service.setStaffRepository(staffRepository);
+        org.mockito.Mockito.lenient().when(staffRepository.belongsToHospitalNow(
+            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(true);
         // The listed copies still say active; the database, read under the lock, says the template was stopped.
         when(staffRepository.isActivePractitionerNow(staff.getId())).thenReturn(true);
         when(templateRepository.isActiveForStaffNow(template.getId(), staff.getId())).thenReturn(false);
@@ -151,12 +153,32 @@ class SlotInventoryServiceImplTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("review of #1739: a practitioner moved to another hospital after the templates were listed gets no slots at the old one")
+    void generateRechecksTheHospitalUnderTheLock() {
+        com.example.hms.repository.StaffRepository staffRepository =
+            org.mockito.Mockito.mock(com.example.hms.repository.StaffRepository.class);
+        service.setStaffRepository(staffRepository);
+        when(staffRepository.isActivePractitionerNow(staff.getId())).thenReturn(true);
+        org.mockito.Mockito.lenient().when(templateRepository.isActiveForStaffNow(template.getId(), staff.getId()))
+            .thenReturn(true);
+        when(staffRepository.belongsToHospitalNow(staff.getId(), template.getHospital().getId())).thenReturn(false);
+
+        assertThat(service.generate(MONDAY, MONDAY).getSlotsCreated()).isZero();
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(staffRepository);
+        order.verify(staffRepository).findLockedById(staff.getId());
+        order.verify(staffRepository).belongsToHospitalNow(staff.getId(), template.getHospital().getId());
+        org.mockito.Mockito.verify(slotRepository, org.mockito.Mockito.never()).save(any());
+    }
+
+    @Test
     @org.junit.jupiter.api.DisplayName("review of #1732, round 11: generation slices the hours an edit committed before the lock, not the listed copy")
     void generateReadsTheTemplateAgainUnderTheLock() {
         com.example.hms.repository.StaffRepository staffRepository =
             org.mockito.Mockito.mock(com.example.hms.repository.StaffRepository.class);
         jakarta.persistence.EntityManager entityManager = org.mockito.Mockito.mock(jakarta.persistence.EntityManager.class);
         service.setStaffRepository(staffRepository);
+        org.mockito.Mockito.lenient().when(staffRepository.belongsToHospitalNow(
+            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(true);
         service.setEntityManager(entityManager);
         when(staffRepository.isActivePractitionerNow(staff.getId())).thenReturn(true);
         when(templateRepository.isActiveForStaffNow(template.getId(), staff.getId())).thenReturn(true);
@@ -414,6 +436,25 @@ class SlotInventoryServiceImplTest {
         assertThat(appointment.getStatus()).isEqualTo(AppointmentStatus.SCHEDULED);
         assertThat(appointment.getReason()).isEqualTo("Knee follow-up");
         assertThat(dto.getAppointmentId()).isEqualTo(appointment.getId());
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("review of #1739: a slot is neither held nor booked with a practitioner moved to another hospital meanwhile")
+    void holdAndBookRecheckTheHospitalUnderTheLock() {
+        AppointmentSlot slot = bookableSlot();
+        com.example.hms.repository.StaffRepository staffRepository =
+            org.mockito.Mockito.mock(com.example.hms.repository.StaffRepository.class);
+        service.setStaffRepository(staffRepository);
+        org.mockito.Mockito.lenient().when(staffRepository.isActivePractitionerNow(any())).thenReturn(true);
+        when(staffRepository.belongsToHospitalNow(slot.getStaff().getId(), slot.getHospital().getId())).thenReturn(false);
+
+        assertThatThrownBy(() -> service.hold(slot.getId(), 10))
+            .hasFieldOrPropertyWithValue("messageKey", "practitioner.inactive");
+        assertThatThrownBy(() -> service.book(slot.getId(), patientId, null))
+            .hasFieldOrPropertyWithValue("messageKey", "practitioner.inactive");
+        org.mockito.Mockito.verify(staffRepository, org.mockito.Mockito.times(2)).findLockedById(slot.getStaff().getId());
+        assertThat(slot.getStatus()).isNotIn(SlotStatus.HELD, SlotStatus.BOOKED);
+        org.mockito.Mockito.verify(appointmentRepository, org.mockito.Mockito.never()).save(any());
     }
 
     @Test

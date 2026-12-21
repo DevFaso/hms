@@ -73,7 +73,7 @@ class StaffPickerPrivacyGuardTest {
         int at = repository.indexOf("findStaffEligibleUsers");
         assertThat(at).isPositive();
         String query = repository.substring(repository.lastIndexOf("@Query", at), at);
-        assertThat(query).contains("a.hospital.id = :hospitalId").contains("<> 'ROLE_PATIENT'")
+        assertThat(query).contains("a.hospital.id = :hospitalId").contains("NOT IN ('ROLE_PATIENT', 'PATIENT')")
             .contains("a.active = true").contains("isDeleted = false");
 
         String service = SourceScan.stripComments(Files.readString(STAFF_SERVICE, StandardCharsets.UTF_8));

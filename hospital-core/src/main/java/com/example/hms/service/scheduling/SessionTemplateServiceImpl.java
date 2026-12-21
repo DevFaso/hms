@@ -63,7 +63,7 @@ public class SessionTemplateServiceImpl implements SessionTemplateService {
 
         // Review of #1732: under the staff row's lock, so a concurrent deactivation or overlapping create waits.
         Staff staff = ActivePractitionerGuard.requireUnderLock(staffRepository,
-            resolveStaff(request.getStaffId(), hospitalId), FIELD_STAFF);
+            resolveStaff(request.getStaffId(), hospitalId), hospitalId, FIELD_STAFF);
         refuseOverlap(staff.getId(), request.getDayOfWeek().shortValue(), request.getStartTime(), request.getEndTime(),
             request.getEffectiveFrom(), request.getEffectiveTo(), null);
         SessionTemplate entity = SessionTemplate.builder()
@@ -96,7 +96,7 @@ public class SessionTemplateServiceImpl implements SessionTemplateService {
 
         // Review of #1732: a template handed to another practitioner is checked under that practitioner's lock.
         Staff staff = ActivePractitionerGuard.requireIfChangedUnderLock(staffRepository, entity.getStaff(),
-            resolveStaff(request.getStaffId(), hospitalId), FIELD_STAFF);
+            resolveStaff(request.getStaffId(), hospitalId), hospitalId, FIELD_STAFF);
         TemplateAuditSnapshot before = TemplateAuditSnapshot.of(entity);
         if (entity.isActive()) {
             refuseOverlap(staff.getId(), request.getDayOfWeek().shortValue(), request.getStartTime(),
@@ -140,7 +140,8 @@ public class SessionTemplateServiceImpl implements SessionTemplateService {
         if (!entity.isActive()) {
             // Review of #1732: under the practitioner's lock, read fresh, so a deactivation that committed while
             // this waited is seen and the template stays off.
-            ActivePractitionerGuard.requireUnderLock(staffRepository, entity.getStaff(), FIELD_STAFF);
+            ActivePractitionerGuard.requireUnderLock(staffRepository, entity.getStaff(),
+                entity.getHospital() != null ? entity.getHospital().getId() : null, FIELD_STAFF);
             refuseOverlap(entity.getStaff().getId(), entity.getDayOfWeek(), entity.getStartTime(), entity.getEndTime(),
                 entity.getEffectiveFrom(), entity.getEffectiveTo(), entity.getId());
         }

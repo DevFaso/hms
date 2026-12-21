@@ -106,6 +106,12 @@ class AppointmentBookingSlotRuleTest {
 
     @BeforeEach
     void setUp() {
+        // Review of #1739: the practitioner is read fresh under the staff lock, active and at the work's hospital;
+        // the tests about a practitioner who left or moved say so themselves.
+        org.mockito.Mockito.lenient().when(staffRepository.isActivePractitionerNow(org.mockito.ArgumentMatchers.any()))
+            .thenReturn(true);
+        org.mockito.Mockito.lenient().when(staffRepository.belongsToHospitalNow(
+            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(true);
         // Review of #1732: the practitioner is read again under the staff lock; these fixtures are active.
         org.mockito.Mockito.lenient().when(staffRepository.isActivePractitionerNow(org.mockito.ArgumentMatchers.any())).thenReturn(true);
         hospital.setId(UUID.randomUUID());
@@ -273,6 +279,21 @@ class AppointmentBookingSlotRuleTest {
             && hospital.getId().equals(event.getHospitalId())
             && event.getStatus() == com.example.hms.enums.AuditStatus.SUCCESS
             && !event.getEventDescription().contains("overbooked")));
+    }
+
+    @Test
+    @DisplayName("review of #1739: a practitioner moved to another hospital while the booking waited for the lock is refused")
+    void aPractitionerMovedUnderTheLockIsNotBooked() {
+        org.mockito.Mockito.lenient().when(slotPolicy.overbookReasonOffSlot(any(), any(), any(), any())).thenReturn(null);
+        when(staffRepository.belongsToHospitalNow(staff.getId(), hospital.getId())).thenReturn(false);
+
+        assertThatThrownBy(() -> service.createAppointment(request(null), Locale.FRENCH, "desk"))
+            .isInstanceOf(FieldBusinessException.class)
+            .hasFieldOrPropertyWithValue("messageKey", "practitioner.inactive");
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(staffRepository);
+        order.verify(staffRepository).findLockedById(staff.getId());
+        order.verify(staffRepository).belongsToHospitalNow(staff.getId(), hospital.getId());
+        verify(appointmentRepository, never()).save(any());
     }
 
     @Test

@@ -72,27 +72,54 @@ public final class ActivePractitionerGuard {
      * from the database. Deactivation takes the same lock before it hands the work over, so a booking either
      * commits first (and its visit is then flagged « à réaffecter » with the others) or waits and is refused.
      * The lock lasts to the end of the caller's transaction.
+     *
+     * <p>Review of #1739: the practitioner must also belong to {@code hospitalId}, the hospital the work is done
+     * at, both on the copy already loaded and as the database has the row once the lock is held. A move to another
+     * hospital that committed while this waited for the lock is seen, and the work is refused at the old hospital.
+     * There is no lock without a hospital: a null {@code hospitalId} is refused like a practitioner from elsewhere.
      */
     public static Staff requireUnderLock(com.example.hms.repository.StaffRepository staffRepository, Staff staff,
-                                         String field) {
+                                         java.util.UUID hospitalId, String field) {
         require(staff, field);
-        if (staff != null && staff.getId() != null) {
-            staffRepository.findLockedById(staff.getId());
-            if (!staffRepository.isActivePractitionerNow(staff.getId())) {
-                throw new FieldBusinessException(field, INACTIVE_KEY, displayName(staff));
-            }
+        if (staff == null) {
+            return null;
+        }
+        if (hospitalId == null || staff.getHospital() == null
+                || !hospitalId.equals(staff.getHospital().getId())) {
+            throw new FieldBusinessException(field, INACTIVE_KEY, displayName(staff));
+        }
+        if (staff.getId() != null && !servesNowUnderLock(staffRepository, staff.getId(), hospitalId)) {
+            throw new FieldBusinessException(field, INACTIVE_KEY, displayName(staff));
         }
         return staff;
     }
 
     /**
+     * Review of #1739: takes the staff row's write lock (the one deactivation and a move to another hospital take),
+     * then answers from the database as it is now: active for new work, and at {@code hospitalId}. For a path whose
+     * refusal is not {@link #INACTIVE_KEY} (an unknown user answers 404 there); every other path calls
+     * {@link #requireUnderLock}. The lock lasts to the end of the caller's transaction.
+     */
+    public static boolean servesNowUnderLock(com.example.hms.repository.StaffRepository staffRepository,
+                                             java.util.UUID staffId, java.util.UUID hospitalId) {
+        if (staffId == null || hospitalId == null) {
+            return false;
+        }
+        staffRepository.findLockedById(staffId);
+        return staffRepository.isActivePractitionerNow(staffId)
+            && staffRepository.belongsToHospitalNow(staffId, hospitalId);
+    }
+
+    /**
      * {@link #requireIfChanged} under the staff row's lock: when an edit moves work to another practitioner, that
-     * practitioner is checked again as the database has them now (review of #1732, round 7).
+     * practitioner is checked again as the database has them now, at {@code hospitalId} (review of #1732, round 7;
+     * review of #1739).
      */
     public static Staff requireIfChangedUnderLock(com.example.hms.repository.StaffRepository staffRepository,
-                                                  Staff previous, Staff next, String field) {
+                                                  Staff previous, Staff next, java.util.UUID hospitalId,
+                                                  String field) {
         if (next != null && (previous == null || !Objects.equals(previous.getId(), next.getId()))) {
-            requireUnderLock(staffRepository, next, field);
+            requireUnderLock(staffRepository, next, hospitalId, field);
         }
         return next;
     }

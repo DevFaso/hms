@@ -97,6 +97,23 @@ class StaffServiceImplTest {
             (org.springframework.context.MessageSource) previousMessageUtilSource);
     }
 
+    /**
+     * Review of #1734 (privacy): the service reads an account's assignments at one hospital, through the query that
+     * keeps patient rows out. The stub answers that query from the rows given, as the database would.
+     */
+    private void stubActiveAssignments(java.util.UUID userId, List<UserRoleHospitalAssignment> rows) {
+        org.mockito.Mockito.lenient().when(assignmentRepository.findActiveStaffAssignments(
+                org.mockito.ArgumentMatchers.eq(userId), org.mockito.ArgumentMatchers.any()))
+            .thenAnswer(inv -> {
+                java.util.UUID hospitalId = inv.getArgument(1);
+                return rows.stream()
+                    .filter(a -> a.getHospital() != null && a.getHospital().getId().equals(hospitalId))
+                    .filter(a -> a.getRole() == null || a.getRole().getCode() == null
+                        || !a.getRole().getCode().toUpperCase(java.util.Locale.ROOT).endsWith("PATIENT"))
+                    .toList();
+            });
+    }
+
     @BeforeEach
     void setUp() {
         routeMessageUtilToTheMock();
@@ -421,7 +438,7 @@ class StaffServiceImplTest {
         Role nurse = new Role();
         nurse.setId(UUID.randomUUID());
         nurse.setCode("ROLE_NURSE");
-        when(assignmentRepository.findByUser_IdAndActiveTrue(someoneElse.getId())).thenReturn(List.of(
+        stubActiveAssignments(someoneElse.getId(), List.of(
             UserRoleHospitalAssignment.builder().user(someoneElse).hospital(hospital).role(nurse).build()));
         StaffRequestDTO dto = new StaffRequestDTO();
         dto.setUserEmail("other@test.com");
@@ -446,7 +463,7 @@ class StaffServiceImplTest {
         when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
         when(hospitalRepository.findByName("Test Hospital")).thenReturn(Optional.of(hospital)); // review of #1734: authorised first
         when(userRepository.findByEmail("outside@test.com")).thenReturn(Optional.of(outsider));
-        when(assignmentRepository.findByUser_IdAndActiveTrue(outsider.getId())).thenReturn(List.of());
+        stubActiveAssignments(outsider.getId(), List.of());
         StaffRequestDTO dto = new StaffRequestDTO();
         dto.setUserEmail("outside@test.com");
         dto.setHospitalName("Test Hospital");
@@ -472,7 +489,7 @@ class StaffServiceImplTest {
         when(roleRepository.findByCode("ROLE_DOCTOR")).thenReturn(Optional.of(doctor));
         when(roleRepository.findByCode("ROLE_PATIENT")).thenReturn(Optional.of(patientRole));
         // The account's only active row here is a patient one; its doctor row was retired (not returned).
-        when(assignmentRepository.findByUser_IdAndActiveTrue(user.getId())).thenReturn(List.of(
+        stubActiveAssignments(user.getId(), List.of(
             UserRoleHospitalAssignment.builder().user(user).hospital(hospital).role(patientRole).build()));
 
         for (String roleName : List.of("ROLE_DOCTOR", "ROLE_PATIENT")) {
@@ -607,7 +624,7 @@ class StaffServiceImplTest {
         when(hospitalRepository.findByName("Test Hospital")).thenReturn(Optional.of(hospital));
         when(roleRepository.findByCode("ROLE_DOCTOR")).thenReturn(Optional.of(role));
         // Review of #1734: the named role is looked up among the account's active assignments.
-        when(assignmentRepository.findByUser_IdAndActiveTrue(user.getId())).thenReturn(List.of(assignment));
+        stubActiveAssignments(user.getId(), List.of(assignment));
         when(staffRepository.existsByLicenseNumber("NEW-LIC-001")).thenReturn(false);
         when(staffMapper.toStaff(eq(dto), eq(user), eq(hospital), any(), eq(assignment))).thenReturn(staff);
         when(staffRepository.save(staff)).thenReturn(staff);
@@ -648,7 +665,7 @@ class StaffServiceImplTest {
 
         when(roleRepository.findByCode("ROLE_DOCTOR")).thenReturn(Optional.of(role));
         // Review of #1734: the named role is looked up among the account's active assignments.
-        when(assignmentRepository.findByUser_IdAndActiveTrue(user.getId())).thenReturn(List.of(assignment));
+        stubActiveAssignments(user.getId(), List.of(assignment));
         when(staffRepository.existsByLicenseNumber("LIC-NEW")).thenReturn(false);
         when(staffMapper.toStaff(dto, user, hospital, dept, assignment)).thenReturn(staff);
         when(staffRepository.save(staff)).thenReturn(staff);
@@ -728,7 +745,7 @@ class StaffServiceImplTest {
         when(hospitalRepository.findByName("Test Hospital")).thenReturn(Optional.of(hospital));
         when(roleRepository.findByCode("ROLE_DOCTOR")).thenReturn(Optional.of(role));
         // Review of #1734: the named role is looked up among the account's active assignments.
-        when(assignmentRepository.findByUser_IdAndActiveTrue(user.getId())).thenReturn(List.of(assignment));
+        stubActiveAssignments(user.getId(), List.of(assignment));
         when(staffRepository.existsByLicenseNumber("LIC-EXISTING")).thenReturn(true);
         // QA round 29 (stub removed, assertion changed): a field refusal on licenseNumber.
 
@@ -800,7 +817,7 @@ class StaffServiceImplTest {
         when(hospitalRepository.findByName("Test Hospital")).thenReturn(Optional.of(hospital));
         when(roleRepository.findByCode("ROLE_NURSE")).thenReturn(Optional.of(role));
         // Review of #1734: the named role is looked up among the account's active assignments.
-        when(assignmentRepository.findByUser_IdAndActiveTrue(user.getId())).thenReturn(List.of(assignment));
+        stubActiveAssignments(user.getId(), List.of(assignment));
 
         assertThatThrownBy(() -> staffService.createStaff(dto, locale))
                 .isInstanceOf(com.example.hms.exception.FieldBusinessException.class);
@@ -829,7 +846,7 @@ class StaffServiceImplTest {
         when(hospitalRepository.findByName("Test Hospital")).thenReturn(Optional.of(hospital));
         when(roleRepository.findByCode("ROLE_DOCTOR")).thenReturn(Optional.of(role));
         // Review of #1734: the named role is looked up among the account's active assignments.
-        when(assignmentRepository.findByUser_IdAndActiveTrue(user.getId())).thenReturn(List.of(assignment));
+        stubActiveAssignments(user.getId(), List.of(assignment));
 
         assertThatThrownBy(() -> staffService.createStaff(dto, locale))
                 .isInstanceOf(com.example.hms.exception.FieldBusinessException.class);
@@ -858,7 +875,7 @@ class StaffServiceImplTest {
         when(hospitalRepository.findByName("Test Hospital")).thenReturn(Optional.of(hospital));
         when(roleRepository.findByCode("ROLE_RADIOLOGIST")).thenReturn(Optional.of(role));
         // Review of #1734: the named role is looked up among the account's active assignments.
-        when(assignmentRepository.findByUser_IdAndActiveTrue(user.getId())).thenReturn(List.of(assignment));
+        stubActiveAssignments(user.getId(), List.of(assignment));
 
         assertThatThrownBy(() -> staffService.createStaff(dto, locale))
                 .isInstanceOf(com.example.hms.exception.FieldBusinessException.class);
@@ -888,7 +905,7 @@ class StaffServiceImplTest {
         when(hospitalRepository.findByName("Test Hospital")).thenReturn(Optional.of(hospital));
         when(roleRepository.findByCode("ROLE_NURSE")).thenReturn(Optional.of(role));
         // Review of #1734: the named role is looked up among the account's active assignments.
-        when(assignmentRepository.findByUser_IdAndActiveTrue(user.getId())).thenReturn(List.of(assignment));
+        stubActiveAssignments(user.getId(), List.of(assignment));
         when(staffRepository.existsByLicenseNumber("LIC-NEW")).thenReturn(false);
 
         assertThatThrownBy(() -> staffService.createStaff(dto, locale))
@@ -928,7 +945,7 @@ class StaffServiceImplTest {
         when(departmentRepository.findByHospitalIdAndNameIgnoreCase(hospital.getId(), "Cardiology")).thenReturn(Optional.of(dept));
         when(roleRepository.findByCode("ROLE_DOCTOR")).thenReturn(Optional.of(role));
         // Review of #1734: the named role is looked up among the account's active assignments.
-        when(assignmentRepository.findByUser_IdAndActiveTrue(user.getId())).thenReturn(List.of(assignment));
+        stubActiveAssignments(user.getId(), List.of(assignment));
         when(staffRepository.existsByLicenseNumber("LIC-NEW")).thenReturn(false);
         when(staffMapper.toStaff(dto, user, hospital, dept, assignment)).thenReturn(staff);
         when(staffRepository.save(staff)).thenReturn(staff);
@@ -956,8 +973,7 @@ class StaffServiceImplTest {
 
         when(userRepository.findByEmail("doctor@test.com")).thenReturn(Optional.of(user));
         when(hospitalRepository.findByName("Test Hospital")).thenReturn(Optional.of(hospital));
-        when(assignmentRepository.findByUser_IdAndActiveTrue(user.getId()))
-            .thenReturn(List.of(activeAssignment));
+        stubActiveAssignments(user.getId(), List.of(activeAssignment));
         when(staffRepository.existsByLicenseNumber("LIC-NEW")).thenReturn(false);
         when(staffMapper.toStaff(dto, user, hospital, null, activeAssignment)).thenReturn(staff);
         when(staffRepository.save(staff)).thenReturn(staff);
@@ -1055,7 +1071,7 @@ class StaffServiceImplTest {
         when(hospitalRepository.findByName("Test Hospital")).thenReturn(Optional.of(hospital));
         when(roleRepository.findByCode("ROLE_RADIOLOGIST")).thenReturn(Optional.of(role));
         // Review of #1734: the named role is looked up among the account's active assignments.
-        when(assignmentRepository.findByUser_IdAndActiveTrue(user.getId())).thenReturn(List.of(assignment));
+        stubActiveAssignments(user.getId(), List.of(assignment));
         when(staffRepository.existsByLicenseNumber("LIC-NEW")).thenReturn(false);
 
         assertThatThrownBy(() -> staffService.createStaff(dto, locale))
@@ -1090,7 +1106,7 @@ class StaffServiceImplTest {
         when(hospitalRepository.findByName("Test Hospital")).thenReturn(Optional.of(hospital));
         when(roleRepository.findByCode("ROLE_RADIOLOGIST")).thenReturn(Optional.of(role));
         // Review of #1734: the named role is looked up among the account's active assignments.
-        when(assignmentRepository.findByUser_IdAndActiveTrue(user.getId())).thenReturn(List.of(assignment));
+        stubActiveAssignments(user.getId(), List.of(assignment));
 
         assertThatThrownBy(() -> staffService.createStaff(dto, locale))
                 .isInstanceOf(com.example.hms.exception.FieldBusinessException.class);
@@ -1109,7 +1125,7 @@ class StaffServiceImplTest {
         when(hospitalRepository.findByName("Test Hospital")).thenReturn(Optional.of(hospital));
         when(roleRepository.findByCode(roleCode)).thenReturn(Optional.of(role));
         // Review of #1734: the named role is looked up among the account's active assignments.
-        when(assignmentRepository.findByUser_IdAndActiveTrue(user.getId())).thenReturn(List.of(assignment));
+        stubActiveAssignments(user.getId(), List.of(assignment));
         return assignment;
     }
 
@@ -1152,7 +1168,7 @@ class StaffServiceImplTest {
         own.setActive(false);
         staff.setAssignment(own);
         // Retired: the account's active rows no longer hold it.
-        when(assignmentRepository.findByUser_IdAndActiveTrue(user.getId())).thenReturn(List.of());
+        stubActiveAssignments(user.getId(), List.of());
         when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
         when(staffRepository.save(staff)).thenReturn(staff);
         when(staffMapper.toStaffDTO(staff)).thenReturn(staffDto);
@@ -1265,7 +1281,7 @@ class StaffServiceImplTest {
         UserRoleHospitalAssignment assignment = stubRoleAssignment("ROLE_" + title);
         // This path resolves the assignment directly rather than looking up a role claim.
         org.mockito.Mockito.reset(roleRepository, assignmentRepository);
-        when(assignmentRepository.findByUser_IdAndActiveTrue(user.getId())).thenReturn(List.of(assignment));
+        stubActiveAssignments(user.getId(), List.of(assignment));
         if (update) {
             when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
         }
@@ -1648,7 +1664,7 @@ class StaffServiceImplTest {
         Role patient = new Role();
         patient.setCode("ROLE_PATIENT");
         patientRow.setRole(patient);
-        when(assignmentRepository.findByUser_IdAndActiveTrue(user.getId())).thenReturn(List.of(patientRow));
+        stubActiveAssignments(user.getId(), List.of(patientRow));
         // What the lookup this replaced answered: the patient row.
         org.mockito.Mockito.lenient()
             .when(assignmentRepository.findFirstByUser_IdAndHospital_IdAndActiveTrue(user.getId(), hospitalId))
@@ -1687,7 +1703,7 @@ class StaffServiceImplTest {
         when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
         when(userRepository.findByEmail("doctor@test.com")).thenReturn(Optional.of(user));
         when(hospitalRepository.findByName("Test Hospital")).thenReturn(Optional.of(hospital));
-        when(assignmentRepository.findByUser_IdAndActiveTrue(user.getId())).thenReturn(List.of(linked));
+        stubActiveAssignments(user.getId(), List.of(linked));
         org.mockito.Mockito.doAnswer(inv -> {
             Staff target = inv.getArgument(1);
             target.setAssignment(inv.getArgument(5));

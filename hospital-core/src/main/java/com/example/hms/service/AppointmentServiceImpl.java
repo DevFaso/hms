@@ -604,7 +604,7 @@ public class AppointmentServiceImpl implements AppointmentService {
 
         // Serialize the existing overlap check with other bookings for this clinician, and with a deactivation:
         // under the lock, the practitioner is checked again as the database has them now (review of #1732).
-        ActivePractitionerGuard.requireUnderLock(staffRepository, staff, FIELD_STAFF_ID);
+        ActivePractitionerGuard.requireUnderLock(staffRepository, staff, hospital.getId(), FIELD_STAFF_ID);
         requireClinicianFreeForBooking(staff, request, requestedStart, requestedEnd, locale);
 
         // QA D1429: staff may book outside a published free slot, with a reason; a
@@ -920,7 +920,7 @@ public class AppointmentServiceImpl implements AppointmentService {
             && patient.getId().equals(existing.getPatient().getId());
         boolean newWork = moved || !samePatient;
         if (newWork) {
-            ActivePractitionerGuard.requireUnderLock(staffRepository, staff, FIELD_STAFF_ID);
+            ActivePractitionerGuard.requireUnderLock(staffRepository, staff, hospital.getId(), FIELD_STAFF_ID);
         }
         // QA D401: an update may move the appointment to another hospital or
         // patient; the patient must be registered where it lands.

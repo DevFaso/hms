@@ -101,6 +101,8 @@ class HospitalRepositoryCallerCoverageTest {
         entry("PatientNotificationRenderer.prepare#findById", LABEL + " (V312: the hospital named in a patient SMS / email)"),
         entry("AuthBootstrapServiceImpl.resolveCurrentSession#findById", LABEL + " (the caller's own primary facility)"),
         entry("MorbidityAnalyticsServiceImpl.hospitalView#findById", LABEL),
+        entry("StaffDeactivationEffects.handOverAtCurrentHospital#findById", "Review of #1734: the id is read from the"
+            + " locked staff row (findHospitalIdNow), never from a request; the hand-over then works at that hospital"),
         entry("PatientPortalServiceImpl.toProfileDTO#findById", LABEL + " (a hospital on the patient's own record)"),
         entry("UserServiceImpl.createAccount#findById", LABEL + " (the activation message)"),
         entry("UserServiceImpl.normalizePhone#findById", "reads the hospital's country for the phone calling code; grants, writes and lists nothing"),

@@ -379,24 +379,78 @@ class StaffServiceR111Test {
         newHospital.setName("Clinique B FICTIF");
         User user = new User();
         user.setId(UUID.randomUUID());
-        UserRoleHospitalAssignment kept = assignment(true);
-        com.example.hms.model.Staff moved = new com.example.hms.model.Staff();
-        moved.setId(UUID.randomUUID());
-        moved.setUser(user);
-        moved.setHospital(oldHospital);
-        moved.setAssignment(kept);
-        when(staffRepository.findById(moved.getId())).thenReturn(Optional.of(moved));
-        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
-        when(hospitalRepository.findByName("Clinique B FICTIF")).thenReturn(Optional.of(newHospital));
+        com.example.hms.model.Staff moved = movingRecord(user, oldHospital, newHospital);
+        // Review of #1734: the account works at the new hospital under a role of its own there.
+        UserRoleHospitalAssignment there = activeAssignmentAt(newHospital);
+        when(assignmentRepository.findActiveStaffAssignments(user.getId(), newHospital.getId()))
+            .thenReturn(List.of(there));
         when(staffRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-        com.example.hms.payload.dto.StaffRequestDTO dto = new com.example.hms.payload.dto.StaffRequestDTO();
-        dto.setUserId(user.getId());
-        dto.setHospitalName("Clinique B FICTIF");
-        dto.setJobTitle("NURSE");
 
-        service.updateStaff(moved.getId(), dto, Locale.FRENCH);
+        service.updateStaff(moved.getId(), moveTo("Clinique B FICTIF", user), Locale.FRENCH);
 
         verify(deactivationEffects).handOverAt(moved, oldHospital);
+        verify(staffMapper).updateStaffFromDto(any(), org.mockito.ArgumentMatchers.eq(moved), any(),
+            org.mockito.ArgumentMatchers.eq(newHospital), any(), org.mockito.ArgumentMatchers.same(there));
+    }
+
+    @Test
+    void reviewOf1734_aMoveWithNoRoleAtTheNewHospitalIsRefusedAndKeepsNothingOfTheOldOne() {
+        // Review of #1734 (privacy): with no role named and none held at the destination, the record never carries
+        // the old hospital's assignment along; the answer is the one an unknown account gets, and nothing moves.
+        com.example.hms.model.Hospital oldHospital = new com.example.hms.model.Hospital();
+        oldHospital.setId(UUID.randomUUID());
+        com.example.hms.model.Hospital newHospital = new com.example.hms.model.Hospital();
+        newHospital.setId(UUID.randomUUID());
+        newHospital.setName("Clinique B FICTIF");
+        User user = new User();
+        user.setId(UUID.randomUUID());
+        com.example.hms.model.Staff moved = movingRecord(user, oldHospital, newHospital);
+        UserRoleHospitalAssignment old = moved.getAssignment();
+        when(assignmentRepository.findActiveStaffAssignments(user.getId(), newHospital.getId())).thenReturn(List.of());
+
+        Throwable thrown = org.assertj.core.api.Assertions.catchThrowable(
+            () -> service.updateStaff(moved.getId(), moveTo("Clinique B FICTIF", user), Locale.FRENCH));
+
+        assertThat(thrown).isInstanceOf(com.example.hms.exception.ResourceNotFoundException.class);
+        assertThat(((com.example.hms.exception.ResourceNotFoundException) thrown).getMessageKey())
+            .isEqualTo("staff.user.unavailable");
+        assertThat(moved.getHospital()).isSameAs(oldHospital);
+        assertThat(moved.getAssignment()).isSameAs(old);
+        verify(deactivationEffects, org.mockito.Mockito.never()).handOverAt(any(), any());
+        verify(staffRepository, org.mockito.Mockito.never()).save(any());
+        // Only the destination's assignments are read, never the account's at every hospital.
+        verify(assignmentRepository, org.mockito.Mockito.never()).findByUser_IdAndActiveTrue(any());
+    }
+
+    /** A staff record at {@code from} whose own active assignment is there too; the form moves it to {@code to}. */
+    private com.example.hms.model.Staff movingRecord(User user, com.example.hms.model.Hospital from,
+                                                     com.example.hms.model.Hospital to) {
+        com.example.hms.model.Staff record = new com.example.hms.model.Staff();
+        record.setId(UUID.randomUUID());
+        record.setUser(user);
+        record.setHospital(from);
+        record.setAssignment(activeAssignmentAt(from));
+        when(staffRepository.findById(record.getId())).thenReturn(Optional.of(record));
+        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+        when(hospitalRepository.findByName(to.getName())).thenReturn(Optional.of(to));
+        return record;
+    }
+
+    /** An active assignment at that hospital (its role is not what this test is about, so none is named). */
+    private static UserRoleHospitalAssignment activeAssignmentAt(com.example.hms.model.Hospital hospital) {
+        UserRoleHospitalAssignment a = new UserRoleHospitalAssignment();
+        a.setId(UUID.randomUUID());
+        a.setActive(true);
+        a.setHospital(hospital);
+        return a;
+    }
+
+    private static com.example.hms.payload.dto.StaffRequestDTO moveTo(String hospitalName, User user) {
+        com.example.hms.payload.dto.StaffRequestDTO dto = new com.example.hms.payload.dto.StaffRequestDTO();
+        dto.setUserId(user.getId());
+        dto.setHospitalName(hospitalName);
+        dto.setJobTitle("NURSE");
+        return dto;
     }
 
     /** Admin at hospital A, a clinician at B, acting at B: a member of B who does not administer it. */
