@@ -5,6 +5,8 @@ import com.example.hms.enums.ImagingOrderStatus;
 import com.example.hms.payload.dto.imaging.ImagingOrderResponseDTO;
 import com.example.hms.payload.dto.imaging.ImagingReportResponseDTO;
 
+import java.util.UUID;
+
 /**
  * QA R115: what an imaging write handler tells its audit row.
  *
@@ -39,19 +41,34 @@ public final class ImagingWriteAudit {
         }
     }
 
-    /** A status write, named for the step it took. */
-    public static void wroteStatus(ImagingOrderResponseDTO order, ImagingOrderStatus written) {
-        if (order != null) {
-            WriteAuditDetail.describe(eventOf(written), order.getId(), order.getPatientId());
-        }
+    /**
+     * A status write, named for the step it took: the status the order had before and the one it
+     * has now. {@code rescheduled}: the write changed the exam's date or time.
+     */
+    public static void wroteStatus(UUID orderId, UUID patientId, ImagingOrderStatus before, ImagingOrderStatus now,
+                                   boolean rescheduled) {
+        WriteAuditDetail.describe(eventOf(before, now, rescheduled), orderId, patientId);
     }
 
-    /** The event of a status write: the step that has a name, else the plain status update. */
-    static AuditEventType eventOf(ImagingOrderStatus written) {
-        if (written == null) {
+    /** A repeat that changed nothing (a check-in or a signature already recorded): no row for it. */
+    public static void unchanged() {
+        WriteAuditInterceptor.nothingWritten();
+    }
+
+    /**
+     * The event of a status write. A step is named when the order takes it: scheduled, started,
+     * completed, cancelled. A write that keeps the status (a location, a note or a number recorded
+     * on a running exam) is the plain status update, not a second start; one that keeps SCHEDULED
+     * and moves the date or the time gives the exam its date again, so it reads scheduled.
+     */
+    static AuditEventType eventOf(ImagingOrderStatus before, ImagingOrderStatus now, boolean rescheduled) {
+        if (now == null) {
             return AuditEventType.IMAGING_ORDER_STATUS_UPDATED;
         }
-        return switch (written) {
+        if (now == before && !(now == ImagingOrderStatus.SCHEDULED && rescheduled)) {
+            return AuditEventType.IMAGING_ORDER_STATUS_UPDATED;
+        }
+        return switch (now) {
             case SCHEDULED -> AuditEventType.IMAGING_ORDER_SCHEDULED;
             case IN_PROGRESS -> AuditEventType.IMAGING_EXAM_STARTED;
             case COMPLETED -> AuditEventType.IMAGING_EXAM_COMPLETED;

@@ -3158,4 +3158,171 @@ class ImagingOrderServiceImplTest {
             .singleElement().extracting(ImagingOrderResponseDTO::getVisibleImageCount).isNull();
         org.mockito.Mockito.verifyNoInteractions(imagingStudyImageService);
     }
+
+    // ── Review of #1751: the audit row says what was written, and a repeat that wrote nothing has none ──
+
+    private org.springframework.mock.web.MockHttpServletRequest inARequest() {
+        org.springframework.mock.web.MockHttpServletRequest request =
+            new org.springframework.mock.web.MockHttpServletRequest();
+        org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
+            new org.springframework.web.context.request.ServletRequestAttributes(request));
+        return request;
+    }
+
+    private static final String NO_ROW = "com.example.hms.security.audit.WriteAuditInterceptor.nothingWritten";
+
+    private static com.example.hms.enums.AuditEventType eventStatedOn(
+            org.springframework.mock.web.MockHttpServletRequest request) {
+        Object detail = request.getAttribute("com.example.hms.security.audit.WriteAuditDetail");
+        return detail == null ? null
+            : ((com.example.hms.security.audit.WriteAuditDetail.Detail) detail).eventType();
+    }
+
+    @Test
+    void review1751_aStatusWriteIsNamedFromTheStatusTheOrderHad_aNoteOnARunningExamIsNotASecondStart() {
+        try {
+            ImagingOrder order = studyOfAnotherProvider(ImagingOrderStatus.SCHEDULED);
+            signInAs(UUID.randomUUID(), "ROLE_RADIOLOGIST");
+
+            org.springframework.mock.web.MockHttpServletRequest start = inARequest();
+            imagingOrderService.updateOrderStatus(orderId, step(ImagingOrderStatus.IN_PROGRESS));
+            assertThat(eventStatedOn(start)).isEqualTo(com.example.hms.enums.AuditEventType.IMAGING_EXAM_STARTED);
+            com.example.hms.security.audit.WriteAuditDetail.Detail stated =
+                (com.example.hms.security.audit.WriteAuditDetail.Detail) start.getAttribute(
+                    "com.example.hms.security.audit.WriteAuditDetail");
+            assertThat(stated.resourceId()).isEqualTo(orderId);
+            assertThat(stated.patientId()).isEqualTo(patientId);
+            assertThat(stated.details()).isNull();
+
+            // The room of the running exam is corrected: the status is sent again, unchanged.
+            org.springframework.mock.web.MockHttpServletRequest location = inARequest();
+            imagingOrderService.updateOrderStatus(orderId, ImagingOrderStatusUpdateRequestDTO.builder()
+                .status(ImagingOrderStatus.IN_PROGRESS).appointmentLocation("Salle 2").build());
+            assertThat(order.getAppointmentLocation()).isEqualTo("Salle 2");
+            assertThat(eventStatedOn(location))
+                .isEqualTo(com.example.hms.enums.AuditEventType.IMAGING_ORDER_STATUS_UPDATED);
+
+            org.springframework.mock.web.MockHttpServletRequest done = inARequest();
+            imagingOrderService.updateOrderStatus(orderId, step(ImagingOrderStatus.COMPLETED));
+            assertThat(eventStatedOn(done)).isEqualTo(com.example.hms.enums.AuditEventType.IMAGING_EXAM_COMPLETED);
+        } finally {
+            org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+        }
+    }
+
+    @Test
+    void review1751_aScheduledExamMovedToAnotherDayReadsScheduled_aNoteOnItReadsAStatusUpdate() {
+        try {
+            ImagingOrder order = studyOfAnotherProvider(ImagingOrderStatus.ORDERED);
+            signInAs(UUID.randomUUID(), "ROLE_RADIOLOGIST");
+            java.time.LocalDate day = java.time.LocalDate.now().plusDays(3);
+
+            org.springframework.mock.web.MockHttpServletRequest booked = inARequest();
+            imagingOrderService.updateOrderStatus(orderId, ImagingOrderStatusUpdateRequestDTO.builder()
+                .status(ImagingOrderStatus.SCHEDULED).scheduledDate(day).build());
+            assertThat(eventStatedOn(booked)).isEqualTo(com.example.hms.enums.AuditEventType.IMAGING_ORDER_SCHEDULED);
+
+            org.springframework.mock.web.MockHttpServletRequest note = inARequest();
+            imagingOrderService.updateOrderStatus(orderId, ImagingOrderStatusUpdateRequestDTO.builder()
+                .status(ImagingOrderStatus.SCHEDULED).scheduledDate(day).workflowNotes("porte B").build());
+            assertThat(eventStatedOn(note))
+                .isEqualTo(com.example.hms.enums.AuditEventType.IMAGING_ORDER_STATUS_UPDATED);
+
+            org.springframework.mock.web.MockHttpServletRequest moved = inARequest();
+            imagingOrderService.updateOrderStatus(orderId, ImagingOrderStatusUpdateRequestDTO.builder()
+                .status(ImagingOrderStatus.SCHEDULED).scheduledDate(day.plusDays(1)).build());
+            assertThat(order.getScheduledDate()).isEqualTo(day.plusDays(1));
+            assertThat(eventStatedOn(moved)).isEqualTo(com.example.hms.enums.AuditEventType.IMAGING_ORDER_SCHEDULED);
+        } finally {
+            org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+        }
+    }
+
+    @Test
+    void review1751_aSecondCheckInWritesNothingAndLeavesNoRow_theFirstLeavesItsRow() {
+        try {
+            studyOfAnotherProvider(ImagingOrderStatus.SCHEDULED);
+            UUID technician = UUID.randomUUID();
+            signer(technician, "Awa", "Kone");
+            signInAs(technician, TECHNICIAN);
+
+            org.springframework.mock.web.MockHttpServletRequest arrival = inARequest();
+            imagingOrderService.checkInPatient(orderId);
+            assertThat(arrival.getAttribute(NO_ROW)).as("the arrival is recorded").isNull();
+
+            // A colleague sends it again: the arrival keeps its author, and the journal names nobody else.
+            signInAs(UUID.randomUUID(), TECHNICIAN);
+            org.springframework.mock.web.MockHttpServletRequest repeat = inARequest();
+            imagingOrderService.checkInPatient(orderId);
+            assertThat(repeat.getAttribute(NO_ROW)).isEqualTo(Boolean.TRUE);
+        } finally {
+            org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+        }
+    }
+
+    @Test
+    void review1751_theSignersOwnRepeatLeavesNoRow_aSignatureLeavesItsRow() {
+        try {
+            UUID physician = UUID.randomUUID();
+            ImagingOrder order = orderAt(hospital);
+            order.setOrderingProviderUserId(physician);
+            signer(physician, "First", "Doctor");
+            signInAs(physician, "ROLE_DOCTOR");
+            when(imagingOrderRepository.findById(orderId)).thenReturn(Optional.of(order));
+            org.mockito.Mockito.lenient().when(imagingOrderRepository.save(order)).thenReturn(order);
+            ImagingOrderSignatureRequestDTO body =
+                ImagingOrderSignatureRequestDTO.builder().attestationConfirmed(Boolean.TRUE).build();
+
+            org.springframework.mock.web.MockHttpServletRequest signature = inARequest();
+            imagingOrderService.captureProviderSignature(orderId, body, physician);
+            assertThat(order.getProviderSignedAt()).isNotNull();
+            assertThat(signature.getAttribute(NO_ROW)).as("the signature is recorded").isNull();
+
+            org.springframework.mock.web.MockHttpServletRequest repeat = inARequest();
+            imagingOrderService.captureProviderSignature(orderId, body, physician);
+            assertThat(repeat.getAttribute(NO_ROW)).isEqualTo(Boolean.TRUE);
+            verify(imagingOrderRepository, times(1)).save(order);
+        } finally {
+            org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+        }
+    }
+
+    @Test
+    void review1751_theSameAuthorisationNumberSentAgainLeavesNoRow_unlessAnInvoiceLineTakesIt() {
+        try {
+            followUpMock();
+            com.example.hms.service.billing.InvoiceLinePreAuthorisations lines =
+                mock(com.example.hms.service.billing.InvoiceLinePreAuthorisations.class);
+            imagingOrderService.setInvoiceLinePreAuthorisations(lines);
+            ImagingOrder order = awaitingAuthorisation(ImagingOrderPriority.STAT, ImagingOrderStatus.COMPLETED);
+            order.setAuthorizationPendingSince(LocalDateTime.now().minusHours(2));
+            com.example.hms.payload.dto.imaging.ImagingOrderAuthorizationRequestDTO number =
+                com.example.hms.payload.dto.imaging.ImagingOrderAuthorizationRequestDTO.builder()
+                    .authorizationNumber("CNAMU-2026-001").build();
+
+            org.springframework.mock.web.MockHttpServletRequest first = inARequest();
+            imagingOrderService.recordAuthorization(orderId, number);
+            assertThat(first.getAttribute(NO_ROW)).as("the number is recorded").isNull();
+
+            org.springframework.mock.web.MockHttpServletRequest repeat = inARequest();
+            imagingOrderService.recordAuthorization(orderId, number);
+            assertThat(repeat.getAttribute(NO_ROW)).isEqualTo(Boolean.TRUE);
+
+            // The visit was billed meanwhile: the same number now reaches a line, which is a write.
+            when(lines.copyFromOrder(eq(com.example.hms.service.billing.BillableOrderType.IMAGING_ORDER), eq(orderId),
+                eq(hospitalId), eq("CNAMU-2026-001"), any())).thenReturn(1);
+            org.springframework.mock.web.MockHttpServletRequest billed = inARequest();
+            imagingOrderService.recordAuthorization(orderId, number);
+            assertThat(billed.getAttribute(NO_ROW)).isNull();
+
+            // Another number is a new record.
+            org.springframework.mock.web.MockHttpServletRequest other = inARequest();
+            imagingOrderService.recordAuthorization(orderId,
+                com.example.hms.payload.dto.imaging.ImagingOrderAuthorizationRequestDTO.builder()
+                    .authorizationNumber("CNAMU-2026-002").build());
+            assertThat(other.getAttribute(NO_ROW)).isNull();
+        } finally {
+            org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+        }
+    }
 }

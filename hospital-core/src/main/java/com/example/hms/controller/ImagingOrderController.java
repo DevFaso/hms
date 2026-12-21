@@ -88,7 +88,8 @@ public class ImagingOrderController {
 	 * ({@code ImagingExamRecord.requireTechnicianStep}).
 	 */
 	@PutMapping("/orders/{orderId}/status")
-	// QA R115: the row is named for the step taken (scheduled, started, completed, cancelled), below.
+	// QA R115: the row is named for the step the order took (scheduled, started, completed, cancelled) by the
+	// service, which knows the status it had before (ImagingWriteAudit.wroteStatus).
 	@com.example.hms.security.audit.WriteAudited(entity = com.example.hms.security.audit.ImagingWriteAudit.ORDER,
 		eventType = com.example.hms.enums.AuditEventType.IMAGING_ORDER_STATUS_UPDATED)
 	@PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'DOCTOR','RADIOLOGIST','IMAGING_TECHNICIAN')")
@@ -98,7 +99,6 @@ public class ImagingOrderController {
 		@Valid @RequestBody ImagingOrderStatusUpdateRequestDTO request
 	) {
 		ImagingOrderResponseDTO responseDTO = imagingOrderService.updateOrderStatus(orderId, request);
-		com.example.hms.security.audit.ImagingWriteAudit.wroteStatus(responseDTO, request.getStatus());
 		return ResponseEntity.ok(responseDTO);
 	}
 

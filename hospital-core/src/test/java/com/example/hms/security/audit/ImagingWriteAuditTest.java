@@ -35,36 +35,73 @@ class ImagingWriteAuditTest {
     }
 
     @Test
-    void aStatusWriteIsNamedForTheStepItTook() {
-        assertThat(ImagingWriteAudit.eventOf(ImagingOrderStatus.SCHEDULED)).isEqualTo(AuditEventType.IMAGING_ORDER_SCHEDULED);
-        assertThat(ImagingWriteAudit.eventOf(ImagingOrderStatus.IN_PROGRESS)).isEqualTo(AuditEventType.IMAGING_EXAM_STARTED);
-        assertThat(ImagingWriteAudit.eventOf(ImagingOrderStatus.COMPLETED)).isEqualTo(AuditEventType.IMAGING_EXAM_COMPLETED);
-        assertThat(ImagingWriteAudit.eventOf(ImagingOrderStatus.CANCELLED)).isEqualTo(AuditEventType.IMAGING_ORDER_CANCELLED);
-        assertThat(ImagingWriteAudit.eventOf(null)).isEqualTo(AuditEventType.IMAGING_ORDER_STATUS_UPDATED);
+    void aStatusWriteIsNamedForTheStepTheOrderTook() {
+        assertThat(ImagingWriteAudit.eventOf(ImagingOrderStatus.ORDERED, ImagingOrderStatus.SCHEDULED, false))
+            .isEqualTo(AuditEventType.IMAGING_ORDER_SCHEDULED);
+        assertThat(ImagingWriteAudit.eventOf(ImagingOrderStatus.SCHEDULED, ImagingOrderStatus.IN_PROGRESS, false))
+            .isEqualTo(AuditEventType.IMAGING_EXAM_STARTED);
+        assertThat(ImagingWriteAudit.eventOf(null, ImagingOrderStatus.IN_PROGRESS, false))
+            .isEqualTo(AuditEventType.IMAGING_EXAM_STARTED);
+        assertThat(ImagingWriteAudit.eventOf(ImagingOrderStatus.IN_PROGRESS, ImagingOrderStatus.COMPLETED, false))
+            .isEqualTo(AuditEventType.IMAGING_EXAM_COMPLETED);
+        assertThat(ImagingWriteAudit.eventOf(ImagingOrderStatus.IN_PROGRESS, ImagingOrderStatus.CANCELLED, false))
+            .isEqualTo(AuditEventType.IMAGING_ORDER_CANCELLED);
+        // An interrupted exam booked again.
+        assertThat(ImagingWriteAudit.eventOf(ImagingOrderStatus.IN_PROGRESS, ImagingOrderStatus.SCHEDULED, false))
+            .isEqualTo(AuditEventType.IMAGING_ORDER_SCHEDULED);
+        assertThat(ImagingWriteAudit.eventOf(ImagingOrderStatus.DRAFT, ImagingOrderStatus.ORDERED, false))
+            .isEqualTo(AuditEventType.IMAGING_ORDER_STATUS_UPDATED);
+        assertThat(ImagingWriteAudit.eventOf(ImagingOrderStatus.ORDERED, null, false))
+            .isEqualTo(AuditEventType.IMAGING_ORDER_STATUS_UPDATED);
+    }
+
+    /** Review of #1751: a location or a note written on a running exam is not a second start. */
+    @ParameterizedTest
+    @EnumSource(ImagingOrderStatus.class)
+    void aWriteThatKeepsTheStatusIsAPlainStatusUpdate_neverTheStepAgain(ImagingOrderStatus status) {
+        assertThat(ImagingWriteAudit.eventOf(status, status, false))
+            .isEqualTo(AuditEventType.IMAGING_ORDER_STATUS_UPDATED);
+    }
+
+    @Test
+    void aScheduledExamGivenAnotherDateReadsScheduled_andOnlyThatStatusDoes() {
+        assertThat(ImagingWriteAudit.eventOf(ImagingOrderStatus.SCHEDULED, ImagingOrderStatus.SCHEDULED, true))
+            .isEqualTo(AuditEventType.IMAGING_ORDER_SCHEDULED);
+        assertThat(ImagingWriteAudit.eventOf(ImagingOrderStatus.IN_PROGRESS, ImagingOrderStatus.IN_PROGRESS, true))
+            .isEqualTo(AuditEventType.IMAGING_ORDER_STATUS_UPDATED);
+        assertThat(ImagingWriteAudit.eventOf(ImagingOrderStatus.ORDERED, ImagingOrderStatus.ORDERED, true))
+            .isEqualTo(AuditEventType.IMAGING_ORDER_STATUS_UPDATED);
     }
 
     @ParameterizedTest
     @EnumSource(ImagingOrderStatus.class)
     void everyStatusWriteIsAnImagingEvent_neverTheGenericOne(ImagingOrderStatus status) {
-        assertThat(ImagingWriteAudit.eventOf(status).name()).startsWith("IMAGING_");
+        assertThat(ImagingWriteAudit.eventOf(null, status, false).name()).startsWith("IMAGING_");
+        assertThat(ImagingWriteAudit.eventOf(status, status, true).name()).startsWith("IMAGING_");
     }
 
     @Test
     void aStatusWriteStatesItsEventItsOrderAndItsPatient_andNothingElse() {
         UUID orderId = UUID.randomUUID();
         UUID patientId = UUID.randomUUID();
-        ImagingOrderResponseDTO order = new ImagingOrderResponseDTO();
-        order.setId(orderId);
-        order.setPatientId(patientId);
-        order.setPatientDisplayName("never on the row");
 
-        ImagingWriteAudit.wroteStatus(order, ImagingOrderStatus.IN_PROGRESS);
+        ImagingWriteAudit.wroteStatus(orderId, patientId, ImagingOrderStatus.ORDERED, ImagingOrderStatus.IN_PROGRESS,
+            false);
 
         WriteAuditDetail.Detail detail = WriteAuditDetail.of(request);
         assertThat(detail.eventType()).isEqualTo(AuditEventType.IMAGING_EXAM_STARTED);
         assertThat(detail.resourceId()).isEqualTo(orderId);
         assertThat(detail.patientId()).isEqualTo(patientId);
         assertThat(detail.details()).isNull();
+    }
+
+    @Test
+    void aRepeatThatChangedNothingAsksForNoRow() {
+        assertThat(request.getAttribute(WriteAuditInterceptor.NOTHING_WRITTEN_ATTRIBUTE)).isNull();
+
+        ImagingWriteAudit.unchanged();
+
+        assertThat(request.getAttribute(WriteAuditInterceptor.NOTHING_WRITTEN_ATTRIBUTE)).isEqualTo(Boolean.TRUE);
     }
 
     @Test
@@ -96,7 +133,6 @@ class ImagingWriteAuditTest {
         assertThatCode(() -> {
             ImagingWriteAudit.wrote((ImagingOrderResponseDTO) null);
             ImagingWriteAudit.wrote((ImagingReportResponseDTO) null);
-            ImagingWriteAudit.wroteStatus(null, ImagingOrderStatus.COMPLETED);
         }).doesNotThrowAnyException();
         assertThat(WriteAuditDetail.of(request)).isNull();
     }

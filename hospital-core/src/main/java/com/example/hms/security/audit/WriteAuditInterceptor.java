@@ -78,6 +78,7 @@ public class WriteAuditInterceptor implements HandlerInterceptor {
     private static final String PATIENT_ID_VAR = "patientId";
     static final String RESOURCE_ID_ATTRIBUTE = WriteAuditInterceptor.class.getName() + ".resourceId";
     static final String PATIENT_ID_ATTRIBUTE = WriteAuditInterceptor.class.getName() + ".patientId";
+    static final String NOTHING_WRITTEN_ATTRIBUTE = WriteAuditInterceptor.class.getName() + ".nothingWritten";
     private static final String ID_VAR = "id";
 
     private final ObjectProvider<AuditEventLogService> auditServiceProvider;
@@ -132,6 +133,9 @@ public class WriteAuditInterceptor implements HandlerInterceptor {
         }
         WriteAudited annotation = resolveAnnotation(handlerMethod);
         if (annotation != null && annotation.skip()) {
+            return;
+        }
+        if (Boolean.TRUE.equals(request.getAttribute(NOTHING_WRITTEN_ATTRIBUTE))) {
             return;
         }
         String pattern = matchedPattern(request);
@@ -258,6 +262,19 @@ public class WriteAuditInterceptor implements HandlerInterceptor {
         }
         if (patientId != null) {
             attributes.setAttribute(PATIENT_ID_ATTRIBUTE, patientId, RequestAttributes.SCOPE_REQUEST);
+        }
+    }
+
+    /**
+     * Review of #1751: a repeat that changed nothing (the patient was already checked in, the order
+     * already signed by this physician) answers 200 and wrote nothing. Its row would name a second
+     * arrival, or a second person for a step somebody else took. The service that found nothing to
+     * write says so here and the request leaves no row. Outside a request it does nothing.
+     */
+    public static void nothingWritten() {
+        RequestAttributes attributes = RequestContextHolder.getRequestAttributes();
+        if (attributes != null) {
+            attributes.setAttribute(NOTHING_WRITTEN_ATTRIBUTE, Boolean.TRUE, RequestAttributes.SCOPE_REQUEST);
         }
     }
 

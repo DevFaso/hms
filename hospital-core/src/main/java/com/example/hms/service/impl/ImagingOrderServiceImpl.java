@@ -396,6 +396,10 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
             : null;
 
         requireNotInThePast(request.getScheduledDate(), order.getScheduledDate());
+        // Review of #1751: the audit row names the step from what changed, not from what was asked.
+        boolean rescheduled = (request.getScheduledDate() != null
+                && !request.getScheduledDate().equals(order.getScheduledDate()))
+            || (request.getScheduledTime() != null && !request.getScheduledTime().equals(order.getScheduledTime()));
         order.setStatus(request.getStatus());
         // QA D1822 (r51): a status write carries the status and its reason. A
         // field it leaves out is kept: "start", "complete" and "cancel" erased
@@ -432,6 +436,8 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         if (saved.getStatus() == ImagingOrderStatus.CANCELLED) {
             settleAwaiting(saved);
         }
+        com.example.hms.security.audit.ImagingWriteAudit.wroteStatus(saved.getId(),
+            saved.getPatient() != null ? saved.getPatient().getId() : null, from, saved.getStatus(), rescheduled);
         return imagingOrderMapper.toResponseDTO(saved);
     }
 
@@ -623,6 +629,8 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         // resolved in the caller's scope above, so the refusal leaks nothing.
         if (order.getProviderSignedAt() != null) {
             if (signer.getId().equals(order.getOrderingProviderUserId())) {
+                // Review of #1751: nothing is signed a second time, so no second "order signed" row.
+                com.example.hms.security.audit.ImagingWriteAudit.unchanged();
                 return imagingOrderMapper.toResponseDTO(order);
             }
             throw new com.example.hms.exception.ClientSafeAccessDeniedException(
@@ -676,10 +684,28 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         }
         // Insurer claims PR 1 (D-15): the number reaches invoice lines and the paper; never a payment-card number.
         com.example.hms.utility.CardNumbers.requireNone(number, "authorizationNumber");
+        boolean alreadyRecorded = carries(order, number);
         ImagingOrder saved = applyAuthorization(order, number);
         // Insurer claims plan PR 1 (QA D3984): the number reaches the invoice lines the order was billed on.
-        copyToInvoiceLines(saved, number, com.example.hms.security.CallerIdentity.currentUserId());
+        int lines = copyToInvoiceLines(saved, number, com.example.hms.security.CallerIdentity.currentUserId());
+        noRowForARepeat(alreadyRecorded, lines);
         return imagingOrderMapper.toResponseDTO(saved);
+    }
+
+    /** The order already carries this very number, with nothing left pending on it. */
+    private static boolean carries(ImagingOrder order, String number) {
+        return Boolean.TRUE.equals(order.getRequiresAuthorization()) && number.equals(order.getAuthorizationNumber())
+            && order.getAuthorizationPendingSince() == null;
+    }
+
+    /**
+     * Review of #1751: the same number sent again, with no invoice line to take it, records nothing; its
+     * request leaves no "authorisation recorded" row.
+     */
+    private static void noRowForARepeat(boolean alreadyRecorded, int linesWritten) {
+        if (alreadyRecorded && linesWritten == 0) {
+            com.example.hms.security.audit.ImagingWriteAudit.unchanged();
+        }
     }
 
     /** The order takes the number: pre-authorisation required and numbered, its pending flag and task reconciled. */
@@ -738,8 +764,10 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         }
         String number = com.example.hms.service.billing.InvoiceLinePreAuthorisations.normalise(rawNumber,
             com.example.hms.service.billing.InvoiceLinePreAuthorisations.FIELD);
+        boolean alreadyRecorded = carries(order, number);
         ImagingOrder saved = applyAuthorization(order, number);
         int lines = copyToInvoiceLines(saved, number, userId);
+        noRowForARepeat(alreadyRecorded, lines);
         return new com.example.hms.payload.dto.imaging.ImagingPreAuthorisationDeskDTO(saved.getId(),
             saved.getAuthorizationNumber(), ImagingPreAuthorisationPolicy.isPending(saved), lines);
     }
@@ -784,6 +812,8 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         // Whoever holds no exam role at the order's hospital is refused here; the answer itself changes nothing.
         roles().actsAsTechnician(order);
         if (order.getCheckedInAt() != null) {
+            // Review of #1751: the arrival keeps who recorded it; a repeat leaves no check-in row of its own.
+            com.example.hms.security.audit.ImagingWriteAudit.unchanged();
             return imagingOrderMapper.toResponseDTO(order);
         }
         UUID actorId = com.example.hms.security.CallerIdentity.currentUserId();

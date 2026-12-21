@@ -2,9 +2,11 @@ import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { HttpErrorResponse, provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateModule } from '@ngx-translate/core';
+import { By } from '@angular/platform-browser';
 import { of, throwError } from 'rxjs';
 
 import { ImagingComponent } from './imaging';
+import { ImagingImagesComponent } from './imaging-images/imaging-images.component';
 import {
   ImagingService,
   ImagingOrderResponse,
@@ -503,6 +505,32 @@ describe('ImagingComponent', () => {
     component.refreshImageCounts();
     expect(component.orders().map((o) => o.visibleImageCount)).toEqual([2, 1]);
     expect(toastSpy.error).not.toHaveBeenCalled();
+  });
+
+  it('review of #1751: every image strip of the page refreshes the list counts, the report viewer included', () => {
+    const fixture = TestBed.createComponent(ImagingComponent);
+    fixture.detectChanges();
+    const cmp = fixture.componentInstance;
+    const refresh = spyOn(cmp, 'refreshImageCounts');
+
+    // The report viewer: images are still deleted or withdrawn from its strip.
+    cmp.selectedReport.set(mockReport());
+    fixture.detectChanges();
+    const viewer = fixture.debugElement.queryAll(By.directive(ImagingImagesComponent));
+    expect(viewer.length).withContext('the report viewer shows the study images').toBe(1);
+    (viewer[0].componentInstance as ImagingImagesComponent).imagesChanged.emit();
+    expect(refresh).toHaveBeenCalledTimes(1);
+
+    // The order drawer, with the viewer: each strip shown answers.
+    cmp.selectedOrder.set(cmp.orders()[0]);
+    fixture.detectChanges();
+    const strips = fixture.debugElement.queryAll(By.directive(ImagingImagesComponent));
+    expect(strips.length).toBeGreaterThan(1);
+    refresh.calls.reset();
+    for (const strip of strips) {
+      (strip.componentInstance as ImagingImagesComponent).imagesChanged.emit();
+    }
+    expect(refresh).toHaveBeenCalledTimes(strips.length);
   });
 
   it('maps statuses and priorities to css classes', () => {

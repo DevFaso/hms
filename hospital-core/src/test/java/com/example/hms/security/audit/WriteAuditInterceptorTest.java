@@ -254,6 +254,27 @@ class WriteAuditInterceptorTest {
     }
 
     @Test
+    @DisplayName("review of #1751: a request whose service wrote nothing leaves no row; the next request is recorded")
+    void aRequestThatWroteNothingLeavesNoRow() throws Exception {
+        MockHttpServletRequest repeat = request("POST", "/imaging/orders/{orderId}/check-in",
+            Map.of("orderId", RESOURCE.toString()));
+        org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
+            new org.springframework.web.context.request.ServletRequestAttributes(repeat));
+        try {
+            WriteAuditInterceptor.nothingWritten();
+        } finally {
+            org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+        }
+
+        interceptor.afterCompletion(repeat, ok(200), handler(Handlers.class, "plain"), null);
+        verify(auditService, never()).logEvent(org.mockito.ArgumentMatchers.any());
+
+        interceptor.afterCompletion(request("POST", "/imaging/orders/{orderId}/check-in",
+            Map.of("orderId", RESOURCE.toString())), ok(200), handler(Handlers.class, "plain"), null);
+        verify(auditService).logEvent(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
     @DisplayName("GETs, failures, exceptions, unauthenticated callers and the kill switch record nothing")
     void recordsNothingWhenItShouldNot() throws Exception {
         HandlerMethod plain = handler(Handlers.class, "plain");
