@@ -710,16 +710,20 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         if (availability.isDayOff()) {
             throw new BusinessRuleException(message("schedule.shift.availability.dayOff", locale));
         }
-        // For cross-midnight availability windows (availableTo < availableFrom), coverage is always satisfied
-        // because the window spans the entire day boundary. Only check for same-day windows.
-        boolean crossMidnightAvail = availability.getAvailableFrom() != null
-            && availability.getAvailableTo() != null
-            && availability.getAvailableTo().isBefore(availability.getAvailableFrom());
-        if (!crossMidnightAvail) {
-            if (availability.getAvailableFrom() != null && dto.startTime().isBefore(availability.getAvailableFrom())) {
-                throw new BusinessRuleException(message("schedule.shift.availability.start", locale));
-            }
-            if (availability.getAvailableTo() != null && dto.endTime().isAfter(availability.getAvailableTo())) {
+        // Review of #1739 (Rex): the whole shift against the whole window, as date-times. A window that ends at or
+        // before it starts runs into the next day. Before, an overnight window was never checked and a day window
+        // compared clock times alone, so a 22:00-06:00 shift passed a 09:00-17:00 window.
+        LocalDate day = dto.shiftDate();
+        LocalDateTime shiftStart = day.atTime(dto.startTime());
+        LocalDateTime shiftEnd = StaffShiftRepository.shiftEnd(day, dto.startTime(), dto.endTime());
+        LocalTime from = availability.getAvailableFrom();
+        LocalTime to = availability.getAvailableTo();
+        if (from != null && shiftStart.isBefore(day.atTime(from))) {
+            throw new BusinessRuleException(message("schedule.shift.availability.start", locale));
+        }
+        if (to != null) {
+            LocalDateTime availableUntil = from != null ? StaffShiftRepository.shiftEnd(day, from, to) : day.atTime(to);
+            if (shiftEnd.isAfter(availableUntil)) {
                 throw new BusinessRuleException(message("schedule.shift.availability.end", locale));
             }
         }
@@ -745,28 +749,25 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         return saved;
     }
 
+    /**
+     * Review of #1739 (Rex): leave is checked on every day the shift touches, as date-times. A full-day leave holds its
+     * whole day; a part-day leave holds its hours on each of its days, into the next day when it crosses midnight.
+     * Before, only the shift's start date was read, so a Monday 22:00-06:00 night passed a full-day leave on Tuesday.
+     * The day before is read too, for a part-day leave that runs past midnight into the shift.
+     */
     private void ensureNoLeaveConflict(StaffShiftRequestDTO dto, Staff staff, Locale locale) {
-        List<StaffLeaveRequest> overlappingLeaves = leaveRepository.findLeavesOverlappingDate(
-            staff.getId(), dto.shiftDate(), ACTIVE_LEAVE_STATUSES);
-        for (StaffLeaveRequest leave : overlappingLeaves) {
-            if (leave.getStartTime() == null || leave.getEndTime() == null) {
-                // Full-day leave — any shift on that date conflicts
-                throw new BusinessRuleException(message("schedule.shift.leaveConflict", locale));
-            }
-            // Convert both windows to minutes-since-midnight, expanding cross-midnight windows
-            // to span into the next day (i.e. add 1440 minutes when endTime < startTime).
-            int shiftStart  = toMinutes(dto.startTime());
-            int shiftEnd    = isCrossMidnight(dto.startTime(), dto.endTime())
-                ? toMinutes(dto.endTime()) + 1440
-                : toMinutes(dto.endTime());
-            int leaveStart  = toMinutes(leave.getStartTime());
-            int leaveEnd    = isCrossMidnight(leave.getStartTime(), leave.getEndTime())
-                ? toMinutes(leave.getEndTime()) + 1440
-                : toMinutes(leave.getEndTime());
-
-            boolean overlaps = shiftStart < leaveEnd && shiftEnd > leaveStart;
-            if (overlaps) {
-                throw new BusinessRuleException(message("schedule.shift.leaveConflict", locale));
+        LocalDateTime shiftStart = dto.shiftDate().atTime(dto.startTime());
+        LocalDateTime shiftEnd = StaffShiftRepository.shiftEnd(dto.shiftDate(), dto.startTime(), dto.endTime());
+        for (LocalDate day = dto.shiftDate().minusDays(1); shiftEnd.isAfter(day.atStartOfDay()); day = day.plusDays(1)) {
+            for (StaffLeaveRequest leave : leaveRepository.findLeavesOverlappingDate(
+                    staff.getId(), day, ACTIVE_LEAVE_STATUSES)) {
+                boolean fullDay = leave.getStartTime() == null || leave.getEndTime() == null;
+                LocalDateTime from = fullDay ? day.atStartOfDay() : day.atTime(leave.getStartTime());
+                LocalDateTime until = fullDay ? day.plusDays(1).atStartOfDay()
+                    : StaffShiftRepository.shiftEnd(day, leave.getStartTime(), leave.getEndTime());
+                if (from.isBefore(shiftEnd) && shiftStart.isBefore(until)) {
+                    throw new BusinessRuleException(message("schedule.shift.leaveConflict", locale));
+                }
             }
         }
     }
@@ -784,11 +785,6 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
     /** @return true when {@code end} is strictly before {@code start} (cross-midnight window). */
     private static boolean isCrossMidnight(LocalTime start, LocalTime end) {
         return end.isBefore(start);
-    }
-
-    /** @return minutes since midnight for the given time. */
-    private static int toMinutes(LocalTime t) {
-        return t.getHour() * 60 + t.getMinute();
     }
 
     private void validateLeaveWindow(StaffLeaveRequestDTO dto,
