@@ -47,13 +47,13 @@ export class BlockedPdfService {
     // workstation is never offered the previous patient's PDF on the login page.
     const subscription = this.auth?.identityEnded$?.subscribe(() => {
       this.ended = true;
-      this.blocked.set(null);
+      this.letGo();
     });
     // Review of #1729: the offer belongs to the page, patient and hospital it was asked from. Moving to another
     // patient's chart, or another hospital, lets it go: patient A's wristband is never offered on patient B's chart.
     const pageChange = inject(DocumentContextService, {
       optional: true,
-    })?.contextChanged$.subscribe(() => this.blocked.set(null));
+    })?.contextChanged$.subscribe(() => this.letGo());
     inject(DestroyRef).onDestroy(() => {
       subscription?.unsubscribe();
       pageChange?.unsubscribe();
@@ -68,6 +68,24 @@ export class BlockedPdfService {
   begin(): number {
     this.blocked.set(null);
     return ++this.ticket;
+  }
+
+  /**
+   * Review of #1745: whether `ticket` is still the request the reader is waiting for. A print that
+   * takes several requests asks before reading its document, so a copy reserved for order A is not
+   * even asked for once the reader has moved to order B.
+   */
+  isCurrent(ticket: number): boolean {
+    return ticket === this.ticket;
+  }
+
+  /**
+   * Another page, patient, order or hospital, or the end of the session: the offer goes, and every
+   * ticket already taken, including one reserved for a document not yet asked for, is spent.
+   */
+  private letGo(): void {
+    this.blocked.set(null);
+    this.ticket++;
   }
 
   /**
@@ -86,16 +104,21 @@ export class BlockedPdfService {
     return opened;
   }
 
-  /** The reader's explicit choice: saves the blocked PDF under its name. */
-  download(): void {
+  /**
+   * The reader's explicit choice: saves the blocked PDF under its name. Review of #1743: the
+   * button saves the offer it was drawn for, `offer`, and only while that offer is still the
+   * current one: a click on a button still naming specimen A never saves B's label that replaced
+   * it before the view caught up.
+   */
+  download(offer: BlockedPdf): void {
     const pdf = this.blocked();
-    if (!pdf) return;
+    if (!pdf || pdf !== offer) return;
     saveBlob(pdf.blob, pdf.filename);
     this.blocked.set(null);
   }
 
-  /** Dismissed: nothing is saved, and the document is let go. */
-  dismiss(): void {
-    this.blocked.set(null);
+  /** Dismissed: nothing is saved, and `offer` is let go (a newer offer stays). */
+  dismiss(offer: BlockedPdf): void {
+    if (this.blocked() === offer) this.blocked.set(null);
   }
 }

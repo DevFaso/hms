@@ -319,7 +319,9 @@ public final class BlindIndex {
             return List.of();
         }
         List<String> entries = everyEntryOf(label, scope, normalised);
-        String written1720 = label.form == Form.PHONE_SUBSCRIBER ? keyWrittenBy1720(value) : null;
+        // Review of #1743: a raw value that is already today's six-digit key (billing's search passes the digits of
+        // « 00123456 » as « 123456 ») also names #1720's « 00 » entry, as a key a caller computed does.
+        String written1720 = label.form == Form.PHONE_SUBSCRIBER ? writtenBy1720(value, normalised) : null;
         return written1720 == null || written1720.equals(normalised) ? entries
             : withEntriesOf(entries, label, scope, written1720);
     }
@@ -340,6 +342,12 @@ public final class BlindIndex {
         boolean eightDigits = PatientMatchKeys.isSubscriberKey(trimmed)
             && trimmed.chars().allMatch(c -> c >= '0' && c <= '9');
         return eightDigits && trimmed.startsWith("00") ? trimmed : null;
+    }
+
+    /** The entry #1720 wrote for a raw lookup: by the raw value where #1720 kept it, else by today's key of it. */
+    private static String writtenBy1720(String raw, String normalised) {
+        String byRaw = keyWrittenBy1720(raw);
+        return byRaw != null ? byRaw : keyWrittenBy1720ForKey(normalised);
     }
 
     /**

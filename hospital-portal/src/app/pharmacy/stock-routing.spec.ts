@@ -91,7 +91,8 @@ describe('StockRoutingComponent', () => {
       'getPrintedPrescriptionCopy',
     ]);
     toastSvc = jasmine.createSpyObj('ToastService', ['success', 'error']);
-    printSvc = jasmine.createSpyObj('PrintLabelService', ['printPdf']);
+    printSvc = jasmine.createSpyObj('PrintLabelService', ['printPdf', 'reserve']);
+    printSvc.reserve.and.returnValue({ value: 1 });
     printed = [];
     printSvc.printPdf.and.callFake((request, filename) =>
       request.pipe(tap((blob) => printed.push([blob, filename]))),
@@ -866,7 +867,34 @@ describe('StockRoutingComponent', () => {
       expect(pharmacySvc.printForPatient).toHaveBeenCalledWith('rx-1');
       expect(pharmacySvc.getPrintedPrescriptionCopy).toHaveBeenCalledWith('rx-1');
       // Saved as the prescription it is when the browser blocks the print tab.
-      expect(printed).toEqual([[jasmine.any(Blob), 'ordonnance-rx1.pdf']]);
+      expect(printed).toEqual([[jasmine.any(Blob), 'ordonnance-rx-1.pdf']]);
+    });
+
+    it("review of #1743: order A's offer goes at the click, while B's decision is still being recorded", () => {
+      // The offer of order A's copy, as BlockedPdfService holds it; reserve() lets it go
+      // (blocked-pdf.service.spec.ts tests that half).
+      let offered: string | null = 'ordonnance-rx-a.pdf';
+      const ticket = { value: 2 };
+      printSvc.reserve.and.callFake(() => {
+        offered = null;
+        return ticket;
+      });
+      const decision = new Subject<unknown>();
+      pharmacySvc.printForPatient.and.returnValue(decision as any);
+      component.prescriptionId = 'rx-b';
+
+      component.printForPatient();
+
+      // B's command has not answered: A's ordonnance is no longer offered.
+      expect(offered).toBeNull();
+      expect(printSvc.printPdf).not.toHaveBeenCalled();
+      decision.next({ data: { id: 'dec-b' } });
+      // The copy is read with the ticket taken at the click.
+      expect(printSvc.printPdf).toHaveBeenCalledOnceWith(
+        jasmine.anything(),
+        'ordonnance-rx-b.pdf',
+        ticket,
+      );
     });
 
     it('says so when the copy cannot be opened, instead of a silent "printed"', () => {

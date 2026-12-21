@@ -1655,7 +1655,8 @@ export class LabComponent implements OnInit {
     this.printService
       .printPdf(
         this.printService.getSpecimenLabelPdf(specimen.id),
-        printFileName('etiquette-prelevement', specimen.id),
+        // The tube's accession number where it has one (it is printed on the label), else its id.
+        printFileName('etiquette-prelevement', specimen.accessionNumber || specimen.id),
       )
       .subscribe({
         next: () => {

@@ -11,6 +11,7 @@ import { sessionDocumentInterceptor } from '../../interceptors/session-document.
 import { ImpersonationService } from '../../services/impersonation.service';
 import { PrintLabelService, printFileName } from '../../services/print-label.service';
 import { BlockedPdfOfferComponent } from './blocked-pdf-offer.component';
+import { BlockedPdfService } from './blocked-pdf.service';
 
 @Component({ standalone: true, template: '<h1 data-testid="sign-in">Connexion</h1>' })
 class SignInPageStub {}
@@ -194,15 +195,52 @@ describe('Blocked PDF offer across a sign-out (review of #1729)', () => {
     fixture.detectChanges();
     expect(offer(fixture.nativeElement)).not.toBeNull();
 
-    // Another patient's chart lets it go; a second wristband of A still on its way never arrives there.
+    // Review of #1743: another patient's chart lets A's offer go by itself; nothing is asked for in
+    // between, so no new request clears it first.
+    await router.navigateByUrl('/patients/b');
+    fixture.detectChanges();
+
+    expect(offer(fixture.nativeElement)).toBeNull();
+    expect(window.open).toHaveBeenCalledTimes(1);
+  });
+
+  it("a wristband of patient A still on its way never arrives on patient B's chart (review of #1743)", async () => {
+    const fixture = TestBed.createComponent(RootHost);
+    const print = TestBed.inject(PrintLabelService);
+    await router.navigateByUrl('/patients/a');
     print.printPdf(print.getWristbandPdf('a'), printFileName('bracelet', 'a')).subscribe();
     const pending = backend.expectOne('/patients/a/wristband.pdf');
+
     await router.navigateByUrl('/patients/b');
     fixture.detectChanges();
 
     expect(pending.cancelled).toBeTrue();
     expect(offer(fixture.nativeElement)).toBeNull();
-    expect(window.open).toHaveBeenCalledTimes(1);
+    expect(window.open).not.toHaveBeenCalled();
+  });
+
+  it('review of #1743: a button still naming A saves nothing once B replaced it unseen', () => {
+    const fixture = TestBed.createComponent(RootHost);
+    const print = TestBed.inject(PrintLabelService);
+    const saved: string[] = [];
+    spyOn(HTMLAnchorElement.prototype, 'click').and.callFake(function (this: HTMLAnchorElement) {
+      saved.push(this.download);
+    });
+    print.printPdf(print.getWristbandPdf('a'), printFileName('bracelet', 'a')).subscribe();
+    backend.expectOne('/patients/a/wristband.pdf').flush(new Blob(['%PDF-1.4']));
+    fixture.detectChanges();
+    const button = fixture.nativeElement.querySelector(
+      '[data-testid="blocked-pdf-download"]',
+    ) as HTMLButtonElement;
+
+    // B replaces A in the service before the view is drawn again.
+    print.printPdf(print.getWristbandPdf('b'), printFileName('bracelet', 'b')).subscribe();
+    backend.expectOne('/patients/b/wristband.pdf').flush(new Blob(['%PDF-1.4']));
+    button.click();
+
+    expect(saved).toEqual([]);
+    // B's offer stays for its own button.
+    expect(TestBed.inject(BlockedPdfService).blocked()?.filename).toBe('bracelet-b.pdf');
   });
 
   it('a change of acting hospital lets the offer go (review of #1729)', () => {

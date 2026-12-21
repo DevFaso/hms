@@ -355,7 +355,10 @@ export function nestedNumbersWithoutSave(html) {
     const type = unquote(b.attrs.get('type'));
     return type === 'submit' || (!type && formOf(tokens, parent, k) >= 0);
   };
-  const hasOwnSave = (scope) => {
+  // Review of #1743 (gpt-6.2-astra): a Save in the container is the field's only when it reads
+  // the field: a guard whose own scope holds the field, or a submit whose form holds it. A sibling
+  // form with its own submit inside the same modal saves something else.
+  const hasOwnSave = (scope, field) => {
     const end = closeIndexOf(tokens, scope);
     if (
       tokens[scope].name === 'form' &&
@@ -365,11 +368,16 @@ export function nestedNumbersWithoutSave(html) {
     for (let k = scope + 1; k < end; k++) {
       const b = tokens[k];
       if (b.type !== 'open') continue;
-      if (guarded(b)) return true;
+      if (guarded(b)) {
+        const guardRoot = scopeOf(tokens, parent, k);
+        if (guardRoot >= 0 && within(tokens, guardRoot, field)) return true;
+        continue;
+      }
       if (isSubmit(b, k)) {
-        // The form this control submits: its own Save only if that form is the container's.
+        // The form this control submits: the field's Save only if that form is the container's
+        // and holds the field.
         const form = formOf(tokens, parent, k);
-        if (form >= 0 && within(tokens, scope, form)) return true;
+        if (form >= 0 && within(tokens, scope, form) && within(tokens, form, field)) return true;
       }
     }
     return false;
@@ -386,7 +394,7 @@ export function nestedNumbersWithoutSave(html) {
       if (own === root || own < 0 || !within(tokens, root, own)) continue;
       const id = unquote(tokens[i].attrs.get('id') ?? tokens[i].attrs.get('[id]'));
       if (listed.has(id)) continue;
-      if (hasOwnSave(own)) continue;
+      if (hasOwnSave(own, i)) continue;
       out.push({ line: tokens[i].line, id, actionLine: a.line });
     }
   });

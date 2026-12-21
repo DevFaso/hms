@@ -203,7 +203,7 @@ describe('Lab: a specimen label belongs to the order it was printed from (review
       lab.printSpecimenLabel(SPECIMEN_A);
       backend.expectOne(LABEL_A).flush(new Blob(['%PDF-1.4 A']));
       root.detectChanges();
-      expect(name(root.nativeElement)).toContain('etiquette-prelevement-specimen.pdf');
+      expect(name(root.nativeElement)).toContain('etiquette-prelevement-specimen-a1.pdf');
 
       // Specimen B of the same order: same patient, same order, another tube.
       lab.printSpecimenLabel(SPECIMEN_A2);
@@ -218,9 +218,11 @@ describe('Lab: a specimen label belongs to the order it was printed from (review
       pendingB.flush(new Blob(['%PDF-1.4 B']));
       root.detectChanges();
       // The offer that comes back names B, and saves B.
-      expect(name(root.nativeElement)).toContain('etiquette-prelevement-b2c3d4e5.pdf');
+      expect(name(root.nativeElement)).toContain(
+        'etiquette-prelevement-b2c3d4e5-0000-4000-8000-000000000002.pdf',
+      );
       download(root.nativeElement)!.click();
-      expect(saved).toEqual(['etiquette-prelevement-b2c3d4e5.pdf']);
+      expect(saved).toEqual(['etiquette-prelevement-b2c3d4e5-0000-4000-8000-000000000002.pdf']);
       expect(TestBed.inject(BlockedPdfService).blocked()).toBeNull();
     });
   });

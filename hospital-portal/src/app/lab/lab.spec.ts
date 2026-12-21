@@ -202,7 +202,7 @@ describe('LabComponent — performing laboratory', () => {
     component.printSpecimenLabel({ id: 'sp-0042abcd-77' } as LabSpecimen);
     expect(print.printPdf).toHaveBeenCalledWith(
       jasmine.anything(),
-      'etiquette-prelevement-sp0042ab.pdf',
+      'etiquette-prelevement-sp-0042abcd-77.pdf',
     );
   });
 

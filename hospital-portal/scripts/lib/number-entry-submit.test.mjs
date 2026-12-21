@@ -327,6 +327,24 @@ test('self-test: a nested editor without its own Save is found; with its own Sav
     ),
     [],
   );
+  // Review of #1743 (gpt-6.2-astra): a sibling form in the same container saves something else:
+  // its submit, or its guard, does not read a field outside it.
+  assert.deepEqual(
+    ids(
+      page(
+        '<div class="modal"><input id="dose" type="number" /><form (ngSubmit)="saveNote()"><input type="submit" value="OK" /></form></div>',
+      ),
+    ),
+    ['dose'],
+  );
+  assert.deepEqual(
+    ids(
+      page(
+        '<div class="modal"><input id="dose" type="number" /><form><button type="button" appSubmitGuard (click)="saveNote()">OK</button></form></div>',
+      ),
+    ),
+    ['dose'],
+  );
   // Listed by the enclosing guard: always read.
   assert.deepEqual(
     ids(page('<div data-submit-scope><input id="dose" type="number" /></div><!-- LIST -->')),
