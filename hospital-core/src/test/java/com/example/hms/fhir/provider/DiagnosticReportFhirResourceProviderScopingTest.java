@@ -38,6 +38,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -284,7 +286,7 @@ class DiagnosticReportFhirResourceProviderScopingTest {
             provider.search(new ReferenceParam("Patient/" + patientId), null);
 
         assertThat(found).containsExactly(mappedSigned);
-        Mockito.verify(mapper, Mockito.never()).toFhir(draft);
-        Mockito.verify(mapper, Mockito.never()).toFhir(onlyADraft);
+        verify(mapper, never()).toFhir(draft);
+        verify(mapper, never()).toFhir(onlyADraft);
     }
 }

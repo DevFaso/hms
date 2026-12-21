@@ -498,11 +498,7 @@ public class ImagingReportServiceImpl implements ImagingReportService {
                 .orElseThrow(() -> new ResourceNotFoundException(MSG_REPORT_FOR_ORDER_NOT_FOUND, imagingOrderId)));
         // QA R115: a draft is not the care team's to read; they get the newest version that is.
         if (!asPatient && !roles().careTeamReads(report)) {
-            ImagingRoleScope roles = roles();
-            report = imagingReportRepository.findByImagingOrder_IdOrderByReportVersionDesc(imagingOrderId).stream()
-                .filter(roles::careTeamReads)
-                .findFirst()
-                .orElseThrow(() -> new ResourceNotFoundException(MSG_REPORT_FOR_ORDER_NOT_FOUND, imagingOrderId));
+            report = newestCareTeamVersion(imagingOrderId);
         }
         // Their own order, but the latest read is not signed yet: the patient
         // is answered as though the study had no report.
@@ -512,6 +508,15 @@ public class ImagingReportServiceImpl implements ImagingReportService {
         // QA D1960: a patient reads the patient's copy.
         return asPatient ? PatientSafeView.imagingReport(imagingReportMapper.toResponseDTO(report))
             : imagingReportMapper.toResponseDTO(report);
+    }
+
+    /** The newest version of the study's report the caller reads as its care team ({@link ImagingRoleScope#careTeamReads}). */
+    private ImagingReport newestCareTeamVersion(UUID imagingOrderId) {
+        ImagingRoleScope roles = roles();
+        return imagingReportRepository.findByImagingOrder_IdOrderByReportVersionDesc(imagingOrderId).stream()
+            .filter(roles::careTeamReads)
+            .findFirst()
+            .orElseThrow(() -> new ResourceNotFoundException(MSG_REPORT_FOR_ORDER_NOT_FOUND, imagingOrderId));
     }
 
     @Override

@@ -125,6 +125,7 @@ class ImagingWriteAuditTest {
 
         assertThat(request.getAttribute(WriteAuditInterceptor.RESOURCE_ID_ATTRIBUTE)).isEqualTo(reportId.toString());
         assertThat(java.util.Collections.list(request.getAttributeNames()))
+            .isNotEmpty()
             .allSatisfy(name -> assertThat(String.valueOf(request.getAttribute(name))).doesNotContain("never on the row"));
     }
 
