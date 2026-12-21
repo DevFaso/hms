@@ -251,8 +251,8 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
             && java.util.Objects.equals(slot.getHospital().getId(), template.getHospital().getId())
             // Review of #1749: only a slot of the template's own length; a longer one would run into the next
             // slot, which may have been closed by hand. A slot of another length stays as it is.
-            && slot.getEndAt() != null
-            && java.time.Duration.between(slot.getStartAt(), slot.getEndAt()).toMinutes() == template.getSlotMinutes();
+            // Wall-clock times, compared the way buildSlot sets the end: start plus the template's minutes.
+            && slot.getStartAt().plusMinutes(template.getSlotMinutes()).equals(slot.getEndAt());
     }
 
     /** Opens the slot for the template; its times are unchanged (the same length, checked above). */
