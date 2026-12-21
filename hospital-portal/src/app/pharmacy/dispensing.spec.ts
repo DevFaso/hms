@@ -3426,6 +3426,116 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
       expect(component.formClaimedRowId()).toBe('rx-a');
     });
 
+    describe('review of #1750 (M1): A, B, then A again: the claim follows the latest selection', () => {
+      const claimed = (renewed: boolean) => ({ data: { ...myClaim, renewed } });
+      function chooseAThenBThenA() {
+        const a1 = new Subject<unknown>();
+        const b = new Subject<unknown>();
+        const a2 = new Subject<unknown>();
+        pharmacySvc.claimQueueRow.and.returnValues(a1 as never, b as never, a2 as never);
+        component.selectPrescription(row({ id: 'rx-a' }) as never);
+        component.selectPrescription(row({ id: 'rx-b' }) as never);
+        component.selectPrescription(row({ id: 'rx-a' }) as never);
+        pharmacySvc.releaseQueueRow.calls.reset();
+        return { a1, b, a2 };
+      }
+      const releasesOf = (id: string) =>
+        pharmacySvc.releaseQueueRow.calls.allArgs().filter((args) => args[0] === id).length;
+
+      it("the first A's answer first: the second A inherits its claim; closing releases it once", async () => {
+        await render();
+        const { a1, b, a2 } = chooseAThenBThenA();
+
+        a1.next(claimed(false));
+        b.next(claimed(false));
+        a2.next(claimed(true));
+
+        expect(component.showForm()).toBeTrue();
+        expect(component.selectedPrescription?.id).toBe('rx-a');
+        expect(component.formClaimedRowId()).toBe('rx-a');
+        expect(releasesOf('rx-a')).toBe(0);
+        expect(releasesOf('rx-b')).toBe(1);
+        component.closeForm();
+        expect(releasesOf('rx-a')).toBe(1);
+      });
+
+      it("the second A's renewed answer first: the first A's answer hands its claim to the open form", async () => {
+        await render();
+        const { a1, a2 } = chooseAThenBThenA();
+
+        a2.next(claimed(true));
+        expect(component.showForm()).toBeTrue();
+        a1.next(claimed(false));
+
+        expect(component.formClaimedRowId()).toBe('rx-a');
+        expect(releasesOf('rx-a')).toBe(0);
+        component.closeForm();
+        expect(releasesOf('rx-a')).toBe(1);
+      });
+
+      it('a claim the pharmacist already held before is never released', async () => {
+        await render();
+        const { a1, a2 } = chooseAThenBThenA();
+
+        a1.next(claimed(true));
+        a2.next(claimed(true));
+        component.closeForm();
+
+        expect(releasesOf('rx-a')).toBe(0);
+      });
+    });
+
+    describe('review of #1750 (M2): a dialog opened over the queue cancels a pending dispense selection', () => {
+      const prepared = row({
+        id: 'rx-p',
+        readyForCollection: {
+          dispenseId: 'd-p',
+          readyAt: '2026-10-06T09:00:00',
+          quantity: 30,
+          unit: 'tablets',
+        },
+      });
+      const held = row({ id: 'rx-c', claim: { ...colleagueClaim, prescriptionId: 'rx-c' } });
+      const cases: [string, () => void, () => void][] = [
+        [
+          'hand-over',
+          () => component.openHandOver(prepared as never),
+          () => expect(component.readyAction()?.kind).toBe('handOver'),
+        ],
+        [
+          'cancel',
+          () => component.openCancelReady(prepared as never),
+          () => expect(component.readyAction()?.kind).toBe('cancel'),
+        ],
+        [
+          'take-over',
+          () => component.requestTakeOver(held as never),
+          () => expect(component.claimAction()?.purpose).toBe('takeOver'),
+        ],
+        [
+          'route confirmation',
+          () => component.routeFromQueue(held as never),
+          () => expect(component.claimAction()?.purpose).toBe('route'),
+        ],
+      ];
+      for (const [name, open, stillOpen] of cases) {
+        it(`${name}: A's late claim is released and only the dialog stays`, async () => {
+          await render();
+          const claimA = new Subject<unknown>();
+          pharmacySvc.claimQueueRow.and.returnValue(claimA as never);
+          component.selectPrescription(row({ id: 'rx-a' }) as never);
+          open();
+          pharmacySvc.releaseQueueRow.calls.reset();
+
+          claimA.next({ data: { ...myClaim, renewed: false } });
+
+          expect(component.showForm()).toBeFalse();
+          expect(pharmacySvc.releaseQueueRow).toHaveBeenCalledOnceWith('rx-a');
+          stillOpen();
+        });
+      }
+    });
+
     it('review of #1747: a take-over answered after its confirm was dismissed opens nothing and lets its claim go', async () => {
       await render();
       const answer = new Subject<unknown>();
@@ -3486,6 +3596,38 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
       expect(toast.success).not.toHaveBeenCalled();
       expect(toast.error).not.toHaveBeenCalled();
       expect(component.saving()).toBeFalse();
+    });
+
+    it('review of #1750: a split part in flight, the page left, then the identity ended: no message and no further part', async () => {
+      await openWithLots();
+      component.form.quantityDispensed = 130;
+      component.form.quantityRequested = 130;
+      fixture.detectChanges();
+      const first = new Subject<unknown>();
+      pharmacySvc.createDispense.and.returnValue(first as never);
+      component.verifyAttested.set(true);
+      component.submitDispense();
+      expect(pharmacySvc.createDispense).toHaveBeenCalledTimes(1);
+
+      fixture.destroy();
+      claimIdentityEnded.next();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(pharmacySvc.createDispense).toHaveBeenCalledTimes(1);
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(toast.error).not.toHaveBeenCalled();
+    });
+
+    it('review of #1750: an identity change frees the take-over button a dropped take-over held', async () => {
+      await render();
+      pharmacySvc.takeOverQueueRow.and.returnValue(new Subject<unknown>() as never);
+      component.claimAction.set({ rx: row({ id: 'rx-a' }) as never, purpose: 'dispense' });
+      component.confirmTakeOver();
+      expect(component.claimSaving()).toBeTrue();
+
+      claimIdentityEnded.next();
+
+      expect(component.claimSaving()).toBeFalse();
     });
 
     it('pre-selects the shortest-dated lot that covers the fill', async () => {
