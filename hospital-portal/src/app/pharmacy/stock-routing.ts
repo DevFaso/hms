@@ -125,6 +125,7 @@ export class StockRoutingComponent implements OnInit {
     this.printingCopy.set(false);
     this.checking.set(false);
     this.prescriptionId = '';
+    this.resetOrderForms();
     this.selected.set(null);
     this.stockResult.set(null);
     this.decisionRequests.next(false);
@@ -399,7 +400,11 @@ export class StockRoutingComponent implements OnInit {
   pickPrescription(rx: WorkQueuePrescription): void {
     // Review of #1729: another order (another patient's) on the same page: the copy of the
     // previous order still on its way is cancelled, never opened over this one.
-    if (this.prescriptionId !== rx.id) this.documentContext.subjectChanged();
+    if (this.prescriptionId !== rx.id) {
+      this.documentContext.subjectChanged();
+      // Review of #1747: a partner or back-order form belongs to the order it was opened for.
+      this.resetOrderForms();
+    }
     this.selected.set(rx);
     this.rxSearch.set('');
     this.prescriptionId = rx.id;
@@ -511,6 +516,7 @@ export class StockRoutingComponent implements OnInit {
   }
 
   openPartnerForm(partner: PartnerOption): void {
+    this.formOrderId = this.prescriptionId;
     this.selectedPartner.set(partner);
     this.routingReason = '';
     // Consent is per pharmacy: another partner is another consent.
@@ -524,6 +530,28 @@ export class StockRoutingComponent implements OnInit {
   }
 
   /**
+   * Review of #1747: the order the open partner or back-order form was opened for. A form is
+   * submitted only for that order: the partner, the consent ticks, the reason and the restock date
+   * were given for it, never for the order picked after it.
+   */
+  private formOrderId: string | null = null;
+
+  /**
+   * Another order or hospital: the partner and back-order forms close and forget what was typed in
+   * them (the partner, consent, reason, restock date), and an allergy hold shown for the previous
+   * order goes with it.
+   */
+  private resetOrderForms(): void {
+    this.closePartnerForm();
+    this.routingReason = '';
+    this.partnerConsent.set(emptyPartnerSmsConsent());
+    this.closeBackOrderForm();
+    this.estimatedRestockDate = '';
+    this.allergyHold.set(null);
+    this.formOrderId = null;
+  }
+
+  /**
    * QA D1555 / Policy 4: the patient's current allergies stop the drug (an allergy recorded after the
    * order was signed included). The server held the routing for an authorized prescriber's review: its
    * card and who was notified. The pharmacist's own reason never releases it.
@@ -533,6 +561,7 @@ export class StockRoutingComponent implements OnInit {
   submitRouteToPartner(): void {
     const partner = this.selectedPartner();
     if (!partner || !this.partnerConsentComplete()) return;
+    if (this.formOrderId !== this.prescriptionId) return;
     this.saving.set(true);
     const stillOnScreen = this.orderStillOnScreen(this.prescriptionId);
     this.svc
@@ -671,6 +700,7 @@ export class StockRoutingComponent implements OnInit {
   // ── Back-order ──
 
   openBackOrderForm(): void {
+    this.formOrderId = this.prescriptionId;
     this.estimatedRestockDate = '';
     this.showBackOrderForm.set(true);
   }
@@ -680,6 +710,7 @@ export class StockRoutingComponent implements OnInit {
   }
 
   submitBackOrder(): void {
+    if (this.formOrderId !== this.prescriptionId) return;
     this.saving.set(true);
     const stillOnScreen = this.orderStillOnScreen(this.prescriptionId);
     this.svc.backOrder(this.prescriptionId, this.estimatedRestockDate || undefined).subscribe({
