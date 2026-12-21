@@ -17,6 +17,8 @@ import java.util.UUID;
 public class LabSpecimenResponseDTO {
 
     private UUID id;
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private boolean recollection;
     private UUID labOrderId;
     /** QA D429: the order's patient, so the write audit can name it. */
     private UUID patientId;

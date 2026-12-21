@@ -65,6 +65,7 @@ class LabResultServiceImplNullScopeTest {
 
     @Mock private com.example.hms.repository.LabSpecimenRepository labSpecimenRepository;
 
+    @Mock private AuditEventLogService auditEventLogService;
     @Mock private LabResultRepository labResultRepository;
     @Mock private LabResultEntryGuard labResultEntryGuard;
     @Mock private LabOrderRepository labOrderRepository;
@@ -133,7 +134,10 @@ class LabResultServiceImplNullScopeTest {
                 org.mockito.ArgumentMatchers.anyBoolean(), any()))
             .thenReturn(List.of(result));
         when(criticalValueNotificationService.recordReadBack(any(), any(), any(), any(), any(), any())).thenReturn(result);
-        when(authService.getCurrentUserId()).thenReturn(UUID.randomUUID());
+        com.example.hms.model.User user = new com.example.hms.model.User();
+        user.setId(UUID.randomUUID());
+        labAssignment.setUser(user);
+        when(authService.getCurrentUserId()).thenReturn(user.getId());
     }
 
     /** D81: a released result is immutable; a correction is a new result on the order. */
@@ -148,6 +152,7 @@ class LabResultServiceImplNullScopeTest {
 
         @Test
         void updateOfAReleasedResultIsRefusedAndNothingIsSaved() {
+            permitAuthorAtPerformingHospital();
             LabResultRequestDTO request = request();
             request.setResultValue("5.0");
             Throwable refusal = catchThrowable(() -> service.updateLabResult(result.getId(), request, Locale.ENGLISH));
@@ -313,6 +318,7 @@ class LabResultServiceImplNullScopeTest {
 
         @Test
         void amendingAPagedTypoRestartsTheCriticalChainFromTheNewValue() {
+            permitAuthorAtPerformingHospital();
             // Review of #901: 79 was entered, paged, then corrected to 4.2
             // before release. The stamp described the page about 79 and kept
             // the corrected result CRITICAL on the tile for good.
@@ -328,6 +334,7 @@ class LabResultServiceImplNullScopeTest {
             LabResultRequestDTO amended = request();
             amended.setResultValue("4.2");
 
+            result.setReturnReason("Check units");
             service.updateLabResult(result.getId(), amended, Locale.ENGLISH);
 
             assertThat(result.getCriticalNotifiedAt()).isNull();
@@ -343,6 +350,7 @@ class LabResultServiceImplNullScopeTest {
 
         @Test
         void savingAnUnchangedValueKeepsTheCriticalStamp() {
+            permitAuthorAtPerformingHospital();
             when(roleValidator.requireActiveHospitalId()).thenReturn(performing.getId());
             when(authService.hasRole(any())).thenReturn(true);
             when(assignmentRepository.findById(labAssignment.getId())).thenReturn(Optional.of(labAssignment));
@@ -350,6 +358,7 @@ class LabResultServiceImplNullScopeTest {
             LocalDateTime paged = LocalDateTime.now().minusMinutes(5);
             result.setCriticalNotifiedAt(paged);
 
+            result.setReturnReason("Check units");
             service.updateLabResult(result.getId(), request(), Locale.ENGLISH);
 
             assertThat(result.getCriticalNotifiedAt()).isEqualTo(paged);
@@ -391,8 +400,17 @@ class LabResultServiceImplNullScopeTest {
         assertThat(real.getMessage()).isEqualTo(missing.getMessage());
     }
 
+    private void permitAuthorAtPerformingHospital() {
+        UUID actor = labAssignment.getUser().getId();
+        UUID patient = order.getPatient().getId();
+        UUID hospital = performing.getId();
+        when(recordAccessPolicy.decide(actor, patient, hospital)).thenReturn(
+            com.example.hms.service.recordaccess.RecordAccessDecision.permitted(patient, hospital, actor, null, null));
+    }
+
     private LabResultRequestDTO request() {
         return LabResultRequestDTO.builder()
+            .workflowVersion(result.getWorkflowVersion())
             .labOrderId(order.getId())
             .assignmentId(labAssignment.getId())
             .patientId(order.getPatient().getId())

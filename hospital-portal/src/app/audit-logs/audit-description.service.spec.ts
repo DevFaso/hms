@@ -31,6 +31,41 @@ describe('AuditDescriptionService (QA D894)', () => {
     service = TestBed.inject(AuditDescriptionService);
   });
 
+  it('names each specimen and correction event in all three languages', () => {
+    for (const [lang, messages] of Object.entries({ en, fr, es })) {
+      translate.use(lang);
+      const names = messages.PORTAL.ENUM.AUDIT_EVENT_TYPE;
+      const labels = [
+        'LAB_SPECIMEN_COLLECTED',
+        'LAB_SPECIMEN_RECOLLECTED',
+        'LAB_SPECIMEN_RECEIVED',
+        'LAB_SPECIMEN_REJECTED',
+        'LAB_RESULT_RETURNED',
+        'LAB_RETURN_REASON',
+        'LAB_RESULT_CORRECTED',
+        'LAB_RESULT_RESUBMITTED',
+      ] as const;
+      for (const eventType of labels) {
+        expect(service.describe({ eventType, eventDescription: 'POST /lab-results' })).toBe(
+          names[eventType],
+        );
+      }
+      expect(new Set(labels.map((k) => names[k])).size).toBe(labels.length);
+      expect(
+        service.describe({
+          eventType: 'LAB_RESULT_CORRECTED',
+          eventDescription: 'LAB_RESULT_CORRECTED',
+          details: JSON.stringify({ oldValue: '35', newValue: '34' }),
+        }),
+      ).toContain('35 → 34');
+      expect(messages.LAB_RELEASE.RETURN_REASON).toContain('500');
+      expect(messages.LAB_RELEASE.RETURN).toBeTruthy();
+    }
+    expect(auditRowDetail(JSON.stringify({ reason: 'Check specimen' }))?.reason).toBe(
+      'Check specimen',
+    );
+  });
+
   const describeIn = (lang: string, eventDescription: string, entityType?: string) => {
     translate.use(lang);
     return service.describe({ eventDescription, entityType });

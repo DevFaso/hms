@@ -18,6 +18,7 @@ import java.util.UUID;
 @Repository
 public interface LabResultRepository extends JpaRepository<LabResult, UUID> {
 
+
     /**
      * Rule CRITICAL_RESULT_ESCALATION: every critical result that was paged and that no clinician has
      * acknowledged. No cutoff and no round cap: each hospital's own minutes decide which step is due, and only an
@@ -675,13 +676,13 @@ public interface LabResultRepository extends JpaRepository<LabResult, UUID> {
     })
     @Query(value = """
         SELECT r FROM LabResult r
-        WHERE r.released = false
+        WHERE r.released = false AND r.returnReason IS NULL
           AND COALESCE(r.labOrder.performingHospital.id, r.labOrder.hospital.id) = :hospitalId
         ORDER BY
           CASE r.labOrder.priority WHEN 'STAT' THEN 0 WHEN 'URGENT' THEN 1 ELSE 2 END
     """, countQuery = """
         SELECT COUNT(r) FROM LabResult r
-        WHERE r.released = false
+        WHERE r.released = false AND r.returnReason IS NULL
           AND COALESCE(r.labOrder.performingHospital.id, r.labOrder.hospital.id) = :hospitalId
     """)
     Page<LabResult> findPendingReleaseHandledBy(@Param("hospitalId") UUID hospitalId, Pageable pageable);
@@ -710,4 +711,13 @@ public interface LabResultRepository extends JpaRepository<LabResult, UUID> {
                                                       @Param("hospitalId") UUID hospitalId,
                                                       @Param("loincCodes") Collection<String> loincCodes,
                                                       Pageable pageable);
+
+    @Query("""
+        select r from LabResult r
+        where r.released = false and r.returnReason is not null and r.assignment.user.id = :author
+          and coalesce(r.labOrder.performingHospital.id, r.labOrder.hospital.id) = :hospital
+        order by r.updatedAt desc, r.id
+        """)
+    List<LabResult> findMyCorrections(@Param("author") UUID author, @Param("hospital") UUID hospital);
+
 }

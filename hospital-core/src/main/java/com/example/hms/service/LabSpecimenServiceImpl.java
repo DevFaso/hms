@@ -118,7 +118,12 @@ public class LabSpecimenServiceImpl implements LabSpecimenService {
         // A collected specimen IS the order's COLLECTED state (B2): nothing
         // else records it, and the transition endpoint has no callers.
         advanceOrder(labOrder, LabOrderStatus.COLLECTED);
-        return labSpecimenMapper.toResponseDTO(saved);
+        LabSpecimenResponseDTO response = labSpecimenMapper.toResponseDTO(saved);
+        if (response != null) {
+            response.setRecollection(labSpecimenRepository.findByLabOrder_Id(labOrder.getId()).stream()
+                .anyMatch(previous -> previous.getStatus() == LabSpecimenStatus.REJECTED));
+        }
+        return response;
     }
 
     @Override

@@ -140,6 +140,9 @@ class LabResultServiceImplPerformingHospitalTest {
         when(roleValidator.requireActiveHospitalId()).thenReturn(performing.getId());
         when(authService.getCurrentUserId()).thenReturn(labUserId);
         when(roleValidator.hasRole(labUserId, performing.getId(), "ROLE_LAB_SCIENTIST")).thenReturn(true);
+        var author = new com.example.hms.model.User();
+        author.setId(labUserId);
+        labAssignment.setUser(author);
         when(assignmentRepository.findById(labAssignment.getId())).thenReturn(Optional.of(labAssignment));
         when(labResultMapper.toEntity(any(), any(), any())).thenReturn(result);
         when(labResultRepository.save(any(LabResult.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -344,7 +347,7 @@ class LabResultServiceImplPerformingHospitalTest {
         when(roleValidator.isSigningPhysician(doctorId, ordering.getId())).thenReturn(true);
         when(labResultMapper.toResponseDTO(result)).thenReturn(mapped);
 
-        service.signLabResult(result.getId(), null, Locale.ENGLISH);
+        service.signLabResult(result.getId(), shownVersion(), Locale.ENGLISH);
 
         assertThat(result.getSignedByUserId()).isEqualTo(doctorId);
         assertThat(result.isAcknowledged()).isTrue();
@@ -380,6 +383,9 @@ class LabResultServiceImplPerformingHospitalTest {
         when(roleValidator.requireActiveHospitalId()).thenReturn(performing.getId());
         when(authService.getCurrentUserId()).thenReturn(labUserId);
         when(roleValidator.hasRole(labUserId, performing.getId(), "ROLE_LAB_SCIENTIST")).thenReturn(true);
+        var author = new com.example.hms.model.User();
+        author.setId(labUserId);
+        labAssignment.setUser(author);
         when(assignmentRepository.findById(labAssignment.getId())).thenReturn(Optional.of(labAssignment));
         when(labResultMapper.toEntity(any(), any(), any())).thenReturn(result);
         when(labResultRepository.save(any(LabResult.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -400,6 +406,11 @@ class LabResultServiceImplPerformingHospitalTest {
         assertThat(child.getPerformingHospital()).isSameAs(performing);
         assertThat(child.getLabTestDefinition().getTestCode()).isEqualTo("FT4");
         verify(routingNotifier).notifyPerformingLab(child);
+    }
+
+    private com.example.hms.payload.dto.LabResultSignatureRequestDTO shownVersion() {
+        return com.example.hms.payload.dto.LabResultSignatureRequestDTO.builder()
+            .workflowVersion(result.getWorkflowVersion()).build();
     }
 
     @Test
@@ -427,7 +438,7 @@ class LabResultServiceImplPerformingHospitalTest {
         when(roleValidator.isLabScientist(labUserId, performing.getId())).thenReturn(true);
         when(labResultMapper.toResponseDTO(result)).thenReturn(mapped);
 
-        service.signLabResult(result.getId(), null, Locale.ENGLISH);
+        service.signLabResult(result.getId(), shownVersion(), Locale.ENGLISH);
 
         assertThat(result.getSignedByUserId()).isEqualTo(labUserId);
     }

@@ -132,6 +132,12 @@ public class LabResultServiceImpl implements LabResultService {
     @Value("${hms.lab.auto-verification.enabled:false}")
     private boolean autoVerificationEnabled;
 
+    /** Hibernate assigns the next workflow version on flush, including changes made by notification hooks. */
+    private LabResultResponseDTO responseAfterWrite(LabResult result) {
+        labResultRepository.flush();
+        return labResultMapper.toResponseDTO(result);
+    }
+
     @Override
     @Transactional
     public LabResultResponseDTO createLabResult(LabResultRequestDTO request, Locale locale) {
@@ -344,6 +350,9 @@ public class LabResultServiceImpl implements LabResultService {
             requireNoLiveResult(superseded, lockedOrder);
             correctionReason = requireCorrectionReason(superseded, request.getCorrectionReason());
         }
+        if (!ingested && (assignment.getUser() == null || !Objects.equals(currentUserId, assignment.getUser().getId()))) {
+            throw new com.example.hms.exception.ClientSafeAccessDeniedException("lab.result.noRoleHere");
+        }
         LabResult result = labResultMapper.toEntity(request, labOrder, assignment);
         if (!ingested) {
             // Ingest-only fields: a hand-entered result is nobody's
@@ -427,7 +436,7 @@ public class LabResultServiceImpl implements LabResultService {
         // more moving parts for a guarantee one transaction already gives.
         instrumentOutboxService.enqueueResultObservation(saved);
 
-        return labResultMapper.toResponseDTO(saved);
+        return responseAfterWrite(saved);
     }
 
     /**
@@ -910,6 +919,84 @@ public class LabResultServiceImpl implements LabResultService {
 
     @Override
     @Transactional
+    public LabResultResponseDTO returnForCorrection(UUID id, String reason, Long workflowVersion) {
+        LabResult result = labResultRepository.findById(id)
+            .orElseThrow(() -> new ResourceNotFoundException(LAB_RESULT_NOT_FOUND));
+        requireResultInActiveHospital(result);
+        LabOrder order = result.getLabOrder();
+        UUID hospital = runningHospitalId(order, extractHospitalFromLabOrder(order));
+        UUID actor = authService.getCurrentUserId();
+        UUID active = roleValidator.requireActiveHospitalId();
+        validateReleasePermissions(actor, hospital, active);
+        if (!Objects.equals(active, hospital)) {
+            throw new BusinessException("lab.result.releaseOtherLab");
+        }
+        requireWorkflowVersion(result, workflowVersion);
+        requireNotReleased(result);
+        requireWaiting(result);
+        if (LabResultMapper.enteredByUserIdOf(result) == null) {
+            throw new BusinessException("lab.result.noAuthor");
+        }
+        requireIndependentReviewer(result, actor);
+        String trimmed = reason == null ? "" : reason.strip();
+        if (trimmed.isEmpty() || trimmed.length() > 500) {
+            throw new com.example.hms.exception.FieldBusinessException("reason", "lab.result.returnReason");
+        }
+        result.setReturnReason(trimmed);
+        withdrawSignature(result);
+        labResultRepository.save(result);
+        auditWorkflow(result, actor, hospital, AuditEventRequestDTO.builder()
+            .eventType(AuditEventType.LAB_RETURN_REASON).eventDescription("Reason for laboratory result return"), java.util.Map.of("reason", trimmed));
+        return responseAfterWrite(result);
+    }
+
+    private static void requireIndependentReviewer(LabResult labResult, UUID actorId) {
+        if (LabResultMapper.enteredBy(labResult, actorId)) {
+            throw new com.example.hms.exception.ClientSafeAccessDeniedException("lab.result.secondReviewer");
+        }
+    }
+
+    private static void requireWorkflowVersion(LabResult result, Long displayed) {
+        if (displayed == null) {
+            throw new com.example.hms.exception.FieldBusinessException("workflowVersion", "lab.result.versionRequired");
+        }
+        if (displayed.longValue() != result.getWorkflowVersion()) {
+            throw new ConflictException(com.example.hms.utility.MessageUtil.resolveOrRaw("lab.result.staleReview"));
+        }
+    }
+
+    private static void requireWaiting(LabResult result) {
+        if (result.getReturnReason() != null) {
+            throw new BusinessException("lab.result.correctionPending");
+        }
+    }
+
+    private void auditWorkflow(LabResult result, UUID actor, UUID hospital,
+                               AuditEventRequestDTO.AuditEventRequestDTOBuilder builder,
+                               java.util.Map<String, Object> details) {
+        LabOrder order = result.getLabOrder();
+        AuditEventRequestDTO event = builder.userId(actor).hospitalId(hospital).status(AuditStatus.SUCCESS)
+            .patientId(order.getPatient() == null ? null : order.getPatient().getId())
+            .entityType(LAB_RESULT_REFERENCE_TYPE).resourceId(result.getId().toString())
+            .details(details).build();
+        TransactionCallbacks.afterCommit(() -> auditEventLogService.logEvent(event));
+    }
+
+    private static List<String> changedFields(LabResult result, LabResultRequestDTO request,
+                                               List<com.example.hms.model.LabResultComponent> components) {
+        List<String> fields = new java.util.ArrayList<>();
+        if (!Objects.equals(result.getResultValue(), request.getResultValue())) fields.add("resultValue");
+        if (!Objects.equals(result.getResultUnit(), request.getResultUnit())) fields.add("resultUnit");
+        if (!Objects.equals(result.getComponents() == null ? List.of() : result.getComponents(), components)) {
+            fields.add("components");
+        }
+        if (!Objects.equals(result.getResultDate(), request.getResultDate())) fields.add("resultDate");
+        if (!Objects.equals(result.getNotes(), request.getNotes())) fields.add("notes");
+        return List.copyOf(fields);
+    }
+
+    @Override
+    @Transactional
     public LabResultResponseDTO updateLabResult(UUID id, LabResultRequestDTO request, Locale locale) {
     LabResult labResult = labResultRepository.findById(id)
         .orElseThrow(() -> new ResourceNotFoundException(LAB_RESULT_NOT_FOUND));
@@ -917,12 +1004,20 @@ public class LabResultServiceImpl implements LabResultService {
         // Hospital scope enforcement
         UUID activeHospitalId = roleValidator.requireActiveHospitalId();
         requireResultInActiveHospital(labResult);
+        UUID author = authService.getCurrentUserId();
+        if (!LabResultMapper.enteredBy(labResult, author) || labResult.getLabOrder() == null
+                || !labResult.getLabOrder().getId().equals(request.getLabOrderId())) {
+            throw new com.example.hms.exception.ClientSafeAccessDeniedException("lab.result.returnRequired");
+        }
+        if (!mayCorrect(labResult, author, activeHospitalId)) {
+            throw new ResourceNotFoundException(LAB_RESULT_NOT_FOUND);
+        }
+        requireWorkflowVersion(labResult, request.getWorkflowVersion());
         requireNotReleased(labResult);
-        // QA D1428 class: a signature covers the value it was given to. Before
-        // release the lab still corrects a typo (sending a known wrong value to
-        // the chart first is worse), so the signature and the acknowledgment
-        // that came with it are withdrawn, and the clinician signs the new value.
-        withdrawSignature(labResult);
+        if (labResult.getReturnReason() == null) {
+            throw new com.example.hms.exception.ClientSafeAccessDeniedException("lab.result.returnRequired");
+        }
+        String reason = labResult.getReturnReason();
 
         // Amending a result is entering one. Same gate — otherwise a bedside
         // role blocked from creating a lab-performed result could simply
@@ -953,14 +1048,14 @@ public class LabResultServiceImpl implements LabResultService {
             request.setResultUnit(LabResultMapper.unitOrTestUnit(request.getResultUnit(), labOrder.getLabTestDefinition()));
         }
         requireResultValue(request, panelValues);
-    UUID currentUserId = authService.getCurrentUserId();
-    validateLabResultAuthor(currentUserId, authorityHospitalId(labOrder, hospital, activeHospitalId));
+        validateLabResultAuthor(author, authorityHospitalId(labOrder, hospital, activeHospitalId));
 
-        UserRoleHospitalAssignment assignment =
-            requireAssignmentAtActingHospital(request.getAssignmentId(), activeHospitalId);
+        requireAssignmentAtActingHospital(request.getAssignmentId(), activeHospitalId);
+        withdrawSignature(labResult);
 
         java.util.List<com.example.hms.model.LabResultComponent> newComponents =
             new java.util.ArrayList<>(panelValues);
+        List<String> changes = changedFields(labResult, request, newComponents);
         boolean valueChanged = !Objects.equals(labResult.getResultValue(), request.getResultValue())
             || !Objects.equals(labResult.getResultUnit(), request.getResultUnit())
             || !Objects.equals(labResult.getComponents() == null ? java.util.List.of() : labResult.getComponents(),
@@ -980,7 +1075,11 @@ public class LabResultServiceImpl implements LabResultService {
         }
         labResult.setResultDate(request.getResultDate());
         labResult.setNotes(request.getNotes());
-        labResult.setAssignment(assignment);
+        // Keep the original author, including across a change of active role.
+        labResult.setReturnReason(null);
+        auditWorkflow(labResult, author, activeHospitalId, AuditEventRequestDTO.builder()
+            .eventType(AuditEventType.LAB_RESULT_CORRECTED).eventDescription("Laboratory result corrected"),
+            java.util.Map.of("changedFields", changes, "reason", reason));
 
         if (valueChanged) {
             // QA D206 review: the critical stamp describes a page about the
@@ -1007,7 +1106,7 @@ public class LabResultServiceImpl implements LabResultService {
             criticalValueNotificationService.notifyIfCritical(updated, severityOf(updated));
         }
 
-        return labResultMapper.toResponseDTO(updated);
+        return responseAfterWrite(updated);
     }
 
     /**
@@ -1100,6 +1199,7 @@ public class LabResultServiceImpl implements LabResultService {
         if (labResult.getSignedAt() != null) {
             throw new BusinessException("labresult.signed.noDelete");
         }
+        requireWaiting(labResult);
         clearSupersededBackLink(labResult);
         LabOrder labOrder = labResult.getLabOrder();
         // QA D6504 (r94): the order's row is locked before the result goes, so a concurrent entry or release
@@ -1310,16 +1410,17 @@ public class LabResultServiceImpl implements LabResultService {
     }
 
     /** D81: the correction's audit row names both results. Ids only. */
-    private void auditCorrectionAfterCommit(UUID supersededId, UUID correctionId, UUID actorId) {
+    private void auditCorrectionAfterCommit(UUID supersededId, UUID replacementId, UUID actorId) {
         TransactionCallbacks.afterCommit(() -> {
             try {
                 auditEventLogService.logEvent(AuditEventRequestDTO.builder()
-                    .eventType(AuditEventType.LAB_RESULT_UPDATED)
+                    .eventType(AuditEventType.LAB_AMENDMENT_APPLIED)
                     .status(AuditStatus.SUCCESS)
                     .userId(actorId)
-                    .eventDescription("Correction: result " + correctionId + " supersedes released result " + supersededId)
+                    .eventDescription("Laboratory amendment published")
                     .entityType("LabResult")
                     .resourceId(supersededId.toString())
+                    .details(java.util.Map.of("resultId", replacementId))
                     .build());
             } catch (RuntimeException ex) {
                 LOG.warn("Correction audit not written for result {}: {}", supersededId, ex.getMessage());
@@ -1384,11 +1485,11 @@ public class LabResultServiceImpl implements LabResultService {
             labResult, request.getRepeatedValue(), actorId, resolveActorDisplay(actorId),
             acknowledgingRole(), request.getChannel());
         // The audit row names the result and its patient, and says when the sender read back his own value.
-        com.example.hms.security.audit.WriteAuditDetail.describe(AuditEventType.LAB_RESULT_ACKNOWLEDGED, labResult.getId(),
+        com.example.hms.security.audit.WriteAuditDetail.describe(AuditEventType.LAB_CRITICAL_READ_BACK, labResult.getId(),
             labResult.getLabOrder() != null && labResult.getLabOrder().getPatient() != null
                 ? labResult.getLabOrder().getPatient().getId() : null,
             java.util.Map.of("criticalReadBack", true, "selfAcknowledged", selfAcknowledged));
-        return labResultMapper.toResponseDTO(updated);
+        return responseAfterWrite(updated);
     }
 
     /**
@@ -1650,20 +1751,20 @@ public class LabResultServiceImpl implements LabResultService {
     @Override
     @Transactional
     public LabResultResponseDTO releaseLabResult(UUID id, Locale locale) {
-        return doReleaseLabResult(id, false, false, null);
+        return doReleaseLabResult(id, false, null);
     }
 
     @Override
     @Transactional
     public LabResultResponseDTO releaseLabResult(UUID id, boolean selfReleaseConfirmed, Locale locale) {
-        return doReleaseLabResult(id, selfReleaseConfirmed, false, null);
+        return doReleaseLabResult(id, false, null);
     }
 
     @Override
     @Transactional
     public LabResultResponseDTO releaseLabResult(UUID id, boolean selfReleaseConfirmed, boolean ungradedConfirmed,
                                                  Locale locale) {
-        return doReleaseLabResult(id, selfReleaseConfirmed, ungradedConfirmed, null);
+        return doReleaseLabResult(id, ungradedConfirmed, null);
     }
 
     @Override
@@ -1671,11 +1772,13 @@ public class LabResultServiceImpl implements LabResultService {
     public LabResultResponseDTO releaseLabResult(UUID id, boolean selfReleaseConfirmed, boolean ungradedConfirmed,
                                                  com.example.hms.payload.dto.LabResultReleaseRequestDTO release,
                                                  Locale locale) {
-        return doReleaseLabResult(id, selfReleaseConfirmed, ungradedConfirmed, release);
+        // HTTP validation requires a version, but only after the scoped lookup and access checks.
+        return doReleaseLabResult(id, ungradedConfirmed, release == null
+            ? new com.example.hms.payload.dto.LabResultReleaseRequestDTO() : release);
     }
 
     /** The release itself; every public entry point runs it in its own transaction. */
-    private LabResultResponseDTO doReleaseLabResult(UUID id, boolean selfReleaseConfirmed, boolean ungradedConfirmed,
+    private LabResultResponseDTO doReleaseLabResult(UUID id, boolean ungradedConfirmed,
                                                     com.example.hms.payload.dto.LabResultReleaseRequestDTO release) {
         LabResult labResult = labResultRepository.findById(id)
             .orElseThrow(() -> new ResourceNotFoundException(LAB_RESULT_NOT_FOUND));
@@ -1694,24 +1797,18 @@ public class LabResultServiceImpl implements LabResultService {
 
         validateReleasePermissions(actorId, hospitalId, roleValidator.requireActiveHospitalId());
 
+        if (release != null) requireWorkflowVersion(labResult, release.getWorkflowVersion());
         if (labResult.isReleased()) {
             // Not a no-op: a result released by a path that does not touch the
             // order (MLLP inbound, or a release from before this lifecycle
             // existed) leaves the order short of COMPLETED with nothing to
             // repair it. Re-releasing is the repair. The call is idempotent.
             completeOrderIfAllReleased(labResult.getLabOrder());
-            return labResultMapper.toResponseDTO(labResult);
+            return responseAfterWrite(labResult);
         }
 
-        // D58 - decided, not a four-eyes rule: many laboratories here are one
-        // technician, so the person who entered a result may release it. But
-        // never in one unconsidered click: the release says so explicitly,
-        // the audit trail records it as a self-release, and the response
-        // (selfReleased) shows it to every later reader.
-        boolean selfRelease = LabResultMapper.enteredBy(labResult, actorId);
-        if (selfRelease && !selfReleaseConfirmed) {
-            throw new ConflictException(com.example.hms.utility.MessageUtil.resolve("labresult.selfRelease.confirmRequired"));
-        }
+        requireWaiting(labResult);
+        requireIndependentReviewer(labResult, actorId);
         // QA D1092: a value no range can grade (its unit matches none and
         // converts to none) carries no severity, so it can raise no critical
         // alert. It is never released in one unconsidered click: the releaser
@@ -1746,12 +1843,6 @@ public class LabResultServiceImpl implements LabResultService {
         labResult.setReleasedAt(LocalDateTime.now());
         labResult.setReleasedByUserId(actorId);
         labResult.setReleasedByDisplay(resolveActorDisplay(actorId, hospitalId));
-        if (selfRelease) {
-            LabOrder releasedOrder = labResult.getLabOrder();
-            auditSelfReleaseAfterCommit(labResult.getId(), actorId, hospitalId,
-                releasedOrder != null && releasedOrder.getPatient() != null ? releasedOrder.getPatient().getId() : null);
-        }
-
         labResultRepository.save(labResult);
         // QA D709: the critical page goes out on release, not on entry.
         criticalValueNotificationService.notifyIfCritical(labResult, severityOf(labResult));
@@ -1762,7 +1853,7 @@ public class LabResultServiceImpl implements LabResultService {
         completeOrderIfAllReleased(labResult.getLabOrder());
         enqueueReleasedObservationAfterCommit(labResult);
         announceRelease(labResult, superseded);
-        return labResultMapper.toResponseDTO(labResult);
+        return responseAfterWrite(labResult);
     }
 
     /**
@@ -1948,12 +2039,13 @@ public class LabResultServiceImpl implements LabResultService {
     /** The in-basket priority of a released result for its ordering clinician. */
     private com.example.hms.enums.InBasketPriority inBasketPriorityOf(LabResult labResult, LabResult superseded,
                                                                      boolean ungraded) {
+        AbnormalFlag recorded = java.util.Objects.requireNonNull(labResult, "labResult").getAbnormalFlag();
         String severity = labResultMapper.severityFlagOf(labResult);
         com.example.hms.enums.InBasketPriority priority = switch (severity) {
             case LabResultMapper.FLAG_CRITICAL -> com.example.hms.enums.InBasketPriority.CRITICAL;
             case "LOW", "HIGH", LabResultMapper.FLAG_ABNORMAL -> com.example.hms.enums.InBasketPriority.URGENT;
             // QA D286: no range grades a qualitative answer; its recorded flag does.
-            default -> labResult.getAbnormalFlag() != null && labResult.getAbnormalFlag() != AbnormalFlag.NORMAL
+            default -> recorded != null && recorded != AbnormalFlag.NORMAL
                 ? com.example.hms.enums.InBasketPriority.URGENT
                 : com.example.hms.enums.InBasketPriority.NORMAL;
         };
@@ -2009,38 +2101,6 @@ public class LabResultServiceImpl implements LabResultService {
         return title;
     }
 
-    /**
-     * D58: the self-release's own audit row, after commit and outside the
-     * release (a failed audit write must not undo the clinical one, and a
-     * rolled-back release must not leave a row claiming it happened). Ids
-     * only - no value, no patient.
-     */
-    private void auditSelfReleaseAfterCommit(UUID labResultId, UUID actorId, UUID hospitalId, UUID patientId) {
-        // QA D638: the row is anchored at the releasing hospital and carries the
-        // patient id (an id, never a name). QA D894: its text is written in
-        // English, like every audit description, and read in the reader's
-        // language by the audit log.
-        String description = com.example.hms.utility.MessageUtil.resolve(java.util.Locale.ENGLISH,
-            "labresult.audit.selfRelease");
-        TransactionCallbacks.afterCommit(() -> {
-            try {
-                auditEventLogService.logEvent(AuditEventRequestDTO.builder()
-                    // QA D638 (re-test): its own type, so the self-release is not one
-                    // of two indistinguishable LAB_RESULT_RELEASED rows per release.
-                    .eventType(AuditEventType.LAB_RESULT_SELF_RELEASED)
-                    .status(AuditStatus.SUCCESS)
-                    .userId(actorId)
-                    .hospitalId(hospitalId)
-                    .patientId(patientId)
-                    .eventDescription(description)
-                    .entityType("LabResult")
-                    .resourceId(labResultId != null ? labResultId.toString() : null)
-                    .build());
-            } catch (RuntimeException ex) {
-                LOG.warn("Self-release audit not written for result {}: {}", labResultId, ex.getMessage());
-            }
-        });
-    }
 
     /**
      * The ORU enqueued at creation went out as preliminary (OBX-11 P), because
@@ -2116,6 +2176,10 @@ public class LabResultServiceImpl implements LabResultService {
         UUID actorId = authService.getCurrentUserId();
 
         validateSignPermissions(actorId, hospitalId);
+        // The signature is for the value the signer was shown: a result returned and corrected while the form was
+        // open is refused. Acknowledge and read-back need no version, a released result being immutable.
+        requireWorkflowVersion(labResult, request == null ? null : request.getWorkflowVersion());
+        requireWaiting(labResult);
 
         String actorDisplay = resolveActorDisplay(actorId, hospitalId);
         LocalDateTime now = LocalDateTime.now();
@@ -2141,7 +2205,7 @@ public class LabResultServiceImpl implements LabResultService {
         }
 
         labResultRepository.save(labResult);
-        return labResultMapper.toResponseDTO(labResult);
+        return responseAfterWrite(labResult);
     }
 
     @Override
@@ -2962,4 +3026,27 @@ public class LabResultServiceImpl implements LabResultService {
             .map(LabResultMapper::toReferenceRangeDto)
             .toList();
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<LabResultResponseDTO> myCorrections() {
+        UUID hospital = roleValidator.requireActiveHospitalId();
+        UUID actor = authService.getCurrentUserId();
+        if (hospital == null || actor == null) throw new BusinessException("lab.result.releaseScopeRequired");
+        List<LabResult> visible = ClinicalLabResultView.correctionsForAuthor(
+            labResultRepository.findMyCorrections(actor, hospital), actor, hospital,
+            row -> mayCorrect(row, actor, hospital));
+        recordPerformedHereReach(visible);
+        return visible.stream().map(labResultMapper::toResponseDTO).toList();
+    }
+
+    private boolean mayCorrect(LabResult row, UUID actor, UUID hospital) {
+        if (hospital == null || actor == null || !row.getLabOrder().isHandledBy(hospital)
+                || row.getLabOrder().getPatient() == null) return false;
+        UUID patient = row.getLabOrder().getPatient().getId();
+        var decision = recordAccessPolicy.decide(actor, patient, hospital);
+        return decision != null && decision.permitted() && RestrictedVisitScope.of(
+            recordAccessPolicy.withheldVisits(actor, patient, hospital)).admits(row);
+    }
+
 }

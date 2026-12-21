@@ -4674,4 +4674,8 @@
         <sqlFile path="V716__activation_delivery_state.sql" relativeToChangelogFile="true"
                  splitStatements="true" stripComments="true"/>
     </changeSet>
+    <changeSet id="V700-lab-result-return" author="hms-team">
+        <sqlFile path="V700__lab_result_return.sql" relativeToChangelogFile="true"
+                 splitStatements="true" stripComments="true"/>
+    </changeSet>
 </databaseChangeLog>

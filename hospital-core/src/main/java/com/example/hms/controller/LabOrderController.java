@@ -173,6 +173,7 @@ public class LabOrderController {
      * neither reads nor writes clinical data (platform admin rules 2026-11-20).
      */
     @DeleteMapping("/{id}")
+    @com.example.hms.security.audit.WriteAudited(eventType = com.example.hms.enums.AuditEventType.LAB_ORDER_DELETED)
     @PreAuthorize("hasRole('SUPER_ADMIN') and T(com.example.hms.security.ClinicalActor).actsWithOwnRole(authentication, 'LAB_MANAGER','LAB_DIRECTOR')")
     @Operation(summary = "Delete Lab Order", description = "Deletes a lab order")
     @ApiResponse(responseCode = "200", description = "Lab order deleted successfully")
@@ -216,7 +217,7 @@ public class LabOrderController {
         // QA D673: a cancel is its own audit event, not a generic update.
         auditLabOrder(toStatus == LabOrderStatus.CANCELLED
             ? com.example.hms.enums.AuditEventType.LAB_ORDER_CANCELLED
-            : com.example.hms.enums.AuditEventType.LAB_ORDER_UPDATED, result);
+            : com.example.hms.enums.AuditEventType.LAB_ORDER_TRANSITIONED, result);
         return ResponseEntity.ok(ApiResponseWrapper.success(result));
     }
 

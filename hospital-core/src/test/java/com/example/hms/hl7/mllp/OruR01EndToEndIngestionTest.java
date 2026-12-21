@@ -59,7 +59,7 @@ import static org.mockito.Mockito.when;
  *       label, the abnormal flag mapped from OBX-8, and all three
  *       source columns populated.</li>
  *   <li>Service emits the IntegrationMessageRecorder RECEIVED row and
- *       the LAB_RESULT_UPDATED audit event.</li>
+ *       the LAB_RESULT_INGESTED audit event.</li>
  *   <li>A second dispatch of the same raw message — analyzer
  *       retransmit — hits the composite-key index and ACCEPTs without
  *       a second {@code save}.</li>
@@ -181,7 +181,7 @@ class OruR01EndToEndIngestionTest {
 
         ArgumentCaptor<AuditEventRequestDTO> auditCap = ArgumentCaptor.forClass(AuditEventRequestDTO.class);
         verify(auditEventLogService).logEvent(auditCap.capture());
-        assertThat(auditCap.getValue().getEventType()).isEqualTo(AuditEventType.LAB_RESULT_UPDATED);
+        assertThat(auditCap.getValue().getEventType()).isEqualTo(AuditEventType.LAB_RESULT_INGESTED);
         assertThat(auditCap.getValue().getEntityType()).isEqualTo("LabResult");
     }
 

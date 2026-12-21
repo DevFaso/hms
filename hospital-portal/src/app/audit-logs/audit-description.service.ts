@@ -31,6 +31,8 @@ export const WRITE_ROUTE_KEYS: Readonly<Record<string, string>> = {
   // Review of #1411: the acknowledgement of a critical result says whether its sender, who also ordered it, gave it.
   'PUT /imaging/results/{reportId}/acknowledge-critical':
     'AUDIT.WRITE_ROUTE.IMAGING_CRITICAL_ACKNOWLEDGED',
+  'POST /lab-specimens/{id}/reject': 'PORTAL.ENUM.AUDIT_EVENT_TYPE.LAB_SPECIMEN_REJECTED',
+  'POST /lab-specimens/{id}/receive': 'PORTAL.ENUM.AUDIT_EVENT_TYPE.LAB_SPECIMEN_RECEIVED',
   'POST /lab-results/{id}/critical-read-back': 'AUDIT.WRITE_ROUTE.LAB_CRITICAL_READ_BACK',
   // QA D4283: a patient giving or taking back family access to their record.
   'POST /me/patient/proxies': 'AUDIT.WRITE_ROUTE.FAMILY_ACCESS_GRANTED',
@@ -228,6 +230,7 @@ const INTERNAL_REFERENCE = /\b([a-f\d]{8})-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f
 
 /** The parts of an audit row its description is read from. */
 export interface DescribableAuditRow {
+  eventType?: string | null;
   eventDescription?: string | null;
   entityType?: string | null;
   /** QA r111 P3-06: the row's details JSON, where a route names its target. */
@@ -256,6 +259,26 @@ export class AuditDescriptionService {
 
   describe(row: DescribableAuditRow): string {
     const description = (row.eventDescription ?? '').trim();
+    if (
+      row.eventType !== 'LAB_SPECIMEN_UPDATED' &&
+      row.eventType?.startsWith('LAB_') &&
+      (WRITE_DESCRIPTION.test(description) ||
+        description === row.eventType ||
+        row.eventType === 'LAB_RESULT_CORRECTED')
+    ) {
+      const label = this.enumLabels.knownLabel(row.eventType, 'auditEventType');
+      if (label && row.eventType === 'LAB_RESULT_CORRECTED' && row.details) {
+        try {
+          const values = JSON.parse(row.details);
+          if (typeof values?.oldValue === 'string' && typeof values?.newValue === 'string') {
+            return `${label} · ${values.oldValue} → ${values.newValue}`;
+          }
+        } catch {
+          return label;
+        }
+      }
+      if (label) return label;
+    }
     // QA D330: a generic write row reads as the action and the entity; the
     // route stays in the tooltip.
     const write = WRITE_DESCRIPTION.exec(description);

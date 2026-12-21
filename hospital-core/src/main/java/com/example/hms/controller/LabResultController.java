@@ -62,6 +62,7 @@ public class LabResultController {
      * number of results escalated.
      */
     @PostMapping("/critical-escalation/run")
+    @com.example.hms.security.audit.WriteAudited(eventType = com.example.hms.enums.AuditEventType.LAB_ESCALATION_RUN)
     @PreAuthorize("hasAnyRole('HOSPITAL_ADMIN', 'SUPER_ADMIN')")
     @Operation(summary = "Run the critical-value escalation sweep now",
         description = "Mirrors the scheduled sweep; escalates unacknowledged critical results past the configured delay. "
@@ -91,7 +92,8 @@ public class LabResultController {
             @RequestHeader(name = "Accept-Language", required = false) Locale locale) {
         LabResultResponseDTO created = labResultService.createLabResult(requestDTO, locale);
         WriteAuditInterceptor.describeWrite(created.getId(), created.getPatientId());
-        auditLabResult(com.example.hms.enums.AuditEventType.LAB_RESULT_CREATED, created);
+        auditLabResult(requestDTO.getSupersedesResultId() == null
+            ? AuditEventType.LAB_RESULT_CREATED : AuditEventType.LAB_AMENDMENT_SUBMITTED, created);
         return new ResponseEntity<>(created, HttpStatus.CREATED);
     }
 
@@ -127,6 +129,12 @@ public class LabResultController {
             ? results.map(LabResultAdministrativeView::criticalResult) : results));
     }
 
+    @GetMapping("/my-corrections")
+    @PreAuthorize(LabResultAuthority.ENTRY_EXPRESSION)
+    public ResponseEntity<java.util.List<LabResultResponseDTO>> myCorrections() {
+        return ResponseEntity.ok(labResultService.myCorrections());
+    }
+
     @GetMapping("/pending-release")
     @PreAuthorize("hasAnyRole('LAB_TECHNICIAN', 'LAB_SCIENTIST', 'LAB_MANAGER', 'LAB_DIRECTOR', 'QUALITY_MANAGER')")
     @Operation(summary = "Release worklist", description = "Results of the caller's hospital that nobody has released yet, analyzer-ingested or hand-entered; oldest first by default.")
@@ -137,6 +145,23 @@ public class LabResultController {
         // QA D5020 review (F1): the release worklist without values for an administrator (inherited lab role).
         return ResponseEntity.ok(ApiResponseWrapper.success(ClinicalActor.isAdministrativeLabReader()
             ? pending.map(LabResultAdministrativeView::criticalResult) : pending));
+    }
+
+    public record ReturnRequest(
+            @jakarta.validation.constraints.NotBlank(message = "{lab.result.returnReason}")
+            @jakarta.validation.constraints.Size(max = 500, message = "{lab.result.returnReason}")
+            String reason, Long workflowVersion) {
+        public ReturnRequest {
+            reason = reason == null ? null : reason.strip();
+        }
+    }
+
+    @PostMapping("/{id}/return")
+    @PreAuthorize(LabResultAuthority.RELEASE_EXPRESSION)
+    public ResponseEntity<LabResultResponseDTO> returnForCorrection(
+            @PathVariable UUID id, @Valid @RequestBody ReturnRequest request) {
+        return ResponseEntity.ok(auditLabResult(AuditEventType.LAB_RESULT_RETURNED,
+            labResultService.returnForCorrection(id, request.reason(), request.workflowVersion())));
     }
 
     @PutMapping("/{id}")
@@ -152,7 +177,7 @@ public class LabResultController {
             @PathVariable UUID id,
             @Valid @RequestBody LabResultRequestDTO requestDTO,
             @RequestHeader(name = "Accept-Language", required = false) Locale locale) {
-        return ResponseEntity.ok(auditLabResult(com.example.hms.enums.AuditEventType.LAB_RESULT_UPDATED,
+        return ResponseEntity.ok(auditLabResult(AuditEventType.LAB_RESULT_RESUBMITTED,
             labResultService.updateLabResult(id, requestDTO, locale)));
     }
 
@@ -170,8 +195,7 @@ public class LabResultController {
             + "Laboratory staff only — mirrors microbiology's finalize authority.")
     public ResponseEntity<LabResultResponseDTO> releaseLabResult(
             @PathVariable UUID id,
-            @Parameter(description = "D58: true confirms that the caller, who entered this result, releases it "
-                + "without a second reviewer. Without it a self-release answers 409.")
+            @Parameter(description = "Legacy parameter, ignored. A different reviewer is required.")
             @RequestParam(name = "selfRelease", defaultValue = "false") boolean selfRelease,
             @Parameter(description = "QA D1092: true confirms that the caller reviewed a result no reference "
                 + "range can grade (its unit matches none). Without it such a release answers 409.")
@@ -193,7 +217,7 @@ public class LabResultController {
             @PathVariable UUID id,
             @RequestBody(required = false) LabResultSignatureRequestDTO request,
             @RequestHeader(name = "Accept-Language", required = false) Locale locale) {
-        return ResponseEntity.ok(auditLabResult(com.example.hms.enums.AuditEventType.LAB_RESULT_UPDATED,
+        return ResponseEntity.ok(auditLabResult(AuditEventType.LAB_RESULT_SIGNED,
             labResultService.signLabResult(id, request, locale)));
     }
 
@@ -232,6 +256,7 @@ public class LabResultController {
     }
 
     @DeleteMapping("/{id}")
+    @com.example.hms.security.audit.WriteAudited(eventType = com.example.hms.enums.AuditEventType.LAB_RESULT_DELETED)
     @PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'HOSPITAL_ADMIN','LAB_MANAGER','LAB_SCIENTIST')"
         + " or hasRole('SUPER_ADMIN')")
     @Operation(summary = "Delete Lab Result", description = "Deletes a lab result by ID.")

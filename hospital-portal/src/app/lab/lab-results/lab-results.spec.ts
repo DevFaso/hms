@@ -22,6 +22,7 @@ import { enterDateTime } from '../../testing/date-time-entry';
 function mockResult(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     id: 'result-1',
+    workflowVersion: 5,
     labOrderId: 'order-1',
     labOrderCode: 'LAB-001',
     patientId: 'patient-1',
@@ -721,16 +722,22 @@ describe('LabResultsComponent', () => {
     expect(component.editingId()).toBeNull();
   });
 
-  it('should open edit modal', () => {
+  it('only opens the correction form for the author of a returned result', () => {
     fixture.detectChanges();
     flushInit();
-
     const result = component.results()[0];
     component.openEdit(result);
-
+    expect(component.showModal()).toBeFalse();
+    spyOn(
+      component as unknown as { canEnterResults: () => boolean },
+      'canEnterResults',
+    ).and.returnValue(true);
+    spyOn(component, 'isSelfRelease').and.returnValue(true);
+    component.openEdit({ ...result, returnReason: 'Verify units' });
     expect(component.showModal()).toBeTrue();
     expect(component.editing()).toBeTrue();
     expect(component.editingId()).toBe('result-1');
+    expect(component.form.workflowVersion).toBe(5);
     expect(component.form.resultValue).toBe('5.2');
   });
 
@@ -1622,33 +1629,21 @@ describe('LabResultsComponent — QA lab-results defects', () => {
     expect(shortOrderCode(null)).toBe('—');
   });
 
-  it('D58: releasing a result you entered asks first, then sends it as a self-release', () => {
+  it('lists only my returns, shows the reason and prevents self-validation', () => {
     fixture.detectChanges();
-    const mine = mockResult({ enteredByUserId: 'user-1' });
-    flushInit([mine]);
-
-    component.releaseResult(mine as unknown as LabResultResponse);
+    flushInit([
+      mockResult({ enteredByUserId: 'user-1', returnReason: 'Verify units' }),
+      mockResult({ id: 'other', enteredByUserId: 'user-2', returnReason: 'Check' }),
+    ]);
+    component.setTab('corrections');
     fixture.detectChanges();
+    expect(component.corrections().length).toBe(1);
+    expect(fixture.nativeElement.textContent).toContain('Verify units');
+    component.releaseResult(component.corrections()[0]);
     httpMock.expectNone((r) => r.method === 'POST');
-    expect(
-      (fixture.nativeElement as HTMLElement).querySelector('[data-testid="self-release-modal"]'),
-    ).not.toBeNull();
-
-    component.confirmSelfRelease();
-    const req = httpMock.expectOne(
-      (r) => r.url === '/lab-results/result-1/release' && r.method === 'POST',
-    );
-    expect(req.request.params.get('selfRelease')).toBe('true');
-    req.flush({ ...mine, released: true, selfReleased: true });
-    httpMock
-      .expectOne((r) => r.url === '/lab-results' && r.method === 'GET')
-      .flush({
-        data: { content: [], totalElements: 0, totalPages: 1, number: 0 },
-        success: true,
-      });
   });
 
-  it("D58: a colleague's result is released at once, and a 409 turns into the confirmation", () => {
+  it("D58: a colleague's result is released at once, and a conflict cannot enable self-validation", () => {
     fixture.detectChanges();
     const theirs = mockResult({ enteredByUserId: 'user-2' });
     flushInit([theirs]);
@@ -1657,10 +1652,28 @@ describe('LabResultsComponent — QA lab-results defects', () => {
     const req = httpMock.expectOne(
       (r) => r.url === '/lab-results/result-1/release' && r.method === 'POST',
     );
+    expect(req.request.body.workflowVersion).toBe(5);
     expect(req.request.params.has('selfRelease')).toBeFalse();
     req.flush({ message: 'self' }, { status: 409, statusText: 'Conflict' });
 
-    expect(component.selfReleaseTarget()?.id).toBe('result-1');
+    expect(component.selfReleaseTarget()).toBeNull();
+  });
+
+  it('signs the version shown in the form, and closes it when that value was corrected meanwhile', () => {
+    fixture.detectChanges();
+    const shown = mockResult({ enteredByUserId: 'user-2' });
+    flushInit([shown]);
+
+    component.openSign(shown as unknown as LabResultResponse);
+    component.submitSign();
+    const req = httpMock.expectOne('/lab-results/result-1/sign');
+    expect(req.request.body.workflowVersion).toBe(5);
+    const reload = spyOn(component, 'loadResults');
+    req.flush({ message: 'changed' }, { status: 409, statusText: 'Conflict' });
+
+    expect(component.showSignModal()).toBeFalse();
+    expect(component.signSubmitting()).toBeFalse();
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it('D58: shows a self-released result as one', () => {
@@ -1718,6 +1731,11 @@ describe('LabResultsComponent — rendered delete gate and order picker', () => 
     orders: Partial<LabOrderResponse>[],
   ): void {
     fixture.detectChanges();
+    for (const request of httpMock.match('/lab-results/my-corrections')) {
+      request.flush([
+        mockResult({ id: 'returned', enteredByUserId: 'user-1', returnReason: 'Verify units' }),
+      ]);
+    }
     httpMock
       .expectOne((r) => r.url === '/lab-results' && r.method === 'GET')
       .flush({
@@ -1814,6 +1832,14 @@ describe('LabResultsComponent — rendered delete gate and order picker', () => 
       expect(component.orders().map((o) => o.id)).toEqual(['o-crp', 'o-tdr']);
       const host = fixture.nativeElement as HTMLElement;
       expect(host.querySelector('[data-testid="lr-bedside-only"]')).toBeNull();
+    });
+
+    it('loads the bedside author’s returned results even when the released list is empty', () => {
+      setup(['ROLE_NURSE']);
+      flushInit([], []);
+      expect(component.corrections().map((item) => item.id)).toEqual(['returned']);
+      component.setTab('corrections');
+      expect(component.filtered().map((item) => item.returnReason)).toEqual(['Verify units']);
     });
 
     it('a point-of-care order awaiting a specimen is offered; a laboratory one is not', () => {

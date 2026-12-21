@@ -35,7 +35,7 @@ class LabResultAdministrativeViewTest {
     private static final Set<String> NEVER = Set.of(
         "resultValue", "resultUnit", "referenceRanges", "gradedReferenceRange", "severityFlag", "notes",
         "trendHistory", "criticalReadBackValue", "criticalReadBackRefusedValue", "components",
-        "supersededResultValue", "correctionReason", "criticalCommunicationReadBack");
+        "workflowVersion", "supersededResultValue", "correctionReason", "criticalCommunicationReadBack");
 
     @Test
     void anAdministratorsCopyCarriesOnlyTheFieldsTheyRead() throws Exception {
@@ -50,6 +50,7 @@ class LabResultAdministrativeViewTest {
 
         LabResultResponseDTO admin = LabResultAdministrativeView.criticalResult(clinical);
 
+        assertThat(admin.getWorkflowVersion()).isNull();
         Set<String> leaked = new TreeSet<>();
         for (Field field : fields()) {
             field.setAccessible(true);
@@ -85,6 +86,7 @@ class LabResultAdministrativeViewTest {
         if (type == boolean.class || type == Boolean.class) {
             return true;
         }
+        if (type == Long.class || type == long.class) return 3L;
         if (type == short.class || type == Short.class) {
             return (short) 2;
         }

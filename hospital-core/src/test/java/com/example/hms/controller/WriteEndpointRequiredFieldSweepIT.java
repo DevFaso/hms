@@ -138,8 +138,8 @@ class WriteEndpointRequiredFieldSweepIT extends BaseIT {
         Map.entry("POST /medication-catalog/versions/{versionId}/approve",
             "an approval's note is optional and the body itself may be left out"),
         Map.entry("POST /lab-results/{id}/release",
-            "r63: the body documents a critical result's call or a QC override, each required by the service only"
-                + " when the result is critical or its QC rejected; a normal release sends none"),
+            "The service requires workflowVersion after hospital and reviewer authorization so out-of-scope"
+                + " results remain 404. Critical calls and QC overrides depend on the result."),
         Map.entry("POST /appointments/search",
             SEARCH_FILTER),
         // Identifier searches and lookups: the identifiers travel in the body, never in the URL;
@@ -259,7 +259,7 @@ class WriteEndpointRequiredFieldSweepIT extends BaseIT {
         Map.entry("POST /patients/{patientId}/programs/{enrollmentId}/visit",
             "the visit date defaults to today"),
         Map.entry("POST /lab-results/{id}/sign",
-            "the signature text and notes are optional (the caller signs)"),
+            "the signature text and notes are optional; the service requires workflowVersion once the result is found"),
         Map.entry("POST /pharmacy/claims/{id}/accept",
             NOTES_OPTIONAL),
         Map.entry("POST /pharmacy/claims/{id}/pay",

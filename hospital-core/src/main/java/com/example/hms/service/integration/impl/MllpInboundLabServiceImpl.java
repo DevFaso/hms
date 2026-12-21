@@ -561,7 +561,7 @@ public class MllpInboundLabServiceImpl implements MllpInboundLabService {
     private void emitAudit(LabResult saved, UUID hospitalId, String integrationId, String controlId) {
         try {
             AuditEventRequestDTO request = AuditEventRequestDTO.builder()
-                .eventType(AuditEventType.LAB_RESULT_UPDATED)
+                .eventType(AuditEventType.LAB_RESULT_INGESTED)
                 .status(AuditStatus.SUCCESS)
                 .eventDescription("ORU^R01 ingested via " + describedSource(integrationId, controlId))
                 .entityType("LabResult")

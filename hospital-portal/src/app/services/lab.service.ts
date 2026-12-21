@@ -143,8 +143,10 @@ export interface LabResultResponse {
   supersededResultValue?: string | null;
   supersededResultUnit?: string | null;
   supersededReleasedAt?: string | null;
-  /** The user who entered the result, so a self-release can be confirmed up front. */
+  /** The user who entered the result, so only a colleague can validate it. */
   enteredByUserId?: string | null;
+  returnReason?: string | null;
+  workflowVersion?: number;
   signedAt: string | null;
   signedBy: string | null;
   signatureValue: string | null;
@@ -212,6 +214,7 @@ export interface LabResultComponent {
 
 /** r63: what a release documents (POST /lab-results/{id}/release body). */
 export interface LabResultReleaseRequest {
+  workflowVersion: number;
   /** D2305: for a CRITICAL result, who was told, when (ISO local date-time) and the read-back. */
   criticalCommunicatedTo?: string;
   criticalCommunicatedAt?: string;
@@ -508,6 +511,7 @@ export interface PerformingLab {
 }
 
 export interface LabResultRequest {
+  workflowVersion?: number;
   labOrderId: string;
   assignmentId: string;
   patientId: string;
@@ -730,6 +734,10 @@ export class LabService {
    * server closes any order with the id too; the sort is sent so the order
    * does not hang on the endpoint's default.)
    */
+  myCorrections(): Observable<LabResultResponse[]> {
+    return this.http.get<LabResultResponse[]>('/lab-results/my-corrections');
+  }
+
   listAllResults(): Observable<AllRows<LabResultResponse>> {
     return allPages((page, size) =>
       this.http
@@ -776,6 +784,17 @@ export class LabService {
    * content: the worklist counts what is waiting and pages through it, and a
    * total that has been thrown away cannot be shown.
    */
+  returnForCorrection(
+    id: string,
+    reason: string,
+    workflowVersion: number,
+  ): Observable<LabResultResponse> {
+    return this.http.post<LabResultResponse>(`/lab-results/${id}/return`, {
+      workflowVersion,
+      reason: reason.trim(),
+    });
+  }
+
   listPendingRelease(page: number, size: number): Observable<LabResultPage> {
     const params = new HttpParams().set('page', String(page)).set('size', String(size));
     return this.http
@@ -891,18 +910,16 @@ export class LabService {
   }
 
   /**
-   * D58: `selfRelease` confirms that the caller, who entered the result,
-   * releases it without a second reviewer. Without it the API answers 409 for
-   * a self-release.
+   * A different reviewer is mandatory, even for older clients.
    */
   releaseResult(
     id: string,
-    selfRelease = false,
+    _selfRelease = false,
     ungradedConfirmed = false,
-    release: LabResultReleaseRequest = {},
+    release: LabResultReleaseRequest,
   ): Observable<LabResultResponse> {
     let params = new HttpParams();
-    if (selfRelease) params = params.set('selfRelease', 'true');
+    // The legacy positional argument is retained for callers, never transmitted.
     // QA D1092: the releaser confirms they reviewed a value no range could grade.
     if (ungradedConfirmed) params = params.set('ungradedConfirmed', 'true');
     // r63: the body documents a critical result's communication and a QC override.
@@ -1087,9 +1104,9 @@ export class LabService {
 
   signResult(
     id: string,
-    req?: { signature?: string; notes?: string },
+    req: { workflowVersion: number; signature?: string; notes?: string },
   ): Observable<LabResultResponse> {
-    return this.http.post<LabResultResponse>(`/lab-results/${id}/sign`, req ?? {});
+    return this.http.post<LabResultResponse>(`/lab-results/${id}/sign`, req);
   }
 
   acknowledgeResult(id: string): Observable<void> {

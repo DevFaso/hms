@@ -74,6 +74,7 @@ public class LabInventoryController {
 
     @Operation(summary = "Create a new inventory item")
     @PostMapping("/hospital/{hospitalId}")
+    @com.example.hms.security.audit.WriteAudited(eventType = com.example.hms.enums.AuditEventType.LAB_ITEM_CREATED)
     @PreAuthorize(LOT_WRITERS)
     public ResponseEntity<LabInventoryItemResponseDTO> create(
             @PathVariable UUID hospitalId,
@@ -86,6 +87,7 @@ public class LabInventoryController {
 
     @Operation(summary = "Update an inventory item")
     @PutMapping("/{id}")
+    @com.example.hms.security.audit.WriteAudited(eventType = com.example.hms.enums.AuditEventType.LAB_ITEM_UPDATED)
     @PreAuthorize(LOT_WRITERS)
     public ResponseEntity<LabInventoryItemResponseDTO> update(
             @PathVariable UUID id,
@@ -97,6 +99,7 @@ public class LabInventoryController {
 
     @Operation(summary = "Deactivate an inventory item")
     @DeleteMapping("/{id}")
+    @com.example.hms.security.audit.WriteAudited(eventType = com.example.hms.enums.AuditEventType.LAB_ITEM_DEACTIVATED)
     @PreAuthorize(LOT_WRITERS)
     public ResponseEntity<Void> deactivate(
             @PathVariable UUID id,
@@ -111,6 +114,7 @@ public class LabInventoryController {
     @Operation(summary = "Add a lot to an inventory item",
         description = "A new lot of the item (lot number, expiry, quantity). The item's quantity is the sum of its lots.")
     @PostMapping("/{id}/lots")
+    @com.example.hms.security.audit.WriteAudited(eventType = com.example.hms.enums.AuditEventType.LAB_LOT_RECEIVED)
     @PreAuthorize(LOT_WRITERS)
     public ResponseEntity<LabInventoryItemResponseDTO> addLot(
             @PathVariable UUID id,
@@ -120,6 +124,7 @@ public class LabInventoryController {
 
     @Operation(summary = "Change a lot of an inventory item")
     @PutMapping("/{id}/lots/{lotId}")
+    @com.example.hms.security.audit.WriteAudited(eventType = com.example.hms.enums.AuditEventType.LAB_LOT_UPDATED)
     @PreAuthorize(LOT_WRITERS)
     public ResponseEntity<LabInventoryItemResponseDTO> updateLot(
             @PathVariable UUID id,
@@ -130,6 +135,7 @@ public class LabInventoryController {
 
     @Operation(summary = "Remove a used-up or withdrawn lot from an inventory item")
     @DeleteMapping("/{id}/lots/{lotId}")
+    @com.example.hms.security.audit.WriteAudited(eventType = com.example.hms.enums.AuditEventType.LAB_LOT_REMOVED)
     @PreAuthorize(LOT_WRITERS)
     public ResponseEntity<LabInventoryItemResponseDTO> removeLot(@PathVariable UUID id, @PathVariable UUID lotId) {
         return ResponseEntity.ok(inventoryService.removeLot(id, lotId));

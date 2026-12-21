@@ -22,6 +22,9 @@ public class LabResultRequestDTO {
 
     private UUID id;
 
+    /** Required only when resubmitting a returned draft. */
+    private Long workflowVersion;
+
     @NotNull
     private UUID labOrderId;
 

@@ -89,6 +89,7 @@ class LabResultEntryEndpointsGuardTest {
         Map.entry("LabResultController#createLabResult", Kind.UNRELEASED_ONLY),
         Map.entry("LabResultController#updateLabResult", Kind.UNRELEASED_ONLY),
         Map.entry("LabResultController#releaseLabResult", Kind.LAB_ONLY),
+        Map.entry("LabResultController#returnForCorrection", Kind.LAB_ONLY),
         Map.entry("LabResultController#deleteLabResult", Kind.LAB_ONLY),
         Map.entry("LabResultController#signLabResult", Kind.NOT_A_RESULT),
         Map.entry("LabResultController#acknowledgeLabResult", Kind.NOT_A_RESULT),

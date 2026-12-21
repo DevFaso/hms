@@ -36,6 +36,7 @@ class WriteAuditDetailRouteLabelGuardTest {
         // Review of #1411: a critical finding acknowledged, or a critical value read back, by the person who sent
         // it while also its ordering clinician (selfAcknowledged on the row).
         "ImagingReportServiceImpl.java", List.of("PUT /imaging/results/{reportId}/acknowledge-critical"),
+        "LabSpecimenController.java", List.of("POST /lab-specimens/{id}/reject"),
         "LabResultServiceImpl.java", List.of("POST /lab-results/{id}/critical-read-back"),
         "PatientPortalController.java", List.of("POST /me/patient/proxies"),
         // QA r111 P3-06: administration writes name their target and keep their field changes.

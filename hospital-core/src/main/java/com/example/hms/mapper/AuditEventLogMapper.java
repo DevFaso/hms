@@ -132,7 +132,8 @@ public class AuditEventLogMapper {
             .roleName(roleName)
             .eventType(event.getDisplayEventType() != null ? event.getDisplayEventType().name() : null)
             .eventDescription(view == View.CSV ? null : description(event, names, codes))
-            .details(view == View.CSV ? null : names.details(event, event.getDetails()))
+            .details(view == View.CSV ? null : names.details(event,
+                com.example.hms.security.audit.LabAuditDetails.safe(event.getEventType(), event.getDetails())))
             .eventTimestamp(event.getEventTimestamp())
             .ipAddress(event.getIpAddress())
             .status(event.getStatus() != null ? event.getStatus().name() : null)

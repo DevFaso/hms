@@ -74,6 +74,7 @@ public class MicroCultureController {
     private final ControllerAuthUtils authUtils;
 
     @PostMapping
+    @com.example.hms.security.audit.WriteAudited(eventType = com.example.hms.enums.AuditEventType.LAB_CULTURE_CREATED)
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize(ENTRY_ROLES)
     @Operation(summary = "Create a culture report on a lab order",
@@ -128,6 +129,7 @@ public class MicroCultureController {
     }
 
     @PutMapping("/{cultureId}")
+    @com.example.hms.security.audit.WriteAudited(eventType = com.example.hms.enums.AuditEventType.LAB_CULTURE_UPDATED)
     @PreAuthorize(ENTRY_ROLES)
     @Operation(summary = "Update culture-level fields",
         description = "After FINAL, a correctionReason is mandatory and the report becomes CORRECTED.",
@@ -144,6 +146,7 @@ public class MicroCultureController {
     }
 
     @PostMapping("/{cultureId}/finalize")
+    @com.example.hms.security.audit.WriteAudited(eventType = com.example.hms.enums.AuditEventType.LAB_CULTURE_FINALIZED)
     @PreAuthorize(FINALIZE_ROLES)
     @Operation(summary = "Finalize a preliminary culture report",
         description = "Requires a growth result; a growth report needs at least one isolate. "
@@ -161,6 +164,7 @@ public class MicroCultureController {
     }
 
     @PostMapping("/{cultureId}/isolates")
+    @com.example.hms.security.audit.WriteAudited(eventType = com.example.hms.enums.AuditEventType.LAB_ISOLATE_ADDED)
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize(ENTRY_ROLES)
     @Operation(summary = "Add an organism to a culture report",
@@ -178,6 +182,7 @@ public class MicroCultureController {
     }
 
     @PutMapping("/{cultureId}/isolates/{isolateId}")
+    @com.example.hms.security.audit.WriteAudited(eventType = com.example.hms.enums.AuditEventType.LAB_ISOLATE_UPDATED)
     @PreAuthorize(ENTRY_ROLES)
     @Operation(summary = "Update an isolate",
         security = @SecurityRequirement(name = "bearerAuth"))
@@ -194,6 +199,7 @@ public class MicroCultureController {
     }
 
     @DeleteMapping("/{cultureId}/isolates/{isolateId}")
+    @com.example.hms.security.audit.WriteAudited(eventType = com.example.hms.enums.AuditEventType.LAB_ISOLATE_REMOVED)
     @PreAuthorize(ENTRY_ROLES)
     @Operation(summary = "Remove an isolate (and its susceptibility rows)",
         security = @SecurityRequirement(name = "bearerAuth"))
@@ -211,6 +217,7 @@ public class MicroCultureController {
     }
 
     @PostMapping("/{cultureId}/isolates/{isolateId}/susceptibilities")
+    @com.example.hms.security.audit.WriteAudited(eventType = com.example.hms.enums.AuditEventType.LAB_SUSCEPTIBILITY_ADDED)
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize(ENTRY_ROLES)
     @Operation(summary = "Add an antibiotic susceptibility row to an isolate",
@@ -229,6 +236,7 @@ public class MicroCultureController {
     }
 
     @DeleteMapping("/{cultureId}/isolates/{isolateId}/susceptibilities/{susceptibilityId}")
+    @com.example.hms.security.audit.WriteAudited(eventType = com.example.hms.enums.AuditEventType.LAB_SUSCEPTIBILITY_REMOVED)
     @PreAuthorize(ENTRY_ROLES)
     @Operation(summary = "Remove a susceptibility row",
         security = @SecurityRequirement(name = "bearerAuth"))
