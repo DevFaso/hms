@@ -295,6 +295,24 @@ class SlotInventoryServiceImplTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("review of #1749: « still ahead » is read at the hospital's wall clock, not the server's")
+    void review1749_aSlotPastAtTheHospitalsClockIsNotReopened() {
+        // NOW (a Monday, 09:00 server time) is 12:00 at a hospital three hours ahead: the whole 09:00-12:00 session
+        // is over there, though the server's clock still sees 09:30-11:30 ahead.
+        java.time.ZoneOffset server = ZoneId.systemDefault().getRules()
+            .getOffset(NOW.atZone(ZoneId.systemDefault()).toInstant());
+        hospital.setTimeZone(java.time.ZoneOffset.ofTotalSeconds(server.getTotalSeconds() + 3 * 3600).getId());
+        when(slotRepository.findFirstByStaff_IdAndStartAt(any(), any())).thenAnswer(i -> Optional.of(existingSlot(
+            i.getArgument(1), SlotStatus.BLOCKED, com.example.hms.service.StaffDeactivationEffects.BLOCKED_REASON)));
+
+        SlotGenerationResultDTO result = service.generate(NOW.toLocalDate(), NOW.toLocalDate());
+
+        assertThat(result.getSlotsReopened()).isZero();
+        assertThat(result.getSkippedExisting()).isEqualTo(6);
+        verify(slotRepository, never()).save(any());
+    }
+
+    @Test
     @org.junit.jupiter.api.DisplayName("R113S-N1: a slot closed by hand may not carry the deactivation's reason")
     void r113sN1_aManualBlockMayNotUseTheDeactivationReason() {
         AppointmentSlot slot = openSlot();

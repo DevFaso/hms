@@ -244,7 +244,9 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
         return slot.getStatus() == SlotStatus.BLOCKED
             && com.example.hms.service.StaffDeactivationEffects.BLOCKED_REASON.equals(slot.getBlockedReason())
             && slot.getAppointment() == null
-            && slot.getStartAt() != null && slot.getStartAt().isAfter(LocalDateTime.now(clock))
+            // Review of #1749: slot times are the hospital's wall clock, as the deactivation that closed them read it.
+            && slot.getStartAt() != null && slot.getStartAt().isAfter(LocalDateTime.now(
+                clock.withZone(com.example.hms.utility.HospitalCalendar.zoneOf(slot.getHospital(), clock))))
             && slot.getHospital() != null && template.getHospital() != null
             && java.util.Objects.equals(slot.getHospital().getId(), template.getHospital().getId());
     }

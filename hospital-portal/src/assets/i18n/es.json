@@ -14296,6 +14296,7 @@
     "REGENERATE_WARNING": "Esto rota los códigos de asignación y confirmación y RESTABLECE cualquier verificación existente: la persona deberá verificar de nuevo.",
     "REACTIVATE_WITH_CODE_TITLE": "Reactivar con un nuevo código de activación",
     "REACTIVATE_WITH_CODE_WARNING": "Se crea y envía un nuevo código de activación; la persona deberá verificar de nuevo antes de trabajar aquí. Sus plantillas de horario semanales siguen retiradas: vuelva a crearlas cuando la persona regrese.",
+    "REACTIVATE_WITH_CODE_HANDOVER_WARNING": "Se crea un nuevo código de activación pero no se envía: entrégueselo usted mismo a la persona. Deberá verificar de nuevo antes de trabajar aquí. Sus plantillas de horario semanales siguen retiradas: vuelva a crearlas cuando la persona regrese.",
     "RESEND_ON_REGEN": "Reenviar la notificación con el nuevo código",
     "RESEND": "Reenviar notificación",
     "DEACTIVATE": "Desactivar",

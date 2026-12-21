@@ -769,7 +769,9 @@
           <span class="material-symbols-outlined">warning</span>
           {{
             (reactivatesWithCode(row)
-              ? 'ASSIGN_ADMIN.REACTIVATE_WITH_CODE_WARNING'
+              ? regenResend()
+                ? 'ASSIGN_ADMIN.REACTIVATE_WITH_CODE_WARNING'
+                : 'ASSIGN_ADMIN.REACTIVATE_WITH_CODE_HANDOVER_WARNING'
               : 'ASSIGN_ADMIN.REGENERATE_WARNING'
             ) | translate
           }}

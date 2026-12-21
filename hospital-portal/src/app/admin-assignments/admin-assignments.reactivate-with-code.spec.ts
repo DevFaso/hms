@@ -98,6 +98,18 @@ describe('AdminAssignmentsComponent — Réactiver with a new code (R112-06)', (
     );
   });
 
+  it('review of #1749: with « Renvoyer la notification » unticked, the warning says to hand the code over', () => {
+    const { fixture, component, q } = render(deactivated(['EDIT', 'REGENERATE_CODE']), ID);
+    fixture.detectChanges();
+    const warning = () => q('[data-testid="assignment-regen-warning"]')?.textContent ?? '';
+    expect(warning()).toContain('ASSIGN_ADMIN.REACTIVATE_WITH_CODE_WARNING');
+
+    component.regenResend.set(false);
+    fixture.detectChanges();
+
+    expect(warning()).toContain('ASSIGN_ADMIN.REACTIVATE_WITH_CODE_HANDOVER_WARNING');
+  });
+
   it('a super-admin still gets the direct reactivation from the same link', () => {
     const { component } = render(deactivated(['EDIT', 'REGENERATE_CODE', 'REACTIVATE']), ID);
 

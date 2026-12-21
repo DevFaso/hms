@@ -14296,6 +14296,7 @@
     "REGENERATE_WARNING": "This rotates both the assignment and confirmation codes and RESETS any existing verification — the assignee must verify again.",
     "REACTIVATE_WITH_CODE_TITLE": "Reactivate with a new activation code",
     "REACTIVATE_WITH_CODE_WARNING": "A new activation code is issued and sent; the person must verify again before working here. Their weekly schedule templates stay retired: set them up again once the person is back.",
+    "REACTIVATE_WITH_CODE_HANDOVER_WARNING": "A new activation code is issued but not sent: give it to the person yourself. They must verify again before working here. Their weekly schedule templates stay retired: set them up again once the person is back.",
     "RESEND_ON_REGEN": "Resend the notification with the new code",
     "RESEND": "Resend notification",
     "DEACTIVATE": "Deactivate",
