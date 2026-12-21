@@ -340,6 +340,7 @@ class LabResultServiceImplPerformingHospitalTest {
         // into the chart, so they sign it, judged by their roles at their own
         // hospital.
         UUID doctorId = UUID.randomUUID();
+        result.setReleased(true);
         when(labResultRepository.findById(result.getId())).thenReturn(Optional.of(result));
         when(roleValidator.requireActiveHospitalId()).thenReturn(ordering.getId());
         when(authService.getCurrentUserId()).thenReturn(doctorId);
@@ -436,6 +437,8 @@ class LabResultServiceImplPerformingHospitalTest {
         when(roleValidator.isSigningPhysician(labUserId, performing.getId())).thenReturn(false);
         when(roleValidator.isMidwife(labUserId, performing.getId())).thenReturn(false);
         when(roleValidator.isLabScientist(labUserId, performing.getId())).thenReturn(true);
+        when(roleValidator.holdsAnyRoleAt(org.mockito.ArgumentMatchers.eq(labUserId),
+            org.mockito.ArgumentMatchers.eq(performing.getId()), org.mockito.ArgumentMatchers.any())).thenReturn(true);
         when(labResultMapper.toResponseDTO(result)).thenReturn(mapped);
 
         service.signLabResult(result.getId(), shownVersion(), Locale.ENGLISH);

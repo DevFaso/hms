@@ -1130,6 +1130,11 @@ class LabOrderEndToEndIT extends BaseIT {
         UUID id = idOf(created.getResponse().getContentAsString());
         long initial = responseVersion(created, id, -1);
 
+        // Before the release the doctor cannot read this result, so they cannot sign it either.
+        mockMvc.perform(post(LAB_RESULTS + "/{id}/sign", id).contextPath(API)
+                .with(signedInAs(doctor)).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsBytes(java.util.Map.of("workflowVersion", initial))))
+            .andExpect(status().isNotFound());
         mockMvc.perform(post(LAB_RESULTS + "/{id}/sign", id).contextPath(API)
                 .with(signedInAs(scientist)).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsBytes(java.util.Map.of("workflowVersion", initial + 1))))
