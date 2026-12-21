@@ -167,6 +167,31 @@ class StaffShiftUpcomingCancellationQueryTest {
         assertThat(staffRepository.belongsToHospitalNow(staff.getId(), other.getId())).isTrue();
     }
 
+    /**
+     * Review of #1739 (Rex): overlap is on full date-time intervals, across midnight. Seeded: tomorrow 07:00-11:00.
+     */
+    @Test
+    @DisplayName("an overnight shift overlaps the next morning's shift; touching ends and cancelled shifts do not")
+    void overlapReadsFullIntervalsAcrossMidnight() {
+        java.util.UUID id = staff.getId();
+        assertThat(shiftRepository.existsOverlappingShift(id, TODAY, LocalTime.of(22, 0), LocalTime.of(8, 0), null))
+            .as("tonight 22:00 to tomorrow 08:00 runs into tomorrow 07:00-11:00").isTrue();
+        assertThat(shiftRepository.existsOverlappingShift(id, TODAY, LocalTime.of(22, 0), LocalTime.of(7, 0), null))
+            .as("ends as the morning shift starts").isFalse();
+        assertThat(shiftRepository.existsOverlappingShift(id, TODAY.plusDays(2), LocalTime.of(1, 0),
+            LocalTime.of(3, 0), null)).as("the day after: nothing there").isFalse();
+        assertThat(shiftRepository.existsOverlappingShift(id, TODAY.plusDays(1), LocalTime.of(10, 0),
+            LocalTime.of(12, 0), tomorrow.getId())).as("the shift itself is left out").isFalse();
+        // A night that started yesterday and runs into this morning's shift (08:00-12:00).
+        assertThat(shiftRepository.existsOverlappingShift(id, TODAY.minusDays(1), LocalTime.of(23, 0),
+            LocalTime.of(9, 0), null)).isTrue();
+
+        shiftRepository.cancelUpcomingScheduled(id, hospital.getId(), TODAY.minusDays(2), NOON, "x", NOW);
+        entityManager.clear();
+        assertThat(shiftRepository.existsOverlappingShift(id, TODAY, LocalTime.of(22, 0), LocalTime.of(8, 0), null))
+            .as("a cancelled shift holds no hours").isFalse();
+    }
+
     private StaffShiftStatus status(StaffShift shift) {
         return shiftRepository.findById(shift.getId()).orElseThrow().getStatus();
     }

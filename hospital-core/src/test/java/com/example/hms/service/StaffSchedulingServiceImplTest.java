@@ -610,6 +610,34 @@ class StaffSchedulingServiceImplTest {
         verify(shiftRepository, never()).save(any(StaffShift.class));
     }
 
+    /**
+     * Review of #1739 (Rex): the owner was read as A before the lock; an edit moved the shift to B while this write
+     * waited on A. The shift read after the lock belongs to B, whose row this write does not hold: nothing is written.
+     */
+    @Test
+    void r112_aShiftMovedToSomeoneElseWhileTheWriteWaitedIsNotWritten() {
+        UUID hospital = UUID.randomUUID();
+        Staff a = buildStaff(UUID.randomUUID(), hospital);
+        Staff b = buildStaff(UUID.randomUUID(), hospital);
+        StaffShift shift = shiftAt(b);
+        when(shiftRepository.findStaffIdById(shift.getId())).thenReturn(Optional.of(a.getId()));
+        lenient().when(roleValidator.getCurrentUserId()).thenReturn(UUID.randomUUID());
+        lenient().when(roleValidator.isSuperAdminFromAuth()).thenReturn(true);
+        actAt(hospital);
+
+        assertThatThrownBy(() -> service.updateShiftStatus(shift.getId(),
+            new com.example.hms.payload.dto.StaffShiftStatusUpdateDTO(
+                com.example.hms.enums.StaffShiftStatus.CANCELLED, "x"), Locale.ENGLISH))
+            .isInstanceOf(com.example.hms.exception.BusinessRuleException.class);
+        assertThatThrownBy(() -> service.updateShift(shift.getId(), new StaffShiftRequestDTO(a.getId(), hospital, null,
+            TODAY.plusDays(2), LocalTime.of(8, 0), LocalTime.of(16, 0), StaffShiftType.MORNING, null), Locale.ENGLISH))
+            .isInstanceOf(com.example.hms.exception.BusinessRuleException.class);
+        verify(messageSource, org.mockito.Mockito.times(2))
+            .getMessage(eq("schedule.shift.changedMeanwhile"), any(), anyString(), any());
+        verify(staffRepository, never()).findLockedById(b.getId());
+        verify(shiftRepository, never()).save(any(StaffShift.class));
+    }
+
     @Test
     void r112_aShiftStatusChangeLocksTheStaffRowBeforeItReadsTheShift() {
         UUID hospital = UUID.randomUUID();

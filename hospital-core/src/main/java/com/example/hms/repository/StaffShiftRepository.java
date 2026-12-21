@@ -18,35 +18,34 @@ import java.util.UUID;
 @Repository
 public interface StaffShiftRepository extends JpaRepository<StaffShift, UUID> {
 
+    @Query("SELECT s FROM StaffShift s WHERE s.staff.id = :staffId"
+        + " AND s.shiftDate BETWEEN :fromDate AND :toDate"
+        + " AND s.status <> com.example.hms.enums.StaffShiftStatus.CANCELLED"
+        + " AND (:excludeId IS NULL OR s.id <> :excludeId)")
+    List<StaffShift> findLiveShiftsBetween(@Param("staffId") UUID staffId,
+                                           @Param("fromDate") LocalDate fromDate,
+                                           @Param("toDate") LocalDate toDate,
+                                           @Param("excludeId") UUID excludeId);
+
     /**
-     * Detects overlapping shifts on the same date for the same staff member.
-     *
-     * <p>Handles cross-midnight shifts (endTime &lt; startTime) correctly by splitting the check
-     * into four cases:
-     * <ol>
-     *   <li>Both existing and new shift are same-day (start &lt; end): classic interval overlap</li>
-     *   <li>Existing is cross-midnight, new is same-day: new start falls within the existing window</li>
-     *   <li>Existing is same-day, new is cross-midnight: existing window overlaps new start portion</li>
-     *   <li>Both are cross-midnight: they always overlap (both span midnight)</li>
-     * </ol>
+     * Review of #1739 (Rex): overlap on the full date-time intervals, across the day before and the day after. The
+     * former query compared shifts of the same start date only, so a Monday 22:00-06:00 night and a Tuesday
+     * 02:00-08:00 shift for the same person were both let in. Every shift write goes through here: creation, bulk
+     * creation, edits and a shift put back on the rota.
      */
-    @Query("SELECT CASE WHEN COUNT(s) > 0 THEN true ELSE false END " +
-           "FROM StaffShift s " +
-           "WHERE s.staff.id = :staffId " +
-           "AND s.shiftDate = :shiftDate " +
-           "AND s.status <> com.example.hms.enums.StaffShiftStatus.CANCELLED " +
-           "AND (:excludeId IS NULL OR s.id <> :excludeId) " +
-           "AND (" +
-           "  (s.startTime < s.endTime AND :startTime < :endTime AND s.startTime < :endTime AND s.endTime > :startTime) " +
-           "  OR (s.startTime >= s.endTime AND :startTime < :endTime AND (:startTime >= s.startTime OR :endTime <= s.endTime)) " +
-           "  OR (s.startTime < s.endTime AND :startTime >= :endTime AND (s.startTime >= :startTime OR s.endTime <= :endTime)) " +
-           "  OR (s.startTime >= s.endTime AND :startTime >= :endTime)" +
-           ")")
-    boolean existsOverlappingShift(@Param("staffId") UUID staffId,
-                                   @Param("shiftDate") LocalDate shiftDate,
-                                   @Param("startTime") LocalTime startTime,
-                                   @Param("endTime") LocalTime endTime,
-                                   @Param("excludeId") UUID excludeId);
+    default boolean existsOverlappingShift(UUID staffId, LocalDate shiftDate, LocalTime startTime,
+                                           LocalTime endTime, UUID excludeId) {
+        java.time.LocalDateTime start = shiftDate.atTime(startTime);
+        java.time.LocalDateTime end = shiftEnd(shiftDate, startTime, endTime);
+        return findLiveShiftsBetween(staffId, shiftDate.minusDays(1), shiftDate.plusDays(1), excludeId).stream()
+            .anyMatch(other -> other.getShiftDate().atTime(other.getStartTime()).isBefore(end)
+                && start.isBefore(shiftEnd(other.getShiftDate(), other.getStartTime(), other.getEndTime())));
+    }
+
+    /** Where a shift ends: the next day when it crosses midnight (an end at or before its start). */
+    static java.time.LocalDateTime shiftEnd(LocalDate shiftDate, LocalTime startTime, LocalTime endTime) {
+        return endTime.isAfter(startTime) ? shiftDate.atTime(endTime) : shiftDate.plusDays(1).atTime(endTime);
+    }
 
     @EntityGraph(attributePaths = {"staff", "staff.user", "hospital", "department", "scheduledBy", "lastModifiedBy"})
     Optional<StaffShift> findDetailedById(UUID id);

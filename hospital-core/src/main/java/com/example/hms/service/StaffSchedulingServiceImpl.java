@@ -224,8 +224,9 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
     @Transactional
     public StaffShiftResponseDTO updateShift(UUID shiftId, StaffShiftRequestDTO dto, Locale locale) {
         Locale effectiveLocale = safeLocale(locale);
-        lockStaffBeforeShiftWrite(shiftId, dto.staffId());
+        List<UUID> locked = lockStaffBeforeShiftWrite(shiftId, dto.staffId());
         StaffShift existing = loadShift(shiftId, effectiveLocale);
+        requireOwnerLocked(existing, locked, effectiveLocale);
         // QA D602: the owner of the shift decides who may edit it, not the body.
         // A hospital B admin naming B in the body moved a hospital A shift into B.
         ensureSchedulerPermissions(existing.getStaff(), existing.getHospital().getId(),
@@ -266,8 +267,9 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
     @Transactional
     public StaffShiftResponseDTO updateShiftStatus(UUID shiftId, StaffShiftStatusUpdateDTO dto, Locale locale) {
         Locale effectiveLocale = safeLocale(locale);
-        lockStaffBeforeShiftWrite(shiftId, null);
+        List<UUID> locked = lockStaffBeforeShiftWrite(shiftId, null);
         StaffShift shift = loadShift(shiftId, effectiveLocale);
+        requireOwnerLocked(shift, locked, effectiveLocale);
         ensureSchedulerPermissions(shift.getStaff(), shift.getHospital().getId(), shift.getDepartment(), effectiveLocale);
 
         StaffShiftStatus newStatus = dto.status();
@@ -553,12 +555,25 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         }
     }
 
-    private void lockStaffBeforeShiftWrite(UUID shiftId, UUID newStaffId) {
-        java.util.stream.Stream.of(shiftRepository.findStaffIdById(shiftId).orElse(null), newStaffId)
+    private List<UUID> lockStaffBeforeShiftWrite(UUID shiftId, UUID newStaffId) {
+        List<UUID> locked = java.util.stream.Stream.of(shiftRepository.findStaffIdById(shiftId).orElse(null), newStaffId)
             .filter(Objects::nonNull)
             .distinct()
             .sorted(java.util.Comparator.comparing(UUID::toString))
-            .forEach(staffRepository::findLockedById);
+            .toList();
+        locked.forEach(staffRepository::findLockedById);
+        return locked;
+    }
+
+    /**
+     * Review of #1739 (Rex): the owner was read before the lock. An edit that moved the shift to someone else while
+     * this write waited leaves it under a staff row this write does not hold, racing that person's deactivation. The
+     * shift, read after the lock, must still belong to a locked row; otherwise nothing is written.
+     */
+    private void requireOwnerLocked(StaffShift shift, List<UUID> locked, Locale locale) {
+        if (shift.getStaff() == null || !locked.contains(shift.getStaff().getId())) {
+            throw new BusinessRuleException(message("schedule.shift.changedMeanwhile", locale));
+        }
     }
 
     private StaffShift loadShift(UUID id, Locale locale) {
