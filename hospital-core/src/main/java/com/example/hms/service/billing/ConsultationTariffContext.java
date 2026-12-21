@@ -56,6 +56,15 @@ public final class ConsultationTariffContext {
     /** The rank of a visit written before its name, accents folded: "1ere CPN", "2e CPON", "premiere CPN". */
     private static final String VISIT_ORDINAL =
         "^(?:\\d{1,2}\\s?(?:ere|er|re|eme|e|nde|nd)|premiere|deuxieme|seconde|troisieme|quatrieme)\\s+";
+    /**
+     * What directly follows a visit that did not take place ("CPN2 non réalisée", "CPN 3 pas faite", "CPN annulée").
+     * Only right after the name, and only words that say so: "CPN2, pas de saignement", "CPN2 non compliquée" and
+     * "CPN2 manque de fer" are visits.
+     */
+    private static final Pattern VISIT_NOT_HELD = Pattern.compile(
+        "(?:\\s*\\d{1,2})?(?:\\s+|\\s*[-:,(]\\s*)"
+            + "(?:(?:non|pas|jamais)\\s+(?:encore\\s+)?(?:realise|faite?|effectue|honore|venue?)|annulee|manquee|reportee).*",
+        Pattern.DOTALL);
     private static final Pattern PAEDIATRICS = Pattern.compile("\\b(pa?ediatr\\w*)\\b");
     private static final Pattern GYNAECOLOGY = Pattern.compile("\\b(gyna?eco\\w*|obstetr\\w*)\\b");
     private static final Pattern SURGERY = Pattern.compile("\\b(chirurg\\w*|surg\\w*|cirug\\w*)\\b");
@@ -149,10 +158,15 @@ public final class ConsultationTariffContext {
             .replaceFirst("^(?:cs-|consultation |visite |consulta )", "");
         if (EMERGENCY.matcher(name).matches()) return PriceListSystemKey.CONSULTATION_EMERGENCY;
         // Only at the start: a complaint that merely mentions an antenatal visit is not one.
-        if (POSTNATAL.matcher(name).lookingAt()) return PriceListSystemKey.CONSULTATION_POSTNATAL;
-        if (PRENATAL.matcher(name).lookingAt()) return PriceListSystemKey.CONSULTATION_PRENATAL;
+        if (names(POSTNATAL, name)) return PriceListSystemKey.CONSULTATION_POSTNATAL;
+        if (names(PRENATAL, name)) return PriceListSystemKey.CONSULTATION_PRENATAL;
         if (name.matches("(?:ctrl|controle|follow[- ]?up|suivi|control)")) return PriceListSystemKey.CONSULTATION_FOLLOW_UP;
         return null;
+    }
+
+    private static boolean names(Pattern visit, String reason) {
+        var match = visit.matcher(reason);
+        return match.lookingAt() && !VISIT_NOT_HELD.matcher(reason.substring(match.end())).matches();
     }
 
     private static PriceListSystemKey clinicianKey(Staff staff) {
