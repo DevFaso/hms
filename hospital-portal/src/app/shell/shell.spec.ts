@@ -6,7 +6,7 @@ import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter, Route, Router } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 
 import { MOBILE_SIDEBAR_QUERY, ShellComponent } from './shell';
 import { AuthService } from '../auth/auth.service';
@@ -217,6 +217,84 @@ describe('ShellComponent — MVP-5 nav role filter', () => {
     expect(idle.stop).toHaveBeenCalled();
     expect(auth.logout).toHaveBeenCalled();
     expect(navigate).toHaveBeenCalledWith(['/login'], { queryParams: { reason: 'locked' } });
+  });
+
+  describe('review of #1742: ending a support session at the lock', () => {
+    let component: ShellComponent;
+    let auth: jasmine.SpyObj<AuthService>;
+    let stopAnswer: Subject<unknown>;
+    let forceStop: jasmine.Spy;
+    let session: number | null;
+    const lock = () =>
+      (component as unknown as { endSupportSessionAtLock: () => void }).endSupportSessionAtLock();
+
+    beforeEach(() => {
+      ({ component } = createComponent({
+        activeRole: 'ROLE_SUPER_ADMIN',
+        roles: ['ROLE_SUPER_ADMIN'],
+        wildcardPermission: true,
+      }));
+      spyOn(TestBed.inject(Router), 'navigateByUrl').and.resolveTo(true);
+      auth = TestBed.inject(AuthService) as jasmine.SpyObj<AuthService>;
+      Object.assign(TestBed.inject(PermissionService), { clear: jasmine.createSpy('clear') });
+      stopAnswer = new Subject<unknown>();
+      forceStop = jasmine.createSpy('forceStop');
+      session = 1;
+      Object.assign(TestBed.inject(ImpersonationService), {
+        stop: () => stopAnswer.asObservable(),
+        forceStop,
+        currentSupportSession: () => session,
+      });
+    });
+
+    it('an expiry during the pending stop, then success: the locked session is signed out once', () => {
+      lock();
+      session = null; // the countdown expired and restored the super-admin
+      stopAnswer.next({ impersonating: false });
+      stopAnswer.complete();
+      expect(auth.logout).toHaveBeenCalledTimes(1);
+      expect(forceStop).not.toHaveBeenCalled();
+    });
+
+    it('an expiry during the pending stop, then an error: the forced stop names the old session, and the sign-out runs once', () => {
+      lock();
+      session = null;
+      stopAnswer.error(new Error('offline'));
+      expect(forceStop).toHaveBeenCalledOnceWith(1);
+      expect(auth.logout).toHaveBeenCalledTimes(1);
+    });
+
+    it('a stop that ends with no answer (a sign-out ended it) tears nothing down again', () => {
+      lock();
+      stopAnswer.complete();
+      expect(auth.logout).not.toHaveBeenCalled();
+      expect(forceStop).not.toHaveBeenCalled();
+    });
+
+    it('a sign-out raised inside the tear-down does not run the tear-down twice', () => {
+      auth.logout.and.callFake(() => stopAnswer.complete());
+      lock();
+      stopAnswer.next({ impersonating: false });
+      expect(auth.logout).toHaveBeenCalledTimes(1);
+    });
+
+    it('the same session is ended once; a newer session is still ended at its own lock', () => {
+      lock();
+      lock();
+      let calls = 0;
+      const second = new Subject<unknown>();
+      Object.assign(TestBed.inject(ImpersonationService), {
+        stop: () => {
+          calls++;
+          return second.asObservable();
+        },
+      });
+      lock();
+      expect(calls).toBe(0);
+      session = 2;
+      lock();
+      expect(calls).toBe(1);
+    });
   });
 
   describe('sidebar width controls', () => {

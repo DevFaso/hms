@@ -1,6 +1,17 @@
 import { HttpClient } from '@angular/common/http';
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
-import { MonoTypeOperatorFunction, Observable, defer, filter, map, takeUntil, tap } from 'rxjs';
+import {
+  MonoTypeOperatorFunction,
+  Observable,
+  defer,
+  filter,
+  map,
+  mergeMap,
+  of,
+  takeUntil,
+  tap,
+  throwError,
+} from 'rxjs';
 
 import { AuthService, JwtPayload, LoginUserProfile } from '../auth/auth.service';
 import { RoleContextService } from '../core/role-context.service';
@@ -45,6 +56,19 @@ import { stepUpRequestOptions } from './step-up';
  * than waiting for the next user request to surface a 401.
  */
 const COUNTDOWN_TICK_MS = 1_000;
+/**
+ * Review of #1742: a start answered after the signed-in identity changed. Nothing was installed; the caller shows
+ * the translated message under {@link messageKey}.
+ */
+export class ImpersonationIdentityChangedError extends Error {
+  readonly messageKey = 'IMPERSONATION.IDENTITY_CHANGED';
+
+  constructor() {
+    super('The signed-in identity changed while the support session was starting.');
+    this.name = 'ImpersonationIdentityChangedError';
+  }
+}
+
 /** Threshold (ms) below which the banner switches to "warning" styling. */
 const COUNTDOWN_WARN_MS = 2 * 60 * 1000;
 
@@ -86,6 +110,11 @@ export class ImpersonationService {
    * support session that started meanwhile, and a late start or stop never replaces a newer identity.
    */
   private identityGeneration = 0;
+  /**
+   * Review of #1742: the support session on screen, bumped each time a start installs a token. A stop or a forced
+   * stop meant for one support session never touches the next one.
+   */
+  private supportSession = 0;
 
   constructor() {
     // Clean up the interval on destroy (e.g. test teardown). The service
@@ -107,6 +136,11 @@ export class ImpersonationService {
    *  this before letting itself trigger a refresh — see Copilot review #4. */
   isActive(): boolean {
     return this.active()?.impersonating === true;
+  }
+
+  /** Review of #1742: the support session on screen, or null when none is. Callers keep it to end that one only. */
+  currentSupportSession(): number | null {
+    return this.isActive() ? this.supportSession : null;
   }
 
   /**
@@ -138,9 +172,12 @@ export class ImpersonationService {
       .pipe(
         // A sign-out cancels a pending start: an answer that arrives after it installs nothing.
         takeUntil(this.sessionEnd.sessionEnded$),
-        // Review of #1742: nor does one that arrives after another identity change.
-        this.sameIdentityOnly(),
+        // Review of #1742: nor does one that arrives after another identity change. It fails instead, so the
+        // caller's dialog stops waiting.
+        this.failIfIdentityChanged(),
         tap((response) => {
+          // A new support session: a stop or forced stop meant for the previous one leaves it alone.
+          this.supportSession++;
           // 1. Save original session state so stop() can restore it.
           this.preserveOriginalSession();
 
@@ -175,16 +212,35 @@ export class ImpersonationService {
   }
 
   stop(): Observable<ImpersonationActiveResponse> {
-    return this.http.post<ImpersonationActiveResponse>('/super-admin/impersonation/stop', {}).pipe(
-      // After a sign-out there is nothing to restore: a late answer changes nothing.
-      takeUntil(this.sessionEnd.sessionEnded$),
-      this.sameIdentityOnly(),
-      tap((response) => this.restoreOriginalSession(response)),
-    );
+    return defer(() => {
+      const identityAtSend = this.identityGeneration;
+      const sessionAtSend = this.supportSession;
+      return this.http
+        .post<ImpersonationActiveResponse>('/super-admin/impersonation/stop', {})
+        .pipe(
+          // After a sign-out there is nothing to restore and nothing to end: the answer is dropped and the stop
+          // completes quietly, so a caller never tears down the next person's session at this workstation.
+          takeUntil(this.sessionEnd.sessionEnded$),
+          // Review of #1742: a support session started since; this answer is not about it and is dropped too.
+          filter(() => this.supportSession === sessionAtSend),
+          // An expiry that forced the stop already restored the original session: it is not restored twice, and
+          // the answer still reaches the caller, which ends what it set out to end.
+          tap((response) => {
+            if (identityAtSend === this.identityGeneration) this.restoreOriginalSession(response);
+          }),
+        );
+    });
   }
 
-  /** Discards the impersonation token without calling the server. Used on 401 / expiry. */
-  forceStop(): void {
+  /**
+   * Discards the impersonation token without calling the server. Used on 401 / expiry, and by a failed stop.
+   * Review of #1742: does nothing when no support session is on screen (an expiry already ended it; a second
+   * restore would clear the restored token), or when `session` names an earlier support session than the one on
+   * screen now.
+   */
+  forceStop(session?: number | null): void {
+    if (!this.isActive()) return;
+    if (session !== undefined && session !== this.supportSession) return;
     this.restoreOriginalSession({ impersonating: false });
   }
 
@@ -210,15 +266,21 @@ export class ImpersonationService {
   }
 
   /**
-   * Review of #1742: passes the answer only if the identity is the one the request was sent under. Not takeUntil:
-   * start and stop raise the identity change themselves, inside their own handler, and must still deliver their
-   * answer to the caller.
+   * Review of #1742: passes the answer only if the identity is the one the request was sent under, and fails
+   * otherwise. Not takeUntil: start raises the identity change itself, inside its own handler, and must still
+   * deliver its answer to the caller.
    */
-  private sameIdentityOnly<T>(): MonoTypeOperatorFunction<T> {
+  private failIfIdentityChanged<T>(): MonoTypeOperatorFunction<T> {
     return (source) =>
       defer(() => {
         const sentUnder = this.identityGeneration;
-        return source.pipe(filter(() => sentUnder === this.identityGeneration));
+        return source.pipe(
+          mergeMap((value) =>
+            sentUnder === this.identityGeneration
+              ? of(value)
+              : throwError(() => new ImpersonationIdentityChangedError()),
+          ),
+        );
       });
   }
 

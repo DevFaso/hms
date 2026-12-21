@@ -1144,6 +1144,7 @@
     }
   },
   "IMPERSONATION": {
+    "IDENTITY_CHANGED": "La cuenta conectada cambió mientras se abría la sesión de asistencia. No se abrió nada; inténtelo de nuevo.",
     "BANNER": "Sesión de soporte: actúa en nombre de",
     "OPENED_BY": "abierta por",
     "EXIT": "Salir de la sesión de soporte",

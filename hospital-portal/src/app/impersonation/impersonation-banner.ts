@@ -59,16 +59,25 @@ export class ImpersonationBannerComponent {
   exit(): void {
     if (this.busy()) return;
     this.busy.set(true);
+    // Review of #1742: the support session this exit is for; a forced stop never ends a later one.
+    const session = this.impersonation.currentSupportSession();
+    let answered = false;
     this.impersonation.stop().subscribe({
       next: () => {
+        answered = true;
         this.busy.set(false);
         this.router.navigateByUrl('/super-admin');
       },
       error: () => {
+        answered = true;
         // Even on error, drop the impersonation token so the user is not stuck.
-        this.impersonation.forceStop();
+        this.impersonation.forceStop(session);
         this.busy.set(false);
         this.router.navigateByUrl('/super-admin');
+      },
+      // No answer: a sign-out ended it, or a newer support session started. Nothing to end or navigate.
+      complete: () => {
+        if (!answered) this.busy.set(false);
       },
     });
   }

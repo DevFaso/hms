@@ -4,7 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 
 import { of, Subject } from 'rxjs';
 
-import { ImpersonationService } from './impersonation.service';
+import { ImpersonationIdentityChangedError, ImpersonationService } from './impersonation.service';
 import { AuthService, LoginUserProfile, SessionBootstrapResponse } from '../auth/auth.service';
 import { SessionEndService } from '../core/session-end.service';
 import { RoleContextService } from '../core/role-context.service';
@@ -332,13 +332,17 @@ describe('ImpersonationService', () => {
       expect((service as unknown as { countdownHandle: unknown }).countdownHandle).not.toBeNull();
     });
 
-    it('a start answered after the session it was sent under was stopped installs nothing', () => {
+    it('a start answered after the identity changed installs nothing and fails with the translated reason', () => {
       startAs('nurse.alice');
-      service.start({ targetUserId: 'u2', reason: 'support' }, '123456').subscribe();
+      let failure: unknown = null;
+      service
+        .start({ targetUserId: 'u2', reason: 'support' }, '123456')
+        .subscribe({ error: (err: unknown) => (failure = err) });
       const late = http.expectOne('/super-admin/impersonation/start');
       service.stop().subscribe();
       http.expectOne('/super-admin/impersonation/stop').flush({ impersonating: false });
       auth.setToken.calls.reset();
+      auth.holdOriginalSession.calls.reset();
 
       late.flush({
         accessToken: fakeJwt({ sub: 'doctor.bob', roles: ['ROLE_DOCTOR'] }),
@@ -349,8 +353,122 @@ describe('ImpersonationService', () => {
         targetUsername: 'doctor.bob',
       });
 
+      expect(failure).toEqual(jasmine.any(ImpersonationIdentityChangedError));
+      expect((failure as ImpersonationIdentityChangedError).messageKey).toBe(
+        'IMPERSONATION.IDENTITY_CHANGED',
+      );
       expect(auth.setToken).not.toHaveBeenCalled();
+      expect(auth.holdOriginalSession).not.toHaveBeenCalled();
       expect(service.isActive()).toBeFalse();
+    });
+
+    it('a sign-out ends a pending start quietly: no error, nothing installed', () => {
+      let failed = false;
+      let completed = false;
+      service.start({ targetUserId: 'u1', reason: 'support' }, '123456').subscribe({
+        error: () => (failed = true),
+        complete: () => (completed = true),
+      });
+      http.expectOne('/super-admin/impersonation/start');
+      TestBed.inject(SessionEndService).end();
+      expect(failed).toBeFalse();
+      expect(completed).toBeTrue();
+      expect(service.isActive()).toBeFalse();
+    });
+
+    describe('an expiry while a stop is pending', () => {
+      let outcomes: string[];
+      let session: number | null;
+      let pending: ReturnType<HttpTestingController['expectOne']>;
+
+      beforeEach(() => {
+        outcomes = [];
+        startAs('nurse.alice');
+        session = service.currentSupportSession();
+        service.stop().subscribe({
+          next: () => outcomes.push('next'),
+          error: () => outcomes.push('error'),
+          complete: () => outcomes.push('complete'),
+        });
+        pending = http.expectOne('/super-admin/impersonation/stop');
+        service.forceStop(); // the countdown's expiry
+        auth.setToken.calls.reset();
+        auth.clearToken.calls.reset();
+      });
+
+      it('then success: the answer reaches the caller, and nothing is restored twice', () => {
+        pending.flush({ impersonating: false });
+        expect(outcomes).toEqual(['next', 'complete']);
+        expect(auth.setToken).not.toHaveBeenCalled();
+        expect(auth.clearToken).not.toHaveBeenCalled();
+      });
+
+      it("then error: the caller's forced stop does nothing and the restored token stays", () => {
+        const restored = storedToken;
+        pending.error(new ProgressEvent('error'));
+        expect(outcomes).toEqual(['error']);
+        service.forceStop(session);
+        expect(auth.setToken).not.toHaveBeenCalled();
+        expect(auth.clearToken).not.toHaveBeenCalled();
+        expect(storedToken).toBe(restored);
+        expect(storedToken).not.toBeNull();
+      });
+
+      it('then an empty answer: the caller completes, nothing is restored twice', () => {
+        pending.flush(null);
+        expect(outcomes).toEqual(['next', 'complete']);
+        expect(auth.setToken).not.toHaveBeenCalled();
+        expect(auth.clearToken).not.toHaveBeenCalled();
+      });
+    });
+
+    it('an old stop answering after a new support session started leaves the new one alone', () => {
+      startAs('nurse.alice');
+      const first = service.currentSupportSession();
+      const outcomes: string[] = [];
+      service.stop().subscribe({
+        next: () => outcomes.push('next'),
+        complete: () => outcomes.push('complete'),
+      });
+      const old = http.expectOne('/super-admin/impersonation/stop');
+      service.forceStop(); // expiry ended the first session
+      startAs('doctor.bob');
+      auth.setToken.calls.reset();
+      auth.clearToken.calls.reset();
+
+      old.flush({ impersonating: false });
+      service.forceStop(first); // what the old caller's error path would do
+
+      expect(outcomes).toEqual(['complete']);
+      expect(service.isActive()).toBeTrue();
+      expect(service.active()?.targetUsername).toBe('doctor.bob');
+      expect(auth.setToken).not.toHaveBeenCalled();
+      expect(auth.clearToken).not.toHaveBeenCalled();
+    });
+
+    it('a sign-out during a pending stop completes it with no answer and restores nothing', () => {
+      startAs('nurse.alice');
+      const outcomes: string[] = [];
+      service.stop().subscribe({
+        next: () => outcomes.push('next'),
+        complete: () => outcomes.push('complete'),
+      });
+      const req = http.expectOne('/super-admin/impersonation/stop');
+      auth.setToken.calls.reset();
+      TestBed.inject(SessionEndService).end();
+      expect(req.cancelled).toBeTrue();
+      expect(outcomes).toEqual(['complete']);
+      expect(auth.setToken).not.toHaveBeenCalled();
+    });
+
+    it('a repeated forced stop does nothing', () => {
+      startAs('nurse.alice');
+      service.forceStop();
+      auth.setToken.calls.reset();
+      auth.clearToken.calls.reset();
+      service.forceStop();
+      expect(auth.setToken).not.toHaveBeenCalled();
+      expect(auth.clearToken).not.toHaveBeenCalled();
     });
 
     it('a start answered under the same identity still reaches its caller', () => {
@@ -457,6 +575,7 @@ describe('ImpersonationService', () => {
 
   it('forceStop() drops the impersonation token without hitting the server', () => {
     snapshot('super-admin.jwt');
+    service.active.set({ impersonating: true, targetUsername: 'nurse.alice' });
 
     service.forceStop();
 
