@@ -174,6 +174,25 @@ describe('MyImagingComponent (D2342)', () => {
       expect(window.open).not.toHaveBeenCalled();
       expect(TestBed.inject(BlockedPdfService).blocked()).toBeNull();
     });
+
+    it('review of #1745: picture A answering after picture B was chosen never replaces B', () => {
+      const pictures = study({
+        images: [
+          { id: 'pa', contentType: 'image/png', sizeBytes: 10, caption: 'Face' },
+          { id: 'pb', contentType: 'image/png', sizeBytes: 10, caption: 'Profil' },
+        ],
+      }).images;
+      const pictureA = new Subject<Blob>();
+      const pictureB = new Subject<Blob>();
+      imaging.image.and.callFake((id: string) => (id === 'pa' ? pictureA : pictureB) as never);
+      fixture.componentInstance.openImage(pictures[0]);
+      fixture.componentInstance.openImage(pictures[1]);
+
+      pictureB.next(new Blob(['b'], { type: 'image/png' }));
+      pictureA.next(new Blob(['a'], { type: 'image/png' }));
+
+      expect(fixture.componentInstance.viewer()?.caption).toBe('Profil');
+    });
   });
 
   it('prints the study alone: its card is the print root while the print runs', () => {
