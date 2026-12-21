@@ -286,6 +286,10 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
             // And still working at the shift's hospital: a move elsewhere cancelled the old hospital's shifts; they
             // do not come back there. Both are read from the database under the staff lock.
             requireActiveUnderLock(shift.getStaff(), shift.getHospital(), effectiveLocale);
+            // Review of #1739 (Rex): and through the same window checks as a new shift (not in the past, no overlap
+            // with another live shift, within availability, not on leave), the shift itself excluded. A shift a
+            // deactivation cancelled may have been replaced since; restoring it never leaves two on the same hours.
+            validateShiftWindow(windowOf(shift), shift.getStaff(), effectiveLocale, shift.getId());
         }
 
         shift.setStatus(newStatus);
@@ -653,6 +657,13 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
             return;
         }
         ensureLeaveDecisionPermissions(leave, locale);
+    }
+
+    /** A shift as stored, in the shape the window checks read. */
+    private static StaffShiftRequestDTO windowOf(StaffShift shift) {
+        return new StaffShiftRequestDTO(shift.getStaff().getId(), shift.getHospital().getId(),
+            shift.getDepartment() != null ? shift.getDepartment().getId() : null, shift.getShiftDate(),
+            shift.getStartTime(), shift.getEndTime(), shift.getShiftType(), shift.getNotes());
     }
 
     private void validateShiftWindow(StaffShiftRequestDTO dto,

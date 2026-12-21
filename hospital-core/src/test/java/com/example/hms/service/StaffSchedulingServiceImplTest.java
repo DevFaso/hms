@@ -580,6 +580,36 @@ class StaffSchedulingServiceImplTest {
         verify(shiftRepository, never()).save(any(StaffShift.class));
     }
 
+    /**
+     * Review of #1739 (Rex): a shift a deactivation cancelled, replaced since by another on the same hours. Putting the
+     * original back is refused as an overlap (the shift itself excluded), never two shifts on the same hours.
+     */
+    @Test
+    void r112_aCancelledShiftIsNotPutBackOverTheShiftThatReplacedIt() {
+        UUID hospital = UUID.randomUUID();
+        Staff back = buildStaff(UUID.randomUUID(), hospital);
+        StaffShift shift = shiftAt(back);
+        shift.setStatus(com.example.hms.enums.StaffShiftStatus.CANCELLED);
+        when(shiftRepository.findStaffIdById(shift.getId())).thenReturn(Optional.of(back.getId()));
+        when(shiftRepository.existsOverlappingShift(back.getId(), shift.getShiftDate(), shift.getStartTime(),
+            shift.getEndTime(), shift.getId())).thenReturn(true);
+        lenient().when(roleValidator.getCurrentUserId()).thenReturn(UUID.randomUUID());
+        lenient().when(roleValidator.isSuperAdminFromAuth()).thenReturn(true);
+        actAt(hospital);
+
+        assertThatThrownBy(() -> service.updateShiftStatus(shift.getId(),
+            new com.example.hms.payload.dto.StaffShiftStatusUpdateDTO(
+                com.example.hms.enums.StaffShiftStatus.SCHEDULED, null), Locale.ENGLISH))
+            .isInstanceOf(com.example.hms.exception.BusinessRuleException.class);
+        verify(messageSource).getMessage(eq("schedule.shift.overlap"), any(), anyString(), any());
+        assertThat(shift.getStatus()).isEqualTo(com.example.hms.enums.StaffShiftStatus.CANCELLED);
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(staffRepository, shiftRepository);
+        order.verify(staffRepository).findLockedById(back.getId());
+        order.verify(shiftRepository).existsOverlappingShift(back.getId(), shift.getShiftDate(), shift.getStartTime(),
+            shift.getEndTime(), shift.getId());
+        verify(shiftRepository, never()).save(any(StaffShift.class));
+    }
+
     @Test
     void r112_aShiftStatusChangeLocksTheStaffRowBeforeItReadsTheShift() {
         UUID hospital = UUID.randomUUID();
