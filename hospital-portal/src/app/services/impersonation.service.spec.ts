@@ -306,6 +306,71 @@ describe('ImpersonationService', () => {
     });
   });
 
+  describe('an identity change drops impersonation answers still on their way (review of #1742)', () => {
+    function startAs(username: string): void {
+      service.start({ targetUserId: 'u1', reason: 'support' }, '123456').subscribe();
+      http.expectOne('/super-admin/impersonation/start').flush({
+        accessToken: fakeJwt({ sub: username, roles: ['ROLE_NURSE'] }),
+        expiresAt: '2099-01-01T00:00:00Z',
+        impersonatorUserId: 'super-id',
+        impersonatorUsername: 'super.admin',
+        targetUserId: 'u1',
+        targetUsername: username,
+      });
+    }
+
+    it('a late "not impersonating" from the first check keeps the banner and countdown of a session started since', () => {
+      service.refreshActive().subscribe();
+      const check = http.expectOne('/super-admin/impersonation/active');
+
+      startAs('nurse.alice');
+
+      expect(check.cancelled).toBeTrue();
+      expect(service.isActive()).toBeTrue();
+      expect(service.active()?.targetUsername).toBe('nurse.alice');
+      expect(service.remainingMs()).not.toBeNull();
+      expect((service as unknown as { countdownHandle: unknown }).countdownHandle).not.toBeNull();
+    });
+
+    it('a start answered after the session it was sent under was stopped installs nothing', () => {
+      startAs('nurse.alice');
+      service.start({ targetUserId: 'u2', reason: 'support' }, '123456').subscribe();
+      const late = http.expectOne('/super-admin/impersonation/start');
+      service.stop().subscribe();
+      http.expectOne('/super-admin/impersonation/stop').flush({ impersonating: false });
+      auth.setToken.calls.reset();
+
+      late.flush({
+        accessToken: fakeJwt({ sub: 'doctor.bob', roles: ['ROLE_DOCTOR'] }),
+        expiresAt: '2099-01-01T00:00:00Z',
+        impersonatorUserId: 'super-id',
+        impersonatorUsername: 'super.admin',
+        targetUserId: 'u2',
+        targetUsername: 'doctor.bob',
+      });
+
+      expect(auth.setToken).not.toHaveBeenCalled();
+      expect(service.isActive()).toBeFalse();
+    });
+
+    it('a start answered under the same identity still reaches its caller', () => {
+      let answered = false;
+      service
+        .start({ targetUserId: 'u1', reason: 'support' }, '123456')
+        .subscribe({ next: () => (answered = true) });
+      http.expectOne('/super-admin/impersonation/start').flush({
+        accessToken: fakeJwt({ sub: 'nurse.alice', roles: ['ROLE_NURSE'] }),
+        expiresAt: '2099-01-01T00:00:00Z',
+        impersonatorUserId: 'super-id',
+        impersonatorUsername: 'super.admin',
+        targetUserId: 'u1',
+        targetUsername: 'nurse.alice',
+      });
+      expect(answered).toBeTrue();
+      expect(service.isActive()).toBeTrue();
+    });
+  });
+
   it('selectableRoles() reads the target roles a support session may act through', () => {
     let roles: string[] | undefined;
     service.selectableRoles('u1').subscribe((r) => (roles = r));
