@@ -57,7 +57,7 @@ describe('AdminAssignmentsComponent — failed activation messages (R112-K3-02)'
     ...over,
   });
 
-  function render(row: AssignmentResponse) {
+  function render(row: AssignmentResponse, query: Record<string, string> = {}) {
     service = jasmine.createSpyObj<AssignmentAdminService>('AssignmentAdminService', [
       'list',
       'revealActivationCode',
@@ -90,7 +90,7 @@ describe('AdminAssignmentsComponent — failed activation messages (R112-K3-02)'
         { provide: ConfirmService, useValue: { ask: () => Promise.resolve(true) } },
         {
           provide: ActivatedRoute,
-          useValue: { snapshot: { queryParamMap: convertToParamMap({}) } },
+          useValue: { snapshot: { queryParamMap: convertToParamMap(query) } },
         },
       ],
     });
@@ -167,6 +167,14 @@ describe('AdminAssignmentsComponent — failed activation messages (R112-K3-02)'
     box.click();
 
     expect(service.list.calls.mostRecent().args[2]).toEqual(
+      jasmine.objectContaining({ deliveryProblem: true }),
+    );
+  });
+
+  it('a link with ?deliveryProblem=true opens the list already filtered (R113-K3-02)', () => {
+    render(pending(), { deliveryProblem: 'true' });
+
+    expect(service.list.calls.first().args[2]).toEqual(
       jasmine.objectContaining({ deliveryProblem: true }),
     );
   });
