@@ -502,12 +502,13 @@ class LabOrderEndToEndIT extends BaseIT {
             .andExpect(status().isBadRequest());
         assertThat(labResultRepository.findById(resultId).orElseThrow().isAcknowledged()).isFalse();
 
-        mockMvc.perform(post(RESULT_READ_BACK, resultId).contextPath(API)
+        MvcResult readBackResponse = mockMvc.perform(post(RESULT_READ_BACK, resultId).contextPath(API)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsBytes(readBack(CRITICAL_VALUE)))
                 .with(signedInAs(doctor)).with(csrf()))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.acknowledged").value(true));
+            .andExpect(jsonPath("$.acknowledged").value(true)).andReturn();
+        responseVersion(readBackResponse, resultId, stored.getWorkflowVersion());
         LabResult acknowledged = labResultRepository.findById(resultId).orElseThrow();
         assertThat(acknowledged.isAcknowledged()).isTrue();
         assertThat(acknowledged.getCriticalReadBackAt()).isNotNull();
@@ -1120,8 +1121,31 @@ class LabOrderEndToEndIT extends BaseIT {
         assertThat(rows).anyMatch(row -> row.getDetails() != null && row.getDetails().contains("Verify units"));
     }
 
+    @Test
+    void aSecondReviewerCanReleaseWithTheVersionReturnedBySigning() throws Exception {
+        UUID order = placeOrder(LocalDateTime.now().minusHours(2));
+        collectSpecimen(order);
+        MvcResult created = postResult(scientist, order, NORMAL_VALUE)
+            .andExpect(status().isCreated()).andReturn();
+        UUID id = idOf(created.getResponse().getContentAsString());
+        long initial = responseVersion(created, id, -1);
+
+        MvcResult signed = mockMvc.perform(post(LAB_RESULTS + "/{id}/sign", id).contextPath(API)
+                .with(signedInAs(scientist)).with(csrf()))
+            .andExpect(status().isOk()).andReturn();
+        long signedVersion = responseVersion(signed, id, initial);
+
+        MvcResult released = mockMvc.perform(post(RESULT_RELEASE, id).contextPath(API)
+                .with(signedInAs(director)).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsBytes(java.util.Map.of("workflowVersion", signedVersion))))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.released").value(true)).andReturn();
+        responseVersion(released, id, signedVersion);
+    }
+
     private long responseVersion(MvcResult response, UUID id, long previous) throws Exception {
-        long version = objectMapper.readTree(response.getResponse().getContentAsString()).path("workflowVersion").asLong();
+        var field = objectMapper.readTree(response.getResponse().getContentAsString()).path("workflowVersion");
+        assertThat(field.isIntegralNumber()).isTrue();
+        long version = field.asLong();
         assertThat(version).isGreaterThan(previous)
             .isEqualTo(labResultRepository.findById(id).orElseThrow().getWorkflowVersion());
         return version;

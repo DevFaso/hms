@@ -132,6 +132,12 @@ public class LabResultServiceImpl implements LabResultService {
     @Value("${hms.lab.auto-verification.enabled:false}")
     private boolean autoVerificationEnabled;
 
+    /** Hibernate assigns the next workflow version on flush, including changes made by notification hooks. */
+    private LabResultResponseDTO responseAfterWrite(LabResult result) {
+        labResultRepository.flush();
+        return labResultMapper.toResponseDTO(result);
+    }
+
     @Override
     @Transactional
     public LabResultResponseDTO createLabResult(LabResultRequestDTO request, Locale locale) {
@@ -430,7 +436,7 @@ public class LabResultServiceImpl implements LabResultService {
         // more moving parts for a guarantee one transaction already gives.
         instrumentOutboxService.enqueueResultObservation(saved);
 
-        return labResultMapper.toResponseDTO(saved);
+        return responseAfterWrite(saved);
     }
 
     /**
@@ -939,10 +945,9 @@ public class LabResultServiceImpl implements LabResultService {
         result.setReturnReason(trimmed);
         withdrawSignature(result);
         labResultRepository.save(result);
-        labResultRepository.flush(); // Materialize the @Version the author must send back.
         auditWorkflow(result, actor, hospital, AuditEventRequestDTO.builder()
             .eventType(AuditEventType.LAB_RETURN_REASON).eventDescription("Reason for laboratory result return"), java.util.Map.of("reason", trimmed));
-        return labResultMapper.toResponseDTO(result);
+        return responseAfterWrite(result);
     }
 
     private static void requireIndependentReviewer(LabResult labResult, UUID actorId) {
@@ -1101,8 +1106,7 @@ public class LabResultServiceImpl implements LabResultService {
             criticalValueNotificationService.notifyIfCritical(updated, severityOf(updated));
         }
 
-        labResultRepository.flush(); // Include any critical notification updates in the returned version.
-        return labResultMapper.toResponseDTO(updated);
+        return responseAfterWrite(updated);
     }
 
     /**
@@ -1485,7 +1489,7 @@ public class LabResultServiceImpl implements LabResultService {
             labResult.getLabOrder() != null && labResult.getLabOrder().getPatient() != null
                 ? labResult.getLabOrder().getPatient().getId() : null,
             java.util.Map.of("criticalReadBack", true, "selfAcknowledged", selfAcknowledged));
-        return labResultMapper.toResponseDTO(updated);
+        return responseAfterWrite(updated);
     }
 
     /**
@@ -1800,7 +1804,7 @@ public class LabResultServiceImpl implements LabResultService {
             // existed) leaves the order short of COMPLETED with nothing to
             // repair it. Re-releasing is the repair. The call is idempotent.
             completeOrderIfAllReleased(labResult.getLabOrder());
-            return labResultMapper.toResponseDTO(labResult);
+            return responseAfterWrite(labResult);
         }
 
         requireWaiting(labResult);
@@ -1849,7 +1853,7 @@ public class LabResultServiceImpl implements LabResultService {
         completeOrderIfAllReleased(labResult.getLabOrder());
         enqueueReleasedObservationAfterCommit(labResult);
         announceRelease(labResult, superseded);
-        return labResultMapper.toResponseDTO(labResult);
+        return responseAfterWrite(labResult);
     }
 
     /**
@@ -2198,7 +2202,7 @@ public class LabResultServiceImpl implements LabResultService {
         }
 
         labResultRepository.save(labResult);
-        return labResultMapper.toResponseDTO(labResult);
+        return responseAfterWrite(labResult);
     }
 
     @Override
