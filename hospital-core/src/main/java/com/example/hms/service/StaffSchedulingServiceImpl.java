@@ -284,6 +284,10 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
             // Review of #1739 (Rex): back on the rota only for someone who is active now. A shift a deactivation
             // cancelled is not put back for them; COMPLETED and CANCELLED still record what happened.
             requireActiveUnderLock(shift.getStaff(), effectiveLocale);
+            // Review of #1739 (Rex): and still working at the shift's hospital. A move to another hospital keeps the
+            // staff row (and its activity) and cancels the old hospital's shifts; they do not come back there. The
+            // row was read under its lock (lockStaffBeforeShiftWrite), so this is its hospital now.
+            ensureStaffBelongsToHospital(shift.getStaff(), shift.getHospital(), effectiveLocale);
         }
 
         shift.setStatus(newStatus);

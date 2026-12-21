@@ -525,6 +525,29 @@ class StaffSchedulingServiceImplTest {
     }
 
     @Test
+    void r112_aCancelledShiftIsNotPutBackAtAHospitalThePersonHasLeft() {
+        UUID hospitalA = UUID.randomUUID();
+        Staff moved = buildStaff(UUID.randomUUID(), hospitalA);
+        StaffShift shift = shiftAt(moved);
+        shift.setStatus(com.example.hms.enums.StaffShiftStatus.CANCELLED);
+        // Moved to hospital B since: still active, but no longer A's.
+        Hospital hospitalB = new Hospital();
+        hospitalB.setId(UUID.randomUUID());
+        moved.setHospital(hospitalB);
+        when(shiftRepository.findStaffIdById(shift.getId())).thenReturn(Optional.of(moved.getId()));
+        lenient().when(roleValidator.getCurrentUserId()).thenReturn(UUID.randomUUID());
+        lenient().when(roleValidator.isSuperAdminFromAuth()).thenReturn(true);
+        actAt(hospitalA);
+
+        assertThatThrownBy(() -> service.updateShiftStatus(shift.getId(),
+            new com.example.hms.payload.dto.StaffShiftStatusUpdateDTO(
+                com.example.hms.enums.StaffShiftStatus.SCHEDULED, null), Locale.ENGLISH))
+            .isInstanceOf(com.example.hms.exception.BusinessRuleException.class);
+        assertThat(shift.getStatus()).isEqualTo(com.example.hms.enums.StaffShiftStatus.CANCELLED);
+        verify(shiftRepository, never()).save(any(StaffShift.class));
+    }
+
+    @Test
     void r112_aShiftStatusChangeLocksTheStaffRowBeforeItReadsTheShift() {
         UUID hospital = UUID.randomUUID();
         Staff current = buildStaff(UUID.randomUUID(), hospital);
