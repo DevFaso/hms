@@ -1659,6 +1659,23 @@ describe('LabResultsComponent — QA lab-results defects', () => {
     expect(component.selfReleaseTarget()).toBeNull();
   });
 
+  it('signs the version shown in the form, and closes it when that value was corrected meanwhile', () => {
+    fixture.detectChanges();
+    const shown = mockResult({ enteredByUserId: 'user-2' });
+    flushInit([shown]);
+
+    component.openSign(shown as unknown as LabResultResponse);
+    component.submitSign();
+    const req = httpMock.expectOne('/lab-results/result-1/sign');
+    expect(req.request.body.workflowVersion).toBe(5);
+    const reload = spyOn(component, 'loadResults');
+    req.flush({ message: 'changed' }, { status: 409, statusText: 'Conflict' });
+
+    expect(component.showSignModal()).toBeFalse();
+    expect(component.signSubmitting()).toBeFalse();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
   it('D58: shows a self-released result as one', () => {
     fixture.detectChanges();
     flushInit([mockResult({ released: true, selfReleased: true })]);

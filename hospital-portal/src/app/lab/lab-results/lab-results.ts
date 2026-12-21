@@ -1104,9 +1104,16 @@ export class LabResultsComponent implements OnInit {
   submitSign(): void {
     const target = this.signTarget();
     if (!target) return;
+    if (target.workflowVersion == null) {
+      this.toast.error(this.translate.instant('LAB_RESULTS.LOAD_ERROR'));
+      this.closeSign();
+      this.loadResults();
+      return;
+    }
     this.signSubmitting.set(true);
     this.labService
       .signResult(target.id, {
+        workflowVersion: target.workflowVersion,
         signature: this.signForm.signature.trim() || undefined,
         notes: this.signForm.notes.trim() || undefined,
       })
@@ -1120,6 +1127,11 @@ export class LabResultsComponent implements OnInit {
         error: (err: unknown) => {
           this.toast.error(refusalReason(err) ?? this.translate.instant('LAB_RESULTS.SIGN_ERROR'));
           this.signSubmitting.set(false);
+          // 409: the value changed since the form was opened. Close it and show the current one.
+          if ((err as { status?: number } | null)?.status === 409) {
+            this.closeSign();
+            this.loadResults();
+          }
         },
       });
   }

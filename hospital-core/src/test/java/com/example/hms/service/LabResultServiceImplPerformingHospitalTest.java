@@ -347,7 +347,7 @@ class LabResultServiceImplPerformingHospitalTest {
         when(roleValidator.isSigningPhysician(doctorId, ordering.getId())).thenReturn(true);
         when(labResultMapper.toResponseDTO(result)).thenReturn(mapped);
 
-        service.signLabResult(result.getId(), null, Locale.ENGLISH);
+        service.signLabResult(result.getId(), shownVersion(), Locale.ENGLISH);
 
         assertThat(result.getSignedByUserId()).isEqualTo(doctorId);
         assertThat(result.isAcknowledged()).isTrue();
@@ -408,6 +408,11 @@ class LabResultServiceImplPerformingHospitalTest {
         verify(routingNotifier).notifyPerformingLab(child);
     }
 
+    private com.example.hms.payload.dto.LabResultSignatureRequestDTO shownVersion() {
+        return com.example.hms.payload.dto.LabResultSignatureRequestDTO.builder()
+            .workflowVersion(result.getWorkflowVersion()).build();
+    }
+
     @Test
     void thirdHospitalCannotReleaseOrSign() {
         when(labResultRepository.findById(result.getId())).thenReturn(Optional.of(result));
@@ -433,7 +438,7 @@ class LabResultServiceImplPerformingHospitalTest {
         when(roleValidator.isLabScientist(labUserId, performing.getId())).thenReturn(true);
         when(labResultMapper.toResponseDTO(result)).thenReturn(mapped);
 
-        service.signLabResult(result.getId(), null, Locale.ENGLISH);
+        service.signLabResult(result.getId(), shownVersion(), Locale.ENGLISH);
 
         assertThat(result.getSignedByUserId()).isEqualTo(labUserId);
     }

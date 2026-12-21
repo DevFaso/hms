@@ -259,7 +259,7 @@ class WriteEndpointRequiredFieldSweepIT extends BaseIT {
         Map.entry("POST /patients/{patientId}/programs/{enrollmentId}/visit",
             "the visit date defaults to today"),
         Map.entry("POST /lab-results/{id}/sign",
-            "the signature text and notes are optional (the caller signs)"),
+            "the signature text and notes are optional; the service requires workflowVersion once the result is found"),
         Map.entry("POST /pharmacy/claims/{id}/accept",
             NOTES_OPTIONAL),
         Map.entry("POST /pharmacy/claims/{id}/pay",

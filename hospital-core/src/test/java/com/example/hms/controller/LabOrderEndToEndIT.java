@@ -1130,8 +1130,13 @@ class LabOrderEndToEndIT extends BaseIT {
         UUID id = idOf(created.getResponse().getContentAsString());
         long initial = responseVersion(created, id, -1);
 
+        mockMvc.perform(post(LAB_RESULTS + "/{id}/sign", id).contextPath(API)
+                .with(signedInAs(scientist)).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsBytes(java.util.Map.of("workflowVersion", initial + 1))))
+            .andExpect(status().isConflict());
         MvcResult signed = mockMvc.perform(post(LAB_RESULTS + "/{id}/sign", id).contextPath(API)
-                .with(signedInAs(scientist)).with(csrf()))
+                .with(signedInAs(scientist)).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsBytes(java.util.Map.of("workflowVersion", initial))))
             .andExpect(status().isOk()).andReturn();
         long signedVersion = responseVersion(signed, id, initial);
 

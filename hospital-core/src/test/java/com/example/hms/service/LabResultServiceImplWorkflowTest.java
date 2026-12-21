@@ -567,6 +567,7 @@ class LabResultServiceImplWorkflowTest {
         resultAssignment.setUser(actor);
 
         LabResultSignatureRequestDTO request = LabResultSignatureRequestDTO.builder()
+            .workflowVersion(labResult.getWorkflowVersion())
             .signature("  SignedBySeema  ")
             .notes(" Reviewed and approved ")
             .build();
@@ -599,6 +600,31 @@ class LabResultServiceImplWorkflowTest {
         assertThat(labResult.getAcknowledgedByUserId()).isEqualTo(actorId);
         assertThat(labResult.getAcknowledgedByDisplay()).isEqualTo(SIGNER_FULL_NAME);
         verify(labResultRepository).save(labResult);
+    }
+
+    @Test
+    void signLabResultRefusesAValueTheSignerWasNotShown() {
+        UUID labResultId = UUID.randomUUID();
+        UUID actorId = UUID.randomUUID();
+        LabResult labResult = buildLabResult(labResultId);
+        // Returned and resubmitted elsewhere while the signature form was open.
+        org.springframework.test.util.ReflectionTestUtils.setField(labResult, "workflowVersion", 3L);
+        when(labResultRepository.findById(labResultId)).thenReturn(Optional.of(labResult));
+        when(authService.getCurrentUserId()).thenReturn(actorId);
+        when(roleValidator.isSigningPhysician(actorId, hospitalId)).thenReturn(true);
+
+        LabResultSignatureRequestDTO stale = LabResultSignatureRequestDTO.builder().workflowVersion(1L).build();
+        assertThrows(com.example.hms.exception.ConflictException.class,
+            () -> labResultService.signLabResult(labResultId, stale, Locale.US));
+        LabResultSignatureRequestDTO unversioned = new LabResultSignatureRequestDTO();
+        assertThrows(com.example.hms.exception.FieldBusinessException.class,
+            () -> labResultService.signLabResult(labResultId, unversioned, Locale.US));
+        assertThrows(com.example.hms.exception.FieldBusinessException.class,
+            () -> labResultService.signLabResult(labResultId, null, Locale.US));
+
+        assertThat(labResult.getSignedAt()).isNull();
+        assertThat(labResult.isAcknowledged()).isFalse();
+        verify(labResultRepository, never()).save(any(LabResult.class));
     }
 
     @Test
@@ -674,6 +700,7 @@ class LabResultServiceImplWorkflowTest {
             .thenReturn(LabResultResponseDTO.builder().id(labResultId.toString()).build());
 
         LabResultSignatureRequestDTO request = LabResultSignatureRequestDTO.builder()
+            .workflowVersion(critical.getWorkflowVersion())
             .signature("signed")
             .build();
         labResultService.signLabResult(labResultId, request, Locale.US);

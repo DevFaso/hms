@@ -2176,6 +2176,9 @@ public class LabResultServiceImpl implements LabResultService {
         UUID actorId = authService.getCurrentUserId();
 
         validateSignPermissions(actorId, hospitalId);
+        // The signature is for the value the signer was shown: a result returned and corrected while the form was
+        // open is refused. Acknowledge and read-back need no version, a released result being immutable.
+        requireWorkflowVersion(labResult, request == null ? null : request.getWorkflowVersion());
         requireWaiting(labResult);
 
         String actorDisplay = resolveActorDisplay(actorId, hospitalId);

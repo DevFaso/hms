@@ -189,10 +189,13 @@ describe('LabService', () => {
 
   describe('result sign / acknowledge / critical / compare', () => {
     it('signs a result with signature payload', () => {
-      service.signResult('r-1', { signature: 'Dr. Who', notes: 'ok' }).subscribe();
+      service
+        .signResult('r-1', { workflowVersion: 4, signature: 'Dr. Who', notes: 'ok' })
+        .subscribe();
       const req = httpMock.expectOne('/lab-results/r-1/sign');
       expect(req.request.method).toBe('POST');
       expect(req.request.body.signature).toBe('Dr. Who');
+      expect(req.request.body.workflowVersion).toBe(4);
       req.flush({ id: 'r-1' });
     });
 

@@ -1104,9 +1104,9 @@ export class LabService {
 
   signResult(
     id: string,
-    req?: { signature?: string; notes?: string },
+    req: { workflowVersion: number; signature?: string; notes?: string },
   ): Observable<LabResultResponse> {
-    return this.http.post<LabResultResponse>(`/lab-results/${id}/sign`, req ?? {});
+    return this.http.post<LabResultResponse>(`/lab-results/${id}/sign`, req);
   }
 
   acknowledgeResult(id: string): Observable<void> {
