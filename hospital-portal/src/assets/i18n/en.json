@@ -71,6 +71,7 @@
     "RELOAD": "Reload page and retry loading"
   },
   "BLOCKED_PDF": {
+    "DOCUMENT": "Document: {{ name }}",
     "MESSAGE": "The browser blocked the tab the PDF was to open in. Nothing has been saved to this computer.",
     "DOWNLOAD": "Download PDF"
   },

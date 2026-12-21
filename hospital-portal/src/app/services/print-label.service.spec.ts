@@ -1,7 +1,8 @@
+import { Subject, of } from 'rxjs';
 import { TestBed, fakeAsync, flush } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 
 import { PrintLabelService, printFileName } from './print-label.service';
 import { BlockedPdfService } from '../shared/blocked-pdf/blocked-pdf.service';
@@ -34,7 +35,9 @@ describe('PrintLabelService: a blocked print tab offers the save and writes noth
   it('a blocked tab alone makes no download; "Télécharger le PDF" saves it as an ordonnance', fakeAsync(() => {
     spyOn(window, 'open').and.returnValue(null);
     const fixture = TestBed.createComponent(BlockedPdfOfferComponent);
-    service.openForPrint(new Blob(['%PDF']), printFileName('ordonnance', 'rx-1a2b3c4d-9999'));
+    service
+      .printPdf(of(new Blob(['%PDF'])), printFileName('ordonnance', 'rx-1a2b3c4d-9999'))
+      .subscribe();
     fixture.detectChanges();
     flush();
     expect(saved).toEqual([]);
@@ -53,7 +56,7 @@ describe('PrintLabelService: a blocked print tab offers the save and writes noth
   it('dismissed, nothing is saved and the offer goes', fakeAsync(() => {
     spyOn(window, 'open').and.returnValue(null);
     const fixture = TestBed.createComponent(BlockedPdfOfferComponent);
-    service.openForPrint(new Blob(['%PDF']), printFileName('bracelet', 'p-1'));
+    service.printPdf(of(new Blob(['%PDF'])), printFileName('bracelet', 'p-1')).subscribe();
     fixture.detectChanges();
     (fixture.nativeElement as HTMLElement)
       .querySelector<HTMLButtonElement>('[data-testid="blocked-pdf-dismiss"]')!
@@ -66,7 +69,7 @@ describe('PrintLabelService: a blocked print tab offers the save and writes noth
 
   it('a tab that opens offers nothing', fakeAsync(() => {
     spyOn(window, 'open').and.returnValue({ opener: window } as unknown as Window);
-    service.openForPrint(new Blob(['%PDF']), printFileName('ordonnance', 'rx-1'));
+    service.printPdf(of(new Blob(['%PDF'])), printFileName('ordonnance', 'rx-1')).subscribe();
     expect(TestBed.inject(BlockedPdfService).blocked()).toBeNull();
     expect(saved).toEqual([]);
     flush();
@@ -81,11 +84,29 @@ describe('PrintLabelService: a blocked print tab offers the save and writes noth
     expect(printFileName('ordonnance', '')).toBe('ordonnance.pdf');
   });
 
-  it('a print that names nothing is offered as "document.pdf", never "etiquette.pdf"', fakeAsync(() => {
+  it('review of #1729: the offer names the label it saves; asking for the next lets it go', fakeAsync(() => {
     spyOn(window, 'open').and.returnValue(null);
-    service.openForPrint(new Blob(['%PDF']));
-    TestBed.inject(BlockedPdfService).download();
-    expect(saved).toEqual(['document.pdf']);
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('fr', { BLOCKED_PDF: { DOCUMENT: 'Document : {{ name }}' } });
+    translate.use('fr');
+    const fixture = TestBed.createComponent(BlockedPdfOfferComponent);
+    service
+      .printPdf(of(new Blob(['%PDF'])), printFileName('etiquette-prelevement', 'sp-a'))
+      .subscribe();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-testid="blocked-pdf-name"]')?.textContent).toContain(
+      'etiquette-prelevement-spa.pdf',
+    );
+
+    // Specimen B's label is asked for and still on its way.
+    service
+      .printPdf(new Subject<Blob>(), printFileName('etiquette-prelevement', 'sp-b'))
+      .subscribe();
+    fixture.detectChanges();
+
+    expect(el.querySelector('[data-testid="blocked-pdf-offer"]')).toBeNull();
+    expect(saved).toEqual([]);
     flush();
   }));
 });

@@ -79,7 +79,7 @@ import { unreadableNumberIn } from '../shared/forms/number-entry';
 
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { refusalReason } from '../shared/refusal-reason';
-import { PrintLabelService } from '../services/print-label.service';
+import { PrintLabelService, printFileName } from '../services/print-label.service';
 import { ListEscapeDirective, stopEscapeAtOpenList } from '../shared/a11y/list-escape.directive';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
 import { CountUnitPipe } from '../shared/pipes/count-unit.pipe';
@@ -672,13 +672,14 @@ export class PrescriptionsComponent implements OnInit {
   }
 
   printOrdonnance(p: PrescriptionResponse): void {
-    this.prescriptionService.getOrdonnancePdf(p.id).subscribe({
-      next: (blob) => this.printService.openForPrint(blob),
-      error: (err: unknown) =>
-        this.toast.error(
-          refusalReason(err) ?? this.translate.instant('PRESCRIPTIONS.ORDONNANCE_FAILED'),
-        ),
-    });
+    this.printService
+      .printPdf(this.prescriptionService.getOrdonnancePdf(p.id), printFileName('ordonnance', p.id))
+      .subscribe({
+        error: (err: unknown) =>
+          this.toast.error(
+            refusalReason(err) ?? this.translate.instant('PRESCRIPTIONS.ORDONNANCE_FAILED'),
+          ),
+      });
   }
 
   isForeign(p: PrescriptionResponse): boolean {

@@ -71,6 +71,7 @@
     "RELOAD": "Recargar la página y reintentar"
   },
   "BLOCKED_PDF": {
+    "DOCUMENT": "Documento: {{ name }}",
     "MESSAGE": "El navegador bloqueó la pestaña en la que debía abrirse el PDF. No se ha guardado nada en este equipo.",
     "DOWNLOAD": "Descargar el PDF"
   },

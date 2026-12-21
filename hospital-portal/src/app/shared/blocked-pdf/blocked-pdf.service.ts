@@ -33,6 +33,14 @@ export class BlockedPdfService {
    */
   private ended = false;
 
+  /**
+   * Which request the arriving PDF must answer. Each document asked for takes the next ticket
+   * ({@link begin}); a PDF whose ticket is not the latest is the answer to a request the reader
+   * has since replaced (specimen A's label while B's is asked for) and is neither opened nor
+   * offered.
+   */
+  private ticket = 0;
+
   constructor() {
     // Review of #1729: the offer lives outside the router outlet, in this root
     // service; a sign-out lets the document go, so the next person at a shared
@@ -52,8 +60,23 @@ export class BlockedPdfService {
     });
   }
 
-  /** Opens `blob` in a tab; returns whether it opened. Blocked, it offers the save instead. */
-  open(blob: Blob, filename: string): boolean {
+  /**
+   * The reader asks for a document. The offer of the previous one is let go now, not when the
+   * new one arrives: while specimen B's label loads, « Télécharger le PDF » never saves specimen
+   * A's. Returns the ticket {@link open} must be given with the document that answers it.
+   */
+  begin(): number {
+    this.blocked.set(null);
+    return ++this.ticket;
+  }
+
+  /**
+   * Opens `blob`, the answer to the request that took `ticket`, in a tab; returns whether it
+   * opened. Blocked, it offers the save instead, under `filename`, which the offer names. An
+   * answer to a request since replaced is dropped.
+   */
+  open(blob: Blob, filename: string, ticket: number): boolean {
+    if (ticket !== this.ticket) return false;
     if (this.ended) {
       if (!this.auth?.currentProfile()) return false;
       this.ended = false;

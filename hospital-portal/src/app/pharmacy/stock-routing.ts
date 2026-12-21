@@ -14,7 +14,7 @@ import { CommonModule, Location } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { Subject, of } from 'rxjs';
+import { Subject, filter, of } from 'rxjs';
 import { catchError, map, switchMap } from 'rxjs/operators';
 import { ToastService } from '../core/toast.service';
 import { DocumentContextService } from '../core/document-context.service';
@@ -593,24 +593,31 @@ export class StockRoutingComponent implements OnInit {
   private openPrintedCopy(prescriptionId: string): void {
     const scope = this.scopeSeq;
     this.printingCopy.set(true);
-    this.svc.getPrintedPrescriptionCopy(prescriptionId).subscribe({
-      next: (blob) => {
-        if (scope !== this.scopeSeq) return;
-        this.printingCopy.set(false);
-        this.printService.openForPrint(blob, printFileName('ordonnance', prescriptionId));
-      },
-      error: (err: unknown) => {
-        if (scope !== this.scopeSeq) return;
-        this.printingCopy.set(false);
-        this.toast.error(
-          refusalReason(err) ?? this.translate.instant('PHARMACY.PRINT_COPY_FAILED'),
-        );
-      },
-      // Cancelled by a change of subject (session-document.interceptor.ts): no value; the button is free again.
-      complete: () => {
-        if (scope === this.scopeSeq) this.printingCopy.set(false);
-      },
-    });
+    this.printService
+      .printPdf(
+        this.svc
+          .getPrintedPrescriptionCopy(prescriptionId)
+          // A copy asked from another scope is never opened or offered.
+          .pipe(filter(() => scope === this.scopeSeq)),
+        printFileName('ordonnance', prescriptionId),
+      )
+      .subscribe({
+        next: () => {
+          if (scope !== this.scopeSeq) return;
+          this.printingCopy.set(false);
+        },
+        error: (err: unknown) => {
+          if (scope !== this.scopeSeq) return;
+          this.printingCopy.set(false);
+          this.toast.error(
+            refusalReason(err) ?? this.translate.instant('PHARMACY.PRINT_COPY_FAILED'),
+          );
+        },
+        // Cancelled by a change of subject (session-document.interceptor.ts): no value; the button is free again.
+        complete: () => {
+          if (scope === this.scopeSeq) this.printingCopy.set(false);
+        },
+      });
   }
 
   /** QA D966: a routing action is offered only while the order can still be routed. */

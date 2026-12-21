@@ -71,6 +71,7 @@
     "RELOAD": "Recharger la page et réessayer"
   },
   "BLOCKED_PDF": {
+    "DOCUMENT": "Document : {{ name }}",
     "MESSAGE": "Le navigateur a bloqué l’onglet où le PDF devait s’ouvrir. Rien n’a été enregistré sur cet ordinateur.",
     "DOWNLOAD": "Télécharger le PDF"
   },

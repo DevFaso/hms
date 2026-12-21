@@ -1,6 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { typeKeys } from '../shared/forms/number-entry.testing';
-import { PrintLabelService } from '../services/print-label.service';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
@@ -2712,8 +2711,7 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
 
   it('QA D966: the lot label is fetched with the session and opened for printing', async () => {
     await render();
-    const printSvc = TestBed.inject(PrintLabelService);
-    const open = spyOn(printSvc, 'openForPrint');
+    const open = spyOn(TestBed.inject(BlockedPdfService), 'open');
     const windowOpen = spyOn(window, 'open');
     const blob = new Blob(['%PDF-1.4'], { type: 'application/pdf' });
     pharmacySvc.getStockLotLabel.and.returnValue(of(blob) as never);
@@ -2723,7 +2721,7 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
 
     expect(pharmacySvc.getStockLotLabel).toHaveBeenCalledWith('lot-9');
     // Saved under this name when the browser blocks the print tab.
-    expect(open).toHaveBeenCalledWith(blob, 'etiquette-lot-lot9.pdf');
+    expect(open).toHaveBeenCalledWith(blob, 'etiquette-lot-lot9.pdf', jasmine.any(Number));
     expect(windowOpen).not.toHaveBeenCalledWith(
       '/pharmacy/stock-lots/lot-9/label.pdf',
       jasmine.anything(),
@@ -2742,7 +2740,7 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
     it("another lot clears lot A's blocked label offer", () => {
       const blocked = TestBed.inject(BlockedPdfService);
       spyOn(window, 'open').and.returnValue(null);
-      blocked.open(new Blob(['%PDF-1.4']), 'etiquette-lot-lota.pdf');
+      blocked.open(new Blob(['%PDF-1.4']), 'etiquette-lot-lota.pdf', blocked.begin());
       expect(blocked.blocked()).not.toBeNull();
 
       component.form.stockLotId = 'lot-b';
@@ -2752,8 +2750,7 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
     });
 
     it("another lot cancels lot A's label still on its way", () => {
-      const printSvc = TestBed.inject(PrintLabelService);
-      const openForPrint = spyOn(printSvc, 'openForPrint');
+      const openForPrint = spyOn(TestBed.inject(BlockedPdfService), 'open');
       const label = new Subject<Blob>();
       // What session-document.interceptor does to every blob read.
       pharmacySvc.getStockLotLabel.and.returnValue(
@@ -2771,7 +2768,7 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
     it("another pharmacy clears the previous pharmacy's blocked label offer", () => {
       const blocked = TestBed.inject(BlockedPdfService);
       spyOn(window, 'open').and.returnValue(null);
-      blocked.open(new Blob(['%PDF-1.4']), 'etiquette-lot-lota.pdf');
+      blocked.open(new Blob(['%PDF-1.4']), 'etiquette-lot-lota.pdf', blocked.begin());
       expect(blocked.blocked()).not.toBeNull();
 
       component.onPharmacyChange();
@@ -2780,8 +2777,7 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
     });
 
     it("another pharmacy cancels the previous pharmacy's label still on its way", () => {
-      const printSvc = TestBed.inject(PrintLabelService);
-      const openForPrint = spyOn(printSvc, 'openForPrint');
+      const openForPrint = spyOn(TestBed.inject(BlockedPdfService), 'open');
       const label = new Subject<Blob>();
       // What session-document.interceptor does to every blob read.
       pharmacySvc.getStockLotLabel.and.returnValue(
@@ -2798,7 +2794,7 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
     it('choosing the same lot again keeps its offer', () => {
       const blocked = TestBed.inject(BlockedPdfService);
       spyOn(window, 'open').and.returnValue(null);
-      blocked.open(new Blob(['%PDF-1.4']), 'etiquette-lot-lota.pdf');
+      blocked.open(new Blob(['%PDF-1.4']), 'etiquette-lot-lota.pdf', blocked.begin());
 
       component.onLotChange();
 

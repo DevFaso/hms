@@ -13,9 +13,13 @@ import { BlockedPdfService } from './blocked-pdf.service';
   imports: [TranslateModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @if (pdf.blocked()) {
+    @if (pdf.blocked(); as blocked) {
       <section class="blocked-pdf" role="alert" data-testid="blocked-pdf-offer">
         <p>{{ 'BLOCKED_PDF.MESSAGE' | translate }}</p>
+        <!-- Which document the button saves: two labels of one order are told apart. -->
+        <p data-testid="blocked-pdf-name">
+          {{ 'BLOCKED_PDF.DOCUMENT' | translate: { name: blocked.filename } }}
+        </p>
         <button type="button" data-testid="blocked-pdf-download" (click)="pdf.download()">
           {{ 'BLOCKED_PDF.DOWNLOAD' | translate }}
         </button>
