@@ -10,6 +10,7 @@ import ca.uhn.fhir.rest.param.ReferenceParam;
 import ca.uhn.fhir.rest.server.IResourceProvider;
 import ca.uhn.fhir.rest.server.exceptions.ResourceNotFoundException;
 import com.example.hms.fhir.mapper.DiagnosticReportFhirMapper;
+import com.example.hms.model.ImagingReport;
 import com.example.hms.model.LabOrder;
 import com.example.hms.model.LabResult;
 import com.example.hms.model.MicroCultureResult;
@@ -18,7 +19,9 @@ import com.example.hms.model.MicroSusceptibility;
 import com.example.hms.repository.ImagingReportRepository;
 import com.example.hms.repository.LabOrderRepository;
 import com.example.hms.repository.LabResultRepository;
+import com.example.hms.service.imaging.ImagingRoleScope;
 import com.example.hms.service.lab.ClinicalLabResultView;
+import com.example.hms.utility.RoleValidator;
 import com.example.hms.repository.MicroCultureResultRepository;
 import com.example.hms.repository.MicroIsolateRepository;
 import com.example.hms.repository.MicroSusceptibilityRepository;
@@ -69,6 +72,7 @@ public class DiagnosticReportFhirResourceProvider implements IResourceProvider {
     private final MicroSusceptibilityRepository microSusceptibilityRepository;
     private final ImagingReportRepository imagingReportRepository;
     private final DiagnosticReportFhirMapper mapper;
+    private final RoleValidator roleValidator;
 
     public DiagnosticReportFhirResourceProvider(
         LabOrderRepository labOrderRepository,
@@ -77,7 +81,8 @@ public class DiagnosticReportFhirResourceProvider implements IResourceProvider {
         MicroIsolateRepository microIsolateRepository,
         MicroSusceptibilityRepository microSusceptibilityRepository,
         ImagingReportRepository imagingReportRepository,
-        DiagnosticReportFhirMapper mapper
+        DiagnosticReportFhirMapper mapper,
+        RoleValidator roleValidator
     ) {
         this.labOrderRepository = labOrderRepository;
         this.labResultRepository = labResultRepository;
@@ -86,6 +91,7 @@ public class DiagnosticReportFhirResourceProvider implements IResourceProvider {
         this.microSusceptibilityRepository = microSusceptibilityRepository;
         this.imagingReportRepository = imagingReportRepository;
         this.mapper = mapper;
+        this.roleValidator = roleValidator;
     }
 
     @Override
@@ -123,6 +129,8 @@ public class DiagnosticReportFhirResourceProvider implements IResourceProvider {
             if (uuid == null) throw new ResourceNotFoundException(id);
             return imagingReportRepository.findById(uuid)
                 .filter(r -> r.getHospital() != null && hospitalId.equals(r.getHospital().getId()))
+                // QA R115: a draft is read by who interprets at its hospital; to anybody else it is missing.
+                .filter(new ImagingRoleScope(roleValidator)::careTeamReads)
                 .map(mapper::toFhir)
                 .orElseThrow(() -> new ResourceNotFoundException(id));
         }
@@ -196,11 +204,32 @@ public class DiagnosticReportFhirResourceProvider implements IResourceProvider {
         imagingReportRepository
             .findByImagingOrder_Patient_IdAndHospital_IdAndLatestVersionIsTrueOrderByPerformedAtDesc(
                 patientId, hospitalId, PageRequest.of(0, MAX_PER_PATIENT))
-            .forEach(r -> {
-                DiagnosticReport mapped = mapper.toFhir(r);
+            .forEach(latest -> {
+                ImagingReport readable = readableVersion(latest);
+                DiagnosticReport mapped = readable == null ? null : mapper.toFhir(readable);
                 if (mapped != null) out.add(mapped);
             });
         return out;
+    }
+
+    /**
+     * QA R115: the version of a study this caller reads. The latest one, unless it is a draft and
+     * the caller does not interpret at its hospital ({@link ImagingRoleScope#careTeamReads}): then
+     * the newest version they may read, or none.
+     */
+    private ImagingReport readableVersion(ImagingReport latest) {
+        ImagingRoleScope roles = new ImagingRoleScope(roleValidator);
+        if (roles.careTeamReads(latest)) {
+            return latest;
+        }
+        if (latest.getImagingOrder() == null || latest.getImagingOrder().getId() == null) {
+            return null;
+        }
+        return imagingReportRepository.findByImagingOrder_IdOrderByReportVersionDesc(latest.getImagingOrder().getId())
+            .stream()
+            .filter(roles::careTeamReads)
+            .findFirst()
+            .orElse(null);
     }
 
     private DiagnosticReport mapCulture(MicroCultureResult culture) {

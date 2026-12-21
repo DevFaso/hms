@@ -2797,7 +2797,7 @@ class ImagingOrderServiceImplTest {
         org.mockito.ArgumentCaptor<com.example.hms.payload.dto.AuditEventRequestDTO> event =
             org.mockito.ArgumentCaptor.forClass(com.example.hms.payload.dto.AuditEventRequestDTO.class);
         verify(audit).logEvent(event.capture());
-        assertThat(event.getValue().getEventType()).isEqualTo(com.example.hms.enums.AuditEventType.DATA_UPDATE);
+        assertThat(event.getValue().getEventType()).isEqualTo(com.example.hms.enums.AuditEventType.IMAGING_EXAM_RECORD_UPDATED);
         assertThat(event.getValue().getEntityType()).isEqualTo("IMAGING_ORDER");
         assertThat(event.getValue().getResourceId()).isEqualTo(orderId.toString());
         assertThat(event.getValue().getHospitalId()).isEqualTo(hospitalId);

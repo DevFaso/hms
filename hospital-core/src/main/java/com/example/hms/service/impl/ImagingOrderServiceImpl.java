@@ -859,7 +859,7 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         com.example.hms.utility.TransactionCallbacks.afterCommit(() -> {
             try {
                 auditEventLogService.logEvent(com.example.hms.payload.dto.AuditEventRequestDTO.builder()
-                    .eventType(com.example.hms.enums.AuditEventType.DATA_UPDATE)
+                    .eventType(com.example.hms.enums.AuditEventType.IMAGING_EXAM_RECORD_UPDATED)
                     .status(com.example.hms.enums.AuditStatus.SUCCESS)
                     .userId(actorId)
                     .hospitalId(hospitalId)

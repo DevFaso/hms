@@ -59,6 +59,8 @@ public class ImagingStudyImageController {
     private final ImagingStudyImageService imageService;
 
     @PostMapping(value = "/orders/{orderId}/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @com.example.hms.security.audit.WriteAudited(skip = true,
+        reason = "ImagingStudyImageService audits the write itself (IMAGING_IMAGE_UPLOADED, with the image and its order)")
     @com.example.hms.upload.UploadPolicy(com.example.hms.upload.UploadKind.IMAGING_IMAGE)
     @PreAuthorize(WRITE_ROLES)
     @Operation(summary = "Attach a key image to an imaging study",
@@ -97,6 +99,8 @@ public class ImagingStudyImageController {
     }
 
     @DeleteMapping("/images/{imageId}")
+    @com.example.hms.security.audit.WriteAudited(skip = true,
+        reason = "ImagingStudyImageService audits the write itself (IMAGING_IMAGE_DELETED, with the image and its order)")
     @PreAuthorize(WRITE_ROLES)
     @Operation(summary = "Remove a key image",
         description = "Its uploader or a radiologist, before the report it belongs to is signed.")
@@ -127,6 +131,8 @@ public class ImagingStudyImageController {
     }
 
     @PostMapping("/images/{imageId}/withdraw")
+    @com.example.hms.security.audit.WriteAudited(skip = true,
+        reason = "ImagingStudyImageService audits the write itself (IMAGING_IMAGE_WITHDRAWN, with the image and its order)")
     @PreAuthorize(WITHDRAW_ROLES)
     @Operation(summary = "Withdraw a key image after signing",
         description = "A radiologist or the report's signer, with a reason. The file and the record are kept and "
@@ -138,6 +144,8 @@ public class ImagingStudyImageController {
     }
 
     @org.springframework.web.bind.annotation.PutMapping("/images/{imageId}/caption")
+    @com.example.hms.security.audit.WriteAudited(skip = true,
+        reason = "ImagingStudyImageService audits the write itself (IMAGING_IMAGE_CAPTION_UPDATED, with the image and its order)")
     @PreAuthorize(WRITE_ROLES)
     @Operation(summary = "Correct a key image's caption",
         description = "Its uploader or a radiologist; every correction is audited.")

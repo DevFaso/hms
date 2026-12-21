@@ -108,6 +108,9 @@ public class InvoicePayerShareController {
      * money path refused to a support session.
      */
     @PutMapping("/imaging-orders/{orderId}/pre-authorisation")
+    // QA R115: the journal names the write and the order, not « updated: invoice ».
+    @com.example.hms.security.audit.WriteAudited(entity = com.example.hms.security.audit.ImagingWriteAudit.ORDER,
+        idVar = "orderId", eventType = com.example.hms.enums.AuditEventType.IMAGING_AUTHORIZATION_RECORDED)
     @PreAuthorize(PRE_AUTHORISATION_RECORDERS)
     @Operation(summary = "Record an imaging order's pre-authorisation number from the desk or billing")
     public ResponseEntity<com.example.hms.payload.dto.imaging.ImagingPreAuthorisationDeskDTO> recordImagingPreAuthorisation(

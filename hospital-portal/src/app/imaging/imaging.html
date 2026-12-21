@@ -1263,6 +1263,7 @@
             [orderId]="imagesOrderId"
             [reportId]="reportEditId()"
             [canUpload]="true"
+            (imagesChanged)="refreshImageCounts()"
           />
         }
       </div>
@@ -1660,7 +1661,11 @@
           }
 
           <!-- V316: key images of the study (imaging-images block). -->
-          <app-imaging-images [orderId]="ord.id" [canUpload]="canAddStudyImages(ord)" />
+          <app-imaging-images
+            [orderId]="ord.id"
+            [canUpload]="canAddStudyImages(ord)"
+            (imagesChanged)="refreshImageCounts()"
+          />
 
           @if (selectedOrderReports().length > 0) {
             <div class="detail-reports" data-testid="imaging-reports">

@@ -13,6 +13,7 @@ import {
   HostListener,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import {
   ImagingService,
@@ -75,7 +76,7 @@ import {
   ImagingCatalogueExam,
   ImagingCatalogueService,
 } from '../services/imaging-catalogue.service';
-import { catchError, forkJoin, map, of, Subscription } from 'rxjs';
+import { catchError, forkJoin, map, Observable, of, Subscription } from 'rxjs';
 
 import { DateFieldDirective } from '../shared/forms/date-field.directive';
 import { invalidDateInputs, refuseInvalidDates } from '../shared/forms/date-submit-guard';
@@ -1405,13 +1406,9 @@ export class ImagingComponent implements OnInit {
   }
 
   load(): void {
+    this.imageCountsSub?.unsubscribe();
     this.loading.set(true);
-    const hospitalId = this.canPickHospital ? this.hospitalFilter() : '';
-    const orders$ = hospitalId
-      ? this.imagingService.getOrdersByHospital(hospitalId)
-      : // « Tous les hôpitaux »: without the chip's hospital, or the combined view is one hospital.
-        this.imagingService.getAllOrders(undefined, { allHospitals: this.canPickHospital });
-    orders$.subscribe({
+    this.ordersRequest().subscribe({
       next: (list) => {
         this.orders.set(Array.isArray(list) ? list : []);
         this.applyFilter();
@@ -1421,6 +1418,43 @@ export class ImagingComponent implements OnInit {
         this.toast.error(this.translate.instant('IMAGING.ORDERS_LOAD_ERROR'));
         this.loading.set(false);
       },
+    });
+  }
+
+  /** The orders of the list as it is filtered by hospital now. */
+  private ordersRequest(): Observable<ImagingOrderResponse[]> {
+    const hospitalId = this.canPickHospital ? this.hospitalFilter() : '';
+    return hospitalId
+      ? this.imagingService.getOrdersByHospital(hospitalId)
+      : // « Tous les hôpitaux »: without the chip's hospital, or the combined view is one hospital.
+        this.imagingService.getAllOrders(undefined, { allHospitals: this.canPickHospital });
+  }
+
+  private imageCountsSub: Subscription | null = null;
+
+  /**
+   * QA R115: an image was sent, removed or withdrawn in the strip, and the list kept « Images
+   * consultables : 0 » until the page was reloaded. The counts are read again from the server
+   * (what each reader may see is its answer) and set on the rows already shown: no spinner, no
+   * row added or dropped under an open drawer, and a failed read leaves the list as it was.
+   */
+  refreshImageCounts(): void {
+    this.imageCountsSub?.unsubscribe();
+    this.imageCountsSub = this.ordersRequest().subscribe({
+      next: (list) => {
+        const counts = new Map(
+          (Array.isArray(list) ? list : []).map((o) => [o.id, o.visibleImageCount] as const),
+        );
+        this.orders.update((orders) =>
+          orders.map((o) =>
+            counts.has(o.id) && counts.get(o.id) !== o.visibleImageCount
+              ? { ...o, visibleImageCount: counts.get(o.id) }
+              : o,
+          ),
+        );
+        this.applyFilter();
+      },
+      error: () => undefined,
     });
   }
 
@@ -1947,9 +1981,17 @@ export class ImagingComponent implements OnInit {
         this.selectedOrder.set(null);
         this.openReport(report);
       },
-      error: () => {
+      error: (err: unknown) => {
         this.reportLoading.set(false);
-        this.toast.error(this.translate.instant('IMAGING.NO_REPORT_FOR_ORDER'));
+        // QA R115: no report this reader may open yet (none written, or a draft still with its
+        // author) is a state, not a failure; anything else is one.
+        if (err instanceof HttpErrorResponse && err.status === 404) {
+          this.toast.info(this.translate.instant('IMAGING.REPORT_NOT_AVAILABLE_YET'));
+        } else {
+          this.toast.error(
+            refusalReason(err) ?? this.translate.instant('IMAGING.RESULTS_LOAD_ERROR'),
+          );
+        }
       },
     });
   }

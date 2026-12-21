@@ -2,9 +2,11 @@ import { FormControlStyleDirective } from '../../shared/forms/form-control-style
 import {
   ChangeDetectionStrategy,
   Component,
+  EventEmitter,
   Input,
   OnChanges,
   OnDestroy,
+  Output,
   SimpleChanges,
   computed,
   inject,
@@ -88,6 +90,11 @@ export class ImagingImagesComponent implements OnChanges, OnDestroy {
   @Input() canUpload = false;
   /** A heading level fitting where the strip sits. */
   @Input() compact = false;
+  /**
+   * QA R115: the study's images changed (one sent, removed or withdrawn). The host's list shows a
+   * count of them per order, which stayed at its old value until the page was reloaded.
+   */
+  @Output() readonly imagesChanged = new EventEmitter<void>();
 
   private readonly imagesService = inject(ImagingImagesService);
   /** Review of #1729: the images of another order let the previous order's go. */
@@ -305,6 +312,7 @@ export class ImagingImagesComponent implements OnChanges, OnDestroy {
             this.uploads.update((list) => list.filter((u) => u.key !== key));
             this.toast.success(this.translate.instant('IMAGING_IMAGES.UPLOADED'));
             this.load();
+            this.imagesChanged.emit();
           }
         },
         error: (err: unknown) => {
@@ -363,6 +371,7 @@ export class ImagingImagesComponent implements OnChanges, OnDestroy {
           if (this.viewerIndex() !== null) this.closeViewer();
           this.toast.success(this.translate.instant('IMAGING_COMPLETION.IMAGES.WITHDRAWN'));
           this.load();
+          this.imagesChanged.emit();
         },
         error: (err: unknown) => {
           this.withdrawBusy.set(false);
@@ -392,6 +401,7 @@ export class ImagingImagesComponent implements OnChanges, OnDestroy {
           this.toast.success(this.translate.instant('IMAGING_IMAGES.DELETED'));
           if (this.viewerIndex() !== null) this.closeViewer();
           this.load();
+          this.imagesChanged.emit();
         },
         error: (err: unknown) =>
           this.toast.error(

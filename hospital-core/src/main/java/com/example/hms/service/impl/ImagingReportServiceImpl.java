@@ -374,7 +374,7 @@ public class ImagingReportServiceImpl implements ImagingReportService {
         // The audit row of the acknowledgement says when its author, the ordering provider himself, gave it.
         ImagingOrder ordered = report.getImagingOrder();
         com.example.hms.security.audit.WriteAuditDetail.describe(
-            com.example.hms.enums.AuditEventType.IMAGING_RESULT_UPDATED, report.getId(),
+            com.example.hms.enums.AuditEventType.IMAGING_CRITICAL_ACKNOWLEDGED, report.getId(),
             ordered != null && ordered.getPatient() != null ? ordered.getPatient().getId() : null,
             java.util.Map.of("criticalAcknowledgement", true, "selfAcknowledged", selfAcknowledged));
 
@@ -451,6 +451,10 @@ public class ImagingReportServiceImpl implements ImagingReportService {
         if (reader == Reader.TECHNICIAN && !technicianMayRead(report)) {
             throw new ResourceNotFoundException(MSG_REPORT_NOT_FOUND, reportId);
         }
+        // QA R115: a draft is read by who interprets at its hospital; to the rest of the care team it is missing.
+        if (!roles().careTeamReads(report)) {
+            throw new ResourceNotFoundException(MSG_REPORT_NOT_FOUND, reportId);
+        }
         return imagingReportMapper.toResponseDTO(report);
     }
 
@@ -492,6 +496,14 @@ public class ImagingReportServiceImpl implements ImagingReportService {
         ImagingReport report = imagingReportRepository.findFirstByImagingOrder_IdAndLatestVersionIsTrue(imagingOrderId)
             .orElseGet(() -> imagingReportRepository.findTopByImagingOrder_IdOrderByReportVersionDesc(imagingOrderId)
                 .orElseThrow(() -> new ResourceNotFoundException(MSG_REPORT_FOR_ORDER_NOT_FOUND, imagingOrderId)));
+        // QA R115: a draft is not the care team's to read; they get the newest version that is.
+        if (!asPatient && !roles().careTeamReads(report)) {
+            ImagingRoleScope roles = roles();
+            report = imagingReportRepository.findByImagingOrder_IdOrderByReportVersionDesc(imagingOrderId).stream()
+                .filter(roles::careTeamReads)
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException(MSG_REPORT_FOR_ORDER_NOT_FOUND, imagingOrderId));
+        }
         // Their own order, but the latest read is not signed yet: the patient
         // is answered as though the study had no report.
         if (asPatient && !report.isReleasedToPatient()) {
@@ -513,8 +525,11 @@ public class ImagingReportServiceImpl implements ImagingReportService {
             return List.of();
         }
         boolean releasedOnly = reader != Reader.CLINICAL;
+        ImagingRoleScope roles = roles();
         return imagingReportRepository.findByImagingOrder_IdOrderByReportVersionDesc(imagingOrderId).stream()
             .filter(report -> !releasedOnly || report.isReleasedToPatient())
+            // QA R115: a draft stays with who interprets at the order's hospital.
+            .filter(roles::careTeamReads)
             .map(imagingReportMapper::toResponseDTO)
             .toList();
     }
@@ -567,7 +582,9 @@ public class ImagingReportServiceImpl implements ImagingReportService {
 
     /**
      * What the caller is at the order's hospital, never the role their token names
-     * ({@code ImagingRoleScope}). The care team there reads every report. An administrator (user
+     * ({@code ImagingRoleScope}). The care team there reads every report but a draft, which is the
+     * working copy of who interprets there ({@link ImagingRoleScope#careTeamReads}, QA R115; a
+     * preliminary read stays the care team's). An administrator (user
      * decision 2026-11-14) reads released reports only: signed, not cancelled or in error, never a
      * draft or a preliminary read. An imaging technician there (policy rule 3, provisional) reads
      * the released reports of the exams they performed, never a draft, never another's exam.
@@ -585,7 +602,8 @@ public class ImagingReportServiceImpl implements ImagingReportService {
     private java.util.function.Predicate<ImagingReport> releasedFilter(UUID hospitalId) {
         Reader reader = roles().readerAt(hospitalId);
         if (reader == Reader.CLINICAL) {
-            return report -> true;
+            // QA R115: every report but a draft, which stays with who interprets here.
+            return roles()::careTeamReads;
         }
         return reader == Reader.TECHNICIAN ? this::technicianMayRead : ImagingReport::isReleasedToPatient;
     }

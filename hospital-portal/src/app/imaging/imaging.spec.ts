@@ -1,5 +1,5 @@
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
-import { provideHttpClient, withXhr } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateModule } from '@ngx-translate/core';
 import { of, throwError } from 'rxjs';
@@ -80,7 +80,7 @@ describe('ImagingComponent', () => {
     hospitalSpy.getMyHospitalAsResponse.and.returnValue(
       of({ id: 'h1', name: 'City Hospital' } as HospitalResponse),
     );
-    toastSpy = jasmine.createSpyObj('ToastService', ['success', 'error']);
+    toastSpy = jasmine.createSpyObj('ToastService', ['success', 'error', 'info']);
     authSpy = jasmine.createSpyObj('AuthService', ['getHospitalId', 'getUserProfile']);
     authSpy.getHospitalId.and.returnValue('h1');
     authSpy.getUserProfile.and.returnValue({ staffId: 'st1' } as never);
@@ -451,6 +451,58 @@ describe('ImagingComponent', () => {
     component.viewReportForOrder(mockOrder());
     expect(toastSpy.error).toHaveBeenCalled();
     expect(component.reportLoading()).toBeFalse();
+  });
+
+  it('QA R115: a report this reader may not open yet is a state, not an error', () => {
+    imagingSpy.getLatestReportByOrder.and.returnValue(
+      throwError(() => new HttpErrorResponse({ status: 404 })),
+    );
+    component.viewReportForOrder(mockOrder({ status: 'COMPLETED' }));
+    expect(toastSpy.info).toHaveBeenCalledWith('IMAGING.REPORT_NOT_AVAILABLE_YET');
+    expect(toastSpy.error).not.toHaveBeenCalled();
+    expect(component.selectedReport()).toBeNull();
+    expect(component.reportLoading()).toBeFalse();
+
+    // A refusal or a failure still reads as one, with the server's reason when it gives one.
+    imagingSpy.getLatestReportByOrder.and.returnValue(
+      throwError(() => new HttpErrorResponse({ status: 403, error: { message: 'Refusé ici' } })),
+    );
+    component.viewReportForOrder(mockOrder({ status: 'COMPLETED' }));
+    expect(toastSpy.error).toHaveBeenCalledWith('Refusé ici');
+    expect(toastSpy.info).toHaveBeenCalledTimes(1);
+  });
+
+  it('QA R115: the image count of a row follows the strip, without reloading the page', () => {
+    imagingSpy.getAllOrders.and.returnValue(
+      of([
+        mockOrder({ visibleImageCount: 0 }),
+        mockOrder({ id: 'o2', status: 'COMPLETED', visibleImageCount: 1 }),
+      ]),
+    );
+    component.load();
+    const before = component.orders();
+    expect(before[0].visibleImageCount).toBe(0);
+
+    // Two images were sent on the first order; a new order arrived meanwhile.
+    imagingSpy.getAllOrders.and.returnValue(
+      of([
+        mockOrder({ visibleImageCount: 2 }),
+        mockOrder({ id: 'o2', status: 'COMPLETED', visibleImageCount: 1 }),
+        mockOrder({ id: 'o9', visibleImageCount: 5 }),
+      ]),
+    );
+    component.refreshImageCounts();
+
+    expect(component.orders().map((o) => o.visibleImageCount)).toEqual([2, 1]);
+    expect(component.orders()[1]).withContext('an unchanged row is kept as it is').toBe(before[1]);
+    expect(component.filtered()[0].visibleImageCount).toBe(2);
+    expect(component.loading()).toBeFalse();
+
+    // A failed read leaves the list as it was, silently.
+    imagingSpy.getAllOrders.and.returnValue(throwError(() => new Error('offline')));
+    component.refreshImageCounts();
+    expect(component.orders().map((o) => o.visibleImageCount)).toEqual([2, 1]);
+    expect(toastSpy.error).not.toHaveBeenCalled();
   });
 
   it('maps statuses and priorities to css classes', () => {

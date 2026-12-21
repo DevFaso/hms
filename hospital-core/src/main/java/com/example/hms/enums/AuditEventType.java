@@ -516,6 +516,43 @@ public enum AuditEventType {
      * hospital, after the person was identified at the desk (ids, document type).
      */
     EXISTING_ACCOUNT_LINKED_TO_PATIENT,
+    /**
+     * QA R115: each imaging write is named for what was done, as the laboratory's are; before, the journal read
+     * every one of them « created: imaging order ». Ids only, never a study's name, a finding or a patient's name.
+     */
+    IMAGING_ORDER_UPDATED,
+    /** QA R115: an imaging exam given its date. */
+    IMAGING_ORDER_SCHEDULED,
+    /** QA R115: an imaging order called off, or an exam in progress discontinued. */
+    IMAGING_ORDER_CANCELLED,
+    /** QA R115: an imaging order's status written to a step that has no name of its own. */
+    IMAGING_ORDER_STATUS_UPDATED,
+    /** QA R115: an imaging request withdrawn by who placed it, before a physician authorised it. */
+    IMAGING_ORDER_WITHDRAWN,
+    /** QA R115: an imaging order signed by its ordering physician. */
+    IMAGING_ORDER_SIGNED,
+    /** QA R115: the pre-authorisation number of an imaging order recorded. */
+    IMAGING_AUTHORIZATION_RECORDED,
+    /** QA R115: the patient checked in for an imaging exam. */
+    IMAGING_PATIENT_CHECKED_IN,
+    /** QA R115: an imaging exam started. */
+    IMAGING_EXAM_STARTED,
+    /** QA R115: an imaging exam completed. */
+    IMAGING_EXAM_COMPLETED,
+    /** QA R115: how an imaging exam went (the note, the contrast flag, the dose) recorded; what changed, never the texts. */
+    IMAGING_EXAM_RECORD_UPDATED,
+    /** QA R115: an imaging report written. */
+    IMAGING_REPORT_CREATED,
+    /** QA R115: an unsigned imaging report revised. */
+    IMAGING_REPORT_UPDATED,
+    /** QA R115: an imaging report signed. */
+    IMAGING_REPORT_SIGNED,
+    /** QA R115: an unsigned imaging report cancelled or marked in error, with a reason. */
+    IMAGING_REPORT_VOIDED,
+    /** QA R115: a critical imaging finding acknowledged by a clinician (and whether by its own author). */
+    IMAGING_CRITICAL_ACKNOWLEDGED,
+    /** QA R115: the critical imaging escalation check run by an operator. */
+    IMAGING_CRITICAL_ESCALATION_RUN,
 
     OTHER
 }
