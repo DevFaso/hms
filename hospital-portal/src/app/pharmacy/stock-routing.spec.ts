@@ -897,6 +897,23 @@ describe('StockRoutingComponent', () => {
       );
     });
 
+    it("review of #1745: A's decision answered after the pharmacist picked B says nothing on B", () => {
+      const decision = new Subject<unknown>();
+      pharmacySvc.printForPatient.and.returnValue(decision as any);
+      component.prescriptionId = 'rx-a';
+      component.printForPatient();
+      pharmacySvc.checkStock.calls.reset();
+
+      component.pickPrescription({ id: 'rx-b' } as any);
+      pharmacySvc.checkStock.calls.reset();
+      decision.next({ data: { id: 'dec-a' } });
+
+      expect(toastSvc.success).not.toHaveBeenCalledWith('PHARMACY.PRINTED_FOR_PATIENT');
+      expect(printSvc.printPdf).not.toHaveBeenCalled();
+      expect(pharmacySvc.checkStock).not.toHaveBeenCalled();
+      expect(component.saving()).toBeFalse();
+    });
+
     it('says so when the copy cannot be opened, instead of a silent "printed"', () => {
       pharmacySvc.getPrintedPrescriptionCopy.and.returnValue(throwError(() => new Error('x')));
       component.prescriptionId = 'rx-1';

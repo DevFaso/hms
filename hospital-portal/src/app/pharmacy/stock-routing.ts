@@ -574,10 +574,16 @@ export class StockRoutingComponent implements OnInit {
     // Review of #1743: the copy is asked for at the click, before the decision is recorded: the
     // previous order's offer goes now, not when this order's copy is read.
     const ticket = this.printService.reserve();
+    const scope = this.scopeSeq;
+    // Review of #1745: the decision belongs to the order it was taken on. Answered after the
+    // pharmacist moved to another order or hospital, it frees the button it holds and says nothing
+    // on the order now on screen: no « imprimée pour le patient », no copy, no stock check.
+    const stillOnScreen = () => scope === this.scopeSeq && this.prescriptionId === prescriptionId;
     this.svc.printForPatient(prescriptionId).subscribe({
       next: () => {
-        this.toast.success(this.translate.instant('PHARMACY.PRINTED_FOR_PATIENT'));
         this.saving.set(false);
+        if (!stillOnScreen()) return;
+        this.toast.success(this.translate.instant('PHARMACY.PRINTED_FOR_PATIENT'));
         this.openPrintedCopy(prescriptionId, ticket);
         this.checkStock();
       },
