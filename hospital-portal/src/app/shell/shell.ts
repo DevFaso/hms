@@ -2489,17 +2489,21 @@ export class ShellComponent implements OnInit, OnDestroy, AfterViewInit {
     this.tearDownAndRedirect(undefined, true);
   }
 
-  private endingSupportSession = false;
+  /** Review of #1742: the support session being ended at the lock, so a later one is still ended at its lock. */
+  private endingSupportSession: number | null = null;
 
   private endSupportSessionAtLock(): void {
-    if (this.endingSupportSession) return;
-    this.endingSupportSession = true;
+    const session = this.impersonation.currentSupportSession();
+    if (session === null || this.endingSupportSession === session) return;
+    this.endingSupportSession = session;
     this.impersonation.stop().subscribe({
       next: () => this.tearDownAndRedirect(),
       error: () => {
-        this.impersonation.forceStop();
+        this.impersonation.forceStop(session);
         this.tearDownAndRedirect();
       },
+      // No answer: a sign-out ended it (the sign-out already tore down; it can fire inside logout() itself), or a
+      // newer support session started. Nothing more runs here.
     });
   }
 

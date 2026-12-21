@@ -337,6 +337,38 @@ describe('ProfileComponent — editing the profile', () => {
     expect(auth.setUserProfile).toHaveBeenCalled();
   });
 
+  describe('a late answer changes no stored login profile after the session ended', () => {
+    it('signed out before the save answers: nothing is stored', () => {
+      const answer = new Subject<ReturnType<typeof profile>>();
+      profiles.updateProfile.and.returnValue(answer);
+      component.updateField('firstName', 'Aminata');
+      component.saveProfile();
+
+      auth.getUserProfile.and.returnValue(null);
+      answer.next(profile('old@example.test', 'Aminata'));
+
+      expect(auth.setUserProfile).not.toHaveBeenCalled();
+    });
+
+    it('another account signed in before the save answers: its stored profile is left alone', () => {
+      const answer = new Subject<ReturnType<typeof profile>>();
+      profiles.updateProfile.and.returnValue(answer);
+      component.updateField('firstName', 'Aminata');
+      component.saveProfile();
+
+      const other = {
+        id: 'u2',
+        username: 'other',
+        email: 'other@example.test',
+      } as LoginUserProfile;
+      auth.getUserProfile.and.returnValue(other);
+      answer.next(profile('old@example.test', 'Aminata'));
+
+      expect(auth.setUserProfile).not.toHaveBeenCalled();
+      expect(other.firstName).toBeUndefined();
+    });
+  });
+
   it('asks for the current password only once the email is really changed', () => {
     expect(byId('editEmailPassword')).toBeNull();
     expect(byId('editEmail')?.disabled).withContext('editable outside single sign-on').toBeFalse();

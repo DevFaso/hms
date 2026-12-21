@@ -140,6 +140,8 @@ describe('Blocked PDF offer across a sign-out (review of #1729)', () => {
     expect(offer(fixture.nativeElement)).not.toBeNull();
 
     // The support session ends (expiry or 401): the super-admin's own profile returns, no sign-out.
+    // Review of #1742: a forced stop ends a support session that is on screen; one is.
+    impersonation.active.set({ impersonating: true, targetUsername: 'target' });
     impersonation.forceStop();
     fixture.detectChanges();
 

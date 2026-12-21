@@ -4,7 +4,7 @@ import { By } from '@angular/platform-browser';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import fr from '../../assets/i18n/fr.json';
 import es from '../../assets/i18n/es.json';
-import { of, throwError } from 'rxjs';
+import { EMPTY, of, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { expectEmptySubmitRefusal } from '../testing/form-refusal-behaviour';
 
@@ -15,7 +15,10 @@ import { HospitalService } from '../services/hospital.service';
 import { ToastService } from '../core/toast.service';
 import { RoleContextService } from '../core/role-context.service';
 import { AuthService } from '../auth/auth.service';
-import { ImpersonationService } from '../services/impersonation.service';
+import {
+  ImpersonationIdentityChangedError,
+  ImpersonationService,
+} from '../services/impersonation.service';
 
 /**
  * Registration: no username or password is asked (the server generates
@@ -191,6 +194,72 @@ describe('UserListComponent registration', () => {
       { targetUserId: 'single', reason: 'Reproducing a reported issue', role: 'ROLE_NURSE' },
       undefined,
     );
+  });
+
+  it('review of #1742: a start dropped by an identity change leaves "starting" and shows why', () => {
+    const impersonation = TestBed.inject(ImpersonationService) as unknown as Record<
+      string,
+      unknown
+    >;
+    impersonation['selectableRoles'] = jasmine
+      .createSpy('selectableRoles')
+      .and.returnValue(of(['ROLE_NURSE']));
+    impersonation['start'] = jasmine
+      .createSpy('start')
+      .and.returnValue(throwError(() => new ImpersonationIdentityChangedError()));
+    const translate = TestBed.inject(TranslateService);
+    spyOn(translate, 'instant').and.callFake((key: string | string[]) => `t:${key}`);
+
+    component.openImpersonate({
+      id: 'single',
+      username: 'single.role',
+      email: '',
+      firstName: 'Synthetic',
+      lastName: 'Nurse',
+      active: true,
+      accessActive: true,
+      deleted: false,
+      roleName: 'ROLE_NURSE',
+      roleCount: 1,
+      profileType: 'STAFF',
+      impersonationEligible: true,
+    });
+    component.impersonateReason = 'Reproducing a reported issue';
+    component.submitImpersonate();
+
+    expect(component.impersonating()).toBeFalse();
+    expect(component.impersonateError()).toBe('t:IMPERSONATION.IDENTITY_CHANGED');
+  });
+
+  it('review of #1742: a start ended quietly by a sign-out leaves "starting" with no error', () => {
+    const impersonation = TestBed.inject(ImpersonationService) as unknown as Record<
+      string,
+      unknown
+    >;
+    impersonation['selectableRoles'] = jasmine
+      .createSpy('selectableRoles')
+      .and.returnValue(of(['ROLE_NURSE']));
+    impersonation['start'] = jasmine.createSpy('start').and.returnValue(EMPTY);
+
+    component.openImpersonate({
+      id: 'single',
+      username: 'single.role',
+      email: '',
+      firstName: 'Synthetic',
+      lastName: 'Nurse',
+      active: true,
+      accessActive: true,
+      deleted: false,
+      roleName: 'ROLE_NURSE',
+      roleCount: 1,
+      profileType: 'STAFF',
+      impersonationEligible: true,
+    });
+    component.impersonateReason = 'Reproducing a reported issue';
+    component.submitImpersonate();
+
+    expect(component.impersonating()).toBeFalse();
+    expect(component.impersonateError()).toBeNull();
   });
 
   it('D4021: an enabled account with revoked scoped access appears in the inactive filter', () => {

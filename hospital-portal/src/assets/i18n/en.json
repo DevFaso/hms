@@ -1261,6 +1261,7 @@
     }
   },
   "IMPERSONATION": {
+    "IDENTITY_CHANGED": "The signed-in account changed while the support session was starting. Nothing was started; try again.",
     "BANNER": "Support session: you are acting on behalf of",
     "OPENED_BY": "opened by",
     "EXIT": "Leave the support session",

@@ -34,7 +34,10 @@ import { ToastService } from '../core/toast.service';
 import { deliveryWarningKeys, hasActivationSent } from '../shared/delivery-warnings';
 import { RoleContextService } from '../core/role-context.service';
 import { AuthService } from '../auth/auth.service';
-import { ImpersonationService } from '../services/impersonation.service';
+import {
+  ImpersonationIdentityChangedError,
+  ImpersonationService,
+} from '../services/impersonation.service';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { RoleLabelPipe } from '../shared/pipes/role-label.pipe';
@@ -1067,11 +1070,15 @@ export class UserListComponent implements OnInit, OnDestroy {
         error: (err) => {
           this.impersonating.set(false);
           this.impersonateError.set(
-            err instanceof HttpErrorResponse && isStepUpRefusal(err)
-              ? this.translate.instant(stepUpRefusalKey(err))
-              : (err?.error?.message ?? this.translate.instant('USERS.TOAST.IMPERSONATE_FAILED')),
+            err instanceof ImpersonationIdentityChangedError
+              ? this.translate.instant('IMPERSONATION.IDENTITY_CHANGED')
+              : err instanceof HttpErrorResponse && isStepUpRefusal(err)
+                ? this.translate.instant(stepUpRefusalKey(err))
+                : (err?.error?.message ?? this.translate.instant('USERS.TOAST.IMPERSONATE_FAILED')),
           );
         },
+        // Review of #1742: a sign-out ends the start quietly; the dialog stops waiting, with no error shown.
+        complete: () => this.impersonating.set(false),
       });
   }
 
