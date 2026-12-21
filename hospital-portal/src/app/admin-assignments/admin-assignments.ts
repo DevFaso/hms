@@ -248,6 +248,11 @@ export class AdminAssignmentsComponent implements OnInit {
       this.filterHospitalId.set('');
     }
 
+    // R113-K3-02: a link to « Messages d'activation non remis » opens the list already filtered.
+    if (this.route.snapshot.queryParamMap.get('deliveryProblem') === 'true') {
+      this.filterDeliveryProblem.set(true);
+    }
+
     this.load();
     const reactivate = this.route.snapshot.queryParamMap.get('reactivate');
     if (reactivate && /^[0-9a-f-]{36}$/i.test(reactivate)) {
@@ -661,6 +666,8 @@ export class AdminAssignmentsComponent implements OnInit {
       error: (err: HttpErrorResponse) => {
         this.saving.set(false);
         this.toast.error(err.error?.message ?? this.translate.instant('ASSIGN_ADMIN.ACTION_ERROR'));
+        // R113-K3-01: as for a resend, a refused send of the new code was recorded on the row.
+        if (attemptMayHaveBeenRecorded(err)) this.refreshRow(row.id);
       },
     });
   }
@@ -687,7 +694,12 @@ export class AdminAssignmentsComponent implements OnInit {
       },
       // QA r22: the server refuses (409) to re-send the activation of an
       // account already activated; its localized reason is shown.
-      error: (err: HttpErrorResponse) => this.toastRefusal(err, 'ASSIGN_ADMIN.ACTION_ERROR'),
+      error: (err: HttpErrorResponse) => {
+        this.toastRefusal(err, 'ASSIGN_ADMIN.ACTION_ERROR');
+        // R113-K3-01: a send the provider refused was still recorded (one more attempt, the
+        // reason): re-read the row so the list shows it without a reload.
+        if (attemptMayHaveBeenRecorded(err)) this.refreshRow(row.id);
+      },
     });
   }
 
@@ -815,4 +827,12 @@ export class AdminAssignmentsComponent implements OnInit {
     this.rows.update((list) => list.map((r) => (r.id === updated.id ? updated : r)));
     if (this.selected()?.id === updated.id) this.selected.set(updated);
   }
+}
+
+/**
+ * A refusal that happened before anything was sent (no right, no such row, already activated)
+ * changed nothing; any other error may follow a send the server attempted and recorded.
+ */
+function attemptMayHaveBeenRecorded(err: HttpErrorResponse): boolean {
+  return ![0, 401, 403, 404, 409].includes(err.status);
 }

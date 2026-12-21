@@ -142,6 +142,19 @@ describe('AdminAssignmentsComponent — the activation code, handed over in pers
     expect(getById).not.toHaveBeenCalled();
   });
 
+  it('a send the provider refused is re-read, so its new attempt shows without a reload (R113-K3-01)', () => {
+    const { fixture } = render(pending());
+    const resend = jasmine
+      .createSpy('resendNotification')
+      .and.returnValue(throwError(() => new HttpErrorResponse({ status: 400 })));
+    const getById = jasmine.createSpy('getById').and.returnValue(of(pending()));
+    Object.assign(service, { resendNotification: resend, getById });
+
+    fixture.componentInstance.resendNotification(pending());
+
+    expect(getById).toHaveBeenCalledOnceWith('a-1');
+  });
+
   it('the registrar is offered « Afficher le code », and the code appears only once asked for', () => {
     const { fixture, el } = render(pending());
     service.revealActivationCode.and.returnValue(
