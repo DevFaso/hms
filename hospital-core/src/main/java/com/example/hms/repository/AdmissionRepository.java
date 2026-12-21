@@ -29,6 +29,15 @@ public interface AdmissionRepository extends JpaRepository<Admission, UUID> {
     @Query(value = "SELECT CAST(id AS VARCHAR) FROM public.admissions WHERE id = :id FOR UPDATE", nativeQuery = true)
     Optional<String> lockById(@Param("id") UUID id);
 
+    /**
+     * The discharge lock: the same row lock as {@link #lockById}, answering the stay's status as it is
+     * committed at the moment the lock is granted. Two discharges of one stay take it one after the other,
+     * and the second reads what the first committed, whatever it had loaded before: a stay is closed, and
+     * its discharge audited, once. Empty when there is no such admission.
+     */
+    @Query(value = "SELECT CAST(status AS VARCHAR) FROM public.admissions WHERE id = :id FOR UPDATE", nativeQuery = true)
+    Optional<String> lockStatusById(@Param("id") UUID id);
+
     /** Owner decision 2026-12-12 (#1683): the admission's episode row, without its entity graph. */
     @Query("SELECT new com.example.hms.repository.AdmissionEpisodeRow(a.id, a.hospital.id, a.patient.id,"
         + " a.admissionType, a.admissionDateTime, a.createdAt, a.originatingEncounterId)"

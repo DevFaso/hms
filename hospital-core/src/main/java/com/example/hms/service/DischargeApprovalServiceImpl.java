@@ -147,18 +147,30 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
         approval.setResolvedAt(LocalDateTime.now());
 
         PatientHospitalRegistration registration = approval.getRegistration();
-        registration.markDischarged();
-        registrationRepository.save(registration);
 
         // QA D134/D151: the approval path closes each open stay as the direct
         // discharge does: beds freed while the stay still holds them, the
         // admission row discharged (so the MAR's closed-stay rule sees it),
         // the discharge carried onto the stay encounter, then that encounter,
         // and never an outpatient visit in progress, completed.
+        //
+        // The stays' row locks come first, before anything else of the discharge is written, as in
+        // the direct discharge, and in id order: two requests closing the same stays wait for each
+        // other instead of crossing. Under the lock the status is the committed one, so a stay a
+        // direct discharge (or a second approval) closed meanwhile is theirs, with their discharge
+        // row; it is not closed, or audited, again here.
         java.util.List<com.example.hms.model.Admission> openStays = admissionRepository.findByPatient_IdAndHospital_IdAndStatusIn(
                 registration.getPatient().getId(),
                 registration.getHospital().getId(),
-                OPEN_ADMISSION_STATUSES);
+                OPEN_ADMISSION_STATUSES).stream()
+            .sorted(java.util.Comparator.comparing(com.example.hms.model.Admission::getId,
+                java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())))
+            .filter(stay -> !closedSinceLoaded(stay.getId()))
+            .toList();
+
+        registration.markDischarged();
+        registrationRepository.save(registration);
+
         bedAssignmentService.releaseBedsForPatient(
                 registration.getPatient().getId(),
                 registration.getHospital().getId());
@@ -177,6 +189,17 @@ public class DischargeApprovalServiceImpl implements DischargeApprovalService {
         DischargeApproval saved = dischargeApprovalRepository.save(approval);
         log.info("Doctor {} approved discharge request {}", doctor.getId(), approvalId);
         return mapper.toResponse(saved);
+    }
+
+    /**
+     * Takes the stay's row lock and says whether the stay was closed by somebody else since this
+     * transaction loaded it ({@code AdmissionRepository#lockStatusById}).
+     */
+    private boolean closedSinceLoaded(UUID admissionId) {
+        return admissionRepository.lockStatusById(admissionId)
+            .map(status -> com.example.hms.enums.AdmissionStatus.OPEN.stream()
+                .noneMatch(open -> open.name().equals(status)))
+            .orElse(false);
     }
 
     @Override

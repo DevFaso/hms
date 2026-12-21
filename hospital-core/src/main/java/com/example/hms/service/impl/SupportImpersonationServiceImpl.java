@@ -156,7 +156,7 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
                 .filter(info -> java.util.Objects.equals(info.impersonationTokenJti(), impersonationJti))
                 .ifPresent(info -> sessionTracker.unregister(actor.getId(), info));
             log.info("[IMPERSONATION] Start refused: the super admin's session ended while it was starting");
-            throw new UnauthorizedException("Not authenticated");
+            throw new UnauthorizedException("auth.session.notAuthenticated");
         }
 
         // Closes Copilot review #2 (PR #224): the original super-admin access
@@ -272,8 +272,9 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
 
         // Unblock /auth/token/refresh for the original super admin so they
         // can mint a fresh super-admin access token from the surviving
-        // refresh cookie.
-        sessionTracker.unregister(ctx.impersonatorUserId());
+        // refresh cookie. Only the session of the token presented: a session
+        // started since under the same super admin is another one, left alone.
+        releaseSessionOf(ctx.impersonatorUserId(), jtiOrNull(bearerJwt));
 
         return ImpersonationActiveResponseDTO.builder()
             .impersonating(false)
@@ -289,17 +290,20 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
     public boolean endForImpersonator(UUID impersonatorUserId, String reason) {
         ImpersonationSessionTracker.ImpersonationSessionInfo info =
             sessionTracker.get(impersonatorUserId).orElse(null);
-        if (info == null) {
+        return info != null && endTracked(info, reason);
+    }
+
+    /**
+     * Ends exactly {@code info}, the session record the caller matched, and nothing else. The record
+     * is withdrawn first and only if it is still the registered one: whoever withdraws it ends it, so
+     * a session is ended once, and a session registered since for the same super admin (this one
+     * ended elsewhere, a new one started) is never the one blacklisted or removed here.
+     *
+     * @return false when the record was no longer the registered one: somebody else ended it
+     */
+    private boolean endTracked(ImpersonationSessionTracker.ImpersonationSessionInfo info, String reason) {
+        if (!sessionTracker.unregister(info.impersonatorUserId(), info)) {
             return false;
-        }
-        User actor = userRepository.findById(info.impersonatorUserId()).orElse(null);
-        User target = userRepository.findById(info.targetUserId()).orElse(null);
-        if (actor != null && target != null) {
-            emitBoundaryAudit(actor, target, AuditEventType.IMPERSONATION_ENDED,
-                "Ended impersonation of " + AuditSubjectRef.USERNAME + " (" + reason + ")");
-        } else {
-            log.warn("[IMPERSONATION] Ending a tracked session whose actor or target could not be resolved (actor={}, target={})",
-                info.impersonatorUserId(), info.targetUserId());
         }
         // The impersonation token is in no one's hands to present here: blacklist
         // it by the JTI recorded at start, so a copy cannot outlive the session.
@@ -311,8 +315,35 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
                 log.warn("[IMPERSONATION] Failed to blacklist the tracked impersonation token — {}", ex.getMessage());
             }
         }
-        sessionTracker.unregister(impersonatorUserId);
+        User actor = userRepository.findById(info.impersonatorUserId()).orElse(null);
+        User target = userRepository.findById(info.targetUserId()).orElse(null);
+        if (actor != null && target != null) {
+            emitBoundaryAudit(actor, target, AuditEventType.IMPERSONATION_ENDED,
+                "Ended impersonation of " + AuditSubjectRef.USERNAME + " (" + reason + ")");
+        } else {
+            log.warn("[IMPERSONATION] Ending a tracked session whose actor or target could not be resolved (actor={}, target={})",
+                info.impersonatorUserId(), info.targetUserId());
+        }
         return true;
+    }
+
+    /** Withdraws the super admin's registered session when it is the one {@code jti} belongs to. */
+    private void releaseSessionOf(UUID impersonatorUserId, String jti) {
+        sessionTracker.get(impersonatorUserId)
+            .filter(info -> info.impersonationTokenJti() == null || info.impersonationTokenJti().isBlank()
+                || info.impersonationTokenJti().equals(jti))
+            .ifPresent(info -> sessionTracker.unregister(impersonatorUserId, info));
+    }
+
+    private String jtiOrNull(String bearerJwt) {
+        if (bearerJwt == null || bearerJwt.isBlank()) {
+            return null;
+        }
+        try {
+            return tokenProvider.getJtiFromToken(bearerJwt);
+        } catch (RuntimeException unreadable) {
+            return null;
+        }
     }
 
     @Override
@@ -320,7 +351,7 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
     public boolean endForOriginSession(String originSessionId, String reason) {
         ImpersonationSessionTracker.ImpersonationSessionInfo info =
             sessionTracker.findByOriginSession(originSessionId).orElse(null);
-        return info != null && endForImpersonator(info.impersonatorUserId(), reason);
+        return info != null && endTracked(info, reason);
     }
 
     @Override
@@ -333,7 +364,8 @@ public class SupportImpersonationServiceImpl implements SupportImpersonationServ
         ImpersonationSessionTracker.ImpersonationSessionInfo info =
             sessionTracker.get(verified.impersonatorUserId()).orElse(null);
         if (info != null && java.util.Objects.equals(info.impersonationTokenJti(), impersonationTokenJti)) {
-            endForImpersonator(verified.impersonatorUserId(), reason);
+            // Its own registered session: ended here, or already ended by whoever withdrew it first.
+            endTracked(info, reason);
             return;
         }
         // Not the tracked session (the registry is per process and was lost on

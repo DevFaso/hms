@@ -861,6 +861,70 @@ class AdmissionServiceImplTest {
             .contains(event.getValue().getEventType());
     }
 
+    /**
+     * Review of #1753: two discharges sent together both loaded the stay open. The second one takes the
+     * row lock after the first committed, reads the stay closed, and is refused: no second discharge row.
+     */
+    @Test
+    void dischargePatient_closedByAnotherRequestSinceItWasLoaded_isRefusedAndAuditsNothing() {
+        com.example.hms.service.AuditEventLogService audit =
+            mock(com.example.hms.service.AuditEventLogService.class);
+        service.setAuditEventLogService(audit);
+        Admission admission = new Admission();
+        admission.setId(admissionId);
+        admission.setStatus(AdmissionStatus.ACTIVE);
+        admission.setPatient(patient);
+        admission.setHospital(hospital);
+        AdmissionDischargeRequestDTO request = new AdmissionDischargeRequestDTO();
+        request.setDischargingProviderId(staffId);
+        request.setDischargeDisposition(DischargeDisposition.HOME);
+        request.setDischargeSummary("Recovered, no complication");
+        request.setDischargeInstructions("Rest");
+        when(admissionRepository.findById(admissionId)).thenReturn(Optional.of(admission));
+        org.mockito.Mockito.lenient().when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
+        org.mockito.Mockito.lenient().when(admissionRepository.save(admission)).thenReturn(admission);
+
+        // What this request loaded is still open; what is committed, read under the lock, is not.
+        when(admissionRepository.lockStatusById(admissionId)).thenReturn(Optional.of("DISCHARGED"));
+
+        assertThatThrownBy(() -> service.dischargePatient(admissionId, request))
+            .isInstanceOf(com.example.hms.exception.ConflictException.class);
+
+        assertThat(admission.getStatus()).isEqualTo(AdmissionStatus.ACTIVE);
+        verify(admissionRepository, org.mockito.Mockito.never()).save(org.mockito.ArgumentMatchers.any());
+        org.mockito.Mockito.verifyNoInteractions(audit);
+    }
+
+    /** The lock is taken on every discharge, before the stay is closed. */
+    @Test
+    void dischargePatient_takesTheDischargeLockBeforeClosingTheStay() {
+        com.example.hms.service.AuditEventLogService audit =
+            mock(com.example.hms.service.AuditEventLogService.class);
+        service.setAuditEventLogService(audit);
+        Admission admission = new Admission();
+        admission.setId(admissionId);
+        admission.setStatus(AdmissionStatus.ACTIVE);
+        admission.setPatient(patient);
+        admission.setHospital(hospital);
+        AdmissionDischargeRequestDTO request = new AdmissionDischargeRequestDTO();
+        request.setDischargingProviderId(staffId);
+        request.setDischargeDisposition(DischargeDisposition.HOME);
+        request.setDischargeSummary("Recovered, no complication");
+        request.setDischargeInstructions("Rest");
+        when(admissionRepository.findById(admissionId)).thenReturn(Optional.of(admission));
+        when(staffRepository.findById(staffId)).thenReturn(Optional.of(staff));
+        when(admissionRepository.save(admission)).thenReturn(admission);
+
+        when(admissionRepository.lockStatusById(admissionId)).thenReturn(Optional.of("ACTIVE"));
+
+        service.dischargePatient(admissionId, request);
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(admissionRepository);
+        order.verify(admissionRepository).lockStatusById(admissionId);
+        order.verify(admissionRepository).save(admission);
+        verify(audit, times(1)).logEvent(org.mockito.ArgumentMatchers.any());
+    }
+
     /** QA D764: discharging the stay marks the registration DISCHARGED (it stays active). */
     @Test
     void qaD764_dischargingMovesTheRegistrationToDischarged() {

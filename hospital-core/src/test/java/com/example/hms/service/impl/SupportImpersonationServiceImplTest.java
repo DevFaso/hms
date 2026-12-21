@@ -672,4 +672,113 @@ class SupportImpersonationServiceImplTest {
         assertThat(sessionTracker.hasActive(actorId)).isTrue();
         verify(auditEventLogService, never()).logEvent(any());
     }
+
+    // ── A session replaced between the lookup and the act (review of #1753) ──
+
+    /**
+     * A registry in which, right after a lookup hands a session back, that session is ended
+     * elsewhere and a replacement is registered for the same super admin: the interleaving a
+     * lookup-then-act has to survive.
+     */
+    private final class ReplacingTracker extends ImpersonationSessionTracker {
+        private boolean armed = true;
+
+        @Override
+        public Optional<ImpersonationSessionInfo> findByOriginSession(String originSessionId) {
+            return replaced(super.findByOriginSession(originSessionId));
+        }
+
+        @Override
+        public Optional<ImpersonationSessionInfo> get(UUID userId) {
+            return replaced(super.get(userId));
+        }
+
+        private Optional<ImpersonationSessionInfo> replaced(Optional<ImpersonationSessionInfo> found) {
+            if (armed && found.isPresent()) {
+                armed = false;
+                super.unregister(actorId, found.get());
+                super.register(actorId, targetId, "replacement-jti", java.time.Instant.now().plusSeconds(900), "sid-new");
+            }
+            return found;
+        }
+
+        boolean holdsTheReplacement() {
+            armed = false;
+            return super.get(actorId).map(info -> "replacement-jti".equals(info.impersonationTokenJti())).orElse(false);
+        }
+    }
+
+    private SupportImpersonationServiceImpl serviceOver(ImpersonationSessionTracker registry) {
+        SupportImpersonationServiceImpl built = new SupportImpersonationServiceImpl(
+            userRepository, tenantRoleAssignmentAccessor, tokenProvider,
+            mfaService, auditEventLogService, tokenBlacklistService, registry);
+        ReflectionTestUtils.setField(built, "impersonationTtlMs", 1_800_000L);
+        ReflectionTestUtils.setField(built, "requireMfaStrict", false);
+        return built;
+    }
+
+    private void assertTheReplacementIsUntouched(ReplacingTracker registry) {
+        assertThat(registry.holdsTheReplacement()).as("the replacement session is still registered").isTrue();
+        verify(tokenBlacklistService, never()).blacklist(eq("replacement-jti"), anyLong());
+        verify(auditEventLogService, never()).logEvent(any());
+    }
+
+    @Test
+    @DisplayName("origin session ended, session replaced meanwhile: the replacement is neither revoked nor removed")
+    void endForOriginSessionNeverEndsAReplacement() {
+        ReplacingTracker registry = new ReplacingTracker();
+        registry.register(actorId, targetId, "imp-jti", java.time.Instant.now().plusSeconds(900), "sid-admin");
+        registry.armed = true;
+
+        boolean ended = serviceOver(registry).endForOriginSession("sid-admin", SupportImpersonationService.REASON_SIGNED_OUT);
+
+        assertThat(ended).as("the matched session was already ended elsewhere").isFalse();
+        assertTheReplacementIsUntouched(registry);
+    }
+
+    @Test
+    @DisplayName("sign-out with the support token, session replaced meanwhile: the replacement is left alone")
+    void endSignedOutNeverEndsAReplacement() {
+        ReplacingTracker registry = new ReplacingTracker();
+        registry.register(actorId, targetId, "imp-jti", java.time.Instant.now().plusSeconds(900), "sid-admin");
+        registry.armed = true;
+
+        serviceOver(registry).endSignedOut(ImpersonationContext.of(actorId, "super.admin"), "nurse.alice", "imp-jti",
+            SupportImpersonationService.REASON_SIGNED_OUT);
+
+        assertTheReplacementIsUntouched(registry);
+    }
+
+    @Test
+    @DisplayName("a session ended for its super admin, replaced meanwhile: the replacement is left alone")
+    void endForImpersonatorNeverEndsAReplacement() {
+        ReplacingTracker registry = new ReplacingTracker();
+        registry.register(actorId, targetId, "imp-jti", java.time.Instant.now().plusSeconds(900), "sid-admin");
+        registry.armed = true;
+
+        assertThat(serviceOver(registry).endForImpersonator(actorId, SupportImpersonationService.REASON_INTERRUPTED))
+            .isFalse();
+
+        assertTheReplacementIsUntouched(registry);
+    }
+
+    @Test
+    @DisplayName("stop with an earlier session's token leaves the session registered since")
+    void stopNeverRemovesAReplacement() {
+        ImpersonationContextHolder.set(ImpersonationContext.of(actorId, "super.admin"));
+        SecurityContextHolder.clearContext();
+        SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken("nurse.alice", "n/a"));
+        when(userRepository.findByUsername("nurse.alice")).thenReturn(Optional.of(target));
+        when(tokenProvider.getExpiration("impersonation.jwt"))
+            .thenReturn(new java.util.Date(System.currentTimeMillis() + 600_000L));
+        // The session of "impersonation.jwt" (imp-jti) ended elsewhere; this one was started since.
+        sessionTracker.register(actorId, targetId, "replacement-jti", java.time.Instant.now().plusSeconds(900), "sid-new");
+
+        service.stop("impersonation.jwt");
+
+        assertThat(sessionTracker.get(actorId).orElseThrow().impersonationTokenJti()).isEqualTo("replacement-jti");
+        verify(tokenBlacklistService, never()).blacklist(eq("replacement-jti"), anyLong());
+        // The token presented is still revoked: its own session is over.
+        verify(tokenBlacklistService).blacklist(eq("imp-jti"), anyLong());
+    }
 }

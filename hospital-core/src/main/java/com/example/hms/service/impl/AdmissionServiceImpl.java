@@ -423,7 +423,10 @@ public class AdmissionServiceImpl implements AdmissionService {
         // QA D267: a second discharge answered 200 and overwrote the summary,
         // the instructions and the discharge time the after-visit summary was
         // built from. A closed stay is not discharged again.
-        if (CLOSED_STAY_STATUSES.contains(admission.getStatus())) {
+        // Under the row lock, on the status committed now: of two discharges sent together the
+        // second waits here, then reads the first one's and is refused, so the stay is closed and
+        // its discharge audited once (the cost estimate counts that row).
+        if (CLOSED_STAY_STATUSES.contains(admission.getStatus()) || closedSinceLoaded(admissionId)) {
             throw new ConflictException("admission.discharge.alreadyClosed");
         }
 
@@ -674,6 +677,17 @@ public class AdmissionServiceImpl implements AdmissionService {
     }
 
     /** Load with the same tenant guard as {@link #getAdmission}. */
+    /**
+     * Takes the stay's row lock and says whether the stay was closed by somebody else since this
+     * transaction loaded it ({@code AdmissionRepository#lockStatusById}).
+     */
+    private boolean closedSinceLoaded(UUID admissionId) {
+        return admissionRepository.lockStatusById(admissionId)
+            .map(status -> com.example.hms.enums.AdmissionStatus.OPEN.stream()
+                .noneMatch(open -> open.name().equals(status)))
+            .orElse(false);
+    }
+
     private Admission loadTenantScopedAdmission(UUID admissionId) {
         Admission admission = admissionRepository.findById(admissionId)
             .orElseThrow(() -> new ResourceNotFoundException(ADMISSION_NOT_FOUND_KEY, admissionId));

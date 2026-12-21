@@ -83,12 +83,6 @@ public class ImpersonationSessionTracker {
         return true;
     }
 
-    /** Remove the impersonator's active session if any. Idempotent. */
-    public void unregister(UUID impersonatorUserId) {
-        if (impersonatorUserId == null) return;
-        active.remove(impersonatorUserId);
-    }
-
     /** Whether {@code userId} has a non-expired impersonation session. */
     public boolean hasActive(UUID userId) {
         if (userId == null) return false;
@@ -104,7 +98,11 @@ public class ImpersonationSessionTracker {
 
     /**
      * Remove the impersonator's session only if it is still {@code expected}:
-     * a start that withdraws its own registration never removes a newer one.
+     * whoever ends or withdraws a session removes that session, never a newer
+     * one registered since. The only way out of the registry besides expiry:
+     * there is no removal by user id alone.
+     *
+     * @return whether {@code expected} was the registered session and is now removed
      */
     public boolean unregister(UUID impersonatorUserId, ImpersonationSessionInfo expected) {
         if (impersonatorUserId == null || expected == null) return false;

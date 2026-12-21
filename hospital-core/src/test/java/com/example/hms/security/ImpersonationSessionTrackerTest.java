@@ -59,7 +59,7 @@ class ImpersonationSessionTrackerTest {
     void unregisterClears() {
         tracker.register(superAdminId, targetId, "jti-1",
             Instant.now().plusSeconds(60));
-        tracker.unregister(superAdminId);
+        assertThat(tracker.unregister(superAdminId, tracker.get(superAdminId).orElseThrow())).isTrue();
 
         assertThat(tracker.hasActive(superAdminId)).isFalse();
         assertThat(tracker.get(superAdminId)).isEmpty();
@@ -84,8 +84,9 @@ class ImpersonationSessionTrackerTest {
     void nullSafeQueries() {
         assertThat(tracker.hasActive(null)).isFalse();
         assertThat(tracker.get(null)).isEmpty();
-        // unregister(null) is a no-op
-        tracker.unregister(null);
+        // unregister of nobody, or of no session, is a no-op
+        assertThat(tracker.unregister(null, null)).isFalse();
+        assertThat(tracker.unregister(superAdminId, null)).isFalse();
     }
 
     // ── R115: the sign-in session a support session was started from ──
@@ -129,7 +130,7 @@ class ImpersonationSessionTrackerTest {
         java.util.UUID target = java.util.UUID.randomUUID();
         registry.register(admin, target, "jti-1", java.time.Instant.now().plusSeconds(60), "sid-1");
         ImpersonationSessionTracker.ImpersonationSessionInfo first = registry.get(admin).orElseThrow();
-        registry.unregister(admin);
+        registry.unregister(admin, first);
         registry.register(admin, target, "jti-2", java.time.Instant.now().plusSeconds(60), "sid-2");
 
         org.assertj.core.api.Assertions.assertThat(registry.unregister(admin, first)).isFalse();
