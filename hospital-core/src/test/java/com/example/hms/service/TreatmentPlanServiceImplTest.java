@@ -633,6 +633,28 @@ class TreatmentPlanServiceImplTest {
                         .isEqualTo("practitioner.inactive"));
     }
 
+    @Test
+    void reviewOf1746_aLabelOrInstructionsTextCannotPoseAsAnotherTask() {
+        // Label « Review », instructions « x|2026-12-22|y », due on the 21st, against label « Review|2026-12-21|x »,
+        // instructions « y », due on the 22nd: one text key read both the same; they are two tasks.
+        Staff left = leftStaff(hospital);
+        java.time.LocalDate the21st = java.time.LocalDate.of(2026, 12, 21);
+        TreatmentPlanFollowUp kept = TreatmentPlanFollowUp.builder()
+                .label("Review").instructions("x|2026-12-22|y").dueOn(the21st).assignedStaff(left).build();
+        kept.setId(UUID.randomUUID());
+        plan.addFollowUp(kept);
+        when(staffRepository.findAllById(any())).thenReturn(List.of(left));
+        TreatmentPlanFollowUpRequestDTO other = TreatmentPlanFollowUpRequestDTO.builder()
+                .label("Review|2026-12-21|x").instructions("y").dueOn(the21st.plusDays(1))
+                .assignedStaffId(left.getId()).build();
+
+        assertThatThrownBy(() -> org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+                service, "applyFollowUps", plan, List.of(other)))
+                .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                .satisfies(e -> assertThat(((com.example.hms.exception.FieldBusinessException) e).getMessageKey())
+                        .isEqualTo("practitioner.inactive"));
+    }
+
     // ---- addFollowUp ----
 
     @Test

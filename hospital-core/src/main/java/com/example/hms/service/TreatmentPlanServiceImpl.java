@@ -459,7 +459,7 @@ public class TreatmentPlanServiceImpl implements TreatmentPlanService {
         // QA r111 P3-01: a follow-up kept as it was keeps its practitioner; any other assignment is new work and needs
         // them active. A replacement list carries no follow-up ids, so a task is known by its practitioner and label:
         // swapping two practitioners between tasks (review of #1732) is two new assignments, each checked.
-        Map<String, Integer> alreadyAssigned = new java.util.HashMap<>();
+        Map<KeptTask, Integer> alreadyAssigned = new java.util.HashMap<>();
         if (plan.getFollowUps() != null) {
             plan.getFollowUps().stream()
                 .filter(f -> f.getAssignedStaff() != null)
@@ -491,8 +491,8 @@ public class TreatmentPlanServiceImpl implements TreatmentPlanService {
         entities.forEach(plan::addFollowUp);
     }
 
-    private static Staff followUpAssignee(UUID staffId, String key, Map<UUID, Staff> staffMap,
-                                          Map<String, Integer> alreadyAssigned) {
+    private static Staff followUpAssignee(UUID staffId, KeptTask key, Map<UUID, Staff> staffMap,
+                                          Map<KeptTask, Integer> alreadyAssigned) {
         if (staffId == null) {
             return null;
         }
@@ -510,8 +510,12 @@ public class TreatmentPlanServiceImpl implements TreatmentPlanService {
      * date and its instructions together; two « Revue » with other dates or instructions are two tasks, so a swap
      * between them is new work for the practitioner who takes the other one.
      */
-    private static String keptTaskKey(UUID staffId, String label, java.time.LocalDate dueOn, String instructions) {
-        return staffId + "|" + normalizedText(label) + "|" + dueOn + "|" + normalizedText(instructions);
+    private static KeptTask keptTaskKey(UUID staffId, String label, java.time.LocalDate dueOn, String instructions) {
+        return new KeptTask(staffId, normalizedText(label), dueOn, normalizedText(instructions));
+    }
+
+    /** Review of #1746: each part compared on its own, so no label or instructions text can pose as another task. */
+    private record KeptTask(UUID staffId, String label, java.time.LocalDate dueOn, String instructions) {
     }
 
     private static String normalizedText(String text) {
