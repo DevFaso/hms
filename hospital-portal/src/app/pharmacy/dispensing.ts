@@ -16,6 +16,7 @@ import {
   signal,
   ChangeDetectionStrategy,
   viewChild,
+  LOCALE_ID,
 } from '@angular/core';
 import { focusFirstInvalid, refuseFields } from '../shared/forms/invalid-fields';
 import { CommonModule } from '@angular/common';
@@ -72,7 +73,7 @@ import {
 import { AllergyHoldDialogComponent } from '../shared/allergy-acknowledgement/allergy-hold-dialog.component';
 import { AllergyReviewStateComponent } from '../shared/allergy-acknowledgement/allergy-review-state.component';
 import { PatientIdLineComponent } from '../shared/patient-id-line/patient-id-line.component';
-import { DateTimePipe } from '../shared/pipes/date-time.pipe';
+import { DateTimePipe, displayDate } from '../shared/pipes/date-time.pipe';
 import { CdsCardListComponent } from '../shared/cds-card/cds-card.component';
 import { RoleContextService } from '../core/role-context.service';
 import { ActingCapabilitiesService } from '../core/acting-capabilities.service';
@@ -263,6 +264,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   private readonly offlineQueue = inject(OfflineDispenseQueueService);
   private readonly translate = inject(TranslateService);
+  private readonly locale = inject(LOCALE_ID);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   // Work queue
@@ -419,6 +421,18 @@ export class DispensingComponent implements OnInit, OnDestroy {
    * answer finds it: the newer selection inherits it instead of the stale answer releasing it.
    */
   private inheritedClaimRowId: string | null = null;
+  /**
+   * Follow-up to #1750 (S1750-3): the claim request that inherited {@link inheritedClaimRowId}. Its
+   * answer, current or stale, success or error, settles the inherited claim: the current one keeps
+   * it for its form; a stale one passes it on, or releases it when nobody holds the row any more.
+   */
+  private inheritedByToken: object | null = null;
+  /**
+   * Follow-up to #1750 (S1750-5): the selection generation of the claim request that owns
+   * {@link claimPendingRowId}. A click on that row is a double click only while that request is
+   * still the current choice; after another row was chosen meanwhile, it is a new choice.
+   */
+  private claimPendingSeq = -1;
   /** The row whose claim the dispense form made (renewed:false); released when the form is left. */
   /** QA D512: the pharmacist attests the prescription was verified. */
   readonly verifyAttested = signal(false);
@@ -736,8 +750,11 @@ export class DispensingComponent implements OnInit, OnDestroy {
         next: (res) => {
           this.claimSaving.set(false);
           if (!stillAsked()) {
+            // Follow-up to #1750 (S1750-4): the claim the take-over made may now protect a form of
+            // the same row reopened meanwhile (or a claim on its way for it): it is passed on, and
+            // released only when nobody holds the row.
             if (action.purpose === 'dispense' && !res?.data?.renewed) {
-              this.releaseClaimOf(action.rx.id, false);
+              this.passOnOrReleaseStaleClaim(action.rx.id);
             }
             this.loadWorkQueue(true);
             return;
@@ -1072,6 +1089,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
       this.releaseClaimOf(this.inheritedClaimRowId, false);
       this.inheritedClaimRowId = null;
     }
+    this.inheritedByToken = null;
     // Reset pagination and close any in-progress form — context is tied to pharmacy.
     this.queuePage = 0;
     this.closeForm();
@@ -1124,9 +1142,12 @@ export class DispensingComponent implements OnInit, OnDestroy {
     }
     // A double click must not send a second claim: its renewed:true answer
     // would make the form forget the claim it made.
-    if (this.claimPendingRowId() === rx.id) return;
+    // Follow-up to #1750 (S1750-5): only while that request is still the current choice; after a
+    // colleague's row was chosen (its confirmation dismissed), choosing this row again is a new choice.
+    if (this.claimPendingRowId() === rx.id && this.claimPendingSeq === this.selectionSeq) return;
     const seq = ++this.selectionSeq;
     this.claimPendingRowId.set(rx.id);
+    this.claimPendingSeq = seq;
     const token = {};
     this.claimPendingToken = token;
     const pharmacy = this.selectedPharmacyId;
@@ -1152,23 +1173,25 @@ export class DispensingComponent implements OnInit, OnDestroy {
         next: (res) => {
           const chosen = stillChosen();
           releasePending();
+          const inherited = this.takeInheritance(token, rx.id);
           if (!chosen) {
-            if (!res?.data?.renewed) this.passOnOrReleaseStaleClaim(rx.id);
+            // Follow-up to #1750 (S1750-3): a claim this request made, or inherited from an earlier
+            // one, is passed on to the row's current form or request, or released.
+            if (!res?.data?.renewed || inherited) this.passOnOrReleaseStaleClaim(rx.id);
             return;
           }
-          const inherited = this.inheritedClaimRowId === rx.id;
-          if (inherited) this.inheritedClaimRowId = null;
           this.openFormFor(rx, !res?.data?.renewed || inherited);
         },
         error: (err) => {
           const chosen = stillChosen();
           releasePending();
-          if (!chosen) return;
-          // The claim an earlier request created for this row is no longer anyone's: let it go.
-          if (this.inheritedClaimRowId === rx.id) {
-            this.inheritedClaimRowId = null;
-            this.releaseClaimOf(rx.id, false);
+          const inherited = this.takeInheritance(token, rx.id);
+          if (!chosen) {
+            if (inherited) this.passOnOrReleaseStaleClaim(rx.id);
+            return;
           }
+          // The claim an earlier request created for this row is no longer anyone's: let it go.
+          if (inherited) this.releaseClaimOf(rx.id, false);
           this.dispenseClaimFailed(rx, err);
         },
       });
@@ -1185,11 +1208,23 @@ export class DispensingComponent implements OnInit, OnDestroy {
       if (this.formClaimedRowId() !== rowId) this.formClaimedRowId.set(rowId);
       return;
     }
-    if (this.claimPendingRowId() === rowId) {
+    if (this.claimPendingRowId() === rowId && this.claimPendingToken) {
       this.inheritedClaimRowId = rowId;
+      this.inheritedByToken = this.claimPendingToken;
       return;
     }
     this.releaseClaimOf(rowId, false);
+  }
+
+  /**
+   * Follow-up to #1750 (S1750-3): whether the claim request `token` (for `rowId`) inherited a claim;
+   * the inheritance is its to settle, so it is taken off the page's record here.
+   */
+  private takeInheritance(token: object, rowId: string): boolean {
+    if (this.inheritedByToken !== token || this.inheritedClaimRowId !== rowId) return false;
+    this.inheritedByToken = null;
+    this.inheritedClaimRowId = null;
+    return true;
   }
 
   /**
@@ -1491,6 +1526,7 @@ export class DispensingComponent implements OnInit, OnDestroy {
     this.selectionSeq++;
     this.claimPendingToken = null;
     this.claimPendingRowId.set(null);
+    this.inheritedByToken = null;
     this.saving.set(false);
     this.readyActionSaving.set(false);
     this.handOverClaimOwner = null;
@@ -1539,7 +1575,17 @@ export class DispensingComponent implements OnInit, OnDestroy {
     rx: WorkQueuePrescription | null | undefined,
   ): string {
     const who = personName(rx?.patient ?? null) || rx?.patient?.mrn?.trim() || '';
-    return [medication?.trim(), who].filter((part) => !!part).join(', ');
+    // Follow-up to #1750 (S1750-6): two orders of the same patient and medication (another strength,
+    // a renewal) are told apart by the dose and the date the order was written, as the queue shows
+    // them (the order carries no number of its own, and a slice of its id is no reference).
+    const dose = rx?.dosage?.trim();
+    const written = rx?.createdAt
+      ? this.translate.instant('PHARMACY.ORDER_WRITTEN', {
+          date: displayDate(rx.createdAt, this.locale, 'dateTime'),
+        })
+      : '';
+    const what = [medication?.trim(), dose].filter((part) => !!part).join(' ');
+    return [what, who, written].filter((part) => !!part).join(', ');
   }
 
   /** The order of the prepared fill whose dialog is open, to name it in a late answer. */

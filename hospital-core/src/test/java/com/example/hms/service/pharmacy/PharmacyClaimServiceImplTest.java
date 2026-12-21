@@ -1035,6 +1035,41 @@ class PharmacyClaimServiceImplTest {
     }
 
     @Test
+    @DisplayName("Follow-up to #1750 (S1750-8): the hand-over's second claim POST for one dispense is refused; one claim is saved")
+    void handOverSecondClaimPostRefused() {
+        claimable();
+        // The repository answers as the database would: no live claim before the first save, one after.
+        java.util.concurrent.atomic.AtomicBoolean saved = new java.util.concurrent.atomic.AtomicBoolean();
+        when(claimRepository.existsByDispenseIdAndClaimStatusNot(dispenseId, PharmacyClaimStatus.REJECTED))
+                .thenAnswer(inv -> saved.get());
+        org.mockito.Mockito.doAnswer(inv -> {
+            PharmacyClaim c = inv.getArgument(0);
+            c.setId(UUID.randomUUID());
+            saved.set(true);
+            return c;
+        }).when(claimRepository).save(any());
+        org.mockito.Mockito.lenient().when(claimMapper.toResponseDTO(any()))
+                .thenReturn(PharmacyClaimResponseDTO.builder().build());
+
+        // The hand-over dialog's claim, then the same dialog closed, reopened and its claim asked again.
+        service.createClaim(request());
+        PharmacyClaimRequestDTO again = request();
+
+        assertThatThrownBy(() -> service.createClaim(again))
+                .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                .extracting("messageKey").isEqualTo("pharmacy.claim.liveClaimExists");
+        verify(claimRepository, org.mockito.Mockito.times(1)).save(any());
+        // The check runs under the dispense's row lock, so two requests that overlap are serialised: the
+        // second reads the first's claim. The lock is taken before the check, and the check before the save.
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(dispenseRepository, claimRepository);
+        order.verify(dispenseRepository).findLockedById(dispenseId);
+        order.verify(claimRepository).existsByDispenseIdAndClaimStatusNot(dispenseId, PharmacyClaimStatus.REJECTED);
+        order.verify(claimRepository).save(any());
+        order.verify(dispenseRepository).findLockedById(dispenseId);
+        order.verify(claimRepository).existsByDispenseIdAndClaimStatusNot(dispenseId, PharmacyClaimStatus.REJECTED);
+    }
+
+    @Test
     @DisplayName("D1613: a claim cannot be created already accepted or paid")
     void createdStatusMustBeDraft() {
         when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);

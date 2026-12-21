@@ -12139,6 +12139,7 @@
   "PHARMACY": {
     "ANSWER_FOR_ORDER": "{{ order }} : {{ message }}",
     "HOLD_FOR_ORDER": "{{ order }} : la délivrance est retenue pour une allergie. Rouvrez l’ordonnance pour en voir le détail.",
+    "ORDER_WRITTEN": "prescrite le {{ date }}",
     "QUEUE_CLAIM": {
       "BEING_PREPARED_BY": "En préparation par {{name}}",
       "MINE": "Vous préparez cette ordonnance",

@@ -1572,8 +1572,48 @@ describe('DispensingComponent', () => {
 
       answer.error(holdError);
 
+      // Follow-up to #1750 (S1750-6): the order's reference follows the patient.
       expect(instant).toHaveBeenCalledWith('PHARMACY.HOLD_FOR_ORDER', {
         order: 'Paracétamol, Awa Exemple',
+      });
+    });
+
+    it('follow-up to #1750 (S1750-6): two orders of the same patient and medication are told apart', () => {
+      const translate = TestBed.inject(TranslateService);
+      const instant = spyOn(translate, 'instant').and.callThrough();
+      // Fictional patient; two orders of the same medication, at two strengths, written two days apart.
+      const patient = { id: 'pat-a', firstName: 'Awa', lastName: 'Exemple', mrn: 'MRN-A' };
+      const strong = {
+        ...rxA,
+        medicationName: 'Paracétamol',
+        dosage: '1 g',
+        createdAt: '2026-11-02T09:00:00',
+        patient,
+      };
+      const mild = {
+        ...rxB,
+        medicationName: 'Paracétamol',
+        dosage: '1 g',
+        createdAt: '2026-11-04T09:00:00',
+        patient,
+      };
+      const answer = new Subject<unknown>();
+      pharmacySvc.createDispense.and.returnValue(answer as never);
+      openFormOf(strong);
+      component.submitDispense();
+      openFormOf(mild);
+
+      answer.error(holdError);
+
+      const writtenDates = instant.calls
+        .allArgs()
+        .filter((args) => args[0] === 'PHARMACY.ORDER_WRITTEN')
+        .map((args) => (args[1] as { date: string }).date);
+      expect(writtenDates.length).toBe(1);
+      expect(writtenDates[0]).toContain('2');
+      expect(writtenDates[0]).not.toContain('4');
+      expect(instant).toHaveBeenCalledWith('PHARMACY.HOLD_FOR_ORDER', {
+        order: 'Paracétamol 1 g, Awa Exemple, PHARMACY.ORDER_WRITTEN',
       });
     });
 
@@ -3483,6 +3523,58 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
 
         expect(releasesOf('rx-a')).toBe(0);
       });
+
+      it("follow-up to #1750 (S1750-3): C chosen before the second A answers: A's inherited claim is released once", async () => {
+        await render();
+        const { a1, a2 } = chooseAThenBThenA();
+        const c = new Subject<unknown>();
+        pharmacySvc.claimQueueRow.and.returnValue(c as never);
+        a1.next(claimed(false));
+        component.selectPrescription(row({ id: 'rx-c' }) as never);
+
+        a2.next(claimed(true));
+
+        expect(releasesOf('rx-a')).toBe(1);
+        c.next(claimed(false));
+        expect(component.selectedPrescription?.id).toBe('rx-c');
+        expect(releasesOf('rx-a')).toBe(1);
+      });
+
+      it("follow-up to #1750 (S1750-3): C chosen, then the second A fails: A's inherited claim is released once", async () => {
+        await render();
+        const { a1, a2 } = chooseAThenBThenA();
+        pharmacySvc.claimQueueRow.and.returnValue(new Subject<unknown>() as never);
+        a1.next(claimed(false));
+        component.selectPrescription(row({ id: 'rx-c' }) as never);
+
+        a2.error({ status: 500 });
+
+        expect(releasesOf('rx-a')).toBe(1);
+        expect(component.showForm()).toBeFalse();
+      });
+    });
+
+    it("follow-up to #1750 (S1750-5): A, colleague's B dismissed, A again: a new choice that keeps A's claim", async () => {
+      await render();
+      const a1 = new Subject<unknown>();
+      const a2 = new Subject<unknown>();
+      pharmacySvc.claimQueueRow.and.returnValues(a1 as never, a2 as never);
+      component.selectPrescription(row({ id: 'rx-a' }) as never);
+      component.selectPrescription(
+        row({ id: 'rx-b', claim: { ...colleagueClaim, prescriptionId: 'rx-b' } }) as never,
+      );
+      component.cancelClaimAction();
+      component.selectPrescription(row({ id: 'rx-a' }) as never);
+      expect(pharmacySvc.claimQueueRow).toHaveBeenCalledTimes(2);
+      pharmacySvc.releaseQueueRow.calls.reset();
+
+      a1.next({ data: { ...myClaim, renewed: false } });
+      a2.next({ data: { ...myClaim, renewed: true } });
+
+      expect(component.showForm()).toBeTrue();
+      expect(component.selectedPrescription?.id).toBe('rx-a');
+      expect(component.formClaimedRowId()).toBe('rx-a');
+      expect(pharmacySvc.releaseQueueRow).not.toHaveBeenCalled();
     });
 
     describe('review of #1750 (M2): a dialog opened over the queue cancels a pending dispense selection', () => {
@@ -3548,6 +3640,30 @@ describe('DispensingComponent — work-queue claim (G13)', () => {
       answer.next({ data: { ...myClaim, renewed: false } });
 
       expect(component.showForm()).toBeFalse();
+      expect(pharmacySvc.releaseQueueRow).toHaveBeenCalledOnceWith('rx-a');
+    });
+
+    it('follow-up to #1750 (S1750-4): a dismissed take-over answering after the same row was reopened leaves its claim to the form', async () => {
+      await render();
+      const answer = new Subject<unknown>();
+      pharmacySvc.takeOverQueueRow.and.returnValue(answer as never);
+      component.claimAction.set({ rx: row({ id: 'rx-a' }) as never, purpose: 'dispense' });
+      component.confirmTakeOver();
+      component.cancelClaimAction();
+      // The server completed the take-over: the refreshed queue shows A as the pharmacist's own, and
+      // choosing it again renews that claim and opens its form.
+      pharmacySvc.claimQueueRow.and.returnValue(
+        of({ data: { ...myClaim, renewed: true } }) as never,
+      );
+      component.selectPrescription(row({ id: 'rx-a' }) as never);
+      expect(component.showForm()).toBeTrue();
+      pharmacySvc.releaseQueueRow.calls.reset();
+
+      answer.next({ data: { ...myClaim, renewed: false } });
+
+      expect(pharmacySvc.releaseQueueRow).not.toHaveBeenCalled();
+      expect(component.formClaimedRowId()).toBe('rx-a');
+      component.closeForm();
       expect(pharmacySvc.releaseQueueRow).toHaveBeenCalledOnceWith('rx-a');
     });
 
