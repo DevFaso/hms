@@ -89,6 +89,14 @@ public interface StaffRepository extends JpaRepository<Staff, UUID> {
     @Query("SELECT COUNT(s) > 0 FROM Staff s WHERE s.id = :id AND s.hospital.id = :hospitalId")
     boolean belongsToHospitalNow(@Param("id") UUID id, @Param("hospitalId") UUID hospitalId);
 
+    /**
+     * Review of #1734: the hospital this staff row belongs to, read from the database now (never from a copy already
+     * loaded in this transaction). Asked under {@link #findLockedById}, it sees a move that committed while the
+     * caller waited for the lock.
+     */
+    @Query("SELECT s.hospital.id FROM Staff s WHERE s.id = :id")
+    Optional<UUID> findHospitalIdNow(@Param("id") UUID id);
+
     @EntityGraph(attributePaths = {"user","department","assignment","assignment.role","hospital"})
     @Query("SELECT s FROM Staff s WHERE s.user.isDeleted = false")
     List<Staff> findAllExcludingDeletedUsers();

@@ -90,6 +90,11 @@ class GeneralReferralServiceImplTest {
         org.mockito.Mockito.lenient().when(registrationRepository.existsByPatientIdAndHospitalId(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(true);
         // QA D273: a named receiver is a physician unless a test says otherwise.
         org.mockito.Mockito.lenient().when(roleValidator.isDoctor(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(true);
+        // Review of #1739: the receiver is read fresh under the staff lock, active and at the hospital addressed.
+        org.mockito.Mockito.lenient().when(staffRepository.isActivePractitionerNow(org.mockito.ArgumentMatchers.any()))
+            .thenReturn(true);
+        org.mockito.Mockito.lenient().when(staffRepository.belongsToHospitalNow(
+            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(true);
     }
 
     @Test

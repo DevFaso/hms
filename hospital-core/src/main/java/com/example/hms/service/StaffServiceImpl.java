@@ -387,12 +387,14 @@ public class StaffServiceImpl implements StaffService {
                     .filter(a -> a.getRole() != null && requested.getId().equals(a.getRole().getId())))
                 .orElseThrow(StaffServiceImpl::accountUnavailable);
         } else {
-            // No role change requested — resolve the user's active assignment at this hospital
+            // No role change requested — resolve the user's active assignment at this hospital. Review of #1734: an
+            // edit may keep the record's own one (a deactivated member's record stays editable), and only when it is
+            // at this hospital: a move to another hospital never carries the old hospital's assignment along.
+            UserRoleHospitalAssignment own = existingStaff.getAssignment();
             assignment = activeStaffAssignmentAt(user.getId(), hospital.getId())
-                .orElseGet(existingStaff::getAssignment); // fall back to existing if nothing active found yet
-            if (assignment == null) {
-                throw accountUnavailable();
-            }
+                .or(() -> Optional.ofNullable(own)
+                    .filter(a -> a.getHospital() != null && hospital.getId().equals(a.getHospital().getId())))
+                .orElseThrow(StaffServiceImpl::accountUnavailable);
         }
 
         String existingLic = existingStaff.getLicenseNumber();
@@ -618,23 +620,16 @@ public class StaffServiceImpl implements StaffService {
      * (QA D907).
      */
     private Optional<UserRoleHospitalAssignment> activeStaffAssignmentAt(UUID userId, UUID hospitalId) {
-        return assignmentRepository.findByUser_IdAndActiveTrue(userId).stream()
-            .filter(a -> a.getHospital() != null && hospitalId.equals(a.getHospital().getId()))
-            .filter(a -> a.getRole() == null || !isPatientRole(a.getRole().getCode()))
-            .findFirst();
+        // Review of #1734 (privacy): the account's assignments at this hospital only, read by the query; never every
+        // hospital's, filtered here.
+        return assignmentRepository.findActiveStaffAssignments(userId, hospitalId).stream().findFirst();
     }
 
     /** {@link #activeStaffAssignmentAt(UUID, UUID)} of one role (review of #1734). */
     private Optional<UserRoleHospitalAssignment> activeStaffAssignmentAt(UUID userId, UUID hospitalId, UUID roleId) {
-        return assignmentRepository.findByUser_IdAndActiveTrue(userId).stream()
-            .filter(a -> a.getHospital() != null && hospitalId.equals(a.getHospital().getId()))
+        return assignmentRepository.findActiveStaffAssignments(userId, hospitalId).stream()
             .filter(a -> a.getRole() != null && roleId.equals(a.getRole().getId()))
-            .filter(a -> !isPatientRole(a.getRole().getCode()))
             .findFirst();
-    }
-
-    private static boolean isPatientRole(String code) {
-        return code != null && "PATIENT".equalsIgnoreCase(code.startsWith("ROLE_") ? code.substring(5) : code);
     }
 
     @Override

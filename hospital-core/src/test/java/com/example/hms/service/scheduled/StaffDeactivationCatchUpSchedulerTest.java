@@ -1,5 +1,8 @@
 package com.example.hms.service.scheduled;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.example.hms.repository.StaffRepository;
 import com.example.hms.service.StaffDeactivationEffects;
 import org.junit.jupiter.api.DisplayName;
@@ -7,6 +10,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -86,5 +91,35 @@ class StaffDeactivationCatchUpSchedulerTest {
             .thenThrow(new IllegalStateException("database down"));
         scheduler().catchUp();
         verify(effects, never()).catchUp(any());
+    }
+
+    @Test
+    @DisplayName("review of #1739 (privacy): a failure is logged by exception type and staff id, never its message")
+    void failureLogNamesTheTypeAndTheStaffOnly() {
+        UUID staffId = UUID.randomUUID();
+        when(staffRepository.findNoLongerActiveWithWorkLeft(any(), any(), any(), any())).thenReturn(List.of(staffId));
+        String detail = "duplicate key value violates unique constraint, Key (phone)=(+226 00 00 00 00)";
+        when(effects.catchUp(staffId)).thenThrow(new DataIntegrityViolationException(detail));
+        Logger logger = (Logger) LoggerFactory.getLogger(StaffDeactivationCatchUpScheduler.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            scheduler().pass();
+            when(staffRepository.findNoLongerActiveWithWorkLeft(any(), any(), any(), any()))
+                .thenThrow(new DataIntegrityViolationException(detail));
+            scheduler().catchUp();
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        assertThat(appender.list).hasSize(2);
+        assertThat(appender.list).allSatisfy(event -> {
+            assertThat(event.getFormattedMessage()).doesNotContain("phone").doesNotContain("+226");
+            assertThat(event.getThrowableProxy()).isNull();
+        });
+        assertThat(appender.list.get(0).getFormattedMessage())
+            .contains(staffId.toString()).contains(DataIntegrityViolationException.class.getName());
+        assertThat(appender.list.get(1).getFormattedMessage()).contains(DataIntegrityViolationException.class.getName());
     }
 }

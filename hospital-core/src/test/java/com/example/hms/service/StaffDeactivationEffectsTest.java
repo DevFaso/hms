@@ -48,6 +48,7 @@ class StaffDeactivationEffectsTest {
     @Mock private SessionTemplateRepository templateRepository;
     @Mock private com.example.hms.repository.StaffRepository staffRepository;
     @Mock private com.example.hms.repository.StaffShiftRepository shiftRepository;
+    @Mock private com.example.hms.repository.HospitalRepository hospitalRepository;
 
     private StaffDeactivationEffects effects;
     private Staff staff;
@@ -60,11 +61,12 @@ class StaffDeactivationEffectsTest {
     @BeforeEach
     void setUp() {
         effects = new StaffDeactivationEffects(appointmentRepository, slotRepository, templateRepository,
-            staffRepository, shiftRepository);
+            staffRepository, shiftRepository, hospitalRepository);
         hospital = new Hospital();
         hospital.setId(UUID.randomUUID());
         staff = Staff.builder().hospital(hospital).build();
         staff.setId(UUID.randomUUID());
+        when(staffRepository.findHospitalIdNow(any())).thenReturn(java.util.Optional.of(hospital.getId()));
 
         visit = Appointment.builder().staff(staff).hospital(hospital).status(AppointmentStatus.SCHEDULED)
             .appointmentDate(LocalDate.now().plusDays(1)).startTime(LocalTime.of(9, 0)).build();
@@ -283,6 +285,40 @@ class StaffDeactivationEffectsTest {
         order.verify(staffRepository).findLockedById(first.getId());
         order.verify(staffRepository).findLockedById(last.getId());
         verify(staffRepository, org.mockito.Mockito.times(1)).findLockedById(last.getId());
+    }
+
+    @Test
+    @DisplayName("review of #1734: a move committed while the deactivation waited for the lock: the hospital it works at now")
+    void theHospitalIsReadUnderTheLock() {
+        Hospital moved = new Hospital();
+        moved.setId(UUID.randomUUID());
+        when(staffRepository.findHospitalIdNow(staff.getId())).thenReturn(java.util.Optional.of(moved.getId()));
+        when(hospitalRepository.findById(moved.getId())).thenReturn(java.util.Optional.of(moved));
+
+        effects.apply(staff); // the copy still names the hospital it was loaded with
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(staffRepository, slotRepository);
+        order.verify(staffRepository).findLockedById(staff.getId());
+        order.verify(staffRepository).findHospitalIdNow(staff.getId());
+        order.verify(slotRepository).blockFreeSlots(eq(staff.getId()), eq(moved.getId()), any(), any(), any(), any());
+        verify(slotRepository, never()).blockFreeSlots(any(), eq(hospital.getId()), any(), any(), any(), any());
+        verify(templateRepository, never()).stopActiveTemplates(any(), eq(hospital.getId()));
+        verify(appointmentRepository, never())
+            .flagForReassignment(any(), eq(hospital.getId()), any(), any(), any(), any());
+        verify(shiftRepository, never()).cancelUpcomingScheduled(any(), eq(hospital.getId()), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("review of #1734: a batch row reactivated while it waited for the lock keeps its work")
+    void aBatchRowReactivatedMeanwhileIsLeftAlone() {
+        staff.setActive(false);
+        when(staffRepository.isActivePractitionerNow(staff.getId())).thenReturn(true);
+
+        effects.applyToNoLongerActive(List.of(staff));
+
+        verify(staffRepository).findLockedById(staff.getId());
+        verify(slotRepository, never()).blockFreeSlots(any(), any(), any(), any(), any(), any());
+        verify(appointmentRepository, never()).flagForReassignment(any(), any(), any(), any(), any(), any());
     }
 
     @Test

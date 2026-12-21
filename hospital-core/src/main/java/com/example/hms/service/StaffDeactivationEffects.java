@@ -55,6 +55,7 @@ public class StaffDeactivationEffects {
     private final com.example.hms.repository.StaffRepository staffRepository;
     /** QA r112 R112-03: the shifts a deactivation cancels. */
     private final com.example.hms.repository.StaffShiftRepository shiftRepository;
+    private final com.example.hms.repository.HospitalRepository hospitalRepository;
 
     @Transactional(readOnly = true)
     public StaffDeactivationImpactDTO preview(Staff staff) {
@@ -90,7 +91,8 @@ public class StaffDeactivationEffects {
                 java.util.LinkedHashMap::new))
             .values().stream()
             .sorted(Comparator.comparing(row -> row.getId().toString()))
-            .forEach(this::apply);
+            // Review of #1734: whether each is still inactive, and where it works, is read again under its lock.
+            .forEach(row -> handOverAtCurrentHospital(row, true));
     }
 
     /**
@@ -107,7 +109,7 @@ public class StaffDeactivationEffects {
         if (locked == null || staffRepository.isActivePractitionerNow(staffId)) {
             return false;
         }
-        handOverAt(locked, locked.getHospital());
+        handOverLocked(locked, locked.getHospital());
         return true;
     }
 
@@ -120,7 +122,29 @@ public class StaffDeactivationEffects {
      */
     @Transactional
     public StaffDeactivationImpactDTO apply(Staff staff) {
-        return handOverAt(staff, staff.getHospital());
+        return handOverAtCurrentHospital(staff, false);
+    }
+
+    /**
+     * Review of #1734 (concurrency): the hospital is read from the database once the staff row is locked, never
+     * taken from the copy the caller loaded before waiting. A move to another hospital that committed meanwhile has
+     * already handed the old hospital's work over; this hands over what the row has where it works now.
+     *
+     * @param onlyIfStillInactive a batch collected before the lock: a row reactivated meanwhile is left alone
+     */
+    private StaffDeactivationImpactDTO handOverAtCurrentHospital(Staff staff, boolean onlyIfStillInactive) {
+        staffRepository.findLockedById(staff.getId());
+        if (onlyIfStillInactive && staffRepository.isActivePractitionerNow(staff.getId())) {
+            return describe(List.of(), List.of(), List.of(), List.of(), null);
+        }
+        UUID hospitalIdNow = staffRepository.findHospitalIdNow(staff.getId()).orElse(null);
+        com.example.hms.model.Hospital hospital = staff.getHospital();
+        if (hospitalIdNow == null) {
+            hospital = null;
+        } else if (hospital == null || !hospitalIdNow.equals(hospital.getId())) {
+            hospital = hospitalRepository.findById(hospitalIdNow).orElse(null);
+        }
+        return handOverLocked(staff, hospital);
     }
 
     /**
@@ -131,6 +155,11 @@ public class StaffDeactivationEffects {
     @Transactional
     public StaffDeactivationImpactDTO handOverAt(Staff staff, com.example.hms.model.Hospital hospital) {
         staffRepository.findLockedById(staff.getId());
+        return handOverLocked(staff, hospital);
+    }
+
+    /** {@link #handOverAt} once the staff row is locked. */
+    private StaffDeactivationImpactDTO handOverLocked(Staff staff, com.example.hms.model.Hospital hospital) {
         UUID hospitalId = hospital != null ? hospital.getId() : null;
         if (hospitalId == null) {
             return describe(List.of(), List.of(), List.of(), List.of(), null);

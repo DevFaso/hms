@@ -52,7 +52,9 @@ public class StaffDeactivationCatchUpScheduler {
             }
         } catch (RuntimeException ex) {
             // Never propagate: an escaped exception cancels the whole fixed-delay schedule in Spring.
-            log.error("Staff deactivation catch-up failed: {}", ex.getMessage(), ex);
+            // Review of #1739 (privacy): the exception's type only. A database message can quote the values of the
+            // row it refused, and the stack trace would carry it too.
+            log.error("Staff deactivation catch-up failed: {}", ex.getClass().getName());
         }
     }
 
@@ -72,7 +74,7 @@ public class StaffDeactivationCatchUpScheduler {
                 }
             } catch (RuntimeException ex) {
                 failed++;
-                log.warn("Staff deactivation catch-up failed for staff {}: {}", staffId, ex.getMessage());
+                log.warn("Staff deactivation catch-up failed for staff {}: {}", staffId, ex.getClass().getName());
             }
         }
         return new Summary(candidates.size(), handedOver, failed);

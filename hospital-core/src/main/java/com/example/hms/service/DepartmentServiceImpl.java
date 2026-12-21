@@ -68,6 +68,8 @@ public class DepartmentServiceImpl implements DepartmentService {
     private final UserRoleHospitalAssignmentRepository roleAssignmentRepository;
     private final RoleRepository roleRepository;
     private final RoleValidator roleValidator;
+    /** Review of #1739: the staff row lock deactivation takes, held while a head is named. */
+    private final com.example.hms.repository.StaffRepository staffRepository;
 
     private static final String ROLE_HOSPITAL_ADMIN = "ROLE_HOSPITAL_ADMIN";
     private static final String FIELD_HEAD_OF_DEPARTMENT = "headOfDepartment";
@@ -152,7 +154,9 @@ public class DepartmentServiceImpl implements DepartmentService {
             throw BusinessRuleException.ofKey("department.head.wrongHospital");
         }
         // QA r112 R112-01: a department head is given work; someone who has left is never named.
-        com.example.hms.service.support.ActivePractitionerGuard.requireIfChanged(department.getHeadOfDepartment(), newHead, "staffId");
+        // Review of #1739: under the staff row's lock, read fresh, at the department's hospital.
+        com.example.hms.service.support.ActivePractitionerGuard.requireIfChangedUnderLock(staffRepository, department.getHeadOfDepartment(), newHead,
+            department.getHospital().getId(), "staffId");
 
         department.setHeadOfDepartment(newHead);
         departmentRepository.save(department);
@@ -300,7 +304,9 @@ public class DepartmentServiceImpl implements DepartmentService {
                 .orElseThrow(() -> new FieldBusinessException(FIELD_HEAD_EMAIL, "department.head.emailUnknown"));
             newHeadOfDepartment = staffService.getStaffEntityById(UUID.fromString(staffDto.getId()), locale);
             // QA r112 R112-01: naming a new head refuses someone who has left; the current head stays editable.
-            com.example.hms.service.support.ActivePractitionerGuard.requireIfChanged(currentHead, newHeadOfDepartment, FIELD_HEAD_EMAIL);
+            // Review of #1739: under the staff row's lock, read fresh, at the department's hospital.
+            com.example.hms.service.support.ActivePractitionerGuard.requireIfChangedUnderLock(staffRepository, currentHead, newHeadOfDepartment,
+                hospital.getId(), FIELD_HEAD_EMAIL);
         }
         // R48: an edit never drops what it does not touch. No head email in the
         // request keeps the head (the portal's form cannot show the current one);
@@ -619,7 +625,8 @@ public class DepartmentServiceImpl implements DepartmentService {
             .findFirst()
             .orElseThrow(() -> new FieldBusinessException(FIELD_HEAD_EMAIL, "department.head.emailUnknown"));
         Staff head = staffService.getStaffEntityById(UUID.fromString(staffDto.getId()), locale);
-        return com.example.hms.service.support.ActivePractitionerGuard.require(head, FIELD_HEAD_EMAIL);
+        // Review of #1739: under the staff row's lock, read fresh, at the new department's hospital.
+        return com.example.hms.service.support.ActivePractitionerGuard.requireUnderLock(staffRepository, head, hospital.getId(), FIELD_HEAD_EMAIL);
     }
 
     private UserRoleHospitalAssignment resolveCreatorAssignment(Hospital hospital) {

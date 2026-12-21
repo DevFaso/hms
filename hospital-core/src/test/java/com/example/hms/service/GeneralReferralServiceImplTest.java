@@ -81,6 +81,12 @@ class GeneralReferralServiceImplTest {
 
     @BeforeEach
     void setUp() {
+        // Review of #1739: the practitioner is read fresh under the staff lock, active and at the work's hospital;
+        // the tests about a practitioner who left or moved say so themselves.
+        org.mockito.Mockito.lenient().when(staffRepository.isActivePractitionerNow(org.mockito.ArgumentMatchers.any()))
+            .thenReturn(true);
+        org.mockito.Mockito.lenient().when(staffRepository.belongsToHospitalNow(
+            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(true);
         com.example.hms.testsupport.SlotPolicyStubs.defaultLength(slotPolicy);
         org.mockito.Mockito.lenient().when(registrationRepository.existsByPatientIdAndHospitalId(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(true);
         org.mockito.Mockito.lenient().when(roleValidator.isDoctor(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(true);
@@ -191,6 +197,25 @@ class GeneralReferralServiceImplTest {
 
             assertThat(result.getReceivingProviderId()).isEqualTo(receivingProviderId);
             assertThat(result.getTargetDepartmentId()).isEqualTo(departmentId);
+        }
+
+        @Test
+        @DisplayName("review of #1739: a receiver moved to another hospital while the referral waited for the lock")
+        void createRefusesAReceiverMovedUnderTheLock() {
+            GeneralReferralRequestDTO request = buildRequest();
+            request.setReceivingProviderId(receivingProviderId);
+
+            when(patientRepository.findByIdUnscoped(patientId)).thenReturn(Optional.of(patient));
+            when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(hospital));
+            when(staffRepository.findById(referringProviderId)).thenReturn(Optional.of(referringProvider));
+            when(staffRepository.findById(receivingProviderId)).thenReturn(Optional.of(receivingProvider));
+            when(staffRepository.belongsToHospitalNow(receivingProviderId, hospitalId)).thenReturn(false);
+
+            assertThatThrownBy(() -> service.createReferral(request))
+                .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                .extracting("messageKey").isEqualTo(com.example.hms.service.support.ActivePractitionerGuard.INACTIVE_KEY);
+            verify(staffRepository).findLockedById(receivingProviderId);
+            verify(referralRepository, never()).save(any(GeneralReferral.class));
         }
 
         @Test
@@ -395,6 +420,24 @@ class GeneralReferralServiceImplTest {
         assertThatThrownBy(() -> service.acknowledgeReferral(referralId, "Acknowledged", receivingProviderId))
             .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
             .extracting("messageKey").isEqualTo(com.example.hms.service.support.ActivePractitionerGuard.INACTIVE_KEY);
+        assertThat(referral.getStatus()).isEqualTo(ReferralStatus.SUBMITTED);
+        verify(referralRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("review of #1739: a receiver moved to another hospital while the acknowledgement waited for the lock")
+    void acknowledgeReferralRefusesAReceiverMovedUnderTheLock() {
+        GeneralReferral referral = buildReferral();
+        referral.setStatus(ReferralStatus.SUBMITTED);
+        when(referralRepository.findById(referralId)).thenReturn(Optional.of(referral));
+        when(staffRepository.findById(receivingProviderId)).thenReturn(Optional.of(receivingProvider));
+        when(staffRepository.belongsToHospitalNow(receivingProviderId, hospitalId)).thenReturn(false);
+        org.mockito.Mockito.lenient().when(roleValidator.getCurrentUserId()).thenReturn(receivingProvider.getUser().getId());
+
+        assertThatThrownBy(() -> service.acknowledgeReferral(referralId, "Acknowledged", receivingProviderId))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .extracting("messageKey").isEqualTo(com.example.hms.service.support.ActivePractitionerGuard.INACTIVE_KEY);
+        verify(staffRepository).findLockedById(receivingProviderId);
         assertThat(referral.getStatus()).isEqualTo(ReferralStatus.SUBMITTED);
         verify(referralRepository, never()).save(any());
     }

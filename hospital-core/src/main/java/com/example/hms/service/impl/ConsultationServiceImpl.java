@@ -866,10 +866,16 @@ public class ConsultationServiceImpl implements ConsultationService {
         // (an active assignment alone passed while the staff record or the account was deactivated).
         com.example.hms.service.support.ActivePractitionerGuard.require(consultant, FIELD_CONSULTANT_ID);
         UUID userId = consultant.getUser() != null ? consultant.getUser().getId() : null;
-        if (hospitalId == null || userId == null
+        // Review of #1739: the staff record chosen is itself one of this hospital's, not only its account: a
+        // person with staff records at two hospitals was named through the other hospital's record.
+        boolean recordHere = consultant.getHospital() != null && hospitalId != null
+            && hospitalId.equals(consultant.getHospital().getId());
+        if (!recordHere || userId == null
                 || assignmentRepository.findFirstByUser_IdAndHospital_IdAndActiveTrue(userId, hospitalId).isEmpty()) {
             throw new com.example.hms.exception.FieldBusinessException(FIELD_CONSULTANT_ID, "consultation.consultant.notAtHospital");
         }
+        // Review of #1739: and again under the staff row's lock, read fresh (deactivation takes the same lock).
+        com.example.hms.service.support.ActivePractitionerGuard.requireUnderLock(staffRepository, consultant, hospitalId, FIELD_CONSULTANT_ID);
         // QA D715: an assignment of ANY role used to pass, so a consult could be
         // addressed to a nurse, who never sees it in a consultant worklist. The
         // consultant answers a medical question: a doctor at that hospital.

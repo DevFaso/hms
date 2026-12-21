@@ -112,6 +112,12 @@ class ConsultationServiceImplTest {
 
     @BeforeEach
     void setUp() {
+        // Review of #1739: the practitioner is read fresh under the staff lock, active and at the work's hospital;
+        // the tests about a practitioner who left or moved say so themselves.
+        org.mockito.Mockito.lenient().when(staffRepository.isActivePractitionerNow(org.mockito.ArgumentMatchers.any()))
+            .thenReturn(true);
+        org.mockito.Mockito.lenient().when(staffRepository.belongsToHospitalNow(
+            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(true);
         // Consultants in these fixtures hold an active assignment at the
         // consultation's hospital unless a test says otherwise.
         org.mockito.Mockito.lenient().when(assignmentRepository.findFirstByUser_IdAndHospital_IdAndActiveTrue(
@@ -1153,6 +1159,55 @@ class ConsultationServiceImplTest {
 
             assertThat(result.getStatus()).isEqualTo(ConsultationStatus.ASSIGNED);
             assertThat(result.getConsultantId()).isEqualTo(consultantId);
+        }
+
+        /**
+         * Review of #1739: the account's active assignment at the consultation's hospital passed for a staff record
+         * of another hospital (one person, two staff records). The record chosen must itself be this hospital's.
+         */
+        @Test
+        @DisplayName("review of #1739: refuses another hospital's staff record of a person also assigned here")
+        void refusesAnotherHospitalsStaffRecord() {
+            Consultation consultation = buildConsultation(ConsultationStatus.REQUESTED);
+            com.example.hms.model.User consultantUser = new com.example.hms.model.User();
+            consultantUser.setId(UUID.randomUUID());
+            consultant.setUser(consultantUser);
+            com.example.hms.model.Hospital elsewhere = new com.example.hms.model.Hospital();
+            elsewhere.setId(UUID.randomUUID());
+            consultant.setHospital(elsewhere);
+            UUID hospitalId = consultation.getHospital().getId();
+
+            // Every caller resolves the record at the consultation's hospital first (a 404 otherwise); the check
+            // itself no longer relies on that, so it is asked directly with another hospital's record.
+            assertThatThrownBy(() -> org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+                    service, "requireConsultantAtHospital", consultant, hospitalId))
+                    .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                    .extracting("messageKey").isEqualTo("consultation.consultant.notAtHospital");
+            verify(staffRepository, never()).findLockedById(any());
+        }
+
+        /** Review of #1739: a consultant moved to another hospital while the assignment waited for the lock. */
+        @Test
+        @DisplayName("review of #1739: refuses a consultant whose record moved to another hospital under the lock")
+        void refusesAConsultantMovedWhileWaitingForTheLock() {
+            when(roleValidator.getCurrentUserId()).thenReturn(staff.getUser().getId());
+            Consultation consultation = buildConsultation(ConsultationStatus.REQUESTED);
+            consultation.setConsultant(null);
+            com.example.hms.model.User consultantUser = new com.example.hms.model.User();
+            consultantUser.setId(UUID.randomUUID());
+            consultant.setUser(consultantUser);
+            when(consultationRepository.findById(consultationId)).thenReturn(Optional.of(consultation));
+            when(staffRepository.findById(consultantId)).thenReturn(Optional.of(consultant));
+            when(staffRepository.belongsToHospitalNow(consultantId, consultation.getHospital().getId()))
+                    .thenReturn(false);
+
+            assertThatThrownBy(() -> service.assignConsultation(consultationId, consultantId, UUID.randomUUID(), null))
+                    .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                    .extracting("messageKey").isEqualTo(com.example.hms.service.support.ActivePractitionerGuard.INACTIVE_KEY);
+            org.mockito.InOrder order = org.mockito.Mockito.inOrder(staffRepository);
+            order.verify(staffRepository).findLockedById(consultantId);
+            order.verify(staffRepository).belongsToHospitalNow(consultantId, consultation.getHospital().getId());
+            verify(consultationRepository, never()).save(any());
         }
 
         /** QA r112 R112-01: an active assignment alone passed while the consultant's staff record was deactivated. */

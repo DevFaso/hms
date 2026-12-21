@@ -589,6 +589,50 @@ class TreatmentPlanServiceImplTest {
                         .isEqualTo("practitioner.inactive"));
     }
 
+    @Test
+    void reviewOf1734_swappingTwoFollowUpsWithTheSameLabelButOtherDatesIsNewWork() {
+        // Two « Revue » tasks, a week apart: the one who left keeps their own, never the other by a swap of names.
+        Staff left = leftStaff(hospital);
+        Staff colleague = leftStaff(hospital);
+        colleague.setActive(true);
+        java.time.LocalDate firstWeek = java.time.LocalDate.of(2027, 1, 4);
+        java.time.LocalDate secondWeek = firstWeek.plusDays(7);
+        Runnable seed = () -> {
+            plan.clearFollowUps();
+            TreatmentPlanFollowUp first = TreatmentPlanFollowUp.builder()
+                    .label("Revue").dueOn(firstWeek).assignedStaff(left).build();
+            first.setId(UUID.randomUUID());
+            TreatmentPlanFollowUp second = TreatmentPlanFollowUp.builder()
+                    .label("Revue").dueOn(secondWeek).assignedStaff(colleague).build();
+            second.setId(UUID.randomUUID());
+            plan.addFollowUp(first);
+            plan.addFollowUp(second);
+        };
+        seed.run();
+        when(staffRepository.findAllById(any())).thenReturn(List.of(left, colleague));
+
+        // Unchanged (case and spacing aside), both are kept: the one who left still has their own week.
+        TreatmentPlanFollowUpRequestDTO firstKept = TreatmentPlanFollowUpRequestDTO.builder()
+                .label("Revue").dueOn(firstWeek).assignedStaffId(left.getId()).build();
+        TreatmentPlanFollowUpRequestDTO secondKept = TreatmentPlanFollowUpRequestDTO.builder()
+                .label(" revue ").dueOn(secondWeek).assignedStaffId(colleague.getId()).build();
+        org.assertj.core.api.Assertions.assertThatCode(() -> org.springframework.test.util.ReflectionTestUtils
+                .invokeMethod(service, "applyFollowUps", plan, List.of(firstKept, secondKept)))
+                .doesNotThrowAnyException();
+        seed.run();
+
+        // Swapped, the second week is new work for the one who left.
+        TreatmentPlanFollowUpRequestDTO firstToColleague = TreatmentPlanFollowUpRequestDTO.builder()
+                .label("Revue").dueOn(firstWeek).assignedStaffId(colleague.getId()).build();
+        TreatmentPlanFollowUpRequestDTO secondToLeft = TreatmentPlanFollowUpRequestDTO.builder()
+                .label("Revue").dueOn(secondWeek).assignedStaffId(left.getId()).build();
+        assertThatThrownBy(() -> org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+                service, "applyFollowUps", plan, List.of(firstToColleague, secondToLeft)))
+                .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+                .satisfies(e -> assertThat(((com.example.hms.exception.FieldBusinessException) e).getMessageKey())
+                        .isEqualTo("practitioner.inactive"));
+    }
+
     // ---- addFollowUp ----
 
     @Test

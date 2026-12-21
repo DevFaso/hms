@@ -853,7 +853,8 @@ public class PatientPortalServiceImpl implements PatientPortalService {
 
         // QA r111 P3-01: a practitioner whose hospital access was withdrawn is not booked.
         // Under the staff row's lock, checked again as the database has them now (review of #1732).
-        com.example.hms.service.support.ActivePractitionerGuard.requireUnderLock(staffRepository, staff, "staffId");
+        com.example.hms.service.support.ActivePractitionerGuard.requireUnderLock(staffRepository, staff,
+                dto.getHospitalId(), "staffId");
         java.time.LocalDateTime requestedStart = java.time.LocalDateTime.of(dto.getDate(), dto.getStartTime());
         // QA D1093: a patient's own booking takes exactly one published, free
         // slot of the clinician, at this hospital and department. The time
@@ -1243,7 +1244,8 @@ public class PatientPortalServiceImpl implements PatientPortalService {
             // QA r111 P3-01 (review of #1732, round 14): the visit is not moved to a new time with a practitioner
             // who has left; checked under their lock, read fresh, as a new booking is.
             com.example.hms.service.support.ActivePractitionerGuard.requireUnderLock(
-                staffRepository, appointment.getStaff(), "newDate");
+                staffRepository, appointment.getStaff(),
+                appointment.getHospital() != null ? appointment.getHospital().getId() : null, "newDate");
             requireProviderFreeForMove(appointment, newStart, newEnd);
             // QA D1063: nor onto a slot held for a waitlist offer.
             slotPolicy.requireNoLiveHold(appointment.getStaff().getId(), newStart, newEnd);

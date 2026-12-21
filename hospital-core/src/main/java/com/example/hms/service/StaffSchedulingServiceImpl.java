@@ -224,7 +224,7 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
     @Transactional
     public StaffShiftResponseDTO updateShift(UUID shiftId, StaffShiftRequestDTO dto, Locale locale) {
         Locale effectiveLocale = safeLocale(locale);
-        List<UUID> locked = lockStaffBeforeShiftWrite(shiftId, dto.staffId());
+        List<UUID> locked = lockStaffBeforeShiftWrite(shiftId, dto.staffId(), effectiveLocale);
         StaffShift existing = loadShift(shiftId, effectiveLocale);
         requireOwnerLocked(existing, locked, effectiveLocale);
         // QA D602: the owner of the shift decides who may edit it, not the body.
@@ -267,7 +267,7 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
     @Transactional
     public StaffShiftResponseDTO updateShiftStatus(UUID shiftId, StaffShiftStatusUpdateDTO dto, Locale locale) {
         Locale effectiveLocale = safeLocale(locale);
-        List<UUID> locked = lockStaffBeforeShiftWrite(shiftId, null);
+        List<UUID> locked = lockStaffBeforeShiftWrite(shiftId, null, effectiveLocale);
         StaffShift shift = loadShift(shiftId, effectiveLocale);
         requireOwnerLocked(shift, locked, effectiveLocale);
         ensureSchedulerPermissions(shift.getStaff(), shift.getHospital().getId(), shift.getDepartment(), effectiveLocale);
@@ -555,8 +555,23 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         }
     }
 
-    private List<UUID> lockStaffBeforeShiftWrite(UUID shiftId, UUID newStaffId) {
-        List<UUID> locked = java.util.stream.Stream.of(shiftRepository.findStaffIdById(shiftId).orElse(null), newStaffId)
+    /**
+     * Review of #1739 (tenancy): the hospital is checked before any staff row is locked. Acting at one hospital, a
+     * shift of another hospital is not found and a staff member of another hospital is not found, so neither row is
+     * locked for a request that is then refused; only a global view reads a shift of any hospital.
+     */
+    private List<UUID> lockStaffBeforeShiftWrite(UUID shiftId, UUID newStaffId, Locale locale) {
+        boolean global = ActingScopeResolver.currentScope() instanceof ActingScope.Global;
+        UUID actingHospitalId = ActingScopeResolver.pinnedHospitalIdOrNull();
+        java.util.Optional<UUID> ownerHere = global ? shiftRepository.findStaffIdById(shiftId)
+            : actingHospitalId == null ? java.util.Optional.empty()
+            : shiftRepository.findStaffIdByIdAndHospitalId(shiftId, actingHospitalId);
+        UUID owner = ownerHere
+            .orElseThrow(() -> ResourceNotFoundException.inLocale(locale, "schedule.shift.notFound"));
+        if (newStaffId != null && !global && !staffRepository.belongsToHospitalNow(newStaffId, actingHospitalId)) {
+            throw ResourceNotFoundException.inLocale(locale, "schedule.staff.notFound");
+        }
+        List<UUID> locked = java.util.stream.Stream.of(owner, newStaffId)
             .filter(Objects::nonNull)
             .distinct()
             .sorted(java.util.Comparator.comparing(UUID::toString))

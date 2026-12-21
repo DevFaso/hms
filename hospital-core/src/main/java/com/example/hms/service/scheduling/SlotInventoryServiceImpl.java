@@ -131,7 +131,10 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
         }
         UUID staffId = template.getStaff().getId();
         staffRepository.findLockedById(staffId);
+        // Review of #1739: and the practitioner still belongs to the template's hospital, as the database has the
+        // row once the lock is held (a move that committed while this waited generates nothing at the old one).
         if (!staffRepository.isActivePractitionerNow(staffId)
+            || !staffRepository.belongsToHospitalNow(staffId, template.getHospital().getId())
             || !templateRepository.isActiveForStaffNow(template.getId(), staffId)) {
             return false;
         }
@@ -349,7 +352,12 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
         // QA D1013: a waitlist offer holds the slot first; never hold a time
         // the clinician is already booked over.
         requireClinicianFree(slot);
-        ActivePractitionerGuard.requireAt(slot.getStaff(), slot.getHospital(), FIELD_SLOT);
+        Staff staff = ActivePractitionerGuard.requireAt(slot.getStaff(), slot.getHospital(), FIELD_SLOT);
+        // Review of #1739: under the staff row's lock, read fresh, at the slot's hospital, as every booking path is.
+        // Without the repository (plain unit tests) the loaded copy above is what is checked.
+        if (staffRepository != null) {
+            ActivePractitionerGuard.requireUnderLock(staffRepository, staff, slot.getHospital().getId(), FIELD_SLOT);
+        }
 
         int minutes = holdMinutes > 0 ? holdMinutes : 10;
         slot.setStatus(SlotStatus.HELD);
@@ -442,6 +450,10 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
         com.example.hms.service.support.DeceasedPatientGuard.refuseNewCare(patient);
 
         Staff staff = ActivePractitionerGuard.requireAt(slot.getStaff(), slot.getHospital(), FIELD_SLOT);
+        // Review of #1739: under the staff row's lock, read fresh, at the slot's hospital, as every booking path is.
+        if (staffRepository != null) {
+            ActivePractitionerGuard.requireUnderLock(staffRepository, staff, hospitalId, FIELD_SLOT);
+        }
         if (staff.getUser() == null) {
             throw new BusinessException("slot.clinician.noUser");
         }
