@@ -2,7 +2,9 @@ import { HttpClient } from '@angular/common/http';
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import {
   MonoTypeOperatorFunction,
+  EMPTY,
   Observable,
+  catchError,
   defer,
   filter,
   map,
@@ -58,11 +60,9 @@ import { stepUpRequestOptions } from './step-up';
 const COUNTDOWN_TICK_MS = 1_000;
 /**
  * Review of #1742: a start answered after the signed-in identity changed. Nothing was installed; the caller shows
- * the translated message under {@link messageKey}.
+ * its own translated message (the key stays in the lazily loaded screen, out of the sign-in bundle).
  */
 export class ImpersonationIdentityChangedError extends Error {
-  readonly messageKey = 'IMPERSONATION.IDENTITY_CHANGED';
-
   constructor() {
     super('The signed-in identity changed while the support session was starting.');
     this.name = 'ImpersonationIdentityChangedError';
@@ -221,7 +221,11 @@ export class ImpersonationService {
           // After a sign-out there is nothing to restore and nothing to end: the answer is dropped and the stop
           // completes quietly, so a caller never tears down the next person's session at this workstation.
           takeUntil(this.sessionEnd.sessionEnded$),
-          // Review of #1742: a support session started since; this answer is not about it and is dropped too.
+          // Review of #1742: a support session started since; this answer, success or failure, is not about it and
+          // is dropped too, so a caller neither ends nor navigates away from the newer session.
+          catchError((err: unknown) =>
+            this.supportSession === sessionAtSend ? throwError(() => err) : EMPTY,
+          ),
           filter(() => this.supportSession === sessionAtSend),
           // An expiry that forced the stop already restored the original session: it is not restored twice, and
           // the answer still reaches the caller, which ends what it set out to end.

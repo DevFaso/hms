@@ -354,9 +354,6 @@ describe('ImpersonationService', () => {
       });
 
       expect(failure).toEqual(jasmine.any(ImpersonationIdentityChangedError));
-      expect((failure as ImpersonationIdentityChangedError).messageKey).toBe(
-        'IMPERSONATION.IDENTITY_CHANGED',
-      );
       expect(auth.setToken).not.toHaveBeenCalled();
       expect(auth.holdOriginalSession).not.toHaveBeenCalled();
       expect(service.isActive()).toBeFalse();
@@ -438,6 +435,29 @@ describe('ImpersonationService', () => {
 
       old.flush({ impersonating: false });
       service.forceStop(first); // what the old caller's error path would do
+
+      expect(outcomes).toEqual(['complete']);
+      expect(service.isActive()).toBeTrue();
+      expect(service.active()?.targetUsername).toBe('doctor.bob');
+      expect(auth.setToken).not.toHaveBeenCalled();
+      expect(auth.clearToken).not.toHaveBeenCalled();
+    });
+
+    it('an old stop failing after a new support session started ends quietly and leaves the new one alone', () => {
+      startAs('nurse.alice');
+      const outcomes: string[] = [];
+      service.stop().subscribe({
+        next: () => outcomes.push('next'),
+        error: () => outcomes.push('error'),
+        complete: () => outcomes.push('complete'),
+      });
+      const old = http.expectOne('/super-admin/impersonation/stop');
+      service.forceStop(); // expiry ended the first session
+      startAs('doctor.bob');
+      auth.setToken.calls.reset();
+      auth.clearToken.calls.reset();
+
+      old.error(new ProgressEvent('error'));
 
       expect(outcomes).toEqual(['complete']);
       expect(service.isActive()).toBeTrue();

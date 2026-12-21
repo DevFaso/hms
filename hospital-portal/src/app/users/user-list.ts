@@ -1071,7 +1071,7 @@ export class UserListComponent implements OnInit, OnDestroy {
           this.impersonating.set(false);
           this.impersonateError.set(
             err instanceof ImpersonationIdentityChangedError
-              ? this.translate.instant(err.messageKey)
+              ? this.translate.instant('IMPERSONATION.IDENTITY_CHANGED')
               : err instanceof HttpErrorResponse && isStepUpRefusal(err)
                 ? this.translate.instant(stepUpRefusalKey(err))
                 : (err?.error?.message ?? this.translate.instant('USERS.TOAST.IMPERSONATE_FAILED')),
