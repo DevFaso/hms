@@ -31,7 +31,7 @@ import { HospitalScopeHintComponent } from '../shared/hospital-scope-chip/hospit
 import { HospitalScopeChipComponent } from '../shared/hospital-scope-chip/hospital-scope-chip.component';
 import { ServerTimePipe } from '../shared/pipes/server-time.pipe';
 import { DateTimePipe } from '../shared/pipes/date-time.pipe';
-import { PrintLabelService, printFileName } from '../services/print-label.service';
+import { PrintLabelService, printFileName, PrintTicket } from '../services/print-label.service';
 
 import { SubmitGuardDirective } from '../shared/forms/submit-guard.directive';
 import { refusalReason } from '../shared/refusal-reason';
@@ -571,11 +571,14 @@ export class StockRoutingComponent implements OnInit {
   printForPatient(): void {
     this.saving.set(true);
     const prescriptionId = this.prescriptionId;
+    // Review of #1743: the copy is asked for at the click, before the decision is recorded: the
+    // previous order's offer goes now, not when this order's copy is read.
+    const ticket = this.printService.reserve();
     this.svc.printForPatient(prescriptionId).subscribe({
       next: () => {
         this.toast.success(this.translate.instant('PHARMACY.PRINTED_FOR_PATIENT'));
         this.saving.set(false);
-        this.openPrintedCopy(prescriptionId);
+        this.openPrintedCopy(prescriptionId, ticket);
         this.checkStock();
       },
       error: (err) => {
@@ -590,7 +593,7 @@ export class StockRoutingComponent implements OnInit {
     this.openPrintedCopy(this.prescriptionId);
   }
 
-  private openPrintedCopy(prescriptionId: string): void {
+  private openPrintedCopy(prescriptionId: string, ticket?: PrintTicket): void {
     const scope = this.scopeSeq;
     this.printingCopy.set(true);
     this.printService
@@ -600,6 +603,7 @@ export class StockRoutingComponent implements OnInit {
           // A copy asked from another scope is never opened or offered.
           .pipe(filter(() => scope === this.scopeSeq)),
         printFileName('ordonnance', prescriptionId),
+        ticket,
       )
       .subscribe({
         next: () => {

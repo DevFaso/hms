@@ -20,10 +20,10 @@ import { BlockedPdfService } from './blocked-pdf.service';
         <p data-testid="blocked-pdf-name">
           {{ 'BLOCKED_PDF.DOCUMENT' | translate: { name: blocked.filename } }}
         </p>
-        <button type="button" data-testid="blocked-pdf-download" (click)="pdf.download()">
+        <button type="button" data-testid="blocked-pdf-download" (click)="pdf.download(blocked)">
           {{ 'BLOCKED_PDF.DOWNLOAD' | translate }}
         </button>
-        <button type="button" data-testid="blocked-pdf-dismiss" (click)="pdf.dismiss()">
+        <button type="button" data-testid="blocked-pdf-dismiss" (click)="pdf.dismiss(blocked)">
           {{ 'COMMON.CLOSE' | translate }}
         </button>
       </section>

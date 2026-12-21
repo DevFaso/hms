@@ -1720,7 +1720,7 @@ describe('PrescriptionsComponent — signing', () => {
     root.querySelector<HTMLButtonElement>('[data-testid="rx-ordonnance-rx-1"]')!.click();
     expect(prescriptionService.getOrdonnancePdf).toHaveBeenCalledWith('rx-1');
     // Named (never "document.pdf") and keyed to the request it answers.
-    expect(offer).toHaveBeenCalledWith(pdf, 'ordonnance-rx1.pdf', jasmine.any(Number));
+    expect(offer).toHaveBeenCalledWith(pdf, 'ordonnance-rx-1.pdf', jasmine.any(Number));
 
     prescriptionService.getOrdonnancePdf.and.returnValue(throwError(() => new Error('down')));
     component.printOrdonnance(mine('rx-1', 'SIGNED'));

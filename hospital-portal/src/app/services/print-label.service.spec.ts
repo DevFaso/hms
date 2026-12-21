@@ -48,7 +48,7 @@ describe('PrintLabelService: a blocked print tab offers the save and writes noth
 
     el.querySelector<HTMLButtonElement>('[data-testid="blocked-pdf-download"]')!.click();
     fixture.detectChanges();
-    expect(saved).toEqual(['ordonnance-rx1a2b3c.pdf']);
+    expect(saved).toEqual(['ordonnance-rx-1a2b3c4d-9999.pdf']);
     expect(el.querySelector('[data-testid="blocked-pdf-offer"]')).toBeNull();
     flush();
   }));
@@ -75,13 +75,23 @@ describe('PrintLabelService: a blocked print tab offers the save and writes noth
     flush();
   }));
 
-  it('each kind names what it is, with the start of its id and no other text', () => {
+  it('each kind names what it is, with its whole identifier and no other text', () => {
     expect(printFileName('bracelet', '0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0')).toBe(
-      'bracelet-0f1e2d3c.pdf',
+      'bracelet-0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0.pdf',
     );
-    expect(printFileName('etiquette-prelevement', 'sp-42')).toBe('etiquette-prelevement-sp42.pdf');
-    expect(printFileName('etiquette-lot', 'lot-9')).toBe('etiquette-lot-lot9.pdf');
+    expect(printFileName('etiquette-prelevement', 'sp-42')).toBe('etiquette-prelevement-sp-42.pdf');
+    expect(printFileName('etiquette-lot', 'lot 9/A')).toBe('etiquette-lot-lot9A.pdf');
     expect(printFileName('ordonnance', '')).toBe('ordonnance.pdf');
+  });
+
+  it('review of #1743: two specimens whose ids start alike are saved under two names', () => {
+    // Fictional ids sharing their first eight characters.
+    const a = printFileName('etiquette-prelevement', '3f2a9c1b-0000-4000-8000-00000000000a');
+    const b = printFileName('etiquette-prelevement', '3f2a9c1b-0000-4000-8000-00000000000b');
+    expect(a).not.toBe(b);
+    expect(printFileName('etiquette-prelevement', 'specimen-a1')).not.toBe(
+      printFileName('etiquette-prelevement', 'specimen-a2'),
+    );
   });
 
   it('review of #1729: the offer names the label it saves; asking for the next lets it go', fakeAsync(() => {
@@ -96,7 +106,7 @@ describe('PrintLabelService: a blocked print tab offers the save and writes noth
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('[data-testid="blocked-pdf-name"]')?.textContent).toContain(
-      'etiquette-prelevement-spa.pdf',
+      'etiquette-prelevement-sp-a.pdf',
     );
 
     // Specimen B's label is asked for and still on its way.

@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed, fakeAsync, flush } from '@angular/core/testing';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { HttpErrorResponse } from '@angular/common/http';
-import { of, throwError } from 'rxjs';
+import { of, throwError, Subject } from 'rxjs';
 import { MyImagingComponent } from './my-imaging.component';
 import { PatientImagingService, PatientImagingStudy } from '../../services/patient-imaging.service';
 import { PRINT_ROOT_CLASS } from '../../shared/print/print-only';
@@ -138,10 +138,43 @@ describe('MyImagingComponent (D2342)', () => {
     const offer = TestBed.inject(BlockedPdfService);
     // Review of #1729: the name carries the start of the image's id, so two reports are told apart.
     expect(offer.blocked()?.filename).toBe('imagerie-i2.pdf');
-    offer.download();
+    offer.download(offer.blocked()!);
     expect(saved).toEqual(['imagerie-i2.pdf']);
     flush();
   }));
+
+  describe('review of #1743: choosing a picture replaces the report asked for before it', () => {
+    beforeEach(() => {
+      imaging.studies.and.returnValue(of([study()]));
+      create();
+      spyOn(window, 'open').and.returnValue(null);
+    });
+
+    it('a blocked report is no longer offered once a picture is chosen', () => {
+      imaging.image.and.returnValue(of(new Blob(['%PDF'], { type: 'application/pdf' })));
+      fixture.componentInstance.openImage(study().images[1]);
+      const offer = TestBed.inject(BlockedPdfService);
+      expect(offer.blocked()).not.toBeNull();
+
+      imaging.image.and.returnValue(of(new Blob(['x'], { type: 'image/png' })));
+      fixture.componentInstance.openImage(study().images[0]);
+
+      expect(offer.blocked()).toBeNull();
+    });
+
+    it('a report still on its way neither opens nor is offered once a picture is chosen', () => {
+      const report = new Subject<Blob>();
+      imaging.image.and.returnValue(report);
+      fixture.componentInstance.openImage(study().images[1]);
+
+      imaging.image.and.returnValue(of(new Blob(['x'], { type: 'image/png' })));
+      fixture.componentInstance.openImage(study().images[0]);
+      report.next(new Blob(['%PDF'], { type: 'application/pdf' }));
+
+      expect(window.open).not.toHaveBeenCalled();
+      expect(TestBed.inject(BlockedPdfService).blocked()).toBeNull();
+    });
+  });
 
   it('prints the study alone: its card is the print root while the print runs', () => {
     imaging.studies.and.returnValue(of([study()]));

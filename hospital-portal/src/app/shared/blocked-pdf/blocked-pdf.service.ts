@@ -86,16 +86,21 @@ export class BlockedPdfService {
     return opened;
   }
 
-  /** The reader's explicit choice: saves the blocked PDF under its name. */
-  download(): void {
+  /**
+   * The reader's explicit choice: saves the blocked PDF under its name. Review of #1743: the
+   * button saves the offer it was drawn for, `offer`, and only while that offer is still the
+   * current one: a click on a button still naming specimen A never saves B's label that replaced
+   * it before the view caught up.
+   */
+  download(offer: BlockedPdf): void {
     const pdf = this.blocked();
-    if (!pdf) return;
+    if (!pdf || pdf !== offer) return;
     saveBlob(pdf.blob, pdf.filename);
     this.blocked.set(null);
   }
 
-  /** Dismissed: nothing is saved, and the document is let go. */
-  dismiss(): void {
-    this.blocked.set(null);
+  /** Dismissed: nothing is saved, and `offer` is let go (a newer offer stays). */
+  dismiss(offer: BlockedPdf): void {
+    if (this.blocked() === offer) this.blocked.set(null);
   }
 }
