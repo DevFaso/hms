@@ -17,6 +17,7 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -53,18 +54,22 @@ public final class ConsultationTariffContext {
     private static final Pattern POSTNATAL = Pattern.compile("\\b(cpon\\d*|post[- ]?natal\\w*|post[- ]?partum)\\b");
     private static final Pattern PRENATAL = Pattern.compile(
         "\\b(cpn\\d*|pre[- ]?natal\\w*|ante[- ]?natal\\w*|suivi (?:de (?:la )?)?grossesse)\\b");
+    private static final Set<PriceListSystemKey> MATERNITY =
+        Set.of(PriceListSystemKey.CONSULTATION_PRENATAL, PriceListSystemKey.CONSULTATION_POSTNATAL);
     /** The rank of a visit written before its name, accents folded: "1ere CPN", "2e CPON", "premiere CPN". */
     private static final String VISIT_ORDINAL =
         "^(?:\\d{1,2}\\s?(?:ere|er|re|eme|e|nde|nd)|premiere|deuxieme|seconde|troisieme|quatrieme)\\s+";
-    /**
-     * What directly follows a visit that did not take place ("CPN2 non réalisée", "CPN 3 pas faite", "CPN annulée").
-     * Only right after the name, and only words that say so: "CPN2, pas de saignement", "CPN2 non compliquée" and
-     * "CPN2 manque de fer" are visits.
-     */
-    private static final Pattern VISIT_NOT_HELD = Pattern.compile(
-        "(?:\\s*\\d{1,2})?[^\\p{L}\\p{N}]+"
-            + "(?:(?:non|pas|jamais)\\s+(?:encore\\s+)?(?:realise|faite?|effectue|honore|venue?)|annulee?|reportee?|manquee?(?!\\s+d)).*",
-        Pattern.DOTALL);
+    /** Words that say on their own that the visit named just before was not held: "CPN2 annulée". */
+    private static final Set<String> CALLED_OFF =
+        Set.of("annule", "annulee", "reporte", "reportee", "manque", "manquee");
+    private static final Set<String> NEGATIONS = Set.of("non", "pas", "jamais");
+    /** Words that may stand between the visit, the negation and the verb: "CPN2 n'a pas encore été réalisée". */
+    private static final Set<String> LINKING =
+        Set.of("n", "ne", "a", "est", "ete", "eu", "encore", "elle", "patiente", "la", "s", "y");
+    /** With a negation, these say that the visit was not held; "non compliquée" or "pas de saignement" do not. */
+    private static final Set<String> HELD = Set.of("realise", "realisee", "fait", "faite", "effectue", "effectuee",
+        "honore", "honoree", "venu", "venue", "lieu", "presentee");
+    private static final Pattern NOT_LETTERS = Pattern.compile("[^\\p{L}]+");
     private static final Pattern PAEDIATRICS = Pattern.compile("\\b(pa?ediatr\\w*)\\b");
     private static final Pattern GYNAECOLOGY = Pattern.compile("\\b(gyna?eco\\w*|obstetr\\w*)\\b");
     private static final Pattern SURGERY = Pattern.compile("\\b(chirurg\\w*|surg\\w*|cirug\\w*)\\b");
@@ -102,15 +107,16 @@ public final class ConsultationTariffContext {
         if (kind == null) kind = desk;
         // A surgery visit keeps its own tariff: free text never turns it into an antenatal or postnatal visit.
         if (visit.getEncounterType() == EncounterType.SURGERY && scheduledKey(bookingKind) == null
-                && (kind == PriceListSystemKey.CONSULTATION_PRENATAL
-                    || kind == PriceListSystemKey.CONSULTATION_POSTNATAL)) {
+                && kind != null && MATERNITY.contains(kind)) {
             return keys;
         }
         if (kind == PriceListSystemKey.CONSULTATION_EMERGENCY) {
             return keysFor(EncounterType.EMERGENCY, null, null, at);
         }
-        if (kind == null && keys.size() > 1) return keys;
-        if (kind == null) kind = clinicianKey(visit.getStaff());
+        if (kind == null) {
+            if (keys.size() > 1) return keys;
+            kind = clinicianKey(visit.getStaff());
+        }
         if (kind == PriceListSystemKey.CONSULTATION_DEFAULT) return List.of(kind);
         return kind == null ? keys : List.of(kind, PriceListSystemKey.CONSULTATION_DEFAULT);
     }
@@ -166,7 +172,24 @@ public final class ConsultationTariffContext {
 
     private static boolean names(Pattern visit, String reason) {
         var match = visit.matcher(reason);
-        return match.lookingAt() && !VISIT_NOT_HELD.matcher(reason.substring(match.end())).matches();
+        return match.lookingAt() && !saysNotHeld(reason.substring(match.end()));
+    }
+
+    /** Whether the words right after a visit's name say that it did not take place. */
+    private static boolean saysNotHeld(String afterName) {
+        List<String> words = NOT_LETTERS.splitAsStream(afterName).filter(word -> !word.isEmpty()).toList();
+        boolean negated = false;
+        int at = 0;
+        while (at < words.size() && (LINKING.contains(words.get(at)) || NEGATIONS.contains(words.get(at)))) {
+            negated |= NEGATIONS.contains(words.get(at));
+            at++;
+        }
+        if (at == words.size()) return false;
+        String word = words.get(at);
+        if (negated) return HELD.contains(word);
+        // "CPN2, manque de fer" is a complaint, not a missed visit.
+        boolean complaint = at + 1 < words.size() && Set.of("d", "de").contains(words.get(at + 1));
+        return CALLED_OFF.contains(word) && !(complaint && word.equals("manque"));
     }
 
     private static PriceListSystemKey clinicianKey(Staff staff) {
