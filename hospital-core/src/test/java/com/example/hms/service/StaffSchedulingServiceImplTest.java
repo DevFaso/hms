@@ -99,6 +99,7 @@ class StaffSchedulingServiceImplTest {
         );
         // Active under the lock unless a test says otherwise (review of #1739).
         lenient().when(staffRepository.isActivePractitionerNow(any())).thenReturn(true);
+        lenient().when(staffRepository.belongsToHospitalNow(any(), any())).thenReturn(true);
     }
 
     @Test
@@ -504,6 +505,40 @@ class StaffSchedulingServiceImplTest {
         verify(shiftRepository, never()).save(any(StaffShift.class));
     }
 
+    /**
+     * Review of #1739 (Rex): a move to hospital B that commits while a shift at A waits for the staff lock. The copy
+     * read before the lock still says A; the database, asked under the lock, does not. No shift is created at A,
+     * single or bulk.
+     */
+    @Test
+    void r112_noShiftIsCreatedAtAHospitalThePersonLeftWhileTheWriteWaited() {
+        UUID hospitalId = UUID.randomUUID();
+        Staff staff = buildStaff(UUID.randomUUID(), hospitalId);
+        when(staffRepository.findById(staff.getId())).thenReturn(Optional.of(staff));
+        when(hospitalRepository.findClinicalById(hospitalId)).thenReturn(Optional.of(staff.getHospital()));
+        lenient().when(roleValidator.getCurrentUserId()).thenReturn(UUID.randomUUID());
+        lenient().when(roleValidator.isSuperAdminFromAuth()).thenReturn(true);
+        when(staffRepository.belongsToHospitalNow(staff.getId(), hospitalId)).thenReturn(false);
+        StaffShiftRequestDTO one = new StaffShiftRequestDTO(staff.getId(), hospitalId, null, TODAY.plusDays(1),
+            LocalTime.of(8, 0), LocalTime.of(16, 0), StaffShiftType.MORNING, null);
+        com.example.hms.payload.dto.BulkShiftRequestDTO many = new com.example.hms.payload.dto.BulkShiftRequestDTO(
+            staff.getId(), hospitalId, null, TODAY.plusDays(1), TODAY.plusDays(7),
+            java.util.EnumSet.allOf(java.time.DayOfWeek.class), LocalTime.of(8, 0), LocalTime.of(16, 0),
+            StaffShiftType.MORNING, null, true);
+
+        assertThatThrownBy(() -> service.scheduleShift(one, Locale.ENGLISH))
+            .isInstanceOf(com.example.hms.exception.BusinessRuleException.class);
+        assertThatThrownBy(() -> service.bulkScheduleShifts(many, Locale.ENGLISH))
+            .isInstanceOf(com.example.hms.exception.BusinessRuleException.class);
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(staffRepository);
+        order.verify(staffRepository).findLockedById(staff.getId());
+        order.verify(staffRepository).belongsToHospitalNow(staff.getId(), hospitalId);
+        verify(messageSource, org.mockito.Mockito.times(2))
+            .getMessage(eq("schedule.staff.hospital.mismatch"), any(), anyString(), any());
+        verify(shiftRepository, never()).save(any(StaffShift.class));
+        verify(shiftRepository, never()).saveAll(any());
+    }
+
     @Test
     void r112_aCancelledShiftIsNotPutBackForSomeoneWhoIsNoLongerActive() {
         UUID hospital = UUID.randomUUID();
@@ -531,9 +566,7 @@ class StaffSchedulingServiceImplTest {
         StaffShift shift = shiftAt(moved);
         shift.setStatus(com.example.hms.enums.StaffShiftStatus.CANCELLED);
         // Moved to hospital B since: still active, but no longer A's.
-        Hospital hospitalB = new Hospital();
-        hospitalB.setId(UUID.randomUUID());
-        moved.setHospital(hospitalB);
+        when(staffRepository.belongsToHospitalNow(moved.getId(), hospitalA)).thenReturn(false);
         when(shiftRepository.findStaffIdById(shift.getId())).thenReturn(Optional.of(moved.getId()));
         lenient().when(roleValidator.getCurrentUserId()).thenReturn(UUID.randomUUID());
         lenient().when(roleValidator.isSuperAdminFromAuth()).thenReturn(true);

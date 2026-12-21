@@ -145,6 +145,28 @@ class StaffShiftUpcomingCancellationQueryTest {
             .as("handed over: nothing left to find").isEmpty();
     }
 
+    /**
+     * Review of #1739 (Rex): the hospital a shift write rechecks under the staff lock is read from the database, not
+     * from the copy already loaded: a move to another hospital written behind that copy's back is seen.
+     */
+    @Test
+    @DisplayName("the hospital check under the lock reads the database, not the copy already loaded")
+    void theHospitalCheckReadsTheDatabaseNotTheLoadedCopy() {
+        assertThat(staffRepository.belongsToHospitalNow(staff.getId(), hospital.getId())).isTrue();
+
+        HospitalContextHolder.setContext(HospitalContext.builder().superAdmin(true).build());
+        Hospital other = hospitalRepository.save(Hospital.builder().name("Hopital FICTIF B").code("SHB" + nextId()).build());
+        Staff loaded = staffRepository.findById(staff.getId()).orElseThrow();
+        // The move, as another transaction would commit it: the copy in this context keeps the old hospital.
+        entityManager.createQuery("UPDATE Staff s SET s.hospital = :to WHERE s.id = :id")
+            .setParameter("to", other).setParameter("id", staff.getId()).executeUpdate();
+        HospitalContextHolder.clear();
+
+        assertThat(loaded.getHospital().getId()).as("the copy read before the move").isEqualTo(hospital.getId());
+        assertThat(staffRepository.belongsToHospitalNow(staff.getId(), hospital.getId())).isFalse();
+        assertThat(staffRepository.belongsToHospitalNow(staff.getId(), other.getId())).isTrue();
+    }
+
     private StaffShiftStatus status(StaffShift shift) {
         return shiftRepository.findById(shift.getId()).orElseThrow().getStatus();
     }

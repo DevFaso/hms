@@ -98,7 +98,7 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         ensureStaffBelongsToHospital(staff, hospital, effectiveLocale);
         ensureStaffActive(staff, effectiveLocale);
         ensureSchedulerPermissions(staff, hospital.getId(), department, effectiveLocale);
-        requireActiveUnderLock(staff, effectiveLocale);
+        requireActiveUnderLock(staff, hospital, effectiveLocale);
 
         validateShiftWindow(dto, staff, effectiveLocale, null);
 
@@ -134,7 +134,7 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         ensureStaffActive(staff, effectiveLocale);
         ensureSchedulerPermissions(staff, hospital.getId(), department, effectiveLocale);
         // Once for the whole run, before any date: never a skipped date that reads as a conflict.
-        requireActiveUnderLock(staff, effectiveLocale);
+        requireActiveUnderLock(staff, hospital, effectiveLocale);
 
         User actor = getCurrentUser(effectiveLocale);
         Set<DayOfWeek> targetDays = dto.daysOfWeek();
@@ -242,7 +242,7 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         ensureStaffBelongsToHospital(staff, hospital, effectiveLocale);
         ensureStaffActive(staff, effectiveLocale);
         ensureSchedulerPermissions(staff, hospital.getId(), department, effectiveLocale);
-        requireActiveUnderLock(staff, effectiveLocale);
+        requireActiveUnderLock(staff, hospital, effectiveLocale);
 
         validateShiftWindow(dto, staff, effectiveLocale, existing.getId());
 
@@ -283,11 +283,9 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
         if (newStatus == StaffShiftStatus.SCHEDULED) {
             // Review of #1739 (Rex): back on the rota only for someone who is active now. A shift a deactivation
             // cancelled is not put back for them; COMPLETED and CANCELLED still record what happened.
-            requireActiveUnderLock(shift.getStaff(), effectiveLocale);
-            // Review of #1739 (Rex): and still working at the shift's hospital. A move to another hospital keeps the
-            // staff row (and its activity) and cancels the old hospital's shifts; they do not come back there. The
-            // row was read under its lock (lockStaffBeforeShiftWrite), so this is its hospital now.
-            ensureStaffBelongsToHospital(shift.getStaff(), shift.getHospital(), effectiveLocale);
+            // And still working at the shift's hospital: a move elsewhere cancelled the old hospital's shifts; they
+            // do not come back there. Both are read from the database under the staff lock.
+            requireActiveUnderLock(shift.getStaff(), shift.getHospital(), effectiveLocale);
         }
 
         shift.setStatus(newStatus);
@@ -538,10 +536,16 @@ public class StaffSchedulingServiceImpl implements StaffSchedulingService {
      * deactivation takes, from the database as it is now (never the copy loaded before the lock). A deactivation
      * that committed while this write waited is seen here, and the shift is not saved for them.
      */
-    private void requireActiveUnderLock(Staff staff, Locale locale) {
+    private void requireActiveUnderLock(Staff staff, Hospital hospital, Locale locale) {
         staffRepository.findLockedById(staff.getId());
         if (!staffRepository.isActivePractitionerNow(staff.getId())) {
             throw new BusinessRuleException(message("schedule.staff.inactive", locale));
+        }
+        // Review of #1739 (Rex): and still this hospital's, under the same lock. A move to another hospital keeps the
+        // staff row active and cancels the old hospital's shifts; a write that waited is not let in after it. The
+        // check made before the lock read a copy that may be older than the move.
+        if (!staffRepository.belongsToHospitalNow(staff.getId(), hospital.getId())) {
+            throw new BusinessRuleException(message("schedule.staff.hospital.mismatch", locale));
         }
     }
 
