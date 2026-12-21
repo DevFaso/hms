@@ -1,5 +1,7 @@
 package com.example.hms.service;
 
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -257,10 +259,20 @@ class AppointmentBookingSlotRuleTest {
     void aSlotIsNoOverbooking() {
         when(slotPolicy.overbookReasonOffSlot(any(), any(), any(), any())).thenReturn(null);
 
-        service.createAppointment(request(null), Locale.FRENCH, "desk");
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            service.createAppointment(request(null), Locale.FRENCH, "desk");
+            verify(auditEventLogService, never()).logEvent(any());
+            TransactionSynchronizationManager.getSynchronizations().forEach(sync -> sync.afterCommit());
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
 
         verify(appointmentRepository).save(argThat(a -> a.getOverbookReason() == null));
-        verify(auditEventLogService, never()).logEvent(any());
+        verify(auditEventLogService).logEvent(argThat(event -> event.getEventType() == AuditEventType.APPOINTMENT_CREATED
+            && hospital.getId().equals(event.getHospitalId())
+            && event.getStatus() == com.example.hms.enums.AuditStatus.SUCCESS
+            && !event.getEventDescription().contains("overbooked")));
     }
 
     @Test

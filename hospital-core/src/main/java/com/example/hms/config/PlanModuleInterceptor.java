@@ -24,10 +24,10 @@ public class PlanModuleInterceptor implements HandlerInterceptor, WebMvcConfigur
     private record Usage(UUID hospitalId, String module) {}
 
     static final Map<String, Set<String>> CONTROLLERS = Map.ofEntries(
+        Map.entry("emergency", Set.of()), // dynamic only: encounter creation and triage verify the visit type
         Map.entry("admissions", Set.of("AdmissionController", "AdmissionOrderSetController", "BedManagementController", "DischargeApprovalController", "DischargeSummaryController", "TransferController")),
         Map.entry("billing", Set.of("BillingInvoiceController", "CashSessionController", "HospitalBillingPolicyController", "InsurerClaimController", "InvoiceEmailController", "InvoiceItemController", "InvoicePayerShareController", "InvoiceRefundController", "PayerController", "PriceListController")),
         Map.entry("blood-bank", Set.of("TransfusionController")),
-        Map.entry("emergency", Set.of("EncounterController")),
         Map.entry("imaging", Set.of("DicomProxyController", "HospitalImagingReportingSettingsController", "ImagingCatalogueController", "ImagingOrderController", "ImagingReadingContextController", "ImagingResultController", "ImagingStudyImageController")),
         Map.entry("lab", Set.of("Hl7InboundController", "LabInstrumentController", "LabInventoryController", "LabOrderController", "LabQcEventController", "LabQcTargetController", "LabReflexRuleController", "LabResultController", "LabSpecimenController", "LabTestDefinitionController", "LabTestValidationStudyController", "PatientLabResultController", "InstrumentOutboxController", "MinorResultReleaseController")),
         Map.entry("maternity", Set.of("BirthPlanController", "HighRiskPregnancyCarePlanController", "LaborController", "LaborWardController", "MaternalHistoryController", "NewbornAssessmentController", "NewbornRegistrationController", "PostpartumCareController", "PrenatalSchedulingController")),
@@ -59,9 +59,16 @@ public class PlanModuleInterceptor implements HandlerInterceptor, WebMvcConfigur
 
     private record Uses(java.util.List<Usage> items) {}
 
+    /** Both triage routes also serve routine visits. Count only the saved emergency encounter. */
+    public static void noteTriage(com.example.hms.model.Encounter encounter) {
+        if (encounter.getEncounterType() == com.example.hms.enums.EncounterType.EMERGENCY
+                && encounter.getHospital() != null) {
+            noteUse(encounter.getHospital().getId(), "emergency");
+        }
+    }
+
     static String moduleFor(String controller, String route) {
         if (route.startsWith("/me/patient/")) return "patient-portal";
-        if (controller.equals("EncounterController") && !route.endsWith("triage")) return null;
         return CONTROLLERS.entrySet().stream().filter(e -> e.getValue().contains(controller))
             .map(Map.Entry::getKey).findFirst().orElse(null);
     }

@@ -170,8 +170,8 @@ public class MllpInboundLabServiceImpl implements MllpInboundLabService {
             if (existing.isPresent()) {
                 log.info("MLLP ORU^R01 replay — sender={}/{} controlId={} already persisted (labResult {}); ACCEPTED without re-insert",
                     senderApp, senderFac, loggedControlId, existing.get().getId());
-                recordInboundMessage(integrationId, organizationId, rawMessageBody,
-                    IntegrationMessageStatus.RECEIVED, "duplicate (sender, MSH-10); replayed");
+                recordAccepted(integrationId, organizationId, rawMessageBody,
+                    IntegrationMessageStatus.REPLAYED, existing.get().getId());
                 return MllpInboundOutcome.ACCEPTED;
             }
         }
@@ -301,7 +301,8 @@ public class MllpInboundLabServiceImpl implements MllpInboundLabService {
         log.info("MLLP ORU^R01 persisted {} observation(s) — orders={} sender={}/{} hospital={} msgCtrlId={}",
             saved.size(), ordersByPlacer.keySet(),
             sendingApplication, sendingFacility, hospitalId, loggedControlId);
-        recordAccepted(integrationId, organizationId, rawMessageBody, saved);
+        recordAccepted(integrationId, organizationId, rawMessageBody, IntegrationMessageStatus.RECEIVED,
+            saved.isEmpty() ? null : saved.getFirst().getId());
         for (LabResult savedResult : saved) {
             emitAudit(savedResult, hospitalId, integrationId, controlId);
             if (savedResult.isReleased()) {
@@ -687,13 +688,13 @@ public class MllpInboundLabServiceImpl implements MllpInboundLabService {
         };
     }
 
-    private void recordAccepted(String sender, UUID organization, String message, List<LabResult> saved) {
+    private void recordAccepted(String sender, UUID organization, String message,
+                                IntegrationMessageStatus status, UUID resultId) {
         if (messageRecorder == null) return;
         try {
-            String link = saved.isEmpty() || saved.getFirst().getId() == null
-                ? null : "lab-result:" + saved.getFirst().getId();
+            String link = resultId == null ? null : "lab-result:" + resultId;
             messageRecorder.recordMessage(sender, organization, IntegrationMessageDirection.INBOUND,
-                "ORU^R01", message, IntegrationMessageStatus.RECEIVED, null, link);
+                "ORU^R01", message, status, null, link);
         } catch (RuntimeException failure) {
             log.warn("MLLP result journal unavailable ({})", failure.getClass().getSimpleName());
         }

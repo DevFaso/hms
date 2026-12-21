@@ -66,6 +66,13 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
         this.notificationLedger = notificationLedger;
     }
 
+    private com.example.hms.service.AuditEventLogService bookingAudit;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setBookingAudit(com.example.hms.service.AuditEventLogService bookingAudit) {
+        this.bookingAudit = bookingAudit;
+    }
+
 
     /**
      * How far ahead one call may materialise. A rolling horizon is the intended
@@ -462,6 +469,7 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
         clearHold(slot);
         slot.setStatus(SlotStatus.BOOKED);
         slot.setAppointment(appointment);
+        com.example.hms.service.CommittedActivityAudit.booked(bookingAudit, appointment);
         // V312: the booking confirmation SMS (sent by the ledger, after commit).
         if (notificationLedger != null) {
             notificationLedger.confirmBooking(appointment);

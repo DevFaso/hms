@@ -2397,6 +2397,8 @@
       "ROI_STATUS": "Release-of-information request {{verb}}",
       "ENCOUNTER_STATUS_DENIED": "Encounter status change refused: the encounter is not assigned to the caller",
       "ENCOUNTER_STATUS_UPDATED": "Encounter status changed from {{from}} to {{to}}",
+      "APPOINTMENT_BOOKED": "Appointment booked",
+      "IMAGING_ORDER_PLACED": "Imaging order placed",
       "APPOINTMENT_OVERBOOKED": "Appointment overbooked outside the published slots",
       "REGISTRATION_DEACTIVATED": "Patient registration deactivated",
       "CDS_CRITICAL_OVERRIDDEN_AT_SIGNATURE": "Critical decision-support alert overridden at signature",

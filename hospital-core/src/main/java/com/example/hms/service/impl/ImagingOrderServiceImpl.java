@@ -142,6 +142,17 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         ImagingPreAuthorisationPolicy.FollowUp preAuth = ImagingPreAuthorisationPolicy.reconcile(imagingOrder, LocalDateTime.now());
 
         ImagingOrder saved = imagingOrderRepository.save(imagingOrder);
+        com.example.hms.service.CommittedActivityAudit.record(auditEventLogService,
+            com.example.hms.payload.dto.AuditEventRequestDTO.builder()
+                .eventType(com.example.hms.enums.AuditEventType.IMAGING_ORDER_CREATED)
+                .entityType("ImagingOrder")
+                .resourceId(saved.getId() == null ? null : saved.getId().toString())
+                .userId(orderingUserId)
+                .patientId(patient.getId())
+                .hospitalId(hospital.getId())
+                .hospitalName(hospital.getName())
+                .eventDescription("Imaging order placed")
+                .build());
         followUp(saved, preAuth);
         // QA D4140 review: the physicians are told a request waits for them (urgent for a STAT one).
         if (awaitingFollowUp != null && Boolean.TRUE.equals(saved.getPhysicianAuthorisationRequired())) {

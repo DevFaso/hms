@@ -174,7 +174,7 @@ class MllpInboundLabServiceImplTest {
         verify(specimenRepository, never()).findByAccessionNumber(any());
         verify(messageRecorder).recordMessage(
             any(), any(), eq(IntegrationMessageDirection.INBOUND), eq("ORU^R01"),
-            any(), eq(IntegrationMessageStatus.RECEIVED), any());
+            any(), eq(IntegrationMessageStatus.REPLAYED), isNull(), eq("lab-result:" + existing.getId()));
         verify(auditEventLogService, never()).logEvent(any());
     }
 

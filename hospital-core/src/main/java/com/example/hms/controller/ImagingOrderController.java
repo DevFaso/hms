@@ -56,6 +56,7 @@ public class ImagingOrderController {
 	@PostMapping("/orders")
 	@PreAuthorize("T(com.example.hms.security.ClinicalActor).holdsOwnRole(authentication, 'DOCTOR','NURSE','MIDWIFE')")
 	@Operation(summary = "Create a new imaging order")
+	@com.example.hms.security.audit.WriteAudited(skip = true, reason = "Service records committed creations once, excluding retries")
 	public ResponseEntity<ImagingOrderResponseDTO> createOrder(
 		@Valid @RequestBody ImagingOrderRequestDTO request,
 		Authentication authentication

@@ -179,6 +179,7 @@ public class AppointmentController {
     // ---- CREATE ----
     @PostMapping
     @PreAuthorize(APPOINTMENT_BOOK_ROLES)
+    @com.example.hms.security.audit.WriteAudited(skip = true, reason = "Service records committed creations once, excluding retries")
     public ResponseEntity<AppointmentSummaryDTO> createAppointment(
         @Valid @RequestBody AppointmentRequestDTO request,
     @RequestHeader(name = "Accept-Language", required = false) String lang,
