@@ -1,4 +1,5 @@
-import { Subject, of } from 'rxjs';
+import { Subject, defer, of } from 'rxjs';
+import { DocumentContextService } from '../core/document-context.service';
 import { TestBed, fakeAsync, flush } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -93,6 +94,38 @@ describe('PrintLabelService: a blocked print tab offers the save and writes noth
       printFileName('etiquette-prelevement', 'specimen-a2'),
     );
   });
+
+  it('review of #1745: a copy reserved for order A is never read once the reader moved to order B', fakeAsync(() => {
+    spyOn(window, 'open').and.returnValue(null);
+    let asked = 0;
+    const copyOfA = defer(() => {
+      asked++;
+      return of(new Blob(['%PDF']));
+    });
+    // The click on « Imprimer pour le patient » for order A: the ticket is reserved, the decision
+    // is still being recorded.
+    const ticket = service.reserve();
+
+    // The reader picks order B before the decision answers.
+    TestBed.inject(DocumentContextService).subjectChanged();
+
+    // A's decision answers: its copy would be read now.
+    service.printPdf(copyOfA, printFileName('ordonnance', 'rx-a'), ticket).subscribe();
+    flush();
+
+    expect(asked).toBe(0);
+    expect(window.open).not.toHaveBeenCalled();
+    expect(TestBed.inject(BlockedPdfService).blocked()).toBeNull();
+  }));
+
+  it('review of #1745: a change of subject spends a reserved ticket', fakeAsync(() => {
+    const ticket = service.reserve();
+    const pdf = TestBed.inject(BlockedPdfService);
+    expect(pdf.isCurrent(ticket.value)).toBeTrue();
+    TestBed.inject(DocumentContextService).subjectChanged();
+    expect(pdf.isCurrent(ticket.value)).toBeFalse();
+    flush();
+  }));
 
   it('review of #1729: the offer names the label it saves; asking for the next lets it go', fakeAsync(() => {
     spyOn(window, 'open').and.returnValue(null);

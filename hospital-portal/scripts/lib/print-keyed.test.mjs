@@ -127,8 +127,20 @@ test('the keepers key it: begin() lets the offer go, open() drops a superseded a
   const print = code(sources.get('src/app/services/print-label.service.ts') ?? '');
   assert.match(
     print,
-    /const taken = ticket \?\? this\.reserve\(\);\s*return request\.pipe\(tap\(\(blob\) => this\.pdf\.open\(blob, filename, taken\.value\)\)\);/,
+    // Review of #1745: a ticket spent since it was reserved asks for nothing.
+    /const taken = ticket \?\? this\.reserve\(\);\s*if \(!this\.pdf\.isCurrent\(taken\.value\)\) return EMPTY;\s*return request\.pipe\(tap\(\(blob\) => this\.pdf\.open\(blob, filename, taken\.value\)\)\);/,
   );
+  // Review of #1745: a change of page, patient, order or hospital, or the end of the session,
+  // spends every ticket already taken, a reserved one included.
+  assert.match(
+    service,
+    /private letGo\(\): void \{\s*this\.blocked\.set\(null\);\s*this\.ticket\+\+;/,
+  );
+  assert.match(
+    service,
+    /identityEnded\$\?\.subscribe\(\(\) => \{\s*this\.ended = true;\s*this\.letGo\(\);/,
+  );
+  assert.match(service, /contextChanged\$\.subscribe\(\(\) => this\.letGo\(\)\)/);
   assert.doesNotMatch(print, /openForPrint/);
   const offer = sources.get('src/app/shared/blocked-pdf/blocked-pdf-offer.component.ts') ?? '';
   assert.match(offer, /'BLOCKED_PDF\.DOCUMENT' \| translate: \{ name: blocked\.filename \}/);

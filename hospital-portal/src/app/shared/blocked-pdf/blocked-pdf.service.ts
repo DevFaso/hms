@@ -47,13 +47,13 @@ export class BlockedPdfService {
     // workstation is never offered the previous patient's PDF on the login page.
     const subscription = this.auth?.identityEnded$?.subscribe(() => {
       this.ended = true;
-      this.blocked.set(null);
+      this.letGo();
     });
     // Review of #1729: the offer belongs to the page, patient and hospital it was asked from. Moving to another
     // patient's chart, or another hospital, lets it go: patient A's wristband is never offered on patient B's chart.
     const pageChange = inject(DocumentContextService, {
       optional: true,
-    })?.contextChanged$.subscribe(() => this.blocked.set(null));
+    })?.contextChanged$.subscribe(() => this.letGo());
     inject(DestroyRef).onDestroy(() => {
       subscription?.unsubscribe();
       pageChange?.unsubscribe();
@@ -68,6 +68,24 @@ export class BlockedPdfService {
   begin(): number {
     this.blocked.set(null);
     return ++this.ticket;
+  }
+
+  /**
+   * Review of #1745: whether `ticket` is still the request the reader is waiting for. A print that
+   * takes several requests asks before reading its document, so a copy reserved for order A is not
+   * even asked for once the reader has moved to order B.
+   */
+  isCurrent(ticket: number): boolean {
+    return ticket === this.ticket;
+  }
+
+  /**
+   * Another page, patient, order or hospital, or the end of the session: the offer goes, and every
+   * ticket already taken, including one reserved for a document not yet asked for, is spent.
+   */
+  private letGo(): void {
+    this.blocked.set(null);
+    this.ticket++;
   }
 
   /**

@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, defer, tap } from 'rxjs';
+import { EMPTY, Observable, defer, tap } from 'rxjs';
 
 import { BlockedPdfService } from '../shared/blocked-pdf/blocked-pdf.service';
 
@@ -65,6 +65,9 @@ export class PrintLabelService {
   printPdf(request: Observable<Blob>, filename: string, ticket?: PrintTicket): Observable<Blob> {
     return defer(() => {
       const taken = ticket ?? this.reserve();
+      // Review of #1745: a ticket spent since it was reserved (the reader moved to another order
+      // while the decision was recorded) asks for nothing: the document is not even read.
+      if (!this.pdf.isCurrent(taken.value)) return EMPTY;
       return request.pipe(tap((blob) => this.pdf.open(blob, filename, taken.value)));
     });
   }
