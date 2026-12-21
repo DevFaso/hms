@@ -121,6 +121,32 @@ class ConsultationTariffContextTest {
         assertThat(ConsultationTariffContext.gridCode(key.name())).isEqualTo(code);
     }
 
+    // R113M-01: the spellings a maternity desk actually types name an antenatal or postnatal visit.
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource(delimiter = ';', value = {
+        "CPN2 — 28 SA;CS-CPN",
+        "1ère CPN;CS-CPN",
+        "CPN 3;CS-CPN",
+        "Suivi de grossesse 30 SA;CS-CPN",
+        "Suivi de la grossesse;CS-CPN",
+        "Visite prénatale;CS-CPN",
+        "CPON2;CS-CPON",
+        "2e CPON J7;CS-CPON",
+        "Consultation post-natale;CS-CPON",
+        "Douleurs pelviennes;CS-SF",
+        "Suivi;CS-CTRL"
+    })
+    void aMaternityDeskReasonNamesTheVisitWhereverItAppears(String reason, String code) {
+        var visit = new com.example.hms.model.Encounter();
+        visit.setEncounterType(EncounterType.CONSULTATION);
+        var staff = new com.example.hms.model.Staff();
+        staff.setJobTitle(com.example.hms.enums.JobTitle.MIDWIFE);
+        visit.setStaff(staff);
+        visit.setDeskChiefComplaint(reason);
+        var key = ConsultationTariffContext.keysFor(visit, FRIDAY_MORNING).getFirst();
+        assertThat(ConsultationTariffContext.gridCode(key.name())).as(reason).isEqualTo(code);
+    }
+
     @Test void aBookedVisitTypePrecedesAnUnrelatedDepartmentOrIntakeReason() {
         var visit = new com.example.hms.model.Encounter();
         visit.setEncounterType(EncounterType.CONSULTATION);

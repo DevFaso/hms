@@ -50,8 +50,9 @@ public final class ConsultationTariffContext {
 
     private static final Pattern EMERGENCY =
         Pattern.compile("\\b(urgence|urgences|emergency|emergencies|urgencias|urg|sau)\\b");
-    private static final Pattern POSTNATAL = Pattern.compile("\\b(cpon|post[- ]?natal\\w*|post[- ]?partum)\\b");
-    private static final Pattern PRENATAL = Pattern.compile("\\b(cpn|pre[- ]?natal\\w*|ante[- ]?natal\\w*)\\b");
+    private static final Pattern POSTNATAL = Pattern.compile("\\b(cpon\\d*|post[- ]?natal\\w*|post[- ]?partum)\\b");
+    private static final Pattern PRENATAL = Pattern.compile(
+        "\\b(cpn\\d*|pre[- ]?natal\\w*|ante[- ]?natal\\w*|suivi (?:de (?:la )?)?grossesse)\\b");
     private static final Pattern PAEDIATRICS = Pattern.compile("\\b(pa?ediatr\\w*)\\b");
     private static final Pattern GYNAECOLOGY = Pattern.compile("\\b(gyna?eco\\w*|obstetr\\w*)\\b");
     private static final Pattern SURGERY = Pattern.compile("\\b(chirurg\\w*|surg\\w*|cirug\\w*)\\b");
@@ -136,8 +137,10 @@ public final class ConsultationTariffContext {
     private static PriceListSystemKey namedVisit(String raw) {
         String name = fold(raw).strip().replaceFirst("^(?:cs-|consultation |visite |consulta )", "");
         if (EMERGENCY.matcher(name).matches()) return PriceListSystemKey.CONSULTATION_EMERGENCY;
-        if (POSTNATAL.matcher(name).lookingAt()) return PriceListSystemKey.CONSULTATION_POSTNATAL;
-        if (PRENATAL.matcher(name).lookingAt()) return PriceListSystemKey.CONSULTATION_PRENATAL;
+        // R113M-01: a desk reason names the visit anywhere ("1ère CPN", "CPN2 — 28 SA", "Suivi de grossesse"),
+        // not only at its start; postnatal is still tried first.
+        if (POSTNATAL.matcher(name).find()) return PriceListSystemKey.CONSULTATION_POSTNATAL;
+        if (PRENATAL.matcher(name).find()) return PriceListSystemKey.CONSULTATION_PRENATAL;
         if (name.matches("(?:ctrl|controle|follow[- ]?up|suivi|control)")) return PriceListSystemKey.CONSULTATION_FOLLOW_UP;
         return null;
     }
