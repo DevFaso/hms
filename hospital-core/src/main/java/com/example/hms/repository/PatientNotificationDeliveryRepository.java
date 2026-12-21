@@ -85,6 +85,28 @@ public interface PatientNotificationDeliveryRepository extends JpaRepository<Pat
                     @Param("nextAttemptAt") LocalDateTime nextAttemptAt,
                     @Param("now") LocalDateTime now);
 
+    /**
+     * Review of #1735 (Rex): a skip found before sending, under the same claim-token rule as {@link #markSent}. The
+     * claim's attempt is taken back and the last real attempt's time put back, in one statement and only while
+     * this claim still owns the open row: a sweep that outlived its lease never undoes a newer claim's attempt.
+     * (Every right-hand side reads the row as it was before this update.)
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update PatientNotificationDelivery d set d.status = :skipped, d.errorCode = :code, "
+        + "d.attempts = case when d.attempts > 0 then d.attempts - 1 else 0 end, "
+        + "d.lastAttemptAt = case when d.attempts > 1 then :attemptBeforeClaim else null end, "
+        + "d.consentRecordedBy = :consentBy, d.consentRecordedAt = :consentAt, d.updatedAt = :now "
+        + "where d.id = :id and d.lastAttemptAt = :claimedAt and d.status in :open")
+    int markSkipped(@Param("id") UUID id,
+                    @Param("claimedAt") LocalDateTime claimedAt,
+                    @Param("open") Collection<NotificationDeliveryStatus> open,
+                    @Param("skipped") NotificationDeliveryStatus skipped,
+                    @Param("code") String code,
+                    @Param("attemptBeforeClaim") LocalDateTime attemptBeforeClaim,
+                    @Param("consentBy") UUID consentBy,
+                    @Param("consentAt") LocalDateTime consentAt,
+                    @Param("now") LocalDateTime now);
+
     /** Rows whose last claim never reported back: closed as FAILED once the lease is over. */
     @Modifying
     @Query("update PatientNotificationDelivery d set d.status = :failed, d.errorCode = :code, d.updatedAt = :now "

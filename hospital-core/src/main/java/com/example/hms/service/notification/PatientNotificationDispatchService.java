@@ -128,7 +128,8 @@ public class PatientNotificationDispatchService {
             if (!Integer.valueOf(1).equals(claimed)) {
                 return false; // another instance took it, or it was decided since it was listed
             }
-            PatientNotificationRenderer.Prepared prepared = transactionTemplate.execute(status -> renderer.prepare(id, attemptBeforeClaim));
+            PatientNotificationRenderer.Prepared prepared = transactionTemplate.execute(status -> renderer.prepare(id, now,
+                attemptBeforeClaim));
             if (prepared == null) {
                 return false; // skipped (recorded by the renderer) or gone
             }

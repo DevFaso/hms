@@ -223,11 +223,45 @@ class PatientNotificationRendererTest {
             NotificationChannel.EMAIL);
         retried.setAttempts(2);
         retried.setLastAttemptAt(claimedAt);
+        when(repository.markSkipped(eq(retried.getId()), eq(claimedAt), any(), any(), any(), any(), any(), any(),
+            any())).thenReturn(1);
 
-        renderer.prepare(retried.getId(), realAttemptAt);
+        renderer.prepare(retried.getId(), claimedAt, realAttemptAt);
 
-        assertThat(retried.getAttempts()).isEqualTo(1);
-        assertThat(retried.getLastAttemptAt()).isEqualTo(realAttemptAt);
+        // Review of #1735 (Rex): recorded by the conditional statement that holds the claim, never saved back.
+        org.mockito.Mockito.verify(repository).markSkipped(eq(retried.getId()), eq(claimedAt),
+            eq(PatientNotificationDispatchService.OPEN), eq(com.example.hms.enums.NotificationDeliveryStatus.SKIPPED),
+            eq("SUBJECT_WITHDRAWN"), eq(realAttemptAt), any(), any(), any());
+        org.mockito.Mockito.verify(repository, org.mockito.Mockito.never()).save(retried);
+    }
+
+    @Test
+    @DisplayName("review of #1735 (Rex): a sweep whose claim was taken over records no skip")
+    void aStaleClaimRecordsNoSkip() {
+        order.setStatus(LabOrderStatus.ENTERED_IN_ERROR);
+        java.time.LocalDateTime staleClaim = java.time.LocalDateTime.now().minusMinutes(10);
+        java.time.LocalDateTime newerClaim = java.time.LocalDateTime.now();
+        PatientNotificationDelivery row = row(PatientNotificationEvent.LAB_RESULT_AVAILABLE, order.getId(),
+            NotificationChannel.SMS);
+        row.setStatus(com.example.hms.enums.NotificationDeliveryStatus.RETRYING);
+        row.setAttempts(2);
+        row.setLastAttemptAt(newerClaim);
+
+        assertThat(renderer.prepare(row.getId(), staleClaim, staleClaim.minusHours(1))).isNull();
+
+        // Taken over before this sweep read the row: nothing written.
+        assertThat(row.getAttempts()).isEqualTo(2);
+        assertThat(row.getLastAttemptAt()).isEqualTo(newerClaim);
+        org.mockito.Mockito.verify(repository, org.mockito.Mockito.never()).markSkipped(any(), any(), any(), any(),
+            any(), any(), any(), any(), any());
+        org.mockito.Mockito.verify(repository, org.mockito.Mockito.never()).save(any());
+
+        // Taken over after it read the row: the conditional statement matches nothing, and nothing else is written.
+        row.setLastAttemptAt(staleClaim);
+        when(repository.markSkipped(any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(0);
+        assertThat(renderer.prepare(row.getId(), staleClaim, staleClaim.minusHours(1))).isNull();
+        assertThat(row.getAttempts()).isEqualTo(2);
+        org.mockito.Mockito.verify(repository, org.mockito.Mockito.never()).save(any());
     }
 
     @Test
