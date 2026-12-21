@@ -2370,7 +2370,7 @@ export class PrescriptionsComponent implements OnInit {
       // read once and narrowed here. A read that fails is said out loud and
       // leaves the list as it was: never a partial list.
       this.wholeTabLoading = true;
-      this.rowsPatientId = null;
+      this.setRowsPatient(null);
       this.listLoad = this.prescriptionService
         .list({ statuses: [] })
         .pipe(takeUntilDestroyed(this.destroyRef))
@@ -2402,7 +2402,7 @@ export class PrescriptionsComponent implements OnInit {
       this.loadPatientRows(this.searchPatient.patientId, statuses, page);
       return;
     }
-    this.rowsPatientId = null;
+    this.setRowsPatient(null);
     this.listLoad = this.prescriptionService
       .page({ statuses, search: this.searchTerm }, page, PrescriptionsComponent.PAGE_ROWS)
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -2504,15 +2504,23 @@ export class PrescriptionsComponent implements OnInit {
       });
   }
 
+  /**
+   * The patient the rows on screen are read for, null for the hospital's list. Every change goes
+   * through here. Review of #1729: a search that names another patient is another patient on this
+   * page, and going back to the hospital's list (the search cleared, the whole tab read) leaves
+   * the patient: that patient's ordonnance, offered or still on its way, is let go either way.
+   */
+  private setRowsPatient(patientId: string | null): void {
+    if (patientId === this.rowsPatientId) return;
+    this.rowsPatientId = patientId;
+    this.documentContext.subjectChanged();
+  }
+
   /** D1573: every order of one patient across the hospitals the caller may read, one page shown. */
   private loadPatientRows(patientId: string, statuses: string[], page: number): void {
     const term = this.searchTerm.trim();
     if (term) this.searchPatient = { term, patientId };
-    // Review of #1729: a search that names another patient is another patient on this page.
-    if (patientId !== this.rowsPatientId) {
-      this.rowsPatientId = patientId;
-      this.documentContext.subjectChanged();
-    }
+    this.setRowsPatient(patientId);
     this.listLoad?.unsubscribe();
     this.listLoad = this.prescriptionService
       .list({ patientId, statuses })

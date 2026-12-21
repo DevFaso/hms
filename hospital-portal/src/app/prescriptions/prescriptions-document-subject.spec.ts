@@ -52,9 +52,28 @@ describe('Prescriptions: an ordonnance belongs to the patient it was asked for (
       'getOrdonnancePdf',
     ]);
     prescriptions.list.and.returnValue(of([]));
-    prescriptions.page.and.callFake((_filters, page, size) =>
-      of({ content: [], totalElements: 0, totalPages: 0, number: page, size, last: true }),
-    );
+    // A search for patient A's name finds only patient A's order (fictional data): the list
+    // becomes patient A's (D1573). The hospital's list itself is empty.
+    prescriptions.page.and.callFake((filters, page, size) => {
+      const content = filters.search?.trim()
+        ? [
+            {
+              id: 'rx-patient-a',
+              patientId: 'patient-a',
+              patientFullName: 'Patient Fictif A',
+              status: 'SIGNED',
+            } as PrescriptionResponse,
+          ]
+        : [];
+      return of({
+        content,
+        totalElements: content.length,
+        totalPages: content.length ? 1 : 0,
+        number: page,
+        size,
+        last: true,
+      });
+    });
     // The PDF itself goes over the wire, through the interceptor.
     prescriptions.getOrdonnancePdf.and.callFake((id: string): Observable<Blob> =>
       TestBed.inject(HttpClient).get(`/prescriptions/${id}/ordonnance`, {
@@ -164,6 +183,61 @@ describe('Prescriptions: an ordonnance belongs to the patient it was asked for (
     await router.navigateByUrl('/prescriptions');
     fixture.detectChanges();
 
+    expect(offer(fixture.nativeElement)).toBeNull();
+  });
+
+  it("a search that named patient A, cleared back to the hospital's list without navigating, lets A's offer go", async () => {
+    const fixture = TestBed.createComponent(RootHost);
+    await router.navigateByUrl('/prescriptions');
+    fixture.detectChanges();
+    const page = fixture.debugElement.query(
+      (el) => el.componentInstance instanceof PrescriptionsComponent,
+    ).componentInstance as PrescriptionsComponent;
+    const delay = PrescriptionsComponent.SEARCH_DELAY_MS;
+    const settle = () => new Promise((resolve) => setTimeout(resolve, delay + 20));
+
+    // The search names patient A: the list is patient A's (no URL change).
+    page.searchTerm = 'Patient Fictif A';
+    page.onSearchInput();
+    await settle();
+    printA(page);
+    backend.expectOne(ORDONNANCE_A).flush(new Blob(['%PDF-1.4']));
+    fixture.detectChanges();
+    expect(offer(fixture.nativeElement)).not.toBeNull();
+    const url = router.url;
+
+    // The search is cleared: the hospital's list of every patient, still no navigation.
+    page.searchTerm = '';
+    page.onSearchInput();
+    await settle();
+    fixture.detectChanges();
+
+    expect(router.url).toBe(url);
+    expect(offer(fixture.nativeElement)).toBeNull();
+  });
+
+  it("an ordonnance of patient A still on its way when the search goes back to the hospital's list is dropped", async () => {
+    const fixture = TestBed.createComponent(RootHost);
+    await router.navigateByUrl('/prescriptions');
+    fixture.detectChanges();
+    const page = fixture.debugElement.query(
+      (el) => el.componentInstance instanceof PrescriptionsComponent,
+    ).componentInstance as PrescriptionsComponent;
+    const delay = PrescriptionsComponent.SEARCH_DELAY_MS;
+    const settle = () => new Promise((resolve) => setTimeout(resolve, delay + 20));
+    page.searchTerm = 'Patient Fictif A';
+    page.onSearchInput();
+    await settle();
+    printA(page);
+    const pending = backend.expectOne(ORDONNANCE_A);
+
+    page.searchTerm = '';
+    page.onSearchInput();
+    await settle();
+    fixture.detectChanges();
+
+    expect(pending.cancelled).toBeTrue();
+    expect(window.open).not.toHaveBeenCalled();
     expect(offer(fixture.nativeElement)).toBeNull();
   });
 });
