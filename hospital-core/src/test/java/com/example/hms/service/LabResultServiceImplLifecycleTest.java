@@ -1887,7 +1887,7 @@ class LabResultServiceImplLifecycleTest {
             .findFirstByLabOrder_IdAndSourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
                 order.getId(), "SOMEONE-ELSES-ANALYZER", "HOSPITAL-B", "MSG-B-1");
         verify(labResultRepository, never())
-            .findFirstBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
+            .findAllBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
                 any(), any(), any());
     }
 

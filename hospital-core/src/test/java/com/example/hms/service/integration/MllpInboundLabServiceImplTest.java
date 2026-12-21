@@ -117,9 +117,9 @@ class MllpInboundLabServiceImplTest {
     @DisplayName("ACCEPTED — persists LabResult with actorType=SYSTEM, MLLP actorLabel, and composite source key")
     void acceptedHappyPath() {
         when(specimenRepository.findByAccessionNumber("ACC-1")).thenReturn(Optional.of(specimen));
-        when(labResultRepository.findFirstBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
+        when(labResultRepository.findAllBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
                 "ROCHE_COBAS", "LAB_A", "MSG-CTRL-1"))
-            .thenReturn(Optional.empty());
+            .thenReturn(java.util.List.of());
         when(labResultRepository.save(any(LabResult.class))).thenAnswer(inv -> inv.getArgument(0));
 
         MllpInboundOutcome outcome = service.processOruR01(
@@ -159,11 +159,11 @@ class MllpInboundLabServiceImplTest {
     @Test
     @DisplayName("ACCEPTED but no re-insert — same (sender, MSH-10) arrives twice (analyzer retransmit)")
     void replayShortCircuits() {
-        LabResult existing = LabResult.builder().build();
+        LabResult existing = LabResult.builder().labOrder(LabOrder.builder().hospital(hospital).build()).build();
         existing.setId(UUID.randomUUID());
-        when(labResultRepository.findFirstBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
+        when(labResultRepository.findAllBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
                 "APP", "FAC", "MSG-REPLAY"))
-            .thenReturn(Optional.of(existing));
+            .thenReturn(java.util.List.of(existing));
 
         MllpInboundOutcome outcome = service.processOruR01(
             List.of(observation("ACC-1", "5.4")), hospital, "APP", "FAC",
@@ -183,9 +183,9 @@ class MllpInboundLabServiceImplTest {
     void aTrailingControlCharacterIsNotAReplay() {
         String bel = String.valueOf((char) 7);
         when(specimenRepository.findByAccessionNumber("ACC-1")).thenReturn(Optional.of(specimen));
-        when(labResultRepository.findFirstBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
+        when(labResultRepository.findAllBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
                 "APP", "FAC", "ABC" + bel))
-            .thenReturn(Optional.empty());
+            .thenReturn(java.util.List.of());
         when(labResultRepository.save(any(LabResult.class))).thenAnswer(inv -> inv.getArgument(0));
 
         MllpInboundOutcome outcome = service.processOruR01(
@@ -195,7 +195,7 @@ class MllpInboundLabServiceImplTest {
         // Looked up (and stored) under its exact id, so a stored ABC does not
         // swallow it; trim() used to look up ABC and acknowledge it unstored.
         verify(labResultRepository, never())
-            .findFirstBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId("APP", "FAC", "ABC");
+            .findAllBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId("APP", "FAC", "ABC");
         ArgumentCaptor<LabResult> saved = ArgumentCaptor.forClass(LabResult.class);
         verify(labResultRepository).save(saved.capture());
         assertThat(saved.getValue().getSourceMessageControlId()).isEqualTo("ABC" + bel);
@@ -204,11 +204,11 @@ class MllpInboundLabServiceImplTest {
     @Test
     @DisplayName("A space-padded retry of a stored message, in another casing, is still its replay")
     void aPaddedDifferentlyCasedRetryIsStillAReplay() {
-        LabResult existing = LabResult.builder().build();
+        LabResult existing = LabResult.builder().labOrder(LabOrder.builder().hospital(hospital).build()).build();
         existing.setId(UUID.randomUUID());
-        when(labResultRepository.findFirstBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
+        when(labResultRepository.findAllBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
                 "APP", "FAC", "MSG-REPLAY"))
-            .thenReturn(Optional.of(existing));
+            .thenReturn(java.util.List.of(existing));
 
         MllpInboundOutcome outcome = service.processOruR01(
             List.of(observation("ACC-1", "5.4")), hospital, " app ", "Fac",
@@ -228,7 +228,7 @@ class MllpInboundLabServiceImplTest {
             "MSG-9", "MSH|...\r");
 
         verify(labResultRepository)
-            .findFirstBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
+            .findAllBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
                 "ROCHE_COBAS", "LAB_A", "MSG-9");
         ArgumentCaptor<LabResult> saved = ArgumentCaptor.forClass(LabResult.class);
         verify(labResultRepository).save(saved.capture());
@@ -245,9 +245,9 @@ class MllpInboundLabServiceImplTest {
         // a previously-saved row with the same MSH-10 from (SYSMEX, LAB_B,
         // COMMON-ID) is in a different composite-key bucket and must not
         // be returned. The service treats this as a fresh write.
-        when(labResultRepository.findFirstBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
+        when(labResultRepository.findAllBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
                 "MINDRAY", "LAB_A", "COMMON-ID"))
-            .thenReturn(Optional.empty());
+            .thenReturn(java.util.List.of());
 
         MllpInboundOutcome outcome = service.processOruR01(
             List.of(observation("ACC-1", "5.7")), hospital, "MINDRAY", "LAB_A",
@@ -819,7 +819,7 @@ class MllpInboundLabServiceImplTest {
 
         assertThat(outcome).isEqualTo(MllpInboundOutcome.ACCEPTED);
         verify(labResultRepository, never())
-            .findFirstBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
+            .findAllBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
                 any(), any(), any());
         ArgumentCaptor<LabResult> captor = ArgumentCaptor.forClass(LabResult.class);
         verify(labResultRepository).save(captor.capture());
@@ -831,13 +831,34 @@ class MllpInboundLabServiceImplTest {
     // ── Multi-OBX fan-out (V131) ─────────────────────────────────────────
 
     @Test
+    void reassignedSenderCannotLinkAnotherHospitalsPanel() {
+        Hospital previous = new Hospital();
+        previous.setId(UUID.randomUUID());
+        LabResult foreign = LabResult.builder().labOrder(LabOrder.builder().hospital(previous).build()).build();
+        foreign.setId(UUID.randomUUID());
+        when(labResultRepository.findAllBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
+            "APP", "FAC", "RETRY")).thenReturn(List.of(foreign));
+
+        assertThat(service.processOruR01(List.of(observation("ACC-1", "5.4")), hospital,
+            "APP", "FAC", "RETRY", "MSH|...")).isEqualTo(MllpInboundOutcome.REJECTED_NOT_FOUND);
+        verify(labResultRepository, never()).save(any());
+        verify(messageRecorder).recordMessage(any(), any(), eq(IntegrationMessageDirection.INBOUND),
+            eq("ORU^R01"), isNull(), eq(IntegrationMessageStatus.FAILED), eq("cross-tenant rejection"));
+        org.mockito.Mockito.verifyNoMoreInteractions(messageRecorder);
+    }
+
+    @Test
     @DisplayName("Multi-OBX — every observation persists as its own row, criticals notify per row")
     void multiObxPersistsEveryObservation() {
         when(specimenRepository.findByAccessionNumber("ACC-1")).thenReturn(Optional.of(specimen));
-        when(labResultRepository.findFirstBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
+        when(labResultRepository.findAllBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
                 "APP", "FAC", "MSG-MULTI"))
-            .thenReturn(Optional.empty());
-        when(labResultRepository.save(any(LabResult.class))).thenAnswer(inv -> inv.getArgument(0));
+            .thenReturn(List.of());
+        when(labResultRepository.save(any(LabResult.class))).thenAnswer(inv -> {
+            LabResult result = inv.getArgument(0);
+            result.setId(new UUID(0, Long.parseLong(result.getSourceObservationSetId())));
+            return result;
+        });
 
         // A 3-analyte CBC with the critical on OBX-2 — exactly the shape
         // the old first-OBX-only parser silently truncated.
@@ -864,7 +885,14 @@ class MllpInboundLabServiceImplTest {
         // One integration-message row for the whole message, not one per OBX.
         verify(messageRecorder).recordMessage(
             any(), any(), eq(IntegrationMessageDirection.INBOUND), eq("ORU^R01"),
-            any(), eq(IntegrationMessageStatus.RECEIVED), isNull(), any());
+            any(), eq(IntegrationMessageStatus.RECEIVED), isNull(), eq("lab-result:" + saved.getFirst().getId()));
+        when(labResultRepository.findAllBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
+            "APP", "FAC", "MSG-MULTI")).thenReturn(saved.reversed());
+        assertThat(service.processOruR01(panel, hospital, "APP", "FAC", "MSG-MULTI", "MSH|..."))
+            .isEqualTo(MllpInboundOutcome.ACCEPTED);
+        verify(messageRecorder).recordMessage(any(), any(), eq(IntegrationMessageDirection.INBOUND), eq("ORU^R01"),
+            any(), eq(IntegrationMessageStatus.REPLAYED), isNull(), eq("lab-result:" + saved.getFirst().getId()));
+        verify(labResultRepository, times(3)).save(any());
     }
 
     @Test

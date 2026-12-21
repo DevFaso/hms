@@ -164,14 +164,18 @@ public class MllpInboundLabServiceImpl implements MllpInboundLabService {
         // sender cannot forge or break a log line with it.
         String loggedControlId = MllpRecordingContext.quotedControlId(controlId);
         if (controlId != null && senderApp != null && senderFac != null) {
-            Optional<LabResult> existing = labResultRepository
-                .findFirstBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
+            List<LabResult> existing = labResultRepository
+                .findAllBySourceSendingApplicationAndSourceSendingFacilityAndSourceMessageControlId(
                     senderApp, senderFac, controlId);
-            if (existing.isPresent()) {
-                log.info("MLLP ORU^R01 replay — sender={}/{} controlId={} already persisted (labResult {}); ACCEPTED without re-insert",
-                    senderApp, senderFac, loggedControlId, existing.get().getId());
+            if (!existing.isEmpty()) {
+                if (existing.stream().anyMatch(row -> row.getLabOrder() == null
+                        || !row.getLabOrder().isHandledBy(hospitalId))) {
+                    recordInboundMessage(integrationId, organizationId, null,
+                        IntegrationMessageStatus.FAILED, "cross-tenant rejection");
+                    return MllpInboundOutcome.REJECTED_NOT_FOUND;
+                }
                 recordAccepted(integrationId, organizationId, rawMessageBody,
-                    IntegrationMessageStatus.REPLAYED, existing.get().getId());
+                    IntegrationMessageStatus.REPLAYED, existing);
                 return MllpInboundOutcome.ACCEPTED;
             }
         }
@@ -302,7 +306,7 @@ public class MllpInboundLabServiceImpl implements MllpInboundLabService {
             saved.size(), ordersByPlacer.keySet(),
             sendingApplication, sendingFacility, hospitalId, loggedControlId);
         recordAccepted(integrationId, organizationId, rawMessageBody, IntegrationMessageStatus.RECEIVED,
-            saved.isEmpty() ? null : saved.getFirst().getId());
+            saved);
         for (LabResult savedResult : saved) {
             emitAudit(savedResult, hospitalId, integrationId, controlId);
             if (savedResult.isReleased()) {
@@ -689,9 +693,12 @@ public class MllpInboundLabServiceImpl implements MllpInboundLabService {
     }
 
     private void recordAccepted(String sender, UUID organization, String message,
-                                IntegrationMessageStatus status, UUID resultId) {
+                                IntegrationMessageStatus status, List<LabResult> panel) {
         if (messageRecorder == null) return;
         try {
+            // The database can return a panel in any order. Use the same stable key on both paths.
+            UUID resultId = panel.stream().map(LabResult::getId).filter(java.util.Objects::nonNull)
+                .min(UUID::compareTo).orElse(null);
             String link = resultId == null ? null : "lab-result:" + resultId;
             messageRecorder.recordMessage(sender, organization, IntegrationMessageDirection.INBOUND,
                 "ORU^R01", message, status, null, link);
