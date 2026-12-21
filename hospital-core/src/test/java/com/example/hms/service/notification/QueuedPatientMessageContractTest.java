@@ -56,6 +56,15 @@ class QueuedPatientMessageContractTest {
             var row=f.rows.values().stream().filter(r -> r.getId().equals(call.getArgument(0))).findFirst().orElseThrow();
             row.setStatus(NotificationDeliveryStatus.SENT);return 1;
         });
+        // Review of #1735 (Rex): a skip is the conditional statement, held to the claim's stamp, as the database runs it.
+        when(f.deliveries.markSkipped(any(),any(),anyCollection(),any(),any(),any(),any(),any(),any())).thenAnswer(call -> {
+            var row=f.rows.values().stream().filter(r -> r.getId().equals(call.getArgument(0))).findFirst().orElseThrow();
+            if(!row.getStatus().isOpen() || !java.util.Objects.equals(row.getLastAttemptAt(),call.getArgument(1)))return 0;
+            int before=row.getAttempts();
+            row.setStatus(call.getArgument(3));row.setErrorCode(call.getArgument(4));
+            row.setAttempts(Math.max(0,before-1));row.setLastAttemptAt(before>1?call.getArgument(5):null);
+            row.setConsentRecordedBy(call.getArgument(6));row.setConsentRecordedAt(call.getArgument(7));return 1;
+        });
         var dispatcher=new PatientNotificationDispatchService(f.deliveries,renderer,f.sms,f.email,properties,f.clock,f.transactions);
         f.ledger.requestAfterCommit(event,f.hospital.getId(),f.patient.getId(),f.subjectId);
         f.ledger.requestAfterCommit(event,f.hospital.getId(),f.patient.getId(),f.subjectId);
