@@ -220,7 +220,10 @@ public final class BlindIndex {
         if (key == null || key.isBlank()) {
             return List.of();
         }
-        return everyEntryOf(label, null, key.strip());
+        String stripped = key.strip();
+        List<String> entries = everyEntryOf(label, null, stripped);
+        String written1720 = label.form == Form.PHONE_SUBSCRIBER ? keyWrittenBy1720ForKey(stripped) : null;
+        return written1720 == null ? entries : withEntriesOf(entries, label, null, written1720);
     }
 
     /** {@link #candidates(Label, String)} for a scoped label. */
@@ -315,7 +318,47 @@ public final class BlindIndex {
         if (normalised == null) {
             return List.of();
         }
-        return everyEntryOf(label, scope, normalised);
+        List<String> entries = everyEntryOf(label, scope, normalised);
+        String written1720 = label.form == Form.PHONE_SUBSCRIBER ? keyWrittenBy1720(value) : null;
+        return written1720 == null || written1720.equals(normalised) ? entries
+            : withEntriesOf(entries, label, scope, written1720);
+    }
+
+    /**
+     * Review of #1729 (gpt-6.2-astra): the subscriber key #1720 wrote for a raw number, where today's rule writes
+     * another. #1720 kept a value of exactly eight digits as it was typed; {@link PatientMatchKeys#phoneKey}, the rule
+     * again since #1729, reads a leading {@code 00} as an international prefix. A number stored as {@code 00123456}
+     * while #1720 was live kept the entry of {@code 00123456}, and today's lookup of that number makes the entry of
+     * {@code 123456}: a search and the duplicate check would not find it. Lookups ask for both, so no stored entry has
+     * to be rewritten. {@code null} where the two rules agree.
+     */
+    static String keyWrittenBy1720(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String trimmed = raw.strip();
+        boolean eightDigits = PatientMatchKeys.isSubscriberKey(trimmed)
+            && trimmed.chars().allMatch(c -> c >= '0' && c <= '9');
+        return eightDigits && trimmed.startsWith("00") ? trimmed : null;
+    }
+
+    /**
+     * {@link #keyWrittenBy1720} for a lookup that holds only today's key of what was typed: today's rule drops the
+     * {@code 00} of {@code 00123456} and keeps {@code 123456}, so a key that is six digits names, in #1720's entries,
+     * {@code 00} and those six. It only narrows: wherever one patient is decided on, the full numbers are compared.
+     */
+    static String keyWrittenBy1720ForKey(String key) {
+        if (key.length() != PatientMatchKeys.SUBSCRIBER_DIGITS - 2
+            || !key.chars().allMatch(c -> c >= '0' && c <= '9')) {
+            return null;
+        }
+        return "00" + key;
+    }
+
+    private static List<String> withEntriesOf(List<String> entries, Label label, String scope, String normalised) {
+        List<String> all = new ArrayList<>(entries);
+        all.addAll(everyEntryOf(label, scope, normalised));
+        return List.copyOf(all);
     }
 
     /** One entry per key in the ring, the active key's first, for a value already in its compared form. */

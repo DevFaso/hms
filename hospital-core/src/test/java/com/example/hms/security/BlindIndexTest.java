@@ -271,12 +271,45 @@ class BlindIndexTest {
     void rawSpellingsAgreeAndStoredDigestsAreUnchanged() throws Exception {
         String spaced = BlindIndex.of(Label.PATIENT_PHONE_SUB8, "00 12 34 56");
         assertThat(BlindIndex.of(Label.PATIENT_PHONE_SUB8, "00123456")).isEqualTo(spaced);
-        assertThat(BlindIndex.candidates(Label.PATIENT_PHONE_SUB8, "00123456")).containsExactly(spaced);
-        // The digest written before the review: HMAC of the phoneKey of the raw value ("123456").
+        // Review of #1729: the lookup of a raw « 00123456 » also asks for the entry #1720 wrote for it (below).
         String keyId = BlindIndex.activeKeyId();
+        assertThat(BlindIndex.candidates(Label.PATIENT_PHONE_SUB8, "00123456"))
+            .containsExactly(spaced, expected(keyId, key, "patient.phone.sub8", null, "00123456"));
+        // The digest written before the review: HMAC of the phoneKey of the raw value ("123456").
         assertThat(spaced).isEqualTo(expected(keyId, key, "patient.phone.sub8", null, "123456"));
         assertThat(BlindIndex.of(Label.PATIENT_PHONE_SUB8, "+22600123456"))
             .isEqualTo(expected(keyId, key, "patient.phone.sub8", null, "00123456"));
+    }
+
+    /**
+     * Review of #1729 (gpt-6.2-astra): #1720 kept a raw number of exactly eight digits as it was typed, so a patient
+     * stored as « 00123456 » while #1720 was live holds the entry of {@code 00123456}; today's rule keys that number
+     * {@code 123456}. The entry is seeded as #1720 wrote it (the HMAC of {@code 00123456}), not made with today's
+     * writer, and both lookups (a raw value, and a key a caller computed) still reach it. No entry is rewritten.
+     */
+    @Test
+    @DisplayName("review of #1729: a number #1720 indexed as 00123456 is still found by a raw lookup and by its key")
+    void anEntryWrittenBy1720IsStillFound() throws Exception {
+        String keyId = BlindIndex.activeKeyId();
+        // Fictional number. The entry #1720's writer stored for the raw value « 00123456 ».
+        String writtenBy1720 = expected(keyId, key, "patient.phone.sub8", null, "00123456");
+        assertThat(BlindIndex.of(Label.PATIENT_PHONE_SUB8, "00123456")).isNotEqualTo(writtenBy1720);
+
+        // A search or the duplicate check typed with the same spelling.
+        assertThat(BlindIndex.candidates(Label.PATIENT_PHONE_SUB8, "00123456")).contains(writtenBy1720);
+        // The repositories' path: today's key of what was typed ("123456"), hashed as it is.
+        String key = com.example.hms.utility.PatientMatchKeys.phoneKey("00123456");
+        assertThat(key).isEqualTo("123456");
+        assertThat(BlindIndex.candidatesOfKey(Label.PATIENT_PHONE_SUB8, key)).contains(writtenBy1720);
+        assertThat(BlindIndex.candidatesOfKey(Label.PATIENT_PHONE_SUB8, "00 12 34 56".replace(" ", "")))
+            .contains(writtenBy1720);
+
+        // Where the two rules agree, nothing is added: one entry per key.
+        assertThat(BlindIndex.candidates(Label.PATIENT_PHONE_SUB8, "70001002")).hasSize(1);
+        assertThat(BlindIndex.candidates(Label.PATIENT_PHONE_SUB8, "00 12 34 56")).hasSize(1);
+        assertThat(BlindIndex.candidatesOfKey(Label.PATIENT_PHONE_SUB8, "70001002")).hasSize(1);
+        // Another label of the same digits is never widened.
+        assertThat(BlindIndex.candidates(Label.PATIENT_PHONE_E164, "00123456")).hasSize(1);
     }
 
     /**
