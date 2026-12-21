@@ -75,7 +75,7 @@ class PatientNotificationDispatchServiceTest {
         lenient().when(repository.findDispatchableIds(any(), anyInt(), any(), any())).thenReturn(List.of(row.getId()));
         lenient().when(repository.claim(eq(row.getId()), any(), anyInt(), any(), any())).thenReturn(1);
         lenient().when(repository.findById(row.getId())).thenReturn(Optional.of(row));
-        lenient().when(renderer.prepare(row.getId()))
+        lenient().when(renderer.prepare(eq(row.getId()), any(), any()))
             .thenReturn(new PatientNotificationRenderer.Prepared(NotificationChannel.SMS, PHONE, null, "texte"));
         lenient().when(smsService.deliversRealSms()).thenReturn(true);
         // The conditional outcome writes, applied to the row as the database would while the claim holds.
@@ -112,7 +112,7 @@ class PatientNotificationDispatchServiceTest {
 
         assertThat(service.dispatchPending()).isZero();
         verify(smsService, never()).send(anyString(), anyString());
-        verify(renderer, never()).prepare(any());
+        verify(renderer, never()).prepare(any(), any(), any());
     }
 
     @Test
@@ -199,7 +199,7 @@ class PatientNotificationDispatchServiceTest {
     void emailRetries() {
         row.setChannel(NotificationChannel.EMAIL);
         row.setChannel(NotificationChannel.EMAIL);
-        when(renderer.prepare(row.getId())).thenReturn(new PatientNotificationRenderer.Prepared(
+        when(renderer.prepare(eq(row.getId()), any(), any())).thenReturn(new PatientNotificationRenderer.Prepared(
             NotificationChannel.EMAIL, "awa@example.com", "Sujet", "<p>x</p>"));
         doThrow(new MailSendException("smtp down awa@example.com")).when(emailService)
             .sendWithAttachment(any(), any(), any(), anyString(), anyString(), any(), any(), any());
@@ -211,9 +211,25 @@ class PatientNotificationDispatchServiceTest {
     }
 
     @Test
+    @DisplayName("review of #1735: the renderer is handed the last attempt's time as it stood before the claim")
+    void theRendererGetsTheAttemptTimeFromBeforeTheClaim() {
+        LocalDateTime earlier = LocalDateTime.ofInstant(NOW, ZoneOffset.UTC).minusHours(3);
+        when(repository.findLastAttemptAt(row.getId())).thenReturn(Optional.of(earlier));
+        when(renderer.prepare(eq(row.getId()), any(), any())).thenReturn(null);
+
+        service.dispatchPending();
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(repository, renderer);
+        order.verify(repository).findLastAttemptAt(row.getId());
+        order.verify(repository).claim(eq(row.getId()), any(), anyInt(), any(), any());
+        // Review of #1735 (Rex): and the claim's own stamp, its claim token.
+        order.verify(renderer).prepare(row.getId(), LocalDateTime.ofInstant(NOW, ZoneOffset.UTC), earlier);
+    }
+
+    @Test
     @DisplayName("a row the renderer skipped is not sent")
     void skippedRowIsNotSent() {
-        when(renderer.prepare(row.getId())).thenReturn(null);
+        when(renderer.prepare(eq(row.getId()), any(), any())).thenReturn(null);
 
         assertThat(service.dispatchPending()).isZero();
         verify(smsService, never()).send(anyString(), anyString());

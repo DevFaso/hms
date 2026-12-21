@@ -64,7 +64,8 @@ public class DhisAdxExportServiceImpl implements DhisAdxExportService {
                                                      UUID staffId) {
         final Dhis2FacilityConfig config = facilityConfigRepository
             .findByHospital_IdAndActiveTrue(hospitalId)
-            .orElseThrow(() -> new ResourceNotFoundException("dhis2.facilityConfig.activeNotFound", hospitalId));
+            // QA r111 P3-14: the admin's own hospital, named as theirs; never its technical id.
+            .orElseThrow(() -> new ResourceNotFoundException("dhis2.facilityConfig.activeNotFound"));
 
         if (config.getDefaultPeriodType() != periodType) {
             throw new BusinessException("dhis.period.mismatch");

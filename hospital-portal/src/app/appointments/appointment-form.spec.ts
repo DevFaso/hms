@@ -247,6 +247,146 @@ describe('AppointmentFormComponent — prefill from the prenatal calendar', () =
     expect(component.form.recallId).toBeUndefined();
   });
 
+  it('QA r111 P3-12: a taken time is said once, on the time field, never in a toast', () => {
+    const component = create({});
+    const toast = TestBed.inject(ToastService) as jasmine.SpyObj<ToastService>;
+    const appointments = TestBed.inject(AppointmentService) as jasmine.SpyObj<AppointmentService>;
+    component.form.appointmentDate = '2099-01-01';
+    component.form.startTime = '09:00';
+    component.form.patientId = 'p-1';
+    component.form.staffId = 's-1';
+
+    // Already refused under the field, and still taken when asked again: nothing is sent, nothing repeated.
+    appointments.bookingTimeCheck.and.returnValue(
+      of({ refusal: 'Ce créneau est déjà réservé : 09:00 - 09:30 le 1 janv. 2099.' }),
+    );
+    component.timeRefusal.set('Ce créneau est déjà réservé : 09:00 - 09:30 le 1 janv. 2099.');
+    component.submit();
+    expect(appointments.create).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(component.timeRefusal()).toContain('déjà réservé');
+
+    // Taken between the check and the booking: the server marks the time field; no toast, no second copy.
+    component.timeRefusal.set(null);
+    appointments.create.and.returnValue(
+      throwError(() => ({
+        status: 400,
+        error: {
+          error: 'Bad Request',
+          message: 'Ce créneau est déjà réservé : 09:00 - 09:30 le 1 janv. 2099.',
+          field: 'startTime',
+          fieldErrors: {
+            startTime: 'Ce créneau est déjà réservé : 09:00 - 09:30 le 1 janv. 2099.',
+          },
+        },
+      })),
+    );
+    component.submit();
+    expect(appointments.create).toHaveBeenCalledTimes(1);
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(component.timeRefusal()).toBeNull();
+    expect(component.saving()).toBeFalse();
+  });
+
+  it('review of #1735: a time refused earlier but free when booked is booked', () => {
+    const component = create({});
+    const appointments = TestBed.inject(AppointmentService) as jasmine.SpyObj<AppointmentService>;
+    component.form.appointmentDate = '2099-01-01';
+    component.form.startTime = '09:00';
+    component.form.patientId = 'p-1';
+    component.form.staffId = 's-1';
+    component.timeRefusal.set('Ce créneau est déjà réservé : 09:00 - 09:30 le 1 janv. 2099.');
+    // The other visit was cancelled since: the check now finds the time free.
+    appointments.bookingTimeCheck.and.returnValue(of({}));
+    appointments.create.and.returnValue(new Subject<never>());
+
+    component.submit();
+
+    expect(appointments.bookingTimeCheck).toHaveBeenCalled();
+    expect(component.timeRefusal()).toBeNull();
+    expect(appointments.create).toHaveBeenCalledTimes(1);
+  });
+
+  function pendingRecheck(): {
+    component: AppointmentFormComponent;
+    appointments: jasmine.SpyObj<AppointmentService>;
+    answer: Subject<object>;
+  } {
+    const component = create({});
+    const appointments = TestBed.inject(AppointmentService) as jasmine.SpyObj<AppointmentService>;
+    component.form.appointmentDate = '2099-01-01';
+    component.form.startTime = '09:00';
+    component.form.patientId = 'p-1';
+    component.form.staffId = 's-1';
+    component.timeRefusal.set('Ce créneau est déjà réservé : 09:00 - 09:30 le 1 janv. 2099.');
+    const answer = new Subject<object>();
+    appointments.bookingTimeCheck.and.returnValue(answer);
+    appointments.create.and.returnValue(new Subject<never>());
+    component.submit();
+    expect(appointments.bookingTimeCheck).toHaveBeenCalled();
+    return { component, appointments, answer };
+  }
+
+  it('review of #1735 (Rex): another patient chosen while the time is asked about is not booked unpressed', () => {
+    const { component, appointments, answer } = pendingRecheck();
+
+    component.form.patientId = 'p-2';
+    answer.next({});
+    answer.complete();
+
+    expect(appointments.create).not.toHaveBeenCalled();
+  });
+
+  it('review of #1735 (Rex): a form left while the time is asked about books nothing', () => {
+    const { appointments, answer } = pendingRecheck();
+
+    fixture.destroy();
+    answer.next({});
+    answer.complete();
+
+    expect(appointments.create).not.toHaveBeenCalled();
+  });
+
+  it('review of #1735 (Rex): after a lost answer, the same booking is sent again with its request id', () => {
+    const component = create({});
+    const appointments = TestBed.inject(AppointmentService) as jasmine.SpyObj<AppointmentService>;
+    component.form.appointmentDate = '2099-01-01';
+    component.form.startTime = '09:00';
+    component.form.patientId = 'p-1';
+    component.form.staffId = 's-1';
+    appointments.create.and.returnValue(throwError(() => ({ status: 0 })));
+    component.submit();
+    const first = appointments.create.calls.mostRecent().args[0];
+
+    // The desk picks the same slot again: the check now sees the visit the lost booking made.
+    component.timeRefusal.set('Ce créneau est déjà réservé : 09:00 - 09:30 le 1 janv. 2099.');
+    appointments.create.and.returnValue(new Subject<never>());
+    component.submit();
+
+    expect(appointments.bookingTimeCheck).not.toHaveBeenCalled();
+    expect(appointments.create).toHaveBeenCalledTimes(2);
+    expect(appointments.create.calls.mostRecent().args[0].bookingRequestId).toBe(
+      first.bookingRequestId,
+    );
+  });
+
+  it('review of #1735 (Rex): a changed form, or an answered refusal, is checked again first', () => {
+    const component = create({});
+    const appointments = TestBed.inject(AppointmentService) as jasmine.SpyObj<AppointmentService>;
+    component.form.appointmentDate = '2099-01-01';
+    component.form.startTime = '09:00';
+    component.form.patientId = 'p-1';
+    component.form.staffId = 's-1';
+    appointments.create.and.returnValue(throwError(() => ({ status: 0 })));
+    component.submit();
+    component.form.patientId = 'p-2';
+    component.timeRefusal.set('Ce créneau est déjà réservé.');
+    appointments.bookingTimeCheck.and.returnValue(new Subject<never>());
+    component.submit();
+    expect(appointments.bookingTimeCheck).toHaveBeenCalledTimes(1);
+    expect(appointments.create).toHaveBeenCalledTimes(1);
+  });
+
   it('QA D985: a refused recall is dropped, so the next submit books without it', () => {
     const component = create({ recallId: '11111111-2222-3333-4444-555555555555' });
     expect(component.form.recallId).toBe('11111111-2222-3333-4444-555555555555');
@@ -542,6 +682,102 @@ describe('AppointmentFormComponent — prefill from the prenatal calendar', () =
       askAt(component, 'Le personnel n’est pas disponible', ['09:20']);
       expect(component.timeRefusal()).toContain('pas disponible');
       expect(component.needsOverbookReason()).toBeFalse();
+    }));
+
+    it('review of #1735: a free time picked right after a refused one is not held to that refusal', fakeAsync(() => {
+      const component = create({});
+      askAt(component, 'Ce créneau est déjà réservé', ['09:20']);
+      expect(component.timeRefusal()).toContain('réservé');
+
+      component.pickFreeSlot('09:20');
+
+      // Before the debounced check answers, the new time is not refused.
+      expect(component.timeRefusal()).toBeNull();
+      tick(300);
+      TestBed.inject(HttpTestingController).match(() => true);
+    }));
+
+    it('review of #1735: a late answer for a time no longer chosen is not applied', fakeAsync(() => {
+      const component = create({});
+      const service = TestBed.inject(AppointmentService) as jasmine.SpyObj<AppointmentService>;
+      const late = new Subject<{ refusal?: string }>();
+      service.bookingTimeCheck.and.returnValue(late);
+      component.form.staffId = 's-1';
+      component.form.appointmentDate = inDays(5);
+      component.form.startTime = '09:00';
+      component.checkSlot();
+      tick(300);
+
+      // The desk changes the time without the form hearing of it yet (typing), then the old answer lands.
+      component.form.startTime = '09:30';
+      late.next({ refusal: 'Ce créneau est déjà réservé' });
+
+      expect(component.timeRefusal()).toBeNull();
+      TestBed.inject(HttpTestingController).match(() => true);
+    }));
+
+    it('review of #1735: a check still on its way when the booking is sent adds no second warning', fakeAsync(() => {
+      const component = create({});
+      const service = TestBed.inject(AppointmentService) as jasmine.SpyObj<AppointmentService>;
+      const late = new Subject<{ refusal?: string }>();
+      service.bookingTimeCheck.and.returnValue(late);
+      const taken = 'Ce créneau est déjà réservé : 09:00 - 09:30';
+      service.create.and.returnValue(
+        throwError(() => ({
+          status: 400,
+          error: { message: taken, field: 'startTime', fieldErrors: { startTime: taken } },
+        })),
+      );
+      component.form.patientId = 'p-1';
+      component.form.staffId = 's-1';
+      component.form.appointmentDate = inDays(5);
+      component.form.startTime = '09:00';
+      component.checkSlot();
+      tick(300);
+
+      component.submit();
+      late.next({ refusal: taken });
+
+      // The server's refusal marks the time field; the late check does not say it a second time.
+      expect(service.create).toHaveBeenCalledTimes(1);
+      expect(component.timeRefusal()).toBeNull();
+
+      // A new choice is checked again as usual.
+      service.bookingTimeCheck.and.returnValue(of({ refusal: taken }));
+      component.form.startTime = '09:30';
+      component.checkSlot();
+      tick(300);
+      expect(component.timeRefusal()).toBe(taken);
+      TestBed.inject(HttpTestingController).match(() => true);
+    }));
+
+    it('review of #1735: a late refusal of the booking sent leaves the warning of a time refused since', fakeAsync(() => {
+      const component = create({});
+      const service = TestBed.inject(AppointmentService) as jasmine.SpyObj<AppointmentService>;
+      const booking = new Subject<never>();
+      service.create.and.returnValue(booking);
+      service.bookingTimeCheck.and.returnValue(of({}));
+      component.form.patientId = 'p-1';
+      component.form.staffId = 's-1';
+      component.form.appointmentDate = inDays(5);
+      component.form.startTime = '09:00';
+      component.submit();
+
+      // While the booking is on its way, the desk picks 09:30, which is refused.
+      service.bookingTimeCheck.and.returnValue(of({ refusal: 'Ce créneau est déjà réservé' }));
+      component.form.startTime = '09:30';
+      component.checkSlot();
+      tick(300);
+      expect(component.timeRefusal()).toContain('réservé');
+
+      const taken = 'Ce créneau est déjà réservé : 09:00 - 09:30';
+      booking.error({
+        status: 400,
+        error: { message: taken, field: 'startTime', fieldErrors: { startTime: taken } },
+      });
+
+      expect(component.timeRefusal()).toContain('réservé');
+      TestBed.inject(HttpTestingController).match(() => true);
     }));
 
     it('a free off-slot time still asks its reason', fakeAsync(() => {

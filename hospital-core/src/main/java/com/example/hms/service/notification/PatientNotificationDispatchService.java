@@ -120,12 +120,16 @@ public class PatientNotificationDispatchService {
             // through a TIMESTAMP column that keeps no nanoseconds.
             LocalDateTime now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.MICROS);
             LocalDateTime leaseUntil = now.plusSeconds(properties.getClaimLeaseSeconds());
+            // Review of #1735: read before the claim restamps it; a skip puts it back.
+            LocalDateTime attemptBeforeClaim = transactionTemplate.execute(status ->
+                repository.findLastAttemptAt(id).orElse(null));
             Integer claimed = transactionTemplate.execute(status ->
                 repository.claim(id, OPEN, properties.getMaxAttempts(), now, leaseUntil));
             if (!Integer.valueOf(1).equals(claimed)) {
                 return false; // another instance took it, or it was decided since it was listed
             }
-            PatientNotificationRenderer.Prepared prepared = transactionTemplate.execute(status -> renderer.prepare(id));
+            PatientNotificationRenderer.Prepared prepared = transactionTemplate.execute(status -> renderer.prepare(id, now,
+                attemptBeforeClaim));
             if (prepared == null) {
                 return false; // skipped (recorded by the renderer) or gone
             }

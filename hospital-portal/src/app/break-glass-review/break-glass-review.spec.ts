@@ -111,6 +111,40 @@ describe('BreakGlassReviewComponent', () => {
     expect(declarer.trim().startsWith('Kadi Sanogo')).toBeTrue();
   });
 
+  it('QA r111 P3-11: names the reviewer like the declarer, not by their username', () => {
+    service.listForHospital.and.returnValue(
+      of({
+        content: [
+          session({
+            reviewed: true,
+            reviewOutcome: 'JUSTIFIED',
+            reviewedAt: '2026-12-19T19:07:00',
+            reviewedByUserId: 'u-9',
+            reviewedByUserName: 'admin.fictif',
+            reviewedByDisplayName: 'Admin FICTIF',
+          }),
+          session({
+            id: 's-2',
+            reviewed: true,
+            reviewOutcome: 'JUSTIFIED',
+            reviewedAt: '2026-12-19T19:08:00',
+            reviewedByUserId: 'u-8',
+            reviewedByUserName: 'sans.nom',
+            reviewedByDisplayName: null,
+          }),
+        ],
+        totalElements: 2,
+        totalPages: 1,
+      }),
+    );
+    component.reload();
+    fixture.detectChanges();
+    const reviewers = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('[data-testid="reviewed-by"]'),
+    ).map((e) => e.textContent?.trim());
+    expect(reviewers).toEqual(['Admin FICTIF', 'sans.nom']);
+  });
+
   it('QA D992 class: a patient with no name on file is never shown as a slice of the id', () => {
     service.listForHospital.and.returnValue(
       of({

@@ -421,7 +421,33 @@ class PatientNotificationLedgerIT extends BaseIT {
         PatientNotificationDelivery reloaded = repository.findById(saved.getId()).orElseThrow();
         assertThat(reloaded.getStatus()).isEqualTo(NotificationDeliveryStatus.SKIPPED);
         assertThat(reloaded.getErrorCode()).isEqualTo("SUBJECT_WITHDRAWN");
+        // QA r111 P3-10: the sweep's claim is not an attempt when nothing is sent: none is shown.
+        assertThat(reloaded.getAttempts()).isZero();
+        assertThat(reloaded.getLastAttemptAt()).isNull();
+    }
+
+    @Test
+    @DisplayName("review of #1735: a retry skipped by the sweep keeps its real attempt and that attempt's time")
+    void aSkippedRetryKeepsItsRealAttemptTime() {
+        patient.setVerifiedSmsRecipient(patient.getPhoneNumberPrimary());
+        patient.setVerifiedEmailRecipient(patient.getEmail());
+        patientRepository.saveAndFlush(patient);
+        java.time.LocalDateTime realAttemptAt = dueAt.minusHours(2).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        PatientNotificationDelivery retry = row(UUID.randomUUID(), hospital.getId());
+        retry.setStatus(NotificationDeliveryStatus.RETRYING);
+        retry.setAttempts(1);
+        retry.setLastAttemptAt(realAttemptAt);
+        PatientNotificationDelivery saved = repository.saveAndFlush(retry);
+        PatientNotificationDispatchService sweepAtDueTime = new PatientNotificationDispatchService(repository,
+            renderer, smsService, emailService, properties,
+            Clock.offset(clock, java.time.Duration.ofHours(1).plusSeconds(1)), transactionManager);
+
+        sweepAtDueTime.dispatchPending();
+
+        PatientNotificationDelivery reloaded = repository.findById(saved.getId()).orElseThrow();
+        assertThat(reloaded.getStatus()).isEqualTo(NotificationDeliveryStatus.SKIPPED);
         assertThat(reloaded.getAttempts()).isEqualTo(1);
+        assertThat(reloaded.getLastAttemptAt()).isEqualTo(realAttemptAt);
     }
 
     @Test
@@ -481,7 +507,7 @@ class PatientNotificationLedgerIT extends BaseIT {
         PatientNotificationRenderer renders = Mockito.mock(PatientNotificationRenderer.class,
             org.mockito.AdditionalAnswers.delegatesTo(renderer));
         Mockito.doReturn(new PatientNotificationRenderer.Prepared(NotificationChannel.SMS, phone, null, "texte"))
-            .when(renders).prepare(queued.getId());
+            .when(renders).prepare(Mockito.eq(queued.getId()), Mockito.any(), Mockito.any());
         int max = properties.getMaxAttempts();
         for (int attempt = 1; attempt <= max; attempt++) {
             // Each sweep runs two hours after the last one: past any backoff (capped at an hour).

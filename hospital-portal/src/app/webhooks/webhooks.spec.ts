@@ -230,4 +230,35 @@ describe('WebhooksComponent', () => {
 
     expect(component.revealed()?.value).toBe('whsec_once');
   });
+
+  it('QA r111 P3-13: a refused URL is said on the URL field, not in a toast per attempt', () => {
+    const refuse = (message: string) =>
+      throwError(() => ({
+        status: 400,
+        error: { message, field: 'url', fieldErrors: { url: message } },
+      }));
+    fixture.detectChanges();
+    component.openEndpointForm(null);
+    component.toggleEvent('APPOINTMENT_BOOKED');
+    component.formUrl.set('http://receiver.example/hook');
+    api.registerEndpoint.and.returnValue(refuse('Une URL de webhook doit commencer par https://.'));
+    component.submitEndpointForm();
+    component.formUrl.set('https://127.0.0.1/hook');
+    api.registerEndpoint.and.returnValue(
+      refuse('Une URL de webhook doit désigner un serveur accessible.'),
+    );
+    component.submitEndpointForm();
+
+    expect(api.registerEndpoint).toHaveBeenCalledTimes(2);
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(component.saving()).toBeFalse();
+    fixture.detectChanges();
+    const url = (fixture.nativeElement as HTMLElement).querySelector('#endpointUrl');
+    expect(url?.getAttribute('data-server-field')).toBe('url');
+
+    // A refusal that names no field still says why, once.
+    api.registerEndpoint.and.returnValue(throwError(() => ({ status: 500, error: {} })));
+    component.submitEndpointForm();
+    expect(toast.error).toHaveBeenCalledTimes(1);
+  });
 });

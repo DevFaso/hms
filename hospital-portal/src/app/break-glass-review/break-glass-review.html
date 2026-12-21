@@ -153,7 +153,10 @@
                     'BREAK_GLASS_REVIEW.OUTCOME_' + s.reviewOutcome | translate
                   }}</span>
                   <div class="muted">
-                    {{ s.reviewedByUserName }} ·
+                    <span data-testid="reviewed-by">{{
+                      s.reviewedByDisplayName || s.reviewedByUserName
+                    }}</span>
+                    ·
                     {{ s.reviewedAt | serverTime | dateTime: 'dateTime' }}
                   </div>
                   @if (s.reviewNote) {
