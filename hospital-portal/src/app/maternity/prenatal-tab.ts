@@ -150,6 +150,8 @@ export class PrenatalTabComponent implements OnInit {
   /** QA D1429: the new time is off the published slots: the server asked why. */
   rescheduleOverbook = signal(false);
   rescheduleOverbookReason = '';
+  /** Review of #1752: the date and time the server asked the reason for; a reason is of that choice only. */
+  private rescheduleOverbookFor: string | null = null;
   rescheduleBusy = signal(false);
 
   /* ── Reminder modal ── */
@@ -256,7 +258,23 @@ export class PrenatalTabComponent implements OnInit {
     this.rescheduleNotes = '';
     this.rescheduleOverbook.set(false);
     this.rescheduleOverbookReason = '';
+    this.rescheduleOverbookFor = null;
     this.showRescheduleModal.set(true);
+  }
+
+  private rescheduleChoice(): string {
+    return `${this.rescheduleDate}|${this.rescheduleTime}`;
+  }
+
+  /**
+   * Review of #1752: the date or the time changed. The reason written for the earlier choice goes and its
+   * field closes: the server is asked about the new time without one, and says why it needs one (a slot
+   * closed by hand is said so) before the desk overbooks it.
+   */
+  rescheduleChoiceChanged(): void {
+    this.rescheduleOverbook.set(false);
+    this.rescheduleOverbookReason = '';
+    this.rescheduleOverbookFor = null;
   }
 
   closeReschedule(): void {
@@ -287,7 +305,11 @@ export class PrenatalTabComponent implements OnInit {
         newAppointmentDate: this.rescheduleDate,
         newStartTime: this.rescheduleTime,
         notes: this.rescheduleNotes.trim() || undefined,
-        overbookReason: this.rescheduleOverbookReason.trim() || undefined,
+        // Review of #1752: sent only while its field is shown, for the choice the server asked it for.
+        overbookReason:
+          this.rescheduleOverbook() && this.rescheduleOverbookFor === this.rescheduleChoice()
+            ? this.rescheduleOverbookReason.trim() || undefined
+            : undefined,
       })
       .subscribe({
         next: () => {
@@ -316,6 +338,11 @@ export class PrenatalTabComponent implements OnInit {
         },
         error: (err: unknown) => {
           if (refusesForOverbookReason(err)) {
+            // A reason left from another choice is not this one's.
+            if (this.rescheduleOverbookFor !== this.rescheduleChoice()) {
+              this.rescheduleOverbookReason = '';
+            }
+            this.rescheduleOverbookFor = this.rescheduleChoice();
             this.rescheduleOverbook.set(true);
             // QA R115-P3-06: the server's own words under the field: a slot closed by hand is said so, with why.
             const message =

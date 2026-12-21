@@ -246,6 +246,7 @@
               data-server-field="newAppointmentDate"
               appDateField
               [(ngModel)]="rescheduleDate"
+              (ngModelChange)="rescheduleChoiceChanged()"
             />
           </div>
           <div class="field">
@@ -256,6 +257,7 @@
               id="pn-new-time"
               data-server-field="newStartTime"
               [(ngModel)]="rescheduleTime"
+              (ngModelChange)="rescheduleChoiceChanged()"
             />
           </div>
         </div>
