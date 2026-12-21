@@ -145,7 +145,7 @@ public class ImagingOrderServiceImpl implements ImagingOrderService {
         com.example.hms.service.CommittedActivityAudit.record(auditEventLogService,
             com.example.hms.payload.dto.AuditEventRequestDTO.builder()
                 .eventType(com.example.hms.enums.AuditEventType.IMAGING_ORDER_CREATED)
-                .entityType("ImagingOrder")
+                .entityType("IMAGING_ORDER")
                 .resourceId(saved.getId() == null ? null : saved.getId().toString())
                 .userId(orderingUserId)
                 .patientId(patient.getId())

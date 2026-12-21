@@ -36,7 +36,7 @@ public final class CommittedActivityAudit {
         }
         record(audit, AuditEventRequestDTO.builder()
             .eventType(eventType)
-            .entityType("Appointment")
+            .entityType("APPOINTMENT")
             .resourceId(saved.getId() != null ? saved.getId().toString() : null)
             .userId(actor == null ? null : actor.getId())
             .patientId(saved.getPatient().getId())
