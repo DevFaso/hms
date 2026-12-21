@@ -166,6 +166,7 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
             .toList();
         int created = 0;
         int skipped = 0;
+        int reopened = 0;
         int applied = 0;
 
         for (SessionTemplate template : templates) {
@@ -189,8 +190,17 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
                     LocalDateTime startAt = LocalDateTime.of(date, t);
                     // Idempotent, and the same check the unique index enforces:
                     // one clinician cannot be in two places at one moment.
-                    if (slotRepository.existsByStaff_IdAndStartAt(template.getStaff().getId(), startAt)) {
-                        skipped++;
+                    java.util.Optional<AppointmentSlot> existing =
+                        slotRepository.findFirstByStaff_IdAndStartAt(template.getStaff().getId(), startAt);
+                    if (existing.isPresent()) {
+                        // R113S-N1: a slot the deactivation closed comes back for the practitioner who serves again;
+                        // anything else already there (hand-closed, booked, held, past) stays as it is.
+                        if (reopensAfterDeactivation(existing.get(), template)) {
+                            reopen(existing.get(), template);
+                            reopened++;
+                        } else {
+                            skipped++;
+                        }
                         continue;
                     }
                     slotRepository.save(buildSlot(template, date, startAt));
@@ -202,14 +212,15 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
             }
         }
 
-        log.info("Slot generation for hospital {}: {} template(s), {} created, {} already present",
-            hospitalId, applied, created, skipped);
+        log.info("Slot generation for hospital {}: {} template(s), {} created, {} reopened, {} already present",
+            hospitalId, applied, created, reopened, skipped);
 
         // QA r111 P3-06: the journal says how many slots were made and how many already existed, over which days;
         // a run that made none reads as such, not as « Création : Créneau ».
         java.util.Map<String, Object> details = new java.util.LinkedHashMap<>();
         details.put("slotsCreated", created);
         details.put("skippedExisting", skipped);
+        details.put("slotsReopened", reopened);
         details.put("templatesApplied", applied);
         details.put("from", start.toString());
         details.put("to", end.toString());
@@ -220,7 +231,38 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
             .templatesApplied(applied)
             .slotsCreated(created)
             .skippedExisting(skipped)
+            .slotsReopened(reopened)
             .build();
+    }
+
+    /**
+     * R113S-N1: true only for a slot closed by a deactivation (its reason is the one
+     * {@link com.example.hms.service.StaffDeactivationEffects#BLOCKED_REASON} the deactivation writes, which a
+     * manual block may not use), never booked, still ahead, and at the template's hospital.
+     */
+    private boolean reopensAfterDeactivation(AppointmentSlot slot, SessionTemplate template) {
+        return slot.getStatus() == SlotStatus.BLOCKED
+            && com.example.hms.service.StaffDeactivationEffects.BLOCKED_REASON.equals(slot.getBlockedReason())
+            && slot.getAppointment() == null
+            // Review of #1749: slot times are the hospital's wall clock, as the deactivation that closed them read it.
+            && slot.getStartAt() != null && slot.getStartAt().isAfter(LocalDateTime.now(
+                clock.withZone(com.example.hms.utility.HospitalCalendar.zoneOf(slot.getHospital(), clock))))
+            && slot.getHospital() != null && template.getHospital() != null
+            && java.util.Objects.equals(slot.getHospital().getId(), template.getHospital().getId())
+            // Review of #1749: only a slot of the template's own length; a longer one would run into the next
+            // slot, which may have been closed by hand. A slot of another length stays as it is.
+            // Wall-clock times, compared the way buildSlot sets the end: start plus the template's minutes.
+            && slot.getStartAt().plusMinutes(template.getSlotMinutes()).equals(slot.getEndAt());
+    }
+
+    /** Opens the slot for the template; its times are unchanged (the same length, checked above). */
+    private void reopen(AppointmentSlot slot, SessionTemplate template) {
+        slot.setStatus(SlotStatus.OPEN);
+        slot.setBlockedReason(null);
+        slot.setSessionTemplate(template);
+        slot.setDepartment(template.getDepartment());
+        slot.setVisitType(template.getVisitType());
+        slotRepository.save(slot);
     }
 
     private AppointmentSlot buildSlot(SessionTemplate template, LocalDate date, LocalDateTime startAt) {
@@ -386,6 +428,11 @@ public class SlotInventoryServiceImpl implements SlotInventoryService {
         AppointmentSlot slot = loadScoped(slotId);
         if (slot.getStatus() == SlotStatus.BOOKED) {
             throw new BusinessException("slot.booked.block");
+        }
+        // R113S-N1: the deactivation's reason marks the slots a template may reopen; a hand-closed slot never carries it.
+        if (reason != null && com.example.hms.service.StaffDeactivationEffects.BLOCKED_REASON
+                .equalsIgnoreCase(reason.trim())) {
+            throw new FieldBusinessException("reason", "slot.block.reasonReserved");
         }
         clearHold(slot);
         List<java.util.Map<String, String>> changes = com.example.hms.security.audit.AdminAuditDetail.changes();

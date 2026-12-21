@@ -261,8 +261,11 @@ export class AdminAssignmentsComponent implements OnInit {
           if (this.canReactivate(row)) {
             // QA D4319 (r82): « Réactiver » asks to reactivate THIS assignment, not to edit it.
             this.openReactivate(row);
+          } else if (this.reactivatesWithCode(row)) {
+            // R112-06: anyone the server does not let switch it on brings the person back with a new code; the
+            // link opens that confirmation, never the details panel (R113 N3).
+            this.openRegen(row);
           } else {
-            // Anyone the server does not let switch it on uses the confirmation-code flow.
             this.openDetail(row);
           }
         },
@@ -537,6 +540,17 @@ export class AdminAssignmentsComponent implements OnInit {
     this.regenResend.set(true);
     this.modal.set('regen');
   }
+
+  /**
+   * R112-06: a member who was active once and was deactivated (verified before, inactive now) is brought back by a
+   * new activation code when the server does not let the caller switch the row on directly (REACTIVATE is the
+   * super-administrator's). The confirmation then says what reactivating this way means.
+   */
+  readonly reactivatesWithCode = (row: AssignmentResponse): boolean =>
+    !row.active &&
+    row.confirmationVerified &&
+    !this.canReactivate(row) &&
+    serverAllows(row, 'REGENERATE_CODE');
 
   openImport(): void {
     this.importCsv.set('');

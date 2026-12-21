@@ -32,8 +32,13 @@ public class AppointmentMapper {
         dto.setNotes(appointment.getNotes());
         dto.setStatusReason(appointment.getStatusReason());
         dto.setOverbookReason(appointment.getOverbookReason());
-        dto.setNeedsReassignment(appointment.isNeedsReassignment());
-        dto.setReassignmentFlaggedAt(appointment.getReassignmentFlaggedAt());
+        // R112-11: « À réaffecter » holds only while the practitioner cannot take the visit at its hospital; once they
+        // serve there again (reactivated, by whichever route) or another practitioner took it, the flag reads clear.
+        boolean stillToReassign = appointment.isNeedsReassignment()
+            && !com.example.hms.service.support.ActivePractitionerGuard.servesAt(
+                appointment.getStaff(), appointment.getHospital());
+        dto.setNeedsReassignment(stillToReassign);
+        dto.setReassignmentFlaggedAt(stillToReassign ? appointment.getReassignmentFlaggedAt() : null);
         dto.setCheckedInAt(appointment.getCheckedInAt());
         dto.setPreCheckedIn(appointment.getPreCheckedIn());
         dto.setPreCheckinTimestamp(appointment.getPreCheckinTimestamp());

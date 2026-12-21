@@ -111,7 +111,7 @@ class SlotInventoryServiceImplTest {
         when(roleValidator.requireActiveHospitalId()).thenReturn(hospitalId);
         when(templateRepository.findByHospital_IdAndActiveTrue(hospitalId)).thenReturn(List.of(template));
         when(slotRepository.save(any(AppointmentSlot.class))).thenAnswer(i -> i.getArgument(0));
-        when(slotRepository.existsByStaff_IdAndStartAt(any(), any())).thenReturn(false);
+        when(slotRepository.findFirstByStaff_IdAndStartAt(any(), any())).thenReturn(Optional.empty());
     }
 
     /** 2026-08-24 is a Monday. */
@@ -216,13 +216,142 @@ class SlotInventoryServiceImplTest {
         // Re-running over an overlapping window is the NORMAL case — the natural
         // way to operate this is a rolling horizon that always re-covers days it
         // already covered.
-        when(slotRepository.existsByStaff_IdAndStartAt(any(), any())).thenReturn(true);
+        when(slotRepository.findFirstByStaff_IdAndStartAt(any(), any())).thenAnswer(i -> Optional.of(
+            existingSlot(i.getArgument(1), SlotStatus.OPEN, null)));
 
         SlotGenerationResultDTO result = service.generate(MONDAY, MONDAY);
 
         assertThat(result.getSlotsCreated()).isZero();
         assertThat(result.getSkippedExisting()).isEqualTo(6);
+        assertThat(result.getSlotsReopened()).isZero();
         verify(slotRepository, never()).save(any());
+    }
+
+    private AppointmentSlot existingSlot(LocalDateTime startAt, SlotStatus status, String blockedReason) {
+        AppointmentSlot slot = AppointmentSlot.builder()
+            .hospital(hospital).staff(staff)
+            .slotDate(startAt.toLocalDate()).startAt(startAt).endAt(startAt.plusMinutes(30))
+            .status(status).blockedReason(blockedReason)
+            .build();
+        slot.setId(UUID.randomUUID());
+        return slot;
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("R113S-N1: a template reopens the future, never-booked slots a deactivation closed")
+    void r113sN1_generationReopensSlotsTheDeactivationClosed() {
+        java.util.Map<LocalDateTime, AppointmentSlot> closed = new java.util.HashMap<>();
+        when(slotRepository.findFirstByStaff_IdAndStartAt(any(), any())).thenAnswer(i -> {
+            LocalDateTime at = i.getArgument(1);
+            return Optional.of(closed.computeIfAbsent(at, k -> existingSlot(k, SlotStatus.BLOCKED,
+                com.example.hms.service.StaffDeactivationEffects.BLOCKED_REASON)));
+        });
+
+        SlotGenerationResultDTO result = service.generate(MONDAY, MONDAY);
+
+        assertThat(result.getSlotsReopened()).isEqualTo(6);
+        assertThat(result.getSkippedExisting()).isZero();
+        assertThat(result.getSlotsCreated()).isZero();
+        assertThat(closed.values()).hasSize(6).allSatisfy(slot -> {
+            assertThat(slot.getStatus()).isEqualTo(SlotStatus.OPEN);
+            assertThat(slot.getBlockedReason()).isNull();
+            assertThat(slot.getSessionTemplate()).isSameAs(template);
+        });
+        verify(slotRepository, org.mockito.Mockito.times(6)).save(any());
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("R113S-N1: hand-closed, booked, past and other-hospital slots stay as they are")
+    void r113sN1_generationLeavesEveryOtherClosedSlotAlone() {
+        String deactivated = com.example.hms.service.StaffDeactivationEffects.BLOCKED_REASON;
+        Hospital other = Hospital.builder().name("Other").code("OTH").build();
+        other.setId(UUID.randomUUID());
+        java.util.List<AppointmentSlot> seen = new java.util.ArrayList<>();
+        java.util.concurrent.atomic.AtomicInteger n = new java.util.concurrent.atomic.AtomicInteger();
+        when(slotRepository.findFirstByStaff_IdAndStartAt(any(), any())).thenAnswer(i -> {
+            LocalDateTime at = i.getArgument(1);
+            AppointmentSlot slot = switch (n.getAndIncrement()) {
+                case 0 -> existingSlot(at, SlotStatus.BLOCKED, "Congé");              // closed by hand
+                case 1 -> existingSlot(at, SlotStatus.BLOCKED, null);                 // closed by hand, no reason
+                case 2 -> { AppointmentSlot s = existingSlot(at, SlotStatus.BLOCKED, deactivated);
+                            s.setAppointment(new com.example.hms.model.Appointment()); yield s; } // booked
+                case 3 -> { AppointmentSlot s = existingSlot(NOW.minusDays(1), SlotStatus.BLOCKED, deactivated);
+                            yield s; }                                                 // in the past
+                case 4 -> { AppointmentSlot s = existingSlot(at, SlotStatus.BLOCKED, deactivated);
+                            s.setHospital(other); yield s; }                           // another hospital
+                default -> existingSlot(at, SlotStatus.BOOKED, null);
+            };
+            seen.add(slot);
+            return Optional.of(slot);
+        });
+
+        SlotGenerationResultDTO result = service.generate(MONDAY, MONDAY);
+
+        assertThat(result.getSlotsReopened()).isZero();
+        assertThat(result.getSkippedExisting()).isEqualTo(6);
+        assertThat(seen).hasSize(6).noneMatch(slot -> slot.getStatus() == SlotStatus.OPEN);
+        assertThat(seen.get(0).getBlockedReason()).isEqualTo("Congé");
+        verify(slotRepository, never()).save(any());
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("review of #1749: « still ahead » is read at the hospital's wall clock, not the server's")
+    void review1749_aSlotPastAtTheHospitalsClockIsNotReopened() {
+        // NOW (a Monday, 09:00 server time) is 12:00 at a hospital three hours ahead: the whole 09:00-12:00 session
+        // is over there, though the server's clock still sees 09:30-11:30 ahead.
+        java.time.ZoneOffset server = ZoneId.systemDefault().getRules()
+            .getOffset(NOW.atZone(ZoneId.systemDefault()).toInstant());
+        hospital.setTimeZone(java.time.ZoneOffset.ofTotalSeconds(server.getTotalSeconds() + 3 * 3600).getId());
+        when(slotRepository.findFirstByStaff_IdAndStartAt(any(), any())).thenAnswer(i -> Optional.of(existingSlot(
+            i.getArgument(1), SlotStatus.BLOCKED, com.example.hms.service.StaffDeactivationEffects.BLOCKED_REASON)));
+
+        SlotGenerationResultDTO result = service.generate(NOW.toLocalDate(), NOW.toLocalDate());
+
+        assertThat(result.getSlotsReopened()).isZero();
+        assertThat(result.getSkippedExisting()).isEqualTo(6);
+        verify(slotRepository, never()).save(any());
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("review of #1749: a closed slot of another length than the template stays closed, its times unchanged")
+    void review1749_aSlotOfAnotherLengthIsNotReopenedOrStretched() {
+        // The new template makes hourly slots; the closed ones are 30 minutes. Stretching 09:00-09:30 to 10:00 would
+        // run into 09:30-10:00, which an administrator may have closed by hand.
+        template.setSlotMinutes(60);
+        java.util.List<AppointmentSlot> seen = new java.util.ArrayList<>();
+        when(slotRepository.findFirstByStaff_IdAndStartAt(any(), any())).thenAnswer(i -> {
+            AppointmentSlot slot = existingSlot(i.getArgument(1), SlotStatus.BLOCKED,
+                com.example.hms.service.StaffDeactivationEffects.BLOCKED_REASON);
+            seen.add(slot);
+            return Optional.of(slot);
+        });
+
+        SlotGenerationResultDTO result = service.generate(MONDAY, MONDAY);
+
+        assertThat(result.getSlotsReopened()).isZero();
+        assertThat(result.getSkippedExisting()).isEqualTo(3);
+        assertThat(seen).hasSize(3).allSatisfy(slot -> {
+            assertThat(slot.getStatus()).isEqualTo(SlotStatus.BLOCKED);
+            assertThat(slot.getEndAt()).isEqualTo(slot.getStartAt().plusMinutes(30));
+        });
+        verify(slotRepository, never()).save(any());
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("R113S-N1: a slot closed by hand may not carry the deactivation's reason")
+    void r113sN1_aManualBlockMayNotUseTheDeactivationReason() {
+        AppointmentSlot slot = openSlot();
+        UUID id = slot.getId();
+
+        assertThatThrownBy(() -> service.block(id, "  practitioner DEACTIVATED "))
+            .isInstanceOf(com.example.hms.exception.FieldBusinessException.class)
+            .hasFieldOrPropertyWithValue("messageKey", "slot.block.reasonReserved");
+        assertThat(slot.getStatus()).isEqualTo(SlotStatus.OPEN);
+        verify(slotRepository, never()).save(any());
+
+        service.block(id, "Congé");
+        assertThat(slot.getStatus()).isEqualTo(SlotStatus.BLOCKED);
+        assertThat(slot.getBlockedReason()).isEqualTo("Congé");
     }
 
     @Test
