@@ -2176,6 +2176,12 @@ public class LabResultServiceImpl implements LabResultService {
         UUID actorId = authService.getCurrentUserId();
 
         validateSignPermissions(actorId, hospitalId);
+        // Outside the laboratory, only a result the signer can read is signed: the same rule as GET /lab-results/{id}.
+        if (!com.example.hms.security.ClinicalActor.readsUnreleasedLabResults(
+                org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication())
+            && !isCurrentForReader(labResult)) {
+            throw new ResourceNotFoundException(LAB_RESULT_NOT_FOUND);
+        }
         // The signature is for the value the signer was shown: a result returned and corrected while the form was
         // open is refused. Acknowledge and read-back need no version, a released result being immutable.
         requireWorkflowVersion(labResult, request == null ? null : request.getWorkflowVersion());

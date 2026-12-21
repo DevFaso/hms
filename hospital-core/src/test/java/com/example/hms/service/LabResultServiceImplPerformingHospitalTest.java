@@ -89,6 +89,11 @@ class LabResultServiceImplPerformingHospitalTest {
     private final UUID labUserId = UUID.randomUUID();
     private final LabResultResponseDTO mapped = LabResultResponseDTO.builder().id("mapped").build();
 
+    @org.junit.jupiter.api.AfterEach
+    void clearAuthentication() {
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
+    }
+
     @BeforeEach
     void setUp() {
         ordering = hospital("Ordering Hospital");
@@ -340,6 +345,7 @@ class LabResultServiceImplPerformingHospitalTest {
         // into the chart, so they sign it, judged by their roles at their own
         // hospital.
         UUID doctorId = UUID.randomUUID();
+        result.setReleased(true);
         when(labResultRepository.findById(result.getId())).thenReturn(Optional.of(result));
         when(roleValidator.requireActiveHospitalId()).thenReturn(ordering.getId());
         when(authService.getCurrentUserId()).thenReturn(doctorId);
@@ -436,6 +442,8 @@ class LabResultServiceImplPerformingHospitalTest {
         when(roleValidator.isSigningPhysician(labUserId, performing.getId())).thenReturn(false);
         when(roleValidator.isMidwife(labUserId, performing.getId())).thenReturn(false);
         when(roleValidator.isLabScientist(labUserId, performing.getId())).thenReturn(true);
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+            new org.springframework.security.authentication.TestingAuthenticationToken("lab", "n/a", "ROLE_LAB_SCIENTIST"));
         when(labResultMapper.toResponseDTO(result)).thenReturn(mapped);
 
         service.signLabResult(result.getId(), shownVersion(), Locale.ENGLISH);

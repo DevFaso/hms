@@ -558,7 +558,7 @@ class LabResultServiceImplWorkflowTest {
         UUID labResultId = UUID.randomUUID();
         UUID actorId = UUID.randomUUID();
 
-        LabResult labResult = buildLabResult(labResultId);
+        LabResult labResult = buildReleasedLabResult(labResultId);
 
         User actor = new User();
         actor.setId(actorId);
@@ -606,7 +606,7 @@ class LabResultServiceImplWorkflowTest {
     void signLabResultRefusesAValueTheSignerWasNotShown() {
         UUID labResultId = UUID.randomUUID();
         UUID actorId = UUID.randomUUID();
-        LabResult labResult = buildLabResult(labResultId);
+        LabResult labResult = buildReleasedLabResult(labResultId);
         // Returned and resubmitted elsewhere while the signature form was open.
         org.springframework.test.util.ReflectionTestUtils.setField(labResult, "workflowVersion", 3L);
         when(labResultRepository.findById(labResultId)).thenReturn(Optional.of(labResult));
@@ -624,6 +624,25 @@ class LabResultServiceImplWorkflowTest {
 
         assertThat(labResult.getSignedAt()).isNull();
         assertThat(labResult.isAcknowledged()).isFalse();
+        verify(labResultRepository, never()).save(any(LabResult.class));
+    }
+
+    @Test
+    void aClinicianDoesNotSignAResultBeforeItsRelease() {
+        UUID labResultId = UUID.randomUUID();
+        UUID actorId = UUID.randomUUID();
+        LabResult draft = buildLabResult(labResultId);
+        when(labResultRepository.findById(labResultId)).thenReturn(Optional.of(draft));
+        when(authService.getCurrentUserId()).thenReturn(actorId);
+        when(roleValidator.isSigningPhysician(actorId, hospitalId)).thenReturn(true);
+
+        LabResultSignatureRequestDTO request = LabResultSignatureRequestDTO.builder()
+            .workflowVersion(draft.getWorkflowVersion()).build();
+        assertThrows(ResourceNotFoundException.class,
+            () -> labResultService.signLabResult(labResultId, request, Locale.US));
+
+        assertThat(draft.getSignedAt()).isNull();
+        assertThat(draft.isAcknowledged()).isFalse();
         verify(labResultRepository, never()).save(any(LabResult.class));
     }
 
@@ -684,6 +703,7 @@ class LabResultServiceImplWorkflowTest {
         LabResult critical = new LabResult();
         critical.setId(labResultId);
         critical.setLabOrder(order);
+        critical.setReleased(true);
         critical.setCriticalNotifiedAt(java.time.LocalDateTime.now().minusMinutes(5));
 
         when(labResultRepository.findById(labResultId)).thenReturn(Optional.of(critical));
